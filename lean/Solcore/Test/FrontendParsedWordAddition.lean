@@ -149,6 +149,8 @@ def frontendParsedWordAdditionTests : IO Unit := do
     (.binary .wordAdd (.word Core.Word.maximum) (literal 1)) Core.Word.zero 5
   checkRun supplied "0 + l" (.binary .wordAdd (literal 0) (.var 2)) (word 7) 5
   checkRun supplied "r + 0" (.binary .wordAdd (.var 1) (literal 0)) (word 9) 5
+  checkRun supplied "l - r" (.binary .wordSub (.var 2) (.var 1)) ((word 7).sub (word 9)) 5
+  checkRun supplied "l * r" (.binary .wordMul (.var 2) (.var 1)) (word 63) 5
   checkRun supplied "1 + 2 + 3" (.binary .wordAdd (.binary .wordAdd (literal 1) (literal 2)) (literal 3)) (word 6) 9
   checkRun supplied "((1 + 2)) + 3" (.binary .wordAdd (.binary .wordAdd (literal 1) (literal 2)) (literal 3)) (word 6) 9
   checkRun supplied "1 + (2 + 3)" (.binary .wordAdd (literal 1) (.binary .wordAdd (literal 2) (literal 3))) (word 6) 9
@@ -172,7 +174,7 @@ def frontendParsedWordAdditionTests : IO Unit := do
     for content in ["0 + missing", "missing + 0", s!"0 + {Core.wordModulus}",
         s!"{Core.wordModulus} + 0", "c ? l : 0 + missing", "c ? missing + 0 : r",
         s!"c ? l : 0 + {Core.wordModulus}", s!"c ? {Core.wordModulus} + 0 : r",
-        "0 + \"1\"", "l - r", "l * r", "l / r", "l % r", "l < r"] do
+        "0 + \"1\"", "l / r", "l % r", "l < r"] do
       checkRejected selected content false
   checkShapes
   checkParameterPositions
