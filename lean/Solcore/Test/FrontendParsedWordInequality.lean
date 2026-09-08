@@ -239,7 +239,8 @@ def frontendParsedWordInequalityTests : IO Unit := do
     for fuel in [0, 7, 30] do
       assertTrue (runRuntimeFunction? types owner declaration [argument, argument] fuel store).isNone
         "rejected actual non-Word inequality entered execution"
-  for content in ["l < r", "l <= r", "l >= r", "l / r", "l % r"] do
+  checkRun supplied "l <= r" (.unary .boolNot (.binary .wordGt (.var 2) (.var 1))) .bool (.bool true) 7
+  for content in ["l < r", "l >= r", "l / r", "l % r"] do
     checkRejected supplied content false
   checkParameterPositions
   checkReturnContract
