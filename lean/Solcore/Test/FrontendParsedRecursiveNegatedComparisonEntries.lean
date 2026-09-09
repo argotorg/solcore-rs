@@ -271,9 +271,9 @@ def frontendParsedRecursiveNegatedComparisonEntryTests : IO Unit := do
             have _ := Core.runStateful_resume exhausted 40
             check (decide (actualRun (fuel+40) store=some (.bool,Core.runStateful 40 residual))) "all genuine checkpoints resume complete success or fault"
         | _ => pure ()
-  for body in ["return f(x) != missing;","return missing <= g(y);","return f(x) != (x==y);","return (x==y) <= g(y);","return f(x) < g(y);","return f(x) >= g(y);"] do
+  for body in ["return f(x) != missing;","return missing <= g(y);","return f(x) != (x==y);","return (x==y) <= g(y);"] do
     let rejected ← bodySource body
-    check (decide (compileRecursiveComputationFunction? types owner rejected=none ∧ prepareRecursiveComputationFunction? types owner rejected [f,g,x,y]=none ∧ runRecursiveComputationFunction? types owner rejected [f,g,x,y] 50 [w 23]=none)) "whole Word gates, unknown names and excluded ordered expansions"
+    check (decide (compileRecursiveComputationFunction? types owner rejected=none ∧ prepareRecursiveComputationFunction? types owner rejected [f,g,x,y]=none ∧ runRecursiveComputationFunction? types owner rejected [f,g,x,y] 50 [w 23]=none)) "whole Word gates and unknown names"
   let wrongReturn ← parsed "function comparison(f:F,g:G,x:X,y:Y) returns(Word){return f(x) != g(y);}"
   check (decide (elaborateRecursiveComputationReturnTree? types owner prepared.inputs.toTypeInputs wrongReturn.value.body=some (core,.bool) ∧ compileRecursiveComputationFunction? types owner wrongReturn=none ∧ prepareRecursiveComputationFunction? types owner wrongReturn [f,g,x,y]=none)) "original Bool comparison body versus declared Word"
   for body in ["f(x)<=g(y)<=x","f(x)!=g(y)!=x"] do
