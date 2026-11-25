@@ -349,6 +349,39 @@ fn std_leaf<'db>(
     }
 }
 
+/// The byte width of a value of `ty` when it fits in one word on the stack,
+/// or `None` when `ty` is not a one-word elementary type (`word`, `bool`,
+/// `uint8`..`uint256`, `address`, `bytes32`).
+pub(super) fn stored_width<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> Option<u8> {
+    let db = env.db;
+    let TyKind::Named { ctor, args } = ty.kind(db) else {
+        return None;
+    };
+    if !args.is_empty() {
+        return None;
+    }
+    match ctor {
+        TyCtor::Builtin(BuiltinTyCtor::Word) => Some(32),
+        TyCtor::Builtin(BuiltinTyCtor::Bool) => Some(1),
+        TyCtor::User(user) if user.kind == UserTyCtorKind::Adt => {
+            let def = user.def;
+            if is_canonical_std_def_named(db, def, "uint256")
+                || is_canonical_std_def_named(db, def, "bytes32")
+            {
+                Some(32)
+            } else if is_canonical_std_def_named(db, def, "address") {
+                Some(20)
+            } else {
+                UNSIGNED
+                    .iter()
+                    .position(|name| is_canonical_std_module_def_named(db, def, "unsigned", name))
+                    .map(|at| 1 << at)
+            }
+        }
+        _ => None,
+    }
+}
+
 fn is_unit<'db>(db: &'db dyn hir_ty::Db, ty: Ty<'db>) -> bool {
     match ty.kind(db) {
         TyKind::Tuple(elems) => elems.is_empty(),

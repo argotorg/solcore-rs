@@ -67,12 +67,24 @@ pub struct Range {
     pub context: Context,
 }
 
+/// A slice of a 32-byte word, measured in bytes from the most significant byte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ByteRange {
+    pub offset: u8,
+    pub length: u8,
+}
+
 /// Where a variable's value is, as far as the compiler can state it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pointer {
     /// The whole word at a constant storage slot. `name` is written only when
     /// it is a valid pointer identifier.
     Storage { name: String, slot: u64 },
+    /// A stack slot, counted from the top of the stack at the time the context
+    /// holds: slot 0 is the top. When `bytes` is `None`, the region is the
+    /// whole 32-byte slot; when `Some`, it names the low `length` bytes at
+    /// `offset` from the most significant byte.
+    Stack { slot: u64, bytes: Option<ByteRange> },
 }
 
 /// A pointer defined in terms of variables that the reader supplies, stored in
@@ -226,6 +238,16 @@ fn pointer_json(pointer: &Pointer) -> Value {
             }
             out.insert("location".to_owned(), json!("storage"));
             out.insert("slot".to_owned(), json!(slot));
+            Value::Object(out)
+        }
+        Pointer::Stack { slot, bytes } => {
+            let mut out = Map::new();
+            out.insert("location".to_owned(), json!("stack"));
+            out.insert("slot".to_owned(), json!(slot));
+            if let Some(ByteRange { offset, length }) = bytes {
+                out.insert("offset".to_owned(), json!(offset));
+                out.insert("length".to_owned(), json!(length));
+            }
             Value::Object(out)
         }
     }
@@ -932,6 +954,27 @@ mod tests {
         assert_eq!(
             pointer_json(&pointer),
             json!({"location": "storage", "slot": 2})
+        );
+    }
+
+    #[test]
+    fn a_stack_pointer_names_a_slot_counted_from_the_top() {
+        assert_eq!(
+            pointer_json(&Pointer::Stack {
+                slot: 0,
+                bytes: None,
+            }),
+            json!({"location": "stack", "slot": 0})
+        );
+        assert_eq!(
+            pointer_json(&Pointer::Stack {
+                slot: 7,
+                bytes: Some(ByteRange {
+                    offset: 31,
+                    length: 1,
+                }),
+            }),
+            json!({"location": "stack", "slot": 7, "offset": 31, "length": 1})
         );
     }
 
