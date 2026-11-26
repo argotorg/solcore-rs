@@ -955,15 +955,16 @@ theorem call_arguments_suffix
     {fuel : Nat} {context : SourceInference.Context} {source callee : Syntax.Expr}
     {arguments : Syntax.DelimitedList Syntax.Expr} {id : ExpressionId} {expected : Option Ty}
     {initial : State} {child : List InferredExpression × State} {result : InferredExpression × State}
-    (ready : initial.InferenceReady) (wellFormed : initial.RequirementsWellFormed)
     (catalog : LifetimeInferenceContext context)
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
     (nonconstructor : constructorCalleeCandidates context initial callee = .ok [])
-    (childAccepted : inferExprsFuel fuel context arguments.elements initial = .ok child)
+    (chosen : callArguments fuel context callee arguments.elements initial = .ok child)
+    (properties : initial.InferenceProgress child.2 ∧ child.2.InferenceReady ∧
+      ∀ argument ∈ child.1, argument.type.VariablesBelow child.2.inference.next)
+    (childWellFormed : child.2.RequirementsWellFormed)
     (dispatch : CallExpressionDispatchProvenanceFacts context source callee arguments id expected fuel initial result)
     (lifetime : GeneralizationLifetime event initial.inference.next child.2 (child.1.map (·.type))) :
     GeneralizationLifetime event initial.inference.next result.2 [result.1.type] := by
-  have properties := inferExprsFuel_inferenceProperties ready catalog.formation catalog.canonical childAccepted
   have expectedAfter : ∀ type ∈ expected, type.VariablesBelow child.2.inference.next :=
     fun type member => (expectedBelow type member).weaken properties.1.next_le
   have argumentsSafe : ∀ argument ∈ child.1, Safe binder.scheme.quantified child.2 argument.type :=
@@ -973,7 +974,7 @@ theorem call_arguments_suffix
   cases dispatch with
   | constructor discovery _ _ => simp [nonconstructor] at discovery
   | @selected inferredArguments argumentState name candidates integerLiterals attempt _ actualArguments origin selected recorded =>
-      have same := Except.ok.inj (actualArguments.symm.trans childAccepted)
+      have same := Except.ok.inj (actualArguments.symm.trans chosen)
       cases same
       have after := lifetime.selectCandidate catalog origin.candidatesSubset properties.2.1 properties.2.2
         expectedAfter argumentsSafe expectedSafe selected
@@ -986,12 +987,12 @@ theorem call_arguments_suffix
       rw [recorded] at completed
       exact completed.restrict_outputs (by intro type member; exact List.mem_append_right _ member)
   | builtin _ actualArguments recorded =>
-      have same := Except.ok.inj (actualArguments.symm.trans childAccepted)
+      have same := Except.ok.inj (actualArguments.symm.trans chosen)
       cases same
       have completed := lifetime.recordBuiltin properties.2.1 properties.2.2 expectedAfter argumentsSafe expectedSafe recorded
       exact completed.restrict_outputs (by intro type member; exact List.mem_append_right _ member)
   | arrayLength _ actualArguments _ recorded =>
-      have same := Except.ok.inj (actualArguments.symm.trans childAccepted)
+      have same := Except.ok.inj (actualArguments.symm.trans chosen)
       cases same
       have uint256Closed : (Ty.fixed FixedInteger.uint256).VariablesBelow 0 :=
         Ty.variablesBelow_constructor _ _
@@ -1000,21 +1001,21 @@ theorem call_arguments_suffix
         expectedSafe recorded
       exact completed.restrict_outputs (by intro type member; exact List.mem_append_right _ member)
   | toArray _ actualArguments copy recorded =>
-      have same := Except.ok.inj (actualArguments.symm.trans childAccepted)
+      have same := Except.ok.inj (actualArguments.symm.trans chosen)
       cases same
       have completed := lifetime.recordExpression catalog.catalog properties.2.1
         (sliceCopy_type_variablesBelow properties.2.1 properties.2.2 copy) expectedAfter
         (safe_sliceCopy properties.2.1 copy argumentsSafe) expectedSafe recorded
       exact completed.restrict_outputs (by intro type member; exact List.mem_append_right _ member)
   | memrefLoad _ actualArguments loaded recorded =>
-      have same := Except.ok.inj (actualArguments.symm.trans childAccepted)
+      have same := Except.ok.inj (actualArguments.symm.trans chosen)
       cases same
       have completed := lifetime.recordExpression catalog.catalog properties.2.1
         (memrefLoad_type_variablesBelow properties.2.1 properties.2.2 loaded) expectedAfter
         (safe_memrefLoad properties.2.1 loaded argumentsSafe) expectedSafe recorded
       exact completed.restrict_outputs (by intro type member; exact List.mem_append_right _ member)
   | memrefStore _ actualArguments stored unification recorded =>
-      have same := Except.ok.inj (actualArguments.symm.trans childAccepted)
+      have same := Except.ok.inj (actualArguments.symm.trans chosen)
       cases same
       have operands := memrefStore_operands_variablesBelow properties.2.1 properties.2.2 stored
       have operandsSafe := safe_memrefStore_operands properties.2.1 stored argumentsSafe
@@ -1031,18 +1032,18 @@ theorem call_arguments_suffix
         (fun type member => unifiedLifetime.older _ (expectedBelow type member)) recorded
       exact completed.restrict_outputs (by intro type member; exact List.mem_append_right _ member)
   | elementRef _ actualArguments reference recorded =>
-      have same := Except.ok.inj (actualArguments.symm.trans childAccepted)
+      have same := Except.ok.inj (actualArguments.symm.trans chosen)
       cases same
       have completed := lifetime.recordExpression catalog.catalog properties.2.1
         (elementRef_type_variablesBelow properties.2.1 properties.2.2 reference) expectedAfter
         (safe_elementRef properties.2.1 reference argumentsSafe) expectedSafe recorded
       exact completed.restrict_outputs (by intro type member; exact List.mem_append_right _ member)
   | @indirect inferredArguments argumentState calleeState inferredCallee application _ actualArguments _ calleeAccepted applicationAccepted recorded =>
-      have same := Except.ok.inj (actualArguments.symm.trans childAccepted)
+      have same := Except.ok.inj (actualArguments.symm.trans chosen)
       cases same
       have calleeProperties := inferExprFuel_inferenceProperties properties.2.1 catalog.formation catalog.canonical (by simp) calleeAccepted
       have afterCallee := lifetime.inferExpr properties.2.1
-        ((inferExprsFuel_direct_progress childAccepted).wellFormed wellFormed) catalog (by simp) (by simp) calleeAccepted
+        childWellFormed catalog (by simp) (by simp) calleeAccepted
       have after := afterCallee.applyIndirect catalog.catalog calleeProperties.2.1 calleeProperties.2.2
         (fun argument member => (properties.2.2 argument member).weaken calleeProperties.1.next_le)
         (fun type member => (expectedAfter type member).weaken calleeProperties.1.next_le)
@@ -1057,11 +1058,11 @@ theorem call_arguments_suffix
       rw [recorded] at completed
       exact completed.restrict_outputs (by intro type member; exact List.mem_append_right _ member)
   | @lengthMethod inferredArguments argumentState calleeState inferredCallee _ actualArguments _ calleeAccepted _ recorded =>
-      have same := Except.ok.inj (actualArguments.symm.trans childAccepted)
+      have same := Except.ok.inj (actualArguments.symm.trans chosen)
       cases same
       have calleeProperties := inferExprFuel_inferenceProperties properties.2.1 catalog.formation catalog.canonical (by simp) calleeAccepted
       have afterCallee := lifetime.inferExpr properties.2.1
-        ((inferExprsFuel_direct_progress childAccepted).wellFormed wellFormed) catalog (by simp) (by simp) calleeAccepted
+        childWellFormed catalog (by simp) (by simp) calleeAccepted
       have completed := afterCallee.recordExpression catalog.catalog calleeProperties.2.1 calleeProperties.2.2
         (fun type member => (expectedAfter type member).weaken calleeProperties.1.next_le)
         (afterCallee.values _ (List.mem_append_right _ (List.mem_singleton_self _)))
@@ -1079,14 +1080,56 @@ theorem call_arguments
     (allocation : initial.allocateExpressionId = (id, allocated))
     (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
     (childAccepted : inferExprsFuel fuel context arguments.elements allocated = .ok child)
+    (chosen : callArguments fuel context callee arguments.elements allocated = .ok child)
     (accepted : inferExprFuel (fuel + 1) context source expected initial = .ok result)
     (lifetime : GeneralizationLifetime event allocated.inference.next child.2 (child.1.map (·.type))) :
     GeneralizationLifetime event initial.inference.next result.2 [result.1.type] := by
   have allocatedEq : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
   have sameNext : allocated.inference.next = initial.inference.next := by rw [allocatedEq]; rfl
   have allocatedWF : allocated.RequirementsWellFormed := by rw [allocatedEq]; exact wellFormed
-  have after := lifetime.call_arguments_suffix (allocatedEq ▸ ready.allocateExpressionId) allocatedWF catalog
-    (fun type member => sameNext ▸ expectedBelow type member) nonconstructor childAccepted
+  have allocatedReady : allocated.InferenceReady := allocatedEq ▸ ready.allocateExpressionId
+  have after := lifetime.call_arguments_suffix catalog
+    (fun type member => sameNext ▸ expectedBelow type member) nonconstructor chosen
+    (inferExprsFuel_inferenceProperties allocatedReady catalog.formation catalog.canonical childAccepted)
+    ((inferExprsFuel_direct_progress childAccepted).wellFormed allocatedWF)
+    (inferExprFuel_success_call_dispatch_provenance_facts form allocation accepted)
+  simpa only [sameNext] using after
+
+/-- `call_arguments` for arguments inferred against the callee's hints: the lifetime starts at
+the hints' start state, whose counter is at least the arm's. -/
+theorem call_arguments_hinted
+    {fuel : Nat} {context : SourceInference.Context} {source callee : Syntax.Expr}
+    {arguments : Syntax.DelimitedList Syntax.Expr} {id : ExpressionId} {expected : Option Ty}
+    {initial allocated start : State} {hints : List Ty}
+    {child : List InferredExpression × State} {result : InferredExpression × State}
+    (ready : initial.InferenceReady) (wellFormed : initial.RequirementsWellFormed)
+    (catalog : LifetimeInferenceContext context)
+    (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
+    (form : source.value = .call callee arguments)
+    (allocation : initial.allocateExpressionId = (id, allocated))
+    (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
+    (hinted : callArgumentHints context callee arguments.elements.length allocated =
+      some (hints, start))
+    (childAccepted : inferConstructorArgumentsFuel fuel context arguments.elements hints start =
+      .ok child)
+    (chosen : callArguments fuel context callee arguments.elements allocated = .ok child)
+    (accepted : inferExprFuel (fuel + 1) context source expected initial = .ok result)
+    (lifetime : GeneralizationLifetime event start.inference.next child.2 (child.1.map (·.type))) :
+    GeneralizationLifetime event initial.inference.next result.2 [result.1.type] := by
+  have allocatedEq : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
+  have sameNext : allocated.inference.next = initial.inference.next := by rw [allocatedEq]; rfl
+  have allocatedWF : allocated.RequirementsWellFormed := by rw [allocatedEq]; exact wellFormed
+  have allocatedReady : allocated.InferenceReady := allocatedEq ▸ ready.allocateExpressionId
+  have frame := callArgumentHints_frame hinted
+  have started := SourceInferenceExecution.argumentHints_start_ready frame allocatedReady
+  have childProperties := inferConstructorArgumentsFuel_inferenceProperties started.2
+    catalog.formation catalog.canonical
+    (callArgumentHints_variablesBelow allocatedReady catalog.formation hinted) childAccepted
+  have after := (lifetime.weaken_entry frame.next_le).call_arguments_suffix catalog
+    (fun type member => sameNext ▸ expectedBelow type member) nonconstructor chosen
+    ⟨started.1.trans childProperties.1, childProperties.2.1, childProperties.2.2⟩
+    ((inferConstructorArgumentsFuel_direct_progress childAccepted).wellFormed
+      (SourceInferenceExecution.argumentHints_start_wellFormed frame allocatedWF))
     (inferExprFuel_success_call_dispatch_provenance_facts form allocation accepted)
   simpa only [sameNext] using after
 
@@ -1101,7 +1144,8 @@ theorem call_callee
     (form : source.value = .call callee arguments)
     (allocation : initial.allocateExpressionId = (id, allocated))
     (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-    (argumentsAccepted : inferExprsFuel fuel context arguments.elements allocated = .ok (inferredArguments, argumentState))
+    (argumentsAccepted : callArguments fuel context callee arguments.elements allocated =
+      .ok (inferredArguments, argumentState))
     (indirect : SourceInferenceExecution.IndirectCalleeAt context callee argumentState)
     (calleeAccepted : inferExprFuel fuel context callee none argumentState = .ok (inferredCallee, calleeState))
     (accepted : inferExprFuel (fuel + 1) context source expected initial = .ok result)
@@ -1109,8 +1153,8 @@ theorem call_callee
     GeneralizationLifetime event initial.inference.next result.2 [result.1.type] := by
   have allocatedEq : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
   have sameNext : allocated.inference.next = initial.inference.next := by rw [allocatedEq]; rfl
-  have argumentsProperties := inferExprsFuel_inferenceProperties (allocatedEq ▸ ready.allocateExpressionId)
-    catalog.formation catalog.canonical argumentsAccepted
+  have argumentsProperties := SourceInferenceExecution.callArguments_inferenceProperties
+    (allocatedEq ▸ ready.allocateExpressionId) catalog.formation catalog.canonical argumentsAccepted
   have calleeProperties := inferExprFuel_inferenceProperties argumentsProperties.2.1
     catalog.formation catalog.canonical (by simp) calleeAccepted
   have before : initial.inference.next ≤ argumentState.inference.next := sameNext ▸ argumentsProperties.1.next_le

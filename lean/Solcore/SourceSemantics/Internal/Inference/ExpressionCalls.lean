@@ -1502,7 +1502,7 @@ inductive CallExpressionDispatchFacts
       {name : String} {candidates : List ProgramFunctionSignature}
       {integerLiterals : List IntegerLiteralOrigin}
       {attempt : Detail.CandidateAttemptResult}
-      (argumentsSuccess : Detail.inferExprsFuel fuel context arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
         allocated = .ok (inferredArguments, argumentState))
       (candidateOrigin :
         SelectedCallCandidatesOrigin context name candidates)
@@ -1517,7 +1517,7 @@ inductive CallExpressionDispatchFacts
       {inferredArguments : List InferredExpression}
       {argumentState : Frontend.SourceInference.State}
       {name : String} {function : BuiltinFunctionId}
-      (argumentsSuccess : Detail.inferExprsFuel fuel context arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
         allocated = .ok (inferredArguments, argumentState))
       (recording : Detail.recordBuiltinFunctionCall source callee name function
         inferredArguments id expected argumentState = .ok result) :
@@ -1527,7 +1527,7 @@ inductive CallExpressionDispatchFacts
       {inferredArguments : List InferredExpression}
       {argumentState : Frontend.SourceInference.State}
       {array : InferredExpression}
-      (argumentsSuccess : Detail.inferExprsFuel fuel context arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
         allocated = .ok (inferredArguments, argumentState))
       (argument : Detail.arrayLengthArgument inferredArguments argumentState = .ok array)
       (recording : Detail.recordExpressionWithExpected context source id
@@ -1539,7 +1539,7 @@ inductive CallExpressionDispatchFacts
       {inferredArguments : List InferredExpression}
       {argumentState : Frontend.SourceInference.State}
       {copied : InferredExpression × TypeSystem.Ty}
-      (argumentsSuccess : Detail.inferExprsFuel fuel context arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
         allocated = .ok (inferredArguments, argumentState))
       (argument : Detail.sliceCopyArgument inferredArguments argumentState = .ok copied)
       (recording : Detail.recordExpressionWithExpected context source id
@@ -1551,7 +1551,7 @@ inductive CallExpressionDispatchFacts
       {inferredArguments : List InferredExpression}
       {argumentState : Frontend.SourceInference.State}
       {reference : InferredExpression × InferredExpression × TypeSystem.Ty}
-      (argumentsSuccess : Detail.inferExprsFuel fuel context arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
         allocated = .ok (inferredArguments, argumentState))
       (argument : Detail.elementRefArguments inferredArguments argumentState = .ok reference)
       (recording : Detail.recordExpressionWithExpected context source id
@@ -1563,7 +1563,7 @@ inductive CallExpressionDispatchFacts
       {inferredArguments : List InferredExpression}
       {argumentState : Frontend.SourceInference.State}
       {loaded : InferredExpression × TypeSystem.Ty}
-      (argumentsSuccess : Detail.inferExprsFuel fuel context arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
         allocated = .ok (inferredArguments, argumentState))
       (argument : Detail.memrefLoadArgument inferredArguments argumentState = .ok loaded)
       (recording : Detail.recordExpressionWithExpected context source id
@@ -1574,7 +1574,7 @@ inductive CallExpressionDispatchFacts
       {inferredArguments : List InferredExpression}
       {argumentState unifiedState : Frontend.SourceInference.State}
       {stored : InferredExpression × InferredExpression × TypeSystem.Ty}
-      (argumentsSuccess : Detail.inferExprsFuel fuel context arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
         allocated = .ok (inferredArguments, argumentState))
       (argument : Detail.memrefStoreArguments inferredArguments argumentState = .ok stored)
       (unification : Detail.unify argumentState stored.2.1.type stored.2.2 = .ok unifiedState)
@@ -1588,7 +1588,7 @@ inductive CallExpressionDispatchFacts
       {argumentState calleeState : Frontend.SourceInference.State}
       {inferredCallee : InferredExpression}
       {application : Detail.IndirectApplicationResult}
-      (argumentsSuccess : Detail.inferExprsFuel fuel context arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
         allocated = .ok (inferredArguments, argumentState))
       (calleeSuccess : Detail.inferExprFuel fuel context callee none
         argumentState = .ok (inferredCallee, calleeState))
@@ -1603,7 +1603,7 @@ inductive CallExpressionDispatchFacts
       {inferredArguments : List InferredExpression}
       {argumentState calleeState : Frontend.SourceInference.State}
       {inferredCallee : InferredExpression}
-      (argumentsSuccess : Detail.inferExprsFuel fuel context arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
         allocated = .ok (inferredArguments, argumentState))
       (calleeSuccess : Detail.inferExprFuel fuel context callee none
         argumentState = .ok (inferredCallee, calleeState))
@@ -1640,17 +1640,6 @@ theorem inferExprFuel_success_call_dispatch_facts
       cases candidates with
       | nil =>
           simp only [discovery] at success
-          -- No call gives its arguments hints yet, so they are inferred on their own.
-          have noHints : Detail.callArgumentHints context callee arguments.elements.length
-              allocated = none := by
-            unfold Detail.callArgumentHints
-            rfl
-          have plain : Detail.argumentsWithHints none
-              (Detail.inferExprsFuel fuel context arguments.elements allocated)
-              (fun hints start => Detail.inferConstructorArgumentsFuel fuel context
-                arguments.elements hints start) =
-              Detail.inferExprsFuel fuel context arguments.elements allocated := rfl
-          rw [noHints, plain] at success
           repeat' first | split at success
           all_goals
             try simp_all [pure, Pure.pure, Except.pure]

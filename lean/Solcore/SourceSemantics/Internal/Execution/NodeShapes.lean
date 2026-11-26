@@ -140,43 +140,43 @@ theorem callArguments
     {arguments : Syntax.DelimitedList Syntax.Expr} {id : ExpressionId} {expected : Option Ty}
     {initial : State} {child : List InferredExpression × State} {result : InferredExpression × State}
     (nonconstructor : constructorCalleeCandidates context initial callee = .ok [])
-    (childAccepted : inferExprsFuel fuel context arguments.elements initial = .ok child)
+    (chosen : callArguments fuel context callee arguments.elements initial = .ok child)
     (dispatch : CallExpressionDispatchProvenanceFacts context source callee arguments id expected fuel initial result) :
     NodeShapesPreserved child.2.nodes result.2.nodes := by
   cases dispatch with
   | constructor discovery _ _ => simp [nonconstructor] at discovery
   | @selected inferredArguments argumentState name candidates integerLiterals attempt _ actualArguments origin selected recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     have after := recordSelected source callee name inferredArguments attempt
     rw [recorded] at after
     exact (NodeShapesPreserved.of_eq (selectFunctionCandidateFrom_occurrenceState_eq selected).1).trans after
   | builtin _ actualArguments recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact recordBuiltin recorded
   | arrayLength _ actualArguments _ recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact ActualExpressionNodeShapes.recordExpected recorded
   | toArray _ actualArguments _ recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact ActualExpressionNodeShapes.recordExpected recorded
   | memrefLoad _ actualArguments _ recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact ActualExpressionNodeShapes.recordExpected recorded
   | memrefStore _ actualArguments _ unification recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact (ActualExpressionNodeShapes.unify unification).trans
       (ActualExpressionNodeShapes.recordExpected recorded)
   | elementRef _ actualArguments _ recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact ActualExpressionNodeShapes.recordExpected recorded
   | @indirect inferredArguments argumentState calleeState inferredCallee application _ actualArguments _ calleeAccepted applicationAccepted recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     have after := recordIndirect source inferredCallee inferredArguments application
     rw [recorded] at after
     exact (inferExprFuel_occurrenceGraph calleeAccepted).graph.shapes.trans
       ((ActualExpressionNodeShapes.application applicationAccepted).trans after)
   | @lengthMethod inferredArguments argumentState calleeState inferredCallee _ actualArguments _ calleeAccepted _ recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact (inferExprFuel_occurrenceGraph calleeAccepted).graph.shapes.trans
       (ActualExpressionNodeShapes.recordExpected recorded)
 
@@ -225,10 +225,15 @@ theorem ChildStep.expression_shapes
       Detail.inferExprFuel_success_fieldLength_facts form allocation nonconstructor notBuiltin accepted
     cases Except.ok.inj (baseRun.symm.trans childAccepted)
     exact ActualExpressionNodeShapes.recordExpected recorded
-  | expression_tuple accepted form allocation childAccepted =>
+  | expression_tuple accepted form allocation _ chosen =>
     obtain ⟨elements, elementState, elementsRun, recorded⟩ :=
       inferExprFuel_success_tuple_facts form allocation accepted
-    cases Except.ok.inj (elementsRun.symm.trans childAccepted)
+    cases Except.ok.inj (elementsRun.symm.trans chosen)
+    exact ActualExpressionNodeShapes.recordExpected recorded
+  | expression_tuple_hinted accepted form allocation _ _ chosen =>
+    obtain ⟨elements, elementState, elementsRun, recorded⟩ :=
+      inferExprFuel_success_tuple_facts form allocation accepted
+    cases Except.ok.inj (elementsRun.symm.trans chosen)
     exact ActualExpressionNodeShapes.recordExpected recorded
   | expression_array_elements accepted form allocation childAccepted =>
     obtain ⟨elements, elementsState, element, elementState, unifiedState, elementsRun,
@@ -341,8 +346,11 @@ theorem ChildStep.expression_shapes
       inferExprFuel_success_arrayIndex_facts form allocation baseAccepted array accepted
     cases Except.ok.inj (keyRun.symm.trans childAccepted)
     exact ActualExpressionNodeShapes.recordExpected recorded
-  | expression_call_arguments accepted form allocation nonconstructor childAccepted =>
-    exact ActualExpressionNodeShapes.callArguments nonconstructor childAccepted
+  | expression_call_arguments accepted form allocation nonconstructor _ chosen =>
+    exact ActualExpressionNodeShapes.callArguments nonconstructor chosen
+      (inferExprFuel_success_call_dispatch_provenance_facts form allocation accepted)
+  | expression_call_arguments_hinted accepted form allocation nonconstructor _ _ chosen =>
+    exact ActualExpressionNodeShapes.callArguments nonconstructor chosen
       (inferExprFuel_success_call_dispatch_provenance_facts form allocation accepted)
   | @expression_call_callee fuel context source expected initial allocated final id value
       callee arguments values argumentState childFinal inferred
@@ -1343,6 +1351,8 @@ theorem ChildStep.nonexpression_shapes {parent child : CallIndex}
       exact False.elim nonexpression
   | expression_tuple accepted form allocation child =>
       exact False.elim nonexpression
+  | expression_tuple_hinted accepted form allocation hinted child =>
+      exact False.elim nonexpression
   | expression_array_elements accepted form allocation child =>
       exact False.elim nonexpression
   | expression_slice_children accepted form allocation child =>
@@ -1436,6 +1446,8 @@ theorem ChildStep.nonexpression_shapes {parent child : CallIndex}
   | expression_call_constructor accepted form allocation selected fresh child =>
       exact False.elim nonexpression
   | expression_call_arguments accepted form allocation nonconstructor child =>
+      exact False.elim nonexpression
+  | expression_call_arguments_hinted accepted form allocation nonconstructor hinted child =>
       exact False.elim nonexpression
   | expression_call_callee accepted form allocation nonconstructor argumentsAccepted indirect child =>
       exact False.elim nonexpression

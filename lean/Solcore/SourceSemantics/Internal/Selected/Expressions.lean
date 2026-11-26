@@ -2511,6 +2511,8 @@ theorem actualInferExprFuelRetainedSoundness_tuple {fuel : Nat}
     exact expectedBelow
   obtain ⟨elementsResult, elementsState, elementsSuccess, recorded⟩ :=
     Detail.inferExprFuel_success_tuple_facts expressionEq allocationEq success
+  -- No tuple gives hints yet (`tupleArguments_plain`).
+  rw [Detail.tupleArguments_plain] at elementsSuccess
   have properties := Detail.inferExprsFuel_inferenceProperties allocatedInvariant.ready
     signatureFormation functionsCanonical elementsSuccess
   have elementsExpected : ∀ type ∈ expected, type.VariablesBelow elementsState.inference.next := by

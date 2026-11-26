@@ -37,6 +37,29 @@ private theorem lambdaPrefixLedger
   | expectedPartsAnnotated _ unified => exact tracked.unify unified
   | expectedPartsInferred _ unified => exact tracked.unify unified
 
+/-- A call's or a tuple's arguments preserve both ledgers whichever way they are inferred: the
+hints' start state differs from the arm's only in its inference state. -/
+private theorem argumentsWithHintsLedger {fuel : Nat}
+    (expressionsIH : InferExprsFuelLedgerPreservation fuel)
+    (argumentsIH : InferConstructorArgumentsFuelLedgerPreservation fuel)
+    {context : Frontend.SourceInference.Context} {sources : List Syntax.Expr}
+    {hinted : Option (List Ty × State)} {state : State} {arity : Nat}
+    {result : List InferredExpression × State} {pending : List RequirementId}
+    (success : Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel context sources state)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel context sources hints start) =
+        .ok result)
+    (frame : ∀ hints start, hinted = some (hints, start) →
+      Detail.ArgumentHintsFrame state arity hints start)
+    (tracked : RecursiveLedgerInvariant state pending) :
+    RecursiveLedgerInvariant result.2 pending := by
+  obtain ⟨arguments, final⟩ := result
+  rcases Detail.argumentsWithHints_cases success with found | ⟨hints, start, hintedEq, inferred, _⟩
+  · exact expressionsIH found tracked
+  · have startTracked : RecursiveLedgerInvariant start pending := by
+      rw [(frame hints start hintedEq).start_eq]
+      exact tracked.withInference
+    exact argumentsIH inferred startTracked
+
 /-- One expression-fuel step preserves the actual ledger and any surrounding
 pending template suffix. -/
 theorem inferExprFuelLedgerPreservation_step
@@ -49,8 +72,10 @@ theorem inferExprFuelLedgerPreservation_step
   have allocatedTracked := tracked.allocateExpressionId
   generalize allocation : initial.allocateExpressionId = allocatedPair at *
   rcases allocatedPair with ⟨id, allocated⟩
-  have constructorIH : InferConstructorApplicationFuelLedgerPreservation fuel := inferConstructorApplicationFuelLedgerPreservation_of_arguments
-    (inferConstructorArgumentsFuelLedgerPreservation_of_expr expressionIH)
+  have argumentsIH : InferConstructorArgumentsFuelLedgerPreservation fuel :=
+    inferConstructorArgumentsFuelLedgerPreservation_of_expr expressionIH
+  have constructorIH : InferConstructorApplicationFuelLedgerPreservation fuel :=
+    inferConstructorApplicationFuelLedgerPreservation_of_arguments argumentsIH
   cases form : expression.value with
   | literal literal =>
     cases literalForm : literal.value with
@@ -123,7 +148,9 @@ theorem inferExprFuelLedgerPreservation_step
   | tuple elements =>
     obtain ⟨_, _, children, recorded⟩ := Detail.inferExprFuel_success_tuple_facts
       form allocation accepted
-    exact (expressionsIH children allocatedTracked).recordExpressionWithExpected recorded
+    exact (argumentsWithHintsLedger expressionsIH argumentsIH children
+      (fun _ _ hinted => Detail.tupleElementHints_frame hinted) allocatedTracked).recordExpressionWithExpected
+        recorded
   | unary operator operand =>
     obtain ⟨_, _, child, dispatch⟩ := Detail.inferExprFuel_success_unary_facts
       form allocation accepted
@@ -173,30 +200,39 @@ theorem inferExprFuelLedgerPreservation_step
     | selected argumentsAccepted _ selected recorded =>
       change RecursiveLedgerInvariant (inferred, final).2 pending
       rw [← recorded]
-      exact ((expressionsIH argumentsAccepted allocatedTracked).selectFunctionCandidateFrom selected)
+      exact ((argumentsWithHintsLedger expressionsIH argumentsIH argumentsAccepted
+        (fun _ _ hinted => Detail.callArgumentHints_frame hinted) allocatedTracked).selectFunctionCandidateFrom selected)
         |>.recordSelectedCall _ _ _ _
     | builtin argumentsAccepted recorded =>
-      exact (expressionsIH argumentsAccepted allocatedTracked).recordBuiltinFunctionCall recorded
+      exact (argumentsWithHintsLedger expressionsIH argumentsIH argumentsAccepted
+        (fun _ _ hinted => Detail.callArgumentHints_frame hinted) allocatedTracked).recordBuiltinFunctionCall recorded
     | arrayLength argumentsAccepted _ recorded =>
-      exact (expressionsIH argumentsAccepted allocatedTracked).recordExpressionWithExpected recorded
+      exact (argumentsWithHintsLedger expressionsIH argumentsIH argumentsAccepted
+        (fun _ _ hinted => Detail.callArgumentHints_frame hinted) allocatedTracked).recordExpressionWithExpected recorded
     | toArray argumentsAccepted _ recorded =>
-      exact (expressionsIH argumentsAccepted allocatedTracked).recordExpressionWithExpected recorded
+      exact (argumentsWithHintsLedger expressionsIH argumentsIH argumentsAccepted
+        (fun _ _ hinted => Detail.callArgumentHints_frame hinted) allocatedTracked).recordExpressionWithExpected recorded
     | memrefLoad argumentsAccepted _ recorded =>
-      exact (expressionsIH argumentsAccepted allocatedTracked).recordExpressionWithExpected recorded
+      exact (argumentsWithHintsLedger expressionsIH argumentsIH argumentsAccepted
+        (fun _ _ hinted => Detail.callArgumentHints_frame hinted) allocatedTracked).recordExpressionWithExpected recorded
     | memrefStore argumentsAccepted _ unification recorded =>
-      exact ((expressionsIH argumentsAccepted allocatedTracked).unify unification).recordExpressionWithExpected
+      exact ((argumentsWithHintsLedger expressionsIH argumentsIH argumentsAccepted
+        (fun _ _ hinted => Detail.callArgumentHints_frame hinted) allocatedTracked).unify unification).recordExpressionWithExpected
         recorded
     | elementRef argumentsAccepted _ recorded =>
-      exact (expressionsIH argumentsAccepted allocatedTracked).recordExpressionWithExpected recorded
+      exact (argumentsWithHintsLedger expressionsIH argumentsIH argumentsAccepted
+        (fun _ _ hinted => Detail.callArgumentHints_frame hinted) allocatedTracked).recordExpressionWithExpected recorded
     | indirect argumentsAccepted calleeAccepted application recorded =>
       change RecursiveLedgerInvariant (inferred, final).2 pending
       rw [← recorded]
       exact ((expressionIH calleeAccepted
-        (expressionsIH argumentsAccepted allocatedTracked)).applyFunctionType application)
+        (argumentsWithHintsLedger expressionsIH argumentsIH argumentsAccepted
+        (fun _ _ hinted => Detail.callArgumentHints_frame hinted) allocatedTracked)).applyFunctionType application)
         |>.recordIndirectCall _ _ _
     | lengthMethod argumentsAccepted calleeAccepted _ recorded =>
       exact (expressionIH calleeAccepted
-        (expressionsIH argumentsAccepted allocatedTracked)).recordExpressionWithExpected recorded
+        (argumentsWithHintsLedger expressionsIH argumentsIH argumentsAccepted
+        (fun _ _ hinted => Detail.callArgumentHints_frame hinted) allocatedTracked)).recordExpressionWithExpected recorded
   | proxy keyword sourceType =>
     obtain ⟨_, _, recorded⟩ := Detail.inferExprFuel_success_proxy_facts form allocation accepted
     exact allocatedTracked.recordExpressionWithExpected recorded

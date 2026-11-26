@@ -2158,7 +2158,7 @@ theorem inferExprFuel_success_tuple_noExpected_avoidsActiveQuantifiers
     (success : Detail.inferExprFuel (fuel + 1) context expression none
       initial = .ok result)
     (childrenIsolation : ∀ inferredElements elementsState,
-      Detail.inferExprsFuel fuel context elements.elements allocated =
+      Detail.tupleArguments fuel context none elements.elements allocated =
         .ok (inferredElements, elementsState) →
       (∀ inferred, inferred ∈ inferredElements →
         elementsState.inference.substitution.RangeAvoidsVariablesOn

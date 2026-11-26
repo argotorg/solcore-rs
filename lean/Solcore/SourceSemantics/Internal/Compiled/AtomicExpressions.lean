@@ -435,6 +435,9 @@ theorem expressionRetained_tuple_for
     exact boundary.expectedBelow
   obtain ⟨elementsResult, elementsState, elementsSuccess, recorded⟩ :=
     Detail.inferExprFuel_success_tuple_facts expressionEq allocationEq boundary.accepted
+  have chosen := elementsSuccess
+  -- No tuple gives hints yet (`tupleArguments_plain`).
+  rw [Detail.tupleArguments_plain] at elementsSuccess
   have properties := Detail.inferExprsFuel_inferenceProperties allocatedInvariant.ready
     (boundary.scope.formation checked) (boundary.scope.functionsCanonical checked) elementsSuccess
   have elementsExpected : ∀ type ∈ expected, type.VariablesBelow elementsState.inference.next := by
@@ -476,7 +479,8 @@ theorem expressionRetained_tuple_for
   have childRequirements := List.Subset.trans
     (Detail.recordExpressionWithExpected_requirements_subset recorded) boundary.requirements
   have elementsHere := descend here
-    (ChildStep.expression_tuple boundary.accepted expressionEq allocationEq elementsSuccess)
+    (ChildStep.expression_tuple boundary.accepted expressionEq allocationEq elementsSuccess chosen
+      tupleArguments_kept_none)
   have typed := expressionsRooted_for checked descend childFuel
     (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self childFuel)))
     elementsHere elementsSuccess boundary.interfaces elementsExtension boundary.scope

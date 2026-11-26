@@ -424,6 +424,14 @@ private theorem actual_match_many {fuel : Nat} {context : SourceInference.Contex
   | exact (notSingle _ rfl).elim
   | simpa only [accepted, bind, Except.bind] using tuple
 
+/-- The hints' start state differs from the arm's only in its type-variable counter. -/
+private theorem argumentHints_start_origins_progress {state start : State}
+    (startEq : start =
+      { state with inference := { state.inference with next := start.inference.next } }) :
+    RelativeReadProgress root state start := by
+  rw [startEq]
+  exact RelativeReadProgress.of_nodes_eq rfl (DirectRequirementsProgress.refl state)
+
 private theorem inferFuel_origins_progress_internal :
     (∀ fuel context expression expected state,
       PreservesOrigins (root := root) Prod.snd (fun r => .expression fuel context expression expected state r.1 r.2) state
@@ -568,10 +576,41 @@ private theorem inferFuel_origins_progress_internal :
     exact (allocateExpressionId_success_origins_progress allocation).trans
       ((RelativeReadProgress.bindLambdaParameters parametersAccepted).trans
         (prefixProgress.trans (bodyProgress.trans ((RelativeReadProgress.unify resultUnify).trans recordProgress))))
+  case case8 =>
+    intro context source expected initial fuel id allocated allocation elements form ih hintedIH
+    intro result accepted here
+    obtain ⟨values, elementsState, chosen, recorded⟩ :=
+      Detail.inferExprFuel_success_tuple_facts form allocation accepted
+    have elementsProgress : RelativeReadProgress root allocated elementsState := by
+      rcases argumentsWithHints_kept_cases chosen with
+        ⟨plainKept, found⟩ | ⟨hints, start, hinted, kept, inferred⟩
+      · exact ih _ found
+          (here.child (.expression_tuple accepted form allocation found chosen plainKept))
+      · exact (argumentHints_start_origins_progress (tupleElementHints_frame hinted).start_eq).trans
+          (hintedIH hints start _ inferred
+            (here.child (.expression_tuple_hinted accepted form allocation hinted inferred chosen
+              kept)))
+    have record := RelativeReadProgress.recordExpressionWithExpected (root := root) recorded
+      (by intro _ _ impossible; cases impossible)
+    exact (allocateExpressionId_success_origins_progress allocation).trans (elementsProgress.trans record)
   case case13 =>
-    intro context source expected initial fuel id allocated allocation callee arguments form constructorIH argumentsIH _hintedArgumentsIH calleeIH
+    intro context source expected initial fuel id allocated allocation callee arguments form constructorIH argumentsIH hintedArgumentsIH calleeIH
     intro result accepted here
     have allocationProgress := allocateExpressionId_success_origins_progress (root := root) allocation
+    have callArgumentsProgress {values : List InferredExpression} {argumentState : State}
+        (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
+        (argumentsAccepted : callArguments fuel context callee arguments.elements allocated =
+          .ok (values, argumentState)) :
+        RelativeReadProgress root allocated argumentState := by
+      rcases argumentsWithHints_kept_cases argumentsAccepted with
+        ⟨plainKept, found⟩ | ⟨hints, start, hinted, kept, inferred⟩
+      · exact argumentsIH _ found
+          (here.child (.expression_call_arguments accepted form allocation nonconstructor found
+            argumentsAccepted plainKept))
+      · exact (argumentHints_start_origins_progress (callArgumentHints_frame hinted).start_eq).trans
+          (hintedArgumentsIH hints start _ inferred
+            (here.child (.expression_call_arguments_hinted accepted form allocation nonconstructor
+              hinted inferred argumentsAccepted kept)))
     have dispatch := SourceInferenceSoundness.inferExprFuel_success_call_dispatch_provenance_facts form allocation accepted
     cases dispatch with
     | constructor discovery fresh application =>
@@ -579,57 +618,48 @@ private theorem inferFuel_origins_progress_internal :
         (here.child (.expression_call_constructor accepted form allocation discovery fresh application))
       exact allocationProgress.trans ((freshDataConstructorInstantiation_success_origins_progress fresh).trans childProgress)
     | selected nonconstructor argumentsAccepted candidateOrigin selection recording =>
-      have argumentsProgress := argumentsIH _ argumentsAccepted
-        (here.child (.expression_call_arguments accepted form allocation nonconstructor argumentsAccepted))
+      have argumentsProgress := callArgumentsProgress nonconstructor argumentsAccepted
       rw [← recording]
       exact allocationProgress.trans (argumentsProgress.trans
         ((RelativeReadProgress.selectFunctionCandidateFrom selection).trans (RelativeReadProgress.recordSelectedCall _ _ _ _ _)))
     | builtin nonconstructor argumentsAccepted recording =>
-      have argumentsProgress := argumentsIH _ argumentsAccepted
-        (here.child (.expression_call_arguments accepted form allocation nonconstructor argumentsAccepted))
+      have argumentsProgress := callArgumentsProgress nonconstructor argumentsAccepted
       exact allocationProgress.trans (argumentsProgress.trans (RelativeReadProgress.recordBuiltinFunctionCall recording))
     | arrayLength nonconstructor argumentsAccepted _ recording =>
-      have argumentsProgress := argumentsIH _ argumentsAccepted
-        (here.child (.expression_call_arguments accepted form allocation nonconstructor argumentsAccepted))
+      have argumentsProgress := callArgumentsProgress nonconstructor argumentsAccepted
       exact allocationProgress.trans (argumentsProgress.trans
         (RelativeReadProgress.recordExpressionWithExpected (root := root) recording
           (by intro _ _ impossible; cases impossible)))
     | toArray nonconstructor argumentsAccepted _ recording =>
-      have argumentsProgress := argumentsIH _ argumentsAccepted
-        (here.child (.expression_call_arguments accepted form allocation nonconstructor argumentsAccepted))
+      have argumentsProgress := callArgumentsProgress nonconstructor argumentsAccepted
       exact allocationProgress.trans (argumentsProgress.trans
         (RelativeReadProgress.recordExpressionWithExpected (root := root) recording
           (by intro _ _ impossible; cases impossible)))
     | memrefLoad nonconstructor argumentsAccepted _ recording =>
-      have argumentsProgress := argumentsIH _ argumentsAccepted
-        (here.child (.expression_call_arguments accepted form allocation nonconstructor argumentsAccepted))
+      have argumentsProgress := callArgumentsProgress nonconstructor argumentsAccepted
       exact allocationProgress.trans (argumentsProgress.trans
         (RelativeReadProgress.recordExpressionWithExpected (root := root) recording
           (by intro _ _ impossible; cases impossible)))
     | memrefStore nonconstructor argumentsAccepted _ unification recording =>
-      have argumentsProgress := argumentsIH _ argumentsAccepted
-        (here.child (.expression_call_arguments accepted form allocation nonconstructor argumentsAccepted))
+      have argumentsProgress := callArgumentsProgress nonconstructor argumentsAccepted
       exact allocationProgress.trans (argumentsProgress.trans
         ((RelativeReadProgress.unify (root := root) unification).trans
           (RelativeReadProgress.recordExpressionWithExpected (root := root) recording
             (by intro _ _ impossible; cases impossible))))
     | elementRef nonconstructor argumentsAccepted _ recording =>
-      have argumentsProgress := argumentsIH _ argumentsAccepted
-        (here.child (.expression_call_arguments accepted form allocation nonconstructor argumentsAccepted))
+      have argumentsProgress := callArgumentsProgress nonconstructor argumentsAccepted
       exact allocationProgress.trans (argumentsProgress.trans
         (RelativeReadProgress.recordExpressionWithExpected (root := root) recording
           (by intro _ _ impossible; cases impossible)))
     | indirect nonconstructor argumentsAccepted indirect calleeAccepted application recording =>
-      have argumentsProgress := argumentsIH _ argumentsAccepted
-        (here.child (.expression_call_arguments accepted form allocation nonconstructor argumentsAccepted))
+      have argumentsProgress := callArgumentsProgress nonconstructor argumentsAccepted
       have calleeProgress := calleeIH _ _ calleeAccepted
         (here.child (.expression_call_callee accepted form allocation nonconstructor argumentsAccepted indirect calleeAccepted))
       rw [← recording]
       exact allocationProgress.trans (argumentsProgress.trans (calleeProgress.trans
         ((RelativeReadProgress.applyFunctionType application).trans (RelativeReadProgress.recordIndirectCall _ _ _ _))))
     | lengthMethod nonconstructor argumentsAccepted indirect calleeAccepted _ recording =>
-      have argumentsProgress := argumentsIH _ argumentsAccepted
-        (here.child (.expression_call_arguments accepted form allocation nonconstructor argumentsAccepted))
+      have argumentsProgress := callArgumentsProgress nonconstructor argumentsAccepted
       have calleeProgress := calleeIH _ _ calleeAccepted
         (here.child (.expression_call_callee accepted form allocation nonconstructor argumentsAccepted indirect calleeAccepted))
       exact allocationProgress.trans (argumentsProgress.trans (calleeProgress.trans
@@ -966,8 +996,7 @@ private theorem inferFuel_origins_progress_internal :
       | unfold inferAssignedValueFuel at success
       | unfold inferExprsFuel at success
       | unfold inferMatchCasesFuel at success
-    -- No tuple or call gives hints yet (`tupleArguments_plain`, `callArguments_plain`).
-    try simp_all [bind, Except.bind, tupleArguments_plain, callArguments_plain]
+    try simp_all [bind, Except.bind]
     repeat' first | split at success
     all_goals try cases success
     all_goals try simp_all only [exceptPure_eq_ok]

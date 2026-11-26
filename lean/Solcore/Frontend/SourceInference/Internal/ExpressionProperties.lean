@@ -425,8 +425,8 @@ theorem inferExprFuel_success_group_facts
       simp only [innerSuccess, bind, Except.bind] at success
       exact ⟨innerResult, innerState, rfl, success⟩
 
-/-- Invert successful tuple inference into the exact element traversal and
-the final tuple-recording operation. -/
+/-- Invert successful tuple inference into the exact element traversal, on their own or
+against the tuple's hints, and the final tuple-recording operation. -/
 theorem inferExprFuel_success_tuple_facts
     {fuel : Nat} {context : Context} {expression : Syntax.Expr}
     {elements : Syntax.DelimitedList Syntax.Expr}
@@ -437,7 +437,10 @@ theorem inferExprFuel_success_tuple_facts
     (success : inferExprFuel (fuel + 1) context expression expected initial =
       .ok result) :
     ∃ inferredElements elementsState,
-      inferExprsFuel fuel context elements.elements allocated =
+      argumentsWithHints (tupleElementHints expected elements.elements.length allocated)
+          (inferExprsFuel fuel context elements.elements allocated)
+          (fun hints start =>
+            inferConstructorArgumentsFuel fuel context elements.elements hints start) =
           .ok (inferredElements, elementsState) ∧
         recordExpressionWithExpected context expression id
           (Ty.productMany (inferredElements.map (·.type)))
@@ -445,22 +448,16 @@ theorem inferExprFuel_success_tuple_facts
             .ok result := by
   unfold inferExprFuel at success
   simp only [allocationEq, expressionEq, bind, Except.bind] at success
-  -- No tuple gives its elements hints yet, so they are inferred on their own.
-  have noHints : tupleElementHints expected elements.elements.length allocated = none := by
-    unfold tupleElementHints
-    rfl
-  have plain : argumentsWithHints none (inferExprsFuel fuel context elements.elements allocated)
+  cases elementsSuccess : argumentsWithHints
+      (tupleElementHints expected elements.elements.length allocated)
+      (inferExprsFuel fuel context elements.elements allocated)
       (fun hints start =>
-        inferConstructorArgumentsFuel fuel context elements.elements hints start) =
-      inferExprsFuel fuel context elements.elements allocated := rfl
-  rw [noHints, plain] at success
-  cases elementsSuccess : inferExprsFuel fuel context elements.elements
-      allocated with
+        inferConstructorArgumentsFuel fuel context elements.elements hints start) with
   | error error =>
-      simp [elementsSuccess, bind, Except.bind] at success
+      simp [elementsSuccess] at success
   | ok elementsPair =>
       rcases elementsPair with ⟨inferredElements, elementsState⟩
-      simp only [elementsSuccess, bind, Except.bind] at success
+      simp only [elementsSuccess] at success
       exact ⟨inferredElements, elementsState, rfl, success⟩
 
 /-- An operator's builtin is one of the 26 `std.opcodes` functions, which give a word. -/

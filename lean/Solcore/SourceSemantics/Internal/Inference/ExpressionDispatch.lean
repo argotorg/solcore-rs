@@ -524,6 +524,60 @@ theorem
                     tailSuccess
                   exact .cons finalHead tailBases
 
+
+/-- A tuple's elements, either way, keep the state's owner. -/
+theorem tupleArguments_success_owner_eq
+    {fuel : Nat} {inferenceContext : Frontend.SourceInference.Context}
+    {expected : Option TypeSystem.Ty} {sources : List Syntax.Expr}
+    {initial final : Frontend.SourceInference.State} {inferred : List InferredExpression}
+    (success : Detail.tupleArguments fuel inferenceContext expected sources initial =
+      .ok (inferred, final)) :
+    final.owner = initial.owner := by
+  rcases Detail.argumentsWithHints_cases success with plain |
+      ⟨hints, start, hinted, hintedRun, _⟩
+  · exact inferExprsFuel_success_owner_eq plain
+  · have startOwner : start.owner = initial.owner := by
+      rw [(Detail.tupleElementHints_frame hinted).start_eq]
+    exact (Detail.inferConstructorArgumentsFuel_preserves_owner hintedRun).trans startOwner
+
+/-- A tuple's elements, either way, build argument typing bases under a fixed enclosing
+source. -/
+theorem tupleArguments_success_argumentTypingBasesValid_under_ambient_bounded
+    {parentFuel fuel : Nat}
+    {inferenceContext : Frontend.SourceInference.Context}
+    {expected : Option TypeSystem.Ty} {sources : List Syntax.Expr}
+    {initial final evidenceState : Frontend.SourceInference.State}
+    {inferred : List InferredExpression}
+    {ambientNodeSource semanticSource : TypedSource}
+    {target : SourceSemantics.Context}
+    {outer : TypeSystem.Substitution}
+    (roots : List NodeId := [])
+    (fuel_lt : fuel < parentFuel)
+    (initialBelow : initial.NodesBelowNextOccurrence)
+    (resultExtension : TypingSourceExtends (final.toTypedSource roots)
+      ambientNodeSource)
+    (integerPatternsSubset :
+      final.integerPatterns ⊆ evidenceState.integerPatterns)
+    (integerLiteralsSubset :
+      final.integerLiterals ⊆ evidenceState.integerLiterals)
+    (requirementsSubset : final.requirements ⊆ evidenceState.requirements)
+    (childSound : ExpressionChildTypingCallback parentFuel inferenceContext
+      ambientNodeSource semanticSource evidenceState target outer roots)
+    (success : Detail.tupleArguments fuel inferenceContext expected sources initial =
+      .ok (inferred, final)) :
+    ArgumentTypingBasesValid (final.toTypedSource roots) semanticSource target
+      outer inferred := by
+  rcases Detail.argumentsWithHints_cases success with plain |
+      ⟨hints, start, hinted, hintedRun, _⟩
+  · exact inferExprsFuel_success_argumentTypingBasesValid_under_ambient_bounded
+      roots fuel_lt initialBelow resultExtension integerPatternsSubset
+      integerLiteralsSubset requirementsSubset childSound plain
+  · have startBelow : start.NodesBelowNextOccurrence := by
+      rw [(Detail.tupleElementHints_frame hinted).start_eq]
+      exact initialBelow
+    exact inferConstructorArgumentsFuel_success_argumentTypingBasesValid_under_ambient_bounded
+      roots fuel_lt startBelow resultExtension integerPatternsSubset
+      integerLiteralsSubset requirementsSubset childSound hintedRun
 /-- Constructor arguments, closed directly in the final semantic source and
 indexed by their declared payload types.  This is the bounded-provenance
 replacement for the older local theorem whose child callback ranged over
@@ -2476,7 +2530,7 @@ theorem inferExprFuel_success_tuple_expressionTypingBase_under_ambient_bounded
     rw [← stateEq]
     rfl
   have elementsOwner : elementsState.owner = allocated.owner :=
-    inferExprsFuel_success_owner_eq elementsSuccess
+    tupleArguments_success_owner_eq elementsSuccess
   have parentOwner : result.2.owner = initial.owner :=
     Detail.inferExprFuel_preserves_owner success
   have elementsToParent : TypingSourceExtends
@@ -2509,7 +2563,7 @@ theorem inferExprFuel_success_tuple_expressionTypingBase_under_ambient_bounded
   have elementBases : ArgumentTypingBasesValid
       (elementsState.toTypedSource roots) finalized.typedSource active
       finalized.substitution inferredElements :=
-    inferExprsFuel_success_argumentTypingBasesValid_under_ambient_bounded
+    tupleArguments_success_argumentTypingBasesValid_under_ambient_bounded
       (roots := roots) (Nat.lt_succ_self fuel) allocatedBelow
       elementsToEvidence elementsIntegerPatternsSubset elementsIntegerLiteralsSubset
       elementsRequirementsSubset childSound elementsSuccess

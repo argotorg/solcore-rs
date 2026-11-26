@@ -191,43 +191,43 @@ theorem callArguments
     {arguments : Syntax.DelimitedList Syntax.Expr} {id : ExpressionId} {expected : Option Ty}
     {initial : State} {child : List InferredExpression × State} {result : InferredExpression × State}
     (nonconstructor : constructorCalleeCandidates context initial callee = .ok [])
-    (childAccepted : inferExprsFuel fuel context arguments.elements initial = .ok child)
+    (chosen : callArguments fuel context callee arguments.elements initial = .ok child)
     (dispatch : CallExpressionDispatchProvenanceFacts context source callee arguments id expected fuel initial result) :
     BindersRetained child.2.nodes result.2.nodes := by
   cases dispatch with
   | constructor discovery _ _ => simp [nonconstructor] at discovery
   | @selected inferredArguments argumentState name candidates integerLiterals attempt _ actualArguments origin selected recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     have after := (LocalGeneralizationEvents.Progress.recordSelectedCall source callee name inferredArguments attempt).retained
     rw [recorded] at after
     exact (LocalGeneralizationEvents.Progress.selectFunctionCandidateFrom selected).retained.trans after
   | builtin _ actualArguments recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact (LocalGeneralizationEvents.Progress.recordBuiltinFunctionCall recorded).retained
   | arrayLength _ actualArguments _ recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact BindersRetained.recordExpressionWithExpected recorded
   | toArray _ actualArguments _ recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact BindersRetained.recordExpressionWithExpected recorded
   | memrefLoad _ actualArguments _ recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact BindersRetained.recordExpressionWithExpected recorded
   | memrefStore _ actualArguments _ unification recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact (LocalGeneralizationEvents.Progress.unify unification).retained.trans
       (BindersRetained.recordExpressionWithExpected recorded)
   | elementRef _ actualArguments _ recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact BindersRetained.recordExpressionWithExpected recorded
   | @indirect inferredArguments argumentState calleeState inferredCallee application _ actualArguments _ calleeAccepted applicationAccepted recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     have after := (LocalGeneralizationEvents.Progress.recordIndirectCall source inferredCallee inferredArguments application).retained
     rw [recorded] at after
     exact (LocalGeneralizationEvents.inferExprFuel_origins_progress calleeAccepted).retained.trans
       ((LocalGeneralizationEvents.Progress.applyFunctionType applicationAccepted).retained.trans after)
   | @lengthMethod inferredArguments argumentState calleeState inferredCallee _ actualArguments _ calleeAccepted _ recorded =>
-    cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact (LocalGeneralizationEvents.inferExprFuel_origins_progress calleeAccepted).retained.trans
       (BindersRetained.recordExpressionWithExpected recorded)
 
@@ -276,10 +276,15 @@ theorem ChildStep.expression_binders_retained
       Detail.inferExprFuel_success_fieldLength_facts form allocation nonconstructor notBuiltin accepted
     cases Except.ok.inj (baseRun.symm.trans childAccepted)
     exact BindersRetained.recordExpressionWithExpected recorded
-  | expression_tuple accepted form allocation childAccepted =>
+  | expression_tuple accepted form allocation _ chosen =>
     obtain ⟨elements, elementState, elementsRun, recorded⟩ :=
       inferExprFuel_success_tuple_facts form allocation accepted
-    cases Except.ok.inj (elementsRun.symm.trans childAccepted)
+    cases Except.ok.inj (elementsRun.symm.trans chosen)
+    exact BindersRetained.recordExpressionWithExpected recorded
+  | expression_tuple_hinted accepted form allocation _ _ chosen =>
+    obtain ⟨elements, elementState, elementsRun, recorded⟩ :=
+      inferExprFuel_success_tuple_facts form allocation accepted
+    cases Except.ok.inj (elementsRun.symm.trans chosen)
     exact BindersRetained.recordExpressionWithExpected recorded
   | expression_array_elements accepted form allocation childAccepted =>
     obtain ⟨elements, elementsState, element, elementState, unifiedState, elementsRun,
@@ -393,8 +398,11 @@ theorem ChildStep.expression_binders_retained
       inferExprFuel_success_arrayIndex_facts form allocation baseAccepted array accepted
     cases Except.ok.inj (keyRun.symm.trans childAccepted)
     exact BindersRetained.recordExpressionWithExpected recorded
-  | expression_call_arguments accepted form allocation nonconstructor childAccepted =>
-    exact ActualBinderRetention.callArguments nonconstructor childAccepted
+  | expression_call_arguments accepted form allocation nonconstructor _ chosen =>
+    exact ActualBinderRetention.callArguments nonconstructor chosen
+      (inferExprFuel_success_call_dispatch_provenance_facts form allocation accepted)
+  | expression_call_arguments_hinted accepted form allocation nonconstructor _ _ chosen =>
+    exact ActualBinderRetention.callArguments nonconstructor chosen
       (inferExprFuel_success_call_dispatch_provenance_facts form allocation accepted)
   | @expression_call_callee fuel context source expected initial allocated final id value
       callee arguments values argumentState childFinal inferred
@@ -1462,6 +1470,8 @@ theorem ChildStep.nonexpression_binders_retained {parent child : CallIndex}
       exact False.elim nonexpression
   | expression_tuple accepted form allocation child =>
       exact False.elim nonexpression
+  | expression_tuple_hinted accepted form allocation hinted child =>
+      exact False.elim nonexpression
   | expression_array_elements accepted form allocation child =>
       exact False.elim nonexpression
   | expression_slice_children accepted form allocation child =>
@@ -1555,6 +1565,8 @@ theorem ChildStep.nonexpression_binders_retained {parent child : CallIndex}
   | expression_call_constructor accepted form allocation selected fresh child =>
       exact False.elim nonexpression
   | expression_call_arguments accepted form allocation nonconstructor child =>
+      exact False.elim nonexpression
+  | expression_call_arguments_hinted accepted form allocation nonconstructor hinted child =>
       exact False.elim nonexpression
   | expression_call_callee accepted form allocation nonconstructor argumentsAccepted indirect child =>
       exact False.elim nonexpression
@@ -1900,6 +1912,10 @@ theorem ChildStep.captureOrigins
   | @expression_tuple fuel context source elements expected initial allocated final childFinal id value values accepted form allocation child =>
     dsimp only [CallIndex.initial] at origins ⊢
     exact origins.allocateExpressionId allocation
+  | expression_tuple_hinted accepted form allocation hinted child =>
+    dsimp only [CallIndex.initial] at origins ⊢
+    exact (origins.allocateExpressionId allocation).congr_localBinders (by
+      rw [(tupleElementHints_frame hinted).start_eq] <;> rfl)
   | @expression_array_elements fuel context source elements expected initial allocated final childFinal id value values accepted form allocation child =>
     dsimp only [CallIndex.initial] at origins ⊢
     exact origins.allocateExpressionId allocation
@@ -2070,9 +2086,15 @@ theorem ChildStep.captureOrigins
   | @expression_call_arguments fuel context source expected initial allocated final id value callee arguments values childFinal accepted form allocation nonconstructor child =>
     dsimp only [CallIndex.initial] at origins ⊢
     exact origins.allocateExpressionId allocation
+  | expression_call_arguments_hinted accepted form allocation nonconstructor hinted child =>
+    dsimp only [CallIndex.initial] at origins ⊢
+    exact (origins.allocateExpressionId allocation).congr_localBinders (by
+      rw [(callArgumentHints_frame hinted).start_eq] <;> rfl)
   | @expression_call_callee fuel context source expected initial allocated final id value callee arguments values argumentState childFinal inferred accepted form allocation nonconstructor argumentsAccepted indirect child =>
     dsimp only [CallIndex.initial] at origins ⊢
-    exact (origins.allocateExpressionId allocation).inferExprsFuel argumentsAccepted
+    exact (origins.allocateExpressionId allocation).congr_localBinders (by
+      have same := callArguments_success_lexicalScope_eq argumentsAccepted
+      simpa [State.lexicalScope] using congrArg (fun scope : LexicalScope => scope.binders) same)
   | @expression_contextual_constructor fuel context source expected initial allocated final id value dot name arguments dataType constructor typeArguments inferred childFinal accepted form allocation selected child =>
     dsimp only [CallIndex.initial] at origins ⊢
     exact origins.allocateExpressionId allocation

@@ -2779,6 +2779,63 @@ theorem inferExprsFuel_success_ids_fresh
           all_goals simp_all only [List.mem_cons]
           all_goals grind
 
+/-- Constructor-argument inference also returns fresh roots: each argument's id is at or after
+the input's occurrence counter. -/
+theorem inferConstructorArgumentsFuel_success_ids_fresh
+    {fuel : Nat} {context : Context} {sources : List Syntax.Expr} {expectedTypes : List Ty}
+    {state : State} {result : List InferredExpression × State}
+    (success : inferConstructorArgumentsFuel fuel context sources expectedTypes state =
+      .ok result) :
+    ∀ expression ∈ result.1,
+      state.nextOccurrence ≤ expression.id.occurrence.index := by
+  induction sources generalizing expectedTypes state result with
+  | nil =>
+      cases expectedTypes with
+      | nil =>
+          simp only [inferConstructorArgumentsFuel, pure, Except.pure, Except.ok.injEq] at success
+          subst success
+          simp
+      | cons _ _ => simp [inferConstructorArgumentsFuel] at success
+  | cons source sources induction =>
+      cases expectedTypes with
+      | nil => simp [inferConstructorArgumentsFuel] at success
+      | cons expected expectedTypes =>
+          unfold inferConstructorArgumentsFuel at success
+          simp only [bind, Except.bind] at success
+          cases head : inferExprFuel fuel context source (some (state.resolve expected)) state with
+          | error error => simp [head] at success
+          | ok headPair =>
+              rcases headPair with ⟨headExpression, headState⟩
+              simp only [head] at success
+              cases tail : inferConstructorArgumentsFuel fuel context sources expectedTypes
+                  headState with
+              | error error => simp [tail] at success
+              | ok tailPair =>
+                  rcases tailPair with ⟨tailExpressions, tailState⟩
+                  simp only [tail, pure, Except.pure, Except.ok.injEq] at success
+                  subst success
+                  intro current member
+                  simp only [List.mem_cons] at member
+                  rcases member with rfl | member
+                  · exact Nat.le_of_eq (inferExprFuel_success_id_index head).symm
+                  · exact Nat.le_trans (inferExprFuel_nextOccurrence_le head)
+                      (induction tail current member)
+
+/-- A call's arguments, either way, return fresh roots. -/
+theorem callArguments_success_ids_fresh
+    {fuel : Nat} {context : Context} {callee : Syntax.Expr} {sources : List Syntax.Expr}
+    {state : State} {result : List InferredExpression × State}
+    (success : callArguments fuel context callee sources state = .ok result) :
+    ∀ expression ∈ result.1,
+      state.nextOccurrence ≤ expression.id.occurrence.index := by
+  rcases argumentsWithHints_cases success with plain | ⟨hints, start, hinted, inferred, _⟩
+  · exact inferExprsFuel_success_ids_fresh plain
+  · have startNext : start.nextOccurrence = state.nextOccurrence := by
+      rw [(callArgumentHints_frame hinted).start_eq]
+    intro expression member
+    rw [← startNext]
+    exact inferConstructorArgumentsFuel_success_ids_fresh inferred expression member
+
 /-- Successful expression-list inference gives every returned root a distinct
 source identity. -/
 theorem inferExprsFuel_success_ids_nodup
@@ -4307,6 +4364,31 @@ theorem selectFunctionCandidateFrom_recordSelectedCall_preserves_nodesPrefix_of_
 /-- Expression-list inference supplies exactly the root freshness needed by
 the selected-call prefix adapter.  The caller only has to thread the prefix
 through the argument traversal itself. -/
+theorem callArguments_selectFunctionCandidateFrom_recordSelectedCall_preserves_nodesPrefix
+    {fuel : Nat} {context : Context} {callee : Syntax.Expr} {sources : List Syntax.Expr}
+    {initial argumentState : State} {arguments : List InferredExpression}
+    {name : String} {candidates : List ProgramFunctionSignature}
+    {integerLiteralOrigins : List IntegerLiteralOrigin}
+    {call : ExpressionId} {expected : Option Ty}
+    {attempt : CandidateAttemptResult} {source : Syntax.Expr}
+    {baseNodes : List Node} {cutoff : Nat}
+    (argumentsSuccess : callArguments fuel context callee sources initial =
+      .ok (arguments, argumentState))
+    (selection : selectFunctionCandidateFrom context name candidates arguments
+      integerLiteralOrigins call expected argumentState = .ok attempt)
+    (argumentPrefix : baseNodes <+: argumentState.nodes)
+    (baseBelow :
+      ∀ node ∈ baseNodes, node.occurrenceId.index < cutoff)
+    (cutoffLe : cutoff ≤ initial.nextOccurrence) :
+    baseNodes <+:
+      (recordSelectedCall source callee name arguments attempt).2.nodes := by
+  apply
+    selectFunctionCandidateFrom_recordSelectedCall_preserves_nodesPrefix_of_fresh
+      selection argumentPrefix baseBelow
+  intro argument member
+  exact Nat.le_trans cutoffLe
+    (callArguments_success_ids_fresh argumentsSuccess argument member)
+
 theorem inferExprsFuel_selectFunctionCandidateFrom_recordSelectedCall_preserves_nodesPrefix
     {fuel : Nat} {context : Context} {sources : List Syntax.Expr}
     {initial argumentState : State} {arguments : List InferredExpression}
@@ -5251,7 +5333,7 @@ private theorem inference_anchoredNodePrefixExtends :
   case case13 =>
     intros context expression expected initial fuel id allocated allocationEq
       callee sourceArguments expressionEq constructorInduction
-      argumentsInduction _hintedArgumentsInduction calleeInduction
+      argumentsInduction hintedArgumentsInduction calleeInduction
     unfold PreservesAnchoredNodePrefix
     intro result success
     have overallSuccess := success
@@ -5259,8 +5341,6 @@ private theorem inference_anchoredNodePrefixExtends :
       allocateExpressionId_success_anchoredNodePrefixExtends allocationEq
     unfold inferExprFuel at success
     simp only [allocationEq, expressionEq, bind, Except.bind] at success
-    -- No call gives hints yet (`callArguments_plain`).
-    rw [callArguments_plain] at success
     cases candidatesResult :
         constructorCalleeCandidates context allocated callee with
     | error error =>
@@ -5294,7 +5374,7 @@ private theorem inference_anchoredNodePrefixExtends :
                   rcases missing with ⟨qualifiers, name⟩
                   simp at success
               | none =>
-                cases argumentsResult : inferExprsFuel fuel context
+                cases argumentsResult : callArguments fuel context callee
                     sourceArguments.elements allocated with
                 | error error =>
                     simp [argumentsResult, bind, Except.bind] at success
@@ -5302,8 +5382,16 @@ private theorem inference_anchoredNodePrefixExtends :
                     rcases argumentsPair with ⟨arguments, argumentState⟩
                     simp only [argumentsResult, bind, Except.bind,
                       Prod.eta] at success
-                    have argumentsExtends := argumentsInduction
-                      (arguments, argumentState) argumentsResult
+                    have argumentsExtends : AnchoredNodePrefixExtends allocated argumentState :=
+                      callArguments_preserved
+                        (property := fun state result => AnchoredNodePrefixExtends state result.2)
+                        argumentsResult
+                        (fun start startEq result found => by
+                          rw [startEq] at found
+                          exact AnchoredNodePrefixExtends.of_inference found)
+                        (fun arguments final found => argumentsInduction (arguments, final) found)
+                        (fun hints start arguments final found =>
+                          hintedArgumentsInduction hints start (arguments, final) found)
                     have throughArguments := allocationExtends.trans
                       argumentsExtends
                     have finishSelected
@@ -5332,7 +5420,7 @@ private theorem inference_anchoredNodePrefixExtends :
                           throughArguments.preserves_nodesPrefix nodesPrefix
                             baseBelow cutoffLe
                         exact
-                          inferExprsFuel_selectFunctionCandidateFrom_recordSelectedCall_preserves_nodesPrefix
+                          callArguments_selectFunctionCandidateFrom_recordSelectedCall_preserves_nodesPrefix
                             argumentsResult selectionSuccess argumentPrefix
                             baseBelow
                             (Nat.le_trans cutoffLe

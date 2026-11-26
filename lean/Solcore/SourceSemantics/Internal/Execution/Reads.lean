@@ -461,6 +461,43 @@ private theorem constructor_fitting_local {expected : Option Ty}
   · cases Except.ok.inj accepted; rfl
   · exact localReadScope_unify_preserves_nextLocal accepted
 
+/-- The hints' start state has the arm's local allocator. -/
+private theorem tupleHints_local {expected : Option Ty} {arity : Nat} {initial start : State}
+    {hints : List Ty} (hinted : tupleElementHints expected arity initial = some (hints, start)) :
+    initial.nextLocal ≤ start.nextLocal := by
+  rw [(tupleElementHints_frame hinted).start_eq]
+  exact Nat.le_refl _
+
+/-- The hints' start state has the arm's local allocator. -/
+private theorem callHints_local {context : SourceInference.Context} {callee : Syntax.Expr}
+    {arity : Nat} {initial start : State} {hints : List Ty}
+    (hinted : callArgumentHints context callee arity initial = some (hints, start)) :
+    initial.nextLocal ≤ start.nextLocal := by
+  rw [(callArgumentHints_frame hinted).start_eq]
+  exact Nat.le_refl _
+
+/-- A tuple's elements, either way, advance the local allocator. -/
+private theorem tupleArguments_local {fuel : Nat} {context : SourceInference.Context}
+    {expected : Option Ty} {sources : List Syntax.Expr} {initial : State}
+    {result : List InferredExpression × State}
+    (accepted : tupleArguments fuel context expected sources initial = .ok result) :
+    initial.nextLocal ≤ result.2.nextLocal := by
+  rcases argumentsWithHints_cases accepted with plain | ⟨hints, start, hinted, inferred, _⟩
+  · exact inferExprsFuel_nextLocal_le plain
+  · exact Nat.le_trans (tupleHints_local hinted)
+      (LocalReadScopeProgress.inferConstructorArgumentsFuel_scope_progress inferred).next
+
+/-- A call's arguments, either way, advance the local allocator. -/
+private theorem callArguments_local {fuel : Nat} {context : SourceInference.Context}
+    {callee : Syntax.Expr} {sources : List Syntax.Expr} {initial : State}
+    {result : List InferredExpression × State}
+    (accepted : callArguments fuel context callee sources initial = .ok result) :
+    initial.nextLocal ≤ result.2.nextLocal := by
+  rcases argumentsWithHints_cases accepted with plain | ⟨hints, start, hinted, inferred, _⟩
+  · exact inferExprsFuel_nextLocal_le plain
+  · exact Nat.le_trans (callHints_local hinted)
+      (LocalReadScopeProgress.inferConstructorArgumentsFuel_scope_progress inferred).next
+
 open Lean Meta Elab Tactic in
 elab "collect_local_allocator" : tactic => withMainContext do
   let hypotheses := (← getLCtx).getFVarIds
@@ -469,6 +506,7 @@ elab "collect_local_allocator" : tactic => withMainContext do
       ``fresh_local, ``hidden_local, ``constructor_local, ``lambda_prefix_local,
       ``assignment_fitting_local, ``constructor_fitting_local,
       ``inferExprFuel_nextLocal_le, ``inferExprsFuel_nextLocal_le,
+      ``tupleHints_local, ``callHints_local, ``tupleArguments_local, ``callArguments_local,
       ``inferStatementsFuel_nextLocal_le, ``inferStatementFuel_nextLocal_le,
       ``inferForItemsFuel_nextLocal_le, ``inferForItemFuel_nextLocal_le,
       ``inferMatchCasesFuel_nextLocal_le, ``inferMatchPatternFuel_nextLocal_le,
@@ -632,11 +670,19 @@ theorem ChildStep.local_suffix {parent child : CallIndex} (step : ChildStep pare
       all_goals simp only [CallIndex.Accepted] at *
       all_goals unfold inferExprFuel at accepted
       finish_local_suffix accepted
-  | expression_tuple accepted form allocation child =>
+  | expression_tuple accepted form allocation child chosen =>
       all_goals simp only [CallIndex.Accepted] at *
       all_goals unfold inferExprFuel at accepted
-      -- No tuple or call gives hints yet (`tupleArguments_plain`).
-      all_goals simp only [tupleArguments_plain] at accepted
+      all_goals unfold tupleArguments at chosen
+      all_goals simp only [allocation, form, bind, Except.bind] at accepted
+      all_goals simp only [chosen] at accepted
+      finish_local_suffix accepted
+  | expression_tuple_hinted accepted form allocation hinted child chosen =>
+      all_goals simp only [CallIndex.Accepted] at *
+      all_goals unfold inferExprFuel at accepted
+      all_goals unfold tupleArguments at chosen
+      all_goals simp only [allocation, form, bind, Except.bind] at accepted
+      all_goals simp only [chosen] at accepted
       finish_local_suffix accepted
   | expression_array_elements accepted form allocation child =>
       all_goals simp only [CallIndex.Accepted] at *
@@ -847,11 +893,19 @@ theorem ChildStep.local_suffix {parent child : CallIndex} (step : ChildStep pare
       all_goals simp only [CallIndex.Accepted] at *
       all_goals unfold inferExprFuel at accepted
       finish_local_suffix accepted
-  | expression_call_arguments accepted form allocation nonconstructor child =>
+  | expression_call_arguments accepted form allocation nonconstructor child chosen =>
       all_goals simp only [CallIndex.Accepted] at *
       all_goals unfold inferExprFuel at accepted
-      -- No tuple or call gives hints yet (`callArguments_plain`).
-      all_goals simp only [callArguments_plain] at accepted
+      all_goals unfold callArguments at chosen
+      all_goals simp only [allocation, form, bind, Except.bind] at accepted
+      all_goals simp only [chosen] at accepted
+      finish_local_suffix accepted
+  | expression_call_arguments_hinted accepted form allocation nonconstructor hinted child chosen =>
+      all_goals simp only [CallIndex.Accepted] at *
+      all_goals unfold inferExprFuel at accepted
+      all_goals unfold callArguments at chosen
+      all_goals simp only [allocation, form, bind, Except.bind] at accepted
+      all_goals simp only [chosen] at accepted
       finish_local_suffix accepted
   | @expression_call_callee fuel context source expected initial allocated final id value
       callee arguments values argumentState childFinal inferred

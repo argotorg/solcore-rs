@@ -536,6 +536,11 @@ example :=
   @Solcore.Frontend.SourceInference.Detail.tupleArguments_preserved
 example :=
   @Solcore.Frontend.SourceInference.Detail.callArguments_preserved
+-- A tuple's and a call's arguments as their arms infer them, the choice at their hints.
+example :=
+  @Solcore.Frontend.SourceInference.Detail.tupleArguments
+example :=
+  @Solcore.Frontend.SourceInference.Detail.callArguments
 -- With no hints, the arguments are the ones inferred on their own; no call or tuple gives hints
 -- yet.
 example : ∀ plain infer,

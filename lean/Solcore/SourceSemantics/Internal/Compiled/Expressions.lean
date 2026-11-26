@@ -2301,50 +2301,76 @@ theorem expressionRetained_call_for {callProvenance : CallIndex → Prop}
     exact constructor_call_for checked descend (recursive childFuel (Nat.lt_succ_self _)) here form
       (by simpa only [allocation] using discovery) boundary
   | selected nonconstructor argumentsSuccess origin selection recording =>
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsSuccess)
-    have argumentCalls := OrderedExpressionCalls.of_call descend argumentsHere argumentsSuccess
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
+    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
+      argumentsSuccess callArguments_kept_none)
+    have argumentCalls := OrderedExpressionCalls.of_call descend argumentsHere argumentsPlain
     exact selectedCall_typing_for checked
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
-      boundary invariant operational expectedBelow argumentCalls argumentsSuccess selection recording origin.candidatesSubset
+      boundary invariant operational expectedBelow argumentCalls argumentsPlain selection recording origin.candidatesSubset
   | builtin nonconstructor argumentsSuccess recording =>
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsSuccess)
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
+    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
+      argumentsSuccess callArguments_kept_none)
     exact builtinCall_typing_for checked descend
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
-      boundary invariant operational expectedBelow argumentsHere argumentsSuccess recording
+      boundary invariant operational expectedBelow argumentsHere argumentsPlain recording
   | arrayLength nonconstructor argumentsSuccess argument recording =>
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsSuccess)
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
+    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
+      argumentsSuccess callArguments_kept_none)
     exact arrayLengthCall_typing_for checked descend
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
-      boundary invariant operational expectedBelow argumentsHere argumentsSuccess argument recording
+      boundary invariant operational expectedBelow argumentsHere argumentsPlain argument recording
   | toArray nonconstructor argumentsSuccess argument recording =>
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsSuccess)
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
+    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
+      argumentsSuccess callArguments_kept_none)
     exact toArrayCall_typing_for checked descend
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
-      boundary invariant operational expectedBelow argumentsHere argumentsSuccess argument recording
+      boundary invariant operational expectedBelow argumentsHere argumentsPlain argument recording
   | memrefLoad nonconstructor argumentsSuccess argument recording =>
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsSuccess)
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
+    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
+      argumentsSuccess callArguments_kept_none)
     exact memrefLoadCall_typing_for checked descend
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
-      boundary invariant operational expectedBelow argumentsHere argumentsSuccess argument recording
+      boundary invariant operational expectedBelow argumentsHere argumentsPlain argument recording
   | memrefStore nonconstructor argumentsSuccess argument unification recording =>
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsSuccess)
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
+    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
+      argumentsSuccess callArguments_kept_none)
     exact memrefStoreCall_typing_for checked descend
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
-      boundary invariant operational expectedBelow argumentsHere argumentsSuccess argument unification recording
+      boundary invariant operational expectedBelow argumentsHere argumentsPlain argument unification recording
   | elementRef nonconstructor argumentsSuccess argument recording =>
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsSuccess)
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
+    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
+      argumentsSuccess callArguments_kept_none)
     exact elementRefCall_typing_for checked descend
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
-      boundary invariant operational expectedBelow argumentsHere argumentsSuccess argument recording
+      boundary invariant operational expectedBelow argumentsHere argumentsPlain argument recording
   | lengthMethod nonconstructor argumentsSuccess indirect calleeSuccess _ recording =>
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
     have calleeHere := descend here (.expression_call_callee boundary.accepted form allocation nonconstructor argumentsSuccess indirect calleeSuccess)
     exact lengthMethodCall_typing_for checked recursive boundary invariant operational expectedBelow
-      argumentsSuccess calleeHere calleeSuccess recording
+      argumentsPlain calleeHere calleeSuccess recording
   | indirect nonconstructor argumentsSuccess indirect calleeSuccess applicationSuccess recording =>
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsSuccess)
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
+    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
+      argumentsSuccess callArguments_kept_none)
     have calleeHere := descend here (.expression_call_callee boundary.accepted form allocation nonconstructor argumentsSuccess indirect calleeSuccess)
     exact indirectCall_typing_for checked descend recursive boundary invariant operational expectedBelow
-      argumentsHere argumentsSuccess calleeHere calleeSuccess applicationSuccess recording
+      argumentsHere argumentsPlain calleeHere calleeSuccess applicationSuccess recording
 
 theorem expressionRetained_call
     {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}

@@ -6021,6 +6021,90 @@ theorem inferExprsFuel_success_expressionsHaveTypes
                   exact .cons (expressionSound headSuccess)
                     (induction tailSuccess)
 
+/-- Constructor-argument inference types each argument at its own inferred type, as
+expression-list inference does, given each argument's typing at any expected type. -/
+theorem inferConstructorArgumentsFuel_success_expressionsHaveTypes
+    {source : TypedSource} {target : SourceSemantics.Context}
+    {outer : TypeSystem.Substitution}
+    {fuel : Nat} {inferenceContext : Frontend.SourceInference.Context}
+    {sources : List Syntax.Expr} {expectedTypes : List TypeSystem.Ty}
+    {state final : Frontend.SourceInference.State}
+    {inferred : List InferredExpression}
+    (expressionSound :
+      ∀ {expression : Syntax.Expr} {expected : Option TypeSystem.Ty}
+        {childInitial childFinal : Frontend.SourceInference.State}
+        {child : InferredExpression},
+        Detail.inferExprFuel fuel inferenceContext expression expected
+            childInitial = .ok (child, childFinal) →
+          ExpressionHasType source target child.id
+            (outer.apply child.type))
+    (success : Detail.inferConstructorArgumentsFuel fuel inferenceContext sources
+      expectedTypes state = .ok (inferred, final)) :
+    ExpressionsHaveTypes source target (inferred.map (·.id))
+      (inferred.map fun expression => outer.apply expression.type) := by
+  induction sources generalizing expectedTypes state inferred final with
+  | nil =>
+      cases expectedTypes with
+      | nil =>
+          simp only [Detail.inferConstructorArgumentsFuel, pure, Pure.pure,
+            Except.pure, Except.ok.injEq, Prod.mk.injEq] at success
+          rcases success with ⟨rfl, rfl⟩
+          exact .nil target
+      | cons expected expectedTypes =>
+          simp [Detail.inferConstructorArgumentsFuel] at success
+  | cons expression rest induction =>
+      cases expectedTypes with
+      | nil => simp [Detail.inferConstructorArgumentsFuel] at success
+      | cons expected expectedTypes =>
+          unfold Detail.inferConstructorArgumentsFuel at success
+          cases headSuccess : Detail.inferExprFuel fuel inferenceContext
+              expression (some (state.resolve expected)) state with
+          | error error =>
+              simp [headSuccess, bind, Except.bind] at success
+          | ok headPair =>
+              rcases headPair with ⟨head, headState⟩
+              simp only [headSuccess, bind, Except.bind] at success
+              cases tailSuccess : Detail.inferConstructorArgumentsFuel fuel
+                  inferenceContext rest expectedTypes headState with
+              | error error =>
+                  simp [tailSuccess] at success
+              | ok tailPair =>
+                  rcases tailPair with ⟨tail, tailState⟩
+                  simp only [tailSuccess, pure, Pure.pure, Except.pure]
+                    at success
+                  injection success with resultEq
+                  cases resultEq
+                  exact .cons (expressionSound headSuccess)
+                    (induction tailSuccess)
+
+/-- A tuple's elements, either way, are typed at their inferred types. -/
+theorem tupleArguments_success_expressionsHaveTypes
+    {source : TypedSource} {target : SourceSemantics.Context}
+    {outer : TypeSystem.Substitution}
+    {fuel : Nat} {inferenceContext : Frontend.SourceInference.Context}
+    {expected : Option TypeSystem.Ty} {sources : List Syntax.Expr}
+    {state final : Frontend.SourceInference.State}
+    {inferred : List InferredExpression}
+    (expressionSound :
+      ∀ {childFuel : Nat} {expression : Syntax.Expr}
+        {childExpected : Option TypeSystem.Ty}
+        {childInitial childFinal : Frontend.SourceInference.State}
+        {child : InferredExpression},
+        Detail.inferExprFuel childFuel inferenceContext expression childExpected
+            childInitial = .ok (child, childFinal) →
+          ExpressionHasType source target child.id
+            (outer.apply child.type))
+    (success : Detail.tupleArguments fuel inferenceContext expected sources state =
+      .ok (inferred, final)) :
+    ExpressionsHaveTypes source target (inferred.map (·.id))
+      (inferred.map fun expression => outer.apply expression.type) := by
+  rcases Detail.argumentsWithHints_cases success with plain |
+      ⟨hints, start, _, hintedRun, _⟩
+  · exact inferExprsFuel_success_expressionsHaveTypes
+      (fun childSuccess => expressionSound childSuccess) plain
+  · exact inferConstructorArgumentsFuel_success_expressionsHaveTypes
+      (fun childSuccess => expressionSound childSuccess) hintedRun
+
 /-- A retained synthetic tuple is typed by the pointwise typings of its
 children.  The tuple owns no requirements or output coercions. -/
 private theorem syntheticTupleExpressionHasType_afterSubstitution
@@ -24742,7 +24826,7 @@ theorem inferExprFuel_success_tuple_expressionTypingBase_scoped_of_retained
       (inferredElements.map (·.id))
       (inferredElements.map fun element =>
         later.inference.substitution.apply element.type) :=
-    inferExprsFuel_success_expressionsHaveTypes
+    tupleArguments_success_expressionsHaveTypes
       (fun childSuccess => expressionSound childSuccess) elementsSuccess
   have formType : ExpressionFormHasRawType semanticSource active
       ((ExpressionForm.tuple (inferredElements.map (·.id))).applySubstitution

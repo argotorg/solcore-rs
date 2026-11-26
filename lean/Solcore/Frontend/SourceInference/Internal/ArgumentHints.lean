@@ -16,6 +16,23 @@ namespace Solcore.Frontend.SourceInference.Detail
 
 open TypeSystem
 
+/-- A tuple's elements as the tuple arm infers them: on their own, or against the tuple's hints. -/
+abbrev tupleArguments (fuel : Nat) (context : Context) (expected : Option Ty)
+    (sources : List Syntax.Expr) (state : State) :
+    Except Error (List InferredExpression × State) :=
+  argumentsWithHints (tupleElementHints expected sources.length state)
+    (inferExprsFuel fuel context sources state)
+    (fun hints start => inferConstructorArgumentsFuel fuel context sources hints start)
+
+/-- A call's arguments as the call arm infers them: on their own, or against the callee's
+hints. -/
+abbrev callArguments (fuel : Nat) (context : Context) (callee : Syntax.Expr)
+    (sources : List Syntax.Expr) (state : State) :
+    Except Error (List InferredExpression × State) :=
+  argumentsWithHints (callArgumentHints context callee sources.length state)
+    (inferExprsFuel fuel context sources state)
+    (fun hints start => inferConstructorArgumentsFuel fuel context sources hints start)
+
 /-- A property of the arm's state and the arguments' result, which the arguments inferred on
 their own have, which the hinted ones have from their start state, and which passes from a start
 state to the arm's state whenever the two differ only in their type-variable counter, holds of

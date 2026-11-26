@@ -245,6 +245,27 @@ theorem expression_tuple
   subst allocated
   exact ⟨inputs.ready.allocateExpressionId, inputs.wellFormed, inputs.catalog, trivial⟩
 
+theorem expression_tuple_hinted
+      {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
+      {elements : Syntax.DelimitedList Syntax.Expr} {expected : Option Ty}
+      {initial allocated final start childFinal : State} {id : ExpressionId}
+      {value : InferredExpression} {values : List InferredExpression} {hints : List Ty}
+      (_accepted : (CallIndex.expression (fuel + 1) context source expected
+        initial value final).Accepted)
+      (_form : source.value = .tuple elements)
+      (allocation : initial.allocateExpressionId = (id, allocated))
+      (hinted : tupleElementHints expected elements.elements.length allocated =
+        some (hints, start))
+      (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs) :
+      (CallIndex.constructorArguments fuel context elements.elements hints start values
+        childFinal).Inputs := by
+  have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
+  subst allocated
+  have frame := tupleElementHints_frame hinted
+  exact ⟨(argumentHints_start_ready frame inputs.ready.allocateExpressionId).2,
+    argumentHints_start_wellFormed frame inputs.wellFormed, inputs.catalog,
+    tupleElementHints_variablesBelow inputs.ready.allocateExpressionId inputs.bounds hinted⟩
+
 theorem expression_array_elements
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
       {elements : Syntax.DelimitedList Syntax.Expr} {expected : Option Ty}
@@ -295,6 +316,28 @@ theorem expression_call_arguments
   have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
   subst allocated
   exact ⟨inputs.ready.allocateExpressionId, inputs.wellFormed, inputs.catalog, trivial⟩
+
+theorem expression_call_arguments_hinted
+      {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
+      {expected : Option Ty} {initial allocated final : State} {id : ExpressionId}
+      {value : InferredExpression}
+      {callee : Syntax.Expr} {arguments : Syntax.DelimitedList Syntax.Expr}
+      {values : List InferredExpression} {hints : List Ty} {start childFinal : State}
+      (_accepted : (CallIndex.expression (fuel + 1) context source expected initial value final).Accepted)
+      (_form : source.value = .call callee arguments)
+      (allocation : initial.allocateExpressionId = (id, allocated))
+      (hinted : callArgumentHints context callee arguments.elements.length allocated =
+        some (hints, start))
+      (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs) :
+      (CallIndex.constructorArguments fuel context arguments.elements hints start values
+        childFinal).Inputs := by
+  have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
+  subst allocated
+  have frame := callArgumentHints_frame hinted
+  exact ⟨(argumentHints_start_ready frame inputs.ready.allocateExpressionId).2,
+    argumentHints_start_wellFormed frame inputs.wellFormed, inputs.catalog,
+    callArgumentHints_variablesBelow inputs.ready.allocateExpressionId inputs.catalog.formation
+      hinted⟩
 
 theorem expression_unary
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
@@ -450,15 +493,16 @@ theorem expression_call_callee
       (_form : source.value = .call callee arguments)
       (allocation : initial.allocateExpressionId = (id, allocated))
       (_nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsAccepted : inferExprsFuel fuel context arguments.elements allocated = .ok (values, argumentState))
+      (argumentsAccepted : callArguments fuel context callee arguments.elements allocated =
+        .ok (values, argumentState))
       (_indirect : IndirectCalleeAt context callee argumentState)
       (_child : (CallIndex.expression fuel context callee none argumentState inferred childFinal).Accepted)
       (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs) : (CallIndex.expression fuel context callee none argumentState inferred childFinal).Inputs := by
   have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
   subst allocated
-  have properties := inferExprsFuel_inferenceProperties inputs.ready.allocateExpressionId
+  have properties := callArguments_inferenceProperties inputs.ready.allocateExpressionId
     inputs.catalog.formation inputs.catalog.canonical argumentsAccepted
-  exact ⟨properties.2.1, (inferExprsFuel_direct_progress argumentsAccepted).wellFormed inputs.wellFormed,
+  exact ⟨properties.2.1, (callArguments_direct_progress argumentsAccepted).wellFormed inputs.wellFormed,
     inputs.catalog, (by intro type member; cases member)⟩
 
 theorem expression_conditional_then
@@ -972,6 +1016,8 @@ theorem ChildStep.inputs {parent child : CallIndex}
       | solve | apply ActualExpressionInputs.expression_array_elements <;> assumption
       | solve | apply ActualExpressionInputs.expression_slice_children <;> assumption
       | solve | apply ActualExpressionInputs.expression_call_arguments <;> assumption
+      | solve | apply ActualExpressionInputs.expression_tuple_hinted <;> assumption
+      | solve | apply ActualExpressionInputs.expression_call_arguments_hinted <;> assumption
       | solve | apply ActualExpressionInputs.expression_unary <;> assumption
       | solve | apply ActualExpressionInputs.expression_binary_left <;> assumption
       | solve | apply ActualExpressionInputs.expression_index_base <;> assumption
@@ -1777,6 +1823,19 @@ private theorem expressionsRun {fuel : Nat} {context : SourceInference.Context} 
     (accepted : inferExprsFuel fuel context sources initial = .ok (values, final))
     (below : initial.LocalBindersBelowNextLocal) : final.LocalBindersBelowNextLocal :=
   inferExprsFuel_preserves_localBindersBelowNextLocal below accepted
+private theorem callArgumentsRun {fuel : Nat} {context : SourceInference.Context}
+    {callee : Syntax.Expr} {sources : List Syntax.Expr}
+    {initial : State} {values : List InferredExpression} {final : State}
+    (accepted : callArguments fuel context callee sources initial = .ok (values, final))
+    (below : initial.LocalBindersBelowNextLocal) : final.LocalBindersBelowNextLocal :=
+  callArguments_preserved (property := fun state result =>
+      state.LocalBindersBelowNextLocal → result.2.LocalBindersBelowNextLocal) accepted
+    (fun start startEq _ found below => found (by rw [startEq]; exact below))
+    (fun _ _ found below => inferExprsFuel_preserves_localBindersBelowNextLocal below found)
+    (fun _ _ _ _ found below => inferConstructorArgumentsFuel_preserves
+      (fun found below => inferExprFuel_preserves_localBindersBelowNextLocal below found)
+      found below)
+    below
 private theorem placeRun {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
     {initial : State} {place : PlaceResolution} {final : State}
     (accepted : inferPlaceFuel fuel context source initial = .ok (place, final))
@@ -1827,6 +1886,18 @@ private theorem scrutineesRun {fuel : Nat} {context : SourceInference.Context} {
     (below : initial.LocalBindersBelowNextLocal) : final.LocalBindersBelowNextLocal :=
   match_scrutinee below accepted
 
+private theorem tupleHintsBelow {expected : Option Ty} {arity : Nat} {initial start : State}
+    {hints : List Ty} (hinted : tupleElementHints expected arity initial = some (hints, start))
+    (below : initial.LocalBindersBelowNextLocal) : start.LocalBindersBelowNextLocal := by
+  rw [(tupleElementHints_frame hinted).start_eq]
+  exact below
+private theorem callHintsBelow {context : SourceInference.Context} {callee : Syntax.Expr}
+    {arity : Nat} {initial start : State} {hints : List Ty}
+    (hinted : callArgumentHints context callee arity initial = some (hints, start))
+    (below : initial.LocalBindersBelowNextLocal) : start.LocalBindersBelowNextLocal := by
+  rw [(callArgumentHints_frame hinted).start_eq]
+  exact below
+
 theorem child_bound {parent child : CallIndex} (inputs : parent.Inputs)
     (below : parent.initial.LocalBindersBelowNextLocal) (step : ChildStep parent child) :
     child.initial.LocalBindersBelowNextLocal := by
@@ -1836,7 +1907,8 @@ theorem child_bound {parent child : CallIndex} (inputs : parent.Inputs)
     expressionAllocation, statementAllocation, freshAllocation, hiddenAllocation,
     constructorAllocation, optionalFit, assignedFit,
     expressionRun, expressionsRun, placeRun, itemsRun, itemRun, unifyRun,
-    statementsRun, statementRun, parametersRun, patternRun, lambdaPrefixRun, scrutineesRun]
+    statementsRun, statementRun, parametersRun, patternRun, lambdaPrefixRun, scrutineesRun,
+    tupleHintsBelow, callHintsBelow, callArgumentsRun]
 
   case statement_if_else fuel context source expected initial allocated id result condition thenBody elseBody
       conditionValue conditionState body thenResult elseResult accepted form allocation conditionAccepted hasElse thenAccepted child =>
@@ -2127,12 +2199,36 @@ elab "collect_actual_sibling_cutoff" : tactic => withMainContext do
     catch _ => saved.restore
 end LocalReadCutoff
 
+private theorem tupleHintsCutoff {expected : Option Ty} {arity : Nat} {initial start : State}
+    {hints : List Ty} (hinted : tupleElementHints expected arity initial = some (hints, start))
+    (cutoff : LocalReadCutoff initial) : LocalReadCutoff start := by
+  rw [(tupleElementHints_frame hinted).start_eq]
+  exact cutoff
+
+private theorem callHintsCutoff {context : SourceInference.Context} {callee : Syntax.Expr}
+    {arity : Nat} {initial start : State} {hints : List Ty}
+    (hinted : callArgumentHints context callee arity initial = some (hints, start))
+    (cutoff : LocalReadCutoff initial) : LocalReadCutoff start := by
+  rw [(callArgumentHints_frame hinted).start_eq]
+  exact cutoff
+
 theorem ChildStep.read_cutoff {parent child : CallIndex} (inputs : parent.Inputs)
     (below : parent.initial.LocalBindersBelowNextLocal)
     (allocated : parent.initial.DirectRequirementsAllocated)
     (previous : LocalReadCutoff parent.initial) (step : ChildStep parent child) :
     LocalReadCutoff child.initial := by
   cases step
+  case expression_call_callee accepted form allocation nonconstructor argumentsAccepted _ _ =>
+    -- The callee starts where the chosen arguments end: the plain run's or the kept hinted run's.
+    have allocatedCutoff := LocalReadCutoff.allocated_expression allocation previous
+    rcases argumentsWithHints_kept_cases argumentsAccepted with
+      ⟨plainKept, found⟩ | ⟨hints, start, hinted, kept, inferred⟩
+    · exact LocalReadCutoff.child_transition inputs below allocated
+        (.expression_call_arguments accepted form allocation nonconstructor found argumentsAccepted
+          plainKept) allocatedCutoff
+    · exact LocalReadCutoff.child_transition inputs below allocated
+        (.expression_call_arguments_hinted accepted form allocation nonconstructor hinted inferred
+          argumentsAccepted kept) (callHintsCutoff hinted allocatedCutoff)
   case assignedValue_value accepted targetAccepted fitting child =>
     split at fitting
     all_goals try cases Except.ok.inj fitting
@@ -2153,7 +2249,7 @@ theorem ChildStep.read_cutoff {parent child : CallIndex} (inputs : parent.Inputs
   all_goals collect_cutoff_prefix
   all_goals simp only [CallIndex.initial, CallIndex.final] at *
   all_goals try solve_by_elim (maxDepth := 10) (transparency := .reducible)
-    [LocalReadCutoff.restore]
+    [LocalReadCutoff.restore, tupleHintsCutoff, callHintsCutoff]
   case statement_match_cases =>
     have scrutinee := LocalReadCutoff.match_prefix inputs below allocated previous
       (by assumption) (by assumption) (by assumption) (by assumption)

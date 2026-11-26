@@ -83,6 +83,31 @@ private theorem scrutinee_prefix {fuel : Nat} {context : SourceInference.Context
       exact progress.trans ((Progress.allocateExpressionId _).trans
         (Progress.recordExpression _ _ (by intro _ _ impossible; cases impossible)))
 
+/-- The hints' start state differs from the arm's only in its inference state. -/
+private theorem tupleHints_boundaries {expected : Option Ty} {arity : Nat} {initial start : State}
+    {hints : List Ty} (hinted : tupleElementHints expected arity initial = some (hints, start)) :
+    Progress initial start := by
+  rw [(tupleElementHints_frame hinted).start_eq]
+  exact Progress.of_inference (Progress.refl _)
+
+private theorem callHints_boundaries {context : SourceInference.Context} {callee : Syntax.Expr}
+    {arity : Nat} {initial start : State} {hints : List Ty}
+    (hinted : callArgumentHints context callee arity initial = some (hints, start)) :
+    Progress initial start := by
+  rw [(callArgumentHints_frame hinted).start_eq]
+  exact Progress.of_inference (Progress.refl _)
+
+/-- A call's arguments, inferred either way. -/
+private theorem callArguments_boundaries {fuel : Nat} {context : SourceInference.Context}
+    {callee : Syntax.Expr} {sources : List Syntax.Expr} {initial : State}
+    {result : List InferredExpression × State}
+    (accepted : callArguments fuel context callee sources initial = .ok result) :
+    Progress initial result.2 :=
+  callArguments_preserved (property := fun state result => Progress state result.2) accepted
+    (fun start startEq result found => by rw [startEq] at found; exact Progress.of_inference found)
+    (fun _ _ found => inferExprsFuel_boundaries_progress found)
+    (fun _ _ _ _ found => inferConstructorArgumentsFuel_boundaries_progress found)
+
 open Lean Meta Elab Tactic in
 elab "collect_boundary_prefix" : tactic => withMainContext do
   let hypotheses := (← getLCtx).getFVarIds
@@ -94,7 +119,8 @@ elab "collect_boundary_prefix" : tactic => withMainContext do
       ``inferForItemsFuel_boundaries_progress, ``inferForItemFuel_boundaries_progress,
       ``inferPlaceFuel_boundaries_progress,
       ``Progress.inferMatchPatternFuel, ``Progress.bindLambdaParameters,
-      ``Progress.unify] do
+      ``Progress.unify, ``tupleHints_boundaries, ``callHints_boundaries,
+      ``callArguments_boundaries] do
     for hypothesis in hypotheses do
       let saved ← saveState
       try
@@ -233,18 +259,33 @@ theorem expression_tuple
       {elements : Syntax.DelimitedList Syntax.Expr} {expected : Option Ty}
       {initial allocated final childFinal : State} {id : ExpressionId}
       {value : InferredExpression} {values : List InferredExpression}
-      (accepted : (CallIndex.expression (fuel + 1) context source expected
+      (_accepted : (CallIndex.expression (fuel + 1) context source expected
         initial value final).Accepted)
-      (form : source.value = .tuple elements)
+      (_form : source.value = .tuple elements)
       (allocation : initial.allocateExpressionId = (id, allocated))
       (child : inferExprsFuel fuel context elements.elements allocated =
         .ok (values, childFinal))
-      (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs)
+      (_inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs)
       (backed : LiveTemplatesBacked initial) : LiveTemplatesBacked (CallIndex.expressions fuel context elements.elements allocated values childFinal).initial := by
-  have step : ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expressions fuel context elements.elements allocated values childFinal) := .expression_tuple accepted form allocation child
-  have childInputs := step.inputs inputs
   have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
   subst allocated
+  exact backed.allocateExpressionId
+
+theorem expression_tuple_hinted
+      {fuel : Nat} {context : SourceInference.Context}
+      {elements : Syntax.DelimitedList Syntax.Expr} {expected : Option Ty}
+      {initial allocated start childFinal : State} {id : ExpressionId}
+      {values : List InferredExpression} {hints : List Ty}
+      (allocation : initial.allocateExpressionId = (id, allocated))
+      (hinted : tupleElementHints expected elements.elements.length allocated =
+        some (hints, start))
+      (backed : LiveTemplatesBacked initial) :
+      LiveTemplatesBacked (CallIndex.constructorArguments fuel context elements.elements hints start
+        values childFinal).initial := by
+  have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
+  subst allocated
+  change LiveTemplatesBacked start
+  rw [(tupleElementHints_frame hinted).start_eq]
   exact backed.allocateExpressionId
 
 theorem expression_array_elements
@@ -368,18 +409,68 @@ theorem expression_call_arguments
       {value : InferredExpression}
       {callee : Syntax.Expr} {arguments : Syntax.DelimitedList Syntax.Expr}
       {values : List InferredExpression} {childFinal : State}
-      (accepted : (CallIndex.expression (fuel + 1) context source expected initial value final).Accepted)
-      (form : source.value = .call callee arguments)
+      (_accepted : (CallIndex.expression (fuel + 1) context source expected initial value final).Accepted)
+      (_form : source.value = .call callee arguments)
       (allocation : initial.allocateExpressionId = (id, allocated))
       (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
       (child : (CallIndex.expressions fuel context arguments.elements allocated values childFinal).Accepted)
-      (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs)
+      (_inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs)
       (backed : LiveTemplatesBacked initial) : LiveTemplatesBacked (CallIndex.expressions fuel context arguments.elements allocated values childFinal).initial := by
-  have step : ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expressions fuel context arguments.elements allocated values childFinal) := .expression_call_arguments accepted form allocation nonconstructor child
-  have childInputs := step.inputs inputs
   have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
   subst allocated
   exact backed.allocateExpressionId
+
+theorem expression_call_arguments_hinted
+      {fuel : Nat} {context : SourceInference.Context}
+      {callee : Syntax.Expr} {arguments : Syntax.DelimitedList Syntax.Expr}
+      {initial allocated start childFinal : State} {id : ExpressionId}
+      {values : List InferredExpression} {hints : List Ty}
+      (allocation : initial.allocateExpressionId = (id, allocated))
+      (hinted : callArgumentHints context callee arguments.elements.length allocated =
+        some (hints, start))
+      (backed : LiveTemplatesBacked initial) :
+      LiveTemplatesBacked (CallIndex.constructorArguments fuel context arguments.elements hints start
+        values childFinal).initial := by
+  have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
+  subst allocated
+  change LiveTemplatesBacked start
+  rw [(callArgumentHints_frame hinted).start_eq]
+  exact backed.allocateExpressionId
+
+/-- Templates stay backed through constructor-argument inference, as through any expression
+list's. -/
+private theorem backed_constructorArguments
+    {fuel : Nat} {context : SourceInference.Context} {sources : List Syntax.Expr}
+    {expected : List Ty} {initial : State} {result : List InferredExpression × State}
+    (backed : LiveTemplatesBacked initial) (ready : initial.InferenceReady)
+    (catalog : LifetimeInferenceContext context)
+    (below : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
+    (accepted : inferConstructorArgumentsFuel fuel context sources expected initial = .ok result) :
+    LiveTemplatesBacked result.2 := by
+  have progress := inferConstructorArgumentsFuel_inferenceProperties ready catalog.formation
+    catalog.canonical below accepted
+  have same := congrArg LexicalScope.binders
+    (inferConstructorArgumentsFuel_success_lexicalScope_eq accepted)
+  exact backed.transport
+    (by intro _ member; simp only [State.lexicalScope] at same; exact same ▸ member)
+    (inferConstructorArgumentsFuel_requirements_subset accepted) progress.1.substitution_extends
+
+/-- Templates stay backed through a call's arguments, inferred either way. -/
+private theorem backed_callArguments
+    {fuel : Nat} {context : SourceInference.Context} {callee : Syntax.Expr}
+    {sources : List Syntax.Expr} {initial : State} {result : List InferredExpression × State}
+    (backed : LiveTemplatesBacked initial) (ready : initial.InferenceReady)
+    (catalog : LifetimeInferenceContext context)
+    (accepted : callArguments fuel context callee sources initial = .ok result) :
+    LiveTemplatesBacked result.2 := by
+  rcases argumentsWithHints_cases accepted with found | ⟨hints, start, hinted, inferred, _⟩
+  · exact backed.inferExprsFuel ready catalog found
+  · have frame := callArgumentHints_frame hinted
+    have startBacked : LiveTemplatesBacked start := by
+      rw [frame.start_eq]
+      exact backed
+    exact backed_constructorArguments startBacked (argumentHints_start_ready frame ready).2 catalog
+      (callArgumentHints_variablesBelow ready catalog.formation hinted) inferred
 
 theorem expression_contextual_constructor
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
@@ -476,7 +567,8 @@ theorem expression_call_callee
       (form : source.value = .call callee arguments)
       (allocation : initial.allocateExpressionId = (id, allocated))
       (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsAccepted : inferExprsFuel fuel context arguments.elements allocated = .ok (values, argumentState))
+      (argumentsAccepted : callArguments fuel context callee arguments.elements allocated =
+        .ok (values, argumentState))
       (indirect : IndirectCalleeAt context callee argumentState)
       (child : (CallIndex.expression fuel context callee none argumentState inferred childFinal).Accepted)
       (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs)
@@ -485,8 +577,8 @@ theorem expression_call_callee
   have childInputs := step.inputs inputs
   have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
   subst allocated
-  have before := ChildStep.inputs inputs (.expression_call_arguments accepted form allocation nonconstructor argumentsAccepted)
-  exact expressions before backed.allocateExpressionId argumentsAccepted
+  exact backed_callArguments backed.allocateExpressionId inputs.ready.allocateExpressionId
+    inputs.catalog argumentsAccepted
 
 theorem expression_lambda_body
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
@@ -1525,6 +1617,7 @@ theorem ChildStep.liveTemplatesBacked {parent child : CallIndex}
   all_goals first
   | solve | apply ActualTemplateBacking.expression_group <;> assumption
   | solve | apply ActualTemplateBacking.expression_tuple <;> assumption
+  | solve | apply ActualTemplateBacking.expression_tuple_hinted <;> assumption
   | solve | apply ActualTemplateBacking.expression_array_elements <;> assumption
   | solve | apply ActualTemplateBacking.expression_slice_children <;> assumption
   | solve | apply ActualTemplateBacking.expressions_head <;> assumption
@@ -1572,6 +1665,7 @@ theorem ChildStep.liveTemplatesBacked {parent child : CallIndex}
   | solve | apply ActualTemplateBacking.expression_index_array <;> assumption
   | solve | apply ActualTemplateBacking.expression_call_constructor <;> assumption
   | solve | apply ActualTemplateBacking.expression_call_arguments <;> assumption
+  | solve | apply ActualTemplateBacking.expression_call_arguments_hinted <;> assumption
   | solve | apply ActualTemplateBacking.expression_call_callee <;> assumption
   | solve | apply ActualTemplateBacking.expression_contextual_constructor <;> assumption
   | solve | apply ActualTemplateBacking.expression_field_constructor <;> assumption

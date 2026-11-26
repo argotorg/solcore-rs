@@ -371,6 +371,40 @@ theorem fieldLength
     (by intro type member; exact List.mem_append_right _ member)
   simpa only [sameNext] using finalLifetime
 
+/-- A tuple's record after its elements, inferred either way, from the lifetime at the
+elements' final state. -/
+private theorem tuple_suffix
+    {fuel : Nat} {context : SourceInference.Context}
+    {source : Syntax.Expr} {elements : Syntax.DelimitedList Syntax.Expr}
+    {expected : Option Ty} {initial allocated : State} {id : ExpressionId}
+    {child : List InferredExpression × State} {final : InferredExpression × State}
+    (catalog : LifetimeInferenceContext context)
+    (expectedBelow : ∀ type ∈ expected, type.VariablesBelow allocated.inference.next)
+    (form : source.value = .tuple elements)
+    (allocation : initial.allocateExpressionId = (id, allocated))
+    (chosen : tupleArguments fuel context expected elements.elements allocated = .ok child)
+    (childProperties : allocated.InferenceProgress child.2 ∧ child.2.InferenceReady ∧
+      ∀ value ∈ child.1, value.type.VariablesBelow child.2.inference.next)
+    (accepted : inferExprFuel (fuel + 1) context source expected initial = .ok final)
+    (lifetime : GeneralizationLifetime event allocated.inference.next child.2
+      (child.1.map (·.type))) :
+    GeneralizationLifetime event allocated.inference.next final.2 [final.1.type] := by
+  obtain ⟨values, elementsState, found, recorded⟩ :=
+    inferExprFuel_success_tuple_facts form allocation accepted
+  cases Except.ok.inj (found.symm.trans chosen)
+  have typeBelow : (Ty.productMany (values.map (·.type))).VariablesBelow
+      elementsState.inference.next := by
+    apply Ty.variablesBelow_productMany
+    intro type member
+    obtain ⟨value, present, rfl⟩ := List.mem_map.mp member
+    exact childProperties.2.2 value present
+  have result := lifetime.recordExpression catalog.catalog childProperties.2.1 typeBelow
+    (fun type member => (expectedBelow type member).weaken childProperties.1.next_le)
+    (safe_productMany _ _ _ lifetime.values)
+    (fun type member => lifetime.older type (expectedBelow type member)) recorded
+  exact result.restrict_outputs (selected := [final.1.type])
+    (by intro type member; exact List.mem_append_right _ member)
+
 theorem tuple
     {fuel : Nat} {context : SourceInference.Context}
     {source : Syntax.Expr} {elements : Syntax.DelimitedList Syntax.Expr}
@@ -380,7 +414,7 @@ theorem tuple
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
     (form : source.value = .tuple elements)
     (allocation : initial.allocateExpressionId = (id, allocated))
-    (childAccepted : inferExprsFuel fuel context elements.elements allocated = .ok child)
+    (chosen : tupleArguments fuel context expected elements.elements allocated = .ok child)
     (accepted : inferExprFuel (fuel + 1) context source expected initial = .ok final)
     (lifetime : GeneralizationLifetime event allocated.inference.next child.2
       (child.1.map (·.type))) :
@@ -389,28 +423,45 @@ theorem tuple
     (congrArg Prod.snd allocation).symm
   have sameNext : allocated.inference.next = initial.inference.next := by
     rw [allocatedEq]; rfl
-  have childProperties := inferExprsFuel_inferenceProperties
-    (allocatedEq ▸ ready.allocateExpressionId) catalog.formation catalog.canonical childAccepted
-  have typeBelow : (Ty.productMany (child.1.map (·.type))).VariablesBelow child.2.inference.next := by
-    apply Ty.variablesBelow_productMany
-    intro type member
-    obtain ⟨value, present, rfl⟩ := List.mem_map.mp member
-    exact childProperties.2.2 value present
-  have recorded : recordExpressionWithExpected context source id
-      (Ty.productMany (child.1.map (·.type))) (.tuple (child.1.map (·.id)))
-      [] expected child.2 = .ok final := by
-    have unfolded := accepted
-    simp only [inferExprFuel, allocation, form, bind, Except.bind] at unfolded
-    -- No tuple gives hints yet (`tupleArguments_plain`).
-    rw [tupleArguments_plain] at unfolded
-    simpa only [childAccepted, bind, Except.bind] using unfolded
-  have result := lifetime.recordExpression catalog.catalog childProperties.2.1 typeBelow
-    (fun type member => (sameNext ▸ expectedBelow type member).weaken childProperties.1.next_le)
-    (safe_productMany _ _ _ lifetime.values)
-    (fun type member => lifetime.older type (sameNext ▸ expectedBelow type member)) recorded
-  have finalLifetime := result.restrict_outputs (selected := [final.1.type])
-    (by intro type member; exact List.mem_append_right _ member)
-  simpa only [sameNext] using finalLifetime
+  have allocatedBelow : ∀ type ∈ expected, type.VariablesBelow allocated.inference.next :=
+    fun type member => sameNext ▸ expectedBelow type member
+  have after := tuple_suffix catalog allocatedBelow form allocation chosen
+    (SourceInferenceExecution.tupleArguments_inferenceProperties
+      (allocatedEq ▸ ready.allocateExpressionId) catalog.formation catalog.canonical
+      allocatedBelow chosen) accepted lifetime
+  simpa only [sameNext] using after
+
+/-- `tuple` for elements inferred against the tuple's hints: the lifetime starts at the hints'
+start state, whose counter is at least the arm's. -/
+theorem tuple_hinted
+    {fuel : Nat} {context : SourceInference.Context}
+    {source : Syntax.Expr} {elements : Syntax.DelimitedList Syntax.Expr}
+    {expected : Option Ty} {initial allocated start : State} {id : ExpressionId}
+    {hints : List Ty}
+    {child : List InferredExpression × State} {final : InferredExpression × State}
+    (ready : initial.InferenceReady) (catalog : LifetimeInferenceContext context)
+    (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
+    (form : source.value = .tuple elements)
+    (allocation : initial.allocateExpressionId = (id, allocated))
+    (hinted : tupleElementHints expected elements.elements.length allocated =
+      some (hints, start))
+    (chosen : tupleArguments fuel context expected elements.elements allocated = .ok child)
+    (accepted : inferExprFuel (fuel + 1) context source expected initial = .ok final)
+    (lifetime : GeneralizationLifetime event start.inference.next child.2
+      (child.1.map (·.type))) :
+    GeneralizationLifetime event initial.inference.next final.2 [final.1.type] := by
+  have allocatedEq : allocated = initial.allocateExpressionId.2 :=
+    (congrArg Prod.snd allocation).symm
+  have sameNext : allocated.inference.next = initial.inference.next := by
+    rw [allocatedEq]; rfl
+  have allocatedBelow : ∀ type ∈ expected, type.VariablesBelow allocated.inference.next :=
+    fun type member => sameNext ▸ expectedBelow type member
+  have after := tuple_suffix catalog allocatedBelow form allocation chosen
+    (SourceInferenceExecution.tupleArguments_inferenceProperties
+      (allocatedEq ▸ ready.allocateExpressionId) catalog.formation catalog.canonical
+      allocatedBelow chosen) accepted
+    (lifetime.weaken_entry (tupleElementHints_frame hinted).next_le)
+  simpa only [sameNext] using after
 
 theorem expressions_head
     {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}

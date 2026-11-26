@@ -51,9 +51,12 @@ theorem ChildStep.lifetime_expression
   | expression_field_length_base accepted form allocation nonconstructor notBuiltin childAccepted =>
       exact GeneralizationLifetime.fieldLength inputs.ready inputs.catalog inputs.bounds
         form allocation nonconstructor notBuiltin childAccepted accepted life
-  | expression_tuple accepted form allocation childAccepted =>
+  | expression_tuple accepted form allocation _ chosen =>
       exact GeneralizationLifetime.tuple inputs.ready inputs.catalog inputs.bounds
-        form allocation childAccepted accepted life
+        form allocation chosen accepted life
+  | expression_tuple_hinted accepted form allocation hinted _ chosen =>
+      exact GeneralizationLifetime.tuple_hinted inputs.ready inputs.catalog inputs.bounds
+        form allocation hinted chosen accepted life
   | expression_array_elements accepted form allocation childAccepted =>
       exact GeneralizationLifetime.arrayLiteral inputs.ready inputs.catalog inputs.bounds
         form allocation childAccepted accepted life
@@ -129,9 +132,14 @@ theorem ChildStep.lifetime_expression
   | expression_index_array accepted form allocation baseAccepted array childAccepted =>
       exact GeneralizationLifetime.index_array inputs.ready inputs.catalog inputs.bounds
         form allocation baseAccepted array childAccepted accepted life
-  | expression_call_arguments accepted form allocation nonconstructor childAccepted =>
+  | expression_call_arguments accepted form allocation nonconstructor childAccepted chosen =>
       exact GeneralizationLifetime.call_arguments inputs.ready inputs.wellFormed inputs.catalog
-        inputs.bounds form allocation nonconstructor childAccepted accepted life
+        inputs.bounds form allocation nonconstructor childAccepted chosen accepted life
+  | expression_call_arguments_hinted accepted form allocation nonconstructor hinted childAccepted
+      chosen =>
+      exact GeneralizationLifetime.call_arguments_hinted inputs.ready inputs.wellFormed
+        inputs.catalog inputs.bounds form allocation nonconstructor hinted childAccepted chosen
+        accepted life
   | expression_call_callee accepted form allocation nonconstructor argumentsAccepted indirect childAccepted =>
       exact GeneralizationLifetime.call_callee inputs.ready inputs.catalog inputs.bounds
         form allocation nonconstructor argumentsAccepted indirect childAccepted accepted life
@@ -333,16 +341,16 @@ theorem call_arguments_suffix_progress
     (ready : initial.InferenceReady) (catalog : LifetimeInferenceContext context)
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
     (nonconstructor : constructorCalleeCandidates context initial callee = .ok [])
-    (childAccepted : inferExprsFuel fuel context arguments.elements initial = .ok child)
+    (chosen : callArguments fuel context callee arguments.elements initial = .ok child)
     (dispatch : CallExpressionDispatchProvenanceFacts context source callee arguments id expected fuel initial result) :
     child.2.InferenceProgress result.2 := by
-  have properties := inferExprsFuel_inferenceProperties ready catalog.formation catalog.canonical childAccepted
+  have properties := callArguments_inferenceProperties ready catalog.formation catalog.canonical chosen
   have expectedAfter : ∀ type ∈ expected, type.VariablesBelow child.2.inference.next :=
     fun type member => (expectedBelow type member).weaken properties.1.next_le
   cases dispatch with
   | constructor discovery _ _ => simp [nonconstructor] at discovery
   | @selected inferredArguments argumentState name candidates integerLiterals attempt _ actualArguments origin selected recorded =>
-      cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+      cases Except.ok.inj (actualArguments.symm.trans chosen)
       have selectedProperties := selectFunctionCandidateFrom_inferenceProperties properties.2.1 properties.2.2
         (fun signature member => catalog.formation.function_scheme_body_variablesBelow
           (origin.candidatesSubset member) (catalog.canonical signature (origin.candidatesSubset member)) _)
@@ -352,24 +360,24 @@ theorem call_arguments_suffix_progress
       rw [recorded] at after
       exact selectedProperties.1.trans after.1
   | builtin _ actualArguments recorded =>
-      cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+      cases Except.ok.inj (actualArguments.symm.trans chosen)
       exact (recordBuiltinFunctionCall_inferenceProperties properties.2.1 properties.2.2 expectedAfter recorded).1
   | arrayLength _ actualArguments _ recorded =>
-      cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+      cases Except.ok.inj (actualArguments.symm.trans chosen)
       exact (recordExpressionWithExpected_inferenceProperties properties.2.1
         (Ty.variablesBelow_constructor _ _) expectedAfter recorded).1
   | toArray _ actualArguments copy recorded =>
-      cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+      cases Except.ok.inj (actualArguments.symm.trans chosen)
       exact (recordExpressionWithExpected_inferenceProperties properties.2.1
         (sliceCopy_type_variablesBelow properties.2.1 properties.2.2 copy) expectedAfter
         recorded).1
   | memrefLoad _ actualArguments loaded recorded =>
-      cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+      cases Except.ok.inj (actualArguments.symm.trans chosen)
       exact (recordExpressionWithExpected_inferenceProperties properties.2.1
         (memrefLoad_type_variablesBelow properties.2.1 properties.2.2 loaded) expectedAfter
         recorded).1
   | memrefStore _ actualArguments stored unification recorded =>
-      cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+      cases Except.ok.inj (actualArguments.symm.trans chosen)
       have operands := memrefStore_operands_variablesBelow properties.2.1 properties.2.2 stored
       have unifyProgress := unify_inferenceProgress properties.2.1.solved operands.1 operands.2
         unification
@@ -379,12 +387,12 @@ theorem call_arguments_suffix_progress
         (Ty.variablesBelow_constructor _ _)
         (fun type member => (expectedAfter type member).weaken unifyProgress.next_le) recorded).1
   | elementRef _ actualArguments reference recorded =>
-      cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+      cases Except.ok.inj (actualArguments.symm.trans chosen)
       exact (recordExpressionWithExpected_inferenceProperties properties.2.1
         (elementRef_type_variablesBelow properties.2.1 properties.2.2 reference) expectedAfter
         recorded).1
   | @indirect inferredArguments argumentState calleeState inferredCallee application _ actualArguments _ calleeAccepted applicationAccepted recorded =>
-      cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+      cases Except.ok.inj (actualArguments.symm.trans chosen)
       have calleeProperties := inferExprFuel_inferenceProperties properties.2.1
         catalog.formation catalog.canonical (by simp) calleeAccepted
       have applicationProperties := applyFunctionType_inferenceProperties calleeProperties.2.1 calleeProperties.2.2
@@ -395,7 +403,7 @@ theorem call_arguments_suffix_progress
       rw [recorded] at after
       exact calleeProperties.1.trans (applicationProperties.1.trans after.1)
   | @lengthMethod inferredArguments argumentState calleeState inferredCallee _ actualArguments _ calleeAccepted _ recorded =>
-      cases Except.ok.inj (actualArguments.symm.trans childAccepted)
+      cases Except.ok.inj (actualArguments.symm.trans chosen)
       have calleeProperties := inferExprFuel_inferenceProperties properties.2.1
         catalog.formation catalog.canonical (by simp) calleeAccepted
       exact calleeProperties.1.trans (recordExpressionWithExpected_inferenceProperties
@@ -629,13 +637,22 @@ theorem ChildStep.progress_expression
         (Ty.variablesBelow_constructor _ _)
         (fun type member => ((allocation_next allocation) ▸ inputs.bounds type member).weaken childProperties.1.next_le)
         recorded).1
-  | expression_tuple accepted form allocation childAccepted =>
+  | expression_tuple accepted form allocation _ chosen =>
       obtain ⟨elements, elementState, elementsRun, recorded⟩ :=
         inferExprFuel_success_tuple_facts form allocation accepted
-      cases Except.ok.inj (elementsRun.symm.trans childAccepted)
+      cases Except.ok.inj (elementsRun.symm.trans chosen)
       have productBelow := Ty.variablesBelow_productMany childProperties.2.2
       exact (recordExpressionWithExpected_inferenceProperties childProperties.2.1 productBelow
         (fun type member => ((allocation_next allocation) ▸ inputs.bounds type member).weaken childProperties.1.next_le)
+        recorded).1
+  | expression_tuple_hinted accepted form allocation hinted _ chosen =>
+      obtain ⟨elements, elementState, elementsRun, recorded⟩ :=
+        inferExprFuel_success_tuple_facts form allocation accepted
+      cases Except.ok.inj (elementsRun.symm.trans chosen)
+      have productBelow := Ty.variablesBelow_productMany childProperties.2.2
+      exact (recordExpressionWithExpected_inferenceProperties childProperties.2.1 productBelow
+        (fun type member => ((allocation_next allocation) ▸ inputs.bounds type member).weaken
+          (Nat.le_trans (tupleElementHints_frame hinted).next_le childProperties.1.next_le))
         recorded).1
   | expression_array_elements accepted form allocation childAccepted =>
       obtain ⟨elements, elementsState, element, elementState, unifiedState, elementsRun,
@@ -808,15 +825,20 @@ theorem ChildStep.progress_expression
       exact (index_suffix_progress baseProperties.2.1 inputs.catalog baseProperties.2.2
         (fun type member => ((allocation_next allocation) ▸ inputs.bounds type member).weaken baseProperties.1.next_le)
         keyFresh valueFresh fitted childAccepted recorded).2
-  | expression_call_arguments accepted form allocation nonconstructor childAccepted =>
+  | expression_call_arguments accepted form allocation nonconstructor _ chosen =>
       exact call_arguments_suffix_progress
         (allocation_ready inputs.ready allocation) inputs.catalog
         (fun type member => (allocation_next allocation) ▸ inputs.bounds type member)
-        nonconstructor childAccepted (inferExprFuel_success_call_dispatch_provenance_facts form allocation accepted)
+        nonconstructor chosen (inferExprFuel_success_call_dispatch_provenance_facts form allocation accepted)
+  | expression_call_arguments_hinted accepted form allocation nonconstructor _ _ chosen =>
+      exact call_arguments_suffix_progress
+        (allocation_ready inputs.ready allocation) inputs.catalog
+        (fun type member => (allocation_next allocation) ▸ inputs.bounds type member)
+        nonconstructor chosen (inferExprFuel_success_call_dispatch_provenance_facts form allocation accepted)
   | @expression_call_callee fuel context source expected initial allocated final id value
       callee arguments values argumentState childFinal inferred
       accepted form allocation nonconstructor argumentsAccepted indirect childAccepted =>
-      have argumentsProperties := inferExprsFuel_inferenceProperties
+      have argumentsProperties := callArguments_inferenceProperties
         (allocation_ready inputs.ready allocation)
         inputs.catalog.formation inputs.catalog.canonical argumentsAccepted
       rcases indirectCall_actual_suffix form allocation nonconstructor argumentsAccepted indirect childAccepted

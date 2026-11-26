@@ -1427,6 +1427,8 @@ theorem ChildStep.progress_nonexpression {parent child : CallIndex}
       exact False.elim nonexpression
   | expression_tuple accepted form allocation child =>
       exact False.elim nonexpression
+  | expression_tuple_hinted accepted form allocation hinted child =>
+      exact False.elim nonexpression
   | expression_array_elements accepted form allocation child =>
       exact False.elim nonexpression
   | expression_slice_children accepted form allocation child =>
@@ -1520,6 +1522,8 @@ theorem ChildStep.progress_nonexpression {parent child : CallIndex}
   | expression_call_constructor accepted form allocation selected fresh child =>
       exact False.elim nonexpression
   | expression_call_arguments accepted form allocation nonconstructor child =>
+      exact False.elim nonexpression
+  | expression_call_arguments_hinted accepted form allocation nonconstructor hinted child =>
       exact False.elim nonexpression
   | expression_call_callee accepted form allocation nonconstructor argumentsAccepted indirect child =>
       exact False.elim nonexpression

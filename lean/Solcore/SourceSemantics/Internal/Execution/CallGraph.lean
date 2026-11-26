@@ -49,6 +49,227 @@ inductive CallIndex where
   | matchCases (fuel : Nat) (context : SourceInference.Context) (scrutineeType expectedReturn : Ty)
       (saved : LexicalScope) (cases : List Syntax.MatchCase) (initial : State) (result : MatchCasesResult)
 
+/-- The hints whose run an argument choice keeps (`argumentsWithHints`): the hinted run's, when
+the hints are given and their run planned no coercion. A call's or a tuple's arguments are a child
+of the call graph only by the run the choice keeps. -/
+def keptArgumentHints (hinted : Option (List Ty × State))
+    (infer : List Ty → State → Except Error (List InferredExpression × State)) :
+    Option (List Ty × State) :=
+  match hinted with
+  | none => none
+  | some (hints, start) =>
+      match infer hints start with
+      | .ok (_, state) =>
+          if plannedCoercionCount state = plannedCoercionCount start then some (hints, start)
+          else none
+      | .error _ => none
+
+/-- A successful argument choice is the plain run, when it keeps no hints, or the run of the
+hints it keeps. -/
+theorem argumentsWithHints_kept_cases {hinted : Option (List Ty × State)}
+    {plain : Except Error (List InferredExpression × State)}
+    {infer : List Ty → State → Except Error (List InferredExpression × State)}
+    {result : List InferredExpression × State}
+    (success : argumentsWithHints hinted plain infer = .ok result) :
+    (keptArgumentHints hinted infer = none ∧ plain = .ok result) ∨
+      ∃ hints start, hinted = some (hints, start) ∧
+        keptArgumentHints hinted infer = some (hints, start) ∧
+        infer hints start = .ok result := by
+  cases hinted with
+  | none => exact .inl ⟨rfl, success⟩
+  | some pair =>
+      obtain ⟨hints, start⟩ := pair
+      cases found : infer hints start with
+      | error error =>
+          dsimp only [argumentsWithHints] at success
+          rw [found] at success
+          cases success
+      | ok inferred =>
+          obtain ⟨arguments, state⟩ := inferred
+          dsimp only [argumentsWithHints] at success
+          rw [found] at success
+          dsimp only at success
+          by_cases kept : plannedCoercionCount state = plannedCoercionCount start
+          · rw [if_pos kept] at success
+            refine .inr ⟨hints, start, rfl, ?_, found.trans success⟩
+            dsimp only [keptArgumentHints]
+            rw [found]
+            dsimp only
+            rw [if_pos kept]
+          · rw [if_neg kept] at success
+            refine .inl ⟨?_, success⟩
+            dsimp only [keptArgumentHints]
+            rw [found]
+            dsimp only
+            rw [if_neg kept]
+
+/-- No tuple gives hints yet, so a tuple's choice keeps none. The proofs that take this, with
+`tupleArguments_plain`, are the ones to generalize when tuples give hints. -/
+theorem tupleArguments_kept_none {expected : Option Ty} {arity : Nat} {state : State}
+    {infer : List Ty → State → Except Error (List InferredExpression × State)} :
+    keptArgumentHints (tupleElementHints expected arity state) infer = none := by
+  unfold tupleElementHints
+  rfl
+
+/-- No call gives hints yet, so a call's choice keeps none; as `tupleArguments_kept_none`. -/
+theorem callArguments_kept_none {context : SourceInference.Context} {callee : Syntax.Expr}
+    {arity : Nat} {state : State}
+    {infer : List Ty → State → Except Error (List InferredExpression × State)} :
+    keptArgumentHints (callArgumentHints context callee arity state) infer = none := by
+  unfold callArgumentHints
+  rfl
+
+/-- The hints' start state is progress from the arm's, and ready when the arm's is: it differs
+only in its type-variable counter. -/
+theorem argumentHints_start_ready {state start : State} {arity : Nat} {hints : List Ty}
+    (frame : ArgumentHintsFrame state arity hints start) (ready : state.InferenceReady) :
+    state.InferenceProgress start ∧ start.InferenceReady := by
+  have progress : state.InferenceProgress start :=
+    State.InferenceProgress.of_substitution_eq ready.solved frame.next_le (by
+      rw [frame.start_eq])
+  exact ⟨progress, State.InferenceReady.of_progress_of_binderEnvironment_eq ready progress (by
+    rw [frame.start_eq]
+    rfl)⟩
+
+/-- The hints' start state keeps the arm's requirements. -/
+theorem argumentHints_start_wellFormed {state start : State} {arity : Nat} {hints : List Ty}
+    (frame : ArgumentHintsFrame state arity hints start)
+    (wellFormed : state.RequirementsWellFormed) : start.RequirementsWellFormed := by
+  rw [frame.start_eq]
+  exact wellFormed
+
+/-- A call's arguments, inferred either way, have the inference properties of a list of
+expressions. -/
+theorem callArguments_inferenceProperties {fuel : Nat} {context : SourceInference.Context}
+    {callee : Syntax.Expr} {sources : List Syntax.Expr} {state : State}
+    {result : List InferredExpression × State}
+    (ready : state.InferenceReady)
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (canonical : ∀ signature ∈ context.signatures.functions,
+      signature.scheme.body = .function
+        (Ty.productMany signature.parameterTypes)
+        (Ty.productMany signature.returnTypes))
+    (accepted : callArguments fuel context callee sources state = .ok result) :
+    state.InferenceProgress result.2 ∧ result.2.InferenceReady ∧
+      ∀ argument ∈ result.1, argument.type.VariablesBelow result.2.inference.next := by
+  rcases argumentsWithHints_cases accepted with found | ⟨hints, start, hinted, inferred, _⟩
+  · exact inferExprsFuel_inferenceProperties ready validated canonical found
+  · have frame := callArgumentHints_frame hinted
+    have started := argumentHints_start_ready frame ready
+    have properties := inferConstructorArgumentsFuel_inferenceProperties started.2 validated
+      canonical (callArgumentHints_variablesBelow ready validated hinted) inferred
+    exact ⟨started.1.trans properties.1, properties.2⟩
+
+/-- A tuple's elements, inferred either way, have the inference properties of a list of
+expressions. -/
+theorem tupleArguments_inferenceProperties {fuel : Nat} {context : SourceInference.Context}
+    {expected : Option Ty} {sources : List Syntax.Expr} {state : State}
+    {result : List InferredExpression × State}
+    (ready : state.InferenceReady)
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (canonical : ∀ signature ∈ context.signatures.functions,
+      signature.scheme.body = .function
+        (Ty.productMany signature.parameterTypes)
+        (Ty.productMany signature.returnTypes))
+    (expectedBelow : ∀ type ∈ expected, type.VariablesBelow state.inference.next)
+    (accepted : tupleArguments fuel context expected sources state = .ok result) :
+    state.InferenceProgress result.2 ∧ result.2.InferenceReady ∧
+      ∀ argument ∈ result.1, argument.type.VariablesBelow result.2.inference.next := by
+  rcases argumentsWithHints_cases accepted with found | ⟨hints, start, hinted, inferred, _⟩
+  · exact inferExprsFuel_inferenceProperties ready validated canonical found
+  · have frame := tupleElementHints_frame hinted
+    have started := argumentHints_start_ready frame ready
+    have properties := inferConstructorArgumentsFuel_inferenceProperties started.2 validated
+      canonical (tupleElementHints_variablesBelow ready expectedBelow hinted) inferred
+    exact ⟨started.1.trans properties.1, properties.2⟩
+
+/-- A call's arguments, inferred either way, only append requirements. -/
+theorem callArguments_direct_progress {fuel : Nat} {context : SourceInference.Context}
+    {callee : Syntax.Expr} {sources : List Syntax.Expr} {state : State}
+    {result : List InferredExpression × State}
+    (accepted : callArguments fuel context callee sources state = .ok result) :
+    State.DirectRequirementsProgress state result.2 :=
+  callArguments_preserved (property := fun state result => State.DirectRequirementsProgress state result.2)
+    accepted (fun start startEq result found => by rw [startEq] at found; exact found)
+    (fun _ _ found => inferExprsFuel_direct_progress found)
+    (fun _ _ _ _ found => inferConstructorArgumentsFuel_direct_progress found)
+
+/-- A tuple's elements, inferred either way, only append requirements. -/
+theorem tupleArguments_direct_progress {fuel : Nat} {context : SourceInference.Context}
+    {expected : Option Ty} {sources : List Syntax.Expr} {state : State}
+    {result : List InferredExpression × State}
+    (accepted : tupleArguments fuel context expected sources state = .ok result) :
+    State.DirectRequirementsProgress state result.2 :=
+  tupleArguments_preserved (property := fun state result => State.DirectRequirementsProgress state result.2)
+    accepted (fun start startEq result found => by rw [startEq] at found; exact found)
+    (fun _ _ found => inferExprsFuel_direct_progress found)
+    (fun _ _ _ _ found => inferConstructorArgumentsFuel_direct_progress found)
+
+/-- A property of states that each argument's inference keeps, constructor-argument inference
+keeps. -/
+theorem inferConstructorArgumentsFuel_preserves {fuel : Nat}
+    {context : SourceInference.Context} {property : State → Prop}
+    (step : ∀ {source : Syntax.Expr} {expected : Option Ty} {state : State}
+      {result : InferredExpression × State},
+      inferExprFuel fuel context source expected state = .ok result → property state →
+        property result.2)
+    {sources : List Syntax.Expr} {expected : List Ty} {state : State}
+    {result : List InferredExpression × State}
+    (success : inferConstructorArgumentsFuel fuel context sources expected state = .ok result)
+    (holds : property state) : property result.2 := by
+  induction sources generalizing expected state result with
+  | nil =>
+      cases expected with
+      | nil =>
+          unfold inferConstructorArgumentsFuel at success
+          cases success
+          exact holds
+      | cons _ _ =>
+          unfold inferConstructorArgumentsFuel at success
+          cases success
+  | cons source sources induction =>
+      cases expected with
+      | nil =>
+          unfold inferConstructorArgumentsFuel at success
+          cases success
+      | cons type types =>
+          unfold inferConstructorArgumentsFuel at success
+          cases head : inferExprFuel fuel context source (some (state.resolve type)) state with
+          | error error => simp [head, bind, Except.bind] at success
+          | ok headResult =>
+              obtain ⟨headValue, headState⟩ := headResult
+              cases tail : inferConstructorArgumentsFuel fuel context sources types headState with
+              | error error => simp [head, tail, bind, Except.bind] at success
+              | ok tailResult =>
+                  obtain ⟨tailValues, tailState⟩ := tailResult
+                  simp only [head, tail, bind, Except.bind, pure, Except.pure,
+                    Except.ok.injEq] at success
+                  subst success
+                  exact induction (result := (tailValues, tailState)) tail (step head holds)
+
+/-- Constructor-argument inference keeps the caller's lexical scope, as each argument's
+inference does. -/
+theorem inferConstructorArgumentsFuel_success_lexicalScope_eq {fuel : Nat}
+    {context : SourceInference.Context} {sources : List Syntax.Expr} {expected : List Ty}
+    {state : State} {result : List InferredExpression × State}
+    (success : inferConstructorArgumentsFuel fuel context sources expected state = .ok result) :
+    result.2.lexicalScope = state.lexicalScope :=
+  inferConstructorArgumentsFuel_preserves (property := fun current =>
+      current.lexicalScope = state.lexicalScope)
+    (fun found same => (inferExprFuel_success_lexicalScope_eq found).trans same) success rfl
+
+/-- A call's arguments, inferred either way, keep the caller's lexical scope. -/
+theorem callArguments_success_lexicalScope_eq {fuel : Nat} {context : SourceInference.Context}
+    {callee : Syntax.Expr} {sources : List Syntax.Expr} {state : State}
+    {result : List InferredExpression × State}
+    (accepted : callArguments fuel context callee sources state = .ok result) :
+    result.2.lexicalScope = state.lexicalScope :=
+  callArguments_preserved (property := fun state result =>
+      result.2.lexicalScope = state.lexicalScope) accepted
+    (fun start startEq result found => found.trans (by rw [startEq] <;> rfl))
+    (fun _ _ found => inferExprsFuel_success_lexicalScope_eq found)
+    (fun _ _ _ _ found => inferConstructorArgumentsFuel_success_lexicalScope_eq found)
+
 namespace CallIndex
 
 def Accepted : CallIndex → Prop
@@ -191,9 +412,35 @@ inductive ChildStep : CallIndex → CallIndex → Prop where
       (form : source.value = .tuple elements)
       (allocation : initial.allocateExpressionId = (id, allocated))
       (child : inferExprsFuel fuel context elements.elements allocated =
-        .ok (values, childFinal)) :
+        .ok (values, childFinal))
+      (chosen : tupleArguments fuel context expected elements.elements allocated =
+        .ok (values, childFinal))
+      (plainKept : keptArgumentHints (tupleElementHints expected elements.elements.length allocated)
+        (fun hints start => inferConstructorArgumentsFuel fuel context elements.elements hints start) =
+          none) :
       ChildStep (.expression (fuel + 1) context source expected initial value final)
         (.expressions fuel context elements.elements allocated values childFinal)
+  /-- A tuple's elements inferred against its hints, from the hints' start state. -/
+  | expression_tuple_hinted
+      {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
+      {elements : Syntax.DelimitedList Syntax.Expr} {expected : Option Ty}
+      {initial allocated final start childFinal : State} {id : ExpressionId}
+      {value : InferredExpression} {values : List InferredExpression} {hints : List Ty}
+      (accepted : (CallIndex.expression (fuel + 1) context source expected
+        initial value final).Accepted)
+      (form : source.value = .tuple elements)
+      (allocation : initial.allocateExpressionId = (id, allocated))
+      (hinted : tupleElementHints expected elements.elements.length allocated =
+        some (hints, start))
+      (child : inferConstructorArgumentsFuel fuel context elements.elements hints start =
+        .ok (values, childFinal))
+      (chosen : tupleArguments fuel context expected elements.elements allocated =
+        .ok (values, childFinal))
+      (kept : keptArgumentHints (tupleElementHints expected elements.elements.length allocated)
+        (fun hints start => inferConstructorArgumentsFuel fuel context elements.elements hints start) =
+          some (hints, start)) :
+      ChildStep (.expression (fuel + 1) context source expected initial value final)
+        (.constructorArguments fuel context elements.elements hints start values childFinal)
   | expression_array_elements
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
       {elements : Syntax.DelimitedList Syntax.Expr} {expected : Option Ty}
@@ -754,8 +1001,30 @@ inductive ChildStep : CallIndex → CallIndex → Prop where
       (form : source.value = .call callee arguments)
       (allocation : initial.allocateExpressionId = (id, allocated))
       (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-      (child : (CallIndex.expressions fuel context arguments.elements allocated values childFinal).Accepted) :
+      (child : (CallIndex.expressions fuel context arguments.elements allocated values childFinal).Accepted)
+      (chosen : callArguments fuel context callee arguments.elements allocated = .ok (values, childFinal))
+      (plainKept : keptArgumentHints (callArgumentHints context callee arguments.elements.length allocated)
+        (fun hints start => inferConstructorArgumentsFuel fuel context arguments.elements hints start) =
+          none) :
       ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expressions fuel context arguments.elements allocated values childFinal)
+  /-- A call's arguments inferred against its callee's hints, from the hints' start state. -/
+  | expression_call_arguments_hinted
+      {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
+      {expected : Option Ty} {initial allocated final : State} {id : ExpressionId}
+      {value : InferredExpression}
+      {callee : Syntax.Expr} {arguments : Syntax.DelimitedList Syntax.Expr}
+      {values : List InferredExpression} {hints : List Ty} {start childFinal : State}
+      (accepted : (CallIndex.expression (fuel + 1) context source expected initial value final).Accepted)
+      (form : source.value = .call callee arguments)
+      (allocation : initial.allocateExpressionId = (id, allocated))
+      (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
+      (hinted : callArgumentHints context callee arguments.elements.length allocated = some (hints, start))
+      (child : (CallIndex.constructorArguments fuel context arguments.elements hints start values childFinal).Accepted)
+      (chosen : callArguments fuel context callee arguments.elements allocated = .ok (values, childFinal))
+      (kept : keptArgumentHints (callArgumentHints context callee arguments.elements.length allocated)
+        (fun hints start => inferConstructorArgumentsFuel fuel context arguments.elements hints start) =
+          some (hints, start)) :
+      ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.constructorArguments fuel context arguments.elements hints start values childFinal)
   | expression_call_callee
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
       {expected : Option Ty} {initial allocated final : State} {id : ExpressionId}
@@ -766,7 +1035,7 @@ inductive ChildStep : CallIndex → CallIndex → Prop where
       (form : source.value = .call callee arguments)
       (allocation : initial.allocateExpressionId = (id, allocated))
       (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsAccepted : inferExprsFuel fuel context arguments.elements allocated = .ok (values, argumentState))
+      (argumentsAccepted : callArguments fuel context callee arguments.elements allocated = .ok (values, argumentState))
       (indirect : IndirectCalleeAt context callee argumentState)
       (child : (CallIndex.expression fuel context callee none argumentState inferred childFinal).Accepted) :
       ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expression fuel context callee none argumentState inferred childFinal)
@@ -1054,6 +1323,47 @@ private theorem expressionsRun {fuel : Nat} {context : SourceInference.Context} 
     (closed : NodesClosed initial.nodes) : NodesClosed final.nodes :=
   (inferExprsFuel_occurrenceGraph accepted).graph.closed closed
 
+/-- A tuple's elements, either way, keep the node table closed. -/
+private theorem tupleArgumentsRun {fuel : Nat} {context : SourceInference.Context}
+    {expected : Option Ty} {sources : List Syntax.Expr}
+    {initial : State} {values : List InferredExpression} {final : State}
+    (accepted : tupleArguments fuel context expected sources initial = .ok (values, final))
+    (closed : NodesClosed initial.nodes) : NodesClosed final.nodes := by
+  rcases argumentsWithHints_cases accepted with plain | ⟨hints, start, hinted, inferred, _⟩
+  · exact expressionsRun plain closed
+  · have startClosed : NodesClosed start.nodes := by
+      rw [(tupleElementHints_frame hinted).start_eq]
+      exact closed
+    exact (inferConstructorArgumentsFuel_occurrenceGraph inferred).graph.closed startClosed
+
+/-- A call's arguments, either way, keep the node table closed. -/
+private theorem callArgumentsRun {fuel : Nat} {context : SourceInference.Context}
+    {callee : Syntax.Expr} {sources : List Syntax.Expr}
+    {initial : State} {values : List InferredExpression} {final : State}
+    (accepted : callArguments fuel context callee sources initial = .ok (values, final))
+    (closed : NodesClosed initial.nodes) : NodesClosed final.nodes := by
+  rcases argumentsWithHints_cases accepted with plain | ⟨hints, start, hinted, inferred, _⟩
+  · exact expressionsRun plain closed
+  · have startClosed : NodesClosed start.nodes := by
+      rw [(callArgumentHints_frame hinted).start_eq]
+      exact closed
+    exact (inferConstructorArgumentsFuel_occurrenceGraph inferred).graph.closed startClosed
+
+/-- The hints' start state has the arm's node table. -/
+private theorem tupleHintsStart {expected : Option Ty} {arity : Nat} {initial start : State}
+    {hints : List Ty} (hinted : tupleElementHints expected arity initial = some (hints, start))
+    (closed : NodesClosed initial.nodes) : NodesClosed start.nodes := by
+  rw [(tupleElementHints_frame hinted).start_eq]
+  exact closed
+
+/-- The hints' start state has the arm's node table. -/
+private theorem callHintsStart {context : SourceInference.Context} {callee : Syntax.Expr}
+    {arity : Nat} {initial start : State} {hints : List Ty}
+    (hinted : callArgumentHints context callee arity initial = some (hints, start))
+    (closed : NodesClosed initial.nodes) : NodesClosed start.nodes := by
+  rw [(callArgumentHints_frame hinted).start_eq]
+  exact closed
+
 private theorem placeRun {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
     {initial : State} {place : PlaceResolution} {final : State}
     (accepted : inferPlaceFuel fuel context source initial = .ok (place, final))
@@ -1116,7 +1426,8 @@ theorem ChildStep.nodesClosed {parent child : CallIndex} (step : ChildStep paren
   all_goals try solve_by_elim (maxDepth := 12) (transparency := .reducible) [
     expressionAllocation, statementAllocation, freshAllocation, hiddenAllocation,
     constructorAllocation, optionalFit, assignedFit, parameters, pattern, lambdaPrefix,
-    expressionRun, expressionsRun, placeRun, itemsRun, itemRun, unifyRun,
+    expressionRun, expressionsRun, tupleArgumentsRun, callArgumentsRun, tupleHintsStart,
+    callHintsStart, placeRun, itemsRun, itemRun, unifyRun,
     statementsRun, statementRun, casesRun, scrutineesRun]
 
   case expression_lambda_body _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ allocation parametersAccepted prefixFacts _ =>
@@ -1258,6 +1569,47 @@ private theorem scrutinee_prefix {fuel : Nat} {context : SourceInference.Context
       cases accepted
       exact progress
 
+/-- A tuple's elements, either way, extend the direct-call ledger. -/
+private theorem tupleArguments_direct {fuel : Nat} {context : SourceInference.Context}
+    {expected : Option Ty} {sources : List Syntax.Expr}
+    {initial : State} {values : List InferredExpression} {final : State}
+    (accepted : tupleArguments fuel context expected sources initial = .ok (values, final)) :
+    DirectRequirementsProgress initial final := by
+  rcases argumentsWithHints_cases accepted with plain | ⟨hints, start, hinted, inferred, _⟩
+  · exact inferExprsFuel_direct_progress plain
+  · have startProgress : DirectRequirementsProgress initial start := by
+      rw [(tupleElementHints_frame hinted).start_eq]
+      exact DirectRequirementsProgress.refl _
+    exact startProgress.trans (inferConstructorArgumentsFuel_direct_progress inferred)
+
+/-- A call's arguments, either way, extend the direct-call ledger. -/
+private theorem callArguments_direct {fuel : Nat} {context : SourceInference.Context}
+    {callee : Syntax.Expr} {sources : List Syntax.Expr}
+    {initial : State} {values : List InferredExpression} {final : State}
+    (accepted : callArguments fuel context callee sources initial = .ok (values, final)) :
+    DirectRequirementsProgress initial final := by
+  rcases argumentsWithHints_cases accepted with plain | ⟨hints, start, hinted, inferred, _⟩
+  · exact inferExprsFuel_direct_progress plain
+  · have startProgress : DirectRequirementsProgress initial start := by
+      rw [(callArgumentHints_frame hinted).start_eq]
+      exact DirectRequirementsProgress.refl _
+    exact startProgress.trans (inferConstructorArgumentsFuel_direct_progress inferred)
+
+/-- The hints' start state has the arm's direct-call ledger. -/
+private theorem tupleHints_direct {expected : Option Ty} {arity : Nat} {initial start : State}
+    {hints : List Ty} (hinted : tupleElementHints expected arity initial = some (hints, start)) :
+    DirectRequirementsProgress initial start := by
+  rw [(tupleElementHints_frame hinted).start_eq]
+  exact DirectRequirementsProgress.refl _
+
+/-- The hints' start state has the arm's direct-call ledger. -/
+private theorem callHints_direct {context : SourceInference.Context} {callee : Syntax.Expr}
+    {arity : Nat} {initial start : State} {hints : List Ty}
+    (hinted : callArgumentHints context callee arity initial = some (hints, start)) :
+    DirectRequirementsProgress initial start := by
+  rw [(callArgumentHints_frame hinted).start_eq]
+  exact DirectRequirementsProgress.refl _
+
 open Lean Meta Elab Tactic in
 elab "collect_direct_prefix" : tactic => withMainContext do
   let hypotheses := (← getLCtx).getFVarIds
@@ -1265,6 +1617,8 @@ elab "collect_direct_prefix" : tactic => withMainContext do
       ``allocated_expression, ``allocated_statement, ``allocated_fresh, ``allocated_hidden,
       ``allocated_constructor, ``lambda_prefix, ``scrutinee_prefix,
       ``inferExprFuel_direct_progress, ``inferExprsFuel_direct_progress,
+      ``inferConstructorArgumentsFuel_direct_progress, ``tupleArguments_direct,
+      ``callArguments_direct, ``tupleHints_direct, ``callHints_direct,
       ``inferStatementsFuel_direct_progress, ``inferStatementFuel_direct_progress,
       ``inferForItemsFuel_direct_progress, ``inferForItemFuel_direct_progress,
       ``inferPlaceFuel_direct_progress, ``inferMatchCasesFuel_direct_progress,
@@ -1478,7 +1832,7 @@ theorem indirectCall_actual_suffix
     (form : source.value = .call callee arguments)
     (allocation : initial.allocateExpressionId = (id, allocated))
     (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-    (argumentsAccepted : inferExprsFuel fuel context arguments.elements allocated = .ok (inferredArguments, argumentState))
+    (argumentsAccepted : callArguments fuel context callee arguments.elements allocated = .ok (inferredArguments, argumentState))
     (indirect : IndirectCalleeAt context callee argumentState)
     (calleeAccepted : inferExprFuel fuel context callee none argumentState = .ok (inferredCallee, calleeState))
     (accepted : inferExprFuel (fuel + 1) context source expected initial = .ok result) :
@@ -1489,9 +1843,11 @@ theorem indirectCall_actual_suffix
       (.group inferredCallee.id) [] expected calleeState = .ok result := by
   unfold inferExprFuel at accepted
   simp only [allocation, form, nonconstructor, bind, Except.bind] at accepted
-  -- No call gives hints yet (`callArguments_plain`).
-  rw [callArguments_plain] at accepted
-  simp only [argumentsAccepted, calleeAccepted] at accepted
+  rw [show argumentsWithHints (callArgumentHints context callee arguments.elements.length allocated)
+      (inferExprsFuel fuel context arguments.elements allocated)
+      (fun hints start => inferConstructorArgumentsFuel fuel context arguments.elements hints start) =
+      .ok (inferredArguments, argumentState) from argumentsAccepted] at accepted
+  simp only [calleeAccepted] at accepted
   repeat' first | split at accepted
   all_goals try simp_all [IndirectCalleeAt, pure, Pure.pure, Except.pure]
   all_goals first

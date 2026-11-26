@@ -2323,6 +2323,8 @@ theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
     rw [noConstructor] at discovery
     cases discovery
   | selected argumentsSuccess origin selection recording =>
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualSelectedCall_typing
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
       argumentsSuccess selection recording origin.candidatesSubset
@@ -2331,6 +2333,8 @@ theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
       allocatedExpected expectedAdmissible finalPreserved rawProper integerPatternsSubset integerLiteralsSubset
       requirementsSubset retained coercionsRetained _operatorsRetained childrenRetained covered semanticPreserved actualCovered
   | builtin argumentsSuccess recording =>
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualBuiltinCall_typing
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
       argumentsSuccess recording resources interfaces resultSubstitutionExtension
@@ -2339,6 +2343,8 @@ theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
       integerPatternsSubset integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained
       childrenRetained covered semanticPreserved actualCovered
   | arrayLength argumentsSuccess argument recording =>
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualArrayLengthCall_typing
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
       argumentsSuccess argument recording resources interfaces resultSubstitutionExtension
@@ -2347,6 +2353,8 @@ theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
       integerPatternsSubset integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained
       childrenRetained covered semanticPreserved actualCovered
   | toArray argumentsSuccess argument recording =>
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualToArrayCall_typing
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
       argumentsSuccess argument recording resources interfaces resultSubstitutionExtension
@@ -2355,6 +2363,8 @@ theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
       integerPatternsSubset integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained
       childrenRetained covered semanticPreserved actualCovered
   | memrefLoad argumentsSuccess argument recording =>
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualMemrefLoadCall_typing
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
       argumentsSuccess argument recording resources interfaces resultSubstitutionExtension
@@ -2363,6 +2373,8 @@ theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
       integerPatternsSubset integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained
       childrenRetained covered semanticPreserved actualCovered
   | memrefStore argumentsSuccess argument unification recording =>
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualMemrefStoreCall_typing
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
       argumentsSuccess argument unification recording resources interfaces resultSubstitutionExtension
@@ -2371,6 +2383,8 @@ theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
       integerPatternsSubset integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained
       childrenRetained covered semanticPreserved actualCovered
   | elementRef argumentsSuccess argument recording =>
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualElementRefCall_typing
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
       argumentsSuccess argument recording resources interfaces resultSubstitutionExtension
@@ -2379,12 +2393,16 @@ theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
       integerPatternsSubset integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained
       childrenRetained covered semanticPreserved actualCovered
   | lengthMethod argumentsSuccess calleeSuccess _ recording =>
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualLengthMethodCall_typing recursive argumentsSuccess calleeSuccess recording
       resources interfaces resultSubstitutionExtension signaturesEq ownerEq typeParametersEq assumptionsEq
       signatureFormation functionsCanonical catalog canonical allocatedInvariant actual allocatedOperational
       allocatedExpected expectedAdmissible finalPreserved rawProper integerPatternsSubset integerLiteralsSubset
       requirementsSubset retained coercionsRetained _operatorsRetained childrenRetained covered semanticPreserved actualCovered
   | indirect argumentsSuccess calleeSuccess applicationSuccess recording =>
+    -- No call gives hints yet (`callArguments_plain`).
+    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualIndirectCall_typing recursive argumentsSuccess calleeSuccess applicationSuccess recording
       resources interfaces resultSubstitutionExtension signaturesEq ownerEq typeParametersEq assumptionsEq
       signatureFormation functionsCanonical catalog canonical allocatedInvariant actual allocatedOperational
