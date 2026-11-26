@@ -118,8 +118,8 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled} {named : SourceCoreGene
 
 /-- The receipt's static code at a Source context and evidence, from a native
 typing of the emitted code: the lambda's lowering at the named policy of the
-row's compilation, at the row's own Source, which copies its captures at
-creation. -/
+row's compilation, at the row's own Source and the site's reason words, which
+copies its captures at creation. -/
 theorem lambda_code (receipt : Receipt generation rootFuel fuel source scope id reasonAt lowered)
     (profile : whole.compatible.checked.catalog.callableContracts = true)
     (issued : CallableIndexedOwnedContextualLambdaIssuedRecipes.IssuedAt whole.indexed diagnostics)
@@ -133,13 +133,13 @@ theorem lambda_code (receipt : Receipt generation rootFuel fuel source scope id 
         administrative,
       lambda.policy = namedPolicy generation rootFuel ∧ lambda.lowerBody = namedLowerBody generation ∧
       lambda.compilation = CallableIndexedNamedGeneration.context whole.indexed named ∧ lambda.active = [] ∧
-      lambda.view = source ∧ lambda.id = id ∧ lambda.lowered = lowered ∧
+      lambda.view = source ∧ lambda.id = id ∧ lambda.lowered = lowered ∧ lambda.reasonAt = reasonAt ∧
       lambda.policy.snapshotLambda lambda.id = true := by
-  obtain ⟨produced, samePolicy, sameBody, _sameFuel, sameView, _sameReason, _sameNode, _sameReceipt⟩ :=
+  obtain ⟨produced, samePolicy, sameBody, _sameFuel, sameView, sameReason, _sameNode, _sameReceipt⟩ :=
     receipt.produced profile issued sourceEq sourceContext evidence typed
   subst sourceEq
   exact ⟨produced.site.code, samePolicy, sameBody, produced.site.compilation, produced.site.active, sameView,
-    produced.identifier, produced.emitted, produced.site.snapshots⟩
+    produced.identifier, produced.emitted, sameReason, produced.site.snapshots⟩
 
 variable {program : Program}
   {headers : List (CallableIndexedOwnedFunctionValues.Header whole program)}
@@ -193,7 +193,7 @@ theorem formation (receipt : Receipt generation rootFuel fuel invocation.source 
         context invocation.evidence) scope administrative,
       lambda.policy = namedPolicy generation rootFuel ∧ lambda.lowerBody = namedLowerBody generation ∧
       lambda.compilation = CallableIndexedNamedGeneration.context whole.indexed named ∧ lambda.active = [] ∧
-      lambda.view = invocation.source ∧ lambda.id = id ∧ lambda.lowered = lowered ∧
+      lambda.view = invocation.source ∧ lambda.id = id ∧ lambda.lowered = lowered ∧ lambda.reasonAt = reasonAt ∧
     ∃ finalStore finalMap finalWorld finalCanonical finalActual finalActualContext finalEmbedding,
       Evaluates actual store (lowered.expression.rename ξ)
         (.inRight .word (value lambda finalEmbedding physical.native finalActual)) finalStore ∧
@@ -214,7 +214,8 @@ theorem formation (receipt : Receipt generation rootFuel fuel invocation.source 
         CallableIndexedOwnedAdmittedStagedExpressionBounds.PostAdmission bridge context node.type
           (.value (.closure (closure receipt.parameters receipt.result receipt.body invocation.source captured
             context invocation.evidence))) reached := by
-  obtain ⟨lambda, samePolicy, sameBody, sameCompilation, sameActive, sameView, sameId, sameLowered, copied⟩ :=
+  obtain ⟨lambda, samePolicy, sameBody, sameCompilation, sameActive, sameView, sameId, sameLowered, sameReason,
+      copied⟩ :=
     lambda_code receipt profile issued sourceEq context invocation.evidence typed
   have referenceIndex : lambda.referenceIndex = scope.length + 1 + whole.indexed.base.globals.length := by
     unfold Code.referenceIndex
@@ -238,7 +239,7 @@ theorem formation (receipt : Receipt generation rootFuel fuel invocation.source 
   have closureTyped := SelectedCompilationLambdaAdmission.value_typed runtime covers (copy.agrees locals)
     receipt.metadata.found receipt.form receipt.metadata.coercions nodeTyped
   refine ⟨captured, after, copy, lambda.recapture captured, samePolicy, sameBody, sameCompilation, sameActive,
-    sameView, sameId, sameLowered, finalStore, finalMap, finalWorld, finalCanonical, finalActual,
+    sameView, sameId, sameLowered, sameReason, finalStore, finalMap, finalWorld, finalCanonical, finalActual,
     finalActualContext, finalEmbedding, evaluated, finalEnvironments, slots, lookups, types, finalTyped,
     finalHeaps, maps, worlds, frame, metadata, effect, reached, related, ?_⟩
   exact ⟨CallableIndexedOwnedIndirectExpressionHeads.StableRows.after_administrative (bridge.pool initial)
@@ -353,8 +354,9 @@ variable {headers : List (Header whole (Program.ofChecked whole.sourceProgram))}
 
 /-- The closure an accepted lambda site formed is the root model's accepted
 leaf in the formed state. The body's physical evidence gives the packed bundle
-just past the scope, the frame cell and the frame's metadata at the row's own
-Source; the caller state's slots give the global cells. -/
+just past the scope, the frame cell and the frame's metadata and pairing at the
+row's own Source; the caller state's slots give the global cells. The code's
+reason words are the row's. -/
 theorem accepted_member (generation : Compilation whole.indexed caller.named diagnostics code) (rootFuel : Nat)
     (record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan caller.named.signature.key =
       .ok caller.named.specialized)
@@ -365,6 +367,7 @@ theorem accepted_member (generation : Compilation whole.indexed caller.named dia
     (sameCompilation : lambda.compilation = CallableIndexedNamedGeneration.context whole.indexed caller.named)
     (sameActive : lambda.active = [])
     (sameView : lambda.view = CallableIndexedNamedGeneration.source caller.named)
+    (sameReason : lambda.reasonAt = diagnostics.reasonAt caller.named.signature.key)
     (sourceEq : function.source = CallableIndexedNamedGeneration.source caller.named)
     (unique : NodeOccurrencesUnique function.source)
     (runtimeParameters : ∀ parameter ∈ function.parameters,
@@ -426,6 +429,10 @@ theorem accepted_member (generation : Compilation whole.indexed caller.named dia
     rfl
   have historyActive : physical.frame.metadata.nativeActive = lambda.active :=
     physical.frame.active.trans sameActive.symm
+  have paired : CallableAppliedDynamicSourceMaterialization.Pair whole.indexed.ancestry.graph.inputs
+      physical.ghost physical.frame.metadata function.source := by
+    rw [sourceEq]
+    exact physical.frame.paired
   have count : scope.length + (rowPrefix).length = scope.length + 1 + whole.indexed.base.globals.length + 1 := by
     simp only [nativePrefix, List.length_cons, List.length_append, List.length_map, List.length_nil]
     omega
@@ -457,8 +464,8 @@ theorem accepted_member (generation : Compilation whole.indexed caller.named dia
       ⟨physical.native, physical.ghost, physical.frame.metadata, physical.frame.carried, historySource,
         historyOwner, historyActive⟩
       ⟨caller, diagnostics, code, generation, rootFuel, samePolicy, sameBody, sameCompilation, sameActive, sameView,
-        sourceEq, unique, runtimeParameters, runtimeResult⟩
-      rfl globals referenceIndex typed formedSlots
+        sameReason, sourceEq, unique, runtimeParameters, runtimeResult⟩
+      rfl globals referenceIndex typed formedSlots paired
 
 /-- The emitted code of a lambda has its function type. -/
 theorem lowered_type {checked : SourceCoreCompatibleCatalog.Checked} {prepared : Prepared checked}
@@ -504,8 +511,8 @@ root function model. The Source's lambda rule is the only staged trace of the
 site and copies the creation environment; the emitted code copies the same
 cells natively and forms the decorated lambda over them, and the formed closure
 is the root model's accepted leaf, at the owner whose frame the body's physical
-evidence reads. Native completion reconstructs the lambda rule as the staged
-atomic value. -/
+evidence reads, given that the site's reason words are the row's. Native
+completion reconstructs the lambda rule as the staged atomic value. -/
 set_option autoImplicit false
 set_option Elab.async false
 set_option maxHeartbeats 4000000
@@ -539,6 +546,7 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
   {scope : SourceCoreLocalCell.Scope} {id : ExpressionId} {reasonAt : ExpressionId → Word}
   {lowered : SourceCoreBasic.LoweredExpr}
   (receipt : Receipt generation rootFuel fuel invocation.source scope id reasonAt lowered)
+  (reasonEq : reasonAt = diagnostics.reasonAt caller.named.signature.key)
   (profile : whole.compatible.checked.catalog.callableContracts = true)
   (issued : CallableIndexedOwnedContextualLambdaIssuedRecipes.IssuedAt whole.indexed diagnostics)
   (sourceEq : invocation.source = CallableIndexedNamedGeneration.source caller.named)
@@ -556,7 +564,7 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
 local notation "model" => CompatibleAmbientHeap.payloadModel whole.compatible.checked rawRegistry
   (CellAwarePhysicalFunctionOrigins.functions headers keys bodyRegistry semanticFaults profile)
 
-include bridge slots generation record receipt issued sourceEq typed row unique runtime covers in
+include bridge slots generation record receipt reasonEq issued sourceEq typed row unique runtime covers in
 /-- An accepted lambda site preserves its staged execution: the Source's lambda
 rule is the only staged trace, and the emitted code forms the closure over the
 same copies as the root model's accepted leaf. -/
@@ -568,9 +576,9 @@ theorem preserves (size : Nat) :
     _authority physical owner ownerFrame trace
   obtain ⟨rfl, rfl, rfl⟩ := point
   obtain ⟨captured, formedHeap, copy, lambda, samePolicy, sameBody, sameCompilation, sameActive, sameView, _sameId,
-      sameLowered, finalStore, finalMap, finalWorld, finalCanonical, finalActual, finalActualContext, finalEmbedding,
-      evaluated, finalEnvironments, kept, lookups, _types, finalTyped, finalHeaps, maps, worlds, frame, metadata,
-      effect, reached, related, post⟩ :=
+      sameLowered, sameReason, finalStore, finalMap, finalWorld, finalCanonical, finalActual, finalActualContext,
+      finalEmbedding, evaluated, finalEnvironments, kept, lookups, _types, finalTyped, finalHeaps, maps, worlds,
+      frame, metadata, effect, reached, related, post⟩ :=
     formation bridge receipt profile issued sourceEq typed runtime covers found nodeTyped environments heaps locals
       agrees actualTyped initial admitted physical
   have sameNode := Option.some.inj (found.symm.trans receipt.metadata.found)
@@ -580,13 +588,14 @@ theorem preserves (size : Nat) :
   obtain ⟨rfl, rfl⟩ := Dynamic.EnvironmentCopies.functional tracedCopy copy
   have member := accepted_member (headers := headers) (bodyRegistry := bodyRegistry) (faults := semanticFaults)
     generation rootFuel record lambda samePolicy sameBody sameCompilation sameActive (sameView.trans sourceEq)
-    sourceEq unique receipt.runtimeParameters receipt.runtimeResult row environments agrees actualTyped
-    heaps.runtime_hasTypes physical (slots initial) owner ownerFrame (by rw [sameLowered]; exact evaluated)
-    finalEnvironments kept lookups finalTyped finalHeaps.runtime_hasTypes profile (registry := rawRegistry)
+    (sameReason.trans reasonEq) sourceEq unique receipt.runtimeParameters receipt.runtimeResult row environments
+    agrees actualTyped heaps.runtime_hasTypes physical (slots initial) owner ownerFrame
+    (by rw [sameLowered]; exact evaluated) finalEnvironments kept lookups finalTyped finalHeaps.runtime_hasTypes
+    profile (registry := rawRegistry)
   exact ⟨_, finalStore, finalMap, finalWorld, evaluated, .value (represents receipt rfl rfl sameLowered member),
     finalHeaps, maps, worlds, frame, metadata, effect, reached, related, post⟩
 
-include bridge slots generation record receipt issued sourceEq typed row unique runtime covers in
+include bridge slots generation record receipt reasonEq issued sourceEq typed row unique runtime covers in
 /-- Native completion of an accepted lambda site reconstructs the Source's
 lambda rule as the staged atomic value over the copies the emitted code made. -/
 theorem reflects (size : Nat) :
@@ -597,9 +606,9 @@ theorem reflects (size : Nat) :
     admitted _authority physical owner ownerFrame completed
   obtain ⟨rfl, rfl, rfl⟩ := point
   obtain ⟨captured, after, copy, lambda, samePolicy, sameBody, sameCompilation, sameActive, sameView, _sameId,
-      sameLowered, finalStore, finalMap, finalWorld, finalCanonical, finalActual, finalActualContext, finalEmbedding,
-      evaluated, finalEnvironments, kept, lookups, _types, finalTyped, finalHeaps, maps, worlds, frame, metadata,
-      effect, reached, related, post⟩ :=
+      sameLowered, sameReason, finalStore, finalMap, finalWorld, finalCanonical, finalActual, finalActualContext,
+      finalEmbedding, evaluated, finalEnvironments, kept, lookups, _types, finalTyped, finalHeaps, maps, worlds,
+      frame, metadata, effect, reached, related, post⟩ :=
     formation bridge receipt profile issued sourceEq typed runtime covers found nodeTyped environments heaps locals
       agrees actualTyped initial admitted physical
   obtain ⟨rfl, rfl⟩ := evaluation_deterministic evaluated completed.sound
@@ -607,9 +616,10 @@ theorem reflects (size : Nat) :
   subst sameNode
   have member := accepted_member (headers := headers) (bodyRegistry := bodyRegistry) (faults := semanticFaults)
     generation rootFuel record lambda samePolicy sameBody sameCompilation sameActive (sameView.trans sourceEq)
-    sourceEq unique receipt.runtimeParameters receipt.runtimeResult row environments agrees actualTyped
-    heaps.runtime_hasTypes physical (slots initial) owner ownerFrame (by rw [sameLowered]; exact evaluated)
-    finalEnvironments kept lookups finalTyped finalHeaps.runtime_hasTypes profile (registry := rawRegistry)
+    (sameReason.trans reasonEq) sourceEq unique receipt.runtimeParameters receipt.runtimeResult row environments
+    agrees actualTyped heaps.runtime_hasTypes physical (slots initial) owner ownerFrame
+    (by rw [sameLowered]; exact evaluated) finalEnvironments kept lookups finalTyped finalHeaps.runtime_hasTypes
+    profile (registry := rawRegistry)
   exact ⟨Staging.Recursive.Size.stepSize [], _, after, finalMap, finalWorld,
     CellAwareInvocationAcceptedLambdaLifting.lambda_rule receipt.metadata.found receipt.form
       receipt.metadata.coercions receipt.metadata.requirements copy,

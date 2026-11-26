@@ -210,8 +210,8 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled}
   {bodyRegistry : SourceCoreRawMetadata.Registry} {faults : FunctionCalls.FaultRep}
 
 /-- The accepted route's receipt of a closure's code: the code is the lambda's
-lowering at the named policy of its row's compilation, at the row's own Source,
-and the closure has runtime parameters and result. -/
+lowering at the named policy of its row's compilation, at the row's own Source
+and reason words, and the closure has runtime parameters and result. -/
 structure AcceptedCode {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope}
     {administrative : Core.Context}
     (code : CallableIndexedLambdaValues.Code compiled.indexed function scope administrative) where
@@ -225,6 +225,7 @@ structure AcceptedCode {function : Dynamic.Closure} {scope : SourceCoreLocalCell
   compilation : code.compilation = CallableIndexedNamedGeneration.context compiled.indexed caller.named
   active : code.active = []
   view : code.view = CallableIndexedNamedGeneration.source caller.named
+  reasonAt : code.reasonAt = diagnostics.reasonAt caller.named.signature.key
   source : function.source = CallableIndexedNamedGeneration.source caller.named
   unique : NodeOccurrencesUnique function.source
   runtimeParameters : ∀ parameter ∈ function.parameters,
@@ -259,9 +260,10 @@ inductive FunctionOrigins
         (FunctionValues.sourceType function) (.closure function) native
         (CallableContract.functionType parameter result)
   /-- A closure an accepted lambda site formed: its captures, actual code and
-  history, the accepted receipt of the code, and the captured slots: the frame
+  history, the accepted receipt of the code, the captured slots: the frame
   reference at its owner's frame location and the global cells at their physical
-  locations, where the accepted protocol's slots place them. -/
+  locations, where the accepted protocol's slots place them, and the history's
+  frame paired with the closure's Source. -/
   | accepted {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {actual : Environment}
       (owner : OwnedKey keys)
       (captured : CallableIndexedLambdaValues.Captures compiled.indexed mapping world scope function.captured actual)
@@ -278,7 +280,9 @@ inductive FunctionOrigins
         (CallableIndexedLambdaValues.value code captured.embedding history.native actual)
         (CallableContract.functionType code.receipt.parameterCore code.receipt.resultCore)
         compiled.indexed.layouts.definitions)
-      (slots : CallableIndexedOwnedPhysicalGlobals.Slots compiled 1 scope captured.canonical) :
+      (slots : CallableIndexedOwnedPhysicalGlobals.Slots compiled 1 scope captured.canonical)
+      (paired : CallableAppliedDynamicSourceMaterialization.Pair compiled.indexed.ancestry.graph.inputs
+        history.ghost history.metadata function.source) :
       FunctionOrigins headers keys bodyRegistry faults mapping world
         (FunctionValues.sourceType function) (.closure function)
         (CallableIndexedLambdaValues.value code captured.embedding history.native actual)
@@ -324,9 +328,9 @@ def functions (headers : List (Header compiled (Program.ofChecked compiled.sourc
         retained registries maps worlds)
     | generalized member owner framed =>
       exact .generalized (member.extend maps worlds) owner (by cases member; exact framed)
-    | accepted owner captured code history site prefixContext globals referenceIndex typed slots =>
+    | accepted owner captured code history site prefixContext globals referenceIndex typed slots paired =>
       exact .accepted owner (captured.extend maps worlds) code history site prefixContext globals referenceIndex
-        (typed.weaken worlds) slots
+        (typed.weaken worlds) slots paired
 
 theorem includes_prepared (profile : compiled.compatible.checked.catalog.callableContracts = true) :
     (CallableIndexedOwnedPreparedPhysicalCellOrigins.functions headers keys bodyRegistry faults profile).Includes
