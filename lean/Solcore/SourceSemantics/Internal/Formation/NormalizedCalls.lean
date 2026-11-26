@@ -3,6 +3,7 @@ import Solcore.Frontend.SourceInference.Internal.OccurrenceProperties
 import Solcore.SourceSemantics.Internal.Formation.NormalizedCoercions
 import Solcore.SourceSemantics.Internal.Formation.NormalizedMatches
 import Solcore.SourceSemantics.Internal.Formation.NormalizedLambdas
+import Solcore.SourceSemantics.Internal.Execution.CallGraph
 
 /-!
 # Normalized calls
@@ -76,6 +77,95 @@ theorem memrefLoad_type_admissible {semantic : SourceSemantics.Context} {outer :
     simpa [Ty.memref, Substitution.apply] using referenceType
   exact referenceAt.memref_referenced
 
+/-- The hints a call gives are admissible under an outer substitution that extends the state they
+are given at. No call gives hints yet. -/
+theorem callArgumentHints_admissible {semantic : SourceSemantics.Context} {outer : Substitution}
+    {context : SourceInference.Context} {callee : Syntax.Expr} {arity : Nat}
+    {state start : State} {hints : List Ty}
+    (_formation : InferenceFormationContext semantic context outer)
+    (_formed : NormalizedStateFormation semantic outer state)
+    (_extension : outer.SemanticallyExtends state.inference.substitution)
+    (hinted : callArgumentHints context callee arity state = some (hints, start)) :
+    ∀ hint ∈ hints, TypeAdmissible semantic (outer.apply hint) := by
+  unfold callArgumentHints at hinted
+  cases hinted
+
+/-- The hints a tuple gives are admissible under an outer substitution that extends the state
+they are given at, given an admissible expected type. No tuple gives hints yet. -/
+theorem tupleElementHints_admissible {semantic : SourceSemantics.Context} {outer : Substitution}
+    {context : SourceInference.Context} {expected : Option Ty} {arity : Nat}
+    {state start : State} {hints : List Ty}
+    (_formation : InferenceFormationContext semantic context outer)
+    (_formed : NormalizedStateFormation semantic outer state)
+    (_extension : outer.SemanticallyExtends state.inference.substitution)
+    (_expectedFormed : ∀ type ∈ expected, TypeAdmissible semantic (outer.apply type))
+    (hinted : tupleElementHints expected arity state = some (hints, start)) :
+    ∀ hint ∈ hints, TypeAdmissible semantic (outer.apply hint) := by
+  unfold tupleElementHints at hinted
+  cases hinted
+
+/-- A call's or a tuple's arguments, inferred either way, keep the nodes below the occurrence
+counter: the hints' start state has the arm's nodes and counter. -/
+private theorem argumentsWithHints_nodesBelow {fuel : Nat} {context : SourceInference.Context}
+    {sources : List Syntax.Expr} {hinted : Option (List Ty × State)} {state : State}
+    {result : List InferredExpression × State}
+    (frame : ∀ hints start, hinted = some (hints, start) →
+      ArgumentHintsFrame state sources.length hints start)
+    (accepted : argumentsWithHints hinted (inferExprsFuel fuel context sources state)
+      (fun hints start => inferConstructorArgumentsFuel fuel context sources hints start) =
+        .ok result)
+    (nodes : state.NodesBelowNextOccurrence) : result.2.NodesBelowNextOccurrence := by
+  rcases argumentsWithHints_cases accepted with found | ⟨hints, start, hintedEq, inferred, _⟩
+  · exact (inferExprsFuel_occurrenceBoundExtends found).nodesBelowNextOccurrence nodes
+  · have startNodes : start.NodesBelowNextOccurrence := by
+      rw [(frame hints start hintedEq).start_eq]
+      exact nodes
+    exact (inferConstructorArgumentsFuel_occurrenceGraph inferred).bound.nodesBelowNextOccurrence
+      startNodes
+
+/-- A call's or a tuple's arguments, inferred either way, keep formation: the hinted way from the
+hints' start state, which has the arm's nodes, binders and requirements. -/
+private theorem argumentsWithHints_formation {semantic : SourceSemantics.Context}
+    {outer : Substitution} {fuel : Nat} {context : SourceInference.Context}
+    {sources : List Syntax.Expr} {hinted : Option (List Ty × State)} {state : State}
+    {result : List InferredExpression × State}
+    (plainInduction : InferExprsFuelFormation semantic outer fuel context sources state)
+    (hintedInduction : ∀ hints start,
+      InferConstructorArgumentsFuelFormation semantic outer fuel context sources hints start)
+    (frame : ∀ hints start, hinted = some (hints, start) →
+      ArgumentHintsFrame state sources.length hints start)
+    (hintsBelow : ∀ hints start, hinted = some (hints, start) →
+      ∀ hint ∈ hints, hint.VariablesBelow start.inference.next)
+    (hintsAdmissible : ∀ hints start, hinted = some (hints, start) →
+      outer.SemanticallyExtends state.inference.substitution →
+      ∀ hint ∈ hints, TypeAdmissible semantic (outer.apply hint))
+    (ready : state.InferenceReady) (nodes : state.NodesBelowNextOccurrence)
+    (formed : NormalizedStateFormation semantic outer state)
+    (formation : InferenceFormationContext semantic context outer)
+    (accepted : argumentsWithHints hinted (inferExprsFuel fuel context sources state)
+      (fun hints start => inferConstructorArgumentsFuel fuel context sources hints start) =
+        .ok result)
+    (continuation : outer.SemanticallyExtends result.2.inference.substitution)
+    (capture : NoCaptureNodes outer result.2.nodes) :
+    (∀ expression ∈ result.1, TypeAdmissible semantic (outer.apply expression.type)) ∧
+      NormalizedStateFormation semantic outer result.2 := by
+  rcases argumentsWithHints_cases accepted with found | ⟨hints, start, hintedEq, inferred, _⟩
+  · exact plainInduction ready nodes formed formation result found continuation capture
+  · have hintsFrame := frame hints start hintedEq
+    have started := SourceInferenceExecution.argumentHints_start_ready hintsFrame ready
+    have properties := inferConstructorArgumentsFuel_inferenceProperties started.2
+      formation.validated formation.functionShapes (hintsBelow hints start hintedEq) inferred
+    have startNodes : start.NodesBelowNextOccurrence := by
+      rw [hintsFrame.start_eq]
+      exact nodes
+    have startFormed : NormalizedStateFormation semantic outer start :=
+      formed.congr (by rw [hintsFrame.start_eq] <;> rfl) (by rw [hintsFrame.start_eq] <;> rfl)
+    exact hintedInduction hints start started.2 startNodes startFormed formation
+      (hintsBelow hints start hintedEq)
+      (hintsAdmissible hints start hintedEq
+        (continuation.trans (started.1.trans properties.1).substitution_extends))
+      result inferred continuation capture
+
 theorem inferExprFuel_call_formation
     {semantic : SourceSemantics.Context} {outer : Substitution} {fuel : Nat} {context : SourceInference.Context}
     {expression callee : Syntax.Expr} {sourceArguments : Syntax.DelimitedList Syntax.Expr}
@@ -86,6 +176,8 @@ theorem inferExprFuel_call_formation
         initial.allocateExpressionId.1 instantiation sourceArguments.elements expected state)
     (argumentsInduction : InferExprsFuelFormation semantic outer fuel context
       sourceArguments.elements initial.allocateExpressionId.2)
+    (hintedInduction : ∀ hints start, InferConstructorArgumentsFuelFormation semantic outer fuel
+      context sourceArguments.elements hints start)
     (calleeInduction : ∀ state, InferExprFuelFormation semantic outer fuel context callee none state) :
     InferExprFuelFormation semantic outer (fuel+1) context expression expected initial := by
   intro ready nodes formed formation expectedBelow expectedFormed result success continuation capture
@@ -97,8 +189,6 @@ theorem inferExprFuel_call_formation
   have allocatedFormed : NormalizedStateFormation semantic outer allocated := formed.congr rfl rfl
   unfold inferExprFuel at success
   simp only [allocationEq,expressionEq,bind,Except.bind] at success
-  -- No call gives hints yet (`callArguments_plain`).
-  rw [callArguments_plain] at success
   cases candidatesResult : constructorCalleeCandidates context allocated callee with
   | error error => simp [candidatesResult] at success
   | ok candidates =>
@@ -127,13 +217,32 @@ theorem inferExprFuel_call_formation
         cases missing with
         | some missing => rcases missing with ⟨qualifiers,name⟩; simp at success
         | none =>
-          cases argumentsResult : inferExprsFuel fuel context sourceArguments.elements allocated with
+          cases argumentsResult : argumentsWithHints
+              (callArgumentHints context callee sourceArguments.elements.length allocated)
+              (inferExprsFuel fuel context sourceArguments.elements allocated)
+              (fun hints start =>
+                inferConstructorArgumentsFuel fuel context sourceArguments.elements hints start) with
           | error error => simp [argumentsResult] at success
           | ok argumentsPair =>
             rcases argumentsPair with ⟨arguments,argumentState⟩
             simp only [argumentsResult] at success
-            have argumentsProperties := inferExprsFuel_inferenceProperties allocatedReady formation.validated formation.functionShapes argumentsResult
-            have argumentNodes := (inferExprsFuel_occurrenceBoundExtends argumentsResult).nodesBelowNextOccurrence allocatedNodes
+            have argumentsProperties := SourceInferenceExecution.callArguments_inferenceProperties
+              allocatedReady formation.validated formation.functionShapes argumentsResult
+            have argumentNodes := argumentsWithHints_nodesBelow
+              (fun _ _ hinted => callArgumentHints_frame hinted) argumentsResult allocatedNodes
+            have argumentsFormation
+                (argumentContinuation : outer.SemanticallyExtends argumentState.inference.substitution)
+                (argumentCapture : NoCaptureNodes outer argumentState.nodes) :
+                (∀ argument ∈ arguments, TypeAdmissible semantic (outer.apply argument.type)) ∧
+                  NormalizedStateFormation semantic outer argumentState :=
+              argumentsWithHints_formation argumentsInduction hintedInduction
+                (fun _ _ hinted => callArgumentHints_frame hinted)
+                (fun _ _ hinted => callArgumentHints_variablesBelow allocatedReady formation.validated
+                  hinted)
+                (fun _ _ hinted extension => callArgumentHints_admissible formation allocatedFormed
+                  extension hinted)
+                allocatedReady allocatedNodes allocatedFormed formation argumentsResult
+                argumentContinuation argumentCapture
             have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
               fun type member => (expectedBelow type member).weaken argumentsProperties.1.next_le
             have finishSelected (name : String) (candidates : List ProgramFunctionSignature)
@@ -156,8 +265,7 @@ theorem inferExprFuel_call_formation
                 unfold NoCaptureNodes at capture ⊢
                 rw [fields.2.2.2.2,(selectFunctionCandidateFrom_occurrenceState_eq selectionSuccess).1] at capture
                 exact capture
-              have argumentFormation := argumentsInduction allocatedReady allocatedNodes allocatedFormed formation
-                (arguments,argumentState) argumentsResult argumentContinuation argumentCapture
+              have argumentFormation := argumentsFormation argumentContinuation argumentCapture
               have selected := selectFunctionCandidateFrom_normalized_formation formation argumentFormation.2 subset
                 argumentsProperties.2.1 argumentsProperties.2.2 expectedAtArguments
                 argumentFormation.1 expectedFormed attemptContinuation selectionSuccess
@@ -187,8 +295,7 @@ theorem inferExprFuel_call_formation
                 exact capture
               have retained : argumentState.nodes <+: calleeState.nodes :=
                 inferExprFuel_preserves_nodesPrefix calleeSuccess (List.prefix_refl _) argumentNodes (Nat.le_refl _)
-              have argumentFormation := argumentsInduction allocatedReady allocatedNodes allocatedFormed formation
-                (arguments,argumentState) argumentsResult argumentContinuation (calleeCapture.of_prefix retained)
+              have argumentFormation := argumentsFormation argumentContinuation (calleeCapture.of_prefix retained)
               have calleeFormation := calleeInduction argumentState argumentsProperties.2.1 argumentNodes argumentFormation.2 formation
                 (by simp) (by simp) (calleeResult,calleeState) calleeSuccess calleeContinuation calleeCapture
               have applied := applyFunctionType_normalized_formation formation.toFormationContext formation.scope.binders
@@ -214,8 +321,7 @@ theorem inferExprFuel_call_formation
                 exact capture.of_prefix (List.prefix_append _ _)
               have retained : argumentState.nodes <+: calleeState.nodes :=
                 inferExprFuel_preserves_nodesPrefix calleeSuccess (List.prefix_refl _) argumentNodes (Nat.le_refl _)
-              have argumentFormation := argumentsInduction allocatedReady allocatedNodes allocatedFormed formation
-                (arguments,argumentState) argumentsResult argumentContinuation (calleeCapture.of_prefix retained)
+              have argumentFormation := argumentsFormation argumentContinuation (calleeCapture.of_prefix retained)
               have calleeFormation := calleeInduction argumentState argumentsProperties.2.1 argumentNodes argumentFormation.2 formation
                 (by simp) (by simp) (calleeResult,calleeState) calleeSuccess calleeContinuation calleeCapture
               have produced := recordExpressionWithExpected_normalized_formation formation.toFormationContext
@@ -302,8 +408,7 @@ theorem inferExprFuel_call_formation
                               have argumentCapture : NoCaptureNodes outer argumentState.nodes := by
                                 unfold NoCaptureNodes at capture ⊢
                                 rwa [fields.2.2] at capture
-                              have argumentFormation := argumentsInduction allocatedReady allocatedNodes allocatedFormed formation
-                                (arguments,argumentState) argumentsResult argumentContinuation argumentCapture
+                              have argumentFormation := argumentsFormation argumentContinuation argumentCapture
                               exact recordBuiltinFunctionCall_normalized_formation formation argumentFormation.2 success
                             simp only [qualifiedBuiltinEq] at success
                             cases typedefEq : typedefCall? namespacePath name
@@ -321,8 +426,7 @@ theorem inferExprFuel_call_formation
                                 have argumentCapture : NoCaptureNodes outer argumentState.nodes := by
                                   unfold NoCaptureNodes at capture ⊢
                                   rwa [fields.2.2] at capture
-                                have argumentFormation := argumentsInduction allocatedReady allocatedNodes allocatedFormed formation
-                                  (arguments,argumentState) argumentsResult argumentContinuation argumentCapture
+                                have argumentFormation := argumentsFormation argumentContinuation argumentCapture
                                 exact recordBuiltinFunctionCall_normalized_formation formation argumentFormation.2 success
                             simp only [typedefEq] at success
                             cases lengthEq : lengthCall namespacePath name
@@ -340,8 +444,7 @@ theorem inferExprFuel_call_formation
                                   obtain ⟨_, fit, _, nodes⟩ := recordExpressionWithExpected_success_nodes success
                                   rw [nodes, (withExpected_occurrenceState_eq fit).1] at capture
                                   exact capture.of_prefix (List.prefix_append _ _)
-                                have argumentFormation := argumentsInduction allocatedReady allocatedNodes allocatedFormed formation
-                                  (arguments,argumentState) argumentsResult argumentContinuation argumentCapture
+                                have argumentFormation := argumentsFormation argumentContinuation argumentCapture
                                 have produced := recordExpressionWithExpected_normalized_formation
                                   (type := Ty.fixed .uint256) formation.toFormationContext continuation
                                   (TypeAdmissible.builtin formation.scope.binders (.fixed .uint256)) expectedFormed success
@@ -364,8 +467,7 @@ theorem inferExprFuel_call_formation
                                   obtain ⟨_, fit, _, nodes⟩ := recordExpressionWithExpected_success_nodes success
                                   rw [nodes, (withExpected_occurrenceState_eq fit).1] at capture
                                   exact capture.of_prefix (List.prefix_append _ _)
-                                have argumentFormation := argumentsInduction allocatedReady allocatedNodes allocatedFormed formation
-                                  (arguments,argumentState) argumentsResult argumentContinuation argumentCapture
+                                have argumentFormation := argumentsFormation argumentContinuation argumentCapture
                                 have produced := recordExpressionWithExpected_normalized_formation
                                   (type := loaded.2) formation.toFormationContext continuation
                                   (memrefLoad_type_admissible argumentContinuation loadResult argumentFormation.1)
@@ -400,8 +502,7 @@ theorem inferExprFuel_call_formation
                                     rw [nodes, (withExpected_occurrenceState_eq fit).1, (unify_occurrenceState_eq unifyResult).1]
                                       at capture
                                     exact capture.of_prefix (List.prefix_append _ _)
-                                  have argumentFormation := argumentsInduction allocatedReady allocatedNodes allocatedFormed formation
-                                    (arguments,argumentState) argumentsResult argumentContinuation argumentCapture
+                                  have argumentFormation := argumentsFormation argumentContinuation argumentCapture
                                   have produced := recordExpressionWithExpected_normalized_formation
                                     (type := Ty.unit) formation.toFormationContext continuation
                                     (TypeAdmissible.builtin formation.scope.binders .unit) expectedFormed success
@@ -526,8 +627,7 @@ theorem inferExprFuel_call_formation
                                           obtain ⟨_, fit, _, nodes⟩ := recordExpressionWithExpected_success_nodes success
                                           rw [nodes, (withExpected_occurrenceState_eq fit).1] at capture
                                           exact capture.of_prefix (List.prefix_append _ _)
-                                        have argumentFormation := argumentsInduction allocatedReady allocatedNodes allocatedFormed formation
-                                          (arguments,argumentState) argumentsResult argumentContinuation argumentCapture
+                                        have argumentFormation := argumentsFormation argumentContinuation argumentCapture
                                         have produced := recordExpressionWithExpected_normalized_formation
                                           (type := Ty.memref reference.2.2) formation.toFormationContext continuation
                                           (elementRef_type_admissible argumentContinuation refResult argumentFormation.1)
@@ -548,8 +648,7 @@ theorem inferExprFuel_call_formation
                                         obtain ⟨_, fit, _, nodes⟩ := recordExpressionWithExpected_success_nodes success
                                         rw [nodes, (withExpected_occurrenceState_eq fit).1] at capture
                                         exact capture.of_prefix (List.prefix_append _ _)
-                                      have argumentFormation := argumentsInduction allocatedReady allocatedNodes allocatedFormed formation
-                                        (arguments,argumentState) argumentsResult argumentContinuation argumentCapture
+                                      have argumentFormation := argumentsFormation argumentContinuation argumentCapture
                                       have produced := recordExpressionWithExpected_normalized_formation
                                         (type := Ty.array copied.2) formation.toFormationContext continuation
                                         (sliceCopy_type_admissible argumentContinuation copyResult argumentFormation.1)
@@ -565,8 +664,7 @@ theorem inferExprFuel_call_formation
                                     have argumentCapture : NoCaptureNodes outer argumentState.nodes := by
                                       unfold NoCaptureNodes at capture ⊢
                                       rwa [fields.2.2] at capture
-                                    have argumentFormation := argumentsInduction allocatedReady allocatedNodes allocatedFormed formation
-                                      (arguments,argumentState) argumentsResult argumentContinuation argumentCapture
+                                    have argumentFormation := argumentsFormation argumentContinuation argumentCapture
                                     exact recordBuiltinFunctionCall_normalized_formation formation argumentFormation.2 success
                             | cons candidate rest =>
                                 cases selectionResult :
@@ -1976,7 +2074,7 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
         childFormation.1 expectedFormed success
   case case8 =>
     intros context expression expected initial fuel id allocated allocationEq
-      elements expressionEq elementsInduction _hintedElementsInduction
+      elements expressionEq elementsInduction hintedElementsInduction
     unfold InferExprFuelFormation
     intro ready nodes formed formation expectedBelow expectedFormed result success continuation captures
     have allocation := expression_allocation_normalized allocationEq ready nodes formed
@@ -1984,15 +2082,16 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
       simpa only [allocation.2.2.2] using expectedBelow
     unfold inferExprFuel at success
     simp only [allocationEq, expressionEq, bind, Except.bind] at success
-    -- No tuple gives hints yet (`tupleArguments_plain`).
-    rw [tupleArguments_plain] at success
-    cases elementsResult : inferExprsFuel fuel context elements.elements allocated with
+    cases elementsResult : argumentsWithHints
+        (tupleElementHints expected elements.elements.length allocated)
+        (inferExprsFuel fuel context elements.elements allocated)
+        (fun hints start => inferConstructorArgumentsFuel fuel context elements.elements hints start) with
     | error error => simp [elementsResult] at success
     | ok pair =>
       rcases pair with ⟨inferredElements, elementsState⟩
       simp only [elementsResult] at success
-      have properties := inferExprsFuel_inferenceProperties allocation.1
-        formation.validated formation.functionShapes elementsResult
+      have properties := SourceInferenceExecution.tupleArguments_inferenceProperties allocation.1
+        formation.validated formation.functionShapes expectedAllocated elementsResult
       have tupleBelow : (Ty.productMany (inferredElements.map (·.type))).VariablesBelow
           elementsState.inference.next := Ty.variablesBelow_productMany (by
         intro type member
@@ -2002,8 +2101,13 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
         fun type member => (expectedAllocated type member).weaken properties.1.next_le
       have recording := recordExpressionWithExpected_inferenceProperties properties.2.1
         tupleBelow expectedAfter success
-      have childFormation := elementsInduction allocation.1 allocation.2.1 allocation.2.2.1 formation
-        _ elementsResult (continuation.trans recording.1.substitution_extends)
+      have childFormation := argumentsWithHints_formation elementsInduction hintedElementsInduction
+        (fun _ _ hinted => tupleElementHints_frame hinted)
+        (fun _ _ hinted => tupleElementHints_variablesBelow allocation.1 expectedAllocated hinted)
+        (fun _ _ hinted extension => tupleElementHints_admissible formation allocation.2.2.1
+          extension expectedFormed hinted)
+        allocation.1 allocation.2.1 allocation.2.2.1 formation elementsResult
+        (continuation.trans recording.1.substitution_extends)
         (captures.before_recordExpressionWithExpected success)
       have tupleFormed : TypeAdmissible semantic (outer.apply (Ty.productMany (inferredElements.map (·.type)))) := by
         apply normalized_productMany formation.scope.binders
@@ -2762,11 +2866,12 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
             · exact .unit formation.scope.binders
 
   case case13 =>
-    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq constructorIH argumentsIH _hintedArgumentsIH calleeIH
+    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq constructorIH argumentsIH hintedArgumentsIH calleeIH
     apply inferExprFuel_call_formation expressionEq
     · intro instantiation state
       simpa only [allocationEq] using constructorIH instantiation state
     · simpa only [allocationEq] using argumentsIH
+    · exact hintedArgumentsIH
     · exact calleeIH
   case case14 =>
     intro context expression expected initial fuel id allocated allocationEq dot name arguments expressionEq constructorIH

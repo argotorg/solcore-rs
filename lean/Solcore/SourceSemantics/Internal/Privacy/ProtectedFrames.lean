@@ -834,6 +834,49 @@ theorem freshDataConstructorInstantiation_substitution (dataType : ProgramDataSi
     | cons parameter rest ih => exact ih (accumulator.1 ++ [accumulator.2.fresh.1], accumulator.2.fresh.2)
   exact fold dataType.parameters ([],state)
 
+/-- A call's or a tuple's arguments, inferred either way, keep the protected variables fixed: the
+hinted way from the hints' start state, which has the arm's substitution, binders and
+requirements. -/
+theorem argumentsWithHints_fixes_protected {protectedVars : List TypeVarId} {fuel : Nat}
+    {context : SourceInference.Context} {sources : List Syntax.Expr}
+    {hinted : Option (List Ty × State)} {state : State}
+    {result : List InferredExpression × State}
+    (plainInduction : InferExprsFuelFixedness protectedVars fuel context sources state)
+    (hintedInduction : ∀ hints start,
+      InferConstructorArgumentsFuelFixedness protectedVars fuel context sources hints start)
+    (frame : ∀ hints start, hinted = some (hints, start) →
+      ArgumentHintsFrame state sources.length hints start)
+    (hintsBelow : ∀ hints start, hinted = some (hints, start) →
+      ∀ hint ∈ hints, hint.VariablesBelow start.inference.next)
+    (hintsSafe : ∀ hints start, hinted = some (hints, start) →
+      ∀ hint ∈ hints, Safe protectedVars start hint)
+    (ready : state.InferenceReady) (wellFormed : state.RequirementsWellFormed)
+    (bound : ∀ metavariable ∈ protectedVars, metavariable.index < state.inference.next)
+    (live : LiveBindersSafe protectedVars state) (fixed : FixesProtected protectedVars state)
+    (catalog : SignatureCatalogWellFormed context.signatures)
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (canonical : ∀ signature ∈ context.signatures.functions,
+      signature.scheme.body = .function (Ty.productMany signature.parameterTypes)
+        (Ty.productMany signature.returnTypes))
+    (accepted : argumentsWithHints hinted (inferExprsFuel fuel context sources state)
+      (fun hints start => inferConstructorArgumentsFuel fuel context sources hints start) =
+        .ok result) :
+    FixesProtected protectedVars result.2 := by
+  rcases argumentsWithHints_cases accepted with found | ⟨hints, start, hintedEq, inferred, _⟩
+  · exact plainInduction ready wellFormed bound live fixed catalog validated canonical result found
+  · have hintsFrame := frame hints start hintedEq
+    have started := SourceInferenceExecution.argumentHints_start_ready hintsFrame ready
+    have sameSubstitution : start.inference.substitution = state.inference.substitution := by
+      rw [hintsFrame.start_eq] <;> rfl
+    exact hintedInduction hints start started.2
+      (SourceInferenceExecution.argumentHints_start_wellFormed hintsFrame wellFormed)
+      (fun metavariable member => Nat.lt_of_lt_of_le (bound metavariable member)
+        hintsFrame.next_le)
+      (live.transport (by rw [hintsFrame.start_eq] <;> rfl)
+        (.of_substitution_eq sameSubstitution))
+      (fixed.of_substitution_eq sameSubstitution) catalog validated canonical
+      (hintsBelow hints start hintedEq) (hintsSafe hints start hintedEq) result inferred
+
 theorem inferExprFuel_call_fixes_protected
     {protectedVars : List TypeVarId} {fuel : Nat} {context : SourceInference.Context}
     {expression callee : Syntax.Expr} {sourceArguments : Syntax.DelimitedList Syntax.Expr}
@@ -844,6 +887,8 @@ theorem inferExprFuel_call_fixes_protected
         initial.allocateExpressionId.1 instantiation sourceArguments.elements expected state)
     (argumentsInduction : InferExprsFuelFixedness protectedVars fuel context
       sourceArguments.elements initial.allocateExpressionId.2)
+    (hintedInduction : ∀ hints start, InferConstructorArgumentsFuelFixedness protectedVars fuel
+      context sourceArguments.elements hints start)
     (calleeInduction : ∀ state, InferExprFuelFixedness protectedVars fuel context callee none state) :
     InferExprFuelFixedness protectedVars (fuel+1) context expression expected initial := by
   intro ready wellFormed bound live fixed catalog validated canonical expectedBelow expectedSafe result success
@@ -856,8 +901,6 @@ theorem inferExprFuel_call_fixes_protected
   have allocatedLive : LiveBindersSafe protectedVars allocated := live.transport rfl allocatedPrivacy
   unfold inferExprFuel at success
   simp only [allocationEq, expressionEq, bind, Except.bind] at success
-  -- No call gives hints yet (`callArguments_plain`).
-  rw [callArguments_plain] at success
   cases candidatesResult : constructorCalleeCandidates context allocated callee with
   | error error => simp [candidatesResult] at success
   | ok candidates =>
@@ -892,16 +935,33 @@ theorem inferExprFuel_call_fixes_protected
         cases missing with
         | some missing => rcases missing with ⟨qualifiers,name⟩; simp at success
         | none =>
-          cases argumentsResult : inferExprsFuel fuel context sourceArguments.elements allocated with
+          cases argumentsResult : argumentsWithHints
+              (callArgumentHints context callee sourceArguments.elements.length allocated)
+              (inferExprsFuel fuel context sourceArguments.elements allocated)
+              (fun hints start =>
+                inferConstructorArgumentsFuel fuel context sourceArguments.elements hints start) with
           | error error => simp [argumentsResult] at success
           | ok argumentsPair =>
             rcases argumentsPair with ⟨arguments, argumentState⟩
             simp only [argumentsResult] at success
-            have argumentsProperties := inferExprsFuel_inferenceProperties allocatedReady validated canonical argumentsResult
-            have argumentsPrivacy := inferExprsFuel_private protectedVars fuel context sourceArguments.elements allocated allocatedReady wellFormed bound allocatedLive catalog validated canonical
-              (arguments,argumentState) argumentsResult
-            have argumentsFixed := argumentsInduction allocatedReady wellFormed bound allocatedLive allocatedFixed catalog validated canonical
-              (arguments,argumentState) argumentsResult
+            have argumentsProperties := SourceInferenceExecution.callArguments_inferenceProperties
+              allocatedReady validated canonical argumentsResult
+            have argumentsPrivacy := argumentsWithHints_private
+              (inferExprsFuel_private protectedVars fuel context sourceArguments.elements allocated)
+              (fun hints start => inferConstructorArgumentsFuel_private protectedVars fuel context
+                sourceArguments.elements hints start)
+              (fun _ _ hinted => callArgumentHints_frame hinted)
+              (fun _ _ hinted => callArgumentHints_variablesBelow allocatedReady validated hinted)
+              (fun _ _ hinted => callArgumentHints_safe allocatedReady bound allocatedLive validated
+                hinted)
+              allocatedReady wellFormed bound allocatedLive catalog validated canonical argumentsResult
+            have argumentsFixed := argumentsWithHints_fixes_protected argumentsInduction hintedInduction
+              (fun _ _ hinted => callArgumentHints_frame hinted)
+              (fun _ _ hinted => callArgumentHints_variablesBelow allocatedReady validated hinted)
+              (fun _ _ hinted => callArgumentHints_safe allocatedReady bound allocatedLive validated
+                hinted)
+              allocatedReady wellFormed bound allocatedLive allocatedFixed catalog validated canonical
+              argumentsResult
             have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
               fun type member => (expectedBelow type member).weaken argumentsProperties.1.next_le
             have expectedSafeAtArguments : ∀ type ∈ expected, Safe protectedVars argumentState type :=
@@ -926,10 +986,10 @@ theorem inferExprFuel_call_fixes_protected
                 FixesProtected protectedVars result.2 := by
               have calleeProperties := inferExprFuel_inferenceProperties argumentsProperties.2.1 validated canonical (by simp) calleeSuccess
               have calleePrivacy := inferExprFuel_private protectedVars fuel context callee none argumentState argumentsProperties.2.1
-                ((inferExprsFuel_direct_progress argumentsResult).wellFormed wellFormed) argumentBound argumentsPrivacy.2.2.1
+                ((SourceInferenceExecution.callArguments_direct_progress argumentsResult).wellFormed wellFormed) argumentBound argumentsPrivacy.2.2.1
                 catalog validated canonical (by simp) (by simp) (calleeResult,calleeState) calleeSuccess
               have calleeFixed := calleeInduction argumentState argumentsProperties.2.1
-                ((inferExprsFuel_direct_progress argumentsResult).wellFormed wellFormed) argumentBound argumentsPrivacy.2.2.1 argumentsFixed
+                ((SourceInferenceExecution.callArguments_direct_progress argumentsResult).wellFormed wellFormed) argumentBound argumentsPrivacy.2.2.1 argumentsFixed
                 catalog validated canonical (by simp) (by simp) (calleeResult,calleeState) calleeSuccess
               have applied := applyFunctionType_fixes_protected calleeProperties.2.1
                 (fun v member => Nat.lt_of_lt_of_le (argumentBound v member) calleeProperties.1.next_le)
@@ -945,10 +1005,10 @@ theorem inferExprFuel_call_fixes_protected
                   (.group calleeResult.id) [] expected calleeState = .ok result) :
                 FixesProtected protectedVars result.2 := by
               have calleePrivacy := inferExprFuel_private protectedVars fuel context callee none argumentState argumentsProperties.2.1
-                ((inferExprsFuel_direct_progress argumentsResult).wellFormed wellFormed) argumentBound argumentsPrivacy.2.2.1
+                ((SourceInferenceExecution.callArguments_direct_progress argumentsResult).wellFormed wellFormed) argumentBound argumentsPrivacy.2.2.1
                 catalog validated canonical (by simp) (by simp) (calleeResult,calleeState) calleeSuccess
               have calleeFixed := calleeInduction argumentState argumentsProperties.2.1
-                ((inferExprsFuel_direct_progress argumentsResult).wellFormed wellFormed) argumentBound argumentsPrivacy.2.2.1 argumentsFixed
+                ((SourceInferenceExecution.callArguments_direct_progress argumentsResult).wellFormed wellFormed) argumentBound argumentsPrivacy.2.2.1 argumentsFixed
                 catalog validated canonical (by simp) (by simp) (calleeResult,calleeState) calleeSuccess
               exact recordExpressionWithExpected_fixes_protected calleeFixed calleePrivacy.2.1
                 (fun type member => calleePrivacy.1 _ (expectedSafeAtArguments type member)) recorded

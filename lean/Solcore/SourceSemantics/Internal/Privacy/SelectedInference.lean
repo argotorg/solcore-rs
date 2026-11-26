@@ -764,7 +764,7 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
           (by simpa only [allocationPrivacy.2.2] using fresh)
   case case8 =>
     intros context expression expected initial fuel id allocated allocationEq
-      elements expressionEq elementsInduction _hintedElementsInduction
+      elements expressionEq elementsInduction hintedElementsInduction
     unfold InferExprFuelPrivacy
     intro ready wellFormed bound live catalog validated canonical expectedBelow expectedSafe result success
     have allocationProperties :=
@@ -786,19 +786,25 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
       fun expectedType member => allocationPrivacy.1 _ (expectedSafe _ member)
     unfold inferExprFuel at success
     simp only [allocationEq, expressionEq, bind, Except.bind] at success
-    -- No tuple gives hints yet (`tupleArguments_plain`).
-    rw [tupleArguments_plain] at success
-    cases elementsResult : inferExprsFuel fuel context elements.elements
-        allocated with
+    cases elementsResult : argumentsWithHints
+        (tupleElementHints expected elements.elements.length allocated)
+        (inferExprsFuel fuel context elements.elements allocated)
+        (fun hints start => inferConstructorArgumentsFuel fuel context elements.elements hints start) with
     | error error =>
         simp [elementsResult] at success
     | ok elementsPair =>
         rcases elementsPair with ⟨inferredElements, elementsState⟩
         simp only [elementsResult] at success
-        have elementsPrivacy := elementsInduction allocationProperties.2 wfAllocated boundAllocated allocationPrivacy.2.1
-          catalog validated canonical (inferredElements, elementsState) elementsResult
-        have elementsProperties := inferExprsFuel_inferenceProperties allocationProperties.2
-          validated canonical elementsResult
+        have elementsPrivacy := argumentsWithHints_private elementsInduction hintedElementsInduction
+          (fun _ _ hinted => tupleElementHints_frame hinted)
+          (fun _ _ hinted => tupleElementHints_variablesBelow allocationProperties.2
+            expectedAtAllocated hinted)
+          (fun _ _ hinted => tupleElementHints_safe allocationProperties.2 expectedSafeAtAllocated
+            hinted)
+          allocationProperties.2 wfAllocated boundAllocated allocationPrivacy.2.1
+          catalog validated canonical elementsResult
+        have elementsProperties := SourceInferenceExecution.tupleArguments_inferenceProperties
+          allocationProperties.2 validated canonical expectedAtAllocated elementsResult
         have tupleTypeBelow :
             (Ty.productMany (inferredElements.map (·.type))).VariablesBelow
               elementsState.inference.next :=
@@ -2530,11 +2536,12 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
                   · exact tailPrivacy.1 _ headPrivacy.2.1
                   · exact tailPrivacy.2.1
   case case13 =>
-    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq constructorIH argumentsIH _hintedArgumentsIH calleeIH
+    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq constructorIH argumentsIH hintedArgumentsIH calleeIH
     apply inferExprFuel_call_private expressionEq
     · intro instantiation state
       simpa only [allocationEq] using constructorIH instantiation state
     · simpa only [allocationEq] using argumentsIH
+    · exact hintedArgumentsIH
     · exact calleeIH
 
   case case38 =>
