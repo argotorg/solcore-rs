@@ -18877,6 +18877,51 @@ theorem instantiatedFunctionResultTypeAdmissible
       (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
         signatureWellFormed.return_types))
 
+/-- The components a type gives an arity are admissible under a substitution wherever the type
+is: they are its product's components. -/
+theorem parameterTypesForArity?_success_admissible
+    {semanticContext : SourceSemantics.Context} {substitution : TypeSystem.Substitution}
+    {arity : Nat} {parameter : TypeSystem.Ty} {parameters : List TypeSystem.Ty}
+    (admissible : TypeAdmissible semanticContext (substitution.apply parameter))
+    (success : Detail.parameterTypesForArity? arity parameter = some parameters) :
+    ∀ type ∈ parameters, TypeAdmissible semanticContext (substitution.apply type) := by
+  induction arity generalizing parameter parameters with
+  | zero =>
+      simp only [Detail.parameterTypesForArity?] at success
+      split at success
+      · injection success with parametersEq
+        subst parameters
+        simp
+      · contradiction
+  | succ arity induction =>
+      cases arity with
+      | zero =>
+          simp only [Detail.parameterTypesForArity?] at success
+          injection success with parametersEq
+          subst parameters
+          intro type member
+          have typeEq : type = parameter := by simpa using member
+          subst type
+          exact admissible
+      | succ arity =>
+          cases parameter <;>
+            simp [Detail.parameterTypesForArity?] at success
+          case product head rest =>
+            have productAdmissible : TypeAdmissible semanticContext
+                (.product (substitution.apply head) (substitution.apply rest)) := by
+              simpa [TypeSystem.Substitution.apply] using admissible
+            cases tailResult :
+                Detail.parameterTypesForArity? (arity + 1) rest with
+            | none => simp [tailResult] at success
+            | some tail =>
+                simp [tailResult] at success
+                subst parameters
+                intro type member
+                rcases List.mem_cons.mp member with rfl | member
+                · exact TypeAdmissible.product_left productAdmissible
+                · exact induction (TypeAdmissible.product_right productAdmissible) tailResult type
+                    member
+
 /-- A successful overload selection retains one exact successful candidate
 from the supplied list together with the catalog, canonical-shape, and scope
 facts needed by the candidate-specific direct-call soundness lemmas.  Catalog

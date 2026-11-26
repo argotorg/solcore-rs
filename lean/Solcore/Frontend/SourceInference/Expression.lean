@@ -2403,34 +2403,134 @@ structure ArgumentHintsFrame (state : State) (arity : Nat) (hints : List Ty) (st
     { state with inference := { state.inference with next := start.inference.next } }
   next_le : state.inference.next ≤ start.inference.next
 
-/-- The types a call's arguments are inferred against, with the state to infer them from: none
-yet, so a call's arguments are inferred on their own. It is irreducible, so that the inference
-proofs take its hints through what holds of every hint (`callArgumentHints_frame`) and not
-through its definition. -/
-@[irreducible] def callArgumentHints (_context : Context) (_callee : Syntax.Expr) (_arity : Nat)
-    (_state : State) : Option (List Ty × State) :=
-  none
-
-/-- The types a tuple's elements are inferred against, with the state to infer them from: none
-yet, so a tuple's elements are inferred on their own. It is irreducible, as `callArgumentHints`
-is. -/
-@[irreducible] def tupleElementHints (_expected : Option Ty) (_arity : Nat) (_state : State) :
+/-- The types a program function's call infers its arguments against: the function's parameter
+types, their type parameters freshly instantiated, from the state with the instantiation's
+variables allocated, where the arity matches. -/
+def functionArgumentHints (signature : ProgramFunctionSignature) (arity : Nat) (state : State) :
     Option (List Ty × State) :=
-  none
+  if signature.parameterTypes.length = arity then
+    some (signature.parameterTypes.map
+        (signature.scheme.instantiate state.inference.next).parameterSubstitution.apply,
+      { state with inference := { state.inference with
+        next := (signature.scheme.instantiate state.inference.next).next } })
+  else none
+
+/-- The types a call's arguments are inferred against, as upstream infers each argument against
+its parameter's type (`infer_call_arg_expected`), with the state to infer them from: those of the
+one program function a plain or qualified name calls (`functionArgumentHints`); none where the
+name is a local's, finds no function or several, or the callee is no name. It is irreducible, so
+that the inference proofs take its hints through what holds of every hint
+(`callArgumentHints_frame`) and the specification lemmas, and not through its definition. -/
+@[irreducible] def callArgumentHints (context : Context) (callee : Syntax.Expr) (arity : Nat)
+    (state : State) : Option (List Ty × State) :=
+  match calleeQualifiedIdentifier? callee with
+  | some (namespacePath, name) =>
+      match state.lookupBinder? namespacePath.head! with
+      | some _ => none
+      | none =>
+          match qualifiedFunctionsNamed context namespacePath name with
+          | .ok (some [signature]) => functionArgumentHints signature arity state
+          | _ => none
+  | none =>
+      match calleeIdentifier? callee with
+      | some name =>
+          match state.lookupBinder? name with
+          | some _ => none
+          | none =>
+              match functionsNamed context name with
+              | .ok [signature] => functionArgumentHints signature arity state
+              | _ => none
+      | none => none
+
+/-- The types a tuple's elements are inferred against, with the state to infer them from: the
+components of its resolved expected type, where their number is the tuple's, from the state
+itself. It is irreducible, as `callArgumentHints` is. -/
+@[irreducible] def tupleElementHints (expected : Option Ty) (arity : Nat) (state : State) :
+    Option (List Ty × State) :=
+  match expected with
+  | some type =>
+      match parameterTypesForArity? arity (state.resolve type) with
+      | some parameters => if parameters.length = arity then some (parameters, state) else none
+      | none => none
+  | none => none
+
+theorem functionArgumentHints_frame {signature : ProgramFunctionSignature} {arity : Nat}
+    {state start : State} {hints : List Ty}
+    (hinted : functionArgumentHints signature arity state = some (hints, start)) :
+    ArgumentHintsFrame state arity hints start := by
+  unfold functionArgumentHints at hinted
+  split at hinted
+  · cases hinted
+    exact ⟨by rw [List.length_map]; assumption, rfl,
+      ConstrainedDeclarationScheme.instantiate_next_le signature.scheme state.inference.next⟩
+  · cases hinted
+
+/-- A function's hints are its parameter types under the instantiation's parameter substitution,
+from the state with the instantiation's variables allocated. -/
+theorem functionArgumentHints_some {signature : ProgramFunctionSignature} {arity : Nat}
+    {state start : State} {hints : List Ty}
+    (hinted : functionArgumentHints signature arity state = some (hints, start)) :
+    signature.parameterTypes.length = arity ∧
+      hints = signature.parameterTypes.map
+        (signature.scheme.instantiate state.inference.next).parameterSubstitution.apply ∧
+      start = { state with inference := { state.inference with
+        next := (signature.scheme.instantiate state.inference.next).next } } := by
+  unfold functionArgumentHints at hinted
+  split at hinted
+  · cases hinted
+    exact ⟨by assumption, rfl, rfl⟩
+  · cases hinted
+
+/-- A tuple's hints are the components of its resolved expected type, from the state itself. -/
+theorem tupleElementHints_some {expected : Option Ty} {arity : Nat} {state start : State}
+    {hints : List Ty}
+    (hinted : tupleElementHints expected arity state = some (hints, start)) :
+    ∃ type, expected = some type ∧
+      parameterTypesForArity? arity (state.resolve type) = some hints ∧ start = state := by
+  unfold tupleElementHints at hinted
+  split at hinted
+  · rename_i type
+    split at hinted
+    · rename_i parameters found
+      split at hinted
+      · cases hinted
+        exact ⟨type, rfl, found, rfl⟩
+      · cases hinted
+    · cases hinted
+  · cases hinted
 
 theorem callArgumentHints_frame {context : Context} {callee : Syntax.Expr} {arity : Nat}
     {state start : State} {hints : List Ty}
     (hinted : callArgumentHints context callee arity state = some (hints, start)) :
     ArgumentHintsFrame state arity hints start := by
   unfold callArgumentHints at hinted
-  cases hinted
+  split at hinted
+  · split at hinted
+    · cases hinted
+    · split at hinted
+      · exact functionArgumentHints_frame hinted
+      · cases hinted
+  · split at hinted
+    · split at hinted
+      · cases hinted
+      · split at hinted
+        · exact functionArgumentHints_frame hinted
+        · cases hinted
+    · cases hinted
 
 theorem tupleElementHints_frame {expected : Option Ty} {arity : Nat} {state start : State}
     {hints : List Ty}
     (hinted : tupleElementHints expected arity state = some (hints, start)) :
     ArgumentHintsFrame state arity hints start := by
   unfold tupleElementHints at hinted
-  cases hinted
+  split at hinted
+  · split at hinted
+    · split at hinted
+      · cases hinted
+        exact ⟨by assumption, rfl, Nat.le_refl _⟩
+      · cases hinted
+    · cases hinted
+  · cases hinted
 
 mutual
 

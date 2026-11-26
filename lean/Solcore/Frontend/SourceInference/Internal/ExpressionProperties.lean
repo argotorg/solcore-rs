@@ -10306,27 +10306,90 @@ private def InferMatchCasesFuelInferenceProperties
         result.state.InferenceReady ∧
         result.state.lexicalScope = outerScope
 
+/-- A call's hints are those of one cataloged program function. -/
+theorem callArgumentHints_function {context : Context} {callee : Syntax.Expr} {arity : Nat}
+    {state start : State} {hints : List Ty}
+    (hinted : callArgumentHints context callee arity state = some (hints, start)) :
+    ∃ signature ∈ context.signatures.functions,
+      functionArgumentHints signature arity state = some (hints, start) := by
+  unfold callArgumentHints at hinted
+  cases qualified : calleeQualifiedIdentifier? callee with
+  | some pair =>
+      obtain ⟨namespacePath, name⟩ := pair
+      simp only [qualified] at hinted
+      cases binder : state.lookupBinder? namespacePath.head! with
+      | some _ => simp [binder] at hinted
+      | none =>
+          simp only [binder] at hinted
+          cases found : qualifiedFunctionsNamed context namespacePath name with
+          | error _ => simp [found] at hinted
+          | ok candidates =>
+              simp only [found] at hinted
+              cases candidates with
+              | none => simp at hinted
+              | some candidates =>
+                  match candidates, found, hinted with
+                  | [signature], found, hinted =>
+                      exact ⟨signature, qualifiedFunctionsNamed_success_subset_catalog found
+                        (List.mem_singleton_self _), hinted⟩
+                  | [], _, hinted => simp at hinted
+                  | _ :: _ :: _, _, hinted => simp at hinted
+  | none =>
+      simp only [qualified] at hinted
+      cases named : calleeIdentifier? callee with
+      | none => simp [named] at hinted
+      | some name =>
+          simp only [named] at hinted
+          cases binder : state.lookupBinder? name with
+          | some _ => simp [binder] at hinted
+          | none =>
+              simp only [binder] at hinted
+              cases found : functionsNamed context name with
+              | error _ => simp [found] at hinted
+              | ok candidates =>
+                  simp only [found] at hinted
+                  match candidates, found, hinted with
+                  | [signature], found, hinted =>
+                      exact ⟨signature, functionsNamed_success_subset_catalog found
+                        (List.mem_singleton_self _), hinted⟩
+                  | [], _, hinted => simp at hinted
+                  | _ :: _ :: _, _, hinted => simp at hinted
+
 /-- The hints a call gives have their type variables below the counter of the state they are
-inferred from. No call gives hints yet. -/
+inferred from: a function's parameter types are closed, and the instantiation's replacements lie
+below its counter. -/
 theorem callArgumentHints_variablesBelow {context : Context} {callee : Syntax.Expr} {arity : Nat}
     {state start : State} {hints : List Ty}
     (_ready : state.InferenceReady)
-    (_validated : ProgramSignatureFormationValidated context.signatures)
+    (validated : ProgramSignatureFormationValidated context.signatures)
     (hinted : callArgumentHints context callee arity state = some (hints, start)) :
     ∀ hint ∈ hints, hint.VariablesBelow start.inference.next := by
-  unfold callArgumentHints at hinted
-  cases hinted
+  obtain ⟨signature, member, functionHinted⟩ := callArgumentHints_function hinted
+  obtain ⟨_, hintsEq, startEq⟩ := functionArgumentHints_some functionHinted
+  subst hintsEq
+  subst startEq
+  intro hint hintMember
+  obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp hintMember
+  exact TypeSystem.ParameterSubstitution.apply_variables_below
+    (ConstrainedDeclarationScheme.instantiate_parameterSubstitution_range_variablesBelow
+      signature.scheme state.inference.next)
+    (SignatureTypesFormationValidated.variablesBelow (validated.functions signature member).1 _
+      original originalMember)
 
 /-- The hints a tuple gives have their type variables below the counter of the state they are
-inferred from, given an expected type below it. No tuple gives hints yet. -/
+inferred from, given an expected type below it: they are the components of the resolved expected
+type. -/
 theorem tupleElementHints_variablesBelow {expected : Option Ty} {arity : Nat}
     {state start : State} {hints : List Ty}
-    (_ready : state.InferenceReady)
-    (_expectedBelow : ∀ type ∈ expected, type.VariablesBelow state.inference.next)
+    (ready : state.InferenceReady)
+    (expectedBelow : ∀ type ∈ expected, type.VariablesBelow state.inference.next)
     (hinted : tupleElementHints expected arity state = some (hints, start)) :
     ∀ hint ∈ hints, hint.VariablesBelow start.inference.next := by
-  unfold tupleElementHints at hinted
-  cases hinted
+  obtain ⟨type, expectedEq, found, startEq⟩ := tupleElementHints_some hinted
+  subst expectedEq
+  subst startEq
+  exact parameterTypesForArity?_success_variablesBelow
+    (ready.solved.variablesBelow_apply (expectedBelow type rfl)) found
 
 /-- A call's or a tuple's arguments have the inference properties of both their ways: the
 hinted way's start state is ready and is progress from the arm's, since it only allocated more

@@ -5181,11 +5181,13 @@ private def typedefWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function repOpen(x: int64) returns (word) { let w = Typedef.rep(x); return w; }",
   "function repSum(a: uint8, b: uint8) returns (word) { return Typedef.rep(a) + Typedef.rep(b); }",
   "function roundTrip(x: int32) returns (int32) { return Typedef.abs(Typedef.rep(x)); }",
-  "function narrowed(x: uint256) returns (uint8) { return Typedef.abs(Typedef.rep(x)); }"]
+  "function narrowed(x: uint256) returns (uint8) { return Typedef.abs(Typedef.rep(x)); }",
+  "function take(x: uint8) returns (uint8) { return x; }",
+  "function absArgument(w: word) returns (uint8) { return take(Typedef.abs(w)); }"]
 
 private def typedefNames : List String := [
   "absU8", "absI16", "absU256", "absI256", "absWord", "absAssigned", "absLiteral", "dirtyLiteral", "repU8",
-  "repI8", "repU256", "repWord", "repOpen", "repSum", "roundTrip", "narrowed"]
+  "repI8", "repU256", "repWord", "repOpen", "repSum", "roundTrip", "narrowed", "absArgument"]
 
 /-- Inference rejects a `Typedef` call whose type is not known at the call or is
 neither `Word` nor one of the twelve types, naming `Typedef` and that type. -/
@@ -5218,11 +5220,12 @@ def runTypedef : IO Unit := do
   let max := modulus - 1
   let mut session ← boot (← compiled.open)
   let cases : List (String × List Value × Value) := [
-    -- `Typedef.abs` at an annotated `let`, a return, an assignment and a literal argument.
+    -- `Typedef.abs` at an annotated `let`, a return, an assignment, a literal argument and a
+    -- call's argument, at the parameter's type.
     ("absU8", [word 255], word 255), ("absI16", [word (modulus - 32768)], word (modulus - 32768)),
     ("absU256", [word max], word max), ("absI256", [word (2 ^ 255)], word (2 ^ 255)),
     ("absWord", [word max], word max), ("absAssigned", [word 65535], word 65535),
-    ("absLiteral", [], word 255),
+    ("absLiteral", [], word 255), ("absArgument", [word 255], word 255),
     -- `Typedef.rep` gives the value's word, sign-extended at the signed types.
     ("repU8", [word 200], word 200), ("repI8", [word max], word max), ("repU256", [word max], word max),
     ("repWord", [word 7], word 7), ("repOpen", [word (modulus - 2 ^ 63)], word (modulus - 2 ^ 63)),
@@ -5238,12 +5241,13 @@ def runTypedef : IO Unit := do
   session ← dirty session (← key "absAssigned") [word 65536] "Typedef.abs assigned at uint16 of 2^16"
   session ← dirty session (← key "dirtyLiteral") [] "Typedef.abs at int8 of 128"
   session ← dirty session (← key "narrowed") [word 256] "Typedef.abs at uint8 of a uint256's word"
+  session ← dirty session (← key "absArgument") [word 256] "Typedef.abs as a uint8 argument of 256"
   let _ := session
   -- A type that is not known at the call waits for nothing: it is rejected.
   rejectedTypedef "Typedef.abs into an open local" openType
     ["function bad(w: word) returns (uint8) { let a = Typedef.abs(w); let b: uint8 = a; return b; }"]
-  rejectedTypedef "Typedef.abs as an argument" openType
-    ["function take(x: uint8) returns (uint8) { return x; }",
+  rejectedTypedef "Typedef.abs as an argument of a generic parameter" openType
+    ["function take<a>(x: a) returns (a) { return x; }",
      "function bad(w: word) returns (uint8) { return take(Typedef.abs(w)); }"]
   rejectedTypedef "Typedef.rep of an open local" openType
     ["function bad() returns (word) { let a = 5; return Typedef.rep(a); }"]
@@ -5265,7 +5269,7 @@ def runTypedef : IO Unit := do
     ["function bad(w: word) returns (word) { return Typedef.other(w); }"]
   rejectedByInference "Typedef.abs as a value"
     ["function bad() returns (word) { let f = Typedef.abs; return 0; }"]
-  IO.println "SOURCE_CORE_TYPEDEF_PASS: Typedef.abs and Typedef.rep through the public API, chosen by the type known at the call, abs at the twelve types checking the word as uintN(w) and intN(w) do and at Word the word itself, rep giving a value's word, an abs or rep whose type is open at the call rejected naming Typedef, as are Bool and integer, a non-Word abs argument, two arguments, another name and Typedef.abs as a value"
+  IO.println "SOURCE_CORE_TYPEDEF_PASS: Typedef.abs and Typedef.rep through the public API, chosen by the type known at the call, a call's argument at its parameter's type among them, abs at the twelve types checking the word as uintN(w) and intN(w) do and at Word the word itself, rep giving a value's word, an abs or rep whose type is open at the call rejected naming Typedef, as are Bool and integer, a non-Word abs argument, two arguments, another name and Typedef.abs as a value"
 
 /-- Step 9b's third part: `case uint256(p)`, which a `uint256` value's word is
 matched with, as upstream's `enum uint256 { uint256(word) }` gives it. -/
@@ -5715,6 +5719,17 @@ private def refusedAsFunctionCall (label : String) (workspace : Workspace.RawWor
       | _ => throw (IO.userError s!"{label} gave {reprStr failure.error}")
   | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
 
+/-- Inference refuses the program at an argument that its parameter's type does not take, since
+the argument is inferred at that type. -/
+private def refusedAtArgument (label : String) (workspace : Workspace.RawWorkspace) : IO Unit :=
+  match checkProgram workspace with
+  | .ok _ => throw (IO.userError s!"{label} was accepted")
+  | .error [.inference failure] =>
+      match failure.error with
+      | .unification (.mismatch _ _) => pure ()
+      | _ => throw (IO.userError s!"{label} gave {reprStr failure.error}")
+  | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
+
 private def boxFunctionLibrary : String :=
   "export { Box };\nfunction Box(w: word) returns (word) { return 7; }"
 
@@ -5756,13 +5771,14 @@ def runCallLookup : IO Unit := do
     match checkProgram (libraryWorkspace main library) with
     | .ok _ => pure ()
     | .error errors => throw (IO.userError s!"a function beside a constructor, {label}, gave {reprStr errors}")
-  -- A function that does not take the arguments refuses the call (`SC0203`, `SC0201`).
+  -- A function that does not take the arguments refuses the call: by their number (`SC0203`), and
+  -- at an argument its parameter's type does not take (`SC0201`).
   refusedAsFunctionCall "a function of no argument called with one" (workspaceOf ["enum Box { Box(word) }",
     "function Box() returns (word) { return 7; }",
     "function main() returns (word) { let w: word = 5; return Box(w); }"]) "Box"
-  refusedAsFunctionCall "a function of a Bool called with a Word" (workspaceOf ["enum Box { Box(word) }",
+  refusedAtArgument "a function of a Bool called with a Word" (workspaceOf ["enum Box { Box(word) }",
     "function Box(b: bool) returns (word) { return 7; }",
-    "function main() returns (word) { let w: word = 5; return Box(w); }"]) "Box"
+    "function main() returns (word) { let w: word = 5; return Box(w); }"])
   IO.println "SOURCE_CORE_CALL_LOOKUP_PASS: a call of a name that a declared function or a builtin takes through the public API, the function called before a constructor that shares its type's name with no payload, with a payload and generic, the builtin primAddWord before a same-name constructor, the qualified constructor and a same-name constructor with no function of its name still constructors, an imported function before a local constructor, a local function before an imported one and both through a wildcard import, and a function that does not take the arguments refusing the call as upstream's SC0203 and SC0201 do"
 
 /-- `.true` and `.false` where an expected `bool` reaches them, as upstream reads a leading dot at
@@ -5849,6 +5865,94 @@ private def expectOverlaps (label : String) (count : Nat) (workspace : Workspace
   match overlapCount workspace with
   | some actual => require (actual == count) s!"{label}: {actual} overlaps, not {count}"
   | none => throw (IO.userError s!"{label}: refused away from the signatures")
+
+/-- A call's arguments and a tuple's elements inferred against the types the call or the tuple
+gives them, as upstream infers each argument against its parameter's type and splits an expected
+product over a tuple's elements: a lambda's untyped parameter and leading-dot result, a leading-dot
+argument and pattern, a generic callee's instantiated parameters whichever argument comes first, a
+tuple argument, a tuple of lambdas and a lambda inside a lambda. -/
+private def argumentHintsWorkspace : Workspace.RawWorkspace := workspaceOf [
+  "enum Option { None, Some(word) }",
+  "enum Opt<t> { None, Some(t) }",
+  "function unwrap(o: Option) returns (word) { match (o) { case Option.None { return 0; } case Option.Some(v) { return v; } } }",
+  "function get(o: Opt<word>) returns (word) { match (o) { case Opt.None { return 0; } case Opt.Some(v) { return v; } } }",
+  "function apply(f: function (word) returns (Option)) returns (Option) { return f(1); }",
+  "function applyG<a>(f: function (a) returns (Opt<a>), x: a) returns (Opt<a>) { return f(x); }",
+  "function applyAfter<a>(x: a, f: function (a) returns (Opt<a>)) returns (Opt<a>) { return f(x); }",
+  "function applyB(f: function (word) returns (bool)) returns (word) { if (f(1)) { return 18; } return 0; }",
+  "function applyOpt(f: function (Option) returns (word)) returns (word) { return f(Option.Some(9)); }",
+  "function twice(g: function (word) returns (word)) returns (word) { return g(23); }",
+  "function pick(b: bool) returns (word) { if (b) { return 7; } return 0; }",
+  "function first(p: (Option, word)) returns (word) { match (p) { case (o, n) { return unwrap(o); } } }",
+  "function both(p: (function (word) returns (Option), function (word) returns (Option))) returns (word) { match (p) { case (f, g) { return unwrap(f(30)) + unwrap(g(4)); } } }",
+  "function lambdaDot() returns (word) { return unwrap(apply(lam (x) { return .Some(x); })); }",
+  "function dotArgument() returns (word) { return unwrap(.Some(6)); }",
+  "function dotBool() returns (word) { return pick(.true); }",
+  "function dotPattern() returns (word) { return applyOpt(lam (o) { match (o) { case .None { return 0; } case .Some(v) { return v; } } }); }",
+  "function generic() returns (word) { return get(applyG(lam (y) { return .Some(y); }, 10)); }",
+  "function lambdaBool() returns (word) { return applyB(lam (x) { return .true; }); }",
+  "function tupleArgument() returns (word) { return first((.Some(19), 0)); }",
+  "function secondFromFirst() returns (word) { let w: word = 22; return get(applyAfter(w, lam (y) { return .Some(y); })); }",
+  "function nested() returns (word) { return twice(lam (n) { return unwrap(apply(lam (x) { return .Some(n); })); }); }",
+  "function lambdaTuple() returns (word) { return both((lam (x) { return .Some(x); }, lam (x) { return .None; })); }"]
+
+private def argumentHintsNames : List String :=
+  ["lambdaDot", "dotArgument", "dotBool", "dotPattern", "generic", "lambdaBool", "tupleArgument",
+    "secondFromFirst", "nested", "lambdaTuple"]
+
+/-- Inference refuses the program with the error `accepts` takes. -/
+private def refusedArgument (label : String) (accepts : Frontend.SourceInference.Error → Bool)
+    (lines : List String) : IO Unit :=
+  match checkProgram (workspaceOf lines) with
+  | .ok _ => throw (IO.userError s!"{label} was accepted")
+  | .error [.inference failure] =>
+      unless accepts failure.error do throw (IO.userError s!"{label} gave {reprStr failure.error}")
+  | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
+
+private def needsExpectedType (name : String) : Frontend.SourceInference.Error → Bool
+  | .constructorNeedsExpectedType given => given == name
+  | _ => false
+
+/-- Hinted arguments through the public API, each at upstream's value; where the expected type is
+open or absent, or a lambda's annotated parameter is not the parameter's type, the program is
+refused, as upstream refuses it (`SC0224`, `SC0201`). -/
+def runArgumentHints : IO Unit := do
+  let program ← get "argument hints check" (checkProgram argumentHintsWorkspace)
+  let seeds ← argumentHintsNames.mapM (seed program)
+  let compiled ← get "argument hints compilation"
+    (compile argumentHintsWorkspace seeds {specializationBudget := 256, compilationFuel := 1000})
+  let key (name : String) : IO Key := match argumentHintsNames.findIdx? (· == name) with
+    | some index => match compiled.keys[index]? with
+      | some key => pure key
+      | none => throw (IO.userError s!"argument hints root {name} missing")
+    | none => throw (IO.userError s!"argument hints function {name} unknown")
+  let mut session ← boot (← compiled.open)
+  let cases : List (String × Value) := [
+    ("lambdaDot", word 1), ("dotArgument", word 6), ("dotBool", word 7), ("dotPattern", word 9),
+    ("generic", word 10), ("lambdaBool", word 18), ("tupleArgument", word 19),
+    ("secondFromFirst", word 22), ("nested", word 23), ("lambdaTuple", word 30)]
+  for (name, expected) in cases do
+    let completed ← execute session (← key name) []
+    require (completed.value == expected) s!"{name} gave {reprStr completed.value}"
+    session := completed.session
+  let _ := session
+  let option := "enum Option { None, Some(word) }"
+  let unwrap := "function unwrap(o: Option) returns (word) { match (o) { case Option.None { return 0; } case Option.Some(v) { return v; } } }"
+  let apply := "function apply(f: function (word) returns (Option)) returns (Option) { return f(1); }"
+  refusedArgument "a lambda whose result is open" (needsExpectedType "Some")
+    [option, unwrap, "function map<a, b>(f: function (a) returns (b), x: a) returns (b) { return f(x); }",
+      "function bad() returns (word) { return unwrap(map(lam (y) { return .Some(y); }, 11)); }"]
+  refusedArgument "a lambda at an unannotated let" (needsExpectedType "Some")
+    [option, unwrap, apply,
+      "function bad() returns (word) { let f = lam (x) { return .Some(x); }; return unwrap(apply(f)); }"]
+  refusedArgument "a leading dot at a generic parameter" (needsExpectedType "Some")
+    [option, unwrap, "function id<a>(x: a) returns (a) { return x; }",
+      "function bad() returns (word) { return unwrap(id(.Some(17))); }"]
+  refusedArgument "a lambda's parameter not the parameter's type"
+    (fun | .unification _ => true | _ => false)
+    [option, unwrap, apply,
+      "function bad() returns (word) { return unwrap(apply(lam (x: bool) { return .Some(16); })); }"]
+  IO.println "SOURCE_CORE_ARGUMENT_HINTS_PASS: a call's arguments inferred against its one function's parameter types and a tuple's elements against an expected product's components through the public API, a lambda's untyped parameter and leading-dot result, a leading-dot argument, Bool and pattern, a generic callee's instantiated parameters whichever argument comes first, a tuple argument, a tuple of lambdas and a lambda inside a lambda at upstream's values, and a lambda whose result is open, one at an unannotated let, a leading dot at a generic parameter and a lambda's mismatched parameter refused as upstream refuses them"
 
 /-- Upstream's `SC0218` through the public API: two ordinary implementations of one trait whose
 subjects unify, aliases expanded and with the occurs check, the trait's other arguments and the
@@ -6947,6 +7051,7 @@ def run : IO Unit := do
   runMatchCoverage
   runCallLookup
   runLeadingDotBooleans
+  runArgumentHints
   runNonFinalReturns
   runOverlappingImplementations
   runWeakArguments

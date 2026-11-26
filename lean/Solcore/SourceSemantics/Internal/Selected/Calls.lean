@@ -2267,6 +2267,31 @@ theorem actualLengthMethodCall_typing {fuel : Nat}
     recording resultSubstitutionExtension requirementsSubset retained coercionsRetained
     catalog signaturesEq invariant formType typed.type_admissible covered
 
+/-- The hints a call gives are admissible under a substitution whose range is admissible: they
+are the callee's parameter types, freshly instantiated. -/
+theorem callArgumentHints_finalAdmissible
+    {inferenceContext : Frontend.SourceInference.Context} {state start : State}
+    {active : SourceSemantics.Context} {substitution : Substitution}
+    {callee : Syntax.Expr} {arity : Nat} {hints : List Ty}
+    (catalog : SignatureCatalogWellFormed active.signatures)
+    (binders : TypeParameterBindersWellFormed active)
+    (residual : active.residualTypeVariables = true)
+    (range : SubstitutionRangeAdmissible active substitution)
+    (signaturesEq : active.signatures = inferenceContext.signatures)
+    (hinted : Detail.callArgumentHints inferenceContext callee arity state = some (hints, start)) :
+    ∀ hint ∈ hints, TypeAdmissible active (substitution.apply hint) := by
+  obtain ⟨signature, member, functionHinted⟩ := Detail.callArgumentHints_function hinted
+  obtain ⟨_, hintsEq, _⟩ := Detail.functionArgumentHints_some functionHinted
+  subst hintsEq
+  have activeMember : signature ∈ active.signatures.functions := by
+    rw [signaturesEq]
+    exact member
+  have application := declarationApplication_afterSubstitution catalog binders residual range
+    activeMember state.inference.next
+  intro hint hintMember
+  exact DeclarationApplicationValid.parameter_types_admissible catalog binders application _
+    (List.mem_map.mpr ⟨hint, hintMember, rfl⟩)
+
 theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
     (recursive : ∀ smaller, smaller < fuel + 1 → ActualInferExprFuelRetainedSoundness smaller) :
   ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
@@ -2346,14 +2371,20 @@ theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
     exact expectedBelow
   have noConstructor : Detail.constructorCalleeCandidates inferenceContext allocated callee = .ok [] := by
     simpa only [allocationEq] using nonConstructor
+  have hintBinders := invariant.typeParameterBinders
+    (by simpa only [ownerEq, typeParametersEq] using canonical)
+  have hintCatalog : SignatureCatalogWellFormed semanticContext.signatures := by
+    rw [invariant.signatures_eq_whole, ← signaturesEq]; exact catalog
+  have hintRange := resources.substitutionRangeAdmissible hintBinders invariant.signatures_eq_whole
+    invariant.typeParametersEq invariant.declarationEq invariant.residual
   have hintsReady : HintedArgumentsReady fuel
       (Detail.callArgumentHints inferenceContext callee arguments.elements.length allocated)
       allocated arguments.elements.length finalized semanticContext :=
     ⟨fun _ _ hinted => Detail.callArgumentHints_frame hinted,
       fun _ _ hinted => Detail.callArgumentHints_variablesBelow allocatedInvariant.ready
         signatureFormation hinted,
-      fun _ _ hinted => callArgumentHints_finalAdmissible allocatedInvariant signatureFormation
-        signaturesEq hinted,
+      fun _ _ hinted => callArgumentHints_finalAdmissible hintCatalog hintBinders invariant.residual
+        hintRange (invariant.signatures_eq_whole.trans signaturesEq.symm) hinted,
       fun _ _ _ => recursive fuel (Nat.lt_succ_self fuel)⟩
   cases inferExprFuel_success_call_dispatch_facts expressionEq allocationEq success with
   | constructor discovery fresh application =>

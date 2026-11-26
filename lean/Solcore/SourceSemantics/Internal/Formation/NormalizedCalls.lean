@@ -77,32 +77,42 @@ theorem memrefLoad_type_admissible {semantic : SourceSemantics.Context} {outer :
     simpa [Ty.memref, Substitution.apply] using referenceType
   exact referenceAt.memref_referenced
 
-/-- The hints a call gives are admissible under an outer substitution that extends the state they
-are given at. No call gives hints yet. -/
+/-- The hints a call gives are admissible under the outer substitution: they are the callee's
+parameter types, freshly instantiated. -/
 theorem callArgumentHints_admissible {semantic : SourceSemantics.Context} {outer : Substitution}
     {context : SourceInference.Context} {callee : Syntax.Expr} {arity : Nat}
     {state start : State} {hints : List Ty}
-    (_formation : InferenceFormationContext semantic context outer)
-    (_formed : NormalizedStateFormation semantic outer state)
-    (_extension : outer.SemanticallyExtends state.inference.substitution)
+    (formation : InferenceFormationContext semantic context outer)
     (hinted : callArgumentHints context callee arity state = some (hints, start)) :
     ∀ hint ∈ hints, TypeAdmissible semantic (outer.apply hint) := by
-  unfold callArgumentHints at hinted
-  cases hinted
+  obtain ⟨signature, member, functionHinted⟩ := callArgumentHints_function hinted
+  obtain ⟨_, hintsEq, _⟩ := functionArgumentHints_some functionHinted
+  subst hintsEq
+  have semanticMember : signature ∈ semantic.signatures.functions :=
+    formation.signatures.symm ▸ member
+  intro hint hintMember
+  obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp hintMember
+  exact instantiated_declaration_type_normalized formation.toFormationContext formation.scope.binders
+    semanticMember _
+    ((formation.catalog.functions_semantic signature semanticMember).parameter_types _
+      originalMember).typeWellScoped
 
 /-- The hints a tuple gives are admissible under an outer substitution that extends the state
-they are given at, given an admissible expected type. No tuple gives hints yet. -/
+they are given at, given an admissible expected type: they are the components of the resolved
+expected type. -/
 theorem tupleElementHints_admissible {semantic : SourceSemantics.Context} {outer : Substitution}
-    {context : SourceInference.Context} {expected : Option Ty} {arity : Nat}
-    {state start : State} {hints : List Ty}
-    (_formation : InferenceFormationContext semantic context outer)
-    (_formed : NormalizedStateFormation semantic outer state)
-    (_extension : outer.SemanticallyExtends state.inference.substitution)
-    (_expectedFormed : ∀ type ∈ expected, TypeAdmissible semantic (outer.apply type))
+    {expected : Option Ty} {arity : Nat} {state start : State} {hints : List Ty}
+    (extension : outer.SemanticallyExtends state.inference.substitution)
+    (expectedFormed : ∀ type ∈ expected, TypeAdmissible semantic (outer.apply type))
     (hinted : tupleElementHints expected arity state = some (hints, start)) :
     ∀ hint ∈ hints, TypeAdmissible semantic (outer.apply hint) := by
-  unfold tupleElementHints at hinted
-  cases hinted
+  obtain ⟨type, expectedEq, found, _⟩ := tupleElementHints_some hinted
+  subst expectedEq
+  have resolvedFormed : TypeAdmissible semantic (outer.apply (state.resolve type)) := by
+    have formed := expectedFormed type rfl
+    rw [← extension type] at formed
+    exact formed
+  exact parameterTypesForArity?_success_admissible resolvedFormed found
 
 /-- A call's or a tuple's arguments, inferred either way, keep the nodes below the occurrence
 counter: the hints' start state has the arm's nodes and counter. -/
@@ -239,8 +249,7 @@ theorem inferExprFuel_call_formation
                 (fun _ _ hinted => callArgumentHints_frame hinted)
                 (fun _ _ hinted => callArgumentHints_variablesBelow allocatedReady formation.validated
                   hinted)
-                (fun _ _ hinted extension => callArgumentHints_admissible formation allocatedFormed
-                  extension hinted)
+                (fun _ _ hinted _ => callArgumentHints_admissible formation hinted)
                 allocatedReady allocatedNodes allocatedFormed formation argumentsResult
                 argumentContinuation argumentCapture
             have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
@@ -2104,8 +2113,7 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
       have childFormation := argumentsWithHints_formation elementsInduction hintedElementsInduction
         (fun _ _ hinted => tupleElementHints_frame hinted)
         (fun _ _ hinted => tupleElementHints_variablesBelow allocation.1 expectedAllocated hinted)
-        (fun _ _ hinted extension => tupleElementHints_admissible formation allocation.2.2.1
-          extension expectedFormed hinted)
+        (fun _ _ hinted extension => tupleElementHints_admissible extension expectedFormed hinted)
         allocation.1 allocation.2.1 allocation.2.2.1 formation elementsResult
         (continuation.trans recording.1.substitution_extends)
         (captures.before_recordExpressionWithExpected success)

@@ -1477,30 +1477,77 @@ theorem freshDataConstructorInstantiation_requirements (dataType : ProgramDataSi
     | cons parameter rest ih => exact ih (accumulator.1 ++ [accumulator.2.fresh.1], accumulator.2.fresh.2)
   exact fold dataType.parameters ([],state)
 
-/-- The hints a call gives are safe for the protected variables at the hints' start state. No
-call gives hints yet. -/
+/-- The components a tuple's expected type gives its arity are as safe as the type. -/
+theorem parameterTypesForArity?_success_safe {protectedVars : List TypeVarId} {state : State}
+    {arity : Nat} {parameter : Ty} {parameters : List Ty}
+    (safe : Safe protectedVars state parameter)
+    (success : parameterTypesForArity? arity parameter = some parameters) :
+    ∀ type ∈ parameters, Safe protectedVars state type := by
+  induction arity generalizing parameter parameters with
+  | zero =>
+      simp only [parameterTypesForArity?] at success
+      split at success
+      · injection success with parametersEq
+        subst parameters
+        simp
+      · contradiction
+  | succ arity induction =>
+      cases arity with
+      | zero =>
+          simp only [parameterTypesForArity?] at success
+          injection success with parametersEq
+          subst parameters
+          intro type member
+          have typeEq : type = parameter := by simpa using member
+          subst type
+          exact safe
+      | succ arity =>
+          cases parameter <;> simp [parameterTypesForArity?] at success
+          case product head rest =>
+            have parts := (safe_product_iff protectedVars state head rest).mp safe
+            cases tailResult : parameterTypesForArity? (arity + 1) rest with
+            | none => simp [tailResult] at success
+            | some tail =>
+                simp [tailResult] at success
+                subst parameters
+                intro type member
+                rcases List.mem_cons.mp member with rfl | member
+                · exact parts.1
+                · exact induction parts.2 tailResult type member
+
+/-- The hints a call gives are safe for the protected variables at the hints' start state: a
+function's parameter types are closed, and the instantiation's replacements are fresh. -/
 theorem callArgumentHints_safe {protectedVars : List TypeVarId}
     {context : SourceInference.Context} {callee : Syntax.Expr} {arity : Nat}
     {state start : State} {hints : List Ty}
-    (_ready : state.InferenceReady)
-    (_bound : ∀ metavariable ∈ protectedVars, metavariable.index < state.inference.next)
+    (ready : state.InferenceReady)
+    (bound : ∀ metavariable ∈ protectedVars, metavariable.index < state.inference.next)
     (_live : LiveBindersSafe protectedVars state)
-    (_validated : ProgramSignatureFormationValidated context.signatures)
+    (validated : ProgramSignatureFormationValidated context.signatures)
     (hinted : callArgumentHints context callee arity state = some (hints, start)) :
     ∀ hint ∈ hints, Safe protectedVars start hint := by
-  unfold callArgumentHints at hinted
-  cases hinted
+  obtain ⟨signature, member, functionHinted⟩ := callArgumentHints_function hinted
+  obtain ⟨_, hintsEq, startEq⟩ := functionArgumentHints_some functionHinted
+  subst hintsEq
+  subst startEq
+  intro hint hintMember
+  obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp hintMember
+  exact safe_parameterApply (declaration_instantiation_private signature.scheme ready bound)
+    (safe_closed _ _ (SignatureTypesFormationValidated.variablesBelow
+      (validated.functions signature member).1 0 original originalMember))
 
 /-- The hints a tuple gives are safe for the protected variables at the hints' start state,
-given a safe expected type. No tuple gives hints yet. -/
+given a safe expected type: they are the components of the resolved expected type. -/
 theorem tupleElementHints_safe {protectedVars : List TypeVarId} {expected : Option Ty}
     {arity : Nat} {state start : State} {hints : List Ty}
-    (_ready : state.InferenceReady)
-    (_expectedSafe : ∀ type ∈ expected, Safe protectedVars state type)
+    (ready : state.InferenceReady)
+    (expectedSafe : ∀ type ∈ expected, Safe protectedVars state type)
     (hinted : tupleElementHints expected arity state = some (hints, start)) :
     ∀ hint ∈ hints, Safe protectedVars start hint := by
-  unfold tupleElementHints at hinted
-  cases hinted
+  obtain ⟨type, expectedEq, found, startEq⟩ := tupleElementHints_some hinted
+  subst expectedEq
+  subst startEq
+  exact parameterTypesForArity?_success_safe (safe_resolved ready (expectedSafe type rfl)) found
 
 /-- A call's or a tuple's arguments, inferred either way, keep privacy: the hinted way from the
 hints' start state, which has the arm's substitution, binders and requirements. -/

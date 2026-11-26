@@ -2528,25 +2528,34 @@ private def testDeferredIntegerLiteralOperatorRejections : IO Unit := do
     "function box() returns (Box) { return acceptBox(1 + 1); }",
     "function boolean() returns (bool) { return acceptBool(~1); }"
   ]
+  -- Each operand is inferred at its parameter's type, so each operator is refused there, as at an
+  -- annotated `let`.
   match SourceInference.loadAndCheckProgram (workspace unsupported) with
   | .error errors =>
       let rejected := errors.filter fun error => match error with
-        | .body { error := .noTraitImplementation predicate, .. } =>
-            predicate.trait == ProgramTraitId.builtin .int &&
-              predicate.subject != TypeSystem.Ty.word &&
-              predicate.subject != TypeSystem.Ty.integer
+        | .body { error := .operatorNotSupported operator operand, .. } =>
+            (operator == "Add" || operator == "BitNot") &&
+              operand != TypeSystem.Ty.word && operand != TypeSystem.Ty.integer
         | _ => false
       assertTrue (rejected.length == 2)
         "a deferred operator authorized a nominal or Bool literal target"
   | .ok _ => throw (IO.userError
       "a deferred operator accepted a nominal or Bool literal target")
-  let traitOwned := String.intercalate "\n" [
+  -- A defaulted operator keeps its source `Add<word>` obligation. One inferred at its parameter's
+  -- `word` is Word's, as at an annotated `let`, so `accepted` is accepted.
+  let addTrait := [
     "trait Add<T> {",
     "  function add(left: T, right: T) returns (T);",
     "}",
-    "function accept(value: word) returns (word) { return value; }",
-    "function rejected() returns (word) { return accept(1 + 1); }"
+    "function accept(value: word) returns (word) { return value; }"
   ]
+  let traitOwned := String.intercalate "\n" (addTrait ++
+    ["function rejected() returns (word) { let value = 1 + 1; return accept(value); }"])
+  match SourceInference.loadAndCheckProgram (workspace (String.intercalate "\n" (addTrait ++
+      ["function accepted() returns (word) { return accept(1 + 1); }"]))) with
+  | .ok _ => pure ()
+  | .error errors => throw (IO.userError
+      s!"an operator at its parameter's word was refused: {reprStr errors}")
   let loaded ← load traitOwned
   let add ← match loaded.environment.traitsNamed "Add" with
     | [declaration] => pure declaration.id

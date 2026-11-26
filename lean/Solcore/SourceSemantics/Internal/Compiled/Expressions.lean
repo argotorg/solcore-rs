@@ -2334,14 +2334,21 @@ theorem expressionRetained_call_for {callProvenance : CallIndex → Prop}
   have expectedBelow : ∀ type ∈ expected, type.VariablesBelow allocated.inference.next := by
     rw [allocateExpressionId_inferenceNext_eq allocation]
     exact boundary.expectedBelow
+  have hintBinders := invariant.typeParameterBinders
+    (by simpa only [boundary.scope.owner, boundary.scope.parameters] using boundary.scope.canonical checked)
+  have hintCatalog : SignatureCatalogWellFormed target.signatures := by
+    rw [invariant.signatures_eq_whole, ← boundary.scope.signatures]
+    exact boundary.scope.catalog checked
+  have hintRange := selected.body.resources.substitutionRangeAdmissible hintBinders
+    invariant.signatures_eq_whole invariant.typeParametersEq invariant.declarationEq invariant.residual
   have hintsReady : HintedCompiledArgumentsReady callProvenance selected childFuel
       (Detail.callArgumentHints inferenceContext callee arguments.elements.length allocated)
       allocated arguments.elements.length target :=
     ⟨fun _ _ hinted => Detail.callArgumentHints_frame hinted,
       fun _ _ hinted => Detail.callArgumentHints_variablesBelow invariant.ready
         (boundary.scope.formation checked) hinted,
-      fun _ _ hinted => callArgumentHints_finalAdmissible invariant (boundary.scope.formation checked)
-        boundary.scope.signatures hinted,
+      fun _ _ hinted => callArgumentHints_finalAdmissible hintCatalog hintBinders invariant.residual
+        hintRange (invariant.signatures_eq_whole.trans boundary.scope.signatures.symm) hinted,
       fun _ _ hinted binder member => ProtectedVariables.callArgumentHints_safe invariant.ready
         (operational.quantifiersBelow binder member) (operational.privacy binder member)
         (boundary.scope.formation checked) hinted,

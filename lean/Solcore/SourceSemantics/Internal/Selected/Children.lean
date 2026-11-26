@@ -1383,35 +1383,26 @@ theorem HintedArgumentsReady.none {fuel : Nat} {initial : State} {arity : Nat}
   ⟨fun _ _ given => (by cases given), fun _ _ given => (by cases given),
     fun _ _ given => (by cases given), fun _ _ given => (by cases given)⟩
 
-/-- The hints a call gives are admissible under the final substitution. No call gives hints
-yet. -/
-theorem callArgumentHints_finalAdmissible
-    {wholeContext inferenceContext : Frontend.SourceInference.Context}
-    {finalized : Frontend.SourceInference.Result} {state start : State}
-    {semanticContext : SourceSemantics.Context} {callee : Syntax.Expr} {arity : Nat}
-    {hints : List Ty}
-    (_invariant : RecursiveExpressionInvariant wholeContext finalized state semanticContext)
-    (_signatureFormation : ProgramSignatureFormationValidated inferenceContext.signatures)
-    (_signaturesEq : inferenceContext.signatures = wholeContext.signatures)
-    (hinted : Detail.callArgumentHints inferenceContext callee arity state = some (hints, start)) :
-    ∀ hint ∈ hints, TypeAdmissible semanticContext (finalized.substitution.apply hint) := by
-  unfold Detail.callArgumentHints at hinted
-  cases hinted
-
 /-- The hints a tuple gives are admissible under the final substitution, given an admissible
-expected type. No tuple gives hints yet. -/
+expected type: they are the components of the resolved expected type. -/
 theorem tupleElementHints_finalAdmissible
     {wholeContext : Frontend.SourceInference.Context}
     {finalized : Frontend.SourceInference.Result} {state start : State}
     {semanticContext : SourceSemantics.Context} {expected : Option Ty} {arity : Nat}
     {hints : List Ty}
-    (_invariant : RecursiveExpressionInvariant wholeContext finalized state semanticContext)
-    (_expectedAdmissible : ∀ type ∈ expected,
+    (invariant : RecursiveExpressionInvariant wholeContext finalized state semanticContext)
+    (expectedAdmissible : ∀ type ∈ expected,
       TypeAdmissible semanticContext (finalized.substitution.apply type))
     (hinted : Detail.tupleElementHints expected arity state = some (hints, start)) :
     ∀ hint ∈ hints, TypeAdmissible semanticContext (finalized.substitution.apply hint) := by
-  unfold Detail.tupleElementHints at hinted
-  cases hinted
+  obtain ⟨type, expectedEq, found, _⟩ := Detail.tupleElementHints_some hinted
+  subst expectedEq
+  have resolvedAdmissible : TypeAdmissible semanticContext
+      (finalized.substitution.apply (state.resolve type)) := by
+    have admissible := expectedAdmissible type rfl
+    rw [← invariant.substitutionExtension type] at admissible
+    exact admissible
+  exact parameterTypesForArity?_success_admissible resolvedAdmissible found
 
 /-- The arguments' inference properties, either way. -/
 theorem HintedArgumentsReady.inferenceProperties {fuel : Nat}
