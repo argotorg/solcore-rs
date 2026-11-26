@@ -22,6 +22,8 @@ section
 -- leanmerge: from Solcore.SourceSemantics.CoreLowering.CellAwareInvocationPhysical
 /-! Physical evidence for one actual named or contextual body invocation. Stored generalized entries
 retain their original descriptor typing and the exact shared frame reference.
+The frame's carried metadata is at the invocation's own Source, and the
+canonical slot just past the scope holds the packed argument bundle.
 This package is supplied by real parameter entry and declaration allocation. -/
 set_option autoImplicit false
 set_option Elab.async false
@@ -101,11 +103,13 @@ structure Physical {attachment : optParam
     (mapping : LocationMap) (world : StoreTyping) (heap : Dynamic.Heap) (store : Store)
     (environment : Dynamic.Environment) where
   frame : ActualBodyInvocation.Frame index
+  frameSource : frame.metadata.metadata.source = index.source
   declarations : CompatibleExpressionReads.ScopeDeclarations
     index.source scope context
   ownership : LocalIdentityOwnership index.source
   sourceDeclarations : CellAwareScopeDeclarations.Full index.source scope context
   location : Core.Location
+  bundle : (canonical.map Value.type)[scope.length]? = some index.parameterType
   reference : canonical[scope.length + 1 + compiled.indexed.base.globals.length]? =
     some (.cellRef compiled.indexed.ancestry.layout.frame.type location)
   read : store.read? location =
@@ -140,10 +144,12 @@ def Physical.transport {scope canonical mapping world heap store environment nex
     (preserved : AdministrativePreserved mapping store nextMap finalStore) :
     Physical (attachment := attachment) compiled index context scope canonical nextMap nextWorld after finalStore environment :=
   { frame := physical.frame
+    frameSource := physical.frameSource
     declarations := physical.declarations
     ownership := physical.ownership
     sourceDeclarations := physical.sourceDeclarations
     location := physical.location
+    bundle := physical.bundle
     reference := physical.reference
     read := ((preserved physical.location physical.unmapped
       (List.getElem?_eq_some_iff.mp physical.read).1).2).trans physical.read
@@ -185,6 +191,28 @@ theorem Physical.generalized {scope canonical mapping world heap store environme
       (descriptor.symm.trans ((congrArg Dynamic.Cell.generalized same).trans located.descriptor))
     cases functionEq
     exact ⟨_, _, located, owner, binder, lexical, frames, fields, requirements⟩
+
+/-- A canonical environment whose administrative context begins with a type
+holds a value of that type just past its scope. -/
+theorem bundle_of_environment {catalog : SourceCoreDataCatalog.Catalog} {definitions : DataEnvironment}
+    {mapping : LocationMap} {world : StoreTyping} {head : Core.Ty} {rest : Core.Context}
+    {scope : SourceCoreLocalCell.Scope} {environment : Dynamic.Environment} {canonical : Core.Environment}
+    (environments : DataHeap.EnvRepresents catalog mapping world (head :: rest) scope environment canonical
+      definitions) :
+    (canonical.map Value.type)[scope.length]? = some head := by
+  rw [environments.runtime_hasTypes.type_tags,
+    List.getElem?_append_right (by simp [SourceCoreLocalCell.coreContext])]
+  simp [SourceCoreLocalCell.coreContext]
+
+/-- Growing the scope and the canonical environment by prefixes of equal
+length keeps the value just past the scope. -/
+theorem bundle_of_prefix {α : Type} {scope nextScope : List α} {canonical nextCanonical : Core.Environment}
+    {type : Core.Ty} (spine : CoreProof.CanonicalPrefix scope canonical nextScope nextCanonical)
+    (bundle : (canonical.map Value.type)[scope.length]? = some type) :
+    (nextCanonical.map Value.type)[nextScope.length]? = some type := by
+  obtain ⟨addedScope, addedValues, length, rfl, rfl⟩ := spine
+  rw [List.map_append, List.length_append, List.getElem?_append_right (by simp [length])]
+  simpa [length] using bundle
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationPhysical
 end
@@ -243,10 +271,12 @@ private theorem monomorphic_entries {frameLocation mapping world heap store envi
 
 def Physical.of_monomorphic {scope canonical mapping world heap store environment}
     (frame : ActualBodyInvocation.Frame index)
+    (frameSource : frame.metadata.metadata.source = index.source)
     (declarations : CompatibleExpressionReads.ScopeDeclarations index.source scope context)
     (ownership : LocalIdentityOwnership index.source)
     (sourceDeclarations : CellAwareScopeDeclarations.Full index.source scope context)
     (location : Core.Location)
+    (bundle : (canonical.map Value.type)[scope.length]? = some index.parameterType)
     (reference : canonical[scope.length + 1 + compiled.indexed.base.globals.length]? =
       some (.cellRef compiled.indexed.ancestry.layout.frame.type location))
     (read : store.read? location =
@@ -256,7 +286,7 @@ def Physical.of_monomorphic {scope canonical mapping world heap store environmen
     (typed : Dynamic.HeapWellTyped context heap)
     (monomorphic : ∀ id scheme, (id, scheme) ∈ context.locals → scheme.quantified = []) :
     Physical (attachment := attachment) compiled index context scope canonical mapping world heap store environment :=
-  ⟨frame, declarations, ownership, sourceDeclarations, location, reference, read, unmapped,
+  ⟨frame, frameSource, declarations, ownership, sourceDeclarations, location, bundle, reference, read, unmapped,
     monomorphic_entries locals typed monomorphic⟩
 
 def Physical.cons {scope canonical mapping world heap store environment binder payload sourceLocation}
@@ -269,8 +299,10 @@ def Physical.cons {scope canonical mapping world heap store environment binder p
     (head : Entry (attachment := attachment) compiled index nextContext physical.location binder.id sourceLocation mapping world heap store) :
     Physical (attachment := attachment) compiled index nextContext ((binder.id, payload) :: scope) (reference :: canonical)
       mapping world heap store ((binder.id, sourceLocation) :: environment) := by
-  refine ⟨physical.frame, declarations, physical.ownership,
-    CellAwareScopeDeclarations.scope_bind payload member physical.sourceDeclarations extended, physical.location, ?_, physical.read, physical.unmapped, ?_⟩
+  refine ⟨physical.frame, physical.frameSource, declarations, physical.ownership,
+    CellAwareScopeDeclarations.scope_bind payload member physical.sourceDeclarations extended, physical.location,
+    bundle_of_prefix (.cons scope canonical (binder.id, payload) reference) physical.bundle, ?_, physical.read,
+    physical.unmapped, ?_⟩
   · change (reference :: canonical)[scope.length + 1 + 1 + compiled.indexed.base.globals.length]? = _
     rw [show scope.length + 1 + 1 + compiled.indexed.base.globals.length =
       (scope.length + 1 + compiled.indexed.base.globals.length) + 1 by omega]

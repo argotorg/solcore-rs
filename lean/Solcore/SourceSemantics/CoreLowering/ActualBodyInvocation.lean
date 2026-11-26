@@ -120,6 +120,13 @@ def Index.result : Index compiled bodyRelation → Ty
   | @Index.named _ _ callable _ _ _ _ => callable.signature.resultType
   | .contextual material _ => material.code.receipt.resultCore
 
+/-- The type of the packed argument bundle: a named row's parameter type, which
+its canonical environment holds just past its scope, and a materialized
+closure's parameter bundle. -/
+def Index.parameterType : Index compiled bodyRelation → Ty
+  | @Index.named _ _ callable _ _ _ _ => callable.signature.parameterType
+  | .contextual material _ => material.code.receipt.parameterCore
+
 def Index.reasonAt : Index compiled bodyRelation → ExpressionId → Word
   | @Index.named _ _ callable diagnostics _ _ _ => diagnostics.reasonAt callable.signature.key
   | .contextual material _ => material.code.reasonAt

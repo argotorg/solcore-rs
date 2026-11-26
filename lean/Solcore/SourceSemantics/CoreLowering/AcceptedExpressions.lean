@@ -1545,9 +1545,10 @@ theorem preserves_selected
       (rowIndex generation record)
       header.context (header.bindings.reverse.map (fun binding => (binding.1.id, binding.2)))
       entryCanonical entryMap entryWorld entryHeap entryStore entryEnvironment :=
-    CellAwareInvocationPhysical.Physical.of_monomorphic (attachment := fun _ _ _ => True) frame physical.declarations
-    physical.ownership physical.sourceDeclarations physical.location physical.reference physical.read physical.unmapped
-    sourceReceipt.locals sourceReceipt.heapTyped monomorphic
+    CellAwareInvocationPhysical.Physical.of_monomorphic (attachment := fun _ _ _ => True) frame rfl
+    physical.declarations physical.ownership physical.sourceDeclarations physical.location
+    ((CellAwareInvocationPhysical.bundle_of_environment environments).trans (congrArg some header.parameterType.symm))
+    physical.reference physical.read physical.unmapped sourceReceipt.locals sourceReceipt.heapTyped monomorphic
   have scopeEq : (rowIndex generation record).scope =
       header.bindings.reverse.map (fun binding => (binding.1.id, binding.2)) := by
     rw [sameBindings]
@@ -1668,9 +1669,10 @@ theorem reflects_selected
       (rowIndex generation record)
       header.context (header.bindings.reverse.map (fun binding => (binding.1.id, binding.2)))
       entryCanonical entryMap entryWorld entryHeap entryStore entryEnvironment :=
-    CellAwareInvocationPhysical.Physical.of_monomorphic (attachment := fun _ _ _ => True) frame physical.declarations
-    physical.ownership physical.sourceDeclarations physical.location physical.reference physical.read physical.unmapped
-    sourceReceipt.locals sourceReceipt.heapTyped monomorphic
+    CellAwareInvocationPhysical.Physical.of_monomorphic (attachment := fun _ _ _ => True) frame rfl
+    physical.declarations physical.ownership physical.sourceDeclarations physical.location
+    ((CellAwareInvocationPhysical.bundle_of_environment environments).trans (congrArg some header.parameterType.symm))
+    physical.reference physical.read physical.unmapped sourceReceipt.locals sourceReceipt.heapTyped monomorphic
   have scopeEq : (rowIndex generation record).scope =
       header.bindings.reverse.map (fun binding => (binding.1.id, binding.2)) := by
     rw [sameBindings]

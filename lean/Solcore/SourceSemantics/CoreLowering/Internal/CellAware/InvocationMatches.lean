@@ -127,15 +127,18 @@ def arm {context finalContext : SourceSemantics.Context}
       some (.cellRef compiled.indexed.ancestry.layout.frame.type physical.location))
     (read : finalStore.read? physical.location =
       some (SourceCoreCallableIndexedFrames.encode compiled.indexed.ancestry.layout.frame physical.native))
-    (unmapped : physical.location ∉ finalMap) :
+    (unmapped : physical.location ∉ finalMap)
+    (spine : CoreProof.CanonicalPrefix scope canonical
+      (bindings.foldl (fun current binding => (binding.1.id, binding.2) :: current) ((internal, payload) :: scope))
+      finalCanonical) :
     Physical (attachment := attachment) compiled index finalContext
       (bindings.foldl (fun current binding => (binding.1.id, binding.2) :: current) ((internal, payload) :: scope))
       finalCanonical finalMap finalWorld finalHeap finalStore finalEnvironment :=
-  ⟨physical.frame,
+  ⟨physical.frame, physical.frameSource,
     CompatibleMatchArmScopes.scope_binders
       (CompatibleMatchArmScopes.scope_internal payload hidden physical.declarations) members extended,
     physical.ownership, full_binders members extended (full_internal payload hidden physical.sourceDeclarations),
-    physical.location, reference, read, unmapped,
+    physical.location, bundle_of_prefix spine physical.bundle, reference, read, unmapped,
     allocated_entries allocated extended (fun lookup => (physical.entries lookup).transport effect)⟩
 
 /-- A default or empty selection exposes only the internal scrutinee slot. -/
@@ -149,12 +152,14 @@ def parent {context : SourceSemantics.Context}
       some (.cellRef compiled.indexed.ancestry.layout.frame.type physical.location))
     (read : finalStore.read? physical.location =
       some (SourceCoreCallableIndexedFrames.encode compiled.indexed.ancestry.layout.frame physical.native))
-    (unmapped : physical.location ∉ finalMap) :
+    (unmapped : physical.location ∉ finalMap)
+    (spine : CoreProof.CanonicalPrefix scope canonical ((internal, payload) :: scope) finalCanonical) :
     Physical (attachment := attachment) compiled index context ((internal, payload) :: scope)
       finalCanonical finalMap finalWorld finalHeap finalStore environment :=
-  ⟨physical.frame, CompatibleMatchArmScopes.scope_internal payload hidden physical.declarations,
+  ⟨physical.frame, physical.frameSource, CompatibleMatchArmScopes.scope_internal payload hidden physical.declarations,
     physical.ownership, full_internal payload hidden physical.sourceDeclarations,
-    physical.location, reference, read, unmapped, fun lookup => (physical.entries lookup).transport effect⟩
+    physical.location, bundle_of_prefix spine physical.bundle, reference, read, unmapped,
+    fun lookup => (physical.entries lookup).transport effect⟩
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationMatchPhysical
 end
@@ -448,6 +453,7 @@ theorem reflects
         let selectedPhysical := CellAwareInvocationMatchPhysical.arm middlePhysical hiddenAbsence
           (by simpa only [binders] using selectedMembers) (by simpa only [binders, sourceEq] using extendedContext)
           (by simpa only [binders] using allocated) secondEffect selectedReference selectedRead selectedUnmapped
+          spine
         have selectedAuthority : CellAwareScopeAuthority.At instances index.owner index.active selectedMap selectedWorld selectedHeap selectedStore selectedEnvironment :=
           CellAwareInvocationMatchPhysical.allocated_authority (index := index) allocated
             (authority.transport (firstEffect.trans secondEffect))
@@ -476,6 +482,7 @@ theorem reflects
           middleState selectedState middleReady valueTyped hiddenAllocated secondFrame
         obtain ⟨staticFinal, facts, bodyTyped⟩ := defaultTyped selected.defaultBody_eq
         let selectedPhysical := CellAwareInvocationMatchPhysical.parent middlePhysical hiddenAbsence secondEffect selectedReference selectedRead selectedUnmapped
+          spine
         have selectedAuthority : CellAwareScopeAuthority.At instances index.owner index.active selectedMap selectedWorld hiddenHeap selectedStore environment :=
           authority.transport (firstEffect.trans secondEffect)
         obtain ⟨bodySourceSize, finalContext, outcome, after, finalMap, finalWorld, sourceBody, related,
@@ -739,6 +746,7 @@ theorem preserves
         let selectedPhysical := CellAwareInvocationMatchPhysical.arm middlePhysical hiddenFresh
           (by simpa only [binders] using selectedMembers) (by simpa only [binders, sourceEq] using sourceExtended)
           (by simpa only [binders] using allocated) secondEffect selectedReference selectedRead selectedUnmapped
+          spine
         have selectedAuthority : CellAwareScopeAuthority.At instances index.owner index.active selectedMap selectedWorld bound selectedStore armEnvironment :=
           CellAwareInvocationMatchPhysical.allocated_authority (index := index) allocated
             (authority.transport (firstEffect.trans secondEffect))
@@ -794,6 +802,7 @@ theorem preserves
         have selectedReady := CallableIndexedOwnedMatchAdmission.after_hidden bridge middleState selectedState middleReady valueFacts sourceHidden secondFrame
         obtain ⟨staticFinal, facts, typed⟩ := defaultTyped (default_selected selected)
         let selectedPhysical := CellAwareInvocationMatchPhysical.parent middlePhysical hiddenFresh secondEffect selectedReference selectedRead selectedUnmapped
+          spine
         have selectedAuthority : CellAwareScopeAuthority.At instances index.owner index.active selectedMap selectedWorld hidden selectedStore environment :=
           authority.transport (firstEffect.trans secondEffect)
         obtain ⟨result, finalStore, finalMap, finalWorld, bodyEval, related, finalHeapRep,
