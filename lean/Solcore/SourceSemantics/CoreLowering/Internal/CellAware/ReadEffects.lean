@@ -259,8 +259,9 @@ inductive FunctionOrigins
         (FunctionValues.sourceType function) (.closure function) native
         (CallableContract.functionType parameter result)
   /-- A closure an accepted lambda site formed: its captures, actual code and
-  history, the accepted receipt of the code, and the captured slots of its
-  owner's frame, as an ordinary prepared closure has them. -/
+  history, the accepted receipt of the code, and the captured slots: the frame
+  reference at its owner's frame location and the global cells at their physical
+  locations, where the accepted protocol's slots place them. -/
   | accepted {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {actual : Environment}
       (owner : OwnedKey keys)
       (captured : CallableIndexedLambdaValues.Captures compiled.indexed mapping world scope function.captured actual)
@@ -270,7 +271,8 @@ inductive FunctionOrigins
         (values := .initial compiled.compatible.checked) site.caller)
       (globals : CallableIndexedLambdaCatalogEntries.CaptureGlobals (prepared := compiled.indexed)
         (values := .initial compiled.compatible.checked) (program := Program.ofChecked compiled.sourceProgram)
-        headers owner.key.locations 1 scope captured.canonical owner.key.frameLocation)
+        headers (fun header => CallableIndexedOwnedPhysicalGlobals.location compiled header.slot) 1 scope
+        captured.canonical owner.key.frameLocation)
       (referenceIndex : code.referenceIndex = scope.length + 1 + compiled.indexed.base.globals.length)
       (typed : RuntimeValueHasType world
         (CallableIndexedLambdaValues.value code captured.embedding history.native actual)
