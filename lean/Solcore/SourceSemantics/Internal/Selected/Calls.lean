@@ -1021,7 +1021,7 @@ theorem applyFunctionType_metadata
 
 theorem actualIndirectCall_typing {fuel : Nat}
     (recursive : ∀ smaller, smaller < fuel + 1 → ActualInferExprFuelRetainedSoundness smaller) :
-  ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
+  ∀ {hinted : Option (List Ty × State)} {wholeContext inferenceContext : Frontend.SourceInference.Context}
     {wholeReturn : Ty} {expression calleeSource : Syntax.Expr} {expected : Option Ty}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
     {callee : InferredExpression} {call : ExpressionId}
@@ -1032,7 +1032,10 @@ theorem actualIndirectCall_typing {fuel : Nat}
     {semanticSource : TypedSource}
     {frames : List InitializedLetBinding}
     {semanticContext : SourceSemantics.Context},
-    Detail.inferExprsFuel fuel inferenceContext argumentSources initial = .ok (arguments, argumentState) →
+    HintedArgumentsReady fuel hinted initial argumentSources.length finalized semanticContext →
+    Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel inferenceContext argumentSources
+        hints start) = .ok (arguments, argumentState) →
     Detail.inferExprFuel fuel inferenceContext calleeSource none argumentState = .ok (callee, calleeState) →
     Detail.applyFunctionType inferenceContext call callee.type arguments expected calleeState = .ok application →
     Detail.recordIndirectCall expression callee arguments application = (inferred, resultState) →
@@ -1085,9 +1088,9 @@ theorem actualIndirectCall_typing {fuel : Nat}
     ActualContext.Covers finalized frames (.expression inferred.id) →
     ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
       semanticContext finalized.substitution inferred := by
-  intro wholeContext inferenceContext wholeReturn expression calleeSource expected argumentSources arguments
+  intro hinted wholeContext inferenceContext wholeReturn expression calleeSource expected argumentSources arguments
     callee call application initial argumentState calleeState resultState evidenceState
-    inferred roots finalized semanticSource frames semanticContext argumentsSuccess calleeSuccess applicationSuccess
+    inferred roots finalized semanticSource frames semanticContext hintsReady argumentsSuccess calleeSuccess applicationSuccess
     recording resources interfaces resultSubstitutionExtension signaturesEq ownerEq
     typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical invariant
     actual operational expectedBelow expectedAdmissible finalPreserved rawProper integerPatternsSubset
@@ -1097,7 +1100,7 @@ theorem actualIndirectCall_typing {fuel : Nat}
     have same := congrArg Prod.fst recording
     simpa only [Detail.recordIndirectCall_fst] using same.symm
   subst inferred
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     signatureFormation functionsCanonical argumentsSuccess
   have calleeProperties := Detail.inferExprFuel_inferenceProperties argumentProperties.2.1
     signatureFormation functionsCanonical (by simp) calleeSuccess
@@ -1113,8 +1116,10 @@ theorem actualIndirectCall_typing {fuel : Nat}
   have applicationExtension := resultSubstitutionExtension.trans recordProperties.1.substitution_extends
   have calleeExtension := applicationExtension.trans applicationProperties.1.substitution_extends
   have argumentExtension := calleeExtension.trans calleeProperties.1.substitution_extends
-  have argumentInvariant := invariant.ofExpressions signatureFormation functionsCanonical argumentExtension argumentsSuccess
-  have argumentOperational := operational.ofExpressions argumentsSuccess argumentProperties.1.next_le
+  have argumentInvariant := invariant.ofArguments signatureFormation functionsCanonical hintsReady.frame
+    hintsReady.below argumentExtension argumentsSuccess
+  have argumentOperational := operational.ofArguments hintsReady.frame argumentsSuccess
+    argumentProperties.1.next_le
   have argumentToCallee := inferExprFuel_success_typingSourceExtends calleeSuccess argumentInvariant.nodesBelow roots
   have metadata := applyFunctionType_metadata applicationSuccess
   have calleeToApplication : TypingSourceExtends (calleeState.toTypedSource roots)
@@ -1183,8 +1188,8 @@ theorem actualIndirectCall_typing {fuel : Nat}
     have recorded := Detail.recordIndirectCall_requirements_subset expression callee arguments application
     rw [recording] at recorded
     exact recorded.trans requirementsSubset
-  have argumentsTyped := actualInferExprsFuelFinalSubtreeSoundness fuel
-    (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
+  have argumentsTyped := actualArgumentsFinalSubtreeSoundness
+    (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel))) hintsReady
     argumentsSuccess resources interfaces argumentExtension signaturesEq ownerEq typeParametersEq assumptionsEq
     signatureFormation functionsCanonical catalog canonical invariant actual operational
     (fun argument member => (semanticPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
@@ -1240,7 +1245,7 @@ open Frontend Frontend.SourceInference TypeSystem
 
 theorem actualSelectedCall_typing {fuel : Nat}
     (recursive : ∀ smaller, smaller < fuel → ActualInferExprFuelRetainedSoundness smaller) :
-  ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
+  ∀ {hinted : Option (List Ty × State)} {wholeContext inferenceContext : Frontend.SourceInference.Context}
     {wholeReturn : Ty} {expression callee : Syntax.Expr} {expected : Option Ty}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
     {name : String} {candidates : List ProgramFunctionSignature}
@@ -1252,7 +1257,10 @@ theorem actualSelectedCall_typing {fuel : Nat}
     {semanticSource : TypedSource}
     {frames : List InitializedLetBinding}
     {semanticContext : SourceSemantics.Context},
-    Detail.inferExprsFuel fuel inferenceContext argumentSources initial = .ok (arguments, argumentState) →
+    HintedArgumentsReady fuel hinted initial argumentSources.length finalized semanticContext →
+    Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel inferenceContext argumentSources
+        hints start) = .ok (arguments, argumentState) →
     Detail.selectFunctionCandidateFrom inferenceContext name candidates arguments integerLiteralOrigins
       call expected argumentState = .ok attempt →
     Detail.recordSelectedCall expression callee name arguments attempt = (inferred, resultState) →
@@ -1306,9 +1314,9 @@ theorem actualSelectedCall_typing {fuel : Nat}
     ActualContext.Covers finalized frames (.expression inferred.id) →
     ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
       semanticContext finalized.substitution inferred := by
-  intro wholeContext inferenceContext wholeReturn expression callee expected argumentSources arguments
+  intro hinted wholeContext inferenceContext wholeReturn expression callee expected argumentSources arguments
     name candidates integerLiteralOrigins call attempt initial argumentState resultState evidenceState
-    inferred roots finalized semanticSource frames semanticContext argumentsSuccess selectionSuccess
+    inferred roots finalized semanticSource frames semanticContext hintsReady argumentsSuccess selectionSuccess
     recording candidatesSubset resources interfaces resultSubstitutionExtension signaturesEq ownerEq
     typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical invariant
     actual operational expectedBelow expectedAdmissible finalPreserved rawProper integerPatternsSubset
@@ -1323,7 +1331,7 @@ theorem actualSelectedCall_typing {fuel : Nat}
   obtain ⟨signature, _, signatureMember, signatureCanonical, schemeBelow, candidateSuccess⟩ :=
     selectFunctionCandidateFrom_success_semanticCandidate signatureFormation functionsCanonical
       activeSignaturesEq candidatesSubset selectionSuccess
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     signatureFormation functionsCanonical argumentsSuccess
   have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
     fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
@@ -1334,7 +1342,7 @@ theorem actualSelectedCall_typing {fuel : Nat}
   rw [recording] at recordProperties
   have attemptExtension := resultSubstitutionExtension.trans recordProperties.1.substitution_extends
   have argumentExtension := attemptExtension.trans candidateProperties.1.substitution_extends
-  have argumentIdsUnique := Detail.inferExprsFuel_success_ids_nodup argumentsSuccess
+  have argumentIdsUnique := argumentsWithHints_success_ids_nodup argumentsSuccess
   have entryIds : attempt.argumentCoercions.map (·.expression) = arguments.map (·.id) :=
     Detail.tryFunctionCandidate_some_argumentCoercion_expression_ids signatureCanonical candidateSuccess
   have entryIdsUnique : (attempt.argumentCoercions.map (·.expression)).Nodup := by
@@ -1388,7 +1396,7 @@ theorem actualSelectedCall_typing {fuel : Nat}
     rw [recordSuccess, Detail.SelectedMetadata.tryFunctionCandidate_integerLiterals_eq candidateSuccess] at recordedLiterals
     rw [← recordedLiterals]
     exact integerLiteralsSubset
-  have argumentBases := actualInferExprsFuelRetainedBases fuel recursive argumentsSuccess resources interfaces
+  have argumentBases := actualArgumentsRetainedBases recursive hintsReady argumentsSuccess resources interfaces
     argumentExtension signaturesEq ownerEq typeParametersEq assumptionsEq signatureFormation
     functionsCanonical catalog canonical invariant actual operational argumentPreserved
     argumentPatterns argumentLiterals argumentRequirements
@@ -1467,7 +1475,7 @@ open Frontend Frontend.SourceInference TypeSystem
 
 theorem actualArrayLengthCall_typing {fuel : Nat}
     (recursive : ∀ smaller, smaller < fuel → ActualInferExprFuelRetainedSoundness smaller) :
-  ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
+  ∀ {hinted : Option (List Ty × State)} {wholeContext inferenceContext : Frontend.SourceInference.Context}
     {wholeReturn : Ty} {expression : Syntax.Expr} {expected : Option Ty}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
     {array : InferredExpression} {call : ExpressionId}
@@ -1477,7 +1485,10 @@ theorem actualArrayLengthCall_typing {fuel : Nat}
     {semanticSource : TypedSource}
     {frames : List InitializedLetBinding}
     {semanticContext : SourceSemantics.Context},
-    Detail.inferExprsFuel fuel inferenceContext argumentSources initial = .ok (arguments, argumentState) →
+    HintedArgumentsReady fuel hinted initial argumentSources.length finalized semanticContext →
+    Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel inferenceContext argumentSources
+        hints start) = .ok (arguments, argumentState) →
     Detail.arrayLengthArgument arguments argumentState = .ok array →
     Detail.recordExpressionWithExpected inferenceContext expression call (.fixed .uint256)
       (.arrayLength array.id) [] expected argumentState = .ok (inferred, resultState) →
@@ -1530,9 +1541,9 @@ theorem actualArrayLengthCall_typing {fuel : Nat}
     ActualContext.Covers finalized frames (.expression inferred.id) →
     ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
       semanticContext finalized.substitution inferred := by
-  intro wholeContext inferenceContext wholeReturn expression expected argumentSources arguments
+  intro hinted wholeContext inferenceContext wholeReturn expression expected argumentSources arguments
     array call initial argumentState resultState evidenceState
-    inferred roots finalized semanticSource frames semanticContext argumentsSuccess argument
+    inferred roots finalized semanticSource frames semanticContext hintsReady argumentsSuccess argument
     recording resources interfaces resultSubstitutionExtension signaturesEq ownerEq
     typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical invariant
     actual operational expectedBelow _expectedAdmissible finalPreserved rawProper integerPatternsSubset
@@ -1540,7 +1551,7 @@ theorem actualArrayLengthCall_typing {fuel : Nat}
     semanticPreserved actualCovered
   obtain ⟨argumentsEq, element, resolved⟩ := Detail.arrayLengthArgument_ok argument
   subst argumentsEq
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     signatureFormation functionsCanonical argumentsSuccess
   have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
     fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
@@ -1566,7 +1577,7 @@ theorem actualArrayLengthCall_typing {fuel : Nat}
     exact integerLiteralsSubset
   have argumentRequirements := List.Subset.trans
     (Detail.recordExpressionWithExpected_requirements_subset recording) requirementsSubset
-  have argumentsTyped := actualInferExprsFuelFinalSubtreeSoundness fuel recursive
+  have argumentsTyped := actualArgumentsFinalSubtreeSoundness recursive hintsReady
     argumentsSuccess resources interfaces argumentExtension signaturesEq ownerEq typeParametersEq assumptionsEq
     signatureFormation functionsCanonical catalog canonical invariant actual operational
     (fun argument member => (semanticPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
@@ -1589,7 +1600,7 @@ theorem actualArrayLengthCall_typing {fuel : Nat}
 records its copy at an array of the slice's element. -/
 theorem actualToArrayCall_typing {fuel : Nat}
     (recursive : ∀ smaller, smaller < fuel → ActualInferExprFuelRetainedSoundness smaller) :
-  ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
+  ∀ {hinted : Option (List Ty × State)} {wholeContext inferenceContext : Frontend.SourceInference.Context}
     {wholeReturn : Ty} {expression : Syntax.Expr} {expected : Option Ty}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
     {copied : InferredExpression × Ty} {call : ExpressionId}
@@ -1599,7 +1610,10 @@ theorem actualToArrayCall_typing {fuel : Nat}
     {semanticSource : TypedSource}
     {frames : List InitializedLetBinding}
     {semanticContext : SourceSemantics.Context},
-    Detail.inferExprsFuel fuel inferenceContext argumentSources initial = .ok (arguments, argumentState) →
+    HintedArgumentsReady fuel hinted initial argumentSources.length finalized semanticContext →
+    Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel inferenceContext argumentSources
+        hints start) = .ok (arguments, argumentState) →
     Detail.sliceCopyArgument arguments argumentState = .ok copied →
     Detail.recordExpressionWithExpected inferenceContext expression call (Ty.array copied.2)
       (.toArray copied.2 copied.1.id) [] expected argumentState = .ok (inferred, resultState) →
@@ -1652,9 +1666,9 @@ theorem actualToArrayCall_typing {fuel : Nat}
     ActualContext.Covers finalized frames (.expression inferred.id) →
     ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
       semanticContext finalized.substitution inferred := by
-  intro wholeContext inferenceContext wholeReturn expression expected argumentSources arguments
+  intro hinted wholeContext inferenceContext wholeReturn expression expected argumentSources arguments
     copied call initial argumentState resultState evidenceState
-    inferred roots finalized semanticSource frames semanticContext argumentsSuccess argument
+    inferred roots finalized semanticSource frames semanticContext hintsReady argumentsSuccess argument
     recording resources interfaces resultSubstitutionExtension signaturesEq ownerEq
     typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical invariant
     actual operational expectedBelow _expectedAdmissible finalPreserved rawProper integerPatternsSubset
@@ -1662,7 +1676,7 @@ theorem actualToArrayCall_typing {fuel : Nat}
     semanticPreserved actualCovered
   obtain ⟨argumentsEq, base, resolved, view⟩ := Detail.sliceCopyArgument_ok argument
   subst argumentsEq
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     signatureFormation functionsCanonical argumentsSuccess
   have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
     fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
@@ -1690,7 +1704,7 @@ theorem actualToArrayCall_typing {fuel : Nat}
     exact integerLiteralsSubset
   have argumentRequirements := List.Subset.trans
     (Detail.recordExpressionWithExpected_requirements_subset recording) requirementsSubset
-  have argumentsTyped := actualInferExprsFuelFinalSubtreeSoundness fuel recursive
+  have argumentsTyped := actualArgumentsFinalSubtreeSoundness recursive hintsReady
     argumentsSuccess resources interfaces argumentExtension signaturesEq ownerEq typeParametersEq assumptionsEq
     signatureFormation functionsCanonical catalog canonical invariant actual operational
     (fun argument member => (semanticPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
@@ -1710,7 +1724,7 @@ checked the index's type, and records its memref at the memref of the array's
 element. -/
 theorem actualElementRefCall_typing {fuel : Nat}
     (recursive : ∀ smaller, smaller < fuel → ActualInferExprFuelRetainedSoundness smaller) :
-  ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
+  ∀ {hinted : Option (List Ty × State)} {wholeContext inferenceContext : Frontend.SourceInference.Context}
     {wholeReturn : Ty} {expression : Syntax.Expr} {expected : Option Ty}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
     {reference : InferredExpression × InferredExpression × Ty} {call : ExpressionId}
@@ -1720,7 +1734,10 @@ theorem actualElementRefCall_typing {fuel : Nat}
     {semanticSource : TypedSource}
     {frames : List InitializedLetBinding}
     {semanticContext : SourceSemantics.Context},
-    Detail.inferExprsFuel fuel inferenceContext argumentSources initial = .ok (arguments, argumentState) →
+    HintedArgumentsReady fuel hinted initial argumentSources.length finalized semanticContext →
+    Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel inferenceContext argumentSources
+        hints start) = .ok (arguments, argumentState) →
     Detail.elementRefArguments arguments argumentState = .ok reference →
     Detail.recordExpressionWithExpected inferenceContext expression call (Ty.memref reference.2.2)
       (.elementRef reference.1.id reference.2.1.id) [] expected argumentState =
@@ -1774,9 +1791,9 @@ theorem actualElementRefCall_typing {fuel : Nat}
     ActualContext.Covers finalized frames (.expression inferred.id) →
     ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
       semanticContext finalized.substitution inferred := by
-  intro wholeContext inferenceContext wholeReturn expression expected argumentSources arguments
+  intro hinted wholeContext inferenceContext wholeReturn expression expected argumentSources arguments
     reference call initial argumentState resultState evidenceState
-    inferred roots finalized semanticSource frames semanticContext argumentsSuccess argument
+    inferred roots finalized semanticSource frames semanticContext hintsReady argumentsSuccess argument
     recording resources interfaces resultSubstitutionExtension signaturesEq ownerEq
     typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical invariant
     actual operational expectedBelow _expectedAdmissible finalPreserved rawProper integerPatternsSubset
@@ -1784,7 +1801,7 @@ theorem actualElementRefCall_typing {fuel : Nat}
     semanticPreserved actualCovered
   obtain ⟨argumentsEq, resolved⟩ := Detail.elementRefArguments_ok argument
   subst argumentsEq
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     signatureFormation functionsCanonical argumentsSuccess
   have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
     fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
@@ -1812,7 +1829,7 @@ theorem actualElementRefCall_typing {fuel : Nat}
     exact integerLiteralsSubset
   have argumentRequirements := List.Subset.trans
     (Detail.recordExpressionWithExpected_requirements_subset recording) requirementsSubset
-  have argumentsTyped := actualInferExprsFuelFinalSubtreeSoundness fuel recursive
+  have argumentsTyped := actualArgumentsFinalSubtreeSoundness recursive hintsReady
     argumentsSuccess resources interfaces argumentExtension signaturesEq ownerEq typeParametersEq assumptionsEq
     signatureFormation functionsCanonical catalog canonical invariant actual operational
     (fun argument member => (semanticPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
@@ -1822,7 +1839,7 @@ theorem actualElementRefCall_typing {fuel : Nat}
     (fun argument member => covered.expressionChild resources.graph_closed (childrenRetained (argumentEdge argument member)))
     (fun argument member => actualCovered.directChild (childrenRetained (argumentEdge argument member)))
   -- The arguments' typing in the finalized source, where finalization checked the index's type.
-  have argumentsFinal := actualInferExprsFuelFinalSubtreeSoundness fuel recursive
+  have argumentsFinal := actualArgumentsFinalSubtreeSoundness recursive hintsReady
     argumentsSuccess resources interfaces argumentExtension signaturesEq ownerEq typeParametersEq assumptionsEq
     signatureFormation functionsCanonical catalog canonical invariant actual operational
     (fun argument member => (finalPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
@@ -1851,7 +1868,7 @@ theorem actualElementRefCall_typing {fuel : Nat}
 source and records its load at the memref's element. -/
 theorem actualMemrefLoadCall_typing {fuel : Nat}
     (recursive : ∀ smaller, smaller < fuel → ActualInferExprFuelRetainedSoundness smaller) :
-  ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
+  ∀ {hinted : Option (List Ty × State)} {wholeContext inferenceContext : Frontend.SourceInference.Context}
     {wholeReturn : Ty} {expression : Syntax.Expr} {expected : Option Ty}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
     {loaded : InferredExpression × Ty} {call : ExpressionId}
@@ -1861,7 +1878,10 @@ theorem actualMemrefLoadCall_typing {fuel : Nat}
     {semanticSource : TypedSource}
     {frames : List InitializedLetBinding}
     {semanticContext : SourceSemantics.Context},
-    Detail.inferExprsFuel fuel inferenceContext argumentSources initial = .ok (arguments, argumentState) →
+    HintedArgumentsReady fuel hinted initial argumentSources.length finalized semanticContext →
+    Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel inferenceContext argumentSources
+        hints start) = .ok (arguments, argumentState) →
     Detail.memrefLoadArgument arguments argumentState = .ok loaded →
     Detail.recordExpressionWithExpected inferenceContext expression call loaded.2
       (.memrefLoad loaded.1.id) [] expected argumentState = .ok (inferred, resultState) →
@@ -1914,9 +1934,9 @@ theorem actualMemrefLoadCall_typing {fuel : Nat}
     ActualContext.Covers finalized frames (.expression inferred.id) →
     ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
       semanticContext finalized.substitution inferred := by
-  intro wholeContext inferenceContext wholeReturn expression expected argumentSources arguments
+  intro hinted wholeContext inferenceContext wholeReturn expression expected argumentSources arguments
     loaded call initial argumentState resultState evidenceState
-    inferred roots finalized semanticSource frames semanticContext argumentsSuccess argument
+    inferred roots finalized semanticSource frames semanticContext hintsReady argumentsSuccess argument
     recording resources interfaces resultSubstitutionExtension signaturesEq ownerEq
     typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical invariant
     actual operational expectedBelow _expectedAdmissible finalPreserved rawProper integerPatternsSubset
@@ -1924,7 +1944,7 @@ theorem actualMemrefLoadCall_typing {fuel : Nat}
     semanticPreserved actualCovered
   obtain ⟨argumentsEq, resolved⟩ := Detail.memrefLoadArgument_ok argument
   subst argumentsEq
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     signatureFormation functionsCanonical argumentsSuccess
   have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
     fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
@@ -1952,7 +1972,7 @@ theorem actualMemrefLoadCall_typing {fuel : Nat}
     exact integerLiteralsSubset
   have argumentRequirements := List.Subset.trans
     (Detail.recordExpressionWithExpected_requirements_subset recording) requirementsSubset
-  have argumentsTyped := actualInferExprsFuelFinalSubtreeSoundness fuel recursive
+  have argumentsTyped := actualArgumentsFinalSubtreeSoundness recursive hintsReady
     argumentsSuccess resources interfaces argumentExtension signaturesEq ownerEq typeParametersEq assumptionsEq
     signatureFormation functionsCanonical catalog canonical invariant actual operational
     (fun argument member => (semanticPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
@@ -1971,7 +1991,7 @@ same final source, the value at the memref's element once their types unify,
 and records its store at `()`. -/
 theorem actualMemrefStoreCall_typing {fuel : Nat}
     (recursive : ∀ smaller, smaller < fuel → ActualInferExprFuelRetainedSoundness smaller) :
-  ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
+  ∀ {hinted : Option (List Ty × State)} {wholeContext inferenceContext : Frontend.SourceInference.Context}
     {wholeReturn : Ty} {expression : Syntax.Expr} {expected : Option Ty}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
     {stored : InferredExpression × InferredExpression × Ty} {call : ExpressionId}
@@ -1981,7 +2001,10 @@ theorem actualMemrefStoreCall_typing {fuel : Nat}
     {semanticSource : TypedSource}
     {frames : List InitializedLetBinding}
     {semanticContext : SourceSemantics.Context},
-    Detail.inferExprsFuel fuel inferenceContext argumentSources initial = .ok (arguments, argumentState) →
+    HintedArgumentsReady fuel hinted initial argumentSources.length finalized semanticContext →
+    Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel inferenceContext argumentSources
+        hints start) = .ok (arguments, argumentState) →
     Detail.memrefStoreArguments arguments argumentState = .ok stored →
     Detail.unify argumentState stored.2.1.type stored.2.2 = .ok unifiedState →
     Detail.recordExpressionWithExpected inferenceContext expression call Ty.unit
@@ -2036,9 +2059,9 @@ theorem actualMemrefStoreCall_typing {fuel : Nat}
     ActualContext.Covers finalized frames (.expression inferred.id) →
     ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
       semanticContext finalized.substitution inferred := by
-  intro wholeContext inferenceContext wholeReturn expression expected argumentSources arguments
+  intro hinted wholeContext inferenceContext wholeReturn expression expected argumentSources arguments
     stored call initial argumentState unifiedState resultState evidenceState
-    inferred roots finalized semanticSource frames semanticContext argumentsSuccess argument
+    inferred roots finalized semanticSource frames semanticContext hintsReady argumentsSuccess argument
     unification recording resources interfaces resultSubstitutionExtension signaturesEq ownerEq
     typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical invariant
     actual operational expectedBelow _expectedAdmissible finalPreserved rawProper integerPatternsSubset
@@ -2046,7 +2069,7 @@ theorem actualMemrefStoreCall_typing {fuel : Nat}
     semanticPreserved actualCovered
   obtain ⟨argumentsEq, resolved⟩ := Detail.memrefStoreArguments_ok argument
   subst argumentsEq
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     signatureFormation functionsCanonical argumentsSuccess
   have operands := Detail.memrefStore_operands_variablesBelow argumentProperties.2.1
     argumentProperties.2.2 argument
@@ -2101,7 +2124,7 @@ theorem actualMemrefStoreCall_typing {fuel : Nat}
     apply Detail.recordExpressionWithExpected_requirements_subset recording
     rw [Detail.unify_requirements_eq unification]
     exact member
-  have argumentsTyped := actualInferExprsFuelFinalSubtreeSoundness fuel recursive
+  have argumentsTyped := actualArgumentsFinalSubtreeSoundness recursive hintsReady
     argumentsSuccess resources interfaces argumentExtension signaturesEq ownerEq typeParametersEq assumptionsEq
     signatureFormation functionsCanonical catalog canonical invariant actual operational
     (fun argument member => (semanticPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
@@ -2120,7 +2143,7 @@ theorem actualMemrefStoreCall_typing {fuel : Nat}
 its empty argument row, and has the callee's type. -/
 theorem actualLengthMethodCall_typing {fuel : Nat}
     (recursive : ∀ smaller, smaller < fuel + 1 → ActualInferExprFuelRetainedSoundness smaller) :
-  ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
+  ∀ {hinted : Option (List Ty × State)} {wholeContext inferenceContext : Frontend.SourceInference.Context}
     {wholeReturn : Ty} {expression callee : Syntax.Expr} {expected : Option Ty}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
     {call : ExpressionId}
@@ -2130,7 +2153,10 @@ theorem actualLengthMethodCall_typing {fuel : Nat}
     {semanticSource : TypedSource}
     {frames : List InitializedLetBinding}
     {semanticContext : SourceSemantics.Context},
-    Detail.inferExprsFuel fuel inferenceContext argumentSources initial = .ok (arguments, argumentState) →
+    HintedArgumentsReady fuel hinted initial argumentSources.length finalized semanticContext →
+    Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel inferenceContext argumentSources
+        hints start) = .ok (arguments, argumentState) →
     Detail.inferExprFuel fuel inferenceContext callee none argumentState = .ok (inferredCallee, calleeState) →
     Detail.recordExpressionWithExpected inferenceContext expression call inferredCallee.type
       (.group inferredCallee.id) [] expected calleeState = .ok (inferred, resultState) →
@@ -2183,15 +2209,15 @@ theorem actualLengthMethodCall_typing {fuel : Nat}
     ActualContext.Covers finalized frames (.expression inferred.id) →
     ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
       semanticContext finalized.substitution inferred := by
-  intro wholeContext inferenceContext wholeReturn expression callee expected argumentSources arguments
+  intro hinted wholeContext inferenceContext wholeReturn expression callee expected argumentSources arguments
     call initial argumentState calleeState resultState evidenceState inferredCallee inferred roots
-    finalized semanticSource frames semanticContext argumentsSuccess calleeSuccess recording
+    finalized semanticSource frames semanticContext hintsReady argumentsSuccess calleeSuccess recording
     resources interfaces resultSubstitutionExtension signaturesEq ownerEq
     typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical invariant
     actual operational expectedBelow _expectedAdmissible finalPreserved rawProper integerPatternsSubset
     integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained childrenRetained covered
     semanticPreserved actualCovered
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     signatureFormation functionsCanonical argumentsSuccess
   have calleeProperties := Detail.inferExprFuel_inferenceProperties argumentProperties.2.1
     signatureFormation functionsCanonical (by simp) calleeSuccess
@@ -2201,8 +2227,10 @@ theorem actualLengthMethodCall_typing {fuel : Nat}
     calleeProperties.2.1 calleeProperties.2.2 expectedAtCallee recording
   have calleeExtension := resultSubstitutionExtension.trans recordProperties.1.substitution_extends
   have argumentExtension := calleeExtension.trans calleeProperties.1.substitution_extends
-  have argumentInvariant := invariant.ofExpressions signatureFormation functionsCanonical argumentExtension argumentsSuccess
-  have argumentOperational := operational.ofExpressions argumentsSuccess argumentProperties.1.next_le
+  have argumentInvariant := invariant.ofArguments signatureFormation functionsCanonical hintsReady.frame
+    hintsReady.below argumentExtension argumentsSuccess
+  have argumentOperational := operational.ofArguments hintsReady.frame argumentsSuccess
+    argumentProperties.1.next_le
   have calleeToParent : TypingSourceExtends (calleeState.toTypedSource roots)
       (resultState.toTypedSource roots) :=
     ⟨Detail.recordExpressionWithExpected_preserves_owner recording,
@@ -2318,92 +2346,83 @@ theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
     exact expectedBelow
   have noConstructor : Detail.constructorCalleeCandidates inferenceContext allocated callee = .ok [] := by
     simpa only [allocationEq] using nonConstructor
+  have hintsReady : HintedArgumentsReady fuel
+      (Detail.callArgumentHints inferenceContext callee arguments.elements.length allocated)
+      allocated arguments.elements.length finalized semanticContext :=
+    ⟨fun _ _ hinted => Detail.callArgumentHints_frame hinted,
+      fun _ _ hinted => Detail.callArgumentHints_variablesBelow allocatedInvariant.ready
+        signatureFormation hinted,
+      fun _ _ hinted => callArgumentHints_finalAdmissible allocatedInvariant signatureFormation
+        signaturesEq hinted,
+      fun _ _ _ => recursive fuel (Nat.lt_succ_self fuel)⟩
   cases inferExprFuel_success_call_dispatch_facts expressionEq allocationEq success with
   | constructor discovery fresh application =>
     rw [noConstructor] at discovery
     cases discovery
   | selected argumentsSuccess origin selection recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualSelectedCall_typing
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
-      argumentsSuccess selection recording origin.candidatesSubset
+      hintsReady argumentsSuccess selection recording origin.candidatesSubset
       resources interfaces resultSubstitutionExtension signaturesEq ownerEq typeParametersEq assumptionsEq
       signatureFormation functionsCanonical catalog canonical allocatedInvariant actual allocatedOperational
       allocatedExpected expectedAdmissible finalPreserved rawProper integerPatternsSubset integerLiteralsSubset
       requirementsSubset retained coercionsRetained _operatorsRetained childrenRetained covered semanticPreserved actualCovered
   | builtin argumentsSuccess recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualBuiltinCall_typing
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
-      argumentsSuccess recording resources interfaces resultSubstitutionExtension
+      hintsReady argumentsSuccess recording resources interfaces resultSubstitutionExtension
       signaturesEq ownerEq typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical
       allocatedInvariant actual allocatedOperational allocatedExpected expectedAdmissible finalPreserved rawProper
       integerPatternsSubset integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained
       childrenRetained covered semanticPreserved actualCovered
   | arrayLength argumentsSuccess argument recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualArrayLengthCall_typing
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
-      argumentsSuccess argument recording resources interfaces resultSubstitutionExtension
+      hintsReady argumentsSuccess argument recording resources interfaces resultSubstitutionExtension
       signaturesEq ownerEq typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical
       allocatedInvariant actual allocatedOperational allocatedExpected expectedAdmissible finalPreserved rawProper
       integerPatternsSubset integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained
       childrenRetained covered semanticPreserved actualCovered
   | toArray argumentsSuccess argument recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualToArrayCall_typing
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
-      argumentsSuccess argument recording resources interfaces resultSubstitutionExtension
+      hintsReady argumentsSuccess argument recording resources interfaces resultSubstitutionExtension
       signaturesEq ownerEq typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical
       allocatedInvariant actual allocatedOperational allocatedExpected expectedAdmissible finalPreserved rawProper
       integerPatternsSubset integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained
       childrenRetained covered semanticPreserved actualCovered
   | memrefLoad argumentsSuccess argument recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualMemrefLoadCall_typing
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
-      argumentsSuccess argument recording resources interfaces resultSubstitutionExtension
+      hintsReady argumentsSuccess argument recording resources interfaces resultSubstitutionExtension
       signaturesEq ownerEq typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical
       allocatedInvariant actual allocatedOperational allocatedExpected expectedAdmissible finalPreserved rawProper
       integerPatternsSubset integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained
       childrenRetained covered semanticPreserved actualCovered
   | memrefStore argumentsSuccess argument unification recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualMemrefStoreCall_typing
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
-      argumentsSuccess argument unification recording resources interfaces resultSubstitutionExtension
+      hintsReady argumentsSuccess argument unification recording resources interfaces resultSubstitutionExtension
       signaturesEq ownerEq typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical
       allocatedInvariant actual allocatedOperational allocatedExpected expectedAdmissible finalPreserved rawProper
       integerPatternsSubset integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained
       childrenRetained covered semanticPreserved actualCovered
   | elementRef argumentsSuccess argument recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
     exact actualElementRefCall_typing
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
-      argumentsSuccess argument recording resources interfaces resultSubstitutionExtension
+      hintsReady argumentsSuccess argument recording resources interfaces resultSubstitutionExtension
       signaturesEq ownerEq typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical
       allocatedInvariant actual allocatedOperational allocatedExpected expectedAdmissible finalPreserved rawProper
       integerPatternsSubset integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained
       childrenRetained covered semanticPreserved actualCovered
   | lengthMethod argumentsSuccess calleeSuccess _ recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
-    exact actualLengthMethodCall_typing recursive argumentsSuccess calleeSuccess recording
+    exact actualLengthMethodCall_typing recursive hintsReady argumentsSuccess calleeSuccess recording
       resources interfaces resultSubstitutionExtension signaturesEq ownerEq typeParametersEq assumptionsEq
       signatureFormation functionsCanonical catalog canonical allocatedInvariant actual allocatedOperational
       allocatedExpected expectedAdmissible finalPreserved rawProper integerPatternsSubset integerLiteralsSubset
       requirementsSubset retained coercionsRetained _operatorsRetained childrenRetained covered semanticPreserved actualCovered
   | indirect argumentsSuccess calleeSuccess applicationSuccess recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsSuccess := Detail.callArguments_plain.symm.trans argumentsSuccess
-    exact actualIndirectCall_typing recursive argumentsSuccess calleeSuccess applicationSuccess recording
+    exact actualIndirectCall_typing recursive hintsReady argumentsSuccess calleeSuccess applicationSuccess recording
       resources interfaces resultSubstitutionExtension signaturesEq ownerEq typeParametersEq assumptionsEq
       signatureFormation functionsCanonical catalog canonical allocatedInvariant actual allocatedOperational
       allocatedExpected expectedAdmissible finalPreserved rawProper integerPatternsSubset integerLiteralsSubset

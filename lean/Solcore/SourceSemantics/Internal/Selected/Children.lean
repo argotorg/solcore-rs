@@ -839,131 +839,6 @@ theorem recordBuiltinFunctionCall_expressionTypingBase_actual
   · rfl
 
 
-theorem actualBuiltinCall_typing {fuel : Nat}
-    (recursive : ∀ smaller, smaller < fuel → ActualInferExprFuelRetainedSoundness smaller) :
-  ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
-    {wholeReturn : Ty} {expression callee : Syntax.Expr} {expected : Option Ty}
-    {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
-    {name : String} {function : BuiltinFunctionId} {call : ExpressionId}
-    {initial argumentState resultState evidenceState : State}
-    {inferred : InferredExpression} {roots : List NodeId}
-    {finalized : Frontend.SourceInference.Result}
-    {semanticSource : TypedSource}
-    {frames : List InitializedLetBinding}
-    {semanticContext : SourceSemantics.Context},
-    Detail.inferExprsFuel fuel inferenceContext argumentSources initial = .ok (arguments, argumentState) →
-    Detail.recordBuiltinFunctionCall expression callee name function arguments
-      call expected argumentState = .ok (inferred, resultState) →
-    FinalInferenceResources wholeContext wholeReturn evidenceState roots
-      finalized →
-    ExecutableCoercionInterfaces.SourceInterfaces wholeContext.signatures
-      finalized.solvedRequirements finalized.typedSource →
-    finalized.substitution.SemanticallyExtends
-      resultState.inference.substitution →
-    inferenceContext.signatures = wholeContext.signatures →
-    inferenceContext.scope.genericOwner = wholeContext.scope.genericOwner →
-    inferenceContext.typeParameters = wholeContext.typeParameters →
-    inferenceContext.assumptions = wholeContext.assumptions →
-    ProgramSignatureFormationValidated inferenceContext.signatures →
-    (∀ candidate ∈ inferenceContext.signatures.functions,
-      candidate.scheme.body = .function
-        (Ty.productMany candidate.parameterTypes)
-        (Ty.productMany candidate.returnTypes)) →
-    SignatureCatalogWellFormed inferenceContext.signatures →
-    SignatureParametersWellFormed inferenceContext.scope.genericOwner
-      inferenceContext.typeParameters →
-    RecursiveExpressionInvariant wholeContext finalized initial
-      semanticContext →
-    ActualContext wholeContext finalized frames semanticContext →
-    ActualStateInvariant initial (evidenceState.toTypedSource roots) →
-    (∀ expectedType ∈ expected,
-      expectedType.VariablesBelow initial.inference.next) →
-    (∀ expectedType ∈ expected,
-      TypeAdmissible semanticContext (finalized.substitution.apply expectedType)) →
-    ProperDescendantsPreserved finalized.substitution
-      (resultState.toTypedSource roots) finalized.typedSource
-      (.expression inferred.id) →
-    RawProperDescendantsPreserved (resultState.toTypedSource roots)
-      (evidenceState.toTypedSource roots) (.expression inferred.id) →
-    resultState.integerPatterns ⊆ evidenceState.integerPatterns →
-    resultState.integerLiterals ⊆ evidenceState.integerLiterals →
-    resultState.requirements ⊆ evidenceState.requirements →
-    ExpressionRequirementsRetainedAt
-      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
-    ExpressionCoercionPrimariesRetainedAt
-      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
-    ExpressionOperatorSiteRetainedAt
-      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
-    ExpressionDirectChildrenRetainedAt
-      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
-    TemplateScopeCovered finalized.typedSource semanticContext
-      (.expression inferred.id) →
-    ProperDescendantsPreserved finalized.substitution (resultState.toTypedSource roots)
-      semanticSource (.expression inferred.id) →
-    ActualContext.Covers finalized frames (.expression inferred.id) →
-    ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
-      semanticContext finalized.substitution inferred := by
-  intro wholeContext inferenceContext wholeReturn expression callee expected argumentSources arguments
-    name function call initial argumentState resultState evidenceState
-    inferred roots finalized semanticSource frames semanticContext argumentsSuccess
-    recording resources interfaces resultSubstitutionExtension signaturesEq ownerEq
-    typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical invariant
-    actual operational expectedBelow expectedAdmissible finalPreserved rawProper integerPatternsSubset
-    integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained childrenRetained covered
-    semanticPreserved actualCovered
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
-    signatureFormation functionsCanonical argumentsSuccess
-  have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
-    fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
-  have recordProperties := Detail.recordBuiltinFunctionCall_inferenceProperties
-    argumentProperties.2.1 argumentProperties.2.2 expectedAtArguments recording
-  have argumentExtension := resultSubstitutionExtension.trans recordProperties.1.substitution_extends
-  have metadata := recordBuiltinFunctionCall_metadata recording
-  obtain ⟨calleeId, nodesEq⟩ := Detail.recordBuiltinFunctionCall_success_nodes recording
-  have argumentToParent : TypingSourceExtends (argumentState.toTypedSource roots)
-      (resultState.toTypedSource roots) := by
-    refine ⟨metadata.1, ?_⟩
-    change argumentState.nodes <+: resultState.nodes
-    rw [nodesEq]
-    exact List.prefix_append _ _
-  let callNode : ExpressionNode := {
-    id := inferred.id
-    span := expression.span
-    type := inferred.type
-    form := .call calleeId (arguments.map (·.id)) (.builtinFunction function)
-  }
-  have callContains : ContainsExpression (resultState.toTypedSource roots) inferred.id callNode := by
-    refine ⟨?_, rfl⟩
-    change .expression callNode ∈ resultState.nodes
-    rw [nodesEq]
-    simp [callNode]
-  have argumentEdge : ∀ argument ∈ arguments,
-      DirectChild (resultState.toTypedSource roots) (.expression inferred.id) (.expression argument.id) := by
-    intro argument member
-    refine ⟨.expression callNode, ⟨callContains.1, rfl⟩, ?_⟩
-    simp only [callNode, nodeChildIds, Node.references, ExpressionForm.references, List.mem_cons]
-    exact Or.inr (List.mem_map.mpr ⟨argument.id, List.mem_map.mpr ⟨argument, member, rfl⟩, rfl⟩)
-  have argumentPatterns : argumentState.integerPatterns ⊆ evidenceState.integerPatterns := by
-    rw [← metadata.2.1]
-    exact integerPatternsSubset
-  have argumentLiterals : argumentState.integerLiterals ⊆ evidenceState.integerLiterals := by
-    rw [← metadata.2.2]
-    exact integerLiteralsSubset
-  have argumentRequirements := List.Subset.trans
-    (Detail.recordBuiltinFunctionCall_requirements_subset recording) requirementsSubset
-  have argumentsTyped := actualInferExprsFuelFinalSubtreeSoundness fuel recursive
-    argumentsSuccess resources interfaces argumentExtension signaturesEq ownerEq typeParametersEq assumptionsEq
-    signatureFormation functionsCanonical catalog canonical invariant actual operational
-    (fun argument member => (semanticPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
-    (fun argument member => (finalPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
-    (fun argument member => ((rawProper.childSubtree (argumentEdge argument member)).monoBefore argumentToParent).proper)
-    argumentPatterns argumentLiterals argumentRequirements
-    (fun argument member => covered.expressionChild resources.graph_closed (childrenRetained (argumentEdge argument member)))
-    (fun argument member => actualCovered.directChild (childrenRetained (argumentEdge argument member)))
-  exact recordBuiltinFunctionCall_expressionTypingBase_actual recording resultSubstitutionExtension
-    semanticPreserved argumentsTyped
-    (invariant.typeParameterBinders (by simpa only [ownerEq, typeParametersEq] using canonical))
-
 end Solcore.SourceSemantics.SourceInferenceSoundness
 end
 
@@ -1486,6 +1361,631 @@ theorem actualInferExprsFuelRetainedBases : ∀ fuel : Nat,
             (fun argument member => covered argument (List.mem_cons_of_mem _ member))
             (fun argument member => actualCovered argument (List.mem_cons_of_mem _ member))
           exact .cons (headTyped.weakenNodeSource headToFinal.nodes_prefix) tailTyped
+
+/-- What the hinted way of a call's or a tuple's arguments needs at its hints in the selected
+proofs: their frame and bounds, their admissibility under the final substitution, and soundness at
+the arguments' fuel, at which the hinted way infers each argument. With no hints it holds
+trivially (`HintedArgumentsReady.none`). -/
+structure HintedArgumentsReady (fuel : Nat) (hinted : Option (List Ty × State)) (initial : State)
+    (arity : Nat) (finalized : Frontend.SourceInference.Result)
+    (semanticContext : SourceSemantics.Context) : Prop where
+  frame : ∀ hints start, hinted = some (hints, start) →
+    Detail.ArgumentHintsFrame initial arity hints start
+  below : ∀ hints start, hinted = some (hints, start) →
+    ∀ hint ∈ hints, hint.VariablesBelow start.inference.next
+  admissible : ∀ hints start, hinted = some (hints, start) →
+    ∀ hint ∈ hints, TypeAdmissible semanticContext (finalized.substitution.apply hint)
+  sound : ∀ hints start, hinted = some (hints, start) → ActualInferExprFuelRetainedSoundness fuel
+
+theorem HintedArgumentsReady.none {fuel : Nat} {initial : State} {arity : Nat}
+    {finalized : Frontend.SourceInference.Result} {semanticContext : SourceSemantics.Context} :
+    HintedArgumentsReady fuel none initial arity finalized semanticContext :=
+  ⟨fun _ _ given => (by cases given), fun _ _ given => (by cases given),
+    fun _ _ given => (by cases given), fun _ _ given => (by cases given)⟩
+
+/-- The hints a call gives are admissible under the final substitution. No call gives hints
+yet. -/
+theorem callArgumentHints_finalAdmissible
+    {wholeContext inferenceContext : Frontend.SourceInference.Context}
+    {finalized : Frontend.SourceInference.Result} {state start : State}
+    {semanticContext : SourceSemantics.Context} {callee : Syntax.Expr} {arity : Nat}
+    {hints : List Ty}
+    (_invariant : RecursiveExpressionInvariant wholeContext finalized state semanticContext)
+    (_signatureFormation : ProgramSignatureFormationValidated inferenceContext.signatures)
+    (_signaturesEq : inferenceContext.signatures = wholeContext.signatures)
+    (hinted : Detail.callArgumentHints inferenceContext callee arity state = some (hints, start)) :
+    ∀ hint ∈ hints, TypeAdmissible semanticContext (finalized.substitution.apply hint) := by
+  unfold Detail.callArgumentHints at hinted
+  cases hinted
+
+/-- The hints a tuple gives are admissible under the final substitution, given an admissible
+expected type. No tuple gives hints yet. -/
+theorem tupleElementHints_finalAdmissible
+    {wholeContext : Frontend.SourceInference.Context}
+    {finalized : Frontend.SourceInference.Result} {state start : State}
+    {semanticContext : SourceSemantics.Context} {expected : Option Ty} {arity : Nat}
+    {hints : List Ty}
+    (_invariant : RecursiveExpressionInvariant wholeContext finalized state semanticContext)
+    (_expectedAdmissible : ∀ type ∈ expected,
+      TypeAdmissible semanticContext (finalized.substitution.apply type))
+    (hinted : Detail.tupleElementHints expected arity state = some (hints, start)) :
+    ∀ hint ∈ hints, TypeAdmissible semanticContext (finalized.substitution.apply hint) := by
+  unfold Detail.tupleElementHints at hinted
+  cases hinted
+
+/-- The arguments' inference properties, either way. -/
+theorem HintedArgumentsReady.inferenceProperties {fuel : Nat}
+    {hinted : Option (List Ty × State)} {initial : State}
+    {finalized : Frontend.SourceInference.Result} {semanticContext : SourceSemantics.Context}
+    {context : Frontend.SourceInference.Context} {sources : List Syntax.Expr}
+    {result : List InferredExpression × State}
+    (hintsReady : HintedArgumentsReady fuel hinted initial sources.length finalized semanticContext)
+    (ready : initial.InferenceReady)
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (canonical : ∀ signature ∈ context.signatures.functions,
+      signature.scheme.body = .function (Ty.productMany signature.parameterTypes)
+        (Ty.productMany signature.returnTypes))
+    (success : Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel context sources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel context sources hints start) =
+        .ok result) :
+    initial.InferenceProgress result.2 ∧ result.2.InferenceReady ∧
+      ∀ argument ∈ result.1, argument.type.VariablesBelow result.2.inference.next := by
+  rcases Detail.argumentsWithHints_cases success with found | ⟨hints, start, hintedEq, run, _⟩
+  · exact Detail.inferExprsFuel_inferenceProperties ready validated canonical found
+  · have started := SourceInferenceExecution.argumentHints_start_ready
+      (hintsReady.frame hints start hintedEq) ready
+    have properties := Detail.inferConstructorArgumentsFuel_inferenceProperties started.2 validated
+      canonical (hintsReady.below hints start hintedEq) run
+    exact ⟨started.1.trans properties.1, properties.2⟩
+
+/-- Each argument inferred against an expected type has it under a substitution that extends the
+arguments' final state. -/
+theorem inferConstructorArgumentsFuel_types_apply_eq {fuel : Nat} :
+    ∀ {context : Frontend.SourceInference.Context} {sources : List Syntax.Expr}
+      {expectedTypes : List Ty} {initial final : State} {inferred : List InferredExpression}
+      {outer : Substitution},
+    initial.InferenceReady →
+    ProgramSignatureFormationValidated context.signatures →
+    (∀ candidate ∈ context.signatures.functions,
+      candidate.scheme.body = .function (Ty.productMany candidate.parameterTypes)
+        (Ty.productMany candidate.returnTypes)) →
+    (∀ type ∈ expectedTypes, type.VariablesBelow initial.inference.next) →
+    Detail.inferConstructorArgumentsFuel fuel context sources expectedTypes initial =
+      .ok (inferred, final) →
+    outer.SemanticallyExtends final.inference.substitution →
+    inferred.map (fun argument => outer.apply argument.type) = expectedTypes.map outer.apply := by
+  intro context sources
+  induction sources with
+  | nil =>
+    intro expectedTypes initial final inferred outer _ _ _ _ success _
+    cases expectedTypes with
+    | nil =>
+      simp only [Detail.inferConstructorArgumentsFuel, pure, Except.pure, Except.ok.injEq,
+        Prod.mk.injEq] at success
+      obtain ⟨rfl, rfl⟩ := success
+      rfl
+    | cons _ _ => simp [Detail.inferConstructorArgumentsFuel] at success
+  | cons source sources induction =>
+    intro expectedTypes initial final inferred outer ready formation functions expectedBelow
+      success extension
+    cases expectedTypes with
+    | nil => simp [Detail.inferConstructorArgumentsFuel] at success
+    | cons expected expectedTypes =>
+      unfold Detail.inferConstructorArgumentsFuel at success
+      cases headSuccess : Detail.inferExprFuel fuel context source
+          (some (initial.resolve expected)) initial with
+      | error error => simp [headSuccess, bind, Except.bind] at success
+      | ok headPair =>
+        obtain ⟨head, headState⟩ := headPair
+        simp only [headSuccess, bind, Except.bind] at success
+        cases tailSuccess : Detail.inferConstructorArgumentsFuel fuel context sources expectedTypes
+            headState with
+        | error error => simp [tailSuccess] at success
+        | ok tailPair =>
+          obtain ⟨tail, tailState⟩ := tailPair
+          simp only [tailSuccess, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at success
+          obtain ⟨rfl, rfl⟩ := success
+          have headExpectedBelow : ∀ type ∈ some (initial.resolve expected),
+              type.VariablesBelow initial.inference.next := by
+            intro type member
+            have same : type = initial.resolve expected := by
+              simpa only [Option.mem_def, Option.some.injEq] using member.symm
+            subst type
+            exact ready.solved.variablesBelow_apply (expectedBelow expected (by simp))
+          have headProperties := Detail.inferExprFuel_inferenceProperties ready formation functions
+            headExpectedBelow headSuccess
+          have tailExpectedBelow : ∀ type ∈ expectedTypes,
+              type.VariablesBelow headState.inference.next :=
+            fun type member => (expectedBelow type (by simp [member])).weaken
+              headProperties.1.next_le
+          have tailProperties := Detail.inferConstructorArgumentsFuel_inferenceProperties
+            headProperties.2.1 formation functions tailExpectedBelow tailSuccess
+          have headExtension := extension.trans tailProperties.1.substitution_extends
+          have initialResolved : outer.apply (initial.resolve expected) = outer.apply expected := by
+            simpa only [State.resolve, InferState.resolve] using
+              (headExtension.trans headProperties.1.substitution_extends) expected
+          have headTypeEq : outer.apply head.type = outer.apply expected :=
+            (Detail.inferExprFuel_expected_type_apply_eq headSuccess headExtension).trans
+              initialResolved
+          simp only [List.map_cons, headTypeEq,
+            induction headProperties.2.1 formation functions tailExpectedBelow tailSuccess extension]
+
+/-- A call's or a tuple's arguments, inferred either way, have their own types in the final
+source; the hinted way's are their hints' under the final substitution. -/
+theorem actualArgumentsFinalSubtreeSoundness {fuel : Nat}
+    (recursive : ∀ smaller, smaller < fuel → ActualInferExprFuelRetainedSoundness smaller) :
+  ∀ {hinted : Option (List Ty × State)}
+    {wholeContext inferenceContext : Frontend.SourceInference.Context}
+    {wholeReturn : Ty} {sources : List Syntax.Expr}
+    {initial resultState evidenceState : State}
+    {inferred : List InferredExpression} {roots : List NodeId}
+    {finalized : Frontend.SourceInference.Result}
+    {semanticSource : TypedSource}
+    {frames : List InitializedLetBinding}
+    {semanticContext : SourceSemantics.Context},
+    HintedArgumentsReady fuel hinted initial sources.length finalized semanticContext →
+    Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel inferenceContext sources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel inferenceContext sources hints
+        start) = .ok (inferred, resultState) →
+    FinalInferenceResources wholeContext wholeReturn evidenceState roots
+      finalized →
+    ExecutableCoercionInterfaces.SourceInterfaces wholeContext.signatures
+      finalized.solvedRequirements finalized.typedSource →
+    finalized.substitution.SemanticallyExtends
+      resultState.inference.substitution →
+    inferenceContext.signatures = wholeContext.signatures →
+    inferenceContext.scope.genericOwner = wholeContext.scope.genericOwner →
+    inferenceContext.typeParameters = wholeContext.typeParameters →
+    inferenceContext.assumptions = wholeContext.assumptions →
+    ProgramSignatureFormationValidated inferenceContext.signatures →
+    (∀ candidate ∈ inferenceContext.signatures.functions,
+      candidate.scheme.body = .function
+        (Ty.productMany candidate.parameterTypes)
+        (Ty.productMany candidate.returnTypes)) →
+    SignatureCatalogWellFormed inferenceContext.signatures →
+    SignatureParametersWellFormed inferenceContext.scope.genericOwner
+      inferenceContext.typeParameters →
+    RecursiveExpressionInvariant wholeContext finalized initial
+      semanticContext →
+    ActualContext wholeContext finalized frames semanticContext →
+    ActualStateInvariant initial (evidenceState.toTypedSource roots) →
+    (∀ argument ∈ inferred, SubtreePreserved finalized.substitution
+      (resultState.toTypedSource roots) semanticSource (.expression argument.id)) →
+    (∀ argument ∈ inferred, SubtreePreserved finalized.substitution (resultState.toTypedSource roots)
+      finalized.typedSource (.expression argument.id)) →
+    (∀ argument ∈ inferred, RawProperDescendantsPreserved (resultState.toTypedSource roots)
+      (evidenceState.toTypedSource roots) (.expression argument.id)) →
+    resultState.integerPatterns ⊆ evidenceState.integerPatterns →
+    resultState.integerLiterals ⊆ evidenceState.integerLiterals →
+    resultState.requirements ⊆ evidenceState.requirements →
+    (∀ argument ∈ inferred, TemplateScopeCovered finalized.typedSource semanticContext
+      (.expression argument.id)) →
+    (∀ argument ∈ inferred, ActualContext.Covers finalized frames (.expression argument.id)) →
+    ExpressionsHaveTypes semanticSource semanticContext (inferred.map (·.id))
+      (inferred.map fun argument => finalized.substitution.apply argument.type) := by
+  intro hinted wholeContext inferenceContext wholeReturn sources initial resultState evidenceState
+    inferred roots finalized semanticSource frames semanticContext hintsReady success resources
+    interfaces extension signaturesEq ownerEq typeParametersEq assumptionsEq signatureFormation
+    functionsCanonical catalog canonical invariant actual operational semanticPreserved
+    finalPreserved rawProper integerPatternsSubset integerLiteralsSubset requirementsSubset covered
+    actualCovered
+  rcases Detail.argumentsWithHints_cases success with found | ⟨hints, start, hintedEq, run, _⟩
+  · exact actualInferExprsFuelFinalSubtreeSoundness fuel recursive found resources interfaces
+      extension signaturesEq ownerEq typeParametersEq assumptionsEq signatureFormation
+      functionsCanonical catalog canonical invariant actual operational semanticPreserved
+      finalPreserved rawProper integerPatternsSubset integerLiteralsSubset requirementsSubset covered
+      actualCovered
+  · have frame := hintsReady.frame hints start hintedEq
+    have startInvariant := invariant.argumentHintsStart frame
+    have typed := actualInferConstructorArgumentsFuelTypes (hintsReady.sound hints start hintedEq)
+      run resources interfaces extension signaturesEq ownerEq typeParametersEq assumptionsEq
+      signatureFormation functionsCanonical catalog canonical startInvariant actual
+      (operational.argumentHintsStart frame) (hintsReady.below hints start hintedEq)
+      (hintsReady.admissible hints start hintedEq) semanticPreserved finalPreserved rawProper
+      integerPatternsSubset integerLiteralsSubset requirementsSubset covered actualCovered
+    rw [inferConstructorArgumentsFuel_types_apply_eq startInvariant.ready signatureFormation
+      functionsCanonical (hintsReady.below hints start hintedEq) run extension]
+    exact typed
+
+/-- Constructor-argument inference gives each argument a retained typing base, as an expression
+list's does (`actualInferExprsFuelRetainedBases`). -/
+theorem actualInferConstructorArgumentsFuelRetainedBases {fuel : Nat}
+    (recursive : ActualInferExprFuelRetainedSoundness fuel) :
+  ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
+    {wholeReturn : Ty} {sources : List Syntax.Expr} {expectedTypes : List Ty}
+    {initial resultState evidenceState : State}
+    {inferred : List InferredExpression} {roots : List NodeId}
+    {finalized : Frontend.SourceInference.Result}
+    {semanticSource : TypedSource}
+    {frames : List InitializedLetBinding}
+    {semanticContext : SourceSemantics.Context},
+    Detail.inferConstructorArgumentsFuel fuel inferenceContext sources expectedTypes initial =
+        .ok (inferred, resultState) →
+    FinalInferenceResources wholeContext wholeReturn evidenceState roots
+      finalized →
+    ExecutableCoercionInterfaces.SourceInterfaces wholeContext.signatures
+      finalized.solvedRequirements finalized.typedSource →
+    finalized.substitution.SemanticallyExtends
+      resultState.inference.substitution →
+    inferenceContext.signatures = wholeContext.signatures →
+    inferenceContext.scope.genericOwner = wholeContext.scope.genericOwner →
+    inferenceContext.typeParameters = wholeContext.typeParameters →
+    inferenceContext.assumptions = wholeContext.assumptions →
+    ProgramSignatureFormationValidated inferenceContext.signatures →
+    (∀ candidate ∈ inferenceContext.signatures.functions,
+      candidate.scheme.body = .function
+        (Ty.productMany candidate.parameterTypes)
+        (Ty.productMany candidate.returnTypes)) →
+    SignatureCatalogWellFormed inferenceContext.signatures →
+    SignatureParametersWellFormed inferenceContext.scope.genericOwner
+      inferenceContext.typeParameters →
+    RecursiveExpressionInvariant wholeContext finalized initial
+      semanticContext →
+    ActualContext wholeContext finalized frames semanticContext →
+    ActualStateInvariant initial (evidenceState.toTypedSource roots) →
+    (∀ type ∈ expectedTypes, type.VariablesBelow initial.inference.next) →
+    (∀ type ∈ expectedTypes, TypeAdmissible semanticContext (finalized.substitution.apply type)) →
+    (∀ argument ∈ inferred, AttachedChildPreserved finalized.substitution
+      (resultState.toTypedSource roots) semanticSource finalized.typedSource
+      (evidenceState.toTypedSource roots) argument.id) →
+    resultState.integerPatterns ⊆ evidenceState.integerPatterns →
+    resultState.integerLiterals ⊆ evidenceState.integerLiterals →
+    resultState.requirements ⊆ evidenceState.requirements →
+    (∀ argument ∈ inferred, TemplateScopeCovered finalized.typedSource semanticContext
+      (.expression argument.id)) →
+    (∀ argument ∈ inferred, ActualContext.Covers finalized frames (.expression argument.id)) →
+    ArgumentTypingBasesValid (resultState.toTypedSource roots) semanticSource semanticContext
+      finalized.substitution inferred := by
+  intro wholeContext inferenceContext wholeReturn sources
+  induction sources with
+  | nil =>
+    intro expectedTypes initial resultState evidenceState inferred roots finalized semanticSource
+      frames semanticContext success
+    cases expectedTypes with
+    | nil =>
+      simp only [Detail.inferConstructorArgumentsFuel, pure, Except.pure, Except.ok.injEq,
+        Prod.mk.injEq] at success
+      obtain ⟨rfl, rfl⟩ := success
+      intros
+      exact .nil
+    | cons _ _ => simp [Detail.inferConstructorArgumentsFuel] at success
+  | cons source sources induction =>
+    intro expectedTypes initial resultState evidenceState inferred roots finalized semanticSource
+      frames semanticContext success resources interfaces extension signaturesEq ownerEq
+      typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical
+      invariant actual operational expectedBelow expectedAdmissible preserved integerPatternsSubset
+      integerLiteralsSubset requirementsSubset covered actualCovered
+    cases expectedTypes with
+    | nil => simp [Detail.inferConstructorArgumentsFuel] at success
+    | cons expected expectedTypes =>
+      unfold Detail.inferConstructorArgumentsFuel at success
+      cases headSuccess : Detail.inferExprFuel fuel inferenceContext source
+          (some (initial.resolve expected)) initial with
+      | error error => simp [headSuccess, bind, Except.bind] at success
+      | ok headPair =>
+        obtain ⟨head, headState⟩ := headPair
+        simp only [headSuccess, bind, Except.bind] at success
+        cases tailSuccess : Detail.inferConstructorArgumentsFuel fuel inferenceContext sources
+            expectedTypes headState with
+        | error error => simp [tailSuccess] at success
+        | ok tailPair =>
+          obtain ⟨tail, tailState⟩ := tailPair
+          simp only [tailSuccess, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at success
+          obtain ⟨rfl, rfl⟩ := success
+          have headExpectedBelow : ∀ type ∈ some (initial.resolve expected),
+              type.VariablesBelow initial.inference.next := by
+            intro type member
+            have same : type = initial.resolve expected := by
+              simpa only [Option.mem_def, Option.some.injEq] using member.symm
+            subst type
+            exact invariant.ready.solved.variablesBelow_apply (expectedBelow expected (by simp))
+          have headProperties := Detail.inferExprFuel_inferenceProperties invariant.ready
+            signatureFormation functionsCanonical headExpectedBelow headSuccess
+          have tailExpectedBelow : ∀ type ∈ expectedTypes,
+              type.VariablesBelow headState.inference.next :=
+            fun type member => (expectedBelow type (by simp [member])).weaken
+              headProperties.1.next_le
+          have tailProperties := Detail.inferConstructorArgumentsFuel_inferenceProperties
+            headProperties.2.1 signatureFormation functionsCanonical tailExpectedBelow tailSuccess
+          have headExtension := extension.trans tailProperties.1.substitution_extends
+          have initialResolved : finalized.substitution.apply (initial.resolve expected) =
+              finalized.substitution.apply expected := by
+            simpa only [State.resolve, InferState.resolve] using
+              (headExtension.trans headProperties.1.substitution_extends) expected
+          have headExpectedAdmissible : ∀ type ∈ some (initial.resolve expected),
+              TypeAdmissible semanticContext (finalized.substitution.apply type) := by
+            intro type member
+            have same : type = initial.resolve expected := by
+              simpa only [Option.mem_def, Option.some.injEq] using member.symm
+            rw [same, initialResolved]
+            exact expectedAdmissible expected (by simp)
+          have headInvariant := invariant.ofExpression signatureFormation functionsCanonical
+            headExpectedBelow headExtension headSuccess
+          have headOperational := operational.ofExpression headSuccess headProperties.1.next_le
+          have headToFinal := inferConstructorArgumentsFuel_success_typingSourceExtends
+            tailSuccess headInvariant.nodesBelow roots
+          have headPreserved := (preserved head (by simp)).monoBefore headToFinal
+          have headTyped := recursive headSuccess resources interfaces headExtension signaturesEq
+            ownerEq typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog
+            canonical invariant actual operational headExpectedBelow headExpectedAdmissible
+            headPreserved.finalized headPreserved.raw
+            ((Detail.inferConstructorArgumentsFuel_integerPatterns_subset tailSuccess).trans
+              integerPatternsSubset)
+            ((Detail.inferConstructorArgumentsFuel_integerLiterals_subset tailSuccess).trans
+              integerLiteralsSubset)
+            ((Detail.inferConstructorArgumentsFuel_requirements_subset tailSuccess).trans
+              requirementsSubset)
+            headPreserved.requirements headPreserved.coercions headPreserved.operators
+            headPreserved.children (covered head (by simp)) headPreserved.semantic
+            (actualCovered head (by simp))
+          have tailTyped := induction tailSuccess resources interfaces extension signaturesEq
+            ownerEq typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog
+            canonical headInvariant actual headOperational tailExpectedBelow
+            (fun type member => expectedAdmissible type (by simp [member]))
+            (fun argument member => preserved argument (List.mem_cons_of_mem _ member))
+            integerPatternsSubset integerLiteralsSubset requirementsSubset
+            (fun argument member => covered argument (List.mem_cons_of_mem _ member))
+            (fun argument member => actualCovered argument (List.mem_cons_of_mem _ member))
+          exact .cons (headTyped.weakenNodeSource headToFinal.nodes_prefix) tailTyped
+
+/-- A call's or a tuple's arguments, inferred either way, have retained typing bases. -/
+theorem actualArgumentsRetainedBases {fuel : Nat}
+    (recursive : ∀ smaller, smaller < fuel → ActualInferExprFuelRetainedSoundness smaller) :
+  ∀ {hinted : Option (List Ty × State)}
+    {wholeContext inferenceContext : Frontend.SourceInference.Context}
+    {wholeReturn : Ty} {sources : List Syntax.Expr}
+    {initial resultState evidenceState : State}
+    {inferred : List InferredExpression} {roots : List NodeId}
+    {finalized : Frontend.SourceInference.Result}
+    {semanticSource : TypedSource}
+    {frames : List InitializedLetBinding}
+    {semanticContext : SourceSemantics.Context},
+    HintedArgumentsReady fuel hinted initial sources.length finalized semanticContext →
+    Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel inferenceContext sources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel inferenceContext sources hints
+        start) = .ok (inferred, resultState) →
+    FinalInferenceResources wholeContext wholeReturn evidenceState roots
+      finalized →
+    ExecutableCoercionInterfaces.SourceInterfaces wholeContext.signatures
+      finalized.solvedRequirements finalized.typedSource →
+    finalized.substitution.SemanticallyExtends
+      resultState.inference.substitution →
+    inferenceContext.signatures = wholeContext.signatures →
+    inferenceContext.scope.genericOwner = wholeContext.scope.genericOwner →
+    inferenceContext.typeParameters = wholeContext.typeParameters →
+    inferenceContext.assumptions = wholeContext.assumptions →
+    ProgramSignatureFormationValidated inferenceContext.signatures →
+    (∀ candidate ∈ inferenceContext.signatures.functions,
+      candidate.scheme.body = .function
+        (Ty.productMany candidate.parameterTypes)
+        (Ty.productMany candidate.returnTypes)) →
+    SignatureCatalogWellFormed inferenceContext.signatures →
+    SignatureParametersWellFormed inferenceContext.scope.genericOwner
+      inferenceContext.typeParameters →
+    RecursiveExpressionInvariant wholeContext finalized initial
+      semanticContext →
+    ActualContext wholeContext finalized frames semanticContext →
+    ActualStateInvariant initial (evidenceState.toTypedSource roots) →
+    (∀ argument ∈ inferred, AttachedChildPreserved finalized.substitution
+      (resultState.toTypedSource roots) semanticSource finalized.typedSource
+      (evidenceState.toTypedSource roots) argument.id) →
+    resultState.integerPatterns ⊆ evidenceState.integerPatterns →
+    resultState.integerLiterals ⊆ evidenceState.integerLiterals →
+    resultState.requirements ⊆ evidenceState.requirements →
+    (∀ argument ∈ inferred, TemplateScopeCovered finalized.typedSource semanticContext
+      (.expression argument.id)) →
+    (∀ argument ∈ inferred, ActualContext.Covers finalized frames (.expression argument.id)) →
+    ArgumentTypingBasesValid (resultState.toTypedSource roots) semanticSource semanticContext
+      finalized.substitution inferred := by
+  intro hinted wholeContext inferenceContext wholeReturn sources initial resultState evidenceState
+    inferred roots finalized semanticSource frames semanticContext hintsReady success resources
+    interfaces extension signaturesEq ownerEq typeParametersEq assumptionsEq signatureFormation
+    functionsCanonical catalog canonical invariant actual operational preserved
+    integerPatternsSubset integerLiteralsSubset requirementsSubset covered actualCovered
+  rcases Detail.argumentsWithHints_cases success with found | ⟨hints, start, hintedEq, run, _⟩
+  · exact actualInferExprsFuelRetainedBases fuel recursive found resources interfaces extension
+      signaturesEq ownerEq typeParametersEq assumptionsEq signatureFormation functionsCanonical
+      catalog canonical invariant actual operational preserved integerPatternsSubset
+      integerLiteralsSubset requirementsSubset covered actualCovered
+  · have frame := hintsReady.frame hints start hintedEq
+    exact actualInferConstructorArgumentsFuelRetainedBases (hintsReady.sound hints start hintedEq)
+      run resources interfaces extension signaturesEq ownerEq typeParametersEq assumptionsEq
+      signatureFormation functionsCanonical catalog canonical (invariant.argumentHintsStart frame)
+      actual (operational.argumentHintsStart frame) (hintsReady.below hints start hintedEq)
+      (hintsReady.admissible hints start hintedEq) preserved integerPatternsSubset
+      integerLiteralsSubset requirementsSubset covered actualCovered
+
+/-- Constructor-argument inference gives its roots distinct identities, as an expression list's
+does (`inferExprsFuel_success_ids_nodup`). -/
+theorem inferConstructorArgumentsFuel_success_ids_nodup {fuel : Nat}
+    {context : Frontend.SourceInference.Context} {sources : List Syntax.Expr}
+    {expectedTypes : List Ty} {state : State} {result : List InferredExpression × State}
+    (success : Detail.inferConstructorArgumentsFuel fuel context sources expectedTypes state =
+      .ok result) :
+    (result.1.map (fun expression => expression.id)).Nodup := by
+  induction sources generalizing expectedTypes state result with
+  | nil =>
+      cases expectedTypes with
+      | nil =>
+          simp only [Detail.inferConstructorArgumentsFuel, pure, Except.pure, Except.ok.injEq] at success
+          subst success
+          exact List.nodup_nil
+      | cons _ _ => simp [Detail.inferConstructorArgumentsFuel] at success
+  | cons source sources induction =>
+      cases expectedTypes with
+      | nil => simp [Detail.inferConstructorArgumentsFuel] at success
+      | cons expected expectedTypes =>
+          unfold Detail.inferConstructorArgumentsFuel at success
+          simp only [bind, Except.bind] at success
+          cases head : Detail.inferExprFuel fuel context source (some (state.resolve expected))
+              state with
+          | error error => simp [head] at success
+          | ok headPair =>
+              rcases headPair with ⟨headExpression, headState⟩
+              simp only [head] at success
+              cases tail : Detail.inferConstructorArgumentsFuel fuel context sources expectedTypes
+                  headState with
+              | error error => simp [tail] at success
+              | ok tailPair =>
+                  rcases tailPair with ⟨tailExpressions, tailState⟩
+                  simp only [tail, pure, Except.pure, Except.ok.injEq] at success
+                  subst success
+                  simp only [List.map_cons, List.nodup_cons]
+                  constructor
+                  · intro headMember
+                    rcases List.mem_map.mp headMember with
+                      ⟨tailExpression, tailMember, tailIdEq⟩
+                    have tailFresh := Detail.inferConstructorArgumentsFuel_success_ids_fresh tail
+                      tailExpression tailMember
+                    have headBeforeTail :
+                        headExpression.id.occurrence.index < tailExpression.id.occurrence.index := by
+                      rw [Detail.inferExprFuel_success_id_index head]
+                      exact Nat.lt_of_lt_of_le (Detail.inferExprFuel_nextOccurrence_lt head) tailFresh
+                    have indexEq := congrArg (fun id : ExpressionId => id.occurrence.index) tailIdEq
+                    exact (Nat.ne_of_lt headBeforeTail) indexEq.symm
+                  · exact induction tail
+
+/-- A call's or a tuple's arguments, inferred either way, have distinct identities. -/
+theorem argumentsWithHints_success_ids_nodup {fuel : Nat}
+    {context : Frontend.SourceInference.Context} {sources : List Syntax.Expr}
+    {hinted : Option (List Ty × State)} {state : State} {result : List InferredExpression × State}
+    (success : Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel context sources state)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel context sources hints start) =
+        .ok result) :
+    (result.1.map (fun expression => expression.id)).Nodup := by
+  rcases Detail.argumentsWithHints_cases success with found | ⟨_, _, _, run, _⟩
+  · exact Detail.inferExprsFuel_success_ids_nodup found
+  · exact inferConstructorArgumentsFuel_success_ids_nodup run
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 2400000 in
+theorem actualBuiltinCall_typing {fuel : Nat}
+    (recursive : ∀ smaller, smaller < fuel → ActualInferExprFuelRetainedSoundness smaller) :
+  ∀ {hinted : Option (List Ty × State)} {wholeContext inferenceContext : Frontend.SourceInference.Context}
+    {wholeReturn : Ty} {expression callee : Syntax.Expr} {expected : Option Ty}
+    {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
+    {name : String} {function : BuiltinFunctionId} {call : ExpressionId}
+    {initial argumentState resultState evidenceState : State}
+    {inferred : InferredExpression} {roots : List NodeId}
+    {finalized : Frontend.SourceInference.Result}
+    {semanticSource : TypedSource}
+    {frames : List InitializedLetBinding}
+    {semanticContext : SourceSemantics.Context},
+    HintedArgumentsReady fuel hinted initial argumentSources.length finalized semanticContext →
+    Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel inferenceContext argumentSources
+        hints start) = .ok (arguments, argumentState) →
+    Detail.recordBuiltinFunctionCall expression callee name function arguments
+      call expected argumentState = .ok (inferred, resultState) →
+    FinalInferenceResources wholeContext wholeReturn evidenceState roots
+      finalized →
+    ExecutableCoercionInterfaces.SourceInterfaces wholeContext.signatures
+      finalized.solvedRequirements finalized.typedSource →
+    finalized.substitution.SemanticallyExtends
+      resultState.inference.substitution →
+    inferenceContext.signatures = wholeContext.signatures →
+    inferenceContext.scope.genericOwner = wholeContext.scope.genericOwner →
+    inferenceContext.typeParameters = wholeContext.typeParameters →
+    inferenceContext.assumptions = wholeContext.assumptions →
+    ProgramSignatureFormationValidated inferenceContext.signatures →
+    (∀ candidate ∈ inferenceContext.signatures.functions,
+      candidate.scheme.body = .function
+        (Ty.productMany candidate.parameterTypes)
+        (Ty.productMany candidate.returnTypes)) →
+    SignatureCatalogWellFormed inferenceContext.signatures →
+    SignatureParametersWellFormed inferenceContext.scope.genericOwner
+      inferenceContext.typeParameters →
+    RecursiveExpressionInvariant wholeContext finalized initial
+      semanticContext →
+    ActualContext wholeContext finalized frames semanticContext →
+    ActualStateInvariant initial (evidenceState.toTypedSource roots) →
+    (∀ expectedType ∈ expected,
+      expectedType.VariablesBelow initial.inference.next) →
+    (∀ expectedType ∈ expected,
+      TypeAdmissible semanticContext (finalized.substitution.apply expectedType)) →
+    ProperDescendantsPreserved finalized.substitution
+      (resultState.toTypedSource roots) finalized.typedSource
+      (.expression inferred.id) →
+    RawProperDescendantsPreserved (resultState.toTypedSource roots)
+      (evidenceState.toTypedSource roots) (.expression inferred.id) →
+    resultState.integerPatterns ⊆ evidenceState.integerPatterns →
+    resultState.integerLiterals ⊆ evidenceState.integerLiterals →
+    resultState.requirements ⊆ evidenceState.requirements →
+    ExpressionRequirementsRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    ExpressionCoercionPrimariesRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    ExpressionOperatorSiteRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    ExpressionDirectChildrenRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    TemplateScopeCovered finalized.typedSource semanticContext
+      (.expression inferred.id) →
+    ProperDescendantsPreserved finalized.substitution (resultState.toTypedSource roots)
+      semanticSource (.expression inferred.id) →
+    ActualContext.Covers finalized frames (.expression inferred.id) →
+    ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
+      semanticContext finalized.substitution inferred := by
+  intro hinted wholeContext inferenceContext wholeReturn expression callee expected argumentSources
+    arguments name function call initial argumentState resultState evidenceState
+    inferred roots finalized semanticSource frames semanticContext hintsReady argumentsSuccess
+    recording resources interfaces resultSubstitutionExtension signaturesEq ownerEq
+    typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical invariant
+    actual operational expectedBelow expectedAdmissible finalPreserved rawProper integerPatternsSubset
+    integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained childrenRetained covered
+    semanticPreserved actualCovered
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
+    signatureFormation functionsCanonical argumentsSuccess
+  have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
+    fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
+  have recordProperties := Detail.recordBuiltinFunctionCall_inferenceProperties
+    argumentProperties.2.1 argumentProperties.2.2 expectedAtArguments recording
+  have argumentExtension := resultSubstitutionExtension.trans recordProperties.1.substitution_extends
+  have metadata := recordBuiltinFunctionCall_metadata recording
+  obtain ⟨calleeId, nodesEq⟩ := Detail.recordBuiltinFunctionCall_success_nodes recording
+  have argumentToParent : TypingSourceExtends (argumentState.toTypedSource roots)
+      (resultState.toTypedSource roots) := by
+    refine ⟨metadata.1, ?_⟩
+    change argumentState.nodes <+: resultState.nodes
+    rw [nodesEq]
+    exact List.prefix_append _ _
+  let callNode : ExpressionNode := {
+    id := inferred.id
+    span := expression.span
+    type := inferred.type
+    form := .call calleeId (arguments.map (·.id)) (.builtinFunction function)
+  }
+  have callContains : ContainsExpression (resultState.toTypedSource roots) inferred.id callNode := by
+    refine ⟨?_, rfl⟩
+    change .expression callNode ∈ resultState.nodes
+    rw [nodesEq]
+    simp [callNode]
+  have argumentEdge : ∀ argument ∈ arguments,
+      DirectChild (resultState.toTypedSource roots) (.expression inferred.id) (.expression argument.id) := by
+    intro argument member
+    refine ⟨.expression callNode, ⟨callContains.1, rfl⟩, ?_⟩
+    simp only [callNode, nodeChildIds, Node.references, ExpressionForm.references, List.mem_cons]
+    exact Or.inr (List.mem_map.mpr ⟨argument.id, List.mem_map.mpr ⟨argument, member, rfl⟩, rfl⟩)
+  have argumentPatterns : argumentState.integerPatterns ⊆ evidenceState.integerPatterns := by
+    rw [← metadata.2.1]
+    exact integerPatternsSubset
+  have argumentLiterals : argumentState.integerLiterals ⊆ evidenceState.integerLiterals := by
+    rw [← metadata.2.2]
+    exact integerLiteralsSubset
+  have argumentRequirements := List.Subset.trans
+    (Detail.recordBuiltinFunctionCall_requirements_subset recording) requirementsSubset
+  have argumentsTyped := actualArgumentsFinalSubtreeSoundness recursive hintsReady
+    argumentsSuccess resources interfaces argumentExtension signaturesEq ownerEq typeParametersEq assumptionsEq
+    signatureFormation functionsCanonical catalog canonical invariant actual operational
+    (fun argument member => (semanticPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
+    (fun argument member => (finalPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
+    (fun argument member => ((rawProper.childSubtree (argumentEdge argument member)).monoBefore argumentToParent).proper)
+    argumentPatterns argumentLiterals argumentRequirements
+    (fun argument member => covered.expressionChild resources.graph_closed (childrenRetained (argumentEdge argument member)))
+    (fun argument member => actualCovered.directChild (childrenRetained (argumentEdge argument member)))
+  exact recordBuiltinFunctionCall_expressionTypingBase_actual recording resultSubstitutionExtension
+    semanticPreserved argumentsTyped
+    (invariant.typeParameterBinders (by simpa only [ownerEq, typeParametersEq] using canonical))
 
 end Solcore.SourceSemantics.SourceInferenceSoundness
 end

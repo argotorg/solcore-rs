@@ -2422,6 +2422,29 @@ set_option Elab.async false
 namespace Solcore.SourceSemantics.SourceInferenceSoundness
 open Frontend Frontend.SourceInference TypeSystem
 
+/-- A call's or a tuple's arguments, inferred either way, extend the typing source: the hints'
+start state has the arm's nodes and owner. -/
+private theorem argumentsWithHints_typingSourceExtends {fuel : Nat}
+    {context : Frontend.SourceInference.Context} {sources : List Syntax.Expr}
+    {hinted : Option (List Ty × State)} {state : State} {result : List InferredExpression × State}
+    (frame : ∀ hints start, hinted = some (hints, start) →
+      Detail.ArgumentHintsFrame state sources.length hints start)
+    (success : Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel context sources state)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel context sources hints start) =
+        .ok result)
+    (nodes : state.NodesBelowNextOccurrence) (roots : List NodeId) :
+    TypingSourceExtends (state.toTypedSource roots) (result.2.toTypedSource roots) := by
+  rcases Detail.argumentsWithHints_cases success with found | ⟨hints, start, hintedEq, run, _⟩
+  · exact inferExprsFuel_success_typingSourceExtends_under_bound found nodes roots
+  · have startEq := (frame hints start hintedEq).start_eq
+    have startNodes : start.NodesBelowNextOccurrence := by
+      rw [startEq]
+      exact nodes
+    have sourceEq : start.toTypedSource roots = state.toTypedSource roots := by
+      rw [startEq] <;> rfl
+    rw [← sourceEq]
+    exact inferConstructorArgumentsFuel_success_typingSourceExtends run startNodes roots
+
 theorem actualInferExprFuelRetainedSoundness_tuple {fuel : Nat}
     (recursive : ∀ smaller, smaller < fuel + 1 → ActualInferExprFuelRetainedSoundness smaller) :
   ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
@@ -2511,9 +2534,16 @@ theorem actualInferExprFuelRetainedSoundness_tuple {fuel : Nat}
     exact expectedBelow
   obtain ⟨elementsResult, elementsState, elementsSuccess, recorded⟩ :=
     Detail.inferExprFuel_success_tuple_facts expressionEq allocationEq success
-  -- No tuple gives hints yet (`tupleArguments_plain`).
-  rw [Detail.tupleArguments_plain] at elementsSuccess
-  have properties := Detail.inferExprsFuel_inferenceProperties allocatedInvariant.ready
+  have hintsReady : HintedArgumentsReady fuel
+      (Detail.tupleElementHints expected elements.elements.length allocated) allocated
+      elements.elements.length finalized semanticContext :=
+    ⟨fun _ _ hinted => Detail.tupleElementHints_frame hinted,
+      fun _ _ hinted => Detail.tupleElementHints_variablesBelow allocatedInvariant.ready
+        allocatedExpected hinted,
+      fun _ _ hinted => tupleElementHints_finalAdmissible allocatedInvariant expectedAdmissible
+        hinted,
+      fun _ _ _ => recursive fuel (Nat.lt_succ_self fuel)⟩
+  have properties := hintsReady.inferenceProperties allocatedInvariant.ready
     signatureFormation functionsCanonical elementsSuccess
   have elementsExpected : ∀ type ∈ expected, type.VariablesBelow elementsState.inference.next := by
     intro type member
@@ -2530,7 +2560,7 @@ theorem actualInferExprFuelRetainedSoundness_tuple {fuel : Nat}
     have stateEq : initial.allocateExpressionId.2 = allocated := congrArg Prod.snd allocationEq
     rw [← stateEq]
     rfl
-  have allocatedToElements := inferExprsFuel_success_typingSourceExtends_under_bound
+  have allocatedToElements := argumentsWithHints_typingSourceExtends hintsReady.frame
     elementsSuccess allocatedInvariant.nodesBelow roots
   have elementsToParent : TypingSourceExtends (elementsState.toTypedSource roots)
       (resultState.toTypedSource roots) := by
@@ -2553,8 +2583,8 @@ theorem actualInferExprFuelRetainedSoundness_tuple {fuel : Nat}
     exact integerLiteralsSubset
   have childRequirements := List.Subset.trans
     (Detail.recordExpressionWithExpected_requirements_subset recorded) requirementsSubset
-  have typed := actualInferExprsFuelFinalSubtreeSoundness fuel
-    (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel)))
+  have typed := actualArgumentsFinalSubtreeSoundness
+    (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self fuel))) hintsReady
     elementsSuccess resources interfaces elementsExtension signaturesEq ownerEq typeParametersEq assumptionsEq
     signatureFormation functionsCanonical catalog canonical allocatedInvariant actual allocatedOperational
     (fun element member => (semanticPreserved.childSubtree (edge element member)).monoBefore elementsToParent)

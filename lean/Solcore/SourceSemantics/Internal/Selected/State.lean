@@ -177,6 +177,153 @@ theorem ActualStateInvariant.ofExpressions
   exact activeQuantifiersBelowNext_transport invariant.quantifiersBelow
     (congrArg LexicalScope.binders (Detail.inferExprsFuel_success_lexicalScope_eq success)) nextLe
 
+/-- The invariant at the hints' start state, which differs from the arm's only in its
+type-variable counter. -/
+theorem RecursiveExpressionInvariant.argumentHintsStart
+    {wholeContext : Frontend.SourceInference.Context}
+    {finalized : Frontend.SourceInference.Result}
+    {state start : State} {semanticContext : SourceSemantics.Context}
+    {arity : Nat} {hints : List Ty}
+    (invariant : RecursiveExpressionInvariant wholeContext finalized state semanticContext)
+    (frame : Detail.ArgumentHintsFrame state arity hints start) :
+    RecursiveExpressionInvariant wholeContext finalized start semanticContext := by
+  have bindersEq : start.localBinders = state.localBinders := by
+    rw [frame.start_eq] <;> rfl
+  refine {
+    active := invariant.active.congr_localBinders bindersEq
+    ready := (SourceInferenceExecution.argumentHints_start_ready frame invariant.ready).2
+    bindersBelow := ?_
+    nodesBelow := ?_
+    schemeIsolation := activeSchemeQuantifierIsolation_transport invariant.schemeIsolation bindersEq
+    substitutionExtension := ?_
+    signaturesEq := invariant.signaturesEq
+    typeParametersEq := invariant.typeParametersEq
+    declarationEq := invariant.declarationEq
+    residual := invariant.residual
+    solvedRequirementsEq := invariant.solvedRequirementsEq
+    assumptionsMono := invariant.assumptionsMono
+  }
+  · rw [frame.start_eq]
+    exact invariant.bindersBelow
+  · rw [frame.start_eq]
+    exact invariant.nodesBelow
+  · rw [frame.start_eq]
+    exact invariant.substitutionExtension
+
+/-- The state invariant at the hints' start state. -/
+theorem ActualStateInvariant.argumentHintsStart {state start : State} {source : TypedSource}
+    {arity : Nat} {hints : List Ty}
+    (invariant : ActualStateInvariant state source)
+    (frame : Detail.ArgumentHintsFrame state arity hints start) :
+    ActualStateInvariant start source := by
+  obtain ⟨pending, ledger⟩ := invariant.ledger
+  have bindersEq : start.localBinders = state.localBinders := by
+    rw [frame.start_eq] <;> rfl
+  refine ⟨⟨pending, ?_⟩, invariant.origins.congr_localBinders bindersEq,
+    activeQuantifiersBelowNext_transport invariant.quantifiersBelow bindersEq frame.next_le,
+    invariant.sourceMonomorphic⟩
+  rw [frame.start_eq]
+  exact ledger.withInference
+
+/-- The invariant after constructor-argument inference, as after an expression list's. -/
+theorem RecursiveExpressionInvariant.ofConstructorArguments
+    {wholeContext inferenceContext : Frontend.SourceInference.Context}
+    {finalized : Frontend.SourceInference.Result}
+    {initial final : State} {inferred : List InferredExpression}
+    {sources : List Syntax.Expr} {expectedTypes : List Ty}
+    {semanticContext : SourceSemantics.Context} {fuel : Nat}
+    (invariant : RecursiveExpressionInvariant wholeContext finalized initial semanticContext)
+    (signatureFormation : ProgramSignatureFormationValidated inferenceContext.signatures)
+    (functionsCanonical : ∀ signature ∈ inferenceContext.signatures.functions,
+      signature.scheme.body = .function (Ty.productMany signature.parameterTypes)
+        (Ty.productMany signature.returnTypes))
+    (expectedBelow : ∀ type ∈ expectedTypes, type.VariablesBelow initial.inference.next)
+    (extension : finalized.substitution.SemanticallyExtends final.inference.substitution)
+    (success : Detail.inferConstructorArgumentsFuel fuel inferenceContext sources expectedTypes
+      initial = .ok (inferred, final)) :
+    RecursiveExpressionInvariant wholeContext finalized final semanticContext := by
+  have properties := Detail.inferConstructorArgumentsFuel_inferenceProperties invariant.ready
+    signatureFormation functionsCanonical expectedBelow success
+  have bindersEq : final.localBinders = initial.localBinders := by
+    simpa only [State.lexicalScope] using congrArg LexicalScope.binders
+      (SourceInferenceExecution.inferConstructorArgumentsFuel_success_lexicalScope_eq success)
+  exact {
+    active := invariant.active.congr_localBinders bindersEq
+    ready := properties.2.1
+    bindersBelow := SourceInferenceExecution.inferConstructorArgumentsFuel_preserves
+      (property := State.LocalBindersBelowNextLocal)
+      (fun found below => Detail.inferExprFuel_preserves_localBindersBelowNextLocal below found)
+      success invariant.bindersBelow
+    nodesBelow := (Detail.inferConstructorArgumentsFuel_occurrenceGraph success).bound
+      |>.nodesBelowNextOccurrence invariant.nodesBelow
+    schemeIsolation := activeSchemeQuantifierIsolation_transport invariant.schemeIsolation bindersEq
+    substitutionExtension := extension
+    signaturesEq := invariant.signaturesEq
+    typeParametersEq := invariant.typeParametersEq
+    declarationEq := invariant.declarationEq
+    residual := invariant.residual
+    solvedRequirementsEq := invariant.solvedRequirementsEq
+    assumptionsMono := invariant.assumptionsMono
+  }
+
+/-- The invariant after a call's or a tuple's arguments, inferred either way. -/
+theorem RecursiveExpressionInvariant.ofArguments
+    {wholeContext inferenceContext : Frontend.SourceInference.Context}
+    {finalized : Frontend.SourceInference.Result}
+    {initial final : State} {inferred : List InferredExpression}
+    {sources : List Syntax.Expr} {hinted : Option (List Ty × State)}
+    {semanticContext : SourceSemantics.Context} {fuel : Nat}
+    (invariant : RecursiveExpressionInvariant wholeContext finalized initial semanticContext)
+    (signatureFormation : ProgramSignatureFormationValidated inferenceContext.signatures)
+    (functionsCanonical : ∀ signature ∈ inferenceContext.signatures.functions,
+      signature.scheme.body = .function (Ty.productMany signature.parameterTypes)
+        (Ty.productMany signature.returnTypes))
+    (frame : ∀ hints start, hinted = some (hints, start) →
+      Detail.ArgumentHintsFrame initial sources.length hints start)
+    (hintsBelow : ∀ hints start, hinted = some (hints, start) →
+      ∀ hint ∈ hints, hint.VariablesBelow start.inference.next)
+    (extension : finalized.substitution.SemanticallyExtends final.inference.substitution)
+    (success : Detail.argumentsWithHints hinted
+      (Detail.inferExprsFuel fuel inferenceContext sources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel inferenceContext sources hints
+        start) = .ok (inferred, final)) :
+    RecursiveExpressionInvariant wholeContext finalized final semanticContext := by
+  rcases Detail.argumentsWithHints_cases success with found | ⟨hints, start, hintedEq, run, _⟩
+  · exact invariant.ofExpressions signatureFormation functionsCanonical extension found
+  · exact (invariant.argumentHintsStart (frame hints start hintedEq)).ofConstructorArguments
+      signatureFormation functionsCanonical (hintsBelow hints start hintedEq) extension run
+
+/-- The state invariant after a call's or a tuple's arguments, inferred either way. -/
+theorem ActualStateInvariant.ofArguments
+    {fuel : Nat}
+    {context : Frontend.SourceInference.Context} {sources : List Syntax.Expr}
+    {hinted : Option (List Ty × State)}
+    {initial final : State} {inferred : List InferredExpression} {source : TypedSource}
+    (invariant : ActualStateInvariant initial source)
+    (frame : ∀ hints start, hinted = some (hints, start) →
+      Detail.ArgumentHintsFrame initial sources.length hints start)
+    (success : Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel context sources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel context sources hints start) =
+        .ok (inferred, final))
+    (nextLe : initial.inference.next ≤ final.inference.next) :
+    ActualStateInvariant final source := by
+  rcases Detail.argumentsWithHints_cases success with found | ⟨hints, start, hintedEq, run, _⟩
+  · exact invariant.ofExpressions found nextLe
+  · have hintsFrame := frame hints start hintedEq
+    have startInvariant := invariant.argumentHintsStart hintsFrame
+    obtain ⟨pending, ledger⟩ := startInvariant.ledger
+    have bindersEq : final.localBinders = start.localBinders := by
+      simpa only [State.lexicalScope] using congrArg LexicalScope.binders
+        (SourceInferenceExecution.inferConstructorArgumentsFuel_success_lexicalScope_eq run)
+    have startBinders : start.localBinders = initial.localBinders := by
+      rw [hintsFrame.start_eq] <;> rfl
+    exact ⟨⟨pending, inferConstructorArgumentsFuelLedgerPreservation_of_expr
+        (actualLedgerFamily fuel).expression run ledger⟩,
+      startInvariant.origins.congr_localBinders bindersEq,
+      activeQuantifiersBelowNext_transport invariant.quantifiersBelow
+        (bindersEq.trans startBinders) nextLe,
+      invariant.sourceMonomorphic⟩
+
 end Solcore.SourceSemantics.SourceInferenceSoundness
 end
 

@@ -921,7 +921,8 @@ theorem actualInferExprFuelRetainedSoundness_unary {fuel : Nat}
         cases fuel with
         | zero => simp [Detail.inferExprFuel] at operandSuccess
         | succ fuel => simp [Detail.inferExprsFuel, operandSuccess, bind, Except.bind, pure, Except.pure]
-      exact actualBuiltinCall_typing recursive argumentsSuccess recorded resources interfaces
+      exact actualBuiltinCall_typing recursive HintedArgumentsReady.none argumentsSuccess recorded
+        resources interfaces
         resultSubstitutionExtension signaturesEq ownerEq typeParametersEq assumptionsEq signatureFormation
         functionsCanonical catalog canonical (invariant.allocateExpressionId allocationEq) actual
         (operational.allocateExpressionId allocationEq)
@@ -934,7 +935,8 @@ theorem actualInferExprFuelRetainedSoundness_unary {fuel : Nat}
         cases fuel with
         | zero => simp [Detail.inferExprFuel] at operandSuccess
         | succ fuel => simp [Detail.inferExprsFuel, operandSuccess, bind, Except.bind, pure, Except.pure]
-      exact actualSelectedCall_typing recursive argumentsSuccess selected recorded
+      exact actualSelectedCall_typing recursive HintedArgumentsReady.none argumentsSuccess selected
+        recorded
         (Detail.functionsNamed_success_subset_catalog lookup) resources interfaces resultSubstitutionExtension
         signaturesEq ownerEq typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical
         (invariant.allocateExpressionId allocationEq) actual (operational.allocateExpressionId allocationEq)
