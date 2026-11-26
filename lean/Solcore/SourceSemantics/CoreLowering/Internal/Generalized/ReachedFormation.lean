@@ -438,6 +438,7 @@ theorem invocation_closed {compiled : SourceCoreUnifiedCompilation.Compiled}
   cases index with
   | named receipt selected => exact RangesClosed.empty
   | contextual material view => exact materialized_closed material
+  | lambda _ => exact RangesClosed.empty
 
 end Solcore.SourceSemantics.CoreLowering.GeneralizedLocalPreparedClosure
 end

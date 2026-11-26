@@ -592,8 +592,9 @@ end
 section
 -- leanmerge: from Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedExpressions
 /-! The first expression closure of the accepted-body route. Meaning is proved
-for exactly the expressions the actual compiler accepted for a named-row body
-when they lie in the closed subset of `CellAwareInvocationAcceptedExpressionTrees`.
+for exactly the expressions the actual compiler accepted for a named-row body,
+or for the body of a closure one of its accepted lambda sites formed, when they
+lie in the closed subset of `CellAwareInvocationAcceptedExpressionTrees`.
 Each receipt is extracted from the compiler's own acceptance at its root fuel
 and closed by structural recursion; no expression or body execution law is an
 input. `Closed` discharges the `Expressions` premise of the body theorems.
@@ -611,13 +612,17 @@ open CellAwareInvocationAcceptedFlow (Covered)
 section Predicates
 variable {whole : SourceCoreUnifiedCompilation.Compiled} {bodyRelation : ActualBodyInvocation.BodyRelation}
 
-/-- Compiler sites of the closed subset in a named-row body. Contextual
-closures are not yet covered. -/
+/-- Compiler sites of the closed subset in a named-row body, and in the body of a
+closure one of its accepted lambda sites formed. Contextual closures are not yet
+covered. -/
 def InSubset : ActualBodyInvocation.Index whole bodyRelation → ExpressionId → Prop
   | @ActualBodyInvocation.Index.named _ _ named _ _ _ _ =>
       CellAwareInvocationAcceptedExpressionTrees.Subset whole.indexed named
         (CallableIndexedNamedGeneration.source named)
   | .contextual _ _ => fun _ => False
+  | .lambda body =>
+      CellAwareInvocationAcceptedExpressionTrees.Subset whole.indexed body.named
+        (CallableIndexedNamedGeneration.source body.named)
 
 /-- The closed subset as a predicate on the actual accepted expression
 receipts: the compiler accepted the expression at this fuel and scope, and it
@@ -673,6 +678,35 @@ theorem found_of_children (index : ActualBodyInvocation.Index whole bodyRelation
     change (GeneralizedLocalAcceptedBodyCompiler.policy material).lowerExpression _ _ _ _ _ = _ at generated
     rw [GeneralizedLocalAcceptedBodyCompiler.expression_reader] at generated
     exact found_of_lowered generated
+  | lambda body =>
+    change FunctionCode.children body.code.policy body.code.lowerBody body.code.fuel body.code.compilation
+      fuel body.code.view scope expression body.code.reasonAt = .ok lowered at generated
+    unfold FunctionCode.children at generated
+    exact found_of_lowered generated
+
+/-- At a closure body the callback is the row's named lowering at the code's
+root fuel, so a subset site has the row's receipt tree. -/
+private theorem lambda_tree (body : ActualBodyInvocation.LambdaBody whole) {fuel : Nat}
+    {scope : SourceCoreLocalCell.Scope} {id : ExpressionId} {lowered : SourceCoreBasic.LoweredExpr}
+    (generated : children (.lambda body : ActualBodyInvocation.Index whole bodyRelation) fuel scope id lowered)
+    (subset : CellAwareInvocationAcceptedExpressionTrees.Subset whole.indexed body.named
+      (CallableIndexedNamedGeneration.source body.named) id)
+    {context : SourceSemantics.Context}
+    (unique : NodeOccurrencesUnique (CallableIndexedNamedGeneration.source body.named))
+    (declarations : CompatibleExpressionReads.ScopeDeclarations
+      (CallableIndexedNamedGeneration.source body.named) scope context)
+    {node : ExpressionNode}
+    (found : (CallableIndexedNamedGeneration.source body.named).lookupExpression? id = some node)
+    (typed : ExpressionHasType (CallableIndexedNamedGeneration.source body.named) context id node.type) :
+    CellAwareInvocationAcceptedExpressionTrees.Tree whole.compatible.checked whole.indexed.fuel
+      (CallableIndexedNamedGeneration.context whole.indexed body.named).solvedRequirements
+      (CallableIndexedNamedGeneration.source body.named) context body.code.reasonAt scope id lowered := by
+  change FunctionCode.children body.code.policy body.code.lowerBody body.code.fuel body.code.compilation
+    fuel body.code.view scope id body.code.reasonAt = .ok lowered at generated
+  unfold FunctionCode.children at generated
+  rw [body.policy, body.lowerBody, body.compilation, body.view] at generated
+  exact CellAwareInvocationAcceptedExpressionTrees.of_subset body.receipt body.rootFuel subset unique
+    declarations found typed generated
 
 /-- `Closed` follows from the body's expression nodes alone: a body whose
 every expression node is a site of the subset is closed. -/
@@ -716,9 +750,10 @@ private theorem reads_lowered {fuel : Nat} {context : SourceSemantics.Context}
   exact reads id certificate.node certificate.name certificate.binder
     (sourceEq ▸ certificate.metadata.found) certificate.form location
 
-/-- Every accepted subset expression of a named-row body preserves its staged
-Source execution at every grade. The receipt tree is extracted from the
-compiler's own acceptance at the reached scope and Source context. -/
+/-- Every accepted subset expression of a named-row body, or of a closure body
+one of its lambda sites formed, preserves its staged Source execution at every
+grade. The receipt tree is extracted from the compiler's own acceptance at the
+reached scope and Source context. -/
 theorem preserves [RecursiveStageMeaning.FaultTokens faults] (fuel : Nat) {context : SourceSemantics.Context}
     (sourceEq : invocation.source = index.source)
     (extension : SourceCoreRawMetadata.Extends
@@ -737,6 +772,23 @@ theorem preserves [RecursiveStageMeaning.FaultTokens faults] (fuel : Nat) {conte
   | contextual material view =>
     intro scope id lowered accepted
     exact accepted.2.elim
+  | lambda body =>
+    intro scope id lowered accepted node found typed mapping world administrative environment canonical
+      actual actualContext before store ξ outcome after environments heaps locals agrees actualTyped
+      initial admitted authority physical
+    obtain ⟨generated, subset⟩ := accepted
+    have sourceNamed : invocation.source = CallableIndexedNamedGeneration.source body.named :=
+      sourceEq.trans body.source
+    have unique := sourceRuntime.graph.nodeOccurrencesUnique
+    have declarations : CompatibleExpressionReads.ScopeDeclarations body.function.source scope context :=
+      physical.declarations
+    rw [body.source] at declarations
+    rw [sourceNamed] at unique found typed
+    have tree := lambda_tree body generated subset unique declarations found typed
+    rw [← sourceNamed] at tree found typed
+    exact CellAwareInvocationAcceptedExpressionBounds.preserves_tree bridge functions extension sameLedger
+      faults uninitialized selectedBodies sourceRuntime covers tree size ⟨rfl, rfl, rfl⟩ found typed
+      environments heaps locals agrees actualTyped initial admitted authority physical
   | @named named diagnostics output receipt selected =>
     intro scope id lowered accepted node found typed mapping world administrative environment canonical
       actual actualContext before store ξ outcome after environments heaps locals agrees actualTyped
@@ -758,7 +810,8 @@ theorem preserves [RecursiveStageMeaning.FaultTokens faults] (fuel : Nat) {conte
         environments heaps locals agrees actualTyped initial admitted authority physical
 
 /-- Every completed native run of an accepted subset expression of a named-row
-body reconstructs an independent Source grade, outcome and reached heap. -/
+body, or of a closure body one of its lambda sites formed, reconstructs an
+independent Source grade, outcome and reached heap. -/
 theorem reflects [RecursiveStageMeaning.FaultTokens faults] (fuel : Nat) {context : SourceSemantics.Context}
     (sourceEq : invocation.source = index.source)
     (extension : SourceCoreRawMetadata.Extends
@@ -777,6 +830,23 @@ theorem reflects [RecursiveStageMeaning.FaultTokens faults] (fuel : Nat) {contex
   | contextual material view =>
     intro scope id lowered accepted
     exact accepted.2.elim
+  | lambda body =>
+    intro scope id lowered accepted node found typed mapping world administrative environment canonical
+      actual actualContext before store ξ value finalStore environments heaps locals agrees actualTyped
+      initial admitted authority physical
+    obtain ⟨generated, subset⟩ := accepted
+    have sourceNamed : invocation.source = CallableIndexedNamedGeneration.source body.named :=
+      sourceEq.trans body.source
+    have unique := sourceRuntime.graph.nodeOccurrencesUnique
+    have declarations : CompatibleExpressionReads.ScopeDeclarations body.function.source scope context :=
+      physical.declarations
+    rw [body.source] at declarations
+    rw [sourceNamed] at unique found typed
+    have tree := lambda_tree body generated subset unique declarations found typed
+    rw [← sourceNamed] at tree found typed
+    exact CellAwareInvocationAcceptedExpressionBounds.reflects_tree bridge functions extension sameLedger
+      faults uninitialized selectedBodies sourceRuntime covers tree size ⟨rfl, rfl, rfl⟩ found typed
+      environments heaps locals agrees actualTyped initial admitted authority physical
   | @named named diagnostics output receipt selected =>
     intro scope id lowered accepted node found typed mapping world administrative environment canonical
       actual actualContext before store ξ value finalStore environments heaps locals agrees actualTyped

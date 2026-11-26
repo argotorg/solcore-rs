@@ -2357,12 +2357,16 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled} {bodyRelation : Body
 def Index.originalSource : Index compiled bodyRelation → TypedSource
   | @Index.named _ _ callable _ _ _ _ => callable.specialized.function.typedBody
   | .contextual material _ => material.candidate.origin.source
+  | .lambda body => body.named.specialized.function.typedBody
 
 /-- This proof component is produced at named entry or at the actual contextual
-read. It does not alter the invocation's native or Source representation. -/
+read; at a closure body an accepted lambda site formed, it covers the body's own
+statements. It does not alter the invocation's native or Source representation. -/
 def Index.ResidualEntry : Index compiled bodyRelation → Prop
   | .named _ _ => True
   | .contextual material _ => SelectedCompilationLocalReadMaterialization.Entry material
+  | .lambda body => ResidualEntryCovered body.named.specialized.function.typedBody
+      (body.function.body.map NodeId.statement) []
 
 theorem Index.original_receipt (index : Index compiled bodyRelation) :
     ∃ row, SourceCompilationPlan.exactSpecialization compiled.indexed.base.plan index.owner = .ok row ∧
@@ -2376,6 +2380,7 @@ theorem Index.original_receipt (index : Index compiled bodyRelation) :
     refine ⟨row, ?_, source⟩
     simpa only [Index.owner, material.compilation, GeneralizedLocalLambdaCompilation.context,
       material.indexed.owner] using selected
+  | lambda body => exact ⟨_, body.selected, rfl⟩
 
 theorem Index.compiler_original (index : Index compiled bodyRelation) :
     index.compilerSource = index.originalSource.applySubstitution index.active := by
@@ -2383,6 +2388,10 @@ theorem Index.compiler_original (index : Index compiled bodyRelation) :
   | named receipt selected => exact (EmptySourceSubstitution.source _).symm
   | contextual material view =>
     exact SelectedCompilationLocalSourceReceipts.compiler_source material
+  | lambda body =>
+    change body.code.view = body.named.specialized.function.typedBody.applySubstitution []
+    rw [body.view]
+    exact (EmptySourceSubstitution.source _).symm
 
 theorem Index.ResidualEntry.covered {index : Index compiled bodyRelation}
     (entry : index.ResidualEntry) :
@@ -2392,6 +2401,7 @@ theorem Index.ResidualEntry.covered {index : Index compiled bodyRelation}
   | named receipt selected => exact receipt.residual_entry
   | contextual material view =>
     exact SelectedCompilationLocalReadMaterialization.Entry.covered entry
+  | lambda body => exact entry
 
 theorem Index.reaches_original (index : Index compiled bodyRelation) {node : NodeId}
     (path : Reaches index.compilerSource (index.statements.map NodeId.statement) node) :
@@ -2629,6 +2639,9 @@ theorem Index.materialize_read
     exact SelectedCompilationLocalReadMaterialization.materialize_at_contextual_read artifact checked
       caller entry receipt site.reached row saved extension captures unique initializer
       instantiation sameScheme sameType
+  | lambda _ =>
+    exact SelectedCompilationNamedReadMaterialization.materialize_at_named_read receipt row saved
+      extension captures unique initializer instantiation sameScheme sameType
 
 end Solcore.SourceSemantics.CoreLowering.ActualBodyInvocation
 end

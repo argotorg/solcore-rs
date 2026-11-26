@@ -2611,6 +2611,9 @@ theorem Index.input_ids {compiled : SourceCoreUnifiedCompilation.Compiled}
     have same := Except.ok.inj (selected.symm.trans compiled)
     subst compiler
     exact source.trans target.symm
+  | lambda body =>
+    change body.function.source.inputs.map TypedBinder.id = body.code.view.inputs.map TypedBinder.id
+    rw [body.source, body.view]
 
 /-- Both paths copy the same identifiers, since both are substitution
 instances of the same plan row. -/
@@ -2627,6 +2630,9 @@ theorem Index.copied_ids {compiled : SourceCoreUnifiedCompilation.Compiled}
     have same := Except.ok.inj (selected.symm.trans compiled)
     subst compiler
     exact (source id).trans (target id).symm
+  | lambda body =>
+    change (copiedBinder? body.function.source id).isSome = (copiedBinder? body.code.view id).isSome
+    rw [body.source, body.view]
 
 theorem Index.compiler_source_receipt {compiled : SourceCoreUnifiedCompilation.Compiled}
     {bodyRelation : BodyRelation} (index : Index compiled bodyRelation) :
@@ -2635,6 +2641,10 @@ theorem Index.compiler_source_receipt {compiled : SourceCoreUnifiedCompilation.C
   cases index with
   | named _ selected => exact .original selected
   | contextual material _ => exact material.compiler_source_receipt
+  | lambda body =>
+    change LambdaSourceAlignment.SourceReceipt _ _ body.named.signature.key [] body.code.view
+    rw [body.view]
+    exact .original body.selected
 
 theorem materialized_input_ids {compiled : SourceCoreUnifiedCompilation.Compiled}
     {mapping : GeneralHeap.LocationMap} {world : StoreTyping} {function : Dynamic.Closure}
@@ -2672,6 +2682,7 @@ theorem Index.statement_reader {bodyRelation : BodyRelation} (index : Index comp
   cases index with
   | named => rfl
   | contextual material _ => exact GeneralizedLocalAcceptedBodyCompiler.statement_reader material
+  | lambda _ => rfl
 
 private theorem read_found {checked : SourceCoreCompatibleCatalog.Checked} {source : TypedSource}
     {id : StatementId} {node : StatementNode} {type : Ty}
@@ -2836,6 +2847,7 @@ theorem Index.sourceCells (index : Index compiled bodyRelation) :
         (fun error => .sourceAllocation (reprStr error)))) = _
     simp only [Index.allocationCallback, Index.owner, Index.active, material.compilation,
       material.active, GeneralizedLocalLambdaCompilation.context]
+  | lambda _ => rfl
 
 theorem Index.compiler_owner (index : Index compiled ReachedView) :
     index.compilerSource.owner = index.source.owner := index.reached_view.owner.symm
@@ -2952,15 +2964,18 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled} {bodyRelation : Body
 def Index.assignmentTable : Index compiled bodyRelation → SourceCoreAssignmentFaultSites.Table
   | .named receipt _ => receipt.own.assignments
   | .contextual material _ => material.inputs.assignments
+  | .lambda body => body.receipt.own.assignments
 
 /-- The place-fault program and owner used by this body's assignment callbacks. -/
 def Index.placeDiagnostics : Index compiled bodyRelation → SourceCoreDataPlaceFaultSites.Program
   | @Index.named _ _ _ diagnostics _ _ _ => diagnostics
   | .contextual material _ => material.inputs.diagnostics
+  | .lambda body => body.diagnostics
 
 def Index.placeOwner : Index compiled bodyRelation → SourceSpecialization.SpecializationKey
   | @Index.named _ _ callable _ _ _ _ => callable.signature.key
   | .contextual material _ => material.inputs.current.owner
+  | .lambda body => body.named.signature.key
 
 def Index.invalidProjection (index : Index compiled bodyRelation)
     (site : SourceCoreElaboration.ErrorSite) (root : Resolved.LocalId) : Word :=
@@ -2988,6 +3003,12 @@ theorem Index.assignment_policy (index : Index compiled bodyRelation) :
     change AssignmentPolicy (GeneralizedLocalAcceptedBodyCompiler.policy material) _ _ _ _
     unfold GeneralizedLocalAcceptedBodyCompiler.policy GeneralizedLocalLambdaCompilation.representation
     rw [material.indexed.represented]
+    refine ⟨rfl, rfl, ?_⟩
+    change some _ = some _
+    apply congrArg some
+    funext expression fuel source scope site assignment operator rhs output next reasonAt
+    cases operator <;> rfl
+  | lambda _ =>
     refine ⟨rfl, rfl, ?_⟩
     change some _ = some _
     apply congrArg some
@@ -3024,6 +3045,7 @@ theorem Index.bitNot_policy (index : Index compiled bodyRelation) :
     unfold GeneralizedLocalAcceptedBodyCompiler.policy GeneralizedLocalLambdaCompilation.representation
     rw [material.indexed.represented]
     rfl
+  | lambda _ => rfl
 
 /-- An accepted bit-not update is the shared absent-operand place lowering. -/
 theorem Index.bitNot_lowered (index : Index compiled bodyRelation) {fuel : Nat} {source : TypedSource}

@@ -210,6 +210,10 @@ theorem binder_projected {compiled : SourceCoreUnifiedCompilation.Compiled}
       List.isEmpty_nil, ↓reduceIte, GeneralizedLocalLambdaCompilation.representation] at accepted
     rw [material.indexed.represented] at accepted
     exact CompatibleStatementBindings.binder_projected accepted
+  | lambda body =>
+    simp only [ActualBodyInvocation.Index.policy, ActualBodyInvocation.LambdaBody.statementPolicy,
+      SourceCoreGeneralFunctions.contextualBinder, mono, List.isEmpty_nil, ↓reduceIte] at accepted
+    exact CompatibleStatementBindings.binder_projected accepted
 
 /-- The actual statement read also locates the node in the compiler's view. -/
 theorem compiler_read {compiled : SourceCoreUnifiedCompilation.Compiled}

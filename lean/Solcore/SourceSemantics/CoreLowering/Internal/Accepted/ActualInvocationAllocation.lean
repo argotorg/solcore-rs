@@ -63,6 +63,8 @@ def Index.initializerInputs (index : Index compiled bodyRelation) (fuel : Nat)
   | .named receipt _ => namedInputs receipt (fuel - 1) fuel index.compilation scope id reasonAt
   | .contextual material _ => contextualInputs material.inputs material.packet.original.emission.prepared
       material.packet.fuel (min fuel material.code.fuel) material.code.compilation scope id reasonAt
+  | .lambda body =>
+      namedInputs body.receipt body.rootFuel (min fuel body.code.fuel) index.compilation scope id reasonAt
 
 /-- These equalities come from the actual invocation receipts, including its
 current owner and active substitution. -/
@@ -90,6 +92,7 @@ theorem Index.initializerInputs_fields (index : Index compiled bodyRelation) (fu
     · rw [material.compilation]; exact material.indexed.plan
     · rw [material.compilation]; exact material.indexed.globals
     · rw [material.compilation]; exact material.indexed.administrativePrefix
+  | lambda body => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem mapError_ok {α ε δ : Type} {action : Except ε α} {change : ε → δ} {result : α}
     (accepted : action.mapError change = .ok result) : action = .ok result := by
@@ -189,6 +192,11 @@ theorem Index.generalized_binder (index : Index compiled bodyRelation)
     change lowerBinder _ material.code.compilation.owner material.code.active _ _ _ = _
     rw [material.compilation, material.active, ← material.indexed.locals]
     exact accepted
+  | lambda body =>
+    change SourceCoreGeneralFunctions.contextualBinder _ _ _ _ _ _ _ = _ at projected
+    unfold SourceCoreGeneralFunctions.contextualBinder at projected
+    rw [nonempty] at projected
+    exact mapError_ok projected
 
 /-- The actual `Tree.initialized` data identifies the complete native binding
 and its exact initializer compilation receipt. Ordinary binders take their own
@@ -263,6 +271,30 @@ theorem Index.initialized_compilation_receipt (index : Index compiled bodyRelati
         material.packet.fuel (min fuel material.code.fuel) material.code.compilation scope initializer reasonAt)
         binding material.code.active child)
       rw [budgetEq, material.active]
+      exact compiledReceipt
+  | lambda body =>
+    change FunctionCode.children body.code.policy body.code.lowerBody body.code.fuel body.code.compilation
+      fuel body.code.view scope initializer reasonAt = .ok child at generated
+    unfold FunctionCode.children at generated
+    rw [body.policy, body.lowerBody, body.compilation] at generated
+    cases budgetEq : min fuel body.code.fuel with
+    | zero => simp [budgetEq, SourceCoreFunctions.lowerExpressionWithPolicy] at generated
+    | succ predecessor =>
+      rw [budgetEq] at generated
+      obtain ⟨output, accepted, result⟩ := override_result rfl generated
+      obtain ⟨actual, lowered, sameOutput, actualLocated, compiledReceipt⟩ :=
+        named_special body.receipt selected accepted
+      have sameLowered := result lowered sameOutput
+      subst lowered
+      have bindingId : binding.binder.id = binder.id := by
+        simpa only [TypedBinder.applySubstitution] using congrArg TypedBinder.id metadata
+      rw [bindingId] at actualLocated
+      have same : actual = binding := Except.ok.inj (actualLocated.symm.trans located)
+      subst actual
+      show Nonempty (Receipt (namedInputs body.receipt body.rootFuel (min fuel body.code.fuel)
+        (CallableIndexedNamedGeneration.context compiled.indexed body.named) scope initializer reasonAt)
+        binding [] child)
+      rw [budgetEq]
       exact compiledReceipt
 
 end Solcore.SourceSemantics.CoreLowering.ActualBodyInvocation
