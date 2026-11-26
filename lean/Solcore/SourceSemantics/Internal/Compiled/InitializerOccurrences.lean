@@ -1513,6 +1513,273 @@ theorem expressionsRetainedBases_for
             (fun argument member => actualCovered argument (List.mem_cons_of_mem _ member))
           exact .cons (headTyped.weakenNodeSource headToFinal.nodes_prefix) tailTyped
 
+/-- Constructor-argument inference gives each argument a retained typing base in the same
+selected source, as an expression list's does (`expressionsRetainedBases_for`). -/
+theorem constructorArgumentsRetainedBases_for
+    {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}
+    {row : SourceSpecialization.SpecializedFunction} {fuel childFuel : Nat}
+    {selected : BodySelection compiled row fuel}
+    {provenance : CallIndex → Prop}
+    (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
+    (descend : ChildClosed provenance)
+    (recursive : ExpressionRetainedSoundnessFor provenance selected childFuel) :
+    ∀ {inferenceContext : SourceInference.Context} {sources : List Syntax.Expr}
+      {expectedTypes : List Ty} {initial resultState : State} {inferred : List InferredExpression}
+      {frames : List InitializedLetBinding} {target : SourceSemantics.Context},
+    provenance (.constructorArguments childFuel inferenceContext sources expectedTypes initial
+      inferred resultState) →
+    Detail.inferConstructorArgumentsFuel childFuel inferenceContext sources expectedTypes initial =
+      .ok (inferred, resultState) →
+    ExecutableCoercionInterfaces.SourceInterfaces (checkingContext selected).signatures
+      selected.body.finalized.solvedRequirements selected.body.finalized.typedSource →
+    selected.body.finalized.substitution.SemanticallyExtends resultState.inference.substitution →
+    CheckingScope selected inferenceContext →
+    RecursiveExpressionInvariant (checkingContext selected) selected.body.finalized initial target →
+    ActualContext (checkingContext selected) selected.body.finalized frames target →
+    GeneralizedActualStateInvariant initial (evidenceSource selected) →
+    (∀ type ∈ expectedTypes, type.VariablesBelow initial.inference.next) →
+    (∀ type ∈ expectedTypes, TypeAdmissible target (selected.body.finalized.substitution.apply type)) →
+    (∀ binder ∈ initial.localBinders, ∀ type ∈ expectedTypes,
+      ProtectedVariables.Safe binder.scheme.quantified initial type) →
+    (∀ argument ∈ inferred, AttachedChildPreserved selected.body.finalized.substitution
+      (resultState.toTypedSource (bodyRoots selected)) selected.body.finalized.typedSource
+      selected.body.finalized.typedSource (evidenceSource selected) argument.id) →
+    resultState.integerPatterns ⊆ selected.body.returned.integerPatterns →
+    resultState.integerLiterals ⊆ selected.body.returned.integerLiterals →
+    resultState.requirements ⊆ selected.body.returned.requirements →
+    (∀ argument ∈ inferred, TemplateScopeCovered selected.body.finalized.typedSource target
+      (.expression argument.id)) →
+    (∀ argument ∈ inferred, ActualContext.Covers selected.body.finalized frames (.expression argument.id)) →
+    ArgumentTypingBasesValid (resultState.toTypedSource (bodyRoots selected))
+      selected.body.finalized.typedSource target selected.body.finalized.substitution inferred := by
+  intro inferenceContext sources
+  induction sources with
+  | nil =>
+    intro expectedTypes initial resultState inferred frames target here accepted
+    cases expectedTypes with
+    | nil =>
+      simp only [Detail.inferConstructorArgumentsFuel, pure, Except.pure, Except.ok.injEq,
+        Prod.mk.injEq] at accepted
+      obtain ⟨rfl, rfl⟩ := accepted
+      intros
+      exact .nil
+    | cons _ _ => simp [Detail.inferConstructorArgumentsFuel] at accepted
+  | cons source sources induction =>
+    intro expectedTypes initial resultState inferred frames target here accepted interfaces extension
+      scope invariant actual operational expectedBelow expectedAdmissible expectedSafe rawPreserved
+      integerPatternsSubset integerLiteralsSubset requirementsSubset covered actualCovered
+    cases expectedTypes with
+    | nil => simp [Detail.inferConstructorArgumentsFuel] at accepted
+    | cons expected expectedTypes =>
+      have formation := scope.formation checked
+      have functions := scope.functionsCanonical checked
+      have catalog := scope.catalog checked
+      have parentAccepted := accepted
+      unfold Detail.inferConstructorArgumentsFuel at accepted
+      cases headSuccess : Detail.inferExprFuel childFuel inferenceContext source
+          (some (initial.resolve expected)) initial with
+      | error error => simp [headSuccess, bind, Except.bind] at accepted
+      | ok pair =>
+        obtain ⟨head, headState⟩ := pair
+        simp only [headSuccess, bind, Except.bind] at accepted
+        cases tailSuccess : Detail.inferConstructorArgumentsFuel childFuel inferenceContext
+            sources expectedTypes headState with
+        | error error => simp [tailSuccess] at accepted
+        | ok pair =>
+          obtain ⟨tail, tailState⟩ := pair
+          simp only [tailSuccess, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at accepted
+          obtain ⟨rfl, rfl⟩ := accepted
+          have headExpectedBelow : ∀ type ∈ some (initial.resolve expected),
+              type.VariablesBelow initial.inference.next := by
+            intro type member
+            have same : type = initial.resolve expected := by
+              simpa only [Option.mem_def, Option.some.injEq] using member.symm
+            subst type
+            exact invariant.ready.solved.variablesBelow_apply (expectedBelow expected (by simp))
+          have headExpectedSafe : ∀ binder ∈ initial.localBinders,
+              ∀ type ∈ some (initial.resolve expected),
+              ProtectedVariables.Safe binder.scheme.quantified initial type := by
+            intro binder member type typeMember
+            have same : type = initial.resolve expected := by
+              simpa only [Option.mem_def, Option.some.injEq] using typeMember.symm
+            subst type
+            exact ProtectedVariables.safe_resolved invariant.ready
+              (expectedSafe binder member expected (by simp))
+          have headProperties := Detail.inferExprFuel_inferenceProperties invariant.ready formation
+            functions headExpectedBelow headSuccess
+          have tailExpectedBelow : ∀ type ∈ expectedTypes,
+              type.VariablesBelow headState.inference.next :=
+            fun type member => (expectedBelow type (by simp [member])).weaken headProperties.1.next_le
+          have tailProperties := Detail.inferConstructorArgumentsFuel_inferenceProperties
+            headProperties.2.1 formation functions tailExpectedBelow tailSuccess
+          have headExtension := extension.trans tailProperties.1.substitution_extends
+          have initialExtension := headExtension.trans headProperties.1.substitution_extends
+          have initialResolved : selected.body.finalized.substitution.apply (initial.resolve expected) =
+              selected.body.finalized.substitution.apply expected := by
+            simpa only [State.resolve, InferState.resolve] using initialExtension expected
+          have headExpectedAdmissible : ∀ type ∈ some (initial.resolve expected),
+              TypeAdmissible target (selected.body.finalized.substitution.apply type) := by
+            intro type member
+            have same : type = initial.resolve expected := by
+              simpa only [Option.mem_def, Option.some.injEq] using member.symm
+            rw [same, initialResolved]
+            exact expectedAdmissible expected (by simp)
+          have headInvariant := invariant.ofExpression formation functions headExpectedBelow
+            headExtension headSuccess
+          have headOperational := operational.ofExpression invariant.ready catalog formation functions
+            headExpectedBelow headExpectedSafe headSuccess
+          have headToFinal := inferConstructorArgumentsFuel_success_typingSourceExtends
+            tailSuccess headInvariant.nodesBelow (bodyRoots selected)
+          have headHere := descend here (.constructorArguments_head parentAccepted headSuccess)
+          have tailHere := descend here
+            (.constructorArguments_tail parentAccepted headSuccess tailSuccess)
+          have headPreserved := (rawPreserved head (by simp)).monoBefore headToFinal
+          have headTyped := recursive headHere ({
+            accepted := headSuccess
+            interfaces := interfaces
+            extension := headExtension
+            scope := scope
+            invariant := invariant
+            actual := actual
+            operational := operational
+            expectedBelow := headExpectedBelow
+            expectedAdmissible := headExpectedAdmissible
+            expectedSafe := headExpectedSafe
+            integerPatterns := (Detail.inferConstructorArgumentsFuel_integerPatterns_subset
+              tailSuccess).trans integerPatternsSubset
+            integerLiterals := (Detail.inferConstructorArgumentsFuel_integerLiterals_subset
+              tailSuccess).trans integerLiteralsSubset
+            requirements := (Detail.inferConstructorArgumentsFuel_requirements_subset
+              tailSuccess).trans requirementsSubset
+            covered := covered head (by simp)
+            actualCovered := actualCovered head (by simp)
+            proper := headPreserved.finalized
+            rawProper := headPreserved.raw
+            expressionRequirements := headPreserved.requirements
+            coercionPrimaries := headPreserved.coercions
+            operatorSite := headPreserved.operators
+            directChildren := headPreserved.children } :
+            RetainedExpressionBoundary selected childFuel inferenceContext source
+              (some (initial.resolve expected)) initial head headState frames target)
+          have tailSafe : ∀ binder ∈ headState.localBinders, ∀ type ∈ expectedTypes,
+              ProtectedVariables.Safe binder.scheme.quantified headState type := by
+            have binders : headState.localBinders = initial.localBinders :=
+              congrArg LexicalScope.binders (Detail.inferExprFuel_success_lexicalScope_eq headSuccess)
+            intro binder member type typeMember
+            have old := binders ▸ member
+            have privacy := ProtectedVariables.inferExprFuel_private binder.scheme.quantified
+              childFuel inferenceContext source (some (initial.resolve expected)) initial
+              invariant.ready operational.requirements (operational.quantifiersBelow binder old)
+              (operational.privacy binder old) catalog formation functions headExpectedBelow
+              (headExpectedSafe binder old) _ headSuccess
+            exact privacy.1 type (expectedSafe binder old type (by simp [typeMember]))
+          have tailTyped := induction tailHere tailSuccess interfaces extension scope headInvariant
+            actual headOperational tailExpectedBelow
+            (fun type member => expectedAdmissible type (by simp [member])) tailSafe
+            (fun argument member => rawPreserved argument (List.mem_cons_of_mem _ member))
+            integerPatternsSubset integerLiteralsSubset requirementsSubset
+            (fun argument member => covered argument (List.mem_cons_of_mem _ member))
+            (fun argument member => actualCovered argument (List.mem_cons_of_mem _ member))
+          exact .cons (headTyped.weakenNodeSource headToFinal.nodes_prefix) tailTyped
+
+/-- A call's or a tuple's arguments' calls by the run their choice keeps: the plain run's
+ordered element calls, or the hinted run's constructor-argument call. -/
+def ArgumentCallsEither (provenance : CallIndex → Prop) (childFuel : Nat)
+    (context : SourceInference.Context) (sources : List Syntax.Expr)
+    (hinted : Option (List Ty × State)) (initial : State) (values : List InferredExpression)
+    (final : State) : Prop :=
+  (keptArgumentHints hinted
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel context sources hints start) =
+      none →
+    OrderedExpressionCalls provenance context childFuel sources initial values final) ∧
+  ∀ hints start, keptArgumentHints hinted
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel context sources hints start) =
+      some (hints, start) →
+    provenance (.constructorArguments childFuel context sources hints start values final)
+
+/-- The arguments' calls from the arguments' provenance. -/
+theorem ArgumentCallsEither.of_provenance {provenance : CallIndex → Prop}
+    (descend : ChildClosed provenance) {childFuel : Nat} {context : SourceInference.Context}
+    {sources : List Syntax.Expr} {hinted : Option (List Ty × State)} {initial : State}
+    {values : List InferredExpression} {final : State}
+    (argumentsHere : ArgumentsProvenance provenance childFuel context sources hinted initial values final)
+    (success : Detail.argumentsWithHints hinted (Detail.inferExprsFuel childFuel context sources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel context sources hints start) =
+        .ok (values, final)) :
+    ArgumentCallsEither provenance childFuel context sources hinted initial values final := by
+  refine ⟨fun plainKept => ?_, argumentsHere.2⟩
+  rcases argumentsWithHints_kept_cases success with ⟨_, found⟩ | ⟨_, _, _, kept, _⟩
+  · exact OrderedExpressionCalls.of_call descend (argumentsHere.1 plainKept) found
+  · rw [plainKept] at kept
+    cases kept
+
+/-- Ordered element calls with no hints. -/
+theorem ArgumentCallsEither.plain {provenance : CallIndex → Prop} {childFuel : Nat}
+    {context : SourceInference.Context} {sources : List Syntax.Expr} {initial : State}
+    {values : List InferredExpression} {final : State}
+    (calls : OrderedExpressionCalls provenance context childFuel sources initial values final) :
+    ArgumentCallsEither provenance childFuel context sources none initial values final :=
+  ⟨fun _ => calls, fun _ _ kept => by cases kept⟩
+
+/-- A call's or a tuple's arguments, inferred either way, have retained typing bases in the
+same selected source. -/
+theorem argumentsRetainedBases_for
+    {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}
+    {row : SourceSpecialization.SpecializedFunction} {fuel : Nat}
+    {selected : BodySelection compiled row fuel}
+    {provenance : CallIndex → Prop}
+    (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
+    (descend : ChildClosed provenance) :
+    ∀ childFuel : Nat,
+    (∀ smaller, smaller < childFuel → ExpressionRetainedSoundnessFor provenance selected smaller) →
+    ∀ {hinted : Option (List Ty × State)} {inferenceContext : SourceInference.Context}
+      {expressions : List Syntax.Expr}
+      {initial resultState : State} {inferred : List InferredExpression}
+      {frames : List InitializedLetBinding} {target : SourceSemantics.Context},
+    HintedCompiledArgumentsReady provenance selected childFuel hinted initial expressions.length
+      target →
+    ArgumentCallsEither provenance childFuel inferenceContext expressions hinted initial inferred
+      resultState →
+    Detail.argumentsWithHints hinted (Detail.inferExprsFuel childFuel inferenceContext expressions initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel inferenceContext expressions
+        hints start) = .ok (inferred, resultState) →
+    ExecutableCoercionInterfaces.SourceInterfaces (checkingContext selected).signatures
+      selected.body.finalized.solvedRequirements selected.body.finalized.typedSource →
+    selected.body.finalized.substitution.SemanticallyExtends resultState.inference.substitution →
+    CheckingScope selected inferenceContext →
+    RecursiveExpressionInvariant (checkingContext selected) selected.body.finalized initial target →
+    ActualContext (checkingContext selected) selected.body.finalized frames target →
+    GeneralizedActualStateInvariant initial (evidenceSource selected) →
+    (∀ argument ∈ inferred, AttachedChildPreserved selected.body.finalized.substitution
+      (resultState.toTypedSource (bodyRoots selected)) selected.body.finalized.typedSource
+      selected.body.finalized.typedSource (evidenceSource selected) argument.id) →
+    resultState.integerPatterns ⊆ selected.body.returned.integerPatterns →
+    resultState.integerLiterals ⊆ selected.body.returned.integerLiterals →
+    resultState.requirements ⊆ selected.body.returned.requirements →
+    (∀ argument ∈ inferred, TemplateScopeCovered selected.body.finalized.typedSource target
+      (.expression argument.id)) →
+    (∀ argument ∈ inferred, ActualContext.Covers selected.body.finalized frames (.expression argument.id)) →
+    ArgumentTypingBasesValid (resultState.toTypedSource (bodyRoots selected))
+      selected.body.finalized.typedSource target selected.body.finalized.substitution inferred := by
+  intro childFuel recursive hinted inferenceContext expressions initial resultState inferred frames
+    target hintsReady calls success interfaces extension scope invariant actual operational
+    rawPreserved integerPatternsSubset integerLiteralsSubset requirementsSubset covered actualCovered
+  rcases argumentsWithHints_kept_cases success with
+    ⟨plainKept, found⟩ | ⟨hints, start, hintedEq, kept, run⟩
+  · exact expressionsRetainedBases_for checked childFuel recursive (calls.1 plainKept) found
+      interfaces extension scope invariant actual operational rawPreserved integerPatternsSubset
+      integerLiteralsSubset requirementsSubset covered actualCovered
+  · have frame := hintsReady.frame hints start hintedEq
+    have startBinders : start.localBinders = initial.localBinders := by
+      rw [frame.start_eq] <;> rfl
+    exact constructorArgumentsRetainedBases_for checked descend (hintsReady.sound hints start hintedEq)
+      (calls.2 hints start kept) run interfaces extension scope (invariant.argumentHintsStart frame)
+      actual (operational.argumentHintsStart frame) (hintsReady.below hints start hintedEq)
+      (hintsReady.admissible hints start hintedEq)
+      (fun binder member => hintsReady.safe hints start hintedEq binder (startBinders ▸ member))
+      rawPreserved integerPatternsSubset integerLiteralsSubset requirementsSubset covered
+      actualCovered
+
 /-- Existing unrestricted argument typing uses the same proof body. -/
 theorem expressionsRetainedBases
     {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}

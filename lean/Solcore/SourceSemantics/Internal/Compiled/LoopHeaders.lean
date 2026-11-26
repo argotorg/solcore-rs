@@ -6,6 +6,7 @@ import Solcore.SourceSemantics.Internal.Selected.Children
 import Solcore.SourceSemantics.Internal.Execution.CallGraph
 import Solcore.SourceSemantics.Internal.Compiled.PrivateDescent
 import Solcore.SourceSemantics.Internal.Privacy.Active
+import Solcore.SourceSemantics.Internal.Compiled.Calls
 
 /-!
 # Loop headers and builtin calls
@@ -158,15 +159,21 @@ theorem builtinCall_typing_for {callProvenance : CallIndex → Prop}
     {expected : Option Ty} {parentInitial initial argumentState resultState : State}
     {inferred : InferredExpression} {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
+    {hinted : Option (List Ty × State)}
     {name : String} {function : BuiltinFunctionId} {call : ExpressionId}
     (boundary : RetainedExpressionBoundary selected parentFuel inferenceContext expression expected
       parentInitial inferred resultState frames target)
     (invariant : RecursiveExpressionInvariant (checkingContext selected) selected.body.finalized initial target)
     (operational : GeneralizedActualStateInvariant initial (evidenceSource selected))
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
-    (argumentsHere : callProvenance (.expressions childFuel inferenceContext argumentSources initial arguments argumentState))
-    (argumentsSuccess : Detail.inferExprsFuel childFuel inferenceContext argumentSources initial =
-      .ok (arguments, argumentState))
+    (hintsReady : HintedCompiledArgumentsReady callProvenance selected childFuel hinted initial
+      argumentSources.length target)
+    (argumentsHere : ArgumentsProvenance callProvenance childFuel inferenceContext argumentSources
+      hinted initial arguments argumentState)
+    (argumentsSuccess : Detail.argumentsWithHints hinted
+      (Detail.inferExprsFuel childFuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel inferenceContext
+        argumentSources hints start) = .ok (arguments, argumentState))
     (recording : Detail.recordBuiltinFunctionCall expression callee name function arguments
       call expected argumentState = .ok (inferred, resultState)) :
     ExpressionTypingBase (resultState.toTypedSource (bodyRoots selected))
@@ -189,7 +196,7 @@ theorem builtinCall_typing_for {callProvenance : CallIndex → Prop}
   have requirementsSubset := boundary.requirements
   have covered := boundary.covered
   have actualCovered := boundary.actualCovered
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     signatureFormation functionsCanonical argumentsSuccess
   have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
     fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
@@ -229,8 +236,8 @@ theorem builtinCall_typing_for {callProvenance : CallIndex → Prop}
     exact integerLiteralsSubset
   have argumentRequirements := List.Subset.trans
     (Detail.recordBuiltinFunctionCall_requirements_subset recording) requirementsSubset
-  have argumentsTyped := expressionsRooted_for checked descend childFuel recursive
-    argumentsHere argumentsSuccess interfaces argumentExtension boundary.scope invariant actual operational
+  have argumentsTyped := argumentsRooted_for checked descend recursive
+    hintsReady argumentsHere argumentsSuccess interfaces argumentExtension boundary.scope invariant actual operational
     (fun argument member => (rawProper.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
     argumentPatterns argumentLiterals argumentRequirements
     (fun argument member => covered.expressionChild resources.graph_closed (boundary.directChildren (argumentEdge argument member)))
@@ -266,7 +273,8 @@ theorem builtinCall_typing
     (fun smaller less => by
       intro context source expected initial final value frames target _ boundary
       exact recursive smaller less boundary)
-    boundary invariant operational expectedBelow True.intro argumentsSuccess recording
+    boundary invariant operational expectedBelow HintedCompiledArgumentsReady.none
+    ArgumentsProvenance.trivial argumentsSuccess recording
 
 end Solcore.SourceSemantics.SourceCompiledGeneralizedSoundness
 end

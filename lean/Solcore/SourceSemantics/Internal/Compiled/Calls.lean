@@ -221,6 +221,68 @@ theorem constructorArgumentsRooted
   exact constructorArgumentsRooted_for (callProvenance := fun _ => True) checked true_childClosed
     (fun _ boundary => recursive boundary) True.intro accepted
 
+
+/-- A call's or a tuple's arguments, inferred either way, are checked in the same selected
+source at their own types; the hinted way's are its hints' under the final substitution. -/
+theorem argumentsRooted_for {callProvenance : CallIndex → Prop}
+    {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}
+    {row : SourceSpecialization.SpecializedFunction} {fuel childFuel : Nat}
+    {selected : BodySelection compiled row fuel}
+    (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
+    (descend : ChildClosed callProvenance)
+    (recursive : ∀ smaller, smaller < childFuel →
+      ExpressionRetainedSoundnessFor callProvenance selected smaller) :
+    ∀ {hinted : Option (List Ty × State)} {inferenceContext : SourceInference.Context}
+      {sources : List Syntax.Expr} {initial resultState : State}
+      {inferred : List InferredExpression}
+      {frames : List InitializedLetBinding} {target : SourceSemantics.Context},
+    HintedCompiledArgumentsReady callProvenance selected childFuel hinted initial sources.length
+      target →
+    ArgumentsProvenance callProvenance childFuel inferenceContext sources hinted initial inferred
+      resultState →
+    Detail.argumentsWithHints hinted (Detail.inferExprsFuel childFuel inferenceContext sources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel inferenceContext sources
+        hints start) = .ok (inferred, resultState) →
+    ExecutableCoercionInterfaces.SourceInterfaces (checkingContext selected).signatures
+      selected.body.finalized.solvedRequirements selected.body.finalized.typedSource →
+    selected.body.finalized.substitution.SemanticallyExtends resultState.inference.substitution →
+    CheckingScope selected inferenceContext →
+    RecursiveExpressionInvariant (checkingContext selected) selected.body.finalized initial target →
+    ActualContext (checkingContext selected) selected.body.finalized frames target →
+    GeneralizedActualStateInvariant initial (evidenceSource selected) →
+    (∀ argument ∈ inferred, RawSubtreePreserved (resultState.toTypedSource (bodyRoots selected))
+      (evidenceSource selected) (.expression argument.id)) →
+    resultState.integerPatterns ⊆ selected.body.returned.integerPatterns →
+    resultState.integerLiterals ⊆ selected.body.returned.integerLiterals →
+    resultState.requirements ⊆ selected.body.returned.requirements →
+    (∀ argument ∈ inferred, TemplateScopeCovered selected.body.finalized.typedSource target
+      (.expression argument.id)) →
+    (∀ argument ∈ inferred, ActualContext.Covers selected.body.finalized frames (.expression argument.id)) →
+    ExpressionsHaveTypes selected.body.finalized.typedSource target (inferred.map (·.id))
+      (inferred.map fun argument => selected.body.finalized.substitution.apply argument.type) := by
+  intro hinted inferenceContext sources initial resultState inferred frames target hintsReady
+    argumentsHere success interfaces extension scope invariant actual operational rawPreserved
+    integerPatternsSubset integerLiteralsSubset requirementsSubset covered actualCovered
+  rcases argumentsWithHints_kept_cases success with
+    ⟨plainKept, found⟩ | ⟨hints, start, hintedEq, kept, run⟩
+  · exact expressionsRooted_for checked descend childFuel recursive (argumentsHere.1 plainKept) found
+      interfaces extension scope invariant actual operational rawPreserved integerPatternsSubset
+      integerLiteralsSubset requirementsSubset covered actualCovered
+  · have frame := hintsReady.frame hints start hintedEq
+    have startInvariant := invariant.argumentHintsStart frame
+    have startBinders : start.localBinders = initial.localBinders := by
+      rw [frame.start_eq] <;> rfl
+    have typed := constructorArgumentsRooted_for checked descend
+      (hintsReady.sound hints start hintedEq) (argumentsHere.2 hints start kept) run interfaces
+      extension scope startInvariant actual (operational.argumentHintsStart frame)
+      (hintsReady.below hints start hintedEq) (hintsReady.admissible hints start hintedEq)
+      (fun binder member => hintsReady.safe hints start hintedEq binder (startBinders ▸ member))
+      rawPreserved integerPatternsSubset integerLiteralsSubset requirementsSubset covered
+      actualCovered
+    rw [inferConstructorArgumentsFuel_types_apply_eq startInvariant.ready (scope.formation checked)
+      (scope.functionsCanonical checked) (hintsReady.below hints start hintedEq) run extension]
+    exact typed
+
 end Solcore.SourceSemantics.SourceCompiledGeneralizedSoundness
 end
 
@@ -245,15 +307,21 @@ theorem indirectCall_typing_for {callProvenance : CallIndex → Prop}
     {expected : Option Ty} {parentInitial initial argumentState calleeState resultState : State}
     {inferred callee : InferredExpression} {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
+    {hinted : Option (List Ty × State)}
     {call : ExpressionId} {application : Detail.IndirectApplicationResult}
     (boundary : RetainedExpressionBoundary selected parentFuel inferenceContext expression expected
       parentInitial inferred resultState frames target)
     (invariant : RecursiveExpressionInvariant (checkingContext selected) selected.body.finalized initial target)
     (operational : GeneralizedActualStateInvariant initial (evidenceSource selected))
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
-    (argumentsHere : callProvenance (.expressions childFuel inferenceContext argumentSources initial arguments argumentState))
-    (argumentsSuccess : Detail.inferExprsFuel childFuel inferenceContext argumentSources initial =
-      .ok (arguments, argumentState))
+    (hintsReady : HintedCompiledArgumentsReady callProvenance selected childFuel hinted initial
+      argumentSources.length target)
+    (argumentsHere : ArgumentsProvenance callProvenance childFuel inferenceContext argumentSources
+      hinted initial arguments argumentState)
+    (argumentsSuccess : Detail.argumentsWithHints hinted
+      (Detail.inferExprsFuel childFuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel inferenceContext
+        argumentSources hints start) = .ok (arguments, argumentState))
     (calleeHere : callProvenance (.expression childFuel inferenceContext calleeSource none argumentState callee calleeState))
     (calleeSuccess : Detail.inferExprFuel childFuel inferenceContext calleeSource none argumentState =
       .ok (callee, calleeState))
@@ -285,7 +353,7 @@ theorem indirectCall_typing_for {callProvenance : CallIndex → Prop}
     have same := congrArg Prod.fst recording
     simpa only [Detail.recordIndirectCall_fst] using same.symm
   subst inferred
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     signatureFormation functionsCanonical argumentsSuccess
   have calleeProperties := Detail.inferExprFuel_inferenceProperties argumentProperties.2.1
     signatureFormation functionsCanonical (by simp) calleeSuccess
@@ -301,8 +369,10 @@ theorem indirectCall_typing_for {callProvenance : CallIndex → Prop}
   have applicationExtension := resultSubstitutionExtension.trans recordProperties.1.substitution_extends
   have calleeExtension := applicationExtension.trans applicationProperties.1.substitution_extends
   have argumentExtension := calleeExtension.trans calleeProperties.1.substitution_extends
-  have argumentInvariant := invariant.ofExpressions signatureFormation functionsCanonical argumentExtension argumentsSuccess
-  have argumentOperational := operational.ofExpressions invariant.ready catalog signatureFormation functionsCanonical argumentsSuccess
+  have argumentInvariant := invariant.ofArguments signatureFormation functionsCanonical
+    hintsReady.frame hintsReady.below argumentExtension argumentsSuccess
+  have argumentOperational := operational.ofArguments invariant.ready catalog signatureFormation
+    functionsCanonical hintsReady.frame hintsReady.below hintsReady.safe argumentsSuccess
   have argumentToCallee := inferExprFuel_success_typingSourceExtends calleeSuccess argumentInvariant.nodesBelow roots
   have metadata := applyFunctionType_metadata applicationSuccess
   have calleeToApplication : TypingSourceExtends (calleeState.toTypedSource roots)
@@ -371,9 +441,9 @@ theorem indirectCall_typing_for {callProvenance : CallIndex → Prop}
     have recorded := Detail.recordIndirectCall_requirements_subset expression callee arguments application
     rw [recording] at recorded
     exact recorded.trans requirementsSubset
-  have argumentsTyped := expressionsRooted_for checked descend childFuel
+  have argumentsTyped := argumentsRooted_for checked descend
     (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self childFuel)))
-    argumentsHere argumentsSuccess interfaces argumentExtension boundary.scope invariant actual operational
+    hintsReady argumentsHere argumentsSuccess interfaces argumentExtension boundary.scope invariant actual operational
     (fun argument member => (rawProper.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
     ((Detail.inferExprFuel_integerPatterns_subset calleeSuccess).trans calleePatterns)
     ((Detail.inferExprFuel_integerLiterals_subset calleeSuccess).trans calleeLiterals)
@@ -451,7 +521,8 @@ theorem indirectCall_typing
     (fun smaller less => by
       intro context source expected initial final value frames target _ boundary
       exact recursive smaller less boundary)
-    boundary invariant operational expectedBelow True.intro argumentsSuccess True.intro calleeSuccess applicationSuccess recording
+    boundary invariant operational expectedBelow HintedCompiledArgumentsReady.none
+    ArgumentsProvenance.trivial argumentsSuccess True.intro calleeSuccess applicationSuccess recording
 
 end Solcore.SourceSemantics.SourceCompiledGeneralizedSoundness
 end
@@ -474,11 +545,13 @@ theorem selectedCall_typing_for
     {selected : BodySelection compiled row fuel}
     {provenance : CallIndex → Prop}
     (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
+    (descend : ChildClosed provenance)
     (recursive : ∀ smaller, smaller < childFuel → ExpressionRetainedSoundnessFor provenance selected smaller)
     {inferenceContext : SourceInference.Context} {expression callee : Syntax.Expr}
     {expected : Option Ty} {parentInitial initial argumentState resultState : State}
     {inferred : InferredExpression} {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
+    {hinted : Option (List Ty × State)}
     {name : String} {candidates : List ProgramFunctionSignature}
     {integerLiteralOrigins : List IntegerLiteralOrigin} {call : ExpressionId}
     {attempt : Detail.CandidateAttemptResult}
@@ -487,10 +560,14 @@ theorem selectedCall_typing_for
     (invariant : RecursiveExpressionInvariant (checkingContext selected) selected.body.finalized initial target)
     (operational : GeneralizedActualStateInvariant initial (evidenceSource selected))
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
-    (argumentCalls : OrderedExpressionCalls provenance inferenceContext childFuel
-      argumentSources initial arguments argumentState)
-    (argumentsSuccess : Detail.inferExprsFuel childFuel inferenceContext argumentSources initial =
-      .ok (arguments, argumentState))
+    (hintsReady : HintedCompiledArgumentsReady provenance selected childFuel hinted initial
+      argumentSources.length target)
+    (argumentCalls : ArgumentCallsEither provenance childFuel inferenceContext argumentSources hinted
+      initial arguments argumentState)
+    (argumentsSuccess : Detail.argumentsWithHints hinted
+      (Detail.inferExprsFuel childFuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel inferenceContext
+        argumentSources hints start) = .ok (arguments, argumentState))
     (selectionSuccess : Detail.selectFunctionCandidateFrom inferenceContext name candidates arguments
       integerLiteralOrigins call expected argumentState = .ok attempt)
     (recording : Detail.recordSelectedCall expression callee name arguments attempt = (inferred, resultState))
@@ -531,7 +608,7 @@ theorem selectedCall_typing_for
   obtain ⟨signature, _, signatureMember, signatureCanonical, schemeBelow, candidateSuccess⟩ :=
     selectFunctionCandidateFrom_success_semanticCandidate signatureFormation functionsCanonical
       activeSignaturesEq candidatesSubset selectionSuccess
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     signatureFormation functionsCanonical argumentsSuccess
   have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
     fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
@@ -542,7 +619,7 @@ theorem selectedCall_typing_for
   rw [recording] at recordProperties
   have attemptExtension := resultSubstitutionExtension.trans recordProperties.1.substitution_extends
   have argumentExtension := attemptExtension.trans candidateProperties.1.substitution_extends
-  have argumentIdsUnique := Detail.inferExprsFuel_success_ids_nodup argumentsSuccess
+  have argumentIdsUnique := argumentsWithHints_success_ids_nodup argumentsSuccess
   have entryIds : attempt.argumentCoercions.map (·.expression) = arguments.map (·.id) :=
     Detail.tryFunctionCandidate_some_argumentCoercion_expression_ids signatureCanonical candidateSuccess
   have entryIdsUnique : (attempt.argumentCoercions.map (·.expression)).Nodup := by
@@ -596,7 +673,8 @@ theorem selectedCall_typing_for
     rw [recordSuccess, Detail.SelectedMetadata.tryFunctionCandidate_integerLiterals_eq candidateSuccess] at recordedLiterals
     rw [← recordedLiterals]
     exact integerLiteralsSubset
-  have argumentBases := expressionsRetainedBases_for checked childFuel recursive argumentCalls argumentsSuccess
+  have argumentBases := argumentsRetainedBases_for checked descend childFuel recursive hintsReady
+    argumentCalls argumentsSuccess
     interfaces argumentExtension boundary.scope invariant actual operational argumentPreserved
     argumentPatterns argumentLiterals argumentRequirements
     (fun argument member => covered.expressionChild resources.graph_closed (boundary.directChildren (argumentEdge argument member)))
@@ -688,11 +766,12 @@ theorem selectedCall_typing
     (candidatesSubset : candidates ⊆ inferenceContext.signatures.functions) :
     ExpressionTypingBase (resultState.toTypedSource (bodyRoots selected))
       selected.body.finalized.typedSource target selected.body.finalized.substitution inferred := by
-  exact selectedCall_typing_for (provenance := fun _ => True) checked
+  exact selectedCall_typing_for (provenance := fun _ => True) checked true_childClosed
     (fun smaller less => by
       intro context source expected initial final value frames target _ boundary
       exact recursive smaller less boundary)
-    boundary invariant operational expectedBelow (OrderedExpressionCalls.of_accepted argumentsSuccess)
+    boundary invariant operational expectedBelow HintedCompiledArgumentsReady.none
+    (ArgumentCallsEither.plain (OrderedExpressionCalls.of_accepted argumentsSuccess))
     argumentsSuccess selectionSuccess recording candidatesSubset
 
 end Solcore.SourceSemantics.SourceCompiledGeneralizedSoundness

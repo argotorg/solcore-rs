@@ -2424,7 +2424,7 @@ open Frontend Frontend.SourceInference TypeSystem
 
 /-- A call's or a tuple's arguments, inferred either way, extend the typing source: the hints'
 start state has the arm's nodes and owner. -/
-private theorem argumentsWithHints_typingSourceExtends {fuel : Nat}
+theorem argumentsWithHints_typingSourceExtends {fuel : Nat}
     {context : Frontend.SourceInference.Context} {sources : List Syntax.Expr}
     {hinted : Option (List Ty × State)} {state : State} {result : List InferredExpression × State}
     (frame : ∀ hints start, hinted = some (hints, start) →

@@ -103,22 +103,6 @@ theorem argumentsWithHints_kept_cases {hinted : Option (List Ty × State)}
             dsimp only
             rw [if_neg kept]
 
-/-- No tuple gives hints yet, so a tuple's choice keeps none. The proofs that take this, with
-`tupleArguments_plain`, are the ones to generalize when tuples give hints. -/
-theorem tupleArguments_kept_none {expected : Option Ty} {arity : Nat} {state : State}
-    {infer : List Ty → State → Except Error (List InferredExpression × State)} :
-    keptArgumentHints (tupleElementHints expected arity state) infer = none := by
-  unfold tupleElementHints
-  rfl
-
-/-- No call gives hints yet, so a call's choice keeps none; as `tupleArguments_kept_none`. -/
-theorem callArguments_kept_none {context : SourceInference.Context} {callee : Syntax.Expr}
-    {arity : Nat} {state : State}
-    {infer : List Ty → State → Except Error (List InferredExpression × State)} :
-    keptArgumentHints (callArgumentHints context callee arity state) infer = none := by
-  unfold callArgumentHints
-  rfl
-
 /-- The hints' start state is progress from the arm's, and ready when the arm's is: it differs
 only in its type-variable counter. -/
 theorem argumentHints_start_ready {state start : State} {arity : Nat} {hints : List Ty}

@@ -2,6 +2,7 @@ import Solcore.SourceSemantics.Internal.Compiled.BodySelection
 import Solcore.SourceSemantics.Internal.Compiled.Contracts
 import Solcore.SourceSemantics.Internal.Selected.Expressions
 import Solcore.SourceSemantics.Internal.Selected.Operators
+import Solcore.SourceSemantics.Internal.Compiled.Calls
 
 /-!
 # Atomic, group and tuple expressions
@@ -435,10 +436,22 @@ theorem expressionRetained_tuple_for
     exact boundary.expectedBelow
   obtain ⟨elementsResult, elementsState, elementsSuccess, recorded⟩ :=
     Detail.inferExprFuel_success_tuple_facts expressionEq allocationEq boundary.accepted
-  have chosen := elementsSuccess
-  -- No tuple gives hints yet (`tupleArguments_plain`).
-  rw [Detail.tupleArguments_plain] at elementsSuccess
-  have properties := Detail.inferExprsFuel_inferenceProperties allocatedInvariant.ready
+  have allocatedExpectedSafe : ∀ binder ∈ allocated.localBinders, ∀ type ∈ expected,
+      ProtectedVariables.Safe binder.scheme.quantified allocated type := by
+    rw [← show initial.allocateExpressionId.2 = allocated from congrArg Prod.snd allocationEq]
+    exact boundary.expectedSafe
+  have hintsReady : HintedCompiledArgumentsReady provenance selected childFuel
+      (Detail.tupleElementHints expected elements.elements.length allocated) allocated
+      elements.elements.length target :=
+    ⟨fun _ _ hinted => Detail.tupleElementHints_frame hinted,
+      fun _ _ hinted => Detail.tupleElementHints_variablesBelow allocatedInvariant.ready
+        allocatedExpected hinted,
+      fun _ _ hinted => tupleElementHints_finalAdmissible allocatedInvariant
+        boundary.expectedAdmissible hinted,
+      fun _ _ hinted binder member => ProtectedVariables.tupleElementHints_safe
+        allocatedInvariant.ready (allocatedExpectedSafe binder member) hinted,
+      fun _ _ _ => recursive childFuel (Nat.lt_succ_self childFuel)⟩
+  have properties := hintsReady.inferenceProperties allocatedInvariant.ready
     (boundary.scope.formation checked) (boundary.scope.functionsCanonical checked) elementsSuccess
   have elementsExpected : ∀ type ∈ expected, type.VariablesBelow elementsState.inference.next := by
     intro type member
@@ -455,7 +468,7 @@ theorem expressionRetained_tuple_for
     have stateEq : initial.allocateExpressionId.2 = allocated := congrArg Prod.snd allocationEq
     rw [← stateEq]
     rfl
-  have allocatedToElements := inferExprsFuel_success_typingSourceExtends_under_bound
+  have allocatedToElements := argumentsWithHints_typingSourceExtends hintsReady.frame
     elementsSuccess allocatedInvariant.nodesBelow (bodyRoots selected)
   have elementsToParent : TypingSourceExtends (elementsState.toTypedSource (bodyRoots selected))
       (resultState.toTypedSource (bodyRoots selected)) := by
@@ -478,12 +491,11 @@ theorem expressionRetained_tuple_for
     exact boundary.integerLiterals
   have childRequirements := List.Subset.trans
     (Detail.recordExpressionWithExpected_requirements_subset recorded) boundary.requirements
-  have elementsHere := descend here
-    (ChildStep.expression_tuple boundary.accepted expressionEq allocationEq elementsSuccess chosen
-      tupleArguments_kept_none)
-  have typed := expressionsRooted_for checked descend childFuel
+  have elementsHere := ArgumentsProvenance.tuple descend here boundary.accepted expressionEq
+    allocationEq elementsSuccess
+  have typed := argumentsRooted_for checked descend
     (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self childFuel)))
-    elementsHere elementsSuccess boundary.interfaces elementsExtension boundary.scope
+    hintsReady elementsHere elementsSuccess boundary.interfaces elementsExtension boundary.scope
     allocatedInvariant boundary.actual allocatedOperational
     (fun element member => (boundary.rawProper.childSubtree (edge element member)).monoBefore elementsToParent)
     childPatterns childLiterals childRequirements

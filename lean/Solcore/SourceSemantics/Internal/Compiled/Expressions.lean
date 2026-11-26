@@ -354,10 +354,11 @@ theorem expressionRetained_unary_for
       have allocatedOperational : GeneralizedActualStateInvariant allocated (evidenceSource selected) := by
         rw [← show initial.allocateExpressionId.2 = allocated from congrArg Prod.snd allocationEq]
         exact boundary.operational.allocateExpressionId
-      exact selectedCall_typing_for checked recursive boundary
+      exact selectedCall_typing_for checked descend recursive boundary
         (boundary.invariant.allocateExpressionId allocationEq) allocatedOperational
         (by simpa only [allocateExpressionId_inferenceNext_eq allocationEq] using boundary.expectedBelow)
-        argumentCalls argumentsSuccess selectedCall recorded (Detail.functionsNamed_success_subset_catalog lookup)
+        HintedCompiledArgumentsReady.none (ArgumentCallsEither.plain argumentCalls) argumentsSuccess
+        selectedCall recorded (Detail.functionsNamed_success_subset_catalog lookup)
 
 theorem expressionRetained_unary
     {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}
@@ -1773,14 +1774,19 @@ theorem lengthMethodCall_typing_for {callProvenance : CallIndex → Prop}
     {expected : Option Ty} {parentInitial initial argumentState calleeState resultState : State}
     {inferred callee : InferredExpression} {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
+    {hinted : Option (List Ty × State)}
     {call : ExpressionId}
     (boundary : RetainedExpressionBoundary selected parentFuel inferenceContext expression expected
       parentInitial inferred resultState frames target)
     (invariant : RecursiveExpressionInvariant (checkingContext selected) selected.body.finalized initial target)
     (operational : GeneralizedActualStateInvariant initial (evidenceSource selected))
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
-    (argumentsSuccess : Detail.inferExprsFuel childFuel inferenceContext argumentSources initial =
-      .ok (arguments, argumentState))
+    (hintsReady : HintedCompiledArgumentsReady callProvenance selected childFuel hinted initial
+      argumentSources.length target)
+    (argumentsSuccess : Detail.argumentsWithHints hinted
+      (Detail.inferExprsFuel childFuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel inferenceContext
+        argumentSources hints start) = .ok (arguments, argumentState))
     (calleeHere : callProvenance (.expression childFuel inferenceContext calleeSource none argumentState callee calleeState))
     (calleeSuccess : Detail.inferExprFuel childFuel inferenceContext calleeSource none argumentState =
       .ok (callee, calleeState))
@@ -1793,7 +1799,7 @@ theorem lengthMethodCall_typing_for {callProvenance : CallIndex → Prop}
   have signatureFormation := boundary.scope.formation checked
   have functionsCanonical := boundary.scope.functionsCanonical checked
   have catalog := boundary.scope.catalog checked
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     signatureFormation functionsCanonical argumentsSuccess
   have calleeProperties := Detail.inferExprFuel_inferenceProperties argumentProperties.2.1
     signatureFormation functionsCanonical (by simp) calleeSuccess
@@ -1803,8 +1809,10 @@ theorem lengthMethodCall_typing_for {callProvenance : CallIndex → Prop}
     calleeProperties.2.1 calleeProperties.2.2 expectedAtCallee recording
   have calleeExtension := boundary.extension.trans recordProperties.1.substitution_extends
   have argumentExtension := calleeExtension.trans calleeProperties.1.substitution_extends
-  have argumentInvariant := invariant.ofExpressions signatureFormation functionsCanonical argumentExtension argumentsSuccess
-  have argumentOperational := operational.ofExpressions invariant.ready catalog signatureFormation functionsCanonical argumentsSuccess
+  have argumentInvariant := invariant.ofArguments signatureFormation functionsCanonical
+    hintsReady.frame hintsReady.below argumentExtension argumentsSuccess
+  have argumentOperational := operational.ofArguments invariant.ready catalog signatureFormation
+    functionsCanonical hintsReady.frame hintsReady.below hintsReady.safe argumentsSuccess
   have calleeToParent : TypingSourceExtends (calleeState.toTypedSource roots)
       (resultState.toTypedSource roots) :=
     ⟨Detail.recordExpressionWithExpected_preserves_owner recording,
@@ -1863,15 +1871,21 @@ theorem arrayLengthCall_typing_for {callProvenance : CallIndex → Prop}
     {expected : Option Ty} {parentInitial initial argumentState resultState : State}
     {inferred : InferredExpression} {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
+    {hinted : Option (List Ty × State)}
     {array : InferredExpression} {call : ExpressionId}
     (boundary : RetainedExpressionBoundary selected parentFuel inferenceContext expression expected
       parentInitial inferred resultState frames target)
     (invariant : RecursiveExpressionInvariant (checkingContext selected) selected.body.finalized initial target)
     (operational : GeneralizedActualStateInvariant initial (evidenceSource selected))
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
-    (argumentsHere : callProvenance (.expressions childFuel inferenceContext argumentSources initial arguments argumentState))
-    (argumentsSuccess : Detail.inferExprsFuel childFuel inferenceContext argumentSources initial =
-      .ok (arguments, argumentState))
+    (hintsReady : HintedCompiledArgumentsReady callProvenance selected childFuel hinted initial
+      argumentSources.length target)
+    (argumentsHere : ArgumentsProvenance callProvenance childFuel inferenceContext argumentSources
+      hinted initial arguments argumentState)
+    (argumentsSuccess : Detail.argumentsWithHints hinted
+      (Detail.inferExprsFuel childFuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel inferenceContext
+        argumentSources hints start) = .ok (arguments, argumentState))
     (argument : Detail.arrayLengthArgument arguments argumentState = .ok array)
     (recording : Detail.recordExpressionWithExpected inferenceContext expression call
       (.fixed .uint256) (.arrayLength array.id) [] expected argumentState = .ok (inferred, resultState)) :
@@ -1882,7 +1896,7 @@ theorem arrayLengthCall_typing_for {callProvenance : CallIndex → Prop}
   have resources := selected.body.resources
   obtain ⟨argumentsEq, element, resolved⟩ := Detail.arrayLengthArgument_ok argument
   subst argumentsEq
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     (boundary.scope.formation checked) (boundary.scope.functionsCanonical checked) argumentsSuccess
   have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
     fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
@@ -1908,8 +1922,8 @@ theorem arrayLengthCall_typing_for {callProvenance : CallIndex → Prop}
     exact boundary.integerLiterals
   have argumentRequirements := List.Subset.trans
     (Detail.recordExpressionWithExpected_requirements_subset recording) boundary.requirements
-  have argumentsTyped := expressionsRooted_for checked descend childFuel recursive
-    argumentsHere argumentsSuccess boundary.interfaces argumentExtension boundary.scope invariant
+  have argumentsTyped := argumentsRooted_for checked descend recursive
+    hintsReady argumentsHere argumentsSuccess boundary.interfaces argumentExtension boundary.scope invariant
     boundary.actual operational
     (fun argument member => (boundary.rawProper.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
     argumentPatterns argumentLiterals argumentRequirements
@@ -1940,15 +1954,21 @@ theorem toArrayCall_typing_for {callProvenance : CallIndex → Prop}
     {expected : Option Ty} {parentInitial initial argumentState resultState : State}
     {inferred : InferredExpression} {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
+    {hinted : Option (List Ty × State)}
     {copied : InferredExpression × Ty} {call : ExpressionId}
     (boundary : RetainedExpressionBoundary selected parentFuel inferenceContext expression expected
       parentInitial inferred resultState frames target)
     (invariant : RecursiveExpressionInvariant (checkingContext selected) selected.body.finalized initial target)
     (operational : GeneralizedActualStateInvariant initial (evidenceSource selected))
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
-    (argumentsHere : callProvenance (.expressions childFuel inferenceContext argumentSources initial arguments argumentState))
-    (argumentsSuccess : Detail.inferExprsFuel childFuel inferenceContext argumentSources initial =
-      .ok (arguments, argumentState))
+    (hintsReady : HintedCompiledArgumentsReady callProvenance selected childFuel hinted initial
+      argumentSources.length target)
+    (argumentsHere : ArgumentsProvenance callProvenance childFuel inferenceContext argumentSources
+      hinted initial arguments argumentState)
+    (argumentsSuccess : Detail.argumentsWithHints hinted
+      (Detail.inferExprsFuel childFuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel inferenceContext
+        argumentSources hints start) = .ok (arguments, argumentState))
     (argument : Detail.sliceCopyArgument arguments argumentState = .ok copied)
     (recording : Detail.recordExpressionWithExpected inferenceContext expression call
       (Ty.array copied.2) (.toArray copied.2 copied.1.id) [] expected argumentState =
@@ -1960,7 +1980,7 @@ theorem toArrayCall_typing_for {callProvenance : CallIndex → Prop}
   have resources := selected.body.resources
   obtain ⟨argumentsEq, base, resolved, view⟩ := Detail.sliceCopyArgument_ok argument
   subst argumentsEq
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     (boundary.scope.formation checked) (boundary.scope.functionsCanonical checked) argumentsSuccess
   have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
     fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
@@ -1988,8 +2008,8 @@ theorem toArrayCall_typing_for {callProvenance : CallIndex → Prop}
     exact boundary.integerLiterals
   have argumentRequirements := List.Subset.trans
     (Detail.recordExpressionWithExpected_requirements_subset recording) boundary.requirements
-  have argumentsTyped := expressionsRooted_for checked descend childFuel recursive
-    argumentsHere argumentsSuccess boundary.interfaces argumentExtension boundary.scope invariant
+  have argumentsTyped := argumentsRooted_for checked descend recursive
+    hintsReady argumentsHere argumentsSuccess boundary.interfaces argumentExtension boundary.scope invariant
     boundary.actual operational
     (fun argument member => (boundary.rawProper.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
     argumentPatterns argumentLiterals argumentRequirements
@@ -2016,15 +2036,21 @@ theorem elementRefCall_typing_for {callProvenance : CallIndex → Prop}
     {expected : Option Ty} {parentInitial initial argumentState resultState : State}
     {inferred : InferredExpression} {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
+    {hinted : Option (List Ty × State)}
     {reference : InferredExpression × InferredExpression × Ty} {call : ExpressionId}
     (boundary : RetainedExpressionBoundary selected parentFuel inferenceContext expression expected
       parentInitial inferred resultState frames target)
     (invariant : RecursiveExpressionInvariant (checkingContext selected) selected.body.finalized initial target)
     (operational : GeneralizedActualStateInvariant initial (evidenceSource selected))
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
-    (argumentsHere : callProvenance (.expressions childFuel inferenceContext argumentSources initial arguments argumentState))
-    (argumentsSuccess : Detail.inferExprsFuel childFuel inferenceContext argumentSources initial =
-      .ok (arguments, argumentState))
+    (hintsReady : HintedCompiledArgumentsReady callProvenance selected childFuel hinted initial
+      argumentSources.length target)
+    (argumentsHere : ArgumentsProvenance callProvenance childFuel inferenceContext argumentSources
+      hinted initial arguments argumentState)
+    (argumentsSuccess : Detail.argumentsWithHints hinted
+      (Detail.inferExprsFuel childFuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel inferenceContext
+        argumentSources hints start) = .ok (arguments, argumentState))
     (argument : Detail.elementRefArguments arguments argumentState = .ok reference)
     (recording : Detail.recordExpressionWithExpected inferenceContext expression call
       (Ty.memref reference.2.2) (.elementRef reference.1.id reference.2.1.id) [] expected
@@ -2036,7 +2062,7 @@ theorem elementRefCall_typing_for {callProvenance : CallIndex → Prop}
   have resources := selected.body.resources
   obtain ⟨argumentsEq, resolved⟩ := Detail.elementRefArguments_ok argument
   subst argumentsEq
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     (boundary.scope.formation checked) (boundary.scope.functionsCanonical checked) argumentsSuccess
   have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
     fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
@@ -2064,8 +2090,8 @@ theorem elementRefCall_typing_for {callProvenance : CallIndex → Prop}
     exact boundary.integerLiterals
   have argumentRequirements := List.Subset.trans
     (Detail.recordExpressionWithExpected_requirements_subset recording) boundary.requirements
-  have argumentsTyped := expressionsRooted_for checked descend childFuel recursive
-    argumentsHere argumentsSuccess boundary.interfaces argumentExtension boundary.scope invariant
+  have argumentsTyped := argumentsRooted_for checked descend recursive
+    hintsReady argumentsHere argumentsSuccess boundary.interfaces argumentExtension boundary.scope invariant
     boundary.actual operational
     (fun argument member => (boundary.rawProper.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
     argumentPatterns argumentLiterals argumentRequirements
@@ -2104,15 +2130,21 @@ theorem memrefLoadCall_typing_for {callProvenance : CallIndex → Prop}
     {expected : Option Ty} {parentInitial initial argumentState resultState : State}
     {inferred : InferredExpression} {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
+    {hinted : Option (List Ty × State)}
     {loaded : InferredExpression × Ty} {call : ExpressionId}
     (boundary : RetainedExpressionBoundary selected parentFuel inferenceContext expression expected
       parentInitial inferred resultState frames target)
     (invariant : RecursiveExpressionInvariant (checkingContext selected) selected.body.finalized initial target)
     (operational : GeneralizedActualStateInvariant initial (evidenceSource selected))
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
-    (argumentsHere : callProvenance (.expressions childFuel inferenceContext argumentSources initial arguments argumentState))
-    (argumentsSuccess : Detail.inferExprsFuel childFuel inferenceContext argumentSources initial =
-      .ok (arguments, argumentState))
+    (hintsReady : HintedCompiledArgumentsReady callProvenance selected childFuel hinted initial
+      argumentSources.length target)
+    (argumentsHere : ArgumentsProvenance callProvenance childFuel inferenceContext argumentSources
+      hinted initial arguments argumentState)
+    (argumentsSuccess : Detail.argumentsWithHints hinted
+      (Detail.inferExprsFuel childFuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel inferenceContext
+        argumentSources hints start) = .ok (arguments, argumentState))
     (argument : Detail.memrefLoadArgument arguments argumentState = .ok loaded)
     (recording : Detail.recordExpressionWithExpected inferenceContext expression call
       loaded.2 (.memrefLoad loaded.1.id) [] expected argumentState =
@@ -2124,7 +2156,7 @@ theorem memrefLoadCall_typing_for {callProvenance : CallIndex → Prop}
   have resources := selected.body.resources
   obtain ⟨argumentsEq, resolved⟩ := Detail.memrefLoadArgument_ok argument
   subst argumentsEq
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     (boundary.scope.formation checked) (boundary.scope.functionsCanonical checked) argumentsSuccess
   have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
     fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
@@ -2152,8 +2184,8 @@ theorem memrefLoadCall_typing_for {callProvenance : CallIndex → Prop}
     exact boundary.integerLiterals
   have argumentRequirements := List.Subset.trans
     (Detail.recordExpressionWithExpected_requirements_subset recording) boundary.requirements
-  have argumentsTyped := expressionsRooted_for checked descend childFuel recursive
-    argumentsHere argumentsSuccess boundary.interfaces argumentExtension boundary.scope invariant
+  have argumentsTyped := argumentsRooted_for checked descend recursive
+    hintsReady argumentsHere argumentsSuccess boundary.interfaces argumentExtension boundary.scope invariant
     boundary.actual operational
     (fun argument member => (boundary.rawProper.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
     argumentPatterns argumentLiterals argumentRequirements
@@ -2180,15 +2212,21 @@ theorem memrefStoreCall_typing_for {callProvenance : CallIndex → Prop}
     {expected : Option Ty} {parentInitial initial argumentState unifiedState resultState : State}
     {inferred : InferredExpression} {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
     {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
+    {hinted : Option (List Ty × State)}
     {stored : InferredExpression × InferredExpression × Ty} {call : ExpressionId}
     (boundary : RetainedExpressionBoundary selected parentFuel inferenceContext expression expected
       parentInitial inferred resultState frames target)
     (invariant : RecursiveExpressionInvariant (checkingContext selected) selected.body.finalized initial target)
     (operational : GeneralizedActualStateInvariant initial (evidenceSource selected))
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
-    (argumentsHere : callProvenance (.expressions childFuel inferenceContext argumentSources initial arguments argumentState))
-    (argumentsSuccess : Detail.inferExprsFuel childFuel inferenceContext argumentSources initial =
-      .ok (arguments, argumentState))
+    (hintsReady : HintedCompiledArgumentsReady callProvenance selected childFuel hinted initial
+      argumentSources.length target)
+    (argumentsHere : ArgumentsProvenance callProvenance childFuel inferenceContext argumentSources
+      hinted initial arguments argumentState)
+    (argumentsSuccess : Detail.argumentsWithHints hinted
+      (Detail.inferExprsFuel childFuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel inferenceContext
+        argumentSources hints start) = .ok (arguments, argumentState))
     (argument : Detail.memrefStoreArguments arguments argumentState = .ok stored)
     (unification : Detail.unify argumentState stored.2.1.type stored.2.2 = .ok unifiedState)
     (recording : Detail.recordExpressionWithExpected inferenceContext expression call
@@ -2201,7 +2239,7 @@ theorem memrefStoreCall_typing_for {callProvenance : CallIndex → Prop}
   have resources := selected.body.resources
   obtain ⟨argumentsEq, resolved⟩ := Detail.memrefStoreArguments_ok argument
   subst argumentsEq
-  have argumentProperties := Detail.inferExprsFuel_inferenceProperties invariant.ready
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
     (boundary.scope.formation checked) (boundary.scope.functionsCanonical checked) argumentsSuccess
   have operands := Detail.memrefStore_operands_variablesBelow argumentProperties.2.1
     argumentProperties.2.2 argument
@@ -2256,8 +2294,8 @@ theorem memrefStoreCall_typing_for {callProvenance : CallIndex → Prop}
     apply Detail.recordExpressionWithExpected_requirements_subset recording
     rw [Detail.unify_requirements_eq unification]
     exact member
-  have argumentsTyped := expressionsRooted_for checked descend childFuel recursive
-    argumentsHere argumentsSuccess boundary.interfaces argumentExtension boundary.scope invariant
+  have argumentsTyped := argumentsRooted_for checked descend recursive
+    hintsReady argumentsHere argumentsSuccess boundary.interfaces argumentExtension boundary.scope invariant
     boundary.actual operational
     (fun argument member => (boundary.rawProper.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
     argumentPatterns argumentLiterals argumentRequirements
@@ -2296,81 +2334,75 @@ theorem expressionRetained_call_for {callProvenance : CallIndex → Prop}
   have expectedBelow : ∀ type ∈ expected, type.VariablesBelow allocated.inference.next := by
     rw [allocateExpressionId_inferenceNext_eq allocation]
     exact boundary.expectedBelow
+  have hintsReady : HintedCompiledArgumentsReady callProvenance selected childFuel
+      (Detail.callArgumentHints inferenceContext callee arguments.elements.length allocated)
+      allocated arguments.elements.length target :=
+    ⟨fun _ _ hinted => Detail.callArgumentHints_frame hinted,
+      fun _ _ hinted => Detail.callArgumentHints_variablesBelow invariant.ready
+        (boundary.scope.formation checked) hinted,
+      fun _ _ hinted => callArgumentHints_finalAdmissible invariant (boundary.scope.formation checked)
+        boundary.scope.signatures hinted,
+      fun _ _ hinted binder member => ProtectedVariables.callArgumentHints_safe invariant.ready
+        (operational.quantifiersBelow binder member) (operational.privacy binder member)
+        (boundary.scope.formation checked) hinted,
+      fun _ _ _ => recursive childFuel (Nat.lt_succ_self _)⟩
   cases inferExprFuel_success_call_dispatch_provenance_facts form allocation boundary.accepted with
   | constructor discovery fresh application =>
     exact constructor_call_for checked descend (recursive childFuel (Nat.lt_succ_self _)) here form
       (by simpa only [allocation] using discovery) boundary
   | selected nonconstructor argumentsSuccess origin selection recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
-      argumentsSuccess callArguments_kept_none)
-    have argumentCalls := OrderedExpressionCalls.of_call descend argumentsHere argumentsPlain
-    exact selectedCall_typing_for checked
+    have argumentsHere := ArgumentsProvenance.call descend here boundary.accepted form allocation
+      nonconstructor argumentsSuccess
+    have argumentCalls := ArgumentCallsEither.of_provenance descend argumentsHere argumentsSuccess
+    exact selectedCall_typing_for checked descend
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
-      boundary invariant operational expectedBelow argumentCalls argumentsPlain selection recording origin.candidatesSubset
+      boundary invariant operational expectedBelow hintsReady argumentCalls argumentsSuccess selection recording origin.candidatesSubset
   | builtin nonconstructor argumentsSuccess recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
-      argumentsSuccess callArguments_kept_none)
+    have argumentsHere := ArgumentsProvenance.call descend here boundary.accepted form allocation
+      nonconstructor argumentsSuccess
     exact builtinCall_typing_for checked descend
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
-      boundary invariant operational expectedBelow argumentsHere argumentsPlain recording
+      boundary invariant operational expectedBelow hintsReady argumentsHere argumentsSuccess recording
   | arrayLength nonconstructor argumentsSuccess argument recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
-      argumentsSuccess callArguments_kept_none)
+    have argumentsHere := ArgumentsProvenance.call descend here boundary.accepted form allocation
+      nonconstructor argumentsSuccess
     exact arrayLengthCall_typing_for checked descend
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
-      boundary invariant operational expectedBelow argumentsHere argumentsPlain argument recording
+      boundary invariant operational expectedBelow hintsReady argumentsHere argumentsSuccess argument recording
   | toArray nonconstructor argumentsSuccess argument recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
-      argumentsSuccess callArguments_kept_none)
+    have argumentsHere := ArgumentsProvenance.call descend here boundary.accepted form allocation
+      nonconstructor argumentsSuccess
     exact toArrayCall_typing_for checked descend
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
-      boundary invariant operational expectedBelow argumentsHere argumentsPlain argument recording
+      boundary invariant operational expectedBelow hintsReady argumentsHere argumentsSuccess argument recording
   | memrefLoad nonconstructor argumentsSuccess argument recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
-      argumentsSuccess callArguments_kept_none)
+    have argumentsHere := ArgumentsProvenance.call descend here boundary.accepted form allocation
+      nonconstructor argumentsSuccess
     exact memrefLoadCall_typing_for checked descend
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
-      boundary invariant operational expectedBelow argumentsHere argumentsPlain argument recording
+      boundary invariant operational expectedBelow hintsReady argumentsHere argumentsSuccess argument recording
   | memrefStore nonconstructor argumentsSuccess argument unification recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
-      argumentsSuccess callArguments_kept_none)
+    have argumentsHere := ArgumentsProvenance.call descend here boundary.accepted form allocation
+      nonconstructor argumentsSuccess
     exact memrefStoreCall_typing_for checked descend
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
-      boundary invariant operational expectedBelow argumentsHere argumentsPlain argument unification recording
+      boundary invariant operational expectedBelow hintsReady argumentsHere argumentsSuccess argument unification recording
   | elementRef nonconstructor argumentsSuccess argument recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
-      argumentsSuccess callArguments_kept_none)
+    have argumentsHere := ArgumentsProvenance.call descend here boundary.accepted form allocation
+      nonconstructor argumentsSuccess
     exact elementRefCall_typing_for checked descend
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
-      boundary invariant operational expectedBelow argumentsHere argumentsPlain argument recording
+      boundary invariant operational expectedBelow hintsReady argumentsHere argumentsSuccess argument recording
   | lengthMethod nonconstructor argumentsSuccess indirect calleeSuccess _ recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
     have calleeHere := descend here (.expression_call_callee boundary.accepted form allocation nonconstructor argumentsSuccess indirect calleeSuccess)
     exact lengthMethodCall_typing_for checked recursive boundary invariant operational expectedBelow
-      argumentsPlain calleeHere calleeSuccess recording
+      hintsReady argumentsSuccess calleeHere calleeSuccess recording
   | indirect nonconstructor argumentsSuccess indirect calleeSuccess applicationSuccess recording =>
-    -- No call gives hints yet (`callArguments_plain`).
-    have argumentsPlain := Detail.callArguments_plain.symm.trans argumentsSuccess
-    have argumentsHere := descend here (.expression_call_arguments boundary.accepted form allocation nonconstructor argumentsPlain
-      argumentsSuccess callArguments_kept_none)
+    have argumentsHere := ArgumentsProvenance.call descend here boundary.accepted form allocation
+      nonconstructor argumentsSuccess
     have calleeHere := descend here (.expression_call_callee boundary.accepted form allocation nonconstructor argumentsSuccess indirect calleeSuccess)
     exact indirectCall_typing_for checked descend recursive boundary invariant operational expectedBelow
-      argumentsHere argumentsPlain calleeHere calleeSuccess applicationSuccess recording
+      hintsReady argumentsHere argumentsSuccess calleeHere calleeSuccess applicationSuccess recording
 
 theorem expressionRetained_call
     {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}

@@ -541,15 +541,10 @@ example :=
   @Solcore.Frontend.SourceInference.Detail.tupleArguments
 example :=
   @Solcore.Frontend.SourceInference.Detail.callArguments
--- With no hints, the arguments are the ones inferred on their own; no call or tuple gives hints
--- yet.
+-- With no hints, the arguments are the ones inferred on their own.
 example : ∀ plain infer,
     Solcore.Frontend.SourceInference.Detail.argumentsWithHints none plain infer = plain :=
   fun _ _ => rfl
-example :=
-  @Solcore.Frontend.SourceInference.Detail.callArguments_plain
-example :=
-  @Solcore.Frontend.SourceInference.Detail.tupleArguments_plain
 example :=
   @Solcore.Frontend.SourceInference.Detail.UnaryExpressionDispatchFacts
 example :=

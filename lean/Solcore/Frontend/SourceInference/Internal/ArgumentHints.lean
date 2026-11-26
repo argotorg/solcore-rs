@@ -180,29 +180,6 @@ theorem callArguments_preservedWithin {callee : Syntax.Expr} {fuel : Nat} {conte
   argumentsWithHints_preservedWithin success (fun _ _ hinted => callArgumentHints_frame hinted)
     transport plainProperty hintedProperty
 
-/-- No call gives its arguments hints yet, so they are inferred on their own. The proofs that
-take a call's arguments through this, and not through both ways, are the ones to generalize when
-calls give hints. -/
-theorem callArguments_plain {callee : Syntax.Expr} {fuel : Nat} {context : Context}
-    {sources : List Syntax.Expr} {state : State} :
-    argumentsWithHints (callArgumentHints context callee sources.length state)
-      (inferExprsFuel fuel context sources state)
-      (fun hints start => inferConstructorArgumentsFuel fuel context sources hints start) =
-      inferExprsFuel fuel context sources state := by
-  unfold callArgumentHints
-  rfl
-
-/-- No tuple gives its elements hints yet, so they are inferred on their own; as
-`callArguments_plain`. -/
-theorem tupleArguments_plain {expected : Option Ty} {fuel : Nat} {context : Context}
-    {sources : List Syntax.Expr} {state : State} :
-    argumentsWithHints (tupleElementHints expected sources.length state)
-      (inferExprsFuel fuel context sources state)
-      (fun hints start => inferConstructorArgumentsFuel fuel context sources hints start) =
-      inferExprsFuel fuel context sources state := by
-  unfold tupleElementHints
-  rfl
-
 /-- A field the hints' start state shares with the arm's: every one but the inference state. -/
 theorem argumentHints_start_field {α : Type} {state start : State} (field : State → α)
     (shared : ∀ inference, field { state with inference } = field state)

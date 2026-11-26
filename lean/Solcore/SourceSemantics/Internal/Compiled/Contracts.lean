@@ -1066,6 +1066,145 @@ theorem expressionRooted_of_retained_for {raw : Workspace.RawWorkspace}
   intro inferenceContext expression expected initial resultState inferred frames target here boundary
   exact boundary.typing_of_base checked (sound here boundary.retained)
 
+/-- What the hinted way of a call's or a tuple's arguments needs at its hints in the compiled
+proofs: their frame and bounds, their admissibility under the body's final substitution, their
+safety for every live binder's quantifiers, and soundness at the arguments' fuel, at which the
+hinted way infers each argument. -/
+structure HintedCompiledArgumentsReady (provenance : CallIndex → Prop)
+    (selected : BodySelection compiled row fuel) (childFuel : Nat)
+    (hinted : Option (List Ty × State)) (initial : State) (arity : Nat)
+    (target : SourceSemantics.Context) : Prop where
+  frame : ∀ hints start, hinted = some (hints, start) →
+    Detail.ArgumentHintsFrame initial arity hints start
+  below : ∀ hints start, hinted = some (hints, start) →
+    ∀ hint ∈ hints, hint.VariablesBelow start.inference.next
+  admissible : ∀ hints start, hinted = some (hints, start) →
+    ∀ hint ∈ hints, TypeAdmissible target (selected.body.finalized.substitution.apply hint)
+  safe : ∀ hints start, hinted = some (hints, start) →
+    ∀ binder ∈ initial.localBinders, ∀ hint ∈ hints,
+      ProtectedVariables.Safe binder.scheme.quantified start hint
+  sound : ∀ hints start, hinted = some (hints, start) →
+    ExpressionRetainedSoundnessFor provenance selected childFuel
+
+/-- The arguments' inference properties, either way. -/
+theorem HintedCompiledArgumentsReady.inferenceProperties {provenance : CallIndex → Prop}
+    {selected : BodySelection compiled row fuel} {childFuel : Nat}
+    {hinted : Option (List Ty × State)} {initial : State} {target : SourceSemantics.Context}
+    {context : SourceInference.Context} {sources : List Syntax.Expr}
+    {result : List InferredExpression × State}
+    (hintsReady : HintedCompiledArgumentsReady provenance selected childFuel hinted initial
+      sources.length target)
+    (ready : initial.InferenceReady)
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (canonical : ∀ signature ∈ context.signatures.functions,
+      signature.scheme.body = .function (Ty.productMany signature.parameterTypes)
+        (Ty.productMany signature.returnTypes))
+    (success : Detail.argumentsWithHints hinted (Detail.inferExprsFuel childFuel context sources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel context sources hints
+        start) = .ok result) :
+    initial.InferenceProgress result.2 ∧ result.2.InferenceReady ∧
+      ∀ argument ∈ result.1, argument.type.VariablesBelow result.2.inference.next := by
+  rcases Detail.argumentsWithHints_cases success with found | ⟨hints, start, hintedEq, run, _⟩
+  · exact Detail.inferExprsFuel_inferenceProperties ready validated canonical found
+  · have started := argumentHints_start_ready (hintsReady.frame hints start hintedEq) ready
+    have properties := Detail.inferConstructorArgumentsFuel_inferenceProperties started.2 validated
+      canonical (hintsReady.below hints start hintedEq) run
+    exact ⟨started.1.trans properties.1, properties.2⟩
+
+/-- A call's or a tuple's arguments are calls of the actual traversal by the run their choice
+keeps: the plain run's list call, or the hinted run's constructor-argument call. -/
+def ArgumentsProvenance (provenance : CallIndex → Prop) (childFuel : Nat)
+    (context : SourceInference.Context) (sources : List Syntax.Expr)
+    (hinted : Option (List Ty × State)) (initial : State) (values : List InferredExpression)
+    (final : State) : Prop :=
+  (keptArgumentHints hinted
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel context sources hints start) =
+      none →
+    provenance (.expressions childFuel context sources initial values final)) ∧
+  ∀ hints start, keptArgumentHints hinted
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel context sources hints start) =
+      some (hints, start) →
+    provenance (.constructorArguments childFuel context sources hints start values final)
+
+theorem ArgumentsProvenance.trivial {childFuel : Nat} {context : SourceInference.Context}
+    {sources : List Syntax.Expr} {hinted : Option (List Ty × State)} {initial : State}
+    {values : List InferredExpression} {final : State} :
+    ArgumentsProvenance (fun _ => True) childFuel context sources hinted initial values final :=
+  ⟨fun _ => True.intro, fun _ _ _ => True.intro⟩
+
+/-- With no hints, the hinted way's facts hold trivially. -/
+theorem HintedCompiledArgumentsReady.none {provenance : CallIndex → Prop}
+    {selected : BodySelection compiled row fuel} {childFuel : Nat} {initial : State}
+    {arity : Nat} {target : SourceSemantics.Context} :
+    HintedCompiledArgumentsReady provenance selected childFuel none initial arity target :=
+  ⟨fun _ _ given => (by cases given), fun _ _ given => (by cases given),
+    fun _ _ given => (by cases given), fun _ _ given => (by cases given),
+    fun _ _ given => (by cases given)⟩
+
+/-- A call's arguments are calls of the actual traversal when the call is: the run its choice
+keeps is a child of the call. -/
+theorem ArgumentsProvenance.call {provenance : CallIndex → Prop} (descend : ChildClosed provenance)
+    {childFuel : Nat} {context : SourceInference.Context} {source callee : Syntax.Expr}
+    {arguments : Syntax.DelimitedList Syntax.Expr} {expected : Option Ty}
+    {initial allocated final argumentState : State} {id : ExpressionId}
+    {value : InferredExpression} {values : List InferredExpression}
+    (here : provenance (.expression (childFuel + 1) context source expected initial value final))
+    (accepted : (CallIndex.expression (childFuel + 1) context source expected initial value
+      final).Accepted)
+    (form : source.value = .call callee arguments)
+    (allocation : initial.allocateExpressionId = (id, allocated))
+    (nonconstructor : Detail.constructorCalleeCandidates context allocated callee = .ok [])
+    (argumentsSuccess : Detail.callArguments childFuel context callee arguments.elements allocated =
+      .ok (values, argumentState)) :
+    ArgumentsProvenance provenance childFuel context arguments.elements
+      (Detail.callArgumentHints context callee arguments.elements.length allocated) allocated values
+      argumentState := by
+  refine ⟨fun plainKept => ?_, fun hints start kept => ?_⟩
+  · rcases argumentsWithHints_kept_cases argumentsSuccess with ⟨_, found⟩ | ⟨_, _, _, kept, _⟩
+    · exact descend here (.expression_call_arguments accepted form allocation nonconstructor found
+        argumentsSuccess plainKept)
+    · rw [plainKept] at kept
+      cases kept
+  · rcases argumentsWithHints_kept_cases argumentsSuccess with
+      ⟨plainKept, _⟩ | ⟨hints', start', hinted, kept', run⟩
+    · rw [plainKept] at kept
+      cases kept
+    · rw [kept] at kept'
+      cases kept'
+      exact descend here (.expression_call_arguments_hinted accepted form allocation nonconstructor
+        hinted run argumentsSuccess kept)
+
+/-- A tuple's elements are calls of the actual traversal when the tuple is: the run its choice
+keeps is a child of the tuple. -/
+theorem ArgumentsProvenance.tuple {provenance : CallIndex → Prop} (descend : ChildClosed provenance)
+    {childFuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
+    {elements : Syntax.DelimitedList Syntax.Expr} {expected : Option Ty}
+    {initial allocated final elementsState : State} {id : ExpressionId}
+    {value : InferredExpression} {values : List InferredExpression}
+    (here : provenance (.expression (childFuel + 1) context source expected initial value final))
+    (accepted : (CallIndex.expression (childFuel + 1) context source expected initial value
+      final).Accepted)
+    (form : source.value = .tuple elements)
+    (allocation : initial.allocateExpressionId = (id, allocated))
+    (elementsSuccess : Detail.tupleArguments childFuel context expected elements.elements allocated =
+      .ok (values, elementsState)) :
+    ArgumentsProvenance provenance childFuel context elements.elements
+      (Detail.tupleElementHints expected elements.elements.length allocated) allocated values
+      elementsState := by
+  refine ⟨fun plainKept => ?_, fun hints start kept => ?_⟩
+  · rcases argumentsWithHints_kept_cases elementsSuccess with ⟨_, found⟩ | ⟨_, _, _, kept, _⟩
+    · exact descend here (.expression_tuple accepted form allocation found elementsSuccess plainKept)
+    · rw [plainKept] at kept
+      cases kept
+  · rcases argumentsWithHints_kept_cases elementsSuccess with
+      ⟨plainKept, _⟩ | ⟨hints', start', hinted, kept', run⟩
+    · rw [plainKept] at kept
+      cases kept
+    · rw [kept] at kept'
+      cases kept'
+      exact descend here (.expression_tuple_hinted accepted form allocation hinted run
+        elementsSuccess kept)
+
 end Solcore.SourceSemantics.SourceCompiledGeneralizedSoundness
 end
 
@@ -1508,6 +1647,98 @@ theorem GeneralizedActualStateInvariant.ofExpressions
   exact (inferExprsFuel_private binder.scheme.quantified fuel context expressions initial
     ready ledger.requirements (invariant.quantifiersBelow binder old) (invariant.privacy binder old)
     catalog formation canonical _ accepted).2.2.1
+
+/-- The operational invariant at the hints' start state, which differs from the arm's only in
+its type-variable counter. -/
+theorem GeneralizedActualStateInvariant.argumentHintsStart {state start : State}
+    {source : TypedSource} {arity : Nat} {hints : List Ty}
+    (invariant : GeneralizedActualStateInvariant state source)
+    (frame : Detail.ArgumentHintsFrame state arity hints start) :
+    GeneralizedActualStateInvariant start source := by
+  obtain ⟨pending, ledger⟩ := invariant.ledger
+  have bindersEq : start.localBinders = state.localBinders := by
+    rw [frame.start_eq] <;> rfl
+  have rowsEq : start.requirements = state.requirements := by
+    rw [frame.start_eq] <;> rfl
+  have sameSubstitution : start.inference.substitution = state.inference.substitution := by
+    rw [frame.start_eq] <;> rfl
+  refine ⟨⟨pending, ?_⟩, invariant.origins.congr_localBinders bindersEq,
+    activeQuantifiersBelowNext_transport invariant.quantifiersBelow bindersEq frame.next_le,
+    invariant.privacy.congr bindersEq sameSubstitution,
+    invariant.backed.congr bindersEq rowsEq sameSubstitution⟩
+  rw [frame.start_eq]
+  exact ledger.withInference
+
+/-- The operational invariant after constructor-argument inference, as after an expression
+list's, given expected types safe for every live binder's quantifiers. -/
+theorem GeneralizedActualStateInvariant.ofConstructorArguments
+    {fuel : Nat} {context : SourceInference.Context} {sources : List Syntax.Expr}
+    {expectedTypes : List Ty} {initial final : State} {inferred : List InferredExpression}
+    {source : TypedSource}
+    (invariant : GeneralizedActualStateInvariant initial source)
+    (ready : initial.InferenceReady)
+    (catalog : SignatureCatalogWellFormed context.signatures)
+    (formation : ProgramSignatureFormationValidated context.signatures)
+    (canonical : ∀ signature ∈ context.signatures.functions,
+      signature.scheme.body = .function (Ty.productMany signature.parameterTypes)
+        (Ty.productMany signature.returnTypes))
+    (expectedBelow : ∀ type ∈ expectedTypes, type.VariablesBelow initial.inference.next)
+    (expectedSafe : ∀ binder ∈ initial.localBinders, ∀ type ∈ expectedTypes,
+      Safe binder.scheme.quantified initial type)
+    (accepted : Detail.inferConstructorArgumentsFuel fuel context sources expectedTypes initial =
+      .ok (inferred, final)) :
+    GeneralizedActualStateInvariant final source := by
+  obtain ⟨pending, ledger⟩ := invariant.ledger
+  have properties := Detail.inferConstructorArgumentsFuel_inferenceProperties ready formation
+    canonical expectedBelow accepted
+  have binders : final.localBinders = initial.localBinders := by
+    simpa only [State.lexicalScope] using congrArg LexicalScope.binders
+      (SourceInferenceExecution.inferConstructorArgumentsFuel_success_lexicalScope_eq accepted)
+  refine ⟨⟨pending, inferConstructorArgumentsFuelLedgerPreservation_of_expr
+      (actualLedgerFamily fuel).expression accepted ledger⟩,
+    invariant.origins.congr_localBinders binders,
+    activeQuantifiersBelowNext_transport invariant.quantifiersBelow binders properties.1.next_le,
+    ?_, invariant.backed.transport (fun _ member => binders ▸ member)
+      (Detail.inferConstructorArgumentsFuel_requirements_subset accepted)
+      properties.1.substitution_extends⟩
+  intro binder member
+  have old : binder ∈ initial.localBinders := binders ▸ member
+  exact (inferConstructorArgumentsFuel_private binder.scheme.quantified fuel context sources
+    expectedTypes initial ready ledger.requirements (invariant.quantifiersBelow binder old)
+    (invariant.privacy binder old) catalog formation canonical expectedBelow
+    (expectedSafe binder old) _ accepted).2.2.1
+
+/-- The operational invariant after a call's or a tuple's arguments, inferred either way. -/
+theorem GeneralizedActualStateInvariant.ofArguments
+    {fuel : Nat} {context : SourceInference.Context} {sources : List Syntax.Expr}
+    {hinted : Option (List Ty × State)} {initial final : State}
+    {inferred : List InferredExpression} {source : TypedSource}
+    (invariant : GeneralizedActualStateInvariant initial source)
+    (ready : initial.InferenceReady)
+    (catalog : SignatureCatalogWellFormed context.signatures)
+    (formation : ProgramSignatureFormationValidated context.signatures)
+    (canonical : ∀ signature ∈ context.signatures.functions,
+      signature.scheme.body = .function (Ty.productMany signature.parameterTypes)
+        (Ty.productMany signature.returnTypes))
+    (frame : ∀ hints start, hinted = some (hints, start) →
+      Detail.ArgumentHintsFrame initial sources.length hints start)
+    (hintsBelow : ∀ hints start, hinted = some (hints, start) →
+      ∀ hint ∈ hints, hint.VariablesBelow start.inference.next)
+    (hintsSafe : ∀ hints start, hinted = some (hints, start) →
+      ∀ binder ∈ initial.localBinders, ∀ hint ∈ hints, Safe binder.scheme.quantified start hint)
+    (accepted : Detail.argumentsWithHints hinted (Detail.inferExprsFuel fuel context sources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel fuel context sources hints start) =
+        .ok (inferred, final)) :
+    GeneralizedActualStateInvariant final source := by
+  rcases Detail.argumentsWithHints_cases accepted with found | ⟨hints, start, hintedEq, run, _⟩
+  · exact invariant.ofExpressions ready catalog formation canonical found
+  · have hintsFrame := frame hints start hintedEq
+    have startBinders : start.localBinders = initial.localBinders := by
+      rw [hintsFrame.start_eq] <;> rfl
+    exact (invariant.argumentHintsStart hintsFrame).ofConstructorArguments
+      (SourceInferenceExecution.argumentHints_start_ready hintsFrame ready).2 catalog formation
+      canonical (hintsBelow hints start hintedEq)
+      (fun binder member => hintsSafe hints start hintedEq binder (startBinders ▸ member)) run
 
 end Solcore.SourceSemantics.SourceInferenceSoundness
 end
