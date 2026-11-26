@@ -1,4 +1,5 @@
 import Solcore.Frontend.SourceInference.Internal.LocalReadOrigins
+import Solcore.Frontend.SourceInference.Internal.ArgumentHints
 
 /-!
 # Local read scopes
@@ -1658,6 +1659,18 @@ private theorem inferFuel_scope_progress_internal :
     all_goals try rcases v_3 with ⟨v3a, v3b⟩
     all_goals try rcases v_4 with ⟨v4a, v4b⟩
     all_goals try subst_vars
+    all_goals try
+      have argumentsScope := tupleArguments_preserved
+        (property := fun state result => Fields state.nextLocal state.localBinders state.nodes result.2.nextLocal result.2.localBinders result.2.nodes)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
+    all_goals try
+      have argumentsScope := callArguments_preserved
+        (property := fun state result => Fields state.nextLocal state.localBinders state.nodes result.2.nextLocal result.2.localBinders result.2.nodes)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
     all_goals first
       | have ih1Subset := pair_eq_property ih1
       | have ih1Subset := pair_except_property ih1 (by assumption)

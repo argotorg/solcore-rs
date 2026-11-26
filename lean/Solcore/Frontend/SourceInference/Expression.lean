@@ -2280,6 +2280,158 @@ def sliceBoundIds (start stop : Option Syntax.Expr) (bounds : List InferredExpre
   | none, some _, last :: _ => (none, some last.id)
   | _, _, _ => (none, none)
 
+/-- The coercion steps planned on a state's expression nodes, in total. A coercion is planned by
+adding steps to a node and none is removed, so an inference that leaves the total as it was
+planned none. -/
+def plannedCoercionCount (state : State) : Nat :=
+  state.nodes.foldl (fun count node =>
+    match node with
+    | .expression expression => count + expression.coercions.length
+    | .statement _ => count) 0
+
+/-- A call's or a tuple's arguments: where there are hints, inferred against the hinted types
+from the state the hints give, and kept if that inference planned no coercion, since a hint only
+unifies; otherwise, as with no hints, the arguments inferred on their own (`plain`). An error of
+the hinted inference is the arguments' error. It is a function, not a branch of the arm, so each
+arm stays one case of `inferExprFuel.mutual_induct`, and a proof that needs no fact of the
+arguments' inference takes it whole; `argumentsWithHints_eq` unfolds it, and
+`argumentsWithHints_cases` and `argumentsWithHints_property` take its two ways. -/
+def argumentsWithHints (hinted : Option (List Ty × State))
+    (plain : Except Error (List InferredExpression × State))
+    (infer : List Ty → State → Except Error (List InferredExpression × State)) :
+    Except Error (List InferredExpression × State) :=
+  match hinted with
+  | none => plain
+  | some (hints, start) =>
+      match infer hints start with
+      | .ok (arguments, state) =>
+          if plannedCoercionCount state = plannedCoercionCount start then
+            .ok (arguments, state)
+          else plain
+      | .error error => .error error
+
+theorem argumentsWithHints_eq (hinted : Option (List Ty × State))
+    (plain : Except Error (List InferredExpression × State))
+    (infer : List Ty → State → Except Error (List InferredExpression × State)) :
+    argumentsWithHints hinted plain infer =
+      (match hinted with
+       | none => plain
+       | some (hints, start) =>
+           match infer hints start with
+           | .ok (arguments, state) =>
+               if plannedCoercionCount state = plannedCoercionCount start then
+                 .ok (arguments, state)
+               else plain
+           | .error error => .error error) := rfl
+
+/-- What `argumentsWithHints` returned: the arguments inferred on their own, or, with hints, the
+ones inferred against them, which planned no coercion. -/
+theorem argumentsWithHints_cases {hinted : Option (List Ty × State)}
+    {plain : Except Error (List InferredExpression × State)}
+    {infer : List Ty → State → Except Error (List InferredExpression × State)}
+    {result : List InferredExpression × State}
+    (success : argumentsWithHints hinted plain infer = .ok result) :
+    plain = .ok result ∨
+      ∃ hints start, hinted = some (hints, start) ∧ infer hints start = .ok result ∧
+        plannedCoercionCount result.2 = plannedCoercionCount start := by
+  unfold argumentsWithHints at success
+  split at success
+  · exact .inl success
+  · rename_i hints start
+    split at success
+    · rename_i arguments state inferred
+      split at success
+      · rename_i unchanged
+        cases success
+        exact .inr ⟨hints, start, rfl, inferred, unchanged⟩
+      · exact .inl success
+    · cases success
+
+/-- A property of every result of the arguments inferred on their own, and of every result of
+the ones inferred against hints that planned no coercion, holds of `argumentsWithHints`' result. -/
+theorem argumentsWithHints_property {hinted : Option (List Ty × State)}
+    {plain : Except Error (List InferredExpression × State)}
+    {infer : List Ty → State → Except Error (List InferredExpression × State)}
+    {property : List InferredExpression × State → Prop}
+    (plainProperty : ∀ result, plain = .ok result → property result)
+    (hintedProperty : ∀ hints start result, hinted = some (hints, start) →
+      infer hints start = .ok result →
+        plannedCoercionCount result.2 = plannedCoercionCount start → property result)
+    {result : List InferredExpression × State}
+    (success : argumentsWithHints hinted plain infer = .ok result) : property result := by
+  rcases argumentsWithHints_cases success with plainSuccess |
+      ⟨hints, start, hintedEq, inferred, unchanged⟩
+  · exact plainProperty result plainSuccess
+  · exact hintedProperty hints start result hintedEq inferred unchanged
+
+/-- `argumentsWithHints` keeps its result when both ways keep theirs, as a larger budget does. -/
+theorem argumentsWithHints_mono {hinted : Option (List Ty × State)}
+    {plain plain' : Except Error (List InferredExpression × State)}
+    {infer infer' : List Ty → State → Except Error (List InferredExpression × State)}
+    {result : List InferredExpression × State}
+    (success : argumentsWithHints hinted plain infer = .ok result)
+    (plainMono : ∀ result, plain = .ok result → plain' = .ok result)
+    (inferMono : ∀ hints start result, infer hints start = .ok result →
+      infer' hints start = .ok result) :
+    argumentsWithHints hinted plain' infer' = .ok result := by
+  unfold argumentsWithHints at success ⊢
+  split at success
+  · exact plainMono result success
+  · rename_i hints start
+    cases inferred : infer hints start with
+    | error error => simp [inferred] at success
+    | ok pair =>
+        rcases pair with ⟨arguments, state⟩
+        rw [inferred] at success
+        rw [inferMono hints start (arguments, state) inferred]
+        dsimp only at success ⊢
+        split at success
+        · rename_i unchanged
+          simp only [unchanged, ↓reduceIte]
+          exact success
+        · rename_i changed
+          simp only [changed, ↓reduceIte]
+          exact plainMono result success
+
+/-- What holds of every hint a call or a tuple gives: one type per argument, and a state to
+infer the arguments from that differs from the arm's only in having allocated more type
+variables. -/
+structure ArgumentHintsFrame (state : State) (arity : Nat) (hints : List Ty) (start : State) :
+    Prop where
+  length_eq : hints.length = arity
+  start_eq : start =
+    { state with inference := { state.inference with next := start.inference.next } }
+  next_le : state.inference.next ≤ start.inference.next
+
+/-- The types a call's arguments are inferred against, with the state to infer them from: none
+yet, so a call's arguments are inferred on their own. It is irreducible, so that the inference
+proofs take its hints through what holds of every hint (`callArgumentHints_frame`) and not
+through its definition. -/
+@[irreducible] def callArgumentHints (_context : Context) (_callee : Syntax.Expr) (_arity : Nat)
+    (_state : State) : Option (List Ty × State) :=
+  none
+
+/-- The types a tuple's elements are inferred against, with the state to infer them from: none
+yet, so a tuple's elements are inferred on their own. It is irreducible, as `callArgumentHints`
+is. -/
+@[irreducible] def tupleElementHints (_expected : Option Ty) (_arity : Nat) (_state : State) :
+    Option (List Ty × State) :=
+  none
+
+theorem callArgumentHints_frame {context : Context} {callee : Syntax.Expr} {arity : Nat}
+    {state start : State} {hints : List Ty}
+    (hinted : callArgumentHints context callee arity state = some (hints, start)) :
+    ArgumentHintsFrame state arity hints start := by
+  unfold callArgumentHints at hinted
+  cases hinted
+
+theorem tupleElementHints_frame {expected : Option Ty} {arity : Nat} {state start : State}
+    {hints : List Ty}
+    (hinted : tupleElementHints expected arity state = some (hints, start)) :
+    ArgumentHintsFrame state arity hints start := by
+  unfold tupleElementHints at hinted
+  cases hinted
+
 mutual
 
   def inferExprFuel (fuel : Nat) (context : Context)
@@ -2322,8 +2474,11 @@ mutual
           recordExpressionWithExpected context expression id inner.type
             (.group inner.id) [] expected state
       | .tuple elements => do
-          let (elements, state) ← inferExprsFuel fuel context
-            elements.elements state
+          let (elements, state) ← argumentsWithHints
+            (tupleElementHints expected elements.elements.length state)
+            (inferExprsFuel fuel context elements.elements state)
+            fun hints start =>
+              inferConstructorArgumentsFuel fuel context elements.elements hints start
           recordExpressionWithExpected context expression id
             (Ty.productMany (elements.map (·.type)))
             (.tuple (elements.map (·.id))) [] expected state
@@ -2471,8 +2626,11 @@ mutual
                   throw (.unknownConstructor qualifiers name)
               | none => pure ()
               let integerLiteralStart := state.integerLiterals.length
-              let (arguments, state) ← inferExprsFuel fuel context
-                arguments.elements state
+              let (arguments, state) ← argumentsWithHints
+                (callArgumentHints context callee arguments.elements.length state)
+                (inferExprsFuel fuel context arguments.elements state)
+                fun hints start =>
+                  inferConstructorArgumentsFuel fuel context arguments.elements hints start
               let integerLiterals :=
                 relevantIntegerLiterals state integerLiteralStart arguments
               match calleeQualifiedIdentifier? callee with

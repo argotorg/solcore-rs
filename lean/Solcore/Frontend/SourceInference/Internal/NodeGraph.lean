@@ -79,6 +79,27 @@ set_option maxHeartbeats 8000000
 namespace Solcore.Frontend.SourceInference.Detail
 open TypeSystem
 
+/-- A call's or a tuple's arguments keep their result at a larger budget when both ways do, in
+the form of `inference_stable`'s hypotheses for them. -/
+private theorem argumentsWithHints_stable {hinted : Option (List Ty × State)} {fuel extra : Nat}
+    {context : Context} {sources : List Syntax.Expr} {state : State}
+    {result : List InferredExpression × State}
+    (success : argumentsWithHints hinted (inferExprsFuel fuel context sources state)
+      (fun hints start => inferConstructorArgumentsFuel fuel context sources hints start) =
+        .ok result)
+    (plainStable : ∀ (extra : Nat) (a : List InferredExpression) (b : State),
+      inferExprsFuel fuel context sources state = .ok (a, b) →
+        inferExprsFuel (fuel + extra) context sources state = .ok (a, b))
+    (hintedStable : ∀ (hints : List Ty) (start : State) (extra : Nat)
+      (a : List InferredExpression) (b : State),
+      inferConstructorArgumentsFuel fuel context sources hints start = .ok (a, b) →
+        inferConstructorArgumentsFuel (fuel + extra) context sources hints start = .ok (a, b)) :
+    argumentsWithHints hinted (inferExprsFuel (fuel + extra) context sources state)
+      (fun hints start => inferConstructorArgumentsFuel (fuel + extra) context sources hints
+        start) = .ok result :=
+  argumentsWithHints_mono success (fun result found => plainStable extra result.1 result.2 found)
+    (fun hints start result found => hintedStable hints start extra result.1 result.2 found)
+
 private theorem inference_stable :
     (∀ fuel context expression expected state, Stable (fun budget => inferExprFuel budget context expression expected state) fuel) ∧
     (∀ fuel context source id instantiation arguments expected state, Stable (fun budget => inferConstructorApplicationFuel budget context source id instantiation arguments expected state) fuel) ∧
@@ -176,6 +197,9 @@ private theorem inference_stable :
     repeat' first | split at accepted
     all_goals try cases accepted
     all_goals try simp_all
+    all_goals try
+      have argumentsStable := argumentsWithHints_stable (extra := extra)
+        (by assumption) (by assumption) (by assumption)
     all_goals grind [inferMatchPatternFuel_success_mono]
 
 /-- A successful traversal has the exact same result at every larger budget. -/

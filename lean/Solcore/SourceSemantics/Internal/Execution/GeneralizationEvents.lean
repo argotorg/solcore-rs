@@ -569,7 +569,7 @@ private theorem inferFuel_origins_progress_internal :
       ((RelativeReadProgress.bindLambdaParameters parametersAccepted).trans
         (prefixProgress.trans (bodyProgress.trans ((RelativeReadProgress.unify resultUnify).trans recordProgress))))
   case case13 =>
-    intro context source expected initial fuel id allocated allocation callee arguments form constructorIH argumentsIH calleeIH
+    intro context source expected initial fuel id allocated allocation callee arguments form constructorIH argumentsIH _hintedArgumentsIH calleeIH
     intro result accepted here
     have allocationProgress := allocateExpressionId_success_origins_progress (root := root) allocation
     have dispatch := SourceInferenceSoundness.inferExprFuel_success_call_dispatch_provenance_facts form allocation accepted
@@ -966,7 +966,8 @@ private theorem inferFuel_origins_progress_internal :
       | unfold inferAssignedValueFuel at success
       | unfold inferExprsFuel at success
       | unfold inferMatchCasesFuel at success
-    try simp_all [bind, Except.bind]
+    -- No tuple or call gives hints yet (`tupleArguments_plain`, `callArguments_plain`).
+    try simp_all [bind, Except.bind, tupleArguments_plain, callArguments_plain]
     repeat' first | split at success
     all_goals try cases success
     all_goals try simp_all only [exceptPure_eq_ok]

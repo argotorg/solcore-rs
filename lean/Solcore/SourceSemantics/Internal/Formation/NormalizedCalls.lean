@@ -97,6 +97,8 @@ theorem inferExprFuel_call_formation
   have allocatedFormed : NormalizedStateFormation semantic outer allocated := formed.congr rfl rfl
   unfold inferExprFuel at success
   simp only [allocationEq,expressionEq,bind,Except.bind] at success
+  -- No call gives hints yet (`callArguments_plain`).
+  rw [callArguments_plain] at success
   cases candidatesResult : constructorCalleeCandidates context allocated callee with
   | error error => simp [candidatesResult] at success
   | ok candidates =>
@@ -1974,7 +1976,7 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
         childFormation.1 expectedFormed success
   case case8 =>
     intros context expression expected initial fuel id allocated allocationEq
-      elements expressionEq elementsInduction
+      elements expressionEq elementsInduction _hintedElementsInduction
     unfold InferExprFuelFormation
     intro ready nodes formed formation expectedBelow expectedFormed result success continuation captures
     have allocation := expression_allocation_normalized allocationEq ready nodes formed
@@ -1982,6 +1984,8 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
       simpa only [allocation.2.2.2] using expectedBelow
     unfold inferExprFuel at success
     simp only [allocationEq, expressionEq, bind, Except.bind] at success
+    -- No tuple gives hints yet (`tupleArguments_plain`).
+    rw [tupleArguments_plain] at success
     cases elementsResult : inferExprsFuel fuel context elements.elements allocated with
     | error error => simp [elementsResult] at success
     | ok pair =>
@@ -2758,7 +2762,7 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
             · exact .unit formation.scope.binders
 
   case case13 =>
-    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq constructorIH argumentsIH calleeIH
+    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq constructorIH argumentsIH _hintedArgumentsIH calleeIH
     apply inferExprFuel_call_formation expressionEq
     · intro instantiation state
       simpa only [allocationEq] using constructorIH instantiation state

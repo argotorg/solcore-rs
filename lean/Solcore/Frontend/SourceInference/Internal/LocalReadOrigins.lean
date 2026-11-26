@@ -1,4 +1,5 @@
 import Solcore.Frontend.SourceInference.Internal.ExpressionProperties
+import Solcore.Frontend.SourceInference.Internal.ArgumentHints
 
 /-!
 # Local read origins
@@ -1288,6 +1289,24 @@ private theorem inferFuel_direct_progress_internal :
       State.recordNode, State.allocateExpressionId, State.allocateStatementId,
       State.allocateHiddenLocal, State.allocateBinder, State.restoreLexicalScope,
       State.withLocals, State.fresh, recordExpression, recordIndirectCall] at *
+    all_goals try
+      have argumentsDirect := tupleArguments_preserved
+        (property := fun state result =>
+          RequirementLedgerProgress state.requirements state.nextRequirement
+            state.directCallRequirements result.2.requirements result.2.nextRequirement
+            result.2.directCallRequirements)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
+    all_goals try
+      have argumentsDirect := callArguments_preserved
+        (property := fun state result =>
+          RequirementLedgerProgress state.requirements state.nextRequirement
+            state.directCallRequirements result.2.requirements result.2.nextRequirement
+            result.2.directCallRequirements)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
     all_goals grind
       [progress_compose,
         State.DirectRequirementsProgress.addRequirementWithId,
@@ -2580,6 +2599,24 @@ private theorem inferFuel_origins_progress_internal :
       | apply ProgressFields.trans (second := ProgressFields.expression _ _ _ _ _
           (by change Nonlocal (.constructor _ _); intro _ _ impossible; cases impossible))
       | skip
+    all_goals try
+      have argumentsProgress := tupleArguments_preserved
+        (property := fun state result =>
+          ProgressFields state.nodes state.requirements state.nextRequirement
+            state.directCallRequirements result.2.nodes result.2.requirements
+            result.2.nextRequirement result.2.directCallRequirements)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
+    all_goals try
+      have argumentsProgress := callArguments_preserved
+        (property := fun state result =>
+          ProgressFields state.nodes state.requirements state.nextRequirement
+            state.directCallRequirements result.2.nodes result.2.requirements
+            result.2.nextRequirement result.2.directCallRequirements)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
     all_goals grind
       [ProgressFields.trans,
         Progress.addRequirementWithId,

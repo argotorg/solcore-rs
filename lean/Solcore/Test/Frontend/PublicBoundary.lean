@@ -518,6 +518,33 @@ example :=
   @Solcore.Frontend.SourceInference.Detail.inferExprFuel_success_group_facts
 example :=
   @Solcore.Frontend.SourceInference.Detail.inferExprFuel_success_tuple_facts
+-- A call's and a tuple's arguments are inferred through one choice, `argumentsWithHints`, with
+-- the hints' frame and the laws that carry a property through both of its ways.
+example :=
+  @Solcore.Frontend.SourceInference.Detail.argumentsWithHints_eq
+example :=
+  @Solcore.Frontend.SourceInference.Detail.argumentsWithHints_cases
+example :=
+  @Solcore.Frontend.SourceInference.Detail.argumentsWithHints_mono
+example :=
+  @Solcore.Frontend.SourceInference.Detail.callArgumentHints_frame
+example :=
+  @Solcore.Frontend.SourceInference.Detail.tupleElementHints_frame
+example :=
+  @Solcore.Frontend.SourceInference.Detail.argumentsWithHints_preserved
+example :=
+  @Solcore.Frontend.SourceInference.Detail.tupleArguments_preserved
+example :=
+  @Solcore.Frontend.SourceInference.Detail.callArguments_preserved
+-- With no hints, the arguments are the ones inferred on their own; no call or tuple gives hints
+-- yet.
+example : ∀ plain infer,
+    Solcore.Frontend.SourceInference.Detail.argumentsWithHints none plain infer = plain :=
+  fun _ _ => rfl
+example :=
+  @Solcore.Frontend.SourceInference.Detail.callArguments_plain
+example :=
+  @Solcore.Frontend.SourceInference.Detail.tupleArguments_plain
 example :=
   @Solcore.Frontend.SourceInference.Detail.UnaryExpressionDispatchFacts
 example :=

@@ -1488,8 +1488,10 @@ theorem indirectCall_actual_suffix
     recordExpressionWithExpected context source id inferredCallee.type
       (.group inferredCallee.id) [] expected calleeState = .ok result := by
   unfold inferExprFuel at accepted
-  simp only [allocation, form, nonconstructor, argumentsAccepted, calleeAccepted,
-    bind, Except.bind] at accepted
+  simp only [allocation, form, nonconstructor, bind, Except.bind] at accepted
+  -- No call gives hints yet (`callArguments_plain`).
+  rw [callArguments_plain] at accepted
+  simp only [argumentsAccepted, calleeAccepted] at accepted
   repeat' first | split at accepted
   all_goals try simp_all [IndirectCalleeAt, pure, Pure.pure, Except.pure]
   all_goals first

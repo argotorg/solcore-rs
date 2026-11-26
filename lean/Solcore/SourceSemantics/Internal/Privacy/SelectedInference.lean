@@ -764,7 +764,7 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
           (by simpa only [allocationPrivacy.2.2] using fresh)
   case case8 =>
     intros context expression expected initial fuel id allocated allocationEq
-      elements expressionEq elementsInduction
+      elements expressionEq elementsInduction _hintedElementsInduction
     unfold InferExprFuelPrivacy
     intro ready wellFormed bound live catalog validated canonical expectedBelow expectedSafe result success
     have allocationProperties :=
@@ -786,6 +786,8 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
       fun expectedType member => allocationPrivacy.1 _ (expectedSafe _ member)
     unfold inferExprFuel at success
     simp only [allocationEq, expressionEq, bind, Except.bind] at success
+    -- No tuple gives hints yet (`tupleArguments_plain`).
+    rw [tupleArguments_plain] at success
     cases elementsResult : inferExprsFuel fuel context elements.elements
         allocated with
     | error error =>
@@ -2528,7 +2530,7 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
                   · exact tailPrivacy.1 _ headPrivacy.2.1
                   · exact tailPrivacy.2.1
   case case13 =>
-    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq constructorIH argumentsIH calleeIH
+    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq constructorIH argumentsIH _hintedArgumentsIH calleeIH
     apply inferExprFuel_call_private expressionEq
     · intro instantiation state
       simpa only [allocationEq] using constructorIH instantiation state

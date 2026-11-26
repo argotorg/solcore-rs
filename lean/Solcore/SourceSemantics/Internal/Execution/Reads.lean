@@ -635,6 +635,8 @@ theorem ChildStep.local_suffix {parent child : CallIndex} (step : ChildStep pare
   | expression_tuple accepted form allocation child =>
       all_goals simp only [CallIndex.Accepted] at *
       all_goals unfold inferExprFuel at accepted
+      -- No tuple or call gives hints yet (`tupleArguments_plain`).
+      all_goals simp only [tupleArguments_plain] at accepted
       finish_local_suffix accepted
   | expression_array_elements accepted form allocation child =>
       all_goals simp only [CallIndex.Accepted] at *
@@ -848,6 +850,8 @@ theorem ChildStep.local_suffix {parent child : CallIndex} (step : ChildStep pare
   | expression_call_arguments accepted form allocation nonconstructor child =>
       all_goals simp only [CallIndex.Accepted] at *
       all_goals unfold inferExprFuel at accepted
+      -- No tuple or call gives hints yet (`callArguments_plain`).
+      all_goals simp only [callArguments_plain] at accepted
       finish_local_suffix accepted
   | @expression_call_callee fuel context source expected initial allocated final id value
       callee arguments values argumentState childFinal inferred

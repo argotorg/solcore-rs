@@ -1,4 +1,5 @@
 import Solcore.Frontend.SourceInference.Internal.LocalGeneralization
+import Solcore.Frontend.SourceInference.Internal.ArgumentHints
 import Solcore.Frontend.SourceInference.Internal.LocalReadScopes
 
 /-!
@@ -32,6 +33,13 @@ structure Progress (before after : State) : Prop where
   events : Ready before → before.LocalBindersBelowNextLocal → Coverage before after
 
 namespace Progress
+
+/-- A progress from a state that differs from another only in its inference state is one from
+the other: every part reads the state only through its nodes, ledgers, binders and counters. -/
+theorem of_inference {state after : State} {inference : TypeSystem.InferState}
+    (found : Progress { state with inference } after) : Progress state after :=
+  ⟨found.reads, found.scope, found.binders, fun ready below =>
+    found.events ⟨ready.wellFormed, ready.allocated, ready.origins⟩ below⟩
 
 theorem of_retained {before after : State}
     (retained : ∀ node : StatementNode, .statement node ∈ after.nodes → PriorStatement before.nodes node)
@@ -1327,6 +1335,18 @@ private theorem inferFuel_boundaries_progress_internal :
     all_goals try rcases v_3 with ⟨v3a, v3b⟩
     all_goals try rcases v_4 with ⟨v4a, v4b⟩
     all_goals try subst_vars
+    all_goals try
+      have argumentsBoundaries := tupleArguments_preserved
+        (property := fun state result => Progress state result.2)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact Progress.of_inference found)
+        (by with_reducible assumption) (by with_reducible assumption)
+    all_goals try
+      have argumentsBoundaries := callArguments_preserved
+        (property := fun state result => Progress state result.2)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact Progress.of_inference found)
+        (by with_reducible assumption) (by with_reducible assumption)
     all_goals first
       | have ih1Subset := pair_eq_property ih1
       | have ih1Subset := pair_except_property ih1 (by assumption)

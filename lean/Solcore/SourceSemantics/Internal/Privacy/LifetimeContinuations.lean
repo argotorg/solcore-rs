@@ -399,7 +399,11 @@ theorem tuple
   have recorded : recordExpressionWithExpected context source id
       (Ty.productMany (child.1.map (·.type))) (.tuple (child.1.map (·.id)))
       [] expected child.2 = .ok final := by
-    simpa only [inferExprFuel, allocation, form, childAccepted, bind, Except.bind] using accepted
+    have unfolded := accepted
+    simp only [inferExprFuel, allocation, form, bind, Except.bind] at unfolded
+    -- No tuple gives hints yet (`tupleArguments_plain`).
+    rw [tupleArguments_plain] at unfolded
+    simpa only [childAccepted, bind, Except.bind] using unfolded
   have result := lifetime.recordExpression catalog.catalog childProperties.2.1 typeBelow
     (fun type member => (sameNext ▸ expectedBelow type member).weaken childProperties.1.next_le)
     (safe_productMany _ _ _ lifetime.values)

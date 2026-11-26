@@ -1,4 +1,5 @@
 import Solcore.Frontend.SourceInference.Internal.DirectCallOrigins
+import Solcore.Frontend.SourceInference.Internal.ArgumentHints
 import Lean
 
 /-!
@@ -740,6 +741,18 @@ private theorem inferFuel_origins_progress_internal :
     all_goals try rcases v_3 with ⟨v3a, v3b⟩
     all_goals try rcases v_4 with ⟨v4a, v4b⟩
     all_goals try subst_vars
+    all_goals try
+      have argumentsOrigins := tupleArguments_preserved
+        (property := fun state result => ProgressFields (context.signatures.functions.map (·.id)) state.nodes state.directCallRequirements result.2.nodes result.2.directCallRequirements)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
+    all_goals try
+      have argumentsOrigins := callArguments_preserved
+        (property := fun state result => ProgressFields (context.signatures.functions.map (·.id)) state.nodes state.directCallRequirements result.2.nodes result.2.directCallRequirements)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
     all_goals first
       | specialize ih1 _ _ (by assumption)
       | specialize ih1 _ _ _ (by assumption)
@@ -1801,6 +1814,18 @@ private theorem inferFuel_origins_progress_internal :
     all_goals try rcases v_3 with ⟨v3a, v3b⟩
     all_goals try rcases v_4 with ⟨v4a, v4b⟩
     all_goals try subst_vars
+    all_goals try
+      have argumentsOrigins := tupleArguments_preserved
+        (property := fun state result => ProgressFields (context.signatures.functions.map (·.id)) state.nodes state.directCallRequirements state.requirements result.2.nodes result.2.directCallRequirements result.2.requirements)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
+    all_goals try
+      have argumentsOrigins := callArguments_preserved
+        (property := fun state result => ProgressFields (context.signatures.functions.map (·.id)) state.nodes state.directCallRequirements state.requirements result.2.nodes result.2.directCallRequirements result.2.requirements)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
     all_goals first
       | specialize ih1 _ _ (by assumption)
       | specialize ih1 _ _ _ (by assumption)

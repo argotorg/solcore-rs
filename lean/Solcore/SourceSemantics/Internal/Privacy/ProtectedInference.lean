@@ -1686,7 +1686,7 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
           (fun type member => beforeFit _ (expectedSafe _ member)) success
   case case8 =>
     intros context expression expected initial fuel id allocated allocationEq
-      elements expressionEq elementsInduction
+      elements expressionEq elementsInduction _hintedElementsInduction
     unfold InferExprFuelFixedness
     intro ready wellFormed bound live fixed catalog validated canonical expectedBelow expectedSafe result success
     have allocationProperties :=
@@ -1712,6 +1712,8 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
       fun expectedType member => allocationPrivacy.1 _ (expectedSafe _ member)
     unfold inferExprFuel at success
     simp only [allocationEq, expressionEq, bind, Except.bind] at success
+    -- No tuple gives hints yet (`tupleArguments_plain`).
+    rw [tupleArguments_plain] at success
     cases elementsResult : inferExprsFuel fuel context elements.elements
         allocated with
     | error error =>
@@ -2974,7 +2976,7 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
 
 
   case case13 =>
-    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq constructorIH argumentsIH calleeIH
+    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq constructorIH argumentsIH _hintedArgumentsIH calleeIH
     apply inferExprFuel_call_fixes_protected expressionEq
     · intro instantiation state
       simpa only [allocationEq] using constructorIH instantiation state

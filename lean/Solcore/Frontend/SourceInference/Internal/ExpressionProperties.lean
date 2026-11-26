@@ -445,6 +445,15 @@ theorem inferExprFuel_success_tuple_facts
             .ok result := by
   unfold inferExprFuel at success
   simp only [allocationEq, expressionEq, bind, Except.bind] at success
+  -- No tuple gives its elements hints yet, so they are inferred on their own.
+  have noHints : tupleElementHints expected elements.elements.length allocated = none := by
+    unfold tupleElementHints
+    rfl
+  have plain : argumentsWithHints none (inferExprsFuel fuel context elements.elements allocated)
+      (fun hints start =>
+        inferConstructorArgumentsFuel fuel context elements.elements hints start) =
+      inferExprsFuel fuel context elements.elements allocated := rfl
+  rw [noHints, plain] at success
   cases elementsSuccess : inferExprsFuel fuel context elements.elements
       allocated with
   | error error =>
@@ -10300,6 +10309,66 @@ private def InferMatchCasesFuelInferenceProperties
         result.state.InferenceReady ∧
         result.state.lexicalScope = outerScope
 
+/-- The hints a call gives have their type variables below the counter of the state they are
+inferred from. No call gives hints yet. -/
+theorem callArgumentHints_variablesBelow {context : Context} {callee : Syntax.Expr} {arity : Nat}
+    {state start : State} {hints : List Ty}
+    (_ready : state.InferenceReady)
+    (_validated : ProgramSignatureFormationValidated context.signatures)
+    (hinted : callArgumentHints context callee arity state = some (hints, start)) :
+    ∀ hint ∈ hints, hint.VariablesBelow start.inference.next := by
+  unfold callArgumentHints at hinted
+  cases hinted
+
+/-- The hints a tuple gives have their type variables below the counter of the state they are
+inferred from, given an expected type below it. No tuple gives hints yet. -/
+theorem tupleElementHints_variablesBelow {expected : Option Ty} {arity : Nat}
+    {state start : State} {hints : List Ty}
+    (_ready : state.InferenceReady)
+    (_expectedBelow : ∀ type ∈ expected, type.VariablesBelow state.inference.next)
+    (hinted : tupleElementHints expected arity state = some (hints, start)) :
+    ∀ hint ∈ hints, hint.VariablesBelow start.inference.next := by
+  unfold tupleElementHints at hinted
+  cases hinted
+
+/-- A call's or a tuple's arguments have the inference properties of both their ways: the
+hinted way's start state is ready and is progress from the arm's, since it only allocated more
+type variables. -/
+private theorem argumentsWithHints_inferenceProperties
+    {hinted : Option (List Ty × State)} {state : State} {arity : Nat}
+    {plain : Except Error (List InferredExpression × State)}
+    {infer : List Ty → State → Except Error (List InferredExpression × State)}
+    {result : List InferredExpression × State}
+    (success : argumentsWithHints hinted plain infer = .ok result)
+    (frame : ∀ hints start, hinted = some (hints, start) →
+      ArgumentHintsFrame state arity hints start)
+    (below : ∀ hints start, hinted = some (hints, start) →
+      ∀ hint ∈ hints, hint.VariablesBelow start.inference.next)
+    (ready : state.InferenceReady)
+    (plainProperties : ∀ result, plain = .ok result →
+      state.InferenceProgress result.2 ∧ result.2.InferenceReady ∧
+        ∀ expression ∈ result.1, expression.type.VariablesBelow result.2.inference.next)
+    (hintedProperties : ∀ hints start, start.InferenceReady →
+      (∀ hint ∈ hints, hint.VariablesBelow start.inference.next) →
+      ∀ result, infer hints start = .ok result →
+        start.InferenceProgress result.2 ∧ result.2.InferenceReady ∧
+          ∀ expression ∈ result.1, expression.type.VariablesBelow result.2.inference.next) :
+    state.InferenceProgress result.2 ∧ result.2.InferenceReady ∧
+      ∀ expression ∈ result.1, expression.type.VariablesBelow result.2.inference.next := by
+  rcases argumentsWithHints_cases success with found | ⟨hints, start, hintedEq, inferred, _⟩
+  · exact plainProperties result found
+  · have hintsFrame := frame hints start hintedEq
+    have startProgress : state.InferenceProgress start :=
+      State.InferenceProgress.of_substitution_eq ready.solved hintsFrame.next_le (by
+        rw [hintsFrame.start_eq])
+    have startReady : start.InferenceReady :=
+      State.InferenceReady.of_progress_of_binderEnvironment_eq ready startProgress (by
+        rw [hintsFrame.start_eq]
+        rfl)
+    have hintedResult := hintedProperties hints start startReady
+      (below hints start hintedEq) result inferred
+    exact ⟨startProgress.trans hintedResult.1, hintedResult.2⟩
+
 set_option maxHeartbeats 2000000 in
 private theorem inferFuel_inferenceProperties_internal :
     (∀ fuel context expression expected state,
@@ -10724,22 +10793,34 @@ private theorem inferFuel_inferenceProperties_internal :
           recordedProperties.2⟩
   case case8 =>
     intros context expression expected initial fuel id allocated allocationEq
-      elements expressionEq elementsInduction
+      elements expressionEq elementsInduction hintedElementsInduction
     unfold InferExprFuelInferenceProperties
     intro ready validated canonical expectedBelow result success
     have allocationProperties :=
       allocateExpressionId_eq_inferenceProperties ready allocationEq
     unfold inferExprFuel at success
     simp only [allocationEq, expressionEq, bind, Except.bind] at success
-    cases elementsResult : inferExprsFuel fuel context elements.elements
-        allocated with
+    cases elementsResult : argumentsWithHints
+        (tupleElementHints expected elements.elements.length allocated)
+        (inferExprsFuel fuel context elements.elements allocated)
+        (fun hints start =>
+          inferConstructorArgumentsFuel fuel context elements.elements hints start) with
     | error error =>
         simp [elementsResult, bind, Except.bind] at success
     | ok elementsPair =>
         rcases elementsPair with ⟨inferredElements, elementsState⟩
         simp only [elementsResult, bind, Except.bind, Prod.eta] at success
-        have elementsProperties := elementsInduction allocationProperties.2
-          validated canonical (inferredElements, elementsState) elementsResult
+        have elementsProperties := argumentsWithHints_inferenceProperties elementsResult
+          (fun _ _ hinted => tupleElementHints_frame hinted)
+          (fun _ _ hinted => tupleElementHints_variablesBelow allocationProperties.2
+            (fun type member => (expectedBelow type member).weaken
+              allocationProperties.1.next_le) hinted)
+          allocationProperties.2
+          (fun result found => elementsInduction allocationProperties.2 validated canonical
+            result found)
+          (fun hints start startReady hintsBelow result found =>
+            hintedElementsInduction hints start startReady validated canonical hintsBelow
+              result found)
         have tupleTypeBelow :
             (Ty.productMany (inferredElements.map (·.type))).VariablesBelow
               elementsState.inference.next :=
@@ -12472,7 +12553,7 @@ private theorem inferFuel_inferenceProperties_internal :
   case case13 =>
     intros context expression expected initial fuel id allocated allocationEq
       callee sourceArguments expressionEq constructorInduction
-      argumentsInduction calleeInduction
+      argumentsInduction hintedArgumentsInduction calleeInduction
     unfold InferExprFuelInferenceProperties
     intro ready validated canonical expectedBelow result success
     have allocationProperties :=
@@ -12534,17 +12615,29 @@ private theorem inferFuel_inferenceProperties_internal :
                   rcases missing with ⟨qualifiers, name⟩
                   simp at success
               | none =>
-                cases argumentsResult : inferExprsFuel fuel context
-                    sourceArguments.elements allocated with
+                cases argumentsResult : argumentsWithHints
+                    (callArgumentHints context callee sourceArguments.elements.length
+                      allocated)
+                    (inferExprsFuel fuel context sourceArguments.elements allocated)
+                    (fun hints start => inferConstructorArgumentsFuel fuel context
+                      sourceArguments.elements hints start) with
                 | error error =>
                     simp [argumentsResult, bind, Except.bind] at success
                 | ok argumentsPair =>
                     rcases argumentsPair with ⟨arguments, argumentState⟩
                     simp only [argumentsResult, bind, Except.bind,
                       Prod.eta] at success
-                    have argumentsProperties := argumentsInduction
-                      allocationProperties.2 validated canonical
-                      (arguments, argumentState) argumentsResult
+                    have argumentsProperties := argumentsWithHints_inferenceProperties
+                      argumentsResult
+                      (fun _ _ hinted => callArgumentHints_frame hinted)
+                      (fun _ _ hinted => callArgumentHints_variablesBelow
+                        allocationProperties.2 validated hinted)
+                      allocationProperties.2
+                      (fun result found => argumentsInduction allocationProperties.2 validated
+                        canonical result found)
+                      (fun hints start startReady hintsBelow result found =>
+                        hintedArgumentsInduction hints start startReady validated canonical
+                          hintsBelow result found)
                     have prefixProgress := allocationProperties.1.trans
                       argumentsProperties.1
                     have expectedAtArguments : ∀ expectedType ∈ expected,
@@ -14669,17 +14762,27 @@ private theorem inferFuel_preserves_lexicalScope_internal :
         exact recordedScope.trans (innerScope.trans allocationScope)
   case case8 =>
     intros context expression expected initial fuel id allocated allocationEq
-      elements expressionEq elementsInduction
+      elements expressionEq elementsInduction hintedElementsInduction
     unfold PreservesLexicalScope at *
     intro result success
     unfold inferExprFuel at success
     simp only [allocationEq, expressionEq, bind, Except.bind] at success
     cases elementsResult :
-        inferExprsFuel fuel context elements.elements allocated with
+        argumentsWithHints (tupleElementHints expected elements.elements.length allocated)
+          (inferExprsFuel fuel context elements.elements allocated)
+          (fun hints start =>
+            inferConstructorArgumentsFuel fuel context elements.elements hints start) with
     | error error => simp [elementsResult, bind, Except.bind] at success
     | ok inferred =>
         simp only [elementsResult, bind, Except.bind] at success
-        have elementsScope := elementsInduction inferred elementsResult
+        have elementsScope : inferred.2.lexicalScope = allocated.lexicalScope :=
+          tupleArguments_preserved
+            (property := fun state result => result.2.lexicalScope = state.lexicalScope)
+            elementsResult
+            (fun start startEq result found => by rw [startEq] at found; exact found)
+            (fun arguments final found => elementsInduction (arguments, final) found)
+            (fun hints start arguments final found =>
+              hintedElementsInduction hints start (arguments, final) found)
         have allocationScope :=
           allocateExpressionId_success_lexicalScope allocationEq
         have recordedScope :=
@@ -14921,7 +15024,7 @@ private theorem inferFuel_preserves_lexicalScope_internal :
   case case13 =>
     intros context expression expected initial fuel id allocated allocationEq
       callee sourceArguments expressionEq constructorInduction
-      argumentsInduction calleeInduction
+      argumentsInduction hintedArgumentsInduction calleeInduction
     unfold PreservesLexicalScope at *
     intro result success
     have allocationScope :=
@@ -14960,16 +15063,27 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                   rcases missing with ⟨qualifiers, name⟩
                   simp at success
               | none =>
-                cases argumentsResult : inferExprsFuel fuel context
-                    sourceArguments.elements allocated with
+                cases argumentsResult : argumentsWithHints
+                    (callArgumentHints context callee sourceArguments.elements.length
+                      allocated)
+                    (inferExprsFuel fuel context sourceArguments.elements allocated)
+                    (fun hints start => inferConstructorArgumentsFuel fuel context
+                      sourceArguments.elements hints start) with
                 | error error =>
                     simp [argumentsResult, bind, Except.bind] at success
                 | ok argumentsPair =>
                     rcases argumentsPair with ⟨arguments, argumentState⟩
                     simp only [argumentsResult, bind, Except.bind,
                       Prod.eta] at success
-                    have argumentsScope := argumentsInduction
-                      (arguments, argumentState) argumentsResult
+                    have argumentsScope : argumentState.lexicalScope = allocated.lexicalScope :=
+                      callArguments_preserved
+                        (property := fun state result =>
+                          result.2.lexicalScope = state.lexicalScope)
+                        argumentsResult
+                        (fun start startEq result found => by rw [startEq] at found; exact found)
+                        (fun arguments final found => argumentsInduction (arguments, final) found)
+                        (fun hints start arguments final found =>
+                          hintedArgumentsInduction hints start (arguments, final) found)
                     have throughArguments :=
                       argumentsScope.trans allocationScope
                     have finishSelected
@@ -15941,6 +16055,18 @@ private theorem inferFuel_advances_nextLocal_internal :
     all_goals try rcases v_3 with ⟨v3a, v3b⟩
     all_goals try rcases v_4 with ⟨v4a, v4b⟩
     all_goals try subst_vars
+    all_goals try
+      have argumentsNext := tupleArguments_preserved
+        (property := fun state result => state.nextLocal ≤ result.2.nextLocal)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
+    all_goals try
+      have argumentsNext := callArguments_preserved
+        (property := fun state result => state.nextLocal ≤ result.2.nextLocal)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
     all_goals first
       | specialize ih1 _ _ _ _ (by assumption)
       | specialize ih1 _ _ _ (by assumption)
@@ -16451,6 +16577,18 @@ private theorem inferStatementsFuel_preserves_header_internal :
     all_goals try rcases v_3 with ⟨v3a, v3b⟩
     all_goals try rcases v_4 with ⟨v4a, v4b⟩
     all_goals try subst_vars
+    all_goals try
+      have argumentsHeader := tupleArguments_preserved
+        (property := fun state result => result.2.header = state.header)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
+    all_goals try
+      have argumentsHeader := callArguments_preserved
+        (property := fun state result => result.2.header = state.header)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
     all_goals first
       | specialize ih1 _ _ (by assumption)
       | specialize ih1 _ _ _ (by assumption)

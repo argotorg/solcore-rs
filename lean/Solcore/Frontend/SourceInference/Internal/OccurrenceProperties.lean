@@ -1,6 +1,7 @@
 import Solcore.Frontend.SourceInference.Expression
 import Solcore.Frontend.SourceInference.Internal.StateProperties
 import Solcore.Frontend.SourceInference.Internal.NodeGraph
+import Solcore.Frontend.SourceInference.Internal.ArgumentHints
 
 /-!
 # Occurrence allocation
@@ -2605,6 +2606,18 @@ private theorem inference_preserves_nextOccurrence :
       | have ih3Next := pair_eq_nextOccurrence ih3
       | have ih3Next := triple_eq_nextOccurrence ih3
       | skip
+    all_goals try
+      have argumentsNext := tupleArguments_preserved
+        (property := fun state result => state.nextOccurrence ≤ result.2.nextOccurrence)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
+    all_goals try
+      have argumentsNext := callArguments_preserved
+        (property := fun state result => state.nextOccurrence ≤ result.2.nextOccurrence)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
     all_goals try simp_all
     all_goals try simp_all [State.fresh, State.addRequirementWithId,
       State.addRequirementsWithIds, State.allocateBinder,
@@ -3369,6 +3382,15 @@ theorem slice_references_present {values : List InferredExpression}
       obtain ⟨bound, boundMember, rfl⟩ := sliceBoundIds_mem idMember
       exact List.mem_cons_of_mem _ (List.mem_map.mpr ⟨bound, boundMember, rfl⟩)
 
+/-- An occurrence-graph result from a state that differs from another only in its inference
+state is one from the other: it reads only the node table and the occurrence counter. -/
+private theorem occurrenceGraphResult_of_inference {state after : State}
+    {inference : TypeSystem.InferState} {references : List NodeId}
+    (found : OccurrenceGraphResult { state with inference } after references) :
+    OccurrenceGraphResult state after references :=
+  ⟨⟨found.bound.nextOccurrence_le, found.bound.nodesBelowNextOccurrence⟩,
+    ⟨found.graph.ids, found.graph.closed, found.graph.shapes⟩, found.returned⟩
+
 set_option maxHeartbeats 4000000 in
 set_option maxErrors 150 in
 set_option trace.grind.debug false in
@@ -3717,6 +3739,27 @@ private theorem inference_occurrenceBoundExtends :
       all_goals try rcases v_3 with ⟨v3a, v3b⟩
       all_goals try rcases v_4 with ⟨v4a, v4b⟩
       all_goals try subst_vars
+      all_goals try
+        have argumentsGraph := tupleArguments_preserved
+          (property := fun state result =>
+            OccurrenceGraphResult state result.2 (ReturnedNodeReferences.references result))
+          (by with_reducible assumption)
+          (fun start startEq result found => by
+            rw [startEq] at found
+            exact occurrenceGraphResult_of_inference found)
+          (by with_reducible assumption) (by with_reducible assumption)
+      all_goals try
+        have argumentsGraph := callArguments_preserved
+          (property := fun state result =>
+            OccurrenceGraphResult state result.2 (ReturnedNodeReferences.references result))
+          (by with_reducible assumption)
+          (fun start startEq result found => by
+            rw [startEq] at found
+            exact occurrenceGraphResult_of_inference found)
+          (by with_reducible assumption) (by with_reducible assumption)
+      all_goals try have argumentsBound := argumentsGraph.bound
+      all_goals try have argumentsNodes := argumentsGraph.graph
+      all_goals try have argumentsReturned := argumentsGraph.returned
       all_goals occurrence_bound_ihs
       all_goals try specialize ih1 (by
         grind [State.allocateExpressionId_index_lt_nextOccurrence,
@@ -3917,6 +3960,27 @@ private theorem inference_occurrenceBoundExtends :
       all_goals try rcases v_3 with ⟨v3a, v3b⟩
       all_goals try rcases v_4 with ⟨v4a, v4b⟩
       all_goals try subst_vars
+      all_goals try
+        have argumentsGraph := tupleArguments_preserved
+          (property := fun state result =>
+            OccurrenceGraphResult state result.2 (ReturnedNodeReferences.references result))
+          (by with_reducible assumption)
+          (fun start startEq result found => by
+            rw [startEq] at found
+            exact occurrenceGraphResult_of_inference found)
+          (by with_reducible assumption) (by with_reducible assumption)
+      all_goals try
+        have argumentsGraph := callArguments_preserved
+          (property := fun state result =>
+            OccurrenceGraphResult state result.2 (ReturnedNodeReferences.references result))
+          (by with_reducible assumption)
+          (fun start startEq result found => by
+            rw [startEq] at found
+            exact occurrenceGraphResult_of_inference found)
+          (by with_reducible assumption) (by with_reducible assumption)
+      all_goals try have argumentsBound := argumentsGraph.bound
+      all_goals try have argumentsNodes := argumentsGraph.graph
+      all_goals try have argumentsReturned := argumentsGraph.returned
       all_goals occurrence_graph_ihs
       all_goals occurrence_state_facts [unify_occurrenceState_eq, withExpected_occurrenceState_eq, bindLambdaParameters_occurrenceState_eq, inferMatchPatternFuel_occurrenceState_eq, selectFunctionCandidateFrom_occurrenceState_eq, applyFunctionType_occurrenceState_eq, inferUnaryOperator_occurrenceState_eq, inferBinaryOperator_occurrenceState_eq, allocationExpression_nodeGraph, allocationStatement_nodeGraph, fresh_nodeGraph, freshPair_nodeGraph, freshPair_graph, binder_nodeGraph, hidden_nodeGraph]
       all_goals dsimp only [ReturnedNodeReferences.references] at *
@@ -4320,6 +4384,13 @@ theorem of_occurrenceState_eq {before after : State}
     exact List.prefix_rfl
   · rw [nextOccurrenceEq]
     exact Nat.le_refl _
+
+/-- An anchored prefix extension from a state that differs from another only in its inference
+state is one from the other: it reads only the node table and the occurrence counter. -/
+theorem of_inference {state after : State} {inference : TypeSystem.InferState}
+    (found : AnchoredNodePrefixExtends { state with inference } after) :
+    AnchoredNodePrefixExtends state after :=
+  ⟨found.nextOccurrence_le, found.preserves_nodesPrefix⟩
 
 end AnchoredNodePrefixExtends
 
@@ -5180,7 +5251,7 @@ private theorem inference_anchoredNodePrefixExtends :
   case case13 =>
     intros context expression expected initial fuel id allocated allocationEq
       callee sourceArguments expressionEq constructorInduction
-      argumentsInduction calleeInduction
+      argumentsInduction _hintedArgumentsInduction calleeInduction
     unfold PreservesAnchoredNodePrefix
     intro result success
     have overallSuccess := success
@@ -5188,6 +5259,8 @@ private theorem inference_anchoredNodePrefixExtends :
       allocateExpressionId_success_anchoredNodePrefixExtends allocationEq
     unfold inferExprFuel at success
     simp only [allocationEq, expressionEq, bind, Except.bind] at success
+    -- No call gives hints yet (`callArguments_plain`).
+    rw [callArguments_plain] at success
     cases candidatesResult :
         constructorCalleeCandidates context allocated callee with
     | error error =>
@@ -5823,6 +5896,22 @@ private theorem inference_anchoredNodePrefixExtends :
       | apply recordStatement_after_allocation_anchoredNodePrefixExtends
           (allocation := by assumption) (node := _)
       | skip
+    all_goals try
+      have argumentsExtends := tupleArguments_preserved
+        (property := fun state result => AnchoredNodePrefixExtends state result.2)
+        (by with_reducible assumption)
+        (fun start startEq result found => by
+          rw [startEq] at found
+          exact AnchoredNodePrefixExtends.of_inference found)
+        (by with_reducible assumption) (by with_reducible assumption)
+    all_goals try
+      have argumentsExtends := callArguments_preserved
+        (property := fun state result => AnchoredNodePrefixExtends state result.2)
+        (by with_reducible assumption)
+        (fun start startEq result found => by
+          rw [startEq] at found
+          exact AnchoredNodePrefixExtends.of_inference found)
+        (by with_reducible assumption) (by with_reducible assumption)
     all_goals try simp_all only [except_pure_eq_ok]
     all_goals try simp_all [Prod.eta]
     all_goals try simp_all [State.addRequirementWithId,

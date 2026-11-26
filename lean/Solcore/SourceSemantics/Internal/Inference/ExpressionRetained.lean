@@ -534,6 +534,17 @@ theorem inferExprFuel_success_call_dispatch_provenance_facts
       cases candidates with
       | nil =>
           simp only [discovery] at success
+          -- No call gives its arguments hints yet, so they are inferred on their own.
+          have noHints : Detail.callArgumentHints context callee arguments.elements.length
+              allocated = none := by
+            unfold Detail.callArgumentHints
+            rfl
+          have plain : Detail.argumentsWithHints none
+              (Detail.inferExprsFuel fuel context arguments.elements allocated)
+              (fun hints start => Detail.inferConstructorArgumentsFuel fuel context
+                arguments.elements hints start) =
+              Detail.inferExprsFuel fuel context arguments.elements allocated := rfl
+          rw [noHints, plain] at success
           repeat' first | split at success
           all_goals
             try simp_all [pure, Pure.pure, Except.pure]

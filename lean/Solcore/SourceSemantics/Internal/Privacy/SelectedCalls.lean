@@ -1498,6 +1498,8 @@ theorem inferExprFuel_call_private
   have allocatedLive : LiveBindersSafe protectedVars allocated := live.transport rfl allocatedPrivacy
   unfold inferExprFuel at success
   simp only [allocationEq, expressionEq, bind, Except.bind] at success
+  -- No call gives hints yet (`callArguments_plain`).
+  rw [callArguments_plain] at success
   cases candidatesResult : constructorCalleeCandidates context allocated callee with
   | error error => simp [candidatesResult] at success
   | ok candidates =>

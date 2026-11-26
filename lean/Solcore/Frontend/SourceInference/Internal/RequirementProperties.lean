@@ -1,4 +1,5 @@
 import Solcore.Frontend.SourceInference.Expression
+import Solcore.Frontend.SourceInference.Internal.ArgumentHints
 import Solcore.Frontend.SourceInference.Internal.StateProperties
 
 /-!
@@ -2784,6 +2785,18 @@ private theorem inferFuel_preserves_requirements_internal :
       applyFunctionType_requirements_subset (by assumption)
     all_goals try have builtinSubset :=
       recordBuiltinFunctionCall_requirements_subset (by assumption)
+    all_goals try
+      have argumentsSubset := tupleArguments_preserved
+        (property := fun state result => state.requirements ⊆ result.2.requirements)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
+    all_goals try
+      have argumentsSubset := callArguments_preserved
+        (property := fun state result => state.requirements ⊆ result.2.requirements)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
     all_goals try simp_all
     all_goals try simp_all [State.addRequirementWithId]
     all_goals try obtain ⟨recordSubset, recordMember⟩ := recordSubset
@@ -3815,6 +3828,18 @@ private theorem inferFuel_preserves_integerPatterns_internal :
     all_goals try
       have builtinSubset := integerPatterns_subset_of_eq
         (recordBuiltinFunctionCall_integerPatterns_eq (by assumption))
+    all_goals try
+      have argumentsSubset := tupleArguments_preserved
+        (property := fun state result => state.integerPatterns ⊆ result.2.integerPatterns)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
+    all_goals try
+      have argumentsSubset := callArguments_preserved
+        (property := fun state result => state.integerPatterns ⊆ result.2.integerPatterns)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
     all_goals try simp_all
     all_goals intro origin member
     all_goals grind
@@ -5025,6 +5050,18 @@ private theorem inferFuel_preserves_integerLiterals_internal :
     all_goals try
       have builtinSubset := integerLiterals_subset_of_eq
         (recordBuiltinFunctionCall_integerLiterals_eq (by assumption))
+    all_goals try
+      have argumentsSubset := tupleArguments_preserved
+        (property := fun state result => state.integerLiterals ⊆ result.2.integerLiterals)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
+    all_goals try
+      have argumentsSubset := callArguments_preserved
+        (property := fun state result => state.integerLiterals ⊆ result.2.integerLiterals)
+        (by with_reducible assumption)
+        (fun start startEq result found => by rw [startEq] at found; exact found)
+        (by with_reducible assumption) (by with_reducible assumption)
     all_goals try simp_all
     all_goals intro origin member
     all_goals grind
