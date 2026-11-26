@@ -15,6 +15,52 @@ Main declarations:
   statement sees.
 -/
 
+section
+/-! The named policy and body lowerer of a named row's compilation, which also
+compile the closures its accepted lambda sites form. -/
+set_option autoImplicit false
+set_option Elab.async false
+set_option maxRecDepth 4096
+namespace Solcore.SourceSemantics.CoreLowering.GeneralizedLocalInitializerCompilation
+open Core Frontend SourceInference
+
+/-- The outer named expression uses this exact policy before any local read
+has selected a generalized descriptor. -/
+def namedPolicy {checked : SourceCoreCompatibleCatalog.Checked}
+    {prepared : CallableIndexedNamedGeneration.Prepared checked} {named : SourceCoreGeneralFunctions.Function}
+    {diagnostics : SourceCoreDataPlaceFaultSites.Program} {code : Core.Expr}
+    (compiled : CallableIndexedNamedGeneration.Compilation prepared named diagnostics code)
+    (rootFuel : Nat) : SourceCoreFunctions.Policy :=
+  let representation := (CallableIndexedNamedGeneration.representation prepared).atContext named.signature.key []
+  { representation.expressions with
+    callables := SourceCoreGeneralFunctions.callablePolicy prepared.base.callableContext []
+    lowerBinder := SourceCoreGeneralFunctions.contextualBinder representation prepared.base.locals named.signature.key []
+    readExpression := fun source id => do
+      let viewed ← SourceCoreGeneralFunctions.contextualSource prepared.base.sourceProgram
+        (CallableIndexedNamedGeneration.context prepared named).plan prepared.base.locals
+        named.signature.key none source id
+      representation.expressions.readExpression viewed id
+    lowerSpecial? := some (CallableIndexedOwnedContextualLambdaPolicyRecipes.special compiled rootFuel) }
+
+def namedLowerBody {checked : SourceCoreCompatibleCatalog.Checked}
+    {prepared : CallableIndexedNamedGeneration.Prepared checked} {named : SourceCoreGeneralFunctions.Function}
+    {diagnostics : SourceCoreDataPlaceFaultSites.Program} {code : Core.Expr}
+    (compiled : CallableIndexedNamedGeneration.Compilation prepared named diagnostics code) :=
+  let representation := (CallableIndexedNamedGeneration.representation prepared).atContext named.signature.key []
+  SourceCoreGeneralFunctions.bodyLowererWithRepresentation representation
+    named.specialized.function.solvedRequirements compiled.own.assignments diagnostics named.signature.key
+    (SourceCoreGeneralFunctions.contextualBinder representation prepared.base.locals named.signature.key [])
+
+theorem namedPolicy_recipe {checked : SourceCoreCompatibleCatalog.Checked}
+    {prepared : CallableIndexedNamedGeneration.Prepared checked} {named : SourceCoreGeneralFunctions.Function}
+    {diagnostics : SourceCoreDataPlaceFaultSites.Program} {code : Core.Expr}
+    (compiled : CallableIndexedNamedGeneration.Compilation prepared named diagnostics code) (rootFuel : Nat) :
+    CallableIndexedOwnedContextualLambdaPolicyRecipes.PolicyRecipe compiled rootFuel (namedPolicy compiled rootFuel) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+end Solcore.SourceSemantics.CoreLowering.GeneralizedLocalInitializerCompilation
+end
+
 /-! One body index retains its actual compiler action and invocation origin.
 Named cache calls and materialized local calls share the body interface. The
 independently substituted Source is related to runtime metadata by `Pair`;

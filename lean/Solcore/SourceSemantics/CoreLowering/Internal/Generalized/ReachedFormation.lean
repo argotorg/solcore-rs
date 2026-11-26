@@ -162,40 +162,6 @@ theorem of_named_policy {checked : SourceCoreCompatibleCatalog.Checked}
   subst actual
   exact ⟨binding, located, receipt⟩
 
-/-- The outer named expression uses this exact policy before any local read
-has selected a generalized descriptor. -/
-def namedPolicy {checked : SourceCoreCompatibleCatalog.Checked}
-    {prepared : CallableIndexedNamedGeneration.Prepared checked} {named : SourceCoreGeneralFunctions.Function}
-    {diagnostics : SourceCoreDataPlaceFaultSites.Program} {code : Core.Expr}
-    (compiled : CallableIndexedNamedGeneration.Compilation prepared named diagnostics code)
-    (rootFuel : Nat) : SourceCoreFunctions.Policy :=
-  let representation := (CallableIndexedNamedGeneration.representation prepared).atContext named.signature.key []
-  { representation.expressions with
-    callables := SourceCoreGeneralFunctions.callablePolicy prepared.base.callableContext []
-    lowerBinder := SourceCoreGeneralFunctions.contextualBinder representation prepared.base.locals named.signature.key []
-    readExpression := fun source id => do
-      let viewed ← SourceCoreGeneralFunctions.contextualSource prepared.base.sourceProgram
-        (CallableIndexedNamedGeneration.context prepared named).plan prepared.base.locals
-        named.signature.key none source id
-      representation.expressions.readExpression viewed id
-    lowerSpecial? := some (CallableIndexedOwnedContextualLambdaPolicyRecipes.special compiled rootFuel) }
-
-def namedLowerBody {checked : SourceCoreCompatibleCatalog.Checked}
-    {prepared : CallableIndexedNamedGeneration.Prepared checked} {named : SourceCoreGeneralFunctions.Function}
-    {diagnostics : SourceCoreDataPlaceFaultSites.Program} {code : Core.Expr}
-    (compiled : CallableIndexedNamedGeneration.Compilation prepared named diagnostics code) :=
-  let representation := (CallableIndexedNamedGeneration.representation prepared).atContext named.signature.key []
-  SourceCoreGeneralFunctions.bodyLowererWithRepresentation representation
-    named.specialized.function.solvedRequirements compiled.own.assignments diagnostics named.signature.key
-    (SourceCoreGeneralFunctions.contextualBinder representation prepared.base.locals named.signature.key [])
-
-theorem namedPolicy_recipe {checked : SourceCoreCompatibleCatalog.Checked}
-    {prepared : CallableIndexedNamedGeneration.Prepared checked} {named : SourceCoreGeneralFunctions.Function}
-    {diagnostics : SourceCoreDataPlaceFaultSites.Program} {code : Core.Expr}
-    (compiled : CallableIndexedNamedGeneration.Compilation prepared named diagnostics code) (rootFuel : Nat) :
-    CallableIndexedOwnedContextualLambdaPolicyRecipes.PolicyRecipe compiled rootFuel (namedPolicy compiled rootFuel) :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
 theorem named_contextual {checked : SourceCoreCompatibleCatalog.Checked}
     {prepared : CallableIndexedNamedGeneration.Prepared checked} {named : SourceCoreGeneralFunctions.Function}
     {diagnostics : SourceCoreDataPlaceFaultSites.Program} {code : Core.Expr}
