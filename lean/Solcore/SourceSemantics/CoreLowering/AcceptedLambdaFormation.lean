@@ -347,6 +347,76 @@ def prefixCaptures {mapping : LocationMap} {world : StoreTyping} {administrative
     respects := TypedLexicalWhile.environment_respects represented.runtime_hasTypes actualTyped same
     typed := actualTyped }
 
+private theorem lookup_mem {scope : SourceCoreLocalCell.Scope} {id : Resolved.LocalId} {index : Nat}
+    {payload : Core.Ty} (found : SourceCoreLocalCell.lookup? scope id = some (index, payload)) :
+    (id, payload) ∈ scope := by
+  induction scope generalizing index with
+  | nil => cases found
+  | cons head rest ih =>
+    obtain ⟨other, type⟩ := head
+    by_cases same : other = id
+    · subst same
+      have same : some ((0 : Nat), type) = some (index, payload) := by
+        simpa [SourceCoreLocalCell.lookup?] using found
+      cases same
+      exact List.mem_cons_self ..
+    · simp only [SourceCoreLocalCell.lookup?, if_neg same] at found
+      obtain ⟨⟨restIndex, restPayload⟩, restFound, same⟩ := Option.map_eq_some_iff.mp found
+      cases same
+      exact List.mem_cons_of_mem _ (ih restFound)
+
+private theorem lookup_functional {α : Type} {scope : Resolved.LocalScope α} {id : Resolved.LocalId}
+    {left right : α} (first : Resolved.LocalScope.Lookup scope id left)
+    (second : Resolved.LocalScope.Lookup scope id right) : left = right := by
+  induction first with
+  | head => cases second with
+    | head => rfl
+    | tail different _ => exact absurd rfl different
+  | tail different _ ih => cases second with
+    | head => exact absurd rfl different
+    | tail _ found => exact ih found
+
+/-- At a site whose scope holds only copied binders of the Source, the closure
+copies only copied binders and its context's locals are monomorphic. -/
+theorem site_captures {catalog : SourceCoreDataCatalog.Catalog} {definitions : DataEnvironment}
+    {source : TypedSource} {scope : SourceCoreLocalCell.Scope}
+    (copiedScope : ∀ entry ∈ scope, ∃ binder, CaptureBinders.copiedBinder? source entry.1 = some binder)
+    {mapping : LocationMap} {world : StoreTyping} {administrativeContext : Core.Context}
+    {environment : Dynamic.Environment} {canonical : Environment}
+    (environments : DataHeap.EnvRepresents catalog mapping world administrativeContext scope environment canonical
+      definitions)
+    {context : SourceSemantics.Context} {before : Dynamic.Heap}
+    (locals : Dynamic.EnvironmentAgrees before context.locals environment)
+    (full : CellAwareScopeDeclarations.Full source scope context)
+    {captured : Dynamic.Environment} {after : Dynamic.Heap}
+    (copy : Dynamic.EnvironmentCopies source environment before captured after) :
+    (∀ id location, Dynamic.Environment.LooksUp captured id location →
+      ∃ binder, CaptureBinders.copiedBinder? source id = some binder) ∧
+    (∀ id scheme, Resolved.LocalScope.Lookup context.locals id scheme → scheme.quantified = []) := by
+  refine ⟨fun id location found => ?_, fun id scheme staticLookup => ?_⟩
+  · obtain ⟨original, originalFound, _⟩ := copy.looksUp found
+    obtain ⟨_, _, _, slot, _⟩ := environments.lookup_source originalFound
+    exact copiedScope _ (lookup_mem slot)
+  · obtain ⟨location, _, envLookup, _⟩ := locals.lookup staticLookup
+    obtain ⟨index, payload, _, slot, _⟩ := environments.lookup_source envLookup
+    obtain ⟨declared, copied⟩ := copiedScope _ (lookup_mem slot)
+    dsimp only at copied
+    unfold CaptureBinders.copiedBinder? at copied
+    cases found : (CaptureBinders.declaredBinders source).filter (fun binder => decide (binder.id = id)) with
+    | nil => simp [found] at copied
+    | cons binder rest =>
+      cases rest with
+      | cons _ _ => simp [found] at copied
+      | nil =>
+        simp only [found] at copied
+        split at copied
+        · rename_i monomorphic
+          have declaredEq : CaptureBinders.declaredBinders source = SourceCoreDataPlaces.declaredBinders source := rfl
+          have lookup := full id binder index payload slot (by rw [← declaredEq]; exact found)
+          rw [lookup_functional staticLookup lookup]
+          simpa using monomorphic
+        · cases copied
+
 variable {headers : List (Header whole (Program.ofChecked whole.sourceProgram))}
   {keys : List (Key whole (Program.ofChecked whole.sourceProgram))}
   {bodyRegistry : SourceCoreRawMetadata.Registry} {faults : FunctionCalls.FaultRep}
@@ -373,6 +443,10 @@ theorem accepted_member (generation : Compilation whole.indexed caller.named dia
     (runtimeParameters : ∀ parameter ∈ function.parameters,
       CellAwareInvocationAcceptedLambdaSites.RuntimeParameter parameter)
     (runtimeResult : ¬ Staging.ComptimeOnlyType function.resultType)
+    (copiedCaptures : ∀ id location, Dynamic.Environment.LooksUp function.captured id location →
+      ∃ binder, CaptureBinders.copiedBinder? function.source id = some binder)
+    (monomorphicLocals : ∀ id scheme, Resolved.LocalScope.Lookup function.context.locals id scheme →
+      scheme.quantified = [])
     {attachment : optParam
       (Dynamic.GeneralizedClosure → SourceCoreLocalPolymorphism.Binding → TypeSystem.Substitution → Prop)
       (fun _ _ _ => True)}
@@ -464,7 +538,7 @@ theorem accepted_member (generation : Compilation whole.indexed caller.named dia
       ⟨physical.native, physical.ghost, physical.frame.metadata, physical.frame.carried, historySource,
         historyOwner, historyActive⟩
       ⟨caller, diagnostics, code, generation, rootFuel, samePolicy, sameBody, sameCompilation, sameActive, sameView,
-        sameReason, sourceEq, unique, runtimeParameters, runtimeResult⟩
+        sameReason, sourceEq, unique, runtimeParameters, runtimeResult, copiedCaptures, monomorphicLocals⟩
       rfl globals referenceIndex typed formedSlots paired
 
 /-- The emitted code of a lambda has its function type. -/
@@ -547,6 +621,7 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
   {lowered : SourceCoreBasic.LoweredExpr}
   (receipt : Receipt generation rootFuel fuel invocation.source scope id reasonAt lowered)
   (reasonEq : reasonAt = diagnostics.reasonAt caller.named.signature.key)
+  (copiedScope : ∀ entry ∈ scope, ∃ binder, CaptureBinders.copiedBinder? invocation.source entry.1 = some binder)
   (profile : whole.compatible.checked.catalog.callableContracts = true)
   (issued : CallableIndexedOwnedContextualLambdaIssuedRecipes.IssuedAt whole.indexed diagnostics)
   (sourceEq : invocation.source = CallableIndexedNamedGeneration.source caller.named)
@@ -564,7 +639,7 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
 local notation "model" => CompatibleAmbientHeap.payloadModel whole.compatible.checked rawRegistry
   (CellAwarePhysicalFunctionOrigins.functions headers keys bodyRegistry semanticFaults profile)
 
-include bridge slots generation record receipt reasonEq issued sourceEq typed row unique runtime covers in
+include bridge slots generation record receipt reasonEq copiedScope issued sourceEq typed row unique runtime covers in
 /-- An accepted lambda site preserves its staged execution: the Source's lambda
 rule is the only staged trace, and the emitted code forms the closure over the
 same copies as the root model's accepted leaf. -/
@@ -586,16 +661,22 @@ theorem preserves (size : Nat) :
   obtain ⟨traced, rfl, tracedCopy⟩ := CellAwareInvocationAcceptedLambdaLifting.staged unique receipt.metadata.found
     receipt.form receipt.metadata.coercions trace.sound
   obtain ⟨rfl, rfl⟩ := Dynamic.EnvironmentCopies.functional tracedCopy copy
+  have full : CellAwareScopeDeclarations.Full invocation.source current context := by
+    have declarations := physical.sourceDeclarations
+    rw [row] at declarations
+    rw [sourceEq]
+    exact declarations
+  have captures := site_captures copiedScope environments locals full copy
   have member := accepted_member (headers := headers) (bodyRegistry := bodyRegistry) (faults := semanticFaults)
     generation rootFuel record lambda samePolicy sameBody sameCompilation sameActive (sameView.trans sourceEq)
-    (sameReason.trans reasonEq) sourceEq unique receipt.runtimeParameters receipt.runtimeResult row environments
-    agrees actualTyped heaps.runtime_hasTypes physical (slots initial) owner ownerFrame
+    (sameReason.trans reasonEq) sourceEq unique receipt.runtimeParameters receipt.runtimeResult captures.1
+    captures.2 row environments agrees actualTyped heaps.runtime_hasTypes physical (slots initial) owner ownerFrame
     (by rw [sameLowered]; exact evaluated) finalEnvironments kept lookups finalTyped finalHeaps.runtime_hasTypes
     profile (registry := rawRegistry)
   exact ⟨_, finalStore, finalMap, finalWorld, evaluated, .value (represents receipt rfl rfl sameLowered member),
     finalHeaps, maps, worlds, frame, metadata, effect, reached, related, post⟩
 
-include bridge slots generation record receipt reasonEq issued sourceEq typed row unique runtime covers in
+include bridge slots generation record receipt reasonEq copiedScope issued sourceEq typed row unique runtime covers in
 /-- Native completion of an accepted lambda site reconstructs the Source's
 lambda rule as the staged atomic value over the copies the emitted code made. -/
 theorem reflects (size : Nat) :
@@ -614,10 +695,16 @@ theorem reflects (size : Nat) :
   obtain ⟨rfl, rfl⟩ := evaluation_deterministic evaluated completed.sound
   have sameNode := Option.some.inj (found.symm.trans receipt.metadata.found)
   subst sameNode
+  have full : CellAwareScopeDeclarations.Full invocation.source current context := by
+    have declarations := physical.sourceDeclarations
+    rw [row] at declarations
+    rw [sourceEq]
+    exact declarations
+  have captures := site_captures copiedScope environments locals full copy
   have member := accepted_member (headers := headers) (bodyRegistry := bodyRegistry) (faults := semanticFaults)
     generation rootFuel record lambda samePolicy sameBody sameCompilation sameActive (sameView.trans sourceEq)
-    (sameReason.trans reasonEq) sourceEq unique receipt.runtimeParameters receipt.runtimeResult row environments
-    agrees actualTyped heaps.runtime_hasTypes physical (slots initial) owner ownerFrame
+    (sameReason.trans reasonEq) sourceEq unique receipt.runtimeParameters receipt.runtimeResult captures.1
+    captures.2 row environments agrees actualTyped heaps.runtime_hasTypes physical (slots initial) owner ownerFrame
     (by rw [sameLowered]; exact evaluated) finalEnvironments kept lookups finalTyped finalHeaps.runtime_hasTypes
     profile (registry := rawRegistry)
   exact ⟨Staging.Recursive.Size.stepSize [], _, after, finalMap, finalWorld,
