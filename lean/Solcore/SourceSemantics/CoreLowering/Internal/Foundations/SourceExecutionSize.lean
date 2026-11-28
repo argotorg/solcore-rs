@@ -512,14 +512,15 @@ mutual
         {size_invokes : Nat}
         {context evidence source environment before after literal resolution
           requirements coercions bodyInstance calleeEvidence result}
+        {integer : Int}
         (layout : OrdinaryRequirementLayout requirements coercions
           [resolution.requirement])
-        (meaning : NumericLiteralDenotes literal resolution.rawValue)
+        (meaning : SignedLiteralDenotes literal resolution.rawValue integer)
         (target : ¬ resolution.targetType.IntegerLiteralCarrier)
         (selected : FromIntegerMethodSelected program context evidence
           resolution.requirement resolution.targetType bodyInstance calleeEvidence)
         (invokes : BodyInvokes program size_invokes bodyInstance calleeEvidence before
-          [.integer (Int.ofNat resolution.rawValue)] result after) :
+          [.integer integer] result after) :
         ExpressionFormEvaluates program (stepSize [size_invokes]) context evidence source
           environment before (.fromIntegerLiteral literal resolution) requirements coercions
           result after
@@ -3333,14 +3334,15 @@ mutual
         {size_fault : Nat}
         {context evidence source environment before after literal resolution
           requirements coercions bodyInstance calleeEvidence reason}
+        {integer : Int}
         (layout : OrdinaryRequirementLayout requirements coercions
           [resolution.requirement])
-        (meaning : NumericLiteralDenotes literal resolution.rawValue)
+        (meaning : SignedLiteralDenotes literal resolution.rawValue integer)
         (target : ¬ resolution.targetType.IntegerLiteralCarrier)
         (selected : FromIntegerMethodSelected program context evidence
           resolution.requirement resolution.targetType bodyInstance calleeEvidence)
         (fault : BodyFaults program size_fault bodyInstance calleeEvidence before
-          [.integer (Int.ofNat resolution.rawValue)] reason after) :
+          [.integer integer] reason after) :
         ExpressionFormFaults program (stepSize [size_fault]) context evidence source
           environment before (.fromIntegerLiteral literal resolution) requirements coercions
           reason after

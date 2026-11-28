@@ -1114,18 +1114,19 @@ mutual
           (.fromIntegerLiteral literal resolution) requirements coercions value heap
     /-- At a type that is no builtin integer type: the implementation of the
     builtin `Int` that its requirement selects runs its `fromInteger` on the
-    literal's value as an `integer`. -/
+    literal's value as an `integer`, negative for a negative literal. -/
     | fromIntegerLiteralMethod
         {context evidence source environment before after literal resolution
           requirements coercions bodyInstance calleeEvidence result}
+        {integer : Int}
         (layout : OrdinaryRequirementLayout requirements coercions
           [resolution.requirement])
-        (meaning : NumericLiteralDenotes literal resolution.rawValue)
+        (meaning : SignedLiteralDenotes literal resolution.rawValue integer)
         (target : ¬ resolution.targetType.IntegerLiteralCarrier)
         (selected : FromIntegerMethodSelected program context evidence
           resolution.requirement resolution.targetType bodyInstance calleeEvidence)
         (invokes : BodyInvokes program bodyInstance calleeEvidence before
-          [.integer (Int.ofNat resolution.rawValue)] result after) :
+          [.integer integer] result after) :
         ExpressionFormEvaluates program context evidence source environment before
           (.fromIntegerLiteral literal resolution) requirements coercions result
           after

@@ -1846,14 +1846,15 @@ mutual
     | fromIntegerBody
         {context evidence source environment before after literal resolution
           requirements coercions bodyInstance calleeEvidence reason}
+        {integer : Int}
         (layout : OrdinaryRequirementLayout requirements coercions
           [resolution.requirement])
-        (meaning : NumericLiteralDenotes literal resolution.rawValue)
+        (meaning : SignedLiteralDenotes literal resolution.rawValue integer)
         (target : ¬ resolution.targetType.IntegerLiteralCarrier)
         (selected : FromIntegerMethodSelected program context evidence
           resolution.requirement resolution.targetType bodyInstance calleeEvidence)
         (fault : BodyFaults program bodyInstance calleeEvidence before
-          [.integer (Int.ofNat resolution.rawValue)] reason after) :
+          [.integer integer] reason after) :
         ExpressionFormFaults program context evidence source environment before
           (.fromIntegerLiteral literal resolution) requirements coercions reason
           after

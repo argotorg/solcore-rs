@@ -300,14 +300,25 @@ theorem transportContext
 
 end IntegerLiteralValid
 
-/-- A literal that its type's `fromInteger` makes: a numeric spelling that
-denotes the resolution's raw value, at a target type whose builtin `Int` the
-literal's requirement proves, a builtin integer type or a program's type with
-an implementation of `Int`. -/
+/-- The integer a numeric literal of either sign denotes: its magnitude for a numeric spelling,
+and its magnitude negated for a negative one (`NegativeLiteralDenotes`), as upstream passes a
+negative literal to its type's `fromInteger`. -/
+inductive SignedLiteralDenotes : Syntax.CoreLiteralValue → Nat → Int → Prop where
+  | nonnegative {source : Syntax.CoreLiteralValue} {raw : Nat}
+      (meaning : NumericLiteralDenotes source raw) :
+      SignedLiteralDenotes source raw (Int.ofNat raw)
+  | negative {source : Syntax.CoreLiteralValue} {raw : Nat}
+      (meaning : NegativeLiteralDenotes source raw) :
+      SignedLiteralDenotes source raw (-(Int.ofNat raw))
+
+/-- A literal that its type's `fromInteger` makes: a numeric spelling of either
+sign whose magnitude is the resolution's raw value (`SignedLiteralDenotes`), at
+a target type whose builtin `Int` the literal's requirement proves, a builtin
+integer type or a program's type with an implementation of `Int`. -/
 structure FromIntegerLiteralValid (context : Context)
     (source : Syntax.CoreLiteralValue) (resolution : IntegerLiteralResolution) :
     Prop where
-  meaning : NumericLiteralDenotes source resolution.rawValue
+  meaning : ∃ value, SignedLiteralDenotes source resolution.rawValue value
   evidence : RequirementProves context resolution.requirement
     (ProgramSignatures.builtinIntPredicate resolution.targetType)
 

@@ -1301,6 +1301,13 @@ example := @Solcore.SourceSemantics.IntegerLiteralValid
 example := @Solcore.SourceSemantics.IntegerLiteralValid.target_type_admissible
 example := @Solcore.SourceSemantics.IntegerLiteralValid.transportContext
 example := @Solcore.SourceSemantics.FromIntegerLiteralValid
+example := @Solcore.SourceSemantics.SignedLiteralDenotes
+/-- A literal's signed value, the integer its type's `fromInteger` receives: `-5` denotes −5 and `5`
+denotes 5, at magnitude 5. -/
+example : Solcore.SourceSemantics.SignedLiteralDenotes (.decimal "-5") 5 (-5) :=
+  .negative (Solcore.Frontend.negativeLiteralMagnitude?_sound (by decide))
+example : Solcore.SourceSemantics.SignedLiteralDenotes (.decimal "5") 5 5 :=
+  .nonnegative (Solcore.Frontend.numericLiteralValue?_sound (by decide))
 example := @Solcore.SourceSemantics.FromIntegerLiteralValid.transportContext
 example := @Solcore.SourceSemantics.ExpressionFormHasRawType.fromIntegerLiteral
 example := @Solcore.SourceSemantics.BuiltinIntImplMethod

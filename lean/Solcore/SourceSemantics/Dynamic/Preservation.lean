@@ -3109,13 +3109,13 @@ literal's value as an `integer`, gives a value of the literal's type. -/
 def FromIntegerExecutionPreserves
     (program : Program) (context : Context) (evidence : EvidenceEnvironment) :
     Prop :=
-  forall before after requirement target bodyInstance calleeEvidence rawValue
-      result,
+  forall before after requirement target bodyInstance calleeEvidence
+      (integer : Int) result,
     HeapWellTyped context before ->
     FromIntegerMethodSelected program context evidence requirement target
       bodyInstance calleeEvidence ->
     BodyInvokes program bodyInstance calleeEvidence before
-      [.integer (Int.ofNat rawValue)] result after ->
+      [.integer integer] result after ->
     ValueHasType context after result target /\
       HeapWellTyped context after /\ HeapTypesExtend before after
 
