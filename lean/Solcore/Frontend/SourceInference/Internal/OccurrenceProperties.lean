@@ -5133,15 +5133,28 @@ private theorem inference_anchoredNodePrefixExtends :
         cases dispatchEq : unaryOperatorDispatch operator.value with
         | traitMethod traitName methodName =>
             simp only [integerLiterals, dispatchEq] at success
-            cases inferredResult : inferUnaryOperator context operator.value
-                inferredOperand.type expected integerLiterals operandState with
+            cases routeEq : unaryOperatorMethodCall? context operator.value
+                (operandState.resolve inferredOperand.type) with
             | error error =>
-                simp [integerLiterals, inferredResult, bind, Except.bind]
-                  at success
-            | ok inferred =>
-                simp only [integerLiterals, inferredResult, bind,
-                  Except.bind] at success
-                exact finishInferred inferred inferredResult success
+                simp [routeEq, bind, Except.bind] at success
+            | ok route =>
+                simp only [routeEq, bind, Except.bind] at success
+                cases route with
+                | some pair =>
+                    obtain ⟨signature, method⟩ := pair
+                    exact throughOperand.trans
+                        (recordTraitMethodCall_anchoredNodePrefixExtends success)
+                | none =>
+                    simp only at success
+                    cases inferredResult : inferUnaryOperator context operator.value
+                        inferredOperand.type expected integerLiterals operandState with
+                    | error error =>
+                        simp [integerLiterals, inferredResult, bind, Except.bind]
+                          at success
+                    | ok inferred =>
+                        simp only [integerLiterals, inferredResult, bind,
+                          Except.bind] at success
+                        exact finishInferred inferred inferredResult success
         | function name =>
             simp only [integerLiterals, dispatchEq] at success
             cases functionsResult : functionsNamed context name with
@@ -5257,16 +5270,29 @@ private theorem inference_anchoredNodePrefixExtends :
             cases dispatchEq : binaryOperatorDispatch operator.value with
             | traitMethod traitName methodName =>
                 simp only [integerLiterals, dispatchEq] at success
-                cases inferredResult : inferBinaryOperator context
-                    operator.value inferredLeft.type inferredRight.type expected
-                    integerLiterals rightState with
+                cases routeEq : binaryOperatorMethodCall? context operator.value
+                    (rightState.resolve inferredLeft.type) with
                 | error error =>
-                    simp [integerLiterals, inferredResult, bind, Except.bind]
-                      at success
-                | ok inferred =>
-                    simp only [integerLiterals, inferredResult, bind,
-                      Except.bind] at success
-                    exact finishInferred inferred inferredResult success
+                    simp [routeEq, bind, Except.bind] at success
+                | ok route =>
+                    simp only [routeEq, bind, Except.bind] at success
+                    cases route with
+                    | some pair =>
+                        obtain ⟨signature, method⟩ := pair
+                        exact throughArguments.trans
+                            (recordTraitMethodCall_anchoredNodePrefixExtends success)
+                    | none =>
+                        simp only at success
+                        cases inferredResult : inferBinaryOperator context
+                            operator.value inferredLeft.type inferredRight.type expected
+                            integerLiterals rightState with
+                        | error error =>
+                            simp [integerLiterals, inferredResult, bind, Except.bind]
+                              at success
+                        | ok inferred =>
+                            simp only [integerLiterals, inferredResult, bind,
+                              Except.bind] at success
+                            exact finishInferred inferred inferredResult success
             | function name =>
                 simp only [integerLiterals, dispatchEq] at success
                 cases functionsResult : functionsNamed context name with
@@ -5285,16 +5311,29 @@ private theorem inference_anchoredNodePrefixExtends :
                                 success)
                         | none =>
                             simp only [builtinResult] at success
-                            cases inferredResult : inferBinaryOperator context
-                                operator.value inferredLeft.type inferredRight.type
-                                expected integerLiterals rightState with
+                            cases routeEq : binaryOperatorMethodCall? context operator.value
+                                (rightState.resolve inferredLeft.type) with
                             | error error =>
-                                simp [integerLiterals, inferredResult, bind,
-                                  Except.bind] at success
-                            | ok inferred =>
-                                simp only [integerLiterals, inferredResult, bind,
-                                  Except.bind] at success
-                                exact finishInferred inferred inferredResult success
+                                simp [routeEq, bind, Except.bind] at success
+                            | ok route =>
+                                simp only [routeEq, bind, Except.bind] at success
+                                cases route with
+                                | some pair =>
+                                    obtain ⟨signature, method⟩ := pair
+                                    exact throughArguments.trans
+                                        (recordTraitMethodCall_anchoredNodePrefixExtends success)
+                                | none =>
+                                    simp only at success
+                                    cases inferredResult : inferBinaryOperator context
+                                        operator.value inferredLeft.type inferredRight.type
+                                        expected integerLiterals rightState with
+                                    | error error =>
+                                        simp [integerLiterals, inferredResult, bind,
+                                          Except.bind] at success
+                                    | ok inferred =>
+                                        simp only [integerLiterals, inferredResult, bind,
+                                          Except.bind] at success
+                                        exact finishInferred inferred inferredResult success
                     | cons candidate rest =>
                         cases selectionResult : selectFunctionCandidateFrom
                             context name (candidate :: rest)

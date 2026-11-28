@@ -1986,6 +1986,212 @@ theorem actualElementRefCall_typing {fuel : Nat}
   exact recordExpressionWithExpected_success_expressionTypingBase_actual resources interfaces
     recording resultSubstitutionExtension requirementsSubset retained coercionsRetained
     catalog signaturesEq invariant referenceType.1 referenceType.2 covered
+/-- A trait method's call has its typing once its arguments are typed in the final source, from the
+facts the call's recording gives them (`actualTraitMethodCall_typing` takes them from the call's
+argument run, and an operator outside Lean's profile from its operands). -/
+theorem actualTraitMethodCall_typing_core :
+  ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
+    {wholeReturn : Ty} {expression : Syntax.Expr} {expected : Option Ty}
+    {arguments : List InferredExpression}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {call : ExpressionId}
+    {initial argumentState resultState evidenceState : State}
+    {inferred : InferredExpression} {roots : List NodeId}
+    {finalized : Frontend.SourceInference.Result}
+    {semanticSource : TypedSource}
+    {frames : List InitializedLetBinding}
+    {semanticContext : SourceSemantics.Context},
+    argumentState.InferenceReady →
+    (∀ argument ∈ arguments, argument.type.VariablesBelow argumentState.inference.next) →
+    (∀ type ∈ expected, type.VariablesBelow argumentState.inference.next) →
+    (TypingSourceExtends (argumentState.toTypedSource roots) (resultState.toTypedSource roots) →
+      (∀ argument ∈ arguments, DirectChild (resultState.toTypedSource roots)
+        (.expression inferred.id) (.expression argument.id)) →
+      argumentState.integerPatterns ⊆ evidenceState.integerPatterns →
+      argumentState.integerLiterals ⊆ evidenceState.integerLiterals →
+      argumentState.requirements ⊆ evidenceState.requirements →
+      finalized.substitution.SemanticallyExtends argumentState.inference.substitution →
+      ExpressionsHaveTypes semanticSource semanticContext (arguments.map (·.id))
+        (arguments.map fun argument => finalized.substitution.apply argument.type)) →
+    signature ∈ inferenceContext.signatures.traits →
+    (∃ name, signature.methods.filter (fun candidate => candidate.name == name) = [method]) →
+    Detail.recordTraitMethodCall inferenceContext expression call signature method arguments
+      expected argumentState = .ok (inferred, resultState) →
+    FinalInferenceResources wholeContext wholeReturn evidenceState roots
+      finalized →
+    ExecutableCoercionInterfaces.SourceInterfaces wholeContext.signatures
+      finalized.solvedRequirements finalized.typedSource →
+    finalized.substitution.SemanticallyExtends
+      resultState.inference.substitution →
+    inferenceContext.signatures = wholeContext.signatures →
+    inferenceContext.scope.genericOwner = wholeContext.scope.genericOwner →
+    inferenceContext.typeParameters = wholeContext.typeParameters →
+    inferenceContext.assumptions = wholeContext.assumptions →
+    ProgramSignatureFormationValidated inferenceContext.signatures →
+    (∀ candidate ∈ inferenceContext.signatures.functions,
+      candidate.scheme.body = .function
+        (Ty.productMany candidate.parameterTypes)
+        (Ty.productMany candidate.returnTypes)) →
+    SignatureCatalogWellFormed inferenceContext.signatures →
+    SignatureParametersWellFormed inferenceContext.scope.genericOwner
+      inferenceContext.typeParameters →
+    RecursiveExpressionInvariant wholeContext finalized initial
+      semanticContext →
+    ActualContext wholeContext finalized frames semanticContext →
+    ActualStateInvariant initial (evidenceState.toTypedSource roots) →
+    (∀ expectedType ∈ expected,
+      expectedType.VariablesBelow initial.inference.next) →
+    (∀ expectedType ∈ expected,
+      TypeAdmissible semanticContext (finalized.substitution.apply expectedType)) →
+    ProperDescendantsPreserved finalized.substitution
+      (resultState.toTypedSource roots) finalized.typedSource
+      (.expression inferred.id) →
+    RawProperDescendantsPreserved (resultState.toTypedSource roots)
+      (evidenceState.toTypedSource roots) (.expression inferred.id) →
+    resultState.integerPatterns ⊆ evidenceState.integerPatterns →
+    resultState.integerLiterals ⊆ evidenceState.integerLiterals →
+    resultState.requirements ⊆ evidenceState.requirements →
+    ExpressionRequirementsRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    ExpressionCoercionPrimariesRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    ExpressionOperatorSiteRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    ExpressionDirectChildrenRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    TemplateScopeCovered finalized.typedSource semanticContext
+      (.expression inferred.id) →
+    ProperDescendantsPreserved finalized.substitution (resultState.toTypedSource roots)
+      semanticSource (.expression inferred.id) →
+    ActualContext.Covers finalized frames (.expression inferred.id) →
+    ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
+      semanticContext finalized.substitution inferred := by
+  intro _wholeContext inferenceContext _wholeReturn _expression _expected arguments
+    signature method _call _initial argumentState resultState evidenceState
+    inferred roots finalized semanticSource _frames semanticContext argumentReady argumentsBelow
+    expectedAtArguments typeArguments
+    signatureMember methodNamed recording resources interfaces resultSubstitutionExtension signaturesEq ownerEq
+    typeParametersEq _assumptionsEq signatureFormation _functionsCanonical catalog canonical invariant
+    _actual _operational _expectedBelow _expectedAdmissible _finalPreserved _rawProper integerPatternsSubset
+    integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained _childrenRetained covered
+    _semanticPreserved _actualCovered
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, lengthEq, predicatesEq,
+    unified, recorded⟩ := Detail.recordTraitMethodCall_ok recording
+  have frame : Detail.ArgumentHintsFrame argumentState signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature argumentState
+    rw [freshEq] at frame
+    exact frame
+  have variables : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable := by
+    have variables := Detail.freshTraitArguments_variables signature argumentState
+    rw [freshEq] at variables
+    exact variables
+  have methodUnique : signature.methods.filter
+      (fun candidate => candidate.name == method.name) = [method] := by
+    obtain ⟨name, filtered⟩ := methodNamed
+    have member : method ∈ signature.methods.filter
+        (fun candidate => candidate.name == name) := by
+      rw [filtered]
+      simp
+    have nameEq : method.name = name := by simpa using (List.mem_filter.mp member).2
+    rw [nameEq]
+    exact filtered
+  have methodMember : method ∈ signature.methods := by
+    have member : method ∈ signature.methods.filter
+        (fun candidate => candidate.name == method.name) := by
+      rw [methodUnique]
+      simp
+    exact (List.mem_filter.mp member).1
+  have steps := Detail.recordTraitMethodCall_steps_inferenceProperties argumentReady
+    signatureFormation signatureMember methodMember argumentsBelow expectedAtArguments
+    freshEq unified recorded
+  have argumentExtension := resultSubstitutionExtension.trans
+    (steps.1.trans steps.2.1).substitution_extends
+  have unifiedExtension := resultSubstitutionExtension.trans steps.2.1.substitution_extends
+  obtain ⟨_, _, before, nodesEq, _, recordedAt⟩ := Detail.recordTraitMethodCall_record recording
+  have argumentToParent : TypingSourceExtends (argumentState.toTypedSource roots)
+      (resultState.toTypedSource roots) := by
+    refine ⟨Detail.recordTraitMethodCall_preserves_owner recording, ?_⟩
+    change argumentState.nodes <+: resultState.nodes
+    rw [← nodesEq]
+    exact recordExpressionWithExpected_success_nodesPrefix recordedAt
+  obtain ⟨coercions, contains⟩ := recordExpressionWithExpected_success_containsExpression recorded roots
+  have argumentEdge : ∀ argument ∈ arguments,
+      DirectChild (resultState.toTypedSource roots) (.expression inferred.id)
+        (.expression argument.id) := by
+    intro argument member
+    refine ⟨.expression _, ⟨contains.1, rfl⟩, ?_⟩
+    simp only [nodeChildIds, Node.references, ExpressionForm.references, List.map_map,
+      Function.comp_def]
+    exact List.mem_map.mpr ⟨argument, member, rfl⟩
+  have argumentPatterns : argumentState.integerPatterns ⊆ evidenceState.integerPatterns := by
+    rw [← Detail.recordTraitMethodCall_integerPatterns_eq recording]
+    exact integerPatternsSubset
+  have argumentLiterals : argumentState.integerLiterals ⊆ evidenceState.integerLiterals := by
+    rw [← Detail.recordTraitMethodCall_integerLiterals_eq recording]
+    exact integerLiteralsSubset
+  have argumentRequirements := List.Subset.trans
+    (Detail.recordTraitMethodCall_requirements_subset recording) requirementsSubset
+  have argumentsTyped := typeArguments argumentToParent argumentEdge argumentPatterns argumentLiterals
+    argumentRequirements argumentExtension
+  -- The arguments' types are the method's parameter types at the trait's arguments.
+  have argumentTypesEq := Detail.unifyBuiltinFunctionArgumentsEqual_apply_map_eq
+    (by simpa using lengthEq) unified unifiedExtension
+  have argumentsAtParameters : ExpressionsHaveTypes semanticSource semanticContext
+      (arguments.map (·.id))
+      ((method.parameterTypes.map
+        (ParameterSubstitution.apply (signature.parameters.zip traitArguments))).map
+          finalized.substitution.apply) := by
+    rw [← argumentTypesEq]
+    exact argumentsTyped
+  -- Its requirements are proved by the solved ledger, as a function's reference's are.
+  have finalSubstitutionEq := resources.substitution_eq.symm
+  have finalRequirements : resultState.requirements ⊆ resources.finalState.requirements := by
+    rw [resources.requirements_eq]
+    exact requirementsSubset
+  have allocationAtLater : (unifiedState.addRequirementsWithIds predicates).2.requirements ⊆
+      resources.finalState.requirements :=
+    List.Subset.trans (Detail.recordExpressionWithExpected_requirements_subset recorded)
+      finalRequirements
+  have allocationCorresponds : RequirementPredicatesCorrespond
+      (unifiedState.addRequirementsWithIds predicates).2.requirements predicates
+      (unifiedState.addRequirementsWithIds predicates).1 :=
+    Frontend.SourceInference.State.addRequirementsWithIds_correspond unifiedState predicates
+  have laterCorresponds := allocationCorresponds.mono allocationAtLater
+  have occurs : ∀ requirement, requirement ∈ (unifiedState.addRequirementsWithIds predicates).1 →
+      PrimaryRequirementOccursAt finalized.typedSource (.expression inferred.id) requirement := by
+    intro requirement member
+    apply retained contains
+    exact List.mem_append_left _ member
+  have sequence := solveRequirements_correspondingSequenceProvesAt laterCorresponds
+    resources.solve_success resources.solved_context_eq resources.ledger resources.ownership
+    invariant.signaturesEq invariant.solvedRequirementsEq invariant.assumptionsMono covered occurs
+  have finalSequence : RequirementSequenceProves semanticContext
+      (unifiedState.addRequirementsWithIds predicates).1
+      (predicates.map (TypedTraitResolution.applySubstitution finalized.substitution)) := by
+    have mapEq : predicates.map (Detail.applyPredicate resources.finalState) =
+        predicates.map (TypedTraitResolution.applySubstitution
+          resources.finalState.inference.substitution) :=
+      List.map_congr_left (fun _ _ => rfl)
+    rw [mapEq] at sequence
+    simpa only [finalSubstitutionEq] using sequence
+  have activeSignaturesEq : semanticContext.signatures = inferenceContext.signatures :=
+    invariant.signatures_eq_whole.trans signaturesEq.symm
+  have activeCatalog : SignatureCatalogWellFormed semanticContext.signatures := by
+    rw [activeSignaturesEq]
+    exact catalog
+  have binders := invariant.typeParameterBinders
+    (by simpa only [ownerEq, typeParametersEq] using canonical)
+  have range := resources.substitutionRangeAdmissible binders
+    invariant.signatures_eq_whole invariant.typeParametersEq invariant.declarationEq invariant.residual
+  have formType := traitMethodCall_formType activeCatalog binders invariant.residual
+    (by simpa only [finalSubstitutionEq] using range)
+    (by rw [activeSignaturesEq]; exact signatureMember) methodUnique frame.length_eq variables
+    predicatesEq finalSequence argumentsAtParameters
+  exact recordExpressionWithExpected_success_expressionTypingBase_actual resources interfaces
+    recorded resultSubstitutionExtension requirementsSubset retained coercionsRetained
+    catalog signaturesEq invariant formType.1 formType.2 covered
+
 /-- A trait method called by its name types its arguments in the same final source at its method's
 parameter types, proves its requirements from the solved ledger, as a function's reference does,
 and records `.methodCall` at the product of the method's result types. -/
@@ -2064,137 +2270,33 @@ theorem actualTraitMethodCall_typing {fuel : Nat}
     inferred roots finalized semanticSource frames semanticContext hintsReady argumentsSuccess
     signatureMember methodNamed recording resources interfaces resultSubstitutionExtension signaturesEq ownerEq
     typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical invariant
-    actual operational expectedBelow _expectedAdmissible finalPreserved rawProper integerPatternsSubset
+    actual operational expectedBelow expectedAdmissible finalPreserved rawProper integerPatternsSubset
     integerLiteralsSubset requirementsSubset retained coercionsRetained operatorsRetained childrenRetained covered
     semanticPreserved actualCovered
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, lengthEq, predicatesEq,
-    unified, recorded⟩ := Detail.recordTraitMethodCall_ok recording
-  have frame : Detail.ArgumentHintsFrame argumentState signature.parameters.length traitArguments
-      freshState := by
-    have frame := Detail.freshTraitArguments_frame signature argumentState
-    rw [freshEq] at frame
-    exact frame
-  have variables : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable := by
-    have variables := Detail.freshTraitArguments_variables signature argumentState
-    rw [freshEq] at variables
-    exact variables
-  have methodUnique : signature.methods.filter
-      (fun candidate => candidate.name == method.name) = [method] := by
-    obtain ⟨name, filtered⟩ := methodNamed
-    have member : method ∈ signature.methods.filter
-        (fun candidate => candidate.name == name) := by
-      rw [filtered]
-      simp
-    have nameEq : method.name = name := by simpa using (List.mem_filter.mp member).2
-    rw [nameEq]
-    exact filtered
-  have methodMember : method ∈ signature.methods := by
-    have member : method ∈ signature.methods.filter
-        (fun candidate => candidate.name == method.name) := by
-      rw [methodUnique]
-      simp
-    exact (List.mem_filter.mp member).1
   have argumentProperties := hintsReady.inferenceProperties invariant.ready
     signatureFormation functionsCanonical argumentsSuccess
-  have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
-    fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
-  have steps := Detail.recordTraitMethodCall_steps_inferenceProperties argumentProperties.2.1
-    signatureFormation signatureMember methodMember argumentProperties.2.2 expectedAtArguments
-    freshEq unified recorded
-  have argumentExtension := resultSubstitutionExtension.trans
-    (steps.1.trans steps.2.1).substitution_extends
-  have unifiedExtension := resultSubstitutionExtension.trans steps.2.1.substitution_extends
-  obtain ⟨_, _, before, nodesEq, _, recordedAt⟩ := Detail.recordTraitMethodCall_record recording
-  have argumentToParent : TypingSourceExtends (argumentState.toTypedSource roots)
-      (resultState.toTypedSource roots) := by
-    refine ⟨Detail.recordTraitMethodCall_preserves_owner recording, ?_⟩
-    change argumentState.nodes <+: resultState.nodes
-    rw [← nodesEq]
-    exact recordExpressionWithExpected_success_nodesPrefix recordedAt
-  obtain ⟨coercions, contains⟩ := recordExpressionWithExpected_success_containsExpression recorded roots
-  have argumentEdge : ∀ argument ∈ arguments,
-      DirectChild (resultState.toTypedSource roots) (.expression inferred.id)
-        (.expression argument.id) := by
-    intro argument member
-    refine ⟨.expression _, ⟨contains.1, rfl⟩, ?_⟩
-    simp only [nodeChildIds, Node.references, ExpressionForm.references, List.map_map,
-      Function.comp_def]
-    exact List.mem_map.mpr ⟨argument, member, rfl⟩
-  have argumentPatterns : argumentState.integerPatterns ⊆ evidenceState.integerPatterns := by
-    rw [← Detail.recordTraitMethodCall_integerPatterns_eq recording]
-    exact integerPatternsSubset
-  have argumentLiterals : argumentState.integerLiterals ⊆ evidenceState.integerLiterals := by
-    rw [← Detail.recordTraitMethodCall_integerLiterals_eq recording]
-    exact integerLiteralsSubset
-  have argumentRequirements := List.Subset.trans
-    (Detail.recordTraitMethodCall_requirements_subset recording) requirementsSubset
-  have argumentsTyped := actualArgumentsFinalSubtreeSoundness recursive hintsReady
-    argumentsSuccess resources interfaces argumentExtension signaturesEq ownerEq typeParametersEq assumptionsEq
-    signatureFormation functionsCanonical catalog canonical invariant actual operational
-    (fun argument member => (semanticPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
-    (fun argument member => (finalPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
-    (fun argument member => ((rawProper.childSubtree (argumentEdge argument member)).monoBefore argumentToParent).proper)
-    argumentPatterns argumentLiterals argumentRequirements
-    (fun argument member => covered.expressionChild resources.graph_closed (childrenRetained (argumentEdge argument member)))
-    (fun argument member => actualCovered.directChild (childrenRetained (argumentEdge argument member)))
-  -- The arguments' types are the method's parameter types at the trait's arguments.
-  have argumentTypesEq := Detail.unifyBuiltinFunctionArgumentsEqual_apply_map_eq
-    (by simpa using lengthEq) unified unifiedExtension
-  have argumentsAtParameters : ExpressionsHaveTypes semanticSource semanticContext
-      (arguments.map (·.id))
-      ((method.parameterTypes.map
-        (ParameterSubstitution.apply (signature.parameters.zip traitArguments))).map
-          finalized.substitution.apply) := by
-    rw [← argumentTypesEq]
-    exact argumentsTyped
-  -- Its requirements are proved by the solved ledger, as a function's reference's are.
-  have finalSubstitutionEq := resources.substitution_eq.symm
-  have finalRequirements : resultState.requirements ⊆ resources.finalState.requirements := by
-    rw [resources.requirements_eq]
-    exact requirementsSubset
-  have allocationAtLater : (unifiedState.addRequirementsWithIds predicates).2.requirements ⊆
-      resources.finalState.requirements :=
-    List.Subset.trans (Detail.recordExpressionWithExpected_requirements_subset recorded)
-      finalRequirements
-  have allocationCorresponds : RequirementPredicatesCorrespond
-      (unifiedState.addRequirementsWithIds predicates).2.requirements predicates
-      (unifiedState.addRequirementsWithIds predicates).1 :=
-    Frontend.SourceInference.State.addRequirementsWithIds_correspond unifiedState predicates
-  have laterCorresponds := allocationCorresponds.mono allocationAtLater
-  have occurs : ∀ requirement, requirement ∈ (unifiedState.addRequirementsWithIds predicates).1 →
-      PrimaryRequirementOccursAt finalized.typedSource (.expression inferred.id) requirement := by
-    intro requirement member
-    apply retained contains
-    exact List.mem_append_left _ member
-  have sequence := solveRequirements_correspondingSequenceProvesAt laterCorresponds
-    resources.solve_success resources.solved_context_eq resources.ledger resources.ownership
-    invariant.signaturesEq invariant.solvedRequirementsEq invariant.assumptionsMono covered occurs
-  have finalSequence : RequirementSequenceProves semanticContext
-      (unifiedState.addRequirementsWithIds predicates).1
-      (predicates.map (TypedTraitResolution.applySubstitution finalized.substitution)) := by
-    have mapEq : predicates.map (Detail.applyPredicate resources.finalState) =
-        predicates.map (TypedTraitResolution.applySubstitution
-          resources.finalState.inference.substitution) :=
-      List.map_congr_left (fun _ _ => rfl)
-    rw [mapEq] at sequence
-    simpa only [finalSubstitutionEq] using sequence
-  have activeSignaturesEq : semanticContext.signatures = inferenceContext.signatures :=
-    invariant.signatures_eq_whole.trans signaturesEq.symm
-  have activeCatalog : SignatureCatalogWellFormed semanticContext.signatures := by
-    rw [activeSignaturesEq]
-    exact catalog
-  have binders := invariant.typeParameterBinders
-    (by simpa only [ownerEq, typeParametersEq] using canonical)
-  have range := resources.substitutionRangeAdmissible binders
-    invariant.signatures_eq_whole invariant.typeParametersEq invariant.declarationEq invariant.residual
-  have formType := traitMethodCall_formType activeCatalog binders invariant.residual
-    (by simpa only [finalSubstitutionEq] using range)
-    (by rw [activeSignaturesEq]; exact signatureMember) methodUnique frame.length_eq variables
-    predicatesEq finalSequence argumentsAtParameters
-  exact recordExpressionWithExpected_success_expressionTypingBase_actual resources interfaces
-    recorded resultSubstitutionExtension requirementsSubset retained coercionsRetained
-    catalog signaturesEq invariant formType.1 formType.2 covered
-
+  exact actualTraitMethodCall_typing_core argumentProperties.2.1 argumentProperties.2.2
+    (fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le)
+    (fun argumentToParent argumentEdge argumentPatterns argumentLiterals argumentRequirements
+        argumentExtension =>
+      actualArgumentsFinalSubtreeSoundness recursive hintsReady
+        argumentsSuccess resources interfaces argumentExtension signaturesEq ownerEq typeParametersEq
+        assumptionsEq signatureFormation functionsCanonical catalog canonical invariant actual operational
+        (fun argument member =>
+          (semanticPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
+        (fun argument member =>
+          (finalPreserved.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
+        (fun argument member =>
+          ((rawProper.childSubtree (argumentEdge argument member)).monoBefore argumentToParent).proper)
+        argumentPatterns argumentLiterals argumentRequirements
+        (fun argument member => covered.expressionChild resources.graph_closed
+          (childrenRetained (argumentEdge argument member)))
+        (fun argument member => actualCovered.directChild (childrenRetained (argumentEdge argument member))))
+    signatureMember methodNamed recording resources interfaces resultSubstitutionExtension signaturesEq ownerEq
+    typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical invariant
+    actual operational expectedBelow expectedAdmissible finalPreserved rawProper integerPatternsSubset
+    integerLiteralsSubset requirementsSubset retained coercionsRetained operatorsRetained childrenRetained covered
+    semanticPreserved actualCovered
 
 /-- `CanStore.load(r)` types its one argument, a memref, in the same final
 source and records its load at the memref's element. -/

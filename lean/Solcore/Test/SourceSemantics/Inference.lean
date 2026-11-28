@@ -3005,16 +3005,14 @@ private def testOperatorMethodCatalogDiagnostics : IO Unit := do
     "  return left + right;",
     "}"
   ]
+  -- Outside Lean's operator profile, `+` calls `Add.add` on both operands, as upstream reads it,
+  -- and a method of one parameter refuses the call's two arguments, as upstream's `SC0203` does.
   match SourceInference.loadAndCheckProgram (workspace malformedSource) with
   | .error errors =>
       assertTrue (errors.any fun error => match error with
-        | .body { error := (.operatorTraitMethodSignatureMismatch _ "add"
-            expectedParameters actualParameters expectedReturns actualReturns),
-            .. } => decide (expectedParameters.length = 2 ∧
-              actualParameters.length = 1 ∧ expectedReturns.length = 1 ∧
-              actualReturns = [.bool])
+        | .body { error := .noMatchingOverload "add" _, .. } => true
         | _ => false)
-        "a malformed add method lost its operator-signature diagnostic"
+        "a malformed add method was not refused as a method call of the wrong arity"
   | .ok _ => throw (IO.userError
       "a malformed add method was accepted as binary operator semantics")
 

@@ -477,6 +477,23 @@ theorem binary_suffix
   cases dispatch with
   | directFunction _ _ operatorAccepted recorded => exact finish _ operatorAccepted recorded
   | traitMethod _ operatorAccepted recorded => exact finish _ operatorAccepted recorded
+  | methodCall _ signatureMember methodNamed recorded =>
+      have argumentsBelow : ∀ argument ∈ [left, right], argument.type.VariablesBelow state.inference.next := by
+        intro argument member
+        rcases List.mem_cons.mp member with rfl | member
+        · exact leftBelow
+        · cases List.mem_singleton.mp member
+          exact rightBelow
+      have argumentsSafe : ∀ argument ∈ [left, right], Safe binder.scheme.quantified state argument.type := by
+        intro argument member
+        rcases List.mem_cons.mp member with rfl | member
+        · exact leftSafe
+        · cases List.mem_singleton.mp member
+          exact rightSafe
+      have completed := lifetime.recordTraitMethod catalog ready signatureMember
+        (traitMethod_member_of_named methodNamed) argumentsBelow expectedBelow argumentsSafe
+        expectedSafe recorded
+      exact completed.restrict_outputs (by intro type member; exact List.mem_append_right _ member)
   | @selectedFunction name head tail attempt fitted _ lookup selected fitting recorded =>
       have cataloged := functionsNamed_success_subset_catalog lookup
       have argumentsBelow : ∀ argument ∈ [left, right], argument.type.VariablesBelow state.inference.next := by

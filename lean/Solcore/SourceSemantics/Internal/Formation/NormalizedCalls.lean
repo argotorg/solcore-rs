@@ -1469,11 +1469,41 @@ theorem inferExprFuel_unary_formation
     cases dispatch : unaryOperatorDispatch operator.value with
     | traitMethod traitName methodName =>
       simp only [dispatch] at success
-      cases operatorRun : inferUnaryOperator context operator.value operandValue.type expected literals operandState with
-      | error error => simp [literals, operatorRun] at success
-      | ok inferred =>
-        simp only [literals, operatorRun] at success
-        exact finish inferred operatorRun success
+      cases routeEq : unaryOperatorMethodCall? context operator.value
+          (operandState.resolve operandValue.type) with
+      | error error =>
+          simp [routeEq] at success
+      | ok route =>
+          simp only [routeEq] at success
+          cases route with
+          | some pair =>
+              obtain ⟨signature, method⟩ := pair
+              have members := unaryOperatorMethodCall?_some routeEq
+              have methodMember := traitMethod_member_of_named members.2
+              have methodProperties := recordTraitMethodCall_inferenceProperties
+                operandProperties.2.1 formation.validated members.1 methodMember
+                (by
+                  intro argument member
+                  rw [List.mem_singleton] at member
+                  subst member
+                  exact operandProperties.2.2)
+                expectedOperand success
+              have operandContinuation := continuation.trans methodProperties.1.substitution_extends
+              have operandCapture : NoCaptureNodes outer operandState.nodes := by
+                obtain ⟨_, _, before, nodesEq, _, recorded⟩ := recordTraitMethodCall_record success
+                obtain ⟨_, fit, _, nodes⟩ := recordExpressionWithExpected_success_nodes recorded
+                rw [nodes, (withExpected_occurrenceState_eq fit).1, nodesEq] at captures
+                exact captures.of_prefix (List.prefix_append _ _)
+              have prior := earlier operandContinuation operandCapture
+              exact recordTraitMethodCall_normalized_formation formation members.1 methodMember
+                continuation prior.2 expectedFormed success
+          | none =>
+              simp only at success
+              cases operatorRun : inferUnaryOperator context operator.value operandValue.type expected literals operandState with
+              | error error => simp [literals, operatorRun] at success
+              | ok inferred =>
+                simp only [literals, operatorRun] at success
+                exact finish inferred operatorRun success
     | function name =>
       simp only [dispatch] at success
       cases functionsRun : functionsNamed context name with
@@ -1594,11 +1624,36 @@ theorem inferExprFuel_binary_formation
       cases dispatch : binaryOperatorDispatch operator.value with
       | traitMethod traitName methodName =>
         simp only [dispatch] at success
-        cases operatorRun : inferBinaryOperator context operator.value leftValue.type rightValue.type expected literals rightState with
-        | error error => simp [literals, operatorRun] at success
-        | ok inferred =>
-          simp only [literals, operatorRun] at success
-          exact finish inferred operatorRun success
+        cases routeEq : binaryOperatorMethodCall? context operator.value
+            (rightState.resolve leftValue.type) with
+        | error error =>
+            simp [routeEq] at success
+        | ok route =>
+            simp only [routeEq] at success
+            cases route with
+            | some pair =>
+                obtain ⟨signature, method⟩ := pair
+                have members := binaryOperatorMethodCall?_some routeEq
+                have methodMember := traitMethod_member_of_named members.2
+                have methodProperties := recordTraitMethodCall_inferenceProperties
+                  rightProperties.2.1 formation.validated members.1 methodMember
+                  argumentsBelow expectedRight success
+                have rightContinuation := continuation.trans methodProperties.1.substitution_extends
+                have rightCapture : NoCaptureNodes outer rightState.nodes := by
+                  obtain ⟨_, _, before, nodesEq, _, recorded⟩ := recordTraitMethodCall_record success
+                  obtain ⟨_, fit, _, nodes⟩ := recordExpressionWithExpected_success_nodes recorded
+                  rw [nodes, (withExpected_occurrenceState_eq fit).1, nodesEq] at captures
+                  exact captures.of_prefix (List.prefix_append _ _)
+                have prior := earlier rightContinuation rightCapture
+                exact recordTraitMethodCall_normalized_formation formation members.1 methodMember
+                  continuation prior.2 expectedFormed success
+            | none =>
+                simp only at success
+                cases operatorRun : inferBinaryOperator context operator.value leftValue.type rightValue.type expected literals rightState with
+                | error error => simp [literals, operatorRun] at success
+                | ok inferred =>
+                  simp only [literals, operatorRun] at success
+                  exact finish inferred operatorRun success
       | function name =>
         simp only [dispatch] at success
         cases functionsRun : functionsNamed context name with
@@ -1614,11 +1669,36 @@ theorem inferExprFuel_binary_formation
                 (operatorBuiltin?_returnType builtinRun) success).elim
             | none =>
               simp only [builtinRun] at success
-              cases operatorRun : inferBinaryOperator context operator.value leftValue.type rightValue.type expected literals rightState with
-              | error error => simp [literals, operatorRun] at success
-              | ok inferred =>
-                simp only [literals, operatorRun] at success
-                exact finish inferred operatorRun success
+              cases routeEq : binaryOperatorMethodCall? context operator.value
+                  (rightState.resolve leftValue.type) with
+              | error error =>
+                  simp [routeEq] at success
+              | ok route =>
+                  simp only [routeEq] at success
+                  cases route with
+                  | some pair =>
+                      obtain ⟨signature, method⟩ := pair
+                      have members := binaryOperatorMethodCall?_some routeEq
+                      have methodMember := traitMethod_member_of_named members.2
+                      have methodProperties := recordTraitMethodCall_inferenceProperties
+                        rightProperties.2.1 formation.validated members.1 methodMember
+                        argumentsBelow expectedRight success
+                      have rightContinuation := continuation.trans methodProperties.1.substitution_extends
+                      have rightCapture : NoCaptureNodes outer rightState.nodes := by
+                        obtain ⟨_, _, before, nodesEq, _, recorded⟩ := recordTraitMethodCall_record success
+                        obtain ⟨_, fit, _, nodes⟩ := recordExpressionWithExpected_success_nodes recorded
+                        rw [nodes, (withExpected_occurrenceState_eq fit).1, nodesEq] at captures
+                        exact captures.of_prefix (List.prefix_append _ _)
+                      have prior := earlier rightContinuation rightCapture
+                      exact recordTraitMethodCall_normalized_formation formation members.1 methodMember
+                        continuation prior.2 expectedFormed success
+                  | none =>
+                      simp only at success
+                      cases operatorRun : inferBinaryOperator context operator.value leftValue.type rightValue.type expected literals rightState with
+                      | error error => simp [literals, operatorRun] at success
+                      | ok inferred =>
+                        simp only [literals, operatorRun] at success
+                        exact finish inferred operatorRun success
           | cons candidate rest =>
             cases selected : selectFunctionCandidateFrom context name (candidate :: rest)
                 [leftValue, rightValue] literals id (some .bool) rightState with

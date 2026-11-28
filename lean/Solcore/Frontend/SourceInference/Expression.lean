@@ -3040,11 +3040,18 @@ mutual
                   pure <| recordSelectedCall expression callee name
                     [operand] attempt
           | .traitMethod _ _ =>
-              let inferred ← inferUnaryOperator context operator.value
-                operand.type expected integerLiterals state
-              recordExpressionWithExpected context expression id inferred.type
-                (.unary operator.value operand.id) inferred.requirements expected
-                inferred.state
+              -- Outside Lean's profile, `~` calls its trait's method, as upstream reads it.
+              match ← unaryOperatorMethodCall? context operator.value
+                  (state.resolve operand.type) with
+              | some (signature, method) =>
+                  recordTraitMethodCall context expression id signature method [operand]
+                    expected state
+              | none =>
+                  let inferred ← inferUnaryOperator context operator.value
+                    operand.type expected integerLiterals state
+                  recordExpressionWithExpected context expression id inferred.type
+                    (.unary operator.value operand.id) inferred.requirements expected
+                    inferred.state
       | .binary left operator right => do
           let integerLiteralStart := state.integerLiterals.length
           let (left, state) ← inferExprFuel fuel context left none state
@@ -3067,11 +3074,18 @@ mutual
                       recordBuiltinFunctionCall expression callee name function
                         [left, right] id (some .bool) state
                   | none =>
-                      let inferred ← inferBinaryOperator context operator.value
-                        left.type right.type expected integerLiterals state
-                      recordExpressionWithExpected context expression id inferred.type
-                        (.binary left.id operator.value right.id)
-                        inferred.requirements expected inferred.state
+                      -- A shift at a type no builtin shift takes calls `Shl.bshl` or `Shr.bshr`.
+                      match ← binaryOperatorMethodCall? context operator.value
+                          (state.resolve left.type) with
+                      | some (signature, method) =>
+                          recordTraitMethodCall context expression id signature method
+                            [left, right] expected state
+                      | none =>
+                          let inferred ← inferBinaryOperator context operator.value
+                            left.type right.type expected integerLiterals state
+                          recordExpressionWithExpected context expression id inferred.type
+                            (.binary left.id operator.value right.id)
+                            inferred.requirements expected inferred.state
               | candidates =>
                   let attempt ← selectFunctionCandidateFrom context name
                     candidates [left, right] integerLiterals id (some .bool)
@@ -3086,11 +3100,19 @@ mutual
                     [left, right] attempt fitted.expression fitted.coercions
                     fitted.state
           | .traitMethod _ _ =>
-              let inferred ← inferBinaryOperator context operator.value
-                left.type right.type expected integerLiterals state
-              recordExpressionWithExpected context expression id inferred.type
-                (.binary left.id operator.value right.id) inferred.requirements
-                expected inferred.state
+              -- Outside Lean's profile, the operator calls its trait's method on its operands,
+              -- as upstream reads every operator.
+              match ← binaryOperatorMethodCall? context operator.value
+                  (state.resolve left.type) with
+              | some (signature, method) =>
+                  recordTraitMethodCall context expression id signature method [left, right]
+                    expected state
+              | none =>
+                  let inferred ← inferBinaryOperator context operator.value
+                    left.type right.type expected integerLiterals state
+                  recordExpressionWithExpected context expression id inferred.type
+                    (.binary left.id operator.value right.id) inferred.requirements
+                    expected inferred.state
       | .conditional condition _ thenBranch _ elseBranch => do
           let (condition, state) ← inferExprFuel fuel context condition
             (some .bool) state

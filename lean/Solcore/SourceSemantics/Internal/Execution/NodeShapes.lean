@@ -107,6 +107,7 @@ theorem unary
   cases dispatch with
   | directFunction _ _ accepted recorded => exact finish _ accepted recorded
   | traitMethod _ accepted recorded => exact finish _ accepted recorded
+  | methodCall _ _ _ recorded => exact recordTraitMethod recorded
   | builtinFunction _ _ _ recorded => exact recordBuiltin recorded
   | @selectedFunction name head tail attempt _ lookup selected recorded =>
     let callee : Syntax.Expr := {
@@ -134,6 +135,7 @@ theorem binary
   cases dispatch with
   | directFunction _ _ accepted recorded => exact finish _ accepted recorded
   | traitMethod _ accepted recorded => exact finish _ accepted recorded
+  | methodCall _ _ _ recorded => exact recordTraitMethod recorded
   | @selectedFunction name head tail attempt fitted _ lookup selected fitting recorded =>
     let callee : Syntax.Expr := {
       span := operator.span

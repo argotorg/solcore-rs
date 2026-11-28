@@ -803,6 +803,19 @@ theorem unary
   cases dispatch with
   | directFunction _ _ operatorAccepted recorded => exact finish _ operatorAccepted recorded
   | traitMethod _ operatorAccepted recorded => exact finish _ operatorAccepted recorded
+  | methodCall _ signatureMember methodNamed recorded =>
+      have argumentsBelow : ∀ argument ∈ [value], argument.type.VariablesBelow state.inference.next := by
+        intro argument member
+        cases List.mem_singleton.mp member
+        exact childProperties.2.2
+      have argumentsSafe : ∀ argument ∈ [value], Safe binder.scheme.quantified state argument.type := by
+        intro argument member
+        cases List.mem_singleton.mp member
+        exact childSafe
+      have completed := lifetime.recordTraitMethod catalog childProperties.2.1 signatureMember
+        (traitMethod_member_of_named methodNamed) argumentsBelow childExpected argumentsSafe
+        expectedSafe recorded
+      exact completed.restrict_outputs (by intro type member; exact List.mem_append_right _ member)
   | builtinFunction _ _ _ recorded =>
       have argumentsBelow : ∀ argument ∈ [value], argument.type.VariablesBelow state.inference.next := by
         intro argument member

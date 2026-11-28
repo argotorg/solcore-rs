@@ -822,6 +822,129 @@ def isShiftOperator : Syntax.BinaryOp → Bool
   | .shiftLeft | .shiftRight => true
   | _ => false
 
+/-- Whether an operator's left operand, resolved, may call its trait's method where Lean's
+profile cannot type it: a type at which no builtin operator stands and which no literal leaves
+open, such as a program's data type, a type parameter or a product. A builtin type, a variable
+and a comptime type keep the operator's own form. -/
+def operatorMethodCallOperand : Ty → Bool
+  | .variable _ => false
+  | .constructor (.builtin _) => false
+  | .comptime _ => false
+  | _ => true
+
+/-- Whether a trait's method is Lean's operator profile at an operand, as
+`operatorTraitPredicates` requires: one parameter, `arity` parameters of the operand's type, and
+one result of that type, or `bool` for a comparison. -/
+def operatorProfileFits (signature : ProgramTraitSignature) (method : ProgramTraitMethodSignature)
+    (arity : Nat) (resultIsBool : Bool) (operand : Ty) : Bool :=
+  let substitution : ParameterSubstitution := signature.parameters.zip [operand]
+  signature.parameters.length == 1 &&
+    method.parameterTypes.map substitution.apply == List.replicate arity operand &&
+    method.returnTypes.map substitution.apply == [if resultIsBool then Ty.bool else operand]
+
+/-- The method an operator calls where Lean's profile cannot type it, as upstream reads every
+operator as a call of the trait method it names: the method `methodName` of the one trait the
+module declares or imports under the declared name `traitName`, of any number of parameters,
+where the left operand is a type no builtin operator takes (`operatorMethodCallOperand`) and,
+with `profiled`, the trait is not Lean's profile: one parameter whose method takes `arity`
+operands of the operand's type and gives that type, or `bool` for a comparison, as
+`operatorTraitPredicates` requires. None keeps the operator's own form, with its builtins and its
+refusals. -/
+def operatorMethodCall? (context : Context) (traitName methodName : String) (arity : Nat)
+    (resultIsBool profiled : Bool) (operand : Ty) :
+    Except Error (Option (ProgramTraitSignature × ProgramTraitMethodSignature)) := do
+  if operatorMethodCallOperand operand then
+    match ← declaredTraitCandidates context traitName with
+    | [declaration] =>
+        match context.signatures.trait? declaration.id with
+        | some signature =>
+            match signature.methods.filter fun method => method.name == methodName with
+            | [method] =>
+                if profiled && operatorProfileFits signature method arity resultIsBool operand then
+                  pure none
+                else
+                  pure (some (signature, method))
+            | _ => pure none
+        | none => pure none
+    | _ => pure none
+  else
+    pure none
+
+/-- The method a binary operator calls where Lean's profile cannot type it
+(`operatorMethodCall?`): `Shl.bshl` and `Shr.bshr` for the shifts, which Lean's own form never
+dispatches to a trait, whatever their trait's shape, and the trait method of an operator that
+dispatches to one outside Lean's profile. -/
+def binaryOperatorMethodCall? (context : Context) (operator : Syntax.BinaryOp) (operand : Ty) :
+    Except Error (Option (ProgramTraitSignature × ProgramTraitMethodSignature)) :=
+  match operator with
+  | .shiftLeft => operatorMethodCall? context "Shl" "bshl" 2 false false operand
+  | .shiftRight => operatorMethodCall? context "Shr" "bshr" 2 false false operand
+  | _ =>
+      match binaryOperatorDispatch operator with
+      | .traitMethod traitName methodName =>
+          operatorMethodCall? context traitName methodName 2 (binaryResultIsBool operator) true
+            operand
+      | .function _ => pure none
+
+/-- The method a unary operator calls where Lean's profile cannot type it
+(`operatorMethodCall?`): `BitNot.bnot` outside Lean's profile. -/
+def unaryOperatorMethodCall? (context : Context) (operator : Syntax.UnaryOp) (operand : Ty) :
+    Except Error (Option (ProgramTraitSignature × ProgramTraitMethodSignature)) :=
+  match unaryOperatorDispatch operator with
+  | .traitMethod traitName methodName =>
+      operatorMethodCall? context traitName methodName 1 false true operand
+  | .function _ => pure none
+
+/-- What an operator's method is: the one method of its name of one of the catalog's traits. -/
+theorem operatorMethodCall?_some {context : Context} {traitName methodName : String}
+    {arity : Nat} {resultIsBool profiled : Bool} {operand : Ty}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    (found : operatorMethodCall? context traitName methodName arity resultIsBool profiled operand =
+      .ok (some (signature, method))) :
+    signature ∈ context.signatures.traits ∧
+      signature.methods.filter (fun candidate => candidate.name == methodName) = [method] := by
+  unfold operatorMethodCall? at found
+  split at found
+  · simp only [bind, Except.bind] at found
+    split at found
+    · cases found
+    · split at found
+      · split at found
+        · rename_i signature' traitFound
+          split at found
+          · rename_i method' methods
+            split at found
+            · cases found
+            · cases found
+              exact ⟨List.mem_of_find?_eq_some traitFound, methods⟩
+          · cases found
+        · cases found
+      · cases found
+  · cases found
+
+theorem binaryOperatorMethodCall?_some {context : Context} {operator : Syntax.BinaryOp}
+    {operand : Ty} {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    (found : binaryOperatorMethodCall? context operator operand = .ok (some (signature, method))) :
+    signature ∈ context.signatures.traits ∧
+      ∃ name, signature.methods.filter (fun candidate => candidate.name == name) = [method] := by
+  unfold binaryOperatorMethodCall? at found
+  split at found
+  · exact ⟨(operatorMethodCall?_some found).1, _, (operatorMethodCall?_some found).2⟩
+  · exact ⟨(operatorMethodCall?_some found).1, _, (operatorMethodCall?_some found).2⟩
+  · split at found
+    · exact ⟨(operatorMethodCall?_some found).1, _, (operatorMethodCall?_some found).2⟩
+    · cases found
+
+theorem unaryOperatorMethodCall?_some {context : Context} {operator : Syntax.UnaryOp}
+    {operand : Ty} {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    (found : unaryOperatorMethodCall? context operator operand = .ok (some (signature, method))) :
+    signature ∈ context.signatures.traits ∧
+      ∃ name, signature.methods.filter (fun candidate => candidate.name == name) = [method] := by
+  unfold unaryOperatorMethodCall? at found
+  split at found
+  · exact ⟨(operatorMethodCall?_some found).1, _, (operatorMethodCall?_some found).2⟩
+  · cases found
+
 /-- The arithmetic operators of an `unchecked` block. -/
 def isUncheckedOperator : Syntax.BinaryOp → Bool
   | .uncheckedAdd | .uncheckedSubtract | .uncheckedMultiply | .uncheckedDivide

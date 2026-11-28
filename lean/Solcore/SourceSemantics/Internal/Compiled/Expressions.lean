@@ -313,6 +313,235 @@ theorem expressionRetained_unary_operator
     (fun _ boundary => recursive boundary) boundary allocationEq operandSuccess trivial
     operatorSuccess recorded
 
+/-- A trait method's call has its typing once its arguments are typed in the final source: the
+arguments' types are the method's parameter types at the trait's fresh types, and its requirements are
+proved by the solved ledger. The arguments' typing is given from the facts the call's recording
+gives them (`traitMethodCall_typing_for` takes it from the call's argument run, and an operator outside
+Lean's profile from its operands, `expressionRetained_unary_methodCall_for`,
+`expressionRetained_binary_methodCall_for`). -/
+theorem traitMethodCall_typing_core
+    {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}
+    {row : SourceSpecialization.SpecializedFunction} {fuel parentFuel : Nat}
+    {selected : BodySelection compiled row fuel}
+    (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
+    {inferenceContext : SourceInference.Context} {expression : Syntax.Expr}
+    {expected : Option Ty} {parentInitial initial argumentState resultState : State}
+    {inferred : InferredExpression} {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
+    {arguments : List InferredExpression}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature} {call : ExpressionId}
+    (boundary : RetainedExpressionBoundary selected parentFuel inferenceContext expression expected
+      parentInitial inferred resultState frames target)
+    (invariant : RecursiveExpressionInvariant (checkingContext selected) selected.body.finalized initial target)
+    (argumentReady : argumentState.InferenceReady)
+    (argumentsBelow : ∀ argument ∈ arguments, argument.type.VariablesBelow argumentState.inference.next)
+    (expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next)
+    (typeArguments : TypingSourceExtends (argumentState.toTypedSource (bodyRoots selected))
+        (resultState.toTypedSource (bodyRoots selected)) →
+      (∀ argument ∈ arguments, DirectChild (resultState.toTypedSource (bodyRoots selected))
+        (.expression inferred.id) (.expression argument.id)) →
+      argumentState.integerPatterns ⊆ selected.body.returned.integerPatterns →
+      argumentState.integerLiterals ⊆ selected.body.returned.integerLiterals →
+      argumentState.requirements ⊆ selected.body.returned.requirements →
+      selected.body.finalized.substitution.SemanticallyExtends argumentState.inference.substitution →
+      ExpressionsHaveTypes selected.body.finalized.typedSource target (arguments.map (·.id))
+        (arguments.map fun argument => selected.body.finalized.substitution.apply argument.type))
+    (signatureMember : signature ∈ inferenceContext.signatures.traits)
+    (methodNamed : ∃ name, signature.methods.filter (fun candidate => candidate.name == name) = [method])
+    (recording : Detail.recordTraitMethodCall inferenceContext expression call signature method
+      arguments expected argumentState = .ok (inferred, resultState)) :
+    ExpressionTypingBase (resultState.toTypedSource (bodyRoots selected))
+      selected.body.finalized.typedSource target selected.body.finalized.substitution inferred := by
+  let roots := bodyRoots selected
+  let evidenceState := selected.body.returned
+  have resources := selected.body.resources
+  have signatureFormation := boundary.scope.formation checked
+  have catalog := boundary.scope.catalog checked
+  have canonical := boundary.scope.canonical checked
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, lengthEq, predicatesEq,
+    unified, recorded⟩ := Detail.recordTraitMethodCall_ok recording
+  have frame : Detail.ArgumentHintsFrame argumentState signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature argumentState
+    rw [freshEq] at frame
+    exact frame
+  have variables : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable := by
+    have variables := Detail.freshTraitArguments_variables signature argumentState
+    rw [freshEq] at variables
+    exact variables
+  have methodUnique : signature.methods.filter
+      (fun candidate => candidate.name == method.name) = [method] := by
+    obtain ⟨name, filtered⟩ := methodNamed
+    have member : method ∈ signature.methods.filter
+        (fun candidate => candidate.name == name) := by
+      rw [filtered]
+      simp
+    have nameEq : method.name = name := by simpa using (List.mem_filter.mp member).2
+    rw [nameEq]
+    exact filtered
+  have methodMember : method ∈ signature.methods := Detail.traitMethod_member_of_named methodNamed
+  have steps := Detail.recordTraitMethodCall_steps_inferenceProperties argumentReady
+    signatureFormation signatureMember methodMember argumentsBelow expectedAtArguments
+    freshEq unified recorded
+  have argumentExtension := boundary.extension.trans (steps.1.trans steps.2.1).substitution_extends
+  have unifiedExtension := boundary.extension.trans steps.2.1.substitution_extends
+  obtain ⟨_, _, before, nodesEq, _, recordedAt⟩ := Detail.recordTraitMethodCall_record recording
+  have argumentToParent : TypingSourceExtends (argumentState.toTypedSource roots)
+      (resultState.toTypedSource roots) := by
+    refine ⟨Detail.recordTraitMethodCall_preserves_owner recording, ?_⟩
+    change argumentState.nodes <+: resultState.nodes
+    rw [← nodesEq]
+    exact recordExpressionWithExpected_success_nodesPrefix recordedAt
+  obtain ⟨_, contains⟩ := recordExpressionWithExpected_success_containsExpression recorded roots
+  have argumentEdge : ∀ argument ∈ arguments,
+      DirectChild (resultState.toTypedSource roots) (.expression inferred.id)
+        (.expression argument.id) := by
+    intro argument member
+    refine ⟨.expression _, ⟨contains.1, rfl⟩, ?_⟩
+    simp only [nodeChildIds, Node.references, ExpressionForm.references, List.map_map,
+      Function.comp_def]
+    exact List.mem_map.mpr ⟨argument, member, rfl⟩
+  have argumentPatterns : argumentState.integerPatterns ⊆ evidenceState.integerPatterns := by
+    rw [← Detail.recordTraitMethodCall_integerPatterns_eq recording]
+    exact boundary.integerPatterns
+  have argumentLiterals : argumentState.integerLiterals ⊆ evidenceState.integerLiterals := by
+    rw [← Detail.recordTraitMethodCall_integerLiterals_eq recording]
+    exact boundary.integerLiterals
+  have argumentRequirements := List.Subset.trans
+    (Detail.recordTraitMethodCall_requirements_subset recording) boundary.requirements
+  have argumentsTyped := typeArguments argumentToParent argumentEdge argumentPatterns argumentLiterals
+    argumentRequirements argumentExtension
+  -- The arguments' types are the method's parameter types at the trait's arguments.
+  have argumentTypesEq := Detail.unifyBuiltinFunctionArgumentsEqual_apply_map_eq
+    (by simpa using lengthEq) unified unifiedExtension
+  have argumentsAtParameters : ExpressionsHaveTypes selected.body.finalized.typedSource target
+      (arguments.map (·.id))
+      ((method.parameterTypes.map
+        (ParameterSubstitution.apply (signature.parameters.zip traitArguments))).map
+          selected.body.finalized.substitution.apply) := by
+    rw [← argumentTypesEq]
+    exact argumentsTyped
+  -- Its requirements are proved by the solved ledger, as a function's reference's are.
+  have finalSubstitutionEq := resources.substitution_eq.symm
+  have finalRequirements : resultState.requirements ⊆ resources.finalState.requirements := by
+    rw [resources.requirements_eq]
+    exact boundary.requirements
+  have allocationAtLater : (unifiedState.addRequirementsWithIds predicates).2.requirements ⊆
+      resources.finalState.requirements :=
+    List.Subset.trans (Detail.recordExpressionWithExpected_requirements_subset recorded)
+      finalRequirements
+  have allocationCorresponds : RequirementPredicatesCorrespond
+      (unifiedState.addRequirementsWithIds predicates).2.requirements predicates
+      (unifiedState.addRequirementsWithIds predicates).1 :=
+    Frontend.SourceInference.State.addRequirementsWithIds_correspond unifiedState predicates
+  have laterCorresponds := allocationCorresponds.mono allocationAtLater
+  have occurs : ∀ requirement, requirement ∈ (unifiedState.addRequirementsWithIds predicates).1 →
+      PrimaryRequirementOccursAt selected.body.finalized.typedSource (.expression inferred.id) requirement := by
+    intro requirement member
+    apply boundary.expressionRequirements contains
+    exact List.mem_append_left _ member
+  have sequence := solveRequirements_correspondingSequenceProvesAt laterCorresponds
+    resources.solve_success resources.solved_context_eq resources.ledger resources.ownership
+    invariant.signaturesEq invariant.solvedRequirementsEq invariant.assumptionsMono boundary.covered
+    occurs
+  have finalSequence : RequirementSequenceProves target
+      (unifiedState.addRequirementsWithIds predicates).1
+      (predicates.map (TypedTraitResolution.applySubstitution selected.body.finalized.substitution)) := by
+    have mapEq : predicates.map (Detail.applyPredicate resources.finalState) =
+        predicates.map (TypedTraitResolution.applySubstitution
+          resources.finalState.inference.substitution) :=
+      List.map_congr_left (fun _ _ => rfl)
+    rw [mapEq] at sequence
+    simpa only [finalSubstitutionEq] using sequence
+  have activeSignaturesEq : target.signatures = inferenceContext.signatures :=
+    invariant.signatures_eq_whole.trans boundary.scope.signatures.symm
+  have activeCatalog : SignatureCatalogWellFormed target.signatures := by
+    rw [activeSignaturesEq]
+    exact catalog
+  have binders := invariant.typeParameterBinders
+    (by simpa only [boundary.scope.owner, boundary.scope.parameters] using canonical)
+  have range := resources.substitutionRangeAdmissible binders
+    invariant.signatures_eq_whole invariant.typeParametersEq invariant.declarationEq invariant.residual
+  have formType := traitMethodCall_formType activeCatalog binders invariant.residual
+    (by simpa only [finalSubstitutionEq] using range)
+    (by rw [activeSignaturesEq]; exact signatureMember) methodUnique frame.length_eq variables
+    predicatesEq finalSequence argumentsAtParameters
+  exact recordExpressionWithExpected_success_expressionTypingBase_actual resources boundary.interfaces
+    recorded boundary.extension boundary.requirements boundary.expressionRequirements boundary.coercionPrimaries
+    catalog boundary.scope.signatures boundary.invariant formType.1 formType.2 boundary.covered
+
+/-- A unary operator outside Lean's profile, its trait's method called on its operand
+(`Detail.unaryOperatorMethodCall?`), has its method call's typing: the operand is typed as the
+operator's own operand is, and the call is typed as a trait method's call is
+(`traitMethodCall_typing_core`). -/
+theorem expressionRetained_unary_methodCall_for
+    {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}
+    {row : SourceSpecialization.SpecializedFunction} {fuel childFuel : Nat}
+    {selected : BodySelection compiled row fuel}
+    {provenance : CallIndex → Prop}
+    (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
+    (recursive : ExpressionRetainedSoundnessFor provenance selected childFuel)
+    {inferenceContext : SourceInference.Context} {expression operandExpression : Syntax.Expr}
+    {expected : Option Ty}
+    {initial resultState : State} {inferred : InferredExpression}
+    {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
+    (boundary : RetainedExpressionBoundary selected (childFuel + 1) inferenceContext
+      expression expected initial inferred resultState frames target)
+    {allocated operandState : State} {id : ExpressionId}
+    {operand : InferredExpression}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    (allocationEq : initial.allocateExpressionId = (id, allocated))
+    (operandSuccess : Detail.inferExprFuel childFuel inferenceContext operandExpression none allocated =
+      .ok (operand, operandState))
+    (operandHere : provenance (.expression childFuel inferenceContext operandExpression none
+      allocated operand operandState))
+    (signatureMember : signature ∈ inferenceContext.signatures.traits)
+    (methodNamed : ∃ name, signature.methods.filter (fun candidate => candidate.name == name) = [method])
+    (recording : Detail.recordTraitMethodCall inferenceContext expression id signature method
+      [operand] expected operandState = .ok (inferred, resultState)) :
+    ExpressionTypingBase (resultState.toTypedSource (bodyRoots selected))
+      selected.body.finalized.typedSource target selected.body.finalized.substitution inferred := by
+  have resources := selected.body.resources
+  have signatureFormation := boundary.scope.formation checked
+  have functionsCanonical := boundary.scope.functionsCanonical checked
+  have allocatedInvariant := boundary.invariant.allocateExpressionId allocationEq
+  have allocatedOperational : GeneralizedActualStateInvariant allocated (evidenceSource selected) := by
+    rw [← show initial.allocateExpressionId.2 = allocated from congrArg Prod.snd allocationEq]
+    exact boundary.operational.allocateExpressionId
+  have properties := Detail.inferExprFuel_inferenceProperties allocatedInvariant.ready
+    signatureFormation functionsCanonical (by simp) operandSuccess
+  have allocatedExpected : ∀ type ∈ expected, type.VariablesBelow allocated.inference.next := by
+    rw [allocateExpressionId_inferenceNext_eq allocationEq]
+    exact boundary.expectedBelow
+  have operandExpected : ∀ type ∈ expected, type.VariablesBelow operandState.inference.next :=
+    fun type member => (allocatedExpected type member).weaken properties.1.next_le
+  exact traitMethodCall_typing_core (arguments := [operand]) checked boundary allocatedInvariant
+    properties.2.1
+    (by intro argument member; cases List.mem_singleton.mp member; exact properties.2.2)
+    operandExpected
+    (fun toParent edge patterns literals requirements extension =>
+      .cons (expressionRooted_of_retained_for checked recursive operandHere ({
+        accepted := operandSuccess
+        interfaces := boundary.interfaces
+        extension := extension
+        scope := boundary.scope
+        invariant := allocatedInvariant
+        actual := boundary.actual
+        operational := allocatedOperational
+        expectedBelow := by simp
+        expectedAdmissible := by simp
+        expectedSafe := by simp
+        integerPatterns := patterns
+        integerLiterals := literals
+        requirements := requirements
+        covered := boundary.covered.expressionChild resources.graph_closed
+          (boundary.directChildren (edge operand (by simp)))
+        actualCovered := boundary.actualCovered.directChild
+          (boundary.directChildren (edge operand (by simp)))
+        rawSubtree := (boundary.rawProper.childSubtree (edge operand (by simp))).monoBefore toParent } :
+        RootedExpressionBoundary selected childFuel inferenceContext operandExpression none
+          allocated operand operandState frames target)) (.nil target))
+    signatureMember methodNamed recording
+
 theorem expressionRetained_unary_for
     {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}
     {row : SourceSpecialization.SpecializedFunction} {fuel childFuel : Nat}
@@ -345,6 +574,9 @@ theorem expressionRetained_unary_for
   | traitMethod _ operatorSuccess recorded =>
       exact expressionRetained_unary_operator_for checked (recursive childFuel (Nat.lt_succ_self _))
         boundary allocationEq operandSuccess operandHere operatorSuccess recorded
+  | methodCall _ signatureMember methodNamed recording =>
+      exact expressionRetained_unary_methodCall_for checked (recursive childFuel (Nat.lt_succ_self _))
+        boundary allocationEq operandSuccess operandHere signatureMember methodNamed recording
   | builtinFunction _ _ _ recorded =>
       exact expressionRetained_unary_builtin_for checked (recursive childFuel (Nat.lt_succ_self _))
         boundary allocationEq operandSuccess operandHere recorded
@@ -966,6 +1198,125 @@ theorem expressionRetained_binary_selected
     (fun _ boundary => recursive boundary) boundary allocationEq leftSuccess rightSuccess
     trivial trivial selectionSuccess fitting recordSuccess candidatesSubset
 
+/-- A binary operator outside Lean's profile, its trait's method called on its operands
+(`Detail.binaryOperatorMethodCall?`), a shift among them, has its method call's typing: the
+operands are typed as the operator's own operands are, left then right, and the call is typed as a
+trait method's call is (`traitMethodCall_typing_core`). -/
+theorem expressionRetained_binary_methodCall_for
+    {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}
+    {row : SourceSpecialization.SpecializedFunction} {fuel childFuel : Nat}
+    {selected : BodySelection compiled row fuel}
+    {provenance : CallIndex → Prop}
+    (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
+    (recursive : ExpressionRetainedSoundnessFor provenance selected childFuel)
+    {inferenceContext : SourceInference.Context} {expression leftExpression rightExpression : Syntax.Expr}
+    {expected : Option Ty}
+    {initial resultState : State} {inferred : InferredExpression}
+    {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
+    (boundary : RetainedExpressionBoundary selected (childFuel + 1) inferenceContext
+      expression expected initial inferred resultState frames target)
+    {allocated leftState rightState : State} {id : ExpressionId}
+    {left right : InferredExpression}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    (allocationEq : initial.allocateExpressionId = (id, allocated))
+    (leftSuccess : Detail.inferExprFuel childFuel inferenceContext leftExpression none allocated =
+      .ok (left, leftState))
+    (rightSuccess : Detail.inferExprFuel childFuel inferenceContext rightExpression none leftState =
+      .ok (right, rightState))
+    (leftHere : provenance (.expression childFuel inferenceContext leftExpression none
+      allocated left leftState))
+    (rightHere : provenance (.expression childFuel inferenceContext rightExpression none
+      leftState right rightState))
+    (signatureMember : signature ∈ inferenceContext.signatures.traits)
+    (methodNamed : ∃ name, signature.methods.filter (fun candidate => candidate.name == name) = [method])
+    (recording : Detail.recordTraitMethodCall inferenceContext expression id signature method
+      [left, right] expected rightState = .ok (inferred, resultState)) :
+    ExpressionTypingBase (resultState.toTypedSource (bodyRoots selected))
+      selected.body.finalized.typedSource target selected.body.finalized.substitution inferred := by
+  have resources := selected.body.resources
+  have signatureFormation := boundary.scope.formation checked
+  have functionsCanonical := boundary.scope.functionsCanonical checked
+  have catalog := boundary.scope.catalog checked
+  have allocatedInvariant := boundary.invariant.allocateExpressionId allocationEq
+  have allocatedOperational : GeneralizedActualStateInvariant allocated (evidenceSource selected) := by
+    rw [← show initial.allocateExpressionId.2 = allocated from congrArg Prod.snd allocationEq]
+    exact boundary.operational.allocateExpressionId
+  have leftProperties := Detail.inferExprFuel_inferenceProperties allocatedInvariant.ready
+    signatureFormation functionsCanonical (by simp) leftSuccess
+  have rightProperties := Detail.inferExprFuel_inferenceProperties leftProperties.2.1
+    signatureFormation functionsCanonical (by simp) rightSuccess
+  have allocatedExpected : ∀ type ∈ expected, type.VariablesBelow allocated.inference.next := by
+    rw [allocateExpressionId_inferenceNext_eq allocationEq]
+    exact boundary.expectedBelow
+  have rightExpected : ∀ type ∈ expected, type.VariablesBelow rightState.inference.next :=
+    fun type member => (allocatedExpected type member).weaken
+      (leftProperties.1.trans rightProperties.1).next_le
+  have argumentsBelow : ∀ argument ∈ [left, right],
+      argument.type.VariablesBelow rightState.inference.next := by
+    intro argument member
+    rcases List.mem_cons.mp member with rfl | member
+    · exact leftProperties.2.2.weaken rightProperties.1.next_le
+    · cases List.mem_singleton.mp member
+      exact rightProperties.2.2
+  exact traitMethodCall_typing_core (arguments := [left, right]) checked boundary allocatedInvariant
+    rightProperties.2.1
+    argumentsBelow rightExpected
+    (fun toParent edge patterns literals requirements extension => by
+      have leftExtension := extension.trans rightProperties.1.substitution_extends
+      have leftNodes := (Detail.inferExprFuel_occurrenceBoundExtends leftSuccess).nodesBelowNextOccurrence
+        allocatedInvariant.nodesBelow
+      have leftToRight := inferExprFuel_success_typingSourceExtends rightSuccess leftNodes
+        (bodyRoots selected)
+      have leftInvariant := allocatedInvariant.ofExpression signatureFormation functionsCanonical
+        (by simp) leftExtension leftSuccess
+      have leftOperational := allocatedOperational.ofExpression allocatedInvariant.ready catalog
+        signatureFormation functionsCanonical (by simp) (by simp) leftSuccess
+      have leftTyped := expressionRooted_of_retained_for checked recursive leftHere ({
+        accepted := leftSuccess
+        interfaces := boundary.interfaces
+        extension := leftExtension
+        scope := boundary.scope
+        invariant := allocatedInvariant
+        actual := boundary.actual
+        operational := allocatedOperational
+        expectedBelow := by simp
+        expectedAdmissible := by simp
+        expectedSafe := by simp
+        integerPatterns := (Detail.inferExprFuel_integerPatterns_subset rightSuccess).trans patterns
+        integerLiterals := (Detail.inferExprFuel_integerLiterals_subset rightSuccess).trans literals
+        requirements := (Detail.inferExprFuel_requirements_subset rightSuccess).trans requirements
+        covered := boundary.covered.expressionChild resources.graph_closed
+          (boundary.directChildren (edge left (by simp)))
+        actualCovered := boundary.actualCovered.directChild
+          (boundary.directChildren (edge left (by simp)))
+        rawSubtree := ((boundary.rawProper.childSubtree (edge left (by simp))).monoBefore
+          toParent).monoBefore leftToRight } :
+        RootedExpressionBoundary selected childFuel inferenceContext leftExpression none
+          allocated left leftState frames target)
+      have rightTyped := expressionRooted_of_retained_for checked recursive rightHere ({
+        accepted := rightSuccess
+        interfaces := boundary.interfaces
+        extension := extension
+        scope := boundary.scope
+        invariant := leftInvariant
+        actual := boundary.actual
+        operational := leftOperational
+        expectedBelow := by simp
+        expectedAdmissible := by simp
+        expectedSafe := by simp
+        integerPatterns := patterns
+        integerLiterals := literals
+        requirements := requirements
+        covered := boundary.covered.expressionChild resources.graph_closed
+          (boundary.directChildren (edge right (by simp)))
+        actualCovered := boundary.actualCovered.directChild
+          (boundary.directChildren (edge right (by simp)))
+        rawSubtree := (boundary.rawProper.childSubtree (edge right (by simp))).monoBefore toParent } :
+        RootedExpressionBoundary selected childFuel inferenceContext rightExpression none
+          leftState right rightState frames target)
+      exact .cons leftTyped (.cons rightTyped (.nil target)))
+    signatureMember methodNamed recording
+
 theorem expressionRetained_binary_for
     {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}
     {row : SourceSpecialization.SpecializedFunction} {fuel childFuel : Nat}
@@ -1000,6 +1351,9 @@ theorem expressionRetained_binary_for
   | traitMethod _ operatorSuccess recorded =>
       exact expressionRetained_binary_operator_for checked recursive boundary
         allocationEq leftSuccess rightSuccess leftHere rightHere operatorSuccess recorded
+  | methodCall _ signatureMember methodNamed recording =>
+      exact expressionRetained_binary_methodCall_for checked recursive boundary
+        allocationEq leftSuccess rightSuccess leftHere rightHere signatureMember methodNamed recording
   | selectedFunction _ lookup selectedCall fitted recorded =>
       exact expressionRetained_binary_selected_for checked recursive boundary
         allocationEq leftSuccess rightSuccess leftHere rightHere selectedCall fitted recorded
@@ -2345,133 +2699,24 @@ theorem traitMethodCall_typing_for {callProvenance : CallIndex → Prop}
       arguments expected argumentState = .ok (inferred, resultState)) :
     ExpressionTypingBase (resultState.toTypedSource (bodyRoots selected))
       selected.body.finalized.typedSource target selected.body.finalized.substitution inferred := by
-  let roots := bodyRoots selected
-  let evidenceState := selected.body.returned
-  have resources := selected.body.resources
-  have signatureFormation := boundary.scope.formation checked
-  have catalog := boundary.scope.catalog checked
-  have canonical := boundary.scope.canonical checked
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, lengthEq, predicatesEq,
-    unified, recorded⟩ := Detail.recordTraitMethodCall_ok recording
-  have frame : Detail.ArgumentHintsFrame argumentState signature.parameters.length traitArguments
-      freshState := by
-    have frame := Detail.freshTraitArguments_frame signature argumentState
-    rw [freshEq] at frame
-    exact frame
-  have variables : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable := by
-    have variables := Detail.freshTraitArguments_variables signature argumentState
-    rw [freshEq] at variables
-    exact variables
-  have methodUnique : signature.methods.filter
-      (fun candidate => candidate.name == method.name) = [method] := by
-    obtain ⟨name, filtered⟩ := methodNamed
-    have member : method ∈ signature.methods.filter
-        (fun candidate => candidate.name == name) := by
-      rw [filtered]
-      simp
-    have nameEq : method.name = name := by simpa using (List.mem_filter.mp member).2
-    rw [nameEq]
-    exact filtered
-  have methodMember : method ∈ signature.methods := Detail.traitMethod_member_of_named methodNamed
   have argumentProperties := hintsReady.inferenceProperties invariant.ready
-    signatureFormation (boundary.scope.functionsCanonical checked) argumentsSuccess
-  have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
-    fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
-  have steps := Detail.recordTraitMethodCall_steps_inferenceProperties argumentProperties.2.1
-    signatureFormation signatureMember methodMember argumentProperties.2.2 expectedAtArguments
-    freshEq unified recorded
-  have argumentExtension := boundary.extension.trans (steps.1.trans steps.2.1).substitution_extends
-  have unifiedExtension := boundary.extension.trans steps.2.1.substitution_extends
-  obtain ⟨_, _, before, nodesEq, _, recordedAt⟩ := Detail.recordTraitMethodCall_record recording
-  have argumentToParent : TypingSourceExtends (argumentState.toTypedSource roots)
-      (resultState.toTypedSource roots) := by
-    refine ⟨Detail.recordTraitMethodCall_preserves_owner recording, ?_⟩
-    change argumentState.nodes <+: resultState.nodes
-    rw [← nodesEq]
-    exact recordExpressionWithExpected_success_nodesPrefix recordedAt
-  obtain ⟨_, contains⟩ := recordExpressionWithExpected_success_containsExpression recorded roots
-  have argumentEdge : ∀ argument ∈ arguments,
-      DirectChild (resultState.toTypedSource roots) (.expression inferred.id)
-        (.expression argument.id) := by
-    intro argument member
-    refine ⟨.expression _, ⟨contains.1, rfl⟩, ?_⟩
-    simp only [nodeChildIds, Node.references, ExpressionForm.references, List.map_map,
-      Function.comp_def]
-    exact List.mem_map.mpr ⟨argument, member, rfl⟩
-  have argumentPatterns : argumentState.integerPatterns ⊆ evidenceState.integerPatterns := by
-    rw [← Detail.recordTraitMethodCall_integerPatterns_eq recording]
-    exact boundary.integerPatterns
-  have argumentLiterals : argumentState.integerLiterals ⊆ evidenceState.integerLiterals := by
-    rw [← Detail.recordTraitMethodCall_integerLiterals_eq recording]
-    exact boundary.integerLiterals
-  have argumentRequirements := List.Subset.trans
-    (Detail.recordTraitMethodCall_requirements_subset recording) boundary.requirements
-  have argumentsTyped := argumentsRooted_for checked descend recursive
-    hintsReady argumentsHere argumentsSuccess boundary.interfaces argumentExtension boundary.scope invariant
-    boundary.actual operational
-    (fun argument member => (boundary.rawProper.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
-    argumentPatterns argumentLiterals argumentRequirements
-    (fun argument member => boundary.covered.expressionChild resources.graph_closed
-      (boundary.directChildren (argumentEdge argument member)))
-    (fun argument member => boundary.actualCovered.directChild (boundary.directChildren (argumentEdge argument member)))
-  -- The arguments' types are the method's parameter types at the trait's arguments.
-  have argumentTypesEq := Detail.unifyBuiltinFunctionArgumentsEqual_apply_map_eq
-    (by simpa using lengthEq) unified unifiedExtension
-  have argumentsAtParameters : ExpressionsHaveTypes selected.body.finalized.typedSource target
-      (arguments.map (·.id))
-      ((method.parameterTypes.map
-        (ParameterSubstitution.apply (signature.parameters.zip traitArguments))).map
-          selected.body.finalized.substitution.apply) := by
-    rw [← argumentTypesEq]
-    exact argumentsTyped
-  -- Its requirements are proved by the solved ledger, as a function's reference's are.
-  have finalSubstitutionEq := resources.substitution_eq.symm
-  have finalRequirements : resultState.requirements ⊆ resources.finalState.requirements := by
-    rw [resources.requirements_eq]
-    exact boundary.requirements
-  have allocationAtLater : (unifiedState.addRequirementsWithIds predicates).2.requirements ⊆
-      resources.finalState.requirements :=
-    List.Subset.trans (Detail.recordExpressionWithExpected_requirements_subset recorded)
-      finalRequirements
-  have allocationCorresponds : RequirementPredicatesCorrespond
-      (unifiedState.addRequirementsWithIds predicates).2.requirements predicates
-      (unifiedState.addRequirementsWithIds predicates).1 :=
-    Frontend.SourceInference.State.addRequirementsWithIds_correspond unifiedState predicates
-  have laterCorresponds := allocationCorresponds.mono allocationAtLater
-  have occurs : ∀ requirement, requirement ∈ (unifiedState.addRequirementsWithIds predicates).1 →
-      PrimaryRequirementOccursAt selected.body.finalized.typedSource (.expression inferred.id) requirement := by
-    intro requirement member
-    apply boundary.expressionRequirements contains
-    exact List.mem_append_left _ member
-  have sequence := solveRequirements_correspondingSequenceProvesAt laterCorresponds
-    resources.solve_success resources.solved_context_eq resources.ledger resources.ownership
-    invariant.signaturesEq invariant.solvedRequirementsEq invariant.assumptionsMono boundary.covered
-    occurs
-  have finalSequence : RequirementSequenceProves target
-      (unifiedState.addRequirementsWithIds predicates).1
-      (predicates.map (TypedTraitResolution.applySubstitution selected.body.finalized.substitution)) := by
-    have mapEq : predicates.map (Detail.applyPredicate resources.finalState) =
-        predicates.map (TypedTraitResolution.applySubstitution
-          resources.finalState.inference.substitution) :=
-      List.map_congr_left (fun _ _ => rfl)
-    rw [mapEq] at sequence
-    simpa only [finalSubstitutionEq] using sequence
-  have activeSignaturesEq : target.signatures = inferenceContext.signatures :=
-    invariant.signatures_eq_whole.trans boundary.scope.signatures.symm
-  have activeCatalog : SignatureCatalogWellFormed target.signatures := by
-    rw [activeSignaturesEq]
-    exact catalog
-  have binders := invariant.typeParameterBinders
-    (by simpa only [boundary.scope.owner, boundary.scope.parameters] using canonical)
-  have range := resources.substitutionRangeAdmissible binders
-    invariant.signatures_eq_whole invariant.typeParametersEq invariant.declarationEq invariant.residual
-  have formType := traitMethodCall_formType activeCatalog binders invariant.residual
-    (by simpa only [finalSubstitutionEq] using range)
-    (by rw [activeSignaturesEq]; exact signatureMember) methodUnique frame.length_eq variables
-    predicatesEq finalSequence argumentsAtParameters
-  exact recordExpressionWithExpected_success_expressionTypingBase_actual resources boundary.interfaces
-    recorded boundary.extension boundary.requirements boundary.expressionRequirements boundary.coercionPrimaries
-    catalog boundary.scope.signatures boundary.invariant formType.1 formType.2 boundary.covered
+    (boundary.scope.formation checked) (boundary.scope.functionsCanonical checked) argumentsSuccess
+  exact traitMethodCall_typing_core checked boundary invariant argumentProperties.2.1
+    argumentProperties.2.2
+    (fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le)
+    (fun argumentToParent argumentEdge argumentPatterns argumentLiterals argumentRequirements
+        argumentExtension =>
+      argumentsRooted_for checked descend recursive
+        hintsReady argumentsHere argumentsSuccess boundary.interfaces argumentExtension boundary.scope
+        invariant boundary.actual operational
+        (fun argument member =>
+          (boundary.rawProper.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
+        argumentPatterns argumentLiterals argumentRequirements
+        (fun argument member => boundary.covered.expressionChild selected.body.resources.graph_closed
+          (boundary.directChildren (argumentEdge argument member)))
+        (fun argument member =>
+          boundary.actualCovered.directChild (boundary.directChildren (argumentEdge argument member))))
+    signatureMember methodNamed recording
 
 theorem expressionRetained_call_for {callProvenance : CallIndex → Prop}
     {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}

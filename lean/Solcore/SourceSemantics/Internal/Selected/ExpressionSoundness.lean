@@ -257,6 +257,148 @@ theorem actualInferExprFuelRetainedSoundness_binary_operator {fuel : Nat}
       resources.solve_success resources.solved_context_eq resources.ledger resources.ownership
       invariant.signaturesEq invariant.solvedRequirementsEq invariant.assumptionsMono covered)
 
+/-- A binary operator outside Lean's profile, its trait's method called on its operands, a shift
+among them, has its method call's typing: each operand is typed in the final source, left then
+right, and the call is typed as a trait method's call is (`actualTraitMethodCall_typing_core`). -/
+theorem actualInferExprFuelRetainedSoundness_binary_methodCall {fuel : Nat}
+    (recursive : ActualInferExprFuelRetainedSoundness fuel) :
+  ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
+    {wholeReturn : Ty} {expression leftExpression rightExpression : Syntax.Expr} {operator : Syntax.Located Syntax.BinaryOp} {expected : Option Ty}
+    {initial resultState evidenceState : State}
+    {inferred : InferredExpression} {roots : List NodeId}
+    {finalized : Frontend.SourceInference.Result}
+    {semanticSource : TypedSource}
+    {frames : List InitializedLetBinding}
+    {semanticContext : SourceSemantics.Context},
+    expression.value = .binary leftExpression operator rightExpression →
+    Detail.inferExprFuel (fuel + 1) inferenceContext expression expected initial =
+        .ok (inferred, resultState) →
+    FinalInferenceResources wholeContext wholeReturn evidenceState roots
+      finalized →
+    ExecutableCoercionInterfaces.SourceInterfaces wholeContext.signatures
+      finalized.solvedRequirements finalized.typedSource →
+    finalized.substitution.SemanticallyExtends
+      resultState.inference.substitution →
+    inferenceContext.signatures = wholeContext.signatures →
+    inferenceContext.scope.genericOwner = wholeContext.scope.genericOwner →
+    inferenceContext.typeParameters = wholeContext.typeParameters →
+    inferenceContext.assumptions = wholeContext.assumptions →
+    ProgramSignatureFormationValidated inferenceContext.signatures →
+    (∀ candidate ∈ inferenceContext.signatures.functions,
+      candidate.scheme.body = .function
+        (Ty.productMany candidate.parameterTypes)
+        (Ty.productMany candidate.returnTypes)) →
+    SignatureCatalogWellFormed inferenceContext.signatures →
+    SignatureParametersWellFormed inferenceContext.scope.genericOwner
+      inferenceContext.typeParameters →
+    RecursiveExpressionInvariant wholeContext finalized initial
+      semanticContext →
+    ActualContext wholeContext finalized frames semanticContext →
+    ActualStateInvariant initial (evidenceState.toTypedSource roots) →
+    (∀ expectedType ∈ expected,
+      expectedType.VariablesBelow initial.inference.next) →
+    (∀ expectedType ∈ expected,
+      TypeAdmissible semanticContext (finalized.substitution.apply expectedType)) →
+    ProperDescendantsPreserved finalized.substitution
+      (resultState.toTypedSource roots) finalized.typedSource
+      (.expression inferred.id) →
+    RawProperDescendantsPreserved (resultState.toTypedSource roots)
+      (evidenceState.toTypedSource roots) (.expression inferred.id) →
+    resultState.integerPatterns ⊆ evidenceState.integerPatterns →
+    resultState.integerLiterals ⊆ evidenceState.integerLiterals →
+    resultState.requirements ⊆ evidenceState.requirements →
+    ExpressionRequirementsRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    ExpressionCoercionPrimariesRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    ExpressionOperatorSiteRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    ExpressionDirectChildrenRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    TemplateScopeCovered finalized.typedSource semanticContext
+      (.expression inferred.id) →
+    ProperDescendantsPreserved finalized.substitution (resultState.toTypedSource roots)
+      semanticSource (.expression inferred.id) →
+    ActualContext.Covers finalized frames (.expression inferred.id) →
+    ∀ {allocated leftState rightState : State} {id : ExpressionId}
+      {left right : InferredExpression}
+      {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature},
+    initial.allocateExpressionId = (id, allocated) →
+    Detail.inferExprFuel fuel inferenceContext leftExpression none allocated = .ok (left, leftState) →
+    Detail.inferExprFuel fuel inferenceContext rightExpression none leftState = .ok (right, rightState) →
+    signature ∈ inferenceContext.signatures.traits →
+    (∃ name, signature.methods.filter (fun candidate => candidate.name == name) = [method]) →
+    Detail.recordTraitMethodCall inferenceContext expression id signature method [left, right]
+      expected rightState = .ok (inferred, resultState) →
+    ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
+      semanticContext finalized.substitution inferred := by
+  intro wholeContext inferenceContext wholeReturn expression leftExpression rightExpression operator expected initial
+    resultState evidenceState inferred roots finalized semanticSource
+    frames semanticContext _expressionEq _success resources interfaces resultSubstitutionExtension signaturesEq
+    ownerEq typeParametersEq assumptionsEq signatureFormation
+    functionsCanonical catalog canonical invariant actual operational expectedBelow expectedAdmissible
+    finalPreserved rawProper integerPatternsSubset integerLiteralsSubset requirementsSubset
+    retained coercionsRetained operatorsRetained childrenRetained covered semanticPreserved actualCovered
+    allocated leftState rightState id left right signature method allocationEq leftSuccess rightSuccess
+    signatureMember methodNamed recording
+  have allocatedInvariant := invariant.allocateExpressionId allocationEq
+  have allocatedOperational := operational.allocateExpressionId allocationEq
+  have leftProperties := Detail.inferExprFuel_inferenceProperties allocatedInvariant.ready
+    signatureFormation functionsCanonical (by simp) leftSuccess
+  have rightProperties := Detail.inferExprFuel_inferenceProperties leftProperties.2.1
+    signatureFormation functionsCanonical (by simp) rightSuccess
+  have allocatedExpected : ∀ type ∈ expected, type.VariablesBelow allocated.inference.next := by
+    rw [allocateExpressionId_inferenceNext_eq allocationEq]
+    exact expectedBelow
+  have rightExpected : ∀ type ∈ expected, type.VariablesBelow rightState.inference.next := by
+    intro type member
+    exact (allocatedExpected type member).weaken (Nat.le_trans leftProperties.1.next_le rightProperties.1.next_le)
+  have argumentsBelow : ∀ argument ∈ [left, right],
+      argument.type.VariablesBelow rightState.inference.next := by
+    intro argument member
+    rcases List.mem_cons.mp member with rfl | member
+    · exact leftProperties.2.2.weaken rightProperties.1.next_le
+    · cases List.mem_singleton.mp member
+      exact rightProperties.2.2
+  exact actualTraitMethodCall_typing_core (arguments := [left, right]) rightProperties.2.1
+    argumentsBelow rightExpected
+    (fun toParent edge patterns literals requirements extension => by
+      have leftExtension := extension.trans rightProperties.1.substitution_extends
+      have leftNodes := (Detail.inferExprFuel_occurrenceBoundExtends leftSuccess).nodesBelowNextOccurrence
+        allocatedInvariant.nodesBelow
+      have leftToRight := inferExprFuel_success_typingSourceExtends rightSuccess leftNodes roots
+      have leftInvariant := allocatedInvariant.ofExpression signatureFormation functionsCanonical (by simp)
+        leftExtension leftSuccess
+      have leftOperational := allocatedOperational.ofExpression leftSuccess leftProperties.1.next_le
+      have leftTyped := actualInferExprFuelFinalSubtreeSoundness_of_retainedSoundness recursive
+        leftSuccess resources interfaces leftExtension signaturesEq ownerEq typeParametersEq assumptionsEq
+        signatureFormation functionsCanonical catalog canonical allocatedInvariant actual allocatedOperational
+        (by simp) (by simp)
+        (((semanticPreserved.childSubtree (edge left (by simp))).monoBefore toParent).monoBefore leftToRight)
+        (((finalPreserved.childSubtree (edge left (by simp))).monoBefore toParent).monoBefore leftToRight)
+        ((((rawProper.childSubtree (edge left (by simp))).monoBefore toParent).monoBefore leftToRight).proper)
+        ((Detail.inferExprFuel_integerPatterns_subset rightSuccess).trans patterns)
+        ((Detail.inferExprFuel_integerLiterals_subset rightSuccess).trans literals)
+        ((Detail.inferExprFuel_requirements_subset rightSuccess).trans requirements)
+        (covered.expressionChild resources.graph_closed (childrenRetained (edge left (by simp))))
+        (actualCovered.directChild (childrenRetained (edge left (by simp))))
+      have rightTyped := actualInferExprFuelFinalSubtreeSoundness_of_retainedSoundness recursive
+        rightSuccess resources interfaces extension signaturesEq ownerEq typeParametersEq assumptionsEq
+        signatureFormation functionsCanonical catalog canonical leftInvariant actual leftOperational
+        (by simp) (by simp)
+        ((semanticPreserved.childSubtree (edge right (by simp))).monoBefore toParent)
+        ((finalPreserved.childSubtree (edge right (by simp))).monoBefore toParent)
+        (((rawProper.childSubtree (edge right (by simp))).monoBefore toParent).proper)
+        patterns literals requirements
+        (covered.expressionChild resources.graph_closed (childrenRetained (edge right (by simp))))
+        (actualCovered.directChild (childrenRetained (edge right (by simp))))
+      exact .cons leftTyped (.cons rightTyped (.nil semanticContext)))
+    signatureMember methodNamed recording resources interfaces resultSubstitutionExtension signaturesEq ownerEq
+    typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical invariant
+    actual operational expectedBelow expectedAdmissible finalPreserved rawProper integerPatternsSubset
+    integerLiteralsSubset requirementsSubset retained coercionsRetained operatorsRetained childrenRetained covered
+    semanticPreserved actualCovered
+
 theorem actualInferExprFuelRetainedSoundness_binary_selected {fuel : Nat}
     (recursive : ActualInferExprFuelRetainedSoundness fuel) :
   ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
@@ -645,6 +787,13 @@ theorem actualInferExprFuelRetainedSoundness_binary {fuel : Nat}
         expectedBelow expectedAdmissible finalPreserved rawProper integerPatternsSubset integerLiteralsSubset requirementsSubset
         retained coercionsRetained operatorsRetained childrenRetained covered semanticPreserved actualCovered
         allocationEq leftSuccess rightSuccess operatorSuccess recorded
+  | methodCall _ signatureMember methodNamed recording =>
+      exact actualInferExprFuelRetainedSoundness_binary_methodCall recursive
+        expressionEq success resources interfaces resultSubstitutionExtension signaturesEq ownerEq typeParametersEq
+        assumptionsEq signatureFormation functionsCanonical catalog canonical invariant actual operational
+        expectedBelow expectedAdmissible finalPreserved rawProper integerPatternsSubset integerLiteralsSubset requirementsSubset
+        retained coercionsRetained operatorsRetained childrenRetained covered semanticPreserved actualCovered
+        allocationEq leftSuccess rightSuccess signatureMember methodNamed recording
   | selectedFunction dispatch lookup selected fitted recorded =>
       exact actualInferExprFuelRetainedSoundness_binary_selected recursive
         expressionEq success resources interfaces resultSubstitutionExtension signaturesEq ownerEq typeParametersEq
@@ -827,6 +976,118 @@ theorem actualInferExprFuelRetainedSoundness_unary_operator {fuel : Nat}
       resources.solve_success resources.solved_context_eq resources.ledger resources.ownership
       invariant.signaturesEq invariant.solvedRequirementsEq invariant.assumptionsMono covered)
 
+/-- A unary operator outside Lean's profile, its trait's method called on its operand, has its method
+call's typing: the operand is typed in the final source, and the call is typed as a trait method's
+call is (`actualTraitMethodCall_typing_core`). -/
+theorem actualInferExprFuelRetainedSoundness_unary_methodCall {fuel : Nat}
+    (recursive : ActualInferExprFuelRetainedSoundness fuel) :
+  ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
+    {wholeReturn : Ty} {expression operandExpression : Syntax.Expr} {operator : Syntax.Located Syntax.UnaryOp} {expected : Option Ty}
+    {initial resultState evidenceState : State}
+    {inferred : InferredExpression} {roots : List NodeId}
+    {finalized : Frontend.SourceInference.Result}
+    {semanticSource : TypedSource}
+    {frames : List InitializedLetBinding}
+    {semanticContext : SourceSemantics.Context},
+    expression.value = .unary operator operandExpression →
+    Detail.inferExprFuel (fuel + 1) inferenceContext expression expected initial =
+        .ok (inferred, resultState) →
+    FinalInferenceResources wholeContext wholeReturn evidenceState roots
+      finalized →
+    ExecutableCoercionInterfaces.SourceInterfaces wholeContext.signatures
+      finalized.solvedRequirements finalized.typedSource →
+    finalized.substitution.SemanticallyExtends
+      resultState.inference.substitution →
+    inferenceContext.signatures = wholeContext.signatures →
+    inferenceContext.scope.genericOwner = wholeContext.scope.genericOwner →
+    inferenceContext.typeParameters = wholeContext.typeParameters →
+    inferenceContext.assumptions = wholeContext.assumptions →
+    ProgramSignatureFormationValidated inferenceContext.signatures →
+    (∀ candidate ∈ inferenceContext.signatures.functions,
+      candidate.scheme.body = .function
+        (Ty.productMany candidate.parameterTypes)
+        (Ty.productMany candidate.returnTypes)) →
+    SignatureCatalogWellFormed inferenceContext.signatures →
+    SignatureParametersWellFormed inferenceContext.scope.genericOwner
+      inferenceContext.typeParameters →
+    RecursiveExpressionInvariant wholeContext finalized initial
+      semanticContext →
+    ActualContext wholeContext finalized frames semanticContext →
+    ActualStateInvariant initial (evidenceState.toTypedSource roots) →
+    (∀ expectedType ∈ expected,
+      expectedType.VariablesBelow initial.inference.next) →
+    (∀ expectedType ∈ expected,
+      TypeAdmissible semanticContext (finalized.substitution.apply expectedType)) →
+    ProperDescendantsPreserved finalized.substitution
+      (resultState.toTypedSource roots) finalized.typedSource
+      (.expression inferred.id) →
+    RawProperDescendantsPreserved (resultState.toTypedSource roots)
+      (evidenceState.toTypedSource roots) (.expression inferred.id) →
+    resultState.integerPatterns ⊆ evidenceState.integerPatterns →
+    resultState.integerLiterals ⊆ evidenceState.integerLiterals →
+    resultState.requirements ⊆ evidenceState.requirements →
+    ExpressionRequirementsRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    ExpressionCoercionPrimariesRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    ExpressionOperatorSiteRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    ExpressionDirectChildrenRetainedAt
+      (resultState.toTypedSource roots) finalized.typedSource inferred.id →
+    TemplateScopeCovered finalized.typedSource semanticContext
+      (.expression inferred.id) →
+    ProperDescendantsPreserved finalized.substitution (resultState.toTypedSource roots)
+      semanticSource (.expression inferred.id) →
+    ActualContext.Covers finalized frames (.expression inferred.id) →
+    ∀ {allocated operandState : State} {id : ExpressionId}
+      {operand : InferredExpression}
+      {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature},
+    initial.allocateExpressionId = (id, allocated) →
+    Detail.inferExprFuel fuel inferenceContext operandExpression none allocated = .ok (operand, operandState) →
+    signature ∈ inferenceContext.signatures.traits →
+    (∃ name, signature.methods.filter (fun candidate => candidate.name == name) = [method]) →
+    Detail.recordTraitMethodCall inferenceContext expression id signature method [operand]
+      expected operandState = .ok (inferred, resultState) →
+    ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
+      semanticContext finalized.substitution inferred := by
+  intro wholeContext inferenceContext wholeReturn expression operandExpression operator expected initial
+    resultState evidenceState inferred roots finalized semanticSource
+    frames semanticContext _expressionEq _success resources interfaces resultSubstitutionExtension signaturesEq
+    ownerEq typeParametersEq assumptionsEq signatureFormation
+    functionsCanonical catalog canonical invariant actual operational expectedBelow expectedAdmissible
+    finalPreserved rawProper integerPatternsSubset integerLiteralsSubset requirementsSubset
+    retained coercionsRetained operatorsRetained childrenRetained covered semanticPreserved actualCovered
+    allocated operandState id operand signature method allocationEq operandSuccess
+    signatureMember methodNamed recording
+  have allocatedInvariant := invariant.allocateExpressionId allocationEq
+  have allocatedOperational := operational.allocateExpressionId allocationEq
+  have properties := Detail.inferExprFuel_inferenceProperties allocatedInvariant.ready
+    signatureFormation functionsCanonical (by simp) operandSuccess
+  have allocatedExpected : ∀ type ∈ expected, type.VariablesBelow allocated.inference.next := by
+    rw [allocateExpressionId_inferenceNext_eq allocationEq]
+    exact expectedBelow
+  have operandExpected : ∀ type ∈ expected, type.VariablesBelow operandState.inference.next :=
+    fun type member => (allocatedExpected type member).weaken properties.1.next_le
+  exact actualTraitMethodCall_typing_core (arguments := [operand]) properties.2.1
+    (by intro argument member; cases List.mem_singleton.mp member; exact properties.2.2)
+    operandExpected
+    (fun toParent edge patterns literals requirements extension =>
+      .cons (actualInferExprFuelFinalSubtreeSoundness_of_retainedSoundness recursive
+        operandSuccess resources interfaces extension signaturesEq ownerEq typeParametersEq assumptionsEq
+        signatureFormation functionsCanonical catalog canonical allocatedInvariant actual allocatedOperational
+        (by simp) (by simp)
+        ((semanticPreserved.childSubtree (edge operand (by simp))).monoBefore toParent)
+        ((finalPreserved.childSubtree (edge operand (by simp))).monoBefore toParent)
+        (((rawProper.childSubtree (edge operand (by simp))).monoBefore toParent).proper)
+        patterns literals requirements
+        (covered.expressionChild resources.graph_closed (childrenRetained (edge operand (by simp))))
+        (actualCovered.directChild (childrenRetained (edge operand (by simp))))) (.nil semanticContext))
+    signatureMember methodNamed recording resources interfaces resultSubstitutionExtension signaturesEq ownerEq
+    typeParametersEq assumptionsEq signatureFormation functionsCanonical catalog canonical invariant
+    actual operational expectedBelow expectedAdmissible finalPreserved rawProper integerPatternsSubset
+    integerLiteralsSubset requirementsSubset retained coercionsRetained operatorsRetained childrenRetained covered
+    semanticPreserved actualCovered
+
 theorem actualInferExprFuelRetainedSoundness_unary {fuel : Nat}
     (recursive : ∀ smaller, smaller < fuel + 1 → ActualInferExprFuelRetainedSoundness smaller) :
   ∀ {wholeContext inferenceContext : Frontend.SourceInference.Context}
@@ -915,6 +1176,13 @@ theorem actualInferExprFuelRetainedSoundness_unary {fuel : Nat}
         expectedBelow expectedAdmissible finalPreserved rawProper integerPatternsSubset integerLiteralsSubset requirementsSubset
         retained coercionsRetained operatorsRetained childrenRetained covered semanticPreserved actualCovered
         allocationEq operandSuccess operatorSuccess recorded
+  | methodCall _ signatureMember methodNamed recording =>
+      exact actualInferExprFuelRetainedSoundness_unary_methodCall (recursive fuel (Nat.lt_succ_self _))
+        expressionEq success resources interfaces resultSubstitutionExtension signaturesEq ownerEq typeParametersEq
+        assumptionsEq signatureFormation functionsCanonical catalog canonical invariant actual operational
+        expectedBelow expectedAdmissible finalPreserved rawProper integerPatternsSubset integerLiteralsSubset requirementsSubset
+        retained coercionsRetained operatorsRetained childrenRetained covered semanticPreserved actualCovered
+        allocationEq operandSuccess signatureMember methodNamed recording
   | builtinFunction dispatch lookup builtin recorded =>
       have argumentsSuccess : Detail.inferExprsFuel (fuel + 1) inferenceContext [operandExpression] allocated =
           .ok ([operand], operandState) := by

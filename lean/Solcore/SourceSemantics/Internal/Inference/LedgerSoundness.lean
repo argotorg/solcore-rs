@@ -159,6 +159,8 @@ theorem inferExprFuelLedgerPreservation_step
     | directFunction _ _ operation recorded
     | traitMethod _ operation recorded =>
       exact (operandTracked.inferUnaryOperator operation).recordExpressionWithExpected recorded
+    | methodCall _ _ _ recorded =>
+      exact operandTracked.recordTraitMethodCall recorded
     | builtinFunction _ _ _ recorded =>
       exact operandTracked.recordBuiltinFunctionCall recorded
     | selectedFunction _ _ selected recorded =>
@@ -173,6 +175,8 @@ theorem inferExprFuelLedgerPreservation_step
     | directFunction _ _ operation recorded
     | traitMethod _ operation recorded =>
       exact (operandTracked.inferBinaryOperator operation).recordExpressionWithExpected recorded
+    | methodCall _ _ _ recorded =>
+      exact operandTracked.recordTraitMethodCall recorded
     | selectedFunction _ _ selected fitted recorded =>
       change RecursiveLedgerInvariant (inferred, final).2 pending
       rw [← recorded]

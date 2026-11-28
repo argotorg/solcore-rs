@@ -146,6 +146,8 @@ theorem unary
   cases dispatch with
   | directFunction _ _ accepted recorded => exact finish _ accepted recorded
   | traitMethod _ accepted recorded => exact finish _ accepted recorded
+  | methodCall _ _ _ recorded =>
+    exact (LocalGeneralizationEvents.Progress.recordTraitMethodCall recorded).retained
   | builtinFunction _ _ _ recorded =>
     exact (LocalGeneralizationEvents.Progress.recordBuiltinFunctionCall recorded).retained
   | @selectedFunction name head tail attempt _ lookup selected recorded =>
@@ -174,6 +176,8 @@ theorem binary
   cases dispatch with
   | directFunction _ _ accepted recorded => exact finish _ accepted recorded
   | traitMethod _ accepted recorded => exact finish _ accepted recorded
+  | methodCall _ _ _ recorded =>
+    exact (LocalGeneralizationEvents.Progress.recordTraitMethodCall recorded).retained
   | @selectedFunction name head tail attempt fitted _ lookup selected fitting recorded =>
     let callee : Syntax.Expr := {
       span := operator.span

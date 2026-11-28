@@ -263,6 +263,11 @@ theorem unary_suffix_progress
   cases dispatch with
   | directFunction _ _ accepted recorded => exact finish _ accepted recorded
   | traitMethod _ accepted recorded => exact finish _ accepted recorded
+  | methodCall _ signatureMember methodNamed recorded =>
+      exact (recordTraitMethodCall_inferenceProperties ready catalog.formation signatureMember
+        (traitMethod_member_of_named methodNamed)
+        (by intro argument member; cases List.mem_singleton.mp member; exact below)
+        expectedBelow recorded).1
   | builtinFunction _ _ _ recorded =>
       exact (recordBuiltinFunctionCall_inferenceProperties ready
         (by intro argument member; cases List.mem_singleton.mp member; exact below)
@@ -305,6 +310,16 @@ theorem binary_suffix_progress
   cases dispatch with
   | directFunction _ _ accepted recorded => exact finish _ accepted recorded
   | traitMethod _ accepted recorded => exact finish _ accepted recorded
+  | methodCall _ signatureMember methodNamed recorded =>
+      exact (recordTraitMethodCall_inferenceProperties ready catalog.formation signatureMember
+        (traitMethod_member_of_named methodNamed)
+        (by
+          intro argument member
+          rcases List.mem_cons.mp member with rfl | member
+          · exact leftBelow
+          · cases List.mem_singleton.mp member
+            exact rightBelow)
+        expectedBelow recorded).1
   | @selectedFunction name head tail attempt fitted _ lookup selected fitting recorded =>
       have cataloged := functionsNamed_success_subset_catalog lookup
       have argumentsBelow : ∀ argument ∈ [left, right],

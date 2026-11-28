@@ -902,14 +902,47 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
         cases dispatchEq : unaryOperatorDispatch operator.value with
         | traitMethod traitName methodName =>
             simp only [dispatchEq] at success
-            cases inferredResult : inferUnaryOperator context operator.value
-                inferredOperand.type expected integerLiterals operandState with
+            cases routeEq : unaryOperatorMethodCall? context operator.value
+                (operandState.resolve inferredOperand.type) with
             | error error =>
-                simp [integerLiterals, inferredResult]
-                  at success
-            | ok inferred =>
-                simp only [integerLiterals, inferredResult] at success
-                exact finishInferred inferred inferredResult success
+                simp [routeEq] at success
+            | ok route =>
+                simp only [routeEq] at success
+                cases route with
+                | some pair =>
+                    obtain ⟨signature, method⟩ := pair
+                    have members := unaryOperatorMethodCall?_some routeEq
+                    have methodPrivacy := recordTraitMethodCall_private catalog validated
+                      members.1 (traitMethod_member_of_named members.2)
+                      operandProperties.2.1
+                      (fun metavariable member => Nat.lt_of_lt_of_le (boundAllocated metavariable member)
+                        operandProperties.1.next_le)
+                      (by
+                        intro argument member
+                        rw [List.mem_singleton] at member
+                        subst member
+                        exact operandProperties.2.2)
+                      expectedAtOperand
+                      (by
+                        intro argument member
+                        rw [List.mem_singleton] at member
+                        subst member
+                        exact operandPrivacy.2.1)
+                      expectedSafeAtOperand operandPrivacy.2.2.1 success
+                    refine ⟨beforeOperand.trans methodPrivacy.1, methodPrivacy.2.1, methodPrivacy.2.2.1, ?_⟩
+                    intro row member fresh
+                    exact new_requirements_trans operandPrivacy.2.2.2 methodPrivacy.2.2.2 methodPrivacy.1 row member
+                      (by simpa only [allocationPrivacy.2.2] using fresh)
+                | none =>
+                    simp only at success
+                    cases inferredResult : inferUnaryOperator context operator.value
+                        inferredOperand.type expected integerLiterals operandState with
+                    | error error =>
+                        simp [integerLiterals, inferredResult]
+                          at success
+                    | ok inferred =>
+                        simp only [integerLiterals, inferredResult] at success
+                        exact finishInferred inferred inferredResult success
         | function name =>
             simp only [dispatchEq] at success
             cases functionsResult : functionsNamed context name with
@@ -1086,15 +1119,37 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
             cases dispatchEq : binaryOperatorDispatch operator.value with
             | traitMethod traitName methodName =>
                 simp only [dispatchEq] at success
-                cases inferredResult : inferBinaryOperator context
-                    operator.value inferredLeft.type inferredRight.type expected
-                    integerLiterals rightState with
+                cases routeEq : binaryOperatorMethodCall? context operator.value
+                    (rightState.resolve inferredLeft.type) with
                 | error error =>
-                    simp [integerLiterals, inferredResult]
-                      at success
-                | ok inferred =>
-                    simp only [integerLiterals, inferredResult] at success
-                    exact finishInferred inferred inferredResult success
+                    simp [routeEq] at success
+                | ok route =>
+                    simp only [routeEq] at success
+                    cases route with
+                    | some pair =>
+                        obtain ⟨signature, method⟩ := pair
+                        have members := binaryOperatorMethodCall?_some routeEq
+                        have methodPrivacy := recordTraitMethodCall_private catalog validated
+                          members.1 (traitMethod_member_of_named members.2)
+                          rightProperties.2.1
+                          (fun metavariable member => Nat.lt_of_lt_of_le (boundAllocated metavariable member)
+                            (leftProperties.1.trans rightProperties.1).next_le)
+                          argumentsBelow expectedAtRight argumentsSafe expectedSafeAtRight rightPrivacy.2.2.1 success
+                        refine ⟨beforeRight.trans methodPrivacy.1, methodPrivacy.2.1, methodPrivacy.2.2.1, ?_⟩
+                        intro row member fresh
+                        exact new_requirements_trans beforeRightRows methodPrivacy.2.2.2 methodPrivacy.1 row member
+                          (by simpa only [allocationPrivacy.2.2] using fresh)
+                    | none =>
+                        simp only at success
+                        cases inferredResult : inferBinaryOperator context
+                            operator.value inferredLeft.type inferredRight.type expected
+                            integerLiterals rightState with
+                        | error error =>
+                            simp [integerLiterals, inferredResult]
+                              at success
+                        | ok inferred =>
+                            simp only [integerLiterals, inferredResult] at success
+                            exact finishInferred inferred inferredResult success
             | function name =>
                 simp only [dispatchEq] at success
                 cases functionsResult : functionsNamed context name with
@@ -1112,14 +1167,36 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
                               (operatorBuiltin?_returnType builtinResult) success).elim
                         | none =>
                             simp only [builtinResult] at success
-                            cases inferredResult : inferBinaryOperator context
-                                operator.value inferredLeft.type inferredRight.type
-                                expected integerLiterals rightState with
+                            cases routeEq : binaryOperatorMethodCall? context operator.value
+                                (rightState.resolve inferredLeft.type) with
                             | error error =>
-                                simp [integerLiterals, inferredResult] at success
-                            | ok inferred =>
-                                simp only [integerLiterals, inferredResult] at success
-                                exact finishInferred inferred inferredResult success
+                                simp [routeEq] at success
+                            | ok route =>
+                                simp only [routeEq] at success
+                                cases route with
+                                | some pair =>
+                                    obtain ⟨signature, method⟩ := pair
+                                    have members := binaryOperatorMethodCall?_some routeEq
+                                    have methodPrivacy := recordTraitMethodCall_private catalog validated
+                                      members.1 (traitMethod_member_of_named members.2)
+                                      rightProperties.2.1
+                                      (fun metavariable member => Nat.lt_of_lt_of_le (boundAllocated metavariable member)
+                                        (leftProperties.1.trans rightProperties.1).next_le)
+                                      argumentsBelow expectedAtRight argumentsSafe expectedSafeAtRight rightPrivacy.2.2.1 success
+                                    refine ⟨beforeRight.trans methodPrivacy.1, methodPrivacy.2.1, methodPrivacy.2.2.1, ?_⟩
+                                    intro row member fresh
+                                    exact new_requirements_trans beforeRightRows methodPrivacy.2.2.2 methodPrivacy.1 row member
+                                      (by simpa only [allocationPrivacy.2.2] using fresh)
+                                | none =>
+                                    simp only at success
+                                    cases inferredResult : inferBinaryOperator context
+                                        operator.value inferredLeft.type inferredRight.type
+                                        expected integerLiterals rightState with
+                                    | error error =>
+                                        simp [integerLiterals, inferredResult] at success
+                                    | ok inferred =>
+                                        simp only [integerLiterals, inferredResult] at success
+                                        exact finishInferred inferred inferredResult success
                     | cons candidate rest =>
                         cases selectionResult : selectFunctionCandidateFrom
                             context name (candidate :: rest)

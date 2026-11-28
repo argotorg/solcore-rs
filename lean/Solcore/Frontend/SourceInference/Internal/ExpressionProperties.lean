@@ -523,10 +523,11 @@ theorem recordBuiltinFunctionCall_bool_of_word_false
                       Substitution.apply] at sound
   · simp [arity, bind, Except.bind] at success
 
-/-- The executable tail of unary-expression inference has four successful
+/-- The executable tail of unary-expression inference has five successful
 shapes: a named operator with no overload candidates, the builtin an import of
-`std.opcodes` binds its name to, a selected named overload, or a
-trait-dispatched operator.  The literal-origin row is an index
+`std.opcodes` binds its name to, a selected named overload, a
+trait-dispatched operator, or, outside Lean's profile, its trait's method called
+on the operand (`unaryOperatorMethodCall?`).  The literal-origin row is an index
 so consumers cannot accidentally use a row computed at another traversal
 point. -/
 inductive UnaryExpressionDispatchFacts
@@ -587,6 +588,17 @@ inductive UnaryExpressionDispatchFacts
         inferred.requirements expected inferred.state = .ok result) :
       UnaryExpressionDispatchFacts context expression id operator operand
         expected integerLiterals state result
+  | methodCall
+      {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+      (selected : unaryOperatorMethodCall? context operator.value
+        (state.resolve operand.type) = .ok (some (signature, method)))
+      (signatureMember : signature ∈ context.signatures.traits)
+      (methodUnique : ∃ name, signature.methods.filter
+        (fun candidate => candidate.name == name) = [method])
+      (recording : recordTraitMethodCall context expression id signature method [operand]
+        expected state = .ok result) :
+      UnaryExpressionDispatchFacts context expression id operator operand
+        expected integerLiterals state result
 
 /-- Invert successful unary-expression inference into operand inference and
 one exact dispatch-tail certificate.  Literal relevance is computed from the
@@ -620,17 +632,31 @@ theorem inferExprFuel_success_unary_facts
       cases dispatchEq : unaryOperatorDispatch operator.value with
       | traitMethod traitName methodName =>
           simp only [dispatchEq] at success
-          cases operatorSuccess : inferUnaryOperator context operator.value
-              operandResult.type expected
-              (relevantIntegerLiterals operandState
-                allocated.integerLiterals.length [operandResult])
-              operandState with
+          cases routeEq : unaryOperatorMethodCall? context operator.value
+              (operandState.resolve operandResult.type) with
           | error error =>
-              simp [operatorSuccess, bind, Except.bind] at success
-          | ok inferred =>
-              simp only [operatorSuccess, bind, Except.bind] at success
-              exact ⟨operandResult, operandState, rfl,
-                .traitMethod dispatchEq operatorSuccess success⟩
+              simp [routeEq, bind, Except.bind] at success
+          | ok route =>
+              simp only [routeEq, bind, Except.bind] at success
+              cases route with
+              | some pair =>
+                  obtain ⟨signature, method⟩ := pair
+                  obtain ⟨member, unique⟩ := unaryOperatorMethodCall?_some routeEq
+                  exact ⟨operandResult, operandState, rfl,
+                    .methodCall routeEq member unique success⟩
+              | none =>
+                  simp only at success
+                  cases operatorSuccess : inferUnaryOperator context operator.value
+                      operandResult.type expected
+                      (relevantIntegerLiterals operandState
+                        allocated.integerLiterals.length [operandResult])
+                      operandState with
+                  | error error =>
+                      simp [operatorSuccess, bind, Except.bind] at success
+                  | ok inferred =>
+                      simp only [operatorSuccess, bind, Except.bind] at success
+                      exact ⟨operandResult, operandState, rfl,
+                        .traitMethod dispatchEq operatorSuccess success⟩
       | function name =>
           simp only [dispatchEq] at success
           cases lookupEq : functionsNamed context name with
@@ -676,8 +702,9 @@ theorem inferExprFuel_success_unary_facts
                         .selectedFunction dispatchEq lookupEq selectionSuccess
                           success⟩
 
-/-- The executable tail of binary-expression inference has three successful
-shapes. A builtin that an import of `std.opcodes` binds the operator's function
+/-- The executable tail of binary-expression inference has four successful
+shapes, the last an operator outside Lean's profile calling its trait's method on
+its operands (`binaryOperatorMethodCall?`), a shift among them. A builtin that an import of `std.opcodes` binds the operator's function
 name to is called with a bool expected and gives a word, so it never succeeds
 (`recordBuiltinFunctionCall_bool_of_word_false`). Selected named operators
 retain both their fixed Boolean selection expectation and the separate fit to
@@ -729,6 +756,17 @@ inductive BinaryExpressionDispatchFacts
         inferred.requirements expected inferred.state = .ok result) :
       BinaryExpressionDispatchFacts context expression id operator left right
         expected integerLiterals state result
+  | methodCall
+      {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+      (selected : binaryOperatorMethodCall? context operator.value
+        (state.resolve left.type) = .ok (some (signature, method)))
+      (signatureMember : signature ∈ context.signatures.traits)
+      (methodUnique : ∃ name, signature.methods.filter
+        (fun candidate => candidate.name == name) = [method])
+      (recording : recordTraitMethodCall context expression id signature method
+        [left, right] expected state = .ok result) :
+      BinaryExpressionDispatchFacts context expression id operator left right
+        expected integerLiterals state result
 
 /-- Invert successful binary-expression inference into source-ordered operand
 inference and one exact dispatch-tail certificate.  The relevance row is
@@ -769,18 +807,32 @@ theorem inferExprFuel_success_binary_facts
           cases dispatchEq : binaryOperatorDispatch operator.value with
           | traitMethod traitName methodName =>
               simp only [dispatchEq] at success
-              cases operatorSuccess : inferBinaryOperator context
-                  operator.value leftResult.type rightResult.type expected
-                  (relevantIntegerLiterals rightState
-                    allocated.integerLiterals.length [leftResult, rightResult])
-                  rightState with
+              cases routeEq : binaryOperatorMethodCall? context operator.value
+                  (rightState.resolve leftResult.type) with
               | error error =>
-                  simp [operatorSuccess, bind, Except.bind] at success
-              | ok inferred =>
-                  simp only [operatorSuccess, bind, Except.bind] at success
-                  exact ⟨leftResult, leftState, rightResult, rightState, rfl,
-                    rightSuccess,
-                    .traitMethod dispatchEq operatorSuccess success⟩
+                  simp [routeEq, bind, Except.bind] at success
+              | ok route =>
+                  simp only [routeEq, bind, Except.bind] at success
+                  cases route with
+                  | some pair =>
+                      obtain ⟨signature, method⟩ := pair
+                      obtain ⟨member, unique⟩ := binaryOperatorMethodCall?_some routeEq
+                      exact ⟨leftResult, leftState, rightResult, rightState, rfl,
+                        rightSuccess, .methodCall routeEq member unique success⟩
+                  | none =>
+                      simp only at success
+                      cases operatorSuccess : inferBinaryOperator context
+                          operator.value leftResult.type rightResult.type expected
+                          (relevantIntegerLiterals rightState
+                            allocated.integerLiterals.length [leftResult, rightResult])
+                          rightState with
+                      | error error =>
+                          simp [operatorSuccess, bind, Except.bind] at success
+                      | ok inferred =>
+                          simp only [operatorSuccess, bind, Except.bind] at success
+                          exact ⟨leftResult, leftState, rightResult, rightState, rfl,
+                            rightSuccess,
+                            .traitMethod dispatchEq operatorSuccess success⟩
           | function name =>
               simp only [dispatchEq] at success
               cases lookupEq : functionsNamed context name with
@@ -798,22 +850,38 @@ theorem inferExprFuel_success_binary_facts
                             (operatorBuiltin?_returnType builtinEq) success).elim
                       | none =>
                           simp only [builtinEq] at success
-                          cases operatorSuccess : inferBinaryOperator context
-                              operator.value leftResult.type rightResult.type
-                              expected
-                              (relevantIntegerLiterals rightState
-                                allocated.integerLiterals.length
-                                  [leftResult, rightResult])
-                              rightState with
+                          cases routeEq : binaryOperatorMethodCall? context operator.value
+                              (rightState.resolve leftResult.type) with
                           | error error =>
-                              simp [operatorSuccess, bind, Except.bind] at success
-                          | ok inferred =>
-                              simp only [operatorSuccess, bind, Except.bind]
-                                at success
-                              exact ⟨leftResult, leftState, rightResult, rightState,
-                                rfl, rightSuccess,
-                                .directFunction dispatchEq lookupEq operatorSuccess
-                                  success⟩
+                              simp [routeEq, bind, Except.bind] at success
+                          | ok route =>
+                              simp only [routeEq, bind, Except.bind] at success
+                              cases route with
+                              | some pair =>
+                                  obtain ⟨signature, method⟩ := pair
+                                  obtain ⟨member, unique⟩ :=
+                                    binaryOperatorMethodCall?_some routeEq
+                                  exact ⟨leftResult, leftState, rightResult, rightState,
+                                    rfl, rightSuccess,
+                                    .methodCall routeEq member unique success⟩
+                              | none =>
+                                  simp only at success
+                                  cases operatorSuccess : inferBinaryOperator context
+                                      operator.value leftResult.type rightResult.type
+                                      expected
+                                      (relevantIntegerLiterals rightState
+                                        allocated.integerLiterals.length
+                                          [leftResult, rightResult])
+                                      rightState with
+                                  | error error =>
+                                      simp [operatorSuccess, bind, Except.bind] at success
+                                  | ok inferred =>
+                                      simp only [operatorSuccess, bind, Except.bind]
+                                        at success
+                                      exact ⟨leftResult, leftState, rightResult,
+                                        rightState, rfl, rightSuccess,
+                                        .directFunction dispatchEq lookupEq
+                                          operatorSuccess success⟩
                   | cons head tail =>
                       simp only [lookupEq, bind, Except.bind] at success
                       cases selectionSuccess : selectFunctionCandidateFrom
@@ -11277,15 +11345,36 @@ private theorem inferFuel_inferenceProperties_internal :
         cases dispatchEq : unaryOperatorDispatch operator.value with
         | traitMethod traitName methodName =>
             simp only [integerLiterals, dispatchEq] at success
-            cases inferredResult : inferUnaryOperator context operator.value
-                inferredOperand.type expected integerLiterals operandState with
+            cases routeEq : unaryOperatorMethodCall? context operator.value
+                (operandState.resolve inferredOperand.type) with
             | error error =>
-                simp [integerLiterals, inferredResult, bind, Except.bind]
-                  at success
-            | ok inferred =>
-                simp only [integerLiterals, inferredResult, bind,
-                  Except.bind] at success
-                exact finishInferred inferred inferredResult success
+                simp [routeEq, bind, Except.bind] at success
+            | ok route =>
+                simp only [routeEq, bind, Except.bind] at success
+                cases route with
+                | some pair =>
+                    obtain ⟨signature, method⟩ := pair
+                    obtain ⟨signatureMember, methodsEq⟩ := unaryOperatorMethodCall?_some routeEq
+                    have traitProperties := recordTraitMethodCall_inferenceProperties
+                      operandProperties.2.1 validated signatureMember (traitMethod_member_of_named methodsEq)
+                      (by
+                        intro argument member
+                        rw [List.mem_singleton] at member
+                        subst member
+                        exact operandProperties.2.2)
+                      expectedAtOperand success
+                    exact ⟨prefixProgress.trans traitProperties.1, traitProperties.2⟩
+                | none =>
+                    simp only at success
+                    cases inferredResult : inferUnaryOperator context operator.value
+                        inferredOperand.type expected integerLiterals operandState with
+                    | error error =>
+                        simp [integerLiterals, inferredResult, bind, Except.bind]
+                          at success
+                    | ok inferred =>
+                        simp only [integerLiterals, inferredResult, bind,
+                          Except.bind] at success
+                        exact finishInferred inferred inferredResult success
         | function name =>
             simp only [integerLiterals, dispatchEq] at success
             cases functionsResult : functionsNamed context name with
@@ -11444,16 +11533,32 @@ private theorem inferFuel_inferenceProperties_internal :
             cases dispatchEq : binaryOperatorDispatch operator.value with
             | traitMethod traitName methodName =>
                 simp only [integerLiterals, dispatchEq] at success
-                cases inferredResult : inferBinaryOperator context
-                    operator.value inferredLeft.type inferredRight.type expected
-                    integerLiterals rightState with
+                cases routeEq : binaryOperatorMethodCall? context operator.value
+                    (rightState.resolve inferredLeft.type) with
                 | error error =>
-                    simp [integerLiterals, inferredResult, bind, Except.bind]
-                      at success
-                | ok inferred =>
-                    simp only [integerLiterals, inferredResult, bind,
-                      Except.bind] at success
-                    exact finishInferred inferred inferredResult success
+                    simp [routeEq, bind, Except.bind] at success
+                | ok route =>
+                    simp only [routeEq, bind, Except.bind] at success
+                    cases route with
+                    | some pair =>
+                        obtain ⟨signature, method⟩ := pair
+                        obtain ⟨signatureMember, methodsEq⟩ := binaryOperatorMethodCall?_some routeEq
+                        have traitProperties := recordTraitMethodCall_inferenceProperties
+                          rightProperties.2.1 validated signatureMember (traitMethod_member_of_named methodsEq)
+                          argumentsBelow expectedAtRight success
+                        exact ⟨prefixProgress.trans traitProperties.1, traitProperties.2⟩
+                    | none =>
+                        simp only at success
+                        cases inferredResult : inferBinaryOperator context
+                            operator.value inferredLeft.type inferredRight.type expected
+                            integerLiterals rightState with
+                        | error error =>
+                            simp [integerLiterals, inferredResult, bind, Except.bind]
+                              at success
+                        | ok inferred =>
+                            simp only [integerLiterals, inferredResult, bind,
+                              Except.bind] at success
+                            exact finishInferred inferred inferredResult success
             | function name =>
                 simp only [integerLiterals, dispatchEq] at success
                 cases functionsResult : functionsNamed context name with
@@ -11471,16 +11576,32 @@ private theorem inferFuel_inferenceProperties_internal :
                               (operatorBuiltin?_returnType builtinResult) success).elim
                         | none =>
                             simp only [builtinResult] at success
-                            cases inferredResult : inferBinaryOperator context
-                                operator.value inferredLeft.type inferredRight.type
-                                expected integerLiterals rightState with
+                            cases routeEq : binaryOperatorMethodCall? context operator.value
+                                (rightState.resolve inferredLeft.type) with
                             | error error =>
-                                simp [integerLiterals, inferredResult, bind,
-                                  Except.bind] at success
-                            | ok inferred =>
-                                simp only [integerLiterals, inferredResult, bind,
-                                  Except.bind] at success
-                                exact finishInferred inferred inferredResult success
+                                simp [routeEq, bind, Except.bind] at success
+                            | ok route =>
+                                simp only [routeEq, bind, Except.bind] at success
+                                cases route with
+                                | some pair =>
+                                    obtain ⟨signature, method⟩ := pair
+                                    obtain ⟨signatureMember, methodsEq⟩ := binaryOperatorMethodCall?_some routeEq
+                                    have traitProperties := recordTraitMethodCall_inferenceProperties
+                                      rightProperties.2.1 validated signatureMember (traitMethod_member_of_named methodsEq)
+                                      argumentsBelow expectedAtRight success
+                                    exact ⟨prefixProgress.trans traitProperties.1, traitProperties.2⟩
+                                | none =>
+                                    simp only at success
+                                    cases inferredResult : inferBinaryOperator context
+                                        operator.value inferredLeft.type inferredRight.type
+                                        expected integerLiterals rightState with
+                                    | error error =>
+                                        simp [integerLiterals, inferredResult, bind,
+                                          Except.bind] at success
+                                    | ok inferred =>
+                                        simp only [integerLiterals, inferredResult, bind,
+                                          Except.bind] at success
+                                        exact finishInferred inferred inferredResult success
                     | cons candidate rest =>
                         cases selectionResult : selectFunctionCandidateFrom
                             context name (candidate :: rest)
@@ -15253,6 +15374,8 @@ private theorem inferFuel_preserves_lexicalScope_internal :
         all_goals try
           exact (recordBuiltinFunctionCall_lexicalScope (by assumption)).trans
             throughOperand
+        all_goals try
+          exact (recordTraitMethodCall_lexicalScope (by assumption)).trans throughOperand
         all_goals simp_all [State.lexicalScope]
         all_goals grind
   case case10 =>
@@ -15299,16 +15422,28 @@ private theorem inferFuel_preserves_lexicalScope_internal :
             cases dispatchEq : binaryOperatorDispatch operator.value with
             | traitMethod traitName methodName =>
                 simp only [integerLiterals, dispatchEq] at success
-                cases inferredResult : inferBinaryOperator context
-                    operator.value inferredLeft.type inferredRight.type expected
-                    integerLiterals rightState with
+                cases routeEq : binaryOperatorMethodCall? context operator.value
+                    (rightState.resolve inferredLeft.type) with
                 | error error =>
-                    simp [integerLiterals, inferredResult, bind, Except.bind]
-                      at success
-                | ok inferred =>
-                    simp only [integerLiterals, inferredResult, bind,
-                      Except.bind] at success
-                    exact finishInferred inferred inferredResult success
+                    simp [routeEq, bind, Except.bind] at success
+                | ok route =>
+                    simp only [routeEq, bind, Except.bind] at success
+                    cases route with
+                    | some pair =>
+                        obtain ⟨signature, method⟩ := pair
+                        exact (recordTraitMethodCall_lexicalScope success).trans throughArguments
+                    | none =>
+                        simp only at success
+                        cases inferredResult : inferBinaryOperator context
+                            operator.value inferredLeft.type inferredRight.type expected
+                            integerLiterals rightState with
+                        | error error =>
+                            simp [integerLiterals, inferredResult, bind, Except.bind]
+                              at success
+                        | ok inferred =>
+                            simp only [integerLiterals, inferredResult, bind,
+                              Except.bind] at success
+                            exact finishInferred inferred inferredResult success
             | function name =>
                 simp only [integerLiterals, dispatchEq] at success
                 cases functionsResult : functionsNamed context name with
@@ -15326,16 +15461,28 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                               (operatorBuiltin?_returnType builtinResult) success).elim
                         | none =>
                             simp only [builtinResult] at success
-                            cases inferredResult : inferBinaryOperator context
-                                operator.value inferredLeft.type inferredRight.type
-                                expected integerLiterals rightState with
+                            cases routeEq : binaryOperatorMethodCall? context operator.value
+                                (rightState.resolve inferredLeft.type) with
                             | error error =>
-                                simp [integerLiterals, inferredResult, bind,
-                                  Except.bind] at success
-                            | ok inferred =>
-                                simp only [integerLiterals, inferredResult, bind,
-                                  Except.bind] at success
-                                exact finishInferred inferred inferredResult success
+                                simp [routeEq, bind, Except.bind] at success
+                            | ok route =>
+                                simp only [routeEq, bind, Except.bind] at success
+                                cases route with
+                                | some pair =>
+                                    obtain ⟨signature, method⟩ := pair
+                                    exact (recordTraitMethodCall_lexicalScope success).trans throughArguments
+                                | none =>
+                                    simp only at success
+                                    cases inferredResult : inferBinaryOperator context
+                                        operator.value inferredLeft.type inferredRight.type
+                                        expected integerLiterals rightState with
+                                    | error error =>
+                                        simp [integerLiterals, inferredResult, bind,
+                                          Except.bind] at success
+                                    | ok inferred =>
+                                        simp only [integerLiterals, inferredResult, bind,
+                                          Except.bind] at success
+                                        exact finishInferred inferred inferredResult success
                     | cons candidate rest =>
                         cases selectionResult : selectFunctionCandidateFrom
                             context name (candidate :: rest)
