@@ -308,15 +308,18 @@ below come from running upstream's own test programs through Lean's native front
     receiver, `x.m(args)`, is a unit to come;
   - a program's own or imported trait named `Typedef`, `Length` or `CanStore`, and an own
     method named `toArray` or `lidx`, come before Lean's compiler forms of those names, as
-    upstream reads them as the program's own.
+    upstream reads them as the program's own;
+  - an operator outside Lean's operator profile calls its trait's method on its operands, as
+    upstream reads every operator, where its left operand is a type no builtin operator
+    takes, such as a program's data type, a type parameter or a product: a trait of two
+    parameters, a method with several results or one of another type, and a shift, which
+    calls `Shl.bshl` or `Shr.bshr`. The profile is a trait of one parameter whose method is
+    `(t, t) -> t`, `-> bool` for `==` and `>`, or `t -> t` for `~`. Lean's own operator form
+    keeps the profile and the builtins, and no Source rule changes.
 
   To come, as checker rules:
   - `.true` or `.false` as an operand of `&&` or `||`, where Lean's inference passes no
-    expected type yet;
-  - an operator that Lean's operator form cannot type is a call of the method it names, as
-    upstream reads every operator: a shift at a declared type, a trait of two parameters, a
-    second parameter of another type, or a method with several results. No Source rule
-    changes, and the builtin shifts stay.
+    expected type yet.
 
   To come, with a Source rule each:
   - a compound assignment at a program's own type or at a type variable runs the operator's
