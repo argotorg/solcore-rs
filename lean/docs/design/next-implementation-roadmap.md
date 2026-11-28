@@ -290,13 +290,16 @@ below come from running upstream's own test programs through Lean's native front
     own `Word` or `Bool` is its own;
   - a binder of one of several written scrutinees, `match (x, flag)`, takes that scrutinee's
     stage, so a comptime part's binder reaches a comptime parameter, and one tuple-valued
-    scrutinee, `match ((x, flag))`, keeps one stage (`SC0240`).
+    scrutinee, `match ((x, flag))`, keeps one stage (`SC0240`);
+  - a call's arguments are inferred against the parameter types of the one function its name
+    calls, or of the local of a function type it reads, and a tuple's elements against an
+    expected product's components, so an unannotated lambda's result, a leading dot and
+    `.true` or `.false` reach their types there; a hint only unifies, so where it would plan
+    a coercion the arguments are inferred on their own.
 
   To come, as checker rules:
-  - `.true` or `.false` as a call's argument, a tuple's element or an operand of `&&` or
-    `||`, where Lean's inference passes no expected type yet;
-  - an unannotated lambda's result, with a call's arguments inferred against its one
-    function's parameter types.
+  - `.true` or `.false` as an operand of `&&` or `||`, where Lean's inference passes no
+    expected type yet.
 
   To come, with a Source rule each:
   - a compound assignment at a program's own type or at a type variable runs the operator's
@@ -351,7 +354,10 @@ below come from running upstream's own test programs through Lean's native front
   another type, or whose trait has two parameters, is refused, where upstream types the
   operator as a call of the method; that waits for the trait method calls. A function of a
   comptime and a runtime parameter runs in Lean, whose comptime parameters are runtime values
-  behind a stage guard, where upstream refuses it (`SC0411`).
+  behind a stage guard, where upstream refuses it (`SC0411`). A call whose callee is not a
+  name, such as a call's result or a lambda called in place, gives its arguments no hints, so
+  an argument that needs one, a leading dot or a lambda's untyped parameter, is refused where
+  upstream accepts it.
 - **Forms Lean's native frontend lacks,** in the order planned after the rules above:
   `struct` declarations with field reads, and with field writes at every place Lean's
   assignments take, where upstream writes a field only at a contract's storage variable

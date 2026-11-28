@@ -502,13 +502,14 @@ Chosen by the user, option (a). The rule for `Typedef` is option B.
   types.
   - In Lean they are builtin calls when no local and no source namespace is named `Typedef`. The
     function is chosen at the call (`typedefFunction`): `Typedef.abs(e)` by the expected type the
-    call is inferred against (an annotated `let`, a `return`, the right side of `=`), and
+    call is inferred against (an annotated `let`, a `return`, the right side of `=`, an
+    argument at its parameter's type), and
     `Typedef.rep(e)` by `e`'s inferred type.
   - At `word` either is the identity. At the twelve types `abs` is the type's conversion and `rep`
     the value's word (`BuiltinFunctionId.fixedToWord`).
   - Any other type, and a type still open at the call, is rejected with
-    `operatorNotSupported "Typedef" τ`. So `take(Typedef.abs(w))` and `Typedef.rep(5)` are
-    rejected. The typing is upstream's wherever both accept.
+    `operatorNotSupported "Typedef" τ`. So `Typedef.abs(w)` at a generic parameter and
+    `Typedef.rep(5)` are rejected. The typing is upstream's wherever both accept.
 - **`case uint256(p)`** at a type that is `uint256` or still open unifies the type with `uint256`
   and matches `p` against the value's word (`MatchPatternInstruction.uint256Word`), so it is
   irrefutable exactly when `p` is. At any other type it is an ordinary constructor pattern and is
