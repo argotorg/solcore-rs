@@ -589,7 +589,7 @@ theorem included_root {compiled : SourceCoreUnifiedCompilation.Compiled}
     (profile : compiled.compatible.checked.catalog.callableContracts = true) :
     NamedValuesIncluded headers keys
       (CellAwarePhysicalFunctionOrigins.functions headers keys bodyRegistry faults profile) :=
-  fun member => .ordinary (.global member)
+  fun member => .ordinary (.global member) (fun _ same => nomatch same)
 
 theorem emitted_rename {table : SourceCoreStageCodebook.Table} (signature : SourceCoreCalls.Signature)
     (position : Nat) (identity reason : Word)

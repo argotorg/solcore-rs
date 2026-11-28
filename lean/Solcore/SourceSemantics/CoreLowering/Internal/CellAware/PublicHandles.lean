@@ -1852,25 +1852,27 @@ theorem initial_data_arguments :
       Dynamic.HeapWellTyped header.function.context ⟨[]⟩ ∧
       CallableIndexedParameterMeaning.Arguments rootModel [] world header.bindings arguments payloads ∧
       Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ arguments header.types := by
-  obtain ⟨caller, stable, globals, heaps, heapTyped, represented, argumentsTyped⟩ :=
-    SelectedCompilationPublicInitialArguments.initial_data_arguments
-      (inputs := inputs) (rows := rows) (distinct := distinct) (completion := completion)
-      (profile := profile) (bodyRegistry := bodyRegistry) (semanticFaults := semanticFaults)
-      (bodyTyping := bodyTyping) (prepared := prepared) (selected := selected)
-      (opened := opened) (fresh := fresh) (ready := ready) (sameRuntime := sameRuntime)
-      (atSession := atSession) (started := started) (inputTypes := inputTypes)
-      (inputMeanings := inputMeanings) (metadata := metadata)
-  refine ⟨caller, stable, globals,
-    CellAwarePublicCells.generalized_initial (GeneralizedLocalInstanceValues.model compiled.indexed)
-      (CompatibleAmbientHeap.extend_definitions (CellAwarePhysicalFunctionOrigins.includes_prepared profile) (.refl _) heaps),
-    heapTyped, ?_, argumentsTyped⟩
-  clear started inputMeanings argumentsTyped
-  generalize header.bindings = bindings at represented ⊢
-  induction represented with
-  | nil => exact .nil
-  | cons head tail ih =>
-    exact .cons (CompatiblePayload.ValueRep.map_functions
-      (CellAwarePhysicalFunctionOrigins.includes_prepared profile) head) ih
+  have sameCompiled := SourceCoreIndexedSession.Recipe.prepare_compiled prepared
+  cases sameCompiled
+  obtain ⟨_value, booted, worldEq, storeEq, _nativeAt, _registryAt, _initializedStart⟩ :=
+    CallableIndexedOwnedPublicBootstrapInitialization.at_started prepared opened fresh ready sameRuntime atSession
+      started
+  subst world
+  subst store
+  -- the bootstrap heap and the public data arguments, built at the root model itself
+  obtain ⟨_result, _storeEq, caller, stable, heaps, globals, heapTyped⟩ :=
+    SelectedCompilationPhysicalBootstrap.of_completed bodyTyping inputs rows prepared distinct
+      (CellAwarePhysicalFunctionOrigins.functions (headers rows) (keys recipe.compiled) bodyRegistry semanticFaults
+        profile) completion.result.context.registry booted
+  obtain ⟨represented, argumentsTyped⟩ :=
+    SelectedCompilationPublicDataArgumentReceipts.data_arguments_at_receiving
+      (CellAwarePhysicalFunctionOrigins.functions (headers rows) (keys recipe.compiled) bodyRegistry semanticFaults
+        profile) completion.result.context.registry [] ⟨[]⟩
+      started selected rfl (SelectedCompilationHeaderCertificates.certified bodyTyping header) metadata inputTypes
+      inputMeanings
+  exact ⟨caller, stable, globals header selected.member,
+    CellAwarePublicCells.generalized_initial (GeneralizedLocalInstanceValues.model recipe.compiled.indexed) heaps,
+    heapTyped header.function.context, represented, argumentsTyped⟩
 
 end Solcore.SourceSemantics.CoreLowering.CellAwarePublicInitialArguments
 end

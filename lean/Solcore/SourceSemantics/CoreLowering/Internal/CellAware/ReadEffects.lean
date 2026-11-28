@@ -256,9 +256,12 @@ inductive FunctionOrigins
     (bodyRegistry : SourceCoreRawMetadata.Registry) (faults : FunctionCalls.FaultRep)
     (mapping : LocationMap) (world : StoreTyping) :
     TypeSystem.Ty → Dynamic.Value → Value → Ty → Prop where
+  /-- A retained global or builtin leaf of the prepared model. A closure an
+  older route formed is not a leaf of this model. -/
   | ordinary {sourceType source native type}
       (retained : CallableIndexedOwnedPreparedPhysicalCellOrigins.FunctionOrigins
-        headers keys bodyRegistry faults mapping world sourceType source native type) :
+        headers keys bodyRegistry faults mapping world sourceType source native type)
+      (notClosure : ∀ function, source ≠ .closure function) :
       FunctionOrigins headers keys bodyRegistry faults mapping world sourceType source native type
   | generalized {function native bindings parameter result}
       (member : GeneralizedLocalMaterializedAssociation.Association compiled
@@ -331,18 +334,26 @@ def functions (headers : List (Header compiled (Program.ofChecked compiled.sourc
     intro registry futureRegistry mapping futureMapping world futureWorld sourceType source native type
       related registries maps worlds
     cases related with
-    | ordinary retained =>
+    | ordinary retained notClosure =>
       exact .ordinary ((CallableIndexedOwnedPreparedPhysicalCellOrigins.functions headers keys bodyRegistry faults profile).extend
-        retained registries maps worlds)
+        retained registries maps worlds) notClosure
     | generalized member owner framed =>
       exact .generalized (member.extend maps worlds) owner (by cases member; exact framed)
     | accepted owner captured code history site prefixContext globals referenceIndex typed slots paired =>
       exact .accepted owner (captured.extend maps worlds) code history site prefixContext globals referenceIndex
         (typed.weaken worlds) slots paired
 
-theorem includes_prepared (profile : compiled.compatible.checked.catalog.callableContracts = true) :
-    (CallableIndexedOwnedPreparedPhysicalCellOrigins.functions headers keys bodyRegistry faults profile).Includes
-      (functions headers keys bodyRegistry faults profile) := fun represented => .ordinary represented
+/-- A prepared representation of a value that is not a closure is one of the
+root model: only globals and builtins enter through the prepared model. -/
+theorem includes_prepared (profile : compiled.compatible.checked.catalog.callableContracts = true)
+    {registry : SourceCoreRawMetadata.Registry} {mapping : LocationMap} {world : StoreTyping}
+    {sourceType : TypeSystem.Ty} {source : Dynamic.Value} {native : Value} {type : Ty}
+    (notClosure : ∀ function, source ≠ .closure function)
+    (represented : (CallableIndexedOwnedPreparedPhysicalCellOrigins.functions headers keys bodyRegistry faults
+      profile).Represents registry mapping world sourceType source native type) :
+    (functions headers keys bodyRegistry faults profile).Represents registry mapping world sourceType source native
+      type :=
+  .ordinary represented notClosure
 
 theorem runtime_views (profile : compiled.compatible.checked.catalog.callableContracts = true) :
     FunctionRuntimeViews (functions headers keys bodyRegistry faults profile) := by
@@ -712,6 +723,7 @@ theorem included (profile : compiled.compatible.checked.catalog.callableContract
   cases related with
   | builtin selected number descriptor typed =>
     exact .ordinary (.builtin (.prior (.prior (.builtin (.builtin selected number descriptor typed)))))
+      (fun _ same => nomatch same)
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareBuiltinValueOrigins
 end
