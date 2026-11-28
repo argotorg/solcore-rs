@@ -2309,6 +2309,170 @@ theorem memrefStoreCall_typing_for {callProvenance : CallIndex → Prop}
     (boundary.scope.catalog checked) boundary.scope.signatures boundary.invariant storeType.1
     storeType.2 boundary.covered
 
+/-- The actual call of a trait method by its name types its arguments in the same selected final
+source at the method's parameter types at its fresh trait arguments, proves its trait and the
+method's `where` predicates there by the solved ledger, and records the product of the method's
+result types there. -/
+theorem traitMethodCall_typing_for {callProvenance : CallIndex → Prop}
+    {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}
+    {row : SourceSpecialization.SpecializedFunction} {fuel childFuel parentFuel : Nat}
+    {selected : BodySelection compiled row fuel}
+    (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
+    (descend : ChildClosed callProvenance)
+    (recursive : ∀ smaller, smaller < childFuel → ExpressionRetainedSoundnessFor callProvenance selected smaller)
+    {inferenceContext : SourceInference.Context} {expression : Syntax.Expr}
+    {expected : Option Ty} {parentInitial initial argumentState resultState : State}
+    {inferred : InferredExpression} {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
+    {argumentSources : List Syntax.Expr} {arguments : List InferredExpression}
+    {hinted : Option (List Ty × State)}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature} {call : ExpressionId}
+    (boundary : RetainedExpressionBoundary selected parentFuel inferenceContext expression expected
+      parentInitial inferred resultState frames target)
+    (invariant : RecursiveExpressionInvariant (checkingContext selected) selected.body.finalized initial target)
+    (operational : GeneralizedActualStateInvariant initial (evidenceSource selected))
+    (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
+    (hintsReady : HintedCompiledArgumentsReady callProvenance selected childFuel hinted initial
+      argumentSources.length target)
+    (argumentsHere : ArgumentsProvenance callProvenance childFuel inferenceContext argumentSources
+      hinted initial arguments argumentState)
+    (argumentsSuccess : Detail.argumentsWithHints hinted
+      (Detail.inferExprsFuel childFuel inferenceContext argumentSources initial)
+      (fun hints start => Detail.inferConstructorArgumentsFuel childFuel inferenceContext
+        argumentSources hints start) = .ok (arguments, argumentState))
+    (signatureMember : signature ∈ inferenceContext.signatures.traits)
+    (methodNamed : ∃ name, signature.methods.filter (fun candidate => candidate.name == name) = [method])
+    (recording : Detail.recordTraitMethodCall inferenceContext expression call signature method
+      arguments expected argumentState = .ok (inferred, resultState)) :
+    ExpressionTypingBase (resultState.toTypedSource (bodyRoots selected))
+      selected.body.finalized.typedSource target selected.body.finalized.substitution inferred := by
+  let roots := bodyRoots selected
+  let evidenceState := selected.body.returned
+  have resources := selected.body.resources
+  have signatureFormation := boundary.scope.formation checked
+  have catalog := boundary.scope.catalog checked
+  have canonical := boundary.scope.canonical checked
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, lengthEq, predicatesEq,
+    unified, recorded⟩ := Detail.recordTraitMethodCall_ok recording
+  have frame : Detail.ArgumentHintsFrame argumentState signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature argumentState
+    rw [freshEq] at frame
+    exact frame
+  have variables : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable := by
+    have variables := Detail.freshTraitArguments_variables signature argumentState
+    rw [freshEq] at variables
+    exact variables
+  have methodUnique : signature.methods.filter
+      (fun candidate => candidate.name == method.name) = [method] := by
+    obtain ⟨name, filtered⟩ := methodNamed
+    have member : method ∈ signature.methods.filter
+        (fun candidate => candidate.name == name) := by
+      rw [filtered]
+      simp
+    have nameEq : method.name = name := by simpa using (List.mem_filter.mp member).2
+    rw [nameEq]
+    exact filtered
+  have methodMember : method ∈ signature.methods := Detail.traitMethod_member_of_named methodNamed
+  have argumentProperties := hintsReady.inferenceProperties invariant.ready
+    signatureFormation (boundary.scope.functionsCanonical checked) argumentsSuccess
+  have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=
+    fun type member => (expectedBelow type member).weaken argumentProperties.1.next_le
+  have steps := Detail.recordTraitMethodCall_steps_inferenceProperties argumentProperties.2.1
+    signatureFormation signatureMember methodMember argumentProperties.2.2 expectedAtArguments
+    freshEq unified recorded
+  have argumentExtension := boundary.extension.trans (steps.1.trans steps.2.1).substitution_extends
+  have unifiedExtension := boundary.extension.trans steps.2.1.substitution_extends
+  obtain ⟨_, _, before, nodesEq, _, recordedAt⟩ := Detail.recordTraitMethodCall_record recording
+  have argumentToParent : TypingSourceExtends (argumentState.toTypedSource roots)
+      (resultState.toTypedSource roots) := by
+    refine ⟨Detail.recordTraitMethodCall_preserves_owner recording, ?_⟩
+    change argumentState.nodes <+: resultState.nodes
+    rw [← nodesEq]
+    exact recordExpressionWithExpected_success_nodesPrefix recordedAt
+  obtain ⟨_, contains⟩ := recordExpressionWithExpected_success_containsExpression recorded roots
+  have argumentEdge : ∀ argument ∈ arguments,
+      DirectChild (resultState.toTypedSource roots) (.expression inferred.id)
+        (.expression argument.id) := by
+    intro argument member
+    refine ⟨.expression _, ⟨contains.1, rfl⟩, ?_⟩
+    simp only [nodeChildIds, Node.references, ExpressionForm.references, List.map_map,
+      Function.comp_def]
+    exact List.mem_map.mpr ⟨argument, member, rfl⟩
+  have argumentPatterns : argumentState.integerPatterns ⊆ evidenceState.integerPatterns := by
+    rw [← Detail.recordTraitMethodCall_integerPatterns_eq recording]
+    exact boundary.integerPatterns
+  have argumentLiterals : argumentState.integerLiterals ⊆ evidenceState.integerLiterals := by
+    rw [← Detail.recordTraitMethodCall_integerLiterals_eq recording]
+    exact boundary.integerLiterals
+  have argumentRequirements := List.Subset.trans
+    (Detail.recordTraitMethodCall_requirements_subset recording) boundary.requirements
+  have argumentsTyped := argumentsRooted_for checked descend recursive
+    hintsReady argumentsHere argumentsSuccess boundary.interfaces argumentExtension boundary.scope invariant
+    boundary.actual operational
+    (fun argument member => (boundary.rawProper.childSubtree (argumentEdge argument member)).monoBefore argumentToParent)
+    argumentPatterns argumentLiterals argumentRequirements
+    (fun argument member => boundary.covered.expressionChild resources.graph_closed
+      (boundary.directChildren (argumentEdge argument member)))
+    (fun argument member => boundary.actualCovered.directChild (boundary.directChildren (argumentEdge argument member)))
+  -- The arguments' types are the method's parameter types at the trait's arguments.
+  have argumentTypesEq := Detail.unifyBuiltinFunctionArgumentsEqual_apply_map_eq
+    (by simpa using lengthEq) unified unifiedExtension
+  have argumentsAtParameters : ExpressionsHaveTypes selected.body.finalized.typedSource target
+      (arguments.map (·.id))
+      ((method.parameterTypes.map
+        (ParameterSubstitution.apply (signature.parameters.zip traitArguments))).map
+          selected.body.finalized.substitution.apply) := by
+    rw [← argumentTypesEq]
+    exact argumentsTyped
+  -- Its requirements are proved by the solved ledger, as a function's reference's are.
+  have finalSubstitutionEq := resources.substitution_eq.symm
+  have finalRequirements : resultState.requirements ⊆ resources.finalState.requirements := by
+    rw [resources.requirements_eq]
+    exact boundary.requirements
+  have allocationAtLater : (unifiedState.addRequirementsWithIds predicates).2.requirements ⊆
+      resources.finalState.requirements :=
+    List.Subset.trans (Detail.recordExpressionWithExpected_requirements_subset recorded)
+      finalRequirements
+  have allocationCorresponds : RequirementPredicatesCorrespond
+      (unifiedState.addRequirementsWithIds predicates).2.requirements predicates
+      (unifiedState.addRequirementsWithIds predicates).1 :=
+    Frontend.SourceInference.State.addRequirementsWithIds_correspond unifiedState predicates
+  have laterCorresponds := allocationCorresponds.mono allocationAtLater
+  have occurs : ∀ requirement, requirement ∈ (unifiedState.addRequirementsWithIds predicates).1 →
+      PrimaryRequirementOccursAt selected.body.finalized.typedSource (.expression inferred.id) requirement := by
+    intro requirement member
+    apply boundary.expressionRequirements contains
+    exact List.mem_append_left _ member
+  have sequence := solveRequirements_correspondingSequenceProvesAt laterCorresponds
+    resources.solve_success resources.solved_context_eq resources.ledger resources.ownership
+    invariant.signaturesEq invariant.solvedRequirementsEq invariant.assumptionsMono boundary.covered
+    occurs
+  have finalSequence : RequirementSequenceProves target
+      (unifiedState.addRequirementsWithIds predicates).1
+      (predicates.map (TypedTraitResolution.applySubstitution selected.body.finalized.substitution)) := by
+    have mapEq : predicates.map (Detail.applyPredicate resources.finalState) =
+        predicates.map (TypedTraitResolution.applySubstitution
+          resources.finalState.inference.substitution) :=
+      List.map_congr_left (fun _ _ => rfl)
+    rw [mapEq] at sequence
+    simpa only [finalSubstitutionEq] using sequence
+  have activeSignaturesEq : target.signatures = inferenceContext.signatures :=
+    invariant.signatures_eq_whole.trans boundary.scope.signatures.symm
+  have activeCatalog : SignatureCatalogWellFormed target.signatures := by
+    rw [activeSignaturesEq]
+    exact catalog
+  have binders := invariant.typeParameterBinders
+    (by simpa only [boundary.scope.owner, boundary.scope.parameters] using canonical)
+  have range := resources.substitutionRangeAdmissible binders
+    invariant.signatures_eq_whole invariant.typeParametersEq invariant.declarationEq invariant.residual
+  have formType := traitMethodCall_formType activeCatalog binders invariant.residual
+    (by simpa only [finalSubstitutionEq] using range)
+    (by rw [activeSignaturesEq]; exact signatureMember) methodUnique frame.length_eq variables
+    predicatesEq finalSequence argumentsAtParameters
+  exact recordExpressionWithExpected_success_expressionTypingBase_actual resources boundary.interfaces
+    recorded boundary.extension boundary.requirements boundary.expressionRequirements boundary.coercionPrimaries
+    catalog boundary.scope.signatures boundary.invariant formType.1 formType.2 boundary.covered
+
 theorem expressionRetained_call_for {callProvenance : CallIndex → Prop}
     {raw : Workspace.RawWorkspace} {compiled : SourceCoreCompiler.Compiled}
     {row : SourceSpecialization.SpecializedFunction} {fuel childFuel : Nat}
@@ -2401,6 +2565,13 @@ theorem expressionRetained_call_for {callProvenance : CallIndex → Prop}
     exact elementRefCall_typing_for checked descend
       (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
       boundary invariant operational expectedBelow hintsReady argumentsHere argumentsSuccess argument recording
+  | traitMethod nonconstructor argumentsSuccess signatureMember methodNamed recording =>
+    have argumentsHere := ArgumentsProvenance.call descend here boundary.accepted form allocation
+      nonconstructor argumentsSuccess
+    exact traitMethodCall_typing_for checked descend
+      (fun smaller less => recursive smaller (Nat.lt_trans less (Nat.lt_succ_self _)))
+      boundary invariant operational expectedBelow hintsReady argumentsHere argumentsSuccess
+      signatureMember methodNamed recording
   | lengthMethod nonconstructor argumentsSuccess indirect calleeSuccess _ recording =>
     have calleeHere := descend here (.expression_call_callee boundary.accepted form allocation nonconstructor argumentsSuccess indirect calleeSuccess)
     exact lengthMethodCall_typing_for checked recursive boundary invariant operational expectedBelow

@@ -470,7 +470,8 @@ def calledMethodPredicateCounts (signatures : ProgramSignatures)
       pure (method.declaredWherePredicates.length, method.wherePredicates.length)
   | .builtin _ => none
 
-/-- The trait method that an operator calls, by its name, if it calls one. -/
+/-- The trait method that an operator calls, by its name, if it calls one, and the one a trait
+method called by its name calls. -/
 def operatorMethodName? : SourceInference.ExpressionForm → Option String
   | .binary _ operator _ =>
       match SourceInference.Detail.binaryOperatorDispatch operator with
@@ -480,6 +481,7 @@ def operatorMethodName? : SourceInference.ExpressionForm → Option String
       match SourceInference.Detail.unaryOperatorDispatch operator with
       | .traitMethod _ name => some name
       | .function _ => none
+  | .methodCall _ name _ => some name
   | _ => none
 
 /-- The method requirements that a trait method's closure adds after its own

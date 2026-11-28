@@ -260,6 +260,31 @@ theorem recordBuiltinFunctionCall
   rw [nodes]
   simpa only [List.append_assoc, List.cons_append, List.nil_append] using (origins.expression _).expression _
 
+theorem recordTraitMethodCall
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (accepted : Detail.recordTraitMethodCall context source call signature method arguments
+      expected state = .ok result) :
+    Progress root state result.2 := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := Detail.recordTraitMethodCall_ok accepted
+  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have freshProgress : Progress root state freshState :=
+    of_nodes_eq (Detail.argumentHints_start_field State.nodes (fun _ => rfl) frame.start_eq) (by
+      rw [frame.start_eq]
+      exact State.DirectRequirementsProgress.refl state)
+  have unifiedProgress : Progress root freshState unifiedState :=
+    of_nodes_eq (Detail.unifyBuiltinFunctionArgumentsEqual_occurrenceState_eq unified).1
+      (Detail.unifyBuiltinFunctionArgumentsEqual_direct_progress unified)
+  exact freshProgress.trans (unifiedProgress.trans ((addRequirementsWithIds _ _).trans
+    (recordExpressionWithExpected recorded (fun _ _ same => by cases same))))
+
 
 theorem initializedStatement {fuel : Nat} {context : Context} {statement : Syntax.Statement}
     {initial : State} {result : StatementResult} {expected : Ty}
@@ -586,6 +611,15 @@ private theorem builtin_local {source callee : Syntax.Expr} {name : String}
     before.nextLocal ≤ result.2.nextLocal :=
   (LocalReadScopeProgress.Progress.recordBuiltinFunctionCall accepted).next
 
+private theorem trait_method_local {context : SourceInference.Context} {source : Syntax.Expr}
+    {id : ExpressionId} {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {before : State}
+    {result : InferredExpression × State}
+    (accepted : recordTraitMethodCall context source id signature method arguments expected
+      before = .ok result) :
+    before.nextLocal ≤ result.2.nextLocal :=
+  (LocalReadScopeProgress.Progress.recordTraitMethodCall accepted).next
+
 private theorem attached_local (state : State) (entries : List ExpressionCoercions) :
     (attachExpressionCoercions state entries).nextLocal = state.nextLocal := by
   unfold attachExpressionCoercions
@@ -599,7 +633,8 @@ open Lean Meta Elab Tactic in
 elab "collect_suffix_allocator" : tactic => withMainContext do
   evalTactic (← `(tactic| collect_local_allocator))
   let hypotheses := (← getLCtx).getFVarIds
-  for theoremName in [``constructor_arguments_local, ``builtin_local] do
+  for theoremName in [``constructor_arguments_local, ``builtin_local,
+      ``trait_method_local] do
     for hypothesis in hypotheses do
       let saved ← saveState
       try
@@ -1348,6 +1383,31 @@ theorem recordBuiltinFunctionCall
     (calls.nonlocalExpression _ (by intro _ _ impossible; cases impossible)).nonlocalExpression _
       (by intro _ _ impossible; cases impossible)
 
+theorem recordTraitMethodCall
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (accepted : Detail.recordTraitMethodCall context source call signature method arguments
+      expected state = .ok result) :
+    ReadProgress root state result.2 := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := Detail.recordTraitMethodCall_ok accepted
+  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have freshProgress : ReadProgress root state freshState :=
+    of_nodes_eq (Detail.argumentHints_start_field State.nodes (fun _ => rfl) frame.start_eq) (by
+      rw [frame.start_eq]
+      exact State.DirectRequirementsProgress.refl state)
+  have unifiedProgress : ReadProgress root freshState unifiedState :=
+    of_nodes_eq (Detail.unifyBuiltinFunctionArgumentsEqual_occurrenceState_eq unified).1
+      (Detail.unifyBuiltinFunctionArgumentsEqual_direct_progress unified)
+  exact freshProgress.trans (unifiedProgress.trans ((addRequirementsWithIds _ _).trans
+    (recordExpressionWithExpected recorded (fun _ _ same => by cases same))))
+
 theorem initializedStatement {fuel : Nat} {context : Context} {statement : Syntax.Statement}
     {initial : State} {result : StatementResult} {expected : Ty}
     (receipt : LocalLetRequirementTiming.Receipt fuel context statement initial result)
@@ -1714,6 +1774,31 @@ theorem recordBuiltinFunctionCall
   simpa only [List.append_assoc, List.cons_append, List.nil_append] using
     (calls.nonlocalExpression _ (by intro _ _ impossible; cases impossible)).nonlocalExpression _
       (by intro _ _ impossible; cases impossible)
+
+theorem recordTraitMethodCall
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (accepted : Detail.recordTraitMethodCall context source call signature method arguments
+      expected state = .ok result) :
+    RelativeReadProgress root state result.2 := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := Detail.recordTraitMethodCall_ok accepted
+  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have freshProgress : RelativeReadProgress root state freshState :=
+    of_nodes_eq (Detail.argumentHints_start_field State.nodes (fun _ => rfl) frame.start_eq) (by
+      rw [frame.start_eq]
+      exact State.DirectRequirementsProgress.refl state)
+  have unifiedProgress : RelativeReadProgress root freshState unifiedState :=
+    of_nodes_eq (Detail.unifyBuiltinFunctionArgumentsEqual_occurrenceState_eq unified).1
+      (Detail.unifyBuiltinFunctionArgumentsEqual_direct_progress unified)
+  exact freshProgress.trans (unifiedProgress.trans ((addRequirementsWithIds _ _).trans
+    (recordExpressionWithExpected recorded (fun _ _ same => by cases same))))
 
 theorem initializedStatement {fuel : Nat} {context : Context} {statement : Syntax.Statement}
     {initial : State} {result : StatementResult} {expected : Ty}

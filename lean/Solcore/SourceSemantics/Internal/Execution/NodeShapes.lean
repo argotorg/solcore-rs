@@ -79,6 +79,17 @@ theorem recordBuiltin {source callee : Syntax.Expr} {name : String} {function : 
   rw [nodes]
   exact append _ _
 
+theorem recordTraitMethod {context : SourceInference.Context} {source : Syntax.Expr}
+    {call : ExpressionId} {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (accepted : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    NodeShapesPreserved state.nodes result.2.nodes := by
+  obtain ⟨_, _, before, nodesEq, _, recorded⟩ := recordTraitMethodCall_record accepted
+  rw [← nodesEq]
+  exact recordExpected recorded
+
 theorem unary
     {context : SourceInference.Context} {source : Syntax.Expr} {id : ExpressionId}
     {operator : Syntax.Located Syntax.UnaryOp} {value : InferredExpression}
@@ -153,6 +164,9 @@ theorem callArguments
   | builtin _ actualArguments recorded =>
     cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact recordBuiltin recorded
+  | traitMethod _ actualArguments _ _ recorded =>
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
+    exact recordTraitMethod recorded
   | arrayLength _ actualArguments _ recorded =>
     cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact ActualExpressionNodeShapes.recordExpected recorded

@@ -435,6 +435,25 @@ theorem inferExprFuel_call_formation
                               have argumentFormation := argumentsFormation argumentContinuation argumentCapture
                               exact recordBuiltinFunctionCall_normalized_formation formation argumentFormation.2 success
                             simp only [qualifiedBuiltinEq] at success
+                            cases traitEq : qualifiedTraitMethod? context namespacePath name
+                            case some found =>
+                              rcases found with ⟨signature, method⟩
+                              simp only [traitEq] at success
+                              have members := qualifiedTraitMethod?_some traitEq
+                              have methodMember := traitMethod_member_of_named ⟨_, members.2⟩
+                              have methodProperties := recordTraitMethodCall_inferenceProperties
+                                argumentsProperties.2.1 formation.validated members.1 methodMember
+                                argumentsProperties.2.2 expectedAtArguments success
+                              have argumentContinuation := continuation.trans methodProperties.1.substitution_extends
+                              have argumentCapture : NoCaptureNodes outer argumentState.nodes := by
+                                obtain ⟨_, _, before, nodesEq, _, recorded⟩ := recordTraitMethodCall_record success
+                                obtain ⟨_, fit, _, nodes⟩ := recordExpressionWithExpected_success_nodes recorded
+                                rw [nodes, (withExpected_occurrenceState_eq fit).1, nodesEq] at capture
+                                exact capture.of_prefix (List.prefix_append _ _)
+                              have argumentFormation := argumentsFormation argumentContinuation argumentCapture
+                              exact recordTraitMethodCall_normalized_formation formation members.1 methodMember
+                                continuation argumentFormation.2 expectedFormed success
+                            simp only [traitEq] at success
                             cases typedefEq : typedefCall? namespacePath name
                             case some call =>
                               simp only [typedefEq] at success
@@ -631,6 +650,25 @@ theorem inferExprFuel_call_formation
                                     builtinNamed? context name with
                                 | none =>
                                     simp only [builtinEq] at success
+                                    cases traitEq : ownTraitMethodNamed? context name
+                                    case some found =>
+                                      rcases found with ⟨signature, method⟩
+                                      simp only [traitEq] at success
+                                      have members := ownTraitMethodNamed?_some traitEq
+                                      have methodMember := traitMethod_member_of_named ⟨_, members.2⟩
+                                      have methodProperties := recordTraitMethodCall_inferenceProperties
+                                        argumentsProperties.2.1 formation.validated members.1 methodMember
+                                        argumentsProperties.2.2 expectedAtArguments success
+                                      have argumentContinuation := continuation.trans methodProperties.1.substitution_extends
+                                      have argumentCapture : NoCaptureNodes outer argumentState.nodes := by
+                                        obtain ⟨_, _, before, nodesEq, _, recorded⟩ := recordTraitMethodCall_record success
+                                        obtain ⟨_, fit, _, nodes⟩ := recordExpressionWithExpected_success_nodes recorded
+                                        rw [nodes, (withExpected_occurrenceState_eq fit).1, nodesEq] at capture
+                                        exact capture.of_prefix (List.prefix_append _ _)
+                                      have argumentFormation := argumentsFormation argumentContinuation argumentCapture
+                                      exact recordTraitMethodCall_normalized_formation formation members.1 methodMember
+                                        continuation argumentFormation.2 expectedFormed success
+                                    simp only [traitEq] at success
                                     cases copyEq : toArrayCall name
                                     case false =>
                                       simp only [copyEq, Bool.false_eq_true, ↓reduceIte] at success

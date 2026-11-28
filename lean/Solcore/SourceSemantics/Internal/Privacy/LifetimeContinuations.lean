@@ -710,6 +710,31 @@ theorem recordBuiltin
     (fun type member => (List.mem_singleton.mp member) ▸ privacy.2.1)
     (fun row member fresh => False.elim (fresh (privacy.2.2.2 ▸ member)))
 
+theorem recordTraitMethod
+    (lifetime : GeneralizationLifetime event entryNext state outputs)
+    {context : SourceInference.Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty}
+    {result : InferredExpression × State}
+    (catalog : LifetimeInferenceContext context)
+    (ready : state.InferenceReady)
+    (signatureMember : signature ∈ context.signatures.traits)
+    (methodMember : method ∈ signature.methods)
+    (argumentsBelow : ∀ argument ∈ arguments, argument.type.VariablesBelow state.inference.next)
+    (expectedBelow : ∀ type ∈ expected, type.VariablesBelow state.inference.next)
+    (argumentsSafe : ∀ argument ∈ arguments, Safe binder.scheme.quantified state argument.type)
+    (expectedSafe : ∀ type ∈ expected, Safe binder.scheme.quantified state type)
+    (accepted : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    GeneralizationLifetime event entryNext result.2 (outputs ++ [result.1.type]) := by
+  have privacy := recordTraitMethodCall_private catalog.catalog catalog.formation signatureMember
+    methodMember ready lifetime.bound argumentsBelow expectedBelow argumentsSafe expectedSafe
+    lifetime.live accepted
+  have properties := recordTraitMethodCall_inferenceProperties ready catalog.formation
+    signatureMember methodMember argumentsBelow expectedBelow accepted
+  exact lifetime.append properties.1.next_le privacy.1 privacy.2.2.1
+    (fun type member => (List.mem_singleton.mp member) ▸ privacy.2.1) privacy.2.2.2
+
 end GeneralizationLifetime
 end Solcore.SourceSemantics.SourceInferenceSoundness.ProtectedVariables
 end

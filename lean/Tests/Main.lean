@@ -77,6 +77,7 @@ import Solcore.Test.Frontend.BuiltinSum
 import Solcore.Test.Frontend.ComptimeLocals
 import Solcore.Test.Frontend.MatchBinderStages
 import Solcore.Test.Frontend.OperatorImplementations
+import Solcore.Test.Frontend.TraitMethodCalls
 import Solcore.Test.Frontend.Spellings
 import Solcore.Test.Frontend.LocalExpressions
 import Solcore.Test.Frontend.WordOperators
@@ -1034,6 +1035,7 @@ def staticSemanticsSpineTests : IO Unit := do
   Tests.ComptimeLocals.run
   Tests.MatchBinderStages.run
   Tests.OperatorImplementations.run
+  Tests.TraitMethodCalls.run
   Tests.Spellings.run
   Tests.ImportedResolutionConsumers.testImportedResolutionConsumers
   testProgramLoading

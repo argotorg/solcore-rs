@@ -625,6 +625,9 @@ private theorem inferFuel_origins_progress_internal :
     | builtin nonconstructor argumentsAccepted recording =>
       have argumentsProgress := callArgumentsProgress nonconstructor argumentsAccepted
       exact allocationProgress.trans (argumentsProgress.trans (RelativeReadProgress.recordBuiltinFunctionCall recording))
+    | traitMethod nonconstructor argumentsAccepted _ _ recording =>
+      have argumentsProgress := callArgumentsProgress nonconstructor argumentsAccepted
+      exact allocationProgress.trans (argumentsProgress.trans (RelativeReadProgress.recordTraitMethodCall recording))
     | arrayLength nonconstructor argumentsAccepted _ recording =>
       have argumentsProgress := callArgumentsProgress nonconstructor argumentsAccepted
       exact allocationProgress.trans (argumentsProgress.trans
@@ -1091,6 +1094,8 @@ private theorem inferFuel_origins_progress_internal :
       RelativeReadProgress.applyFunctionType (root := root) (by assumption)
     all_goals try have builtinSubset :=
       RelativeReadProgress.recordBuiltinFunctionCall (root := root) (by assumption)
+    all_goals try have traitMethodSubset :=
+      RelativeReadProgress.recordTraitMethodCall (root := root) (by assumption)
     all_goals try simp_all
     all_goals try exact RelativeReadProgress.addRequirementWithId (root := root) _ _
     all_goals try exact RelativeReadProgress.refl (root := root) _

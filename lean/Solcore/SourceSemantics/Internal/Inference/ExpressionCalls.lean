@@ -1468,12 +1468,13 @@ theorem
       solveSuccess solvedEq ledger ownership activeSignaturesEq
       activeRequirementsEq assumptionsMono callCovered
 
-/-- The ten successful executable tails of a source call.  Constructor
+/-- The eleven successful executable tails of a source call.  Constructor
 discovery precedes ordinary call dispatch; a non-constructor call first
 traverses its argument row and then records either a selected direct call, a
 builtin call, a memory array's length, a slice's copy, a memref to an array's
-element, a load or a store through a memref, an indirect call through a
-recursively inferred callee, or, for `a.length()`, that callee itself. -/
+element, a load or a store through a memref, a trait method called by its name,
+an indirect call through a recursively inferred callee, or, for `a.length()`,
+that callee itself. -/
 inductive CallExpressionDispatchFacts
     (context : Frontend.SourceInference.Context)
     (source callee : Syntax.Expr)
@@ -1613,6 +1614,19 @@ inductive CallExpressionDispatchFacts
           .ok result) :
       CallExpressionDispatchFacts context source callee arguments id expected
         fuel allocated result
+  | traitMethod
+      {inferredArguments : List InferredExpression}
+      {argumentState : Frontend.SourceInference.State}
+      {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
+        allocated = .ok (inferredArguments, argumentState))
+      (signatureMember : signature ∈ context.signatures.traits)
+      (methodUnique : ∃ name, signature.methods.filter
+        (fun candidate => candidate.name == name) = [method])
+      (recording : Detail.recordTraitMethodCall context source id signature method
+        inferredArguments expected argumentState = .ok result) :
+      CallExpressionDispatchFacts context source callee arguments id expected
+        fuel allocated result
 
 /-- Invert a successful source call into the exact semantic tail executed by
 the frontend. -/
@@ -1653,6 +1667,12 @@ theorem inferExprFuel_success_call_dispatch_facts
             | apply CallExpressionDispatchFacts.memrefLoad <;> assumption
             | apply CallExpressionDispatchFacts.memrefStore <;> assumption
             | apply CallExpressionDispatchFacts.lengthMethod <;> assumption
+            | exact CallExpressionDispatchFacts.traitMethod (by assumption)
+                (Detail.ownTraitMethodNamed?_some (by assumption)).1
+                ⟨_, (Detail.ownTraitMethodNamed?_some (by assumption)).2⟩ (by assumption)
+            | exact CallExpressionDispatchFacts.traitMethod (by assumption)
+                (Detail.qualifiedTraitMethod?_some (by assumption)).1
+                ⟨_, (Detail.qualifiedTraitMethod?_some (by assumption)).2⟩ (by assumption)
             | apply CallExpressionDispatchFacts.selected
               · assumption
               · first

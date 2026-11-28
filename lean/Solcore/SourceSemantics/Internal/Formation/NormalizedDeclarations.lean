@@ -1297,6 +1297,96 @@ theorem recordBuiltinFunctionCall_normalized_formation
     | exact .bool formation.scope.binders
     | exact .fixed formation.scope.binders _
 
+/-- A trait method's call issues its trait's predicate and its method's `where` predicates at its
+fresh variables, and its result is its method's result types there, all formed under the final
+substitution; its fresh variables and its arguments' unification keep the binders and the rows. -/
+theorem recordTraitMethodCall_normalized_formation
+    {semantic : SourceSemantics.Context} {outer : Substitution} {context : SourceInference.Context}
+    {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty}
+    {state : State} {result : InferredExpression × State}
+    (formation : InferenceFormationContext semantic context outer)
+    (signatureMember : signature ∈ context.signatures.traits)
+    (methodMember : method ∈ signature.methods)
+    (continuation : outer.SemanticallyExtends result.2.inference.substitution)
+    (formed : NormalizedStateFormation semantic outer state)
+    (expectedFormed : ∀ type ∈ expected, TypeAdmissible semantic (outer.apply type))
+    (accepted : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    TypeAdmissible semantic (outer.apply result.1.type) ∧
+      NormalizedStateFormation semantic outer result.2 := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, predicatesEq,
+    unified, recorded⟩ := recordTraitMethodCall_ok accepted
+  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
+    have frame := freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have variables : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable := by
+    have variables := freshTraitArguments_variables signature state
+    rw [freshEq] at variables
+    exact variables
+  have semanticMember : signature ∈ semantic.signatures.traits :=
+    formation.signatures.symm ▸ signatureMember
+  have signatureFormed := formation.catalog.traits_semantic signature semanticMember
+  have methodFormed := signatureFormed.methods method methodMember
+  have binders := formation.scope.binders
+  have innerExact : SourceSemantics.ParameterSubstitution.Exact
+      (signature.parameters.zip traitArguments) signature.parameters :=
+    StructuralSubstitution.ParameterSubstitution.exact_zip
+      signatureFormed.parameters_nodup (Nat.le_of_eq frame.length_eq.symm)
+  have argumentFormed : ∀ type ∈ traitArguments, TypeAdmissible semantic type := by
+    intro type member
+    obtain ⟨metavariable, rfl⟩ := variables type member
+    exact TypeAdmissible.variableOfResidual binders formation.residual metavariable
+  have innerRange : SourceSemantics.ParameterSubstitution.RangeAdmissible semantic
+      (signature.parameters.zip traitArguments) :=
+    fun _ replacement entry => argumentFormed replacement (List.of_mem_zip entry).2
+  have resultFormed : TypeAdmissible semantic (outer.apply (Ty.productMany (method.returnTypes.map
+      (ParameterSubstitution.apply (signature.parameters.zip traitArguments))))) := by
+    apply type_applySubstitution_residual formation.residual formation.range
+    rw [← StructuralSubstitution.apply_productMany]
+    exact StructuralSubstitution.TypeWellScoped.applyParametersAdmissibleTo
+      (source := signatureContext semantic.signatures signature.id signature.parameters
+        (signature.wherePredicates ++ method.wherePredicates)) (target := semantic)
+      _ innerExact innerRange rfl binders
+      (StructuralSubstitution.TypesWellScoped.productMany
+        (StructuralSubstitution.TypesWellFormed.toTypesWellScoped methodFormed.return_types))
+  have predicatesFormed : ∀ predicate ∈ predicates,
+      PredicateAdmissible semantic (TypedTraitResolution.applySubstitution outer predicate) := by
+    have lengths := frame.length_eq
+    cases traitArguments with
+    | nil => simp [traitMethodCallPredicates] at predicatesEq
+    | cons subject rest =>
+      simp only [traitMethodCallPredicates, Option.some.injEq] at predicatesEq
+      subst predicatesEq
+      intro predicate member
+      apply predicate_applySubstitution_residual formation.residual formation.range
+      rcases List.mem_cons.mp member with rfl | member
+      · refine ⟨argumentFormed _ List.mem_cons_self,
+          fun argument argumentMember => argumentFormed _ (List.mem_cons_of_mem _ argumentMember),
+          signature, semanticMember, rfl, ?_⟩
+        simpa using lengths
+      · obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
+        exact predicate_applyParameters_admissible
+          (source := signatureContext semantic.signatures signature.id signature.parameters
+            (signature.wherePredicates ++ method.wherePredicates)) (target := semantic)
+          _ innerExact innerRange rfl binders (methodFormed.predicates original originalMember)
+  have recordedFormation := recordExpressionWithExpected_normalized_formation
+    formation.toFormationContext continuation resultFormed expectedFormed recorded
+  have unifiedFields := builtin_arguments_fields unified
+  have unifiedRequirements : unifiedState.requirements = state.requirements :=
+    unifiedFields.2.1.trans
+      (argumentHints_start_field State.requirements (fun _ => rfl) frame.start_eq)
+  refine ⟨recordedFormation.1, formed.of_new_rows
+    (congrArg LexicalScope.binders (recordTraitMethodCall_lexicalScope accepted)) ?_⟩
+  intro row member fresh
+  by_cases inBatch : row ∈ (unifiedState.addRequirementsWithIds predicates).2.requirements
+  · rcases batch_origin _ _ inBatch with old | issued
+    · exact (fresh (unifiedRequirements ▸ old)).elim
+    · exact predicatesFormed row.predicate issued
+  · exact recordedFormation.2 row member inBatch
+
 end Solcore.SourceSemantics.SourceInferenceNormalizedCoercionFormation
 end
 

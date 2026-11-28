@@ -1153,6 +1153,48 @@ def functionOrBuiltinNamed (context : Context) (name : String) : Bool :=
   | .ok (_ :: _) => true
   | _ => (builtinNamed? context name).isSome
 
+/-- The one method named `name` among the traits the current module declares, which a bare call
+`name(args)` reaches after the module's locals, functions and builtins and before a constructor
+that shares its type's name, as upstream's `lookup_unqualified_class_method` finds it. Two traits
+with such a method give none, and so does a method of an imported trait. A function of std the
+module imports by that name, selected or by a wildcard, comes before the method, as upstream's
+`lookup_qualified_term` does, so it gives none too (`standardFunctionBound`). -/
+def ownTraitMethodNamed? (context : Context) (name : String) :
+    Option (ProgramTraitSignature × ProgramTraitMethodSignature) :=
+  if standardFunctionBound context.environment context.scope.currentModule name then none
+  else
+  match context.signatures.traits.filter (fun signature =>
+      decide (signature.id.moduleId = context.scope.currentModule) &&
+        signature.methods.any fun method => method.name == name) with
+  | [signature] =>
+      match signature.methods.filter fun method => method.name == name with
+      | [method] => some (signature, method)
+      | _ => none
+  | _ => none
+
+/-- What a bare call's trait method is: the one method of its name of one of the catalog's traits.
+-/
+theorem ownTraitMethodNamed?_some {context : Context} {name : String}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    (found : ownTraitMethodNamed? context name = some (signature, method)) :
+    signature ∈ context.signatures.traits ∧
+      signature.methods.filter (fun candidate => candidate.name == name) = [method] := by
+  unfold ownTraitMethodNamed? at found
+  split at found
+  · cases found
+  · split at found
+    · rename_i owner listed
+      split at found
+      · rename_i only methods
+        cases found
+        have member : signature ∈ context.signatures.traits.filter (fun signature =>
+            decide (signature.id.moduleId = context.scope.currentModule) &&
+              signature.methods.any fun method => method.name == name) := by
+          rw [listed]; exact List.mem_singleton_self _
+        exact ⟨(List.mem_filter.mp member).1, methods⟩
+      · cases found
+    · cases found
+
 /-- The builtin `sum`'s data type, where the load added its module (`isBuiltinSumModule`), whose
 `inl` and `inr` construct it unqualified after a program's own names, as upstream's builtin terms
 come last. -/
@@ -1191,6 +1233,9 @@ def constructorCalleeCandidates (context : Context) (state : State)
               dataType.signature.name == name
             if sameName.isEmpty && (name == "inl" || name == "inr") then
               pure (constructorsInDataTypes (builtinSumDataTypes context) name)
+            -- A trait method of the module's own comes before a constructor that shares its
+            -- type's name, as upstream's lookup order has it.
+            else if (ownTraitMethodNamed? context name).isSome then pure []
             else
               pure (constructorsInDataTypes sameName name)
 
@@ -1267,12 +1312,16 @@ theorem constructorCalleeCandidates_success_members
                       · simp only [Except.ok.injEq] at success
                         subst candidates
                         exact constructorsInDataTypes_member_facts builtinSumDataTypes_members member
-                      · simp only [Except.ok.injEq] at success
-                        subst candidates
-                        apply constructorsInDataTypes_member_facts _ member
-                        intro accessible accessibleMember
-                        exact visibleDataTypesNamed_success_members found accessible
-                          (List.mem_filter.mp accessibleMember).1
+                      · split at success
+                        · simp only [Except.ok.injEq] at success
+                          subst candidates
+                          simp at member
+                        · simp only [Except.ok.injEq] at success
+                          subst candidates
+                          apply constructorsInDataTypes_member_facts _ member
+                          intro accessible accessibleMember
+                          exact visibleDataTypesNamed_success_members found accessible
+                            (List.mem_filter.mp accessibleMember).1
 
 /-- Distinguish an existing data namespace with a missing constructor from an
 ordinary qualified function/member expression.  Local roots continue to shadow
@@ -1417,6 +1466,145 @@ def recordBuiltinFunctionCall (source callee : Syntax.Expr) (name : String)
   pure <| recordExpression source result
     (.call calleeId (arguments.map (·.id)) (.builtinFunction function))
     [] [] state
+
+/-- The trait method a qualified call `T.m(args)` names: `T` the one trait the module declares or
+imports under that name (`traitCandidates`), and `m` its one method of that name, as upstream
+reads the term `T.m`. A longer path, such as a module's `M.T.m`, names none, as upstream refuses
+it. -/
+def qualifiedTraitMethod? (context : Context) (namespacePath : List String) (name : String) :
+    Option (ProgramTraitSignature × ProgramTraitMethodSignature) :=
+  match namespacePath with
+  | [traitName] =>
+      match traitCandidates context traitName with
+      | .ok [declaration] =>
+          match context.signatures.trait? declaration.id with
+          | some signature =>
+              match signature.methods.filter fun method => method.name == name with
+              | [method] => some (signature, method)
+              | _ => none
+          | none => none
+      | _ => none
+  | _ => none
+
+/-- What a qualified call's trait method is: the one method of its name of one of the catalog's
+traits. -/
+theorem qualifiedTraitMethod?_some {context : Context} {namespacePath : List String}
+    {name : String} {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    (found : qualifiedTraitMethod? context namespacePath name = some (signature, method)) :
+    signature ∈ context.signatures.traits ∧
+      signature.methods.filter (fun candidate => candidate.name == name) = [method] := by
+  unfold qualifiedTraitMethod? at found
+  split at found
+  · split at found
+    · split at found
+      · rename_i traitFound
+        split at found
+        · rename_i methods
+          cases found
+          exact ⟨List.mem_of_find?_eq_some traitFound, methods⟩
+        · cases found
+      · cases found
+    · cases found
+  · cases found
+
+/-- The method a trait method's call names is one of its trait's methods. -/
+theorem traitMethod_member_of_named {signature : ProgramTraitSignature}
+    {method : ProgramTraitMethodSignature}
+    (named : ∃ name, signature.methods.filter (fun candidate => candidate.name == name) =
+      [method]) :
+    method ∈ signature.methods := by
+  obtain ⟨name, filtered⟩ := named
+  have member : method ∈ signature.methods.filter (fun candidate => candidate.name == name) := by
+    rw [filtered]
+    simp
+  exact (List.mem_filter.mp member).1
+
+/-- The fresh types a trait's parameters take at one call of its method, in their order, as a data
+type's parameters take theirs at a constructor (`freshDataConstructorInstantiation`). -/
+def freshTraitArguments (signature : ProgramTraitSignature) (state : State) : List Ty × State :=
+  signature.parameters.foldl
+    (fun (result : List Ty × State) _ =>
+      let (type, state) := result.2.fresh
+      (result.1 ++ [type], state)) ([], state)
+
+/-- The requirements a trait method's call proves, at the types its trait's parameters take there:
+the trait, then the method's `where` predicates, as an operator's are
+(`MethodProfileInstantiates`). A trait with no parameter gives none. -/
+def traitMethodCallPredicates (signature : ProgramTraitSignature)
+    (method : ProgramTraitMethodSignature) (traitArguments : List Ty) :
+    Option (List ProgramPredicate) :=
+  match traitArguments with
+  | [] => none
+  | subject :: arguments =>
+      some ({ trait := .declaration signature.id, subject, arguments } ::
+        method.wherePredicates.map
+          (ProgramPredicate.applyParameters (signature.parameters.zip traitArguments)))
+
+/-- A trait method called by its name, `m(args)` or `T.m(args)`, once its arguments are inferred:
+its trait's parameters take fresh types (`freshTraitArguments`), the arguments unify with the
+method's parameter types there and the call has the product of its result types, and its
+requirements are the trait at those types, then the method's `where` predicates there
+(`traitMethodCallPredicates`). It records `ExpressionForm.methodCall`, whose rule is
+`MethodProfileInstantiates`. -/
+def recordTraitMethodCall (context : Context) (source : Syntax.Expr) (call : ExpressionId)
+    (signature : ProgramTraitSignature) (method : ProgramTraitMethodSignature)
+    (arguments : List InferredExpression) (expected : Option Ty) (state : State) :
+    Except Error (InferredExpression × State) := do
+  let (traitArguments, state) := freshTraitArguments signature state
+  let substitution : ParameterSubstitution := signature.parameters.zip traitArguments
+  let parameters := method.parameterTypes.map substitution.apply
+  unless arguments.length = parameters.length do
+    throw (.noMatchingOverload method.name [signature.id])
+  let some predicates := traitMethodCallPredicates signature method traitArguments
+    | throw (.noMatchingOverload method.name [signature.id])
+  let state ← unifyBuiltinFunctionArgumentsEqual arguments parameters state
+  let (requirements, state) := state.addRequirementsWithIds predicates
+  recordExpressionWithExpected context source call
+    (Ty.productMany (method.returnTypes.map substitution.apply))
+    (.methodCall signature.id method.name (arguments.map (·.id))) requirements expected state
+
+/-- The steps of a successful trait method call: the fresh types its trait's parameters take, its
+arguments' unification with the method's parameter types there, its requirements and its node. -/
+theorem recordTraitMethodCall_ok {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : recordTraitMethodCall context source call signature method arguments expected state =
+      .ok result) :
+    ∃ traitArguments freshState predicates unifiedState,
+      freshTraitArguments signature state = (traitArguments, freshState) ∧
+      arguments.length = method.parameterTypes.length ∧
+      traitMethodCallPredicates signature method traitArguments = some predicates ∧
+      unifyBuiltinFunctionArgumentsEqual arguments
+        (method.parameterTypes.map
+          (ParameterSubstitution.apply (signature.parameters.zip traitArguments))) freshState =
+          .ok unifiedState ∧
+      recordExpressionWithExpected context source call
+        (Ty.productMany (method.returnTypes.map
+          (ParameterSubstitution.apply (signature.parameters.zip traitArguments))))
+        (.methodCall signature.id method.name (arguments.map (·.id)))
+        (unifiedState.addRequirementsWithIds predicates).1 expected
+        (unifiedState.addRequirementsWithIds predicates).2 = .ok result := by
+  unfold recordTraitMethodCall at success
+  generalize freshEq : freshTraitArguments signature state = fresh at success
+  rcases fresh with ⟨traitArguments, freshState⟩
+  simp only [List.length_map] at success
+  by_cases lengthEq : arguments.length = method.parameterTypes.length
+  · simp only [lengthEq, ↓reduceIte, bind, Except.bind] at success
+    cases predicatesEq : traitMethodCallPredicates signature method traitArguments with
+    | none => simp [predicatesEq, throw, throwThe, MonadExceptOf.throw] at success
+    | some predicates =>
+        simp only [predicatesEq] at success
+        cases unified : unifyBuiltinFunctionArgumentsEqual arguments
+            (method.parameterTypes.map
+              (ParameterSubstitution.apply (signature.parameters.zip traitArguments)))
+            freshState with
+        | error error => simp [unified] at success
+        | ok unifiedState =>
+            simp only [unified] at success
+            exact ⟨traitArguments, freshState, predicates, unifiedState, rfl, lengthEq,
+              predicatesEq, unified, success⟩
+  · simp [lengthEq, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at success
 
 /-- The two functions of upstream's `Typedef` trait, which Lean has as
 compiler functions rather than a trait. -/
@@ -2637,6 +2825,88 @@ theorem tupleElementHints_frame {expected : Option Ty} {arity : Nat} {state star
     · cases hinted
   · cases hinted
 
+private theorem freshTraitArguments_fold (state : State) :
+    ∀ (parameters : List TypeParameterId) (types : List Ty) (current : State),
+      current =
+        { state with inference := { state.inference with next := current.inference.next } } →
+      state.inference.next ≤ current.inference.next →
+      let result := parameters.foldl
+        (fun (result : List Ty × State) _ =>
+          let (type, state) := result.2.fresh
+          (result.1 ++ [type], state)) (types, current)
+      result.1.length = types.length + parameters.length ∧
+        result.2 =
+          { state with inference := { state.inference with next := result.2.inference.next } } ∧
+        state.inference.next ≤ result.2.inference.next
+  | [], types, current, currentEq, le => ⟨by simp, currentEq, le⟩
+  | _ :: parameters, types, current, currentEq, le => by
+      have step := freshTraitArguments_fold state parameters (types ++ [current.fresh.1])
+        current.fresh.2 (by rw [currentEq]; rfl) (Nat.le_trans le (Nat.le_succ _))
+      intro result
+      have lengths : (types ++ [current.fresh.1]).length + parameters.length =
+          types.length + (parameters.length + 1) := by
+        simp only [List.length_append, List.length_singleton]
+        omega
+      exact ⟨step.1.trans lengths, step.2.1, step.2.2⟩
+
+/-- A trait method call's fresh types are a frame for its arguments' hints, as a call's hints
+are (`ArgumentHintsFrame`): one per trait parameter, and a state that differs from the one before
+only in having allocated more type variables. -/
+theorem freshTraitArguments_frame (signature : ProgramTraitSignature) (state : State) :
+    ArgumentHintsFrame state signature.parameters.length (freshTraitArguments signature state).1
+      (freshTraitArguments signature state).2 := by
+  have fold := freshTraitArguments_fold state signature.parameters [] state rfl (Nat.le_refl _)
+  exact ⟨by simpa [freshTraitArguments] using fold.1, fold.2.1, fold.2.2⟩
+
+private theorem freshTraitArguments_fold_below :
+    ∀ (parameters : List TypeParameterId) (types : List Ty) (current : State),
+      (∀ type ∈ types, type.VariablesBelow current.inference.next) →
+      let result := parameters.foldl
+        (fun (result : List Ty × State) _ =>
+          let (type, state) := result.2.fresh
+          (result.1 ++ [type], state)) (types, current)
+      ∀ type ∈ result.1, type.VariablesBelow result.2.inference.next
+  | [], _, _, below => below
+  | _ :: parameters, types, current, below => by
+      apply freshTraitArguments_fold_below parameters (types ++ [current.fresh.1]) current.fresh.2
+      intro type member
+      rcases List.mem_append.mp member with member | member
+      · exact (below type member).weaken (Nat.le_succ _)
+      · rw [List.mem_singleton] at member
+        subst member
+        simp [State.fresh, InferState.fresh, Ty.VariablesBelow, Ty.freeVariables]
+
+private theorem freshTraitArguments_fold_variables :
+    ∀ (parameters : List TypeParameterId) (types : List Ty) (current : State),
+      (∀ type ∈ types, ∃ metavariable, type = .variable metavariable) →
+      let result := parameters.foldl
+        (fun (result : List Ty × State) _ =>
+          let (type, state) := result.2.fresh
+          (result.1 ++ [type], state)) (types, current)
+      ∀ type ∈ result.1, ∃ metavariable, type = .variable metavariable
+  | [], _, _, variables => variables
+  | _ :: parameters, types, current, variables => by
+      apply freshTraitArguments_fold_variables parameters (types ++ [current.fresh.1])
+        current.fresh.2
+      intro type member
+      rcases List.mem_append.mp member with member | member
+      · exact variables type member
+      · rw [List.mem_singleton] at member
+        subst member
+        exact ⟨_, rfl⟩
+
+/-- A trait method call's fresh types are type variables. -/
+theorem freshTraitArguments_variables (signature : ProgramTraitSignature) (state : State) :
+    ∀ type ∈ (freshTraitArguments signature state).1,
+      ∃ metavariable, type = .variable metavariable :=
+  freshTraitArguments_fold_variables signature.parameters [] state (by simp)
+
+/-- A trait method call's fresh types are variables below the state's next one after them. -/
+theorem freshTraitArguments_variablesBelow (signature : ProgramTraitSignature) (state : State) :
+    ∀ type ∈ (freshTraitArguments signature state).1,
+      type.VariablesBelow (freshTraitArguments signature state).2.inference.next :=
+  freshTraitArguments_fold_below signature.parameters [] state (by simp)
+
 mutual
 
   def inferExprFuel (fuel : Nat) (context : Context)
@@ -2870,36 +3140,45 @@ mutual
                                 (String.intercalate "." (namespacePath ++ [name])) function
                                 arguments id expected state
                           | none =>
-                              match typedefCall? namespacePath name with
-                              | some call =>
-                                  let function ← typedefFunction call arguments
-                                    expected state
-                                  recordBuiltinFunctionCall expression callee
-                                    function.spelling function arguments id expected
-                                    state
+                              -- `T.m(args)`: the method `m` of the trait the module declares or
+                              -- imports as `T`, before the compiler forms Lean gives std's
+                              -- `Typedef`, `Length` and `CanStore`, which stand where the name is
+                              -- std's, since Lean has none of std's declarations.
+                              match qualifiedTraitMethod? context namespacePath name with
+                              | some (signature, method) =>
+                                  recordTraitMethodCall context expression id signature method
+                                    arguments expected state
                               | none =>
-                                  if lengthCall namespacePath name then
-                                    let array ← arrayLengthArgument arguments state
-                                    recordExpressionWithExpected context expression id
-                                      (.fixed .uint256) (.arrayLength array.id) []
-                                      expected state
-                                  else if loadCall namespacePath name then
-                                    let loaded ← memrefLoadArgument arguments state
-                                    recordExpressionWithExpected context expression id
-                                      loaded.2 (.memrefLoad loaded.1.id) [] expected state
-                                  else if storeCall namespacePath name then
-                                    let stored ← memrefStoreArguments arguments state
-                                    let state ← unify state stored.2.1.type stored.2.2
-                                    recordExpressionWithExpected context expression id
-                                      Ty.unit (.memrefStore stored.1.id stored.2.1.id) [] expected
-                                      state
-                                  else
-                                    let (calleeResult, state) ←
-                                      inferExprFuel fuel context callee none state
-                                    let result ← applyFunctionType context id
-                                      calleeResult.type arguments expected state
-                                    pure <| recordIndirectCall expression calleeResult
-                                      arguments result
+                                  match typedefCall? namespacePath name with
+                                  | some call =>
+                                      let function ← typedefFunction call arguments
+                                        expected state
+                                      recordBuiltinFunctionCall expression callee
+                                        function.spelling function arguments id expected
+                                        state
+                                  | none =>
+                                      if lengthCall namespacePath name then
+                                        let array ← arrayLengthArgument arguments state
+                                        recordExpressionWithExpected context expression id
+                                          (.fixed .uint256) (.arrayLength array.id) []
+                                          expected state
+                                      else if loadCall namespacePath name then
+                                        let loaded ← memrefLoadArgument arguments state
+                                        recordExpressionWithExpected context expression id
+                                          loaded.2 (.memrefLoad loaded.1.id) [] expected state
+                                      else if storeCall namespacePath name then
+                                        let stored ← memrefStoreArguments arguments state
+                                        let state ← unify state stored.2.1.type stored.2.2
+                                        recordExpressionWithExpected context expression id
+                                          Ty.unit (.memrefStore stored.1.id stored.2.1.id) []
+                                          expected state
+                                      else
+                                        let (calleeResult, state) ←
+                                          inferExprFuel fuel context callee none state
+                                        let result ← applyFunctionType context id
+                                          calleeResult.type arguments expected state
+                                        pure <| recordIndirectCall expression calleeResult
+                                          arguments result
               | none =>
                   match calleeIdentifier? callee with
                   | some name =>
@@ -2913,19 +3192,28 @@ mutual
                                   recordBuiltinFunctionCall expression callee name
                                     function arguments id expected state
                               | none =>
-                                  if toArrayCall name then
-                                    let copied ← sliceCopyArgument arguments state
-                                    recordExpressionWithExpected context expression id
-                                      (Ty.array copied.2) (.toArray copied.2 copied.1.id) []
-                                      expected state
-                                  else if lidxCall name then
-                                    let reference ← elementRefArguments arguments state
-                                    recordExpressionWithExpected context expression id
-                                      (Ty.memref reference.2.2)
-                                      (.elementRef reference.1.id reference.2.1.id) [] expected
-                                      state
-                                  else
-                                    throw (.noMatchingOverload name [])
+                                  -- The one method of the name among the module's own traits,
+                                  -- after its locals, functions, builtins and the functions of
+                                  -- std it imports by that name, and before the compiler forms
+                                  -- Lean gives std's `toArray` and `lidx`.
+                                  match ownTraitMethodNamed? context name with
+                                  | some (signature, method) =>
+                                      recordTraitMethodCall context expression id signature method
+                                        arguments expected state
+                                  | none =>
+                                      if toArrayCall name then
+                                        let copied ← sliceCopyArgument arguments state
+                                        recordExpressionWithExpected context expression id
+                                          (Ty.array copied.2) (.toArray copied.2 copied.1.id) []
+                                          expected state
+                                      else if lidxCall name then
+                                        let reference ← elementRefArguments arguments state
+                                        recordExpressionWithExpected context expression id
+                                          (Ty.memref reference.2.2)
+                                          (.elementRef reference.1.id reference.2.1.id) [] expected
+                                          state
+                                      else
+                                        throw (.noMatchingOverload name [])
                           | candidates =>
                               let attempt ← selectFunctionCandidateFrom context name
                                 candidates arguments integerLiterals id expected state

@@ -1905,6 +1905,33 @@ theorem unifyBuiltinFunctionArgumentsEqual_occurrenceBoundExtends
     unifyBuiltinFunctionArgumentsEqual_occurrenceState_eq success
   exact .of_nodes_eq_nextOccurrence_eq exactState.1 exactState.2
 
+/-- A trait method's call keeps the node table and the occurrence allocator until it records its
+node: its fresh types, its arguments' unification and its requirements change neither. -/
+theorem recordTraitMethodCall_record
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    ∃ type requirements before,
+      before.nodes = state.nodes ∧ before.nextOccurrence = state.nextOccurrence ∧
+      recordExpressionWithExpected context source call type
+        (.methodCall signature.id method.name (arguments.map (·.id))) requirements expected
+          before = .ok result := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
+    have frame := freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have unifiedEq := unifyBuiltinFunctionArgumentsEqual_occurrenceState_eq unified
+  refine ⟨_, _, _, ?_, ?_, recorded⟩
+  · rw [State.addRequirementsWithIds_nodes, unifiedEq.1]
+    exact argumentHints_start_field State.nodes (fun _ => rfl) frame.start_eq
+  · rw [State.addRequirementsWithIds_nextOccurrence, unifiedEq.2]
+    exact argumentHints_start_field State.nextOccurrence (fun _ => rfl) frame.start_eq
+
 /-- Recording a builtin call preserves the occurrence bound once the caller's
 call identity is known to have been allocated. -/
 theorem recordBuiltinFunctionCall_occurrenceBoundExtends
@@ -2224,6 +2251,28 @@ theorem recordBuiltinFunctionCall_success_id
   all_goals try cases success
   all_goals simp_all [recordExpression]
 
+theorem recordTraitMethodCall_success_id
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    result.1.id = call := by
+  obtain ⟨_, _, _, _, _, recorded⟩ := recordTraitMethodCall_record success
+  exact recordExpressionWithExpected_success_id recorded
+
+theorem recordTraitMethodCall_success_nextOccurrence
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    result.2.nextOccurrence = state.nextOccurrence := by
+  obtain ⟨_, _, _, _, nextEq, recorded⟩ := recordTraitMethodCall_record success
+  exact (recordExpressionWithExpected_success_nextOccurrence recorded).trans nextEq
+
 /-- Ordinary unary-operator inference allocates no source occurrences. -/
 theorem inferUnaryOperator_occurrenceState_eq
     {context : Context} {operator : Syntax.UnaryOp} {operandType : Ty}
@@ -2289,7 +2338,7 @@ theorem inferExprFuel_success_id
       .ok result) :
     result.1.id = state.allocateExpressionId.1 := by
   unfold inferExprFuel at success
-  simp_all [bind, Except.bind]
+  simp_all (config := { maxSteps := 1000000 }) [bind, Except.bind]
   repeat' first | split at success
   all_goals try cases success
   all_goals try have recordId :=
@@ -2304,6 +2353,8 @@ theorem inferExprFuel_success_id
     applyFunctionType_result_id (by assumption)
   all_goals try have builtinId :=
     recordBuiltinFunctionCall_success_id (by assumption)
+  all_goals try have traitMethodId :=
+    recordTraitMethodCall_success_id (by assumption)
   all_goals simp_all [recordSelectedCall, recordSelectedCallResult,
     recordIndirectCall, recordExpression]
 
@@ -2594,6 +2645,8 @@ private theorem inference_preserves_nextOccurrence :
       applyFunctionType_occurrenceState_eq (by assumption)
     all_goals try have builtinState :=
       recordBuiltinFunctionCall_success_nextOccurrence (by assumption)
+    all_goals try have traitMethodState :=
+      recordTraitMethodCall_success_nextOccurrence (by assumption)
     all_goals first
       | have ih1Next := pair_eq_nextOccurrence ih1
       | have ih1Next := triple_eq_nextOccurrence ih1
@@ -3088,6 +3141,23 @@ private theorem recordBuiltinFunctionCall_nodeGraph
   exact ⟨first.trans (second.trans last),
     (NodeGraphProgress.recordNode_present _ callNode).transport last⟩
 
+private theorem recordTraitMethodCall_nodeGraph
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (children : NodeIdsPresent (arguments.map (fun expression => NodeId.expression expression.id))
+      state.nodes)
+    (success : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    NodeGraphProgress state result.2 ∧
+      NodeIdsPresent [.expression result.1.id] result.2.nodes := by
+  obtain ⟨_, _, before, nodesEq, _, recorded⟩ := recordTraitMethodCall_record success
+  have recordedGraph := recordExpressionWithExpected_nodeGraph recorded (by
+    rw [nodesEq]
+    simpa only [ExpressionForm.references, List.map_map, Function.comp_def] using children)
+  exact ⟨(NodeGraphProgress.of_nodes_eq nodesEq).trans recordedGraph.1, recordedGraph.2⟩
+
 private def PreservesOccurrenceBound {alpha : Type} [ReturnedNodeReferences alpha]
     (stateOf : alpha → State) (initial : State)
     (computation : Except Error alpha) : Prop :=
@@ -3382,6 +3452,21 @@ private theorem recordBuiltinFunctionCall_after_allocation_occurrenceBoundExtend
         (recordBuiltinFunctionCall_occurrenceBoundExtends success
           callBelowFinal))
 
+private theorem recordTraitMethodCall_after_allocation_occurrenceBoundExtends
+    {initial allocated state : State} {call : ExpressionId}
+    {context : Context} {source : Syntax.Expr}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty}
+    {result : InferredExpression × State}
+    (allocation : initial.allocateExpressionId = (call, allocated))
+    (beforeRecord : allocated.OccurrenceBoundExtends state)
+    (success : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    initial.OccurrenceBoundExtends result.2 := by
+  obtain ⟨_, _, before, nodesEq, nextEq, recorded⟩ := recordTraitMethodCall_record success
+  exact recordExpressionWithExpected_after_allocation_occurrenceBoundExtends allocation recorded
+    (beforeRecord.trans (.of_nodes_eq_nextOccurrence_eq nodesEq nextEq))
+
 attribute [local grind →]
   State.OccurrenceBoundExtends.nextOccurrence_le
   unify_occurrenceBoundExtends
@@ -3607,7 +3692,7 @@ private theorem inference_occurrenceBoundExtends :
       all_goals try simp_all only [except_pure_eq_ok]
       all_goals try simp_all only [Prod.eta]
       all_goals try exact ⟨.refl _, NodeIdsPresent.nil _⟩
-      all_goals occurrence_recorder_facts [recordExpression_nodeGraph, recordExpressionWithExpected_nodeGraph, recordSelectedCallResult_nodeGraph, recordSelectedCall_nodeGraph, recordIndirectCall_nodeGraph, recordBuiltinFunctionCall_nodeGraph, NodeGraphProgress.recordNode, NodeGraphProgress.recordNode_present]
+      all_goals occurrence_recorder_facts [recordExpression_nodeGraph, recordExpressionWithExpected_nodeGraph, recordSelectedCallResult_nodeGraph, recordSelectedCall_nodeGraph, recordIndirectCall_nodeGraph, recordBuiltinFunctionCall_nodeGraph, recordTraitMethodCall_nodeGraph, NodeGraphProgress.recordNode, NodeGraphProgress.recordNode_present]
       all_goals occurrence_equal_node_tables
       all_goals try simp_all only [Prod.mk.injEq, List.singleton_inj]
       all_goals occurrence_graph_ihs
@@ -3711,7 +3796,7 @@ private theorem inference_occurrenceBoundExtends :
       all_goals try simp_all only [except_pure_eq_ok]
       all_goals try simp_all only [Prod.eta]
       all_goals try exact ⟨.refl _, NodeIdsPresent.nil _⟩
-      all_goals occurrence_recorder_facts [recordExpression_nodeGraph, recordExpressionWithExpected_nodeGraph, recordSelectedCallResult_nodeGraph, recordSelectedCall_nodeGraph, recordIndirectCall_nodeGraph, recordBuiltinFunctionCall_nodeGraph, NodeGraphProgress.recordNode, NodeGraphProgress.recordNode_present]
+      all_goals occurrence_recorder_facts [recordExpression_nodeGraph, recordExpressionWithExpected_nodeGraph, recordSelectedCallResult_nodeGraph, recordSelectedCall_nodeGraph, recordIndirectCall_nodeGraph, recordBuiltinFunctionCall_nodeGraph, recordTraitMethodCall_nodeGraph, NodeGraphProgress.recordNode, NodeGraphProgress.recordNode_present]
       all_goals occurrence_equal_node_tables
       all_goals try simp_all only [Prod.mk.injEq, List.singleton_inj]
       all_goals occurrence_graph_ihs
@@ -3951,6 +4036,9 @@ private theorem inference_occurrenceBoundExtends :
             recordBuiltinFunctionCall_after_allocation_occurrenceBoundExtends
               (allocation := by assumption) (success := by assumption)
         | apply
+            recordTraitMethodCall_after_allocation_occurrenceBoundExtends
+              (allocation := by assumption) (success := by assumption)
+        | apply
             recordExpressionWithExpected_after_allocation_occurrenceBoundExtends
               (allocation := by assumption) (success := by assumption)
         | apply recordStatement_after_allocation_occurrenceBoundExtends
@@ -3986,6 +4074,7 @@ private theorem inference_occurrenceBoundExtends :
         recordSelectedCallResult_after_allocation_occurrenceBoundExtends,
         recordIndirectCall_after_allocation_occurrenceBoundExtends,
         recordBuiltinFunctionCall_after_allocation_occurrenceBoundExtends,
+        recordTraitMethodCall_after_allocation_occurrenceBoundExtends,
         recordExpression_occurrenceBoundExtends,
         recordSelectedCallResult_occurrenceBoundExtends,
         recordSelectedCall_occurrenceBoundExtends,
@@ -4044,7 +4133,7 @@ private theorem inference_occurrenceBoundExtends :
       all_goals try simp_all only [except_pure_eq_ok]
       all_goals try simp_all only [Prod.eta]
       all_goals try exact ⟨.refl _, NodeIdsPresent.nil _⟩
-      all_goals occurrence_recorder_facts [recordExpression_nodeGraph, recordExpressionWithExpected_nodeGraph, recordSelectedCallResult_nodeGraph, recordSelectedCall_nodeGraph, recordIndirectCall_nodeGraph, recordBuiltinFunctionCall_nodeGraph, NodeGraphProgress.recordNode, NodeGraphProgress.recordNode_present]
+      all_goals occurrence_recorder_facts [recordExpression_nodeGraph, recordExpressionWithExpected_nodeGraph, recordSelectedCallResult_nodeGraph, recordSelectedCall_nodeGraph, recordIndirectCall_nodeGraph, recordBuiltinFunctionCall_nodeGraph, recordTraitMethodCall_nodeGraph, NodeGraphProgress.recordNode, NodeGraphProgress.recordNode_present]
       all_goals occurrence_equal_node_tables
       all_goals try simp_all only [Prod.mk.injEq, List.singleton_inj]
       all_goals occurrence_graph_ihs
@@ -4583,6 +4672,18 @@ private theorem unify_anchoredNodePrefixExtends
     AnchoredNodePrefixExtends state next := by
   exact AnchoredNodePrefixExtends.of_occurrenceState_eq
     (unify_occurrenceState_eq success).1 (unify_occurrenceState_eq success).2
+
+private theorem recordTraitMethodCall_anchoredNodePrefixExtends
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    AnchoredNodePrefixExtends state result.2 := by
+  obtain ⟨_, _, before, nodesEq, nextEq, recorded⟩ := recordTraitMethodCall_record success
+  exact (AnchoredNodePrefixExtends.of_occurrenceState_eq nodesEq nextEq).trans
+    (recordExpressionWithExpected_anchoredNodePrefixExtends recorded)
 
 private theorem withExpected_anchoredNodePrefixExtends
     {context : Context} {state : State} {actual : InferredExpression}
@@ -5543,6 +5644,12 @@ private theorem inference_anchoredNodePrefixExtends :
                                       exact throughArguments.trans
                                         (recordBuiltinFunctionCall_anchoredNodePrefixExtends success)
                                     simp only [qualifiedBuiltinEq] at success
+                                    cases traitEq : qualifiedTraitMethod? context namespacePath name
+                                    case some found =>
+                                      simp only [traitEq] at success
+                                      exact throughArguments.trans
+                                        (recordTraitMethodCall_anchoredNodePrefixExtends success)
+                                    simp only [traitEq] at success
                                     cases typedefEq : typedefCall? namespacePath name
                                     case some call =>
                                       simp only [typedefEq] at success
@@ -5694,6 +5801,12 @@ private theorem inference_anchoredNodePrefixExtends :
                                             builtinNamed? context name with
                                         | none =>
                                             simp only [builtinEq] at success
+                                            cases traitEq : ownTraitMethodNamed? context name
+                                            case some found =>
+                                              simp only [traitEq] at success
+                                              exact throughArguments.trans
+                                                (recordTraitMethodCall_anchoredNodePrefixExtends success)
+                                            simp only [traitEq] at success
                                             cases copyEq : toArrayCall name
                                             case false =>
                                               simp only [copyEq, Bool.false_eq_true, ↓reduceIte] at success

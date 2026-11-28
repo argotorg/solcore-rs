@@ -922,7 +922,8 @@ open Lean Meta Elab Tactic
 private def recorders : List Name :=
   [``recordExpression, ``recordExpressionWithExpected,
     ``recordSelectedCallResult, ``recordSelectedCall,
-    ``recordIndirectCall, ``recordBuiltinFunctionCall, ``State.recordNode]
+    ``recordIndirectCall, ``recordBuiltinFunctionCall, ``recordTraitMethodCall,
+    ``State.recordNode]
 
 private def recorderCalls (e : Expr) : Array Expr :=
   let found := if e.getAppFn.isConst && recorders.contains e.getAppFn.constName! &&

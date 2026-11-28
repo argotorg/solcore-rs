@@ -553,6 +553,196 @@ theorem recordBuiltinFunctionCall_private {protectedVars : List TypeVarId}
             complete.2.2.2.trans ((unify_requirements resultRun).trans argumentPrivacy.2.2)⟩
   · simp [arity, bind, Except.bind] at accepted
 
+private theorem freshTraitArguments_fold_fresh (floor : Nat) :
+    ∀ (parameters : List TypeParameterId) (types : List Ty) (current : State),
+      floor ≤ current.inference.next →
+      (∀ type ∈ types, ∃ metavariable, type = .variable metavariable ∧
+        floor ≤ metavariable.index) →
+      let result := parameters.foldl
+        (fun (result : List Ty × State) _ =>
+          let (type, state) := result.2.fresh
+          (result.1 ++ [type], state)) (types, current)
+      ∀ type ∈ result.1, ∃ metavariable, type = .variable metavariable ∧
+        floor ≤ metavariable.index
+  | [], _, _, _, variables => variables
+  | _ :: parameters, types, current, below, variables => by
+      apply freshTraitArguments_fold_fresh floor parameters (types ++ [current.fresh.1])
+        current.fresh.2 (Nat.le_trans below (Nat.le_succ _))
+      intro type member
+      rcases List.mem_append.mp member with member | member
+      · exact variables type member
+      · rw [List.mem_singleton] at member
+        subst member
+        exact ⟨_, rfl, below⟩
+
+/-- A trait method call's fresh types are variables at or past the state's next one. -/
+theorem freshTraitArguments_fresh (signature : ProgramTraitSignature) (state : State) :
+    ∀ type ∈ (Detail.freshTraitArguments signature state).1, ∃ metavariable,
+      type = .variable metavariable ∧ state.inference.next ≤ metavariable.index :=
+  freshTraitArguments_fold_fresh state.inference.next signature.parameters [] state
+    (Nat.le_refl _) (by simp)
+
+/-- A trait method's call: its fresh trait arguments are no protected variable, its arguments unify
+with its method's parameter types there, its requirements' types are those arguments and the
+method's closed types, and its node records the product of the method's result types there. -/
+theorem recordTraitMethodCall_private {protectedVars : List TypeVarId}
+    {context : SourceInference.Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty}
+    {state : State} {result : InferredExpression × State}
+    (catalog : SignatureCatalogWellFormed context.signatures)
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (signatureMember : signature ∈ context.signatures.traits)
+    (methodMember : method ∈ signature.methods)
+    (ready : state.InferenceReady)
+    (bound : ∀ metavariable ∈ protectedVars, metavariable.index < state.inference.next)
+    (argumentsBelow : ∀ argument ∈ arguments, argument.type.VariablesBelow state.inference.next)
+    (expectedBelow : ∀ type ∈ expected, type.VariablesBelow state.inference.next)
+    (argumentsSafe : ∀ argument ∈ arguments, Safe protectedVars state argument.type)
+    (expectedSafe : ∀ type ∈ expected, Safe protectedVars state type)
+    (live : LiveBindersSafe protectedVars state)
+    (accepted : Detail.recordTraitMethodCall context source call signature method arguments
+      expected state = .ok result) :
+    SafeTransport protectedVars state result.2 ∧ Safe protectedVars result.2 result.1.type ∧
+      LiveBindersSafe protectedVars result.2 ∧
+      ∀ row ∈ result.2.requirements, row ∉ state.requirements →
+        PredicateSafe protectedVars result.2 row.predicate := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, predicatesEq,
+    unified, recorded⟩ := Detail.recordTraitMethodCall_ok accepted
+  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have fresh : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable ∧
+      state.inference.next ≤ metavariable.index := by
+    have fresh := freshTraitArguments_fresh signature state
+    rw [freshEq] at fresh
+    exact fresh
+  have freshBelow : ∀ type ∈ traitArguments, type.VariablesBelow freshState.inference.next := by
+    have below := Detail.freshTraitArguments_variablesBelow signature state
+    rw [freshEq] at below
+    exact below
+  -- The fresh state.
+  have freshProgress : state.InferenceProgress freshState :=
+    .of_substitution_eq ready.solved frame.next_le (by rw [frame.start_eq])
+  have freshReady : freshState.InferenceReady :=
+    State.InferenceReady.of_progress_of_binderEnvironment_eq ready freshProgress (by
+      rw [frame.start_eq]
+      rfl)
+  have freshTransport : SafeTransport protectedVars state freshState :=
+    .of_substitution_eq (by rw [frame.start_eq])
+  have freshBinders : freshState.localBinders = state.localBinders :=
+    Detail.argumentHints_start_field State.localBinders (fun _ => rfl) frame.start_eq
+  have freshLive : LiveBindersSafe protectedVars freshState := live.transport freshBinders freshTransport
+  have traitArgumentsSafe : ∀ type ∈ traitArguments, Safe protectedVars freshState type := by
+    intro type member
+    obtain ⟨metavariable, rfl, lower⟩ := fresh type member
+    have resolvedEq : freshState.resolve (.variable metavariable) =
+        state.resolve (.variable metavariable) := by
+      rw [frame.start_eq]
+      rfl
+    change Avoids protectedVars (freshState.resolve (.variable metavariable))
+    rw [resolvedEq, resolve_fresh_variable ready metavariable lower]
+    intro candidate occurs protectedMember
+    have same : candidate = metavariable := by simpa [Ty.freeVariables] using occurs
+    subst candidate
+    exact (Nat.not_lt.mpr lower) (bound metavariable protectedMember)
+  have range : ∀ parameter replacement, (parameter, replacement) ∈
+      signature.parameters.zip traitArguments → Safe protectedVars freshState replacement :=
+    fun _ replacement entry => traitArgumentsSafe replacement (List.of_mem_zip entry).2
+  have methodTypes := (validated.traits signature signatureMember).2 method methodMember
+  have parametersSafe : ∀ parameter ∈ method.parameterTypes.map
+      (ParameterSubstitution.apply (signature.parameters.zip traitArguments)),
+      Safe protectedVars freshState parameter := by
+    intro parameter member
+    obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
+    exact safe_parameterApply range
+      (safe_closed _ _ (methodTypes.1.variablesBelow 0 original originalMember))
+  have substitutedBelow : ∀ {types : List Ty}, (∀ type ∈ types, type.VariablesBelow 0) →
+      ∀ type ∈ types.map
+        (ParameterSubstitution.apply (signature.parameters.zip traitArguments)),
+        type.VariablesBelow freshState.inference.next := by
+    intro types typesBelow type member
+    rcases List.mem_map.mp member with ⟨sourceType, sourceMember, rfl⟩
+    apply TypeSystem.ParameterSubstitution.apply_variables_below
+    · intro parameter replacement entryMember
+      exact freshBelow replacement (List.of_mem_zip entryMember).2
+    · exact (typesBelow sourceType sourceMember).weaken (Nat.zero_le _)
+  -- The arguments' unification.
+  have argumentsAtFresh : ∀ argument ∈ arguments,
+      argument.type.VariablesBelow freshState.inference.next :=
+    fun argument member => (argumentsBelow argument member).weaken frame.next_le
+  have unifiedProperties := Detail.unifyBuiltinFunctionArgumentsEqual_inferenceProperties
+    freshReady argumentsAtFresh (substitutedBelow (methodTypes.1.variablesBelow 0)) unified
+  have argumentPrivacy := equal_arguments_private
+    (fun argument member => freshTransport _ (argumentsSafe argument member))
+    parametersSafe freshLive unified
+  -- The requirement batch.
+  let batch := unifiedState.addRequirementsWithIds predicates
+  have batchInference : batch.2.inference = unifiedState.inference :=
+    requirementBatch_inference _ _
+  have batchBinders : batch.2.localBinders = unifiedState.localBinders :=
+    requirementBatch_binders _ _
+  have batchProgress := State.InferenceProgress.of_inference_eq unifiedProperties.2.solved
+    batchInference
+  have batchReady := State.InferenceReady.of_progress_of_binderEnvironment_eq
+    unifiedProperties.2 batchProgress (by simp only [State.binderEnvironment, batchBinders])
+  have batchTransport : SafeTransport protectedVars unifiedState batch.2 :=
+    .of_substitution_eq (congrArg InferState.substitution batchInference)
+  have toBatch : SafeTransport protectedVars freshState batch.2 :=
+    argumentPrivacy.1.trans batchTransport
+  -- The result type is safe at the batch.
+  have returnsBelow := substitutedBelow (methodTypes.2.1.variablesBelow 0)
+  have resultBelow : (Ty.productMany (method.returnTypes.map
+      (ParameterSubstitution.apply (signature.parameters.zip traitArguments)))).VariablesBelow
+        batch.2.inference.next := by
+    rw [batchInference]
+    exact (Ty.variablesBelow_productMany returnsBelow).weaken unifiedProperties.1.next_le
+  have resultSafe : Safe protectedVars freshState (Ty.productMany (method.returnTypes.map
+      (ParameterSubstitution.apply (signature.parameters.zip traitArguments)))) := by
+    rw [← StructuralSubstitution.apply_productMany]
+    exact safe_parameterApply range (safe_closed _ _
+      (Ty.variablesBelow_productMany (methodTypes.2.1.variablesBelow 0)))
+  have totalProgress := freshProgress.trans (unifiedProperties.1.trans batchProgress)
+  have recordPrivacy := recordExpressionWithExpected_private catalog batchReady resultBelow
+    (fun type member => (expectedBelow type member).weaken totalProgress.next_le)
+    (toBatch _ resultSafe)
+    (fun type member => toBatch _ (freshTransport _ (expectedSafe type member)))
+    (argumentPrivacy.2.1.transport batchBinders batchTransport) recorded
+  refine ⟨freshTransport.trans (toBatch.trans recordPrivacy.1), recordPrivacy.2.1,
+    recordPrivacy.2.2.1, ?_⟩
+  -- The new rows are the batch's, whose types are the trait's arguments and the method's closed
+  -- types there.
+  have batchRows : ∀ row ∈ batch.2.requirements, row ∉ state.requirements →
+      PredicateSafe protectedVars batch.2 row.predicate := by
+    intro row rowMember stale
+    rcases requirementBatch_row_origin _ _ rowMember with old | issued
+    · have same : unifiedState.requirements = state.requirements := by
+        rw [argumentPrivacy.2.2]
+        exact Detail.argumentHints_start_field State.requirements (fun _ => rfl) frame.start_eq
+      exact False.elim (stale (same ▸ old))
+    · cases traitArguments with
+      | nil => simp [Detail.traitMethodCallPredicates] at predicatesEq
+      | cons subject rest =>
+        simp only [Detail.traitMethodCallPredicates, Option.some.injEq] at predicatesEq
+        subst predicatesEq
+        rcases List.mem_cons.mp issued with primary | wherePredicate
+        · rw [primary]
+          intro type typeMember
+          apply toBatch
+          rcases List.mem_cons.mp typeMember with rfl | typeMember
+          · exact traitArgumentsSafe _ List.mem_cons_self
+          · exact traitArgumentsSafe _ (List.mem_cons_of_mem _ typeMember)
+        · obtain ⟨original, originalMember, predicateEq⟩ := List.mem_map.mp wherePredicate
+          rw [← predicateEq]
+          intro type typeMember
+          apply toBatch
+          exact predicate_parameters_private
+            (((catalog.traits_semantic signature signatureMember).methods method
+              methodMember).predicates original originalMember) _ range type typeMember
+  exact new_requirements_trans batchRows recordPrivacy.2.2.2 recordPrivacy.1
+
 end Solcore.SourceSemantics.SourceInferenceSoundness.ProtectedVariables
 end
 
@@ -1868,6 +2058,22 @@ theorem inferExprFuel_call_private
                               exact fun type typeMember => builtinPrivacy.1 _
                                 (argumentsPrivacy.2.2.2 row inArguments fresh type typeMember)
                             simp only [qualifiedBuiltinEq] at success
+                            cases traitEq : qualifiedTraitMethod? context namespacePath name
+                            case some found =>
+                              rcases found with ⟨signature, method⟩
+                              simp only [traitEq] at success
+                              have members := qualifiedTraitMethod?_some traitEq
+                              have methodPrivacy := recordTraitMethodCall_private catalog validated
+                                members.1 (traitMethod_member_of_named ⟨_, members.2⟩)
+                                argumentsProperties.2.1 argumentBound argumentsProperties.2.2
+                                expectedAtArguments argumentsPrivacy.2.1 expectedSafeAtArguments
+                                argumentsPrivacy.2.2.1 success
+                              refine ⟨prefixPrivacy.trans methodPrivacy.1, methodPrivacy.2.1,
+                                methodPrivacy.2.2.1, ?_⟩
+                              intro row member fresh
+                              exact new_requirements_trans argumentsPrivacy.2.2.2
+                                methodPrivacy.2.2.2 methodPrivacy.1 row member fresh
+                            simp only [traitEq] at success
                             cases typedefEq : typedefCall? namespacePath name
                             case some call =>
                               simp only [typedefEq] at success
@@ -2049,6 +2255,24 @@ theorem inferExprFuel_call_private
                                     builtinNamed? context name with
                                 | none =>
                                     simp only [builtinEq] at success
+                                    cases traitEq : ownTraitMethodNamed? context name
+                                    case some found =>
+                                      rcases found with ⟨signature, method⟩
+                                      simp only [traitEq] at success
+                                      have members := ownTraitMethodNamed?_some traitEq
+                                      have methodPrivacy := recordTraitMethodCall_private catalog
+                                        validated members.1
+                                        (traitMethod_member_of_named ⟨_, members.2⟩)
+                                        argumentsProperties.2.1 argumentBound
+                                        argumentsProperties.2.2 expectedAtArguments
+                                        argumentsPrivacy.2.1 expectedSafeAtArguments
+                                        argumentsPrivacy.2.2.1 success
+                                      refine ⟨prefixPrivacy.trans methodPrivacy.1, methodPrivacy.2.1,
+                                        methodPrivacy.2.2.1, ?_⟩
+                                      intro row member fresh
+                                      exact new_requirements_trans argumentsPrivacy.2.2.2
+                                        methodPrivacy.2.2.2 methodPrivacy.1 row member fresh
+                                    simp only [traitEq] at success
                                     cases copyEq : toArrayCall name
                                     case false =>
                                       simp only [copyEq, Bool.false_eq_true, ↓reduceIte] at success

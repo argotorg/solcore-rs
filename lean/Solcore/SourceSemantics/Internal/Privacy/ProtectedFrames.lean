@@ -612,6 +612,84 @@ theorem recordBuiltinFunctionCall_fixes_protected {protectedVars : List TypeVarI
           exact finalFixed.of_substitution_eq rfl
   · simp [arity, bind, Except.bind] at accepted
 
+/-- A trait method's call leaves the protected variables fixed: its fresh trait arguments are past
+them, so its arguments' unification at the method's parameter types and its result's fit run on
+safe types. -/
+theorem recordTraitMethodCall_fixes_protected {protectedVars : List TypeVarId}
+    {context : SourceInference.Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty}
+    {state : State} {result : InferredExpression × State}
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (signatureMember : signature ∈ context.signatures.traits)
+    (methodMember : method ∈ signature.methods)
+    (ready : state.InferenceReady)
+    (bound : ∀ metavariable ∈ protectedVars, metavariable.index < state.inference.next)
+    (argumentsSafe : ∀ argument ∈ arguments, Safe protectedVars state argument.type)
+    (expectedSafe : ∀ type ∈ expected, Safe protectedVars state type)
+    (fixed : FixesProtected protectedVars state)
+    (accepted : Detail.recordTraitMethodCall context source call signature method arguments
+      expected state = .ok result) :
+    FixesProtected protectedVars result.2 := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _,
+    unified, recorded⟩ := Detail.recordTraitMethodCall_ok accepted
+  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have fresh : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable ∧
+      state.inference.next ≤ metavariable.index := by
+    have fresh := freshTraitArguments_fresh signature state
+    rw [freshEq] at fresh
+    exact fresh
+  have freshTransport : SafeTransport protectedVars state freshState :=
+    .of_substitution_eq (by rw [frame.start_eq])
+  have freshFixed : FixesProtected protectedVars freshState :=
+    fixed.of_substitution_eq (by rw [frame.start_eq])
+  have traitArgumentsSafe : ∀ type ∈ traitArguments, Safe protectedVars freshState type := by
+    intro type member
+    obtain ⟨metavariable, rfl, lower⟩ := fresh type member
+    have resolvedEq : freshState.resolve (.variable metavariable) =
+        state.resolve (.variable metavariable) := by
+      rw [frame.start_eq]
+      rfl
+    change Avoids protectedVars (freshState.resolve (.variable metavariable))
+    rw [resolvedEq, resolve_fresh_variable ready metavariable lower]
+    intro candidate occurs protectedMember
+    have same : candidate = metavariable := by simpa [Ty.freeVariables] using occurs
+    subst candidate
+    exact (Nat.not_lt.mpr lower) (bound metavariable protectedMember)
+  have range : ∀ parameter replacement, (parameter, replacement) ∈
+      signature.parameters.zip traitArguments → Safe protectedVars freshState replacement :=
+    fun _ replacement entry => traitArgumentsSafe replacement (List.of_mem_zip entry).2
+  have methodTypes := (validated.traits signature signatureMember).2 method methodMember
+  have parametersSafe : ∀ parameter ∈ method.parameterTypes.map
+      (ParameterSubstitution.apply (signature.parameters.zip traitArguments)),
+      Safe protectedVars freshState parameter := by
+    intro parameter member
+    obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
+    exact safe_parameterApply range
+      (safe_closed _ _ (methodTypes.1.variablesBelow 0 original originalMember))
+  have argumentFrame := equal_arguments_fixed
+    (fun argument member => freshTransport _ (argumentsSafe argument member))
+    parametersSafe freshFixed unified
+  have batchInference : (unifiedState.addRequirementsWithIds predicates).2.inference =
+      unifiedState.inference :=
+    requirementBatch_inference _ _
+  have toBatch : SafeTransport protectedVars freshState
+      (unifiedState.addRequirementsWithIds predicates).2 :=
+    argumentFrame.1.trans (.of_substitution_eq (congrArg InferState.substitution batchInference))
+  have batchFixed : FixesProtected protectedVars (unifiedState.addRequirementsWithIds predicates).2 :=
+    argumentFrame.2.of_substitution_eq (congrArg InferState.substitution batchInference)
+  have resultSafe : Safe protectedVars freshState (Ty.productMany (method.returnTypes.map
+      (ParameterSubstitution.apply (signature.parameters.zip traitArguments)))) := by
+    rw [← StructuralSubstitution.apply_productMany]
+    exact safe_parameterApply range (safe_closed _ _
+      (Ty.variablesBelow_productMany (methodTypes.2.1.variablesBelow 0)))
+  exact recordExpressionWithExpected_fixes_protected batchFixed (toBatch _ resultSafe)
+    (fun type member => toBatch _ (freshTransport _ (expectedSafe type member))) recorded
+
 end Solcore.SourceSemantics.SourceInferenceSoundness.ProtectedVariables
 end
 
@@ -1088,6 +1166,16 @@ theorem inferExprFuel_call_fixes_protected
                               exact recordBuiltinFunctionCall_fixes_protected
                                 argumentsPrivacy.2.1 expectedSafeAtArguments argumentsFixed success
                             simp only [qualifiedBuiltinEq] at success
+                            cases traitEq : qualifiedTraitMethod? context namespacePath name
+                            case some found =>
+                              rcases found with ⟨signature, method⟩
+                              simp only [traitEq] at success
+                              have members := qualifiedTraitMethod?_some traitEq
+                              exact recordTraitMethodCall_fixes_protected validated
+                                members.1 (traitMethod_member_of_named ⟨_, members.2⟩)
+                                argumentsProperties.2.1 argumentBound argumentsPrivacy.2.1
+                                expectedSafeAtArguments argumentsFixed success
+                            simp only [traitEq] at success
                             cases typedefEq : typedefCall? namespacePath name
                             case some call =>
                               simp only [typedefEq] at success
@@ -1236,6 +1324,16 @@ theorem inferExprFuel_call_fixes_protected
                                     builtinNamed? context name with
                                 | none =>
                                     simp only [builtinEq] at success
+                                    cases traitEq : ownTraitMethodNamed? context name
+                                    case some found =>
+                                      rcases found with ⟨signature, method⟩
+                                      simp only [traitEq] at success
+                                      have members := ownTraitMethodNamed?_some traitEq
+                                      exact recordTraitMethodCall_fixes_protected validated
+                                        members.1 (traitMethod_member_of_named ⟨_, members.2⟩)
+                                        argumentsProperties.2.1 argumentBound argumentsPrivacy.2.1
+                                        expectedSafeAtArguments argumentsFixed success
+                                    simp only [traitEq] at success
                                     cases copyEq : toArrayCall name
                                     case false =>
                                       simp only [copyEq, Bool.false_eq_true, ↓reduceIte] at success

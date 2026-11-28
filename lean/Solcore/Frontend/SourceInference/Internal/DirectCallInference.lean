@@ -468,6 +468,8 @@ private theorem inferFuel_classified_progress_internal :
       Progress.applyFunctionType (by assumption)
     all_goals try have builtinSubset :=
       Progress.recordBuiltinFunctionCall (by assumption)
+    all_goals try have traitMethodSubset :=
+      Progress.recordTraitMethodCall (by assumption)
     all_goals try simp_all
     all_goals try exact Progress.addRequirementWithId _ _
     all_goals try exact Progress.refl _
@@ -1100,6 +1102,8 @@ private theorem inferFuel_origins_progress_internal :
       Progress.applyFunctionType (by assumption)
     all_goals try have builtinSubset :=
       Progress.recordBuiltinFunctionCall (by assumption)
+    all_goals try have traitMethodSubset :=
+      Progress.recordTraitMethodCall (by assumption)
     all_goals try simp_all
     all_goals try exact Progress.addRequirementWithId _ _
     all_goals try exact Progress.refl _

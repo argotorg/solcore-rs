@@ -362,6 +362,11 @@ theorem call_arguments_suffix_progress
   | builtin _ actualArguments recorded =>
       cases Except.ok.inj (actualArguments.symm.trans chosen)
       exact (recordBuiltinFunctionCall_inferenceProperties properties.2.1 properties.2.2 expectedAfter recorded).1
+  | traitMethod _ actualArguments signatureMember methodNamed recorded =>
+      cases Except.ok.inj (actualArguments.symm.trans chosen)
+      exact (recordTraitMethodCall_inferenceProperties properties.2.1 catalog.formation
+        signatureMember (traitMethod_member_of_named methodNamed) properties.2.2 expectedAfter
+        recorded).1
   | arrayLength _ actualArguments _ recorded =>
       cases Except.ok.inj (actualArguments.symm.trans chosen)
       exact (recordExpressionWithExpected_inferenceProperties properties.2.1

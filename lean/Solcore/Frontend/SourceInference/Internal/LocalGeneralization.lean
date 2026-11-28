@@ -959,6 +959,32 @@ theorem recordBuiltinFunctionCall
   rw [nodes]
   simpa only [List.append_assoc, List.cons_append, List.nil_append] using (origins.expression _).expression _
 
+theorem recordTraitMethodCall
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (accepted : Detail.recordTraitMethodCall context source call signature method arguments
+      expected state = .ok result) :
+    Progress state result.2 := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := Detail.recordTraitMethodCall_ok accepted
+  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have freshProgress : Progress state freshState :=
+    of_nodes_eq (Detail.argumentHints_start_field State.nodes (fun _ => rfl) frame.start_eq)
+      (by
+        rw [frame.start_eq]
+        exact DirectRequirementsProgress.refl state)
+  have unifiedProgress : Progress freshState unifiedState :=
+    of_nodes_eq (Detail.unifyBuiltinFunctionArgumentsEqual_occurrenceState_eq unified).1
+      (Detail.unifyBuiltinFunctionArgumentsEqual_direct_progress unified)
+  exact freshProgress.trans (unifiedProgress.trans ((addRequirementsWithIds _ _).trans
+    (recordExpressionWithExpected recorded (fun _ _ same => by cases same))))
+
 
 theorem initializedStatement {fuel : Nat} {context : Context} {statement : Syntax.Statement}
     {initial : State} {result : StatementResult} {expected : Ty}
@@ -1617,6 +1643,8 @@ private theorem inferFuel_origins_progress_internal :
       Progress.applyFunctionType (by assumption)
     all_goals try have builtinSubset :=
       Progress.recordBuiltinFunctionCall (by assumption)
+    all_goals try have traitMethodSubset :=
+      Progress.recordTraitMethodCall (by assumption)
     all_goals try simp_all
     all_goals try exact Progress.addRequirementWithId _ _
     all_goals try exact Progress.refl _

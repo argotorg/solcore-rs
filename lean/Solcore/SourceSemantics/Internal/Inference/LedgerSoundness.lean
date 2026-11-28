@@ -206,6 +206,9 @@ theorem inferExprFuelLedgerPreservation_step
     | builtin argumentsAccepted recorded =>
       exact (argumentsWithHintsLedger expressionsIH argumentsIH argumentsAccepted
         (fun _ _ hinted => Detail.callArgumentHints_frame hinted) allocatedTracked).recordBuiltinFunctionCall recorded
+    | traitMethod argumentsAccepted _ _ recorded =>
+      exact (argumentsWithHintsLedger expressionsIH argumentsIH argumentsAccepted
+        (fun _ _ hinted => Detail.callArgumentHints_frame hinted) allocatedTracked).recordTraitMethodCall recorded
     | arrayLength argumentsAccepted _ recorded =>
       exact (argumentsWithHintsLedger expressionsIH argumentsIH argumentsAccepted
         (fun _ _ hinted => Detail.callArgumentHints_frame hinted) allocatedTracked).recordExpressionWithExpected recorded

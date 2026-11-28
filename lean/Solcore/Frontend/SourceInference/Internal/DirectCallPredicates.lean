@@ -223,6 +223,31 @@ theorem recordBuiltinFunctionCall
   obtain ⟨calleeId, nodes⟩ := Detail.recordBuiltinFunctionCall_success_nodes accepted
   exact (origins requirement member).mono (by rw [nodes]; exact List.subset_append_left _ _)
 
+theorem recordTraitMethodCall
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (accepted : Detail.recordTraitMethodCall context source call signature method arguments
+      expected state = .ok result) :
+    Progress catalog state result.2 := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := Detail.recordTraitMethodCall_ok accepted
+  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have freshProgress : Progress catalog state freshState :=
+    of_nodes_eq (Detail.argumentHints_start_field State.nodes (fun _ => rfl) frame.start_eq)
+      (Detail.argumentHints_start_field State.directCallRequirements (fun _ => rfl)
+        frame.start_eq)
+  have unifiedProgress : Progress catalog freshState unifiedState :=
+    of_nodes_eq (Detail.unifyBuiltinFunctionArgumentsEqual_occurrenceState_eq unified).1
+      (DirectCallEvents.unifyBuiltinFunctionArgumentsEqual_direct_unchanged unified)
+  exact freshProgress.trans (unifiedProgress.trans ((addRequirementsWithIds _ _).trans
+    (recordExpressionWithExpected recorded)))
+
 theorem inferMatchPatternFuel {fuel : Nat} {context : Context} {pattern : Syntax.Pattern}
     {expected : Ty} {state : State} {result : TypedMatchPattern × State}
     (accepted : Detail.inferMatchPatternFuel fuel context pattern expected state = .ok result) :
@@ -832,6 +857,8 @@ private theorem inferFuel_origins_progress_internal :
       Progress.applyFunctionType (catalog := (context.signatures.functions.map (·.id))) (by assumption)
     all_goals try have builtinSubset :=
       Progress.recordBuiltinFunctionCall (catalog := (context.signatures.functions.map (·.id))) (by assumption)
+    all_goals try have traitMethodSubset :=
+      Progress.recordTraitMethodCall (catalog := (context.signatures.functions.map (·.id))) (by assumption)
     all_goals try simp_all
     all_goals try exact Progress.addRequirementWithId (catalog := (context.signatures.functions.map (·.id))) _ _
     all_goals try exact Progress.refl _
@@ -1263,6 +1290,32 @@ theorem recordBuiltinFunctionCall
   obtain ⟨row, present, same, call⟩ := origins requirement member
   exact ⟨row, Detail.recordBuiltinFunctionCall_requirements_subset accepted present, same,
     call.mono (by rw [nodes]; exact List.subset_append_left _ _)⟩
+
+theorem recordTraitMethodCall
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (accepted : Detail.recordTraitMethodCall context source call signature method arguments
+      expected state = .ok result) :
+    Progress catalog state result.2 := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := Detail.recordTraitMethodCall_ok accepted
+  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have freshProgress : Progress catalog state freshState :=
+    of_nodes_eq (Detail.argumentHints_start_field State.nodes (fun _ => rfl) frame.start_eq)
+      (Detail.argumentHints_start_field State.directCallRequirements (fun _ => rfl)
+        frame.start_eq) (fun _ member => by rw [frame.start_eq]; exact member)
+  have unifiedProgress : Progress catalog freshState unifiedState :=
+    of_nodes_eq (Detail.unifyBuiltinFunctionArgumentsEqual_occurrenceState_eq unified).1
+      (DirectCallEvents.unifyBuiltinFunctionArgumentsEqual_direct_unchanged unified)
+      (Detail.unifyBuiltinFunctionArgumentsEqual_requirements_subset unified)
+  exact freshProgress.trans (unifiedProgress.trans ((addRequirementsWithIds _ _).trans
+    (recordExpressionWithExpected recorded)))
 
 theorem inferMatchPatternFuel {fuel : Nat} {context : Context} {pattern : Syntax.Pattern}
     {expected : Ty} {state : State} {result : TypedMatchPattern × State}
@@ -1905,6 +1958,8 @@ private theorem inferFuel_origins_progress_internal :
       Progress.applyFunctionType (catalog := (context.signatures.functions.map (·.id))) (by assumption)
     all_goals try have builtinSubset :=
       Progress.recordBuiltinFunctionCall (catalog := (context.signatures.functions.map (·.id))) (by assumption)
+    all_goals try have traitMethodSubset :=
+      Progress.recordTraitMethodCall (catalog := (context.signatures.functions.map (·.id))) (by assumption)
     all_goals try simp_all
     all_goals try exact Progress.addRequirementWithId (catalog := (context.signatures.functions.map (·.id))) _ _
     all_goals try exact Progress.refl _

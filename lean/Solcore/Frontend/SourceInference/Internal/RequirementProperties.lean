@@ -2329,6 +2329,30 @@ theorem recordBuiltinFunctionCall_requirements_subset
       State.allocateExpressionId_requirements_subset,
       recordExpression_requirements_subset]
 
+/-- A trait method's call records its node and its own requirements without removing input
+requirement rows. -/
+theorem recordTraitMethodCall_requirements_subset
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    state.requirements ⊆ result.2.requirements := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
+    have frame := freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have freshRequirements : freshState.requirements = state.requirements :=
+    argumentHints_start_field State.requirements (fun _ => rfl) frame.start_eq
+  intro requirement member
+  exact recordExpressionWithExpected_requirements_subset recorded
+    (addRequirementsWithIds_requirements_subset unifiedState predicates
+      (unifyBuiltinFunctionArgumentsEqual_requirements_subset unified
+        (freshRequirements ▸ member)))
+
 @[simp] private theorem fresh_requirements_eq (state : State) :
     state.fresh.2.requirements = state.requirements := by
   rfl
@@ -2785,6 +2809,8 @@ private theorem inferFuel_preserves_requirements_internal :
       applyFunctionType_requirements_subset (by assumption)
     all_goals try have builtinSubset :=
       recordBuiltinFunctionCall_requirements_subset (by assumption)
+    all_goals try have traitMethodSubset :=
+      recordTraitMethodCall_requirements_subset (by assumption)
     all_goals try
       have argumentsSubset := tupleArguments_preserved
         (property := fun state result => state.requirements ⊆ result.2.requirements)
@@ -3463,6 +3489,25 @@ private theorem recordBuiltinFunctionCall_integerPatterns_eq
     | exact unifiedEq.trans argumentsEq
     | exact argumentsEq
 
+theorem recordTraitMethodCall_integerPatterns_eq
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    result.2.integerPatterns = state.integerPatterns := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
+    have frame := freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  rw [recordExpressionWithExpected_integerPatterns_eq recorded,
+    addRequirementsWithIds_integerPatterns_eq,
+    unifyBuiltinFunctionArgumentsEqual_integerPatterns_eq unified]
+  exact argumentHints_start_field State.integerPatterns (fun _ => rfl) frame.start_eq
+
 @[simp] private theorem stateFresh_integerPatterns_eq (state : State) :
     state.fresh.2.integerPatterns = state.integerPatterns := by
   rfl
@@ -3828,6 +3873,9 @@ private theorem inferFuel_preserves_integerPatterns_internal :
     all_goals try
       have builtinSubset := integerPatterns_subset_of_eq
         (recordBuiltinFunctionCall_integerPatterns_eq (by assumption))
+    all_goals try
+      have traitMethodSubset := integerPatterns_subset_of_eq
+        (recordTraitMethodCall_integerPatterns_eq (by assumption))
     all_goals try
       have argumentsSubset := tupleArguments_preserved
         (property := fun state result => state.integerPatterns ⊆ result.2.integerPatterns)
@@ -4685,6 +4733,25 @@ private theorem recordBuiltinFunctionCall_integerLiterals_eq
     | exact unifiedEq.trans argumentsEq
     | exact argumentsEq
 
+theorem recordTraitMethodCall_integerLiterals_eq
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    result.2.integerLiterals = state.integerLiterals := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
+    have frame := freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  rw [recordExpressionWithExpected_integerLiterals_eq recorded,
+    addRequirementsWithIds_integerLiterals_eq,
+    unifyBuiltinFunctionArgumentsEqual_integerLiterals_eq unified]
+  exact argumentHints_start_field State.integerLiterals (fun _ => rfl) frame.start_eq
+
 @[simp] private theorem stateFresh_integerLiterals_eq (state : State) :
     state.fresh.2.integerLiterals = state.integerLiterals := by
   rfl
@@ -5050,6 +5117,9 @@ private theorem inferFuel_preserves_integerLiterals_internal :
     all_goals try
       have builtinSubset := integerLiterals_subset_of_eq
         (recordBuiltinFunctionCall_integerLiterals_eq (by assumption))
+    all_goals try
+      have traitMethodSubset := integerLiterals_subset_of_eq
+        (recordTraitMethodCall_integerLiterals_eq (by assumption))
     all_goals try
       have argumentsSubset := tupleArguments_preserved
         (property := fun state result => state.integerLiterals ⊆ result.2.integerLiterals)

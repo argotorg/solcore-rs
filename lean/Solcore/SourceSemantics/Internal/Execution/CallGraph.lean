@@ -353,7 +353,8 @@ def IndirectCalleeAt (context : SourceInference.Context) (callee : Syntax.Expr)
           typedefCall? namespacePath name = none ∧
           lengthCall namespacePath name = false ∧
           loadCall namespacePath name = false ∧
-          storeCall namespacePath name = false)
+          storeCall namespacePath name = false ∧
+          qualifiedTraitMethod? context namespacePath name = none)
   | none =>
       match calleeIdentifier? callee with
       | some name => state.lookupBinder? name ≠ none

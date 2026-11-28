@@ -1542,6 +1542,17 @@ private def standardNamesBound (environment : ProgramEnvironment) (module : Prog
             standardPublicNamed components exports source localName true
       | none => []
 
+/-- Whether a module's selected or wildcard imports of upstream's std bind `name` as one of its
+functions, which Lean has no declaration of. A bare call of such a name is std's function, which
+upstream's lookup takes before the module's own trait methods (`lookup_qualified_term` before
+`lookup_unqualified_class_method`). -/
+def standardFunctionBound (environment : ProgramEnvironment) (moduleId : Workspace.ModuleId)
+    (name : String) : Bool :=
+  match environment.modules.find? fun module => decide (module.id = moduleId) with
+  | some module => (standardNamesBound environment module).any fun entry =>
+      entry.publicName == name && entry.nameSpace == .function
+  | none => false
+
 /-- The names one of upstream's std modules exports, with their namespaces, where an export names
 its path: `std.opcodes`' functions, or the module's exports (`upstreamStandardModuleExports`). -/
 private def standardExportsAt? (components : List String) :

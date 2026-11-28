@@ -705,6 +705,27 @@ theorem recordBuiltinFunctionCall {source callee : Syntax.Expr} {name : String}
   · exact ⟨statement, old, rfl, rfl⟩
   · simp at fresh
 
+theorem recordTraitMethodCall
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (accepted : Detail.recordTraitMethodCall context source call signature method arguments
+      expected state = .ok result) :
+    Progress state result.2 := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := Detail.recordTraitMethodCall_ok accepted
+  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have rest : Progress freshState result.2 := (builtinArguments unified).trans
+    ((addRequirementsWithIds _ _).trans
+      (recordExpressionWithExpected recorded (fun _ _ same => by cases same)))
+  rw [frame.start_eq] at rest
+  exact Progress.of_inference rest
+
 end Progress
 end Solcore.Frontend.SourceInference.LocalGeneralizationBoundaries
 end
@@ -1408,6 +1429,8 @@ private theorem inferFuel_boundaries_progress_internal :
       Progress.applyFunctionType (by assumption)
     all_goals try have builtinSubset :=
       Progress.recordBuiltinFunctionCall (by assumption)
+    all_goals try have traitMethodSubset :=
+      Progress.recordTraitMethodCall (by assumption)
     all_goals try simp_all
     all_goals try exact Progress.addRequirementWithId _ _
     all_goals try exact Progress.refl _

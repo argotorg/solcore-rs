@@ -12103,6 +12103,88 @@ theorem MethodProfileInstantiates.applySubstitution
         (by rw [← rangeEq, ← parameterCompose, parameterTypesEq])
         (by rw [← rangeEq, ← returnCompose, returnTypesEq])
 
+/-- `MethodProfileInstantiates.applySubstitution` between two contexts of one signature catalog,
+as a trait method's call is typed at its final substitution. -/
+theorem MethodProfileInstantiates.applySubstitution_signatures
+    {substitution : Substitution}
+    {source target : Context} {trait : Resolved.DeclarationId} {methodName : String}
+    {subject : Ty} {traitArguments parameterTypes returnTypes : List Ty}
+    {predicates : List ProgramPredicate}
+    (catalog : SignatureCatalogWellFormed source.signatures)
+    (signatures : target.signatures = source.signatures)
+    (profile : MethodProfileInstantiates source trait methodName subject
+      traitArguments parameterTypes returnTypes predicates) :
+    MethodProfileInstantiates target trait methodName (substitution.apply subject)
+      (traitArguments.map substitution.apply)
+      (parameterTypes.map substitution.apply)
+      (returnTypes.map substitution.apply)
+      (predicates.map
+        (TypedTraitResolution.applySubstitution substitution)) := by
+  cases profile with
+  | @intro signature method signatureMem traitEq parametersLength methodUnique
+      parameterTypesEq returnTypesEq =>
+      have signatureWellFormed := catalog.traits_semantic signature signatureMem
+      have methodFiltered : method ∈
+          signature.methods.filter
+            (fun candidate => candidate.name == methodName) := by
+        rw [methodUnique]
+        simp
+      have methodMem : method ∈ signature.methods :=
+        (List.mem_filter.mp methodFiltered).1
+      have methodWellFormed := signatureWellFormed.methods method methodMem
+      have innerExact : SourceSemantics.ParameterSubstitution.Exact
+          (signature.parameters.zip (subject :: traitArguments))
+          signature.parameters :=
+        StructuralSubstitution.ParameterSubstitution.exact_zip
+          signatureWellFormed.parameters_nodup (by simp [parametersLength])
+      have parameterCompose :=
+        TypesWellScoped.applyFlexible_composeParameters
+          (context := signatureContext source.signatures signature.id
+            signature.parameters
+            (signature.wherePredicates ++ method.wherePredicates))
+          substitution _ innerExact
+          (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
+            methodWellFormed.parameter_types)
+      have returnCompose :=
+        TypesWellScoped.applyFlexible_composeParameters
+          (context := signatureContext source.signatures signature.id
+            signature.parameters
+            (signature.wherePredicates ++ method.wherePredicates))
+          substitution _ innerExact
+          (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
+            methodWellFormed.return_types)
+      have predicateCompose :=
+        PredicatesWellFormed.applyFlexible_composeParameters
+          (context := signatureContext source.signatures signature.id
+            signature.parameters
+            (signature.wherePredicates ++ method.wherePredicates))
+          substitution _ innerExact
+          methodWellFormed.predicates
+      have rangeEq : ParameterSubstitution.mapRange substitution
+            (signature.parameters.zip (subject :: traitArguments)) =
+          signature.parameters.zip
+            (substitution.apply subject :: traitArguments.map substitution.apply) :=
+        ParameterSubstitution.mapRange_zip substitution _ _
+      change MethodProfileInstantiates target trait methodName
+        (substitution.apply subject) (traitArguments.map substitution.apply)
+        (parameterTypes.map substitution.apply)
+        (returnTypes.map substitution.apply)
+        ({ trait := .declaration trait
+           subject := substitution.apply subject
+           arguments := traitArguments.map substitution.apply } ::
+          (method.wherePredicates.map
+            (ProgramPredicate.applyParameters
+              (signature.parameters.zip (subject :: traitArguments)))).map
+              (TypedTraitResolution.applySubstitution substitution))
+      rw [predicateCompose, rangeEq]
+      exact .intro
+        (by
+          rw [signatures]
+          exact signatureMem)
+        traitEq (by simpa using parametersLength) methodUnique
+        (by rw [← rangeEq, ← parameterCompose, parameterTypesEq])
+        (by rw [← rangeEq, ← returnCompose, returnTypesEq])
+
 /-- Flexible substitution preserves unary primitive and trait-dispatched
 operator typing. -/
 theorem UnaryOperatorHasType.applySubstitution

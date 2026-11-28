@@ -204,6 +204,9 @@ theorem callArguments
   | builtin _ actualArguments recorded =>
     cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact (LocalGeneralizationEvents.Progress.recordBuiltinFunctionCall recorded).retained
+  | traitMethod _ actualArguments _ _ recorded =>
+    cases Except.ok.inj (actualArguments.symm.trans chosen)
+    exact (LocalGeneralizationEvents.Progress.recordTraitMethodCall recorded).retained
   | arrayLength _ actualArguments _ recorded =>
     cases Except.ok.inj (actualArguments.symm.trans chosen)
     exact BindersRetained.recordExpressionWithExpected recorded

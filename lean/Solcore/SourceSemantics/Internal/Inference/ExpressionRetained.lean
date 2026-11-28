@@ -507,6 +507,20 @@ inductive CallExpressionDispatchProvenanceFacts
           .ok result) :
       CallExpressionDispatchProvenanceFacts context source callee arguments id expected
         fuel allocated result
+  | traitMethod
+      {inferredArguments : List InferredExpression}
+      {argumentState : Frontend.SourceInference.State}
+      {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+      (nonconstructor : Detail.constructorCalleeCandidates context allocated callee = .ok [])
+      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
+        allocated = .ok (inferredArguments, argumentState))
+      (signatureMember : signature ∈ context.signatures.traits)
+      (methodUnique : ∃ name, signature.methods.filter
+        (fun candidate => candidate.name == name) = [method])
+      (recording : Detail.recordTraitMethodCall context source id signature method
+        inferredArguments expected argumentState = .ok result) :
+      CallExpressionDispatchProvenanceFacts context source callee arguments id expected
+        fuel allocated result
 
 /-- Invert a successful source call into the exact semantic tail executed by
 the frontend. -/
@@ -552,6 +566,12 @@ theorem inferExprFuel_success_call_dispatch_provenance_facts
             | apply CallExpressionDispatchProvenanceFacts.elementRef <;> assumption
             | apply CallExpressionDispatchProvenanceFacts.memrefLoad <;> assumption
             | apply CallExpressionDispatchProvenanceFacts.memrefStore <;> assumption
+            | exact CallExpressionDispatchProvenanceFacts.traitMethod discovery (by assumption)
+                (Detail.ownTraitMethodNamed?_some (by assumption)).1
+                ⟨_, (Detail.ownTraitMethodNamed?_some (by assumption)).2⟩ (by assumption)
+            | exact CallExpressionDispatchProvenanceFacts.traitMethod discovery (by assumption)
+                (Detail.qualifiedTraitMethod?_some (by assumption)).1
+                ⟨_, (Detail.qualifiedTraitMethod?_some (by assumption)).2⟩ (by assumption)
             | apply CallExpressionDispatchProvenanceFacts.lengthMethod
               · exact discovery
               · assumption

@@ -991,6 +991,13 @@ theorem call_arguments_suffix
       cases same
       have completed := lifetime.recordBuiltin properties.2.1 properties.2.2 expectedAfter argumentsSafe expectedSafe recorded
       exact completed.restrict_outputs (by intro type member; exact List.mem_append_right _ member)
+  | traitMethod _ actualArguments signatureMember methodNamed recorded =>
+      have same := Except.ok.inj (actualArguments.symm.trans chosen)
+      cases same
+      have completed := lifetime.recordTraitMethod catalog properties.2.1 signatureMember
+        (traitMethod_member_of_named methodNamed) properties.2.2 expectedAfter argumentsSafe
+        expectedSafe recorded
+      exact completed.restrict_outputs (by intro type member; exact List.mem_append_right _ member)
   | arrayLength _ actualArguments _ recorded =>
       have same := Except.ok.inj (actualArguments.symm.trans chosen)
       cases same

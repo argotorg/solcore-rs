@@ -8800,6 +8800,39 @@ private theorem unifyBuiltinFunctionArgumentsEqual_resolve_map_eq
               simp only [List.map_cons, List.cons.injEq]
               exact ⟨headAtNext, tailEq⟩
 
+
+/-- After a call's arguments unify with its parameter types pairwise, every semantic extension of
+the unified substitution maps the two rows to the same types: a trait method's call's arguments
+and its method's parameter types there. -/
+theorem unifyBuiltinFunctionArgumentsEqual_apply_map_eq
+    {arguments : List InferredExpression} {parameters : List Ty} {state next : State}
+    {outer : Substitution}
+    (lengthEq : arguments.length = parameters.length)
+    (success : unifyBuiltinFunctionArgumentsEqual arguments parameters state = .ok next)
+    (extension : outer.SemanticallyExtends next.inference.substitution) :
+    arguments.map (fun argument => outer.apply argument.type) = parameters.map outer.apply := by
+  have resolved := unifyBuiltinFunctionArgumentsEqual_resolve_map_eq lengthEq success
+  have argumentsNormalize :
+      arguments.map (fun argument => outer.apply (next.resolve argument.type)) =
+        arguments.map (fun argument => outer.apply argument.type) := by
+    apply List.map_congr_left
+    intro argument _
+    change outer.apply (next.inference.substitution.apply argument.type) =
+      outer.apply argument.type
+    exact extension argument.type
+  have parametersNormalize :
+      parameters.map (fun parameter => outer.apply (next.resolve parameter)) =
+        parameters.map outer.apply := by
+    apply List.map_congr_left
+    intro parameter _
+    change outer.apply (next.inference.substitution.apply parameter) = outer.apply parameter
+    exact extension parameter
+  have mappedResolved :
+      arguments.map (fun argument => outer.apply (next.resolve argument.type)) =
+        parameters.map (fun parameter => outer.apply (next.resolve parameter)) := by
+    simpa [List.map_map, Function.comp_def] using congrArg (List.map outer.apply) resolved
+  rw [← argumentsNormalize, mappedResolved, parametersNormalize]
+
 /-- Pairwise builtin-argument unification makes semantic inference progress
 and preserves readiness when both input rows are allocator-bounded.  The
 underlying operation deliberately stops when either row is exhausted. -/
@@ -9068,6 +9101,121 @@ theorem recordBuiltinFunctionCall_inferenceProperties
                     (expectedProgress.trans tailProperties.1),
                   tailProperties.2⟩
   · simp [arity, bind, Except.bind] at success
+
+/-- The steps of a trait method's call keep inference ready and bound its type: its fresh types only
+allocate variables, its method's validated types are closed, and its arguments unify with them
+there; the progress is stated to its arguments' unification and from it. -/
+theorem recordTraitMethodCall_steps_inferenceProperties
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (ready : state.InferenceReady)
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (signatureMember : signature ∈ context.signatures.traits)
+    (methodMember : method ∈ signature.methods)
+    (argumentsBelow : ∀ argument ∈ arguments,
+      argument.type.VariablesBelow state.inference.next)
+    (expectedBelow : ∀ expectedType ∈ expected,
+      expectedType.VariablesBelow state.inference.next)
+    {traitArguments : List Ty} {freshState unifiedState : State}
+    {predicates : List ProgramPredicate}
+    (freshEq : freshTraitArguments signature state = (traitArguments, freshState))
+    (unified : unifyBuiltinFunctionArgumentsEqual arguments
+      (method.parameterTypes.map
+        (ParameterSubstitution.apply (signature.parameters.zip traitArguments))) freshState =
+        .ok unifiedState)
+    (recorded : recordExpressionWithExpected context source call
+      (Ty.productMany (method.returnTypes.map
+        (ParameterSubstitution.apply (signature.parameters.zip traitArguments))))
+      (.methodCall signature.id method.name (arguments.map (·.id)))
+      (unifiedState.addRequirementsWithIds predicates).1 expected
+      (unifiedState.addRequirementsWithIds predicates).2 = .ok result) :
+    state.InferenceProgress unifiedState ∧ unifiedState.InferenceProgress result.2 ∧
+      result.2.InferenceReady ∧
+      result.1.type.VariablesBelow result.2.inference.next := by
+  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
+    have frame := freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have freshProgress : state.InferenceProgress freshState :=
+    State.InferenceProgress.of_substitution_eq ready.solved frame.next_le (by
+      rw [frame.start_eq])
+  have freshReady : freshState.InferenceReady :=
+    State.InferenceReady.of_progress_of_binderEnvironment_eq ready freshProgress (by
+      rw [frame.start_eq]
+      rfl)
+  have traitArgumentsBelow : ∀ type ∈ traitArguments,
+      type.VariablesBelow freshState.inference.next := by
+    have below := freshTraitArguments_variablesBelow signature state
+    rw [freshEq] at below
+    exact below
+  have methodTypes := (validated.traits signature signatureMember).2 method methodMember
+  have substitutedBelow : ∀ {types : List Ty}, (∀ type ∈ types, type.VariablesBelow 0) →
+      ∀ type ∈ types.map
+        (ParameterSubstitution.apply (signature.parameters.zip traitArguments)),
+        type.VariablesBelow freshState.inference.next := by
+    intro types typesBelow type member
+    rcases List.mem_map.mp member with ⟨sourceType, sourceMember, rfl⟩
+    apply TypeSystem.ParameterSubstitution.apply_variables_below
+    · intro parameter replacement entryMember
+      exact traitArgumentsBelow replacement (List.of_mem_zip entryMember).2
+    · exact (typesBelow sourceType sourceMember).weaken (Nat.zero_le _)
+  have parametersBelow := substitutedBelow (methodTypes.1.variablesBelow 0)
+  have returnsBelow := substitutedBelow (methodTypes.2.1.variablesBelow 0)
+  have argumentsAtFresh : ∀ argument ∈ arguments,
+      argument.type.VariablesBelow freshState.inference.next :=
+    fun argument member => (argumentsBelow argument member).weaken frame.next_le
+  have unifiedProperties := unifyBuiltinFunctionArgumentsEqual_inferenceProperties freshReady
+    argumentsAtFresh parametersBelow unified
+  have addedProgress : unifiedState.InferenceProgress
+      (unifiedState.addRequirementsWithIds predicates).2 :=
+    State.InferenceProgress.of_substitution_eq unifiedProperties.2.solved
+      (Nat.le_of_eq (by rw [addRequirementsWithIds_inference]))
+      (by rw [addRequirementsWithIds_inference])
+  have addedReady : (unifiedState.addRequirementsWithIds predicates).2.InferenceReady :=
+    State.InferenceReady.of_progress_of_binderEnvironment_eq unifiedProperties.2 addedProgress
+      (by simp [State.binderEnvironment])
+  have returnBelow : (Ty.productMany (method.returnTypes.map
+      (ParameterSubstitution.apply (signature.parameters.zip traitArguments)))).VariablesBelow
+        (unifiedState.addRequirementsWithIds predicates).2.inference.next := by
+    rw [addRequirementsWithIds_inference]
+    exact (Ty.variablesBelow_productMany returnsBelow).weaken unifiedProperties.1.next_le
+  have expectedAtAdded : ∀ expectedType ∈ expected,
+      expectedType.VariablesBelow (unifiedState.addRequirementsWithIds predicates).2.inference.next := by
+    intro expectedType member
+    rw [addRequirementsWithIds_inference]
+    exact (expectedBelow expectedType member).weaken
+      (Nat.le_trans frame.next_le unifiedProperties.1.next_le)
+  have recordedProperties := recordExpressionWithExpected_inferenceProperties addedReady
+    returnBelow expectedAtAdded recorded
+  exact ⟨freshProgress.trans unifiedProperties.1, addedProgress.trans recordedProperties.1,
+    recordedProperties.2⟩
+
+/-- A trait method's call keeps inference ready and bounds its type
+(`recordTraitMethodCall_steps_inferenceProperties`). -/
+theorem recordTraitMethodCall_inferenceProperties
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (ready : state.InferenceReady)
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (signatureMember : signature ∈ context.signatures.traits)
+    (methodMember : method ∈ signature.methods)
+    (argumentsBelow : ∀ argument ∈ arguments,
+      argument.type.VariablesBelow state.inference.next)
+    (expectedBelow : ∀ expectedType ∈ expected,
+      expectedType.VariablesBelow state.inference.next)
+    (success : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    state.InferenceProgress result.2 ∧
+      result.2.InferenceReady ∧
+      result.1.type.VariablesBelow result.2.inference.next := by
+  obtain ⟨_, _, _, _, freshEq, _, _, unified, recorded⟩ := recordTraitMethodCall_ok success
+  have steps := recordTraitMethodCall_steps_inferenceProperties ready validated signatureMember
+    methodMember argumentsBelow expectedBelow freshEq unified recorded
+  exact ⟨steps.1.trans steps.2.1, steps.2.2⟩
 
 /-- Successful builtin-call recording retains the pointwise argument/parameter
 equalities established before its metadata-only synthetic nodes are appended. -/
@@ -9384,6 +9532,19 @@ private theorem recordBuiltinFunctionCall_some_apply_eq
                 simpa only [callRecord, recordExpression, State.recordNode,
                   State.resolve, TypeSystem.InferState.resolve] using applied
   · simp [arity, bind, Except.bind] at success
+
+theorem recordTraitMethodCall_some_apply_eq
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Ty} {state : State}
+    {result : InferredExpression × State} {outer : Substitution}
+    (success : recordTraitMethodCall context source call signature method arguments
+      (some expected) state = .ok result)
+    (extension : outer.SemanticallyExtends
+      result.2.inference.substitution) :
+    outer.apply result.1.type = outer.apply expected := by
+  obtain ⟨_, _, _, _, _, _, _, _, recorded⟩ := recordTraitMethodCall_ok success
+  exact recordExpressionWithExpected_some_apply_eq recorded extension
 
 /-- Recording an indirect call changes only typed-source metadata, so it
 preserves readiness and the allocator bound already established for the
@@ -9909,6 +10070,70 @@ private theorem recordBuiltinFunctionCall_nextLocal
   all_goals try simp_all [State.allocateExpressionId,
     State.recordNode, recordExpression, bind, Except.bind]
 
+theorem recordTraitMethodCall_state_header
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    result.2.header = state.header := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
+    have frame := freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  rw [recordExpressionWithExpected_state_header recorded,
+    addRequirementsWithIds_success_header rfl, unifyBuiltinFunctionArgumentsEqual_state_header unified]
+  exact argumentHints_start_field State.header (fun _ => rfl) frame.start_eq
+
+theorem recordTraitMethodCall_preserves_owner
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    result.2.owner = state.owner :=
+  congrArg (fun header : State.Header => header.owner) (recordTraitMethodCall_state_header success)
+
+theorem recordTraitMethodCall_lexicalScope
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    result.2.lexicalScope = state.lexicalScope := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
+    have frame := freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  rw [recordExpressionWithExpected_lexicalScope recorded, addRequirementsWithIds_lexicalScope,
+    unifyBuiltinFunctionArgumentsEqual_lexicalScope unified]
+  exact argumentHints_start_field State.lexicalScope (fun _ => rfl) frame.start_eq
+
+theorem recordTraitMethodCall_nextLocal
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : recordTraitMethodCall context source call signature method arguments expected
+      state = .ok result) :
+    result.2.nextLocal = state.nextLocal := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
+    have frame := freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  rw [recordExpressionWithExpected_nextLocal recorded, addRequirementsWithIds_nextLocal,
+    unifyBuiltinFunctionArgumentsEqual_nextLocal unified]
+  exact argumentHints_start_field State.nextLocal (fun _ => rfl) frame.start_eq
+
 private theorem syntheticTuple_result_inferenceProperties
     {elements : List InferredExpression} {span : Syntax.SourceSpan}
     {state : State} {result : InferredExpression × State}
@@ -10155,6 +10380,8 @@ private theorem inferFuel_expectedTypeCoherent_internal :
         | exact recordSelectedCallResult_withExpected_apply_eq
             (by assumption) extension
         | exact recordBuiltinFunctionCall_some_apply_eq
+            (by assumption) extension
+        | exact recordTraitMethodCall_some_apply_eq
             (by assumption) extension
         | exact recordIndirectCall_application_apply_eq
             (by assumption) extension
@@ -12938,6 +13165,18 @@ private theorem inferFuel_inferenceProperties_internal :
                                       exact ⟨prefixProgress.trans builtinProperties.1,
                                         builtinProperties.2⟩
                                     simp only [qualifiedBuiltinEq] at success
+                                    cases traitEq : qualifiedTraitMethod? context namespacePath name
+                                    case some found =>
+                                      rcases found with ⟨signature, method⟩
+                                      simp only [traitEq] at success
+                                      obtain ⟨signatureMember, methodsEq⟩ := qualifiedTraitMethod?_some traitEq
+                                      have methodMember : method ∈ signature.methods :=
+                                        (List.mem_filter.mp (methodsEq ▸ List.mem_singleton_self method)).1
+                                      have traitProperties := recordTraitMethodCall_inferenceProperties
+                                        argumentsProperties.2.1 validated signatureMember methodMember
+                                        argumentsProperties.2.2 expectedAtArguments success
+                                      exact ⟨prefixProgress.trans traitProperties.1, traitProperties.2⟩
+                                    simp only [traitEq] at success
                                     cases typedefEq : typedefCall? namespacePath name
                                     case some call =>
                                       simp only [typedefEq] at success
@@ -13113,6 +13352,18 @@ private theorem inferFuel_inferenceProperties_internal :
                                             builtinNamed? context name with
                                         | none =>
                                             simp only [builtinEq] at success
+                                            cases traitEq : ownTraitMethodNamed? context name
+                                            case some found =>
+                                              rcases found with ⟨signature, method⟩
+                                              simp only [traitEq] at success
+                                              obtain ⟨signatureMember, methodsEq⟩ := ownTraitMethodNamed?_some traitEq
+                                              have methodMember : method ∈ signature.methods :=
+                                                (List.mem_filter.mp (methodsEq ▸ List.mem_singleton_self method)).1
+                                              have traitProperties := recordTraitMethodCall_inferenceProperties
+                                                argumentsProperties.2.1 validated signatureMember methodMember
+                                                argumentsProperties.2.2 expectedAtArguments success
+                                              exact ⟨prefixProgress.trans traitProperties.1, traitProperties.2⟩
+                                            simp only [traitEq] at success
                                             cases copyEq : toArrayCall name
                                             case false =>
                                               simp only [copyEq, Bool.false_eq_true, ↓reduceIte] at success
@@ -15328,6 +15579,12 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                                       exact (recordBuiltinFunctionCall_lexicalScope success).trans
                                         throughArguments
                                     simp only [qualifiedBuiltinEq] at success
+                                    cases traitEq : qualifiedTraitMethod? context namespacePath name
+                                    case some found =>
+                                      rcases found with ⟨signature, method⟩
+                                      simp only [traitEq] at success
+                                      exact (recordTraitMethodCall_lexicalScope success).trans throughArguments
+                                    simp only [traitEq] at success
                                     cases typedefEq : typedefCall? namespacePath name
                                     case some call =>
                                       simp only [typedefEq] at success
@@ -15478,6 +15735,12 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                                             builtinNamed? context name with
                                         | none =>
                                             simp only [builtinEq] at success
+                                            cases traitEq : ownTraitMethodNamed? context name
+                                            case some found =>
+                                              rcases found with ⟨signature, method⟩
+                                              simp only [traitEq] at success
+                                              exact (recordTraitMethodCall_lexicalScope success).trans throughArguments
+                                            simp only [traitEq] at success
                                             cases copyEq : toArrayCall name
                                             case false =>
                                               simp only [copyEq, Bool.false_eq_true, ↓reduceIte] at success
@@ -16207,6 +16470,8 @@ private theorem inferFuel_advances_nextLocal_internal :
       applyFunctionType_nextLocal (by assumption)
     all_goals try have builtinNext :=
       recordBuiltinFunctionCall_nextLocal (by assumption)
+    all_goals try have traitMethodNext :=
+      recordTraitMethodCall_nextLocal (by assumption)
     all_goals first
       | have ih1Next := pair_eq_nextLocal ih1
       | have ih1Next := triple_eq_nextLocal ih1
@@ -16756,6 +17021,8 @@ private theorem inferStatementsFuel_preserves_header_internal :
       applyFunctionType_state_header (by assumption)
     all_goals try have builtinHeader :=
       recordBuiltinFunctionCall_state_header (by assumption)
+    all_goals try have traitMethodHeader :=
+      recordTraitMethodCall_state_header (by assumption)
     all_goals try simp_all
     all_goals try simp_all [State.header, State.fresh,
       State.addRequirementWithId, State.addRequirementsWithIds,

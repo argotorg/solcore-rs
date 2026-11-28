@@ -371,6 +371,26 @@ theorem recordBuiltinFunctionCall_classified_unchanged
     | exact argumentsProgress
     | exact argumentsProgress.trans unifiedProgress
 
+theorem recordTraitMethodCall_classified_unchanged
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : Detail.recordTraitMethodCall context source call signature method arguments
+      expected state = .ok result) :
+    Unchanged state result.2 := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := Detail.recordTraitMethodCall_ok success
+  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have freshUnchanged : Unchanged state freshState :=
+    Detail.argumentHints_start_field State.localSchemeAssumptions (fun _ => rfl) frame.start_eq
+  exact freshUnchanged.trans ((unifyBuiltinFunctionArgumentsEqual_classified_unchanged unified).trans
+    ((Unchanged.addRequirementsWithIds _ _).trans (recordExpressionWithExpected_classified_unchanged recorded)))
+
 
 private def PreservesDirectRequirements {alpha : Type} (stateOf : alpha → State)
     (initial : State) (computation : Except Error alpha) : Prop :=
@@ -826,6 +846,26 @@ theorem recordBuiltinFunctionCall_direct_unchanged
     | exact argumentsProgress
     | exact argumentsProgress.trans unifiedProgress
 
+theorem recordTraitMethodCall_direct_unchanged
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : Detail.recordTraitMethodCall context source call signature method arguments
+      expected state = .ok result) :
+    Unchanged state result.2 := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := Detail.recordTraitMethodCall_ok success
+  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have freshUnchanged : Unchanged state freshState :=
+    Detail.argumentHints_start_field State.directCallRequirements (fun _ => rfl) frame.start_eq
+  exact freshUnchanged.trans ((unifyBuiltinFunctionArgumentsEqual_direct_unchanged unified).trans
+    ((Unchanged.addRequirementsWithIds _ _).trans (recordExpressionWithExpected_direct_unchanged recorded)))
+
 
 private def PreservesDirectRequirements {alpha : Type} (stateOf : alpha → State)
     (initial : State) (computation : Except Error alpha) : Prop :=
@@ -1106,6 +1146,31 @@ theorem recordBuiltinFunctionCall
   rw [direct] at member
   obtain ⟨calleeId, nodes⟩ := Detail.recordBuiltinFunctionCall_success_nodes accepted
   exact (origins requirement member).mono (by rw [nodes]; exact List.subset_append_left _ _)
+
+theorem recordTraitMethodCall
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (success : Detail.recordTraitMethodCall context source call signature method arguments
+      expected state = .ok result) :
+    Progress state result.2 := by
+  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
+    recorded⟩ := Detail.recordTraitMethodCall_ok success
+  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have freshProgress : Progress state freshState :=
+    of_nodes_eq (Detail.argumentHints_start_field State.nodes (fun _ => rfl) frame.start_eq)
+      (Detail.argumentHints_start_field State.directCallRequirements (fun _ => rfl)
+        frame.start_eq)
+  have unifiedProgress : Progress freshState unifiedState :=
+    of_nodes_eq (Detail.unifyBuiltinFunctionArgumentsEqual_occurrenceState_eq unified).1
+      (unifyBuiltinFunctionArgumentsEqual_direct_unchanged unified)
+  exact freshProgress.trans (unifiedProgress.trans ((addRequirementsWithIds _ _).trans
+    (recordExpressionWithExpected recorded)))
 
 theorem inferMatchPatternFuel {fuel : Nat} {context : Context} {pattern : Syntax.Pattern}
     {expected : Ty} {state : State} {result : TypedMatchPattern × State}
@@ -1426,6 +1491,17 @@ theorem recordBuiltinFunctionCall
     (accepted : Detail.recordBuiltinFunctionCall source callee name function arguments call expected state = .ok result) :
     Progress state result.2 :=
   of_eq (recordBuiltinFunctionCall_classified_unchanged accepted) (DirectCallEvents.recordBuiltinFunctionCall_direct_unchanged accepted)
+
+theorem recordTraitMethodCall
+    {context : Context} {source : Syntax.Expr} {call : ExpressionId}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {arguments : List InferredExpression} {expected : Option Ty} {state : State}
+    {result : InferredExpression × State}
+    (accepted : Detail.recordTraitMethodCall context source call signature method arguments
+      expected state = .ok result) :
+    Progress state result.2 :=
+  of_eq (recordTraitMethodCall_classified_unchanged accepted)
+    (DirectCallEvents.recordTraitMethodCall_direct_unchanged accepted)
 
 theorem inferMatchPatternFuel {fuel : Nat} {context : Context} {pattern : Syntax.Pattern}
     {expected : Ty} {state : State} {result : TypedMatchPattern × State}
