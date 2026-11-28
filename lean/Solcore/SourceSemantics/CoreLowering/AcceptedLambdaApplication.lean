@@ -472,33 +472,6 @@ private theorem monomorphic_context {owner : Resolved.DeclarationId} {context fi
       simp only [mono, TypeSystem.Scheme.mono]
     · exact initial id scheme member
 
-/-- The lambda index of a closure body. -/
-abbrev lambdaIndex {whole : SourceCoreUnifiedCompilation.Compiled} (body : ActualBodyInvocation.LambdaBody whole) :
-    ActualBodyInvocation.Index whole ActualBodyInvocation.ReachedView :=
-  .lambda body
-
-/-- The static receipts of the closure bodies the accepted lambda sites form:
-the row's issued diagnostics and assignment inventory, the coverage of the
-body's compiler tree and the native typing of the body. -/
-structure Bodies (whole : SourceCoreUnifiedCompilation.Compiled) : Prop where
-  issued : ∀ body : ActualBodyInvocation.LambdaBody whole,
-    CallableIndexedOwnedContextualLambdaIssuedRecipes.IssuedAt whole.indexed body.diagnostics
-  assignments : ∀ body : ActualBodyInvocation.LambdaBody whole, ∃ first,
-    SourceCoreAssignmentFaultSites.prepare (CallableIndexedNamedGeneration.source body.named) first =
-      .ok body.receipt.own.assignments
-  covered : ∀ (body : ActualBodyInvocation.LambdaBody whole)
-    (receipt : AcceptedNamedBodyFlow.Body (lambdaIndex body).policy (lambdaIndex body).fuel
-      (lambdaIndex body).compilerSource (lambdaIndex body).scope (lambdaIndex body).statements
-      (lambdaIndex body).result (lambdaIndex body).reasonAt (lambdaIndex body).fellThrough
-      (lambdaIndex body).escaped (lambdaIndex body).body),
-    CellAwareInvocationAcceptedFlow.Covered (lambdaIndex body).source body.function.resultType
-      (CellAwareInvocationAcceptedMatches.Admitted (lambdaIndex body))
-      (CellAwareInvocationAcceptedInputs.Generalized (attachment := fun _ _ _ => True) (lambdaIndex body))
-      receipt.tree
-  native : ∀ body : ActualBodyInvocation.LambdaBody whole, ∃ nativeType,
-    HasType (SourceCoreLocalCell.coreContext (lambdaIndex body).scope ++ body.administrative)
-      (lambdaIndex body).body nativeType whole.indexed.layouts.definitions
-
 private theorem binder_projection {checked : SourceCoreCompatibleCatalog.Checked}
     {source : TypedSource} {scope : SourceCoreLocalCell.Scope} {binder : TypedBinder} {type : Ty}
     (accepted : SourceCoreCompatibleDataExpressions.lowerBinder checked source scope binder = .ok type) :
@@ -632,6 +605,33 @@ def lambdaBody {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} 
   ⟨site.generation, CallableIndexedActualNamedSourceReceipts.header_record whole site.caller, code, site.rootFuel,
     site.policy, site.lowerBody, site.compilation, site.active, site.view, site.source⟩
 
+/-- The lambda index of the body of a closure an accepted lambda site formed. -/
+abbrev lambdaIndex {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
+    {code : CallableIndexedLambdaValues.Code whole.indexed function scope administrative}
+    (site : CellAwarePhysicalFunctionOrigins.AcceptedCode code) :
+    ActualBodyInvocation.Index whole ActualBodyInvocation.ReachedView :=
+  .lambda (lambdaBody site)
+
+/-- The static receipts of the body of a closure an accepted lambda site formed:
+the row's issued diagnostics and assignment inventory, the coverage of the
+body's compiler tree and the native typing of the body. -/
+structure Bodies {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
+    {code : CallableIndexedLambdaValues.Code whole.indexed function scope administrative}
+    (site : CellAwarePhysicalFunctionOrigins.AcceptedCode code) : Prop where
+  issued : CallableIndexedOwnedContextualLambdaIssuedRecipes.IssuedAt whole.indexed site.diagnostics
+  assignments : ∃ first, SourceCoreAssignmentFaultSites.prepare
+    (CallableIndexedNamedGeneration.source site.caller.named) first = .ok site.generation.own.assignments
+  covered : ∀ receipt : AcceptedNamedBodyFlow.Body (lambdaIndex site).policy (lambdaIndex site).fuel
+      (lambdaIndex site).compilerSource (lambdaIndex site).scope (lambdaIndex site).statements
+      (lambdaIndex site).result (lambdaIndex site).reasonAt (lambdaIndex site).fellThrough
+      (lambdaIndex site).escaped (lambdaIndex site).body,
+    CellAwareInvocationAcceptedFlow.Covered (lambdaIndex site).source function.resultType
+      (CellAwareInvocationAcceptedMatches.Admitted (lambdaIndex site))
+      (CellAwareInvocationAcceptedInputs.Generalized (attachment := fun _ _ _ => True) (lambdaIndex site))
+      receipt.tree
+  native : ∃ nativeType, HasType (SourceCoreLocalCell.coreContext (lambdaIndex site).scope ++ administrative)
+    (lambdaIndex site).body nativeType whole.indexed.layouts.definitions
+
 /-- The body's entry frame at its lambda index: the dispatched frame and its
 history, paired with the closure's Source through the lambda's permission. -/
 def frame {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
@@ -642,7 +642,7 @@ def frame {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {admi
     {next : NativeFrame}
     (carried : Carries whole.indexed.ancestry.graph.inputs whole.indexed.ancestry.graph.table next
       (.lambda code.descriptor.id history.ghost) (some history.metadata)) :
-    ActualBodyInvocation.Frame (lambdaIndex (lambdaBody site)) :=
+    ActualBodyInvocation.Frame (lambdaIndex site) :=
   ⟨next, .lambda code.descriptor.id history.ghost, history.metadata, carried,
     .lambda paired (CallableIndexedLambdaTemplatePermission.lambda_allowed code history),
     history.owner.trans (by rw [site.compilation]; rfl), history.active.trans site.active⟩
@@ -688,7 +688,7 @@ def physical {program : Program} {function : Dynamic.Closure} {scope : SourceCor
       inputs functions registry cells arguments nativeArguments before store location current)
     (frameValid : Dynamic.ClosureFrame program function) (ownership : LocalIdentityOwnership function.source)
     (heapTyped : Dynamic.HeapWellTyped inputs.context entry.entry.heap) :
-    CellAwareInvocationPhysical.Physical (attachment := fun _ _ _ => True) whole (lambdaIndex (lambdaBody site))
+    CellAwareInvocationPhysical.Physical (attachment := fun _ _ _ => True) whole (lambdaIndex site)
       inputs.context (code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ scope)
       entry.entry.canonical entry.entry.mapping entry.entry.world entry.entry.heap entry.entry.store
       entry.entry.environment :=
@@ -782,18 +782,18 @@ private theorem site_ownership {function : Dynamic.Closure} {scope : SourceCoreL
 
 /-- The write inputs at the lambda index are the row's: the assignment table,
 place diagnostics and owner of `Index.lambda` are those of the row. -/
-def writes (bodies : Bodies whole) {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope}
-    {administrative : Core.Context}
+def writes {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
     {code : CallableIndexedLambdaValues.Code whole.indexed function scope administrative}
-    (site : CellAwarePhysicalFunctionOrigins.AcceptedCode code) {invocation : Staging.Recursive.Scope}
+    (site : CellAwarePhysicalFunctionOrigins.AcceptedCode code) (bodies : Bodies site)
+    {invocation : Staging.Recursive.Scope}
     (sourceEq : invocation.source = function.source) :
     CellAwareInvocationAcceptedInputs.Writes (receiving := completion.result.context.registry)
       (functions := rootFunctions) (protocol := CallableIndexedOwnedPhysicalCanonicalState.protocol headers keys 1)
-      (lambdaIndex (lambdaBody site)) invocation faults :=
+      (lambdaIndex site) invocation faults :=
   { CellAwareInvocationAcceptedNamedInvocation.writes (headers := headers) (bodyRegistry := bodyRegistry)
       (semanticFaults := semanticFaults) profile site.generation
-      (CallableIndexedActualNamedSourceReceipts.header_record whole site.caller) (bodies.issued (lambdaBody site))
-      (bodies.assignments (lambdaBody site)) receiver
+      (CallableIndexedActualNamedSourceReceipts.header_record whole site.caller) bodies.issued bodies.assignments
+      receiver
       (protocol := CallableIndexedOwnedPhysicalCanonicalState.protocol headers keys 1) (sourceEq.trans site.source)
       (site.source ▸ site.unique) with }
 
@@ -924,12 +924,7 @@ include profile receiver support artifact checked in
 /-- Applying a closure an accepted lambda site formed agrees with the staged
 Source application: the closure's body runs at its own lambda index on the
 slot-retaining protocol, given its accepted-expression meaning at the grade. -/
-theorem preserves (bodies : Bodies whole) (size : Nat)
-    (expressions : ∀ (body : ActualBodyInvocation.LambdaBody whole) {child : Staging.Recursive.Scope},
-      (stages).Closure body.function child →
-      CellAwareInvocationAcceptedInputs.Expressions (attachment := fun _ _ _ => True)
-        (receiving := completion.result.context.registry) (functions := rootFunctions) bridge (lambdaIndex body)
-        stages child faults size)
+theorem preserves (size : Nat)
     {scope : SourceCoreLocalCell.Scope} {mapping : LocationMap} {world : StoreTyping} {before : Dynamic.Heap}
     {store : Store} {canonical : Environment}
     (caller : State headers keys ⟨scope, mapping, world, before, store, canonical⟩)
@@ -955,6 +950,11 @@ theorem preserves (bodies : Bodies whole) (size : Nat)
     (slots : CallableIndexedOwnedPhysicalGlobals.Slots whole 1 capturedScope captured.canonical)
     (paired : CallableAppliedDynamicSourceMaterialization.Pair whole.indexed.ancestry.graph.inputs
       history.ghost history.metadata function.source)
+    (bodies : Bodies site)
+    (expressions : ∀ {child : Staging.Recursive.Scope}, (stages).Closure function child →
+      CellAwareInvocationAcceptedInputs.Expressions (attachment := fun _ _ _ => True)
+        (receiving := completion.result.context.registry) (functions := rootFunctions) bridge (lambdaIndex site)
+        stages child faults size)
     {sourceTypes : List TypeSystem.Ty} {nativeTypes : List Ty} {sources : List Dynamic.Value}
     {payloads : List Value}
     (bundle : TypeSystem.Ty.productMany sourceTypes = parameter)
@@ -1012,20 +1012,20 @@ theorem preserves (bodies : Bodies whole) (size : Nat)
       ⟨code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ capturedScope,
         entry.entry.mapping, entry.entry.world, entry.entry.heap, entry.entry.store, entry.entry.canonical⟩ :=
     ⟨⟨reached, slotsFact⟩, (cache.install (row_read caller owner) entry.next).extend entry.entry.frame⟩
-  obtain ⟨receipt⟩ := (lambdaIndex (lambdaBody site)).body_receipt
+  obtain ⟨receipt⟩ := (lambdaIndex site).body_receipt
   have meaning := CellAwareInvocationAcceptedFlow.body_preserves (attachment := fun _ _ _ => True) bridge
     (CallableIndexedOwnedPhysicalCanonicalState.bindings 1)
-    (CallableIndexedOwnedPhysicalCanonicalState.administrativeTransport 1) (lambdaIndex (lambdaBody site))
+    (CallableIndexedOwnedPhysicalCanonicalState.administrativeTransport 1) (lambdaIndex site)
     (CellAwareInvocationAcceptedGlobalSlots.producer
       (catalog := CompatibleEquality.storageCatalog whole.compatible.checked.catalog) (headers := headers)
       (keys := keys) 1 accepted)
     (CallableIndexedAmbient.frame_registered whole.indexed) stages child faults captured.administrative
-    (Staging.Recursive.Size.stepSize [bodySize]) (expressions (lambdaBody site) selected)
-    (writes profile receiver bodies site sourceEq) support.registryBodies artifact checked sourceEq
+    (Staging.Recursive.Size.stepSize [bodySize]) (expressions selected)
+    (writes profile receiver site bodies sourceEq) support.registryBodies artifact checked sourceEq
     (sourceEq ▸ site.unique) (control := {returnType := function.resultType})
     (expected := function.resultType) rfl rfl
     (body_signatures site bodyRuntime.1) functionTyped (result_projection site) receipt
-    (bodies.covered (lambdaBody site) receipt) (bodies.native (lambdaBody site)) (Nat.le_succ bodySize)
+    (bodies.covered receipt) bodies.native (Nat.le_succ bodySize)
     (mapping := entry.entry.mapping) (world := entry.entry.world)
     (actualContext := CellAwareParameterTyped.prefixContext code.receipt.loweredParameters entry.entry.copiedContext)
     (environment := entry.entry.environment) (canonical := entry.entry.canonical) (actual := entry.entry.actualBody)
@@ -1060,12 +1060,7 @@ include profile receiver support artifact checked in
 formed reconstructs a staged Source application at an independent grade, given
 the closure body's staged scope and its accepted-expression meaning at the
 native grade. -/
-theorem reflects (bodies : Bodies whole) (size : Nat)
-    (expressions : ∀ (body : ActualBodyInvocation.LambdaBody whole) {child : Staging.Recursive.Scope},
-      (stages).Closure body.function child →
-      CellAwareInvocationAcceptedInputs.Expressions (attachment := fun _ _ _ => True)
-        (receiving := completion.result.context.registry) (functions := rootFunctions) bridge (lambdaIndex body)
-        stages child faults size)
+theorem reflects (size : Nat)
     {scope : SourceCoreLocalCell.Scope} {mapping : LocationMap} {world : StoreTyping} {before : Dynamic.Heap}
     {store : Store} {canonical : Environment}
     (caller : State headers keys ⟨scope, mapping, world, before, store, canonical⟩)
@@ -1091,6 +1086,11 @@ theorem reflects (bodies : Bodies whole) (size : Nat)
     (slots : CallableIndexedOwnedPhysicalGlobals.Slots whole 1 capturedScope captured.canonical)
     (paired : CallableAppliedDynamicSourceMaterialization.Pair whole.indexed.ancestry.graph.inputs
       history.ghost history.metadata function.source)
+    (bodies : Bodies site)
+    (expressions : ∀ {child : Staging.Recursive.Scope}, (stages).Closure function child →
+      CellAwareInvocationAcceptedInputs.Expressions (attachment := fun _ _ _ => True)
+        (receiving := completion.result.context.registry) (functions := rootFunctions) bridge (lambdaIndex site)
+        stages child faults size)
     {child : Staging.Recursive.Scope} (selected : (stages).Closure function child)
     {sourceTypes : List TypeSystem.Ty} {nativeTypes : List Ty} {sources : List Dynamic.Value}
     {payloads : List Value}
@@ -1148,18 +1148,18 @@ theorem reflects (bodies : Bodies whole) (size : Nat)
       ⟨code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ capturedScope,
         entry.entry.mapping, entry.entry.world, entry.entry.heap, entry.entry.store, entry.entry.canonical⟩ :=
     ⟨⟨reached, slotsFact⟩, (cache.install (row_read caller owner) entry.next).extend entry.entry.frame⟩
-  obtain ⟨receipt⟩ := (lambdaIndex (lambdaBody site)).body_receipt
+  obtain ⟨receipt⟩ := (lambdaIndex site).body_receipt
   have meaning := CellAwareInvocationAcceptedFlow.body_reflects (attachment := fun _ _ _ => True) bridge
     (CallableIndexedOwnedPhysicalCanonicalState.bindings 1)
-    (CallableIndexedOwnedPhysicalCanonicalState.administrativeTransport 1) (lambdaIndex (lambdaBody site))
+    (CallableIndexedOwnedPhysicalCanonicalState.administrativeTransport 1) (lambdaIndex site)
     (CellAwareInvocationAcceptedGlobalSlots.producer
       (catalog := CompatibleEquality.storageCatalog whole.compatible.checked.catalog) (headers := headers)
       (keys := keys) 1 accepted)
     (CallableIndexedAmbient.frame_registered whole.indexed) stages child faults captured.administrative size
-    (expressions (lambdaBody site) selected) (writes profile receiver bodies site sourceEq) support.registryBodies
+    (expressions selected) (writes profile receiver site bodies sourceEq) support.registryBodies
     artifact checked sourceEq (sourceEq ▸ site.unique) (control := {returnType := function.resultType})
     (expected := function.resultType) rfl rfl (body_signatures site bodyRuntime.1) functionTyped
-    (result_projection site) receipt (bodies.covered (lambdaBody site) receipt) (bodies.native (lambdaBody site))
+    (result_projection site) receipt (bodies.covered receipt) bodies.native
     (Nat.le_of_lt (Nat.lt_trans nativeLess smaller))
     (mapping := entry.entry.mapping) (world := entry.entry.world)
     (actualContext := CellAwareParameterTyped.prefixContext code.receipt.loweredParameters entry.entry.copiedContext)
