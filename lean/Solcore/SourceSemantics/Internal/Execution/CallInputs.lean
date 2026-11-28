@@ -755,6 +755,7 @@ theorem inputs_place
   cases step with
   | place_group => exact ⟨inputs.ready, inputs.wellFormed, inputs.catalog, trivial⟩
   | place_index_base => exact ⟨inputs.ready, inputs.wellFormed, inputs.catalog, trivial⟩
+  | place_field_base => exact ⟨inputs.ready, inputs.wellFormed, inputs.catalog, trivial⟩
   | @place_index_key fuel context source initial final result base key brackets baseValue baseState keyState valueState fitted childFinal keyType valueType keyValue _ _ baseAccepted keyFresh valueFresh fitting _ =>
       have baseProperties := inferPlaceFuel_inferenceProperties inputs.ready inputs.catalog.formation inputs.catalog.canonical baseAccepted
       have keyProperties := fresh_eq_inferenceProperties baseProperties.2.1 keyFresh

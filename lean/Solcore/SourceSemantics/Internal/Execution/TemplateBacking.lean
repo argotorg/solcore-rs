@@ -982,6 +982,23 @@ theorem place_group
   have childInputs := step.inputs inputs
   exact backed
 
+theorem place_field_base
+      {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
+      {initial final : State} {result : PlaceResolution}
+      {base : Syntax.Expr} {dot : Syntax.SourceSpan} {name : Syntax.Identifier}
+      {value : PlaceResolution} {childFinal : State}
+      (accepted : (CallIndex.place (fuel + 1) context source initial result final).Accepted)
+      (form : source.value = .field base dot name)
+      (child : (CallIndex.place fuel context base initial value childFinal).Accepted)
+      (inputs : (CallIndex.place (fuel + 1) context source initial result final).Inputs)
+      (backed : LiveTemplatesBacked initial) :
+      LiveTemplatesBacked (CallIndex.place fuel context base initial value childFinal).initial := by
+  have step : ChildStep (CallIndex.place (fuel + 1) context source initial result final)
+      (CallIndex.place fuel context base initial value childFinal) :=
+    .place_field_base accepted form child
+  have childInputs := step.inputs inputs
+  exact backed
+
 theorem place_index_base
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
       {initial final : State} {result : PlaceResolution}
@@ -1649,6 +1666,7 @@ theorem ChildStep.liveTemplatesBacked {parent child : CallIndex}
   | solve | apply ActualTemplateBacking.assignedValue_value <;> assumption
   | solve | apply ActualTemplateBacking.place_group <;> assumption
   | solve | apply ActualTemplateBacking.place_index_base <;> assumption
+  | solve | apply ActualTemplateBacking.place_field_base <;> assumption
   | solve | apply ActualTemplateBacking.place_index_key <;> assumption
   | solve | apply ActualTemplateBacking.constructorApplication_arguments <;> assumption
   | solve | apply ActualTemplateBacking.constructorArguments_head <;> assumption

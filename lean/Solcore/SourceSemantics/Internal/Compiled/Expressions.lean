@@ -5389,9 +5389,46 @@ theorem placeRootedSoundness_for
         exact inferPlaceFuel_index_sound_of_actual_typed_children baseSuccess unifySuccess keySuccess placeEq
           baseInvariant.substitutionExtension keyInvariant.substitutionExtension
           boundary.extension baseTyped keyTyped
+      case field base dot name =>
+        obtain ⟨basePlace, index, member, baseSuccess, found, placeEq⟩ :=
+          Detail.inferPlaceFuel_success_field_facts form boundary.accepted
+        have baseReferences : ∀ keyId, .expression keyId ∈ basePlace.references →
+            .expression keyId ∈ place.references := by
+          intro keyId keyMember
+          rw [placeEq]
+          change _ ∈ (basePlace.projections ++
+            [PlaceProjection.member name.value index]).flatMap PlaceProjection.references
+          rw [List.flatMap_append]
+          exact List.mem_append.mpr (Or.inl keyMember)
+        have baseTyped := (induction (fun smaller below => expressionSound smaller
+          (Nat.lt_trans below (Nat.lt_succ_self childFuel)))
+          (descend here (ChildStep.place_field_base boundary.accepted form baseSuccess)) ({
+            accepted := baseSuccess
+            interfaces := boundary.interfaces
+            extension := boundary.extension
+            scope := boundary.scope
+            invariant := boundary.invariant
+            actual := boundary.actual
+            operational := boundary.operational
+            rawKeys := fun keyId keyMember => boundary.rawKeys keyId (baseReferences keyId keyMember)
+            integerPatterns := boundary.integerPatterns
+            integerLiterals := boundary.integerLiterals
+            requirements := boundary.requirements
+            covered := fun keyId keyMember => boundary.covered keyId (baseReferences keyId keyMember)
+            actualCovered := fun keyId keyMember =>
+              boundary.actualCovered keyId (baseReferences keyId keyMember)
+          } : PlaceBoundary selected childFuel inferenceContext base initial basePlace final frames
+            target)).1
+        have targetSignaturesEq : target.signatures = inferenceContext.signatures :=
+          boundary.invariant.signatures_eq_whole.trans boundary.scope.signatures.symm
+        rw [placeEq]
+        rw [selected.body.resources.source_eq] at baseTyped ⊢
+        exact inferPlaceFuel_field_sound_of_typed_base
+          (by rw [targetSignaturesEq]; exact catalog) targetSignaturesEq.symm found
+          boundary.extension baseTyped
       all_goals
         have success := boundary.accepted
-        simp [Detail.inferPlaceFuel, form] at success
+        simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, form, bind, Except.bind] at success
 
 theorem placeRootedSoundness
     (checked : Frontend.checkProgram raw fuel = .ok compiled.program) :

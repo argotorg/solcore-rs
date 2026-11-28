@@ -1989,7 +1989,18 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
   case case68 =>
     simp_all [InferPlaceFuelFormation, inferPlaceFuel]
   case case71 =>
-    simp_all [InferPlaceFuelFormation, inferPlaceFuel]
+    intros context target initial fuel notIdentifier notGroup notIndex baseInduction
+    unfold InferPlaceFuelFormation at *
+    intro ready nodes formed formation result success continuation capture
+    obtain ⟨base, dot, name, targetEq⟩ :=
+      inferPlaceFuel_success_field_target notIdentifier notGroup notIndex success
+    obtain ⟨basePlace, index, member, baseRun, found, placeEq⟩ :=
+      inferPlaceFuel_success_field_facts targetEq success
+    have baseFormation := baseInduction base ready nodes formed formation
+      (basePlace, result.2) baseRun continuation capture
+    rw [placeEq]
+    exact ⟨(structField_projection formation.catalog formation.toFormationContext.signatures.symm
+      found continuation baseFormation.1).2, baseFormation.2⟩
   case case73 =>
     simp [InferExprsFuelFormation, inferExprsFuel]
   case case76 =>

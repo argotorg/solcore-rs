@@ -1047,9 +1047,31 @@ theorem nominal_arguments_variablesBelow {next : Nat} {id : Resolved.Declaration
       · exact parts.2
       · exact step.2 argument member
 
+/-- A struct field's type is below a ready state's next variable whenever its base's type is: it
+is its constructor's payload type at the arguments of the base's resolved type. -/
+theorem structFieldOf?_type_variablesBelow {context : Context} {state : State} {base : Ty}
+    {name : String} {index : Nat} {member : Ty}
+    (ready : state.InferenceReady)
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (below : base.VariablesBelow state.inference.next)
+    (found : structFieldOf? context (state.resolve base) name = some (index, member)) :
+    member.VariablesBelow state.inference.next := by
+  obtain ⟨dataType, constructor, arguments, typeEq, dataMember, constructorsEq, payloadEq⟩ :=
+    structFieldOf?_some found
+  have resolvedBelow : (state.resolve base).VariablesBelow state.inference.next :=
+    ready.solved.variablesBelow_apply below
+  rw [typeEq] at resolvedBelow
+  have constructorMember : constructor ∈ dataType.constructors := by
+    rw [constructorsEq]
+    exact List.mem_singleton_self _
+  have payloadsBelow := (instantiateDataConstructor_types_variablesBelow (dataType := dataType)
+    (nominal_arguments_variablesBelow resolvedBelow)
+    (validated.data_constructor_payloadTypes_variablesBelow dataMember constructorMember
+      state.inference.next)).1
+  exact payloadsBelow _ (List.mem_of_getElem? payloadEq)
+
 /-- A field read's recorded type is below a ready state's next variable whenever its base's type
-is: an array's length is closed, and a struct's field is its constructor's payload type at the
-arguments of the base's resolved type. -/
+is: an array's length is closed, and a struct's field is as `structFieldOf?` finds it. -/
 theorem FieldReadRecord.type_variablesBelow {context : Context} {state : State}
     {base : InferredExpression} {name : String} {type : Ty} {form : ExpressionForm}
     (ready : state.InferenceReady)
@@ -1059,20 +1081,7 @@ theorem FieldReadRecord.type_variablesBelow {context : Context} {state : State}
     type.VariablesBelow state.inference.next := by
   cases read with
   | length => exact Ty.variablesBelow_constructor _ _
-  | member found =>
-      obtain ⟨dataType, constructor, arguments, typeEq, dataMember, constructorsEq, payloadEq⟩ :=
-        structFieldOf?_some found
-      have resolvedBelow : (state.resolve base.type).VariablesBelow state.inference.next :=
-        ready.solved.variablesBelow_apply below
-      rw [typeEq] at resolvedBelow
-      have constructorMember : constructor ∈ dataType.constructors := by
-        rw [constructorsEq]
-        exact List.mem_singleton_self _
-      have payloadsBelow := (instantiateDataConstructor_types_variablesBelow (dataType := dataType)
-        (nominal_arguments_variablesBelow resolvedBelow)
-        (validated.data_constructor_payloadTypes_variablesBelow dataMember constructorMember
-          state.inference.next)).1
-      exact payloadsBelow _ (List.mem_of_getElem? payloadEq)
+  | member found => exact structFieldOf?_type_variablesBelow ready validated below found
 
 /-- A field read's record refers to its base alone. -/
 theorem FieldReadRecord.references_eq {context : Context} {state : State}
@@ -14465,8 +14474,18 @@ private theorem inferFuel_inferenceProperties_internal :
                       (valueProperties.1.trans fromValueToKey)),
                   keyExpressionProperties.2.1, resolvedValueBelow⟩
   case case71 =>
-    simp_all [InferPlaceFuelInferenceProperties, inferPlaceFuel, bind,
-      Except.bind]
+    intros context target initial fuel notIdentifier notGroup notIndex baseInduction
+    unfold InferPlaceFuelInferenceProperties at *
+    intro ready validated canonical result success
+    obtain ⟨base, dot, name, targetEq⟩ :=
+      inferPlaceFuel_success_field_target notIdentifier notGroup notIndex success
+    obtain ⟨basePlace, index, member, baseRun, found, placeEq⟩ :=
+      inferPlaceFuel_success_field_facts targetEq success
+    have baseProperties := baseInduction base ready validated canonical
+      (basePlace, result.2) baseRun
+    rw [placeEq]
+    exact ⟨baseProperties.1, baseProperties.2.1,
+      structFieldOf?_type_variablesBelow baseProperties.2.1 validated baseProperties.2.2 found⟩
   case case72 =>
     intros fuel context target operator value initial placeInduction
       valueInduction

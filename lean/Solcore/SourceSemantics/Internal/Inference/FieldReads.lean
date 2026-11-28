@@ -7,7 +7,8 @@ import Solcore.Frontend.SourceInference.Internal.ExpressionProperties
 A read of a struct's field (`Detail.structFieldOf?`) selects one payload position of the struct's
 one constructor, at the arguments of the nominal type it reads. These laws give the read the
 Source's rule for `ExpressionForm.member`: the selected payload type is admissible, and the
-projection is uniform (`UniformMemberProjection`).
+projection is uniform (`UniformMemberProjection`). A field place appends the same projection to
+its base place (`SourcePlaceHasType.snocMember`).
 -/
 
 set_option autoImplicit false
@@ -110,28 +111,28 @@ theorem uniformMemberProjection_structField {context : Context}
     rw [payloads]
     exact payload
 
-/-- A struct field read's projection at the final substitution, wherever the base's final type is
+/-- A struct field's projection at the final substitution, wherever the base's final type is
 admissible: the base's final type is the struct's nominal type at the final arguments, and the
 field is the constructor's payload type there. -/
 theorem structField_projection
     {active : SourceSemantics.Context} {inference : SourceInference.Context}
-    {substitution : Substitution} {state : State} {base : InferredExpression}
+    {substitution : Substitution} {state : State} {baseType : Ty}
     {name : String} {index : Nat} {member : Ty}
     (catalog : SignatureCatalogWellFormed active.signatures)
     (signaturesEq : inference.signatures = active.signatures)
-    (found : Detail.structFieldOf? inference (state.resolve base.type) name = some (index, member))
+    (found : Detail.structFieldOf? inference (state.resolve baseType) name = some (index, member))
     (extension : substitution.SemanticallyExtends state.inference.substitution)
-    (baseAdmissible : TypeAdmissible active (substitution.apply base.type)) :
-    UniformMemberProjection active (substitution.apply base.type) index
+    (baseAdmissible : TypeAdmissible active (substitution.apply baseType)) :
+    UniformMemberProjection active (substitution.apply baseType) index
         (substitution.apply member) ∧
       TypeAdmissible active (substitution.apply member) := by
   obtain ⟨dataType, constructor, arguments, resolvedEq, dataMem, constructorsEq, payloadEq⟩ :=
     Detail.structFieldOf?_some found
   rw [signaturesEq] at dataMem
-  have baseTypeEq : substitution.apply base.type =
+  have baseTypeEq : substitution.apply baseType =
       Ty.nominal dataType.id (arguments.map substitution.apply) := by
-    rw [← extension base.type]
-    change substitution.apply (state.resolve base.type) = _
+    rw [← extension baseType]
+    change substitution.apply (state.resolve baseType) = _
     rw [resolvedEq, StructuralSubstitution.applyFlexible_nominal]
   rw [baseTypeEq] at baseAdmissible ⊢
   have dataWellFormed := catalog.data_semantic dataType dataMem
@@ -178,5 +179,64 @@ theorem member_formType
   obtain ⟨projection, memberAdmissible⟩ := structField_projection catalog signaturesEq found
     extension baseTyped.type_admissible
   exact ⟨.member baseTyped projection, memberAdmissible⟩
+
+/-- A typed place's type is admissible: its root's is, and each projection keeps admissibility (a
+mapping's value, a member's selected type, an array's element). -/
+theorem SourceInferenceSoundness.sourcePlace_type_admissible {source : TypedSource}
+    {context : SourceSemantics.Context} {place : PlaceResolution} {type : Ty}
+    (typed : SourcePlaceHasType source context place type) :
+    TypeAdmissible context type := by
+  have projections {before after : Ty} {projections : List PlaceProjection}
+      (typed : SourceProjectionsHaveType source context before projections after)
+      (valid : TypeAdmissible context before) : TypeAdmissible context after := by
+    induction projections generalizing before after with
+    | nil => cases typed; exact valid
+    | cons projection rest induction =>
+      cases typed with
+      | index key tail => exact induction tail (TypeAdmissible.mapping_value valid)
+      | member selected tail => exact induction tail selected.member_type_admissible
+      | element _ tail => exact induction tail (TypeAdmissible.array_element valid)
+  cases typed with
+  | intro root rest _ => exact projections rest root.type_admissible
+
+/-- Appending one uniform member projection to a typed place gives a place at the member's
+type. -/
+theorem SourcePlaceHasType.snocMember
+    {source : TypedSource} {context : SourceSemantics.Context}
+    {place : PlaceResolution} {name : String} {index : Nat}
+    {baseType memberType : Ty}
+    (baseTyped : SourcePlaceHasType source context place baseType)
+    (selected : UniformMemberProjection context baseType index memberType) :
+    SourcePlaceHasType source context {
+      place with
+      projections := place.projections ++ [PlaceProjection.member name index]
+      type := memberType
+    } memberType := by
+  cases baseTyped with
+  | intro rootType projectionsType _ =>
+      exact .intro rootType
+        (SourceProjectionsHaveType.append projectionsType (.member selected (.nil _))) rfl
+
+/-- A field place is typed in the final source wherever its base place is: the place appends the
+uniform member projection of the base's final struct type. -/
+theorem inferPlaceFuel_field_sound_of_typed_base
+    {source : TypedSource} {outer : Substitution} {target : SourceSemantics.Context}
+    {inference : SourceInference.Context} {state : State}
+    {basePlace : PlaceResolution} {name : String} {index : Nat} {member : Ty}
+    (catalog : SignatureCatalogWellFormed target.signatures)
+    (signaturesEq : inference.signatures = target.signatures)
+    (found : Detail.structFieldOf? inference (state.resolve basePlace.type) name =
+      some (index, member))
+    (outerBase : outer.SemanticallyExtends state.inference.substitution)
+    (baseTyped : SourcePlaceHasType (source.applySubstitution outer) target
+      (basePlace.applySubstitution outer) (outer.apply basePlace.type)) :
+    SourcePlaceHasType (source.applySubstitution outer) target
+      ({ basePlace with
+          projections := basePlace.projections ++ [PlaceProjection.member name index]
+          type := member }.applySubstitution outer)
+      (outer.apply member) := by
+  obtain ⟨projection, _⟩ := structField_projection catalog signaturesEq found outerBase
+    (SourceInferenceSoundness.sourcePlace_type_admissible baseTyped)
+  exact SourcePlaceHasType.snocMember baseTyped projection
 
 end Solcore.SourceSemantics

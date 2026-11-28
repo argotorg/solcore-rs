@@ -863,6 +863,11 @@ theorem ChildStep.local_suffix {parent child : CallIndex} (step : ChildStep pare
       all_goals simp only [CallIndex.Accepted] at *
       all_goals unfold inferPlaceFuel at accepted
       finish_local_suffix accepted
+  | place_field_base accepted form child =>
+      simp only [CallIndex.Accepted] at accepted child
+      obtain ⟨_, _, _, baseRun, _, _⟩ := Detail.inferPlaceFuel_success_field_facts form accepted
+      cases Except.ok.inj (baseRun.symm.trans child)
+      exact Nat.le_refl _
   | constructorApplication_arguments accepted arity fitting child =>
       all_goals simp only [CallIndex.Accepted] at *
       all_goals simp only [CallIndex.Accepted, inferConstructorApplicationFuel] at accepted

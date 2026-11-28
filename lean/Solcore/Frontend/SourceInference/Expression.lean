@@ -1745,6 +1745,21 @@ def fieldReadsBase (name : Syntax.Identifier) (base : Syntax.Expr) (state : Stat
     | .identifier baseName => (state.lookupBinder? baseName.value).isSome
     | _ => true
 
+/-- A field place's base and field, `e.f`; any other target the place grammar does not take is no
+place. -/
+def fieldPlaceParts (target : Syntax.Expr) : Except Error (Syntax.Expr × Syntax.Identifier) :=
+  match target.value with
+  | .field base _ name => .ok (base, name)
+  | _ => .error (.invalidAssignmentTarget target.span)
+
+/-- The field a place names on its base place's struct type, as a read finds it
+(`structFieldOf?`); a name the base's type has no field of is refused as a read of it is. -/
+def fieldPlaceStep (context : Context) (base : PlaceResolution) (name : Syntax.Identifier)
+    (state : State) : Except Error (Nat × Ty) :=
+  match structFieldOf? context (state.resolve base.type) name.value with
+  | some found => .ok found
+  | none => .error (.unsupportedExpression "field")
+
 /-- The array of `Length.length(a)`: its one argument, once inference has made
 its type a memory array (`arrayLengthOf`). Another row of arguments is
 rejected. -/
@@ -3628,8 +3643,9 @@ mutual
       (.constructor instantiation (arguments.map (·.id))) [] expected state
 
   /-- Resolve the deliberately narrow assignable-place grammar.  A place is
-  rooted at a monomorphic local and may traverse mapping indexes; every index
-  expression is inferred exactly once and retained by occurrence identity. -/
+  rooted at a monomorphic local and may traverse mapping indexes, memory array
+  elements and struct fields; every index expression is inferred exactly once
+  and retained by occurrence identity. -/
   def inferPlaceFuel (fuel : Nat) (context : Context)
       (target : Syntax.Expr) (state : State) :
       Except Error (PlaceResolution × State) :=
@@ -3666,7 +3682,18 @@ mutual
               projections := base.projections ++ [placeIndexProjection valueState base.type key.id]
               type := state.resolve valueType
             }, state)
-        | _ => throw (.invalidAssignmentTarget target.span)
+        -- A struct's field, `e.f`, on a base place, at the field's type as a read finds it. The
+        -- choice of the base (`fieldPlaceParts`) keeps this the arm's one case of
+        -- `inferExprFuel.mutual_induct`; any other target is no place.
+        | _ => do
+            let (base, name) ← fieldPlaceParts target
+            let (base, state) ← inferPlaceFuel fuel context base state
+            let (index, member) ← fieldPlaceStep context base name state
+            pure ({
+              base with
+              projections := base.projections ++ [.member name.value index]
+              type := member
+            }, state)
 
   def inferAssignedValueFuel (fuel : Nat) (context : Context)
       (target : Syntax.Expr) (operator : Syntax.ValueAssignOp)
@@ -4153,6 +4180,67 @@ inductive FieldReadRecord (context : Context) (state : State) (base : InferredEx
       (lengthName : name = "length")
       (array : (state.resolve base.type).viewElement? = some element) :
       FieldReadRecord context state base name (.fixed .uint256) (.arrayLength base.id)
+
+/-- A field place's parts are those of the target's `e.f`. -/
+theorem fieldPlaceParts_ok {target base : Syntax.Expr} {name : Syntax.Identifier}
+    (parts : fieldPlaceParts target = .ok (base, name)) :
+    ∃ dot, target.value = .field base dot name := by
+  unfold fieldPlaceParts at parts
+  split at parts
+  · next fieldBase dot fieldName targetEq =>
+      cases parts
+      exact ⟨dot, targetEq⟩
+  · cases parts
+
+/-- A successful place that is no local, group or index is a field place, the one form the
+place inference's last arm takes. -/
+theorem inferPlaceFuel_success_field_target {fuel : Nat} {context : Context}
+    {target : Syntax.Expr} {initial : State} {result : PlaceResolution × State}
+    (notIdentifier : ∀ name, ¬target.value = .identifier name)
+    (notGroup : ∀ inner, ¬target.value = .group inner)
+    (notIndex : ∀ base brackets key, ¬target.value = .index base brackets key)
+    (success : inferPlaceFuel (fuel + 1) context target initial = .ok result) :
+    ∃ base dot name, target.value = .field base dot name := by
+  unfold inferPlaceFuel at success
+  split at success
+  · next name targetEq => exact absurd targetEq (notIdentifier name)
+  · next inner targetEq => exact absurd targetEq (notGroup inner)
+  · next base brackets key targetEq => exact absurd targetEq (notIndex base brackets key)
+  · cases parts : fieldPlaceParts target with
+    | error error => simp [parts, bind, Except.bind] at success
+    | ok pair =>
+        obtain ⟨dot, targetEq⟩ := fieldPlaceParts_ok parts
+        exact ⟨pair.1, dot, pair.2, targetEq⟩
+
+/-- Invert a successful field place, `e.f`: the base place at the same state, and the field
+`structFieldOf?` finds on the base's resolved type appended at its type. -/
+theorem inferPlaceFuel_success_field_facts {fuel : Nat} {context : Context}
+    {target base : Syntax.Expr} {dot : Syntax.SourceSpan} {name : Syntax.Identifier}
+    {initial final : State} {place : PlaceResolution}
+    (targetEq : target.value = .field base dot name)
+    (success : inferPlaceFuel (fuel + 1) context target initial = .ok (place, final)) :
+    ∃ basePlace index member,
+      inferPlaceFuel fuel context base initial = .ok (basePlace, final) ∧
+        structFieldOf? context (final.resolve basePlace.type) name.value = some (index, member) ∧
+        place = { basePlace with
+          projections := basePlace.projections ++ [.member name.value index]
+          type := member } := by
+  unfold inferPlaceFuel at success
+  simp only [targetEq, fieldPlaceParts, bind, Except.bind] at success
+  cases baseResult : inferPlaceFuel fuel context base initial with
+  | error error => simp [baseResult] at success
+  | ok pair =>
+      rcases pair with ⟨basePlace, baseState⟩
+      simp only [baseResult] at success
+      cases found : structFieldOf? context (baseState.resolve basePlace.type) name.value with
+      | none => simp [fieldPlaceStep, found] at success
+      | some selected =>
+          rcases selected with ⟨index, member⟩
+          simp only [fieldPlaceStep, found, pure, Pure.pure, Except.pure] at success
+          injection success with resultEq
+          injection resultEq with placeEq finalEq
+          subst finalEq
+          exact ⟨basePlace, index, member, rfl, found, placeEq.symm⟩
 
 /-- Invert a successful field read, a field that names no constructor and no qualified value
 (`qualifiedValueReference?`): the base, inferred with no expected type, and the read's record, a

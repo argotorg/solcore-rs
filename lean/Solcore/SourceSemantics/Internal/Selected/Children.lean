@@ -1021,22 +1021,6 @@ set_option Elab.async false
 namespace Solcore.SourceSemantics.SourceInferenceSoundness
 open Frontend Frontend.SourceInference TypeSystem
 
-theorem sourcePlace_type_admissible {source : TypedSource} {context : SourceSemantics.Context}
-    {place : PlaceResolution} {type : Ty} (typed : SourcePlaceHasType source context place type) :
-    TypeAdmissible context type := by
-  have projections {before after : Ty} {projections : List PlaceProjection}
-      (typed : SourceProjectionsHaveType source context before projections after)
-      (valid : TypeAdmissible context before) : TypeAdmissible context after := by
-    induction projections generalizing before after with
-    | nil => cases typed; exact valid
-    | cons projection rest induction =>
-      cases typed with
-      | index key tail => exact induction tail (TypeAdmissible.mapping_value valid)
-      | member selected tail => exact induction tail selected.member_type_admissible
-      | element _ tail => exact induction tail (TypeAdmissible.array_element valid)
-  cases typed with
-  | intro root rest _ => exact projections rest root.type_admissible
-
 theorem ActualStateInvariant.ofPlace
     {fuel : Nat} {context : Frontend.SourceInference.Context} {target : Syntax.Expr}
     {initial final : State} {place : PlaceResolution} {source : TypedSource}
@@ -1244,7 +1228,36 @@ theorem actualInferPlaceFuelRootedSoundness :
           baseInvariant.substitutionExtension
           keyInvariant.substitutionExtension finalSubstitutionExtension
           baseTyped keyTyped
-      all_goals simp [Detail.inferPlaceFuel, targetEq] at success
+      case field base dot name =>
+        obtain ⟨basePlace, index, member, baseSuccess, found, placeEq⟩ :=
+          Detail.inferPlaceFuel_success_field_facts targetEq success
+        subst placeEq
+        have baseReferences : ∀ key, .expression key ∈ basePlace.references →
+            .expression key ∈ ({ basePlace with
+              projections := basePlace.projections ++ [PlaceProjection.member name.value index]
+              type := member } : PlaceResolution).references := by
+          intro key keyMember
+          change _ ∈ (basePlace.projections ++
+            [PlaceProjection.member name.value index]).flatMap PlaceProjection.references
+          rw [List.flatMap_append]
+          exact List.mem_append.mpr (Or.inl keyMember)
+        have semanticSignaturesEq : semanticContext.signatures = inferenceContext.signatures :=
+          invariant.signatures_eq_whole.trans signaturesEq.symm
+        have baseTyped := induction
+          (fun childFuel childLt => expressionSound childFuel
+            (Nat.lt_trans childLt (Nat.lt_succ_self fuel)))
+          baseSuccess resources interfaces signaturesEq ownerEq parametersEq
+          assumptionsEq signatureFormation functionsCanonical catalog
+          signatureParameters invariant actual operational finalSubstitutionExtension
+          finalToParent (fun key keyMember => rawParentToEvidence key (baseReferences key keyMember))
+          patternsSubset literalsSubset requirementsSubset
+          (fun key keyMember => keysCovered key (baseReferences key keyMember))
+          (fun key keyMember => keysActualCovered key (baseReferences key keyMember))
+        exact inferPlaceFuel_field_sound_of_typed_base
+          (by rw [semanticSignaturesEq]; exact catalog) semanticSignaturesEq.symm found
+          finalSubstitutionExtension baseTyped
+      all_goals simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind,
+        Except.bind] at success
 
 end Solcore.SourceSemantics.SourceInferenceSoundness
 end

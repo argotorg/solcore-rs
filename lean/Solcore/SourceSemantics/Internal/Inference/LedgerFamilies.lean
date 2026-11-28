@@ -393,8 +393,14 @@ theorem inferPlaceFuel_ledgerPreservation :
                         valueAllocated.unify unifyResult
                       exact expressionLedger fuel (Nat.lt_succ_self fuel)
                         keyResult unifiedTracked
+      | field base dot name =>
+          obtain ⟨basePlace, index, member, baseRun, _, _⟩ :=
+            Detail.inferPlaceFuel_success_field_facts targetEq success
+          exact induction (fun childFuel childLt => expressionLedger childFuel
+            (Nat.lt_trans childLt (Nat.lt_succ_self fuel))) baseRun tracked
       | _ =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind, Except.bind]
+            at success
 
 /-- Assignment first traverses the place, optionally unifies it with `Word`,
 then infers the right-hand side at the resulting expected type, or a shift's

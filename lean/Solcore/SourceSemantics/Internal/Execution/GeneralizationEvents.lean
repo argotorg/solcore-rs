@@ -980,6 +980,15 @@ private theorem inferFuel_origins_progress_internal :
     have child : inferPlaceFuel fuel context inner state = .ok result := by
       simpa only [inferPlaceFuel, form] using accepted
     exact ih result child (here.child (.place_group accepted form child))
+  case case71 =>
+    intro context target state fuel notIdentifier notGroup notIndex ih
+    intro result accepted here
+    obtain ⟨base, dot, name, targetEq⟩ :=
+      inferPlaceFuel_success_field_target notIdentifier notGroup notIndex accepted
+    obtain ⟨basePlace, index, member, baseRun, _, _⟩ :=
+      inferPlaceFuel_success_field_facts targetEq accepted
+    exact ih base (basePlace, result.2) baseRun
+      (here.child (.place_field_base accepted targetEq baseRun))
   all_goals
     intros
     unfold PreservesOrigins at *

@@ -1163,6 +1163,23 @@ private theorem assignedValue_place
   exact fitRetained.trans (inferExprFuel_occurrenceGraph valueAccepted).graph.shapes
 
 
+private theorem place_field_base
+      {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
+      {initial final : State} {result : PlaceResolution}
+      {base : Syntax.Expr} {dot : Syntax.SourceSpan} {name : Syntax.Identifier}
+      {value : PlaceResolution} {childFinal : State}
+      (accepted : (CallIndex.place (fuel + 1) context source initial result final).Accepted)
+      (form : source.value = .field base dot name)
+      (child : (CallIndex.place fuel context base initial value childFinal).Accepted) :
+    NodeShapesPreserved (CallIndex.place fuel context base initial value childFinal).final.nodes
+      (CallIndex.place (fuel + 1) context source initial result final).final.nodes := by
+  simp only [CallIndex.Accepted] at accepted child
+  dsimp only [CallIndex.final] at ⊢
+  obtain ⟨_, _, _, baseRun, _, _⟩ := Detail.inferPlaceFuel_success_field_facts form accepted
+  cases Except.ok.inj (baseRun.symm.trans child)
+  exact .refl _
+
+
 private theorem place_index_base
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
       {initial final : State} {result : PlaceResolution}
@@ -1431,6 +1448,8 @@ theorem ChildStep.nonexpression_shapes {parent child : CallIndex}
       exact ActualNodeShapeSuffix.place_group accepted form child
   | place_index_base accepted form child =>
       exact ActualNodeShapeSuffix.place_index_base accepted form child
+  | place_field_base accepted form child =>
+      exact ActualNodeShapeSuffix.place_field_base accepted form child
   | place_index_key accepted form baseAccepted keyFresh valueFresh fitting child =>
       exact ActualNodeShapeSuffix.place_index_key accepted form baseAccepted keyFresh valueFresh fitting child
   | constructorApplication_arguments accepted arity fitting child =>

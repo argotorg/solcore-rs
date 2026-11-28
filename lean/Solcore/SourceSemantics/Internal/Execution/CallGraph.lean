@@ -759,6 +759,15 @@ inductive ChildStep : CallIndex → CallIndex → Prop where
       (form : source.value = .index base brackets key)
       (child : (CallIndex.place fuel context base initial value childFinal).Accepted) :
       ChildStep (CallIndex.place (fuel + 1) context source initial result final) (CallIndex.place fuel context base initial value childFinal)
+  | place_field_base
+      {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
+      {initial final : State} {result : PlaceResolution}
+      {base : Syntax.Expr} {dot : Syntax.SourceSpan} {name : Syntax.Identifier}
+      {value : PlaceResolution} {childFinal : State}
+      (accepted : (CallIndex.place (fuel + 1) context source initial result final).Accepted)
+      (form : source.value = .field base dot name)
+      (child : (CallIndex.place fuel context base initial value childFinal).Accepted) :
+      ChildStep (CallIndex.place (fuel + 1) context source initial result final) (CallIndex.place fuel context base initial value childFinal)
   | place_index_key
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
       {initial final : State} {result : PlaceResolution}

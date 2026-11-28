@@ -612,7 +612,15 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
   case case68 =>
     simp_all [InferPlaceFuelFixedness, inferPlaceFuel]
   case case71 =>
-    simp_all [InferPlaceFuelFixedness, inferPlaceFuel]
+    intros context target initial fuel notIdentifier notGroup notIndex baseInduction
+    unfold InferPlaceFuelFixedness at *
+    intro ready wellFormed bound live fixed catalog validated canonical result success
+    obtain ⟨base, dot, name, targetEq⟩ :=
+      inferPlaceFuel_success_field_target notIdentifier notGroup notIndex success
+    obtain ⟨basePlace, index, member, baseRun, _, _⟩ :=
+      inferPlaceFuel_success_field_facts targetEq success
+    exact baseInduction base ready wellFormed bound live fixed catalog validated canonical
+      (basePlace, result.2) baseRun
   case case73 =>
     simp [InferExprsFuelFixedness, inferExprsFuel]
   case case76 =>

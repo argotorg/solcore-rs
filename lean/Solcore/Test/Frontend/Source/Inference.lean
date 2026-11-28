@@ -2084,6 +2084,76 @@ private def testStructValues : IO Unit := do
   assertTrue (decide (writes = [0] ∧ (constructions reassign).length = 2))
     s!"a whole struct's write to a local changed: {reprStr writes}"
 
+/-- A local's struct field is a place, as Lean takes it where upstream takes only a storage
+variable's (`SC0201`): `p.x = v`, `op=` and `~=` write it at the field's type, a nested field and a
+mapping value's field and an element after a field too; a name the struct lacks and an enum's
+field are refused as a read of them is, and a field of a call's result is no place. -/
+private def testStructFieldWrites : IO Unit := do
+  let functions ← check "struct field writes" (String.intercalate "\n" [
+    "struct Point { x: word; y: bool; }",
+    "struct Pair<A, B> { first: A; second: B; }",
+    "function write(a: word, table: mapping(word => Point)) returns (word) {",
+    "  let p = Point.Point(a, true);",
+    "  p.x = 5;",
+    "  p.y = false;",
+    "  p.x += 1;",
+    "  p.x ~=;",
+    "  let q: Pair<word, Point> = .Pair(a, p);",
+    "  q.second.x = 7;",
+    "  table[a].x = 3;",
+    "  return p.x;",
+    "}"
+  ])
+  let function ← match functions with
+    | [function] => pure function
+    | _ => throw (IO.userError "struct field write fixture lost its checked function")
+  let projectionName : PlaceProjection → String
+    | .element _ => "element"
+    | .index _ => "index"
+    | .member name _ => name
+  let places := function.typedBody.nodes.filterMap fun
+    | .statement { form := .assignValue assignment .equal _, .. } => some assignment.target
+    | _ => none
+  let shapes := places.map fun place => (place.projections.map projectionName, place.type)
+  assertTrue (decide (shapes = [(["x"], .word), (["y"], .bool), (["second", "x"], .word),
+      (["index", "x"], .word)]))
+    s!"field writes did not take their places' fields: {reprStr shapes}"
+  let compound := function.typedBody.nodes.filterMap fun
+    | .statement { form := .assignValue assignment .add _, .. } =>
+        some (assignment.target.projections.map projectionName)
+    | _ => none
+  let bitNots := function.typedBody.nodes.filterMap fun
+    | .statement { form := .assignBitNot assignment, .. } =>
+        some (assignment.target.projections.map projectionName)
+    | _ => none
+  assertTrue (decide (compound = [["x"]] ∧ bitNots = [["x"]]))
+    s!"compound and bit-not field writes changed: {reprStr compound}, {reprStr bitNots}"
+  -- An element after a field checks: the Source types the member step and then the element. The
+  -- lowering refuses it (`lowerElements` takes a root and elements only), a gap the compiled tests
+  -- pin.
+  let elementFunctions ← check "an element after a field" (String.intercalate "\n" [
+    "struct Holder { xs: word[]; n: word; }",
+    "function write(h: Holder) returns (word) { h.xs[1] = 7; return h.n; }"
+  ])
+  let elementPlaces := elementFunctions.flatMap fun function =>
+    function.typedBody.nodes.filterMap fun
+      | .statement { form := .assignValue assignment .equal _, .. } =>
+          some (assignment.target.projections.map projectionName)
+      | _ => none
+  assertTrue (decide (elementPlaces = [["xs", "element"]]))
+    s!"an element after a field changed its place: {reprStr elementPlaces}"
+  expectInferenceError "a field the struct lacks, written"
+    "struct Point { x: word; }\nfunction bad(p: Point) returns (word) { p.z = 1; return 0; }"
+    fun error => error == .unsupportedExpression "field"
+  expectInferenceError "an enum's field, written"
+    "enum Box { Wrap(word) }\nfunction bad(b: Box) returns (word) { b.x = 1; return 0; }"
+    fun error => error == .unsupportedExpression "field"
+  expectInferenceError "a field of a call's result, written" (String.intercalate "\n" [
+    "struct Point { x: word; }",
+    "function make() returns (Point) { return Point(1); }",
+    "function bad() returns (word) { make().x = 1; return 0; }"
+  ]) fun error => error matches .invalidAssignmentTarget _
+
 /-- Exercise every phase-7 source-inference form before runtime lowering. -/
 def testSourcePhase7Inference : IO Unit := do
   testConstructors
@@ -2096,6 +2166,7 @@ def testSourcePhase7Inference : IO Unit := do
   testArrayLength
   testStructFieldReads
   testStructValues
+  testStructFieldWrites
   testArrayIndex
   testArrayElementPlace
   testArrayLiteral

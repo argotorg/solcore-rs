@@ -250,6 +250,27 @@ theorem place_group
   cases accepted
   exact .of_inference_eq childReady.solved rfl
 
+theorem place_field_base
+      {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
+      {initial final : State} {result : PlaceResolution}
+      {base : Syntax.Expr} {dot : Syntax.SourceSpan} {name : Syntax.Identifier}
+      {value : PlaceResolution} {childFinal : State}
+      (accepted : (CallIndex.place (fuel + 1) context source initial result final).Accepted)
+      (form : source.value = .field base dot name)
+      (child : (CallIndex.place fuel context base initial value childFinal).Accepted)
+    (inputs : (CallIndex.place (fuel + 1) context source initial result final).Inputs) :
+    (CallIndex.place fuel context base initial value childFinal).final.InferenceProgress
+      (CallIndex.place (fuel + 1) context source initial result final).final := by
+  have step : ChildStep (CallIndex.place (fuel + 1) context source initial result final)
+      (CallIndex.place fuel context base initial value childFinal) :=
+    .place_field_base accepted form child
+  have childReady := ((step.inputs inputs).progress child).2.1
+  simp only [CallIndex.Accepted] at accepted child
+  dsimp only [CallIndex.final] at childReady ⊢
+  obtain ⟨_, _, _, baseRun, _, _⟩ := Detail.inferPlaceFuel_success_field_facts form accepted
+  cases Except.ok.inj (baseRun.symm.trans child)
+  exact .of_inference_eq childReady.solved rfl
+
 theorem place_index_key
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
       {initial final : State} {result : PlaceResolution}
@@ -1228,6 +1249,8 @@ theorem lifetime_place
   cases step with
   | place_group accepted form childAccepted => exact lifetime.place_group form childAccepted accepted
   | place_index_base accepted form childAccepted => exact placeBase inputs form childAccepted accepted lifetime
+  | place_field_base accepted form childAccepted =>
+      exact lifetime.place_field_base inputs.ready inputs.catalog form childAccepted accepted
   | place_index_key accepted form baseAccepted keyFresh valueFresh fitting childAccepted =>
       exact lifetime.place_index_key inputs.ready inputs.catalog form baseAccepted keyFresh valueFresh fitting childAccepted accepted
 
@@ -1491,6 +1514,8 @@ theorem ChildStep.progress_nonexpression {parent child : CallIndex}
       exact ActualSuffixProgress.place_group accepted form child inputs
   | place_index_base accepted form child =>
       exact ActualSuffixProgress.place_index_base accepted form child inputs
+  | place_field_base accepted form child =>
+      exact ActualSuffixProgress.place_field_base accepted form child inputs
   | place_index_key accepted form baseAccepted keyFresh valueFresh fitting child =>
       exact ActualSuffixProgress.place_index_key accepted form baseAccepted keyFresh valueFresh fitting child inputs
   | constructorApplication_arguments accepted arity fitting child =>

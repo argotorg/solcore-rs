@@ -4,6 +4,7 @@ import Solcore.Frontend.SourceInference.Expression
 import Solcore.SourceSemantics.ProgramCheckingSoundness
 import Solcore.SourceSemantics.Internal.Substitution.TraitLaws
 import Solcore.SourceSemantics.TraitResolutionSoundness
+import Solcore.SourceSemantics.Internal.Inference.FieldReads
 
 /-!
 # Soundness of finalization
@@ -2156,6 +2157,8 @@ theorem inferPlaceFuel_success_sound
         signature.scheme.body = .function
           (TypeSystem.Ty.productMany signature.parameterTypes)
           (TypeSystem.Ty.productMany signature.returnTypes))
+    (catalog : SignatureCatalogWellFormed target.signatures)
+    (signatures_eq : target.signatures = inferenceContext.signatures)
     (invariant : ActiveLocalContextInvariant initial outer target)
     (outerExtension : outer.SemanticallyExtends
       final.inference.substitution)
@@ -2226,33 +2229,37 @@ theorem inferPlaceFuel_success_sound
                         (fun outerBase => induction ready invariant outerBase baseResult)
                         (expressionSound keyResult)
       | literal literal =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind, Except.bind] at success
       | dotConstructor dot name arguments =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind, Except.bind] at success
       | proxy marker type =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind, Except.bind] at success
       | lambda keyword parameters returnType body =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind, Except.bind] at success
       | unary operator operand =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind, Except.bind] at success
       | binary left operator right =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind, Except.bind] at success
       | call callee arguments =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind, Except.bind] at success
       | field base dot name =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          obtain ⟨basePlace, index, member, baseRun, found, placeEq⟩ :=
+            Detail.inferPlaceFuel_success_field_facts targetEq success
+          subst placeEq
+          exact inferPlaceFuel_field_sound_of_typed_base catalog signatures_eq.symm found
+            outerExtension (induction ready invariant outerExtension baseRun)
       | conditional condition question thenBranch colon elseBranch =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind, Except.bind] at success
       | tuple elements =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind, Except.bind] at success
       | array elements =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind, Except.bind] at success
       | newArray keyword type length =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind, Except.bind] at success
       | slice base brackets start colon stop =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind, Except.bind] at success
       | error =>
-          simp [Detail.inferPlaceFuel, targetEq] at success
+          simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind, Except.bind] at success
 
 /-- A type that finalization admits as a shift's value is `word` or one of the
 twelve types. -/
@@ -2677,6 +2684,8 @@ theorem inferAssignedValueFuel_success_sound
         signature.scheme.body = .function
           (TypeSystem.Ty.productMany signature.parameterTypes)
           (TypeSystem.Ty.productMany signature.returnTypes))
+    (catalog : SignatureCatalogWellFormed target.signatures)
+    (signatures_eq : target.signatures = inferenceContext.signatures)
     (invariant : ActiveLocalContextInvariant initial outer target)
     (outerExtension : outer.SemanticallyExtends
       final.inference.substitution)
@@ -2774,7 +2783,7 @@ theorem inferAssignedValueFuel_success_sound
                   TypeSystem.Substitution.SemanticallyExtends.trans
                     outerFitted fitProgress.substitution_extends
                 have placeType := inferPlaceFuel_success_sound ready
-                  signatureFormation functionsCanonical invariant outerPlace
+                  signatureFormation functionsCanonical catalog signatures_eq invariant outerPlace
                   expressionSound placeResult
                 have resolvedFinal :
                     outer.apply (finalState.resolve place.type) =
@@ -2884,7 +2893,7 @@ theorem inferAssignedValueFuel_success_sound
                   TypeSystem.Substitution.SemanticallyExtends.trans
                     outerFitted fitProgress.substitution_extends
                 have placeType := inferPlaceFuel_success_sound ready
-                  signatureFormation functionsCanonical invariant outerPlace
+                  signatureFormation functionsCanonical catalog signatures_eq invariant outerPlace
                   expressionSound placeResult
                 have resolvedFinal :
                     outer.apply (finalState.resolve place.type) =
@@ -2955,7 +2964,7 @@ theorem inferAssignedValueFuel_success_sound
                 TypeSystem.Substitution.SemanticallyExtends.trans
                   outerExtension valueProperties.1.substitution_extends
               have placeType := inferPlaceFuel_success_sound ready
-                signatureFormation functionsCanonical invariant outerPlace
+                signatureFormation functionsCanonical catalog signatures_eq invariant outerPlace
                 expressionSound placeResult
               have valueExpectedEq : outer.apply inferred.type =
                   outer.apply place.type := by
@@ -9078,6 +9087,8 @@ theorem inferStatementFuel_success_assignValue_deep_sound
         signature.scheme.body = .function
           (TypeSystem.Ty.productMany signature.parameterTypes)
           (TypeSystem.Ty.productMany signature.returnTypes))
+    (catalog : SignatureCatalogWellFormed target.signatures)
+    (signatures_eq : target.signatures = inferenceContext.signatures)
     (invariant : ActiveLocalContextInvariant initial outer target)
     (outerExtension : outer.SemanticallyExtends
       result.state.inference.substitution)
@@ -9139,7 +9150,7 @@ theorem inferStatementFuel_success_assignValue_deep_sound
     simpa [StatementNode.applySubstitution, StatementForm.applySubstitution,
       StatementAssignmentTargetsFit] using fit
   have assignmentType := inferAssignedValueFuel_success_sound allocatedReady
-    signatureFormation functionsCanonical allocatedInvariant
+    signatureFormation functionsCanonical catalog signatures_eq allocatedInvariant
     assignmentExtension expressionSound assignmentSuccess targetFits
     (fun shift _ valueContains => amountsFit
       (FlexibleSubstitution.ContainsStatement.applySubstitution outer contains)
@@ -9247,6 +9258,8 @@ theorem inferStatementFuel_success_assignBitNot_deep_sound
         signature.scheme.body = .function
           (TypeSystem.Ty.productMany signature.parameterTypes)
           (TypeSystem.Ty.productMany signature.returnTypes))
+    (catalog : SignatureCatalogWellFormed target.signatures)
+    (signatures_eq : target.signatures = inferenceContext.signatures)
     (invariant : ActiveLocalContextInvariant initial outer target)
     (outerExtension : outer.SemanticallyExtends
       result.state.inference.substitution)
@@ -9311,7 +9324,7 @@ theorem inferStatementFuel_success_assignBitNot_deep_sound
     TypeSystem.Substitution.SemanticallyExtends.trans unifiedExtension
       unifyProgress.substitution_extends
   have placeType := inferPlaceFuel_success_sound allocatedReady
-    signatureFormation functionsCanonical allocatedInvariant placeExtension
+    signatureFormation functionsCanonical catalog signatures_eq allocatedInvariant placeExtension
     expressionSound placeSuccess
   have kind := bitNotTargetType_of_assignmentTargetsFit targetsFit contains
     unifiedExtension
@@ -11855,7 +11868,7 @@ private theorem inferStatementFuel_success_sound_of_callbacks_and_match_cases
             }, ?_⟩
           exact inferStatementFuel_success_assignValue_deep_sound rfl
             allocationEq success ready signatureFormation functionsCanonical
-            invariant outerExtension roots callbacks.expression
+            catalog signatures_eq invariant outerExtension roots callbacks.expression
             callbacks.assignmentTargetsFit callbacks.shiftAmountsFit
       | assignBitNot targetExpression operatorSpan =>
           refine ⟨target, {
@@ -11866,7 +11879,7 @@ private theorem inferStatementFuel_success_sound_of_callbacks_and_match_cases
             }, ?_⟩
           exact inferStatementFuel_success_assignBitNot_deep_sound rfl
             allocationEq success ready signatureFormation functionsCanonical
-            invariant outerExtension roots callbacks.expression
+            catalog signatures_eq invariant outerExtension roots callbacks.expression
             callbacks.assignmentTargetsFit
       | matchWith scrutinees arms =>
           cases defaultEq : arms.value.defaultBody with

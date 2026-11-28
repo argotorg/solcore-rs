@@ -1659,7 +1659,19 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
   case case68 =>
     simp_all [InferPlaceFuelPrivacy, inferPlaceFuel]
   case case71 =>
-    simp_all [InferPlaceFuelPrivacy, inferPlaceFuel]
+    intros context target initial fuel notIdentifier notGroup notIndex baseInduction
+    unfold InferPlaceFuelPrivacy at *
+    intro ready wellFormed below safeBinders catalog validated canonical result success
+    obtain ⟨base, dot, name, targetEq⟩ :=
+      inferPlaceFuel_success_field_target notIdentifier notGroup notIndex success
+    obtain ⟨basePlace, index, member, baseRun, found, placeEq⟩ :=
+      inferPlaceFuel_success_field_facts targetEq success
+    have basePrivacy := baseInduction base ready wellFormed below safeBinders catalog validated
+      canonical (basePlace, result.2) baseRun
+    have baseProperties := inferPlaceFuel_inferenceProperties ready validated canonical baseRun
+    rw [placeEq]
+    exact ⟨basePrivacy.1, safe_structField baseProperties.2.1 validated basePrivacy.2.1 found,
+      basePrivacy.2.2.1, basePrivacy.2.2.2⟩
   case case73 =>
     simp [InferExprsFuelPrivacy, inferExprsFuel]
   case case76 =>

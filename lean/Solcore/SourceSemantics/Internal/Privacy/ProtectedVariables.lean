@@ -340,9 +340,36 @@ theorem safe_nominal_arguments {protectedVars : List TypeVarId} {state : State}
       · exact parts.2
       · exact step.2 argument member
 
+/-- A struct field's type is safe at a ready state wherever its base's type is: it is its
+constructor's closed payload type at the safe arguments of the base's resolved type. -/
+theorem safe_structField {protectedVars : List TypeVarId} {context : SourceInference.Context}
+    {state : State} {base : Ty} {name : String} {index : Nat} {member : Ty}
+    (ready : state.InferenceReady)
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (baseSafe : Safe protectedVars state base)
+    (found : Detail.structFieldOf? context (state.resolve base) name = some (index, member)) :
+    Safe protectedVars state member := by
+  obtain ⟨dataType, constructor, arguments, typeEq, dataMember, constructorsEq, payloadEq⟩ :=
+    Detail.structFieldOf?_some found
+  have resolvedSafe := safe_resolved ready baseSafe
+  rw [typeEq] at resolvedSafe
+  have argumentsSafe := safe_nominal_arguments resolvedSafe
+  have payloadMember := List.mem_of_getElem? payloadEq
+  change _ ∈ constructor.payloadTypes.map (TypeSystem.ParameterSubstitution.apply
+    (dataType.parameters.zip arguments)) at payloadMember
+  obtain ⟨source, sourceMember, sourceEq⟩ := List.mem_map.mp payloadMember
+  have constructorMember : constructor ∈ dataType.constructors := by
+    rw [constructorsEq]
+    exact List.mem_singleton_self _
+  rw [← sourceEq]
+  apply safe_parameterApply
+  · intro parameter replacement entry
+    exact argumentsSafe replacement (List.of_mem_zip entry).2
+  · exact safe_closed _ _ (validated.data_constructor_payloadTypes_variablesBelow dataMember
+      constructorMember 0 source sourceMember)
+
 /-- A field read's recorded type is safe at a ready state wherever its base's type is: an array's
-length is closed, and a struct's field is its constructor's closed payload type at the safe
-arguments of the base's resolved type. -/
+length is closed, and a struct's field is as `safe_structField` gives it. -/
 theorem safe_fieldReadRecord {protectedVars : List TypeVarId} {context : SourceInference.Context}
     {state : State} {base : InferredExpression} {name : String} {type : Ty}
     {form : ExpressionForm} (ready : state.InferenceReady)
@@ -352,25 +379,7 @@ theorem safe_fieldReadRecord {protectedVars : List TypeVarId} {context : SourceI
     Safe protectedVars state type := by
   cases read with
   | length => exact safe_closed _ _ (Ty.variablesBelow_constructor 0 _)
-  | member found =>
-      obtain ⟨dataType, constructor, arguments, typeEq, dataMember, constructorsEq, payloadEq⟩ :=
-        Detail.structFieldOf?_some found
-      have resolvedSafe := safe_resolved ready baseSafe
-      rw [typeEq] at resolvedSafe
-      have argumentsSafe := safe_nominal_arguments resolvedSafe
-      have payloadMember := List.mem_of_getElem? payloadEq
-      change _ ∈ constructor.payloadTypes.map (TypeSystem.ParameterSubstitution.apply
-        (dataType.parameters.zip arguments)) at payloadMember
-      obtain ⟨source, sourceMember, sourceEq⟩ := List.mem_map.mp payloadMember
-      have constructorMember : constructor ∈ dataType.constructors := by
-        rw [constructorsEq]
-        exact List.mem_singleton_self _
-      rw [← sourceEq]
-      apply safe_parameterApply
-      · intro parameter replacement entry
-        exact argumentsSafe replacement (List.of_mem_zip entry).2
-      · exact safe_closed _ _ (validated.data_constructor_payloadTypes_variablesBelow dataMember
-          constructorMember 0 source sourceMember)
+  | member found => exact safe_structField ready validated baseSafe found
 
 theorem safe_productMany (protectedVars : List TypeVarId) (state : State) (types : List Ty)
     (members : ∀ type ∈ types, Safe protectedVars state type) :

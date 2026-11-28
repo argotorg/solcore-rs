@@ -482,11 +482,15 @@ end Tests.SourceCompilerCoreGeneral
 end
 
 section
-/-! A struct's field reads compile and run: of a local the qualified, the contextual and the bare
-constructor build, of a parameter, through a generic struct nested in another, of a field named
-`length`, and of a call's result. Upstream's probes give upstream's results: a struct parameter,
-result and pattern (`s05`, 4), a whole struct assigned to a local (`s08`, 5), and a struct of no
-fields made bare and by a call (`e01`, 1; `e07`, 7). -/
+/-! A struct's field reads and writes compile and run. The reads: of a local the qualified, the
+contextual and the bare constructor build, of a parameter, through a generic struct nested in
+another, of a field named `length`, and of a call's result. Upstream's probes give upstream's
+results: a struct parameter, result and pattern (`s05`, 4), a whole struct assigned to a local
+(`s08`, 5), and a struct of no fields made bare and by a call (`e01`, 1; `e07`, 7). A local's
+field writes give their rebuilt twins' results: a write and a read of both fields, a copy taken
+before, a parameter's write, a nested write, compound and in-place writes, writes in a loop and a
+branch, and a generic struct's field. An element after a field (`h.xs[1] = 7`) checks, and the
+lowering refuses it. -/
 set_option autoImplicit false
 namespace Tests.SourceCompilerStructFields
 open Solcore Solcore.Frontend Tests.SourceCompilerFeatureSupport
@@ -555,7 +559,45 @@ def run : IO Unit := do
       "struct E {}",
       "function main() returns (word) { let e: E = E(); match (e) { case E { return 7; } } }"
     ])) == scalar 7) "probe e07's result changed"
-  IO.println "struct field reads GREEN"
+  -- A local's field writes, at the results upstream gives their rebuilt twins (`p = Point(5, p.y)`
+  -- for `p.x = 5`), which upstream accepts where it refuses the writes (`SC0201`).
+  let point := "struct Point { x: word; y: word; }\n"
+  let writes : List (String × String × Nat) := [
+    ("w01", point ++ "function main() returns (word) { let p: Point = Point(3, 4); p.x = 5; " ++
+      "return p.x * 10 + p.y; }", 54),
+    ("w02", point ++ "function main() returns (word) { let p: Point = Point(3, 4); let q: Point = p; " ++
+      "p.x = 5; return q.x * 10 + p.x; }", 35),
+    ("w03", point ++ "function set(p: Point) returns (word) { p.x = 9; return p.x; }\n" ++
+      "function main() returns (word) { let p: Point = Point(3, 4); let r: word = set(p); " ++
+      "return p.x * 10 + r; }", 39),
+    ("w04", point ++ "struct Line { p1: Point; p2: Point; }\nfunction main() returns (word) { " ++
+      "let l: Line = Line(Point(1, 2), Point(3, 4)); l.p2.x = 7; " ++
+      "return l.p1.x * 1000 + l.p1.y * 100 + l.p2.x * 10 + l.p2.y; }", 1274),
+    ("w05", point ++ "function main() returns (word) { let p: Point = Point(3, 4); p.x += 5; p.y <<= 2; " ++
+      "return p.x * 100 + p.y; }", 816),
+    ("w06", point ++ "function main() returns (word) { let p: Point = Point(3, 4); p.x ~=; " ++
+      "return ~p.x + p.y; }", 7),
+    ("w07", point ++ "function main() returns (word) { let p: Point = Point(0, 1); let i: word = 0; " ++
+      "while (i < 3) { p.x += p.y; i = i + 1; } if (p.x == 3) { p.y = 9; } return p.x * 10 + p.y; }", 39),
+    ("w08", "struct Box<a> { value: a; }\nfunction main() returns (word) { let b: Box<word> = Box(7); " ++
+      "b.value = 8; return b.value; }", 8)]
+  for (label, source, expected) in writes do
+    require ((← probeResult label source) == scalar expected) s!"probe {label}'s result changed"
+  -- An element after a field checks, and the lowering refuses it: `lowerElements` takes a root
+  -- and elements only.
+  let elementProgram ← get "an element after a field, checking" (checkProgram {
+    entry := "main.solc", externalLibraries := []
+    mainSources := [{ path := "main.solc", content := "pragma solcore;\n" ++
+      "struct Holder { xs: word[]; n: word; }\nfunction main() returns (word) { " ++
+      "let h: Holder = Holder(new word[](3), 1); h.xs[1] = 7; return h.xs[1]; }" }] })
+  let elementSignature ← match elementProgram.signatures.functions.filter (·.name == "main") with
+    | [signature] => pure signature
+    | _ => throw (IO.userError "an element after a field lost its function")
+  match SourceCoreCompiler.compileChecked elementProgram
+      [SourceCoreCompiler.Seed.declaration elementSignature.id []] options with
+  | .error (.compilation _) => pure ()
+  | _ => throw (IO.userError "an element after a field reached a Core representation")
+  IO.println "struct field reads and writes GREEN"
 end Tests.SourceCompilerStructFields
 end
 

@@ -4,6 +4,7 @@ import Solcore.SourceSemantics.Internal.Execution.CallGraph
 import Solcore.SourceSemantics.Internal.Inference.StatementControl
 import Solcore.SourceSemantics.Internal.Inference.LetCertificates
 import Solcore.SourceSemantics.Internal.Inference.ExpressionDispatch
+import Solcore.SourceSemantics.Internal.Inference.FieldReads
 
 /-!
 # Retained expressions
@@ -2927,7 +2928,29 @@ theorem inferPlaceFuelScopedSoundness :
           baseInvariant.substitutionExtension
           keyInvariant.substitutionExtension finalSubstitutionExtension
           baseTyped keyTyped
-      all_goals simp [Detail.inferPlaceFuel, targetEq] at success
+      case field base dot name =>
+        obtain ⟨basePlace, index, member, baseSuccess, found, placeEq⟩ :=
+          Detail.inferPlaceFuel_success_field_facts targetEq success
+        subst placeEq
+        have semanticSignaturesEq : semanticContext.signatures = inferenceContext.signatures :=
+          invariant.signatures_eq_whole.trans signaturesEq.symm
+        have baseTyped := induction
+          (fun childFuel childLt => expressionSound childFuel
+            (Nat.lt_trans childLt (Nat.lt_succ_self fuel)))
+          baseSuccess resources signaturesEq ownerEq parametersEq
+          assumptionsEq signatureFormation functionsCanonical catalog
+          signatureParameters invariant finalSubstitutionExtension
+          finalToParent rawParentToEvidence patternsSubset literalsSubset
+          requirementsSubset (fun key member => keysCovered key (by
+            change _ ∈ (basePlace.projections ++
+              [PlaceProjection.member name.value index]).flatMap PlaceProjection.references
+            rw [List.flatMap_append]
+            exact List.mem_append.mpr (Or.inl member)))
+        exact inferPlaceFuel_field_sound_of_typed_base
+          (by rw [semanticSignaturesEq]; exact catalog) semanticSignaturesEq.symm found
+          finalSubstitutionExtension baseTyped
+      all_goals simp [Detail.inferPlaceFuel, Detail.fieldPlaceParts, targetEq, bind,
+        Except.bind] at success
 
 end Solcore.SourceSemantics.SourceInferenceSoundness
 end

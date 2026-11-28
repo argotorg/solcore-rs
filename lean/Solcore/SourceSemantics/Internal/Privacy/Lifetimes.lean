@@ -2417,6 +2417,28 @@ theorem place_group
   cases same
   exact lifetime
 
+theorem place_field_base
+    {dot : Syntax.SourceSpan} {name : Syntax.Identifier} {child : PlaceResolution × State}
+    (ready : initial.InferenceReady) (catalog : LifetimeInferenceContext context)
+    (form : source.value = .field base dot name)
+    (childAccepted : inferPlaceFuel fuel context base initial = .ok child)
+    (accepted : inferPlaceFuel (fuel + 1) context source initial = .ok final)
+    (lifetime : GeneralizationLifetime event initial.inference.next child.2 [child.1.type]) :
+    GeneralizationLifetime event initial.inference.next final.2 [final.1.type] := by
+  obtain ⟨basePlace, index, member, baseRun, found, placeEq⟩ :=
+    inferPlaceFuel_success_field_facts form accepted
+  cases Except.ok.inj (baseRun.symm.trans childAccepted)
+  have baseProperties := inferPlaceFuel_inferenceProperties ready catalog.formation
+    catalog.canonical baseRun
+  rw [placeEq]
+  exact { lifetime with
+    values := by
+      intro type typeMember
+      simp only [List.mem_singleton] at typeMember
+      subst typeMember
+      exact safe_structField baseProperties.2.1 catalog.formation (lifetime.values _ (by simp))
+        found }
+
 theorem place_index_base
     (ready : initial.InferenceReady) (wellFormed : initial.RequirementsWellFormed)
     (catalog : LifetimeInferenceContext context)
