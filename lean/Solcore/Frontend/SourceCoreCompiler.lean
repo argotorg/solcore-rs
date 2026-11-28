@@ -189,17 +189,20 @@ A comptime local (`TypedBinder.comptimeLocal`) holds a value known while compili
 requires its value to be known while staged. The compiler checks it by running its initializer once
 while compiling: the initializer is cut from its specialization's body with the `let`s it reads, a
 *slice*, which is compiled as a closed function of the program and run on Core from an empty state
-within the staging fuel (`Options.stagingFuel`). The run decides admission only: the emitted code is
-unchanged, and the initializer still runs where its function does. A program is refused when the
-slice reads a value not known while compiling, or when its run faults or does not finish. A comptime
-local that reads a comptime parameter of its function is not run in that function, whose argument is
-not known there; a run that calls the function runs it with the argument. A constant function's
-comptime locals are not run, as the plan does not check them, and neither are a method's, as a
-method cannot be compiled on its own: one whose initializer is deferred is refused. The slice stands
-for its function in the program it is compiled with, so a run that reaches that function again
-reaches the slice. The run reads and leaves no state because every builtin a function reaches is
-pure (`BuiltinFunctionId`: the integer functions, the conversions and `std.opcodes`' word
-functions); a builtin that reads or writes state must be refused by the run when one is added. -/
+within the staging fuel (`Options.stagingFuel`). The run's native outcome decides, and its final
+heap and value are not exported (`SourceCoreUnifiedCompilation.Compiled.runNative`), so the run
+takes what the compiled code's run of the initializer takes. The run decides admission only: the
+emitted code is unchanged, and the initializer still runs where its function does. A program is
+refused when the slice reads a value not known while compiling, or when its run faults or does not
+finish. A comptime local that reads a comptime parameter of its function is not run in that
+function, whose argument is not known there; a run that calls the function runs it with the
+argument. A constant function's comptime locals are not run, as the plan does not check them, and
+neither are a method's, as a method cannot be compiled on its own: one whose initializer is deferred
+is refused. The slice stands for its function in the program it is compiled with, so a run that
+reaches that function again reaches the slice. The run reads and leaves no state because every
+builtin a function reaches is pure (`BuiltinFunctionId`: the integer functions, the conversions and
+`std.opcodes`' word functions); a builtin that reads or writes state must be refused by the run when
+one is added. -/
 
 namespace StagedRun
 
@@ -390,29 +393,20 @@ def run (program : CheckedProgram) (specialized : SourceSpecialization.Specializ
   let key ← match plan.seedKeys with
     | [key] => pure key
     | _ => throw (gap "no single root")
-  match cached.run key [] options.checkingFuel options.stagingFuel with
-  | .ok result =>
-      match result.execution, result.observation with
-      | none, _ => throw (gap "run: the root's boundary refuses it")
-      | some _, .done _ _ => pure ()
-      | some _, .outOfFuel _ => throw (.outOfFuel options.stagingFuel)
-      | some _, .fault error _ => throw (.fault error)
-  | .error (.unknownLanguageReason reason) => throw (.reverts reason)
-  | .error (.heap _) | .error (.output _) =>
-      -- The run ended, but its final heap or value is not a source value (a memory array's, say):
-      -- its outcome alone decides.
-      match cached.indexed.runSource key [] options.stagingFuel options.checkingFuel with
-      | .error error => throw (gap s!"run: {reprStr error}")
-      | .ok completion =>
-          match completion.result.native.observation with
-          | .succeeded _ _ => pure ()
-          | .failed reason _ =>
-              match completion.result.diagnostics.diagnostic? reason with
-              | some diagnostic => throw (.fault diagnostic.error)
-              | none => throw (.reverts reason)
-          | .outOfFuel _ => throw (.outOfFuel options.stagingFuel)
-          | _ => throw (gap "run: an internal fault")
+  -- The run's native outcome decides, after the checks `run` makes before it: its value is never
+  -- needed, as the emitted code is unchanged, so its final heap and value are not exported.
+  match cached.runNative key [] options.checkingFuel options.stagingFuel with
   | .error error => throw (gap s!"run: {reprStr error}")
+  | .ok none => throw (gap "run: the root's boundary refuses it")
+  | .ok (some completion) =>
+      match completion.result.native.observation with
+      | .succeeded _ _ => pure ()
+      | .failed reason _ =>
+          match completion.result.diagnostics.diagnostic? reason with
+          | some diagnostic => throw (.fault diagnostic.error)
+          | none => throw (.reverts reason)
+      | .outOfFuel _ => throw (.outOfFuel options.stagingFuel)
+      | _ => throw (gap "run: an internal fault")
 
 /-- The comptime locals of one specialization, each with its initializer. A constant function's
 are left out, as the plan's staging check leaves them out. -/

@@ -352,6 +352,29 @@ def run {checked : Checked} {program : Program checked} (prepared : Prepared pro
         else throw .nativeRootMismatch
       else throw .nativeRootMismatch
 
+/-- `run` without its export: the same checks before the run, and the run's native completion,
+or `none` where `run` gives no execution (the root's specialization or its boundary refuses it).
+`run` then exports the final heap and value (`Execution.observe`), whose cost grows with every
+cell the run leaves; a caller that needs neither, as the compiler's staged run of a comptime local
+(`SourceCoreCompiler.StagedRun`), reads the native outcome and its fault sites instead. -/
+def runNative {checked : Checked} {program : Program checked} (prepared : Prepared program) (key : Key)
+    (arguments : List SourceValue) (validationFuel executionFuel : Nat) (initial : SourceState := {}) :
+    Except Error (Option (SourceCoreCallableIndexedPrograms.Completion program)) := do
+  match SourceCompilationPlan.exactSpecialization program.base.validationPlan key with
+  | .error _ => pure none
+  | .ok _ =>
+    let root ← match prepared.root? key with
+      | some root => pure root | none => throw (.unavailableRoot key)
+    match boundaryFailure prepared root arguments validationFuel initial with
+    | some _ => pure none
+    | none =>
+      let completion ← (program.runSource key arguments executionFuel validationFuel).mapError Error.native
+      if completion.entry.key = root.entry.key then
+        if completion.entry.native.resultType = root.entry.native.resultType then
+          pure (some completion)
+        else throw .nativeRootMismatch
+      else throw .nativeRootMismatch
+
 def Result.resume {checked : Checked} {program : Program checked} {prepared : Prepared program}
     (result : Result prepared) (fuel : Nat) : Except Error (Result prepared) := do
   match result.execution with
@@ -446,6 +469,13 @@ def Compiled.run (compiled : Compiled) (key : Key) (arguments : List SourceTyped
     (validationFuel executionFuel : Nat) (initial : SourceTypedRuntime.RuntimeState := {}) :
     Except SourceCoreUnifiedRuntime.Error (Result compiled) :=
   SourceCoreUnifiedRuntime.run compiled.runtime key arguments validationFuel executionFuel initial
+
+/-- The run without its export (`SourceCoreUnifiedRuntime.runNative`). -/
+def Compiled.runNative (compiled : Compiled) (key : Key) (arguments : List SourceTypedRuntime.Value)
+    (validationFuel executionFuel : Nat) (initial : SourceTypedRuntime.RuntimeState := {}) :
+    Except SourceCoreUnifiedRuntime.Error
+      (Option (SourceCoreCallableIndexedPrograms.Completion compiled.indexed)) :=
+  SourceCoreUnifiedRuntime.runNative compiled.runtime key arguments validationFuel executionFuel initial
 
 def Result.resume {compiled : Compiled} (result : Result compiled) (fuel : Nat) :
     Except SourceCoreUnifiedRuntime.Error (Result compiled) := SourceCoreUnifiedRuntime.Result.resume result fuel

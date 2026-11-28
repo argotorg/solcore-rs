@@ -16,10 +16,6 @@ The differences from upstream (`testDifferences`):
   loop (K09, `SC0411`), its closure lowering cannot hold a comptime capture (K41, `SC0411`), a
   comptime parameter is a runtime value in Lean (K42, `SC0411`), and the staging fuel is Lean's own,
   in Core steps, past upstream's depth of 128 (K07, `SC0410`).
-- K26, 16,383 calls past upstream's 8,192 (`SC0410`), is not pinned: its run takes about 2,000,000
-  Core steps, past the default staging fuel, and the run's machine, whose store keeps each call's
-  frame, takes hours for them. For the same reason K25 runs at 511 calls in place of its 4,095, and
-  K08 within 30,000 steps.
 - K40 is refused where upstream accepts: the run reads the runtime local its lambda captures.
 - K24 and K44 would compile and revert at runtime where upstream refuses them (`SC0411`), once std
   mode and `panic` exist; Lean refuses them now while checking, as it refuses K23, K43 and K22,
@@ -173,10 +169,8 @@ private def testAccepted : IO Unit := do
     "{ let c: comptime<word> = r(3); return s(c); }" [3, 3]
   expectResults "K19 a comptime integer parameter" "" [helper]
     "{ let c: comptime<word> = helper(5); return c; }" [5, 5]
-  -- Upstream's K25 makes 4,095 calls, which the run's machine takes minutes for; upstream accepts
-  -- these 511 too.
-  expectResults "K25 at 511 calls" std (doubling 8)
-    "{ let c: comptime<word> = f8(1); return c; }" [1, 1]
+  expectResults "K25 4,095 calls" std (doubling 11)
+    "{ let c: comptime<word> = f11(1); return c; }" [1, 1]
   expectResults "K27 in a generic function" "" [r,
       "function gen<t>(x: t) returns (word) { let c: comptime<word> = r(7); return c; }"]
     "gen(a0)" [7, 7]
@@ -205,11 +199,14 @@ private def testAccepted : IO Unit := do
 
 /-- The comptime locals upstream refuses, as Lean refuses them. -/
 private def testRefused : IO Unit := do
-  -- Upstream: `SC0410`, the recursive calls form a cycle. The run never finishes; 30,000 steps show
-  -- it, where the default's 1,000,000 take the run's machine about an hour.
+  -- Upstream: `SC0410`, the recursive calls form a cycle. The run never finishes.
   expectRefused "K08 a recursion repeating its argument" ""
     ["function spin(n: word) returns (word) { return spin(n); }"]
-    "{ let c: comptime<word> = spin(1); return c; }" "staging: out of fuel" (stagingFuel := 30000)
+    "{ let c: comptime<word> = spin(1); return c; }" "staging: out of fuel"
+  -- Upstream: `SC0410`, its 8,192 calls. The run's 16,383 calls take about 2,000,000 Core steps,
+  -- past the default staging fuel.
+  expectRefused "K26 16,383 calls" std (doubling 13)
+    "{ let c: comptime<word> = f13(1); return c; }" "staging: out of fuel"
   -- Upstream: `SC0409`, bound to a runtime expression.
   expectRefused "K11 a runtime argument" "" [r]
     "{ let c: comptime<word> = r(a0); return c; }" "staging: reads a runtime value"
