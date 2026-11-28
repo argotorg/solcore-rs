@@ -440,7 +440,8 @@ def checkedFixture : IO CheckedFixture := do
             have sameSignature : candidate = signature := by simpa only [signatures, List.mem_singleton] using candidateMember
             subst actual candidate
             exact sourceShape.statementTyping program.signatures
-          methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+          methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+          builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
         let ⟨nodes⟩ ← observed (function.typedBody.nodes = sourceShape.nodeList) "complete branch factory graph"
         return ⟨program, checked, programWellFormed_ofCheckProgram_statements checked deep,
           function, signature, functions, signatures, methods, sourceShape, nodes⟩
@@ -2703,7 +2704,8 @@ def checkedFixture : IO CheckedFixture := do
             have sameSignature : candidate = signature := by simpa only [signatures, List.mem_singleton] using candidateMember
             subst actual candidate
             exact sourceShape.statementTyping program.signatures
-          methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+          methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+          builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
         let ⟨nodes⟩ ← observed (function.typedBody.nodes = [.expression sourceShape.initialRead.node, .statement sourceShape.initialized,
           .expression sourceShape.argumentRead.node, .expression sourceShape.localRead.node, .statement sourceShape.assignment, .statement sourceShape.matchNode,
           .expression sourceShape.previousRead.node, .statement sourceShape.innerReturn,

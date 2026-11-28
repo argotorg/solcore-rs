@@ -466,6 +466,7 @@ def checkedFixture : IO CheckedFixture := do
       let ⟨viaNodes⟩ ← observed (viaFunction.typedBody.nodes = viaShape.nodeList) "via nodes"
       let ⟨wordNodes⟩ ← observed (wordFunction.typedBody.nodes = wordShape.nodeList) "word nodes"
       let ⟨boolNodes⟩ ← observed (boolFunction.typedBody.nodes = boolShape.nodeList) "bool nodes"
+      let ⟨noBuiltin⟩ ← observed ((program.signatures.implementations.all fun implementation => implementation.head.trait != .builtin .int) = true) "no implementation of the builtin Int"
       let deep : CheckedProgramBodiesHaveStatementTyping program 1024 := {
         functions := by
           intro actual member candidate candidateMember accepted
@@ -490,7 +491,8 @@ def checkedFixture : IO CheckedFixture := do
           simp only [implementations, List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl
           · exact wordMethod.statementTyping (fun _ binders => ⟨binders, .builtin .word⟩) methodMember lookup accepted
-          · exact boolMethod.statementTyping (fun _ binders => ⟨binders, .builtin .bool⟩) methodMember lookup accepted }
+          · exact boolMethod.statementTyping (fun _ binders => ⟨binders, .builtin .bool⟩) methodMember lookup accepted
+        builtinMethods := builtinMethodStatementTyping_vacuous (.inr noBuiltin) }
       return {wellFormed := programWellFormed_ofCheckProgram_statements checked deep, program, checked, trait, traitShape, traits, parameter, viaFunction, viaSignature, wordFunction, wordSignature, boolFunction, boolSignature, functions, signatures, methodCount, wordImplementation, boolImplementation, implementations, wordMethod, boolMethod, viaDeclaration, wordDeclaration, boolDeclaration, viaWord, viaBool, wordBool, viaShape, wordShape, boolShape, viaNodes, wordNodes, boolNodes}
     | _, _, _, _ => throw (IO.userError "operator original declaration inventory")
 

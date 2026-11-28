@@ -324,7 +324,8 @@ def checkedFixture : IO CheckedFixture := do
             have sameSignature : candidate = signature := by simpa only [signatures, List.mem_singleton] using candidateMember
             subst actual candidate
             exact sourceShape.statementTyping program.signatures
-          methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+          methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+          builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
         let ⟨nodes⟩ ← observed (function.typedBody.nodes = [.expression sourceShape.initialRead.node, .statement sourceShape.initialized,
           .expression sourceShape.argumentRead.node, .statement sourceShape.assignment,
           .expression sourceShape.previousRead.node, .statement sourceShape.innerReturn,
@@ -2201,7 +2202,8 @@ def checkedFixture : IO CheckedFixture := do
             have sameSignature : candidate = signature := by simpa only [signatures, List.mem_singleton] using candidateMember
             subst actual candidate
             exact sourceShape.statementTyping program.signatures
-          methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+          methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+          builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
         if nodes : function.typedBody.nodes = [.expression sourceShape.initialRead, .statement sourceShape.initialized, .expression sourceShape.read,
             .statement sourceShape.innerReturn, .expression sourceShape.expression, .statement sourceShape.statement] then
           return ⟨program, checked, programWellFormed_ofCheckProgram_statements checked deep,
@@ -4017,7 +4019,8 @@ def checkedFixture : IO CheckedFixture := do
             have sameSignature : candidate = signature := by simpa only [signatures, List.mem_singleton] using candidateMember
             subst actual candidate
             exact sourceShape.statementTyping program.signatures
-          methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+          methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+          builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
         if nodes : function.typedBody.nodes = [.expression sourceShape.read,
             .statement sourceShape.innerReturn, .expression sourceShape.expression, .statement sourceShape.statement] then
           return ⟨program, checked, programWellFormed_ofCheckProgram_statements checked deep,

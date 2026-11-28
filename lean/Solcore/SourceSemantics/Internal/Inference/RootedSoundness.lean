@@ -928,5 +928,51 @@ theorem checkedBodyStatementsHaveType_ofCheckProgram_method
   · exact sourceMonomorphic
   · exact recursiveSound
 
+/-- The builtin `Int`'s method of an implementation has the same premises: its
+synthetic signature assumes the implementation's and its own predicates, which
+inference fixes, and has the implementation's canonical rigid parameter row. -/
+theorem checkedBodyStatementsHaveType_ofCheckProgram_builtinMethod
+    {raw : Workspace.RawWorkspace} {fuel : Nat}
+    {program : CheckedProgram}
+    {implementation : ProgramImplementationSignature}
+    {method : ProgramImplMethodSignature} {function : CheckedFunction}
+    (programSuccess : Frontend.checkProgram raw fuel = .ok program)
+    (implementationMember :
+      implementation ∈ program.signatures.implementations)
+    (methodMember : method ∈ implementation.methods)
+    (bodySuccess : checkFunctionBody program.environment program.signatures
+      (implementation.functionSignatureOfMethod method) fuel = .ok function)
+    (interfaces : ExecutableCoercionInterfaces.BodyInterfaces program.signatures function)
+    (sourceMonomorphic : ExecutableBinderInterfaces.SourceMonomorphic function.typedBody)
+    (recursiveSound : ActualInferStatementsFuelSoundness fuel) :
+    CheckedBodyStatementsHaveType program.signatures
+      (implementation.functionSignatureOfMethod method) function := by
+  let catalog := SignatureCatalogWellFormed.ofCheckProgram programSuccess
+  have implementationWellFormed :=
+    catalog.implementations_semantic implementation implementationMember
+  have methodWellFormed := implementationWellFormed.methods method methodMember
+  have predicatesFixed :
+      (implementation.functionSignatureOfMethod method).scheme.predicates.map
+        (TypedTraitResolution.applySubstitution function.substitution) =
+      (implementation.functionSignatureOfMethod method).scheme.predicates := by
+    simpa [ProgramImplementationSignature.functionSignatureOfMethod] using
+      builtinMethodAssumptions_applySubstitution_eq_self catalog
+        implementationMember methodMember function.substitution
+  apply checkedBodyStatementsHaveType_of_inferStatementsFuel_sound
+    (CheckedBodyHeaderWellFormed.ofCheckBuiltinIntMethod implementationWellFormed
+      methodWellFormed bodySuccess) predicatesFixed
+  · exact Frontend.checkProgram_success_signature_formation programSuccess
+  · intro candidate candidateMember
+    exact (Frontend.checkProgram_success_function_signature_shape
+      programSuccess candidateMember).2
+  · exact catalog
+  · simpa [ProgramImplementationSignature.functionSignatureOfMethod] using
+      (Frontend.checkProgram_success_signature_parameters_wellFormed
+        programSuccess).implementations implementation implementationMember
+  · exact bodySuccess
+  · exact interfaces
+  · exact sourceMonomorphic
+  · exact recursiveSound
+
 end Solcore.SourceSemantics.SourceInferenceSoundness.SelectedCheckedBodyTypingBridge
 end

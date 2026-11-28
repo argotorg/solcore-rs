@@ -656,7 +656,8 @@ def observeWellFormed {program : CheckedProgram}
           exact viaLocalShape.statementTyping program.signatures (by simp [signatures])
         · obtain rfl := selects (by simp [signatures]) viaBuiltinDeclaration
           exact viaBuiltinShape.statementTyping program.signatures
-      methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+      methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+      builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
     return ⟨programWellFormed_ofCheckProgram_statements checked deep⟩
   | _, _ => throw (IO.userError "indirect declaration count")
 

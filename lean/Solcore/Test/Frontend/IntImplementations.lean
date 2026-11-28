@@ -7,12 +7,13 @@ import Solcore.Frontend.SourceCompiler
 upstream's `Int` is seen by every module, and a program's own `Int` comes before it. An
 implementation of the builtin has its one method `fromInteger(x: integer) returns (T)` at its
 head's subject `T`, its parameter and its result each comptime or not, under `where` predicates
-among the implementation's. One with a missing, extra or mismatched method is refused at its signature
-(`testRefused`), where upstream accepts one whose method is wrong while no literal uses it (S01
-to S03, S05, S06). A `where` predicate of the builtin is solved at the builtin integer types
-(`testBounds`). Each case is a source upstream's pinned checker was probed with
-(`.upstream/int-survey/unit2-corners/`), and an accepted one runs at 9 and 2^256 − 1 with the
-results upstream's Hull gives.
+among the implementation's. One with a missing, extra or mismatched method is refused at its
+signature (`testRefused`), where upstream accepts one whose method is wrong while no literal uses
+it (S01 to S03, S05, S06). A `where` predicate of the builtin is solved at the builtin integer
+types (`testBounds`), and an implementation's method is checked under the implementation's and
+its own `where` predicates (`testImplementations`). Each case is a source upstream's pinned
+checker was probed with (`.upstream/int-survey/unit2-corners/`, `unit2-s15/`, `unit2-b01/`), and
+an accepted one runs at 9 and 2^256 − 1 with the results upstream's Hull gives.
 -/
 
 set_option autoImplicit false
@@ -177,9 +178,27 @@ private def testBounds : IO Unit := do
     (workspace [] [same] "{ let b: bool = same(true); return 1; }")
     fun | .noSolution _ _ => true | _ => false
 
+/-- An implementation of the builtin `Int` is checked under the implementation's and its
+method's `where` predicates (B01), and a program that has one and no literal at its type
+compiles (W02, S15). -/
+private def testImplementations : IO Unit := do
+  expectResults "W02 an implementation beside a bound at its type"
+    (workspace [] (tag ++ [implInt fromInteger, same]) "untag(same(Tag.T(3)))") [3, 3]
+  expectResults "S15 a result typed comptime<Tag>"
+    (workspace [] (tag ++ [implInt ("function fromInteger(comptime x: integer) returns " ++
+      "(comptime<Tag>) { let w: comptime<word> = wordFromInteger(x); return Tag.T(w); }")])
+      "untag(Tag.T(1))") [1, 1]
+  expectRefused "B01 a method body of the wrong type (SC0201)"
+    (workspace [] (tag ++ [implInt
+      "function fromInteger(comptime x: integer) returns (Tag) { return true; }"])
+      "untag(Tag.T(1))")
+    fun | .methodInference _ _ => true | _ => false
+
 def run : IO Unit := do
   testRefused
   testBounds
-  IO.println "implementations of the builtin Int: upstream's refusals and bounds GREEN"
+  testImplementations
+  IO.println
+    "implementations of the builtin Int: upstream's refusals, bounds and checked bodies GREEN"
 
 end Tests.IntImplementations

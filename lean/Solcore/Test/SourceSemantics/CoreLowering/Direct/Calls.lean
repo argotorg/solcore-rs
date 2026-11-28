@@ -387,7 +387,8 @@ def checkedFixture : IO CheckedFixture := do
           · exact False.elim (identityRelay (identity.symm.trans relayDeclaration))
           · exact False.elim (makeRelay (identity.symm.trans relayDeclaration))
           · exact relayShape.statementTyping program.signatures (by simp [signatures]) (by simp [signatures])
-        methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+        methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+        builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
       return {
         program := program
         checked := checked

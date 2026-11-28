@@ -690,6 +690,7 @@ def checkedFixture : IO CheckedFixture := do
       let ⟨boolNodes⟩ ← observed (boolFunction.typedBody.nodes = boolShape.nodeList) "bool nodes"
       let ⟨useWordNodes⟩ ← observed (useWordFunction.typedBody.nodes = useWordShape.nodeList) "useWord nodes"
       let ⟨useBoolNodes⟩ ← observed (useBoolFunction.typedBody.nodes = useBoolShape.nodeList) "useBool nodes"
+      let ⟨noBuiltin⟩ ← observed ((program.signatures.implementations.all fun implementation => implementation.head.trait != .builtin .int) = true) "no implementation of the builtin Int"
       let deep : CheckedProgramBodiesHaveStatementTyping program 1024 := {
         functions := by
           intro actual member candidate candidateMember accepted
@@ -729,7 +730,8 @@ def checkedFixture : IO CheckedFixture := do
           simp only [implementations, List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl
           · exact wordMethod.statementTyping (fun _ binders => ⟨binders, .builtin .word⟩) methodMember lookup accepted
-          · exact boolMethod.statementTyping (fun _ binders => ⟨binders, .builtin .bool⟩) methodMember lookup accepted }
+          · exact boolMethod.statementTyping (fun _ binders => ⟨binders, .builtin .bool⟩) methodMember lookup accepted
+        builtinMethods := builtinMethodStatementTyping_vacuous (.inr noBuiltin) }
       return {wellFormed := programWellFormed_ofCheckProgram_statements checked deep,
               program, checked, trait, traitShape, traits, parameter,
               makeFunction, makeSignature, wordFunction, wordSignature, boolFunction, boolSignature, useWordFunction, useWordSignature, useBoolFunction, useBoolSignature,

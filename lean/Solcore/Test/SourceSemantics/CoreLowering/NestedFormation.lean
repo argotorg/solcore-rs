@@ -278,7 +278,8 @@ def checkedFixture : IO CheckedFixture := do
           · exact False.elim (identityMake (identityDeclaration.symm.trans identity))
           · exact False.elim (identityMake (identity.symm.trans makeDeclaration))
           · exact makeShape.statementTyping program.signatures (by simp [signatures])
-        methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+        methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+        builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
       return {
         program := program
         checked := checked

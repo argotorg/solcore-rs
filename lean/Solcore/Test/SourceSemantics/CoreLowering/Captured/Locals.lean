@@ -287,7 +287,8 @@ def checkedFixture : IO CheckedFixture := do
             have sameSignature : candidate = signature := by simpa only [signatures, List.mem_singleton] using candidateMember
             subst actual candidate
             exact sourceShape.statementTyping program.signatures
-          methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+          methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+          builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
         if nodes : function.typedBody.nodes = [.expression sourceShape.initialRead, .statement sourceShape.initialized, .expression sourceShape.read,
             .statement sourceShape.innerReturn, .expression sourceShape.expression, .statement sourceShape.statement] then
           return ⟨program, checked, programWellFormed_ofCheckProgram_statements checked deep,
@@ -2216,7 +2217,8 @@ def checkedFixture : IO CheckedFixture := do
           · exact False.elim (distinct (makeDeclaration.symm.trans identity))
           · exact False.elim (distinct (identity.symm.trans readDeclaration))
           · exact readShape.statementTyping program.signatures
-        methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+        methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+        builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
       return ⟨program, checked, programWellFormed_ofCheckProgram_statements checked deep,
         makeFunction, readFunction, makeSignature, readSignature, functions, signatures, methods,
         makeDeclaration, readDeclaration, distinct, makeShape, readShape, makeNodes, readNodes⟩

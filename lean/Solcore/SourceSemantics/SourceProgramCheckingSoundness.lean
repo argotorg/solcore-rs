@@ -225,6 +225,30 @@ theorem methodAssumptions_applySubstitution_eq_self
       instantiated ++ implementation.wherePredicates ++ method.wherePredicates
   rw [instantiatedFixed, implementationFixed, methodFixed]
 
+/-- The builtin `Int`'s method of a cataloged implementation assumes the
+implementation's and its own predicates, which flexible inference substitution
+fixes. -/
+theorem builtinMethodAssumptions_applySubstitution_eq_self
+    {signatures : ProgramSignatures}
+    {implementation : ProgramImplementationSignature}
+    {method : ProgramImplMethodSignature}
+    (catalog : SignatureCatalogWellFormed signatures)
+    (implementationMember : implementation ∈ signatures.implementations)
+    (methodMember : method ∈ implementation.methods)
+    (substitution : TypeSystem.Substitution) :
+    (implementation.wherePredicates ++ method.wherePredicates).map
+      (TypedTraitResolution.applySubstitution substitution) =
+        implementation.wherePredicates ++ method.wherePredicates := by
+  have implementationWellFormed :=
+    catalog.implementations_semantic implementation implementationMember
+  have methodWellFormed :=
+    implementationWellFormed.methods method methodMember
+  rw [List.map_append,
+    predicatesWellFormed_applySubstitution_eq_self
+      implementationWellFormed.predicates substitution,
+    predicatesWellFormed_applySubstitution_eq_self
+      methodWellFormed.predicates substitution]
+
 /-- The deep result still to be reconstructed from recursive executable
 statement inference.  The lexical context is quantified so that a header
 proof can choose its canonical input extension independently. -/
@@ -395,8 +419,8 @@ theorem functionDefinitionValid_ofCheckProgram
       bodySuccess bodyTyping factsType)
 
 /-- Checked method provenance and the signature catalog determine its exact
-trait method and body context.  Deep body typing is the remaining independent
-premise. -/
+trait method and body context, or the builtin `Int`'s.  Deep body typing is the
+remaining independent premise, one for each. -/
 theorem methodDefinitionValid_ofCheckProgram
     {raw : Workspace.RawWorkspace} {fuel : Nat}
     {checked : CheckedProgram}
@@ -412,13 +436,65 @@ theorem methodDefinitionValid_ofCheckProgram
           .ok checkedMethod.checked →
       CheckedBodyHasType checked.signatures
         (implementation.functionSignatureOfMethodWithTrait trait method)
+        checkedMethod.checked)
+    (deepBuiltin : ∀ implementation method,
+      implementation ∈ checked.signatures.implementations →
+      method ∈ implementation.methods →
+      BuiltinIntImplMethod implementation method →
+      checkFunctionBody checked.environment checked.signatures
+        (implementation.functionSignatureOfMethod method) fuel =
+          .ok checkedMethod.checked →
+      CheckedBodyHasType checked.signatures
+        (implementation.functionSignatureOfMethod method)
         checkedMethod.checked) :
     MethodDefinition.Valid checked.signatures
       (MethodDefinition.ofChecked checkedMethod) := by
-  obtain ⟨implementation, method, trait, implementationMember, methodMember,
-    traitLookup, methodId, bodySuccess⟩ :=
-    Frontend.checkProgram_success_method_body success member
   let catalog := SignatureCatalogWellFormed.ofCheckProgram success
+  rcases Frontend.checkProgram_success_method_body success member with
+    ⟨implementation, method, trait, implementationMember, methodMember,
+      traitLookup, methodId, bodySuccess⟩ |
+    ⟨implementation, method, implementationMember, methodMember, _,
+      builtinHead, methodId, bodySuccess⟩
+  case inr =>
+    have implementationWellFormed :=
+      catalog.implementations_semantic implementation implementationMember
+    have methodWellFormed :=
+      implementationWellFormed.methods method methodMember
+    have builtin : BuiltinIntImplMethod implementation method :=
+      methodWellFormed.trait_method.resolve_left fun ⟨_, _, _, declaredHead, _⟩ => by
+        rw [builtinHead] at declaredHead
+        cases declaredHead
+    let signature := implementation.functionSignatureOfMethod method
+    have header : CheckedBodyHeaderWellFormed checked.signatures signature
+        checkedMethod.checked :=
+      CheckedBodyHeaderWellFormed.ofCheckBuiltinIntMethod
+        implementationWellFormed methodWellFormed bodySuccess
+    obtain ⟨facts, bodyTyping, factsType⟩ :=
+      deepBuiltin implementation method implementationMember methodMember
+        builtin bodySuccess
+    have predicatesFixed :
+        signature.scheme.predicates.map
+          (TypedTraitResolution.applySubstitution
+            checkedMethod.checked.substitution) =
+          signature.scheme.predicates := by
+      simpa [signature, ProgramImplementationSignature.functionSignatureOfMethod] using
+        builtinMethodAssumptions_applySubstitution_eq_self catalog
+          implementationMember methodMember checkedMethod.checked.substitution
+    have bodyValid := bodyDefinitionHasType_ofCheckFunctionBody header
+      predicatesFixed bodySuccess bodyTyping factsType
+    refine .builtinInt (facts := facts) implementationMember methodMember methodId
+      methodWellFormed.owner builtin ?_ ?_
+    · simpa [MethodDefinition.ofChecked, BodyDefinition.ofChecked,
+        signature, ProgramImplementationSignature.functionSignatureOfMethod]
+        using header.declaration_eq
+    · simpa [MethodDefinition.ofChecked, signature,
+        ProgramImplementationSignature.functionSignatureOfMethod,
+        ProgramFunctionSignature.parameterNames,
+        ProgramFunctionSignature.parameterTypes,
+        ProgramFunctionSignature.parameterComptime,
+        ProgramImplMethodSignature.parameterNames,
+        ProgramImplMethodSignature.parameterTypes,
+        ProgramImplMethodSignature.parameterComptime] using bodyValid
   have implementationWellFormed :=
     catalog.implementations_semantic implementation implementationMember
   have methodWellFormed :=
@@ -511,6 +587,17 @@ structure CheckedProgramBodiesHaveType (checked : CheckedProgram)
       CheckedBodyHasType checked.signatures
         (implementation.functionSignatureOfMethodWithTrait trait method)
         checkedMethod.checked
+  builtinMethods : ∀ checkedMethod, checkedMethod ∈ checked.methods →
+    ∀ implementation method,
+      implementation ∈ checked.signatures.implementations →
+      method ∈ implementation.methods →
+      BuiltinIntImplMethod implementation method →
+      checkFunctionBody checked.environment checked.signatures
+        (implementation.functionSignatureOfMethod method) fuel =
+          .ok checkedMethod.checked →
+      CheckedBodyHasType checked.signatures
+        (implementation.functionSignatureOfMethod method)
+        checkedMethod.checked
 
 /-- The precise remaining recursive soundness certificate: each successfully
 inferred block has a declarative statement-list derivation in the canonical
@@ -533,6 +620,43 @@ structure CheckedProgramBodiesHaveStatementTyping (checked : CheckedProgram)
       CheckedBodyStatementsHaveType checked.signatures
         (implementation.functionSignatureOfMethodWithTrait trait method)
         checkedMethod.checked
+  builtinMethods : ∀ checkedMethod, checkedMethod ∈ checked.methods →
+    ∀ implementation method,
+      implementation ∈ checked.signatures.implementations →
+      method ∈ implementation.methods →
+      BuiltinIntImplMethod implementation method →
+      checkFunctionBody checked.environment checked.signatures
+        (implementation.functionSignatureOfMethod method) fuel =
+          .ok checkedMethod.checked →
+      CheckedBodyStatementsHaveType checked.signatures
+        (implementation.functionSignatureOfMethod method)
+        checkedMethod.checked
+
+/-- A program with no implementation method, or none of an implementation of
+the builtin `Int`, owes no builtin method typing: the fixtures' one line for the
+certificate's `builtinMethods`. -/
+theorem builtinMethodStatementTyping_vacuous {checked : CheckedProgram} {fuel : Nat}
+    (vacuous : checked.methods = [] ∨
+      (checked.signatures.implementations.all fun implementation =>
+        implementation.head.trait != .builtin .int) = true) :
+    ∀ checkedMethod, checkedMethod ∈ checked.methods →
+      ∀ implementation method,
+        implementation ∈ checked.signatures.implementations →
+        method ∈ implementation.methods →
+        BuiltinIntImplMethod implementation method →
+        checkFunctionBody checked.environment checked.signatures
+          (implementation.functionSignatureOfMethod method) fuel =
+            .ok checkedMethod.checked →
+        CheckedBodyStatementsHaveType checked.signatures
+          (implementation.functionSignatureOfMethod method)
+          checkedMethod.checked := by
+  intro checkedMethod member implementation method implementationMember _ builtin _
+  rcases vacuous with methods | heads
+  · rw [methods] at member
+    cases member
+  · have notBuiltin := List.all_eq_true.mp heads implementation implementationMember
+    rw [builtin.1] at notBuiltin
+    exact absurd notBuiltin (by decide)
 
 /-- The body root and control-completion bridges discharge the remaining
 whole-body bookkeeping once all inferred statement lists are typed. -/
@@ -549,6 +673,11 @@ theorem CheckedProgramBodiesHaveStatementTyping.bodyTypes
     exact checkedBodyHasType_ofStatements bodySuccess
       (deep.methods checkedMethod member implementation method trait
         implementationMember methodMember traitLookup bodySuccess)
+  · intro checkedMethod member implementation method implementationMember
+      methodMember builtin bodySuccess
+    exact checkedBodyHasType_ofStatements bodySuccess
+      (deep.builtinMethods checkedMethod member implementation method
+        implementationMember methodMember builtin bodySuccess)
 
 /-- Checker success and deep inference soundness assemble the complete
 declarative program judgment with no caller-supplied function or method
@@ -566,7 +695,7 @@ theorem programWellFormed_ofCheckProgram_deep
       (deep.functions function member)
   · intro method member
     exact methodDefinitionValid_ofCheckProgram success member
-      (deep.methods method member)
+      (deep.methods method member) (deep.builtinMethods method member)
 
 /-- The complete checker-to-program bridge reduces to soundness of the
 recursive statement inference pass. -/

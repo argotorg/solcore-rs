@@ -2683,11 +2683,13 @@ theorem of_body {program : CheckedProgram} {raw : Workspace.RawWorkspace} {fuel 
     TraitMethodInstanceTypingCertificate (Program.ofChecked program)
       method substitution definition body inputTypes lexical facts := by
   cases instantiates with
-  | intro implementationMember methodMember _ _ definitionMember definitionId _ _ _ sourceEq resultEq _ =>
+  | intro implementationMember methodMember traitMember traitOwner definitionMember definitionId _ _ _
+      sourceEq resultEq _ =>
     obtain ⟨retained, retainedMember, rfl⟩ := List.mem_map.mp definitionMember
     obtain ⟨checkedImplementation, checkedMethod, checkedTrait, checkedImplementationMember,
       checkedMethodMember, _, checkedId, header⟩ :=
-      checkedMethodHeaderWellFormed_ofCheckProgram checked retainedMember
+      checkedMethodHeaderWellFormed_ofCheckProgram_of_trait checked retainedMember
+        implementationMember methodMember traitMember traitOwner definitionId
     have catalog := SignatureCatalogWellFormed.ofCheckProgram checked
     have methodIds : ((program.signatures.implementations.flatMap (fun item => item.methods)).map
         (fun item => item.id)).Nodup := by

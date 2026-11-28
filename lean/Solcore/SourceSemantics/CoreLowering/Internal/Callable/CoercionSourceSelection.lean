@@ -481,6 +481,7 @@ theorem Selection.retained {program : CheckedProgram}
     subst_vars
     have same := checkFunctionBody_success_unique_fuel selected.bodyChecked checked
     exact ⟨retained, member, idEq.trans selected.methodId.symm, same⟩
+  | builtinInt _ traitLookup _ _ => cases traitLookup.symm.trans selected.traitLookup
 
 private theorem reject_ok {α ε : Type} {condition : Prop} [Decidable condition]
     {action : Except ε α} {error : ε} {value : α}

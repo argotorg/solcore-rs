@@ -440,7 +440,8 @@ def checkedFixture : IO CheckedFixture := do
            · exact False.elim (distinct (makeDeclaration.symm.trans identity))
            · exact False.elim (distinct (identity.symm.trans readDeclaration))
            · exact readShape.statementTyping program.signatures (List.mem_of_find?_eq_some dataFound)
-         methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+         methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+         builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
        return ⟨program, checked, programWellFormed_ofCheckProgram_statements checked deep,
          makeFunction, readFunction, makeSignature, readSignature, functions, signatures, methods,
          makeDeclaration, readDeclaration, distinct, makeShape, dataType, List.mem_of_find?_eq_some dataFound, readShape, makeNodes, readNodes⟩

@@ -42,13 +42,22 @@ variable {program : CheckedProgram} {retained : CheckedImplementationMethod} {fu
 def signature (receipt : MethodBodyReceipt program retained fuel) : ProgramFunctionSignature :=
   receipt.implementation.functionSignatureOfMethodWithTrait receipt.trait receipt.method
 
+/-- A retained method whose catalog method has a trait has its receipt: the
+builtin `Int`'s methods, which have none, are checked under their own
+signature. -/
 theorem of_checked {raw : Workspace.RawWorkspace}
     (checked : Frontend.checkProgram raw fuel = .ok program)
-    (member : retained ∈ program.methods) :
+    (member : retained ∈ program.methods)
+    {implementation : ProgramImplementationSignature}
+    {method : ProgramImplMethodSignature} {trait : ProgramTraitSignature}
+    (implementationMember : implementation ∈ program.signatures.implementations)
+    (methodMember : method ∈ implementation.methods)
+    (methodId : retained.id = method.id)
+    (traitLookup : program.signatures.trait? method.traitMethod.trait = some trait) :
     Nonempty (MethodBodyReceipt program retained fuel) := by
-  obtain ⟨implementation, method, trait, implementationMember, methodMember,
-    traitLookup, methodId, accepted⟩ := Frontend.checkProgram_success_method_body checked member
-  obtain ⟨body⟩ := BodyReceipt.of_check accepted
+  obtain ⟨body⟩ := BodyReceipt.of_check
+    (Frontend.checkProgram_success_method_body_of_trait checked member
+      implementationMember methodMember methodId traitLookup)
   exact ⟨⟨implementation, method, trait, implementationMember, methodMember, traitLookup, methodId, body⟩⟩
 
 theorem header {raw : Workspace.RawWorkspace}
@@ -151,10 +160,13 @@ theorem cached_method_body {raw : Workspace.RawWorkspace} {fuel : Nat}
     (selected : CoreLowering.SelectedCompilationBodyTyping.MethodSource cached retained) :
     Nonempty (CachedMethodBody compiled cached retained fuel) := by
   obtain ⟨index, named, method, atIndex, specialized, selection, member, identity, original⟩ := selected
+  have programEq := (compiled.artifact_fields artifact).1
   have memberOriginal : retained ∈ compiled.program.methods := by
-    rw [← (compiled.artifact_fields artifact).1]
+    rw [← programEq]
     exact member
   obtain ⟨receipt⟩ := MethodBodyReceipt.of_checked checked memberOriginal
+    (by rw [← programEq]; exact selection.implementationMember) selection.methodMember
+    (identity.trans selection.methodId) (by rw [← programEq]; exact selection.traitLookup)
   exact ⟨⟨artifact, ⟨index, named, method, atIndex, specialized, selection, member, identity, original⟩, receipt⟩⟩
 
 end Solcore.SourceSemantics.SourceCompiledMethodFinalization

@@ -531,6 +531,7 @@ def checkedFixture : IO CheckedFixture := do
       let ⟨keepNodes⟩ ← observed (keepFunction.typedBody.nodes = keepShape.nodeList) "keep nodes"
       let ⟨makeNodes⟩ ← observed (makeFunction.typedBody.nodes = makeShape.nodeList) "make nodes"
       let ⟨useNodes⟩ ← observed (useFunction.typedBody.nodes = useShape.nodeList) "use nodes"
+      let ⟨noBuiltin⟩ ← observed ((program.signatures.implementations.all fun implementation => implementation.head.trait != .builtin .int) = true) "no implementation of the builtin Int"
       let deep : CheckedProgramBodiesHaveStatementTyping program 1024 := {
         functions := by
           intro actual member candidate candidateMember accepted
@@ -560,7 +561,8 @@ def checkedFixture : IO CheckedFixture := do
           simp only [implementations,List.mem_cons,List.not_mem_nil,or_false] at member
           rcases member with rfl | rfl
           · simp only [markMethods,List.not_mem_nil] at methodMember
-          · exact methodShape.statementTyping methodMember lookup accepted }
+          · exact methodShape.statementTyping methodMember lookup accepted
+        builtinMethods := builtinMethodStatementTyping_vacuous (.inr noBuiltin) }
       return {
         wellFormed := programWellFormed_ofCheckProgram_statements checked deep
         program := program

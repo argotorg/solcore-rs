@@ -786,7 +786,7 @@ theorem method {compiled : SourceCoreUnifiedCompilation.Compiled}
       (selection.implementation.functionSignatureOfMethodWithTrait selection.trait selection.declaration)
       retained.checked selection.supplied = .ok named.specialized := by
     simpa only [identical, same] using selection.specialized
-  obtain ⟨_, _, _, _, _, _, _, bodyChecked⟩ := Frontend.checkProgram_success_method_body checked member
+  obtain ⟨_, bodyChecked⟩ := Frontend.checkProgram_success_method_body_checked checked member
   exact ⟨original_interfaces cached accepted,
     SelectedCompilationProfileBinders.of_profile profile cached accepted
       (SourceInferenceSoundness.checkFunctionBody_success_occurrenceGraphClosed bodyChecked)⟩
@@ -874,6 +874,10 @@ theorem method_valid
   apply checkedBodyHasType_ofStatements bodySuccess
   exact SelectedCheckedBodyTypingBridge.checkedBodyStatementsHaveType_ofCheckProgram_method
     checked implementationMember header predicatesFixed bodySuccess interfaces monomorphic recursiveSound
+  intro implementation method implementationMember methodMember _ bodySuccess
+  apply checkedBodyHasType_ofStatements bodySuccess
+  exact SelectedCheckedBodyTypingBridge.checkedBodyStatementsHaveType_ofCheckProgram_builtinMethod
+    checked implementationMember methodMember bodySuccess interfaces monomorphic recursiveSound
 
 /-- Actual checking, the complete selected compiler profile and recursive
 inference soundness construct the body certificate for exactly the retained
@@ -1936,9 +1940,11 @@ private theorem instantiated_owner {program : CheckedProgram} {raw : Workspace.R
       implementation method trait definition substitution body) :
     body.source.owner = implementation.id := by
   cases instantiates with
-  | intro _ _ _ _ definitionMember _ owner _ _ sourceEq _ _ =>
+  | intro implementationMember methodMember traitMember traitOwner definitionMember definitionId owner _ _
+      sourceEq _ _ =>
     obtain ⟨retained, retainedMember, rfl⟩ := List.mem_map.mp definitionMember
-    obtain ⟨_, _, _, _, _, _, _, header⟩ := checkedMethodHeaderWellFormed_ofCheckProgram checked retainedMember
+    obtain ⟨_, _, _, _, _, _, _, header⟩ := checkedMethodHeaderWellFormed_ofCheckProgram_of_trait checked
+      retainedMember implementationMember methodMember traitMember traitOwner definitionId
     rw [sourceEq]
     exact header.source_owner.trans owner
 

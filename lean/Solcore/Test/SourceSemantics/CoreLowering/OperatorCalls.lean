@@ -361,7 +361,8 @@ def checkedFixture : IO CheckedFixture := do
           · exact False.elim (distinct (identityDeclaration.symm.trans identity))
           · exact False.elim (distinct (identity.symm.trans selectDeclaration))
           · exact selectShape.statementTyping program.signatures
-        methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+        methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+        builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
       return ⟨program, checked, programWellFormed_ofCheckProgram_statements checked deep,
         identityFunction, selectFunction, identitySignature, selectSignature, functions, signatures, methods,
         identityDeclaration, selectDeclaration, distinct, identityShape, selectShape, identityNodes, selectNodes⟩

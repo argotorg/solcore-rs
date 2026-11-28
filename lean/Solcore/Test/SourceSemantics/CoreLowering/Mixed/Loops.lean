@@ -1004,6 +1004,7 @@ theorem OriginalTyping.wellFormed {fixture : CompiledFixture} (original : Origin
   · intro method member
     rw [original.methods] at member
     cases member
+  · exact builtinMethodStatementTyping_vacuous (.inl original.methods)
 
 def observeOriginalTyping (fixture : CompiledFixture) : IO (OriginalTyping fixture) := do
   match functions : fixture.recipe.compiled.sourceProgram.functions with
@@ -2492,6 +2493,7 @@ theorem OriginalTyping.wellFormed {fixture : CompiledFixture} (original : Origin
   · intro method member
     rw [original.methods] at member
     cases member
+  · exact builtinMethodStatementTyping_vacuous (.inl original.methods)
 
 def observeOriginalTyping (fixture : CompiledFixture) : IO (OriginalTyping fixture) := do
   match functions : fixture.recipe.compiled.sourceProgram.functions with

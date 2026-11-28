@@ -1204,6 +1204,7 @@ def checkedFixture : IO CheckedFixture := do
         let ⟨boolNodes⟩ ← observed (boolFunction.typedBody.nodes = boolShape.nodeList) "bool nodes"
         let ⟨useWordNodes⟩ ← observed (useWordFunction.typedBody.nodes = useWordShape.nodeList) "useWord nodes"
         let ⟨useBoolNodes⟩ ← observed (useBoolFunction.typedBody.nodes = useBoolShape.nodeList) "useBool nodes"
+        let ⟨noBuiltin⟩ ← observed ((program.signatures.implementations.all fun implementation => implementation.head.trait != .builtin .int) = true) "no implementation of the builtin Int"
         let deep : CheckedProgramBodiesHaveStatementTyping program 1024 := {
           functions := by
             intro actual member candidate candidateMember accepted
@@ -1255,7 +1256,8 @@ def checkedFixture : IO CheckedFixture := do
             · simp only [seedMethods, List.not_mem_nil] at methodMember
             · simp only [markMethods, List.not_mem_nil] at methodMember
             · exact methodShape.statementTyping (SignatureCatalogWellFormed.ofCheckProgram checked)
-                (by simp [implementations]) methodMember lookup accepted }
+                (by simp [implementations]) methodMember lookup accepted
+          builtinMethods := builtinMethodStatementTyping_vacuous (.inr noBuiltin) }
         return {wellFormed := programWellFormed_ofCheckProgram_statements checked deep,
                 program, checked, trait, traitShape, traits, seed, mark, identityParameter, identityFunction, identitySignature,
                 identityDeclaration, identityShape, identityNodes, seedImplementation, seedMethods, markImplementation, markParameter, markParameters, markPredicates, markMethods, implementation, implementationParameter, implementationParameters, implementationPredicates, methodShape, parameter, relayParameter, relayFunction, relaySignature, relayDeclaration, relayShape, relayNodes,

@@ -799,6 +799,35 @@ theorem ofCheckImplementationMethod
   · rfl
   · exact success
 
+/-- The builtin `Int`'s method of an implementation has the same body header for
+its synthetic ordinary-function view, under the implementation's and its own
+`where` predicates, as the builtin trait has none. -/
+theorem ofCheckBuiltinIntMethod
+    {environment : ProgramEnvironment}
+    {signatures : ProgramSignatures}
+    {implementation : ProgramImplementationSignature}
+    {method : ProgramImplMethodSignature}
+    {fuel : Nat}
+    {checked : CheckedFunction}
+    (implementationWellFormed : ImplementationSignatureWellFormed signatures
+      implementation)
+    (methodWellFormed : ImplMethodSignatureWellFormed signatures implementation
+      method)
+    (success : checkFunctionBody environment signatures
+      (implementation.functionSignatureOfMethod method) fuel = .ok checked) :
+    CheckedBodyHeaderWellFormed signatures
+      (implementation.functionSignatureOfMethod method) checked := by
+  let parameters : SignatureParametersWellFormed implementation.id
+      implementation.parameters := {
+    parameters_nodup := implementationWellFormed.parameters_nodup
+    parameter_owners := implementationWellFormed.parameters_owned
+    parameter_positions := implementationWellFormed.parameter_positions
+  }
+  apply ofCheckFunctionBody parameters methodWellFormed.parameter_types
+    methodWellFormed.return_types
+  · rfl
+  · exact success
+
 end CheckedBodyHeaderWellFormed
 
 /-- Catalog facts retained by successful checking.  Loaded-program checking
@@ -1594,26 +1623,47 @@ theorem checkedMethodHeaderWellFormed_ofCheckLoadedProgram
       (loaded.environment.declarations.map fun declaration => declaration.id).Nodup)
     {checkedMethod : CheckedImplementationMethod}
     (member : checkedMethod ∈ checked.methods) :
-    ∃ implementation method trait,
+    (∃ implementation method trait,
       implementation ∈ checked.signatures.implementations ∧
         method ∈ implementation.methods ∧
           checked.signatures.trait? method.traitMethod.trait = some trait ∧
             checkedMethod.id = method.id ∧
               CheckedBodyHeaderWellFormed checked.signatures
                 (implementation.functionSignatureOfMethodWithTrait trait method)
-                checkedMethod.checked := by
-  obtain ⟨implementation, method, trait, implementationMember, methodMember,
-    traitLookup, methodId, bodySuccess⟩ :=
-    Frontend.checkLoadedProgram_success_method_body success member
+                checkedMethod.checked) ∨
+      ∃ implementation method,
+        implementation ∈ checked.signatures.implementations ∧
+          method ∈ implementation.methods ∧
+            BuiltinIntImplMethod implementation method ∧
+              checkedMethod.id = method.id ∧
+                CheckedBodyHeaderWellFormed checked.signatures
+                  (implementation.functionSignatureOfMethod method)
+                  checkedMethod.checked := by
   have catalog := SignatureCatalogWellFormed.ofCheckLoadedProgram success
     environmentIds
-  have implementationWellFormed :=
-    catalog.implementations_semantic implementation implementationMember
-  have methodWellFormed := implementationWellFormed.methods method methodMember
-  exact ⟨implementation, method, trait, implementationMember, methodMember,
-    traitLookup, methodId,
-    CheckedBodyHeaderWellFormed.ofCheckImplementationMethod
-      implementationWellFormed methodWellFormed bodySuccess⟩
+  rcases Frontend.checkLoadedProgram_success_method_body success member with
+    ⟨implementation, method, trait, implementationMember, methodMember,
+      traitLookup, methodId, bodySuccess⟩ |
+    ⟨implementation, method, implementationMember, methodMember, _,
+      builtinHead, methodId, bodySuccess⟩
+  · have implementationWellFormed :=
+      catalog.implementations_semantic implementation implementationMember
+    have methodWellFormed := implementationWellFormed.methods method methodMember
+    exact .inl ⟨implementation, method, trait, implementationMember, methodMember,
+      traitLookup, methodId,
+      CheckedBodyHeaderWellFormed.ofCheckImplementationMethod
+        implementationWellFormed methodWellFormed bodySuccess⟩
+  · have implementationWellFormed :=
+      catalog.implementations_semantic implementation implementationMember
+    have methodWellFormed := implementationWellFormed.methods method methodMember
+    have builtin : BuiltinIntImplMethod implementation method :=
+      methodWellFormed.trait_method.resolve_left fun ⟨_, _, _, declaredHead, _⟩ => by
+        rw [builtinHead] at declaredHead
+        cases declaredHead
+    exact .inr ⟨implementation, method, implementationMember, methodMember,
+      builtin, methodId,
+      CheckedBodyHeaderWellFormed.ofCheckBuiltinIntMethod
+        implementationWellFormed methodWellFormed bodySuccess⟩
 
 /-- Raw checker success supplies environment identity uniqueness itself, so
 every retained implementation method has a complete semantic body header. -/
@@ -1624,6 +1674,45 @@ theorem checkedMethodHeaderWellFormed_ofCheckProgram
     (success : Frontend.checkProgram raw fuel = .ok checked)
     {checkedMethod : CheckedImplementationMethod}
     (member : checkedMethod ∈ checked.methods) :
+    (∃ implementation method trait,
+      implementation ∈ checked.signatures.implementations ∧
+        method ∈ implementation.methods ∧
+          checked.signatures.trait? method.traitMethod.trait = some trait ∧
+            checkedMethod.id = method.id ∧
+              CheckedBodyHeaderWellFormed checked.signatures
+                (implementation.functionSignatureOfMethodWithTrait trait method)
+                checkedMethod.checked) ∨
+      ∃ implementation method,
+        implementation ∈ checked.signatures.implementations ∧
+          method ∈ implementation.methods ∧
+            BuiltinIntImplMethod implementation method ∧
+              checkedMethod.id = method.id ∧
+                CheckedBodyHeaderWellFormed checked.signatures
+                  (implementation.functionSignatureOfMethod method)
+                  checkedMethod.checked := by
+  obtain ⟨loaded, loadedSuccess, checkedSuccess⟩ :=
+    Frontend.checkProgram_success_load success
+  exact checkedMethodHeaderWellFormed_ofCheckLoadedProgram checkedSuccess
+    (Frontend.loadProgram_success_declarations_nodup loadedSuccess) member
+
+/-- A retained method whose catalog method answers a cataloged trait's method
+has that trait's body header: the builtin `Int`'s methods answer their
+implementation, and no trait shares an implementation's identity. -/
+theorem checkedMethodHeaderWellFormed_ofCheckProgram_of_trait
+    {raw : Workspace.RawWorkspace}
+    {fuel : Nat}
+    {checked : CheckedProgram}
+    (success : Frontend.checkProgram raw fuel = .ok checked)
+    {checkedMethod : CheckedImplementationMethod}
+    (member : checkedMethod ∈ checked.methods)
+    {implementation : ProgramImplementationSignature}
+    {method : ProgramImplMethodSignature}
+    {trait : ProgramTraitSignature}
+    (implementationMember : implementation ∈ checked.signatures.implementations)
+    (methodMember : method ∈ implementation.methods)
+    (traitMember : trait ∈ checked.signatures.traits)
+    (traitOwner : method.traitMethod.trait = trait.id)
+    (methodId : checkedMethod.id = method.id) :
     ∃ implementation method trait,
       implementation ∈ checked.signatures.implementations ∧
         method ∈ implementation.methods ∧
@@ -1632,10 +1721,23 @@ theorem checkedMethodHeaderWellFormed_ofCheckProgram
               CheckedBodyHeaderWellFormed checked.signatures
                 (implementation.functionSignatureOfMethodWithTrait trait method)
                 checkedMethod.checked := by
-  obtain ⟨loaded, loadedSuccess, checkedSuccess⟩ :=
-    Frontend.checkProgram_success_load success
-  exact checkedMethodHeaderWellFormed_ofCheckLoadedProgram checkedSuccess
-    (Frontend.loadProgram_success_declarations_nodup loadedSuccess) member
+  rcases checkedMethodHeaderWellFormed_ofCheckProgram success member with
+    declared | ⟨other, otherMethod, otherMember, otherMethodMember, builtin, otherId, _⟩
+  · exact declared
+  · exfalso
+    have catalog := SignatureCatalogWellFormed.ofCheckProgram success
+    have methodIds : ((checked.signatures.implementations.flatMap
+        fun signature => signature.methods).map fun method => method.id).Nodup := by
+      simpa [List.map_flatMap, Function.comp_def] using
+        catalog.implementation_method_ids
+    have same : otherMethod = method :=
+      StructuralSubstitution.eq_of_mem_of_mapped_nodup methodIds
+        (List.mem_flatMap.mpr ⟨other, otherMember, otherMethodMember⟩)
+        (List.mem_flatMap.mpr ⟨implementation, implementationMember, methodMember⟩)
+        (otherId.symm.trans methodId)
+    subst otherMethod
+    exact catalog.trait_implementation_ids_ne traitMember otherMember
+      (traitOwner.symm.trans builtin.2.2.1)
 
 /-- The remaining proof obligations for promoting a forgeable checked-program
 carrier to a declaratively well-formed source program.  Exact ID alignment

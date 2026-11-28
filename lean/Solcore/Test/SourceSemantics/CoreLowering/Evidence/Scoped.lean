@@ -815,7 +815,8 @@ def checkedFixture : IO CheckedFixture := do
           · exact False.elim (relayBool (identity.symm.trans boolDeclaration))
           · exact False.elim (wordBool (identity.symm.trans boolDeclaration))
           · exact boolShape.statementTyping program.signatures (by simp [signatures]) header ledger boolInputTypes boolReturns
-        methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+        methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+        builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
       return {wellFormed := programWellFormed_ofCheckProgram_statements checked deep, program, checked, trait, chooseFunction, relayFunction, wordFunction, boolFunction, chooseSignature, relaySignature, wordSignature, boolSignature, functions, signatures, methods, chooseDeclaration, relayDeclaration, wordDeclaration, boolDeclaration, chooseRelay, chooseWord, chooseBool, relayWord, relayBool, wordBool, chooseShape, relayFirstParameter, relaySecondParameter, relayScheme, relayShape, wordShape, boolShape, chooseNodes, relayInputTypes, relayReturns, relayNodes, wordInputTypes, wordReturns, wordNodes, boolInputTypes, boolReturns, boolNodes}
     | _, _ => throw (IO.userError "evidence direct declarations")
 end Tests.SourceCoreEvidenceScoped

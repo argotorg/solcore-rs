@@ -134,12 +134,15 @@ private def checkImplementationMethodBody
     (context : ImplementationMethodCheckTarget)
     (fuel : Nat) : Except ProgramCheckError CheckedImplementationMethod := do
   let traitId := context.method.traitMethod.trait
-  let trait ← match signatures.trait? traitId with
-    | some trait => pure trait
-    | none => throw (.signature (.traitCatalogUnavailable
-        context.implementation.id traitId))
-  let synthetic := context.implementation.functionSignatureOfMethodWithTrait
-    trait context.method
+  let synthetic ← match signatures.trait? traitId with
+    | some trait => pure (context.implementation.functionSignatureOfMethodWithTrait
+        trait context.method)
+    | none =>
+        if context.implementation.head.trait = .builtin .int then
+          pure (context.implementation.functionSignatureOfMethod context.method)
+        else
+          throw (.signature (.traitCatalogUnavailable
+            context.implementation.id traitId))
   match SourceInference.checkFunctionBody environment signatures synthetic fuel with
   | .ok checked => .ok { id := context.method.id, checked }
   | .error error => .error (classifyMethodError context.method.id error)
@@ -172,19 +175,33 @@ private theorem checkImplementationMethodBody_success_id
     checked.id = context.method.id := by
   unfold checkImplementationMethodBody at success
   cases traitResult : signatures.trait? context.method.traitMethod.trait with
-  | none => simp [traitResult, bind, Except.bind] at success
+  | none =>
+      by_cases builtinHead : context.implementation.head.trait = .builtin .int
+      · cases bodyResult : SourceInference.checkFunctionBody environment signatures
+            (context.implementation.functionSignatureOfMethod context.method) fuel with
+        | error error =>
+            simp [traitResult, builtinHead, bodyResult, bind, Except.bind, pure,
+              Except.pure] at success
+        | ok function =>
+            simp [traitResult, builtinHead, bodyResult, bind, Except.bind, pure,
+              Except.pure] at success
+            subst checked
+            rfl
+      · simp [traitResult, builtinHead, bind, Except.bind] at success
   | some trait =>
       cases bodyResult : SourceInference.checkFunctionBody environment signatures
           (context.implementation.functionSignatureOfMethodWithTrait trait
             context.method) fuel with
-      | error error => simp [traitResult, bodyResult] at success
+      | error error =>
+          simp [traitResult, bodyResult, bind, Except.bind, pure, Except.pure] at success
       | ok function =>
-          simp [traitResult, bodyResult] at success
+          simp [traitResult, bodyResult, bind, Except.bind, pure, Except.pure] at success
           subst checked
           rfl
 
 /-- Exact executable provenance for one successfully checked implementation
-method, including the selected trait catalog entry and synthetic signature. -/
+method, including the selected trait catalog entry and synthetic signature, or
+the builtin `Int`'s synthetic signature. -/
 inductive ImplementationMethodBodyChecked
     (environment : ProgramEnvironment)
     (signatures : ProgramSignatures)
@@ -201,6 +218,18 @@ inductive ImplementationMethodBodyChecked
           target.method) fuel = .ok checked.checked) :
       ImplementationMethodBodyChecked environment signatures fuel target
         checked
+  /-- A method of an implementation of the builtin `Int`, which no trait
+  signature declares, checked under the implementation's and its own `where`
+  predicates. -/
+  | builtinInt
+      (id_eq : checked.id = target.method.id)
+      (trait_lookup : signatures.trait? target.method.traitMethod.trait = none)
+      (builtin_head : target.implementation.head.trait = .builtin .int)
+      (body_success : SourceInference.checkFunctionBody environment signatures
+        (target.implementation.functionSignatureOfMethod target.method) fuel =
+          .ok checked.checked) :
+      ImplementationMethodBodyChecked environment signatures fuel target
+        checked
 
 private theorem checkImplementationMethodBody_success_provenance
     {environment : ProgramEnvironment}
@@ -214,14 +243,27 @@ private theorem checkImplementationMethodBody_success_provenance
       checked := by
   unfold checkImplementationMethodBody at success
   cases traitResult : signatures.trait? target.method.traitMethod.trait with
-  | none => simp [traitResult, bind, Except.bind] at success
+  | none =>
+      by_cases builtinHead : target.implementation.head.trait = .builtin .int
+      · cases bodyResult : SourceInference.checkFunctionBody environment signatures
+            (target.implementation.functionSignatureOfMethod target.method) fuel with
+        | error error =>
+            simp [traitResult, builtinHead, bodyResult, bind, Except.bind, pure,
+              Except.pure] at success
+        | ok function =>
+            simp [traitResult, builtinHead, bodyResult, bind, Except.bind, pure,
+              Except.pure] at success
+            subst checked
+            exact .builtinInt rfl traitResult builtinHead bodyResult
+      · simp [traitResult, builtinHead, bind, Except.bind] at success
   | some trait =>
       cases bodyResult : SourceInference.checkFunctionBody environment signatures
           (target.implementation.functionSignatureOfMethodWithTrait trait
             target.method) fuel with
-      | error error => simp [traitResult, bodyResult] at success
+      | error error =>
+          simp [traitResult, bodyResult, bind, Except.bind, pure, Except.pure] at success
       | ok function =>
-          simp [traitResult, bodyResult] at success
+          simp [traitResult, bodyResult, bind, Except.bind, pure, Except.pure] at success
           subst checked
           exact .intro rfl traitResult bodyResult
 
@@ -425,7 +467,8 @@ theorem checkImplementationMethodBodies_success_corresponds
       · simp [errorsEmpty] at success
 
 /-- Every successfully retained method exposes its catalog membership, trait
-lookup, stable identity, and exact synthetic-signature body-check equation. -/
+lookup, stable identity, and exact synthetic-signature body-check equation, or,
+for a method of an implementation of the builtin `Int`, the builtin's. -/
 theorem checkImplementationMethodBodies_success_member
     {environment : ProgramEnvironment}
     {signatures : ProgramSignatures}
@@ -435,14 +478,23 @@ theorem checkImplementationMethodBodies_success_member
       .ok methods)
     {checked : CheckedImplementationMethod}
     (member : checked ∈ methods) :
-    ∃ implementation method trait,
+    (∃ implementation method trait,
       implementation ∈ signatures.implementations ∧
         method ∈ implementation.methods ∧
           signatures.trait? method.traitMethod.trait = some trait ∧
             checked.id = method.id ∧
               SourceInference.checkFunctionBody environment signatures
                 (implementation.functionSignatureOfMethodWithTrait trait method)
-                  fuel = .ok checked.checked := by
+                  fuel = .ok checked.checked) ∨
+      ∃ implementation method,
+        implementation ∈ signatures.implementations ∧
+          method ∈ implementation.methods ∧
+            signatures.trait? method.traitMethod.trait = none ∧
+              implementation.head.trait = .builtin .int ∧
+                checked.id = method.id ∧
+                  SourceInference.checkFunctionBody environment signatures
+                    (implementation.functionSignatureOfMethod method) fuel =
+                      .ok checked.checked := by
   obtain ⟨target, targetMember, targetChecked⟩ :=
     (checkImplementationMethodBodies_success_corresponds success)
       |>.exists_target_of_method_mem member
@@ -452,8 +504,11 @@ theorem checkImplementationMethodBodies_success_member
     simpa [implementationMethodCheckTargets] using targetMember
   cases targetChecked with
   | @intro trait idEq traitLookup bodySuccess =>
-      exact ⟨implementation, method, trait, catalogMember.1,
+      exact .inl ⟨implementation, method, trait, catalogMember.1,
         catalogMember.2, traitLookup, idEq, bodySuccess⟩
+  | builtinInt idEq traitLookup builtinHead bodySuccess =>
+      exact .inr ⟨implementation, method, catalogMember.1, catalogMember.2,
+        traitLookup, builtinHead, idEq, bodySuccess⟩
 
 /-- The trait method that a call's primary requirement selects by its trait
 and `methodName`: its where predicates as written and closed under their
@@ -935,7 +990,7 @@ theorem checkLoadedProgram_success_method_body
     (success : checkLoadedProgram loaded fuel = .ok checked)
     {checkedMethod : CheckedImplementationMethod}
     (member : checkedMethod ∈ checked.methods) :
-    ∃ implementation method trait,
+    (∃ implementation method trait,
       implementation ∈ checked.signatures.implementations ∧
         method ∈ implementation.methods ∧
           checked.signatures.trait? method.traitMethod.trait = some trait ∧
@@ -943,7 +998,17 @@ theorem checkLoadedProgram_success_method_body
               SourceInference.checkFunctionBody checked.environment
                 checked.signatures
                 (implementation.functionSignatureOfMethodWithTrait trait method)
-                  fuel = .ok checkedMethod.checked := by
+                  fuel = .ok checkedMethod.checked) ∨
+      ∃ implementation method,
+        implementation ∈ checked.signatures.implementations ∧
+          method ∈ implementation.methods ∧
+            checked.signatures.trait? method.traitMethod.trait = none ∧
+              implementation.head.trait = .builtin .int ∧
+                checkedMethod.id = method.id ∧
+                  SourceInference.checkFunctionBody checked.environment
+                    checked.signatures
+                    (implementation.functionSignatureOfMethod method) fuel =
+                      .ok checkedMethod.checked := by
   obtain ⟨_, _, _, _, _, functionsResult, methodsResult, checkedEq⟩ :=
     checkLoadedProgram_success_components success
   subst checked
@@ -1038,7 +1103,7 @@ theorem checkProgram_success_method_body
     (success : checkProgram raw fuel = .ok checked)
     {checkedMethod : CheckedImplementationMethod}
     (member : checkedMethod ∈ checked.methods) :
-    ∃ implementation method trait,
+    (∃ implementation method trait,
       implementation ∈ checked.signatures.implementations ∧
         method ∈ implementation.methods ∧
           checked.signatures.trait? method.traitMethod.trait = some trait ∧
@@ -1046,7 +1111,17 @@ theorem checkProgram_success_method_body
               SourceInference.checkFunctionBody checked.environment
                 checked.signatures
                 (implementation.functionSignatureOfMethodWithTrait trait method)
-                  fuel = .ok checkedMethod.checked := by
+                  fuel = .ok checkedMethod.checked) ∨
+      ∃ implementation method,
+        implementation ∈ checked.signatures.implementations ∧
+          method ∈ implementation.methods ∧
+            checked.signatures.trait? method.traitMethod.trait = none ∧
+              implementation.head.trait = .builtin .int ∧
+                checkedMethod.id = method.id ∧
+                  SourceInference.checkFunctionBody checked.environment
+                    checked.signatures
+                    (implementation.functionSignatureOfMethod method) fuel =
+                      .ok checkedMethod.checked := by
   obtain ⟨_, _, checkedSuccess⟩ := checkProgram_success_load success
   exact checkLoadedProgram_success_method_body checkedSuccess member
 
@@ -1222,6 +1297,90 @@ theorem checkProgram_success_implementation_method_ids_nodup
     (loadProgram_success_declarations_nodup loadedSuccess)
     (checkLoadedProgram_success_signatures checkedSuccess)
 
+/-- Raw checker success checks every retained implementation method's body
+under one synthetic signature: its trait's, or the builtin `Int`'s. -/
+theorem checkProgram_success_method_body_checked
+    {raw : Workspace.RawWorkspace}
+    {fuel : Nat}
+    {checked : CheckedProgram}
+    (success : checkProgram raw fuel = .ok checked)
+    {checkedMethod : CheckedImplementationMethod}
+    (member : checkedMethod ∈ checked.methods) :
+    ∃ signature, SourceInference.checkFunctionBody checked.environment
+      checked.signatures signature fuel = .ok checkedMethod.checked := by
+  rcases checkProgram_success_method_body success member with
+    ⟨_, _, _, _, _, _, _, body⟩ | ⟨_, _, _, _, _, _, _, body⟩
+  · exact ⟨_, body⟩
+  · exact ⟨_, body⟩
+
+private theorem eq_of_mem_of_map_nodup {α β : Type} {key : α → β} :
+    ∀ {rows : List α}, (rows.map key).Nodup → ∀ {left right : α},
+      left ∈ rows → right ∈ rows → key left = key right → left = right
+  | [], _, _, _, leftMember, _, _ => by cases leftMember
+  | head :: tail, nodup, left, right, leftMember, rightMember, same => by
+      rw [List.map_cons, List.nodup_cons] at nodup
+      rcases List.mem_cons.mp leftMember with rfl | leftTail <;>
+        rcases List.mem_cons.mp rightMember with rfl | rightTail
+      · rfl
+      · exact absurd (List.mem_map.mpr ⟨right, rightTail, same.symm⟩) nodup.1
+      · exact absurd (List.mem_map.mpr ⟨left, leftTail, same⟩) nodup.1
+      · exact eq_of_mem_of_map_nodup nodup.2 leftTail rightTail same
+
+/-- A retained method whose catalog method has a trait was checked under that
+trait's assumptions: catalog method identities are unique, and the builtin
+`Int`'s methods have no trait. -/
+theorem checkProgram_success_method_body_of_trait
+    {raw : Workspace.RawWorkspace}
+    {fuel : Nat}
+    {checked : CheckedProgram}
+    (success : checkProgram raw fuel = .ok checked)
+    {checkedMethod : CheckedImplementationMethod}
+    (member : checkedMethod ∈ checked.methods)
+    {implementation : ProgramImplementationSignature}
+    {method : ProgramImplMethodSignature}
+    {trait : ProgramTraitSignature}
+    (implementationMember : implementation ∈ checked.signatures.implementations)
+    (methodMember : method ∈ implementation.methods)
+    (methodId : checkedMethod.id = method.id)
+    (traitLookup : checked.signatures.trait? method.traitMethod.trait = some trait) :
+    SourceInference.checkFunctionBody checked.environment checked.signatures
+      (implementation.functionSignatureOfMethodWithTrait trait method) fuel =
+        .ok checkedMethod.checked := by
+  have methodIds : ((checked.signatures.implementations.flatMap
+      fun signature => signature.methods).map fun method => method.id).Nodup := by
+    simpa [List.map_flatMap, Function.comp_def] using
+      checkProgram_success_implementation_method_ids_nodup success
+  have implementationIds :
+      (checked.signatures.implementations.map fun signature => signature.id).Nodup :=
+    (List.nodup_append.mp (List.nodup_append.mp
+      (checkProgram_success_signature_declaration_ids_nodup success)).1).2.1
+  have same : ∀ {other : ProgramImplementationSignature}
+      {otherMethod : ProgramImplMethodSignature},
+      other ∈ checked.signatures.implementations → otherMethod ∈ other.methods →
+      checkedMethod.id = otherMethod.id → other = implementation ∧ otherMethod = method := by
+    intro other otherMethod otherMember otherMethodMember otherId
+    have methodEq : otherMethod = method := eq_of_mem_of_map_nodup methodIds
+      (List.mem_flatMap.mpr ⟨other, otherMember, otherMethodMember⟩)
+      (List.mem_flatMap.mpr ⟨implementation, implementationMember, methodMember⟩)
+      (otherId.symm.trans methodId)
+    subst otherMethod
+    refine ⟨eq_of_mem_of_map_nodup implementationIds otherMember implementationMember ?_, rfl⟩
+    exact ((checkProgram_success_implementation_signature_structure success
+      otherMember).method_owners method otherMethodMember).symm.trans
+      ((checkProgram_success_implementation_signature_structure success
+        implementationMember).method_owners method methodMember)
+  rcases checkProgram_success_method_body success member with
+    ⟨other, otherMethod, otherTrait, otherMember, otherMethodMember, otherLookup,
+      otherId, body⟩ |
+    ⟨other, otherMethod, otherMember, otherMethodMember, otherLookup, _, otherId, _⟩
+  · obtain ⟨rfl, rfl⟩ := same otherMember otherMethodMember otherId
+    rw [traitLookup] at otherLookup
+    cases otherLookup
+    exact body
+  · obtain ⟨rfl, rfl⟩ := same otherMember otherMethodMember otherId
+    rw [traitLookup] at otherLookup
+    cases otherLookup
+
 end Solcore.Frontend
 end
 
@@ -1261,6 +1420,15 @@ private theorem method_agrees
     | intro secondId secondTrait secondBody =>
       have sameTrait := Option.some.inj (firstTrait.symm.trans secondTrait)
       cases sameTrait
+      have sameBody := checkFunctionBody_success_unique_fuel firstBody secondBody
+      cases first
+      cases second
+      simp_all
+    | builtinInt _ secondTrait _ _ => cases firstTrait.symm.trans secondTrait
+  | builtinInt firstId firstTrait _ firstBody =>
+    cases secondChecked with
+    | intro _ secondTrait _ => cases firstTrait.symm.trans secondTrait
+    | builtinInt secondId _ _ secondBody =>
       have sameBody := checkFunctionBody_success_unique_fuel firstBody secondBody
       cases first
       cases second

@@ -3914,6 +3914,7 @@ theorem statements_typed {fixture : AcceptedFixture} (catalog : OriginalCatalog 
   · intro method member
     rw [catalog.methods] at member
     cases member
+  · exact builtinMethodStatementTyping_vacuous (.inl catalog.methods)
 
 theorem program_well_formed {fixture : AcceptedFixture} (catalog : OriginalCatalog fixture.packet)
     (selected : OriginalSelection fixture.packet) (given : Metadata fixture.packet)

@@ -3396,7 +3396,8 @@ def observeWellFormed {program : CheckedProgram}
           exact referencedShape.statementTyping program.signatures
         · obtain rfl := selects (by simp [signatures]) bumpedDeclaration
           exact bumpedShape.statementTyping program.signatures
-      methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+      methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+      builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
     return ⟨programWellFormed_ofCheckProgram_statements checked deep⟩
   | _, _ => throw (IO.userError "calls declaration count")
 

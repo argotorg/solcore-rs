@@ -769,9 +769,11 @@ theorem catalog_selection {raw : Workspace.RawWorkspace} {fuel : Nat}
         origin := .ordinary originalMember signatureMember
         specialized := (CoreLowering.CallableCoercionBodyProvenance.specialization_fields specialized).1 }⟩
   | method selection =>
-      obtain ⟨retained, member, _identity, same⟩ := selection.retained
+      obtain ⟨retained, member, identity, same⟩ := selection.retained
         (CoreLowering.CallableMethodBodyCoherence.of_checked checked)
       obtain ⟨body⟩ := SourceCompiledMethodFinalization.MethodBodyReceipt.of_checked checked member
+        selection.implementationMember selection.methodMember
+        (identity.trans selection.methodId) selection.traitLookup
       have specialized := selection.specialized
       rw [same] at specialized
       exact ⟨body.toBodySelection member

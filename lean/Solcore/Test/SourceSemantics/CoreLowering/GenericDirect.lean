@@ -502,7 +502,8 @@ def checkedFixture : IO CheckedFixture := do
           · exact False.elim (chooseBool (identity.symm.trans boolDeclaration))
           · exact False.elim (wordBool (identity.symm.trans boolDeclaration))
           · exact boolShape.statementTyping program.signatures (by simp [signatures]) ⟨.bool, rfl⟩ ⟨.word, rfl⟩
-        methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+        methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+        builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
       return {program, checked, wellFormed := programWellFormed_ofCheckProgram_statements checked deep, chooseFunction, wordFunction, boolFunction, chooseSignature, wordSignature, boolSignature, functions, signatures, methods, chooseDeclaration, wordDeclaration, boolDeclaration, chooseWord, chooseBool, wordBool, chooseShape, wordShape, boolShape, chooseNodes, wordNodes, boolNodes}
     | _, _ => throw (IO.userError "generic direct declarations")
 end Tests.SourceCoreGenericDirect

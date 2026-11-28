@@ -670,6 +670,37 @@ theorem checkedProgramBodiesHaveStatementTyping_of_inferStatementsFuel_sound
           selectedHeadTrait checkedMethod.checked.substitution
     exact checkedBodyStatementsHaveType_ofCheckProgram_method success
       implementationMember header predicatesFixed bodySuccess recursiveSound
+  · intro checkedMethod member implementation method implementationMember
+      methodMember builtin bodySuccess
+    let catalog := SignatureCatalogWellFormed.ofCheckProgram success
+    have implementationWellFormed :=
+      catalog.implementations_semantic implementation implementationMember
+    have methodWellFormed :=
+      implementationWellFormed.methods method methodMember
+    let signature := implementation.functionSignatureOfMethod method
+    have header : CheckedBodyHeaderWellFormed checked.signatures signature
+        checkedMethod.checked :=
+      CheckedBodyHeaderWellFormed.ofCheckBuiltinIntMethod
+        implementationWellFormed methodWellFormed bodySuccess
+    have predicatesFixed :
+        signature.scheme.predicates.map
+          (TypedTraitResolution.applySubstitution
+            checkedMethod.checked.substitution) =
+          signature.scheme.predicates := by
+      simpa [signature, ProgramImplementationSignature.functionSignatureOfMethod] using
+        builtinMethodAssumptions_applySubstitution_eq_self catalog
+          implementationMember methodMember checkedMethod.checked.substitution
+    apply checkedBodyStatementsHaveType_of_inferStatementsFuel_sound header
+      predicatesFixed
+    · exact Frontend.checkProgram_success_signature_formation success
+    · intro candidate candidateMember
+      exact (Frontend.checkProgram_success_function_signature_shape
+        success candidateMember).2
+    · exact catalog
+    · exact (Frontend.checkProgram_success_signature_parameters_wellFormed
+        success).implementations implementation implementationMember
+    · exact bodySuccess
+    · exact recursiveSound
 
 /-- The whole-program checker-to-`SourceSemantics` bridge has no remaining
 header or per-declaration assumptions: its sole premise is the recursive

@@ -1738,7 +1738,7 @@ theorem method_graph {program : CheckedProgram} {raw : Workspace.RawWorkspace} {
   cases instantiates with
   | intro _ _ _ _ definitionMember _ _ _ _ sourceEq _ _ =>
     obtain ⟨retained, member, rfl⟩ := List.mem_map.mp definitionMember
-    obtain ⟨_, _, _, _, _, _, _, success⟩ := Frontend.checkProgram_success_method_body checked member
+    obtain ⟨_, success⟩ := Frontend.checkProgram_success_method_body_checked checked member
     rw [sourceEq]
     exact StructuralSubstitution.OccurrenceGraphClosed.applyParameters substitution
       (SourceInferenceSoundness.checkFunctionBody_success_occurrenceGraphClosed success)

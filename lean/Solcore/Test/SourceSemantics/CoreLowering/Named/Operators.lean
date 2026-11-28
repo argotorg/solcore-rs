@@ -1262,7 +1262,8 @@ def checkedFixture : IO CheckedFixture := do
             have sameSignature : candidate = signature := by simpa only [signatures, List.mem_singleton] using candidateMember
             subst actual candidate
             exact sourceShape.statementTyping program.signatures
-          methods := by intro method member; simp only [methods, List.not_mem_nil] at member }
+          methods := by intro method member; simp only [methods, List.not_mem_nil] at member
+          builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
         let ⟨nodes⟩ ← observed (function.typedBody.nodes = sourceShape.nodeList) "complete named operators graph"
         return ⟨program, checked, programWellFormed_ofCheckProgram_statements checked deep,
           function, signature, functions, signatures, methods, sourceShape, nodes⟩

@@ -1547,6 +1547,7 @@ theorem OriginalTyping.wellFormed {fixture : CompiledFixture} (original : Origin
   · intro method member
     rw [original.methods] at member
     cases member
+  · exact builtinMethodStatementTyping_vacuous (.inl original.methods)
 
 def observeFunctions (signatures : ProgramSignatures) : (functions : List CheckedFunction) →
     IO (FunctionTypings signatures functions)
