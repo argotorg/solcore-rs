@@ -319,7 +319,17 @@ below come from running upstream's own test programs through Lean's native front
   - a `struct` declaration, at the top level or in a contract, is parsed as the data type of
     one constructor named like the struct, with its fields' types as the payload and their
     names kept, as upstream parses it. A repeated field name is refused where the type's
-    signature is formed, which upstream refuses at parse (`SC0001`).
+    signature is formed, which upstream refuses at parse (`SC0001`). The struct's value is
+    made by its constructor's call, and `p.x` reads the field at its position, at the
+    field's type for the struct's type arguments, where the struct's constructor is visible.
+    A struct's own `length` comes before an array's, and an unknown field, or a field of a
+    struct imported without its constructor, is refused at the read (`SC0205`);
+  - `Int` names the builtin trait where a module declares and imports no trait of that name,
+    and a program's own `Int` comes first. A `where` predicate of it holds at the builtin
+    integer types and at a type the program implements it at. Such an implementation has the
+    builtin's one method, `fromInteger(x: integer) returns (T)`, checked under its own and
+    the implementation's `where` predicates. A literal at such a type is refused until the
+    unit below.
 
   To come, as checker rules:
   - `.true` or `.false` as an operand of `&&` or `||`, where Lean's inference passes no
@@ -330,12 +340,22 @@ below come from running upstream's own test programs through Lean's native front
     trait method, with its place evaluated once;
   - a trait method's own type parameters, with their `where` predicates, are instantiated at
     each call;
-  - a program implements the builtin `Int` at its own types and asks for it in `where`: a
-    literal at such a type is that implementation's `fromInteger` run at compile time on the
-    literal's value, and a failed run refuses the program. The Source's form and its rules are
-    built (`ExpressionForm.fromIntegerLiteral`), with the well-formedness of such an
-    implementation. The name, the signatures, resolution and inference come next, then the
-    compile-time run;
+  - a literal at a program's type that implements the builtin `Int` is that implementation's
+    `fromInteger` run at compile time on the literal's signed value, and a failed run refuses
+    the program. The Source's form and its rules are built, with the well-formedness of such
+    an implementation (`ExpressionForm.fromIntegerLiteral`). The literal's inference comes
+    next, then the compile-time run;
+  - a comptime local takes an initializer that Lean's staging defers, an ordinary function's
+    call, a lambda or a function's name, as upstream accepts it: its binder is compile-time
+    where its initializer is not runtime (one staging rule), and the compiler runs each such
+    initializer at compile time as an admission check, with the emitted code unchanged. The
+    program is refused where the run faults, runs out of fuel, reads a value not known at
+    compile time or reaches state. The fuel is Lean's own, so a loop and a recursion past
+    upstream's limits run. A lambda that captures a runtime local is refused there, where
+    upstream accepts it, and one that captures a comptime local is accepted, where upstream
+    refuses it. A comptime local that reads its function's comptime parameter runs only
+    within a run that reaches it, so a failure that upstream refuses at compile time can
+    stay a runtime revert;
   - `panic(code)` is a builtin function that takes one `word` and returns the unit, whose
     meaning is the Source's panic fault with that code, and the fault's code becomes a word;
     `mstore`, `revert_` and `invalid` stay refused.
@@ -345,6 +365,8 @@ below come from running upstream's own test programs through Lean's native front
     another declared name gives `+` no trait, where upstream calls its method;
   - a binder repeated in one pattern and cyclic superclasses are refused;
   - an implementation's type parameter that occurs nowhere is refused;
+  - an implementation of the builtin `Int` with a missing, an extra or a mismatched method is
+    refused where it is declared, where upstream accepts it while no literal uses it;
   - a two-parameter trait named `Coerce` gives implicit coercions, which upstream does not
     have, and two of its impls overlap only where both arguments unify;
   - a function type holds its parameters as one product, so a function of one pair takes two
@@ -366,24 +388,24 @@ below come from running upstream's own test programs through Lean's native front
   implementation, as upstream runs it.
 - **Measured, to decide:** `let` generalization: upstream leaves a `let`'s open type for
   later statements to fix and refuses it where nothing does (`SC0299`), and Lean generalizes
-  it, so a type that nothing fixes is refused only where specialization reaches it. An
-  initializer that Lean's staging defers, an ordinary function's call or a lambda, is refused
-  at a comptime local, where upstream evaluates it while staged. Lean's staging also defers
-  a constructor of compile-time values and a trait method's call at a comptime parameter,
-  where upstream evaluates them while staged, and a local assigned later wherever it is
-  assigned, where upstream follows the value assigned to it. Lean's forms for std's
-  `Typedef.abs` and `Typedef.rep` stand where a program does not import std's `Typedef`,
-  where upstream refuses them until the program imports it by name. A function of a
-  comptime and a runtime parameter runs in Lean, whose comptime parameters are runtime
-  values behind a stage guard, where upstream refuses it (`SC0411`). A call whose callee is
-  not a name, such as a call's result or a lambda called in place, gives its arguments no
-  hints, so an argument that needs one, a leading dot or a lambda's untyped parameter, is
-  refused where upstream accepts it.
+  it, so a type that nothing fixes is refused only where specialization reaches it. Lean's
+  staging defers a constructor of compile-time values and a trait method's call at a
+  comptime parameter, where upstream evaluates them while staged, and a local assigned
+  later wherever it is assigned, where upstream follows the value assigned to it. Lean's
+  forms for std's `Typedef.abs` and `Typedef.rep` stand where a program does not import
+  std's `Typedef`, where upstream refuses them until the program imports it by name. A
+  function of a comptime and a runtime parameter runs in Lean, whose comptime parameters are
+  runtime values behind a stage guard, where upstream refuses it (`SC0411`). A call whose
+  callee is not a name, such as a call's result or a lambda called in place, gives its
+  arguments no hints, so an argument that needs one, a leading dot or a lambda's untyped
+  parameter, is refused where upstream accepts it. The builtin `Int`'s method called by its
+  name, `Int.fromInteger(5)`, is refused, as Lean's method calls name a declared trait,
+  where upstream calls the implementation's method.
 - **Forms Lean's native frontend lacks,** in the order planned after the rules above:
-  a struct's field reads, and its field writes at every place Lean's assignments take, where
-  upstream writes a field only at a contract's storage variable (`SC0201`); std's errors and
-  reverts; std's own types and traits; strings and bytes; `#[derive]`; inline assembly; and
-  contracts, with storage, dispatch and the ABI.
+  a struct's field writes at every place Lean's assignments take, where upstream writes a
+  field only at a contract's storage variable (`SC0201`); std's errors and reverts; std's
+  own types and traits; strings and bytes; `#[derive]`; inline assembly; and contracts, with
+  storage, dispatch and the ABI.
 - **The integer types stay builtin for now.** Upstream defines them in std, over `word` and
   the opcode functions. Whether Lean takes them from std's code is decided by differential
   testing, once the forms that std's integers need are in: a native mode with std's integers
