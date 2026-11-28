@@ -91,6 +91,11 @@ structure TypedBinder where
   ordinary lexical binders leave it false. -/
   comptime : Bool := false
   span : Option Syntax.SourceSpan := none
+  /-- Whether a `let` annotated `comptime<T>` introduced this binder, a comptime local
+  (`Syntax.FunctionDeclValue.comptimeLets`): its value must be known while compiling, so the
+  plan requires it to be comptime-staged and the compiler runs its initializer. Unlike
+  `comptime`, it marks no staged input: the binder is an ordinary local in emitted code. -/
+  comptimeLocal : Bool := false
   deriving Repr, BEq, DecidableEq
 
 /-- The selected and instantiated view of one top-level declaration. -/

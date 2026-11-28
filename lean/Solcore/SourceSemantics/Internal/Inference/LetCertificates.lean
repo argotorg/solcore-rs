@@ -170,12 +170,15 @@ theorem activeQuantifiersBelowNext_transport
 theorem activeQuantifiersBelowNext_initial_mono
     (owner : Resolved.DeclarationId) (locals : Environment)
     (inputComptime : List Bool)
-    (monomorphic : ∀ entry, entry ∈ locals → entry.2.quantified = []) :
+    (monomorphic : ∀ entry, entry ∈ locals → entry.2.quantified = [])
+    {comptimeLetSpans : List Syntax.SourceSpan} :
     ActiveQuantifiersBelowNext
-      (Frontend.SourceInference.State.initial owner locals inputComptime) := by
+      (Frontend.SourceInference.State.initial owner locals inputComptime comptimeLetSpans) := by
   intro binder member metavariable quantified
-  rw [← Frontend.SourceInference.State.initial_inputs_eq_localBinders,
-    Frontend.SourceInference.State.initial_inputs_definition] at member
+  rw [← Frontend.SourceInference.State.initial_inputs_eq_localBinders
+      (comptimeLetSpans := comptimeLetSpans),
+    Frontend.SourceInference.State.initial_inputs_definition
+      (comptimeLetSpans := comptimeLetSpans)] at member
   obtain ⟨index, indexLt, binderEq⟩ := List.exists_of_mem_mapIdx member
   subst binder
   have entryMember : locals[index].2.quantified = [] :=
@@ -1016,14 +1019,17 @@ so the lexical quantifier-isolation invariant is initially vacuous. -/
 theorem activeSchemeQuantifierIsolation_initial_mono
     (owner : Resolved.DeclarationId) (locals : Environment)
     (inputComptime : List Bool)
-    (monomorphic : ∀ entry, entry ∈ locals → entry.2.quantified = []) :
+    (monomorphic : ∀ entry, entry ∈ locals → entry.2.quantified = [])
+    {comptimeLetSpans : List Syntax.SourceSpan} :
     ActiveSchemeQuantifierIsolation
-      (Frontend.SourceInference.State.initial owner locals inputComptime) := by
+      (Frontend.SourceInference.State.initial owner locals inputComptime comptimeLetSpans) := by
   intro _ _ metavariable quantified
   rcases List.mem_flatMap.mp quantified with
     ⟨binder, binderMember, rawQuantified⟩
-  rw [← Frontend.SourceInference.State.initial_inputs_eq_localBinders,
-    Frontend.SourceInference.State.initial_inputs_definition] at binderMember
+  rw [← Frontend.SourceInference.State.initial_inputs_eq_localBinders
+      (comptimeLetSpans := comptimeLetSpans),
+    Frontend.SourceInference.State.initial_inputs_definition
+      (comptimeLetSpans := comptimeLetSpans)] at binderMember
   obtain ⟨index, indexLt, binderEq⟩ :=
     List.exists_of_mem_mapIdx binderMember
   subst binder
@@ -3056,10 +3062,10 @@ structure ActualStateInvariant (state : State) (evidenceSource : TypedSource) : 
 namespace ActualStateInvariant
 
 theorem initial (owner : Resolved.DeclarationId) (locals : Environment)
-    (comptime : List Bool) (evidenceSource : TypedSource)
+    (comptime : List Bool) {comptimeLetSpans : List Syntax.SourceSpan} (evidenceSource : TypedSource)
     (monomorphic : ∀ entry ∈ locals, entry.2.quantified = [])
     (sourceMonomorphic : ExecutableBinderInterfaces.SourceMonomorphic evidenceSource) :
-    ActualStateInvariant (State.initial owner locals comptime) evidenceSource :=
+    ActualStateInvariant (State.initial owner locals comptime comptimeLetSpans) evidenceSource :=
   ⟨⟨[], RecursiveLedgerInvariant.initial owner locals comptime⟩,
     activeBinderCaptureOrigins_initial_mono owner locals comptime evidenceSource monomorphic,
     activeQuantifiersBelowNext_initial_mono owner locals comptime monomorphic, sourceMonomorphic⟩

@@ -36,6 +36,7 @@ def initial (signature : ProgramFunctionSignature) (declaration : ProgramDeclara
   State.initial declaration.id
     ((signature.parameterNames.zip signature.parameterTypes).map fun parameter =>
       (parameter.1, Scheme.mono parameter.2)) signature.parameterComptime
+    signature.source.value.comptimeLets
 
 structure BodyReceipt (environment : ProgramEnvironment) (signatures : ProgramSignatures)
     (signature : ProgramFunctionSignature) (fuel : Nat) (checked : CheckedFunction) where
@@ -58,8 +59,7 @@ structure BodyReceipt (environment : ProgramEnvironment) (signatures : ProgramSi
     returnComptime := signature.returnComptime
     substitution := finalized.substitution
     solvedRequirements := finalized.solvedRequirements
-    typedBody := finalized.typedSource
-    comptimeLets := signature.source.value.comptimeLets }
+    typedBody := finalized.typedSource }
 
 namespace BodyReceipt
 variable {environment : ProgramEnvironment} {signatures : ProgramSignatures}

@@ -28,7 +28,7 @@ open SourceCoreDataPlaces GeneralHeap GenericExpressionMeaning DataPayload
 private def owner : Resolved.DeclarationId :=
   ⟨⟨.main, ⟨[⟨"assignment_meaning", by decide⟩], by decide⟩⟩, 0⟩
 private def span : Syntax.SourceSpan := ⟨⟨.main, "assignment_meaning.solc"⟩, 0, 1⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono .bool, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono .bool, [], false, none, false⟩
 private def rhs : ExpressionId := ⟨⟨owner, 0⟩⟩
 private def node : ExpressionNode := {id := rhs, span, type := .bool, form := .reference "true" (.builtinBoolean true)}
 private def source : TypedSource := {owner, inputs := [binder], roots := [.expression rhs], nodes := [.expression node]}
@@ -232,7 +232,7 @@ open SourceCoreDataPlaces DataPayload GenericExpressionMeaning
 
 private def owner : Resolved.DeclarationId := ⟨⟨.main, ⟨[⟨"rhs_reflection", by decide⟩], by decide⟩⟩, 0⟩
 private def span : Syntax.SourceSpan := ⟨⟨.main, "rhs_reflection.solc"⟩, 0, 1⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "target", .mono .bool, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "target", .mono .bool, [], false, none, false⟩
 private def id : ExpressionId := ⟨⟨owner, 0⟩⟩
 private def node : ExpressionNode := { id, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def source : TypedSource := { owner, inputs := [binder], roots := [.expression id], nodes := [.expression node] }
@@ -366,7 +366,7 @@ private def owner : Resolved.DeclarationId := ⟨⟨.main, ⟨[⟨"word_absent_r
 private def span : Syntax.SourceSpan := ⟨⟨.main, "word_absent_reflection.solc"⟩, 0, 1⟩
 private def five : Word := ⟨5, by decide⟩
 private def invalid : Word := ⟨17, by decide⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "target", .mono .word, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "target", .mono .word, [], false, none, false⟩
 private def id : ExpressionId := ⟨⟨owner, 0⟩⟩
 private def node : ExpressionNode := { id, span, type := .word, form := .literal (.decimal "5") }
 private def source : TypedSource := { owner, inputs := [binder], roots := [.expression id], nodes := [.expression node] }
@@ -517,7 +517,7 @@ private def catalog : SourceCoreDataCatalog.Catalog := { entries := [
   { sourceType := boxType, definition := some ⟨[.integer, .integer]⟩, constructors := [⟨dataId, 0⟩] }] }
 private def checked : SourceCoreDataCatalog.Checked :=
   ⟨catalog, Core.DataEnvironment.isWellFormed_sound (by decide)⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono boxType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono boxType, [], false, none, false⟩
 private def source : TypedSource := { owner, inputs := [binder], roots := [], nodes := [] }
 private def assignment : AssignmentResolution := ⟨⟨binder.id, [.member "field" 0], .integer⟩, []⟩
 private def route : Route := ⟨boxType, .namedData ⟨0⟩, .integer,
@@ -852,7 +852,7 @@ private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []
 private def catalog : SourceCoreDataCatalog.Catalog := { entries := [
   { sourceType := boxType, definition := some ⟨[.bool]⟩, constructors := [⟨dataId, 0⟩] }] }
 private def checked : SourceCoreDataCatalog.Checked := ⟨catalog, DataEnvironment.isWellFormed_sound (by decide)⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono boxType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono boxType, [], false, none, false⟩
 private def source : TypedSource := { owner, inputs := [binder], roots := [], nodes := [] }
 private def functions : GenericHeap.PayloadModel catalog where
   Represents := fun _ _ _ _ _ _ => False
@@ -979,7 +979,7 @@ private def catalog : SourceCoreDataCatalog.Catalog := { entries := [
   { sourceType := outerType, definition := some outerLayout.definition }] }
 private def checked : SourceCoreDataCatalog.Checked :=
   ⟨catalog, Core.DataEnvironment.isWellFormed_sound (by decide)⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono outerType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono outerType, [], false, none, false⟩
 private def node : ExpressionNode := {
   id := keyId, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def source : TypedSource := { owner, inputs := [binder], roots := [.expression keyId], nodes := [.expression node] }
@@ -1097,7 +1097,7 @@ private def catalog : SourceCoreDataCatalog.Catalog := { entries := [
   { sourceType := outerType, definition := some outerLayout.definition }] }
 private def checked : SourceCoreDataCatalog.Checked :=
   ⟨catalog, Core.DataEnvironment.isWellFormed_sound (by decide)⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono outerType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono outerType, [], false, none, false⟩
 private def node : ExpressionNode := {
   id := keyId, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def source : TypedSource := { owner, inputs := [binder], roots := [.expression keyId], nodes := [.expression node] }
@@ -1181,7 +1181,7 @@ example (functions : GenericHeap.PayloadModel catalog) :
 /-- A repeated occurrence retains two key slots in source order. -/
 example : prepared.steps.filterMap (fun | .index step => some step.keyPosition | _ => none) = [0, 1] := by cbv
 
-private def scalarBinder : TypedBinder := ⟨⟨owner, 0⟩, "flag", .mono .bool, [], false, none⟩
+private def scalarBinder : TypedBinder := ⟨⟨owner, 0⟩, "flag", .mono .bool, [], false, none, false⟩
 private def scalarSource : TypedSource := { owner, inputs := [scalarBinder], roots := [.expression keyId], nodes := [.expression node] }
 private def scalarScope : Scope := [(scalarBinder.id, .bool)]
 private def scalarAssignment : AssignmentResolution := ⟨⟨scalarBinder.id, [], .bool⟩, []⟩
@@ -1436,7 +1436,7 @@ private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []
 private def catalog : SourceCoreDataCatalog.Catalog := { entries := [
   { sourceType := boxType, definition := some ⟨[.bool]⟩, constructors := [⟨dataId, 0⟩] }] }
 private def checked : SourceCoreDataCatalog.Checked := ⟨catalog, DataEnvironment.isWellFormed_sound (by decide)⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono boxType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono boxType, [], false, none, false⟩
 private def source : TypedSource := { owner, inputs := [binder], roots := [], nodes := [] }
 private def functions : GenericHeap.PayloadModel catalog where
   Represents := fun _ _ _ _ _ _ => False
@@ -1626,7 +1626,7 @@ private def catalog : SourceCoreDataCatalog.Catalog := { entries := [{
 }] }
 private def checked : SourceCoreDataCatalog.Checked :=
   ⟨catalog, Core.DataEnvironment.isWellFormed_sound (by decide)⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "box", .mono boxType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "box", .mono boxType, [], false, none, false⟩
 private def source : TypedSource := { owner, inputs := [binder], roots := [], nodes := [] }
 private def assignment : AssignmentResolution := ⟨⟨binder.id, [.member "first" 0], .integer⟩, []⟩
 private def branches : List MemberBranch := [⟨⟨⟨0⟩, 0⟩, [.integer, .integer]⟩, ⟨⟨⟨0⟩, 1⟩, [.integer, .integer]⟩]
@@ -1773,7 +1773,7 @@ private def catalog : SourceCoreDataCatalog.Catalog := { entries := [
   { sourceType := boxType, definition := some ⟨[.integer]⟩, constructors := [⟨dataId, 0⟩] },
   { sourceType := mappingType, definition := some mapLayout.definition }] }
 private def checked : SourceCoreDataCatalog.Checked := ⟨catalog, Core.DataEnvironment.isWellFormed_sound (by decide)⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono mappingType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono mappingType, [], false, none, false⟩
 private def node : ExpressionNode := { id := keyId, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def source : TypedSource := { owner, inputs := [binder], roots := [.expression keyId], nodes := [.expression node] }
 private def projections : List PlaceProjection := [.index keyId, .member "value" 0]
@@ -2598,7 +2598,7 @@ open SourceCoreDataPlaces DataPayload GenericExpressionMeaning
 
 private def owner : Resolved.DeclarationId := ⟨⟨.main, ⟨[⟨"rhs_reflection", by decide⟩], by decide⟩⟩, 0⟩
 private def span : Syntax.SourceSpan := ⟨⟨.main, "rhs_reflection.solc"⟩, 0, 1⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "target", .mono .bool, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "target", .mono .bool, [], false, none, false⟩
 private def id : ExpressionId := ⟨⟨owner, 0⟩⟩
 private def node : ExpressionNode := { id, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def source : TypedSource := { owner, inputs := [binder], roots := [.expression id], nodes := [.expression node] }
@@ -2731,7 +2731,7 @@ private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []
 private def catalog : SourceCoreDataCatalog.Catalog := { entries := [
   { sourceType := boxType, definition := some ⟨[.product .bool .bool]⟩, constructors := [⟨dataId, 0⟩] }] }
 private def checked : SourceCoreDataCatalog.Checked := ⟨catalog, DataEnvironment.isWellFormed_sound (by decide)⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono boxType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono boxType, [], false, none, false⟩
 private def source : TypedSource := { owner, inputs := [binder], roots := [], nodes := [] }
 private def functions : GenericHeap.PayloadModel catalog where
   Represents := fun _ _ _ _ _ _ => False

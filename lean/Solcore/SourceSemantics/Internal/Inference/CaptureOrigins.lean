@@ -26,13 +26,14 @@ which later state is used as the final evidence carrier. -/
 theorem activeBinderCaptureOrigins_initial_mono
     (owner : Resolved.DeclarationId) (locals : Environment)
     (inputComptime : List Bool) (wholeSource : TypedSource)
-    (monomorphic : ∀ entry, entry ∈ locals → entry.2.quantified = []) :
+    (monomorphic : ∀ entry, entry ∈ locals → entry.2.quantified = [])
+    {comptimeLetSpans : List Syntax.SourceSpan} :
     ActiveBinderCaptureOrigins
-      (State.initial owner locals inputComptime) wholeSource := by
+      (State.initial owner locals inputComptime comptimeLetSpans) wholeSource := by
   apply ActiveBinderCaptureOrigins.of_monomorphic
   intro binder binderMember
-  rw [← State.initial_inputs_eq_localBinders,
-    State.initial_inputs_definition] at binderMember
+  rw [← State.initial_inputs_eq_localBinders (comptimeLetSpans := comptimeLetSpans),
+    State.initial_inputs_definition (comptimeLetSpans := comptimeLetSpans)] at binderMember
   obtain ⟨index, indexLt, binderEq⟩ :=
     List.exists_of_mem_mapIdx binderMember
   subst binder

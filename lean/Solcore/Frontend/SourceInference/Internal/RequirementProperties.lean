@@ -57,8 +57,9 @@ private theorem requirementIds_nodup_of_indices_nodup
 namespace State
 
 theorem initial_requirementsWellFormed (owner : Resolved.DeclarationId)
-    (locals : TypeSystem.Environment) (inputComptime : List Bool) :
-    (initial owner locals inputComptime).RequirementsWellFormed := by
+    (locals : TypeSystem.Environment) (inputComptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    (initial owner locals inputComptime comptimeLetSpans).RequirementsWellFormed := by
   rfl
 
 /-- Allocating a fresh type metavariable does not change the requirement

@@ -895,7 +895,7 @@ private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "index_meaning.solc
 private def id (index : Nat) : ExpressionId := ⟨⟨owner, index⟩⟩
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def mappingType : TypeSystem.Ty := .mapping .bool .bool
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono mappingType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono mappingType, [], false, none, false⟩
 private def baseNode : ExpressionNode := { id := id 0, span, type := mappingType, form := .reference "table" (.local binder.id) }
 private def keyNode : ExpressionNode := { id := id 1, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def indexNode : ExpressionNode := { id := id 2, span, type := .bool, form := .index (id 0) (id 1) }
@@ -1196,8 +1196,8 @@ private def inspectIntegerIR : IO Unit := do
     (initialMapping "integer_duplicate" (.mapping .integer .integer)))
   let values := encoded.context
   let native ← get "Integer retained projection" (checked.catalog.project (.mapping .integer .integer))
-  let tableBinder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono (.mapping .integer .integer), [], false, none⟩
-  let keyBinder : TypedBinder := ⟨⟨owner, 1⟩, "key", .mono .integer, [], false, none⟩
+  let tableBinder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono (.mapping .integer .integer), [], false, none, false⟩
+  let keyBinder : TypedBinder := ⟨⟨owner, 1⟩, "key", .mono .integer, [], false, none, false⟩
   let tableNode : ExpressionNode := {id := id 0, span, type := .mapping .integer .integer, form := .reference "table" (.local tableBinder.id)}
   let keyNode : ExpressionNode := {id := id 1, span, type := .integer, form := .reference "key" (.local keyBinder.id)}
   let root : ExpressionNode := {id := id 2, span, type := .integer, form := .index (id 0) (id 1)}
@@ -2209,8 +2209,8 @@ private def inspectPrimitiveIR : IO Unit := do
       let rawType : TypeSystem.Ty := if isInteger then .integer else .word
       let nativeType : Ty := if isInteger then .integer else .word
       let resultRaw : TypeSystem.Ty := if comparison then .bool else rawType
-      let a : TypedBinder := ⟨⟨owner, 0⟩, "a", .mono rawType, [], false, none⟩
-      let b : TypedBinder := ⟨⟨owner, 1⟩, "b", .mono rawType, [], false, none⟩
+      let a : TypedBinder := ⟨⟨owner, 0⟩, "a", .mono rawType, [], false, none, false⟩
+      let b : TypedBinder := ⟨⟨owner, 1⟩, "b", .mono rawType, [], false, none, false⟩
       let left : ExpressionNode := { id := id 0, span, type := rawType, form := .reference "a" (.local a.id) }
       let right : ExpressionNode := { id := id 1, span, type := rawType, form := .reference "b" (.local b.id) }
       let operation : ExpressionNode := { id := id 2, span, type := resultRaw, form := .binary left.id (sourceOperator name) right.id }
@@ -2914,7 +2914,7 @@ private def owner : Resolved.DeclarationId := ⟨moduleId, 0⟩
 private def span : Syntax.SourceSpan := ⟨⟨.main, "compatible_read.solc"⟩, 0, 1⟩
 private def id : ExpressionId := ⟨⟨owner, 1⟩⟩
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
-private def binder (type : TypeSystem.Ty) : TypedBinder := ⟨⟨owner, 0⟩, "value", .mono type, [], false, none⟩
+private def binder (type : TypeSystem.Ty) : TypedBinder := ⟨⟨owner, 0⟩, "value", .mono type, [], false, none, false⟩
 private def node (type : TypeSystem.Ty) : ExpressionNode :=
   { id, span, type, form := .reference "value" (.local (binder type).id) }
 private def source (type : TypeSystem.Ty) : TypedSource :=
@@ -3893,7 +3893,7 @@ private def owner : Resolved.DeclarationId := ⟨moduleId, 0⟩
 private def span : Syntax.SourceSpan := ⟨⟨.main, "read_native.solc"⟩, 0, 1⟩
 private def id : ExpressionId := ⟨⟨owner, 1⟩⟩
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
-private def binder (type : TypeSystem.Ty) : TypedBinder := ⟨⟨owner, 0⟩, "value", .mono type, [], false, none⟩
+private def binder (type : TypeSystem.Ty) : TypedBinder := ⟨⟨owner, 0⟩, "value", .mono type, [], false, none, false⟩
 private def node (type : TypeSystem.Ty) : ExpressionNode :=
   { id, span, type, form := .reference "value" (.local (binder type).id) }
 private def source (type : TypeSystem.Ty) : TypedSource :=

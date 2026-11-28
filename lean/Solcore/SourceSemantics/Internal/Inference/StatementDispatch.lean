@@ -734,9 +734,10 @@ theorem requirements {state : State} {source : TypedSource}
   exact ledger.requirements
 
 theorem initial (owner : Resolved.DeclarationId) (locals : Environment)
-    (comptime : List Bool) (evidenceSource : TypedSource)
+    (comptime : List Bool) {comptimeLetSpans : List Syntax.SourceSpan} (evidenceSource : TypedSource)
     (monomorphic : ∀ entry ∈ locals, entry.2.quantified = []) :
-    GeneralizedActualStateInvariant (State.initial owner locals comptime) evidenceSource :=
+    GeneralizedActualStateInvariant (State.initial owner locals comptime comptimeLetSpans)
+      evidenceSource :=
   ⟨⟨[], RecursiveLedgerInvariant.initial owner locals comptime⟩,
     activeBinderCaptureOrigins_initial_mono owner locals comptime evidenceSource monomorphic,
     activeQuantifiersBelowNext_initial_mono owner locals comptime monomorphic,

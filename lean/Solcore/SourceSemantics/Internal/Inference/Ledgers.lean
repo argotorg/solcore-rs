@@ -165,8 +165,8 @@ namespace RecursiveLedgerInvariant
 qualified-template owner to materialize. -/
 theorem initial (owner : Resolved.DeclarationId)
     (locals : TypeSystem.Environment := [])
-    (comptime : List Bool := []) :
-    RecursiveLedgerInvariant (State.initial owner locals comptime) [] :=
+    (comptime : List Bool := []) {comptimeLetSpans : List Syntax.SourceSpan} :
+    RecursiveLedgerInvariant (State.initial owner locals comptime comptimeLetSpans) [] :=
   ⟨State.initial_requirementsWellFormed owner locals comptime,
     TemplateTracking.initial owner locals comptime⟩
 

@@ -40,6 +40,9 @@ structure Request where
   compilationFuel : Nat
   specializationBudget : Nat
   executionFuel : Nat
+  /-- The fuel of each comptime local's run while compiling (`SourceCompiler.Options.stagingFuel`),
+  the execution fuel when absent. -/
+  stagingFuel : Option Nat := none
   deriving FromJson
 
 /-- An error text on one line, its whitespace runs collapsed, then clipped: `Json.compress` leaves a
@@ -83,6 +86,7 @@ private def compileStage : SourceCompiler.CompileError → String
     | .compilation _ => "core-lowering"
     | .root _ _ | .rootCountMismatch _ _ | .rootOrderMismatch
     | .rootWithoutPublicValue _ _ => "root-validation"
+    | .comptimeLocal _ _ _ => "staging"
 
 private def word (text : String) : Except String SourceCompiler.Value :=
   match text.toNat? with
@@ -188,6 +192,7 @@ def run (request : Request) : IO Json := do
     checkingFuel := request.checkingFuel
     compilationFuel := request.compilationFuel
     specializationBudget := request.specializationBudget
+    stagingFuel := request.stagingFuel.getD request.executionFuel
   }
   let seed := SourceCompiler.Seed.named loaded.workspace.entry.toModuleId request.function
   let before := [("load", loadedAt - started), ("check", checkedAt - loadedAt)]

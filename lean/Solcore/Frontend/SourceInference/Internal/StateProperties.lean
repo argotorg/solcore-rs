@@ -189,33 +189,38 @@ private theorem map_mapIdx {α β γ : Type} (items : List α)
         (induction (fun index item => indexed (index + 1) item))
 
 @[simp] theorem initial_owner (owner : Resolved.DeclarationId)
-    (locals : TypeSystem.Environment) (inputComptime : List Bool) :
-    (initial owner locals inputComptime).owner = owner := by
+    (locals : TypeSystem.Environment) (inputComptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    (initial owner locals inputComptime comptimeLetSpans).owner = owner := by
   rfl
 
 @[simp] theorem initial_inputs_eq_localBinders
     (owner : Resolved.DeclarationId) (locals : TypeSystem.Environment)
-    (inputComptime : List Bool) :
-    (initial owner locals inputComptime).inputs =
-      (initial owner locals inputComptime).localBinders := by
+    (inputComptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    (initial owner locals inputComptime comptimeLetSpans).inputs =
+      (initial owner locals inputComptime comptimeLetSpans).localBinders := by
   rfl
 
 /-- Initial source inference has no numeric origins, so its origin allocator
 bound holds independently of the input environment. -/
 theorem initial_numericOriginsBelowNext
     (owner : Resolved.DeclarationId) (locals : TypeSystem.Environment)
-    (inputComptime : List Bool) :
-    (initial owner locals inputComptime).NumericOriginsBelowNext := by
+    (inputComptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    (initial owner locals inputComptime comptimeLetSpans).NumericOriginsBelowNext := by
   constructor <;> simp [initial]
 
 /-- Stable input binders reconstruct the complete initial inference
 environment, including schemes and source order. -/
 @[simp] theorem initial_binderEnvironment
     (owner : Resolved.DeclarationId) (locals : TypeSystem.Environment)
-    (inputComptime : List Bool) :
-    (initial owner locals inputComptime).binderEnvironment = locals := by
-  rw [binderEnvironment, ← initial_inputs_eq_localBinders,
-    initial_inputs_definition, map_mapIdx]
+    (inputComptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    (initial owner locals inputComptime comptimeLetSpans).binderEnvironment = locals := by
+  rw [binderEnvironment,
+    ← initial_inputs_eq_localBinders (comptimeLetSpans := comptimeLetSpans),
+    initial_inputs_definition (comptimeLetSpans := comptimeLetSpans), map_mapIdx]
   induction locals with
   | nil => rfl
   | cons entry rest induction =>
@@ -287,10 +292,11 @@ theorem lookupBinder?_eq_some_mem_binderEnvironment
 
 /-- Initial input names are exactly the source parameter names, in order. -/
 theorem initial_input_names (owner : Resolved.DeclarationId)
-    (locals : TypeSystem.Environment) (inputComptime : List Bool) :
-    (initial owner locals inputComptime).inputs.map (fun input => input.name) =
+    (locals : TypeSystem.Environment) (inputComptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    (initial owner locals inputComptime comptimeLetSpans).inputs.map (fun input => input.name) =
       locals.map (fun entry => entry.1) := by
-  rw [initial_inputs_definition, map_mapIdx]
+  rw [initial_inputs_definition (comptimeLetSpans := comptimeLetSpans), map_mapIdx]
   induction locals with
   | nil => rfl
   | cons entry rest induction => simp [List.mapIdx_cons, induction]
@@ -298,20 +304,22 @@ theorem initial_input_names (owner : Resolved.DeclarationId)
 /-- Initial input staging markers are the supplied markers, defaulting missing
 entries to `false`, in parameter order. -/
 theorem initial_input_comptime (owner : Resolved.DeclarationId)
-    (locals : TypeSystem.Environment) (inputComptime : List Bool) :
-    (initial owner locals inputComptime).inputs.map
+    (locals : TypeSystem.Environment) (inputComptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    (initial owner locals inputComptime comptimeLetSpans).inputs.map
         (fun input => input.comptime) =
       locals.mapIdx fun index _ => inputComptime.getD index false := by
-  rw [initial_inputs_definition, map_mapIdx]
+  rw [initial_inputs_definition (comptimeLetSpans := comptimeLetSpans), map_mapIdx]
 
 /-- When the signature supplies one staging marker per parameter, the initial
 input binders retain that list exactly. -/
 theorem initial_input_comptime_eq (owner : Resolved.DeclarationId)
     (locals : TypeSystem.Environment) (inputComptime : List Bool)
-    (lengthEq : locals.length = inputComptime.length) :
-    (initial owner locals inputComptime).inputs.map
+    (lengthEq : locals.length = inputComptime.length)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    (initial owner locals inputComptime comptimeLetSpans).inputs.map
         (fun input => input.comptime) = inputComptime := by
-  rw [initial_input_comptime]
+  rw [initial_input_comptime (comptimeLetSpans := comptimeLetSpans)]
   induction locals generalizing inputComptime with
   | nil =>
       cases inputComptime with
@@ -327,17 +335,19 @@ theorem initial_input_comptime_eq (owner : Resolved.DeclarationId)
           exact congrArg (marker :: ·) (induction rest lengthEq)
 
 @[simp] theorem initial_header (owner : Resolved.DeclarationId)
-    (locals : TypeSystem.Environment) (inputComptime : List Bool) :
-    (initial owner locals inputComptime).header = {
+    (locals : TypeSystem.Environment) (inputComptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    (initial owner locals inputComptime comptimeLetSpans).header = {
       owner
-      inputs := (initial owner locals inputComptime).inputs
+      inputs := (initial owner locals inputComptime comptimeLetSpans).inputs
     } := by
   rfl
 
 /-- An initial inference state has no recorded occurrence nodes. -/
 theorem initial_nodesBelowNextOccurrence (owner : Resolved.DeclarationId)
-    (locals : TypeSystem.Environment) (inputComptime : List Bool) :
-    (initial owner locals inputComptime).NodesBelowNextOccurrence := by
+    (locals : TypeSystem.Environment) (inputComptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    (initial owner locals inputComptime comptimeLetSpans).NodesBelowNextOccurrence := by
   intro node member
   simp [initial] at member
 
@@ -345,12 +355,13 @@ theorem initial_nodesBelowNextOccurrence (owner : Resolved.DeclarationId)
 local allocator. -/
 theorem initial_localBindersBelowNextLocal
     (owner : Resolved.DeclarationId) (locals : TypeSystem.Environment)
-    (inputComptime : List Bool) :
-    (initial owner locals inputComptime).LocalBindersBelowNextLocal := by
+    (inputComptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    (initial owner locals inputComptime comptimeLetSpans).LocalBindersBelowNextLocal := by
   intro binder member
   change binder.id.binderIndex < locals.length
-  rw [← initial_inputs_eq_localBinders] at member
-  rw [initial_inputs_definition] at member
+  rw [← initial_inputs_eq_localBinders (comptimeLetSpans := comptimeLetSpans)] at member
+  rw [initial_inputs_definition (comptimeLetSpans := comptimeLetSpans)] at member
   obtain ⟨index, indexLt, binderEq⟩ := List.exists_of_mem_mapIdx member
   subst binder
   exact indexLt
@@ -1300,12 +1311,13 @@ theorem lookupBinder?_freeVariablesBelow
 /-- Initial inference is solved and starts at the exact allocator bound
 computed from its input environment. -/
 theorem initial (owner : Resolved.DeclarationId)
-    (locals : TypeSystem.Environment) (inputComptime : List Bool) :
-    (State.initial owner locals inputComptime).InferenceReady := by
+    (locals : TypeSystem.Environment) (inputComptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    (State.initial owner locals inputComptime comptimeLetSpans).InferenceReady := by
   constructor
   · change (TypeSystem.InferState.initial locals.nextVariable).Solved
     exact TypeSystem.InferState.Solved.initial locals.nextVariable
-  · rw [initial_binderEnvironment]
+  · rw [initial_binderEnvironment (comptimeLetSpans := comptimeLetSpans)]
     change locals.BodiesBelow locals.nextVariable
     exact TypeSystem.Environment.bodiesBelow_nextVariable locals
 

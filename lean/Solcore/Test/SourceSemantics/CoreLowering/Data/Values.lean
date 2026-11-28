@@ -1221,7 +1221,7 @@ private def span : Syntax.SourceSpan := ⟨⟨.main, "data_match_certificates.so
 private def site : StatementId := ⟨⟨owner, 0⟩⟩
 private def scrutineeId : ExpressionId := ⟨⟨owner, 1⟩⟩
 private def hidden : Resolved.LocalId := ⟨owner, 0⟩
-private def bound : TypedBinder := ⟨⟨owner, 1⟩, "value", .mono .unit, [], false, none⟩
+private def bound : TypedBinder := ⟨⟨owner, 1⟩, "value", .mono .unit, [], false, none, false⟩
 private def pattern : TypedMatchPattern := {
   source := .binder span "value", type := .unit, resolution := .binder bound
 }
@@ -1327,8 +1327,8 @@ example : ∃ updated, finalStore.write? 1 (.inRight .unit (coreBox 9)) = some u
     GeneralHeap.AdministrativePreserved [1] finalStore [1] updated :=
   hiddenAllocation.2.write_initialized ⟨rfl, rfl⟩ (.intro .head) (represented 9)
     (.intro (.intro .head) .head)
-private def boxBinder : TypedBinder := ⟨⟨owner, 2⟩, "box", .mono nominal, [], false, none⟩
-private def integerBinder : TypedBinder := ⟨⟨owner, 3⟩, "integer", .mono .integer, [], false, none⟩
+private def boxBinder : TypedBinder := ⟨⟨owner, 2⟩, "box", .mono nominal, [], false, none, false⟩
+private def integerBinder : TypedBinder := ⟨⟨owner, 3⟩, "integer", .mono .integer, [], false, none, false⟩
 private def twoBinders : List (TypedBinder × Core.Ty) := [(boxBinder, .namedData ⟨0⟩), (integerBinder, .integer)]
 private def boundSources : List (TypedBinder × Dynamic.Value) := [(boxBinder, sourceBox 7), (integerBinder, .integer 9)]
 private def boundValues : List Core.Value := [coreBox 7, .integer 9]
@@ -1405,8 +1405,8 @@ private def checked : SourceCoreDataCatalog.Checked :=
 private def compilation : SourceCoreDataMatches.Context := ⟨checked, signatures, []⟩
 private def context : SourceSemantics.Context := .ofSignatures signatures
 private def source : TypedSource := { owner, inputs := [], roots := [], nodes := [] }
-private def left : TypedBinder := ⟨⟨owner, 0⟩, "left", .mono .integer, [], false, none⟩
-private def right : TypedBinder := ⟨⟨owner, 1⟩, "right", .mono .integer, [], false, none⟩
+private def left : TypedBinder := ⟨⟨owner, 0⟩, "left", .mono .integer, [], false, none, false⟩
+private def right : TypedBinder := ⟨⟨owner, 1⟩, "right", .mono .integer, [], false, none, false⟩
 private def emptyMetadata : DataConstructorInstantiation := ⟨⟨dataId, 0⟩, [], [], treeType⟩
 private def leafMetadata : DataConstructorInstantiation := ⟨⟨dataId, 1⟩, [], [.integer], treeType⟩
 private def pairMetadata : DataConstructorInstantiation := ⟨⟨dataId, 2⟩, [], [treeType, treeType], treeType⟩
@@ -1476,7 +1476,7 @@ example (environment : Core.Environment) (store : Core.Store) :
     (.nominal (by rfl)) publicProfile encoded environment store
 
 private def functionType : TypeSystem.Ty := .function .integer .integer
-private def functionBinder : TypedBinder := ⟨⟨owner, 2⟩, "callback", .mono functionType, [], false, none⟩
+private def functionBinder : TypedBinder := ⟨⟨owner, 2⟩, "callback", .mono functionType, [], false, none, false⟩
 private def functionPattern : TypedMatchPattern := ⟨.binder span "callback", functionType, .binder functionBinder, []⟩
 private def functionCompiled : CertifiedPattern catalog.definitions :=
   match compilePattern compilation 20 source [] site span functionType functionPattern with
@@ -1540,8 +1540,8 @@ private def checked : SourceCoreDataCatalog.Checked :=
 private def compilation : SourceCoreDataMatches.Context := ⟨checked, signatures, []⟩
 private def context : SourceSemantics.Context := .ofSignatures signatures
 private def source : TypedSource := { owner, inputs := [], roots := [], nodes := [] }
-private def left : TypedBinder := ⟨⟨owner, 0⟩, "left", .mono .integer, [], false, none⟩
-private def right : TypedBinder := ⟨⟨owner, 1⟩, "right", .mono .integer, [], false, none⟩
+private def left : TypedBinder := ⟨⟨owner, 0⟩, "left", .mono .integer, [], false, none, false⟩
+private def right : TypedBinder := ⟨⟨owner, 1⟩, "right", .mono .integer, [], false, none, false⟩
 private def emptyMetadata : DataConstructorInstantiation := ⟨⟨dataId, 0⟩, [], [], treeType⟩
 private def leafMetadata : DataConstructorInstantiation := ⟨⟨dataId, 1⟩, [], [.integer], treeType⟩
 private def pairMetadata : DataConstructorInstantiation := ⟨⟨dataId, 2⟩, [], [treeType, treeType], treeType⟩

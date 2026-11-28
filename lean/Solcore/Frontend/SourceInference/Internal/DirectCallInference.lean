@@ -606,8 +606,9 @@ theorem inferStatementsFuel_classified
   inferStatementsFuel_classified_progress accepted origins
 
 theorem initial_classified (owner : Resolved.DeclarationId)
-    (parameters : TypeSystem.Environment) (comptime : List Bool) :
-    Classified (State.initial owner parameters comptime) := by
+    (parameters : TypeSystem.Environment) (comptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    Classified (State.initial owner parameters comptime comptimeLetSpans) := by
   intro requirement member
   cases member
 
@@ -616,9 +617,9 @@ theorem initializedStatements_classified
     {fuel : Nat} {context : Context} {statements : List Syntax.Statement}
     {expectedReturn : Ty} {owner : Resolved.DeclarationId}
     {parameters : TypeSystem.Environment} {comptime : List Bool}
-    {result : Detail.BlockResult}
+    {comptimeLetSpans : List Syntax.SourceSpan} {result : Detail.BlockResult}
     (accepted : Detail.inferStatementsFuel fuel context statements expectedReturn
-      (State.initial owner parameters comptime) = .ok result) : Classified result.state :=
+      (State.initial owner parameters comptime comptimeLetSpans) = .ok result) : Classified result.state :=
   inferStatementsFuel_classified accepted (initial_classified _ _ _)
 
 end Solcore.Frontend.SourceInference.ClassifiedCallEvents
@@ -1245,8 +1246,9 @@ theorem inferStatementsFuel_origins
   inferStatementsFuel_origins_progress accepted origins
 
 theorem initial_origins (owner : Resolved.DeclarationId)
-    (parameters : TypeSystem.Environment) (comptime : List Bool) :
-    Origins (State.initial owner parameters comptime) := by
+    (parameters : TypeSystem.Environment) (comptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    Origins (State.initial owner parameters comptime comptimeLetSpans) := by
   intro requirement member
   cases member
 
@@ -1256,9 +1258,9 @@ theorem initializedStatements_origins
     {fuel : Nat} {context : Context} {statements : List Syntax.Statement}
     {expectedReturn : Ty} {owner : Resolved.DeclarationId}
     {parameters : TypeSystem.Environment} {comptime : List Bool}
-    {result : Detail.BlockResult}
+    {comptimeLetSpans : List Syntax.SourceSpan} {result : Detail.BlockResult}
     (accepted : Detail.inferStatementsFuel fuel context statements expectedReturn
-      (State.initial owner parameters comptime) = .ok result) : Origins result.state :=
+      (State.initial owner parameters comptime comptimeLetSpans) = .ok result) : Origins result.state :=
   inferStatementsFuel_origins accepted (initial_origins _ _ _)
 
 end Solcore.Frontend.SourceInference.DirectCallEvents

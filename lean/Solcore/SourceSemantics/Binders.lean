@@ -462,11 +462,12 @@ private theorem localIds_nodup_of_indices_nodup
 pairwise distinct. -/
 theorem initialInputIds_nodup
     (owner : Resolved.DeclarationId) (locals : TypeSystem.Environment)
-    (comptime : List Bool) :
-    (((Frontend.SourceInference.State.initial owner locals comptime).inputs.map
-      fun binder => binder.id).Nodup) := by
+    (comptime : List Bool) {comptimeLetSpans : List Syntax.SourceSpan} :
+    (((Frontend.SourceInference.State.initial owner locals comptime
+      comptimeLetSpans).inputs.map fun binder => binder.id).Nodup) := by
   apply localIds_nodup_of_indices_nodup
-  rw [Frontend.SourceInference.State.initial_inputs_definition,
+  rw [Frontend.SourceInference.State.initial_inputs_definition
+      (comptimeLetSpans := comptimeLetSpans),
     List.mapIdx_eq_zipIdx_map, List.map_map]
   simpa [Function.comp_def] using
     (List.nodup_range' (s := 0) (n := locals.length))

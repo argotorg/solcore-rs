@@ -200,7 +200,7 @@ private def id (index : Nat) : ExpressionId := ⟨⟨owner, index⟩⟩
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def keyType : TypeSystem.Ty := .product .bool .bool
 private def mappingType : TypeSystem.Ty := .mapping keyType .bool
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono mappingType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono mappingType, [], false, none, false⟩
 private def baseNode : ExpressionNode := { id := id 0, span, type := mappingType, form := .reference "table" (.local binder.id) }
 private def trueNode : ExpressionNode := { id := id 1, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def falseNode : ExpressionNode := { id := id 2, span, type := .bool, form := .reference "false" (.builtinBoolean false) }
@@ -569,7 +569,7 @@ private def id (index : Nat) : ExpressionId := ⟨⟨owner, index⟩⟩
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def keyType : TypeSystem.Ty := .product .bool .bool
 private def mappingType : TypeSystem.Ty := .mapping keyType .bool
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono mappingType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono mappingType, [], false, none, false⟩
 private def baseNode : ExpressionNode := { id := id 0, span, type := mappingType, form := .reference "table" (.local binder.id) }
 private def trueNode : ExpressionNode := { id := id 1, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def falseNode : ExpressionNode := { id := id 2, span, type := .bool, form := .reference "false" (.builtinBoolean false) }
@@ -1312,7 +1312,7 @@ private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private theorem catalogExists : (SourceCoreCompatibleCatalog.prepare signatures 100 [rootType]).toOption.isSome = true := by cbv
 private def checked := (SourceCoreCompatibleCatalog.prepare signatures 100 [rootType]).toOption.get catalogExists
 private def compilation := SourceCoreCompatibleValues.Context.initial checked
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono rootType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono rootType, [], false, none, false⟩
 private def node : ExpressionNode := { id := key, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def source : TypedSource := { owner, inputs := [binder], roots := [.expression key], nodes := [.expression node] }
 private def assignment : AssignmentResolution := ⟨⟨binder.id, [.index key], valueType⟩, []⟩
@@ -2109,7 +2109,7 @@ private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private theorem catalogExists : (SourceCoreCompatibleCatalog.prepare signatures 100 [rootType]).toOption.isSome = true := by cbv
 private def checked := (SourceCoreCompatibleCatalog.prepare signatures 100 [rootType]).toOption.get catalogExists
 private def compilation := SourceCoreCompatibleValues.Context.initial checked
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono rootType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono rootType, [], false, none, false⟩
 private def node : ExpressionNode := { id := key, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def source : TypedSource := { owner, inputs := [binder], roots := [.expression key], nodes := [.expression node] }
 private def assignment : AssignmentResolution := ⟨⟨binder.id, [.index key], .bool⟩, []⟩

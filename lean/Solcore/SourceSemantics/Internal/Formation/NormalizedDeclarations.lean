@@ -717,12 +717,15 @@ namespace NormalizedStateFormation
 theorem initial
     {semantic : SourceSemantics.Context} {outer : Substitution}
     (owner : Resolved.DeclarationId) (locals : Environment) (comptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan}
     (monomorphic : ∀ entry ∈ locals, entry.2.quantified = [])
     (formed : ∀ entry ∈ locals, TypeAdmissible semantic (outer.apply entry.2.body)) :
-    NormalizedStateFormation semantic outer (State.initial owner locals comptime) := by
+    NormalizedStateFormation semantic outer
+      (State.initial owner locals comptime comptimeLetSpans) := by
   refine ⟨by simp [State.initial], ?_⟩
   intro binder member
-  rw [← State.initial_inputs_eq_localBinders, State.initial_inputs_definition] at member
+  rw [← State.initial_inputs_eq_localBinders (comptimeLetSpans := comptimeLetSpans),
+    State.initial_inputs_definition (comptimeLetSpans := comptimeLetSpans)] at member
   obtain ⟨index, below, binderEq⟩ := List.exists_of_mem_mapIdx member
   subst binder
   have entryMember := List.getElem_mem below
@@ -747,7 +750,7 @@ theorem function_entry_normalized_formation
       (State.initial declaration
         ((signature.parameterNames.zip signature.parameterTypes).map
           fun parameter => (parameter.1, Scheme.mono parameter.2))
-        signature.parameterComptime) := by
+        signature.parameterComptime signature.source.value.comptimeLets) := by
   apply NormalizedStateFormation.initial
   · intro entry entryMember
     obtain ⟨parameter, _, rfl⟩ := List.mem_map.mp entryMember

@@ -783,7 +783,7 @@ private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "match_arm_scopes.s
 private def site : StatementId := ⟨⟨owner, 0⟩⟩
 private def hidden : Resolved.LocalId := ⟨owner, 2⟩
 private def binder (index : Nat) : TypedBinder :=
-  ⟨⟨owner, index⟩, toString index, .mono .unit, [], false, none⟩
+  ⟨⟨owner, index⟩, toString index, .mono .unit, [], false, none, false⟩
 private def pattern (index : Nat) : TypedMatchPattern := {
   source := .group span (.binder span (toString index)), type := .unit, resolution := .binder (binder index) }
 private def arm (index : Nat) : TypedMatchCase := ⟨span, pattern index, []⟩
@@ -888,7 +888,7 @@ private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "compatible_match_p
 private def site : StatementId := ⟨⟨owner, 0⟩⟩
 private def scrutineeId : ExpressionId := ⟨⟨owner, 1⟩⟩
 private def hidden : Resolved.LocalId := ⟨owner, 0⟩
-private def bound : TypedBinder := ⟨⟨owner, 1⟩, "value", .mono .unit, [], false, none⟩
+private def bound : TypedBinder := ⟨⟨owner, 1⟩, "value", .mono .unit, [], false, none, false⟩
 private def pattern : TypedMatchPattern := {source := .binder span "value", type := .unit, resolution := .binder bound}
 private def resolution : MatchResolution :=
   ⟨scrutineeId, hidden, [⟨span, pattern, []⟩], some [], [], []⟩
@@ -1965,7 +1965,7 @@ private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private theorem catalogExists : (SourceCoreCompatibleCatalog.prepare signatures 100 [rootType]).toOption.isSome = true := by cbv
 private def checked := (SourceCoreCompatibleCatalog.prepare signatures 100 [rootType]).toOption.get catalogExists
 private def context := SourceCoreCompatibleValues.Context.initial checked
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono rootType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "root", .mono rootType, [], false, none, false⟩
 private def node : ExpressionNode := { id := key, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def source : TypedSource := { owner, inputs := [binder], roots := [.expression key], nodes := [.expression node] }
 private def projections : List PlaceProjection := [.index key, .index key]
@@ -2099,7 +2099,7 @@ private def rootType : TypeSystem.Ty := .mapping .bool innerType
 private theorem catalogExists : (SourceCoreCompatibleCatalog.prepare signatures 100 [rootType]).toOption.isSome = true := by cbv
 private def checked := (SourceCoreCompatibleCatalog.prepare signatures 100 [rootType]).toOption.get catalogExists
 private def context := SourceCoreCompatibleValues.Context.initial checked
-private def source : TypedSource := { owner, inputs := [⟨binder.id, "root", .mono rootType, [], false, none⟩], roots := [.expression key], nodes := [.expression node] }
+private def source : TypedSource := { owner, inputs := [⟨binder.id, "root", .mono rootType, [], false, none, false⟩], roots := [.expression key], nodes := [.expression node] }
 private def innerLayout : OrderedMapping.Layout := ⟨.bool, CallableContract.functionType .word .word, ⟨1⟩⟩
 private def outerLayout : OrderedMapping.Layout := ⟨.bool, SourceCoreMappingWithDefault.type innerLayout, ⟨0⟩⟩
 private def route : Route := ⟨rootType, SourceCoreMappingWithDefault.type outerLayout, innerLayout.valueType,
@@ -2496,7 +2496,7 @@ private theorem valid : ContextValid compilation context := {
   signatures := rfl, ledger := rfl
   valid := ⟨by simp [RequirementIdsUnique, context, Context.ofSignatures],
     by intro requirement member; cases member⟩ }
-private def binder (type : TypeSystem.Ty) : TypedBinder := ⟨⟨owner, 0⟩, "bound", .mono type, [], false, none⟩
+private def binder (type : TypeSystem.Ty) : TypedBinder := ⟨⟨owner, 0⟩, "bound", .mono type, [], false, none, false⟩
 private def pattern (type : TypeSystem.Ty) : TypedMatchPattern := {
   source := .group span (.binder span "bound"), type, resolution := .binder (binder type) }
 private def fallback : SourceCoreCompatibleDataMatches.CertifiedPattern compilation.definitions := {
@@ -2714,8 +2714,8 @@ private theorem valid : ContextValid compilation context := {
   signatures := rfl, ledger := rfl
   valid := ⟨by simp [RequirementIdsUnique, context, Context.ofSignatures],
     by intro requirement member; cases member⟩ }
-private def functionBinder : TypedBinder := ⟨⟨owner, 0⟩, "f", .mono (.comptime functionType), [], false, none⟩
-private def mappingBinder : TypedBinder := ⟨⟨owner, 1⟩, "m", .mono mapType, [], false, none⟩
+private def functionBinder : TypedBinder := ⟨⟨owner, 0⟩, "f", .mono (.comptime functionType), [], false, none, false⟩
+private def mappingBinder : TypedBinder := ⟨⟨owner, 1⟩, "m", .mono mapType, [], false, none, false⟩
 private def pattern : TypedMatchPattern := {
   source := .group span (.group span (.tuple span 2)), type := tupleType
   resolution := .tuple [.binder functionBinder, .tuple 2, .wildcard, .binder mappingBinder] }

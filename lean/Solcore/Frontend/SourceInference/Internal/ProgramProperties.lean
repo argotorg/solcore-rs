@@ -3304,11 +3304,12 @@ theorem checkFunctionBody_success_body_inferenceProperties
             (State.initial declaration.id
               ((signature.parameterNames.zip signature.parameterTypes).map
                 fun parameter => (parameter.1, Scheme.mono parameter.2))
-              signature.parameterComptime) = .ok body ∧
+              signature.parameterComptime signature.source.value.comptimeLets) = .ok body ∧
           (State.initial declaration.id
               ((signature.parameterNames.zip signature.parameterTypes).map
                 fun parameter => (parameter.1, Scheme.mono parameter.2))
-              signature.parameterComptime).InferenceProgress body.state ∧
+              signature.parameterComptime
+              signature.source.value.comptimeLets).InferenceProgress body.state ∧
             body.state.InferenceReady ∧
               body.type.VariablesBelow body.state.inference.next := by
   obtain ⟨declaration, body, _, _, declarationEq, bodyEq, _, _, _⟩ :=
@@ -3317,10 +3318,11 @@ theorem checkFunctionBody_success_body_inferenceProperties
     (signature.parameterNames.zip signature.parameterTypes).map
       fun parameter => (parameter.1, Scheme.mono parameter.2)
   let initial := State.initial declaration.id locals signature.parameterComptime
+    signature.source.value.comptimeLets
   have initialReady : initial.InferenceReady := by
     simpa only [initial, locals] using
       State.InferenceReady.initial declaration.id locals
-        signature.parameterComptime
+        signature.parameterComptime (comptimeLetSpans := signature.source.value.comptimeLets)
   have returnBelow : (Ty.productMany signature.returnTypes).VariablesBelow
       initial.inference.next :=
     Ty.variablesBelow_productMany

@@ -526,7 +526,7 @@ theorem checkedBodyStatementsHaveType_of_inferStatementsFuel_sound
   let initial := State.initial declaration.id
     ((signature.parameterNames.zip signature.parameterTypes).map
       fun parameter => (parameter.1, Scheme.mono parameter.2))
-    signature.parameterComptime
+    signature.parameterComptime signature.source.value.comptimeLets
   have inputExtension : MonoBindersExtend declaration.id
       (checkedBodyContext signatures signature checked)
       (initial.localBinders.map
@@ -537,8 +537,8 @@ theorem checkedBodyStatementsHaveType_of_inferStatementsFuel_sound
     rw [inputsEq] at canonicalExtension
     rw [substitutionEq] at canonicalExtension
     rw [← declarationIdEq] at canonicalExtension
-    simpa only [initial, State.initial_inputs_eq_localBinders] using
-      canonicalExtension
+    simpa only [initial, ← State.initial_inputs_eq_localBinders,
+      State.initial_inputs_definition] using canonicalExtension
   have initialInvariant : ActiveLocalContextInvariant initial
       result.substitution canonicalContext := by
     constructor
@@ -562,7 +562,7 @@ theorem checkedBodyStatementsHaveType_of_inferStatementsFuel_sound
     simpa only [initial] using State.InferenceReady.initial declaration.id
       ((signature.parameterNames.zip signature.parameterTypes).map
         fun parameter => (parameter.1, Scheme.mono parameter.2))
-      signature.parameterComptime
+      signature.parameterComptime (comptimeLetSpans := signature.source.value.comptimeLets)
   have returnBelow : (Ty.productMany signature.returnTypes).VariablesBelow
       initial.inference.next := by
     apply Ty.variablesBelow_productMany
@@ -577,12 +577,12 @@ theorem checkedBodyStatementsHaveType_of_inferStatementsFuel_sound
       declaration.id
       ((signature.parameterNames.zip signature.parameterTypes).map
         fun parameter => (parameter.1, Scheme.mono parameter.2))
-      signature.parameterComptime
+      signature.parameterComptime (comptimeLetSpans := signature.source.value.comptimeLets)
   have initialBelow : initial.NodesBelowNextOccurrence :=
     State.initial_nodesBelowNextOccurrence declaration.id
       ((signature.parameterNames.zip signature.parameterTypes).map
         fun parameter => (parameter.1, Scheme.mono parameter.2))
-      signature.parameterComptime
+      signature.parameterComptime (comptimeLetSpans := signature.source.value.comptimeLets)
   have bodyProperties := Detail.inferStatementsFuel_inferenceProperties
     initialReady signatureFormation functionsCanonical returnBelow inferred
   have returnBelowBody :

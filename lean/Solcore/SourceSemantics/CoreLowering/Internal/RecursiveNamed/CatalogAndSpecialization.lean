@@ -1413,7 +1413,8 @@ theorem compiler_plan {program : CheckedProgram} {seeds : List SourceCoreCompile
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
     split at accepted
     · simp [throw, throwThe, MonadExceptOf.throw] at accepted
-    · split at accepted
+    · obtain ⟨_, _, accepted⟩ := bind_ok accepted
+      split at accepted
       · split at accepted
         · cases accepted; exact ⟨requests, worklist⟩
         · simp [throw, throwThe, MonadExceptOf.throw] at accepted

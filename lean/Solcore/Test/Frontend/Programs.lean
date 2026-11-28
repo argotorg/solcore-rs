@@ -1064,7 +1064,8 @@ example
               ((signature.parameterNames.zip signature.parameterTypes).map
                 fun parameter =>
                   (parameter.1, TypeSystem.Scheme.mono parameter.2))
-              signature.parameterComptime) = .ok body ∧
+              signature.parameterComptime
+              signature.source.value.comptimeLets) = .ok body ∧
           SourceInference.Detail.unify body.state body.type
               (TypeSystem.Ty.productMany signature.returnTypes) =
             .ok finalState ∧

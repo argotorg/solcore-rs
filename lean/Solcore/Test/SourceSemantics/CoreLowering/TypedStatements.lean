@@ -712,7 +712,7 @@ private def owner : Resolved.DeclarationId := ⟨moduleId, 0⟩
 private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "assignment_statement.solc"⟩, 0, 1⟩
 private def expression : ExpressionId := ⟨⟨owner, 0⟩⟩
 private def statement (n : Nat) : StatementId := ⟨⟨owner, n + 1⟩⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "x", .mono .bool, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "x", .mono .bool, [], false, none, false⟩
 private def assignment : AssignmentResolution := ⟨⟨binder.id, [], .bool⟩, []⟩
 private def literal : ExpressionNode := { id := expression, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def assigned : StatementNode := ⟨statement 0, span, .unit, .assignValue assignment .equal expression⟩
@@ -964,7 +964,7 @@ private def owner : Resolved.DeclarationId := ⟨moduleId, 0⟩
 private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "assignment_statement.solc"⟩, 0, 1⟩
 private def expression : ExpressionId := ⟨⟨owner, 0⟩⟩
 private def statement (n : Nat) : StatementId := ⟨⟨owner, n + 1⟩⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "x", .mono .bool, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "x", .mono .bool, [], false, none, false⟩
 private def assignment : AssignmentResolution := ⟨⟨binder.id, [], .bool⟩, []⟩
 private def literal : ExpressionNode := { id := expression, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def assigned : StatementNode := ⟨statement 0, span, .unit, .assignValue assignment .equal expression⟩
@@ -1206,7 +1206,7 @@ private def owner : Resolved.DeclarationId := ⟨moduleId, 0⟩
 private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "assignment_statement.solc"⟩, 0, 1⟩
 private def expression : ExpressionId := ⟨⟨owner, 0⟩⟩
 private def statement (n : Nat) : StatementId := ⟨⟨owner, n + 1⟩⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "x", .mono .bool, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "x", .mono .bool, [], false, none, false⟩
 private def assignment : AssignmentResolution := ⟨⟨binder.id, [], .bool⟩, []⟩
 private def literal : ExpressionNode := { id := expression, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def assigned : StatementNode := ⟨statement 0, span, .unit, .assignValue assignment .equal expression⟩
@@ -1482,7 +1482,7 @@ private def owner : Resolved.DeclarationId := ⟨moduleId, 0⟩
 private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "unary_for.solc"⟩, 0, 1⟩
 private def expression : ExpressionId := ⟨⟨owner, 0⟩⟩
 private def statement (n : Nat) : StatementId := ⟨⟨owner, n + 1⟩⟩
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "x", .mono .word, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "x", .mono .word, [], false, none, false⟩
 private def assignment : AssignmentResolution := ⟨⟨binder.id, [], .word⟩, []⟩
 private def literal : ExpressionNode := { id := expression, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def assigned : StatementNode := ⟨statement 0, span, .unit, .assignBitNot assignment⟩
@@ -1722,9 +1722,9 @@ private def owner : Resolved.DeclarationId := ⟨moduleId, 0⟩
 private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "typed_mixed.solc"⟩, 0, 1⟩
 private def expression (index : Nat) : ExpressionId := ⟨⟨owner, index⟩⟩
 private def statement (index : Nat) : StatementId := ⟨⟨owner, index + 10⟩⟩
-private def binder (index : Nat) : TypedBinder := ⟨⟨owner, index⟩, "value", .mono .bool, [], false, none⟩
+private def binder (index : Nat) : TypedBinder := ⟨⟨owner, index⟩, "value", .mono .bool, [], false, none, false⟩
 private def mappingType : TypeSystem.Ty := .mapping .bool .bool
-private def inputBinder : TypedBinder := ⟨⟨owner, 0⟩, "input", .mono mappingType, [], false, none⟩
+private def inputBinder : TypedBinder := ⟨⟨owner, 0⟩, "input", .mono mappingType, [], false, none, false⟩
 private def inputNode : ExpressionNode := {id := expression 0, span, type := mappingType, form := .reference "input" (.local inputBinder.id)}
 private def keyNode : ExpressionNode := {id := expression 2, span, type := .bool, form := .reference "true" (.builtinBoolean true)}
 private def indexNode : ExpressionNode := {id := expression 3, span, type := .bool, form := .index (expression 0) (expression 2)}
@@ -2137,7 +2137,7 @@ private def owner : Resolved.DeclarationId := ⟨moduleId, 0⟩
 private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "mixed_named.solc"⟩, 0, 1⟩
 private def expression : ExpressionId := ⟨⟨owner, 0⟩⟩
 private def statement (index : Nat) : StatementId := ⟨⟨owner, index + 10⟩⟩
-private def binder (index : Nat) : TypedBinder := ⟨⟨owner, index⟩, "value", .mono .bool, [], false, none⟩
+private def binder (index : Nat) : TypedBinder := ⟨⟨owner, index⟩, "value", .mono .bool, [], false, none, false⟩
 private def absentNode : ExpressionNode := {
   id := expression, span, type := .bool, form := .reference "value" (.local (binder 0).id) }
 private def first : StatementNode := ⟨statement 0, span, .unit, .letDecl (binder 0) none⟩
@@ -2823,7 +2823,7 @@ private def owner : Resolved.DeclarationId := ⟨moduleId, 0⟩
 private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "mixed_named.solc"⟩, 0, 1⟩
 private def expression : ExpressionId := ⟨⟨owner, 0⟩⟩
 private def statement (index : Nat) : StatementId := ⟨⟨owner, index + 10⟩⟩
-private def binder (index : Nat) : TypedBinder := ⟨⟨owner, index⟩, "value", .mono .bool, [], false, none⟩
+private def binder (index : Nat) : TypedBinder := ⟨⟨owner, index⟩, "value", .mono .bool, [], false, none, false⟩
 private def absentNode : ExpressionNode := {
   id := expression, span, type := .bool, form := .reference "value" (.local (binder 0).id) }
 private def first : StatementNode := ⟨statement 0, span, .unit, .letDecl (binder 0) none⟩
@@ -3191,7 +3191,7 @@ private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "typed_scoped_contr
 private def id (index : Nat) : ExpressionId := ⟨⟨owner, index⟩⟩
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def mappingType : TypeSystem.Ty := .mapping .bool .bool
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono mappingType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono mappingType, [], false, none, false⟩
 private def baseNode : ExpressionNode := { id := id 0, span, type := mappingType, form := .reference "table" (.local binder.id) }
 private def keyNode : ExpressionNode := { id := id 1, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def indexNode : ExpressionNode := { id := id 2, span, type := .bool, form := .index (id 0) (id 1) }
@@ -3492,7 +3492,7 @@ private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "typed_scoped_state
 private def id (index : Nat) : ExpressionId := ⟨⟨owner, index⟩⟩
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def mappingType : TypeSystem.Ty := .mapping .bool .bool
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono mappingType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono mappingType, [], false, none, false⟩
 private def baseNode : ExpressionNode := { id := id 0, span, type := mappingType, form := .reference "table" (.local binder.id) }
 private def keyNode : ExpressionNode := { id := id 1, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def indexNode : ExpressionNode := { id := id 2, span, type := .bool, form := .index (id 0) (id 1) }
@@ -3749,9 +3749,9 @@ private def owner : Resolved.DeclarationId := ⟨moduleId, 0⟩
 private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "typed_mixed.solc"⟩, 0, 1⟩
 private def expression (index : Nat) : ExpressionId := ⟨⟨owner, index⟩⟩
 private def statement (index : Nat) : StatementId := ⟨⟨owner, index + 10⟩⟩
-private def binder (index : Nat) : TypedBinder := ⟨⟨owner, index⟩, "value", .mono .bool, [], false, none⟩
+private def binder (index : Nat) : TypedBinder := ⟨⟨owner, index⟩, "value", .mono .bool, [], false, none, false⟩
 private def mappingType : TypeSystem.Ty := .mapping .bool .bool
-private def inputBinder : TypedBinder := ⟨⟨owner, 0⟩, "input", .mono mappingType, [], false, none⟩
+private def inputBinder : TypedBinder := ⟨⟨owner, 0⟩, "input", .mono mappingType, [], false, none, false⟩
 private def inputNode : ExpressionNode := {id := expression 0, span, type := mappingType, form := .reference "input" (.local inputBinder.id)}
 private def keyNode : ExpressionNode := {id := expression 2, span, type := .bool, form := .reference "true" (.builtinBoolean true)}
 private def indexNode : ExpressionNode := {id := expression 3, span, type := .bool, form := .index (expression 0) (expression 2)}
@@ -4142,7 +4142,7 @@ private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "typed_statements.s
 private def id (index : Nat) : ExpressionId := ⟨⟨owner, index⟩⟩
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def mappingType : TypeSystem.Ty := .mapping .bool .bool
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono mappingType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono mappingType, [], false, none, false⟩
 private def baseNode : ExpressionNode := { id := id 0, span, type := mappingType, form := .reference "table" (.local binder.id) }
 private def keyNode : ExpressionNode := { id := id 1, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def indexNode : ExpressionNode := { id := id 2, span, type := .bool, form := .index (id 0) (id 1) }

@@ -556,7 +556,8 @@ private def numericPatternResult : SourceInference.State := {
 private theorem numericPatternState_ready :
     numericPatternState.InferenceReady := by
   have ready := SourceInference.State.InferenceReady.fresh
-    (SourceInference.State.InferenceReady.initial solverRegressionOwner [] [])
+    (SourceInference.State.InferenceReady.initial solverRegressionOwner [] []
+      (comptimeLetSpans := []))
   constructor
   · simpa [numericPatternState, unificationProgressInput] using ready.solved
   · simpa [numericPatternState, unificationProgressInput,
@@ -1198,12 +1199,14 @@ example {environment : ProgramEnvironment}
               ((signature.parameterNames.zip signature.parameterTypes).map
                 fun parameter =>
                   (parameter.1, TypeSystem.Scheme.mono parameter.2))
-              signature.parameterComptime) = .ok body ∧
+              signature.parameterComptime
+              signature.source.value.comptimeLets) = .ok body ∧
           (SourceInference.State.initial declaration.id
               ((signature.parameterNames.zip signature.parameterTypes).map
                 fun parameter =>
                   (parameter.1, TypeSystem.Scheme.mono parameter.2))
-              signature.parameterComptime).InferenceProgress body.state ∧
+              signature.parameterComptime
+              signature.source.value.comptimeLets).InferenceProgress body.state ∧
             body.state.InferenceReady ∧
               body.type.VariablesBelow body.state.inference.next := by
   exact SourceInference.checkFunctionBody_success_body_inferenceProperties

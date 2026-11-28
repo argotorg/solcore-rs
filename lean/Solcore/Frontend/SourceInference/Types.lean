@@ -260,6 +260,10 @@ structure State where
   They stay in the canonical requirement ledger, but finalization retains them
   as assumptions instead of attempting whole-function class resolution. -/
   localSchemeAssumptions : List RequirementId := []
+  /-- The name spans of the body's `let`s annotated `comptime<T>`
+  (`Syntax.FunctionDeclValue.comptimeLets`): a binder allocated at one of them is a comptime
+  local (`TypedBinder.comptimeLocal`). -/
+  comptimeLetSpans : List Syntax.SourceSpan := []
   deriving Repr, DecidableEq
 
 /-- Final source-expression result after literal validation and trait search. -/
@@ -282,10 +286,6 @@ structure CheckedFunction where
   substitution : Substitution
   solvedRequirements : List SolvedRequirement
   typedBody : TypedSource
-  /-- The name spans of the `let`s annotated `comptime<T>` at the top
-  (`Syntax.FunctionDeclValue.comptimeLets`), whose binders the plan requires to be
-  comptime-staged. -/
-  comptimeLets : List Syntax.SourceSpan := []
   deriving Repr, BEq
 
 namespace Result
@@ -352,7 +352,8 @@ private def initialBinders (owner : Resolved.DeclarationId)
 
 def initial (owner : Resolved.DeclarationId)
     (locals : TypeSystem.Environment := [])
-    (inputComptime : List Bool := []) : State :=
+    (inputComptime : List Bool := [])
+    (comptimeLetSpans : List Syntax.SourceSpan := []) : State :=
   let binders := initialBinders owner locals inputComptime
   {
     owner
@@ -361,11 +362,13 @@ def initial (owner : Resolved.DeclarationId)
     inputs := binders
     localBinders := binders
     nextLocal := locals.length
+    comptimeLetSpans
   }
 
 theorem initial_inputs_definition (owner : Resolved.DeclarationId)
-    (locals : TypeSystem.Environment) (inputComptime : List Bool) :
-    (initial owner locals inputComptime).inputs =
+    (locals : TypeSystem.Environment) (inputComptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    (initial owner locals inputComptime comptimeLetSpans).inputs =
       locals.mapIdx fun index entry => {
         id := { owner, binderIndex := index }
         name := entry.1
@@ -441,6 +444,7 @@ def allocateBinder (state : State) (name : String) (scheme : Scheme)
     schemeRequirements
     comptime
     span
+    comptimeLocal := span.any state.comptimeLetSpans.contains
   }
   (binder, {
     state with

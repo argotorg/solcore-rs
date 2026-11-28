@@ -1557,7 +1557,7 @@ open SourceCoreSourceCells
 private def owner : Resolved.DeclarationId :=
   ⟨⟨.main, ⟨[⟨"source_cells", by decide⟩], by decide⟩⟩, 0⟩
 private def binder (index : Nat) (name : String) : TypedBinder :=
-  ⟨⟨owner, index⟩, name, .mono .bool, [], false, none⟩
+  ⟨⟨owner, index⟩, name, .mono .bool, [], false, none, false⟩
 private def outer := binder 0 "outer"
 private def first := binder 1 "first"
 private def second := binder 2 "second"

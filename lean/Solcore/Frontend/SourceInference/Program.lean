@@ -1284,7 +1284,7 @@ private def checkFunctionBodyResult (environment : ProgramEnvironment)
   }
   let expected := Ty.productMany signature.returnTypes
   let state := State.initial context.scope.genericOwner (functionLocals signature)
-    signature.parameterComptime
+    signature.parameterComptime signature.source.value.comptimeLets
   let body ← Detail.inferStatementsFuel fuel context signature.source.value.body.value
     expected state
   let state ← Detail.unify body.state body.type expected
@@ -1300,7 +1300,6 @@ private def checkedFunctionOfResult (signature : ProgramFunctionSignature)
     substitution := result.substitution
     solvedRequirements := result.solvedRequirements
     typedBody := result.typedSource
-    comptimeLets := signature.source.value.comptimeLets
   }
 
 /-- Check the parsed body owned by one resolved top-level function signature. -/
@@ -1357,7 +1356,8 @@ theorem checkFunctionBody_success_witness
             (State.initial declaration.id
               ((signature.parameterNames.zip signature.parameterTypes).map
                 fun parameter => (parameter.1, Scheme.mono parameter.2))
-              signature.parameterComptime) = .ok body ∧
+              signature.parameterComptime
+              signature.source.value.comptimeLets) = .ok body ∧
           Detail.unify body.state body.type
               (Ty.productMany signature.returnTypes) = .ok finalState ∧
             Detail.finalize
@@ -1378,7 +1378,6 @@ theorem checkFunctionBody_success_witness
                 substitution := result.substitution
                 solvedRequirements := result.solvedRequirements
                 typedBody := result.typedSource
-                comptimeLets := signature.source.value.comptimeLets
               } := by
   unfold checkFunctionBody at success
   cases resultEq :
@@ -1414,7 +1413,8 @@ theorem checkFunctionBody_success_witness
                   (ProgramTypeScope.ofDeclaration declaration).genericOwner
                   ((signature.parameterNames.zip signature.parameterTypes).map
                     fun parameter => (parameter.1, Scheme.mono parameter.2))
-                  signature.parameterComptime) with
+                  signature.parameterComptime
+                  signature.source.value.comptimeLets) with
           | error error =>
               rw [bodyEq] at resultEq
               contradiction

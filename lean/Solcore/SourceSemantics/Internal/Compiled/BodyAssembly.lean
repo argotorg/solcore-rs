@@ -602,7 +602,8 @@ theorem body_entry_of_interfaces {raw : Workspace.RawWorkspace}
       selected.signature.parameterTypes target := by
     have actualInputs := checkFunctionBody_success_typedBody_inputs selected.body.accepted
     rw [actualInputs, selected.body.substitution, ← owner] at inputs
-    simpa only [initial, State.initial_inputs_eq_localBinders] using inputs
+    simpa only [initial, ← State.initial_inputs_eq_localBinders,
+      State.initial_inputs_definition] using inputs
   have active : ActiveLocalContextInvariant (initial selected.signature selected.body.declaration)
       selected.body.finalized.substitution target := by
     constructor

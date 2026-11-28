@@ -562,7 +562,7 @@ private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "match_scoped_conte
 private def site : StatementId := ⟨⟨owner, 0⟩⟩
 private def hidden : Resolved.LocalId := ⟨owner, 2⟩
 private def binder (index : Nat) : TypedBinder :=
-  ⟨⟨owner, index⟩, toString index, .mono .unit, [], false, none⟩
+  ⟨⟨owner, index⟩, toString index, .mono .unit, [], false, none, false⟩
 private def pattern (index : Nat) : TypedMatchPattern := {
   source := .group span (.binder span (toString index)), type := .unit, resolution := .binder (binder index) }
 private def arm (index : Nat) : TypedMatchCase := ⟨span, pattern index, []⟩
@@ -1072,7 +1072,7 @@ private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "match_scoped_conte
 private def site : StatementId := ⟨⟨owner, 0⟩⟩
 private def hidden : Resolved.LocalId := ⟨owner, 2⟩
 private def binder (index : Nat) : TypedBinder :=
-  ⟨⟨owner, index⟩, toString index, .mono .unit, [], false, none⟩
+  ⟨⟨owner, index⟩, toString index, .mono .unit, [], false, none, false⟩
 private def pattern (index : Nat) : TypedMatchPattern := {
   source := .group span (.binder span (toString index)), type := .unit, resolution := .binder (binder index) }
 private def arm (index : Nat) : TypedMatchCase := ⟨span, pattern index, []⟩
@@ -1696,7 +1696,7 @@ private def owner : Resolved.DeclarationId := ⟨moduleId, 0⟩
 private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "imperative_native.solc"⟩, 0, 1⟩
 private def expression (index : Nat) : ExpressionId := ⟨⟨owner, index⟩⟩
 private def statement (index : Nat) : StatementId := ⟨⟨owner, index + 2⟩⟩
-private def binder (index : Nat) : TypedBinder := ⟨⟨owner, index⟩, "value", .mono .word, [], false, none⟩
+private def binder (index : Nat) : TypedBinder := ⟨⟨owner, index⟩, "value", .mono .word, [], false, none, false⟩
 private def wordNode : ExpressionNode := { id := expression 0, span, type := .word, form := .literal (.decimal "7") }
 private def boolNode : ExpressionNode := { id := expression 1, span, type := .bool, form := .reference "false" (.builtinBoolean false) }
 private def absent : StatementNode := ⟨statement 0, span, .unit, .letDecl (binder 0) none⟩

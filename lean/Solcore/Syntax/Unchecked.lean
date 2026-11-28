@@ -17,9 +17,10 @@ upstream reads it: `subtract`, or `uncheckedSubtract` in a block, with the `0`
 and the operator at the `-`. So inference never meets `negate`.
 
 `mark` also reads a `let` statement's annotation `comptime<T>` at its top as
-`T`, and records the `let`'s name span in its function's `comptimeLets`: the
-plan's staging check then requires that binder to be comptime-staged, as
-upstream requires a comptime `let`'s value to be known while staged. A loop
+`T`, and records the `let`'s name span in its function's `comptimeLets`:
+inference then marks the binder a comptime local, which the plan's staging
+check requires to be comptime-staged and whose initializer the compiler runs,
+as upstream requires a comptime `let`'s value to be known while staged. A loop
 header's `let` keeps its annotation.
 
 A block reaches every expression and statement written in it, including
@@ -107,7 +108,7 @@ def claim (startByte : Nat) : M Bool := do
     pure false
 
 /-- A `let`'s annotation: `comptime<T>` at its top reads as `T`, and the `let`'s name span is
-recorded, since the binder must then be comptime-staged (`FunctionDeclValue.comptimeLets`). -/
+recorded, since the binder is then a comptime local (`FunctionDeclValue.comptimeLets`). -/
 def letType (name : Identifier) : Option TypeExpr → M (Option TypeExpr)
   | some type =>
       match type.value with

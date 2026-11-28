@@ -35,7 +35,7 @@ export SourceCorePublicValues.Handle (sourceType)
 end Handle
 
 namespace Options
-export SourceCoreCompiler.Options (checkingFuel specializationBudget compilationFuel)
+export SourceCoreCompiler.Options (checkingFuel specializationBudget compilationFuel stagingFuel)
 end Options
 
 namespace RunOptions

@@ -118,7 +118,8 @@ theorem compileChecked_worklist {program : CheckedProgram} {seeds : List SourceC
       obtain ⟨checkedUnit, _, afterLinking⟩ := bind_ok _ _ _ afterRun
       split at afterLinking
       · simp [throw, throwThe, MonadExceptOf.throw] at afterLinking
-      · split at afterLinking
+      · obtain ⟨_, _, afterLinking⟩ := bind_ok _ _ _ afterLinking
+        split at afterLinking
         · split at afterLinking
           · cases afterLinking
             exact ⟨requests, ran⟩
@@ -246,7 +247,7 @@ theorem checkFunctionBody_inference_nodes
         (State.initial declaration.id
           ((signature.parameterNames.zip signature.parameterTypes).map fun parameter =>
             (parameter.1, TypeSystem.Scheme.mono parameter.2))
-          signature.parameterComptime) = .ok body ∧
+          signature.parameterComptime signature.source.value.comptimeLets) = .ok body ∧
       checked.typedBody.nodes = body.state.nodes.map (Node.applySubstitution substitution) := by
   obtain ⟨declaration, body, finalState, result, declared, inferred, unified, finalized, same⟩ :=
     checkFunctionBody_success_witness accepted
@@ -275,7 +276,7 @@ theorem compile_inferred_local_reads
         (State.initial declaration.id
           ((signature.parameterNames.zip signature.parameterTypes).map fun parameter =>
             (parameter.1, TypeSystem.Scheme.mono parameter.2))
-          signature.parameterComptime) = .ok body ∧
+          signature.parameterComptime signature.source.value.comptimeLets) = .ok body ∧
       ∃ instances, SourceSpecializationWorklist.localLambdaInstances row.function.typedBody = .ok instances ∧
       ∀ localInstance ∈ instances, ∃ selected inferredRead : ExpressionNode, ∃ name,
         Node.expression selected ∈ row.function.typedBody.nodes ∧
@@ -386,7 +387,8 @@ structure BodyRun (environment : ProgramEnvironment) (signatures : ProgramSignat
     signature.source.value.body.value (Ty.productMany signature.returnTypes)
     (State.initial declaration.id
       ((signature.parameterNames.zip signature.parameterTypes).map fun parameter =>
-        (parameter.1, Scheme.mono parameter.2)) signature.parameterComptime) = .ok body
+        (parameter.1, Scheme.mono parameter.2)) signature.parameterComptime
+        signature.source.value.comptimeLets) = .ok body
   nodes : checked.typedBody.nodes = body.state.nodes.map (Node.applySubstitution substitution)
 
 theorem checkFunctionBody_run {environment : ProgramEnvironment} {signatures : ProgramSignatures}
@@ -577,7 +579,8 @@ structure InferredSelectedBody (compiled : SourceCoreCompiler.Compiled)
     signature.source.value.body.value (Ty.productMany signature.returnTypes)
     (State.initial declaration.id
       ((signature.parameterNames.zip signature.parameterTypes).map fun parameter =>
-        (parameter.1, Scheme.mono parameter.2)) signature.parameterComptime) = .ok body
+        (parameter.1, Scheme.mono parameter.2)) signature.parameterComptime
+        signature.source.value.comptimeLets) = .ok body
   solved : original.typedBody.nodes = body.state.nodes.map (Node.applySubstitution substitution)
   specialized : row.function.typedBody = SourceSpecialization.applyTypedSource row.parameterSubstitution original.typedBody
   events : LocalGeneralizationEvents.Origins body.state.nodes
@@ -603,7 +606,8 @@ theorem compile_selected_body {raw : Workspace.RawWorkspace} {seeds : List Sourc
     rfl
   have ready : LocalGeneralizationEvents.Ready (State.initial declaration.id
       ((signature.parameterNames.zip signature.parameterTypes).map fun parameter =>
-        (parameter.1, Scheme.mono parameter.2)) signature.parameterComptime) := by
+        (parameter.1, Scheme.mono parameter.2)) signature.parameterComptime
+        signature.source.value.comptimeLets) := by
     refine ⟨State.initial_requirementsWellFormed _ _ _, ?_, ?_⟩
     · intro id impossible
       exact False.elim (List.not_mem_nil impossible)
@@ -724,6 +728,7 @@ def InferredSelectedBody.initialState {compiled : SourceCoreCompiler.Compiled}
   State.initial receipt.declaration.id
     ((receipt.signature.parameterNames.zip receipt.signature.parameterTypes).map fun parameter =>
       (parameter.1, Scheme.mono parameter.2)) receipt.signature.parameterComptime
+      receipt.signature.source.value.comptimeLets
 
 /-- Every event is created by actual body inference. The initial node table is
 empty and parameter binders lie below its real allocator cutoff. -/
@@ -829,9 +834,10 @@ The traversal obtains both from actual successful inference operations. -/
 theorem inferStatements_initial_origins
     {fuel : Nat} {context : SourceInference.Context} {statements : List Syntax.Statement}
     {expected : TypeSystem.Ty} {owner : Resolved.DeclarationId}
-    {locals : TypeSystem.Environment} {comptime : List Bool} {body : Detail.BlockResult}
+    {locals : TypeSystem.Environment} {comptime : List Bool} {comptimeLetSpans : List Syntax.SourceSpan}
+    {body : Detail.BlockResult}
     (accepted : Detail.inferStatementsFuel fuel context statements expected
-      (State.initial owner locals comptime) = .ok body) :
+      (State.initial owner locals comptime comptimeLetSpans) = .ok body) :
     LocalReadEvents.Origins body.state := by
   apply LocalReadEvents.inferStatementsFuel_origins accepted
     (State.initial_requirementsWellFormed owner locals comptime)
@@ -861,7 +867,7 @@ theorem compile_local_lookup_events
         (State.initial declaration.id
           ((signature.parameterNames.zip signature.parameterTypes).map fun parameter =>
             (parameter.1, TypeSystem.Scheme.mono parameter.2))
-          signature.parameterComptime) = .ok body ∧
+          signature.parameterComptime signature.source.value.comptimeLets) = .ok body ∧
       ∃ instances, SourceSpecializationWorklist.localLambdaInstances row.function.typedBody = .ok instances ∧
       ∀ localInstance ∈ instances, ∃ selected inferredRead : ExpressionNode, ∃ name,
         Node.expression selected ∈ row.function.typedBody.nodes ∧
@@ -913,7 +919,7 @@ theorem compile_local_obligations
         (State.initial declaration.id
           ((signature.parameterNames.zip signature.parameterTypes).map fun parameter =>
             (parameter.1, TypeSystem.Scheme.mono parameter.2))
-          signature.parameterComptime) = .ok body ∧
+          signature.parameterComptime signature.source.value.comptimeLets) = .ok body ∧
       ∃ instances, SourceSpecializationWorklist.localLambdaInstances row.function.typedBody = .ok instances ∧
       ∀ localInstance ∈ instances, ∃ nodes,
         SourceSpecializationWorklist.localLambdaBodyNodes row.function.typedBody localInstance = .ok nodes ∧
@@ -1164,13 +1170,15 @@ position in the initialized original function run. -/
 theorem initialized_statement_position
     {fuel : Nat} {context : SourceInference.Context} {sources : List Syntax.Statement}
     {expected : Ty} {owner : Resolved.DeclarationId} {parameters : Environment}
-    {comptime : List Bool} {result : BlockResult} {index : Nat} {source : Syntax.Statement}
+    {comptime : List Bool} {comptimeLetSpans : List Syntax.SourceSpan} {result : BlockResult} {index : Nat}
+    {source : Syntax.Statement}
     (accepted : inferStatementsFuel fuel context sources expected
-      (State.initial owner parameters comptime) = .ok result)
+      (State.initial owner parameters comptime comptimeLetSpans) = .ok result)
     (position : sources[index]? = some source)
     {name : Syntax.Identifier} {annotation : Option Syntax.TypeExpr} {initializer : Syntax.Expr}
     (form : source.value = .letDecl name annotation (some initializer)) :
-    ∃ call : StatementCall context source expected (State.initial owner parameters comptime) result.state,
+    ∃ call : StatementCall context source expected
+      (State.initial owner parameters comptime comptimeLetSpans) result.state,
     ∃ childFuel, ∃ receipt : LocalLetRequirementTiming.Receipt childFuel context source call.entry call.result,
       Origins receipt.ready := by
   obtain ⟨call⟩ := statementCall_of_position accepted position

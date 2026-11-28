@@ -3358,7 +3358,7 @@ private def id (index : Nat) : ExpressionId := ⟨⟨owner, index⟩⟩
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def keyType : TypeSystem.Ty := .product .bool .bool
 private def mappingType : TypeSystem.Ty := .mapping keyType .bool
-private def binder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono mappingType, [], false, none⟩
+private def binder : TypedBinder := ⟨⟨owner, 0⟩, "table", .mono mappingType, [], false, none, false⟩
 private def baseNode : ExpressionNode := { id := id 0, span, type := mappingType, form := .reference "table" (.local binder.id) }
 private def trueNode : ExpressionNode := { id := id 1, span, type := .bool, form := .reference "true" (.builtinBoolean true) }
 private def falseNode : ExpressionNode := { id := id 2, span, type := .bool, form := .reference "false" (.builtinBoolean false) }

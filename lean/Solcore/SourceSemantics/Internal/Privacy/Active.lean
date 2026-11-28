@@ -58,10 +58,12 @@ theorem LiveTemplatesBacked.congr {before after : State}
   exact ⟨raw,rows.symm ▸ present,by simpa only [applyPredicate, inference] using same⟩
 
 theorem LiveTemplatesBacked.initial
-    (owner : Resolved.DeclarationId) (locals : Environment) (comptime : List Bool) :
-    LiveTemplatesBacked (State.initial owner locals comptime) := by
+    (owner : Resolved.DeclarationId) (locals : Environment) (comptime : List Bool)
+    {comptimeLetSpans : List Syntax.SourceSpan} :
+    LiveTemplatesBacked (State.initial owner locals comptime comptimeLetSpans) := by
   intro binder member requirement retained
-  rw [← State.initial_inputs_eq_localBinders, State.initial_inputs_definition] at member
+  rw [← State.initial_inputs_eq_localBinders (comptimeLetSpans := comptimeLetSpans),
+    State.initial_inputs_definition (comptimeLetSpans := comptimeLetSpans)] at member
   obtain ⟨index, below, same⟩ := List.exists_of_mem_mapIdx member
   subst binder
   simp at retained
@@ -758,11 +760,12 @@ theorem liveBindersSafe_nil (state : State) : LiveBindersSafe [] state := by
     exact List.not_mem_nil protectedMember
 
 theorem ActiveQuantifiersPrivate.initial (owner : Resolved.DeclarationId)
-    (locals : Environment) (comptime : List Bool)
+    (locals : Environment) (comptime : List Bool) {comptimeLetSpans : List Syntax.SourceSpan}
     (monomorphic : ∀ entry ∈ locals, entry.2.quantified = []) :
-    ActiveQuantifiersPrivate (State.initial owner locals comptime) := by
+    ActiveQuantifiersPrivate (State.initial owner locals comptime comptimeLetSpans) := by
   intro binder member
-  rw [← State.initial_inputs_eq_localBinders, State.initial_inputs_definition] at member
+  rw [← State.initial_inputs_eq_localBinders (comptimeLetSpans := comptimeLetSpans),
+    State.initial_inputs_definition (comptimeLetSpans := comptimeLetSpans)] at member
   obtain ⟨index, indexLt, binderEq⟩ := List.exists_of_mem_mapIdx member
   subst binder
   have empty := monomorphic locals[index] (List.getElem_mem indexLt)

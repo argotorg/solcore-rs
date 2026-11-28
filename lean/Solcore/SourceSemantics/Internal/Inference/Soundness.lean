@@ -284,22 +284,25 @@ uniqueness premise of `ofMonoBindersExtend`. -/
 theorem ofInitialMonoBindersExtend
     (owner : Resolved.DeclarationId) (locals : TypeSystem.Environment)
     (comptime : List Bool) (substitution : TypeSystem.Substitution)
+    {comptimeLetSpans : List Syntax.SourceSpan}
     {context final : SourceSemantics.Context} {types : List TypeSystem.Ty}
     (locals_empty : context.locals = [])
     (requirements_empty : context.localSchemeRequirements = [])
     (extension : MonoBindersExtend owner context
       ((Frontend.SourceInference.State.initial owner locals comptime
-          ).localBinders.map
+          comptimeLetSpans).localBinders.map
         (TypedBinder.applySubstitution substitution)) types final) :
     LocalEnvironmentAligned
-      (Frontend.SourceInference.State.initial owner locals comptime)
+      (Frontend.SourceInference.State.initial owner locals comptime comptimeLetSpans)
       substitution final := by
   apply ofMonoBindersExtend
     (locals_empty := locals_empty)
     (requirements_empty := requirements_empty)
     (extension := extension)
-  simpa only [← Frontend.SourceInference.State.initial_inputs_eq_localBinders]
+  simpa only [← Frontend.SourceInference.State.initial_inputs_eq_localBinders
+      (comptimeLetSpans := comptimeLetSpans)]
     using MonoBindersExtend.initialInputIds_nodup owner locals comptime
+      (comptimeLetSpans := comptimeLetSpans)
 
 /-- Replacing the legacy name-keyed local cache cannot affect the stable
 binder alignment used by source semantics. -/
@@ -26621,9 +26624,9 @@ namespace TemplateTracking
 scheme templates. -/
 theorem initial (owner : Resolved.DeclarationId)
     (locals : TypeSystem.Environment := [])
-    (comptime : List Bool := []) :
+    (comptime : List Bool := []) {comptimeLetSpans : List Syntax.SourceSpan} :
     TemplateTracking
-      (Frontend.SourceInference.State.initial owner locals comptime) [] := by
+      (Frontend.SourceInference.State.initial owner locals comptime comptimeLetSpans) [] := by
   constructor <;>
     simp [Frontend.SourceInference.State.initial,
       Frontend.SourceInference.State.toTypedSource,
