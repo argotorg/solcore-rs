@@ -273,8 +273,9 @@ inductive FunctionOrigins
   /-- A closure an accepted lambda site formed: its captures, actual code and
   history, the accepted receipt of the code, the captured slots: the frame
   reference at its owner's frame location and the global cells at their physical
-  locations, where the accepted protocol's slots place them, and the history's
-  frame paired with the closure's Source. -/
+  locations, where the accepted protocol's slots place them, the history's
+  frame paired with the closure's Source, and the row's header among the
+  model's headers. -/
   | accepted {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {actual : Environment}
       (owner : OwnedKey keys)
       (captured : CallableIndexedLambdaValues.Captures compiled.indexed mapping world scope function.captured actual)
@@ -293,7 +294,8 @@ inductive FunctionOrigins
         compiled.indexed.layouts.definitions)
       (slots : CallableIndexedOwnedPhysicalGlobals.Slots compiled 1 scope captured.canonical)
       (paired : CallableAppliedDynamicSourceMaterialization.Pair compiled.indexed.ancestry.graph.inputs
-        history.ghost history.metadata function.source) :
+        history.ghost history.metadata function.source)
+      (member : site.caller ∈ headers) :
       FunctionOrigins headers keys bodyRegistry faults mapping world
         (FunctionValues.sourceType function) (.closure function)
         (CallableIndexedLambdaValues.value code captured.embedding history.native actual)
@@ -339,9 +341,9 @@ def functions (headers : List (Header compiled (Program.ofChecked compiled.sourc
         retained registries maps worlds) notClosure
     | generalized member owner framed =>
       exact .generalized (member.extend maps worlds) owner (by cases member; exact framed)
-    | accepted owner captured code history site prefixContext globals referenceIndex typed slots paired =>
+    | accepted owner captured code history site prefixContext globals referenceIndex typed slots paired member =>
       exact .accepted owner (captured.extend maps worlds) code history site prefixContext globals referenceIndex
-        (typed.weaken worlds) slots paired
+        (typed.weaken worlds) slots paired member
 
 /-- A prepared representation of a value that is not a closure is one of the
 root model: only globals and builtins enter through the prepared model. -/
