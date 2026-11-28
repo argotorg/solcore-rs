@@ -26,7 +26,7 @@ A merged test file is a sequence of sections. Each starts at a line
 
 | Directory | Area page | Files |
 | --- | --- | --- |
-| [`Syntax/`](../../Solcore/Test/Syntax) | [Syntax](syntax.md): lexer, parser, diagnostics, traces | `CanonicalTraces`, `CoreBlocks`, `Declarations`, `Diagnostics`, `ExpressionAtoms`, `ExpressionsAndPatterns`, `LexerAndTrivia`, `ModulesAndImports`, `Parameters`, `Pragmas`, `PublicBoundary`, `Recovery`, `Statements`, `Types`, `Yul` |
+| [`Syntax/`](../../Solcore/Test/Syntax) | [Syntax](syntax.md): lexer, parser, diagnostics, traces | `CanonicalTraces`, `CoreBlocks`, `Declarations`, `Diagnostics`, `ExpressionAtoms`, `ExpressionsAndPatterns`, `LexerAndTrivia`, `ModulesAndImports`, `Parameters`, `Pragmas`, `PublicBoundary`, `Recovery`, `Statements`, `Structs`, `Types`, `Yul` |
 | [`Core/`](../../Solcore/Test/Core) | [Core](core.md): semantics, typing, cells, the wire format | `DataAndCells`, `HostMachine`, `LocalFragments`, `Primitives`, `Wire` |
 | [`Abi/`](../../Solcore/Test/Abi), [`Resolved/`](../../Solcore/Test/Resolved), [`TypeSystem/`](../../Solcore/Test/TypeSystem) | [Foundations](foundations.md): ABI words, resolved syntax, inference | `Abi/StaticWord`, `Resolved/Semantics`, `TypeSystem/Inference` |
 | [`ContractRuntime/`](../../Solcore/Test/ContractRuntime) | [ContractRuntime](contract-runtime.md): frames, worlds, hosts, calls, creation, logs | `AddressSelectedHost`, `ContractCalls`, `Creation`, `Frames`, `HostDriver`, `Logs`, `NestedExecution`, `ParentIndexedFrames`, `SelectedExecution`, `TopLevelExecution`, `ValueCalls`, `WorldState` |

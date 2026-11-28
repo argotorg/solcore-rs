@@ -315,7 +315,11 @@ below come from running upstream's own test programs through Lean's native front
     parameters, a method with several results or one of another type, and a shift, which
     calls `Shl.bshl` or `Shr.bshr`. The profile is a trait of one parameter whose method is
     `(t, t) -> t`, `-> bool` for `==` and `>`, or `t -> t` for `~`. Lean's own operator form
-    keeps the profile and the builtins, and no Source rule changes.
+    keeps the profile and the builtins, and no Source rule changes;
+  - a `struct` declaration, at the top level or in a contract, is parsed as the data type of
+    one constructor named like the struct, with its fields' types as the payload and their
+    names kept, as upstream parses it. A repeated field name is refused where the type's
+    signature is formed, which upstream refuses at parse (`SC0001`).
 
   To come, as checker rules:
   - `.true` or `.false` as an operand of `&&` or `||`, where Lean's inference passes no
@@ -376,10 +380,10 @@ below come from running upstream's own test programs through Lean's native front
   hints, so an argument that needs one, a leading dot or a lambda's untyped parameter, is
   refused where upstream accepts it.
 - **Forms Lean's native frontend lacks,** in the order planned after the rules above:
-  `struct` declarations with field reads, and with field writes at every place Lean's
-  assignments take, where upstream writes a field only at a contract's storage variable
-  (`SC0201`); std's errors and reverts; std's own types and traits; strings and bytes;
-  `#[derive]`; inline assembly; and contracts, with storage, dispatch and the ABI.
+  a struct's field reads, and its field writes at every place Lean's assignments take, where
+  upstream writes a field only at a contract's storage variable (`SC0201`); std's errors and
+  reverts; std's own types and traits; strings and bytes; `#[derive]`; inline assembly; and
+  contracts, with storage, dispatch and the ABI.
 - **The integer types stay builtin for now.** Upstream defines them in std, over `word` and
   the opcode functions. Whether Lean takes them from std's code is decided by differential
   testing, once the forms that std's integers need are in: a native mode with std's integers
