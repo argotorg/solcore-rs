@@ -4522,15 +4522,11 @@ def runDefaulting : IO Unit := do
   rejectedPatternOutOfRange "a defaulted numeric pattern of 2^256" 115792089237316195423570985008687907853269984665640564039457584007913129639936
     ["function bad() returns (word) { match (7) { case 115792089237316195423570985008687907853269984665640564039457584007913129639936 { return 1; } default { return 0; } } }"]
   -- Upstream's `crates/uitest/tests/fixtures/solver/poly_int_defaulting`, verbatim, its leading
-  -- `pragma solcore;` added by `workspaceOf`. Upstream rejects it in inference as ambiguous (SC0299);
-  -- Lean rejects it earlier, at the signature, because a `where` clause cannot name the builtin `Int`.
-  match checkProgram (workspaceOf ["",
+  -- `pragma solcore;` added by `workspaceOf`. Its `where` clause names the builtin `Int`, and Lean
+  -- rejects it in inference as ambiguous, as upstream does (SC0299).
+  rejectedAmbiguous "poly_int_defaulting" ["",
       "function poly<a>(x: a) returns (a) where a: Int {", "    return x;", "}", "",
-      "function f() returns (word) {", "    let y = poly(7);", "    return 0;", "}"]) with
-  | .error [.signature (.unknownTrait _ name)] =>
-      require (name == "Int") s!"poly_int_defaulting named the unknown trait {name}"
-  | .ok _ => throw (IO.userError "poly_int_defaulting was accepted")
-  | .error errors => throw (IO.userError s!"poly_int_defaulting gave {reprStr errors}")
+      "function f() returns (word) {", "    let y = poly(7);", "    return 0;", "}"]
   -- Without the bound upstream's rules give SC0299 too: no non-`Int` obligation constrains the
   -- literal, and `f`'s root type holds no variable.
   rejectedAmbiguous "an unbounded poly(7) with an unused result"

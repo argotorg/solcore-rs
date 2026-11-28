@@ -948,7 +948,8 @@ end ProgramSignatureFormationValidated
 namespace ImplementationSignatureMethodCatalogValidated
 
 /-- The executable method-catalog witness directly supplies the declarative
-trait correspondence for every retained implementation method. -/
+trait correspondence for every retained implementation method, or its builtin
+`Int` method. -/
 theorem semantic_method
     {signatures : ProgramSignatures}
     {implementation : ProgramImplementationSignature}
@@ -956,7 +957,7 @@ theorem semantic_method
       signatures.traits implementation)
     {method : ProgramImplMethodSignature}
     (member : method ∈ implementation.methods) :
-    ∃ trait methodSignature,
+    (∃ trait methodSignature,
       trait ∈ signatures.traits ∧
       implementation.head.trait = .declaration trait.id ∧
       methodSignature ∈ trait.methods ∧
@@ -974,15 +975,21 @@ theorem semantic_method
       ∀ predicate, predicate ∈ method.wherePredicates →
         predicate ∈ methodSignature.wherePredicates.map
           (ProgramPredicate.applyParameters substitution) ++
-            implementation.wherePredicates := by
+            implementation.wherePredicates) ∨
+      BuiltinIntImplMethod implementation method := by
   rcases validated.trait_catalog with
-    ⟨trait, traitMember, headTrait, correspondence, completeness⟩
-  obtain ⟨traitMethod, traitMethodMember, traitMethodId, traitMethodName,
-    parameterTypes, returnTypes, parameterComptime, returnComptime,
-    predicates⟩ := correspondence method member
-  exact ⟨trait, traitMethod, traitMember, headTrait, traitMethodMember,
-    traitMethodId, traitMethodName, parameterTypes, returnTypes,
-    parameterComptime, returnComptime, predicates⟩
+    ⟨trait, traitMember, headTrait, correspondence, completeness⟩ |
+    ⟨builtinHead, builtinMethods, _⟩
+  · obtain ⟨traitMethod, traitMethodMember, traitMethodId, traitMethodName,
+      parameterTypes, returnTypes, parameterComptime, returnComptime,
+      predicates⟩ := correspondence method member
+    exact .inl ⟨trait, traitMethod, traitMember, headTrait, traitMethodMember,
+      traitMethodId, traitMethodName, parameterTypes, returnTypes,
+      parameterComptime, returnComptime, predicates⟩
+  · obtain ⟨nameEq, traitEq, parameterTypes, returnTypes, predicates⟩ :=
+      builtinMethods method member
+    exact .inr ⟨builtinHead, nameEq, traitEq, parameterTypes, returnTypes,
+      predicates⟩
 
 /-- Selected-trait completeness transports to the declarative judgment's
 arbitrary equal-headed trait entry using global trait identity uniqueness. -/
@@ -998,15 +1005,18 @@ theorem semantic_methods_complete
     ∃ implementationMethod ∈ implementation.methods,
       implementationMethod.traitMethod = method.id := by
   rcases validated.trait_catalog with
-    ⟨selected, selectedMember, selectedHead, correspondence, completeness⟩
-  have selectedId : selected.id = trait.id := by
-    have equal := selectedHead.symm.trans headTrait
-    injection equal
-  have selectedEq : selected = trait :=
-    Frontend.trait_signature_eq_of_mem_of_id_eq traitIds
-      selectedMember traitMember selectedId
-  subst trait
-  exact completeness method methodMember
+    ⟨selected, selectedMember, selectedHead, correspondence, completeness⟩ |
+    ⟨builtinHead, _, _⟩
+  · have selectedId : selected.id = trait.id := by
+      have equal := selectedHead.symm.trans headTrait
+      injection equal
+    have selectedEq : selected = trait :=
+      Frontend.trait_signature_eq_of_mem_of_id_eq traitIds
+        selectedMember traitMember selectedId
+    subst trait
+    exact completeness method methodMember
+  · rw [builtinHead] at headTrait
+    cases headTrait
 
 end ImplementationSignatureMethodCatalogValidated
 
@@ -1029,7 +1039,8 @@ theorem semantic_parameters_in_head
 
 /-- The selected trait witness, semantic head formation, and the checker's
 global trait invariants jointly supply the exact, well-formed substitution
-required by the declarative implementation judgment. -/
+required by the declarative implementation judgment, where the head names a
+declared trait; or the head names the builtin `Int`. -/
 theorem semantic_trait_catalog
     {signatures : ProgramSignatures}
     {signature : ProgramImplementationSignature}
@@ -1042,7 +1053,7 @@ theorem semantic_trait_catalog
       (signatures.traits.map fun trait => trait.id).Nodup)
     (traitParameters : ∀ trait, trait ∈ signatures.traits →
       SignatureParametersWellFormed trait.id trait.parameters) :
-    ∃ trait ∈ signatures.traits,
+    (∃ trait ∈ signatures.traits,
       signature.head.trait = .declaration trait.id ∧
       let substitution : TypeSystem.ParameterSubstitution :=
         trait.parameters.zip
@@ -1053,10 +1064,12 @@ theorem semantic_trait_catalog
             signature.wherePredicates) substitution ∧
         ∀ predicate, predicate ∈ trait.wherePredicates.map
           (ProgramPredicate.applyParameters substitution) →
-          predicate ∈ signature.wherePredicates := by
+          predicate ∈ signature.wherePredicates) ∨
+      signature.head.trait = .builtin .int := by
   rcases validated.trait_catalog with
-    ⟨trait, traitMember, headTraitEq, requiredPredicates⟩
-  refine ⟨trait, traitMember, headTraitEq, ?_⟩
+    ⟨trait, traitMember, headTraitEq, requiredPredicates⟩ | builtinHead
+  case inr => exact .inr builtinHead
+  refine .inl ⟨trait, traitMember, headTraitEq, ?_⟩
   have headCatalog := head.trait
   rw [headTraitEq] at headCatalog
   rcases headCatalog with
@@ -1130,7 +1143,83 @@ theorem implementationWellFormed
   rcases ImplementationSignatureHeadValidated.semantic_trait_catalog validated
       headWellFormed traitIds traitParameters with
     ⟨trait, traitMember, headTrait, substitutionExact, substitutionRange,
-      requiredPredicates⟩
+      requiredPredicates⟩ | builtinHead
+  case inr =>
+    rcases methodCatalog.trait_catalog with
+      ⟨_, _, declaredHead, _⟩ | ⟨_, builtinMethods, builtinComplete⟩
+    · rw [builtinHead] at declaredHead
+      cases declaredHead
+    refine {
+      parameters_nodup := parameters.parameters_nodup
+      parameters_owned := parameters.parameter_owners
+      parameter_positions := by
+        simpa [TypeParameterPositionsCanonical] using
+          parameters.parameter_positions
+      parameters_in_head :=
+        ImplementationSignatureHeadValidated.semantic_parameters_in_head validated
+      method_names_nodup := structural.method_names_nodup
+      method_positions := structural.method_positions
+      head := headWellFormed
+      predicates := predicatesWellFormed
+      rule_projection := ruleProjection
+      trait_catalog := .inr ⟨builtinHead, builtinComplete⟩
+      methods := ?_
+      methods_complete := ?_
+    }
+    · intro method member
+      obtain ⟨nameEq, traitEq, parameterTypes, returnTypes, methodPredicates⟩ :=
+        builtinMethods method member
+      let targetContext :=
+        signatureContext signatures signature.id signature.parameters
+          (signature.wherePredicates ++ method.wherePredicates)
+      have targetBinders : TypeParameterBindersWellFormed targetContext := by
+        constructor
+        · simpa [targetContext, signatureContext, Context.withAssumptions,
+            Context.forDeclaration] using parameters.parameters_nodup
+        · intro parameter parameterMember
+          have member : parameter ∈ signature.parameters := by
+            simpa [targetContext, signatureContext, Context.withAssumptions,
+              Context.forDeclaration] using parameterMember
+          have owner := parameters.parameter_owners parameter member
+          simp [targetContext, signatureContext, Context.withAssumptions,
+            Context.forDeclaration, owner]
+      refine {
+        owner := structural.method_owners method member
+        trait_method := .inr ⟨builtinHead, nameEq, traitEq, parameterTypes,
+          returnTypes, methodPredicates⟩
+        parameter_names_nodup :=
+          structural.method_parameter_names_nodup method member
+        parameter_types := ?_
+        return_types := ?_
+        predicates := ?_
+      }
+      · change TypesWellFormed targetContext method.parameterTypes
+        rw [parameterTypes]
+        intro type typeMember
+        rw [List.mem_singleton] at typeMember
+        subst type
+        exact ⟨targetBinders, .builtin _⟩
+      · change TypesWellFormed targetContext method.returnTypes
+        rw [returnTypes]
+        intro type typeMember
+        rw [List.mem_singleton] at typeMember
+        subst type
+        exact StructuralSubstitution.TypeWellFormed.transportContext
+          (source := signatureContext signatures signature.id signature.parameters
+            signature.wherePredicates)
+          (target := targetContext) rfl rfl rfl headWellFormed.subject
+      · change PredicatesWellFormed targetContext method.wherePredicates
+        have implementationPredicatesWellFormed : PredicatesWellFormed
+            targetContext signature.wherePredicates :=
+          SignaturePredicatesFormationValidated.predicatesWellFormed
+            predicateFormation parameters
+            (signature.wherePredicates ++ method.wherePredicates)
+        intro predicate predicateMember
+        exact implementationPredicatesWellFormed predicate
+          (methodPredicates predicate predicateMember)
+    · intro catalogTrait method catalogTraitMember catalogHeadTrait methodMember
+      rw [builtinHead] at catalogHeadTrait
+      cases catalogHeadTrait
   let substitution : TypeSystem.ParameterSubstitution :=
     trait.parameters.zip
       (signature.head.subject :: signature.head.arguments)
@@ -1161,7 +1250,9 @@ theorem implementationWellFormed
         methodCatalog member with
       ⟨selectedTrait, traitMethod, selectedTraitMember, selectedHeadTrait,
         traitMethodMember, traitMethodId, traitMethodName, parameterTypes,
-        returnTypes, parameterComptime, returnComptime, methodPredicates⟩
+        returnTypes, parameterComptime, returnComptime, methodPredicates⟩ |
+      builtin
+    case inr => exact (BuiltinIntImplMethod.not_declared builtin headTrait).elim
     have selectedTraitId : selectedTrait.id = trait.id := by
       have equal := selectedHeadTrait.symm.trans headTrait
       injection equal
@@ -1215,9 +1306,8 @@ theorem implementationWellFormed
         traitMethodWellFormed.predicates
     refine {
       owner := structural.method_owners method member
-      trait_method := .inl
-        (ImplementationSignatureMethodCatalogValidated.semantic_method
-          methodCatalog member)
+      trait_method := ImplementationSignatureMethodCatalogValidated.semantic_method
+        methodCatalog member
       parameter_names_nodup :=
         structural.method_parameter_names_nodup method member
       parameter_types := ?_

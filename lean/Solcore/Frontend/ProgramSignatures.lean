@@ -416,6 +416,13 @@ structure ProgramTraitMethodId where
   methodIndex : Nat
   deriving Repr, BEq, DecidableEq
 
+/-- The trait-method identity of the builtin `Int`'s one method `fromInteger` in
+an implementation of `Int`: it names the implementation, as no trait signature
+declares the builtin trait. -/
+def builtinIntMethodId (implementation : Resolved.DeclarationId) :
+    ProgramTraitMethodId :=
+  { trait := implementation, methodIndex := 0 }
+
 /-- Stable identity of an implementation method, kept distinct from the trait
 method that it implements. -/
 structure ProgramImplMethodId where
@@ -778,31 +785,36 @@ structure ImplementationSignatureStructuralWellFormed
 /-- Head-level checks fixed by implementation signature collection.  This
 retains the exact trait entry selected by the collector so later semantic
 proofs can recover arity, substitution, and method-catalog facts without
-replaying name resolution. -/
+replaying name resolution.  An implementation of the builtin `Int` has no
+trait entry, and the builtin requires no predicates of it. -/
 structure ImplementationSignatureHeadValidated
     (traits : List ProgramTraitSignature)
     (signature : ProgramImplementationSignature) : Prop where
   parameters_in_head : ∀ parameter, parameter ∈ signature.parameters →
     parameter ∈ TypedTraitResolution.predicateParameters signature.head
-  trait_catalog : ∃ trait ∈ traits,
+  trait_catalog : (∃ trait ∈ traits,
     signature.head.trait = .declaration trait.id ∧
     let substitution : TypeSystem.ParameterSubstitution :=
       trait.parameters.zip
         (signature.head.subject :: signature.head.arguments)
     ∀ predicate, predicate ∈ trait.wherePredicates.map
       (ProgramPredicate.applyParameters substitution) →
-      predicate ∈ signature.wherePredicates
+      predicate ∈ signature.wherePredicates) ∨
+    signature.head.trait = .builtin .int
 
 /-- Method-to-trait correspondence fixed by required-method validation and
 trait-method attachment.  Completeness is stated for the exact trait selected
 while collecting the implementation; catalog-wide trait identity uniqueness
 allows later semantic consumers to transport it to any equal-headed entry.
 Each method's predicates are among its trait method's, instantiated at the
-head, and the implementation's own. -/
+head, and the implementation's own.  An implementation of the builtin `Int`
+has the builtin's one method `fromInteger(x: integer) returns (T)` at its
+head's subject, whose trait-method identity names the implementation
+(`builtinIntMethodId`) and whose predicates are among the implementation's. -/
 structure ImplementationSignatureMethodCatalogValidated
     (traits : List ProgramTraitSignature)
     (signature : ProgramImplementationSignature) : Prop where
-  trait_catalog : ∃ trait ∈ traits,
+  trait_catalog : (∃ trait ∈ traits,
     signature.head.trait = .declaration trait.id ∧
     (∀ method, method ∈ signature.methods →
       ∃ traitMethod, traitMethod ∈ trait.methods ∧
@@ -822,7 +834,16 @@ structure ImplementationSignatureMethodCatalogValidated
             (ProgramPredicate.applyParameters substitution) ++
               signature.wherePredicates) ∧
     (∀ traitMethod, traitMethod ∈ trait.methods →
-      ∃ method ∈ signature.methods, method.traitMethod = traitMethod.id)
+      ∃ method ∈ signature.methods, method.traitMethod = traitMethod.id)) ∨
+    (signature.head.trait = .builtin .int ∧
+      (∀ method, method ∈ signature.methods →
+        method.name = "fromInteger" ∧
+          method.traitMethod.trait = signature.id ∧
+          method.parameterTypes = [.integer] ∧
+          method.returnTypes = [signature.head.subject] ∧
+          ∀ predicate, predicate ∈ method.wherePredicates →
+            predicate ∈ signature.wherePredicates) ∧
+      ∃ method ∈ signature.methods, method.name = "fromInteger")
 
 private def TraitSignaturesStructurallyWellFormed
     (traits : List ProgramTraitSignature) : Prop :=
@@ -1007,9 +1028,12 @@ theorem ImplementationSignatureHeadValidated.closeUnderSuperclasses
     (validated : ImplementationSignatureHeadValidated traits signature) :
     ImplementationSignatureHeadValidated traits
       (signature.closeUnderSuperclasses catalog) := by
-  obtain ⟨parameters, trait, member, headTrait, required⟩ := validated
-  exact ⟨parameters, trait, member, headTrait, fun predicate requiredMember =>
-    mem_superclassClosure_of_mem (required predicate requiredMember)⟩
+  obtain ⟨parameters, catalogTrait⟩ := validated
+  refine ⟨parameters, ?_⟩
+  rcases catalogTrait with ⟨trait, member, headTrait, required⟩ | builtin
+  · exact .inl ⟨trait, member, headTrait, fun predicate requiredMember =>
+      mem_superclassClosure_of_mem (required predicate requiredMember)⟩
+  · exact .inr builtin
 
 /-- Closing the traits' methods keeps their where predicates, so an
 implementation's head stays validated against the closed catalog. -/
@@ -1019,9 +1043,12 @@ theorem ImplementationSignatureHeadValidated.closeTraits
     (validated : ImplementationSignatureHeadValidated traits signature) :
     ImplementationSignatureHeadValidated
       (traits.map (ProgramTraitSignature.closeMethodsUnderSuperclasses catalog)) signature := by
-  obtain ⟨parameters, trait, member, headTrait, required⟩ := validated
-  exact ⟨parameters, trait.closeMethodsUnderSuperclasses catalog, List.mem_map_of_mem member,
-    headTrait, required⟩
+  obtain ⟨parameters, catalogTrait⟩ := validated
+  refine ⟨parameters, ?_⟩
+  rcases catalogTrait with ⟨trait, member, headTrait, required⟩ | builtin
+  · exact .inl ⟨trait.closeMethodsUnderSuperclasses catalog, List.mem_map_of_mem member,
+      headTrait, required⟩
+  · exact .inr builtin
 
 namespace ProgramFunctionSignature
 
@@ -1593,15 +1620,27 @@ private def traitCandidates
       | .error errors => .error (.importVisibility declaration.id errors)
       | .ok visibility => .ok (visibility.traitsNamed name)
 
+/-- The compiler's trait of a name: `Int`, which every upstream module sees
+without declaring or importing it. -/
+def builtinTraitNamed? (name : String) : Option BuiltinTraitId :=
+  if name = "Int" then some .int else none
+
+/-- The trait a name denotes in a declaration's module: the one trait the module
+declares or else imports under it, or the compiler's trait of the name where
+the module has none, as a program's own `Int` comes before the builtin.  The
+builtin's arity is signature formation's to check. -/
 private def resolveTrait
     (environment : ProgramEnvironment) (declaration : ProgramDeclaration)
     (name : String) (actualArity : Nat) :
-    Except ProgramSignatureError Resolved.DeclarationId := do
+    Except ProgramSignatureError ProgramTraitId := do
   match ← traitCandidates environment declaration name with
-  | [] => .error (.unknownTrait declaration.id name)
+  | [] =>
+      match builtinTraitNamed? name with
+      | some trait => .ok (.builtin trait)
+      | none => .error (.unknownTrait declaration.id name)
   | [trait] =>
       if trait.genericParameters.length = actualArity then
-        .ok trait.id
+        .ok (.declaration trait.id)
       else
         .error (.traitArityMismatch declaration.id trait.id
           trait.genericParameters.length actualArity)
@@ -2658,6 +2697,157 @@ theorem mem_impliedConditions_of_mem {conditions required : List ProgramPredicat
     predicate ∈ impliedConditions conditions required :=
   List.mem_append_left _ member
 
+/-- One source method of an implementation of the builtin `Int`, against the
+builtin's one method `fromInteger(x: integer) returns (T)` at the head's subject
+`T`: a method of another name is extra; its one parameter is an `integer` and
+its result the subject, each comptime or not, as upstream's `Int` types the
+method `integer -> T` and stages both; and its `where` predicates are among the
+implementation's, as the builtin method has none of its own. -/
+private def validateBuiltinIntMethod
+    (implementation : Resolved.DeclarationId) (subject : TypeSystem.Ty)
+    (conditions : List ProgramPredicate) (method : UnmatchedProgramImplMethod) :
+    Except ProgramSignatureError Unit :=
+  if method.name ≠ "fromInteger" then
+    .error (.extraImplMethod method.id method.name)
+  else if method.parameterTypes ≠ [.integer] ∨
+      TypeSystem.Ty.productMany method.returnTypes ≠ subject then
+    .error (.implMethodSignatureMismatch method.id
+      (builtinIntMethodId implementation) [.integer] method.parameterTypes
+      [subject] method.returnTypes)
+  else
+    validateContained
+      (ProgramSignatureError.implMethodUndeclaredPredicate method.id
+        (builtinIntMethodId implementation))
+      conditions method.wherePredicates
+
+private def validateBuiltinIntMethods
+    (implementation : Resolved.DeclarationId) (subject : TypeSystem.Ty)
+    (conditions : List ProgramPredicate) :
+    List UnmatchedProgramImplMethod → Except ProgramSignatureError Unit
+  | [] => .ok ()
+  | method :: rest =>
+      match validateBuiltinIntMethod implementation subject conditions method with
+      | .error error => .error error
+      | .ok () => validateBuiltinIntMethods implementation subject conditions rest
+
+/-- The source methods of an implementation of the builtin `Int`: it has
+`fromInteger`, and each of its methods is the builtin's
+(`validateBuiltinIntMethod`). -/
+private def validateBuiltinIntImplMethods
+    (implementation : Resolved.DeclarationId) (subject : TypeSystem.Ty)
+    (conditions : List ProgramPredicate)
+    (methods : List UnmatchedProgramImplMethod) :
+    Except ProgramSignatureError Unit :=
+  if methods.any fun method => method.name == "fromInteger" then
+    validateBuiltinIntMethods implementation subject conditions methods
+  else
+    .error (.missingImplMethod implementation (builtinIntMethodId implementation)
+      "fromInteger")
+
+/-- A source method of an implementation of the builtin `Int`, attached to the
+builtin's `fromInteger` at the head's subject (`builtinIntMethodId`). -/
+private def UnmatchedProgramImplMethod.attachBuiltinInt
+    (implementation : Resolved.DeclarationId) (subject : TypeSystem.Ty)
+    (method : UnmatchedProgramImplMethod) : ProgramImplMethodSignature := {
+  id := method.id
+  traitMethod := builtinIntMethodId implementation
+  name := method.name
+  parameters := method.parameters
+  returnTypes := [subject]
+  returnComptime := method.returnComptime
+  wherePredicates := method.wherePredicates
+  source := method.source
+}
+
+private theorem validateBuiltinIntMethod_success
+    {implementation : Resolved.DeclarationId} {subject : TypeSystem.Ty}
+    {conditions : List ProgramPredicate} {method : UnmatchedProgramImplMethod}
+    (success : validateBuiltinIntMethod implementation subject conditions method =
+      .ok ()) :
+    method.name = "fromInteger" ∧ method.parameterTypes = [.integer] ∧
+      ∀ predicate, predicate ∈ method.wherePredicates → predicate ∈ conditions := by
+  unfold validateBuiltinIntMethod at success
+  split at success
+  · cases success
+  · rename_i named
+    split at success
+    · cases success
+    · rename_i shaped
+      exact ⟨Classical.not_not.mp named,
+        Classical.not_not.mp (not_or.mp shaped).1,
+        validateContained_success success⟩
+
+private theorem validateBuiltinIntMethods_success
+    {implementation : Resolved.DeclarationId} {subject : TypeSystem.Ty}
+    {conditions : List ProgramPredicate} {methods : List UnmatchedProgramImplMethod}
+    (success : validateBuiltinIntMethods implementation subject conditions methods =
+      .ok ()) :
+    ∀ method, method ∈ methods →
+      validateBuiltinIntMethod implementation subject conditions method = .ok () := by
+  induction methods with
+  | nil => simp
+  | cons method rest induction =>
+      simp only [validateBuiltinIntMethods] at success
+      cases methodEq : validateBuiltinIntMethod implementation subject conditions
+          method with
+      | error error => simp [methodEq] at success
+      | ok checkedUnit =>
+          cases checkedUnit
+          simp only [methodEq] at success
+          intro candidate member
+          simp only [List.mem_cons] at member
+          rcases member with rfl | member
+          · exact methodEq
+          · exact induction success candidate member
+
+/-- Successful validation of an implementation of the builtin `Int` gives each
+of its methods the builtin's name, parameter and predicates, and one of them. -/
+private theorem validateBuiltinIntImplMethods_success
+    {implementation : Resolved.DeclarationId} {subject : TypeSystem.Ty}
+    {conditions : List ProgramPredicate} {methods : List UnmatchedProgramImplMethod}
+    (success : validateBuiltinIntImplMethods implementation subject conditions
+      methods = .ok ()) :
+    (∀ method, method ∈ methods →
+      method.name = "fromInteger" ∧ method.parameterTypes = [.integer] ∧
+        ∀ predicate, predicate ∈ method.wherePredicates → predicate ∈ conditions) ∧
+      ∃ method ∈ methods, method.name = "fromInteger" := by
+  unfold validateBuiltinIntImplMethods at success
+  split at success
+  · rename_i found
+    obtain ⟨method, member, named⟩ := List.any_eq_true.mp found
+    exact ⟨fun candidate candidateMember => validateBuiltinIntMethod_success
+        (validateBuiltinIntMethods_success success candidate candidateMember),
+      method, member, by simpa using named⟩
+  · cases success
+
+/-- Attaching the builtin `Int`'s method keeps the order and every structural
+projection of source collection. -/
+private theorem attachBuiltinInt_structure
+    {implementation owner : Resolved.DeclarationId} {subject : TypeSystem.Ty}
+    {index : Nat} {unmatchedMethods : List UnmatchedProgramImplMethod}
+    (unmatched : UnmatchedImplMethodsStructural owner index [] unmatchedMethods) :
+    ImplMethodsStructural owner index (unmatchedMethods.map
+      (UnmatchedProgramImplMethod.attachBuiltinInt implementation subject)) where
+  method_names_nodup := by
+    simpa [List.map_map, Function.comp_def,
+      UnmatchedProgramImplMethod.attachBuiltinInt] using unmatched.method_names_nodup
+  method_owners := by
+    intro method member
+    obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
+    exact unmatched.method_owners original originalMember
+  method_positions := by
+    intro position
+    have positionEq := unmatched.method_positions
+      ⟨position.val, by simpa using position.isLt⟩
+    simpa [UnmatchedProgramImplMethod.attachBuiltinInt] using positionEq
+  method_parameter_names_nodup := by
+    intro method member
+    obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
+    simpa [ProgramImplMethodSignature.parameterNames,
+      UnmatchedProgramImplMethod.parameterNames,
+      UnmatchedProgramImplMethod.attachBuiltinInt] using
+      unmatched.method_parameter_names_nodup original originalMember
+
 private def implementationSignatureOfDeclaration
     (environment : ProgramEnvironment) (declaration : ProgramDeclaration)
     (traits : List ProgramTraitSignature) (source : Syntax.ImplDecl) :
@@ -2681,30 +2871,48 @@ private def implementationSignatureOfDeclaration
     headParameters parameters
   let wherePredicates ← resolveWhereClause environment declaration scope
     source.value.whereClause
-  let some traitSignature := traits.find? fun signature =>
-      decide (signature.id = trait)
-    | throw (.traitCatalogUnavailable declaration.id trait)
-  let substitution : TypeSystem.ParameterSubstitution :=
-    traitSignature.parameters.zip (subject :: arguments)
-  let requiredPredicates := traitSignature.wherePredicates.map
-    (ProgramPredicate.applyParameters substitution)
-  let conditions := impliedConditions wherePredicates requiredPredicates
-  let unmatchedMethods ← unmatchedImplMethodsOfDeclaration environment
-    declaration scope source.value.methods 0 []
-  validateRequiredImplMethods declaration.id substitution conditions
-    traitSignature.methods unmatchedMethods
-  let methods ← attachTraitMethods substitution traitSignature.methods
-    unmatchedMethods
-  pure {
-    id := declaration.id
-    isDefault := source.value.defaultMarker.isSome
-    parameters
-    head
-    wherePredicates := conditions
-    declaredWherePredicates := wherePredicates
-    methods
-    source
-  }
+  match trait with
+  | .builtin .int =>
+      let unmatchedMethods ← unmatchedImplMethodsOfDeclaration environment
+        declaration scope source.value.methods 0 []
+      validateBuiltinIntImplMethods declaration.id subject wherePredicates
+        unmatchedMethods
+      pure {
+        id := declaration.id
+        isDefault := source.value.defaultMarker.isSome
+        parameters
+        head
+        wherePredicates
+        declaredWherePredicates := wherePredicates
+        methods := unmatchedMethods.map
+          (UnmatchedProgramImplMethod.attachBuiltinInt declaration.id subject)
+        source
+      }
+  | .declaration traitId =>
+      let some traitSignature := traits.find? fun signature =>
+          decide (signature.id = traitId)
+        | throw (.traitCatalogUnavailable declaration.id traitId)
+      let substitution : TypeSystem.ParameterSubstitution :=
+        traitSignature.parameters.zip (subject :: arguments)
+      let requiredPredicates := traitSignature.wherePredicates.map
+        (ProgramPredicate.applyParameters substitution)
+      let conditions := impliedConditions wherePredicates requiredPredicates
+      let unmatchedMethods ← unmatchedImplMethodsOfDeclaration environment
+        declaration scope source.value.methods 0 []
+      validateRequiredImplMethods declaration.id substitution conditions
+        traitSignature.methods unmatchedMethods
+      let methods ← attachTraitMethods substitution traitSignature.methods
+        unmatchedMethods
+      pure {
+        id := declaration.id
+        isDefault := source.value.defaultMarker.isSome
+        parameters
+        head
+        wherePredicates := conditions
+        declaredWherePredicates := wherePredicates
+        methods
+        source
+      }
 
 private def signatureItemOfDeclaration
     (environment : ProgramEnvironment) (traits : List ProgramTraitSignature)
@@ -3046,53 +3254,79 @@ theorem ImplementationSignatureMethodCatalogValidated.closeUnderSuperclasses
     ImplementationSignatureMethodCatalogValidated
       (traits.map (ProgramTraitSignature.closeMethodsUnderSuperclasses traits))
       (signature.closeUnderSuperclasses traits) := by
-  obtain ⟨trait, member, headTrait, methods, complete⟩ := validated
-  refine ⟨trait.closeMethodsUnderSuperclasses traits, List.mem_map_of_mem member, headTrait,
-    fun closedMethod closedMember => ?_, fun closedTraitMethod closedTraitMember => ?_⟩
-  · simp only [ProgramImplementationSignature.closeUnderSuperclasses] at closedMember
-    obtain ⟨method, methodMember, rfl⟩ := List.mem_map.mp closedMember
-    obtain ⟨traitMethod, traitMember, idEq, nameEq, parameters, returns,
-      parameterComptime, returnComptime, predicates⟩ := methods method methodMember
-    refine ⟨traitMethod.closeUnderSuperclasses traits, ?_, by simpa using idEq,
-      by simpa using nameEq, by simpa using parameters, by simpa using returns,
-      by simpa using parameterComptime, by simpa using returnComptime,
-      fun predicate predicateMember => ?_⟩
-    · simpa using List.mem_map_of_mem traitMember
-    · simp only [ProgramTraitSignature.closeMethodsUnderSuperclasses_parameters,
-        ProgramTraitMethodSignature.closeUnderSuperclasses,
-        ProgramImplementationSignature.closeUnderSuperclasses]
+  obtain ⟨catalogTrait⟩ := validated
+  rcases catalogTrait with ⟨trait, member, headTrait, methods, complete⟩ |
+    ⟨builtinHead, builtinMethods, builtinComplete⟩
+  · refine ⟨.inl ⟨trait.closeMethodsUnderSuperclasses traits, List.mem_map_of_mem member,
+      headTrait, fun closedMethod closedMember => ?_,
+      fun closedTraitMethod closedTraitMember => ?_⟩⟩
+    · simp only [ProgramImplementationSignature.closeUnderSuperclasses] at closedMember
+      obtain ⟨method, methodMember, rfl⟩ := List.mem_map.mp closedMember
+      obtain ⟨traitMethod, traitMember, idEq, nameEq, parameters, returns,
+        parameterComptime, returnComptime, predicates⟩ := methods method methodMember
+      refine ⟨traitMethod.closeUnderSuperclasses traits, ?_, by simpa using idEq,
+        by simpa using nameEq, by simpa using parameters, by simpa using returns,
+        by simpa using parameterComptime, by simpa using returnComptime,
+        fun predicate predicateMember => ?_⟩
+      · simpa using List.mem_map_of_mem traitMember
+      · simp only [ProgramTraitSignature.closeMethodsUnderSuperclasses_parameters,
+          ProgramTraitMethodSignature.closeUnderSuperclasses,
+          ProgramImplementationSignature.closeUnderSuperclasses]
+        rcases ProgramImplMethodSignature.mem_closeUnderSuperclasses predicateMember with
+          own | provided
+        · rcases List.mem_append.mp (predicates predicate own) with inherited | condition
+          · obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp inherited
+            exact List.mem_append_left _
+              (List.mem_map_of_mem (mem_superclassClosure_of_mem originalMember))
+          · exact List.mem_append_right _ (mem_superclassClosure_of_mem condition)
+        · rcases List.mem_append.mp provided with inherited | condition
+          · refine List.mem_append_left _ ?_
+            simp only [ProgramImplementationSignature.inheritedMethodPredicates] at inherited
+            split at inherited
+            · rename_i onlyTrait traitsEq
+              have traitSelected : trait ∈ traits.filter fun candidate =>
+                  decide (signature.head.trait = .declaration candidate.id) :=
+                List.mem_filter.mpr ⟨member, by simp [headTrait]⟩
+              rw [traitsEq, List.mem_singleton] at traitSelected
+              subst traitSelected
+              split at inherited
+              · rename_i onlyMethod methodsEq
+                have methodSelected : traitMethod ∈ trait.methods.filter fun candidate =>
+                    candidate.name == method.name :=
+                  List.mem_filter.mpr ⟨traitMember, by simp [nameEq]⟩
+                rw [methodsEq, List.mem_singleton] at methodSelected
+                subst methodSelected
+                exact inherited
+              · simp at inherited
+            · simp at inherited
+          · exact List.mem_append_right _ condition
+    · simp only [ProgramTraitSignature.closeMethodsUnderSuperclasses_methods] at closedTraitMember
+      obtain ⟨traitMethod, traitMember, rfl⟩ := List.mem_map.mp closedTraitMember
+      obtain ⟨method, methodMember, idEq⟩ := complete traitMethod traitMember
+      exact ⟨_, List.mem_map_of_mem methodMember, by simpa using idEq⟩
+  · refine ⟨.inr ⟨builtinHead, fun closedMethod closedMember => ?_, ?_⟩⟩
+    · simp only [ProgramImplementationSignature.closeUnderSuperclasses] at closedMember
+      obtain ⟨method, methodMember, rfl⟩ := List.mem_map.mp closedMember
+      obtain ⟨nameEq, traitEq, parameters, returns, predicates⟩ :=
+        builtinMethods method methodMember
+      refine ⟨by simpa using nameEq, by simpa using traitEq, by simpa using parameters,
+        by simpa using returns, fun predicate predicateMember => ?_⟩
+      simp only [ProgramImplementationSignature.closeUnderSuperclasses]
       rcases ProgramImplMethodSignature.mem_closeUnderSuperclasses predicateMember with
         own | provided
-      · rcases List.mem_append.mp (predicates predicate own) with inherited | condition
-        · obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp inherited
-          exact List.mem_append_left _
-            (List.mem_map_of_mem (mem_superclassClosure_of_mem originalMember))
-        · exact List.mem_append_right _ (mem_superclassClosure_of_mem condition)
+      · exact mem_superclassClosure_of_mem (predicates predicate own)
       · rcases List.mem_append.mp provided with inherited | condition
-        · refine List.mem_append_left _ ?_
-          simp only [ProgramImplementationSignature.inheritedMethodPredicates] at inherited
-          split at inherited
-          · rename_i onlyTrait traitsEq
-            have traitSelected : trait ∈ traits.filter fun candidate =>
-                decide (signature.head.trait = .declaration candidate.id) :=
-              List.mem_filter.mpr ⟨member, by simp [headTrait]⟩
-            rw [traitsEq, List.mem_singleton] at traitSelected
-            subst traitSelected
-            split at inherited
-            · rename_i onlyMethod methodsEq
-              have methodSelected : traitMethod ∈ trait.methods.filter fun candidate =>
-                  candidate.name == method.name :=
-                List.mem_filter.mpr ⟨traitMember, by simp [nameEq]⟩
-              rw [methodsEq, List.mem_singleton] at methodSelected
-              subst methodSelected
-              exact inherited
-            · simp at inherited
-          · simp at inherited
-        · exact List.mem_append_right _ condition
-  · simp only [ProgramTraitSignature.closeMethodsUnderSuperclasses_methods] at closedTraitMember
-    obtain ⟨traitMethod, traitMember, rfl⟩ := List.mem_map.mp closedTraitMember
-    obtain ⟨method, methodMember, idEq⟩ := complete traitMethod traitMember
-    exact ⟨_, List.mem_map_of_mem methodMember, by simpa using idEq⟩
+        · have noTrait : (traits.filter fun candidate =>
+              decide (signature.head.trait = .declaration candidate.id)) = [] := by
+            rw [List.filter_eq_nil_iff]
+            intro candidate _
+            simp [builtinHead]
+          simp only [ProgramImplementationSignature.inheritedMethodPredicates, noTrait]
+            at inherited
+          simp at inherited
+        · exact condition
+    · obtain ⟨method, methodMember, nameEq⟩ := builtinComplete
+      exact ⟨_, List.mem_map_of_mem methodMember, by simpa using nameEq⟩
 
 /-- Closing the traits' methods keeps every structural fact of the traits. -/
 private theorem TraitSignatureStructuralWellFormed.closeMethods
@@ -3592,20 +3826,9 @@ private theorem implementationSignatureOfDeclaration_success_header
             intro parametersChecked parametersContained
             apply Except.SuccessSatisfies.bind
             intro wherePredicates
-            cases traitEq : traits.find? fun candidate =>
-                decide (candidate.id = trait) with
-            | none =>
-                change True
-                trivial
-            | some traitSignature =>
-                let substitution : TypeSystem.ParameterSubstitution :=
-                  traitSignature.parameters.zip
-                    (resolvedSubject :: resolvedArguments)
-                let requiredPredicates := traitSignature.wherePredicates.map
-                  (ProgramPredicate.applyParameters substitution)
-                have predicatesContained : ∀ predicate, predicate ∈ requiredPredicates →
-                    predicate ∈ impliedConditions wherePredicates requiredPredicates :=
-                  fun _ member => mem_impliedConditions_of_required member
+            cases trait with
+            | builtin builtinTrait =>
+                cases builtinTrait
                 apply Except.SuccessSatisfies.bind_property
                   (unmatchedImplMethodsOfDeclaration environment declaration
                     (ProgramTypeScope.ofDeclaration declaration)
@@ -3615,13 +3838,9 @@ private theorem implementationSignatureOfDeclaration_success_header
                 intro unmatchedMethods unmatchedStructure
                 apply Except.SuccessSatisfies.bind
                 intro methodsChecked
-                apply Except.SuccessSatisfies.bind_property
-                  (attachTraitMethods substitution traitSignature.methods
-                    unmatchedMethods) _
-                  (Except.SuccessSatisfies.of_success _ (fun result resultEq =>
-                    (attachTraitMethods_success_structure resultEq
-                      unmatchedStructure).1))
-                intro methods methodsStructure
+                have methodsStructure := attachBuiltinInt_structure
+                  (implementation := declaration.id) (subject := resolvedSubject)
+                  unmatchedStructure
                 refine ⟨rfl, rfl, {
                   method_names_nodup := methodsStructure.method_names_nodup
                   method_owners := methodsStructure.method_owners
@@ -3631,18 +3850,63 @@ private theorem implementationSignatureOfDeclaration_success_header
                   method_parameter_names_nodup :=
                     methodsStructure.method_parameter_names_nodup
                 }, ?_⟩
-                have traitMember : traitSignature ∈ traits :=
-                  List.mem_of_find?_eq_some traitEq
-                have traitId : traitSignature.id = trait := by
-                  have traitMatches : decide (traitSignature.id = trait) = true :=
-                    List.find?_some (p := fun candidate : ProgramTraitSignature =>
-                      decide (candidate.id = trait)) traitEq
-                  exact of_decide_eq_true traitMatches
                 exact {
                   parameters_in_head := parametersContained
-                  trait_catalog := ⟨traitSignature, traitMember, by
-                    simp [traitId], predicatesContained⟩
+                  trait_catalog := .inr rfl
                 }
+            | declaration declared =>
+                dsimp only
+                cases traitEq : traits.find? fun candidate =>
+                    decide (candidate.id = declared) with
+                | none =>
+                    change True
+                    trivial
+                | some traitSignature =>
+                    let substitution : TypeSystem.ParameterSubstitution :=
+                      traitSignature.parameters.zip
+                        (resolvedSubject :: resolvedArguments)
+                    let requiredPredicates := traitSignature.wherePredicates.map
+                      (ProgramPredicate.applyParameters substitution)
+                    have predicatesContained : ∀ predicate, predicate ∈ requiredPredicates →
+                        predicate ∈ impliedConditions wherePredicates requiredPredicates :=
+                      fun _ member => mem_impliedConditions_of_required member
+                    apply Except.SuccessSatisfies.bind_property
+                      (unmatchedImplMethodsOfDeclaration environment declaration
+                        (ProgramTypeScope.ofDeclaration declaration)
+                        source.value.methods 0 []) _
+                      (Except.SuccessSatisfies.of_success _ (fun result resultEq =>
+                        unmatchedImplMethodsOfDeclaration_success_structure resultEq))
+                    intro unmatchedMethods unmatchedStructure
+                    apply Except.SuccessSatisfies.bind
+                    intro methodsChecked
+                    apply Except.SuccessSatisfies.bind_property
+                      (attachTraitMethods substitution traitSignature.methods
+                        unmatchedMethods) _
+                      (Except.SuccessSatisfies.of_success _ (fun result resultEq =>
+                        (attachTraitMethods_success_structure resultEq
+                          unmatchedStructure).1))
+                    intro methods methodsStructure
+                    refine ⟨rfl, rfl, {
+                      method_names_nodup := methodsStructure.method_names_nodup
+                      method_owners := methodsStructure.method_owners
+                      method_positions := by
+                        intro position
+                        simpa using methodsStructure.method_positions position
+                      method_parameter_names_nodup :=
+                        methodsStructure.method_parameter_names_nodup
+                    }, ?_⟩
+                    have traitMember : traitSignature ∈ traits :=
+                      List.mem_of_find?_eq_some traitEq
+                    have traitId : traitSignature.id = declared := by
+                      have traitMatches : decide (traitSignature.id = declared) = true :=
+                        List.find?_some (p := fun candidate : ProgramTraitSignature =>
+                          decide (candidate.id = declared)) traitEq
+                      exact of_decide_eq_true traitMatches
+                    exact {
+                      parameters_in_head := parametersContained
+                      trait_catalog := .inl ⟨traitSignature, traitMember, by
+                        simp [traitId], predicatesContained⟩
+                    }
   simpa [success, Except.SuccessSatisfies] using satisfies
 
 /-- Successful implementation collection validates every attached method
@@ -3686,63 +3950,96 @@ private theorem implementationSignatureOfDeclaration_success_method_catalog
             intro parametersChecked
             apply Except.SuccessSatisfies.bind
             intro wherePredicates
-            cases traitEq : traits.find? fun candidate =>
-                decide (candidate.id = trait) with
-            | none =>
-                change True
-                trivial
-            | some traitSignature =>
-                let substitution : TypeSystem.ParameterSubstitution :=
-                  traitSignature.parameters.zip
-                    (resolvedSubject :: resolvedArguments)
-                let requiredPredicates := traitSignature.wherePredicates.map
-                  (ProgramPredicate.applyParameters substitution)
-                have traitMember : traitSignature ∈ traits :=
-                  List.mem_of_find?_eq_some traitEq
-                have traitId : traitSignature.id = trait := by
-                  have traitMatches : decide (traitSignature.id = trait) = true :=
-                    List.find?_some (p := fun candidate : ProgramTraitSignature =>
-                      decide (candidate.id = trait)) traitEq
-                  exact of_decide_eq_true traitMatches
-                have traitStructure := traitStructures traitSignature traitMember
-                apply Except.SuccessSatisfies.bind_property
-                  (unmatchedImplMethodsOfDeclaration environment declaration
-                    (ProgramTypeScope.ofDeclaration declaration)
-                    source.value.methods 0 []) _
-                  (Except.SuccessSatisfies.of_success _ (fun result resultEq =>
-                    unmatchedImplMethodsOfDeclaration_success_structure resultEq))
-                intro unmatchedMethods unmatchedStructure
+            cases trait with
+            | builtin builtinTrait =>
+                cases builtinTrait
+                apply Except.SuccessSatisfies.bind
+                intro unmatchedMethods
                 have validationFacts : Except.SuccessSatisfies
                     (fun _ : Unit =>
-                      validateRequiredImplMethods declaration.id substitution
-                        (impliedConditions wherePredicates requiredPredicates)
-                        traitSignature.methods unmatchedMethods = .ok ())
-                    (validateRequiredImplMethods declaration.id substitution
-                      (impliedConditions wherePredicates requiredPredicates)
-                      traitSignature.methods unmatchedMethods) :=
+                      (∀ method, method ∈ unmatchedMethods →
+                        method.name = "fromInteger" ∧
+                          method.parameterTypes = [.integer] ∧
+                          ∀ predicate, predicate ∈ method.wherePredicates →
+                            predicate ∈ wherePredicates) ∧
+                        ∃ method ∈ unmatchedMethods, method.name = "fromInteger")
+                    (validateBuiltinIntImplMethods declaration.id resolvedSubject
+                      wherePredicates unmatchedMethods) :=
                   Except.SuccessSatisfies.of_success _ (fun result resultEq => by
                     cases result
-                    exact resultEq)
+                    exact validateBuiltinIntImplMethods_success resultEq)
                 apply Except.SuccessSatisfies.bind_property
-                  (validateRequiredImplMethods declaration.id substitution
-                    (impliedConditions wherePredicates requiredPredicates)
-                    traitSignature.methods unmatchedMethods) _
-                  validationFacts
-                intro methodsChecked validationSuccess
+                  (validateBuiltinIntImplMethods declaration.id resolvedSubject
+                    wherePredicates unmatchedMethods) _ validationFacts
+                intro methodsChecked validated
                 cases methodsChecked
-                apply Except.SuccessSatisfies.bind_property
-                  (attachTraitMethods substitution traitSignature.methods
-                    unmatchedMethods) _
-                  (Except.SuccessSatisfies.of_success _ (fun methods attached =>
-                    validatedAndAttachedImplMethods_matchTrait traitStructure
-                      unmatchedStructure validationSuccess attached))
-                intro methods methodCatalog
-                exact {
-                  trait_catalog := ⟨traitSignature, traitMember, by
-                    simp [traitId], by
-                    simpa [substitution] using
-                      methodCatalog.method_correspondence, methodCatalog.complete⟩
-                }
+                obtain ⟨methodFacts, found⟩ := validated
+                refine { trait_catalog := .inr ⟨rfl, fun method member => ?_, ?_⟩ }
+                · obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
+                  obtain ⟨nameEq, parameterTypesEq, predicates⟩ :=
+                    methodFacts original originalMember
+                  exact ⟨nameEq, rfl, parameterTypesEq, rfl, predicates⟩
+                · obtain ⟨method, member, nameEq⟩ := found
+                  exact ⟨_, List.mem_map_of_mem member, nameEq⟩
+            | declaration declared =>
+                dsimp only
+                cases traitEq : traits.find? fun candidate =>
+                    decide (candidate.id = declared) with
+                | none =>
+                    change True
+                    trivial
+                | some traitSignature =>
+                    let substitution : TypeSystem.ParameterSubstitution :=
+                      traitSignature.parameters.zip
+                        (resolvedSubject :: resolvedArguments)
+                    let requiredPredicates := traitSignature.wherePredicates.map
+                      (ProgramPredicate.applyParameters substitution)
+                    have traitMember : traitSignature ∈ traits :=
+                      List.mem_of_find?_eq_some traitEq
+                    have traitId : traitSignature.id = declared := by
+                      have traitMatches : decide (traitSignature.id = declared) = true :=
+                        List.find?_some (p := fun candidate : ProgramTraitSignature =>
+                          decide (candidate.id = declared)) traitEq
+                      exact of_decide_eq_true traitMatches
+                    have traitStructure := traitStructures traitSignature traitMember
+                    apply Except.SuccessSatisfies.bind_property
+                      (unmatchedImplMethodsOfDeclaration environment declaration
+                        (ProgramTypeScope.ofDeclaration declaration)
+                        source.value.methods 0 []) _
+                      (Except.SuccessSatisfies.of_success _ (fun result resultEq =>
+                        unmatchedImplMethodsOfDeclaration_success_structure resultEq))
+                    intro unmatchedMethods unmatchedStructure
+                    have validationFacts : Except.SuccessSatisfies
+                        (fun _ : Unit =>
+                          validateRequiredImplMethods declaration.id substitution
+                            (impliedConditions wherePredicates requiredPredicates)
+                            traitSignature.methods unmatchedMethods = .ok ())
+                        (validateRequiredImplMethods declaration.id substitution
+                          (impliedConditions wherePredicates requiredPredicates)
+                          traitSignature.methods unmatchedMethods) :=
+                      Except.SuccessSatisfies.of_success _ (fun result resultEq => by
+                        cases result
+                        exact resultEq)
+                    apply Except.SuccessSatisfies.bind_property
+                      (validateRequiredImplMethods declaration.id substitution
+                        (impliedConditions wherePredicates requiredPredicates)
+                        traitSignature.methods unmatchedMethods) _
+                      validationFacts
+                    intro methodsChecked validationSuccess
+                    cases methodsChecked
+                    apply Except.SuccessSatisfies.bind_property
+                      (attachTraitMethods substitution traitSignature.methods
+                        unmatchedMethods) _
+                      (Except.SuccessSatisfies.of_success _ (fun methods attached =>
+                        validatedAndAttachedImplMethods_matchTrait traitStructure
+                          unmatchedStructure validationSuccess attached))
+                    intro methods methodCatalog
+                    exact {
+                      trait_catalog := .inl ⟨traitSignature, traitMember, by
+                        simp [traitId], by
+                        simpa [substitution] using
+                          methodCatalog.method_correspondence, methodCatalog.complete⟩
+                    }
   simpa [success, Except.SuccessSatisfies] using satisfies
 
 private theorem implementationSignatureOfDeclaration_success_id
