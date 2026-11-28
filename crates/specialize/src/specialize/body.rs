@@ -600,7 +600,16 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
                 self.call_expr(expr_id, *callee, args, ty, expr.span)?
             }
             ExprKind::Field { base, field } => {
-                if self.expr_resolution(expr_id).is_none()
+                if let Some((slot, field_ty)) = self.struct_storage_field_ref(expr_id, expr.span) {
+                    self.resolved_contract_field_class_call(
+                        "CanStore",
+                        "load",
+                        vec![slot],
+                        field_ty,
+                        expr.span,
+                    )?
+                    .kind
+                } else if self.expr_resolution(expr_id).is_none()
                     && let Some(projection) = self.struct_field_parts(*base, field, expr.span)
                 {
                     let receiver = self.expr(*base)?;
@@ -1778,6 +1787,73 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         self.contract_field_resolution(base).map(|_| base)
     }
 
+    fn struct_storage_field_ref(
+        &mut self,
+        expr: Id<Expr<'db>>,
+        span: Span<'db>,
+    ) -> Option<(MonoExpr<'db>, Ty<'db>)> {
+        let base = self.struct_storage_field_base(expr)?;
+        let ExprKind::Field { field, .. } = &self.body.exprs(self.driver.db).get(expr).kind else {
+            return None;
+        };
+        let field_id = self.contract_field_resolution(base)?;
+        let projection = self.struct_field_parts(base, field, span)?;
+        let field_tys = projection
+            .vars
+            .iter()
+            .map(|var| var.ty.ty())
+            .collect::<Vec<_>>();
+        let struct_ty = self.subst.apply_ty(self.driver.db, self.expr_ty(base)?);
+        let struct_ty = self.normalize_body_ty(struct_ty);
+        if !self.struct_storage_layout_is_derived(struct_ty, &field_tys, span) {
+            return None;
+        }
+        let mut prefix = self.contract_field_tys(field_id, span)?;
+        prefix.truncate(field_id.index.as_usize());
+        prefix.extend_from_slice(&field_tys[..projection.index]);
+        let field_ty = field_tys[projection.index];
+        Some((self.storage_ref_after(&prefix, field_ty, span)?, field_ty))
+    }
+
+    fn struct_storage_layout_is_derived(
+        &mut self,
+        struct_ty: Ty<'db>,
+        field_tys: &[Ty<'db>],
+        span: Span<'db>,
+    ) -> bool {
+        let db = self.driver.db;
+        let TyKind::Named {
+            ctor: TyCtor::User(user),
+            ..
+        } = struct_ty.kind(db)
+        else {
+            return false;
+        };
+        let (Some(storage_ty), Some(can_store)) = (
+            self.canonical_std_adt_ty("storage", vec![struct_ty]),
+            self.visible_canonical_type_def("CanStore", hir_nameres::DefResolutionKind::Class),
+        ) else {
+            return false;
+        };
+        let pred = Pred::in_class(db, ClassId::User(can_store), storage_ty, vec![struct_ty]);
+        if !matches!(
+            self.driver
+                .solve_pred_in_module(pred, self.info.module, Some(span)),
+            Some(Evidence::Derived {
+                kind: DerivedClauseKind::CanStore { .. },
+                ..
+            })
+        ) {
+            return false;
+        }
+        let Some(info) = self.driver.adts.get(&user.def).cloned() else {
+            return false;
+        };
+        self.driver
+            .resolve_generic_instance(&info, struct_ty)
+            .is_some_and(|generic| generic.rep == product_rep_ty(db, field_tys))
+    }
+
     fn struct_storage_field_store(
         &mut self,
         lhs: Id<Expr<'db>>,
@@ -1785,6 +1861,43 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         op: Option<BinOp>,
         span: Span<'db>,
     ) -> Option<Vec<MonoStmt<'db>>> {
+        let lhs_span = self.body.exprs(self.driver.db).get(lhs).span;
+        if let Some((slot, field_ty)) = self.struct_storage_field_ref(lhs, lhs_span) {
+            let mut value = self.expr(rhs)?;
+            if let Some(op) = op {
+                let loaded = self.resolved_contract_field_class_call(
+                    "CanStore",
+                    "load",
+                    vec![slot.clone()],
+                    field_ty,
+                    span,
+                )?;
+                value = if let Some((class, method)) = overloaded_operator_method(op) {
+                    self.resolved_class_call(class, method, vec![loaded, value], field_ty, span)?
+                } else {
+                    MonoExpr {
+                        span,
+                        ty: loaded.ty,
+                        kind: MonoExprKind::BinOp {
+                            lhs: Box::new(loaded),
+                            op,
+                            rhs: Box::new(value),
+                        },
+                    }
+                };
+            }
+            let store = self.resolved_contract_field_class_call(
+                "CanStore",
+                "store",
+                vec![slot, value],
+                Ty::unit(self.driver.db),
+                span,
+            )?;
+            return Some(vec![MonoStmt {
+                span,
+                kind: MonoStmtKind::Expr(store),
+            }]);
+        }
         let ExprKind::Field { base, field } = &self.body.exprs(self.driver.db).get(lhs).kind else {
             return None;
         };
@@ -2177,16 +2290,25 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
     ) -> Option<MonoExpr<'db>> {
         let field_tys = self.contract_field_tys(field, span)?;
         let field_ty = *field_tys.get(field.index.as_usize())?;
-        let offset_ty = field_tys[..field.index.as_usize()].iter().rev().fold(
-            Ty::unit(self.driver.db),
-            |tail, head| {
+        self.storage_ref_after(&field_tys[..field.index.as_usize()], field_ty, span)
+    }
+
+    fn storage_ref_after(
+        &mut self,
+        prefix: &[Ty<'db>],
+        field_ty: Ty<'db>,
+        span: Span<'db>,
+    ) -> Option<MonoExpr<'db>> {
+        let offset_ty = prefix
+            .iter()
+            .rev()
+            .fold(Ty::unit(self.driver.db), |tail, head| {
                 Ty::named(
                     self.driver.db,
                     TyCtor::Builtin(BuiltinTyCtor::Pair),
                     vec![*head, tail],
                 )
-            },
-        );
+            });
         let proxy_ty = self.canonical_std_adt_ty("Proxy", vec![offset_ty])?;
         let proxy = MonoExpr {
             span,
@@ -3326,4 +3448,16 @@ fn ty_is_calldata_array<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
             args,
         } if args.len() == 1 && is_canonical_std_def_named(db, array.def, "array")
     )
+}
+
+fn product_rep_ty<'db>(db: &'db dyn Db, fields: &[Ty<'db>]) -> Ty<'db> {
+    match fields {
+        [] => Ty::unit(db),
+        [field] => *field,
+        [first, rest @ ..] => Ty::named(
+            db,
+            TyCtor::Builtin(BuiltinTyCtor::Pair),
+            vec![*first, product_rep_ty(db, rest)],
+        ),
+    }
 }

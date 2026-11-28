@@ -18,15 +18,17 @@ contract StructCompound {
         return 5;
     }
 
-    // The original struct is loaded before evaluating the right-hand side.
-    // #[() -> 1520]
+    // The field is read before evaluating the right-hand side, and only the
+    // field is written back, so the `y` that `mutate` stores is kept.
+    // #[() -> 1700]
     function compound() public returns (uint256) {
         p = Point(10, 20);
         p.x += mutate();
         return p.x * 100 + p.y;
     }
 
-    // #[() -> 520]
+    // As in Solidity, only the field is written.
+    // #[() -> 700]
     function plain() public returns (uint256) {
         p = Point(10, 20);
         p.x = mutate();
