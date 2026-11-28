@@ -2599,9 +2599,71 @@ theorem actualLengthMethodCall_typing {fuel : Nat}
     recording resultSubstitutionExtension requirementsSubset retained coercionsRetained
     catalog signaturesEq invariant formType typed.type_admissible covered
 
+/-- A trait method's parameter types at type variables for its trait's parameters are admissible
+under a substitution whose range is admissible: the substitution takes each variable to an
+admissible type, and the method's types are well scoped in its trait's parameters. -/
+theorem traitMethodParameters_finalAdmissible
+    {active : SourceSemantics.Context} {substitution : Substitution}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {traitArguments : List Ty}
+    (catalog : SignatureCatalogWellFormed active.signatures)
+    (binders : TypeParameterBindersWellFormed active)
+    (residual : active.residualTypeVariables = true)
+    (range : SubstitutionRangeAdmissible active substitution)
+    (signatureMember : signature ∈ active.signatures.traits)
+    (methodMember : method ∈ signature.methods)
+    (lengthEq : traitArguments.length = signature.parameters.length)
+    (variables : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable) :
+    ∀ type ∈ method.parameterTypes.map
+        (ParameterSubstitution.apply (signature.parameters.zip traitArguments)),
+      TypeAdmissible active (substitution.apply type) := by
+  have signatureWellFormed := catalog.traits_semantic signature signatureMember
+  have methodWellFormed := signatureWellFormed.methods method methodMember
+  have innerExact : SourceSemantics.ParameterSubstitution.Exact
+      (signature.parameters.zip traitArguments) signature.parameters :=
+    StructuralSubstitution.ParameterSubstitution.exact_zip
+      signatureWellFormed.parameters_nodup (Nat.le_of_eq lengthEq.symm)
+  have rangeEq : FlexibleSubstitution.ParameterSubstitution.mapRange substitution
+        (signature.parameters.zip traitArguments) =
+      signature.parameters.zip (traitArguments.map substitution.apply) :=
+    FlexibleSubstitution.ParameterSubstitution.mapRange_zip substitution _ _
+  have outerExact : SourceSemantics.ParameterSubstitution.Exact
+      (signature.parameters.zip (traitArguments.map substitution.apply))
+      signature.parameters :=
+    StructuralSubstitution.ParameterSubstitution.exact_zip
+      signatureWellFormed.parameters_nodup (by
+        rw [List.length_map]
+        exact Nat.le_of_eq lengthEq.symm)
+  have outerRange : SourceSemantics.ParameterSubstitution.RangeAdmissible active
+      (signature.parameters.zip (traitArguments.map substitution.apply)) := by
+    intro parameter replacement entry
+    have replacementMember := (List.of_mem_zip entry).2
+    obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp replacementMember
+    obtain ⟨metavariable, rfl⟩ := variables original originalMember
+    cases found : substitution.lookup? metavariable with
+    | none =>
+      simp only [Substitution.apply, found, Option.getD_none]
+      exact TypeAdmissible.variableOfResidual binders residual metavariable
+    | some type =>
+      simp only [Substitution.apply, found, Option.getD_some]
+      exact range metavariable type (Substitution.lookup?_eq_some_mem found)
+  intro type member
+  obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
+  have parameterScoped :=
+    (methodWellFormed.parameter_types original originalMember).typeWellScoped
+  rw [FlexibleSubstitution.TypeWellScoped.applyFlexible_composeParameters
+      (context := signatureContext active.signatures signature.id signature.parameters
+        (signature.wherePredicates ++ method.wherePredicates))
+      substitution _ innerExact parameterScoped, rangeEq]
+  exact StructuralSubstitution.TypeWellScoped.applyParametersAdmissibleTo
+    (source := signatureContext active.signatures signature.id signature.parameters
+      (signature.wherePredicates ++ method.wherePredicates)) (target := active)
+    _ outerExact outerRange rfl binders parameterScoped
+
 /-- The hints a call gives are admissible under a substitution whose range is admissible and which
 extends the state they are given at: a function's are its parameter types, freshly instantiated,
-and a local's the parameters of its type, whose scheme is formed under the substitution. -/
+a local's the parameters of its type, whose scheme is formed under the substitution, and a trait
+method's its parameter types at its trait's fresh types. -/
 theorem callArgumentHints_finalAdmissible
     {inferenceContext : Frontend.SourceInference.Context} {state start : State}
     {active : SourceSemantics.Context} {substitution : Substitution}
@@ -2617,7 +2679,7 @@ theorem callArgumentHints_finalAdmissible
     (hinted : Detail.callArgumentHints inferenceContext callee arity state = some (hints, start)) :
     ∀ hint ∈ hints, TypeAdmissible active (substitution.apply hint) := by
   rcases Detail.callArgumentHints_cases hinted with ⟨signature, member, functionHinted⟩ |
-      ⟨_, binder, found, localHinted⟩
+      ⟨_, binder, found, localHinted⟩ | ⟨signature, member, method, methodMember, methodHinted⟩
   · obtain ⟨_, hintsEq, _⟩ := Detail.functionArgumentHints_some functionHinted
     subst hintsEq
     have activeMember : signature ∈ active.signatures.functions := by
@@ -2644,6 +2706,14 @@ theorem callArgumentHints_finalAdmissible
       simpa [Substitution.apply] using bodyAdmissible
     exact parameterTypesForArity?_success_admissible
       (TypeAdmissible.function_parameter functionAdmissible) components
+  · obtain ⟨_, hintsEq, _⟩ := Detail.traitMethodArgumentHints_some methodHinted
+    subst hintsEq
+    have activeMember : signature ∈ active.signatures.traits := by
+      rw [signaturesEq]
+      exact member
+    exact traitMethodParameters_finalAdmissible catalog binders residual range activeMember
+      methodMember (Detail.freshTraitArguments_frame signature state).length_eq
+      (Detail.freshTraitArguments_variables signature state)
 
 theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
     (recursive : ∀ smaller, smaller < fuel + 1 → ActualInferExprFuelRetainedSoundness smaller) :

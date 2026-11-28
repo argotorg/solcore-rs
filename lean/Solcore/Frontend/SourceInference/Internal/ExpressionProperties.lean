@@ -10566,15 +10566,36 @@ private def InferMatchCasesFuelInferenceProperties
         result.state.InferenceReady ∧
         result.state.lexicalScope = outerScope
 
-/-- A call's hints are those of one cataloged program function, or of the local its name
-reads. -/
+/-- A trait method's parameter types at its trait's fresh types lie below the counter after them:
+the method's validated types are closed, and the fresh types lie below it. -/
+theorem traitMethodParameters_variablesBelow {context : Context}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature} {state : State}
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (signatureMember : signature ∈ context.signatures.traits)
+    (methodMember : method ∈ signature.methods) :
+    ∀ type ∈ method.parameterTypes.map (ParameterSubstitution.apply
+        (signature.parameters.zip (freshTraitArguments signature state).1)),
+      type.VariablesBelow (freshTraitArguments signature state).2.inference.next := by
+  have methodTypes := (validated.traits signature signatureMember).2 method methodMember
+  intro type member
+  rcases List.mem_map.mp member with ⟨sourceType, sourceMember, rfl⟩
+  apply TypeSystem.ParameterSubstitution.apply_variables_below
+  · intro parameter replacement entryMember
+    exact freshTraitArguments_variablesBelow signature state replacement
+      (List.of_mem_zip entryMember).2
+  · exact (methodTypes.1.variablesBelow 0 sourceType sourceMember).weaken (Nat.zero_le _)
+
+/-- A call's hints are those of one cataloged program function, of the local its name reads, or
+of one cataloged trait's method. -/
 theorem callArgumentHints_cases {context : Context} {callee : Syntax.Expr} {arity : Nat}
     {state start : State} {hints : List Ty}
     (hinted : callArgumentHints context callee arity state = some (hints, start)) :
     (∃ signature ∈ context.signatures.functions,
       functionArgumentHints signature arity state = some (hints, start)) ∨
-      ∃ name binder, state.lookupBinder? name = some binder ∧
-        localArgumentHints binder arity state = some (hints, start) := by
+      (∃ name binder, state.lookupBinder? name = some binder ∧
+        localArgumentHints binder arity state = some (hints, start)) ∨
+      ∃ signature ∈ context.signatures.traits, ∃ method ∈ signature.methods,
+        traitMethodArgumentHints signature method arity state = some (hints, start) := by
   unfold callArgumentHints at hinted
   cases qualified : calleeQualifiedIdentifier? callee with
   | some pair =>
@@ -10589,7 +10610,18 @@ theorem callArgumentHints_cases {context : Context} {callee : Syntax.Expr} {arit
           | ok candidates =>
               simp only [found] at hinted
               cases candidates with
-              | none => simp at hinted
+              | none =>
+                  cases builtin : qualifiedBuiltinNamed? context namespacePath name with
+                  | some _ => simp [builtin] at hinted
+                  | none =>
+                      cases named : qualifiedTraitMethod? context namespacePath name with
+                      | none => simp [builtin, named] at hinted
+                      | some pair =>
+                          obtain ⟨signature, called⟩ := pair
+                          simp only [builtin, named] at hinted
+                          obtain ⟨member, filtered⟩ := qualifiedTraitMethod?_some named
+                          exact .inr (.inr ⟨signature, member, called,
+                            traitMethod_member_of_named ⟨_, filtered⟩, hinted⟩)
               | some candidates =>
                   match candidates, found, hinted with
                   | [signature], found, hinted =>
@@ -10606,7 +10638,7 @@ theorem callArgumentHints_cases {context : Context} {callee : Syntax.Expr} {arit
           cases binder : state.lookupBinder? name with
           | some read =>
               simp only [binder] at hinted
-              exact .inr ⟨name, read, binder, hinted⟩
+              exact .inr (.inl ⟨name, read, binder, hinted⟩)
           | none =>
               simp only [binder] at hinted
               cases found : functionsNamed context name with
@@ -10617,12 +10649,24 @@ theorem callArgumentHints_cases {context : Context} {callee : Syntax.Expr} {arit
                   | [signature], found, hinted =>
                       exact .inl ⟨signature, functionsNamed_success_subset_catalog found
                         (List.mem_singleton_self _), hinted⟩
-                  | [], _, hinted => simp at hinted
+                  | [], _, hinted =>
+                      cases builtin : builtinNamed? context name with
+                      | some _ => simp [builtin] at hinted
+                      | none =>
+                          cases method : ownTraitMethodNamed? context name with
+                          | none => simp [builtin, method] at hinted
+                          | some pair =>
+                              obtain ⟨signature, called⟩ := pair
+                              simp only [builtin, method] at hinted
+                              obtain ⟨member, filtered⟩ := ownTraitMethodNamed?_some method
+                              exact .inr (.inr ⟨signature, member, called,
+                                traitMethod_member_of_named ⟨_, filtered⟩, hinted⟩)
                   | _ :: _ :: _, _, hinted => simp at hinted
 
 /-- The hints a call gives have their type variables below the counter of the state they are
 inferred from: a function's parameter types are closed, and the instantiation's replacements lie
-below its counter; a local's type lies below it. -/
+below its counter; a local's type lies below it; a trait method's parameter types are closed, and
+its trait's fresh types lie below the counter after them. -/
 theorem callArgumentHints_variablesBelow {context : Context} {callee : Syntax.Expr} {arity : Nat}
     {state start : State} {hints : List Ty}
     (ready : state.InferenceReady)
@@ -10630,7 +10674,7 @@ theorem callArgumentHints_variablesBelow {context : Context} {callee : Syntax.Ex
     (hinted : callArgumentHints context callee arity state = some (hints, start)) :
     ∀ hint ∈ hints, hint.VariablesBelow start.inference.next := by
   rcases callArgumentHints_cases hinted with ⟨signature, member, functionHinted⟩ |
-      ⟨_, binder, found, localHinted⟩
+      ⟨_, binder, found, localHinted⟩ | ⟨signature, member, method, methodMember, methodHinted⟩
   · obtain ⟨_, hintsEq, startEq⟩ := functionArgumentHints_some functionHinted
     subst hintsEq
     subst startEq
@@ -10647,6 +10691,10 @@ theorem callArgumentHints_variablesBelow {context : Context} {callee : Syntax.Ex
       (functionParts?_success_variablesBelow
         (ready.solved.variablesBelow_apply (ready.lookupBinder?_body_variablesBelow found))
         parts).1 components
+  · obtain ⟨_, hintsEq, startEq⟩ := traitMethodArgumentHints_some methodHinted
+    subst hintsEq
+    subst startEq
+    exact traitMethodParameters_variablesBelow validated member methodMember
 
 /-- The hints a tuple gives have their type variables below the counter of the state they are
 inferred from, given an expected type below it: they are the components of the resolved expected

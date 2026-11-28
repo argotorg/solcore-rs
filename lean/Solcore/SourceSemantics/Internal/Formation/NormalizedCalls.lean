@@ -78,8 +78,8 @@ theorem memrefLoad_type_admissible {semantic : SourceSemantics.Context} {outer :
   exact referenceAt.memref_referenced
 
 /-- The hints a call gives are admissible under an outer substitution that extends the state they
-are given at: a function's are its parameter types, freshly instantiated, and a local's the
-parameters of its type. -/
+are given at: a function's are its parameter types, freshly instantiated, a local's the parameters
+of its type, and a trait method's its parameter types at its trait's fresh types. -/
 theorem callArgumentHints_admissible {semantic : SourceSemantics.Context} {outer : Substitution}
     {context : SourceInference.Context} {callee : Syntax.Expr} {arity : Nat}
     {state start : State} {hints : List Ty}
@@ -89,7 +89,7 @@ theorem callArgumentHints_admissible {semantic : SourceSemantics.Context} {outer
     (hinted : callArgumentHints context callee arity state = some (hints, start)) :
     ∀ hint ∈ hints, TypeAdmissible semantic (outer.apply hint) := by
   rcases callArgumentHints_cases hinted with ⟨signature, member, functionHinted⟩ |
-      ⟨_, binder, found, localHinted⟩
+      ⟨_, binder, found, localHinted⟩ | ⟨signature, member, method, methodMember, methodHinted⟩
   · obtain ⟨_, hintsEq, _⟩ := functionArgumentHints_some functionHinted
     subst hintsEq
     have semanticMember : signature ∈ semantic.signatures.functions :=
@@ -110,6 +110,11 @@ theorem callArgumentHints_admissible {semantic : SourceSemantics.Context} {outer
       simpa [Substitution.apply] using bodyFormed
     exact parameterTypesForArity?_success_admissible
       (TypeAdmissible.function_parameter functionFormed) components
+  · obtain ⟨_, hintsEq, _⟩ := traitMethodArgumentHints_some methodHinted
+    subst hintsEq
+    exact traitMethodParameters_admissible formation member methodMember
+      (freshTraitArguments_frame signature state).length_eq
+      (freshTraitArguments_variables signature state)
 
 /-- The hints a tuple gives are admissible under an outer substitution that extends the state
 they are given at, given an admissible expected type: they are the components of the resolved

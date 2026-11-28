@@ -582,6 +582,56 @@ theorem freshTraitArguments_fresh (signature : ProgramTraitSignature) (state : S
   freshTraitArguments_fold_fresh state.inference.next signature.parameters [] state
     (Nat.le_refl _) (by simp)
 
+/-- A trait method's parameter types at its trait's fresh types are safe for the protected
+variables, from the state with those types allocated: the fresh types are no protected variable,
+and the method's types are closed. -/
+theorem traitMethodParameters_safe {protectedVars : List TypeVarId}
+    {context : SourceInference.Context}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature} {state : State}
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (signatureMember : signature ∈ context.signatures.traits)
+    (methodMember : method ∈ signature.methods)
+    (ready : state.InferenceReady)
+    (bound : ∀ metavariable ∈ protectedVars, metavariable.index < state.inference.next) :
+    ∀ parameter ∈ method.parameterTypes.map (ParameterSubstitution.apply
+        (signature.parameters.zip (Detail.freshTraitArguments signature state).1)),
+      Safe protectedVars (Detail.freshTraitArguments signature state).2 parameter := by
+  generalize freshEq : Detail.freshTraitArguments signature state = fresh
+  rcases fresh with ⟨traitArguments, freshState⟩
+  show ∀ parameter ∈ method.parameterTypes.map (ParameterSubstitution.apply
+      (signature.parameters.zip traitArguments)), Safe protectedVars freshState parameter
+  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
+      freshState := by
+    have frame := Detail.freshTraitArguments_frame signature state
+    rw [freshEq] at frame
+    exact frame
+  have fresh : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable ∧
+      state.inference.next ≤ metavariable.index := by
+    have fresh := freshTraitArguments_fresh signature state
+    rw [freshEq] at fresh
+    exact fresh
+  have traitArgumentsSafe : ∀ type ∈ traitArguments, Safe protectedVars freshState type := by
+    intro type member
+    obtain ⟨metavariable, rfl, lower⟩ := fresh type member
+    have resolvedEq : freshState.resolve (.variable metavariable) =
+        state.resolve (.variable metavariable) := by
+      rw [frame.start_eq]
+      rfl
+    change Avoids protectedVars (freshState.resolve (.variable metavariable))
+    rw [resolvedEq, resolve_fresh_variable ready metavariable lower]
+    intro candidate occurs protectedMember
+    have same : candidate = metavariable := by simpa [Ty.freeVariables] using occurs
+    subst candidate
+    exact (Nat.not_lt.mpr lower) (bound metavariable protectedMember)
+  have range : ∀ parameter replacement, (parameter, replacement) ∈
+      signature.parameters.zip traitArguments → Safe protectedVars freshState replacement :=
+    fun _ replacement entry => traitArgumentsSafe replacement (List.of_mem_zip entry).2
+  have methodTypes := (validated.traits signature signatureMember).2 method methodMember
+  intro parameter member
+  obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
+  exact safe_parameterApply range
+    (safe_closed _ _ (methodTypes.1.variablesBelow 0 original originalMember))
+
 /-- A trait method's call: its fresh trait arguments are no protected variable, its arguments unify
 with its method's parameter types there, its requirements' types are those arguments and the
 method's closed types, and its node records the product of the method's result types there. -/
@@ -1734,7 +1784,8 @@ theorem binderBody_safe {protectedVars : List TypeVarId} {state : State} {binder
 
 /-- The hints a call gives are safe for the protected variables at the hints' start state: a
 function's parameter types are closed, and the instantiation's replacements are fresh; a local's
-type is safe where its binder is. -/
+type is safe where its binder is; a trait method's parameter types are closed, and its trait's
+fresh types are no protected variable. -/
 theorem callArgumentHints_safe {protectedVars : List TypeVarId}
     {context : SourceInference.Context} {callee : Syntax.Expr} {arity : Nat}
     {state start : State} {hints : List Ty}
@@ -1745,7 +1796,7 @@ theorem callArgumentHints_safe {protectedVars : List TypeVarId}
     (hinted : callArgumentHints context callee arity state = some (hints, start)) :
     ∀ hint ∈ hints, Safe protectedVars start hint := by
   rcases callArgumentHints_cases hinted with ⟨signature, member, functionHinted⟩ |
-      ⟨_, binder, found, localHinted⟩
+      ⟨_, binder, found, localHinted⟩ | ⟨signature, member, method, methodMember, methodHinted⟩
   · obtain ⟨_, hintsEq, startEq⟩ := functionArgumentHints_some functionHinted
     subst hintsEq
     subst startEq
@@ -1762,6 +1813,10 @@ theorem callArgumentHints_safe {protectedVars : List TypeVarId}
     rw [functionParts?_eq_some parts] at resolvedSafe
     exact parameterTypesForArity?_success_safe
       ((safe_function_iff _ _ _ _).mp resolvedSafe).1 components
+  · obtain ⟨_, hintsEq, startEq⟩ := Detail.traitMethodArgumentHints_some methodHinted
+    subst hintsEq
+    subst startEq
+    exact traitMethodParameters_safe validated member methodMember ready bound
 
 /-- The hints a tuple gives are safe for the protected variables at the hints' start state,
 given a safe expected type: they are the components of the resolved expected type. -/

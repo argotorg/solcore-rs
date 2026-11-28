@@ -8,7 +8,8 @@ is the Source's method call (`ExpressionForm.methodCall`), which both compilers 
 reaches the one method of its name among the traits its module declares, after the module's locals,
 functions and builtins and before a constructor that shares its type's name, as upstream's
 `lookup_unqualified_class_method` finds it; a qualified one reaches the method of the trait the
-module declares or imports under that name (`testAccepted`). Both come before the compiler forms
+module declares or imports under that name (`testAccepted`). Its arguments are inferred against
+the method's parameter types, as a function's are (`testHints`). Both come before the compiler forms
 Lean gives std's `Typedef`, `Length`, `CanStore`, `toArray` and `lidx`, which stand where the name
 is std's, as upstream reads a program's own trait of such a name as its own
 (`.upstream/unit2-draft/probes/`). The forms around them keep their
@@ -262,6 +263,80 @@ private def testRefused : IO Unit := do
   expectRefused "B07 std's require by a wildcard beside an own method" ["import * from std;"]
     ownRequire "require(a0)" "check"
 
+/-- A data type and its reader, for a leading-dot argument. -/
+private def option : List String := [
+  "enum Option { None, Some(word) }",
+  "function unwrap(o: Option) returns (word) { match (o) { case Option.None { return 0; } " ++
+    "case Option.Some(v) { return v; } } }"]
+
+private def optionMethod : List String := [
+  "trait C<a> { function m(x: a, o: Option) returns (word); }",
+  "impl C<word> { function m(x: word, o: Option) returns (word) { return unwrap(o); } }"]
+
+private def lambdaMethod : List String := [
+  "trait K<a> { function k(x: a, f: function (word) returns (Option)) returns (word); }",
+  "impl K<word> { function k(x: word, f: function (word) returns (Option)) returns (word) " ++
+    "{ return unwrap(f(x)); } }"]
+
+private def boolMethod : List String := [
+  "trait P<a> { function p(x: a, b: bool) returns (word); }",
+  "impl P<word> { function p(x: word, b: bool) returns (word) { if (b) { return 7; } return 0; } }"]
+
+private def ownParameterMethod : List String := [
+  "trait D<a> { function d(x: a) returns (word); }",
+  "impl D<Option> { function d(x: Option) returns (word) { return unwrap(x); } }"]
+
+private def optionFirstMethod : List String := [
+  "trait E<a> { function e(o: Option, x: a) returns (word); }",
+  "impl E<word> { function e(o: Option, x: word) returns (word) { return unwrap(o); } }"]
+
+private def generic : List String := [
+  "enum Opt<t> { None, Some(t) }",
+  "function get(o: Opt<word>) returns (word) { match (o) { case Opt.None { return 0; } " ++
+    "case Opt.Some(v) { return v; } } }"]
+
+private def genericAfter : List String := [
+  "trait G<a> { function g(x: a, o: Opt<a>) returns (word); }",
+  "impl G<word> { function g(x: word, o: Opt<word>) returns (word) { return get(o); } }"]
+
+private def genericBefore : List String := [
+  "trait H<a> { function h(o: Opt<a>, x: a) returns (word); }",
+  "impl H<word> { function h(o: Opt<word>, x: word) returns (word) { return get(o); } }"]
+
+private def tr : List Workspace.RawSourceFile := [
+  { path := "tr.solc", content := String.intercalate "\n"
+      (["pragma solcore;", "export { C, Option(*), unwrap };"] ++ option ++ optionMethod) }]
+
+/-- A trait method's arguments are inferred against the method's parameter types at its trait's
+fresh types, as upstream infers the method first and takes its parameters
+(`.upstream/unit2-draft/probes/hinted-trait-calls/`): a leading-dot constructor, a leading-dot
+`bool` and a lambda with a leading-dot result, bare and qualified, declared or imported; a
+leading dot at the trait's own parameter has no type to resolve against, as upstream refuses it. -/
+private def testHints : IO Unit := do
+  expectResults "A01 bare, a leading-dot argument" [] (option ++ optionMethod) "m(a0, .Some(6))"
+    [6, 6]
+  expectResults "A02 qualified, a leading-dot argument" [] (option ++ optionMethod)
+    "C.m(a0, .Some(6))" [6, 6]
+  expectResults "A03 bare, a lambda with a leading-dot result" [] (option ++ lambdaMethod)
+    "k(a0, lam (y) { return .Some(y); })" same
+  expectResults "A04 qualified, a lambda with a leading-dot result" [] (option ++ lambdaMethod)
+    "K.k(a0, lam (y) { return .Some(y); })" same
+  expectResults "A05 bare, a leading-dot bool" [] boolMethod "p(a0, .true)" [7, 7]
+  expectResults "A07 the leading-dot argument before the trait's parameter" []
+    (option ++ optionFirstMethod) "e(.Some(6), a0)" [6, 6]
+  expectResults "A08 an imported trait, qualified" ["import { C, Option, unwrap } from tr;"] []
+    "C.m(a0, .Some(6))" [6, 6] tr
+  expectResults "A10 a generic data type at the trait's parameter, after it" []
+    (generic ++ genericAfter) "g(a0, .Some(5))" [5, 5]
+  expectResults "A11 a generic data type at the trait's parameter, before it" []
+    (generic ++ genericBefore) "h(.Some(5), a0)" [5, 5]
+  expectResults "A12 the constructor named" [] (option ++ optionMethod)
+    "m(a0, Option.Some(6))" [6, 6]
+  expectRefused "A06 a leading dot at the trait's own parameter" [] (option ++ ownParameterMethod)
+    "d(.Some(6))" "check"
+  expectRefused "A09 an imported trait, bare" ["import { C, Option, unwrap } from tr;"] []
+    "m(a0, .Some(6))" "check" tr
+
 /-- The differences from upstream that stay. -/
 private def testDifferences : IO Unit := do
   -- Upstream calls a receiver's trait method, with the receiver its first argument; that is its
@@ -280,7 +355,8 @@ def run : IO Unit := do
   testAccepted
   testUnchanged
   testRefused
+  testHints
   testDifferences
-  IO.println "trait method calls: upstream's forms, refusals and results, and the differences GREEN"
+  IO.println "trait method calls: upstream's forms, refusals, results and argument hints, and the differences GREEN"
 
 end Tests.TraitMethodCalls

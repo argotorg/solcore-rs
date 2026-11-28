@@ -1297,6 +1297,46 @@ theorem recordBuiltinFunctionCall_normalized_formation
     | exact .bool formation.scope.binders
     | exact .fixed formation.scope.binders _
 
+/-- A trait method's parameter types at type variables for its trait's parameters are admissible
+under the outer substitution: the variables are admissible, and the method's types are well scoped
+in its trait's parameters. -/
+theorem traitMethodParameters_admissible
+    {semantic : SourceSemantics.Context} {outer : Substitution} {context : SourceInference.Context}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {traitArguments : List Ty}
+    (formation : InferenceFormationContext semantic context outer)
+    (signatureMember : signature ∈ context.signatures.traits)
+    (methodMember : method ∈ signature.methods)
+    (lengthEq : traitArguments.length = signature.parameters.length)
+    (variables : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable) :
+    ∀ type ∈ method.parameterTypes.map
+        (ParameterSubstitution.apply (signature.parameters.zip traitArguments)),
+      TypeAdmissible semantic (outer.apply type) := by
+  have semanticMember : signature ∈ semantic.signatures.traits :=
+    formation.signatures.symm ▸ signatureMember
+  have signatureFormed := formation.catalog.traits_semantic signature semanticMember
+  have methodFormed := signatureFormed.methods method methodMember
+  have binders := formation.scope.binders
+  have innerExact : SourceSemantics.ParameterSubstitution.Exact
+      (signature.parameters.zip traitArguments) signature.parameters :=
+    StructuralSubstitution.ParameterSubstitution.exact_zip
+      signatureFormed.parameters_nodup (Nat.le_of_eq lengthEq.symm)
+  have argumentFormed : ∀ type ∈ traitArguments, TypeAdmissible semantic type := by
+    intro type member
+    obtain ⟨metavariable, rfl⟩ := variables type member
+    exact TypeAdmissible.variableOfResidual binders formation.residual metavariable
+  have innerRange : SourceSemantics.ParameterSubstitution.RangeAdmissible semantic
+      (signature.parameters.zip traitArguments) :=
+    fun _ replacement entry => argumentFormed replacement (List.of_mem_zip entry).2
+  intro type member
+  obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
+  apply type_applySubstitution_residual formation.residual formation.range
+  exact StructuralSubstitution.TypeWellScoped.applyParametersAdmissibleTo
+    (source := signatureContext semantic.signatures signature.id signature.parameters
+      (signature.wherePredicates ++ method.wherePredicates)) (target := semantic)
+    _ innerExact innerRange rfl binders
+    (methodFormed.parameter_types original originalMember).typeWellScoped
+
 /-- A trait method's call issues its trait's predicate and its method's `where` predicates at its
 fresh variables, and its result is its method's result types there, all formed under the final
 substitution; its fresh variables and its arguments' unification keep the binders and the rows. -/

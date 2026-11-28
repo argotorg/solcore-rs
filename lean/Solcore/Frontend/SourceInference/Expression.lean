@@ -2668,13 +2668,28 @@ def localArgumentHints (binder : TypedBinder) (arity : Nat) (state : State) :
     | none => none
   else none
 
+/-- The types a trait method's call infers its arguments against, as upstream infers the method
+first and takes its function type's parameters: the method's parameter types at fresh types for
+its trait's parameters (`freshTraitArguments`), from the state with them allocated, where the
+arity matches. The call gives its trait's parameters fresh types again (`recordTraitMethodCall`),
+as a function's call instantiates its scheme again. -/
+def traitMethodArgumentHints (signature : ProgramTraitSignature)
+    (method : ProgramTraitMethodSignature) (arity : Nat) (state : State) :
+    Option (List Ty × State) :=
+  if method.parameterTypes.length = arity then
+    some (method.parameterTypes.map (ParameterSubstitution.apply
+        (signature.parameters.zip (freshTraitArguments signature state).1)),
+      (freshTraitArguments signature state).2)
+  else none
+
 /-- The types a call's arguments are inferred against, as upstream infers each argument against
 its parameter's type (`infer_call_arg_expected`), with the state to infer them from: those of the
-one program function a plain or qualified name calls (`functionArgumentHints`), or of the local a
-plain name reads (`localArgumentHints`); none where the name finds no function or several, or
-reaches through a local, or the callee is no name. It is irreducible, so that the inference proofs
-take its hints through what holds of every hint (`callArgumentHints_frame`) and the specification
-lemmas, and not through its definition. -/
+one program function a plain or qualified name calls (`functionArgumentHints`), of the local a
+plain name reads (`localArgumentHints`), or of the trait method a name calls where it finds no
+function and no builtin, in the call's order (`traitMethodArgumentHints`); none where the name
+finds several functions or none of these, or reaches through a local, or the callee is no name.
+It is irreducible, so that the inference proofs take its hints through what holds of every hint
+(`callArgumentHints_frame`) and the specification lemmas, and not through its definition. -/
 @[irreducible] def callArgumentHints (context : Context) (callee : Syntax.Expr) (arity : Nat)
     (state : State) : Option (List Ty × State) :=
   match calleeQualifiedIdentifier? callee with
@@ -2684,6 +2699,14 @@ lemmas, and not through its definition. -/
       | none =>
           match qualifiedFunctionsNamed context namespacePath name with
           | .ok (some [signature]) => functionArgumentHints signature arity state
+          | .ok none =>
+              match qualifiedBuiltinNamed? context namespacePath name with
+              | some _ => none
+              | none =>
+                  match qualifiedTraitMethod? context namespacePath name with
+                  | some (signature, method) =>
+                      traitMethodArgumentHints signature method arity state
+                  | none => none
           | _ => none
   | none =>
       match calleeIdentifier? callee with
@@ -2693,6 +2716,14 @@ lemmas, and not through its definition. -/
           | none =>
               match functionsNamed context name with
               | .ok [signature] => functionArgumentHints signature arity state
+              | .ok [] =>
+                  match builtinNamed? context name with
+                  | some _ => none
+                  | none =>
+                      match ownTraitMethodNamed? context name with
+                      | some (signature, method) =>
+                          traitMethodArgumentHints signature method arity state
+                      | none => none
               | _ => none
       | none => none
 
@@ -2774,6 +2805,21 @@ theorem localArgumentHints_some {binder : TypedBinder} {arity : Nat} {state star
     · cases hinted
   · cases hinted
 
+/-- A trait method's hints are its parameter types at its trait's fresh types, from the state
+with them allocated. -/
+theorem traitMethodArgumentHints_some {signature : ProgramTraitSignature}
+    {method : ProgramTraitMethodSignature} {arity : Nat} {state start : State} {hints : List Ty}
+    (hinted : traitMethodArgumentHints signature method arity state = some (hints, start)) :
+    method.parameterTypes.length = arity ∧
+      hints = method.parameterTypes.map (ParameterSubstitution.apply
+        (signature.parameters.zip (freshTraitArguments signature state).1)) ∧
+      start = (freshTraitArguments signature state).2 := by
+  unfold traitMethodArgumentHints at hinted
+  split at hinted
+  · cases hinted
+    exact ⟨by assumption, rfl, rfl⟩
+  · cases hinted
+
 /-- A tuple's hints are the components of its resolved expected type, from the state itself. -/
 theorem tupleElementHints_some {expected : Option Ty} {arity : Nat} {state start : State}
     {hints : List Ty}
@@ -2791,25 +2837,6 @@ theorem tupleElementHints_some {expected : Option Ty} {arity : Nat} {state start
       · cases hinted
     · cases hinted
   · cases hinted
-
-theorem callArgumentHints_frame {context : Context} {callee : Syntax.Expr} {arity : Nat}
-    {state start : State} {hints : List Ty}
-    (hinted : callArgumentHints context callee arity state = some (hints, start)) :
-    ArgumentHintsFrame state arity hints start := by
-  unfold callArgumentHints at hinted
-  split at hinted
-  · split at hinted
-    · cases hinted
-    · split at hinted
-      · exact functionArgumentHints_frame hinted
-      · cases hinted
-  · split at hinted
-    · split at hinted
-      · exact localArgumentHints_frame hinted
-      · split at hinted
-        · exact functionArgumentHints_frame hinted
-        · cases hinted
-    · cases hinted
 
 theorem tupleElementHints_frame {expected : Option Ty} {arity : Nat} {state start : State}
     {hints : List Ty}
@@ -2906,6 +2933,28 @@ theorem freshTraitArguments_variablesBelow (signature : ProgramTraitSignature) (
     ∀ type ∈ (freshTraitArguments signature state).1,
       type.VariablesBelow (freshTraitArguments signature state).2.inference.next :=
   freshTraitArguments_fold_below signature.parameters [] state (by simp)
+
+theorem traitMethodArgumentHints_frame {signature : ProgramTraitSignature}
+    {method : ProgramTraitMethodSignature} {arity : Nat} {state start : State} {hints : List Ty}
+    (hinted : traitMethodArgumentHints signature method arity state = some (hints, start)) :
+    ArgumentHintsFrame state arity hints start := by
+  obtain ⟨lengthEq, hintsEq, startEq⟩ := traitMethodArgumentHints_some hinted
+  subst hintsEq
+  subst startEq
+  have frame := freshTraitArguments_frame signature state
+  exact ⟨by rw [List.length_map]; exact lengthEq, frame.start_eq, frame.next_le⟩
+
+theorem callArgumentHints_frame {context : Context} {callee : Syntax.Expr} {arity : Nat}
+    {state start : State} {hints : List Ty}
+    (hinted : callArgumentHints context callee arity state = some (hints, start)) :
+    ArgumentHintsFrame state arity hints start := by
+  unfold callArgumentHints at hinted
+  repeat' split at hinted
+  all_goals first
+    | exact functionArgumentHints_frame hinted
+    | exact localArgumentHints_frame hinted
+    | exact traitMethodArgumentHints_frame hinted
+    | cases hinted
 
 mutual
 
