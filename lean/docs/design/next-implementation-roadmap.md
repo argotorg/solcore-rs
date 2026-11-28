@@ -299,7 +299,11 @@ below come from running upstream's own test programs through Lean's native front
 
   To come, as checker rules:
   - `.true` or `.false` as an operand of `&&` or `||`, where Lean's inference passes no
-    expected type yet.
+    expected type yet;
+  - an operator that Lean's operator form cannot type is a call of the method it names, as
+    upstream reads every operator: a shift at a declared type, a trait of two parameters, a
+    second parameter of another type, or a method with several results. No Source rule
+    changes, and the builtin shifts stay.
 
   To come, with a Source rule each:
   - a compound assignment at a program's own type or at a type variable runs the operator's
@@ -315,9 +319,7 @@ below come from running upstream's own test programs through Lean's native front
     literal at such a type is that implementation's `fromInteger` run at compile time on the
     literal's value, and a failed run refuses the program;
   - `case .true` and `case .false` are the boolean patterns at a `bool` scrutinee, with a case
-    of the Source's pattern relation;
-  - an operator's type is its trait method's result, one product where the method has several,
-    with the method's parameters still the operand's type twice.
+    of the Source's pattern relation.
 - **Lean keeps its own rule:**
   - mutually recursive data is accepted, as directly recursive data is;
   - an operator's trait is the one declared with its name, so a trait imported as `Add` under
@@ -350,20 +352,16 @@ below come from running upstream's own test programs through Lean's native front
   at a comptime local, where upstream evaluates it while staged. Lean's staging also defers
   a constructor of compile-time values at a comptime parameter, where upstream evaluates it
   while staged, and a local assigned later wherever it is assigned, where upstream follows
-  the value assigned to it. An operator whose trait method takes a second parameter of
-  another type, or whose trait has two parameters, is refused, where upstream types the
-  operator as a call of the method; that waits for the trait method calls. A function of a
-  comptime and a runtime parameter runs in Lean, whose comptime parameters are runtime values
-  behind a stage guard, where upstream refuses it (`SC0411`). A call whose callee is not a
-  name, such as a call's result or a lambda called in place, gives its arguments no hints, so
-  an argument that needs one, a leading dot or a lambda's untyped parameter, is refused where
-  upstream accepts it.
+  the value assigned to it. A function of a comptime and a runtime parameter runs in Lean,
+  whose comptime parameters are runtime values behind a stage guard, where upstream refuses it
+  (`SC0411`). A call whose callee is not a name, such as a call's result or a lambda called in
+  place, gives its arguments no hints, so an argument that needs one, a leading dot or a
+  lambda's untyped parameter, is refused where upstream accepts it.
 - **Forms Lean's native frontend lacks,** in the order planned after the rules above:
   `struct` declarations with field reads, and with field writes at every place Lean's
   assignments take, where upstream writes a field only at a contract's storage variable
-  (`SC0201`); two-parameter operator traits, for shifts on declared types; std's errors and
-  reverts; std's own types and traits; strings and bytes; `#[derive]`; inline assembly; and
-  contracts, with storage, dispatch and the ABI.
+  (`SC0201`); std's errors and reverts; std's own types and traits; strings and bytes;
+  `#[derive]`; inline assembly; and contracts, with storage, dispatch and the ABI.
 - **The integer types stay builtin for now.** Upstream defines them in std, over `word` and
   the opcode functions. Whether Lean takes them from std's code is decided by differential
   testing, once the forms that std's integers need are in: a native mode with std's integers
