@@ -681,6 +681,13 @@ def binaryOperatorName (operator : Syntax.BinaryOp) : String :=
   | .traitMethod name _ => name
   | .function name => name
 
+/-- The name a unary operator's diagnostics give it: its trait's, or its
+function's. -/
+def unaryOperatorName (operator : Syntax.UnaryOp) : String :=
+  match unaryOperatorDispatch operator with
+  | .traitMethod name _ => name
+  | .function name => name
+
 /-- An unchecked operator that waited for an open literal operand (it owns no
 requirement besides its coercions') never takes `integer`, for which upstream
 defines no unchecked instance: once the defaults are in, its left operand's
@@ -744,14 +751,46 @@ def validateArrayLiteral (state : State) (node : ExpressionNode) : Except Error 
       else throw (.operatorNotSupported "Typedef" (state.resolve element))
   | _ => .ok ()
 
+/-- A trait-free operator that waited for an open literal operand
+(`isDeferredBuiltinOperatorTarget`) takes the literal's final type: once the
+defaults are in, a unary operator but `!`, and a binary operator whose builtin
+type is `word` (`binaryBuiltinType`), owning no requirement besides its
+coercions', must have an operand (a binary operator's left one) of `word`,
+`integer` or one of the twelve fixed-width types
+(`supportedIntegerLiteralTarget`). One chosen at a builtin type during
+inference has such an operand already. One that waited is refused with its
+trait's or function's name (`unaryOperatorName`, `binaryOperatorName`) at a
+type no builtin literal takes, as upstream finds no implementation of the trait
+there. One that dispatched to a program's own trait owns that trait's
+requirement and is not checked here. -/
+def validateDeferredOperator (state : State) (node : ExpressionNode) : Except Error Unit :=
+  match node.form with
+  | .unary operator operand =>
+      if decide (operator ≠ .logicalNot) &&
+          decide (node.requirements = coercionRequirements node.coercions) &&
+          state.nodes.any (operandMisfits state operand supportedIntegerLiteralTarget) then
+        throw (.operatorNotSupported (unaryOperatorName operator)
+          ((expressionTypeAt? state operand).getD .word))
+      else .ok ()
+  | .binary left operator _ =>
+      if decide (binaryBuiltinType operator = .word) &&
+          decide (node.requirements = coercionRequirements node.coercions) &&
+          state.nodes.any (operandMisfits state left supportedIntegerLiteralTarget) then
+        throw (.operatorNotSupported (binaryOperatorName operator)
+          ((expressionTypeAt? state left).getD .word))
+      else .ok ()
+  | _ => .ok ()
+
 /-- The finalization checks of one expression node: an unchecked operator's
-operand type, a shift's operand types, a memory array read's index type and a
-memory array literal's element type. -/
+operand type, a shift's operand types, a memory array read's index type, a
+memory array literal's element type and a trait-free operator's operand
+type. -/
 def validateExpressionNode (state : State) (node : ExpressionNode) : Except Error Unit := do
   validateUncheckedOperand state node
   validateShiftOperands state node
   validateArrayIndex state node
   validateArrayLiteral state node
+  validateDeferredOperator state node
 
 /-- The finalization checks of one node: an assignment statement's value
 assignment or in-place `~`, a `for` loop's header items, an unchecked operator's

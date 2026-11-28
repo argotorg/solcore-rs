@@ -27397,7 +27397,8 @@ theorem validateExpressionNode_ok {state : Frontend.SourceInference.State}
     Detail.validateUncheckedOperand state node = .ok () ∧
       Detail.validateShiftOperands state node = .ok () ∧
       Detail.validateArrayIndex state node = .ok () ∧
-      Detail.validateArrayLiteral state node = .ok () := by
+      Detail.validateArrayLiteral state node = .ok () ∧
+      Detail.validateDeferredOperator state node = .ok () := by
   simp only [Detail.validateAssignmentTargetNode, Detail.validateExpressionNode] at success
   cases unchecked : Detail.validateUncheckedOperand state node with
   | error error => simp [unchecked, bind, Except.bind] at success
@@ -27411,7 +27412,11 @@ theorem validateExpressionNode_ok {state : Frontend.SourceInference.State}
       | error error => simp [index] at success
       | ok _ =>
         simp only [index] at success
-        exact ⟨rfl, rfl, rfl, success⟩
+        cases literal : Detail.validateArrayLiteral state node with
+        | error error => simp [literal] at success
+        | ok _ =>
+          simp only [literal] at success
+          exact ⟨rfl, rfl, rfl, rfl, success⟩
 
 /-- One successful check of an unchecked operator gives its left operand's fit
 under the checked state's substitution. -/
@@ -27633,6 +27638,123 @@ theorem finalize_arrayIndexesFit
       simpa [ExpressionNode.applySubstitution] using
         arrayIndexFits_of_validate check formRaw rawIndexMember indexIdRaw
 
+/-- A trait-free operator, a unary one but `!` or a binary one whose builtin
+type is `word`, has an operand (a binary operator's left one) whose type a
+builtin literal takes: `word`, `integer` or one of the twelve fixed-width
+types. Finalization establishes it for the finalized source
+(`FinalInferenceResources.deferred_operators_fit`), so an operator that waited
+for an open literal operand meets one of its builtin typings. -/
+structure SourceDeferredOperatorsFit (source : TypedSource) : Prop where
+  unary : ∀ {id operand : ExpressionId} {operator : Syntax.UnaryOp}
+      {node operandNode : ExpressionNode},
+    ContainsExpression source id node → node.form = .unary operator operand →
+    operator ≠ .logicalNot →
+    node.requirements = Detail.coercionRequirements node.coercions →
+    ContainsExpression source operand operandNode →
+    Detail.supportedIntegerLiteralTarget operandNode.type = true
+  binary : ∀ {id left right : ExpressionId} {operator : Syntax.BinaryOp}
+      {node leftNode : ExpressionNode},
+    ContainsExpression source id node → node.form = .binary left operator right →
+    Detail.binaryBuiltinType operator = .word →
+    node.requirements = Detail.coercionRequirements node.coercions →
+    ContainsExpression source left leftNode →
+    Detail.supportedIntegerLiteralTarget leftNode.type = true
+
+/-- One successful check of a trait-free operator gives its checked operand's
+fit under the checked state's substitution. -/
+theorem deferredOperandFits_of_validate {state : Frontend.SourceInference.State}
+    {node operandNode : ExpressionNode} {operand : ExpressionId}
+    (success : Detail.validateDeferredOperator state node = .ok ())
+    (checked : (∃ operator, node.form = .unary operator operand ∧ operator ≠ .logicalNot) ∨
+      ∃ operator right, node.form = .binary operand operator right ∧
+        Detail.binaryBuiltinType operator = .word)
+    (requirements : node.requirements = Detail.coercionRequirements node.coercions)
+    (member : Node.expression operandNode ∈ state.nodes) (operandId : operandNode.id = operand) :
+    Detail.supportedIntegerLiteralTarget
+      (state.inference.substitution.apply operandNode.type) = true := by
+  have fits : Detail.operandMisfits state operand Detail.supportedIntegerLiteralTarget
+      (.expression operandNode) = false := by
+    cases misfit : Detail.operandMisfits state operand Detail.supportedIntegerLiteralTarget
+        (.expression operandNode) with
+    | false => rfl
+    | true =>
+      have found : state.nodes.any
+          (Detail.operandMisfits state operand Detail.supportedIntegerLiteralTarget) = true :=
+        List.any_eq_true.mpr ⟨_, member, misfit⟩
+      rcases checked with ⟨operator, form, notLogical⟩ | ⟨operator, right, form, word⟩
+      · simp [Detail.validateDeferredOperator, form, notLogical, requirements, found] at success
+      · simp [Detail.validateDeferredOperator, form, word, requirements, found] at success
+  simp only [Detail.operandMisfits, operandId, decide_true, Bool.true_and,
+    Bool.not_eq_eq_eq_not, Bool.not_false, Frontend.SourceInference.State.resolve,
+    TypeSystem.InferState.resolve] at fits
+  exact fits
+
+/-- Finalization checks every trait-free operator, so its checked operand in
+the finalized source has a type a builtin literal takes. -/
+theorem finalize_deferredOperatorsFit
+    {inferenceContext : Frontend.SourceInference.Context}
+    {type : TypeSystem.Ty}
+    {state : Frontend.SourceInference.State}
+    {roots : List NodeId}
+    {result : Frontend.SourceInference.Result}
+    (success : Detail.finalize inferenceContext type state roots = .ok result) :
+    SourceDeferredOperatorsFit result.typedSource := by
+  let witness := Detail.finalize_success_witness success
+  have sourceEq : result.typedSource =
+      (witness.finalState.toTypedSource roots).applySubstitution
+        witness.finalState.inference.substitution :=
+    congrArg Frontend.SourceInference.Result.typedSource witness.result_eq
+  -- The raw nodes behind a finalized operator node and its checked operand, and that operand's
+  -- fit under the final substitution.
+  have raw : ∀ {id operand : ExpressionId} {node operandNode : ExpressionNode},
+      ContainsExpression result.typedSource id node →
+      ContainsExpression result.typedSource operand operandNode →
+      node.requirements = Detail.coercionRequirements node.coercions →
+      (∀ rawNode : ExpressionNode, Node.expression rawNode ∈ witness.finalState.nodes →
+        rawNode.applySubstitution witness.finalState.inference.substitution = node →
+        (∃ operator, rawNode.form = .unary operator operand ∧ operator ≠ .logicalNot) ∨
+          ∃ operator right, rawNode.form = .binary operand operator right ∧
+            Detail.binaryBuiltinType operator = .word) →
+      Detail.supportedIntegerLiteralTarget operandNode.type = true := by
+    intro id operand node operandNode contains operandContains requirements checked
+    rw [sourceEq] at contains operandContains
+    obtain ⟨rawItem, rawMember, rawEq⟩ := List.mem_map.mp contains.1
+    obtain ⟨rawOperand, rawOperandMember, rawOperandEq⟩ := List.mem_map.mp operandContains.1
+    cases rawItem with
+    | statement _ => cases rawEq
+    | expression rawNode =>
+      cases rawOperand with
+      | statement _ => cases rawOperandEq
+      | expression rawOperandNode =>
+        simp only [Node.applySubstitution, Node.expression.injEq] at rawEq rawOperandEq
+        subst rawOperandEq
+        have check := (validateExpressionNode_ok
+          (validateAssignmentTargets_member witness.assignmentValidation rawMember)).2.2.2.2
+        have requirementsRaw :
+            rawNode.requirements = Detail.coercionRequirements rawNode.coercions := by
+          rw [← rawEq] at requirements
+          simpa [ExpressionNode.applySubstitution, Detail.coercionRequirements,
+            CoercionStep.applySubstitution, CoercionStep.requirements, List.flatMap_map] using
+            requirements
+        have operandIdRaw : rawOperandNode.id = operand := by
+          simpa [ExpressionNode.applySubstitution] using operandContains.2
+        simpa [ExpressionNode.applySubstitution] using
+          deferredOperandFits_of_validate check (checked rawNode rawMember rawEq) requirementsRaw
+            rawOperandMember operandIdRaw
+  constructor
+  · intro id operand operator node operandNode contains form notLogical requirements operandContains
+    refine raw contains operandContains requirements fun rawNode _ rawEq => .inl ⟨operator, ?_, notLogical⟩
+    clear raw
+    subst rawEq
+    cases rawForm : rawNode.form <;>
+      simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution]
+  · intro id left right operator node leftNode contains form word requirements leftContains
+    refine raw contains leftContains requirements fun rawNode _ rawEq => .inr ⟨operator, right, ?_, word⟩
+    clear raw
+    subst rawEq
+    cases rawForm : rawNode.form <;>
+      simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution]
+
 /-- The reusable whole-body resources exposed by one successful finalization.
 
 The hidden post-defaulting state is retained so recursive inference proofs can
@@ -27696,6 +27818,9 @@ structure FinalInferenceResources
   shift_amounts_fit : SourceShiftAmountsFit result.typedSource
   /-- Every memory array read's index has a type that its static rule takes. -/
   array_indexes_fit : SourceArrayIndexesFit result.typedSource
+  /-- Every trait-free operator's checked operand has a type a builtin literal
+  takes. -/
+  deferred_operators_fit : SourceDeferredOperatorsFit result.typedSource
 
 namespace FinalInferenceResources
 
@@ -27749,6 +27874,7 @@ def ofFinalize
     shift_operands_fit := finalize_shiftOperandsFit success
     shift_amounts_fit := finalize_shiftAmountsFit success
     array_indexes_fit := finalize_arrayIndexesFit success
+    deferred_operators_fit := finalize_deferredOperatorsFit success
   }
   · intro ready
     exact (Detail.defaultTargets_inferenceProperties ready
