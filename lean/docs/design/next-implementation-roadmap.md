@@ -320,10 +320,11 @@ below come from running upstream's own test programs through Lean's native front
     one constructor named like the struct, with its fields' types as the payload and their
     names kept, as upstream parses it. A repeated field name is refused where the type's
     signature is formed, which upstream refuses at parse (`SC0001`). The struct's value is
-    made by its constructor's call, and `p.x` reads the field at its position, at the
-    field's type for the struct's type arguments, where the struct's constructor is visible.
-    A struct's own `length` comes before an array's, and an unknown field, or a field of a
-    struct imported without its constructor, is refused at the read (`SC0205`);
+    made by its constructor's call and taken apart by its constructor's pattern, and `p.x`
+    reads the field at its position, at the field's type for the struct's type arguments,
+    where the struct's constructor is visible. A struct's own `length` comes before an
+    array's, and an unknown field, or a field of a struct imported without its constructor,
+    is refused at the read (`SC0205`);
   - `Int` names the builtin trait where a module declares and imports no trait of that name,
     and a program's own `Int` comes first. A `where` predicate of it holds at the builtin
     integer types and at a type the program implements it at. Such an implementation has the
@@ -365,6 +366,12 @@ below come from running upstream's own test programs through Lean's native front
     another declared name gives `+` no trait, where upstream calls its method;
   - a binder repeated in one pattern and cyclic superclasses are refused;
   - an implementation's type parameter that occurs nowhere is refused;
+  - a struct local's field is a place: `p.x = v`, a compound operator and `~=` write it
+    wherever its base is a place Lean's assignments take, a nested field among them, where
+    upstream writes a field only at a contract's storage variable (`SC0201`). The struct
+    stays a value, so a copy taken before the write and a caller's argument keep their
+    fields. A local mapping has no default for an absent cell at a data type, so a write to
+    such a cell, of the whole value or of one field, faults when it runs;
   - an implementation of the builtin `Int` with a missing, an extra or a mismatched method is
     refused where it is declared, where upstream accepts it while no literal uses it;
   - a two-parameter trait named `Coerce` gives implicit coercions, which upstream does not
@@ -402,10 +409,9 @@ below come from running upstream's own test programs through Lean's native front
   name, `Int.fromInteger(5)`, is refused, as Lean's method calls name a declared trait,
   where upstream calls the implementation's method.
 - **Forms Lean's native frontend lacks,** in the order planned after the rules above:
-  a struct's field writes at every place Lean's assignments take, where upstream writes a
-  field only at a contract's storage variable (`SC0201`); std's errors and reverts; std's
-  own types and traits; strings and bytes; `#[derive]`; inline assembly; and contracts, with
-  storage, dispatch and the ABI.
+  an array's element written after a struct's field, `h.xs[i] = v`, which Lean checks and
+  its lowering refuses; std's errors and reverts; std's own types and traits; strings and
+  bytes; `#[derive]`; inline assembly; and contracts, with storage, dispatch and the ABI.
 - **The integer types stay builtin for now.** Upstream defines them in std, over `word` and
   the opcode functions. Whether Lean takes them from std's code is decided by differential
   testing, once the forms that std's integers need are in: a native mode with std's integers

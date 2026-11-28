@@ -132,9 +132,13 @@ runs #120's two programs and a repeated call: they give 42, 83 and 11, where sha
 faults on such a read, by decision rather than by defining a zero value for every type
 (`Dynamic.ExpressionFormFaults.localUninitialized`; compiled code reports
 `SourceTypedRuntime.RuntimeError.uninitializedLocal`). A local of mapping type reads as the empty
-mapping. A copy of an uninitialized cell is uninitialized, so the capture never faults, but a read
-in the body does. Lean and Rust disagree on any program that reads a local before assigning it, so
-such a program is not a comparison case ([differential testing](differential-testing.md#rules)).
+mapping, whose absent cell takes its value type's default (`Dynamic.DefaultValue`). At a value type
+without a default, a data type among them, a read of an absent cell and a write to it both fault
+(`Dynamic.ProjectionsFaults.indexDefaultUnavailable`; compiled code reports
+`SourceTypedRuntime.RuntimeError.typeMismatch`). A copy of an uninitialized cell is uninitialized,
+so the capture never faults, but a read in the body does. Lean and Rust disagree on any program
+that reads a local before assigning it, so such a program is not a comparison case
+([differential testing](differential-testing.md#rules)).
 
 **How the semantics does it.** A closure still holds an environment of locations; the copies are
 fresh cells.
