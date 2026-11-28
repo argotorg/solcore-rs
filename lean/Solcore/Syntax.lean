@@ -19,6 +19,7 @@ import Solcore.Syntax.Parser.Internal.SignatureSoundness
 import Solcore.Syntax.Parser.Internal.DelimitedSoundness
 import Solcore.Syntax.Parser.Internal.DeriveSoundness
 import Solcore.Syntax.Parser.Internal.EnumProofs
+import Solcore.Syntax.Parser.Internal.StructProofs
 import Solcore.Syntax.Parser.Internal.ExportProofs
 import Solcore.Syntax.Parser.Internal.FileProofs
 import Solcore.Syntax.Parser.Internal.ImplProofs
