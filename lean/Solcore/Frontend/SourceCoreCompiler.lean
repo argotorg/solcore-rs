@@ -197,7 +197,9 @@ not known there; a run that calls the function runs it with the argument. A cons
 comptime locals are not run, as the plan does not check them, and neither are a method's, as a
 method cannot be compiled on its own: one whose initializer is deferred is refused. The slice stands
 for its function in the program it is compiled with, so a run that reaches that function again
-reaches the slice. -/
+reaches the slice. The run reads and leaves no state because every builtin a function reaches is
+pure (`BuiltinFunctionId`: the integer functions, the conversions and `std.opcodes`' word
+functions); a builtin that reads or writes state must be refused by the run when one is added. -/
 
 namespace StagedRun
 
