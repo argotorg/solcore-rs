@@ -308,6 +308,9 @@ below come from running upstream's own test programs through Lean's native front
     it. Inference produces the form next;
   - a trait method's own type parameters, with their `where` predicates, are instantiated at
     each call;
+  - a program implements the builtin `Int` at its own types and asks for it in `where`: a
+    literal at such a type is that implementation's `fromInteger` run at compile time on the
+    literal's value, and a failed run refuses the program;
   - `case .true` and `case .false` are the boolean patterns at a `bool` scrutinee, with a case
     of the Source's pattern relation;
   - an operator's type is its trait method's result, one product where the method has several,
@@ -346,14 +349,15 @@ below come from running upstream's own test programs through Lean's native front
   while staged, and a local assigned later wherever it is assigned, where upstream follows
   the value assigned to it. An operator whose trait method takes a second parameter of
   another type, or whose trait has two parameters, is refused, where upstream types the
-  operator as a call of the method; that waits for the trait method calls.
+  operator as a call of the method; that waits for the trait method calls. A function of a
+  comptime and a runtime parameter runs in Lean, whose comptime parameters are runtime values
+  behind a stage guard, where upstream refuses it (`SC0411`).
 - **Forms Lean's native frontend lacks,** in the order planned after the rules above:
   `struct` declarations with field reads, and with field writes at every place Lean's
   assignments take, where upstream writes a field only at a contract's storage variable
-  (`SC0201`); the `Int` trait at a program's own types and in `where`; two-parameter operator
-  traits, for shifts on declared types; std's errors and reverts; std's own types and traits;
-  strings and bytes; `#[derive]`; inline assembly; and contracts, with storage, dispatch and
-  the ABI.
+  (`SC0201`); two-parameter operator traits, for shifts on declared types; std's errors and
+  reverts; std's own types and traits; strings and bytes; `#[derive]`; inline assembly; and
+  contracts, with storage, dispatch and the ABI.
 - **The integer types stay builtin for now.** Upstream defines them in std, over `word` and
   the opcode functions. Whether Lean takes them from std's code is decided by differential
   testing, once the forms that std's integers need are in: a native mode with std's integers

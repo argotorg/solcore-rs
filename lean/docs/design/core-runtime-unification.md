@@ -108,8 +108,9 @@ syntax.
 ### Accepted bodies: the statement closure
 
 The general accepted-body route starts from the actual compiler receipt of one body invocation,
-`ActualBodyInvocation.Index`: a named cache row or a materialized contextual closure. In
-`CellAwareInvocationAcceptedFlow`
+`ActualBodyInvocation.Index`: a named cache row, a materialized contextual closure, or the body
+of a closure that an accepted lambda site of a named row formed (`Index.lambda`, over
+`LambdaBody`). In `CellAwareInvocationAcceptedFlow`
 ([AcceptedStatements](../../Solcore/SourceSemantics/CoreLowering/AcceptedStatements.lean)),
 `correct` closes the mixed-cell statement flows by induction over the actual accepted compiler tree
 (`AcceptedNamedBodyFlow.Tree`), not over a Source recognizer. Each branch uses the compiler's own
@@ -279,12 +280,29 @@ Direct calls are in [AcceptedCalls](../../Solcore/SourceSemantics/CoreLowering/A
   that index gives the `Port`. `CellAwareNamedValuePorts.ports` derives `ValuePorts` from the
   same inventory.
 - **The function model.** The root model (`CellAwarePhysicalFunctionOrigins.FunctionOrigins`) has
-  a leaf for a closure that an accepted lambda site formed (`FunctionOrigins.accepted`): its
-  captures, its actual code and history, the owner's captured slots, and the accepted receipt of
-  the code in place of the older body support (`AcceptedCode`), so no leaf admits an erased
-  closure. No theorem's text changed with it. A theorem that takes a represented value, heap or
-  step now covers such a closure, and one that concludes representation concludes it under the
-  model with that leaf. Nothing forms the leaf yet.
+  a leaf for a closure that an accepted lambda site formed (`FunctionOrigins.accepted`). It keeps
+  the closure's captures, its actual code and history, the creation frame paired with its
+  Source, the captured slots (its owner's frame reference and the global cells at their
+  physical locations) and the accepted receipt of its code (`AcceptedCode`): the row's header
+  and compilation, the named policy and body lowerer, the row's context, empty substitution,
+  Source and reason words, unique nodes, runtime parameters and result, copied captures,
+  monomorphic context locals, the row's ledger and the creation scope's declarations. Each
+  field is proved where the closure is formed, so no leaf admits an erased closure. No
+  theorem's text changed with the leaf. A theorem that takes a represented value, heap or step
+  now covers such a closure, and one that concludes representation concludes it under the
+  model with that leaf.
+- **Closures at named rows.** `AcceptedLambdaFormation` forms the leaf at a lambda site and
+  gives the site its heads, and `AcceptedLambdaApplication` applies such a closure in both
+  directions: its body runs at its own index (`ActualBodyInvocation.Index.lambda`) through the
+  statement flow's `correct`. `CellAwareInvocationPhysical.Physical` also keeps the frame's
+  metadata at the invocation's own Source (`frameSource`) and the row's packed argument bundle
+  just past the scope (`bundle`, at `ActualBodyInvocation.Index.parameterType`); each builder
+  proves both. The accepted route takes a lambda only where every local in its scope is a
+  copied binder, one declared once and monomorphically, and no two share an identifier, so
+  that no generalized local and no match scrutinee is in scope; closures that capture
+  generalized locals wait for the unit that connects generalized declarations. The family
+  does not use these heads yet: the indirect application's closure cases, the nested site and
+  a fixture follow.
 - **The public root.** `CellAwareInvocationAcceptedCallEntry` is the body-trace counterpart of the
   row lemma in both directions (`preserves_selected`, `reflects_selected`), packaged as the root's
   `NamedResultAt` with the restored caller's post-admission. In
