@@ -140,6 +140,14 @@ inductive BinderDefaultStage : TypedBinder → Stage → Prop where
       (notComptimeOnly : ¬ ComptimeOnlyType binder.scheme.body) :
       BinderDefaultStage binder .runtime
 
+/-- The stage a statement `let` requests for its binder from its initializer's stage: a comptime
+local (`TypedBinder.comptimeLocal`, a `let` annotated `comptime<T>`) requests the compile-time stage
+unless its initializer is runtime, as upstream's checker takes a deferred initializer there as an
+obligation, which the compiler discharges by running it; any other binder requests its
+initializer's stage. -/
+def letRequestedStage (binder : TypedBinder) (initializer : Stage) : Stage :=
+  if binder.comptimeLocal && initializer != .runtime then .comptime else initializer
+
 /-- Extend a scope with every retained binder at one requested stage. -/
 inductive BindersGetStage (source : TypedSource) (requested : Stage) :
     StageScope → List TypedBinder → StageScope → Prop where
@@ -565,8 +573,8 @@ mutual
         (contains : SourceSemantics.ContainsStatement source id node)
         (form_eq : node.form = .letDecl binder (some initializer))
         (initializerStages : HasStage source scope initializer initializerStage)
-        (binderStage : BinderGetsStage source scope binder.id initializerStage
-          actual final) :
+        (binderStage : BinderGetsStage source scope binder.id
+          (letRequestedStage binder initializerStage) actual final) :
         StatementStages source scope id final
     | returnUnit
         {scope : StageScope} {id : StatementId} {node : StatementNode}

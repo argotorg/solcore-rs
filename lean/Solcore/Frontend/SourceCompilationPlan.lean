@@ -116,8 +116,8 @@ inductive RuntimeError where
       (caller : Key) (use : ExpressionId) (callee : Key)
       (actual : SourceStageAnalysis.Stage)
   /-- A comptime local (`TypedBinder.comptimeLocal`) whose binder is not comptime-staged:
-  its value is not known while staged (upstream's `SC0241`), it is assigned, or it has no
-  value (`SC0409`). -/
+  its initializer is runtime (upstream's `SC0241`), it is assigned, or it has no value
+  (`SC0409`). -/
   | comptimeLetStageMismatch
       (caller : Key) (binder : Resolved.LocalId)
       (actual : Option SourceStageAnalysis.Stage)
@@ -2400,8 +2400,8 @@ private def validateSpecializationStaging
             | _ => throw (.stagedExpressionType expression.id expression.type)
       | .statement statement =>
           -- A comptime local, a `let` annotated `comptime<T>`, holds a value known while
-          -- staged: its binder enters its scope comptime-staged, so its initializer is comptime
-          -- and it is never assigned. The compiler then runs that initializer.
+          -- compiling: its binder enters its scope comptime-staged, so its initializer is not
+          -- runtime and it is never assigned. The compiler then runs that initializer.
           match statement.form with
           | .letDecl binder _ =>
               if binder.comptimeLocal then

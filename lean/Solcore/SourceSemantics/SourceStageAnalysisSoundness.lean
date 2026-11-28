@@ -1815,8 +1815,11 @@ theorem analyzeStatementFormWith_sound
           exact ⟨finalValid, .letUninitialized contains form binderStages⟩
       | some initializer =>
           change (analyzeExpression environment state initializer >>= fun pair =>
-              registerBinder source.owner environment pair.2 binder.id
-                pair.1) = .ok (finalEnvironment, finalState) at success
+              (pure (pair.1.letRequested binder, pair.2) :
+                  Except Frontend.SourceStageAnalysis.Error
+                    (Frontend.SourceStageAnalysis.Stage × Traversal)) >>= fun pair =>
+                registerBinder source.owner environment pair.2 binder.id pair.1) =
+            .ok (finalEnvironment, finalState) at success
           cases analyzed : analyzeExpression environment state initializer with
           | error problem =>
               rw [analyzed] at success
@@ -1824,13 +1827,18 @@ theorem analyzeStatementFormWith_sound
           | ok pair =>
               rcases pair with ⟨stage, expressionState⟩
               rw [analyzed] at success
+              change registerBinder source.owner environment expressionState
+                binder.id (stage.letRequested binder) =
+                  .ok (finalEnvironment, finalState) at success
               obtain ⟨expressionValid, initializerStages⟩ :=
                 expressionSound environment state initializer stage
                   expressionState valid analyzed
               obtain ⟨finalValid, actual, binderStages⟩ :=
                 registerBinder_sound source environment expressionState
-                  finalState binder.id stage finalEnvironment expressionValid
-                  success
+                  finalState binder.id (stage.letRequested binder)
+                  finalEnvironment expressionValid success
+              rw [Frontend.SourceStageAnalysis.Stage.letRequested_toSemantic]
+                at binderStages
               exact ⟨finalValid, .letInitialized contains form
                 initializerStages binderStages⟩
   | returnStmt value =>

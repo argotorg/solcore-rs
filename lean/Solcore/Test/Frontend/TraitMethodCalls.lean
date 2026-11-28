@@ -17,7 +17,8 @@ answers (`testUnchanged`), and the ones upstream refuses are refused (`testRefus
 a source upstream's pinned checker was probed with (`.upstream/trait-call-survey/`), and an accepted
 one runs at 9 and 2^256 − 1 with the results upstream's checked Hull gives. The differences that
 stay are in `testDifferences`: a receiver's method, `a0.size()`, waits for its own unit, and a
-method call is deferred where upstream evaluates it while staged.
+method call at a comptime parameter is deferred where upstream evaluates it while staged. A method
+call bound to a comptime local is run while compiling, so it is accepted with upstream's result.
 -/
 
 set_option autoImplicit false
@@ -215,6 +216,9 @@ private def testAccepted : IO Unit := do
     "toArray(a0)" [4, 4]
   expectResults "B09 an own method named like std's require, no import" [] ownRequire
     "require(a0)" [2, 2]
+  -- Upstream evaluates the call while staged; Lean's compiler runs it.
+  expectResults "U03 a method call bound to a comptime local" [] [size, atWord]
+    "{ let k: comptime<word> = 3; let c: comptime<word> = size(k); return c; }" [3, 3]
 
 /-- The forms around a method call, as Lean read them before. -/
 private def testUnchanged : IO Unit := do
@@ -343,13 +347,11 @@ private def testDifferences : IO Unit := do
   -- own unit.
   expectRefused "T18 a receiver's method" [] [size, atWord] "a0.size()" "check"
   -- A method call is deferred, as an ordinary call is, where upstream evaluates it while staged
-  -- and accepts these with 3.
+  -- and accepts these with 3; the call guard refuses a deferred argument.
   expectRefused "U01 a method call at a comptime parameter" [] [size, atWord, static]
     "{ let k: comptime<word> = 3; return s(size(k)); }" "compile"
   expectRefused "U02 qualified, at a comptime parameter" [] [size, atWord, static]
     "{ let k: comptime<word> = 3; return s(Size.size(k)); }" "compile"
-  expectRefused "U03 a method call bound to a comptime local" [] [size, atWord]
-    "{ let k: comptime<word> = 3; let c: comptime<word> = size(k); return c; }" "compile"
 
 def run : IO Unit := do
   testAccepted

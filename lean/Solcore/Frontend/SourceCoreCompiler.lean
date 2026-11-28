@@ -195,7 +195,9 @@ slice reads a value not known while compiling, or when its run faults or does no
 local that reads a comptime parameter of its function is not run in that function, whose argument is
 not known there; a run that calls the function runs it with the argument. A constant function's
 comptime locals are not run, as the plan does not check them, and neither are a method's, as a
-method cannot be compiled on its own: one whose initializer is deferred is refused. -/
+method cannot be compiled on its own: one whose initializer is deferred is refused. The slice stands
+for its function in the program it is compiled with, so a run that reaches that function again
+reaches the slice. -/
 
 namespace StagedRun
 

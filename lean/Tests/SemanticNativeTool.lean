@@ -41,7 +41,7 @@ structure Request where
   specializationBudget : Nat
   executionFuel : Nat
   /-- The fuel of each comptime local's run while compiling (`SourceCompiler.Options.stagingFuel`),
-  the execution fuel when absent. -/
+  the compiler's default when absent. -/
   stagingFuel : Option Nat := none
   deriving FromJson
 
@@ -192,7 +192,7 @@ def run (request : Request) : IO Json := do
     checkingFuel := request.checkingFuel
     compilationFuel := request.compilationFuel
     specializationBudget := request.specializationBudget
-    stagingFuel := request.stagingFuel.getD request.executionFuel
+    stagingFuel := request.stagingFuel.getD ({} : SourceCompiler.Options).stagingFuel
   }
   let seed := SourceCompiler.Seed.named loaded.workspace.entry.toModuleId request.function
   let before := [("load", loadedAt - started), ("check", checkedAt - loadedAt)]

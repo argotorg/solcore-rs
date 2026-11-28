@@ -56,6 +56,18 @@ def toSemantic : Stage → SourceSemantics.Staging.Stage
   | .runtime => .runtime
   | .deferred => .deferred
 
+/-- The stage a statement `let` requests for its binder from its initializer's stage
+(`Staging.letRequestedStage`): compile-time for a comptime local whose initializer is not
+runtime. -/
+def letRequested (binder : TypedBinder) (stage : Stage) : Stage :=
+  if binder.comptimeLocal && stage != .runtime then .comptime else stage
+
+theorem letRequested_toSemantic (binder : TypedBinder) (stage : Stage) :
+    (stage.letRequested binder).toSemantic =
+      SourceSemantics.Staging.letRequestedStage binder stage.toSemantic := by
+  unfold letRequested SourceSemantics.Staging.letRequestedStage
+  cases stage <;> cases binder.comptimeLocal <;> rfl
+
 end Stage
 
 /-- The stage assigned to one expression occurrence. -/
@@ -572,7 +584,9 @@ def analyzeStatementFormWith (source : TypedSource) (node : StatementNode)
   | .letDecl binder initializer => do
       let (stage, state) ← match initializer with
         | none => pure (Stage.deferred, state)
-        | some initializer => analyzeItemExpression state initializer
+        | some initializer => do
+            let (stage, state) ← analyzeItemExpression state initializer
+            pure (stage.letRequested binder, state)
       registerBinder source.owner environment state binder.id stage
   | .returnStmt value => do
       let state ← match value with

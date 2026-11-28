@@ -10,7 +10,9 @@ comptime-staged in Lean's own stage analysis (`Syntax.Unchecked.mark`,
 runs its initializer once (`SourceCoreCompiler.stageComptimeLocals`). It takes a constant
 function's value, a literal, another comptime local, an operator on literals and a value passed
 through a comptime parameter, at `word` and `bool`, also inside a constant function, and it reaches
-runtime arithmetic and a comptime parameter (`testAccepted`). The forms around it keep their
+runtime arithmetic and a comptime parameter, and it takes an ordinary function's call on literals,
+which Lean's staging defers and the run computes, as upstream evaluates it while staged
+(`testAccepted`). The forms around it keep their
 answers (`testUnchanged`). A runtime initializer, a later assignment and a missing initializer are
 refused, as upstream refuses them (`SC0241`, `SC0411`, `SC0409`), and so are a constant function's
 call that never finishes, whose run runs out of fuel, as upstream's evaluation finds a cycle
@@ -20,12 +22,12 @@ match binder over a comptime local's part or a literal's is compile-time, which 
 its local is left as Lean's staging has it (`testAccepted`). Each case is a source upstream's
 pinned checker was probed with, and an accepted one runs at 9 and 2^256 − 1 with the results
 upstream's checked Hull gives. One case is Lean's own: a constant function's conversion that
-reverts, whose run faults, as upstream's pinned checker has no `uint8`. Four differences stay
-(`testDifferences`): an ordinary function's call on literals, which upstream evaluates while staged
-and Lean's staging defers, is refused; a comptime local in a tuple, which upstream's Hull lowering
-cannot represent (`SC0411`), is accepted; and so are a match binder over a comptime parameter's
+reverts, whose run faults, as upstream's pinned checker has no `uint8`. Three differences stay
+(`testDifferences`): a comptime local in a tuple, which upstream's Hull lowering cannot represent
+(`SC0411`), is accepted, and so are a match binder over a comptime parameter's
 part, whose parameter upstream leaves in runtime code (`SC0411`), and a loop header's binder that
-is never assigned, which upstream reads as runtime (`SC0409`).
+is never assigned, which upstream reads as runtime (`SC0409`). Proposal 5's cases are
+`Tests.StagedCalls`.
 -/
 
 set_option autoImplicit false
@@ -137,6 +139,9 @@ private def testAccepted : IO Unit := do
     "{ let w: word = k(); let c: comptime<word> = w; return c; }" [7, 7]
   expectResults "in a runtime branch" [constant]
     "{ let c: comptime<word> = k(); if (a0 == 9) { return c; } return 0; }" [7, 0]
+  expectResults "an ordinary function's call on literals"
+    ["function r(x: word) returns (word) { return x; }"]
+    "{ let c: comptime<word> = r(7); return c; }" [7, 7]
   expectResults "from a match binder over a comptime local's part" []
     ("{ let p: comptime<word> = 7; match (p, a0) { case (a, b) { let c: comptime<word> = a; " ++
       "return primAddWord(c, b); } } }") [16, 6]
@@ -184,7 +189,7 @@ private def testRefused : IO Unit := do
         "return a[i]; }")]
     "{ let c: comptime<word> = k(); return c; }" "compile"
 
-/-- The four differences from upstream that stay. -/
+/-- The three differences from upstream that stay. -/
 private def testDifferences : IO Unit := do
   -- Upstream's M01: `SC0411`, its comptime parameter `p` is left in runtime code, as K46's.
   expectResults "from a match binder over a comptime parameter's part"
@@ -194,11 +199,6 @@ private def testDifferences : IO Unit := do
   expectResults "from a loop header's binder never assigned" ["import * from std;"]
     ("{ let s: word = 0; for (let k: word = 5; s < 5; s = s + 1) { let c: comptime<word> = k; " ++
       "s = s + c; } return s; }") [6, 6]
-  -- Upstream evaluates `r(7)` while staged and accepts it with 7; Lean's staging defers an
-  -- ordinary function's call, so the local is not comptime-staged.
-  expectRefused "an ordinary function's call on literals"
-    ["function r(x: word) returns (word) { return x; }"]
-    "{ let c: comptime<word> = r(7); return c; }" "compile"
   -- Upstream's Hull lowering cannot represent `pair(comptime word, word)` (`SC0411`); Lean's
   -- local holds a `word`.
   expectResults "in a tuple" [constant]
@@ -210,6 +210,6 @@ def run : IO Unit := do
   testUnchanged
   testRefused
   testDifferences
-  IO.println "comptime locals: upstream's forms, refusals and results, and the four differences GREEN"
+  IO.println "comptime locals: upstream's forms, refusals and results, and the three differences GREEN"
 
 end Tests.ComptimeLocals
