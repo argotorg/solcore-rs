@@ -295,7 +295,20 @@ below come from running upstream's own test programs through Lean's native front
     calls, or of the local of a function type it reads, and a tuple's elements against an
     expected product's components, so an unannotated lambda's result, a leading dot and
     `.true` or `.false` reach their types there; a hint only unifies, so where it would plan
-    a coercion the arguments are inferred on their own.
+    a coercion the arguments are inferred on their own;
+  - `case .true` and `case .false` are the booleans' patterns at a `bool` scrutinee, as `true`
+    and `false` are, with one case of the Source's pattern relation
+    (`MatchPatternSourceRepresents.leadingDotBool`);
+  - a trait method is called by its name, with upstream's lookup order: a local, a function
+    or builtin, the method, then a same-name constructor. Bare `m(args)` is the one method of
+    that name among the module's own traits, and `T.m(args)` the method of the trait the
+    module declares or imports as `T`. Its arguments are inferred against the method's
+    parameter types. The native compiler calls the implementation method that the call's
+    primary requirement selects, and direct linking inlines it. A method called on a
+    receiver, `x.m(args)`, is a unit to come;
+  - a program's own or imported trait named `Typedef`, `Length` or `CanStore`, and an own
+    method named `toArray` or `lidx`, come before Lean's compiler forms of those names, as
+    upstream reads them as the program's own.
 
   To come, as checker rules:
   - `.true` or `.false` as an operand of `&&` or `||`, where Lean's inference passes no
@@ -303,18 +316,11 @@ below come from running upstream's own test programs through Lean's native front
   - an operator that Lean's operator form cannot type is a call of the method it names, as
     upstream reads every operator: a shift at a declared type, a trait of two parameters, a
     second parameter of another type, or a method with several results. No Source rule
-    changes, and the builtin shifts stay;
-  - a trait named `Typedef`, `Length` or `CanStore` that a program declares or imports is
-    reached before Lean's compiler form of that name, as upstream reaches it.
+    changes, and the builtin shifts stay.
 
   To come, with a Source rule each:
   - a compound assignment at a program's own type or at a type variable runs the operator's
     trait method, with its place evaluated once;
-  - a trait method is called by its name, with upstream's lookup order: a local, a function
-    or builtin, the method, then a same-name constructor. The Source's form and its rules are
-    built (`ExpressionForm.methodCall`), and both compilers lower it: the native compiler calls
-    the implementation method that its primary requirement selects, and direct linking inlines
-    it. Inference produces the form next;
   - a trait method's own type parameters, with their `where` predicates, are instantiated at
     each call;
   - a program implements the builtin `Int` at its own types and asks for it in `where`: a
@@ -323,8 +329,6 @@ below come from running upstream's own test programs through Lean's native front
     built (`ExpressionForm.fromIntegerLiteral`), with the well-formedness of such an
     implementation. The name, the signatures, resolution and inference come next, then the
     compile-time run;
-  - `case .true` and `case .false` are the boolean patterns at a `bool` scrutinee, with a case
-    of the Source's pattern relation;
   - `panic(code)` is a builtin function that takes one `word` and returns the unit, whose
     meaning is the Source's panic fault with that code, and the fault's code becomes a word;
     `mstore`, `revert_` and `invalid` stay refused.
@@ -358,13 +362,16 @@ below come from running upstream's own test programs through Lean's native front
   it, so a type that nothing fixes is refused only where specialization reaches it. An
   initializer that Lean's staging defers, an ordinary function's call or a lambda, is refused
   at a comptime local, where upstream evaluates it while staged. Lean's staging also defers
-  a constructor of compile-time values at a comptime parameter, where upstream evaluates it
-  while staged, and a local assigned later wherever it is assigned, where upstream follows
-  the value assigned to it. A function of a comptime and a runtime parameter runs in Lean,
-  whose comptime parameters are runtime values behind a stage guard, where upstream refuses it
-  (`SC0411`). A call whose callee is not a name, such as a call's result or a lambda called in
-  place, gives its arguments no hints, so an argument that needs one, a leading dot or a
-  lambda's untyped parameter, is refused where upstream accepts it.
+  a constructor of compile-time values and a trait method's call at a comptime parameter,
+  where upstream evaluates them while staged, and a local assigned later wherever it is
+  assigned, where upstream follows the value assigned to it. Lean's forms for std's
+  `Typedef.abs` and `Typedef.rep` stand where a program does not import std's `Typedef`,
+  where upstream refuses them until the program imports it by name. A function of a
+  comptime and a runtime parameter runs in Lean, whose comptime parameters are runtime
+  values behind a stage guard, where upstream refuses it (`SC0411`). A call whose callee is
+  not a name, such as a call's result or a lambda called in place, gives its arguments no
+  hints, so an argument that needs one, a leading dot or a lambda's untyped parameter, is
+  refused where upstream accepts it.
 - **Forms Lean's native frontend lacks,** in the order planned after the rules above:
   `struct` declarations with field reads, and with field writes at every place Lean's
   assignments take, where upstream writes a field only at a contract's storage variable
