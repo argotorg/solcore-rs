@@ -1965,6 +1965,284 @@ end Solcore.Syntax.DeclarativeGrammar
 end
 
 section
+/-! Exact values and rejection endpoints for struct fields, bodies and declarations. -/
+
+set_option autoImplicit false
+
+namespace Solcore.Syntax.DeclarativeGrammar
+
+private theorem struct_absent_conflicts_exact {kind : TokenKind}
+    {input output : Remainder} {span : SourceSpan}
+    (absent : TokenKindAbsentAt input.tokens input.endIndex input.cursor kind)
+    (parsed : ExactTokenParses kind input span output) : False :=
+  absent ⟨span, parsed.1⟩
+
+/-- A successful struct field fixes its name and type. -/
+theorem StructFieldOrdinaryParses.value_unique
+    {input : Remainder} {left right : Syntax.Identifier × Syntax.TypeExpr}
+    {afterLeft afterRight : Remainder}
+    (leftParsed : StructFieldOrdinaryParses input left afterLeft)
+    (rightParsed : StructFieldOrdinaryParses input right afterRight) :
+    left = right := by
+  cases leftParsed with
+  | parsed leftColonSpan leftSemicolonSpan leftName leftColon leftType leftSemicolon =>
+      cases rightParsed with
+      | parsed rightColonSpan rightSemicolonSpan rightName rightColon rightType
+            rightSemicolon =>
+          rcases identifierExactOutcomeSpec.successResultUnique leftName rightName with
+            ⟨nameEq, afterNameEq⟩
+          subst nameEq
+          subst afterNameEq
+          have afterColonEq := leftColon.output_unique rightColon
+          subst afterColonEq
+          rcases typeExprExactOutcomeSpec.successResultUnique leftType rightType with
+            ⟨typeEq, afterTypeEq⟩
+          subst typeEq
+          rfl
+
+/-- A successful struct field fixes its value and final remainder. -/
+theorem StructFieldOrdinaryParses.result_unique
+    {input : Remainder} {left right : Syntax.Identifier × Syntax.TypeExpr}
+    {afterLeft afterRight : Remainder}
+    (leftParsed : StructFieldOrdinaryParses input left afterLeft)
+    (rightParsed : StructFieldOrdinaryParses input right afterRight) :
+    left = right ∧ afterLeft = afterRight :=
+  ⟨StructFieldOrdinaryParses.value_unique leftParsed rightParsed,
+    StructFieldOrdinaryParses.output_unique leftParsed rightParsed⟩
+
+/-- The four-stage struct-field rejection sequence has one endpoint. -/
+theorem StructFieldRejects.output_unique
+    {input left right : Remainder}
+    (leftRejected : StructFieldRejects input left)
+    (rightRejected : StructFieldRejects input right) : left = right := by
+  cases leftRejected <;> cases rightRejected <;>
+    grind (ematch := 10) [struct_absent_conflicts_exact,
+      ExactTokenParses.output_unique,
+      identifierExactOutcomeSpec.successOutputUnique,
+      identifierExactOutcomeSpec.successRejectDisjoint,
+      identifierExactOutcomeSpec.rejectOutputUnique,
+      typeExprExactOutcomeSpec.successOutputUnique,
+      typeExprExactOutcomeSpec.successRejectDisjoint,
+      typeExprExactOutcomeSpec.rejectOutputUnique]
+
+/-- Struct fields have fully exact ordinary outcomes. -/
+theorem structFieldExactOutcomeSpec :
+    ExactDeterministicOutcomeSpec StructFieldOrdinaryParses StructFieldRejects where
+  toDeterministicOutcomeSpec := structFieldDeterministicOutcomeSpec
+  successValueUnique := StructFieldOrdinaryParses.value_unique
+  rejectOutputUnique := StructFieldRejects.output_unique
+
+/-- A successful struct-field tail fixes its fields, closing span, and final remainder. -/
+theorem StructFieldTailOrdinaryParses.result_unique
+    {input : Remainder}
+    {leftFields rightFields : List (Syntax.Identifier × Syntax.TypeExpr)}
+    {leftClosingSpan rightClosingSpan : SourceSpan}
+    {afterLeft afterRight : Remainder}
+    (leftParsed : StructFieldTailOrdinaryParses input leftFields leftClosingSpan afterLeft)
+    (rightParsed : StructFieldTailOrdinaryParses input rightFields rightClosingSpan
+      afterRight) :
+    leftFields = rightFields ∧ leftClosingSpan = rightClosingSpan ∧
+      afterLeft = afterRight := by
+  induction leftParsed generalizing rightFields rightClosingSpan afterRight with
+  | close leftClosingSpan leftClosing =>
+      cases rightParsed with
+      | close rightClosingSpan rightClosing =>
+          rcases leftClosing.result_unique rightClosing with ⟨closingSpanEq, outputEq⟩
+          exact ⟨rfl, closingSpanEq, outputEq⟩
+      | next rightClosingAbsent rightField rightProgress rightTail =>
+          exact False.elim (struct_absent_conflicts_exact rightClosingAbsent leftClosing)
+  | next leftClosingAbsent leftField leftProgress leftTail inductionHypothesis =>
+      cases rightParsed with
+      | close rightClosingSpan rightClosing =>
+          exact False.elim (struct_absent_conflicts_exact leftClosingAbsent rightClosing)
+      | next rightClosingAbsent rightField rightProgress rightTail =>
+          rcases structFieldExactOutcomeSpec.successResultUnique leftField rightField with
+            ⟨fieldEq, afterFieldEq⟩
+          subst fieldEq
+          subst afterFieldEq
+          rcases inductionHypothesis rightTail with ⟨fieldsEq, closingSpanEq, outputEq⟩
+          subst fieldsEq
+          exact ⟨rfl, closingSpanEq, outputEq⟩
+
+/-- Rejection of the prioritized field loop fixes its failing endpoint. -/
+theorem StructFieldTailRejects.output_unique
+    {input left right : Remainder}
+    (leftRejected : StructFieldTailRejects input left)
+    (rightRejected : StructFieldTailRejects input right) : left = right := by
+  induction leftRejected generalizing right with
+  | fieldRejected leftClosingAbsent leftField =>
+      cases rightRejected with
+      | fieldRejected rightClosingAbsent rightField =>
+          exact structFieldExactOutcomeSpec.rejectOutputUnique leftField rightField
+      | laterRejected rightClosingAbsent rightField rightProgress rightTail =>
+          exact False.elim (structFieldExactOutcomeSpec.successRejectDisjoint leftField
+            ⟨_, _, rightField⟩)
+  | laterRejected leftClosingAbsent leftField leftProgress leftTail inductionHypothesis =>
+      cases rightRejected with
+      | fieldRejected rightClosingAbsent rightField =>
+          exact False.elim (structFieldExactOutcomeSpec.successRejectDisjoint rightField
+            ⟨_, _, leftField⟩)
+      | laterRejected rightClosingAbsent rightField rightProgress rightTail =>
+          have afterFieldEq :=
+            structFieldExactOutcomeSpec.successOutputUnique leftField rightField
+          subst afterFieldEq
+          exact inductionHypothesis rightTail
+
+/-- The single-value tail adapter fixes its closing span and field list. -/
+theorem StructFieldTailOrdinaryOutcomeParses.value_unique
+    {input : Remainder}
+    {left right : SourceSpan × List (Syntax.Identifier × Syntax.TypeExpr)}
+    {afterLeft afterRight : Remainder}
+    (leftParsed : StructFieldTailOrdinaryOutcomeParses input left afterLeft)
+    (rightParsed : StructFieldTailOrdinaryOutcomeParses input right afterRight) :
+    left = right := by
+  rcases StructFieldTailOrdinaryParses.result_unique leftParsed rightParsed with
+    ⟨fieldsEq, closingSpanEq, outputEq⟩
+  exact Prod.ext closingSpanEq fieldsEq
+
+/-- Prioritized struct-field tails have fully exact ordinary outcomes. -/
+theorem structFieldTailExactOutcomeSpec :
+    ExactDeterministicOutcomeSpec StructFieldTailOrdinaryOutcomeParses
+      StructFieldTailRejects where
+  toDeterministicOutcomeSpec := structFieldTailDeterministicOutcomeSpec
+  successValueUnique := StructFieldTailOrdinaryOutcomeParses.value_unique
+  rejectOutputUnique := StructFieldTailRejects.output_unique
+
+/-- A successful complete struct body fixes its span, fields, and remainder. -/
+theorem StructBodyOrdinaryParses.result_unique
+    {input : Remainder} {leftSpan rightSpan : SourceSpan}
+    {leftFields rightFields : List (Syntax.Identifier × Syntax.TypeExpr)}
+    {afterLeft afterRight : Remainder}
+    (leftParsed : StructBodyOrdinaryParses input leftSpan leftFields afterLeft)
+    (rightParsed : StructBodyOrdinaryParses input rightSpan rightFields afterRight) :
+    leftSpan = rightSpan ∧ leftFields = rightFields ∧ afterLeft = afterRight := by
+  cases leftParsed with
+  | parsed leftOpeningSpan leftClosingSpan leftOpening leftFieldsParsed =>
+      cases rightParsed with
+      | parsed rightOpeningSpan rightClosingSpan rightOpening rightFieldsParsed =>
+          rcases leftOpening.result_unique rightOpening with
+            ⟨openingSpanEq, afterOpeningEq⟩
+          subst openingSpanEq
+          subst afterOpeningEq
+          rcases leftFieldsParsed.result_unique rightFieldsParsed with
+            ⟨fieldsEq, closingSpanEq, outputEq⟩
+          subst fieldsEq
+          subst closingSpanEq
+          exact ⟨rfl, rfl, outputEq⟩
+
+/-- The single-value body adapter fixes its body span and field list. -/
+theorem StructBodyOrdinaryOutcomeParses.value_unique
+    {input : Remainder}
+    {left right : SourceSpan × List (Syntax.Identifier × Syntax.TypeExpr)}
+    {afterLeft afterRight : Remainder}
+    (leftParsed : StructBodyOrdinaryOutcomeParses input left afterLeft)
+    (rightParsed : StructBodyOrdinaryOutcomeParses input right afterRight) :
+    left = right := by
+  rcases StructBodyOrdinaryParses.result_unique leftParsed rightParsed with
+    ⟨spanEq, fieldsEq, outputEq⟩
+  exact Prod.ext spanEq fieldsEq
+
+/-- Complete struct-body rejection fixes its first failing endpoint. -/
+theorem StructBodyRejects.output_unique
+    {input left right : Remainder}
+    (leftRejected : StructBodyRejects input left)
+    (rightRejected : StructBodyRejects input right) : left = right := by
+  cases leftRejected with
+  | openingMissing leftOpeningAbsent =>
+      cases rightRejected with
+      | openingMissing => rfl
+      | tailRejected rightOpeningSpan rightOpening rightTail =>
+          exact False.elim (struct_absent_conflicts_exact leftOpeningAbsent rightOpening)
+  | tailRejected leftOpeningSpan leftOpening leftTail =>
+      cases rightRejected with
+      | openingMissing rightOpeningAbsent =>
+          exact False.elim (struct_absent_conflicts_exact rightOpeningAbsent leftOpening)
+      | tailRejected rightOpeningSpan rightOpening rightTail =>
+          have afterOpeningEq := leftOpening.output_unique rightOpening
+          subst afterOpeningEq
+          exact leftTail.output_unique rightTail
+
+/-- Complete struct bodies have fully exact ordinary outcomes. -/
+theorem structBodyExactOutcomeSpec :
+    ExactDeterministicOutcomeSpec StructBodyOrdinaryOutcomeParses StructBodyRejects where
+  toDeterministicOutcomeSpec := structBodyDeterministicOutcomeSpec
+  successValueUnique := StructBodyOrdinaryOutcomeParses.value_unique
+  rejectOutputUnique := StructBodyRejects.output_unique
+
+/-- At any fixed supplied derive attribute, successful struct declarations fix the complete
+enum declaration they stand for. -/
+theorem StructDeclOrdinaryParses.value_unique
+    (deriveAttribute : Option Syntax.DeriveAttribute)
+    {input : Remainder} {left right : Syntax.EnumDecl}
+    {afterLeft afterRight : Remainder}
+    (leftParsed : StructDeclOrdinaryParses deriveAttribute input left afterLeft)
+    (rightParsed : StructDeclOrdinaryParses deriveAttribute input right afterRight) :
+    left = right := by
+  cases leftParsed with
+  | parsed leftMarkerSpan leftMarker leftName leftParameters leftBody =>
+      cases rightParsed with
+      | parsed rightMarkerSpan rightMarker rightName rightParameters rightBody =>
+          rcases leftMarker.result_unique rightMarker with ⟨markerSpanEq, afterMarkerEq⟩
+          subst markerSpanEq
+          subst afterMarkerEq
+          rcases identifierExactOutcomeSpec.successResultUnique leftName rightName with
+            ⟨nameEq, afterNameEq⟩
+          subst nameEq
+          subst afterNameEq
+          rcases optionalGenericParametersExactOutcomeSpec.successResultUnique
+              leftParameters rightParameters with ⟨parametersEq, afterParametersEq⟩
+          subst parametersEq
+          subst afterParametersEq
+          rcases StructBodyOrdinaryParses.result_unique leftBody rightBody with
+            ⟨bodySpanEq, fieldsEq, afterBodyEq⟩
+          subst bodySpanEq
+          subst fieldsEq
+          rfl
+
+/-- At any fixed supplied derive attribute, successful struct declarations fix their value and
+final remainder. -/
+theorem StructDeclOrdinaryParses.result_unique
+    (deriveAttribute : Option Syntax.DeriveAttribute)
+    {input : Remainder} {left right : Syntax.EnumDecl}
+    {afterLeft afterRight : Remainder}
+    (leftParsed : StructDeclOrdinaryParses deriveAttribute input left afterLeft)
+    (rightParsed : StructDeclOrdinaryParses deriveAttribute input right afterRight) :
+    left = right ∧ afterLeft = afterRight :=
+  ⟨StructDeclOrdinaryParses.value_unique deriveAttribute leftParsed rightParsed,
+    StructDeclOrdinaryParses.output_unique deriveAttribute leftParsed rightParsed⟩
+
+/-- The four-stage struct-declaration rejection sequence has one endpoint. -/
+theorem StructDeclRejects.output_unique
+    {input left right : Remainder}
+    (leftRejected : StructDeclRejects input left)
+    (rightRejected : StructDeclRejects input right) : left = right := by
+  cases leftRejected <;> cases rightRejected <;>
+    grind (ematch := 10) [struct_absent_conflicts_exact,
+      ExactTokenParses.output_unique,
+      identifierExactOutcomeSpec.successOutputUnique,
+      identifierExactOutcomeSpec.successRejectDisjoint,
+      identifierExactOutcomeSpec.rejectOutputUnique,
+      optionalGenericParametersExactOutcomeSpec.successOutputUnique,
+      optionalGenericParametersExactOutcomeSpec.successRejectDisjoint,
+      optionalGenericParametersExactOutcomeSpec.rejectOutputUnique,
+      structBodyExactOutcomeSpec.successOutputUnique,
+      structBodyExactOutcomeSpec.successRejectDisjoint,
+      structBodyExactOutcomeSpec.rejectOutputUnique]
+
+/-- For every fixed supplied derive attribute, complete struct declarations have fully exact
+ordinary outcomes. -/
+theorem structDeclExactOutcomeSpec
+    (deriveAttribute : Option Syntax.DeriveAttribute) :
+    ExactDeterministicOutcomeSpec (StructDeclOrdinaryParses deriveAttribute)
+      StructDeclRejects where
+  toDeterministicOutcomeSpec := structDeclDeterministicOutcomeSpec deriveAttribute
+  successValueUnique := StructDeclOrdinaryParses.value_unique deriveAttribute
+  rejectOutputUnique := StructDeclRejects.output_unique
+
+end Solcore.Syntax.DeclarativeGrammar
+end
+
+section
 -- leanmerge: from Solcore.Syntax.DeclarativeTypeAliasValueExactnessProperties
 /-! Unconditional exactness of recovery-aware type-alias values. -/
 

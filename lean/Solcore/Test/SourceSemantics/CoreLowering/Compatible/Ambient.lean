@@ -2895,7 +2895,7 @@ private def boxType : TypeSystem.Ty := .nominal owner []
 private def rootType : TypeSystem.Ty := .mapping .bool boxType
 private def signature : ProgramDataSignature := {
   id := owner, name := "Box", parameters := []
-  constructors := [⟨⟨owner, 0⟩, "Box", [], ⟨span, ⟨[], ⟨span, "Box"⟩, none⟩⟩⟩]
+  constructors := [⟨⟨owner, 0⟩, "Box", [], ⟨span, ⟨[], ⟨span, "Box"⟩, none, none⟩⟩⟩]
   source := ⟨span, ⟨none, ⟨span, "Box"⟩, none, span, []⟩⟩ }
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []⟩
 private def metadata : DataConstructorInstantiation := ⟨⟨owner, 0⟩, [], [], boxType⟩

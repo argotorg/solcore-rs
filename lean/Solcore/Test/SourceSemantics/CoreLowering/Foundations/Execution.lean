@@ -164,7 +164,7 @@ private def owner (index : Nat) : Resolved.DeclarationId := ⟨moduleId, index�
 private def span : Syntax.SourceSpan := ⟨⟨.main, "catalog_coverage.solc"⟩, 0, 1⟩
 private def nominal (index : Nat) : TypeSystem.Ty := .nominal (owner index) []
 private def constructor (dataIndex position : Nat) (name : String) (payloads : List TypeSystem.Ty) : ProgramDataConstructorSignature :=
-  ⟨⟨owner dataIndex, position⟩, name, payloads, ⟨span, ⟨[], ⟨span, name⟩, none⟩⟩⟩
+  ⟨⟨owner dataIndex, position⟩, name, payloads, ⟨span, ⟨[], ⟨span, name⟩, none, none⟩⟩⟩
 private def signature (index : Nat) (name : String) (constructors : List ProgramDataConstructorSignature) : ProgramDataSignature :=
   {id := owner index, name, parameters := [], constructors,
    source := ⟨span, ⟨none, ⟨span, name⟩, none, span, []⟩⟩}
@@ -264,7 +264,7 @@ private def owner (index : Nat) : Resolved.DeclarationId := ⟨moduleId, index�
 private def span : Syntax.SourceSpan := ⟨⟨.main, "catalog_prefix.solc"⟩, 0, 1⟩
 private def nominal (index : Nat) : TypeSystem.Ty := .nominal (owner index) []
 private def constructor (dataIndex position : Nat) (name : String) (payloads : List TypeSystem.Ty) : ProgramDataConstructorSignature :=
-  ⟨⟨owner dataIndex, position⟩, name, payloads, ⟨span, ⟨[], ⟨span, name⟩, none⟩⟩⟩
+  ⟨⟨owner dataIndex, position⟩, name, payloads, ⟨span, ⟨[], ⟨span, name⟩, none, none⟩⟩⟩
 private def signature (index : Nat) (name : String) (constructors : List ProgramDataConstructorSignature) : ProgramDataSignature :=
   {id := owner index, name, parameters := [], constructors,
    source := ⟨span, ⟨none, ⟨span, name⟩, none, span, []⟩⟩}

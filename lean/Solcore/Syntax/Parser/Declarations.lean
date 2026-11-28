@@ -16,7 +16,7 @@ import Solcore.Syntax.Type
 /-!
 Parsers for declarations.
 
-Main declarations: `functionDecl`, `constructorDecl`, `fallbackDecl`, `enumDecl`,
+Main declarations: `functionDecl`, `constructorDecl`, `fallbackDecl`, `enumDecl`, `structDecl`,
 `typeAlias`, `traitDecl`, `implDecl`, `contractDecl`, `deriveAttribute`.
 -/
 
@@ -363,6 +363,65 @@ def enumDecl
       constructors := body.constructors
     }
   }
+
+namespace StructInternals
+
+/-- Parse one struct field: a name, `:`, a type and the terminating `;`. -/
+def structField : Parser (Identifier × TypeExpr) := do
+  let name ← identifier .topItem
+  let _ ← symbol .colon .topItem
+  let type ← typeExpr
+  let _ ← symbol .semicolon .topItem
+  pure (name, type)
+
+structure StructBody where
+  span : SourceSpan
+  fields : List (Identifier × TypeExpr)
+
+def closeStructBody (opening : Token)
+    (fieldsRev : List (Identifier × TypeExpr)) : Parser StructBody := do
+  let closing ← symbol .rightBrace .topItem
+  pure {
+    span := SourceSpan.cover opening.span closing.span
+    fields := fieldsRev.reverse
+  }
+
+/-- The fields up to the closing brace, which has priority. -/
+def structFields (opening : Token) :
+    Nat → List (Identifier × TypeExpr) → State → Reply StructBody
+  | 0, _, state => .invariant (.fuelExhausted .topLevel state.currentSpan)
+  | fuel + 1, fieldsRev, state =>
+      if isSymbol state .rightBrace then
+        closeStructBody opening fieldsRev state
+      else
+        let before := state.cursor
+        match structField state with
+        | .ok value next =>
+            if next.cursor > before then
+              structFields opening fuel (value :: fieldsRev) next
+            else
+              .invariant (.noProgress .topLevel next.currentSpan)
+        | .reject failure next => .reject failure next
+        | .invariant error => .invariant error
+
+def structBody : Parser StructBody := fun state =>
+  match symbol .leftBrace .topItem state with
+  | .ok opening next =>
+      structFields opening (next.remainingCount + 1) [] next
+  | .reject failure next => .reject failure next
+  | .invariant error => .invariant error
+
+end StructInternals
+
+/-- Parse a `struct` declaration as the one-constructor enum declaration it stands for
+(`Syntax.structDeclOf`). -/
+def structDecl
+    (deriveAttribute : Option DeriveAttribute) : Parser EnumDecl := do
+  let marker ← contextual .struct .topItem
+  let name ← identifier .topItem
+  let parameters ← optionalGenericParameters
+  let body ← StructInternals.structBody
+  pure (structDeclOf deriveAttribute marker.span name parameters body.span body.fields)
 
 end Solcore.Syntax.Parser
 end

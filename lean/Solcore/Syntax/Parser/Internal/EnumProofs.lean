@@ -164,7 +164,7 @@ theorem enumConstructor_validFor :
           have outerValid := SourceSpan.cover_validFor nameSpanValid
             nameSpanValid nameSpanValid.2.1
           cases finished
-          exact ⟨⟨outerValid, by simp, nameSpanValid, by simp, by simp⟩,
+          exact ⟨⟨outerValid, by simp, nameSpanValid, by simp, by simp, by simp⟩,
             weakResult.2.1, weakResult.2.2⟩
       | some values =>
           have valuesValid : DelimitedList.ValidFor TypeExpr.ValidFor
@@ -187,7 +187,7 @@ theorem enumConstructor_validFor :
             valuesValid.1 (Nat.le_trans nameSpanValid.2.1
               (Nat.le_trans nameBeforeFields valuesValid.1.2.1))
           cases finished
-          refine ⟨⟨outerValid, by simp, nameSpanValid, ?_, ?_⟩,
+          refine ⟨⟨outerValid, by simp, nameSpanValid, ?_, ?_, by simp⟩,
             weakResult.2.1, weakResult.2.2⟩
           · intro retained member
             have retainedEq : retained = values := by simpa using member.symm

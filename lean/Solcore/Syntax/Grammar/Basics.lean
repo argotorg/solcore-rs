@@ -1753,6 +1753,67 @@ inductive EnumDeclParses (deriveAttribute : Option Syntax.DeriveAttribute) :
         }
       } output
 
+/-! Grammar of struct declarations, which stand for one-constructor enums. -/
+
+/-- Exact struct field: a name, `:`, a type and the terminating `;`. -/
+inductive StructFieldParses :
+    Remainder → Identifier × Syntax.TypeExpr → Remainder → Prop where
+  | parsed {input afterName afterColon afterType output : Remainder}
+      {name : Identifier} {type : Syntax.TypeExpr} (colonSpan semicolonSpan : SourceSpan)
+      (nameParsed : IdentifierParses input name afterName)
+      (colonToken : ExactTokenParses (.symbol .colon) afterName colonSpan afterColon)
+      (typeParsed : TypeExprParses afterColon type afterType)
+      (semicolonToken : ExactTokenParses (.symbol .semicolon) afterType semicolonSpan
+        output) :
+      StructFieldParses input (name, type) output
+
+/-- Forward-order fields ending at the exact closing struct brace. -/
+inductive StructFieldTailParses :
+    Remainder → List (Identifier × Syntax.TypeExpr) → SourceSpan → Remainder → Prop where
+  | close {input output : Remainder} (closingSpan : SourceSpan)
+      (closingToken : ExactTokenParses (.symbol .rightBrace) input closingSpan output) :
+      StructFieldTailParses input [] closingSpan output
+  | next {input afterField output : Remainder}
+      {field : Identifier × Syntax.TypeExpr} {fields : List (Identifier × Syntax.TypeExpr)}
+      {closingSpan : SourceSpan}
+      (closingAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.symbol .rightBrace))
+      (fieldParsed : StructFieldParses input field afterField)
+      (tail : StructFieldTailParses afterField fields closingSpan output) :
+      StructFieldTailParses input (field :: fields) closingSpan output
+
+/-- Exact braces, retained body span, and source-order struct fields. -/
+inductive StructBodyParses :
+    Remainder → SourceSpan → List (Identifier × Syntax.TypeExpr) → Remainder → Prop where
+  | parsed {input afterOpening output : Remainder}
+      {fields : List (Identifier × Syntax.TypeExpr)} (openingSpan closingSpan : SourceSpan)
+      (openingToken : ExactTokenParses (.symbol .leftBrace) input openingSpan afterOpening)
+      (fieldsParsed : StructFieldTailParses afterOpening fields closingSpan output) :
+      StructBodyParses input (SourceSpan.cover openingSpan closingSpan) fields output
+
+/--
+Exact struct declaration after an already supplied optional derive attribute: the enum
+declaration it stands for (`Syntax.structDeclOf`). The active remainder begins at the contextual
+`struct` marker.
+-/
+inductive StructDeclParses (deriveAttribute : Option Syntax.DeriveAttribute) :
+    Remainder → Syntax.EnumDecl → Remainder → Prop where
+  | parsed {input afterMarker afterName afterParameters output : Remainder}
+      {name : Identifier}
+      {parameters : Option Syntax.GenericParameters}
+      {bodySpan : SourceSpan}
+      {fields : List (Identifier × Syntax.TypeExpr)}
+      (markerSpan : SourceSpan)
+      (markerToken : ExactTokenParses
+        (.identifier ContextualKeyword.struct.spelling)
+        input markerSpan afterMarker)
+      (nameParsed : IdentifierParses afterMarker name afterName)
+      (parametersParsed : OptionalGenericParametersParses
+        afterName parameters afterParameters)
+      (bodyParsed : StructBodyParses afterParameters bodySpan fields output) :
+      StructDeclParses deriveAttribute input
+        (Syntax.structDeclOf deriveAttribute markerSpan name parameters bodySpan fields) output
+
 /-- Exact nonempty constructor-name list between parentheses. -/
 def ConstructorNamesParses
     (input : Remainder) (constructors : NonemptyList Identifier)

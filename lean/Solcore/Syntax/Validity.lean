@@ -237,8 +237,9 @@ def ValidFor (file : SourceFile) (constructor : EnumConstructor) : Prop :=
       comment.span.ValidFor file) ∧
     constructor.value.name.span.ValidFor file ∧
     (∀ fields ∈ constructor.value.fields, fields.span.ValidFor file) ∧
-    ∀ fields ∈ constructor.value.fields,
-      ∀ field ∈ fields.elements, TypeExpr.ValidFor file field
+    (∀ fields ∈ constructor.value.fields,
+      ∀ field ∈ fields.elements, TypeExpr.ValidFor file field) ∧
+    ∀ names ∈ constructor.value.fieldNames, ∀ name ∈ names, name.span.ValidFor file
 
 end EnumConstructor
 

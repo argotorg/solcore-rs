@@ -1360,9 +1360,9 @@ private def span : Solcore.Syntax.SourceSpan := ⟨⟨.main, "lambda_data_view.s
 private def id (index : Nat) : ExpressionId := ⟨⟨owner, index⟩⟩
 private def sourceType : TypeSystem.Ty := .nominal owner []
 private def firstSignature : ProgramDataConstructorSignature :=
-  ⟨⟨owner, 0⟩, "First", [.bool, .bool], ⟨span, ⟨[], ⟨span, "First"⟩, none⟩⟩⟩
+  ⟨⟨owner, 0⟩, "First", [.bool, .bool], ⟨span, ⟨[], ⟨span, "First"⟩, none, none⟩⟩⟩
 private def secondSignature : ProgramDataConstructorSignature :=
-  ⟨⟨owner, 1⟩, "Second", [.bool, .bool], ⟨span, ⟨[], ⟨span, "Second"⟩, none⟩⟩⟩
+  ⟨⟨owner, 1⟩, "Second", [.bool, .bool], ⟨span, ⟨[], ⟨span, "Second"⟩, none, none⟩⟩⟩
 private def signature : ProgramDataSignature := {
   id := owner, name := "Row", parameters := [], constructors := [firstSignature, secondSignature]
   source := ⟨span, ⟨none, ⟨span, "Row"⟩, none, span, []⟩⟩ }

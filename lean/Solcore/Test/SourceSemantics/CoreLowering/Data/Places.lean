@@ -510,7 +510,7 @@ private def site : SourceCoreElaboration.ErrorSite := .occurrence ⟨owner, 0⟩
 private def boxType : TypeSystem.Ty := .nominal dataId []
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Box", parameters := []
-  constructors := [⟨⟨dataId, 0⟩, "Box", [.integer], ⟨span, ⟨[], ⟨span, "Box"⟩, none⟩⟩⟩]
+  constructors := [⟨⟨dataId, 0⟩, "Box", [.integer], ⟨span, ⟨[], ⟨span, "Box"⟩, none, none⟩⟩⟩]
   source := ⟨span, ⟨none, ⟨span, "Box"⟩, none, span, []⟩⟩ }
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []⟩
 private def catalog : SourceCoreDataCatalog.Catalog := { entries := [
@@ -846,7 +846,7 @@ private def span : Syntax.SourceSpan := ⟨⟨.main, "getter_reflection.solc"⟩
 private def boxType : TypeSystem.Ty := .nominal dataId []
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Box", parameters := []
-  constructors := [⟨⟨dataId, 0⟩, "Box", [.bool], ⟨span, ⟨[], ⟨span, "Box"⟩, none⟩⟩⟩]
+  constructors := [⟨⟨dataId, 0⟩, "Box", [.bool], ⟨span, ⟨[], ⟨span, "Box"⟩, none, none⟩⟩⟩]
   source := ⟨span, ⟨none, ⟨span, "Box"⟩, none, span, []⟩⟩ }
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []⟩
 private def catalog : SourceCoreDataCatalog.Catalog := { entries := [
@@ -968,7 +968,7 @@ private def boxType : TypeSystem.Ty := .nominal dataId []
 private def outerType : TypeSystem.Ty := .mapping .bool boxType
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Box", parameters := []
-  constructors := [⟨⟨dataId, 0⟩, "Box", [innerType], ⟨span, ⟨[], ⟨span, "Box"⟩, none⟩⟩⟩]
+  constructors := [⟨⟨dataId, 0⟩, "Box", [innerType], ⟨span, ⟨[], ⟨span, "Box"⟩, none, none⟩⟩⟩]
   source := ⟨span, ⟨none, ⟨span, "Box"⟩, none, span, []⟩⟩ }
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []⟩
 private def innerLayout : Core.OrderedMapping.Layout := ⟨.bool, .integer, ⟨0⟩⟩
@@ -1086,7 +1086,7 @@ private def boxType : TypeSystem.Ty := .nominal dataId []
 private def outerType : TypeSystem.Ty := .mapping .bool boxType
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Box", parameters := []
-  constructors := [⟨⟨dataId, 0⟩, "Box", [innerType], ⟨span, ⟨[], ⟨span, "Box"⟩, none⟩⟩⟩]
+  constructors := [⟨⟨dataId, 0⟩, "Box", [innerType], ⟨span, ⟨[], ⟨span, "Box"⟩, none, none⟩⟩⟩]
   source := ⟨span, ⟨none, ⟨span, "Box"⟩, none, span, []⟩⟩ }
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []⟩
 private def innerLayout : Core.OrderedMapping.Layout := ⟨.bool, .integer, ⟨0⟩⟩
@@ -1430,7 +1430,7 @@ private def span : Syntax.SourceSpan := ⟨⟨.main, "getter_reflection.solc"⟩
 private def boxType : TypeSystem.Ty := .nominal dataId []
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Box", parameters := []
-  constructors := [⟨⟨dataId, 0⟩, "Box", [.bool], ⟨span, ⟨[], ⟨span, "Box"⟩, none⟩⟩⟩]
+  constructors := [⟨⟨dataId, 0⟩, "Box", [.bool], ⟨span, ⟨[], ⟨span, "Box"⟩, none, none⟩⟩⟩]
   source := ⟨span, ⟨none, ⟨span, "Box"⟩, none, span, []⟩⟩ }
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []⟩
 private def catalog : SourceCoreDataCatalog.Catalog := { entries := [
@@ -1610,7 +1610,7 @@ private def span : Syntax.SourceSpan := ⟨⟨.main, "data_place_proofs.solc"⟩
 private def site : SourceCoreElaboration.ErrorSite := .occurrence ⟨owner, 0⟩
 private def boxType : TypeSystem.Ty := .nominal dataId []
 private def constructorSource (name : String) : Syntax.EnumConstructor :=
-  ⟨span, ⟨[], ⟨span, name⟩, none⟩⟩
+  ⟨span, ⟨[], ⟨span, name⟩, none, none⟩⟩
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Box", parameters := []
   constructors := [
@@ -1765,7 +1765,7 @@ private def boxType : TypeSystem.Ty := .nominal dataId []
 private def mappingType : TypeSystem.Ty := .mapping .bool boxType
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Box", parameters := []
-  constructors := [⟨⟨dataId, 0⟩, "Box", [.integer], ⟨span, ⟨[], ⟨span, "Box"⟩, none⟩⟩⟩]
+  constructors := [⟨⟨dataId, 0⟩, "Box", [.integer], ⟨span, ⟨[], ⟨span, "Box"⟩, none, none⟩⟩⟩]
   source := ⟨span, ⟨none, ⟨span, "Box"⟩, none, span, []⟩⟩ }
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []⟩
 private def mapLayout : Core.OrderedMapping.Layout := ⟨.bool, .namedData ⟨0⟩, ⟨1⟩⟩
@@ -2322,7 +2322,7 @@ private def innerLayout : Core.OrderedMapping.Layout := ⟨.integer, .integer, �
 private def outerLayout : Core.OrderedMapping.Layout := ⟨.integer, .namedData ⟨1⟩, ⟨2⟩⟩
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Box", parameters := []
-  constructors := [⟨⟨dataId, 0⟩, "Box", [innerType, .integer], ⟨span, ⟨[], ⟨span, "Box"⟩, none⟩⟩⟩]
+  constructors := [⟨⟨dataId, 0⟩, "Box", [innerType, .integer], ⟨span, ⟨[], ⟨span, "Box"⟩, none, none⟩⟩⟩]
   source := ⟨span, ⟨none, ⟨span, "Box"⟩, none, span, []⟩⟩
 }
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []⟩
@@ -2725,7 +2725,7 @@ private def span : Syntax.SourceSpan := ⟨⟨.main, "setter_reflection.solc"⟩
 private def boxType : TypeSystem.Ty := .nominal dataId []
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Box", parameters := []
-  constructors := [⟨⟨dataId, 0⟩, "Box", [.bool, .bool], ⟨span, ⟨[], ⟨span, "Box"⟩, none⟩⟩⟩]
+  constructors := [⟨⟨dataId, 0⟩, "Box", [.bool, .bool], ⟨span, ⟨[], ⟨span, "Box"⟩, none, none⟩⟩⟩]
   source := ⟨span, ⟨none, ⟨span, "Box"⟩, none, span, []⟩⟩ }
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []⟩
 private def catalog : SourceCoreDataCatalog.Catalog := { entries := [

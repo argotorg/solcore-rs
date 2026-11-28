@@ -28,8 +28,8 @@ private def mapType : TypeSystem.Ty := .mapping .word treeType
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Tree", parameters := []
   constructors := [
-    ⟨⟨dataId, 0⟩, "Leaf", [], ⟨span, ⟨[], ⟨span, "Leaf"⟩, none⟩⟩⟩,
-    ⟨⟨dataId, 1⟩, "Node", [mapType], ⟨span, ⟨[], ⟨span, "Node"⟩, none⟩⟩⟩]
+    ⟨⟨dataId, 0⟩, "Leaf", [], ⟨span, ⟨[], ⟨span, "Leaf"⟩, none, none⟩⟩⟩,
+    ⟨⟨dataId, 1⟩, "Node", [mapType], ⟨span, ⟨[], ⟨span, "Node"⟩, none, none⟩⟩⟩]
   source := ⟨span, ⟨none, ⟨span, "Tree"⟩, none, span, []⟩⟩ }
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []⟩
 private def leafMetadata : DataConstructorInstantiation := ⟨⟨dataId, 0⟩, [], [], treeType⟩
@@ -272,7 +272,7 @@ private def span : Syntax.SourceSpan := ⟨⟨.main, "compatible_payload.solc"�
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Box", parameters := [parameter]
   constructors := [⟨⟨dataId, 0⟩, "Box", [.parameter parameter, .proxy (.parameter parameter)],
-    ⟨span, ⟨[], ⟨span, "Box"⟩, none⟩⟩⟩]
+    ⟨span, ⟨[], ⟨span, "Box"⟩, none, none⟩⟩⟩]
   source := ⟨span, ⟨none, ⟨span, "Box"⟩, none, span, []⟩⟩ }
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []⟩
 private def boxType : TypeSystem.Ty := .nominal dataId [.word]

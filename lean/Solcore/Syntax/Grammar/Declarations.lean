@@ -572,6 +572,163 @@ end Solcore.Syntax.DeclarativeGrammar
 end
 
 section
+/-!
+Parser-independent ordinary outcomes and exact first-stage rejection for struct declarations,
+which stand for one-constructor enums: one field, the prioritized field loop, the braced body and
+the complete declaration.
+-/
+
+set_option autoImplicit false
+
+namespace Solcore.Syntax.DeclarativeGrammar
+
+/-- Ordinary struct-field success is the exact field grammar. -/
+abbrev StructFieldOrdinaryParses := StructFieldParses
+
+/-- Exact first rejecting stage of one struct-field attempt. -/
+inductive StructFieldRejects : Remainder → Remainder → Prop where
+  | nameRejected {input rejected : Remainder}
+      (nameRejected : IdentifierRejects input rejected) :
+      StructFieldRejects input rejected
+  | colonMissing {input afterName : Remainder} {name : Syntax.Identifier}
+      (nameParsed : IdentifierParses input name afterName)
+      (colonAbsent : TokenKindAbsentAt afterName.tokens afterName.endIndex afterName.cursor
+        (.symbol .colon)) :
+      StructFieldRejects input afterName
+  | typeRejected {input afterName afterColon rejected : Remainder} {name : Syntax.Identifier}
+      (colonSpan : SourceSpan)
+      (nameParsed : IdentifierParses input name afterName)
+      (colonParsed : ExactTokenParses (.symbol .colon) afterName colonSpan afterColon)
+      (typeRejected : TypeExprRejects afterColon rejected) :
+      StructFieldRejects input rejected
+  | semicolonMissing {input afterName afterColon afterType : Remainder}
+      {name : Syntax.Identifier} {type : Syntax.TypeExpr} (colonSpan : SourceSpan)
+      (nameParsed : IdentifierParses input name afterName)
+      (colonParsed : ExactTokenParses (.symbol .colon) afterName colonSpan afterColon)
+      (typeParsed : TypeExprOrdinaryParses afterColon type afterType)
+      (semicolonAbsent : TokenKindAbsentAt afterType.tokens afterType.endIndex afterType.cursor
+        (.symbol .semicolon)) :
+      StructFieldRejects input afterType
+
+/-- Forward ordinary fields ending at the exact closing brace. The closing branch has priority,
+and the field branch records strict cursor progress independently of the executable fuel
+bound. -/
+inductive StructFieldTailOrdinaryParses :
+    Remainder → List (Syntax.Identifier × Syntax.TypeExpr) → SourceSpan → Remainder →
+      Prop where
+  | close {input output : Remainder} (closingSpan : SourceSpan)
+      (closingParsed : ExactTokenParses (.symbol .rightBrace) input closingSpan output) :
+      StructFieldTailOrdinaryParses input [] closingSpan output
+  | next {input afterField output : Remainder}
+      {field : Syntax.Identifier × Syntax.TypeExpr}
+      {fields : List (Syntax.Identifier × Syntax.TypeExpr)} {closingSpan : SourceSpan}
+      (closingAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.symbol .rightBrace))
+      (fieldParsed : StructFieldOrdinaryParses input field afterField)
+      (progress : input.cursor < afterField.cursor)
+      (tail : StructFieldTailOrdinaryParses afterField fields closingSpan output) :
+      StructFieldTailOrdinaryParses input (field :: fields) closingSpan output
+
+/-- Single-output adapter retaining the closing span and forward fields. -/
+def StructFieldTailOrdinaryOutcomeParses (input : Remainder)
+    (tail : SourceSpan × List (Syntax.Identifier × Syntax.TypeExpr))
+    (output : Remainder) : Prop :=
+  StructFieldTailOrdinaryParses input tail.2 tail.1 output
+
+/-- Exact ordinary rejection of the prioritized field loop. -/
+inductive StructFieldTailRejects : Remainder → Remainder → Prop where
+  | fieldRejected {input rejected : Remainder}
+      (closingAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.symbol .rightBrace))
+      (fieldRejected : StructFieldRejects input rejected) :
+      StructFieldTailRejects input rejected
+  | laterRejected {input afterField rejected : Remainder}
+      {field : Syntax.Identifier × Syntax.TypeExpr}
+      (closingAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.symbol .rightBrace))
+      (fieldParsed : StructFieldOrdinaryParses input field afterField)
+      (progress : input.cursor < afterField.cursor)
+      (tailRejected : StructFieldTailRejects afterField rejected) :
+      StructFieldTailRejects input rejected
+
+/-- Exact braces, retained body span, and source-order ordinary fields. -/
+inductive StructBodyOrdinaryParses :
+    Remainder → SourceSpan → List (Syntax.Identifier × Syntax.TypeExpr) → Remainder →
+      Prop where
+  | parsed {input afterOpening output : Remainder}
+      {fields : List (Syntax.Identifier × Syntax.TypeExpr)}
+      (openingSpan closingSpan : SourceSpan)
+      (openingParsed : ExactTokenParses (.symbol .leftBrace) input openingSpan afterOpening)
+      (fieldsParsed : StructFieldTailOrdinaryParses afterOpening fields closingSpan output) :
+      StructBodyOrdinaryParses input (SourceSpan.cover openingSpan closingSpan) fields output
+
+/-- Single-output adapter retaining the body span and forward fields. -/
+def StructBodyOrdinaryOutcomeParses (input : Remainder)
+    (body : SourceSpan × List (Syntax.Identifier × Syntax.TypeExpr))
+    (output : Remainder) : Prop :=
+  StructBodyOrdinaryParses input body.1 body.2 output
+
+/-- Exact rejection of a complete braced struct body. -/
+inductive StructBodyRejects : Remainder → Remainder → Prop where
+  | openingMissing {input : Remainder}
+      (openingAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.symbol .leftBrace)) :
+      StructBodyRejects input input
+  | tailRejected {input afterOpening rejected : Remainder} (openingSpan : SourceSpan)
+      (openingParsed : ExactTokenParses (.symbol .leftBrace) input openingSpan afterOpening)
+      (tailRejected : StructFieldTailRejects afterOpening rejected) :
+      StructBodyRejects input rejected
+
+/-- An ordinary struct declaration at one supplied derive attribute: the enum declaration it
+stands for (`Syntax.structDeclOf`). -/
+inductive StructDeclOrdinaryParses (deriveAttribute : Option Syntax.DeriveAttribute) :
+    Remainder → Syntax.EnumDecl → Remainder → Prop where
+  | parsed {input afterMarker afterName afterParameters output : Remainder}
+      {name : Syntax.Identifier} {parameters : Option Syntax.GenericParameters}
+      {bodySpan : SourceSpan} {fields : List (Syntax.Identifier × Syntax.TypeExpr)}
+      (markerSpan : SourceSpan)
+      (markerParsed : ExactTokenParses (.identifier ContextualKeyword.struct.spelling)
+        input markerSpan afterMarker)
+      (nameParsed : IdentifierParses afterMarker name afterName)
+      (parametersParsed : OptionalGenericParametersParses afterName parameters
+        afterParameters)
+      (bodyParsed : StructBodyOrdinaryParses afterParameters bodySpan fields output) :
+      StructDeclOrdinaryParses deriveAttribute input
+        (Syntax.structDeclOf deriveAttribute markerSpan name parameters bodySpan fields) output
+
+/-- Exact first rejecting stage of one struct-declaration attempt. -/
+inductive StructDeclRejects : Remainder → Remainder → Prop where
+  | markerMissing {input : Remainder}
+      (markerAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.identifier ContextualKeyword.struct.spelling)) :
+      StructDeclRejects input input
+  | nameRejected {input afterMarker rejected : Remainder} (markerSpan : SourceSpan)
+      (markerParsed : ExactTokenParses (.identifier ContextualKeyword.struct.spelling)
+        input markerSpan afterMarker)
+      (nameRejected : IdentifierRejects afterMarker rejected) :
+      StructDeclRejects input rejected
+  | parametersRejected {input afterMarker afterName rejected : Remainder}
+      {name : Syntax.Identifier} (markerSpan : SourceSpan)
+      (markerParsed : ExactTokenParses (.identifier ContextualKeyword.struct.spelling)
+        input markerSpan afterMarker)
+      (nameParsed : IdentifierParses afterMarker name afterName)
+      (parametersRejected : OptionalGenericParametersRejects afterName rejected) :
+      StructDeclRejects input rejected
+  | bodyRejected {input afterMarker afterName afterParameters rejected : Remainder}
+      {name : Syntax.Identifier} {parameters : Option Syntax.GenericParameters}
+      (markerSpan : SourceSpan)
+      (markerParsed : ExactTokenParses (.identifier ContextualKeyword.struct.spelling)
+        input markerSpan afterMarker)
+      (nameParsed : IdentifierParses afterMarker name afterName)
+      (parametersParsed : OptionalGenericParametersParses afterName parameters
+        afterParameters)
+      (bodyRejected : StructBodyRejects afterParameters rejected) :
+      StructDeclRejects input rejected
+
+end Solcore.Syntax.DeclarativeGrammar
+end
+
+section
 -- leanmerge: from Solcore.Syntax.DeclarativeTypeAliasOutcomeGrammar
 /-!
 Parser-independent ordinary success and exact sequential rejection for type

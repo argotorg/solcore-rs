@@ -42,7 +42,7 @@ private def span : Syntax.SourceSpan := ⟨⟨.main, "equality_certificates.solc
 private def treeType : TypeSystem.Ty := .nominal dataId []
 private def functionBoxType : TypeSystem.Ty := .nominal functionBoxId []
 private def constructorSource (name : String) : Syntax.EnumConstructor :=
-  ⟨span, ⟨[], ⟨span, name⟩, none⟩⟩
+  ⟨span, ⟨[], ⟨span, name⟩, none, none⟩⟩
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Tree", parameters := []
   constructors := [
@@ -1277,7 +1277,7 @@ example : ∃ selection, Dynamic.MatchCasesSelect context .unit resolution.cases
     (DataPatternTypedValues.TypedValueRep.unit)
 
 private def nominal : TypeSystem.Ty := .nominal dataId []
-private def constructorSource : Syntax.EnumConstructor := ⟨span, ⟨[], ⟨span, "Box"⟩, none⟩⟩
+private def constructorSource : Syntax.EnumConstructor := ⟨span, ⟨[], ⟨span, "Box"⟩, none, none⟩⟩
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Box", parameters := []
   constructors := [⟨⟨dataId, 0⟩, "Box", [.integer], constructorSource⟩]
@@ -1385,7 +1385,7 @@ private def span : Syntax.SourceSpan := ⟨⟨.main, "data_pattern_proofs.solc"�
 private def site : StatementId := ⟨⟨owner, 0⟩⟩
 private def treeType : TypeSystem.Ty := .nominal dataId []
 private def constructorSource (name : String) : Syntax.EnumConstructor :=
-  ⟨span, ⟨[], ⟨span, name⟩, none⟩⟩
+  ⟨span, ⟨[], ⟨span, name⟩, none, none⟩⟩
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Tree", parameters := []
   constructors := [
@@ -1520,7 +1520,7 @@ private def span : Syntax.SourceSpan := ⟨⟨.main, "data_pattern_proofs.solc"�
 private def site : StatementId := ⟨⟨owner, 0⟩⟩
 private def treeType : TypeSystem.Ty := .nominal dataId []
 private def constructorSource (name : String) : Syntax.EnumConstructor :=
-  ⟨span, ⟨[], ⟨span, name⟩, none⟩⟩
+  ⟨span, ⟨[], ⟨span, name⟩, none, none⟩⟩
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Tree", parameters := []
   constructors := [
@@ -2102,7 +2102,7 @@ private def layout : Core.OrderedMapping.Layout := ⟨.word, .namedData ⟨2⟩,
 private def payloadTypes : List TypeSystem.Ty := [mappingType, .product .bool .integer]
 private def signature : ProgramDataSignature := {
   id := dataId, name := "Box", parameters := []
-  constructors := [⟨⟨dataId, 0⟩, "Box", payloadTypes, ⟨span, ⟨[], ⟨span, "Box"⟩, none⟩⟩⟩]
+  constructors := [⟨⟨dataId, 0⟩, "Box", payloadTypes, ⟨span, ⟨[], ⟨span, "Box"⟩, none, none⟩⟩⟩]
   source := ⟨span, ⟨none, ⟨span, "Box"⟩, none, span, []⟩⟩ }
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [signature], []⟩
 private def catalog : SourceCoreDataCatalog.Catalog := { entries := [

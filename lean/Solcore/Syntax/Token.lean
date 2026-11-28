@@ -144,6 +144,9 @@ inductive ContextualKeyword where
   | while
   /-- `new`, in `new T[](n)` (`crates/parser/src/parse/common.rs:112`). -/
   | new
+  /-- `struct`, a declaration of one constructor with named fields
+  (`crates/parser/src/parse/common.rs:106`). -/
+  | struct
   deriving Repr, BEq, DecidableEq
 
 namespace ContextualKeyword
@@ -161,6 +164,7 @@ def spelling : ContextualKeyword → String
   | .where => "where"
   | .while => "while"
   | .new => "new"
+  | .struct => "struct"
 
 def ofString? : String → Option ContextualKeyword
   | "comptime" => some .comptime
@@ -175,6 +179,7 @@ def ofString? : String → Option ContextualKeyword
   | "where" => some .where
   | "while" => some .while
   | "new" => some .new
+  | "struct" => some .struct
   | _ => none
 
 @[simp] theorem ofString?_spelling (keyword : ContextualKeyword) :

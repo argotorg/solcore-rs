@@ -794,6 +794,246 @@ end Solcore.Syntax.DeclarativeGrammar
 end
 
 section
+/-! Deterministic exact ordinary outcomes for struct fields, bodies and declarations. -/
+
+set_option autoImplicit false
+
+namespace Solcore.Syntax.DeclarativeGrammar
+
+/-- Ordinary struct-field success has one final remainder. -/
+theorem StructFieldOrdinaryParses.output_unique
+    {input : Remainder} {left right : Syntax.Identifier × Syntax.TypeExpr}
+    {afterLeft afterRight : Remainder}
+    (leftParsed : StructFieldOrdinaryParses input left afterLeft)
+    (rightParsed : StructFieldOrdinaryParses input right afterRight) :
+    afterLeft = afterRight := by
+  cases leftParsed with
+  | parsed leftColonSpan leftSemicolonSpan leftName leftColon leftType leftSemicolon =>
+      cases rightParsed with
+      | parsed rightColonSpan rightSemicolonSpan rightName rightColon rightType
+            rightSemicolon =>
+          have afterNameEq := IdentifierParses.output_unique leftName rightName
+          subst afterNameEq
+          have afterColonEq := exactToken_output_unique leftColon rightColon
+          subst afterColonEq
+          have afterTypeEq := TypeExprParses.output_unique leftType rightType
+          subst afterTypeEq
+          exact exactToken_output_unique leftSemicolon rightSemicolon
+
+/-- Exact first-stage struct-field rejection excludes every ordinary success. -/
+theorem StructFieldRejects.disjointOrdinary
+    {input rejected : Remainder} (rejection : StructFieldRejects input rejected) :
+    ¬ ∃ field output, StructFieldOrdinaryParses input field output := by
+  rintro ⟨field, output, successful⟩
+  cases successful with
+  | parsed colonSpan semicolonSpan successfulName successfulColon successfulType
+        successfulSemicolon =>
+      cases rejection with
+      | nameRejected nameRejected =>
+          exact identifierDeterministicOutcomeSpec.successRejectDisjoint nameRejected
+            ⟨_, _, successfulName⟩
+      | colonMissing rejectedName colonAbsent =>
+          have afterNameEq := IdentifierParses.output_unique rejectedName successfulName
+          subst afterNameEq
+          exact absent_conflicts_exact colonAbsent successfulColon
+      | typeRejected rejectedColonSpan rejectedName rejectedColon typeRejected =>
+          have afterNameEq := IdentifierParses.output_unique rejectedName successfulName
+          subst afterNameEq
+          have afterColonEq := exactToken_output_unique rejectedColon successfulColon
+          subst afterColonEq
+          exact typeExprDeterministicOutcomeSpec.successRejectDisjoint typeRejected
+            ⟨_, _, successfulType⟩
+      | semicolonMissing rejectedColonSpan rejectedName rejectedColon rejectedType
+            semicolonAbsent =>
+          have afterNameEq := IdentifierParses.output_unique rejectedName successfulName
+          subst afterNameEq
+          have afterColonEq := exactToken_output_unique rejectedColon successfulColon
+          subst afterColonEq
+          have afterTypeEq := TypeExprParses.output_unique rejectedType successfulType
+          subst afterTypeEq
+          exact absent_conflicts_exact semicolonAbsent successfulSemicolon
+
+/-- Struct fields have deterministic and exclusive ordinary outcomes. -/
+theorem structFieldDeterministicOutcomeSpec :
+    DeterministicOutcomeSpec StructFieldOrdinaryParses StructFieldRejects where
+  successOutputUnique := StructFieldOrdinaryParses.output_unique
+  successRejectDisjoint := StructFieldRejects.disjointOrdinary
+
+/-- Forward ordinary struct-field tails have one final remainder. -/
+theorem StructFieldTailOrdinaryParses.output_unique
+    {input : Remainder}
+    {leftFields rightFields : List (Syntax.Identifier × Syntax.TypeExpr)}
+    {leftClosingSpan rightClosingSpan : SourceSpan}
+    {afterLeft afterRight : Remainder}
+    (leftParsed : StructFieldTailOrdinaryParses input leftFields leftClosingSpan afterLeft)
+    (rightParsed : StructFieldTailOrdinaryParses input rightFields rightClosingSpan
+      afterRight) : afterLeft = afterRight := by
+  induction leftParsed generalizing rightFields rightClosingSpan afterRight with
+  | close leftClosingSpan leftClosingParsed =>
+      cases rightParsed with
+      | close rightClosingSpan rightClosingParsed =>
+          exact exactToken_output_unique leftClosingParsed rightClosingParsed
+      | next rightClosingAbsent rightFieldParsed rightProgress rightTail =>
+          exact False.elim (absent_conflicts_exact rightClosingAbsent leftClosingParsed)
+  | next leftClosingAbsent leftFieldParsed leftProgress leftTail inductionHypothesis =>
+      cases rightParsed with
+      | close rightClosingSpan rightClosingParsed =>
+          exact False.elim (absent_conflicts_exact leftClosingAbsent rightClosingParsed)
+      | next rightClosingAbsent rightFieldParsed rightProgress rightTail =>
+          have afterFieldEq := structFieldDeterministicOutcomeSpec.successOutputUnique
+            leftFieldParsed rightFieldParsed
+          subst afterFieldEq
+          exact inductionHypothesis rightTail
+
+/-- Exact loop rejection excludes every ordinary struct-field tail. -/
+theorem StructFieldTailRejects.disjointOrdinary
+    {input rejected : Remainder} (rejection : StructFieldTailRejects input rejected) :
+    ¬ ∃ fields closingSpan output,
+      StructFieldTailOrdinaryParses input fields closingSpan output := by
+  induction rejection with
+  | fieldRejected closingAbsent fieldRejected =>
+      rintro ⟨fields, closingSpan, output, parsed⟩
+      cases parsed with
+      | close successfulClosingSpan successfulClosing =>
+          exact absent_conflicts_exact closingAbsent successfulClosing
+      | next successfulClosingAbsent successfulField successfulProgress successfulTail =>
+          exact structFieldDeterministicOutcomeSpec.successRejectDisjoint fieldRejected
+            ⟨_, _, successfulField⟩
+  | laterRejected closingAbsent rejectedField rejectedProgress tailRejected
+        inductionHypothesis =>
+      rintro ⟨fields, closingSpan, output, parsed⟩
+      cases parsed with
+      | close successfulClosingSpan successfulClosing =>
+          exact absent_conflicts_exact closingAbsent successfulClosing
+      | next successfulClosingAbsent successfulField successfulProgress successfulTail =>
+          have afterFieldEq := structFieldDeterministicOutcomeSpec.successOutputUnique
+            rejectedField successfulField
+          subst afterFieldEq
+          exact inductionHypothesis ⟨_, _, _, successfulTail⟩
+
+/-- Prioritized struct-field tails have deterministic and exclusive ordinary outcomes. -/
+theorem structFieldTailDeterministicOutcomeSpec :
+    DeterministicOutcomeSpec StructFieldTailOrdinaryOutcomeParses
+      StructFieldTailRejects where
+  successOutputUnique := by
+    intro input left right afterLeft afterRight leftParsed rightParsed
+    exact StructFieldTailOrdinaryParses.output_unique leftParsed rightParsed
+  successRejectDisjoint := by
+    intro input rejected rejection
+    rintro ⟨tail, output, parsed⟩
+    exact rejection.disjointOrdinary ⟨tail.2, tail.1, output, parsed⟩
+
+/-- Ordinary complete struct-body success has one final remainder. -/
+theorem StructBodyOrdinaryParses.output_unique
+    {input : Remainder} {leftSpan rightSpan : SourceSpan}
+    {leftFields rightFields : List (Syntax.Identifier × Syntax.TypeExpr)}
+    {afterLeft afterRight : Remainder}
+    (leftParsed : StructBodyOrdinaryParses input leftSpan leftFields afterLeft)
+    (rightParsed : StructBodyOrdinaryParses input rightSpan rightFields afterRight) :
+    afterLeft = afterRight := by
+  cases leftParsed with
+  | parsed leftOpeningSpan leftClosingSpan leftOpening leftFieldsParsed =>
+      cases rightParsed with
+      | parsed rightOpeningSpan rightClosingSpan rightOpening rightFieldsParsed =>
+          have afterOpeningEq := exactToken_output_unique leftOpening rightOpening
+          subst afterOpeningEq
+          exact leftFieldsParsed.output_unique rightFieldsParsed
+
+/-- Exact complete struct-body rejection excludes every ordinary success. -/
+theorem StructBodyRejects.disjointOrdinary
+    {input rejected : Remainder} (rejection : StructBodyRejects input rejected) :
+    ¬ ∃ bodySpan fields output, StructBodyOrdinaryParses input bodySpan fields output := by
+  rintro ⟨bodySpan, fields, output, parsed⟩
+  cases rejection with
+  | openingMissing openingAbsent =>
+      cases parsed with
+      | parsed openingSpan closingSpan openingParsed fieldsParsed =>
+          exact absent_conflicts_exact openingAbsent openingParsed
+  | tailRejected rejectedOpeningSpan rejectedOpening tailRejected =>
+      cases parsed with
+      | parsed openingSpan closingSpan openingParsed fieldsParsed =>
+          have afterOpeningEq := exactToken_output_unique rejectedOpening openingParsed
+          subst afterOpeningEq
+          exact tailRejected.disjointOrdinary ⟨_, _, _, fieldsParsed⟩
+
+/-- Complete struct bodies have deterministic and exclusive ordinary outcomes. -/
+theorem structBodyDeterministicOutcomeSpec :
+    DeterministicOutcomeSpec StructBodyOrdinaryOutcomeParses StructBodyRejects where
+  successOutputUnique := by
+    intro input left right afterLeft afterRight leftParsed rightParsed
+    exact StructBodyOrdinaryParses.output_unique leftParsed rightParsed
+  successRejectDisjoint := by
+    intro input rejected rejection
+    rintro ⟨body, output, parsed⟩
+    exact rejection.disjointOrdinary ⟨body.1, body.2, output, parsed⟩
+
+/-- Ordinary struct-declaration success has one final remainder. -/
+theorem StructDeclOrdinaryParses.output_unique
+    (deriveAttribute : Option Syntax.DeriveAttribute)
+    {input : Remainder} {left right : Syntax.EnumDecl}
+    {afterLeft afterRight : Remainder}
+    (leftParsed : StructDeclOrdinaryParses deriveAttribute input left afterLeft)
+    (rightParsed : StructDeclOrdinaryParses deriveAttribute input right afterRight) :
+    afterLeft = afterRight := by
+  cases leftParsed with
+  | parsed leftMarkerSpan leftMarker leftName leftParameters leftBody =>
+      cases rightParsed with
+      | parsed rightMarkerSpan rightMarker rightName rightParameters rightBody =>
+          have afterMarkerEq := exactToken_output_unique leftMarker rightMarker
+          subst afterMarkerEq
+          have afterNameEq := IdentifierParses.output_unique leftName rightName
+          subst afterNameEq
+          have afterParametersEq := leftParameters.output_unique rightParameters
+          subst afterParametersEq
+          exact StructBodyOrdinaryParses.output_unique leftBody rightBody
+
+/-- Exact struct-declaration rejection excludes every ordinary success. -/
+theorem StructDeclRejects.disjointOrdinary
+    (deriveAttribute : Option Syntax.DeriveAttribute)
+    {input rejected : Remainder} (rejection : StructDeclRejects input rejected) :
+    ¬ ∃ declaration output,
+      StructDeclOrdinaryParses deriveAttribute input declaration output := by
+  rintro ⟨declaration, output, successful⟩
+  cases successful with
+  | parsed successfulMarkerSpan successfulMarker successfulName successfulParameters
+        successfulBody =>
+      cases rejection with
+      | markerMissing markerAbsent =>
+          exact absent_conflicts_exact markerAbsent successfulMarker
+      | nameRejected rejectedMarkerSpan rejectedMarker nameRejected =>
+          have afterMarkerEq := exactToken_output_unique rejectedMarker successfulMarker
+          subst afterMarkerEq
+          exact identifierDeterministicOutcomeSpec.successRejectDisjoint nameRejected
+            ⟨_, _, successfulName⟩
+      | parametersRejected rejectedMarkerSpan rejectedMarker rejectedName
+            parametersRejected =>
+          have afterMarkerEq := exactToken_output_unique rejectedMarker successfulMarker
+          subst afterMarkerEq
+          have afterNameEq := IdentifierParses.output_unique rejectedName successfulName
+          subst afterNameEq
+          exact optionalGenericParametersDeterministicOutcomeSpec
+            |>.successRejectDisjoint parametersRejected ⟨_, _, successfulParameters⟩
+      | bodyRejected rejectedMarkerSpan rejectedMarker rejectedName rejectedParameters
+            bodyRejected =>
+          have afterMarkerEq := exactToken_output_unique rejectedMarker successfulMarker
+          subst afterMarkerEq
+          have afterNameEq := IdentifierParses.output_unique rejectedName successfulName
+          subst afterNameEq
+          have afterParametersEq := rejectedParameters.output_unique successfulParameters
+          subst afterParametersEq
+          exact bodyRejected.disjointOrdinary ⟨_, _, _, successfulBody⟩
+
+/-- Struct declarations have deterministic and exclusive ordinary outcomes. -/
+theorem structDeclDeterministicOutcomeSpec
+    (deriveAttribute : Option Syntax.DeriveAttribute) :
+    DeterministicOutcomeSpec (StructDeclOrdinaryParses deriveAttribute) StructDeclRejects where
+  successOutputUnique := StructDeclOrdinaryParses.output_unique deriveAttribute
+  successRejectDisjoint := StructDeclRejects.disjointOrdinary deriveAttribute
+
+end Solcore.Syntax.DeclarativeGrammar
+end
+
+section
 -- leanmerge: from Solcore.Syntax.DeclarativeFunctionDeclarationOutcomeProperties
 /-!
 Functionality and rejection exclusivity for ordinary named-function

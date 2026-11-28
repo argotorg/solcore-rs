@@ -28,11 +28,13 @@ structure TypeAliasDeclValue where
 
 abbrev TypeAliasDecl := Located TypeAliasDeclValue
 
-/-- One constructor in a canonical algebraic enum declaration. -/
+/-- One constructor in a canonical algebraic enum declaration. A struct's one constructor also
+keeps its fields' names, in order, as upstream's `field_names` does. -/
 structure EnumConstructorValue where
   leadingComments : List Comment
   name : Identifier
   fields : Option (DelimitedList TypeExpr)
+  fieldNames : Option (List Identifier) := none
   deriving Repr, BEq
 
 abbrev EnumConstructor := Located EnumConstructorValue
@@ -47,6 +49,30 @@ structure EnumDeclValue where
   deriving Repr, BEq
 
 abbrev EnumDecl := Located EnumDeclValue
+
+/-- The enum declaration a `struct` stands for, as upstream parses one: a single constructor
+named like the struct, spanning its name and body, whose payload is the fields' types and whose
+field names are the fields' names. -/
+def structDeclOf (deriveAttribute : Option DeriveAttribute) (markerSpan : SourceSpan)
+    (name : Identifier) (parameters : Option GenericParameters) (bodySpan : SourceSpan)
+    (fields : List (Identifier × TypeExpr)) : EnumDecl :=
+  { span := SourceSpan.cover (deriveAttribute.map (fun derive => derive.span) |>.getD markerSpan)
+      bodySpan
+    value := {
+      deriveAttribute
+      name
+      parameters
+      bodySpan
+      constructors := [{
+        span := SourceSpan.cover name.span bodySpan
+        value := {
+          leadingComments := []
+          name
+          fields := some { span := bodySpan, elements := fields.map (fun field => field.2) }
+          fieldNames := some (fields.map (fun field => field.1))
+        }
+      }]
+    } }
 
 /-- Contract-only function modifiers in their canonical fixed order. -/
 structure FunctionModifiers where
