@@ -2414,7 +2414,8 @@ theorem ContractMemberCoreOrdinaryParses.value_unique_of_exact_children
       constructorOutcomes.successValueUnique,
       fallbackOutcomes.successValueUnique,
       typeAliasDeclExactOutcomeSpec.successValueUnique,
-      enumOutcomes.successValueUnique]
+      enumOutcomes.successValueUnique,
+      (structDeclExactOutcomeSpec none).successValueUnique]
 
 /-- Exact selected children make broad core-member success fix its AST and
 final remainder. -/
@@ -2465,7 +2466,8 @@ theorem ContractMemberCoreRejects.output_unique_of_exact_children
       constructorOutcomes.rejectOutputUnique,
       fallbackOutcomes.rejectOutputUnique,
       typeAliasDeclExactOutcomeSpec.rejectOutputUnique,
-      enumOutcomes.rejectOutputUnique]
+      enumOutcomes.rejectOutputUnique,
+      (structDeclExactOutcomeSpec none).rejectOutputUnique]
 
 /-- Exact branch contracts lift through attribute-free contract-member
 dispatch. -/
@@ -2796,6 +2798,9 @@ theorem PlainTopItemOrdinaryParses.value_unique_of_moduleDeclarations
     | have valueEq := contractDeclExactOutcomeSpec.successValueUnique leftChild rightChild
       cases valueEq
       rfl
+    | have valueEq := (structDeclExactOutcomeSpec none).successValueUnique leftChild rightChild
+      cases valueEq
+      rfl
 
 /-- Selected leaf failure fixes its endpoint; an unrecognized item rewinds. -/
 theorem PlainTopItemRejects.output_unique_of_moduleDeclarations
@@ -2823,6 +2828,7 @@ theorem PlainTopItemRejects.output_unique_of_moduleDeclarations
     | exact traitDeclExactOutcomeSpec.rejectOutputUnique (by assumption) (by assumption)
     | exact implDeclExactOutcomeSpec.rejectOutputUnique (by assumption) (by assumption)
     | exact contractDeclExactOutcomeSpec.rejectOutputUnique (by assumption) (by assumption)
+    | exact (structDeclExactOutcomeSpec none).rejectOutputUnique (by assumption) (by assumption)
 
 /-- The exact plain dispatcher needs only the two remaining module contracts. -/
 theorem plainTopItemExactOutcomeSpecOfModuleDeclarations

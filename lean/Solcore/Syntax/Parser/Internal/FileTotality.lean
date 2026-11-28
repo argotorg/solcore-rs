@@ -5,6 +5,7 @@ import Solcore.Syntax.Parser.Internal.ModuleTotality
 import Solcore.Syntax.Parser.Internal.DelimitedSoundness
 import Solcore.Syntax.Parser.Internal.TypeAliasProofs
 import Solcore.Syntax.Parser.Internal.DeclarationTotality
+import Solcore.Syntax.Parser.Internal.StructProofs
 
 /-!
 Totality of the parsers of file items: on valid input they make progress and end in an
@@ -266,38 +267,58 @@ theorem plainTopItem_invariantFreeOnValid
     Parser.InvariantFreeOnValid plainTopItem := by
   intro input inputValid
   unfold plainTopItem
-  split
-  · exact (mapTopItem_invariantFreeOnValid wrapImport
+  by_cases startsImport : isKeyword input .importKw = true
+  · rw [if_pos startsImport]
+    exact (mapTopItem_invariantFreeOnValid wrapImport
       importDecl_invariantFreeOnValid) input inputValid
-  · split
-    · exact (mapTopItem_invariantFreeOnValid wrapExport
-        exportDecl_invariantFreeOnValid) input inputValid
-    · split
-      · exact (mapTopItem_invariantFreeOnValid wrapPragma
-          (fun state _stateValid => pragmaDecl_ordinary state))
-          input inputValid
-      · split
-        · exact (mapTopItem_invariantFreeOnValid wrapTypeAlias
-            typeAlias_invariantFreeOnValid) input inputValid
-        · split
-          · exact (mapTopItem_invariantFreeOnValid wrapFunction
-              contract.moduleFunction) input inputValid
-          · split
-            · exact (mapTopItem_invariantFreeOnValid wrapEnum
-                contract.enumDecl) input inputValid
-            · split
-              · exact (mapTopItem_invariantFreeOnValid wrapTrait
-                  contract.traitDecl) input inputValid
-              · split
-                · exact (mapTopItem_invariantFreeOnValid wrapImpl
-                    contract.implDecl) input inputValid
-                · split
-                  · exact (mapTopItem_invariantFreeOnValid wrapContract
-                      contract.contractDecl) input inputValid
-                  · exact (Parser.rejectAt_invariantFreeOnValid
-                      (alpha := TopItem)
-                      { head := .topItem, tail := [] } .topItem)
-                      input inputValid
+  rw [if_neg startsImport]
+  by_cases startsExport : isKeyword input .exportKw = true
+  · rw [if_pos startsExport]
+    exact (mapTopItem_invariantFreeOnValid wrapExport
+      exportDecl_invariantFreeOnValid) input inputValid
+  rw [if_neg startsExport]
+  by_cases startsPragma : isKeyword input .pragmaKw = true
+  · rw [if_pos startsPragma]
+    exact (mapTopItem_invariantFreeOnValid wrapPragma
+      (fun state _stateValid => pragmaDecl_ordinary state)) input inputValid
+  rw [if_neg startsPragma]
+  by_cases startsType : isKeyword input .typeKw = true
+  · rw [if_pos startsType]
+    exact (mapTopItem_invariantFreeOnValid wrapTypeAlias
+      typeAlias_invariantFreeOnValid) input inputValid
+  rw [if_neg startsType]
+  by_cases startsFunction : isKeyword input .functionKw = true
+  · rw [if_pos startsFunction]
+    exact (mapTopItem_invariantFreeOnValid wrapFunction
+      contract.moduleFunction) input inputValid
+  rw [if_neg startsFunction]
+  by_cases startsEnum : isContextual input .enum = true
+  · rw [if_pos startsEnum]
+    exact (mapTopItem_invariantFreeOnValid wrapEnum
+      contract.enumDecl) input inputValid
+  rw [if_neg startsEnum]
+  by_cases startsTrait : isContextual input .trait = true
+  · rw [if_pos startsTrait]
+    exact (mapTopItem_invariantFreeOnValid wrapTrait
+      contract.traitDecl) input inputValid
+  rw [if_neg startsTrait]
+  by_cases startsImpl : (isContextual input .impl || isKeyword input .defaultKw) = true
+  · rw [if_pos startsImpl]
+    exact (mapTopItem_invariantFreeOnValid wrapImpl
+      contract.implDecl) input inputValid
+  rw [if_neg startsImpl]
+  by_cases startsContract : isKeyword input .contractKw = true
+  · rw [if_pos startsContract]
+    exact (mapTopItem_invariantFreeOnValid wrapContract
+      contract.contractDecl) input inputValid
+  rw [if_neg startsContract]
+  by_cases startsStruct : isContextual input .struct = true
+  · rw [if_pos startsStruct]
+    exact (mapTopItem_invariantFreeOnValid wrapEnum
+      (structDecl_invariantFreeOnValid none)) input inputValid
+  rw [if_neg startsStruct]
+  exact (Parser.rejectAt_invariantFreeOnValid (alpha := TopItem)
+    { head := .topItem, tail := [] } .topItem) input inputValid
 
 /-- Conditional plain dispatch cannot expose an invariant on valid input. -/
 theorem plainTopItem_ne_invariant

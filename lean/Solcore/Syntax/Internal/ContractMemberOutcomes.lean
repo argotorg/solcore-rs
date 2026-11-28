@@ -1138,6 +1138,8 @@ theorem ContractMemberCoreRejects.disjointOrdinary
             successfulConstructorAbsent successfulFallbackAbsent
             successfulTypeAbsent successfulEnumPresent successfulEnum =>
           exact successfulFieldAbsent rejectedFieldPresent
+      | struct successfulFieldAbsent _ _ _ _ _ _ _ =>
+          exact successfulFieldAbsent rejectedFieldPresent
   | functionRejected rejectedFieldAbsent rejectedFunctionPresent
         rejectedFunction =>
       cases successful with
@@ -1164,6 +1166,9 @@ theorem ContractMemberCoreRejects.disjointOrdinary
       | enum successfulFieldAbsent successfulFunctionAbsent
             successfulConstructorAbsent successfulFallbackAbsent
             successfulTypeAbsent successfulEnumPresent successfulEnum =>
+          exact absent_conflicts_present_variant successfulFunctionAbsent
+            rejectedFunctionPresent
+      | struct _ successfulFunctionAbsent _ _ _ _ _ _ =>
           exact absent_conflicts_present_variant successfulFunctionAbsent
             rejectedFunctionPresent
   | constructorRejected rejectedFieldAbsent rejectedFunctionAbsent
@@ -1194,6 +1199,9 @@ theorem ContractMemberCoreRejects.disjointOrdinary
             successfulTypeAbsent successfulEnumPresent successfulEnum =>
           exact absent_conflicts_present_variant successfulConstructorAbsent
             rejectedConstructorPresent
+      | struct _ _ successfulConstructorAbsent _ _ _ _ _ =>
+          exact absent_conflicts_present_variant successfulConstructorAbsent
+            rejectedConstructorPresent
   | fallbackRejected rejectedFieldAbsent rejectedFunctionAbsent
         rejectedConstructorAbsent rejectedFallbackPresent rejectedFallback =>
       cases successful with
@@ -1220,6 +1228,9 @@ theorem ContractMemberCoreRejects.disjointOrdinary
       | enum successfulFieldAbsent successfulFunctionAbsent
             successfulConstructorAbsent successfulFallbackAbsent
             successfulTypeAbsent successfulEnumPresent successfulEnum =>
+          exact absent_conflicts_present_variant successfulFallbackAbsent
+            rejectedFallbackPresent
+      | struct _ _ _ successfulFallbackAbsent _ _ _ _ =>
           exact absent_conflicts_present_variant successfulFallbackAbsent
             rejectedFallbackPresent
   | typeAliasRejected rejectedFieldAbsent rejectedFunctionAbsent
@@ -1251,6 +1262,9 @@ theorem ContractMemberCoreRejects.disjointOrdinary
             successfulTypeAbsent successfulEnumPresent successfulEnum =>
           exact absent_conflicts_present_variant successfulTypeAbsent
             rejectedTypePresent
+      | struct _ _ _ _ successfulTypeAbsent _ _ _ =>
+          exact absent_conflicts_present_variant successfulTypeAbsent
+            rejectedTypePresent
   | enumRejected rejectedFieldAbsent rejectedFunctionAbsent
         rejectedConstructorAbsent rejectedFallbackAbsent rejectedTypeAbsent
         rejectedEnumPresent rejectedEnum =>
@@ -1280,9 +1294,12 @@ theorem ContractMemberCoreRejects.disjointOrdinary
             successfulTypeAbsent successfulEnumPresent successfulEnum =>
           exact (enumDeclDeterministicOutcomeSpec none).successRejectDisjoint
             rejectedEnum ⟨_, _, successfulEnum⟩
-  | unrecognized rejectedFieldAbsent rejectedFunctionAbsent
+      | struct _ _ _ _ _ successfulEnumAbsent _ _ =>
+          exact absent_conflicts_present_variant successfulEnumAbsent
+            rejectedEnumPresent
+  | structRejected rejectedFieldAbsent rejectedFunctionAbsent
         rejectedConstructorAbsent rejectedFallbackAbsent rejectedTypeAbsent
-        rejectedEnumAbsent =>
+        rejectedEnumAbsent rejectedStructPresent rejectedStruct =>
       cases successful with
       | field successfulFieldPresent successfulField =>
           exact rejectedFieldAbsent successfulFieldPresent
@@ -1309,6 +1326,41 @@ theorem ContractMemberCoreRejects.disjointOrdinary
             successfulTypeAbsent successfulEnumPresent successfulEnum =>
           exact absent_conflicts_present_variant rejectedEnumAbsent
             successfulEnumPresent
+      | struct _ _ _ _ _ _ _ successfulStruct =>
+          exact (structDeclDeterministicOutcomeSpec none).successRejectDisjoint
+            rejectedStruct ⟨_, _, successfulStruct⟩
+  | unrecognized rejectedFieldAbsent rejectedFunctionAbsent
+        rejectedConstructorAbsent rejectedFallbackAbsent rejectedTypeAbsent
+        rejectedEnumAbsent rejectedStructAbsent =>
+      cases successful with
+      | field successfulFieldPresent successfulField =>
+          exact rejectedFieldAbsent successfulFieldPresent
+      | function successfulFieldAbsent successfulFunctionPresent
+            successfulFunction =>
+          exact absent_conflicts_present_variant rejectedFunctionAbsent
+            successfulFunctionPresent
+      | constructor successfulFieldAbsent successfulFunctionAbsent
+            successfulConstructorPresent successfulConstructor =>
+          exact absent_conflicts_present_variant rejectedConstructorAbsent
+            successfulConstructorPresent
+      | fallback successfulFieldAbsent successfulFunctionAbsent
+            successfulConstructorAbsent successfulFallbackPresent
+            successfulFallback =>
+          exact absent_conflicts_present_variant rejectedFallbackAbsent
+            successfulFallbackPresent
+      | typeAlias successfulFieldAbsent successfulFunctionAbsent
+            successfulConstructorAbsent successfulFallbackAbsent
+            successfulTypePresent successfulType =>
+          exact absent_conflicts_present_variant rejectedTypeAbsent
+            successfulTypePresent
+      | enum successfulFieldAbsent successfulFunctionAbsent
+            successfulConstructorAbsent successfulFallbackAbsent
+            successfulTypeAbsent successfulEnumPresent successfulEnum =>
+          exact absent_conflicts_present_variant rejectedEnumAbsent
+            successfulEnumPresent
+      | struct _ _ _ _ _ _ successfulStructPresent _ =>
+          exact absent_conflicts_present_variant rejectedStructAbsent
+            successfulStructPresent
 
 end Solcore.Syntax.DeclarativeGrammar
 end
@@ -1353,6 +1405,8 @@ theorem ContractMemberCoreOrdinaryParses.output_unique
           exact False.elim (rightFieldAbsent leftFieldPresent)
       | enum rightFieldAbsent _ _ _ _ _ _ =>
           exact False.elim (rightFieldAbsent leftFieldPresent)
+      | struct rightFieldAbsent _ _ _ _ _ _ _ =>
+          exact False.elim (rightFieldAbsent leftFieldPresent)
   | function leftFieldAbsent leftFunctionPresent leftFunctionParsed =>
       cases rightParsed with
       | field rightFieldPresent _ =>
@@ -1370,6 +1424,9 @@ theorem ContractMemberCoreOrdinaryParses.output_unique
           exact False.elim
             (present_conflicts_absent leftFunctionPresent rightFunctionAbsent)
       | enum _ rightFunctionAbsent _ _ _ _ _ =>
+          exact False.elim
+            (present_conflicts_absent leftFunctionPresent rightFunctionAbsent)
+      | struct _ rightFunctionAbsent _ _ _ _ _ _ =>
           exact False.elim
             (present_conflicts_absent leftFunctionPresent rightFunctionAbsent)
   | constructor leftFieldAbsent leftFunctionAbsent leftConstructorPresent
@@ -1392,6 +1449,9 @@ theorem ContractMemberCoreOrdinaryParses.output_unique
       | enum _ _ rightConstructorAbsent _ _ _ _ =>
           exact False.elim (present_conflicts_absent leftConstructorPresent
             rightConstructorAbsent)
+      | struct _ _ rightConstructorAbsent _ _ _ _ _ =>
+          exact False.elim (present_conflicts_absent leftConstructorPresent
+            rightConstructorAbsent)
   | fallback leftFieldAbsent leftFunctionAbsent leftConstructorAbsent
         leftFallbackPresent leftFallbackParsed =>
       cases rightParsed with
@@ -1410,6 +1470,9 @@ theorem ContractMemberCoreOrdinaryParses.output_unique
           exact False.elim (present_conflicts_absent leftFallbackPresent
             rightFallbackAbsent)
       | enum _ _ _ rightFallbackAbsent _ _ _ =>
+          exact False.elim (present_conflicts_absent leftFallbackPresent
+            rightFallbackAbsent)
+      | struct _ _ _ rightFallbackAbsent _ _ _ _ =>
           exact False.elim (present_conflicts_absent leftFallbackPresent
             rightFallbackAbsent)
   | typeAlias leftFieldAbsent leftFunctionAbsent leftConstructorAbsent
@@ -1432,6 +1495,9 @@ theorem ContractMemberCoreOrdinaryParses.output_unique
       | enum _ _ _ _ rightTypeAbsent _ _ =>
           exact False.elim
             (present_conflicts_absent leftTypePresent rightTypeAbsent)
+      | struct _ _ _ _ rightTypeAbsent _ _ _ =>
+          exact False.elim
+            (present_conflicts_absent leftTypePresent rightTypeAbsent)
   | enum leftFieldAbsent leftFunctionAbsent leftConstructorAbsent
         leftFallbackAbsent leftTypeAbsent leftEnumPresent leftEnumParsed =>
       cases rightParsed with
@@ -1452,6 +1518,33 @@ theorem ContractMemberCoreOrdinaryParses.output_unique
       | enum _ _ _ _ _ _ rightEnumParsed =>
           exact (enumDeclDeterministicOutcomeSpec none).successOutputUnique
             leftEnumParsed rightEnumParsed
+      | struct _ _ _ _ _ rightEnumAbsent _ _ =>
+          exact False.elim
+            (present_conflicts_absent leftEnumPresent rightEnumAbsent)
+  | struct leftFieldAbsent leftFunctionAbsent leftConstructorAbsent
+        leftFallbackAbsent leftTypeAbsent leftEnumAbsent leftStructPresent
+        leftStructParsed =>
+      cases rightParsed with
+      | field rightFieldPresent _ =>
+          exact False.elim (leftFieldAbsent rightFieldPresent)
+      | function _ rightFunctionPresent _ =>
+          exact False.elim
+            (present_conflicts_absent rightFunctionPresent leftFunctionAbsent)
+      | constructor _ _ rightConstructorPresent _ =>
+          exact False.elim (present_conflicts_absent rightConstructorPresent
+            leftConstructorAbsent)
+      | fallback _ _ _ rightFallbackPresent _ =>
+          exact False.elim (present_conflicts_absent rightFallbackPresent
+            leftFallbackAbsent)
+      | typeAlias _ _ _ _ rightTypePresent _ =>
+          exact False.elim
+            (present_conflicts_absent rightTypePresent leftTypeAbsent)
+      | enum _ _ _ _ _ rightEnumPresent _ =>
+          exact False.elim
+            (present_conflicts_absent rightEnumPresent leftEnumAbsent)
+      | struct _ _ _ _ _ _ _ rightStructParsed =>
+          exact (structDeclDeterministicOutcomeSpec none).successOutputUnique
+            leftStructParsed rightStructParsed
 
 end Solcore.Syntax.DeclarativeGrammar
 end

@@ -824,6 +824,8 @@ def contractMemberParser (state : State) : Parser ContractMember :=
     mapMember typeAlias wrapContractTypeAlias
   else if isContextual state .enum then
     mapMember (enumDecl none) wrapContractEnum
+  else if isContextual state .struct then
+    mapMember (structDecl none) wrapContractEnum
   else
     rejectedContractMember
 
@@ -874,7 +876,8 @@ def atContractRecoveryBoundary (state : State) : Bool :=
   isSymbol state .hash || isKeyword state .functionKw ||
     isKeyword state .constructorKw ||
     isKeyword state .fallbackKw || isKeyword state .typeKw ||
-    isSymbol state .rightBrace || isContextual state .enum
+    isSymbol state .rightBrace || isContextual state .enum ||
+    isContextual state .struct
 
 def finishRecoveredMember (first last : SourceSpan)
     (state : State) : Reply ContractMember :=

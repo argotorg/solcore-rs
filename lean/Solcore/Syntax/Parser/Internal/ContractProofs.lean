@@ -4,6 +4,7 @@ import Solcore.Syntax.Parser.Internal.TermBasics
 import Solcore.Syntax.Parser.Declarations
 import Solcore.Syntax.Parser.Internal.DeriveSoundness
 import Solcore.Syntax.Parser.Internal.EnumProofs
+import Solcore.Syntax.Parser.Internal.StructProofs
 import Solcore.Syntax.Parser.Internal.TypeAliasProofs
 import Solcore.Syntax.Parser.Internal.TypeBasics
 import Solcore.Syntax.Validity
@@ -596,6 +597,15 @@ theorem contractEnum_canonical_contract : ContractMemberParserContract
     (fun _ _ valid => .enum valid.1 (by simp) valid) (fun _ => rfl)
     (fun _ => rfl)
 
+theorem contractStruct_canonical_contract : ContractMemberParserContract
+    (mapMember (structDecl none) wrapContractEnum) :=
+  mapMember_contract (structDecl none) wrapContractEnum EnumDecl.ValidFor
+    (·.span) structDecl_none_validFor (structDecl_preservesTokenWindow none)
+    (structDecl_cursorMonotoneOnSuccess none)
+    structDecl_none_startsAtCurrentTokenOnSuccess
+    (fun _ _ valid => .enum valid.1 (by simp) valid) (fun _ => rfl)
+    (fun _ => rfl)
+
 theorem rejectedContractMember_canonical_contract :
     ContractMemberParserContract rejectedContractMember := {
   validFor := by
@@ -631,6 +641,8 @@ theorem contractMemberParser_canonical_contract (state : State) :
   · exact contractTypeAlias_canonical_contract
   split
   · exact contractEnum_canonical_contract
+  split
+  · exact contractStruct_canonical_contract
   · exact rejectedContractMember_canonical_contract
 
 theorem contractMemberCore_canonical_contract :
@@ -1145,6 +1157,11 @@ theorem contractMemberCore_reflectsDiagnosticFreeOnSuccess
       (enumDecl none) wrapContractEnum
       (enumDecl_reflectsDiagnosticFreeOnSuccess none) input member next result
         diagnosticFree
+  split at result
+  · exact mapMember_reflectsDiagnosticFreeOnSuccess
+      (structDecl none) wrapContractEnum
+      (structDecl_reflectsDiagnosticFreeOnSuccess none) input member next result
+        diagnosticFree
   · simp [rejectedContractMember, rejectAt] at result
 
 /-- Every diagnostic-free core success follows the exact six-way priority. -/
@@ -1280,7 +1297,28 @@ theorem contractMemberCore_success_sound
                 (keywordAbsentAt_of_isKeyword_eq_false .typeKw typeAbsentEq)
                 (enumDecl_success_sound none declarationResult)
             next enumAbsent =>
-              simp [rejectedContractMember, rejectAt] at result
+              have enumAbsentEq : isContextual input .enum = false :=
+                Bool.eq_false_iff.mpr enumAbsent
+              split at result
+              next startsStruct =>
+                unfold mapMember at result
+                rcases bind_ok_components result with
+                  ⟨declaration, afterDeclaration, declarationResult, finished⟩
+                cases finished
+                exact .struct
+                  (not_contractFieldStartsAt_of_startsContractField_eq_false
+                    fieldAbsentEq)
+                  (keywordAbsentAt_of_isKeyword_eq_false .functionKw
+                    functionAbsentEq)
+                  (keywordAbsentAt_of_isKeyword_eq_false .constructorKw
+                    constructorAbsentEq)
+                  (keywordAbsentAt_of_isKeyword_eq_false .fallbackKw
+                    fallbackAbsentEq)
+                  (keywordAbsentAt_of_isKeyword_eq_false .typeKw typeAbsentEq)
+                  (contextualAbsentAt_of_isContextual_eq_false .enum enumAbsentEq)
+                  (structDecl_success_sound none declarationResult)
+              next structAbsent =>
+                simp [rejectedContractMember, rejectAt] at result
 
 end ContractInternals
 end Solcore.Syntax.Parser
@@ -1471,6 +1509,14 @@ theorem contractEnumMember_cursor_lt_onSuccess
     EnumInternals.enumBody_cursorMonotoneOnSuccess; intro _
   exact Parser.pure_cursorMonotoneOnSuccess _
 
+theorem contractStructMember_cursor_lt_onSuccess
+    {input final : State} {member : ContractMember}
+    (parsed : mapMember (structDecl none) wrapContractEnum input =
+      .ok member final) : input.cursor < final.cursor := by
+  apply mapMember_cursor_lt_onSuccess (structDecl none) wrapContractEnum _ parsed
+  intro structInput structFinal declaration parsedStruct
+  exact structDecl_cursor_lt_onSuccess none parsedStruct
+
 theorem contractMemberCore_cursor_lt_onSuccess
     {input final : State} {member : ContractMember}
     (parsed : contractMemberCore input = .ok member final) :
@@ -1488,6 +1534,8 @@ theorem contractMemberCore_cursor_lt_onSuccess
   · exact contractTypeAliasMember_cursor_lt_onSuccess parsed
   split at parsed
   · exact contractEnumMember_cursor_lt_onSuccess parsed
+  split at parsed
+  · exact contractStructMember_cursor_lt_onSuccess parsed
   · simp [rejectedContractMember, rejectAt] at parsed
 
 theorem contractMemberWithAttribute_cursor_lt_onSuccess
@@ -2441,6 +2489,16 @@ private theorem enumPresent_of_isContextual_eq_true {input : State}
   exact ⟨token.span,
     (contextual_success_exactTokenParses .enum .topItem result).1⟩
 
+private theorem structPresent_of_isContextual_eq_true {input : State}
+    (present : isContextual input .struct = true) :
+    DeclarativeGrammar.ContractMemberCoreTokenPresentAt
+      input.declarativeRemainder
+        (.identifier ContextualKeyword.struct.spelling) := by
+  rcases contextual_eq_ok_of_isContextual_eq_true .struct .topItem present with
+    ⟨token, result⟩
+  exact ⟨token.span,
+    (contextual_success_exactTokenParses .struct .topItem result).1⟩
+
 private theorem isSymbol_eq_true_of_present (value : Symbol)
     {input : State}
     (present : DeclarativeGrammar.ContractMemberCoreTokenPresentAt
@@ -2485,6 +2543,22 @@ private theorem isEnum_eq_true_of_present {input : State}
     TokenKind.isContextual]
   exact beq_iff_eq.mpr rfl
 
+private theorem isStruct_eq_true_of_present {input : State}
+    (present : DeclarativeGrammar.ContractMemberCoreTokenPresentAt
+      input.declarativeRemainder
+        (.identifier ContextualKeyword.struct.spelling)) :
+    isContextual input .struct = true := by
+  rcases present with ⟨span, token⟩
+  change DeclarativeGrammar.TokenAt input.tokens input.window.endIndex
+    input.cursor {
+      span
+      value := .identifier ContextualKeyword.struct.spelling
+    } at token
+  unfold isContextual State.peekKind? State.peek?
+  simp only [token.1, ↓reduceIte, token.2, Option.map_some,
+    TokenKind.isContextual]
+  exact beq_iff_eq.mpr rfl
+
 /-- A true executable boundary guard exposes one exact declarative boundary. -/
 theorem recoveryBoundaryStartsAt_of_atContractRecoveryBoundary_eq_true
     {input : State} (present : atContractRecoveryBoundary input = true) :
@@ -2519,10 +2593,14 @@ theorem recoveryBoundaryStartsAt_of_atContractRecoveryBoundary_eq_true
                 (symbolPresent_of_isSymbol_eq_true .rightBrace closing)
             · have closingFalse : isSymbol input .rightBrace = false :=
                 Bool.eq_false_iff.mpr closing
-              have enum : isContextual input .enum = true := by
-                simpa [hashFalse, functionFalse, constructorFalse,
-                  fallbackFalse, typeFalse, closingFalse] using present
-              exact .enum (enumPresent_of_isContextual_eq_true enum)
+              by_cases enum : isContextual input .enum = true
+              · exact .enum (enumPresent_of_isContextual_eq_true enum)
+              · have enumFalse : isContextual input .enum = false :=
+                  Bool.eq_false_iff.mpr enum
+                have structPresent : isContextual input .struct = true := by
+                  simpa [hashFalse, functionFalse, constructorFalse,
+                    fallbackFalse, typeFalse, closingFalse, enumFalse] using present
+                exact .struct (structPresent_of_isContextual_eq_true structPresent)
 
 /-- Every exact declarative boundary makes the executable guard true. -/
 theorem atContractRecoveryBoundary_eq_true_of_recoveryBoundaryStartsAt
@@ -2551,6 +2629,8 @@ theorem atContractRecoveryBoundary_eq_true_of_recoveryBoundaryStartsAt
         isSymbol_eq_true_of_present .rightBrace present]
   | enum present =>
       simp [atContractRecoveryBoundary, isEnum_eq_true_of_present present]
+  | struct present =>
+      simp [atContractRecoveryBoundary, isStruct_eq_true_of_present present]
 
 /-- A true auxiliary guard gives an exact nonconsuming recovery stop. -/
 theorem contractMemberRecoveryStops_of_guard_eq_true (input : State)
@@ -3026,6 +3106,16 @@ private theorem keywordPresentAt_of_isKeyword_eq_true
   exact ⟨token.span,
     (keyword_success_exactTokenParses value .contractMember result).1⟩
 
+private theorem structPresentAt_of_isContextual_eq_true {input : State}
+    (present : isContextual input .struct = true) :
+    DeclarativeGrammar.ContractMemberCoreTokenPresentAt
+      input.declarativeRemainder
+        (.identifier ContextualKeyword.struct.spelling) := by
+  rcases contextual_eq_ok_of_isContextual_eq_true .struct .topItem present with
+    ⟨token, result⟩
+  exact ⟨token.span,
+    (contextual_success_exactTokenParses .struct .topItem result).1⟩
+
 private theorem enumPresentAt_of_isContextual_eq_true {input : State}
     (present : isContextual input .enum = true) :
     DeclarativeGrammar.ContractMemberCoreTokenPresentAt
@@ -3128,7 +3218,21 @@ theorem contractMemberCore_success_ordinaryOutcome_sound
                 (enumPresentAt_of_isContextual_eq_true startsEnum)
                 (enumDecl_success_ordinaryOutcome_sound none declarationResult)
             next enumAbsent =>
-              simp [rejectedContractMember, rejectAt] at result
+              have enumAbsentEq : isContextual input .enum = false :=
+                Bool.eq_false_iff.mpr enumAbsent
+              have noEnum := contextualAbsentAt_of_isContextual_eq_false .enum
+                enumAbsentEq
+              split at result
+              next startsStruct =>
+                unfold mapMember at result
+                rcases bind_ok_components result with
+                  ⟨declaration, afterDeclaration, declarationResult, finished⟩
+                cases finished
+                exact .struct noField noFunction noConstructor noFallback noType noEnum
+                  (structPresentAt_of_isContextual_eq_true startsStruct)
+                  (structDecl_success_ordinaryOutcome_sound none declarationResult)
+              next structAbsent =>
+                simp [rejectedContractMember, rejectAt] at result
 
 end ContractInternals
 end Solcore.Syntax.Parser
@@ -3298,6 +3402,16 @@ private theorem keywordPresent_of_isKeyword_eq_true_variant (value : HardKeyword
   exact ⟨token.span,
     (keyword_success_exactTokenParses value .contractMember parsed).1⟩
 
+private theorem structPresent_of_isContextual_eq_true_variant {input : State}
+    (present : isContextual input .struct = true) :
+    DeclarativeGrammar.ContractMemberCoreTokenPresentAt
+      input.declarativeRemainder
+        (.identifier ContextualKeyword.struct.spelling) := by
+  rcases contextual_eq_ok_of_isContextual_eq_true .struct .topItem present with
+    ⟨token, parsed⟩
+  exact ⟨token.span,
+    (contextual_success_exactTokenParses .struct .topItem parsed).1⟩
+
 private theorem enumPresent_of_isContextual_eq_true_variant {input : State}
     (present : isContextual input .enum = true) :
     DeclarativeGrammar.ContractMemberCoreTokenPresentAt
@@ -3394,11 +3508,25 @@ theorem contractMemberCore_reject_ordinaryOutcome_sound
                 Bool.eq_false_iff.mpr enumAbsent
               have enumAbsentGrammar :=
                 contextualAbsentAt_of_isContextual_eq_false .enum enumAbsentEq
-              unfold rejectedContractMember rejectAt at result
-              cases result
-              exact .unrecognized fieldAbsentGrammar functionAbsentGrammar
-                constructorAbsentGrammar fallbackAbsentGrammar
-                typeAbsentGrammar enumAbsentGrammar
+              split at result
+              next startsStruct =>
+                exact .structRejected fieldAbsentGrammar functionAbsentGrammar
+                  constructorAbsentGrammar fallbackAbsentGrammar
+                  typeAbsentGrammar enumAbsentGrammar
+                  (structPresent_of_isContextual_eq_true_variant startsStruct)
+                  (structDecl_reject_ordinaryOutcome_sound none
+                    (mapMember_reject_result (structDecl none) wrapContractEnum
+                      result))
+              next structAbsent =>
+                have structAbsentEq : isContextual input .struct = false :=
+                  Bool.eq_false_iff.mpr structAbsent
+                have structAbsentGrammar :=
+                  contextualAbsentAt_of_isContextual_eq_false .struct structAbsentEq
+                unfold rejectedContractMember rejectAt at result
+                cases result
+                exact .unrecognized fieldAbsentGrammar functionAbsentGrammar
+                  constructorAbsentGrammar fallbackAbsentGrammar
+                  typeAbsentGrammar enumAbsentGrammar structAbsentGrammar
 
 end ContractInternals
 end Solcore.Syntax.Parser

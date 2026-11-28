@@ -399,7 +399,8 @@ theorem parseItemsItem_eq_rejectAt_of_topItemStartAbsent
     keywordAbsent .contractKw (by simp [DeclarativeGrammar.ImportTerminatorTopItemStartKinds]),
     contextualAbsent .enum (by simp [DeclarativeGrammar.ImportTerminatorTopItemStartKinds]),
     contextualAbsent .trait (by simp [DeclarativeGrammar.ImportTerminatorTopItemStartKinds]),
-    contextualAbsent .impl (by simp [DeclarativeGrammar.ImportTerminatorTopItemStartKinds])]
+    contextualAbsent .impl (by simp [DeclarativeGrammar.ImportTerminatorTopItemStartKinds]),
+    contextualAbsent .struct (by simp [DeclarativeGrammar.ImportTerminatorTopItemStartKinds])]
 
 end Solcore.Syntax.Parser.FileInternals
 end

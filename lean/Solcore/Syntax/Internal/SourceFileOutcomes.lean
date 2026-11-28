@@ -62,6 +62,8 @@ theorem PlainTopItemOrdinaryParses.output_unique
         (by assumption)
     | exact ContractDeclOrdinaryParses.output_unique (by assumption)
         (by assumption)
+    | exact StructDeclOrdinaryParses.output_unique none (by assumption)
+        (by assumption)
 
 /-- Exact selected-branch rejection excludes every broad plain success. -/
 theorem PlainTopItemRejects.disjointOrdinary
@@ -94,6 +96,8 @@ theorem PlainTopItemRejects.disjointOrdinary
     | exact implDeclDeterministicOutcomeSpec.successRejectDisjoint
         (by assumption) ⟨_, _, by assumption⟩
     | exact contractDeclDeterministicOutcomeSpec.successRejectDisjoint
+        (by assumption) ⟨_, _, by assumption⟩
+    | exact (structDeclDeterministicOutcomeSpec none).successRejectDisjoint
         (by assumption) ⟨_, _, by assumption⟩
 
 /-- Plain top-item dispatch has deterministic and exclusive broad outcomes. -/

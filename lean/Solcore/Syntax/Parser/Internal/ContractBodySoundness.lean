@@ -5,6 +5,7 @@ import Solcore.Syntax.Parser.Internal.DeriveSoundness
 import Solcore.Syntax.Parser.Internal.ImportProofs
 import Solcore.Syntax.Internal.DeriveOutcomes
 import Solcore.Syntax.Parser.Internal.EnumProofs
+import Solcore.Syntax.Parser.Internal.StructProofs
 import Solcore.Syntax.Parser.Internal.Basics
 import Solcore.Syntax.Internal.ContractBodyOutcomes
 import Solcore.Syntax.Parser.Internal.ParameterSoundness
@@ -525,6 +526,27 @@ theorem EnumDeclParses.withDerive
   | parsed markerSpan markerToken nameParsed parametersParsed bodyParsed =>
       simpa [SourceSpan.cover] using
         (EnumDeclParses.parsed (deriveAttribute := some derive) markerSpan
+          markerToken nameParsed parametersParsed bodyParsed)
+
+/--
+Attaching an already parsed derive attribute to a struct changes only its retained attribute and
+outer start, as for an enum.
+-/
+theorem StructDeclParses.withDerive
+    {input output : Remainder} {declaration : Syntax.EnumDecl}
+    (derive : Syntax.DeriveAttribute)
+    (parsed : StructDeclParses none input declaration output) :
+    StructDeclParses (some derive) input {
+      declaration with
+      span := SourceSpan.cover derive.span declaration.span
+      value := {
+        declaration.value with deriveAttribute := some derive
+      }
+    } output := by
+  cases parsed with
+  | parsed markerSpan markerToken nameParsed parametersParsed bodyParsed =>
+      simpa [SourceSpan.cover, Syntax.structDeclOf] using
+        (StructDeclParses.parsed (deriveAttribute := some derive) markerSpan
           markerToken nameParsed parametersParsed bodyParsed)
 
 end Solcore.Syntax.DeclarativeGrammar
@@ -1101,6 +1123,13 @@ theorem contractMemberWithAttribute_success_sound
                   exact .derivedEnum deriveParsed fieldAbsent functionAbsent
                     constructorAbsent fallbackAbsent typeAbsent
                     (enumParsed.withDerive derive)
+              | struct fieldAbsent functionAbsent constructorAbsent
+                  fallbackAbsent typeAbsent enumAbsent structParsed =>
+                  simp only [attachContractDerive, pure] at result
+                  cases result
+                  exact .derivedStruct deriveParsed fieldAbsent functionAbsent
+                    constructorAbsent fallbackAbsent typeAbsent enumAbsent
+                    (structParsed.withDerive derive)
 
 end Solcore.Syntax.Parser.ContractInternals
 end

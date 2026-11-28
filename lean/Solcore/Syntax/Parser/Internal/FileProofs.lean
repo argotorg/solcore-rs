@@ -1,6 +1,7 @@
 import Solcore.Syntax.Parser.SourceFiles
 import Solcore.Syntax.Parser.Internal.ExportProofs
 import Solcore.Syntax.Parser.Internal.EnumProofs
+import Solcore.Syntax.Parser.Internal.StructProofs
 import Solcore.Syntax.Parser.Internal.DeriveSoundness
 import Solcore.Syntax.Parser.Internal.ContractProofs
 import Solcore.Syntax.Parser.Internal.TermBasics
@@ -451,6 +452,12 @@ theorem plainTopItem_contract (contract : ContractDeclInputs) :
     contract.validFor contract.preservesTokenWindow
     contract.cursorMonotoneOnSuccess contract.startsAtCurrentTokenOnSuccess
     (fun _ _ => wrapContract_contract) (fun _ => rfl)
+  have structBranch := mapTopItem_contract (structDecl none) wrapEnum
+    EnumDecl.ValidFor (·.span) structDecl_none_validFor
+    (structDecl_preservesTokenWindow none)
+    (structDecl_cursorMonotoneOnSuccess none)
+    structDecl_none_startsAtCurrentTokenOnSuccess
+    (fun _ _ => wrapEnum_contract) (fun _ => rfl)
   have dispatch := stateChoice_contract (fun state => isKeyword state .importKw)
     importBranch (stateChoice_contract (fun state => isKeyword state .exportKw)
       exportBranch (stateChoice_contract (fun state => isKeyword state .pragmaKw)
@@ -464,7 +471,9 @@ theorem plainTopItem_contract (contract : ContractDeclInputs) :
                   isContextual state .impl || isKeyword state .defaultKw)
                   implBranch (stateChoice_contract
                     (fun state => isKeyword state .contractKw)
-                    contractBranch rejectedTopItem_contract))))))))
+                    contractBranch (stateChoice_contract
+                      (fun state => isContextual state .struct) structBranch
+                      rejectedTopItem_contract)))))))))
   unfold plainTopItem
   exact dispatch
 
@@ -666,7 +675,11 @@ theorem plainTopItem_reflectsDiagnosticFreeOnSuccess
                         expressionReflects allowBodyReflects
                           requiredBodyReflects)
                       input item next result diagnosticFree
-                  · simp [rejectAt] at result
+                  · split at result
+                    · exact mapTopItem_reflectsDiagnosticFreeOnSuccess
+                        (structDecl_reflectsDiagnosticFreeOnSuccess none) input item next
+                          result diagnosticFree
+                    · simp [rejectAt] at result
 
 end Solcore.Syntax.Parser.FileInternals
 end
@@ -983,6 +996,36 @@ private theorem precedingThroughImplDefaultAbsent (input : State)
                   (keywordKindsAbsentAt_cons input .defaultKw _ defaultAbsent
                     (topItemKindsAbsentAt_nil input)))))))))
 
+private theorem precedingThroughContractAbsent (input : State)
+    (importAbsent : isKeyword input .importKw = false)
+    (exportAbsent : isKeyword input .exportKw = false)
+    (pragmaAbsent : isKeyword input .pragmaKw = false)
+    (typeAbsent : isKeyword input .typeKw = false)
+    (functionAbsent : isKeyword input .functionKw = false)
+    (enumAbsent : isContextual input .enum = false)
+    (traitAbsent : isContextual input .trait = false)
+    (implAbsent : isContextual input .impl = false)
+    (defaultAbsent : isKeyword input .defaultKw = false)
+    (contractAbsent : isKeyword input .contractKw = false) :
+    DeclarativeGrammar.TopItemKindsAbsentAt input.declarativeRemainder [
+      .keyword .importKw, .keyword .exportKw, .keyword .pragmaKw,
+      .keyword .typeKw, .keyword .functionKw,
+      .identifier ContextualKeyword.enum.spelling,
+      .identifier ContextualKeyword.trait.spelling,
+      .identifier ContextualKeyword.impl.spelling, .keyword .defaultKw,
+      .keyword .contractKw] :=
+  keywordKindsAbsentAt_cons input .importKw _ importAbsent
+    (keywordKindsAbsentAt_cons input .exportKw _ exportAbsent
+      (keywordKindsAbsentAt_cons input .pragmaKw _ pragmaAbsent
+        (keywordKindsAbsentAt_cons input .typeKw _ typeAbsent
+          (keywordKindsAbsentAt_cons input .functionKw _ functionAbsent
+            (contextualKindsAbsentAt_cons input .enum _ enumAbsent
+              (contextualKindsAbsentAt_cons input .trait _ traitAbsent
+                (contextualKindsAbsentAt_cons input .impl _ implAbsent
+                  (keywordKindsAbsentAt_cons input .defaultKw _ defaultAbsent
+                    (keywordKindsAbsentAt_cons input .contractKw _ contractAbsent
+                      (topItemKindsAbsentAt_nil input))))))))))
+
 /-- Diagnostic-free plain dispatch follows the exact executable priority. -/
 theorem plainTopItem_success_sound
     (expressionParses : DeclarativeGrammar.Remainder → Expr →
@@ -1123,7 +1166,19 @@ theorem plainTopItem_success_sound
                         allowBodySound requiredBodyReflects requiredBodySound
                         diagnosticFree declarationResult)
                   next contractAbsent =>
-                    simp [rejectAt] at result
+                    have contractAbsentEq := Bool.eq_false_iff.mpr contractAbsent
+                    split at result
+                    next startsStruct =>
+                      rcases mapTopItem_ok_components result with
+                        ⟨declaration, declarationResult, rfl⟩
+                      exact .struct
+                        (precedingThroughContractAbsent input importAbsentEq
+                          exportAbsentEq pragmaAbsentEq typeAbsentEq
+                          functionAbsentEq enumAbsentEq traitAbsentEq
+                          implParts.1 implParts.2 contractAbsentEq)
+                        (structDecl_success_sound none declarationResult)
+                    next structAbsent =>
+                      simp [rejectAt] at result
 
 end Solcore.Syntax.Parser.FileInternals
 end
@@ -1307,6 +1362,11 @@ theorem topItem_success_sound
               | contract earlierAbsent contractParsed =>
                   rcases attachedEnum with ⟨declaration, impossible⟩
                   contradiction
+              | struct earlierAbsent structParsed =>
+                  simp only [attachDeriveAttribute, pure] at result
+                  cases result
+                  exact .derivedStruct deriveParsed earlierAbsent
+                    (structParsed.withDerive derive)
 
 end Solcore.Syntax.Parser.FileInternals
 end
@@ -2308,6 +2368,39 @@ theorem plainTopItemContractBranchSelected {input : State}
     (plainTopItemTokenPresentAt_of_isKeyword_eq_true .contractKw
       contractPresent)
 
+/-- After every earlier declaration guard is false, `struct` selects the struct
+branch. -/
+theorem plainTopItemStructBranchSelected {input : State}
+    (importAbsent : isKeyword input .importKw = false)
+    (exportAbsent : isKeyword input .exportKw = false)
+    (pragmaAbsent : isKeyword input .pragmaKw = false)
+    (typeAbsent : isKeyword input .typeKw = false)
+    (functionAbsent : isKeyword input .functionKw = false)
+    (enumAbsent : isContextual input .enum = false)
+    (traitAbsent : isContextual input .trait = false)
+    (implOrDefaultAbsent :
+      (isContextual input .impl || isKeyword input .defaultKw) = false)
+    (contractAbsent : isKeyword input .contractKw = false)
+    (structPresent : isContextual input .struct = true) :
+    DeclarativeGrammar.PlainTopItemBranchSelected input.declarativeRemainder
+      .structDecl := by
+  rcases Bool.or_eq_false_iff.mp implOrDefaultAbsent with
+    ⟨implAbsent, defaultAbsent⟩
+  exact .structDecl
+    (plainTopItemTokenAbsentAt_of_isKeyword_eq_false .importKw importAbsent)
+    (plainTopItemTokenAbsentAt_of_isKeyword_eq_false .exportKw exportAbsent)
+    (plainTopItemTokenAbsentAt_of_isKeyword_eq_false .pragmaKw pragmaAbsent)
+    (plainTopItemTokenAbsentAt_of_isKeyword_eq_false .typeKw typeAbsent)
+    (plainTopItemTokenAbsentAt_of_isKeyword_eq_false .functionKw
+      functionAbsent)
+    (plainTopItemTokenAbsentAt_of_isContextual_eq_false .enum enumAbsent)
+    (plainTopItemTokenAbsentAt_of_isContextual_eq_false .trait traitAbsent)
+    (plainTopItemTokenAbsentAt_of_isContextual_eq_false .impl implAbsent)
+    (plainTopItemTokenAbsentAt_of_isKeyword_eq_false .defaultKw defaultAbsent)
+    (plainTopItemTokenAbsentAt_of_isKeyword_eq_false .contractKw
+      contractAbsent)
+    (plainTopItemTokenPresentAt_of_isContextual_eq_true .struct structPresent)
+
 /-- If every declaration guard is false, the final unrecognized branch is
 selected. -/
 theorem plainTopItemUnrecognizedBranchSelected {input : State}
@@ -2320,7 +2413,8 @@ theorem plainTopItemUnrecognizedBranchSelected {input : State}
     (traitAbsent : isContextual input .trait = false)
     (implOrDefaultAbsent :
       (isContextual input .impl || isKeyword input .defaultKw) = false)
-    (contractAbsent : isKeyword input .contractKw = false) :
+    (contractAbsent : isKeyword input .contractKw = false)
+    (structAbsent : isContextual input .struct = false) :
     DeclarativeGrammar.PlainTopItemBranchSelected input.declarativeRemainder
       .unrecognized := by
   rcases Bool.or_eq_false_iff.mp implOrDefaultAbsent with
@@ -2338,6 +2432,7 @@ theorem plainTopItemUnrecognizedBranchSelected {input : State}
     (plainTopItemTokenAbsentAt_of_isKeyword_eq_false .defaultKw defaultAbsent)
     (plainTopItemTokenAbsentAt_of_isKeyword_eq_false .contractKw
       contractAbsent)
+    (plainTopItemTokenAbsentAt_of_isContextual_eq_false .struct structAbsent)
 
 /-- `rejectAt` always retains the exact input state. -/
 theorem plainTopItemRejectAt_rejected_state_eq {alpha : Type}
@@ -2463,12 +2558,25 @@ theorem plainTopItem_reject_ordinaryOutcome_sound
                     have contractAbsentEq :
                         isKeyword input .contractKw = false :=
                       Bool.eq_false_iff.mpr contractAbsent
-                    rw [plainTopItemRejectAt_rejected_state_eq result]
-                    exact .unrecognized
-                      (plainTopItemUnrecognizedBranchSelected importAbsentEq
-                        exportAbsentEq pragmaAbsentEq typeAbsentEq
-                        functionAbsentEq enumAbsentEq traitAbsentEq implAbsentEq
-                        contractAbsentEq)
+                    split at result
+                    next startsStruct =>
+                      exact .structRejected
+                        (plainTopItemStructBranchSelected importAbsentEq
+                          exportAbsentEq pragmaAbsentEq typeAbsentEq
+                          functionAbsentEq enumAbsentEq traitAbsentEq implAbsentEq
+                          contractAbsentEq startsStruct)
+                        ((structDecl_ordinaryOutcome_sound none).2
+                          (mapTopItem_reject_result result))
+                    next structAbsent =>
+                      have structAbsentEq :
+                          isContextual input .struct = false :=
+                        Bool.eq_false_iff.mpr structAbsent
+                      rw [plainTopItemRejectAt_rejected_state_eq result]
+                      exact .unrecognized
+                        (plainTopItemUnrecognizedBranchSelected importAbsentEq
+                          exportAbsentEq pragmaAbsentEq typeAbsentEq
+                          functionAbsentEq enumAbsentEq traitAbsentEq implAbsentEq
+                          contractAbsentEq structAbsentEq)
 
 end Solcore.Syntax.Parser.FileInternals
 end
@@ -2581,7 +2689,19 @@ theorem plainTopItem_success_ordinaryOutcome_sound
                         implAbsentEq startsContract)
                       (contractDecl_ordinaryOutcome_sound.1 declarationResult)
                   next contractAbsent =>
-                    simp [rejectAt] at result
+                    have contractAbsentEq := Bool.eq_false_iff.mpr contractAbsent
+                    split at result
+                    next startsStruct =>
+                      rcases mapTopItem_success_components result with
+                        ⟨declaration, declarationResult, rfl⟩
+                      exact .structDecl
+                        (plainTopItemStructBranchSelected importAbsentEq
+                          exportAbsentEq pragmaAbsentEq typeAbsentEq
+                          functionAbsentEq enumAbsentEq traitAbsentEq
+                          implAbsentEq contractAbsentEq startsStruct)
+                        ((structDecl_ordinaryOutcome_sound none).1 declarationResult)
+                    next structAbsent =>
+                      simp [rejectAt] at result
 
 end Solcore.Syntax.Parser.FileInternals
 end

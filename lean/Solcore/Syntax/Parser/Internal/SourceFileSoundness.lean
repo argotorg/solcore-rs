@@ -1007,6 +1007,9 @@ theorem plainTopItem_cursor_lt_onSuccess {input final : State} {item : TopItem}
   split at parsed
   · exact mapTopItem_cursor_lt_onSuccess contractDecl wrapContract
       contractDecl_canonical_cursor_lt_onSuccess parsed
+  split at parsed
+  · exact mapTopItem_cursor_lt_onSuccess (structDecl none) wrapEnum
+      (structDecl_cursor_lt_onSuccess none) parsed
   · unfold rejectAt at parsed
     contradiction
 

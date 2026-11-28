@@ -6,6 +6,7 @@ import Solcore.Syntax.Parser.Internal.DeriveSoundness
 import Solcore.Syntax.Parser.Internal.ContractEntryProofs
 import Solcore.Syntax.Parser.Internal.ImplProofs
 import Solcore.Syntax.Parser.Internal.EnumProofs
+import Solcore.Syntax.Parser.Internal.StructProofs
 import Solcore.Syntax.Parser.Internal.TraitProofs
 import Solcore.Syntax.Parser.Internal.TypeAliasProofs
 import Solcore.Syntax.Parser.Internal.SignatureSoundness
@@ -531,8 +532,8 @@ end
 
 section
 -- leanmerge: from Solcore.Syntax.Parser.SimpleDeclarationCompletenessProperties
-/-! Complete syntax-only correspondence for type aliases, enums, and traits.
-The supplied enum derive attribute is fixed but needs no provenance premise. -/
+/-! Complete syntax-only correspondence for type aliases, enums, traits and structs.
+The supplied enum or struct derive attribute is fixed but needs no provenance premise. -/
 
 set_option autoImplicit false
 
@@ -615,6 +616,36 @@ theorem traitDecl_ordinary_reject_iff
   ordinary_reject_iff_exists_reject traitDecl traitDecl_exactOutcomeSpec
     (traitDecl_ne_invariant input inputValid)
     traitDecl_success_ordinaryOutcome_sound traitDecl_reject_ordinaryOutcome_sound
+
+/-- Independent structDecl success corresponds exactly to execution with the
+same AST and declarative remainder on a valid input. -/
+theorem structDecl_ordinary_success_iff (deriveAttribute : Option DeriveAttribute)
+    {input : State} (inputValid : input.ValidFor)
+    {value : EnumDecl} {remainder : DeclarativeGrammar.Remainder} :
+    DeclarativeGrammar.StructDeclOrdinaryParses deriveAttribute
+      input.declarativeRemainder value remainder ↔
+      ∃ output, structDecl deriveAttribute input = .ok value output ∧
+        output.declarativeRemainder = remainder :=
+  ordinary_success_iff_exists_ok (structDecl deriveAttribute)
+    (structDecl_exactOutcomeSpec deriveAttribute)
+    (structDecl_ne_invariant deriveAttribute input inputValid)
+    (structDecl_success_ordinaryOutcome_sound deriveAttribute)
+    (structDecl_reject_ordinaryOutcome_sound deriveAttribute)
+
+/-- Independent structDecl rejection corresponds exactly to execution at the
+same declarative endpoint on a valid input, leaving diagnostics existential. -/
+theorem structDecl_ordinary_reject_iff (deriveAttribute : Option DeriveAttribute)
+    {input : State} (inputValid : input.ValidFor)
+    {rejected : DeclarativeGrammar.Remainder} :
+    DeclarativeGrammar.StructDeclRejects
+      input.declarativeRemainder rejected ↔
+      ∃ failure output, structDecl deriveAttribute input = .reject failure output ∧
+        output.declarativeRemainder = rejected :=
+  ordinary_reject_iff_exists_reject (structDecl deriveAttribute)
+    (structDecl_exactOutcomeSpec deriveAttribute)
+    (structDecl_ne_invariant deriveAttribute input inputValid)
+    (structDecl_success_ordinaryOutcome_sound deriveAttribute)
+    (structDecl_reject_ordinaryOutcome_sound deriveAttribute)
 
 end Solcore.Syntax.Parser
 end

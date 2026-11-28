@@ -127,6 +127,7 @@ import Solcore.Test.Frontend.SymbolicDepth
 import Solcore.Test.Frontend.LambdaDepth
 import Solcore.Test.Frontend.OwnerExpressions
 import Solcore.Test.Syntax.Declarations
+import Solcore.Test.Syntax.Structs
 import Solcore.Test.Syntax.CoreBlocks
 import Solcore.Test.Syntax.LexerAndTrivia
 import Solcore.Test.Syntax.ExpressionsAndPatterns
@@ -1744,6 +1745,7 @@ def run : IO Unit := do
   testSyntaxParserDeclarationTrivia
   testSyntaxParserDiagnosticSuppression
   testSyntaxParserEnumTraitImpl
+  testSyntaxParserStructs
   testSyntaxParserLegacyRejection
   testSyntaxParserModules
   testSyntaxParserExports

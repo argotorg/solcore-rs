@@ -1897,6 +1897,26 @@ inductive ContractMemberCoreOrdinaryParses :
         leadingComments := []
         value := .enum declaration
       } output
+  | struct {input output : Remainder} {declaration : Syntax.EnumDecl}
+      (fieldAbsent : ¬ ContractFieldStartsAt input)
+      (functionAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.keyword .functionKw))
+      (constructorAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.keyword .constructorKw))
+      (fallbackAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.keyword .fallbackKw))
+      (typeAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.keyword .typeKw))
+      (enumAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.identifier ContextualKeyword.enum.spelling))
+      (structPresent : ContractMemberCoreTokenPresentAt input
+        (.identifier ContextualKeyword.struct.spelling))
+      (structParsed : StructDeclOrdinaryParses none input declaration output) :
+      ContractMemberCoreOrdinaryParses input {
+        span := declaration.span
+        leadingComments := []
+        value := .enum declaration
+      } output
 
 /-- Exact selected branch and final remainder of an attribute-free member
 rejection. -/
@@ -1957,6 +1977,22 @@ inductive ContractMemberCoreRejects : Remainder → Remainder → Prop where
         (.identifier ContextualKeyword.enum.spelling))
       (enumRejected : EnumDeclRejects input rejected) :
       ContractMemberCoreRejects input rejected
+  | structRejected {input rejected : Remainder}
+      (fieldAbsent : ¬ ContractFieldStartsAt input)
+      (functionAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.keyword .functionKw))
+      (constructorAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.keyword .constructorKw))
+      (fallbackAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.keyword .fallbackKw))
+      (typeAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.keyword .typeKw))
+      (enumAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.identifier ContextualKeyword.enum.spelling))
+      (structPresent : ContractMemberCoreTokenPresentAt input
+        (.identifier ContextualKeyword.struct.spelling))
+      (structRejected : StructDeclRejects input rejected) :
+      ContractMemberCoreRejects input rejected
   | unrecognized {input : Remainder}
       (fieldAbsent : ¬ ContractFieldStartsAt input)
       (functionAbsent : TokenKindAbsentAt input.tokens input.endIndex
@@ -1968,7 +2004,9 @@ inductive ContractMemberCoreRejects : Remainder → Remainder → Prop where
       (typeAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
         (.keyword .typeKw))
       (enumAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
-        (.identifier ContextualKeyword.enum.spelling)) :
+        (.identifier ContextualKeyword.enum.spelling))
+      (structAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.identifier ContextualKeyword.struct.spelling)) :
       ContractMemberCoreRejects input input
 
 end Solcore.Syntax.DeclarativeGrammar
@@ -2013,6 +2051,10 @@ inductive ContractMemberRecoveryBoundaryStartsAt : Remainder → Prop where
   | enum {input : Remainder}
       (present : ContractMemberCoreTokenPresentAt input
         (.identifier ContextualKeyword.enum.spelling)) :
+      ContractMemberRecoveryBoundaryStartsAt input
+  | struct {input : Remainder}
+      (present : ContractMemberCoreTokenPresentAt input
+        (.identifier ContextualKeyword.struct.spelling)) :
       ContractMemberRecoveryBoundaryStartsAt input
 
 /-- Exact stops of the scan after recovery consumed its mandatory first

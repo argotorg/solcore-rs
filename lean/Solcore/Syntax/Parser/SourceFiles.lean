@@ -675,6 +675,8 @@ def plainTopItem : Parser TopItem := fun state =>
     mapTopItem implDecl wrapImpl state
   else if isKeyword state .contractKw then
     mapTopItem contractDecl wrapContract state
+  else if isContextual state .struct then
+    mapTopItem (structDecl none) wrapEnum state
   else
     rejectAt state { head := .topItem, tail := [] } .topItem
 

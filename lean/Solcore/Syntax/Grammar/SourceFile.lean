@@ -30,7 +30,7 @@ def PlainTopItemTokenPresentAt (input : Remainder)
     (kind : TokenKind) : Prop :=
   ∃ span, TokenAt input.tokens input.endIndex input.cursor { span, value := kind }
 
-/-- The nine declaration branches and final rejecting branch, in priority
+/-- The ten declaration branches and final rejecting branch, in priority
 order. -/
 inductive PlainTopItemBranch where
   | importDecl
@@ -42,6 +42,7 @@ inductive PlainTopItemBranch where
   | traitDecl
   | implDecl
   | contractDecl
+  | structDecl
   | unrecognized
   deriving Repr, BEq, DecidableEq
 
@@ -159,6 +160,30 @@ inductive PlainTopItemBranchSelected :
       (contractPresent : PlainTopItemTokenPresentAt input
         (.keyword .contractKw)) :
       PlainTopItemBranchSelected input .contractDecl
+  | structDecl {input : Remainder}
+      (importAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.keyword .importKw))
+      (exportAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.keyword .exportKw))
+      (pragmaAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.keyword .pragmaKw))
+      (typeAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.keyword .typeKw))
+      (functionAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.keyword .functionKw))
+      (enumAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.identifier ContextualKeyword.enum.spelling))
+      (traitAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.identifier ContextualKeyword.trait.spelling))
+      (implAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.identifier ContextualKeyword.impl.spelling))
+      (defaultAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.keyword .defaultKw))
+      (contractAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.keyword .contractKw))
+      (structPresent : PlainTopItemTokenPresentAt input
+        (.identifier ContextualKeyword.struct.spelling)) :
+      PlainTopItemBranchSelected input .structDecl
   | unrecognized {input : Remainder}
       (importAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
         (.keyword .importKw))
@@ -179,7 +204,9 @@ inductive PlainTopItemBranchSelected :
       (defaultAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
         (.keyword .defaultKw))
       (contractAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
-        (.keyword .contractKw)) :
+        (.keyword .contractKw))
+      (structAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.identifier ContextualKeyword.struct.spelling)) :
       PlainTopItemBranchSelected input .unrecognized
 
 /-- Exact broad success of the selected declaration and its wrapper AST. -/
@@ -239,6 +266,12 @@ inductive PlainTopItemOrdinaryParses :
       PlainTopItemOrdinaryParses input
         { span := declaration.span, leadingComments := [],
           value := .contract declaration } output
+  | structDecl {input output : Remainder} {declaration : Syntax.EnumDecl}
+      (selected : PlainTopItemBranchSelected input .structDecl)
+      (parsed : StructDeclOrdinaryParses none input declaration output) :
+      PlainTopItemOrdinaryParses input
+        { span := declaration.span, leadingComments := [],
+          value := .enum declaration } output
 
 /-- Exact selected child rejection, or the final nonconsuming rejection when
 no branch guard is recognized. -/
@@ -278,6 +311,10 @@ inductive PlainTopItemRejects : Remainder → Remainder → Prop where
   | contractRejected {input rejected : Remainder}
       (selected : PlainTopItemBranchSelected input .contractDecl)
       (rejectedChild : ContractDeclRejects input rejected) :
+      PlainTopItemRejects input rejected
+  | structRejected {input rejected : Remainder}
+      (selected : PlainTopItemBranchSelected input .structDecl)
+      (rejectedChild : StructDeclRejects input rejected) :
       PlainTopItemRejects input rejected
   | unrecognized {input : Remainder}
       (selected : PlainTopItemBranchSelected input .unrecognized) :

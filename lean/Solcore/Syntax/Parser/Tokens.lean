@@ -237,7 +237,7 @@ def isTopItemStartKind : TokenKind → Bool
       .keyword .typeKw | .keyword .contractKw | .keyword .functionKw |
       .keyword .defaultKw | .symbol .hash => true
   | kind => kind.isContextual .enum || kind.isContextual .trait ||
-      kind.isContextual .impl
+      kind.isContextual .impl || kind.isContextual .struct
 
 def atTopItemStart (state : State) : Bool :=
   match state.peekKind? with

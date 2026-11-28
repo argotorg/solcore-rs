@@ -8,6 +8,7 @@ import Solcore.Syntax.Parser.Internal.EnumProofs
 import Solcore.Syntax.Parser.Internal.PublicTermTotality
 import Solcore.Syntax.Parser.Internal.ContractEntryProofs
 import Solcore.Syntax.Parser.Internal.ImplProofs
+import Solcore.Syntax.Parser.Internal.StructProofs
 
 /-!
 Totality of the parsers of contracts and derive attributes: on valid input they make
@@ -987,6 +988,9 @@ theorem contractMemberParser_invariantFreeOnValid
       typeAlias_invariantFreeOnValid
   split
   · exact mapMember_invariantFreeOnValid _ wrapContractEnum contract.enum
+  split
+  · exact mapMember_invariantFreeOnValid _ wrapContractEnum
+      (structDecl_invariantFreeOnValid none)
   · exact Parser.rejectAt_invariantFreeOnValid
       (alpha := ContractMember) { head := .topItem, tail := [] }
       .contractMember

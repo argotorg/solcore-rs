@@ -2611,10 +2611,29 @@ inductive ContractMemberCoreParses
           leadingComments := []
           value := .enum declaration
         } output
+  | struct {input output : Remainder} {declaration : Syntax.EnumDecl}
+      (fieldAbsent : ¬ ContractFieldStartsAt input)
+      (functionAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.keyword .functionKw))
+      (constructorAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.keyword .constructorKw))
+      (fallbackAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.keyword .fallbackKw))
+      (typeAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.keyword .typeKw))
+      (enumAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.identifier ContextualKeyword.enum.spelling))
+      (parsed : StructDeclParses none input declaration output) :
+      ContractMemberCoreParses expressionParses allowBodyParses
+        requiredBodyParses input {
+          span := declaration.span
+          leadingComments := []
+          value := .enum declaration
+        } output
 
 /--
 Strict attribute-aware member dispatch.  A leading hash commits to derive
-parsing; diagnostic freedom permits attachment only to the enum branch.
+parsing; diagnostic freedom permits attachment only to the enum and struct branches.
 -/
 inductive ContractMemberParses
     (expressionParses : Remainder → Syntax.Expr → Remainder → Prop)
@@ -2642,6 +2661,29 @@ inductive ContractMemberParses
       (typeAbsent : TokenKindAbsentAt afterDerive.tokens afterDerive.endIndex
         afterDerive.cursor (.keyword .typeKw))
       (enumParsed : EnumDeclParses (some derive)
+        afterDerive declaration output) :
+      ContractMemberParses expressionParses allowBodyParses
+        requiredBodyParses input {
+          span := declaration.span
+          leadingComments := []
+          value := .enum declaration
+        } output
+  | derivedStruct
+      {input afterDerive output : Remainder}
+      {derive : Syntax.DeriveAttribute} {declaration : Syntax.EnumDecl}
+      (deriveParsed : DeriveAttributeParses input derive afterDerive)
+      (fieldAbsent : ¬ ContractFieldStartsAt afterDerive)
+      (functionAbsent : TokenKindAbsentAt afterDerive.tokens
+        afterDerive.endIndex afterDerive.cursor (.keyword .functionKw))
+      (constructorAbsent : TokenKindAbsentAt afterDerive.tokens
+        afterDerive.endIndex afterDerive.cursor (.keyword .constructorKw))
+      (fallbackAbsent : TokenKindAbsentAt afterDerive.tokens
+        afterDerive.endIndex afterDerive.cursor (.keyword .fallbackKw))
+      (typeAbsent : TokenKindAbsentAt afterDerive.tokens afterDerive.endIndex
+        afterDerive.cursor (.keyword .typeKw))
+      (enumAbsent : TokenKindAbsentAt afterDerive.tokens afterDerive.endIndex
+        afterDerive.cursor (.identifier ContextualKeyword.enum.spelling))
+      (structParsed : StructDeclParses (some derive)
         afterDerive declaration output) :
       ContractMemberParses expressionParses allowBodyParses
         requiredBodyParses input {
@@ -2914,10 +2956,25 @@ inductive PlainTopItemParses
           leadingComments := []
           value := .contract declaration
         } output
+  | struct {input output : Remainder} {declaration : Syntax.EnumDecl}
+      (earlierAbsent : TopItemKindsAbsentAt input [
+        .keyword .importKw, .keyword .exportKw, .keyword .pragmaKw,
+        .keyword .typeKw, .keyword .functionKw,
+        .identifier ContextualKeyword.enum.spelling,
+        .identifier ContextualKeyword.trait.spelling,
+        .identifier ContextualKeyword.impl.spelling,
+        .keyword .defaultKw, .keyword .contractKw])
+      (parsed : StructDeclParses none input declaration output) :
+      PlainTopItemParses expressionParses allowBodyParses requiredBodyParses
+        input {
+          span := declaration.span
+          leadingComments := []
+          value := .enum declaration
+        } output
 
 /--
 Strict derive-aware top-item grammar.  A leading hash commits to a derive
-attribute; diagnostic freedom permits its attachment only to an enum.
+attribute; diagnostic freedom permits its attachment only to an enum or a struct.
 -/
 inductive TopItemParses
     (expressionParses : Remainder → Syntax.Expr → Remainder → Prop)
@@ -2939,6 +2996,25 @@ inductive TopItemParses
         .keyword .importKw, .keyword .exportKw, .keyword .pragmaKw,
         .keyword .typeKw, .keyword .functionKw])
       (enumParsed : EnumDeclParses (some derive)
+        afterDerive declaration output) :
+      TopItemParses expressionParses allowBodyParses requiredBodyParses
+        input {
+          span := declaration.span
+          leadingComments := []
+          value := .enum declaration
+        } output
+  | derivedStruct
+      {input afterDerive output : Remainder}
+      {derive : Syntax.DeriveAttribute} {declaration : Syntax.EnumDecl}
+      (deriveParsed : DeriveAttributeParses input derive afterDerive)
+      (earlierAbsent : TopItemKindsAbsentAt afterDerive [
+        .keyword .importKw, .keyword .exportKw, .keyword .pragmaKw,
+        .keyword .typeKw, .keyword .functionKw,
+        .identifier ContextualKeyword.enum.spelling,
+        .identifier ContextualKeyword.trait.spelling,
+        .identifier ContextualKeyword.impl.spelling,
+        .keyword .defaultKw, .keyword .contractKw])
+      (structParsed : StructDeclParses (some derive)
         afterDerive declaration output) :
       TopItemParses expressionParses allowBodyParses requiredBodyParses
         input {

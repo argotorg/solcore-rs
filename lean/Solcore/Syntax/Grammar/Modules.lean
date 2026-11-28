@@ -805,7 +805,8 @@ def ImportTerminatorTopItemStartKinds : List TokenKind := [
   .symbol .hash,
   .identifier ContextualKeyword.enum.spelling,
   .identifier ContextualKeyword.trait.spelling,
-  .identifier ContextualKeyword.impl.spelling
+  .identifier ContextualKeyword.impl.spelling,
+  .identifier ContextualKeyword.struct.spelling
 ]
 
 /-- A token recognized as a top-item start occurs at the current cursor. -/
