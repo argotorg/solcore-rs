@@ -1267,6 +1267,11 @@ inductive ProgramSignatureError where
   | duplicateDataConstructor
       (dataType : Resolved.DeclarationId) (name : String)
       (firstIndex duplicateIndex : Nat)
+  /-- A struct whose field name repeats: the name, and the positions of its first occurrence and
+  of the repeat. Upstream refuses it at parse (`SC0001`, "duplicate struct field"). -/
+  | duplicateStructField
+      (dataType : Resolved.DeclarationId) (name : String)
+      (firstIndex duplicateIndex : Nat)
   deriving Repr, DecidableEq
 
 private def programSignatureErrorDeclaration :
@@ -1300,6 +1305,7 @@ private def programSignatureErrorDeclaration :
   | .pattersonCondition implementation => implementation
   | .shiftImplementationAtBuiltinType implementation => implementation
   | .duplicateDataConstructor dataType _ _ _ => dataType
+  | .duplicateStructField dataType _ _ _ => dataType
 
 private def declarationParameters
     (declaration : ProgramDeclaration) : List TypeSystem.TypeParameterId :=
@@ -1484,6 +1490,24 @@ private theorem dataConstructorsOfDeclaration_success_structure
                       rw [restStructure.2.2.2 restPosition]
                       omega
 
+/-- The first name that repeats in a list of field names, with the positions of its first
+occurrence and of the repeat. -/
+private def repeatedFieldName? : List String → Nat → List (String × Nat) →
+    Option (String × Nat × Nat)
+  | [], _, _ => none
+  | name :: rest, index, seen =>
+      match seen.find? fun previous => previous.1 == name with
+      | some previous => some (name, previous.2, index)
+      | none => repeatedFieldName? rest (index + 1) ((name, index) :: seen)
+
+/-- The first repeated field name of a struct among a data declaration's constructors: only a
+struct's constructor has field names. -/
+private def repeatedStructField? (constructors : List Syntax.EnumConstructor) :
+    Option (String × Nat × Nat) :=
+  constructors.findSome? fun constructor =>
+    constructor.value.fieldNames.bind fun names =>
+      repeatedFieldName? (names.map (·.value)) 0 []
+
 private def dataSignatureOfDeclaration
     (environment : ProgramEnvironment) (declaration : ProgramDeclaration)
     (source : Syntax.EnumDecl) :
@@ -1492,6 +1516,10 @@ private def dataSignatureOfDeclaration
   match validateProgramTypeScope scope with
   | .error error => throw (.typeResolution declaration.id error)
   | .ok () => pure ()
+  match repeatedStructField? source.value.constructors with
+  | some (name, first, repeated) =>
+      throw (.duplicateStructField declaration.id name first repeated)
+  | none => pure ()
   let constructors ← dataConstructorsOfDeclaration environment declaration
     scope source.value.constructors 0 []
   pure {
@@ -3375,27 +3403,36 @@ private theorem dataSignatureOfDeclaration_success_header
   | ok scopeUnit =>
       cases scopeUnit
       simp only [dataSignatureOfDeclaration, scopeEq] at success
-      cases constructorsEq : dataConstructorsOfDeclaration environment
-          declaration (ProgramTypeScope.ofDeclaration declaration)
-          source.value.constructors 0 [] with
-      | error error =>
-          simp only [constructorsEq] at success
-          change Except.error error = Except.ok signature at success
+      cases fieldsEq : repeatedStructField? source.value.constructors with
+      | some repeated =>
+          rcases repeated with ⟨name, first, duplicate⟩
+          simp only [fieldsEq] at success
+          change Except.error (ProgramSignatureError.duplicateStructField
+              declaration.id name first duplicate) = Except.ok signature at success
           cases success
-      | ok constructors =>
-          have constructorStructure :=
-            dataConstructorsOfDeclaration_success_structure constructorsEq
-          simp only [constructorsEq] at success
-          injection success with signatureEq
-          subst signature
-          refine ⟨rfl, rfl, ?_⟩
-          exact {
-            constructor_names_nodup := constructorStructure.1
-            constructor_owners := constructorStructure.2.2.1
-            constructor_positions := by
-              intro position
-              simpa using constructorStructure.2.2.2 position
-          }
+      | none =>
+          simp only [fieldsEq] at success
+          cases constructorsEq : dataConstructorsOfDeclaration environment
+              declaration (ProgramTypeScope.ofDeclaration declaration)
+              source.value.constructors 0 [] with
+          | error error =>
+              simp only [constructorsEq] at success
+              change Except.error error = Except.ok signature at success
+              cases success
+          | ok constructors =>
+              have constructorStructure :=
+                dataConstructorsOfDeclaration_success_structure constructorsEq
+              simp only [constructorsEq] at success
+              injection success with signatureEq
+              subst signature
+              refine ⟨rfl, rfl, ?_⟩
+              exact {
+                constructor_names_nodup := constructorStructure.1
+                constructor_owners := constructorStructure.2.2.1
+                constructor_positions := by
+                  intro position
+                  simpa using constructorStructure.2.2.2 position
+              }
 
 private theorem dataSignatureOfDeclaration_success_id
     {environment : ProgramEnvironment} {declaration : ProgramDeclaration}

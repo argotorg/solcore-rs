@@ -4280,6 +4280,12 @@ private def testFailures : IO Unit := do
     fun error => match error with
       | .duplicateDataConstructor _ "Same" 0 1 => true
       | _ => false
+  -- A repeated struct field, which parses; upstream refuses it at parse (`SC0001`).
+  expectSingleError
+    "struct Point { x: word; y: word; x: word; }"
+    fun error => match error with
+      | .duplicateStructField _ "x" 0 2 => true
+      | _ => false
   expectSingleError (String.intercalate "\n" [
     "trait Identity<T> {}",
     "impl<T, U> Identity<T> {}"
