@@ -77,25 +77,39 @@ theorem memrefLoad_type_admissible {semantic : SourceSemantics.Context} {outer :
     simpa [Ty.memref, Substitution.apply] using referenceType
   exact referenceAt.memref_referenced
 
-/-- The hints a call gives are admissible under the outer substitution: they are the callee's
-parameter types, freshly instantiated. -/
+/-- The hints a call gives are admissible under an outer substitution that extends the state they
+are given at: a function's are its parameter types, freshly instantiated, and a local's the
+parameters of its type. -/
 theorem callArgumentHints_admissible {semantic : SourceSemantics.Context} {outer : Substitution}
     {context : SourceInference.Context} {callee : Syntax.Expr} {arity : Nat}
     {state start : State} {hints : List Ty}
     (formation : InferenceFormationContext semantic context outer)
+    (formed : NormalizedStateFormation semantic outer state)
+    (extension : outer.SemanticallyExtends state.inference.substitution)
     (hinted : callArgumentHints context callee arity state = some (hints, start)) :
     ∀ hint ∈ hints, TypeAdmissible semantic (outer.apply hint) := by
-  obtain ⟨signature, member, functionHinted⟩ := callArgumentHints_function hinted
-  obtain ⟨_, hintsEq, _⟩ := functionArgumentHints_some functionHinted
-  subst hintsEq
-  have semanticMember : signature ∈ semantic.signatures.functions :=
-    formation.signatures.symm ▸ member
-  intro hint hintMember
-  obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp hintMember
-  exact instantiated_declaration_type_normalized formation.toFormationContext formation.scope.binders
-    semanticMember _
-    ((formation.catalog.functions_semantic signature semanticMember).parameter_types _
-      originalMember).typeWellScoped
+  rcases callArgumentHints_cases hinted with ⟨signature, member, functionHinted⟩ |
+      ⟨_, binder, found, localHinted⟩
+  · obtain ⟨_, hintsEq, _⟩ := functionArgumentHints_some functionHinted
+    subst hintsEq
+    have semanticMember : signature ∈ semantic.signatures.functions :=
+      formation.signatures.symm ▸ member
+    intro hint hintMember
+    obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp hintMember
+    exact instantiated_declaration_type_normalized formation.toFormationContext
+      formation.scope.binders semanticMember _
+      ((formation.catalog.functions_semantic signature semanticMember).parameter_types _
+        originalMember).typeWellScoped
+  · obtain ⟨_, parameter, result, parts, components, _⟩ := localArgumentHints_some localHinted
+    have bodyFormed := (formed.binders binder (State.lookupBinder?_eq_some_facts found).1).body
+    rw [← extension binder.scheme.body] at bodyFormed
+    change TypeAdmissible semantic (outer.apply (state.resolve binder.scheme.body)) at bodyFormed
+    rw [functionParts?_eq_some parts] at bodyFormed
+    have functionFormed :
+        TypeAdmissible semantic (.function (outer.apply parameter) (outer.apply result)) := by
+      simpa [Substitution.apply] using bodyFormed
+    exact parameterTypesForArity?_success_admissible
+      (TypeAdmissible.function_parameter functionFormed) components
 
 /-- The hints a tuple gives are admissible under an outer substitution that extends the state
 they are given at, given an admissible expected type: they are the components of the resolved
@@ -249,7 +263,8 @@ theorem inferExprFuel_call_formation
                 (fun _ _ hinted => callArgumentHints_frame hinted)
                 (fun _ _ hinted => callArgumentHints_variablesBelow allocatedReady formation.validated
                   hinted)
-                (fun _ _ hinted _ => callArgumentHints_admissible formation hinted)
+                (fun _ _ hinted extension => callArgumentHints_admissible formation
+                  allocatedFormed extension hinted)
                 allocatedReady allocatedNodes allocatedFormed formation argumentsResult
                 argumentContinuation argumentCapture
             have expectedAtArguments : ∀ type ∈ expected, type.VariablesBelow argumentState.inference.next :=

@@ -2267,8 +2267,9 @@ theorem actualLengthMethodCall_typing {fuel : Nat}
     recording resultSubstitutionExtension requirementsSubset retained coercionsRetained
     catalog signaturesEq invariant formType typed.type_admissible covered
 
-/-- The hints a call gives are admissible under a substitution whose range is admissible: they
-are the callee's parameter types, freshly instantiated. -/
+/-- The hints a call gives are admissible under a substitution whose range is admissible and which
+extends the state they are given at: a function's are its parameter types, freshly instantiated,
+and a local's the parameters of its type, whose scheme is formed under the substitution. -/
 theorem callArgumentHints_finalAdmissible
     {inferenceContext : Frontend.SourceInference.Context} {state start : State}
     {active : SourceSemantics.Context} {substitution : Substitution}
@@ -2278,19 +2279,39 @@ theorem callArgumentHints_finalAdmissible
     (residual : active.residualTypeVariables = true)
     (range : SubstitutionRangeAdmissible active substitution)
     (signaturesEq : active.signatures = inferenceContext.signatures)
+    (schemes : ∀ binder ∈ state.localBinders,
+      SchemeWellFormed active (binder.applySubstitution substitution).scheme)
+    (extension : substitution.SemanticallyExtends state.inference.substitution)
     (hinted : Detail.callArgumentHints inferenceContext callee arity state = some (hints, start)) :
     ∀ hint ∈ hints, TypeAdmissible active (substitution.apply hint) := by
-  obtain ⟨signature, member, functionHinted⟩ := Detail.callArgumentHints_function hinted
-  obtain ⟨_, hintsEq, _⟩ := Detail.functionArgumentHints_some functionHinted
-  subst hintsEq
-  have activeMember : signature ∈ active.signatures.functions := by
-    rw [signaturesEq]
-    exact member
-  have application := declarationApplication_afterSubstitution catalog binders residual range
-    activeMember state.inference.next
-  intro hint hintMember
-  exact DeclarationApplicationValid.parameter_types_admissible catalog binders application _
-    (List.mem_map.mpr ⟨hint, hintMember, rfl⟩)
+  rcases Detail.callArgumentHints_cases hinted with ⟨signature, member, functionHinted⟩ |
+      ⟨_, binder, found, localHinted⟩
+  · obtain ⟨_, hintsEq, _⟩ := Detail.functionArgumentHints_some functionHinted
+    subst hintsEq
+    have activeMember : signature ∈ active.signatures.functions := by
+      rw [signaturesEq]
+      exact member
+    have application := declarationApplication_afterSubstitution catalog binders residual range
+      activeMember state.inference.next
+    intro hint hintMember
+    exact DeclarationApplicationValid.parameter_types_admissible catalog binders application _
+      (List.mem_map.mpr ⟨hint, hintMember, rfl⟩)
+  · obtain ⟨monomorphic, parameter, result, parts, components, _⟩ :=
+      Detail.localArgumentHints_some localHinted
+    have schemeFormed := schemes binder (State.lookupBinder?_eq_some_facts found).1
+    have bodyAdmissible : TypeAdmissible active (substitution.apply binder.scheme.body) := by
+      refine ⟨schemeFormed.binders, ?_⟩
+      simpa [TypedBinder.applySubstitution, TypeSystem.Scheme.apply, Substitution.without,
+        monomorphic] using schemeFormed.body
+    rw [← extension binder.scheme.body] at bodyAdmissible
+    change TypeAdmissible active (substitution.apply (state.resolve binder.scheme.body))
+      at bodyAdmissible
+    rw [Detail.functionParts?_eq_some parts] at bodyAdmissible
+    have functionAdmissible : TypeAdmissible active
+        (.function (substitution.apply parameter) (substitution.apply result)) := by
+      simpa [Substitution.apply] using bodyAdmissible
+    exact parameterTypesForArity?_success_admissible
+      (TypeAdmissible.function_parameter functionAdmissible) components
 
 theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
     (recursive : ∀ smaller, smaller < fuel + 1 → ActualInferExprFuelRetainedSoundness smaller) :
@@ -2384,7 +2405,8 @@ theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
       fun _ _ hinted => Detail.callArgumentHints_variablesBelow allocatedInvariant.ready
         signatureFormation hinted,
       fun _ _ hinted => callArgumentHints_finalAdmissible hintCatalog hintBinders invariant.residual
-        hintRange (invariant.signatures_eq_whole.trans signaturesEq.symm) hinted,
+        hintRange (invariant.signatures_eq_whole.trans signaturesEq.symm)
+        allocatedInvariant.active.formation.schemes allocatedInvariant.substitutionExtension hinted,
       fun _ _ _ => recursive fuel (Nat.lt_succ_self fuel)⟩
   cases inferExprFuel_success_call_dispatch_facts expressionEq allocationEq success with
   | constructor discovery fresh application =>

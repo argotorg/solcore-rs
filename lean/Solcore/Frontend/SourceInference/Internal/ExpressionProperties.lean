@@ -4611,6 +4611,12 @@ theorem parameterTypesForArity?_apply_productMany
             simpa only [List.length_cons] using induction]
           rfl
 
+/-- A type with function parts is that function type. -/
+theorem functionParts?_eq_some {type parameter result : Ty}
+    (success : functionParts? type = some (parameter, result)) :
+    type = .function parameter result := by
+  cases type <;> simp_all [functionParts?]
+
 /-- Successfully recognizing a function type transfers its allocator bound to
 both the bundled parameter type and result type. -/
 theorem functionParts?_success_variablesBelow
@@ -10306,12 +10312,15 @@ private def InferMatchCasesFuelInferenceProperties
         result.state.InferenceReady ∧
         result.state.lexicalScope = outerScope
 
-/-- A call's hints are those of one cataloged program function. -/
-theorem callArgumentHints_function {context : Context} {callee : Syntax.Expr} {arity : Nat}
+/-- A call's hints are those of one cataloged program function, or of the local its name
+reads. -/
+theorem callArgumentHints_cases {context : Context} {callee : Syntax.Expr} {arity : Nat}
     {state start : State} {hints : List Ty}
     (hinted : callArgumentHints context callee arity state = some (hints, start)) :
-    ∃ signature ∈ context.signatures.functions,
-      functionArgumentHints signature arity state = some (hints, start) := by
+    (∃ signature ∈ context.signatures.functions,
+      functionArgumentHints signature arity state = some (hints, start)) ∨
+      ∃ name binder, state.lookupBinder? name = some binder ∧
+        localArgumentHints binder arity state = some (hints, start) := by
   unfold callArgumentHints at hinted
   cases qualified : calleeQualifiedIdentifier? callee with
   | some pair =>
@@ -10330,7 +10339,7 @@ theorem callArgumentHints_function {context : Context} {callee : Syntax.Expr} {a
               | some candidates =>
                   match candidates, found, hinted with
                   | [signature], found, hinted =>
-                      exact ⟨signature, qualifiedFunctionsNamed_success_subset_catalog found
+                      exact .inl ⟨signature, qualifiedFunctionsNamed_success_subset_catalog found
                         (List.mem_singleton_self _), hinted⟩
                   | [], _, hinted => simp at hinted
                   | _ :: _ :: _, _, hinted => simp at hinted
@@ -10341,7 +10350,9 @@ theorem callArgumentHints_function {context : Context} {callee : Syntax.Expr} {a
       | some name =>
           simp only [named] at hinted
           cases binder : state.lookupBinder? name with
-          | some _ => simp [binder] at hinted
+          | some read =>
+              simp only [binder] at hinted
+              exact .inr ⟨name, read, binder, hinted⟩
           | none =>
               simp only [binder] at hinted
               cases found : functionsNamed context name with
@@ -10350,31 +10361,38 @@ theorem callArgumentHints_function {context : Context} {callee : Syntax.Expr} {a
                   simp only [found] at hinted
                   match candidates, found, hinted with
                   | [signature], found, hinted =>
-                      exact ⟨signature, functionsNamed_success_subset_catalog found
+                      exact .inl ⟨signature, functionsNamed_success_subset_catalog found
                         (List.mem_singleton_self _), hinted⟩
                   | [], _, hinted => simp at hinted
                   | _ :: _ :: _, _, hinted => simp at hinted
 
 /-- The hints a call gives have their type variables below the counter of the state they are
 inferred from: a function's parameter types are closed, and the instantiation's replacements lie
-below its counter. -/
+below its counter; a local's type lies below it. -/
 theorem callArgumentHints_variablesBelow {context : Context} {callee : Syntax.Expr} {arity : Nat}
     {state start : State} {hints : List Ty}
-    (_ready : state.InferenceReady)
+    (ready : state.InferenceReady)
     (validated : ProgramSignatureFormationValidated context.signatures)
     (hinted : callArgumentHints context callee arity state = some (hints, start)) :
     ∀ hint ∈ hints, hint.VariablesBelow start.inference.next := by
-  obtain ⟨signature, member, functionHinted⟩ := callArgumentHints_function hinted
-  obtain ⟨_, hintsEq, startEq⟩ := functionArgumentHints_some functionHinted
-  subst hintsEq
-  subst startEq
-  intro hint hintMember
-  obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp hintMember
-  exact TypeSystem.ParameterSubstitution.apply_variables_below
-    (ConstrainedDeclarationScheme.instantiate_parameterSubstitution_range_variablesBelow
-      signature.scheme state.inference.next)
-    (SignatureTypesFormationValidated.variablesBelow (validated.functions signature member).1 _
-      original originalMember)
+  rcases callArgumentHints_cases hinted with ⟨signature, member, functionHinted⟩ |
+      ⟨_, binder, found, localHinted⟩
+  · obtain ⟨_, hintsEq, startEq⟩ := functionArgumentHints_some functionHinted
+    subst hintsEq
+    subst startEq
+    intro hint hintMember
+    obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp hintMember
+    exact TypeSystem.ParameterSubstitution.apply_variables_below
+      (ConstrainedDeclarationScheme.instantiate_parameterSubstitution_range_variablesBelow
+        signature.scheme state.inference.next)
+      (SignatureTypesFormationValidated.variablesBelow (validated.functions signature member).1 _
+        original originalMember)
+  · obtain ⟨_, _, _, parts, components, startEq⟩ := localArgumentHints_some localHinted
+    subst startEq
+    exact parameterTypesForArity?_success_variablesBelow
+      (functionParts?_success_variablesBelow
+        (ready.solved.variablesBelow_apply (ready.lookupBinder?_body_variablesBelow found))
+        parts).1 components
 
 /-- The hints a tuple gives have their type variables below the counter of the state they are
 inferred from, given an expected type below it: they are the components of the resolved expected

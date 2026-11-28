@@ -1515,26 +1515,47 @@ theorem parameterTypesForArity?_success_safe {protectedVars : List TypeVarId} {s
                 · exact parts.1
                 · exact induction parts.2 tailResult type member
 
+/-- A local whose scheme quantifies nothing has a safe type where its binder is safe. -/
+theorem binderBody_safe {protectedVars : List TypeVarId} {state : State} {binder : TypedBinder}
+    (safe : BinderSafe protectedVars state binder) (monomorphic : binder.scheme.quantified = []) :
+    Safe protectedVars state binder.scheme.body := by
+  intro metavariable member protectedMember
+  change metavariable ∈ (state.inference.substitution.apply binder.scheme.body).freeVariables
+    at member
+  obtain ⟨source, sourceMember, image⟩ := apply_variable_origin _ _ _ member
+  exact safe.body source (by simp [Scheme.freeVariables, monomorphic, sourceMember])
+    metavariable image protectedMember
+
 /-- The hints a call gives are safe for the protected variables at the hints' start state: a
-function's parameter types are closed, and the instantiation's replacements are fresh. -/
+function's parameter types are closed, and the instantiation's replacements are fresh; a local's
+type is safe where its binder is. -/
 theorem callArgumentHints_safe {protectedVars : List TypeVarId}
     {context : SourceInference.Context} {callee : Syntax.Expr} {arity : Nat}
     {state start : State} {hints : List Ty}
     (ready : state.InferenceReady)
     (bound : ∀ metavariable ∈ protectedVars, metavariable.index < state.inference.next)
-    (_live : LiveBindersSafe protectedVars state)
+    (live : LiveBindersSafe protectedVars state)
     (validated : ProgramSignatureFormationValidated context.signatures)
     (hinted : callArgumentHints context callee arity state = some (hints, start)) :
     ∀ hint ∈ hints, Safe protectedVars start hint := by
-  obtain ⟨signature, member, functionHinted⟩ := callArgumentHints_function hinted
-  obtain ⟨_, hintsEq, startEq⟩ := functionArgumentHints_some functionHinted
-  subst hintsEq
-  subst startEq
-  intro hint hintMember
-  obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp hintMember
-  exact safe_parameterApply (declaration_instantiation_private signature.scheme ready bound)
-    (safe_closed _ _ (SignatureTypesFormationValidated.variablesBelow
-      (validated.functions signature member).1 0 original originalMember))
+  rcases callArgumentHints_cases hinted with ⟨signature, member, functionHinted⟩ |
+      ⟨_, binder, found, localHinted⟩
+  · obtain ⟨_, hintsEq, startEq⟩ := functionArgumentHints_some functionHinted
+    subst hintsEq
+    subst startEq
+    intro hint hintMember
+    obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp hintMember
+    exact safe_parameterApply (declaration_instantiation_private signature.scheme ready bound)
+      (safe_closed _ _ (SignatureTypesFormationValidated.variablesBelow
+        (validated.functions signature member).1 0 original originalMember))
+  · obtain ⟨monomorphic, parameter, result, parts, components, startEq⟩ :=
+      localArgumentHints_some localHinted
+    subst startEq
+    have resolvedSafe := safe_resolved ready
+      (binderBody_safe (live binder (State.lookupBinder?_eq_some_facts found).1) monomorphic)
+    rw [functionParts?_eq_some parts] at resolvedSafe
+    exact parameterTypesForArity?_success_safe
+      ((safe_function_iff _ _ _ _).mp resolvedSafe).1 components
 
 /-- The hints a tuple gives are safe for the protected variables at the hints' start state,
 given a safe expected type: they are the components of the resolved expected type. -/

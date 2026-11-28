@@ -2348,7 +2348,8 @@ theorem expressionRetained_call_for {callProvenance : CallIndex → Prop}
       fun _ _ hinted => Detail.callArgumentHints_variablesBelow invariant.ready
         (boundary.scope.formation checked) hinted,
       fun _ _ hinted => callArgumentHints_finalAdmissible hintCatalog hintBinders invariant.residual
-        hintRange (invariant.signatures_eq_whole.trans boundary.scope.signatures.symm) hinted,
+        hintRange (invariant.signatures_eq_whole.trans boundary.scope.signatures.symm)
+        invariant.active.formation.schemes invariant.substitutionExtension hinted,
       fun _ _ hinted binder member => ProtectedVariables.callArgumentHints_safe invariant.ready
         (operational.quantifiersBelow binder member) (operational.privacy binder member)
         (boundary.scope.formation checked) hinted,

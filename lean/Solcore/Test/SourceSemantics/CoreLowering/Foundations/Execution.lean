@@ -5870,7 +5870,8 @@ private def expectOverlaps (label : String) (count : Nat) (workspace : Workspace
 gives them, as upstream infers each argument against its parameter's type and splits an expected
 product over a tuple's elements: a lambda's untyped parameter and leading-dot result, a leading-dot
 argument and pattern, a generic callee's instantiated parameters whichever argument comes first, a
-tuple argument, a tuple of lambdas and a lambda inside a lambda. -/
+tuple argument, a tuple of lambdas, a lambda inside a lambda, and a call through a local of a
+function type, annotated, a parameter, unannotated or grouped. -/
 private def argumentHintsWorkspace : Workspace.RawWorkspace := workspaceOf [
   "enum Option { None, Some(word) }",
   "enum Opt<t> { None, Some(t) }",
@@ -5894,11 +5895,19 @@ private def argumentHintsWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function tupleArgument() returns (word) { return first((.Some(19), 0)); }",
   "function secondFromFirst() returns (word) { let w: word = 22; return get(applyAfter(w, lam (y) { return .Some(y); })); }",
   "function nested() returns (word) { return twice(lam (n) { return unwrap(apply(lam (x) { return .Some(n); })); }); }",
-  "function lambdaTuple() returns (word) { return both((lam (x) { return .Some(x); }, lam (x) { return .None; })); }"]
+  "function lambdaTuple() returns (word) { return both((lam (x) { return .Some(x); }, lam (x) { return .None; })); }",
+  "function applyParameter(g: function (Option) returns (word)) returns (word) { return g(.Some(13)); }",
+  "function viaLocal() returns (word) { let g: function (Option) returns (word) = unwrap; return g(.Some(12)); }",
+  "function viaParameter() returns (word) { return applyParameter(unwrap); }",
+  "function localLambdaArgument() returns (word) { let run: function (function (word) returns (Option)) returns (Option) = apply; return unwrap(run(lam (x) { return .Some(x); })); }",
+  "function localBool() returns (word) { let p: function (bool) returns (word) = pick; return p(.true); }",
+  "function unannotatedLocal() returns (word) { let g = unwrap; return g(.Some(16)); }",
+  "function groupedLocal() returns (word) { let g: function (Option) returns (word) = unwrap; return (g)(.Some(18)); }"]
 
 private def argumentHintsNames : List String :=
   ["lambdaDot", "dotArgument", "dotBool", "dotPattern", "generic", "lambdaBool", "tupleArgument",
-    "secondFromFirst", "nested", "lambdaTuple"]
+    "secondFromFirst", "nested", "lambdaTuple", "viaLocal", "viaParameter", "localLambdaArgument",
+    "localBool", "unannotatedLocal", "groupedLocal"]
 
 /-- Inference refuses the program with the error `accepts` takes. -/
 private def refusedArgument (label : String) (accepts : Frontend.SourceInference.Error → Bool)
@@ -5915,7 +5924,8 @@ private def needsExpectedType (name : String) : Frontend.SourceInference.Error �
 
 /-- Hinted arguments through the public API, each at upstream's value; where the expected type is
 open or absent, or a lambda's annotated parameter is not the parameter's type, the program is
-refused, as upstream refuses it (`SC0224`, `SC0201`). -/
+refused, as upstream refuses it (`SC0224`, `SC0201`). A callee that is no name gives its arguments
+no hints, so an argument that needs one is refused where upstream accepts it. -/
 def runArgumentHints : IO Unit := do
   let program ← get "argument hints check" (checkProgram argumentHintsWorkspace)
   let seeds ← argumentHintsNames.mapM (seed program)
@@ -5930,7 +5940,9 @@ def runArgumentHints : IO Unit := do
   let cases : List (String × Value) := [
     ("lambdaDot", word 1), ("dotArgument", word 6), ("dotBool", word 7), ("dotPattern", word 9),
     ("generic", word 10), ("lambdaBool", word 18), ("tupleArgument", word 19),
-    ("secondFromFirst", word 22), ("nested", word 23), ("lambdaTuple", word 30)]
+    ("secondFromFirst", word 22), ("nested", word 23), ("lambdaTuple", word 30),
+    ("viaLocal", word 12), ("viaParameter", word 13), ("localLambdaArgument", word 1),
+    ("localBool", word 7), ("unannotatedLocal", word 16), ("groupedLocal", word 18)]
   for (name, expected) in cases do
     let completed ← execute session (← key name) []
     require (completed.value == expected) s!"{name} gave {reprStr completed.value}"
@@ -5952,7 +5964,13 @@ def runArgumentHints : IO Unit := do
     (fun | .unification _ => true | _ => false)
     [option, unwrap, apply,
       "function bad() returns (word) { return unwrap(apply(lam (x: bool) { return .Some(16); })); }"]
-  IO.println "SOURCE_CORE_ARGUMENT_HINTS_PASS: a call's arguments inferred against its one function's parameter types and a tuple's elements against an expected product's components through the public API, a lambda's untyped parameter and leading-dot result, a leading-dot argument, Bool and pattern, a generic callee's instantiated parameters whichever argument comes first, a tuple argument, a tuple of lambdas and a lambda inside a lambda at upstream's values, and a lambda whose result is open, one at an unannotated let, a leading dot at a generic parameter and a lambda's mismatched parameter refused as upstream refuses them"
+  refusedArgument "a call's result as the callee, which upstream accepts" (needsExpectedType "Some")
+    [option, unwrap, "function make() returns (function (Option) returns (word)) { return unwrap; }",
+      "function bad() returns (word) { return make()(.Some(17)); }"]
+  refusedArgument "a lambda as the callee, which upstream accepts" (needsExpectedType "Some")
+    [option, unwrap,
+      "function bad() returns (word) { return (lam (o: Option) -> word { return unwrap(o); })(.Some(19)); }"]
+  IO.println "SOURCE_CORE_ARGUMENT_HINTS_PASS: a call's arguments inferred against its one function's parameter types and a tuple's elements against an expected product's components through the public API, a lambda's untyped parameter and leading-dot result, a leading-dot argument, Bool and pattern, a generic callee's instantiated parameters whichever argument comes first, a tuple argument, a tuple of lambdas, a lambda inside a lambda and a call through a local of a function type (annotated, a parameter, unannotated, grouped) at upstream's values, a lambda whose result is open, one at an unannotated let, a leading dot at a generic parameter and a lambda's mismatched parameter refused as upstream refuses them, and a call's result or a lambda as the callee refused where upstream accepts them"
 
 /-- Upstream's `SC0218` through the public API: two ordinary implementations of one trait whose
 subjects unify, aliases expanded and with the occurs check, the trait's other arguments and the

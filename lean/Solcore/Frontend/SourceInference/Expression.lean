@@ -2415,12 +2415,29 @@ def functionArgumentHints (signature : ProgramFunctionSignature) (arity : Nat) (
         next := (signature.scheme.instantiate state.inference.next).next } })
   else none
 
+/-- The types a call through a local infers its arguments against, as upstream infers the callee
+first and takes its function type's parameters: where the local's scheme quantifies nothing and
+its resolved type is a function's, that function's parameter types at the call's arity, from the
+state itself. -/
+def localArgumentHints (binder : TypedBinder) (arity : Nat) (state : State) :
+    Option (List Ty × State) :=
+  if binder.scheme.quantified = [] then
+    match functionParts? (state.resolve binder.scheme.body) with
+    | some (parameter, _) =>
+        match parameterTypesForArity? arity parameter with
+        | some parameters =>
+            if parameters.length = arity then some (parameters, state) else none
+        | none => none
+    | none => none
+  else none
+
 /-- The types a call's arguments are inferred against, as upstream infers each argument against
 its parameter's type (`infer_call_arg_expected`), with the state to infer them from: those of the
-one program function a plain or qualified name calls (`functionArgumentHints`); none where the
-name is a local's, finds no function or several, or the callee is no name. It is irreducible, so
-that the inference proofs take its hints through what holds of every hint
-(`callArgumentHints_frame`) and the specification lemmas, and not through its definition. -/
+one program function a plain or qualified name calls (`functionArgumentHints`), or of the local a
+plain name reads (`localArgumentHints`); none where the name finds no function or several, or
+reaches through a local, or the callee is no name. It is irreducible, so that the inference proofs
+take its hints through what holds of every hint (`callArgumentHints_frame`) and the specification
+lemmas, and not through its definition. -/
 @[irreducible] def callArgumentHints (context : Context) (callee : Syntax.Expr) (arity : Nat)
     (state : State) : Option (List Ty × State) :=
   match calleeQualifiedIdentifier? callee with
@@ -2435,7 +2452,7 @@ that the inference proofs take its hints through what holds of every hint
       match calleeIdentifier? callee with
       | some name =>
           match state.lookupBinder? name with
-          | some _ => none
+          | some binder => localArgumentHints binder arity state
           | none =>
               match functionsNamed context name with
               | .ok [signature] => functionArgumentHints signature arity state
@@ -2481,6 +2498,45 @@ theorem functionArgumentHints_some {signature : ProgramFunctionSignature} {arity
     exact ⟨by assumption, rfl, rfl⟩
   · cases hinted
 
+theorem localArgumentHints_frame {binder : TypedBinder} {arity : Nat} {state start : State}
+    {hints : List Ty}
+    (hinted : localArgumentHints binder arity state = some (hints, start)) :
+    ArgumentHintsFrame state arity hints start := by
+  unfold localArgumentHints at hinted
+  split at hinted
+  · split at hinted
+    · split at hinted
+      · split at hinted
+        · cases hinted
+          exact ⟨by assumption, rfl, Nat.le_refl _⟩
+        · cases hinted
+      · cases hinted
+    · cases hinted
+  · cases hinted
+
+/-- A local's hints are the parameter types of its resolved function type, where its scheme
+quantifies nothing, from the state itself. -/
+theorem localArgumentHints_some {binder : TypedBinder} {arity : Nat} {state start : State}
+    {hints : List Ty}
+    (hinted : localArgumentHints binder arity state = some (hints, start)) :
+    binder.scheme.quantified = [] ∧ ∃ parameter result,
+      functionParts? (state.resolve binder.scheme.body) = some (parameter, result) ∧
+        parameterTypesForArity? arity parameter = some hints ∧ start = state := by
+  unfold localArgumentHints at hinted
+  split at hinted
+  · rename_i monomorphic
+    split at hinted
+    · rename_i parameter result parts
+      split at hinted
+      · rename_i parameters found
+        split at hinted
+        · cases hinted
+          exact ⟨monomorphic, parameter, result, parts, found, rfl⟩
+        · cases hinted
+      · cases hinted
+    · cases hinted
+  · cases hinted
+
 /-- A tuple's hints are the components of its resolved expected type, from the state itself. -/
 theorem tupleElementHints_some {expected : Option Ty} {arity : Nat} {state start : State}
     {hints : List Ty}
@@ -2512,7 +2568,7 @@ theorem callArgumentHints_frame {context : Context} {callee : Syntax.Expr} {arit
       · cases hinted
   · split at hinted
     · split at hinted
-      · cases hinted
+      · exact localArgumentHints_frame hinted
       · split at hinted
         · exact functionArgumentHints_frame hinted
         · cases hinted
