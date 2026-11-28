@@ -1728,6 +1728,41 @@ def uint256PatternArgument? (leadingDot : Option Syntax.SourceSpan)
       if name = "uint256" then some argument else none
   | _, _, _, _ => none
 
+/-- `.true` and `.false` as a pattern, with no qualifier and no argument list, at a scrutinee type
+that is `bool`: the boolean, as upstream reads a leading dot at a builtin type
+(`builtin_ctor_for_expected`). At any other type, an open one among them, or with an argument
+list, the name is left to the data types, which refuse it. -/
+def leadingDotBooleanPattern? (leadingDot : Option Syntax.SourceSpan)
+    (qualifiers : List Syntax.Identifier) (name : String) (argumentList : Bool)
+    (expected : Ty) : Option Bool :=
+  match leadingDot, qualifiers, argumentList with
+  | some _, [], false =>
+      if (name = "true" ∨ name = "false") ∧ expected = Ty.bool then some (decide (name = "true"))
+      else none
+  | _, _, _ => none
+
+/-- What `leadingDotBooleanPattern?` reads: a leading dot, no qualifier, no argument list, a
+`bool` scrutinee, and the boolean's spelling. -/
+theorem leadingDotBooleanPattern?_some {leadingDot : Option Syntax.SourceSpan}
+    {qualifiers : List Syntax.Identifier} {name : String} {argumentList : Bool}
+    {expected : Ty} {value : Bool}
+    (found : leadingDotBooleanPattern? leadingDot qualifiers name argumentList expected =
+      some value) :
+    (∃ dot, leadingDot = some dot) ∧ qualifiers = [] ∧ argumentList = false ∧
+      expected = Ty.bool ∧ name = boolPatternSpelling value := by
+  unfold leadingDotBooleanPattern? at found
+  split at found
+  · rename_i dot
+    split at found
+    · rename_i condition
+      injection found with valueEq
+      subst valueEq
+      obtain ⟨spelling, expectedEq⟩ := condition
+      refine ⟨⟨dot, rfl⟩, rfl, rfl, expectedEq, ?_⟩
+      rcases spelling with rfl | rfl <;> simp [boolPatternSpelling]
+    · cases found
+  · cases found
+
 /-- A bare pattern name that names a constructor of the type of the same name, visible
 unqualified, as upstream reads a bare `m` for `m.m` (`lookup_ctor(qualify(name, name))`). -/
 def sameNameConstructorVisible (context : Context) (name : String) : Bool :=
@@ -1887,44 +1922,58 @@ mutual
               if unqualifiedConstructorRefused context leadingDot qualifiers name.value then
                 throw (.unqualifiedConstructorPattern name.value)
               else
-                let (constructor, instantiation, state) ←
-                  -- The source keeps the head as written.
-                  if leadingDot.isSome ||
-                      (constructorHeadQualifiers context leadingDot qualifiers name.value).isEmpty then
-                    let (dataType, constructor, typeArguments) ←
-                      contextualConstructorCandidate context state (some expected)
-                        name.value
-                    pure (constructor,
-                      instantiateDataConstructor dataType constructor typeArguments,
-                      state)
-                  else
-                    let (dataType, constructor) ←
-                      explicitConstructorCandidate context
-                        (constructorHeadQualifiers context leadingDot qualifiers name.value) name.value
-                    let (instantiation, state) :=
-                      freshDataConstructorInstantiation dataType constructor state
-                    pure (constructor, instantiation, state)
-                unless sourceArguments.length = instantiation.payloadTypes.length do
-                  throw (.constructorArityMismatch constructor.id
-                    instantiation.payloadTypes.length sourceArguments.length)
-                let state ← unify state instantiation.resultType expected
-                let children ← inferMatchPatternsFlatFuel fuel context sourceArguments
-                  instantiation.payloadTypes seen state
-                let instantiation := {
-                  instantiation with
-                  payloadTypes := instantiation.payloadTypes.map children.state.resolve
-                  resultType := children.state.resolve instantiation.resultType
-                }
-                pure {
-                  source := .constructor pattern.span leadingDot qualifierNames
-                    name.value sourceArguments.length
-                  resolution := .constructor instantiation children.instructions
-                  instructions := .constructor instantiation sourceArguments.length ::
-                    children.instructions
-                  requirements := children.requirements
-                  names := children.names
-                  state := children.state
-                }
+                -- `.true` and `.false` at `bool` are the booleans, their source kept as written.
+                match leadingDotBooleanPattern? leadingDot qualifiers name.value
+                    arguments.isSome (state.resolve expected) with
+                | some value =>
+                    let state ← unify state expected .bool
+                    pure {
+                      source := .constructor pattern.span leadingDot qualifierNames name.value 0
+                      resolution := .boolLiteral value
+                      instructions := [.boolLiteral value]
+                      requirements := []
+                      names := seen
+                      state
+                    }
+                | none =>
+                    let (constructor, instantiation, state) ←
+                      -- The source keeps the head as written.
+                      if leadingDot.isSome ||
+                          (constructorHeadQualifiers context leadingDot qualifiers name.value).isEmpty then
+                        let (dataType, constructor, typeArguments) ←
+                          contextualConstructorCandidate context state (some expected)
+                            name.value
+                        pure (constructor,
+                          instantiateDataConstructor dataType constructor typeArguments,
+                          state)
+                      else
+                        let (dataType, constructor) ←
+                          explicitConstructorCandidate context
+                            (constructorHeadQualifiers context leadingDot qualifiers name.value) name.value
+                        let (instantiation, state) :=
+                          freshDataConstructorInstantiation dataType constructor state
+                        pure (constructor, instantiation, state)
+                    unless sourceArguments.length = instantiation.payloadTypes.length do
+                      throw (.constructorArityMismatch constructor.id
+                        instantiation.payloadTypes.length sourceArguments.length)
+                    let state ← unify state instantiation.resultType expected
+                    let children ← inferMatchPatternsFlatFuel fuel context sourceArguments
+                      instantiation.payloadTypes seen state
+                    let instantiation := {
+                      instantiation with
+                      payloadTypes := instantiation.payloadTypes.map children.state.resolve
+                      resultType := children.state.resolve instantiation.resultType
+                    }
+                    pure {
+                      source := .constructor pattern.span leadingDot qualifierNames
+                        name.value sourceArguments.length
+                      resolution := .constructor instantiation children.instructions
+                      instructions := .constructor instantiation sourceArguments.length ::
+                        children.instructions
+                      requirements := children.requirements
+                      names := children.names
+                      state := children.state
+                    }
           | some argument =>
               let state ← unify state expected (.fixed .uint256)
               let children ← inferMatchPatternsFlatFuel fuel context [argument] [.word] seen

@@ -4517,6 +4517,7 @@ theorem MatchPatternSourceRepresents.applyParameters
   | uint256Word => exact .uint256Word
   | group inner induction => exact .group induction
   | boolLiteral spelling => exact .boolLiteral spelling
+  | leadingDotBool spelling => exact .leadingDotBool spelling
   | sameNameConstructor spelling =>
       exact .sameNameConstructor
         (StructuralSubstitution.ConstructorPatternSpellingValid.applyParameters spelling)
@@ -12748,6 +12749,7 @@ theorem MatchPatternSourceRepresents.applySubstitution
   | uint256Word => exact .uint256Word
   | group inner induction => exact .group induction
   | boolLiteral spelling => exact .boolLiteral spelling
+  | leadingDotBool spelling => exact .leadingDotBool spelling
   | sameNameConstructor spelling =>
       exact .sameNameConstructor (ConstructorPatternSpellingValid.applySubstitution closes spelling)
 

@@ -6040,7 +6040,22 @@ private theorem inferMatchPatternFlatFuel_inferenceProperties_internal
     simp_all
   case case14 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
-      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused contextualBranch childrenIH
+    intros
+    unfold MatchPatternFlatInferenceProperties at *
+    intro result ready expectedBelow validated success
+    unfold inferMatchPatternFlatFuel at success
+    simp_all [bind, Except.bind]
+    repeat' first | split at success
+    all_goals try cases success
+    all_goals simp_all [pure, Pure.pure, Except.pure]
+    all_goals try subst_vars
+    have boolBelow : Ty.bool.VariablesBelow inputState.inference.next :=
+      Ty.variablesBelow_constructor _ _
+    exact ⟨unify_inferenceProgress ready.solved expectedBelow boolBelow (by assumption),
+      unify_preserves_inferenceReady ready expectedBelow boolBelow (by assumption)⟩
+  case case15 =>
+    intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
+      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused notBoolean contextualBranch childrenIH
     unfold MatchPatternFlatInferenceProperties at *
     intro result ready expectedBelow validated success
     unfold inferMatchPatternFlatFuel at success
@@ -6063,9 +6078,9 @@ private theorem inferMatchPatternFlatFuel_inferenceProperties_internal
           constructorPrefix.2.2 validated (by assumption)
         exact ⟨constructorPrefix.1.trans children.1, children.2⟩
   -- Tuple expression.
-  case case15 =>
+  case case16 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
-      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused explicitBranch childrenIH
+      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused notBoolean explicitBranch childrenIH
     unfold MatchPatternFlatInferenceProperties at *
     intro result ready expectedBelow validated success
     unfold inferMatchPatternFlatFuel at success
@@ -6087,7 +6102,7 @@ private theorem inferMatchPatternFlatFuel_inferenceProperties_internal
         have children := childrenIH _ _ _ constructorPrefix.2.1
           constructorPrefix.2.2 validated (by assumption)
         exact ⟨constructorPrefix.1.trans children.1, children.2⟩
-  case case16 =>
+  case case17 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
       leadingDot qualifiers constructorName sourceArguments patternEq argument
       selectedEq childrenIH
@@ -6111,7 +6126,7 @@ private theorem inferMatchPatternFlatFuel_inferenceProperties_internal
         subst type
         exact Ty.variablesBelow_constructor _ _) validated (by assumption)
     exact ⟨unifiedProgress.trans children.1, children.2⟩
-  case case18 =>
+  case case19 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
       elements patternEq sources argumentTypes allocatedState freshEq childrenIH
     unfold MatchPatternFlatInferenceProperties at *
@@ -6137,7 +6152,7 @@ private theorem inferMatchPatternFlatFuel_inferenceProperties_internal
         rw [← argumentTypesEq]
         simpa only [sources] using (by assumption))
     exact ⟨tuplePrefix.1.trans children.1, children.2⟩
-  case case22 =>
+  case case23 =>
     intros fuel head rest expectedHead expectedTail seen state ihHead ihTail
     unfold MatchPatternsFlatInferenceProperties
     unfold MatchPatternFlatInferenceProperties at ihHead
@@ -6278,27 +6293,9 @@ private theorem inferMatchPatternFlatFuel_advances_nextLocal
     intro result success
     unfold inferMatchPatternFlatFuel at success
     simp_all
-  case case14 =>
-    intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
-      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused contextualBranch childrenIH
-    unfold AdvancesNextLocal at *
-    intro result success
-    unfold inferMatchPatternFlatFuel at success
-    simp_all [bind, Except.bind]
-    repeat' first | split at success
-    all_goals try cases success
-    all_goals simp_all [pure, Pure.pure, Except.pure]
-    all_goals try subst_vars
-    all_goals first
-      | have childrenNext := childrenIH _ _ _ (by assumption)
-        have unifiedNext := unify_preserves_nextLocal (by assumption)
-        omega
-      | have childrenNext := childrenIH _ _ _ (by assumption)
-        have unifiedNext := unify_preserves_nextLocal (by assumption)
-        simp_all <;> omega
   case case15 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
-      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused explicitBranch childrenIH
+      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused notBoolean contextualBranch childrenIH
     unfold AdvancesNextLocal at *
     intro result success
     unfold inferMatchPatternFlatFuel at success
@@ -6316,6 +6313,24 @@ private theorem inferMatchPatternFlatFuel_advances_nextLocal
         simp_all <;> omega
   case case16 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
+      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused notBoolean explicitBranch childrenIH
+    unfold AdvancesNextLocal at *
+    intro result success
+    unfold inferMatchPatternFlatFuel at success
+    simp_all [bind, Except.bind]
+    repeat' first | split at success
+    all_goals try cases success
+    all_goals simp_all [pure, Pure.pure, Except.pure]
+    all_goals try subst_vars
+    all_goals first
+      | have childrenNext := childrenIH _ _ _ (by assumption)
+        have unifiedNext := unify_preserves_nextLocal (by assumption)
+        omega
+      | have childrenNext := childrenIH _ _ _ (by assumption)
+        have unifiedNext := unify_preserves_nextLocal (by assumption)
+        simp_all <;> omega
+  case case17 =>
+    intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
       leadingDot qualifiers constructorName sourceArguments patternEq argument
       selectedEq childrenIH
     unfold AdvancesNextLocal at *
@@ -6329,7 +6344,7 @@ private theorem inferMatchPatternFlatFuel_advances_nextLocal
     have childrenNext := childrenIH _ _ (by assumption)
     have unifiedNext := unify_preserves_nextLocal (by assumption)
     simp_all <;> omega
-  case case18 =>
+  case case19 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
       elements patternEq sources argumentTypes allocatedState freshEq childrenIH
     unfold AdvancesNextLocal at *
@@ -6360,7 +6375,7 @@ private theorem inferMatchPatternFlatFuel_advances_nextLocal
               inputState.nextLocal = allocatedState.nextLocal := allocatedNext
               _ = unifiedState.nextLocal := unifiedNext.symm
               _ ≤ children.state.nextLocal := childrenNext
-  case case22 =>
+  case case23 =>
     intros fuel head rest expectedHead expectedTail seen state ihHead ihTail
     unfold AdvancesNextLocal at *
     intro result success
@@ -6445,28 +6460,19 @@ theorem inferMatchPatternFlatFuel_preserves_localBindersBelowNextLocal
     simp_all
   case case14 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
-      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused contextualBranch childrenIH
+    intros
     unfold PatternPreservesBinderBound
     intro result below success
     unfold inferMatchPatternFlatFuel at success
     simp_all [bind, Except.bind]
     repeat' first | split at success
     all_goals try cases success
-    all_goals simp_all [pure, Pure.pure, Except.pure]
     all_goals try subst_vars
-    all_goals first
-      | exact childrenIH _ _ _
-          (unify_preserves_localBindersBelowNextLocal below (by assumption))
-          (by assumption)
-      | exact childrenIH _ _ _
-          (unify_preserves_localBindersBelowNextLocal
-            (freshDataConstructorInstantiation_preserves_localBindersBelowNextLocal
-              _ _ inputState below)
-            (by assumption))
-          (by assumption)
+    all_goals simp_all [pure, Pure.pure, Except.pure]
+    all_goals exact unify_preserves_localBindersBelowNextLocal below (by assumption)
   case case15 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
-      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused explicitBranch childrenIH
+      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused notBoolean contextualBranch childrenIH
     unfold PatternPreservesBinderBound
     intro result below success
     unfold inferMatchPatternFlatFuel at success
@@ -6487,6 +6493,27 @@ theorem inferMatchPatternFlatFuel_preserves_localBindersBelowNextLocal
           (by assumption)
   case case16 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
+      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused notBoolean explicitBranch childrenIH
+    unfold PatternPreservesBinderBound
+    intro result below success
+    unfold inferMatchPatternFlatFuel at success
+    simp_all [bind, Except.bind]
+    repeat' first | split at success
+    all_goals try cases success
+    all_goals simp_all [pure, Pure.pure, Except.pure]
+    all_goals try subst_vars
+    all_goals first
+      | exact childrenIH _ _ _
+          (unify_preserves_localBindersBelowNextLocal below (by assumption))
+          (by assumption)
+      | exact childrenIH _ _ _
+          (unify_preserves_localBindersBelowNextLocal
+            (freshDataConstructorInstantiation_preserves_localBindersBelowNextLocal
+              _ _ inputState below)
+            (by assumption))
+          (by assumption)
+  case case17 =>
+    intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
       leadingDot qualifiers constructorName sourceArguments patternEq argument
       selectedEq childrenIH
     unfold PatternPreservesBinderBound
@@ -6500,7 +6527,7 @@ theorem inferMatchPatternFlatFuel_preserves_localBindersBelowNextLocal
     exact childrenIH _ _
       (unify_preserves_localBindersBelowNextLocal below (by assumption))
       (by assumption)
-  case case18 =>
+  case case19 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
       elements patternEq sources argumentTypes allocatedState freshEq childrenIH
     unfold PatternPreservesBinderBound
@@ -6533,7 +6560,7 @@ theorem inferMatchPatternFlatFuel_preserves_localBindersBelowNextLocal
               (unify_preserves_localBindersBelowNextLocal allocatedBelow
                 unifiedResult)
               (by simpa only [sources] using childrenResult)
-  case case22 =>
+  case case23 =>
     intros fuel head rest expectedHead expectedTail seen state ihHead ihTail
     unfold PatternsPreserveBinderBound at *
     unfold PatternPreservesBinderBound at ihHead
@@ -6625,7 +6652,7 @@ theorem inferMatchPatternFlatFuel_preserves_localBindersBelowNextLocal
         injection success with resultEq
         subst result
         exact induction inferred below innerResult
-  case case17 =>
+  case case18 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel inner
       patternEq induction
     unfold PatternPreservesBinderBound at *
@@ -6649,7 +6676,7 @@ theorem inferMatchPatternFlatFuel_preserves_localBindersBelowNextLocal
     simp_all [bind, Except.bind, pure, Pure.pure, Except.pure]
     subst result
     exact below
-  case case21 =>
+  case case22 =>
     intros
     unfold PatternsPreserveBinderBound
     intro result below success
@@ -6940,7 +6967,7 @@ theorem inferMatchPatternFlatFuel_qualified_constructor_source
   | succ fuel =>
       unfold inferMatchPatternFlatFuel at success
       simp only [patternValue] at success
-      simp only [uint256PatternArgument?, bind, Except.bind] at success
+      simp only [uint256PatternArgument?, leadingDotBooleanPattern?, bind, Except.bind] at success
       repeat' first | split at success
       all_goals try simp_all
       all_goals try cases success

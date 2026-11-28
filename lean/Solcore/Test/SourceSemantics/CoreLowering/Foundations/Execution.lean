@@ -5849,6 +5849,71 @@ def runLeadingDotBooleans : IO Unit := do
     ["function bad() returns (word) { let b: bool = .true(1); return 1; }"]
   IO.println "SOURCE_CORE_LEADING_DOT_BOOLEANS_PASS: .true and .false through the public API, the booleans where an expected bool reaches them (a condition, a loop's condition, an annotated let, a result, an assignment, a conditional's condition and () after the name), and refused with no expected type, at Word, at a generic parameter, as an operand of == or ! and with an argument, as upstream refuses them (SC0224)"
 
+/-- The booleans' leading-dot patterns: `case .true` and `case .false` at a `bool` scrutinee are the
+booleans, as upstream reads a leading dot at `bool` (`builtin_ctor_for_expected`), beside a bare
+`false`, inside a tuple, a payload and an enum's leading-dot constructors, and at a call's result;
+upstream's probes `d01` to `d13`. -/
+private def leadingDotBoolPatternWorkspace : Workspace.RawWorkspace := workspaceOf [
+  "enum Box { Box(bool) }",
+  "enum Flag { On, Off }",
+  "function localBool() returns (word) { let b: bool = true; match (b) { case .true { return 1; } case .false { return 2; } } }",
+  "function parameterBool(b: bool) returns (word) { match (b) { case .true { return 1; } case .false { return 2; } } }",
+  "function pairBool(b: bool, w: word) returns (word) { match (b, w) { case (.true, x) { return x; } case (.false, x) { return 0; } } }",
+  "function boxedBool(x: Box) returns (word) { match (x) { case Box(.true) { return 1; } case Box(.false) { return 2; } } }",
+  "function boxedTrue() returns (word) { return boxedBool(Box(true)); }",
+  "function boxedFalse() returns (word) { return boxedBool(Box(false)); }",
+  "function mixedBool(b: bool) returns (word) { match (b) { case .true { return 1; } case false { return 2; } } }",
+  "function same(b: bool) returns (bool) { return b; }",
+  "function calledBool(b: bool) returns (word) { match (same(b)) { case .true { return 1; } case .false { return 2; } } }",
+  "function bothBool(b: bool, c: bool) returns (word) { match (b, c) { case (.true, .false) { return 1; } default { return 2; } } }",
+  "function flagBool(f: Flag, b: bool) returns (word) { match (f, b) { case (.On, .true) { return 1; } case (.On, .false) { return 2; } case (.Off, .true) { return 3; } case (.Off, .false) { return 4; } } }",
+  "function flagOffTrue() returns (word) { return flagBool(Flag.Off, true); }",
+  "function flagOnFalse() returns (word) { return flagBool(Flag.On, false); }"]
+
+private def leadingDotBoolPatternNames : List String :=
+  ["localBool", "parameterBool", "pairBool", "boxedTrue", "boxedFalse", "mixedBool", "calledBool",
+    "bothBool", "flagOffTrue", "flagOnFalse"]
+
+/-- The booleans' leading-dot patterns through the public API, each arm for its own boolean, at
+upstream's values; at `word`, at a generic parameter and with an argument the name is left to the
+data types, which refuse it, and a match that leaves out `.false` is refused, as upstream refuses
+each (`SC0224`, `SC0206`, `SC0302`). -/
+def runLeadingDotBoolPatterns : IO Unit := do
+  let program ← get "leading-dot bool pattern check" (checkProgram leadingDotBoolPatternWorkspace)
+  let seeds ← leadingDotBoolPatternNames.mapM (seed program)
+  let compiled ← get "leading-dot bool pattern compilation"
+    (compile leadingDotBoolPatternWorkspace seeds {specializationBudget := 256, compilationFuel := 1000})
+  let key (name : String) : IO Key := match leadingDotBoolPatternNames.findIdx? (· == name) with
+    | some index => match compiled.keys[index]? with
+      | some key => pure key
+      | none => throw (IO.userError s!"leading-dot bool pattern root {name} missing")
+    | none => throw (IO.userError s!"leading-dot bool pattern {name} unknown")
+  let mut session ← boot (← compiled.open)
+  let cases : List (String × List Value × Value) := [
+    ("localBool", [], word 1),
+    ("parameterBool", [boolean true], word 1), ("parameterBool", [boolean false], word 2),
+    ("pairBool", [boolean true, word 7], word 7), ("pairBool", [boolean false, word 7], word 0),
+    ("boxedTrue", [], word 1), ("boxedFalse", [], word 2),
+    ("mixedBool", [boolean true], word 1), ("mixedBool", [boolean false], word 2),
+    ("calledBool", [boolean true], word 1), ("calledBool", [boolean false], word 2),
+    ("bothBool", [boolean true, boolean false], word 1),
+    ("bothBool", [boolean false, boolean false], word 2),
+    ("flagOffTrue", [], word 3), ("flagOnFalse", [], word 2)]
+  for (name, arguments, expected) in cases do
+    let completed ← execute session (← key name) arguments
+    require (completed.value == expected) s!"{name} on {reprStr arguments} gave {reprStr completed.value}"
+    session := completed.session
+  let _ := session
+  refusedLeadingDotBoolean "a leading-dot true at word"
+    ["function bad(w: word) returns (word) { match (w) { case .true { return 1; } default { return 2; } } }"]
+  refusedLeadingDotBoolean "a leading-dot true at a generic parameter"
+    ["function bad<t>(x: t) returns (word) { match (x) { case .true { return 1; } default { return 2; } } }"]
+  refusedLeadingDotBoolean "a leading-dot true with an argument"
+    ["function bad(b: bool) returns (word) { match (b) { case .true(x) { return 1; } default { return 2; } } }"]
+  rejectedByInference "a match on bool that leaves out .false"
+    ["function bad(b: bool) returns (word) { match (b) { case .true { return 1; } } return 2; }"]
+  IO.println "SOURCE_CORE_LEADING_DOT_BOOL_PATTERNS_PASS: case .true and case .false through the public API at a bool scrutinee, each arm for its own boolean, beside a bare false, inside a tuple, a payload and an enum's leading-dot constructors, and at a call's result, at upstream's values; at word, at a generic parameter and with an argument refused, and a match that leaves out .false refused, as upstream refuses them"
+
 /-- The number of overlaps that checking reports for a program at the signatures (`SC0218`),
 whatever else it reports there; `none` when it reports something else, or accepts it. -/
 private def overlapCount (workspace : Workspace.RawWorkspace) : Option Nat :=
@@ -7069,6 +7134,7 @@ def run : IO Unit := do
   runMatchCoverage
   runCallLookup
   runLeadingDotBooleans
+  runLeadingDotBoolPatterns
   runArgumentHints
   runNonFinalReturns
   runOverlappingImplementations

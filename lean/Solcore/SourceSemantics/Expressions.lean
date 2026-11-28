@@ -927,6 +927,12 @@ inductive MatchPatternSourceRepresents (context : Context) :
   | boolLiteral {span name value}
       (spelling : name = boolPatternSpelling value) :
       MatchPatternSourceRepresents context (.binder span name) (.boolLiteral value) 0
+  /-- `.true` or `.false`: the boolean's leading-dot spelling, with no qualifier and no
+  arguments, as upstream reads a leading dot at `bool`. -/
+  | leadingDotBool {span dot name value}
+      (spelling : name = boolPatternSpelling value) :
+      MatchPatternSourceRepresents context (.constructor span (some dot) [] name 0)
+        (.boolLiteral value) 0
   /-- A bare name that names a constructor sharing its type's name, as upstream reads a bare
   `m` for `m.m`: the constructor, with no arguments. -/
   | sameNameConstructor {span name instantiation arguments}

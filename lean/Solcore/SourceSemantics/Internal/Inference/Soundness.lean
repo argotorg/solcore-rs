@@ -13831,6 +13831,55 @@ private theorem inferMatchPatternFlatFuel_success_constructor_sound
       name.value = true
   · simp [refused] at success
   simp only [refused] at success
+  -- `.true` and `.false` at `bool`: the boolean, as a bare `true` or `false` is, its source the
+  -- leading-dot spelling (`MatchPatternSourceRepresents.leadingDotBool`).
+  by_cases notBoolean : Detail.leadingDotBooleanPattern? leadingDot qualifiers name.value
+      arguments.isSome (initial.resolve expected) = none
+  case neg =>
+    obtain ⟨value, booleanEq⟩ := Option.ne_none_iff_exists'.mp notBoolean
+    obtain ⟨⟨dot, dotEq⟩, qualifiersEq, _, _, spelling⟩ :=
+      Detail.leadingDotBooleanPattern?_some booleanEq
+    simp only [booleanEq] at success
+    cases unifyResult : Detail.unify initial expected TypeSystem.Ty.bool with
+    | error error => simp [unifyResult] at success
+    | ok unified =>
+        simp only [unifyResult, pure, Pure.pure, Except.pure] at success
+        injection success with resultEq
+        subst result
+        have boolEq : outer.apply expected = TypeSystem.Ty.bool := by
+          calc
+            outer.apply expected =
+                outer.apply (unified.resolve expected) :=
+              (outerExtension expected).symm
+            _ = outer.apply (unified.resolve TypeSystem.Ty.bool) :=
+              congrArg outer.apply (Detail.unify_resolve_eq unifyResult)
+            _ = outer.apply TypeSystem.Ty.bool :=
+              outerExtension TypeSystem.Ty.bool
+            _ = TypeSystem.Ty.bool := by
+              simp [TypeSystem.Ty.bool]
+        exact ⟨{
+          binders := []
+          rootArity := 0
+          finalContext := activeContext
+          source_represents := by
+            rw [dotEq, qualifiersEq]
+            exact .leadingDotBool spelling
+          instructions_eq := rfl
+          instruction_type := fun suffix => by
+            rw [boolEq]
+            simpa [MatchPatternInstruction.applySubstitution] using
+              (PatternInstructionHasType.boolLiteral (context := semanticContext) (rest := suffix)
+                (value := value))
+          binders_extend := .nil activeContext
+          invariant := invariant.unify unifyResult
+          progress := properties.1
+          ready := properties.2.1
+          below := properties.2.2.1
+          owner_eq := properties.2.2.2
+          names_eq := by simp
+          names_nodup := seen_nodup
+        }⟩
+  simp only [notBoolean] at success
   by_cases contextual : leadingDot.isSome || (Detail.constructorHeadQualifiers inferenceContext
       leadingDot qualifiers name.value).isEmpty
   · simp only [contextual, if_true] at success

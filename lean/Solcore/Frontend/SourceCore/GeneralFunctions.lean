@@ -1797,6 +1797,10 @@ def rootInstructions (context : Context) : MatchPatternSource → MatchPatternRe
   | .constructor _ dot qualifiers name count, .uint256Word instructions => do
       unless dot.isNone && qualifiers.isEmpty && name = "uint256" && count = 1 do throw invalid
       pure (.uint256Word :: instructions)
+  | .constructor _ dot qualifiers name count, .boolLiteral value => do
+      unless dot.isSome && qualifiers.isEmpty && name = boolPatternSpelling value && count = 0 do
+        throw invalid
+      pure [.boolLiteral value]
   | .group _ inner, resolution => rootInstructions context inner resolution
   | _, _ => throw invalid
 

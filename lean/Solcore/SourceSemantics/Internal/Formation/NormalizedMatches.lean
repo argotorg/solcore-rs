@@ -322,7 +322,20 @@ private theorem pattern_call_formation (semantic : SourceSemantics.Context) (out
     simp_all
   case case14 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
-      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused contextualBranch childrenIH
+    intros
+    unfold PatternCallFormation at *
+    intro result ready expectedBelow formation formed expectedFormed success continuation
+    unfold inferMatchPatternFlatFuel at success
+    simp_all [bind, Except.bind]
+    repeat' first | split at success
+    all_goals try cases success
+    all_goals simp_all
+    all_goals try subst_vars
+    have fields := unify_fields (by assumption)
+    exact formed.congr fields.1 fields.2
+  case case15 =>
+    intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
+      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused notBoolean contextualBranch childrenIH
     unfold PatternCallFormation at *
     intro result ready expectedBelow formation formed expectedFormed success continuation
     unfold inferMatchPatternFlatFuel at success
@@ -346,9 +359,9 @@ private theorem pattern_call_formation (semantic : SourceSemantics.Context) (out
         have prefixFormed := beforeChildren.formed (continuation.trans childProperties.1.substitution_extends)
         exact childrenIH _ _ _ beforeChildren.ready beforeChildren.below formation prefixFormed.1 prefixFormed.2
           (by assumption) continuation
-  case case15 =>
+  case case16 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
-      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused explicitBranch childrenIH
+      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused notBoolean explicitBranch childrenIH
     unfold PatternCallFormation at *
     intro result ready expectedBelow formation formed expectedFormed success continuation
     unfold inferMatchPatternFlatFuel at success
@@ -384,7 +397,7 @@ private theorem pattern_call_formation (semantic : SourceSemantics.Context) (out
     all_goals try subst_vars
     have fields := unify_fields (by assumption)
     exact formed.congr fields.1 fields.2
-  case case16 =>
+  case case17 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
       leadingDot qualifiers constructorName sourceArguments patternEq argument
       selectedEq childrenIH
@@ -403,7 +416,7 @@ private theorem pattern_call_formation (semantic : SourceSemantics.Context) (out
     have prefixFormed := beforeChildren.formed (continuation.trans childProperties.1.substitution_extends)
     exact childrenIH _ _ beforeChildren.ready beforeChildren.below formation prefixFormed.1 prefixFormed.2
       (by assumption) continuation
-  case case18 =>
+  case case19 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
       elements patternEq sources argumentTypes allocatedState freshEq childrenIH
     unfold PatternCallFormation at *
@@ -429,7 +442,7 @@ private theorem pattern_call_formation (semantic : SourceSemantics.Context) (out
     have prefixFormed := beforeChildren.formed (continuation.trans childProperties.1.substitution_extends)
     exact childrenIH _ _ beforeChildren.ready beforeChildren.below formation prefixFormed.1 prefixFormed.2
       childRun continuation
-  case case22 =>
+  case case23 =>
     intros fuel head rest expectedHead expectedTail seen state ihHead ihTail
     unfold PatternsCallFormation
     unfold PatternCallFormation at ihHead

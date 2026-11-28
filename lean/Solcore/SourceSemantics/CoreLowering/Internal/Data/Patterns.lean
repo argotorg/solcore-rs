@@ -454,6 +454,16 @@ theorem rootInstructions_sound (compilation : Compilation) (context : Context)
         obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := plain
         exact ⟨1, rfl, .uint256Word⟩
       · simp [Functor.map, Except.map] at accepted
+    case boolLiteral value =>
+      split at accepted
+      · rename_i spelled
+        simp only [pure, Except.pure, Except.ok.injEq] at accepted
+        subst instructions
+        simp only [Bool.and_eq_true, Option.isSome_iff_exists, List.isEmpty_iff,
+          decide_eq_true_eq] at spelled
+        obtain ⟨⟨⟨⟨_, rfl⟩, rfl⟩, spelling⟩, rfl⟩ := spelled
+        exact ⟨0, rfl, .leadingDotBool spelling⟩
+      · simp [Functor.map, Except.map] at accepted
     rename_i instantiation arguments
     generalize selectedEq : compilation.signatures.dataTypes.filter
       (fun signature => decide (signature.id = instantiation.constructor.dataType)) = selected at accepted

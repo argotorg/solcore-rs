@@ -1734,7 +1734,24 @@ private theorem pattern_call_private (protectedVars : List TypeVarId) (fuel : Na
     simp_all
   case case14 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
-      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused contextualBranch childrenIH
+    intros
+    unfold PatternCallFixedness at *
+    intro result ready expectedBelow formation bound expectedSafe live fixed success
+    unfold Detail.inferMatchPatternFlatFuel at success
+    simp_all [bind, Except.bind]
+    repeat' first | split at success
+    all_goals try cases success
+    all_goals simp_all
+    all_goals try subst_vars
+    have boolSafe : Safe protectedVars inputState Ty.bool :=
+      ProtectedVariables.safe_closed protectedVars inputState (Ty.variablesBelow_constructor _ _)
+    exact PatternFixedProgress.of_unchanged
+      (ProtectedVariables.unify expectedSafe boolSafe (by assumption))
+      (live.unify expectedSafe boolSafe (by assumption))
+      (unify_fixes_protected fixed expectedSafe boolSafe (by assumption))
+  case case15 =>
+    intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
+      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused notBoolean contextualBranch childrenIH
     unfold PatternCallFixedness at *
     intro result ready expectedBelow formation bound expectedSafe live fixed success
     unfold Detail.inferMatchPatternFlatFuel at success
@@ -1758,9 +1775,9 @@ private theorem pattern_call_private (protectedVars : List TypeVarId) (fuel : Na
           (fun metavariable member => Nat.lt_of_lt_of_le (bound metavariable member) beforeChildren.2.1.next_le)
           (fun type member => (beforeChildren.2.2.2 type member).2) beforeChildren.1.2.1 beforeChildren.1.2.2 (by assumption)
         exact beforeChildren.1.trans child
-  case case15 =>
+  case case16 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
-      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused explicitBranch childrenIH
+      leadingDot qualifiers constructorName sourceArguments patternEq flatArguments notUint256 notRefused notBoolean explicitBranch childrenIH
     unfold PatternCallFixedness at *
     intro result ready expectedBelow formation bound expectedSafe live fixed success
     unfold Detail.inferMatchPatternFlatFuel at success
@@ -1800,7 +1817,7 @@ private theorem pattern_call_private (protectedVars : List TypeVarId) (fuel : Na
       (ProtectedVariables.unify expectedSafe boolSafe (by assumption))
       (live.unify expectedSafe boolSafe (by assumption))
       (unify_fixes_protected fixed expectedSafe boolSafe (by assumption))
-  case case16 =>
+  case case17 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
       leadingDot qualifiers constructorName sourceArguments patternEq argument
       selectedEq childrenIH
@@ -1820,7 +1837,7 @@ private theorem pattern_call_private (protectedVars : List TypeVarId) (fuel : Na
       (fun type member => (beforeChildren.2.2.2 type member).2) beforeChildren.1.2.1 beforeChildren.1.2.2
       (by assumption)
     exact beforeChildren.1.trans child
-  case case18 =>
+  case case19 =>
     intros sourcePattern sourceExpected sourceSeen inputState sourceFuel
       elements patternEq sources argumentTypes allocatedState freshEq childrenIH
     unfold PatternCallFixedness at *
@@ -1845,7 +1862,7 @@ private theorem pattern_call_private (protectedVars : List TypeVarId) (fuel : Na
         rw [← argumentTypesEq]
         simpa only [sources] using (by assumption))
     exact beforeChildren.1.trans child
-  case case22 =>
+  case case23 =>
     intros fuel head rest expectedHead expectedTail seen state ihHead ihTail
     unfold PatternsCallFixedness
     unfold PatternCallFixedness at ihHead
