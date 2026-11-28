@@ -376,11 +376,47 @@ private theorem lookup_functional {α : Type} {scope : Resolved.LocalScope α} {
     | head => exact absurd rfl different
     | tail _ found => exact ih found
 
+private theorem agrees_ids {heap : Dynamic.Heap} {scope : Resolved.LocalScope TypeSystem.Scheme}
+    {environment : Dynamic.Environment} (agrees : Dynamic.EnvironmentAgrees heap scope environment) :
+    scope.map Prod.fst = environment.map Prod.fst := by
+  induction agrees with
+  | nil => rfl
+  | cons _ _ _ _ ih => simp [ih]
+
+private theorem represents_ids {catalog : SourceCoreDataCatalog.Catalog} {definitions : DataEnvironment}
+    {mapping : LocationMap} {world : StoreTyping} {administrativeContext : Core.Context}
+    {scope : SourceCoreLocalCell.Scope} {environment : Dynamic.Environment} {canonical : Environment}
+    (environments : DataHeap.EnvRepresents catalog mapping world administrativeContext scope environment canonical
+      definitions) :
+    (environment.map Prod.fst).Sublist (scope.map Prod.fst) := by
+  induction environments with
+  | nil => exact .slnil
+  | cons _ _ ih => exact ih.cons_cons _
+  | internal _ _ _ ih => exact ih.cons _
+
+private theorem lookup_of_mem {α : Type} {scope : Resolved.LocalScope α} {id : Resolved.LocalId} {value : α}
+    (nodup : (scope.map Prod.fst).Nodup) (member : (id, value) ∈ scope) :
+    Resolved.LocalScope.Lookup scope id value := by
+  induction scope with
+  | nil => cases member
+  | cons head rest ih =>
+    obtain ⟨candidate, headValue⟩ := head
+    rw [List.map_cons, List.nodup_cons] at nodup
+    rcases List.mem_cons.mp member with same | member
+    · cases same
+      exact .head
+    · have different : candidate ≠ id := by
+        intro same
+        subst same
+        exact nodup.1 (List.mem_map.mpr ⟨_, member, rfl⟩)
+      exact .tail different (ih nodup.2 member)
+
 /-- At a site whose scope holds only copied binders of the Source, the closure
 copies only copied binders and its context's locals are monomorphic. -/
 theorem site_captures {catalog : SourceCoreDataCatalog.Catalog} {definitions : DataEnvironment}
     {source : TypedSource} {scope : SourceCoreLocalCell.Scope}
     (copiedScope : ∀ entry ∈ scope, ∃ binder, CaptureBinders.copiedBinder? source entry.1 = some binder)
+    (scopeNodup : (scope.map Prod.fst).Nodup)
     {mapping : LocationMap} {world : StoreTyping} {administrativeContext : Core.Context}
     {environment : Dynamic.Environment} {canonical : Environment}
     (environments : DataHeap.EnvRepresents catalog mapping world administrativeContext scope environment canonical
@@ -392,12 +428,16 @@ theorem site_captures {catalog : SourceCoreDataCatalog.Catalog} {definitions : D
     (copy : Dynamic.EnvironmentCopies source environment before captured after) :
     (∀ id location, Dynamic.Environment.LooksUp captured id location →
       ∃ binder, CaptureBinders.copiedBinder? source id = some binder) ∧
-    (∀ id scheme, Resolved.LocalScope.Lookup context.locals id scheme → scheme.quantified = []) := by
-  refine ⟨fun id location found => ?_, fun id scheme staticLookup => ?_⟩
+    (∀ id scheme, (id, scheme) ∈ context.locals → scheme.quantified = []) := by
+  refine ⟨fun id location found => ?_, fun id scheme member => ?_⟩
   · obtain ⟨original, originalFound, _⟩ := copy.looksUp found
     obtain ⟨_, _, _, slot, _⟩ := environments.lookup_source originalFound
     exact copiedScope _ (lookup_mem slot)
-  · obtain ⟨location, _, envLookup, _⟩ := locals.lookup staticLookup
+  · have nodup : (context.locals.map Prod.fst).Nodup := by
+      rw [agrees_ids locals]
+      exact (represents_ids environments).nodup scopeNodup
+    have staticLookup := lookup_of_mem nodup member
+    obtain ⟨location, _, envLookup, _⟩ := locals.lookup staticLookup
     obtain ⟨index, payload, _, slot, _⟩ := environments.lookup_source envLookup
     obtain ⟨declared, copied⟩ := copiedScope _ (lookup_mem slot)
     dsimp only at copied
@@ -445,8 +485,7 @@ theorem accepted_member (generation : Compilation whole.indexed caller.named dia
     (runtimeResult : ¬ Staging.ComptimeOnlyType function.resultType)
     (copiedCaptures : ∀ id location, Dynamic.Environment.LooksUp function.captured id location →
       ∃ binder, CaptureBinders.copiedBinder? function.source id = some binder)
-    (monomorphicLocals : ∀ id scheme, Resolved.LocalScope.Lookup function.context.locals id scheme →
-      scheme.quantified = [])
+    (monomorphicLocals : ∀ id scheme, (id, scheme) ∈ function.context.locals → scheme.quantified = [])
     (ledger : function.context.solvedRequirements =
       (CallableIndexedNamedGeneration.context whole.indexed caller.named).solvedRequirements)
     (declarations : CellAwareScopeDeclarations.Full function.source scope function.context)
@@ -626,6 +665,7 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
   (receipt : Receipt generation rootFuel fuel invocation.source scope id reasonAt lowered)
   (reasonEq : reasonAt = diagnostics.reasonAt caller.named.signature.key)
   (copiedScope : ∀ entry ∈ scope, ∃ binder, CaptureBinders.copiedBinder? invocation.source entry.1 = some binder)
+  (scopeNodup : (scope.map Prod.fst).Nodup)
   (sameLedger : context.solvedRequirements =
     (CallableIndexedNamedGeneration.context whole.indexed caller.named).solvedRequirements)
   (profile : whole.compatible.checked.catalog.callableContracts = true)
@@ -645,8 +685,8 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
 local notation "model" => CompatibleAmbientHeap.payloadModel whole.compatible.checked rawRegistry
   (CellAwarePhysicalFunctionOrigins.functions headers keys bodyRegistry semanticFaults profile)
 
-include bridge slots generation record receipt reasonEq copiedScope sameLedger issued sourceEq typed row unique runtime
-  covers in
+include bridge slots generation record receipt reasonEq copiedScope scopeNodup sameLedger issued sourceEq typed row
+  unique runtime covers in
 /-- An accepted lambda site preserves its staged execution: the Source's lambda
 rule is the only staged trace, and the emitted code forms the closure over the
 same copies as the root model's accepted leaf. -/
@@ -673,7 +713,7 @@ theorem preserves (size : Nat) :
     rw [row] at declarations
     rw [sourceEq]
     exact declarations
-  have captures := site_captures copiedScope environments locals full copy
+  have captures := site_captures copiedScope scopeNodup environments locals full copy
   have member := accepted_member (headers := headers) (bodyRegistry := bodyRegistry) (faults := semanticFaults)
     generation rootFuel record lambda samePolicy sameBody sameCompilation sameActive (sameView.trans sourceEq)
     (sameReason.trans reasonEq) sourceEq unique receipt.runtimeParameters receipt.runtimeResult captures.1
@@ -684,8 +724,8 @@ theorem preserves (size : Nat) :
   exact ⟨_, finalStore, finalMap, finalWorld, evaluated, .value (represents receipt rfl rfl sameLowered member),
     finalHeaps, maps, worlds, frame, metadata, effect, reached, related, post⟩
 
-include bridge slots generation record receipt reasonEq copiedScope sameLedger issued sourceEq typed row unique runtime
-  covers in
+include bridge slots generation record receipt reasonEq copiedScope scopeNodup sameLedger issued sourceEq typed row
+  unique runtime covers in
 /-- Native completion of an accepted lambda site reconstructs the Source's
 lambda rule as the staged atomic value over the copies the emitted code made. -/
 theorem reflects (size : Nat) :
@@ -709,7 +749,7 @@ theorem reflects (size : Nat) :
     rw [row] at declarations
     rw [sourceEq]
     exact declarations
-  have captures := site_captures copiedScope environments locals full copy
+  have captures := site_captures copiedScope scopeNodup environments locals full copy
   have member := accepted_member (headers := headers) (bodyRegistry := bodyRegistry) (faults := semanticFaults)
     generation rootFuel record lambda samePolicy sameBody sameCompilation sameActive (sameView.trans sourceEq)
     (sameReason.trans reasonEq) sourceEq unique receipt.runtimeParameters receipt.runtimeResult captures.1

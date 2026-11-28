@@ -235,8 +235,7 @@ structure AcceptedCode {function : Dynamic.Closure} {scope : SourceCoreLocalCell
   runtimeResult : ¬ Staging.ComptimeOnlyType function.resultType
   copiedCaptures : ∀ id location, Dynamic.Environment.LooksUp function.captured id location →
     ∃ binder, CaptureBinders.copiedBinder? function.source id = some binder
-  monomorphicLocals : ∀ id scheme, Resolved.LocalScope.Lookup function.context.locals id scheme →
-    scheme.quantified = []
+  monomorphicLocals : ∀ id scheme, (id, scheme) ∈ function.context.locals → scheme.quantified = []
   ledger : function.context.solvedRequirements =
     (CallableIndexedNamedGeneration.context compiled.indexed caller.named).solvedRequirements
   declarations : CellAwareScopeDeclarations.Full function.source scope function.context
