@@ -303,7 +303,9 @@ below come from running upstream's own test programs through Lean's native front
   - an operator that Lean's operator form cannot type is a call of the method it names, as
     upstream reads every operator: a shift at a declared type, a trait of two parameters, a
     second parameter of another type, or a method with several results. No Source rule
-    changes, and the builtin shifts stay.
+    changes, and the builtin shifts stay;
+  - a trait named `Typedef`, `Length` or `CanStore` that a program declares or imports is
+    reached before Lean's compiler form of that name, as upstream reaches it.
 
   To come, with a Source rule each:
   - a compound assignment at a program's own type or at a type variable runs the operator's
@@ -317,9 +319,15 @@ below come from running upstream's own test programs through Lean's native front
     each call;
   - a program implements the builtin `Int` at its own types and asks for it in `where`: a
     literal at such a type is that implementation's `fromInteger` run at compile time on the
-    literal's value, and a failed run refuses the program;
+    literal's value, and a failed run refuses the program. The Source's form and its rules are
+    built (`ExpressionForm.fromIntegerLiteral`), with the well-formedness of such an
+    implementation. The name, the signatures, resolution and inference come next, then the
+    compile-time run;
   - `case .true` and `case .false` are the boolean patterns at a `bool` scrutinee, with a case
-    of the Source's pattern relation.
+    of the Source's pattern relation;
+  - `panic(code)` is a builtin function that takes one `word` and returns the unit, whose
+    meaning is the Source's panic fault with that code, and the fault's code becomes a word;
+    `mstore`, `revert_` and `invalid` stay refused.
 - **Lean keeps its own rule:**
   - mutually recursive data is accepted, as directly recursive data is;
   - an operator's trait is the one declared with its name, so a trait imported as `Add` under
@@ -365,8 +373,11 @@ below come from running upstream's own test programs through Lean's native front
 - **The integer types stay builtin for now.** Upstream defines them in std, over `word` and
   the opcode functions. Whether Lean takes them from std's code is decided by differential
   testing, once the forms that std's integers need are in: a native mode with std's integers
-  is compared with the builtin mode and with upstream. The builtin rules would then stay as
-  the specification of std's integer module.
+  is compared with the builtin mode and with upstream. That mode is off by default. It reads
+  std's modules from a root given to the tool, checked against the pinned commit, and
+  catalogues and checks only the declarations a program reaches. Lean's builtins step aside
+  where std declares a name, except `panic` and the shifts at `word`. The builtin rules would
+  then stay as the specification of std's integer module.
 
 ## Handoff rules
 
