@@ -2051,6 +2051,39 @@ private def testStructFieldReads : IO Unit := do
     "enum Box { Wrap(word) }\nfunction bad(b: Box) returns (word) { return b.x; }"
     fun error => error == .unsupportedExpression "field"
 
+/-- A struct is made by its constructor's call and taken apart by its constructor's pattern, as
+upstream takes them (probe `s05`: a struct parameter and result, `Point(p.y, p.x)` and
+`case Point(a, b)`), and a whole struct assigned to a local writes the local (probe `s08`). -/
+private def testStructValues : IO Unit := do
+  let (environment, functions) ← checkedProgram "struct values" (String.intercalate "\n" [
+    "struct Point { x: word; y: word; }",
+    "function swap(p: Point) returns (Point) { return Point(p.y, p.x); }",
+    "function main() returns (word) {",
+    "  match (swap(Point(3, 4))) { case Point(a, b) { return a; } }",
+    "}",
+    "function reassign() returns (word) {",
+    "  let p: Point = Point(3, 4);",
+    "  p = Point(5, 6);",
+    "  return p.x;",
+    "}"
+  ])
+  let swap ← checkedNamed functions environment "swap"
+  let main ← checkedNamed functions environment "main"
+  let reassign ← checkedNamed functions environment "reassign"
+  let constructions (function : CheckedFunction) := function.typedBody.nodes.filterMap fun
+    | .expression { form := .constructor instantiation _, type, .. } =>
+        some (instantiation.payloadTypes, type == instantiation.resultType)
+    | _ => none
+  assertTrue (decide (constructions swap = [([.word, .word], true)] ∧
+      constructions main = [([.word, .word], true)]) && hasConstructorPattern main)
+    s!"Point's construction or pattern changed: {reprStr (constructions swap)}, {reprStr (constructions main)}"
+  let writes := reassign.typedBody.nodes.filterMap fun
+    | .statement { form := .assignValue assignment .equal _, .. } =>
+        some assignment.target.projections.length
+    | _ => none
+  assertTrue (decide (writes = [0] ∧ (constructions reassign).length = 2))
+    s!"a whole struct's write to a local changed: {reprStr writes}"
+
 /-- Exercise every phase-7 source-inference form before runtime lowering. -/
 def testSourcePhase7Inference : IO Unit := do
   testConstructors
@@ -2062,6 +2095,7 @@ def testSourcePhase7Inference : IO Unit := do
   testNewArray
   testArrayLength
   testStructFieldReads
+  testStructValues
   testArrayIndex
   testArrayElementPlace
   testArrayLiteral

@@ -484,7 +484,9 @@ end
 section
 /-! A struct's field reads compile and run: of a local the qualified, the contextual and the bare
 constructor build, of a parameter, through a generic struct nested in another, of a field named
-`length`, and of a call's result. -/
+`length`, and of a call's result. Upstream's probes give upstream's results: a struct parameter,
+result and pattern (`s05`, 4), a whole struct assigned to a local (`s08`, 5), and a struct of no
+fields made bare and by a call (`e01`, 1; `e07`, 7). -/
 set_option autoImplicit false
 namespace Tests.SourceCompilerStructFields
 open Solcore Solcore.Frontend Tests.SourceCompilerFeatureSupport
@@ -505,6 +507,12 @@ private def workspace : Workspace.RawWorkspace := {
     "function make(a: word) returns (Point) { return Point.Point(a, false); }",
     "function called(a: word) returns (word) { return make(a).x; }"
   ] }] }
+
+private def probeResult (label source : String) : IO Value := do
+  let program ← get s!"probe {label} checking" (checkProgram {
+    entry := "main.solc", externalLibraries := []
+    mainSources := [{ path := "main.solc", content := "pragma solcore;\n" ++ source }] })
+  (← compileNamed program "main").run []
 
 def run : IO Unit := do
   let program ← get "struct field checking" (checkProgram workspace)
@@ -531,6 +539,22 @@ def run : IO Unit := do
     "a field named length did not read the struct's field"
   require ((← (← compileNamed program "called").run [scalar 12]) == scalar 12)
     "a field read of a call's result changed"
+  require ((← probeResult "s05" (String.intercalate "\n" [
+      "struct Point { x: word; y: word; }",
+      "function swap(p: Point) returns (Point) { return Point(p.y, p.x); }",
+      "function main() returns (word) { match (swap(Point(3, 4))) { case Point(a, b) { return a; } } }"
+    ])) == scalar 4) "probe s05's result changed"
+  require ((← probeResult "s08" (String.intercalate "\n" [
+      "struct Point { x: word; y: word; }",
+      "function main() returns (word) { let p: Point = Point(3, 4); p = Point(5, 6); return p.x; }"
+    ])) == scalar 5) "probe s08's result changed"
+  require ((← probeResult "e01"
+      "struct E {}\nfunction main() returns (word) { let e: E = E; return 1; }") == scalar 1)
+    "probe e01's result changed"
+  require ((← probeResult "e07" (String.intercalate "\n" [
+      "struct E {}",
+      "function main() returns (word) { let e: E = E(); match (e) { case E { return 7; } } }"
+    ])) == scalar 7) "probe e07's result changed"
   IO.println "struct field reads GREEN"
 end Tests.SourceCompilerStructFields
 end
