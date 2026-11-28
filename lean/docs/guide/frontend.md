@@ -31,8 +31,11 @@ The [umbrella](../../Solcore/Frontend.lean) imports the pipeline (through
 A program flows down this table. `checkProgram` loads it (validating the workspace, parsing each
 file through `Syntax/Unchecked`, building the declaration environment), resolves imports, types and
 signatures, and checks every function and method body. `Syntax/Unchecked` also reads a `let`'s
-top-level `comptime<T>` annotation as `T`, and the compilation plan requires that binder to be
-comptime-staged (`comptimeLetStageMismatch`). In the modules reachable from the entry,
+top-level `comptime<T>` annotation as `T`: inference marks that binder a comptime local
+(`TypedBinder.comptimeLocal`), the compilation plan requires it to be comptime-staged
+(`comptimeLetStageMismatch`), and the compiler runs its initializer once while compiling
+(`SourceCoreCompiler.stageComptimeLocals`), refusing a run that reads a runtime value, faults or
+runs out of the staging fuel (`Error.comptimeLocal`). In the modules reachable from the entry,
 the load refuses the imports that upstream refuses where they are (`programImportErrors`): a name
 brought beside a declaration of the module, an unknown item, a name listed twice, a name brought
 from two modules, a qualifier beside a value of that name, two imports under one qualifier, and
@@ -105,7 +108,7 @@ artifact. `SourceCoreExecution.prepare` turns that artifact into the recipe that
 | [`SourceCore/RootTypes`](../../Solcore/Frontend/SourceCore/RootTypes.lean) | `SourceCoreRootTypes.holdsView`: whether a type holds a memory array, a slice or a memref, also through the payloads of the enums it names; `ViewFree` and its laws for the proofs |
 | [`SourceCore/CompatibleCatalog`](../../Solcore/Frontend/SourceCore/CompatibleCatalog.lean), [`Compatible`](../../Solcore/Frontend/SourceCore/Compatible.lean), [`CompatibleFunctions`](../../Solcore/Frontend/SourceCore/CompatibleFunctions.lean) | The source-compatible profile: catalog, values, data leaves and places, patterns, inputs, functions |
 | [`SourceCoreUnified`](../../Solcore/Frontend/SourceCoreUnified.lean) | `SourceCoreUnifiedCompilation.Compiled`, the one cached artifact, and its runtime adapter |
-| [`SourceCoreCompiler`](../../Solcore/Frontend/SourceCoreCompiler.lean) | `compileChecked`, `compile`, `Options`, `Error`, for an ordered root set. `compileChecked` rejects a root whose parameter or result type holds a memory array, a slice or a memref (`Error.rootWithoutPublicValue`) |
+| [`SourceCoreCompiler`](../../Solcore/Frontend/SourceCoreCompiler.lean) | `compileChecked`, `compile`, `Options`, `Error`, for an ordered root set. `compileChecked` rejects a root whose parameter or result type holds a memory array, a slice or a memref (`Error.rootWithoutPublicValue`), and runs each comptime local's initializer once, in a slice of its function with the `let`s it reads, within `Options.stagingFuel` (`stageComptimeLocals`, `StagedRun`) |
 | [`SourceCoreIndexedSession`](../../Solcore/Frontend/SourceCoreIndexedSession.lean) | `Recipe`, `Artifact`, `Session`, `Checkpoint`: persistent typed Core sessions. A session refuses to prepare a root, and to call a handle, whose type holds a memory array, a slice or a memref (`ErrorCode.rootWithoutPublicValue`, `ErrorCode.handleWithoutPublicValue`) |
 | [`SourceCoreLegacyHeapImport`](../../Solcore/Frontend/SourceCoreLegacyHeapImport.lean) | A migration adapter, kept out of the public API |
 
