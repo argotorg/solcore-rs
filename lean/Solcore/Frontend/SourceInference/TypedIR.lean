@@ -411,6 +411,13 @@ inductive ExpressionForm where
   predicates', as an operator's node's are. -/
   | methodCall (trait : Resolved.DeclarationId) (method : String)
       (arguments : List ExpressionId)
+  /-- A literal that its type's `fromInteger` makes, at a type whose builtin
+  `Int` the node's requirement proves: the builtin's at a builtin integer type,
+  an implementation's at a program's type. `integerLiteral` is a literal at a
+  builtin integer type alone. No source produces this form yet. -/
+  | fromIntegerLiteral
+      (source : Syntax.CoreLiteralValue)
+      (resolution : IntegerLiteralResolution)
   deriving Repr, BEq, DecidableEq
 
 /-- One typed expression occurrence.  `requirements` contains every obligation
@@ -545,6 +552,7 @@ def references : ExpressionForm → List NodeId
   | .memrefLoad target => [NodeId.expression target]
   | .memrefStore target stored => [NodeId.expression target, NodeId.expression stored]
   | .methodCall _ _ arguments => arguments.map NodeId.expression
+  | .fromIntegerLiteral _ _ => []
 
 end ExpressionForm
 
@@ -782,6 +790,8 @@ def applySubstitution (substitution : Substitution) : ExpressionForm → Express
     | .memrefLoad target => .memrefLoad target
     | .memrefStore target stored => .memrefStore target stored
     | .methodCall trait method arguments => .methodCall trait method arguments
+    | .fromIntegerLiteral source resolution =>
+        .fromIntegerLiteral source (resolution.applySubstitution substitution)
 
 end ExpressionForm
 
@@ -1084,7 +1094,7 @@ def definedLocalIds : ExpressionForm → List Resolved.LocalId
       .unary .. | .binary .. | .conditional .. | .call .. | .constructor .. |
       .member .. | .proxy _ | .index .. | .newArray .. | .arrayLength _ | .arrayIndex .. |
       .arrayLiteral .. | .arraySlice .. | .toArray .. | .elementRef .. | .memrefLoad _ |
-      .memrefStore .. | .methodCall .. => []
+      .memrefStore .. | .methodCall .. | .fromIntegerLiteral .. => []
 
 end ExpressionForm
 

@@ -3581,6 +3581,24 @@ theorem IntegerLiteralValid.applyParameters
           (StructuralSubstitution.RequirementProves.applyParameters contextValid
             evidence)
 
+/-- Rigid instantiation preserves a literal that its type's `fromInteger` makes,
+and its requirement. -/
+theorem FromIntegerLiteralValid.applyParameters
+    {substitution : ParameterSubstitution} {context : Context}
+    {literal : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution}
+    (contextValid : ContextSubstitutionValid substitution context)
+    (valid : FromIntegerLiteralValid context literal resolution) :
+    FromIntegerLiteralValid (applyContext substitution context) literal
+      (applyIntegerLiteralResolution substitution resolution) := by
+  refine ⟨?_, ?_⟩
+  · simpa [applyIntegerLiteralResolution] using valid.meaning
+  · simpa [applyIntegerLiteralResolution,
+      ProgramSignatures.builtinIntPredicate,
+      ProgramPredicate.applyParameters] using
+      (StructuralSubstitution.RequirementProves.applyParameters contextValid
+        valid.evidence)
+
 theorem ReferenceHasRawType.applyParameters
     {substitution : ParameterSubstitution} {context : Context}
     {resolution : ReferenceResolution} {type : Ty}
@@ -5615,6 +5633,10 @@ theorem StatementsHaveType.applyParameters
       (StructuralSubstitution.MethodProfileInstantiates.applyParameters catalog profile)
       (StructuralSubstitution.RequirementSequenceProves.applyParameters contextValid evidence)
       (argumentsInduction catalog contextValid)
+  · intro context literal resolution valid catalog contextValid
+    exact .fromIntegerLiteral
+      (StructuralSubstitution.FromIntegerLiteralValid.applyParameters contextValid
+        valid)
   · intro context catalog contextValid
     exact .nil _
   · intro context expression expressions type types head tail headInduction
@@ -10063,6 +10085,22 @@ theorem IntegerLiteralValid.applySubstitution
           TypedTraitResolution.applySubstitution] using
           (RequirementProves.applySubstitution contextValid evidence)
 
+/-- Flexible context closure preserves a literal that its type's `fromInteger`
+makes, and its requirement. -/
+theorem FromIntegerLiteralValid.applySubstitution
+    {substitution : Substitution} {closedVariables : List TypeVarId}
+    {source target : Context} {literal : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution}
+    (contextValid :
+      ContextSubstitutionValid substitution closedVariables source target)
+    (valid : FromIntegerLiteralValid source literal resolution) :
+    FromIntegerLiteralValid target literal
+      (resolution.applySubstitution substitution) := by
+  refine ⟨valid.meaning, ?_⟩
+  simpa [ProgramSignatures.builtinIntPredicate,
+    TypedTraitResolution.applySubstitution] using
+    (RequirementProves.applySubstitution contextValid valid.evidence)
+
 /-- Structural context closure transports every admissible retained type.
 Variables in the closed prefix are replaced by the ground range, while fresh
 variables in the retained suffix and residual body variables remain scoped. -/
@@ -13236,6 +13274,9 @@ theorem StatementsHaveType.applySubstitution
       (MethodProfileInstantiates.applySubstitution catalog contextValid profile)
       (RequirementSequenceProves.applySubstitution contextValid evidence)
       (argumentsInduction targetContext catalog contextValid)
+  · intro context literal resolution valid targetContext catalog contextValid
+    exact .fromIntegerLiteral
+      (FromIntegerLiteralValid.applySubstitution contextValid valid)
   · intro context targetContext catalog contextValid
     exact .nil _
   · intro context expression expressions type types head tail headInduction

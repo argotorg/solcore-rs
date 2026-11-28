@@ -190,6 +190,7 @@ private theorem expression_form_references {context : SourceSemantics.Context}
   cases typed with
   | literal => simp [ExpressionForm.references] at member
   | integerLiteral => simp [ExpressionForm.references] at member
+  | fromIntegerLiteral => simp [ExpressionForm.references] at member
   | reference => simp [ExpressionForm.references] at member
   | group inner => exact expression_single inner member
   | tuple elements => exact expressions_references elements member

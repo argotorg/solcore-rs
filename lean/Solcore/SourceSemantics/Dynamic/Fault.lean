@@ -1830,6 +1830,33 @@ mutual
           argumentValues reason after) :
         ExpressionFormFaults program context evidence source environment before
           (.methodCall trait method arguments) requirements coercions reason after
+    /-- A literal that its type's `fromInteger` makes faults where its
+    requirement is unavailable, as `integerLiteral` does. -/
+    | fromIntegerRequirement
+        {context evidence source environment heap literal resolution requirements
+          coercions}
+        (layout : OrdinaryRequirementLayout requirements coercions
+          [resolution.requirement])
+        (fault : RequirementUnavailable context evidence resolution.requirement) :
+        ExpressionFormFaults program context evidence source environment heap
+          (.fromIntegerLiteral literal resolution) requirements coercions
+          (.unsatisfiedRequirement resolution.requirement) heap
+    /-- At a type that is no builtin integer type, it faults with the body of
+    the `fromInteger` its requirement selects. -/
+    | fromIntegerBody
+        {context evidence source environment before after literal resolution
+          requirements coercions bodyInstance calleeEvidence reason}
+        (layout : OrdinaryRequirementLayout requirements coercions
+          [resolution.requirement])
+        (meaning : NumericLiteralDenotes literal resolution.rawValue)
+        (target : ¬ resolution.targetType.IntegerLiteralCarrier)
+        (selected : FromIntegerMethodSelected program context evidence
+          resolution.requirement resolution.targetType bodyInstance calleeEvidence)
+        (fault : BodyFaults program bodyInstance calleeEvidence before
+          [.integer (Int.ofNat resolution.rawValue)] reason after) :
+        ExpressionFormFaults program context evidence source environment before
+          (.fromIntegerLiteral literal resolution) requirements coercions reason
+          after
 
   /-- First fault in a left-to-right expression vector. -/
   inductive ExpressionsFault (program : Program) :

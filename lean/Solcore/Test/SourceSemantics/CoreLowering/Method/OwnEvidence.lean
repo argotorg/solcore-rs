@@ -949,7 +949,9 @@ theorem ImplementationShape.statementTyping {program implementation type}
   have methodMember : given.method ∈ implementation.methods := by rw [given.methods]; simp
   have methodFormed := implementationFormed.methods given.method methodMember
   obtain ⟨semanticTrait, traitMethod, semanticTraitMember, selectedHeadTrait,
-    traitMethodMember, traitMethodId, _, _, _, _, _, _⟩ := methodFormed.trait_method
+    traitMethodMember, traitMethodId, _, _, _, _, _, _⟩ :=
+    methodFormed.trait_method.resolve_right
+      (BuiltinIntImplMethod.not_of_trait? catalog implementationMember given.traitLookup)
   have rawLookup : program.signatures.traits.find?
       (fun candidate => decide (candidate.id = given.method.traitMethod.trait)) = some given.trait := by
     simpa [ProgramSignatures.trait?] using given.traitLookup

@@ -626,7 +626,8 @@ theorem checkedProgramBodiesHaveStatementTyping_of_inferStatementsFuel_sound
       implementationWellFormed.methods method methodMember
     obtain ⟨semanticTrait, traitMethod, semanticTraitMember,
       selectedHeadTrait, traitMethodMember, traitMethodId,
-      _, _, _, _, _, _⟩ := methodWellFormed.trait_method
+      _, _, _, _, _, _⟩ := methodWellFormed.trait_method.resolve_right
+        (BuiltinIntImplMethod.not_of_trait? catalog implementationMember traitLookup)
     have rawLookup :
         checked.signatures.traits.find?
           (fun candidate =>
@@ -731,7 +732,7 @@ theorem programHasStages_ofCheckProgram_and_analysis
       success recursiveSound
     have methodValid := valid.methods_valid _ member
     cases methodValid with
-    | intro _ _ _ _ _ _ _ _ _ bodyValid =>
+    | intro _ _ _ _ _ _ _ _ _ bodyValid | builtinInt _ _ _ _ _ _ bodyValid =>
         cases bodyValid with
         | intro _ _ _ _ _ _ _ _ _ _ graphClosed localIdentities _ _ _ _ =>
             exact (Staging.bodyDefinitionOfChecked_iff method.checked).2

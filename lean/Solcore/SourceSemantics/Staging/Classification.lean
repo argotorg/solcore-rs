@@ -523,6 +523,15 @@ mutual
         (argumentsStage :
           ExpressionsHaveStages source scope arguments argumentStages) :
         HasStage source scope id .deferred
+    /-- A literal that its type's `fromInteger` makes is compile-time, as an
+    integer literal is: its value is the method's staged run. -/
+    | fromIntegerLiteral
+        {scope : StageScope} {id : ExpressionId} {node : ExpressionNode}
+        {literal : Syntax.CoreLiteralValue}
+        {resolution : IntegerLiteralResolution}
+        (contains : SourceSemantics.ContainsExpression source id node)
+        (form_eq : node.form = .fromIntegerLiteral literal resolution) :
+        HasStage source scope id .comptime
 
   /-- Pointwise expression classification in source order. -/
   inductive ExpressionsHaveStages (source : TypedSource) :

@@ -301,6 +301,40 @@ theorem TraitMethodInstantiates.certificate_of_valid
             simp [StructuralSubstitution.apply_productMany, resultEq,
               StructuralSubstitution.BodyDefinitionHasType.resultTypeEq
                 bodyValid]
+      | @builtinInt typedImplementation typedMethod facts typedImplementationMem
+          typedMethodMem methodIdEq methodOwner builtin typedOwner bodyValid =>
+          -- The builtin `Int`'s method names its implementation, which no trait
+          -- shares an identity with, so it answers no trait's method.
+          have typedMethodCatalogMem :
+              typedMethod ∈ program.signatures.implementations.flatMap
+                (fun candidate => candidate.methods) :=
+            List.mem_flatMap.mpr
+              ⟨typedImplementation, typedImplementationMem, typedMethodMem⟩
+          have methodCatalogMem :
+              method ∈ program.signatures.implementations.flatMap
+                (fun candidate => candidate.methods) :=
+            List.mem_flatMap.mpr
+              ⟨implementation, implementationMem, methodMem⟩
+          have methodIdsNodup :
+              ((program.signatures.implementations.flatMap
+                (fun candidate => candidate.methods)).map
+                  (fun candidate => candidate.id)).Nodup := by
+            simpa [List.map_flatMap, Function.comp_def] using
+              catalog.implementation_method_ids
+          have typedMethodEq : typedMethod = method :=
+            StructuralSubstitution.eq_of_mem_of_mapped_nodup
+              methodIdsNodup
+              typedMethodCatalogMem methodCatalogMem
+              (by rw [← methodIdEq, definitionId])
+          subst typedMethod
+          have typedImplementationEq : typedImplementation = implementation :=
+            StructuralSubstitution.eq_of_mem_of_mapped_nodup
+              catalog.implementation_ids
+              typedImplementationMem implementationMem
+              (by rw [← typedOwner, ownerEq])
+          subst typedImplementation
+          exact absurd (traitOwner.symm.trans builtin.2.2.1)
+            (catalog.trait_implementation_ids_ne traitMem implementationMem)
 
 
 end Solcore.SourceSemantics.Dynamic
@@ -446,7 +480,8 @@ theorem TypedOperatorMethodSelected.certificateOfProfile
           catalogMethodMem, catalogMethodIdEq, catalogMethodName,
           implementationParameterTypesEq, implementationReturnTypesEq,
           parameterComptimeEq, returnComptimeEq,
-          implementationPredicatesEq⟩ := methodWellFormed.trait_method
+          implementationPredicatesEq⟩ := methodWellFormed.trait_method.resolve_right
+          (BuiltinIntImplMethod.not_of_goal headEq goalTrait)
       have catalogMethodWellFormed :=
         (catalog.traits_semantic catalogTrait
           catalogTraitMem).methods catalogMethod catalogMethodMem
@@ -624,7 +659,8 @@ theorem TypedOperatorMethodSelected.coercionCertificateOfProfile
             catalogMethodMem, catalogMethodIdEq, catalogMethodName,
             implementationParameterTypesEq, implementationReturnTypesEq,
             parameterComptimeEq, returnComptimeEq,
-            implementationPredicatesEq⟩ := methodWellFormed.trait_method
+            implementationPredicatesEq⟩ := methodWellFormed.trait_method.resolve_right
+            (BuiltinIntImplMethod.not_of_goal headEq goalTrait)
         have catalogMethodWellFormed :=
           (catalog.traits_semantic catalogTrait
             catalogTraitMem).methods catalogMethod catalogMethodMem
@@ -844,7 +880,7 @@ local macro "summary_induction" "(" recursor:term "," source:term ","
       ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
       ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
       ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-      ?_
+      ?_ ?_
     all_goals try { intros; exact True.intro }
     all_goals intros
     all_goals rename_i other

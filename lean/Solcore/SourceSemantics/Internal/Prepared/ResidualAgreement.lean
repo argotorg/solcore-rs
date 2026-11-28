@@ -288,6 +288,7 @@ private def callTypes : CallResolution → List Ty
 private def expressionTypes : ExpressionForm → List Ty
   | .reference _ resolution => referenceTypes resolution
   | .integerLiteral _ resolution => [resolution.targetType]
+  | .fromIntegerLiteral _ resolution => [resolution.targetType]
   | .lambda _ returnType _ => [returnType]
   | .call _ _ resolution => callTypes resolution
   | .constructor instantiation _ => constructorTypes instantiation
@@ -495,6 +496,7 @@ private theorem expression_congr {left right : Substitution} {form : ExpressionF
     form.applySubstitution left = form.applySubstitution right := by
   cases form with
   | integerLiteral _ resolution => exact congrArg _ (integer_congr same.head)
+  | fromIntegerLiteral _ resolution => exact congrArg _ (integer_congr same.head)
   | reference _ resolution => exact congrArg _ (reference_congr same)
   | lambda parameters returnType body =>
     have parameters : parameters.map (TypedBinder.applySubstitution left) =

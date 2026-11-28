@@ -212,6 +212,61 @@ theorem OperatorMethodSelected.trait_of_methodProfile
     injection traitRefEq with idEq
     exact ⟨selectedTrait, selectedTraitMem, idEq.symm, selectedTraitName⟩
 
+/-- The implementation of the builtin `Int` that a literal's requirement selects
+at a program's type, with the instance of its method `fromInteger`. It is the
+selection of `OperatorMethodSelected` for the builtin trait, which no trait
+signature declares: the method is named by the builtin, and the callee's
+dictionary holds the implementation's and the method's `where` predicates, as
+the builtin trait has none of its own (`MethodDefinition.Valid.builtinInt`). -/
+inductive FromIntegerMethodSelected (program : Program) (context : Context)
+    (callerEvidence : EvidenceEnvironment) (requirement : RequirementId)
+    (target : Ty) : BodyInstance → EvidenceEnvironment → Prop where
+  | intro
+      {closedEvidence : TraitEvidence}
+      {implementation : ProgramImplementationSignature}
+      {method : ProgramImplMethodSignature}
+      {definition : MethodDefinition}
+      {substitution : ParameterSubstitution}
+      {bodyInstance : BodyInstance}
+      {calleeEvidence : EvidenceEnvironment}
+      (selects : RequirementSelectsMethod program context callerEvidence
+        requirement (ProgramSignatures.builtinIntPredicate target) "fromInteger"
+        definition closedEvidence)
+      (closed_shape : ∃ premises,
+        closedEvidence = .implementation
+          (ProgramSignatures.builtinIntPredicate target)
+          (.declaration implementation.id) premises)
+      (implementation_mem :
+        implementation ∈ program.signatures.implementations)
+      (head_determined : ImplementationHeadDetermines implementation
+        (ProgramSignatures.builtinIntPredicate target) substitution)
+      (method_mem : method ∈ implementation.methods)
+      (method_name : method.name = "fromInteger")
+      (definition_mem : definition ∈ program.methods)
+      (definition_id : definition.id = method.id)
+      (owner_eq : definition.body.owner = implementation.id)
+      (substitution_range :
+        SourceSemantics.ParameterSubstitution.RangeWellFormed
+          (Context.ofSignatures program.signatures) substitution)
+      (source_eq : bodyInstance.source =
+        StructuralSubstitution.applyTypedSource substitution
+          definition.body.source)
+      (result_eq : bodyInstance.resultType =
+        substitution.apply definition.body.resultType)
+      (context_eq : bodyInstance.context =
+        declarationContext program.signatures definition.body.owner []
+          ((implementation.wherePredicates ++ method.wherePredicates).map
+            (ProgramPredicate.applyParameters substitution))
+          (definition.body.solvedRequirements.map
+            (StructuralSubstitution.applySolvedRequirement substitution)))
+      (callee_assembled : EvidenceEnvironment.AssembledFrom callerEvidence
+        [closedEvidence]
+        ((implementation.wherePredicates ++ method.wherePredicates).map
+          (ProgramPredicate.applyParameters substitution)) calleeEvidence)
+      (callee_covers : calleeEvidence.Covers bodyInstance.context) :
+      FromIntegerMethodSelected program context callerEvidence requirement target
+        bodyInstance calleeEvidence
+
 /-- Statement-only root extraction. -/
 inductive StatementRoots : List NodeId → List StatementId → Prop where
   | nil : StatementRoots [] []
@@ -1046,6 +1101,34 @@ mutual
           argumentValues result after) :
         ExpressionFormEvaluates program context evidence source environment before
           (.methodCall trait method arguments) requirements coercions result after
+    /-- A literal that its type's `fromInteger` makes, at a builtin integer
+    type: the builtin's, which constructs its value as `integerLiteral` does. -/
+    | fromIntegerLiteralBuiltin
+        {context evidence source environment heap literal resolution requirements
+          coercions value}
+        (layout : OrdinaryRequirementLayout requirements coercions
+          [resolution.requirement])
+        (constructs : ResolvedIntegerLiteralConstructs context literal resolution
+          value) :
+        ExpressionFormEvaluates program context evidence source environment heap
+          (.fromIntegerLiteral literal resolution) requirements coercions value heap
+    /-- At a type that is no builtin integer type: the implementation of the
+    builtin `Int` that its requirement selects runs its `fromInteger` on the
+    literal's value as an `integer`. -/
+    | fromIntegerLiteralMethod
+        {context evidence source environment before after literal resolution
+          requirements coercions bodyInstance calleeEvidence result}
+        (layout : OrdinaryRequirementLayout requirements coercions
+          [resolution.requirement])
+        (meaning : NumericLiteralDenotes literal resolution.rawValue)
+        (target : ¬ resolution.targetType.IntegerLiteralCarrier)
+        (selected : FromIntegerMethodSelected program context evidence
+          resolution.requirement resolution.targetType bodyInstance calleeEvidence)
+        (invokes : BodyInvokes program bodyInstance calleeEvidence before
+          [.integer (Int.ofNat resolution.rawValue)] result after) :
+        ExpressionFormEvaluates program context evidence source environment before
+          (.fromIntegerLiteral literal resolution) requirements coercions result
+          after
 
   /-- Left-to-right evaluation of an expression vector. -/
   inductive ExpressionsEvaluate (program : Program) :
@@ -2048,6 +2131,8 @@ mutual
           (HeapInitializationExtend.of_write write)
     | .methodCall _ arguments_evaluate _ invokes =>
         (arguments_evaluate.initialization_extends).trans invokes.initialization_extends
+    | .fromIntegerLiteralBuiltin _ _ => .refl _
+    | .fromIntegerLiteralMethod _ _ _ _ invokes => invokes.initialization_extends
 
   theorem ExpressionsEvaluate.initialization_extends {program : Program}
       {context : Context}

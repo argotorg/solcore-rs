@@ -131,7 +131,9 @@ theorem MethodBodyReceipt.valid_of_body
   have implementation := catalog.implementations_semantic receipt.implementation receipt.implementationMember
   have method := implementation.methods receipt.method receipt.methodMember
   obtain ⟨trait, traitMethod, traitMember, head, traitMethodMember, traitMethodId,
-    _, _, _, _, _, _⟩ := method.trait_method
+    _, _, _, _, _, _⟩ := method.trait_method.resolve_right
+      (BuiltinIntImplMethod.not_of_trait? catalog receipt.implementationMember
+        receipt.traitLookup)
   have actual := receipt.trait_origin checked
   have traitId : trait.id = receipt.trait.id := by
     have same := head.symm.trans actual.2

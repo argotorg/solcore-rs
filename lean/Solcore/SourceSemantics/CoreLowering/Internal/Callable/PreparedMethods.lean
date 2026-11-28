@@ -3234,7 +3234,7 @@ theorem callable_shape {program : CheckedProgram} {method : ExecutableImplMethod
   have valid := wellFormed.methods_valid (MethodDefinition.ofChecked receipt.retained)
     (List.mem_map.mpr ⟨receipt.retained, receipt.retainedMember, rfl⟩)
   cases valid with
-  | intro _ _ _ _ _ _ _ _ _ body =>
+  | intro _ _ _ _ _ _ _ _ _ body | builtinInt _ _ _ _ _ _ body =>
     cases body with
     | intro _ _ _ _ shape result _ _ _ extended _ _ _ _ _ _ =>
       have inputs := Dynamic.MonoBindersExtend.bodyTypes_eq extended

@@ -71,6 +71,9 @@ inductive UnsupportedExpression where
   /-- A trait's method called by its name, which has no Core representation
   yet. -/
   | methodCall
+  /-- A literal that its type's `fromInteger` makes, which has no Core
+  representation yet. -/
+  | fromIntegerLiteral
   deriving Repr, BEq, DecidableEq
 
 /-- Statement forms outside the tail-normal executable profile. -/
@@ -1985,6 +1988,8 @@ private def lowerExpressionNodeWith {error : Type} (lift : Error → error)
               (.unsupportedExpression .memrefStore)
           | .methodCall _ _ _ => failWith lift (.occurrence id.occurrence)
               (.unsupportedExpression .methodCall)
+          | .fromIntegerLiteral _ _ => failWith lift (.occurrence id.occurrence)
+              (.unsupportedExpression .fromIntegerLiteral)
 
 /-- Decide whether a compile-time-classified expression is closed relative to
 the staged values currently known while building a reusable runtime draft.
@@ -3216,6 +3221,8 @@ private def evaluateStagedValueNodeWith {error : Type}
           | .memrefLoad _ => failWith lift site (.unsupportedExpression .memrefLoad)
           | .memrefStore _ _ => failWith lift site (.unsupportedExpression .memrefStore)
           | .methodCall _ _ _ => failWith lift site (.unsupportedExpression .methodCall)
+          | .fromIntegerLiteral _ _ =>
+              failWith lift site (.unsupportedExpression .fromIntegerLiteral)
           | .integerLiteral _ _ =>
               failWith lift site .stagedValueStatementNotClosed
 

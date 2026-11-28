@@ -3102,6 +3102,22 @@ def MethodCallExecutionPreserves
     ValueHasType context after result (Ty.productMany returnTypes) /\
       HeapWellTyped context after /\ HeapTypesExtend before after
 
+/-- Local preservation interface for a literal that its type's `fromInteger`
+makes at a program's type: the method its requirement selects, run on the
+literal's value as an `integer`, gives a value of the literal's type. -/
+def FromIntegerExecutionPreserves
+    (program : Program) (context : Context) (evidence : EvidenceEnvironment) :
+    Prop :=
+  forall before after requirement target bodyInstance calleeEvidence rawValue
+      result,
+    HeapWellTyped context before ->
+    FromIntegerMethodSelected program context evidence requirement target
+      bodyInstance calleeEvidence ->
+    BodyInvokes program bodyInstance calleeEvidence before
+      [.integer (Int.ofNat rawValue)] result after ->
+    ValueHasType context after result target /\
+      HeapWellTyped context after /\ HeapTypesExtend before after
+
 private theorem ordinaryRequirementLayout_eq
     {context : Context} {rawType finalType : Ty}
     {requirements owned staticOwned : List RequirementId}
@@ -3273,6 +3289,30 @@ theorem integerLiteralPreserves
   | integerLiteral layout constructs =>
       exact ⟨constructs.hasType, before_typed, .refl before⟩
 
+/-- A literal that its type's `fromInteger` makes has its type: the builtin's
+constructs a value of a builtin integer type, and an implementation's runs to a
+value of the literal's type through the local interface. -/
+theorem fromIntegerLiteralPreserves
+    {program : Program} {context : Context} {evidence : EvidenceEnvironment}
+    {source : TypedSource} {environment : Environment}
+    {before after : Heap} {literal : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution}
+    {requirements : List RequirementId} {coercions : List CoercionStep}
+    {value : Value}
+    (before_typed : HeapWellTyped context before)
+    (from_integer_preserves :
+      FromIntegerExecutionPreserves program context evidence)
+    (evaluation : ExpressionFormEvaluates program context evidence source
+      environment before (.fromIntegerLiteral literal resolution) requirements
+      coercions value after) :
+    ValueHasType context after value resolution.targetType /\
+      HeapWellTyped context after /\ HeapTypesExtend before after := by
+  cases evaluation with
+  | fromIntegerLiteralBuiltin layout constructs =>
+      exact ⟨constructs.hasType, before_typed, .refl before⟩
+  | fromIntegerLiteralMethod layout meaning target selected invokes =>
+      exact from_integer_preserves _ _ _ _ _ _ _ _ before_typed selected invokes
+
 theorem proxyPreserves
     {program : Program} {context : Context} {evidence : EvidenceEnvironment}
     {source : TypedSource} {environment : Environment}
@@ -3312,6 +3352,8 @@ theorem preservesWith
     (callable_preserves :
       CallableApplicationPreserves program context evidence)
     (method_preserves : MethodCallExecutionPreserves program context evidence)
+    (from_integer_preserves :
+      FromIntegerExecutionPreserves program context evidence)
     (evidence_covers : evidence.Covers context)
     (environment_agrees :
       EnvironmentAgrees before context.locals environment)
@@ -3331,6 +3373,9 @@ theorem preservesWith
       exact evaluation.literalPreserves before_typed
   | integerLiteral valid =>
       exact evaluation.integerLiteralPreserves before_typed
+  | fromIntegerLiteral valid =>
+      exact evaluation.fromIntegerLiteralPreserves before_typed
+        from_integer_preserves
   | reference reference_use =>
       exact evaluation.referencePreserves environment_agrees before_typed
         (.reference reference_use)

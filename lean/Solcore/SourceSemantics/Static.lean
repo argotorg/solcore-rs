@@ -775,6 +775,15 @@ mutual
           parameterTypes) :
         ExpressionFormHasRawType source context (.methodCall trait method arguments)
           (TypeSystem.Ty.productMany returnTypes) (.ordinary requirements)
+    /-- A literal that its type's `fromInteger` makes has its resolution's
+    target type, and its one requirement proves the builtin `Int` there. -/
+    | fromIntegerLiteral
+        {context : Context} {literal : Syntax.CoreLiteralValue}
+        {resolution : IntegerLiteralResolution}
+        (valid : FromIntegerLiteralValid context literal resolution) :
+        ExpressionFormHasRawType source context
+          (.fromIntegerLiteral literal resolution) resolution.targetType
+          (.ordinary [resolution.requirement])
 
   /-- Pointwise expression typing in source order. -/
   inductive ExpressionsHaveTypes (source : TypedSource) :
@@ -1443,6 +1452,7 @@ local macro "weaken_source_static" "(" recursor:term "," before:term ","
       .memrefStore referenceInduction valueInduction)
     (fun profile evidence _ argumentsInduction =>
       .methodCall profile evidence argumentsInduction)
+    (fun valid => .fromIntegerLiteral valid)
     (fun _ => .nil _)
     (fun head tail headInduction tailInduction =>
       .cons headInduction tailInduction)

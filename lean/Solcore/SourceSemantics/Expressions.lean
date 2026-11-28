@@ -300,6 +300,44 @@ theorem transportContext
 
 end IntegerLiteralValid
 
+/-- A literal that its type's `fromInteger` makes: a numeric spelling that
+denotes the resolution's raw value, at a target type whose builtin `Int` the
+literal's requirement proves, a builtin integer type or a program's type with
+an implementation of `Int`. -/
+structure FromIntegerLiteralValid (context : Context)
+    (source : Syntax.CoreLiteralValue) (resolution : IntegerLiteralResolution) :
+    Prop where
+  meaning : NumericLiteralDenotes source resolution.rawValue
+  evidence : RequirementProves context resolution.requirement
+    (ProgramSignatures.builtinIntPredicate resolution.targetType)
+
+namespace FromIntegerLiteralValid
+
+theorem requirement_valid
+    {context : Context} {source : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution}
+    (valid : FromIntegerLiteralValid context source resolution) :
+    RequirementValid context resolution.requirement :=
+  ⟨_, valid.evidence⟩
+
+/-- Validity is stable under lexical-context growth that keeps the signature
+catalog and the solved requirement ledger. -/
+theorem transportContext
+    {sourceContext targetContext : Context}
+    {source : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution}
+    (signatures_eq : targetContext.signatures = sourceContext.signatures)
+    (solved_eq : targetContext.solvedRequirements =
+      sourceContext.solvedRequirements)
+    (assumptions_mono : sourceContext.assumptions ⊆
+      targetContext.assumptions)
+    (valid : FromIntegerLiteralValid sourceContext source resolution) :
+    FromIntegerLiteralValid targetContext source resolution :=
+  ⟨valid.meaning,
+    valid.evidence.transportContext signatures_eq solved_eq assumptions_mono⟩
+
+end FromIntegerLiteralValid
+
 /-- Compatibility literal nodes are the strict primitive-Word form. -/
 inductive WordLiteralValid : Syntax.CoreLiteralValue → Prop where
   | intro {source : Syntax.CoreLiteralValue} {value : Nat}

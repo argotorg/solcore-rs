@@ -78,6 +78,17 @@ private theorem selected_covers
   | intro _ _ _ _ _ _ _ _ _ _ _ _ _ covers =>
       exact covers
 
+private theorem fromInteger_selected_covers
+    {program : Program} {context : Context}
+    {callerEvidence calleeEvidence : EvidenceEnvironment}
+    {requirement : RequirementId} {target : Ty} {bodyInstance : BodyInstance}
+    (selected : FromIntegerMethodSelected program context callerEvidence
+      requirement target bodyInstance calleeEvidence) :
+    calleeEvidence.Covers bodyInstance.context := by
+  cases selected with
+  | intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ covers =>
+      exact covers
+
 private theorem unaryDispatch_functional
     {operator : Syntax.UnaryOp} {leftTrait leftMethod rightTrait rightMethod : String}
     (left : UnaryTraitDispatch operator leftTrait leftMethod)
@@ -477,6 +488,31 @@ mutual
         cases typing with
         | integerLiteral valid =>
             exact ⟨constructs.hasType, before_typed, .refl before⟩
+    | .fromIntegerLiteralBuiltin layout constructs => by
+        cases typing with
+        | fromIntegerLiteral valid =>
+            exact ⟨constructs.hasType, before_typed, .refl before⟩
+    | .fromIntegerLiteralMethod layout meaning target selected invokes => by
+        cases typing with
+        | fromIntegerLiteral valid =>
+            obtain ⟨lexicalContext, facts, certificate, result_eq⟩ :=
+              selected.certificate program_well_formed
+            have signatures_eq :=
+              certificate.signatures_eq.trans runtime.signatures.symm
+            have body_heap_typed := before_typed.transportClosed signatures_eq
+              runtime.closed certificate.type_parameters_empty
+              runtime.variables_closed certificate.residual_type_variables_open
+            have invocation := preserveBodyRec program_well_formed
+              certificate (fromInteger_selected_covers selected) body_heap_typed
+              (.cons (.integer _) .nil) invokes
+            have result_at_caller := invocation.result_typed.transportClosed
+              signatures_eq.symm certificate.type_parameters_empty runtime.closed
+              certificate.type_variables_empty runtime.residual_variables_open
+            have heap_at_caller := invocation.heap_typed.transportClosed
+              signatures_eq.symm certificate.type_parameters_empty runtime.closed
+              certificate.type_variables_empty runtime.residual_variables_open
+            rw [result_eq] at result_at_caller
+            exact ⟨result_at_caller, heap_at_caller, invocation.heap_extends⟩
     | evaluated@(.local layout lookup read descriptor_empty initialized) => by
         cases typing with
         | reference reference_use =>

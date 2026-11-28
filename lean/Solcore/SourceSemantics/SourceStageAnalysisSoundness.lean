@@ -1296,6 +1296,10 @@ theorem analyzeExpressionFormWith_sound
       simp only [analyzeExpressionFormWith, form] at success
       cases success
       exact ⟨valid, .integerLiteral contains form⟩
+  | fromIntegerLiteral literal resolution =>
+      simp only [analyzeExpressionFormWith, form] at success
+      cases success
+      exact ⟨valid, .fromIntegerLiteral contains form⟩
   | reference name resolution =>
       cases resolution with
       | builtinBoolean value =>

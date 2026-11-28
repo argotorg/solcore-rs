@@ -1441,6 +1441,251 @@ theorem TraitMethodInstantiates.certificate
             simp [StructuralSubstitution.apply_productMany, resultEq,
               StructuralSubstitution.BodyDefinitionHasType.resultTypeEq
                 bodyValid]
+      | @builtinInt typedImplementation typedMethod facts typedImplementationMem
+          typedMethodMem methodIdEq methodOwner builtin typedOwner bodyValid =>
+          -- The builtin `Int`'s method names its implementation, which no trait
+          -- shares an identity with, so it answers no trait's method.
+          have typedMethodCatalogMem :
+              typedMethod ∈ program.signatures.implementations.flatMap
+                (fun candidate => candidate.methods) :=
+            List.mem_flatMap.mpr
+              ⟨typedImplementation, typedImplementationMem, typedMethodMem⟩
+          have methodCatalogMem :
+              method ∈ program.signatures.implementations.flatMap
+                (fun candidate => candidate.methods) :=
+            List.mem_flatMap.mpr
+              ⟨implementation, implementationMem, methodMem⟩
+          have methodIdsNodup :
+              ((program.signatures.implementations.flatMap
+                (fun candidate => candidate.methods)).map
+                  (fun candidate => candidate.id)).Nodup := by
+            simpa [List.map_flatMap, Function.comp_def] using
+              programWellFormed.signatures.implementation_method_ids
+          have typedMethodEq : typedMethod = method :=
+            StructuralSubstitution.eq_of_mem_of_mapped_nodup
+              methodIdsNodup
+              typedMethodCatalogMem methodCatalogMem
+              (by rw [← methodIdEq, definitionId])
+          subst typedMethod
+          have typedImplementationEq : typedImplementation = implementation :=
+            StructuralSubstitution.eq_of_mem_of_mapped_nodup
+              programWellFormed.signatures.implementation_ids
+              typedImplementationMem implementationMem
+              (by rw [← typedOwner, ownerEq])
+          subst typedImplementation
+          exact absurd (traitOwner.symm.trans builtin.2.2.1)
+            (programWellFormed.signatures.trait_implementation_ids_ne traitMem
+              implementationMem)
+
+/-- Whole-program validity supplies the invocation package for the `fromInteger`
+that a literal's requirement selects: its one input is an `integer`, and its
+result is the literal's type. The method's validity is the builtin `Int`'s case,
+as its trait-method identity names its implementation (`BuiltinIntImplMethod`),
+which no trait shares an identity with. -/
+theorem FromIntegerMethodSelected.certificate
+    {program : Program} {context : Context}
+    {callerEvidence calleeEvidence : EvidenceEnvironment}
+    {requirement : RequirementId} {target : Ty} {bodyInstance : BodyInstance}
+    (programWellFormed : ProgramWellFormed program)
+    (selected : FromIntegerMethodSelected program context callerEvidence requirement
+      target bodyInstance calleeEvidence) :
+    ∃ lexicalContext facts,
+      BodyInstanceTypingCertificate program bodyInstance [Ty.integer]
+          lexicalContext facts ∧
+        bodyInstance.resultType = target := by
+  cases selected with
+  | @intro closedEvidence implementation method definition substitution _ _ selects
+      closedShape implementationMem headDetermined methodMem methodName
+      definitionMem definitionId ownerEq substitutionRange sourceEq resultEq
+      contextEq calleeAssembled calleeCovers =>
+    obtain ⟨_, substitutionExact, headEq⟩ := headDetermined
+    have headTraitEq : implementation.head.trait = .builtin .int := by
+      have := congrArg (fun predicate : ProgramPredicate => predicate.trait) headEq
+      simpa [ProgramPredicate.applyParameters,
+        ProgramSignatures.builtinIntPredicate] using this
+    have headSubjectEq : substitution.apply implementation.head.subject = target := by
+      have := congrArg (fun predicate : ProgramPredicate => predicate.subject)
+        headEq
+      simpa [ProgramPredicate.applyParameters,
+        ProgramSignatures.builtinIntPredicate] using this
+    have methodWellFormed :=
+      (programWellFormed.signatures.implementations_semantic implementation
+        implementationMem).methods method methodMem
+    have builtin : BuiltinIntImplMethod implementation method := by
+      rcases methodWellFormed.trait_method with
+        ⟨_, _, _, declaredHead, _⟩ | builtin
+      · rw [headTraitEq] at declaredHead
+        cases declaredHead
+      · exact builtin
+    cases programWellFormed.methods_valid definition definitionMem with
+    | @intro typedImplementation typedMethod typedTrait typedTraitMethod facts
+        typedImplementationMem typedMethodMem methodIdEq methodOwner
+        typedTraitMem traitMethodMem traitMethodIdEq typedTraitOwner typedOwner
+        bodyValid =>
+        have typedMethodCatalogMem :
+            typedMethod ∈ program.signatures.implementations.flatMap
+              (fun candidate => candidate.methods) :=
+          List.mem_flatMap.mpr
+            ⟨typedImplementation, typedImplementationMem, typedMethodMem⟩
+        have methodCatalogMem :
+            method ∈ program.signatures.implementations.flatMap
+              (fun candidate => candidate.methods) :=
+          List.mem_flatMap.mpr
+            ⟨implementation, implementationMem, methodMem⟩
+        have methodIdsNodup :
+            ((program.signatures.implementations.flatMap
+              (fun candidate => candidate.methods)).map
+                (fun candidate => candidate.id)).Nodup := by
+          simpa [List.map_flatMap, Function.comp_def] using
+            programWellFormed.signatures.implementation_method_ids
+        have typedMethodEq : typedMethod = method :=
+          StructuralSubstitution.eq_of_mem_of_mapped_nodup
+            methodIdsNodup
+            typedMethodCatalogMem methodCatalogMem
+            (by rw [← methodIdEq, definitionId])
+        subst typedMethod
+        have typedImplementationEq : typedImplementation = implementation :=
+          StructuralSubstitution.eq_of_mem_of_mapped_nodup
+            programWellFormed.signatures.implementation_ids
+            typedImplementationMem implementationMem
+            (by rw [← typedOwner, ownerEq])
+        subst typedImplementation
+        have typedTraitIdEq : typedTrait.id = implementation.id :=
+          typedTraitOwner.symm.trans
+            ((congrArg (fun id => id.trait) traitMethodIdEq).symm.trans
+              builtin.2.2.1)
+        exact absurd typedTraitIdEq
+          (programWellFormed.signatures.trait_implementation_ids_ne typedTraitMem
+            implementationMem)
+    | @builtinInt typedImplementation typedMethod facts typedImplementationMem
+        typedMethodMem methodIdEq methodOwner typedBuiltin typedOwner bodyValid =>
+        have typedMethodCatalogMem :
+            typedMethod ∈ program.signatures.implementations.flatMap
+              (fun candidate => candidate.methods) :=
+          List.mem_flatMap.mpr
+            ⟨typedImplementation, typedImplementationMem, typedMethodMem⟩
+        have methodCatalogMem :
+            method ∈ program.signatures.implementations.flatMap
+              (fun candidate => candidate.methods) :=
+          List.mem_flatMap.mpr
+            ⟨implementation, implementationMem, methodMem⟩
+        have methodIdsNodup :
+            ((program.signatures.implementations.flatMap
+              (fun candidate => candidate.methods)).map
+                (fun candidate => candidate.id)).Nodup := by
+          simpa [List.map_flatMap, Function.comp_def] using
+            programWellFormed.signatures.implementation_method_ids
+        have typedMethodEq : typedMethod = method :=
+          StructuralSubstitution.eq_of_mem_of_mapped_nodup
+            methodIdsNodup
+            typedMethodCatalogMem methodCatalogMem
+            (by rw [← methodIdEq, definitionId])
+        subst typedMethod
+        have typedImplementationEq : typedImplementation = implementation :=
+          StructuralSubstitution.eq_of_mem_of_mapped_nodup
+            programWellFormed.signatures.implementation_ids
+            typedImplementationMem implementationMem
+            (by rw [← typedOwner, ownerEq])
+        subst typedImplementation
+        have rangeAfter :=
+          StructuralSubstitution.ParameterSubstitution.RangeWellFormed.atApplyContextOfBase
+            (context := declarationContext program.signatures
+              definition.body.owner implementation.parameters
+              (implementation.wherePredicates ++ method.wherePredicates)
+              definition.body.solvedRequirements)
+            substitutionRange
+        obtain ⟨lexicalContext, inputsExtend, bodyTyped⟩ :=
+          StructuralSubstitution.BodyDefinitionHasType.instantiate
+            substitution programWellFormed.signatures substitutionExact
+            rangeAfter bodyValid
+        have certificate : TraitMethodInstanceTypingCertificate program method
+            substitution definition bodyInstance
+            (method.parameterTypes.map substitution.apply) lexicalContext
+            (StructuralSubstitution.applyBodyFacts substitution facts) := by
+          refine {
+            typing := {
+              inputs_extend := ?_
+              body_typed := ?_
+            }
+            graph_closed := ?_
+            local_identity_ownership := ?_
+            requirement_ledger := ?_
+            requirement_ownership := ?_
+            owner := ?_
+            locals_empty := ?_
+            type_parameters_empty := ?_
+            type_variables_empty := ?_
+            residual_type_variables_open := ?_
+            signatures_eq := ?_
+            input_types_eq := ?_
+            result_type_eq := ?_
+            callable_type := ?_
+          }
+          · simpa [sourceEq, contextEq,
+              StructuralSubstitution.applyTypedSource] using inputsExtend
+          · simpa [sourceEq, resultEq] using bodyTyped
+          · simpa [sourceEq] using
+              (StructuralSubstitution.OccurrenceGraphClosed.applyParameters
+                substitution
+                (StructuralSubstitution.BodyDefinitionHasType.graphClosed
+                  bodyValid))
+          · simpa [sourceEq] using
+              (StructuralSubstitution.LocalIdentityOwnership.applyParameters
+                substitution
+                (StructuralSubstitution.BodyDefinitionHasType.localIdentityOwnership
+                  bodyValid))
+          · simpa [sourceEq, contextEq] using
+              (StructuralSubstitution.ScopedRequirementLedgerWellFormed.applyParameters
+                substitution
+                (StructuralSubstitution.BodyDefinitionHasType.requirementLedger
+                  bodyValid))
+          · simpa [sourceEq, contextEq] using
+              (StructuralSubstitution.RequirementOwnership.applyParameters
+                substitution
+                (StructuralSubstitution.BodyDefinitionHasType.requirementOwnership
+                  bodyValid))
+          · simpa [sourceEq, contextEq,
+              StructuralSubstitution.applyTypedSource, declarationContext,
+              Context.ofSignatures, Context.forDeclaration,
+              Context.withAssumptions, Context.withSolvedRequirements,
+              Context.withResidualTypeVariables] using
+              congrArg some
+                (StructuralSubstitution.BodyDefinitionHasType.sourceOwner
+                  bodyValid).symm
+          · simp [contextEq, declarationContext, Context.ofSignatures,
+              Context.forDeclaration, Context.withAssumptions,
+              Context.withSolvedRequirements,
+              Context.withResidualTypeVariables]
+          · simp [contextEq, declarationContext, Context.ofSignatures,
+              Context.forDeclaration, Context.withAssumptions,
+              Context.withSolvedRequirements,
+              Context.withResidualTypeVariables]
+          · simp [contextEq, declarationContext, Context.ofSignatures,
+              Context.forDeclaration, Context.withAssumptions,
+              Context.withSolvedRequirements,
+              Context.withResidualTypeVariables]
+          · simp [contextEq, declarationContext,
+              Context.withResidualTypeVariables]
+          · simp [contextEq, declarationContext, Context.ofSignatures,
+              Context.forDeclaration, Context.withAssumptions,
+              Context.withSolvedRequirements,
+              Context.withResidualTypeVariables]
+          · rfl
+          · simpa [StructuralSubstitution.BodyDefinitionHasType.resultTypeEq
+              bodyValid] using resultEq
+          · rw [StructuralSubstitution.BodyDefinitionHasType.callableTypeEq
+              bodyValid]
+            simp [StructuralSubstitution.apply_productMany, resultEq,
+              StructuralSubstitution.BodyDefinitionHasType.resultTypeEq
+                bodyValid]
+        have inputsEq : method.parameterTypes.map substitution.apply =
+            [Ty.integer] := by
+          rw [builtin.2.2.2.1]
+          rfl
+        rw [inputsEq] at certificate
+        refine ⟨lexicalContext, _, certificate.toBodyInstanceTypingCertificate, ?_⟩
+        rw [certificate.result_type_eq, builtin.2.2.2.2.1]
+        exact headSubjectEq
 
 theorem TraitMethodInstantiates.hasType
     {program : Program}
@@ -1528,7 +1773,8 @@ theorem OperatorMethodSelected.certificateOfProfile
           catalogMethodMem, catalogMethodIdEq, catalogMethodName,
           implementationParameterTypesEq, implementationReturnTypesEq,
           parameterComptimeEq, returnComptimeEq,
-          implementationPredicatesEq⟩ := methodWellFormed.trait_method
+          implementationPredicatesEq⟩ := methodWellFormed.trait_method.resolve_right
+          (BuiltinIntImplMethod.not_of_goal headEq goalTrait)
       have catalogMethodWellFormed :=
         (programWellFormed.signatures.traits_semantic catalogTrait
           catalogTraitMem).methods catalogMethod catalogMethodMem
@@ -1706,7 +1952,8 @@ theorem OperatorMethodSelected.coercionCertificateOfProfile
             catalogMethodMem, catalogMethodIdEq, catalogMethodName,
             implementationParameterTypesEq, implementationReturnTypesEq,
             parameterComptimeEq, returnComptimeEq,
-            implementationPredicatesEq⟩ := methodWellFormed.trait_method
+            implementationPredicatesEq⟩ := methodWellFormed.trait_method.resolve_right
+            (BuiltinIntImplMethod.not_of_goal headEq goalTrait)
         have catalogMethodWellFormed :=
           (programWellFormed.signatures.traits_semantic catalogTrait
             catalogTraitMem).methods catalogMethod catalogMethodMem
@@ -1887,7 +2134,8 @@ theorem OperatorMethodSelected.methodCertificateOfProfile
           catalogMethodMem, catalogMethodIdEq, catalogMethodName,
           implementationParameterTypesEq, implementationReturnTypesEq,
           parameterComptimeEq, returnComptimeEq,
-          implementationPredicatesEq⟩ := methodWellFormed.trait_method
+          implementationPredicatesEq⟩ := methodWellFormed.trait_method.resolve_right
+          (BuiltinIntImplMethod.not_of_goal headEq goalTrait)
       have catalogMethodWellFormed :=
         (programWellFormed.signatures.traits_semantic catalogTrait
           catalogTraitMem).methods catalogMethod catalogMethodMem

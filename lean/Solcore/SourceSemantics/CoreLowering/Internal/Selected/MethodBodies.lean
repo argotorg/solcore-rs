@@ -1698,7 +1698,7 @@ theorem callable_shape {program : CheckedProgram} {method : ExecutableImplMethod
       (TypeSystem.Ty.productMany (method.specialized.function.typedBody.inputs.map (fun b => b.scheme.body)))
       method.specialized.function.inferredBodyType := by
   cases valid with
-  | intro _ _ _ _ _ _ _ _ _ body =>
+  | intro _ _ _ _ _ _ _ _ _ body | builtinInt _ _ _ _ _ _ body =>
     cases body with
     | intro _ _ _ _ shape result _ _ _ extended _ _ _ _ _ _ =>
       have inputs := Dynamic.MonoBindersExtend.bodyTypes_eq extended

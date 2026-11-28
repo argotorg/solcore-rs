@@ -1151,7 +1151,7 @@ theorem implementationWellFormed
     head := headWellFormed
     predicates := predicatesWellFormed
     rule_projection := ruleProjection
-    trait_catalog := ⟨trait, traitMember, headTrait, substitutionExact,
+    trait_catalog := .inl ⟨trait, traitMember, headTrait, substitutionExact,
       substitutionRange, requiredPredicates⟩
     methods := ?_
     methods_complete := ?_
@@ -1215,9 +1215,9 @@ theorem implementationWellFormed
         traitMethodWellFormed.predicates
     refine {
       owner := structural.method_owners method member
-      trait_method :=
-        ImplementationSignatureMethodCatalogValidated.semantic_method
-          methodCatalog member
+      trait_method := .inl
+        (ImplementationSignatureMethodCatalogValidated.semantic_method
+          methodCatalog member)
       parameter_names_nodup :=
         structural.method_parameter_names_nodup method member
       parameter_types := ?_

@@ -462,7 +462,8 @@ def analyzeExpressionFormWith (source : TypedSource) (expression : ExpressionId)
     Except Error (Stage × Traversal) :=
   match node.form with
   | .literal _
-  | .integerLiteral _ _ =>
+  | .integerLiteral _ _
+  | .fromIntegerLiteral _ _ =>
       pure (.comptime, state)
   | .reference _ (.builtinBoolean _) =>
       pure (.comptime, state)

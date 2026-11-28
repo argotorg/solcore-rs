@@ -1539,6 +1539,7 @@ local macro "transport_static" "(" recursor:term "," before:term "," after:term 
       simp only [ExpressionForm.references, within_cons, within_nil, and_true] at h
       exact .memrefStore (first h.1) (second h.2))
     (fun profile evidence _ ih h => .methodCall profile evidence (ih h))
+    (fun valid _ => .fromIntegerLiteral valid)
     (fun _ _ => .nil _)
     (fun _ _ head tail h => by
       simp only [List.map_cons, within_cons] at h
@@ -2016,6 +2017,7 @@ private theorem step {id : ExpressionId} {node : ExpressionNode}
       intro children _
       exact .methodCall profile evidence
         (types (by simpa only [typingChildren] using children) typed)
+    | fromIntegerLiteral valid => intros; exact .fromIntegerLiteral valid
 
 
 include edited avoids unique in

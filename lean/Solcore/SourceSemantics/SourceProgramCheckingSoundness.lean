@@ -184,7 +184,10 @@ theorem methodAssumptions_applySubstitution_eq_self
   have methodWellFormed :=
     implementationWellFormed.methods method methodMember
   obtain ⟨catalogTrait, catalogTraitMember, catalogHeadTrait, _, _,
-    requiredPredicates⟩ := implementationWellFormed.trait_catalog
+    requiredPredicates⟩ := implementationWellFormed.trait_catalog.resolve_right
+      fun builtin => by
+        rw [builtin.1] at headTrait
+        cases headTrait
   have catalogTraitId : catalogTrait.id = trait.id := by
     have equal := catalogHeadTrait.symm.trans headTrait
     injection equal
@@ -422,7 +425,8 @@ theorem methodDefinitionValid_ofCheckProgram
     implementationWellFormed.methods method methodMember
   obtain ⟨semanticTrait, traitMethod, semanticTraitMember, selectedHeadTrait,
     traitMethodMember, traitMethodId, _, _, _, _, _, _⟩ :=
-    methodWellFormed.trait_method
+    methodWellFormed.trait_method.resolve_right
+      (BuiltinIntImplMethod.not_of_trait? catalog implementationMember traitLookup)
   have rawLookup :
       checked.signatures.traits.find?
         (fun candidate => decide (candidate.id = method.traitMethod.trait)) =

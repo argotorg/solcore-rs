@@ -845,7 +845,9 @@ theorem method_valid
   have implementationWellFormed := catalog.implementations_semantic implementation implementationMember
   have methodWellFormed := implementationWellFormed.methods method methodMember
   obtain ⟨semanticTrait, traitMethod, semanticTraitMember, selectedHeadTrait,
-    traitMethodMember, traitMethodId, _, _, _, _, _, _⟩ := methodWellFormed.trait_method
+    traitMethodMember, traitMethodId, _, _, _, _, _, _⟩ :=
+    methodWellFormed.trait_method.resolve_right
+      (BuiltinIntImplMethod.not_of_trait? catalog implementationMember traitLookup)
   have rawLookup : program.signatures.traits.find?
       (fun candidate => decide (candidate.id = method.traitMethod.trait)) = some trait := by
     simpa [ProgramSignatures.trait?] using traitLookup

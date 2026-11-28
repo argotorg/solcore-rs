@@ -636,15 +636,58 @@ structure TraitSignatureWellFormed (signatures : ProgramSignatures)
   methods : ∀ method, method ∈ signature.methods →
     TraitMethodSignatureWellFormed signatures signature method
 
+/-- The builtin `Int`'s one method, `fromInteger(x: integer) returns (T)`, as an
+implementation of `Int<T>` declares it: its parameter type is `integer` and its
+result the head's subject, its trait-method identity names the implementation,
+as no trait signature declares the builtin trait, and its `where` predicates are
+among the implementation's, as the builtin method has none of its own. -/
+def BuiltinIntImplMethod (implementation : ProgramImplementationSignature)
+    (method : ProgramImplMethodSignature) : Prop :=
+  implementation.head.trait = .builtin .int ∧
+    method.name = "fromInteger" ∧
+    method.traitMethod.trait = implementation.id ∧
+    method.parameterTypes = [.integer] ∧
+    method.returnTypes = [implementation.head.subject] ∧
+    ∀ predicate, predicate ∈ method.wherePredicates →
+      predicate ∈ implementation.wherePredicates
+
+/-- The builtin `Int`'s method belongs to an implementation whose head names the
+builtin trait, so an implementation whose head names a declared trait has none. -/
+theorem BuiltinIntImplMethod.not_declared
+    {implementation : ProgramImplementationSignature}
+    {method : ProgramImplMethodSignature} {trait : Resolved.DeclarationId}
+    (builtin : BuiltinIntImplMethod implementation method)
+    (head : implementation.head.trait = .declaration trait) : False := by
+  rw [builtin.1] at head
+  cases head
+
+/-- An implementation whose head instantiates to a goal of a declared trait has no
+builtin `Int` method. -/
+theorem BuiltinIntImplMethod.not_of_goal
+    {implementation : ProgramImplementationSignature}
+    {method : ProgramImplMethodSignature}
+    {substitution : TypeSystem.ParameterSubstitution} {goal : ProgramPredicate}
+    {trait : Resolved.DeclarationId}
+    (headEq : ProgramPredicate.applyParameters substitution implementation.head =
+      goal)
+    (goalTrait : goal.trait = .declaration trait) :
+    ¬ BuiltinIntImplMethod implementation method := by
+  intro builtin
+  have traitEq := congrArg (fun predicate : ProgramPredicate => predicate.trait) headEq
+  simp only [ProgramPredicate.applyParameters, builtin.1] at traitEq
+  rw [goalTrait] at traitEq
+  cases traitEq
+
 /-- One implementation method has a closed signature in the implementation's
-rigid scope and names a cataloged method of the implemented trait.  It may
-require only predicates that its callers or its implementation provide: its
-trait method's, instantiated at the head, and the implementation's own. -/
+rigid scope and names a cataloged method of the implemented trait, or is the
+builtin `Int`'s method of an implementation of `Int` (`BuiltinIntImplMethod`).
+It may require only predicates that its callers or its implementation provide:
+its trait method's, instantiated at the head, and the implementation's own. -/
 structure ImplMethodSignatureWellFormed (signatures : ProgramSignatures)
     (implementation : ProgramImplementationSignature)
     (method : ProgramImplMethodSignature) : Prop where
   owner : method.id.implementation = implementation.id
-  trait_method : ∃ trait methodSignature,
+  trait_method : (∃ trait methodSignature,
     trait ∈ signatures.traits ∧
     implementation.head.trait = .declaration trait.id ∧
     methodSignature ∈ trait.methods ∧
@@ -662,7 +705,8 @@ structure ImplMethodSignatureWellFormed (signatures : ProgramSignatures)
     ∀ predicate, predicate ∈ method.wherePredicates →
       predicate ∈ methodSignature.wherePredicates.map
         (ProgramPredicate.applyParameters substitution) ++
-          implementation.wherePredicates
+          implementation.wherePredicates) ∨
+    BuiltinIntImplMethod implementation method
   parameter_names_nodup : method.parameterNames.Nodup
   parameter_types : TypesWellFormed
     (signatureContext signatures implementation.id implementation.parameters
@@ -678,7 +722,8 @@ structure ImplMethodSignatureWellFormed (signatures : ProgramSignatures)
     method.wherePredicates
 
 /-- A source implementation is a closed trait rule with a complete,
-name-unique method signature catalog. -/
+name-unique method signature catalog: of a declared trait, or of the builtin
+`Int` with its one method `fromInteger`. -/
 structure ImplementationSignatureWellFormed (signatures : ProgramSignatures)
     (signature : ProgramImplementationSignature) : Prop where
   parameters_nodup : signature.parameters.Nodup
@@ -697,7 +742,7 @@ structure ImplementationSignatureWellFormed (signatures : ProgramSignatures)
     (signatureContext signatures signature.id signature.parameters
       signature.wherePredicates) signature.wherePredicates
   rule_projection : signature.implRule ∈ signatures.implRules
-  trait_catalog : ∃ trait ∈ signatures.traits,
+  trait_catalog : (∃ trait ∈ signatures.traits,
     signature.head.trait = .declaration trait.id ∧
     let substitution : TypeSystem.ParameterSubstitution :=
       trait.parameters.zip
@@ -708,7 +753,9 @@ structure ImplementationSignatureWellFormed (signatures : ProgramSignatures)
           signature.wherePredicates) substitution ∧
       ∀ predicate, predicate ∈ trait.wherePredicates.map
         (ProgramPredicate.applyParameters substitution) →
-        predicate ∈ signature.wherePredicates
+        predicate ∈ signature.wherePredicates) ∨
+    (signature.head.trait = .builtin .int ∧
+      ∃ method ∈ signature.methods, method.name = "fromInteger")
   methods : ∀ method, method ∈ signature.methods →
     ImplMethodSignatureWellFormed signatures signature method
   methods_complete : ∀ trait method,
@@ -836,6 +883,25 @@ inductive Valid (signatures : ProgramSignatures)
         method.parameterNames method.parameterTypes method.parameterComptime
         method.returnTypes method.returnComptime definition.body facts) :
       Valid signatures definition
+  /-- A body of the builtin `Int`'s method `fromInteger` in an implementation
+  of `Int` at a program's type, typed at the method's signature under the
+  implementation's and the method's `where` predicates, as the builtin trait
+  has none of its own (`BuiltinIntImplMethod`). -/
+  | builtinInt
+      {implementation : ProgramImplementationSignature}
+      {method : ProgramImplMethodSignature}
+      {facts : BodyFacts}
+      (implementation_mem : implementation ∈ signatures.implementations)
+      (method_mem : method ∈ implementation.methods)
+      (method_id_eq : definition.id = method.id)
+      (method_owner : method.id.implementation = implementation.id)
+      (builtin : BuiltinIntImplMethod implementation method)
+      (owner_eq : definition.body.owner = implementation.id)
+      (body_valid : BodyDefinitionHasType signatures implementation.parameters
+        (implementation.wherePredicates ++ method.wherePredicates)
+        method.parameterNames method.parameterTypes method.parameterComptime
+        method.returnTypes method.returnComptime definition.body facts) :
+      Valid signatures definition
 
 end MethodDefinition
 
@@ -922,7 +988,68 @@ theorem data_contract_ids_ne
     List.mem_map.mpr ⟨contract, contract_mem, rfl⟩
   exact separated dataType.id dataIdMem contract.id contractIdMem
 
+/-- A well-formed catalog never gives a trait and an implementation one
+declaration identity, so the builtin `Int`'s method, whose trait-method
+identity names its implementation (`BuiltinIntImplMethod`), answers no trait's
+method. -/
+theorem trait_implementation_ids_ne
+    {signatures : ProgramSignatures}
+    (catalog : SignatureCatalogWellFormed signatures)
+    {trait : ProgramTraitSignature}
+    (trait_mem : trait ∈ signatures.traits)
+    {implementation : ProgramImplementationSignature}
+    (implementation_mem : implementation ∈ signatures.implementations) :
+    trait.id ≠ implementation.id := by
+  have ids := catalog.declaration_ids
+  simp only [signatureDeclarationIds] at ids
+  have withoutContracts := (List.nodup_append.mp ids).1
+  have separated := (List.nodup_append.mp withoutContracts).2.2
+  have traitIdMem :
+      trait.id ∈
+        signatures.functions.map (fun signature => signature.id) ++
+          signatures.dataTypes.map (fun signature => signature.id) ++
+          signatures.traits.map (fun signature => signature.id) :=
+    List.mem_append_right _ (List.mem_map.mpr ⟨trait, trait_mem, rfl⟩)
+  have implementationIdMem :
+      implementation.id ∈
+        signatures.implementations.map (fun signature => signature.id) :=
+    List.mem_map.mpr ⟨implementation, implementation_mem, rfl⟩
+  exact separated trait.id traitIdMem implementation.id implementationIdMem
+
 end SignatureCatalogWellFormed
+
+/-- A method whose trait-method identity the catalog finds among its traits is no
+builtin `Int` method, whose identity names its implementation. -/
+theorem BuiltinIntImplMethod.not_of_trait_find?
+    {signatures : ProgramSignatures}
+    (catalog : SignatureCatalogWellFormed signatures)
+    {implementation : ProgramImplementationSignature}
+    {method : ProgramImplMethodSignature} {trait : ProgramTraitSignature}
+    (implementation_mem : implementation ∈ signatures.implementations)
+    (lookup : signatures.traits.find?
+      (fun candidate => decide (candidate.id = method.traitMethod.trait)) =
+        some trait) :
+    ¬ BuiltinIntImplMethod implementation method := by
+  intro builtin
+  have member : trait ∈ signatures.traits := List.mem_of_find?_eq_some lookup
+  have idEq : trait.id = method.traitMethod.trait :=
+    of_decide_eq_true (List.find?_some
+      (p := fun candidate : ProgramTraitSignature =>
+        decide (candidate.id = method.traitMethod.trait)) lookup)
+  exact catalog.trait_implementation_ids_ne member implementation_mem
+    (idEq.trans builtin.2.2.1)
+
+/-- `not_of_trait_find?` through the catalog's trait lookup. -/
+theorem BuiltinIntImplMethod.not_of_trait?
+    {signatures : ProgramSignatures}
+    (catalog : SignatureCatalogWellFormed signatures)
+    {implementation : ProgramImplementationSignature}
+    {method : ProgramImplMethodSignature} {trait : ProgramTraitSignature}
+    (implementation_mem : implementation ∈ signatures.implementations)
+    (lookup : signatures.trait? method.traitMethod.trait = some trait) :
+    ¬ BuiltinIntImplMethod implementation method :=
+  BuiltinIntImplMethod.not_of_trait_find? catalog implementation_mem
+    (by simpa [ProgramSignatures.trait?] using lookup)
 
 /-- Every cataloged function and implementation method has exactly one valid
 semantic body, with no extra body identities. -/

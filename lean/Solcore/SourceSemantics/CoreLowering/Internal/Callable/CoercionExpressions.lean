@@ -188,6 +188,10 @@ theorem delegated_of_accepted {ordinary : List RequirementId}
     simp only [Delegates, form] at delegates
     simp [rawNode, found, form, ordinaryAccepted, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at accepted ⊢
     exact accepted
+  | fromIntegerLiteral literal resolution =>
+    simp only [Delegates, form] at delegates
+    simp [rawNode, found, form, ordinaryAccepted, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at accepted ⊢
+    exact accepted
   | reference name resolution =>
     cases resolution <;> simp_all [Delegates, rawNode, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
     all_goals exact accepted

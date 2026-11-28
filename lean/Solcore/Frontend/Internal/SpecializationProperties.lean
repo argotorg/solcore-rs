@@ -408,6 +408,10 @@ private theorem recover_expression_form (original : ExpressionForm)
   | memrefLoad reference => rfl
   | memrefStore reference value => rfl
   | methodCall trait method arguments => rfl
+  | fromIntegerLiteral value resolution =>
+      exact congrArg (ExpressionForm.fromIntegerLiteral value)
+        (recover_integer leftClosed rightClosed resolution leftLocal rightLocal
+          (ExpressionForm.fromIntegerLiteral.inj same).2)
 
 private theorem recover_place (original : PlaceResolution)
     (leftLocal rightLocal : Substitution)

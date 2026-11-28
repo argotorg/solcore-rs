@@ -252,6 +252,9 @@ def applyExpressionForm (substitution : ParameterSubstitution) :
   | .memrefLoad reference => .memrefLoad reference
   | .memrefStore reference value => .memrefStore reference value
   | .methodCall trait method arguments => .methodCall trait method arguments
+  | .fromIntegerLiteral source resolution =>
+      .fromIntegerLiteral source
+        (applyIntegerLiteralResolution substitution resolution)
 
 def applyPlaceResolution (substitution : ParameterSubstitution)
     (place : PlaceResolution) : PlaceResolution := {
@@ -471,6 +474,7 @@ private def matchResolutionTypes : MatchPatternResolution → List Ty
 private def expressionFormTypes : ExpressionForm → List Ty
   | .reference _ resolution => referenceTypes resolution
   | .integerLiteral _ resolution => [resolution.targetType]
+  | .fromIntegerLiteral _ resolution => [resolution.targetType]
   | .lambda _ returnType _ => [returnType]
   | .call _ _ resolution => callResolutionTypes resolution
   | .constructor instantiation _ => dataInstantiationTypes instantiation
@@ -896,6 +900,7 @@ private def expressionChildTasks (variables : List TypeVarId)
   match node.form with
   | .literal _
   | .integerLiteral _ _
+  | .fromIntegerLiteral _ _
   | .reference _ _
   | .proxy _ => []
   | .group inner

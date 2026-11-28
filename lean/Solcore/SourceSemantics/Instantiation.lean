@@ -762,6 +762,9 @@ def applyExpressionForm (substitution : ParameterSubstitution) :
   | .memrefLoad reference => .memrefLoad reference
   | .memrefStore reference value => .memrefStore reference value
   | .methodCall trait method arguments => .methodCall trait method arguments
+  | .fromIntegerLiteral source resolution =>
+      .fromIntegerLiteral source
+        (applyIntegerLiteralResolution substitution resolution)
 
 def applyPlaceResolution (substitution : ParameterSubstitution)
     (place : PlaceResolution) : PlaceResolution := {

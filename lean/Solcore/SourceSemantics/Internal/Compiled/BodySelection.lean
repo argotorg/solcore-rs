@@ -77,7 +77,10 @@ theorem trait_origin {raw : Workspace.RawWorkspace}
   let catalog := SignatureCatalogWellFormed.ofCheckProgram checked
   have implementation := catalog.implementations_semantic receipt.implementation receipt.implementationMember
   have method := implementation.methods receipt.method receipt.methodMember
-  obtain ⟨trait, signature, traitMember, head, signatureMember, signatureId, _⟩ := method.trait_method
+  obtain ⟨trait, signature, traitMember, head, signatureMember, signatureId, _⟩ :=
+    method.trait_method.resolve_right
+      (BuiltinIntImplMethod.not_of_trait? catalog receipt.implementationMember
+        receipt.traitLookup)
   have selectedMember : receipt.trait ∈ program.signatures.traits := List.mem_of_find?_eq_some receipt.traitLookup
   have selectedId : receipt.trait.id = receipt.method.traitMethod.trait := of_decide_eq_true
     (List.find?_some (p := fun candidate : ProgramTraitSignature => decide (candidate.id = receipt.method.traitMethod.trait)) receipt.traitLookup)
@@ -194,7 +197,11 @@ theorem predicates_formed {raw : Workspace.RawWorkspace}
   let catalog := SignatureCatalogWellFormed.ofCheckProgram checked
   have implementation := catalog.implementations_semantic receipt.implementation receipt.implementationMember
   have method := implementation.methods receipt.method receipt.methodMember
-  obtain ⟨trait, traitMember, head, _exact, _range, inherited⟩ := implementation.trait_catalog
+  obtain ⟨trait, traitMember, head, _exact, _range, inherited⟩ :=
+    implementation.trait_catalog.resolve_right fun builtin => by
+      have declared := (receipt.trait_origin checked).2
+      rw [builtin.1] at declared
+      cases declared
   have actual := receipt.trait_origin checked
   have idEq : trait.id = receipt.trait.id := by
     have same := head.symm.trans actual.2

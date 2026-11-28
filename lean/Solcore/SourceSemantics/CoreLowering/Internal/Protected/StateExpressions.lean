@@ -490,7 +490,8 @@ def actualOperandIds : ExpressionForm → List ExpressionId
   | .memrefLoad reference => [reference]
   | .memrefStore reference stored => [reference, stored]
   | .methodCall _ _ arguments => arguments
-  | .literal _ | .integerLiteral _ _ | .reference _ _ | .lambda _ _ _ | .proxy _ => []
+  | .literal _ | .integerLiteral _ _ | .reference _ _ | .lambda _ _ _ | .proxy _
+  | .fromIntegerLiteral _ _ => []
 
 /-- One original typing inversion supplies every actual operand's Source row.
 The row is retained in its original types, rather than identified with a native
@@ -507,7 +508,8 @@ theorem operand_types {source : TypedSource} {context : Context}
     subst actualNode
     generalize formEq : node.form = form at raw ⊢
     cases raw with
-    | literal _ | integerLiteral _ | reference _ | proxy _ | lambda _ _ _ _ =>
+    | literal _ | integerLiteral _ | reference _ | proxy _ | lambda _ _ _ _
+    | fromIntegerLiteral _ =>
       exact ⟨[], .nil context⟩
     | group child => exact ⟨_, .cons child (.nil context)⟩
     | tuple children => exact ⟨_, children⟩
