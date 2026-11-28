@@ -753,12 +753,12 @@ private theorem inferFuel_origins_progress_internal :
                 (allocateExpressionId_success_origins_progress (root := root) allocation)
                 afterRequirements
         | none =>
-            obtain ⟨arrayResult, arrayState, _, baseRun, _, recorded⟩ :=
-              Detail.inferExprFuel_success_fieldLength_facts form allocation discovery builtinResult original
+            obtain ⟨arrayResult, arrayState, _, _, baseRun, read, recorded⟩ :=
+              Detail.inferExprFuel_success_fieldRead_facts form allocation discovery builtinResult original
             have baseProgress := baseIH (arrayResult, arrayState) baseRun
-              (here.child (.expression_field_length_base original form allocation discovery builtinResult baseRun))
+              (here.child (.expression_field_base original form allocation discovery builtinResult baseRun))
             have record := RelativeReadProgress.recordExpressionWithExpected (root := root) recorded
-              (by intro _ _ impossible; cases impossible)
+              (by cases read <;> intro _ _ impossible <;> cases impossible)
             exact (allocateExpressionId_success_origins_progress allocation).trans
               (baseProgress.trans record)
       | cons first rest =>

@@ -16,7 +16,7 @@ and one public name for two modules (`SC0112`); a std name that a user module re
 through its importers, `std.opcodes`' functions to their builtins; two functions of one name in one
 module are refused (`SC0108`), used or not, and a function and a type of one name are not; and a
 module that no import or re-export reaches from the entry is not checked, as upstream validates only
-the reachable ones.
+the reachable ones; and a struct's field reads only where its constructor is visible (`SC0205`).
 Each case is a source that upstream's pinned checker was probed with, and gives upstream's
 answer. -/
 
@@ -688,6 +688,30 @@ private def testRelayedStandardNames : IO Unit := do
   expectRefused "an unknown name from a relay" ["import { nosuch } from relaystd;"] []
     ["item nosuch"] (loose := relayNeighbours)
 
+/-- A struct's field reads where its constructor is visible, as upstream's `infer_struct_field`:
+imported with its constructor the read checks, and imported opaque it is refused (`SC0205`
+upstream, `unsupportedExpression "field"` here). -/
+private def testStructFieldVisibility : IO Unit := do
+  let structs : List Workspace.RawSourceFile := [
+    { path := "opaquepoint.solc", content :=
+        "pragma solcore;\nexport { Point };\nstruct Point { x: word; }" },
+    { path := "shownpoint.solc", content :=
+        "pragma solcore;\nexport { Point(*) };\nstruct Point { x: word; }" }]
+  let read := "function get(p: Point) returns (word) { return p.x; }"
+  let fieldRefused (imports : List String) : Bool :=
+    match checkProgram (workspace imports [read] (loose := structs)) with
+    | .error errors => errors.any fun
+        | .inference failure => failure.error == .unsupportedExpression "field"
+        | _ => false
+    | .ok _ => false
+  assertTrue (match checkProgram (workspace ["import { Point } from shownpoint;"] [read]
+      (loose := structs)) with
+    | .ok _ => true
+    | .error _ => false)
+    "a field of a struct imported with its constructor did not check"
+  assertTrue (fieldRefused ["import { Point } from opaquepoint;"])
+    "a field of a struct imported opaque was not refused at the read"
+
 def testImportParity : IO Unit := do
   testImportedNameConflicts
   testUnknownImports
@@ -708,5 +732,6 @@ def testImportParity : IO Unit := do
   testStandardConstructors
   testStandardOrigins
   testRelayedStandardNames
+  testStructFieldVisibility
 
 end Tests.ImportParity

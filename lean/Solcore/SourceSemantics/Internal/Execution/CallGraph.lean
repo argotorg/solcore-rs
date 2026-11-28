@@ -946,7 +946,7 @@ inductive ChildStep : CallIndex → CallIndex → Prop where
         .ok (childValue, childFinal)) :
       ChildStep (.expression (fuel + 1) context source expected initial value final)
         (.expression fuel context length (some (.fixed .uint256)) allocated childValue childFinal)
-  | expression_field_length_base
+  | expression_field_base
       {fuel : Nat} {context : SourceInference.Context} {source base : Syntax.Expr}
       {dot : Syntax.SourceSpan} {name : Syntax.Identifier}
       {expected : Option Ty} {initial allocated final childFinal : State}

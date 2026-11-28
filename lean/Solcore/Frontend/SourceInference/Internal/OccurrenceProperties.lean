@@ -5981,8 +5981,8 @@ private theorem inference_anchoredNodePrefixExtends :
                         (addRequirementsWithIds_anchoredNodePrefixExtends _ _)
                       exact .of_occurrenceState_eq rfl rfl)
             | none =>
-                obtain ⟨arrayResult, arrayState, _, baseRun, _, recorded⟩ :=
-                  inferExprFuel_success_fieldLength_facts expressionEq allocationEq candidatesResult builtinResult overallSuccess
+                obtain ⟨arrayResult, arrayState, _, _, baseRun, _, recorded⟩ :=
+                  inferExprFuel_success_fieldRead_facts expressionEq allocationEq candidatesResult builtinResult overallSuccess
                 have baseExtends := baseInduction (arrayResult, arrayState) baseRun
                 exact allocationExtends.trans (baseExtends.trans
                   (recordExpressionWithExpected_anchoredNodePrefixExtends recorded))

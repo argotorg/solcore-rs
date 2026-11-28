@@ -317,6 +317,61 @@ theorem safe_applyMany (protectedVars : List TypeVarId) (state : State) (base : 
     · intro argument member
       exact argumentsSafe argument (by simp [member])
 
+/-- The arguments of a safe nominal type are safe. -/
+theorem safe_nominal_arguments {protectedVars : List TypeVarId} {state : State}
+    {id : Resolved.DeclarationId} {arguments : List Ty}
+    (safe : Safe protectedVars state (Ty.nominal id arguments)) :
+    ∀ argument ∈ arguments, Safe protectedVars state argument := by
+  suffices general : ∀ (head : Ty) (arguments : List Ty),
+      Safe protectedVars state (Ty.applyMany head arguments) →
+        Safe protectedVars state head ∧ ∀ argument ∈ arguments, Safe protectedVars state argument from
+    (general _ arguments safe).2
+  intro head arguments
+  induction arguments generalizing head with
+  | nil => intro headSafe; exact ⟨headSafe, by simp⟩
+  | cons first rest induction =>
+      intro applied
+      have step := induction (.application head first) applied
+      have parts := (safe_application_iff _ _ _ _).1 step.1
+      refine ⟨parts.1, ?_⟩
+      intro argument member
+      simp only [List.mem_cons] at member
+      rcases member with rfl | member
+      · exact parts.2
+      · exact step.2 argument member
+
+/-- A field read's recorded type is safe at a ready state wherever its base's type is: an array's
+length is closed, and a struct's field is its constructor's closed payload type at the safe
+arguments of the base's resolved type. -/
+theorem safe_fieldReadRecord {protectedVars : List TypeVarId} {context : SourceInference.Context}
+    {state : State} {base : InferredExpression} {name : String} {type : Ty}
+    {form : ExpressionForm} (ready : state.InferenceReady)
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (baseSafe : Safe protectedVars state base.type)
+    (read : Detail.FieldReadRecord context state base name type form) :
+    Safe protectedVars state type := by
+  cases read with
+  | length => exact safe_closed _ _ (Ty.variablesBelow_constructor 0 _)
+  | member found =>
+      obtain ⟨dataType, constructor, arguments, typeEq, dataMember, constructorsEq, payloadEq⟩ :=
+        Detail.structFieldOf?_some found
+      have resolvedSafe := safe_resolved ready baseSafe
+      rw [typeEq] at resolvedSafe
+      have argumentsSafe := safe_nominal_arguments resolvedSafe
+      have payloadMember := List.mem_of_getElem? payloadEq
+      change _ ∈ constructor.payloadTypes.map (TypeSystem.ParameterSubstitution.apply
+        (dataType.parameters.zip arguments)) at payloadMember
+      obtain ⟨source, sourceMember, sourceEq⟩ := List.mem_map.mp payloadMember
+      have constructorMember : constructor ∈ dataType.constructors := by
+        rw [constructorsEq]
+        exact List.mem_singleton_self _
+      rw [← sourceEq]
+      apply safe_parameterApply
+      · intro parameter replacement entry
+        exact argumentsSafe replacement (List.of_mem_zip entry).2
+      · exact safe_closed _ _ (validated.data_constructor_payloadTypes_variablesBelow dataMember
+          constructorMember 0 source sourceMember)
+
 theorem safe_productMany (protectedVars : List TypeVarId) (state : State) (types : List Ty)
     (members : ∀ type ∈ types, Safe protectedVars state type) :
     Safe protectedVars state (Ty.productMany types) := by

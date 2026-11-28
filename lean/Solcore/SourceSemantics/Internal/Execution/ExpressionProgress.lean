@@ -48,8 +48,8 @@ theorem ChildStep.lifetime_expression
   | expression_newArray_length accepted form allocation childAccepted =>
       exact GeneralizationLifetime.newArray inputs.ready inputs.catalog inputs.bounds
         form allocation childAccepted accepted life
-  | expression_field_length_base accepted form allocation nonconstructor notBuiltin childAccepted =>
-      exact GeneralizationLifetime.fieldLength inputs.ready inputs.catalog inputs.bounds
+  | expression_field_base accepted form allocation nonconstructor notBuiltin childAccepted =>
+      exact GeneralizationLifetime.fieldRead inputs.ready inputs.catalog inputs.bounds
         form allocation nonconstructor notBuiltin childAccepted accepted life
   | expression_tuple accepted form allocation _ chosen =>
       exact GeneralizationLifetime.tuple inputs.ready inputs.catalog inputs.bounds
@@ -649,12 +649,13 @@ theorem ChildStep.progress_expression
       exact (recordExpressionWithExpected_inferenceProperties childProperties.2.1 (arrayBelow _)
         (fun type member => ((allocation_next allocation) ▸ inputs.bounds type member).weaken childProperties.1.next_le)
         recorded).1
-  | expression_field_length_base accepted form allocation nonconstructor notBuiltin childAccepted =>
-      obtain ⟨arrayResult, arrayState, _, baseRun, _, recorded⟩ :=
-        Detail.inferExprFuel_success_fieldLength_facts form allocation nonconstructor notBuiltin accepted
+  | expression_field_base accepted form allocation nonconstructor notBuiltin childAccepted =>
+      obtain ⟨arrayResult, arrayState, _, _, baseRun, read, recorded⟩ :=
+        Detail.inferExprFuel_success_fieldRead_facts form allocation nonconstructor notBuiltin accepted
       cases Except.ok.inj (baseRun.symm.trans childAccepted)
       exact (recordExpressionWithExpected_inferenceProperties childProperties.2.1
-        (Ty.variablesBelow_constructor _ _)
+        (read.type_variablesBelow childProperties.2.1 inputs.catalog.formation
+          (childProperties.2.2 _ (by simp [CallIndex.outputTypes])))
         (fun type member => ((allocation_next allocation) ▸ inputs.bounds type member).weaken childProperties.1.next_le)
         recorded).1
   | expression_tuple accepted form allocation _ chosen =>

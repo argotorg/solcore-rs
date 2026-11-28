@@ -425,7 +425,7 @@ theorem expression_newArray_length
       cases Option.some.inj (Option.mem_def.mp member)
       exact Ty.variablesBelow_constructor _ _)⟩
 
-theorem expression_field_length_base
+theorem expression_field_base
       {fuel : Nat} {context : SourceInference.Context} {source base : Syntax.Expr}
       {dot : Syntax.SourceSpan} {name : Syntax.Identifier}
       {expected : Option Ty} {initial allocated final childFinal : State}
@@ -1034,7 +1034,7 @@ theorem ChildStep.inputs {parent child : CallIndex}
       | solve | apply ActualExpressionInputs.expression_field_constructor <;> assumption
       | solve | apply ActualExpressionInputs.expression_identifier_constructor <;> assumption
       | solve | apply ActualExpressionInputs.expression_newArray_length <;> assumption
-      | solve | apply ActualExpressionInputs.expression_field_length_base <;> assumption
+      | solve | apply ActualExpressionInputs.expression_field_base <;> assumption
   | constructorApplication => exact ChildStep.inputs_constructorApplication inputs step
   | constructorArguments => exact ChildStep.inputs_constructorArguments inputs step
   | statements => exact ChildStep.inputs_statements inputs step

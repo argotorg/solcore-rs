@@ -335,7 +335,7 @@ theorem newArray
     (by intro type member; exact List.mem_append_right _ member)
   simpa only [sameNext] using finalLifetime
 
-theorem fieldLength
+theorem fieldRead
     {fuel : Nat} {context : SourceInference.Context}
     {source base : Syntax.Expr} {dot : Syntax.SourceSpan} {name : Syntax.Identifier}
     {expected : Option Ty} {initial allocated : State}
@@ -357,15 +357,13 @@ theorem fieldLength
   have childProperties := inferExprFuel_inferenceProperties
     (allocatedEq ▸ ready.allocateExpressionId) catalog.formation catalog.canonical
     (by simp) childAccepted
-  obtain ⟨arrayResult, arrayState, _, baseRun, _, recorded⟩ :=
-    inferExprFuel_success_fieldLength_facts form allocation nonconstructor notBuiltin accepted
+  obtain ⟨arrayResult, arrayState, _, _, baseRun, read, recorded⟩ :=
+    inferExprFuel_success_fieldRead_facts form allocation nonconstructor notBuiltin accepted
   cases Except.ok.inj (baseRun.symm.trans childAccepted)
-  have uint256Closed : (Ty.fixed FixedInteger.uint256).VariablesBelow 0 :=
-    Ty.variablesBelow_constructor _ _
   have result := lifetime.recordExpression catalog.catalog childProperties.2.1
-    (uint256Closed.weaken (Nat.zero_le _))
+    (read.type_variablesBelow childProperties.2.1 catalog.formation childProperties.2.2)
     (fun type member => (sameNext ▸ expectedBelow type member).weaken childProperties.1.next_le)
-    (safe_closed _ _ uint256Closed)
+    (safe_fieldReadRecord childProperties.2.1 catalog.formation (lifetime.values _ (by simp)) read)
     (fun type member => lifetime.older type (sameNext ▸ expectedBelow type member)) recorded
   have finalLifetime := result.restrict_outputs (selected := [final.1.type])
     (by intro type member; exact List.mem_append_right _ member)

@@ -1657,6 +1657,94 @@ def arrayLengthOf (array : InferredExpression) (state : State) : Except Error Un
   | some _ => .ok ()
   | none => .error (.operatorNotSupported "Length" (state.resolve array.type))
 
+/-- Whether the current module sees a data type's constructor of that name: the type is its own,
+or an import makes the constructor visible, as a constructor call or pattern takes it. -/
+def dataConstructorVisibleHere (context : Context) (dataType : ProgramDataSignature)
+    (name : String) : Bool :=
+  decide (dataType.id.moduleId = context.scope.currentModule) ||
+    match buildProgramImports context.environment context.scope.currentModule with
+    | .error _ => false
+    | .ok visibility =>
+        match visibility.constructorVisibilityForDeclaration? dataType.id with
+        | some (.visible names) => names.contains name
+        | _ => false
+
+/-- The field a read names on a struct type, as upstream's `infer_struct_field`: the type is a data
+type of the program whose one constructor has field names and is visible here, the field is the
+first of that name, and its type is the constructor's payload type there at the type's arguments.
+Any other type has no field. -/
+def structFieldOf? (context : Context) (type : Ty) (name : String) : Option (Nat × Ty) :=
+  match nominalTypeParts? type with
+  | none => none
+  | some (id, arguments) =>
+      match context.signatures.dataType? id with
+      | none => none
+      | some dataType =>
+          match dataType.constructors with
+          | [constructor] =>
+              if dataConstructorVisibleHere context dataType constructor.name then
+                match constructor.source.value.fieldNames with
+                | none => none
+                | some names =>
+                    match names.findIdx? (fun field => field.value == name) with
+                    | none => none
+                    | some index =>
+                        match (instantiateDataConstructor dataType constructor
+                            arguments).payloadTypes[index]? with
+                        | none => none
+                        | some member => some (index, member)
+              else none
+          | _ => none
+
+/-- A field a read finds is a payload position of a cataloged struct's one constructor, at the
+arguments of the nominal type it reads. -/
+theorem structFieldOf?_some {context : Context} {type : Ty} {name : String} {index : Nat}
+    {member : Ty} (found : structFieldOf? context type name = some (index, member)) :
+    ∃ dataType constructor arguments,
+      type = Ty.nominal dataType.id arguments ∧
+        dataType ∈ context.signatures.dataTypes ∧
+        dataType.constructors = [constructor] ∧
+        (instantiateDataConstructor dataType constructor arguments).payloadTypes[index]? =
+          some member := by
+  cases parts : nominalTypeParts? type with
+  | none => simp [structFieldOf?, parts] at found
+  | some pair =>
+      rcases pair with ⟨id, arguments⟩
+      cases lookup : context.signatures.dataType? id with
+      | none => simp [structFieldOf?, parts, lookup] at found
+      | some dataType =>
+          cases constructorsEq : dataType.constructors with
+          | nil => simp [structFieldOf?, parts, lookup, constructorsEq] at found
+          | cons constructor rest =>
+              cases rest with
+              | cons second tail =>
+                  simp [structFieldOf?, parts, lookup, constructorsEq] at found
+              | nil =>
+                  simp only [structFieldOf?, parts, lookup, constructorsEq] at found
+                  split at found
+                  · split at found
+                    · contradiction
+                    · split at found
+                      · contradiction
+                      · split at found
+                        · contradiction
+                        · rename_i found_index _ payload payloadEq
+                          cases found
+                          refine ⟨dataType, constructor, arguments, ?_,
+                            dataType?_success_member lookup, constructorsEq, payloadEq⟩
+                          rw [nominalTypeParts?_success_reconstruct parts, dataType?_success_id lookup]
+                  · contradiction
+
+/-- Whether a field read infers its base: a `length`, which any base may have, or a field of a
+base that reads a value, one that is no name or names a local. A base that names no local, a
+module, a trait or a type, refuses the read (`unsupportedExpression "field"`) with no
+inference. -/
+def fieldReadsBase (name : Syntax.Identifier) (base : Syntax.Expr) (state : State) : Bool :=
+  name.value == "length" ||
+    match base.value with
+    | .identifier baseName => (state.lookupBinder? baseName.value).isSome
+    | _ => true
+
 /-- The array of `Length.length(a)`: its one argument, once inference has made
 its type a memory array (`arrayLengthOf`). Another row of arguments is
 rejected. -/
@@ -3370,12 +3458,21 @@ mutual
                         (.reference reference (.declaration
                           (DeclarationInstantiation.ofInstantiated signature instantiated)))
                         requirements expected state
+                  -- A read of a value: a struct's field, which comes first, so that a
+                  -- struct's own `length` wins, or else a memory array's length.
                   | none =>
-                      if name.value == "length" then
-                        let (array, state) ← inferExprFuel fuel context base none state
-                        arrayLengthOf array state
-                        recordExpressionWithExpected context expression id
-                          (.fixed .uint256) (.arrayLength array.id) [] expected state
+                      if fieldReadsBase name base state then do
+                        let (value, state) ← inferExprFuel fuel context base none state
+                        match structFieldOf? context (state.resolve value.type) name.value with
+                        | some (index, member) =>
+                            recordExpressionWithExpected context expression id member
+                              (.member value.id name.value index) [] expected state
+                        | none =>
+                            if name.value == "length" then do
+                              arrayLengthOf value state
+                              recordExpressionWithExpected context expression id
+                                (.fixed .uint256) (.arrayLength value.id) [] expected state
+                            else .error (.unsupportedExpression "field")
                       else .error (.unsupportedExpression "field")
           | _ => throw (.ambiguousConstructor [] name.value
               (candidates.map fun candidate => candidate.2.id))
@@ -4043,11 +4140,24 @@ mutual
 
 end
 
-/-- Invert successful `a.length` inference, a field that names no constructor
-and no qualified value (`qualifiedValueReference?`): the field is `length`, and
-the base, inferred with no expected type, is a memory array once resolved, whose
-length is recorded at `uint256`. -/
-theorem inferExprFuel_success_fieldLength_facts
+/-- How a field read that names no constructor and no qualified value records itself, after its
+base: as the struct field `structFieldOf?` finds on the base's resolved type, or, with none, as
+the length of a memory array or slice. -/
+inductive FieldReadRecord (context : Context) (state : State) (base : InferredExpression)
+    (name : String) : Ty → ExpressionForm → Prop where
+  | member {index : Nat} {member : Ty}
+      (found : structFieldOf? context (state.resolve base.type) name = some (index, member)) :
+      FieldReadRecord context state base name member (.member base.id name index)
+  | length {element : Ty}
+      (noField : structFieldOf? context (state.resolve base.type) name = none)
+      (lengthName : name = "length")
+      (array : (state.resolve base.type).viewElement? = some element) :
+      FieldReadRecord context state base name (.fixed .uint256) (.arrayLength base.id)
+
+/-- Invert a successful field read, a field that names no constructor and no qualified value
+(`qualifiedValueReference?`): the base, inferred with no expected type, and the read's record, a
+struct's field or an array's length (`FieldReadRecord`). -/
+theorem inferExprFuel_success_fieldRead_facts
     {fuel : Nat} {context : Context} {expression base : Syntax.Expr}
     {dot : Syntax.SourceSpan} {name : Syntax.Identifier}
     {expected : Option Ty} {initial allocated : State}
@@ -4058,11 +4168,11 @@ theorem inferExprFuel_success_fieldLength_facts
     (notBuiltin : qualifiedValueReference? context allocated expression = none)
     (success : inferExprFuel (fuel + 1) context expression expected initial =
       .ok result) :
-    ∃ arrayResult arrayState element,
-      inferExprFuel fuel context base none allocated = .ok (arrayResult, arrayState) ∧
-        (arrayState.resolve arrayResult.type).viewElement? = some element ∧
-        recordExpressionWithExpected context expression id (.fixed .uint256)
-          (.arrayLength arrayResult.id) [] expected arrayState = .ok result := by
+    ∃ baseResult baseState type form,
+      inferExprFuel fuel context base none allocated = .ok (baseResult, baseState) ∧
+        FieldReadRecord context baseState baseResult name.value type form ∧
+        recordExpressionWithExpected context expression id type form [] expected baseState =
+          .ok result := by
   unfold inferExprFuel at success
   simp only [allocationEq, expressionEq, nonconstructor, bind, Except.bind] at success
   cases missing : missingExplicitConstructor? context allocated expression with
@@ -4074,20 +4184,32 @@ theorem inferExprFuel_success_fieldLength_facts
           simp [missing] at success
       | none =>
           simp only [missing, notBuiltin] at success
-          by_cases lengthName : (name.value == "length") = true
-          · simp only [lengthName, ↓reduceIte] at success
+          by_cases reads : fieldReadsBase name base allocated = true
+          · simp only [reads, ↓reduceIte] at success
             cases baseRun : inferExprFuel fuel context base none allocated with
             | error error => simp [baseRun] at success
             | ok basePair =>
-                rcases basePair with ⟨arrayResult, arrayState⟩
+                rcases basePair with ⟨baseResult, baseState⟩
                 simp only [baseRun] at success
-                cases checked : arrayLengthOf arrayResult arrayState with
-                | error error => simp [checked] at success
-                | ok _ =>
-                    simp only [checked] at success
-                    obtain ⟨element, resolved⟩ := arrayLengthOf_ok checked
-                    exact ⟨arrayResult, arrayState, element, rfl, resolved, success⟩
-          · simp [lengthName] at success
+                cases field : structFieldOf? context (baseState.resolve baseResult.type)
+                    name.value with
+                | some found =>
+                    rcases found with ⟨index, member⟩
+                    simp only [field] at success
+                    exact ⟨baseResult, baseState, member, _, rfl, .member field, success⟩
+                | none =>
+                    simp only [field] at success
+                    by_cases lengthName : (name.value == "length") = true
+                    · simp only [lengthName, ↓reduceIte] at success
+                      cases checked : arrayLengthOf baseResult baseState with
+                      | error error => simp [checked] at success
+                      | ok _ =>
+                          simp only [checked] at success
+                          obtain ⟨element, resolved⟩ := arrayLengthOf_ok checked
+                          exact ⟨baseResult, baseState, _, _, rfl,
+                            .length field (by simpa using lengthName) resolved, success⟩
+                    · simp [lengthName] at success
+          · simp [reads] at success
 
 /-- Invert successful inference of a qualified `std.opcodes` builtin named as a
 value, a field that names no constructor: the builtin's reference, recorded at

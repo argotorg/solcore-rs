@@ -1519,8 +1519,8 @@ theorem inferExprFuel_fieldConstructor_fixes_protected
                   boundAllocated (fun type member => allocationPrivacy.1 _ (expectedSafe _ member))
                   allocatedFixed recordedSuccess
           | none =>
-              obtain ⟨arrayResult, arrayState, _, baseRun, _, recordedSuccess⟩ :=
-                inferExprFuel_success_fieldLength_facts expressionEq allocationEq candidatesResult builtinResult overallSuccess
+              obtain ⟨arrayResult, arrayState, _, _, baseRun, read, recordedSuccess⟩ :=
+                inferExprFuel_success_fieldRead_facts expressionEq allocationEq candidatesResult builtinResult overallSuccess
               have noneBelow : ∀ expectedType ∈ (none : Option Ty),
                   expectedType.VariablesBelow allocated.inference.next := by simp
               have noneSafe : ∀ expectedType ∈ (none : Option Ty),
@@ -1532,8 +1532,10 @@ theorem inferExprFuel_fieldConstructor_fixes_protected
                 allocationPrivacy.2.1 allocatedFixed catalog validated canonical noneBelow noneSafe
                 (arrayResult, arrayState) baseRun
               have beforeFit := allocationPrivacy.1.trans basePrivacy.1
+              have baseProperties := inferExprFuel_inferenceProperties allocationProperties.2
+                validated canonical noneBelow baseRun
               exact recordExpressionWithExpected_fixes_protected baseFixed
-                (safe_closed _ _ (Ty.variablesBelow_constructor 0 _))
+                (safe_fieldReadRecord baseProperties.2.1 validated basePrivacy.2.1 read)
                 (fun type member => beforeFit _ (expectedSafe _ member)) recordedSuccess
       | cons candidate rest =>
           cases rest with

@@ -1,6 +1,7 @@
 import Solcore.SourceSemantics.Internal.Formation.NormalizedCoercions
 import Solcore.Frontend.SourceInference.Internal.LocalReadScopes
 import Solcore.Frontend.SourceInference.Internal.OccurrenceProperties
+import Solcore.SourceSemantics.Internal.Inference.FieldReads
 
 /-!
 # Normalized declarations
@@ -1569,12 +1570,12 @@ theorem inferExprFuel_fieldConstructor_formation
             exact ⟨produced.1, formed.of_new_rows (congrArg LexicalScope.binders
               (inferExprFuel_success_lexicalScope_eq overallSuccess)) produced.2⟩
       | none =>
-          obtain ⟨arrayResult, arrayState, _, baseRun, _, recorded⟩ :=
-            inferExprFuel_success_fieldLength_facts form allocationEq candidatesResult builtinResult overallSuccess
+          obtain ⟨arrayResult, arrayState, _, _, baseRun, read, recorded⟩ :=
+            inferExprFuel_success_fieldRead_facts form allocationEq candidatesResult builtinResult overallSuccess
           have baseProperties := inferExprFuel_inferenceProperties allocatedReady
             formation.validated formation.functionShapes (by simp) baseRun
           have recording := recordExpressionWithExpected_inferenceProperties baseProperties.2.1
-            (Ty.variablesBelow_constructor _ _)
+            (read.type_variablesBelow baseProperties.2.1 formation.validated baseProperties.2.2)
             (fun type member => (expectedBelow type member).weaken baseProperties.1.next_le) recorded
           have baseContinuation := continuation.trans recording.1.substitution_extends
           have baseCapture : NoCaptureNodes outer arrayState.nodes := by
@@ -1583,11 +1584,21 @@ theorem inferExprFuel_fieldConstructor_formation
             exact capture.of_prefix (List.prefix_append _ _)
           have baseFormation := baseIH allocatedReady allocatedNodes allocatedFormed formation
             (by simp) (by simp) (arrayResult, arrayState) baseRun baseContinuation baseCapture
-          have produced := recordExpressionWithExpected_normalized_formation
-            (type := Ty.fixed .uint256) formation.toFormationContext continuation
-            (TypeAdmissible.builtin formation.scope.binders (.fixed .uint256)) expectedFormed recorded
-          exact ⟨produced.1, baseFormation.2.of_new_rows (congrArg LexicalScope.binders
-            (localReadScope_recordExpressionWithExpected_lexicalScope recorded)) produced.2⟩
+          cases read with
+          | length =>
+              have produced := recordExpressionWithExpected_normalized_formation
+                (type := Ty.fixed .uint256) formation.toFormationContext continuation
+                (TypeAdmissible.builtin formation.scope.binders (.fixed .uint256)) expectedFormed
+                recorded
+              exact ⟨produced.1, baseFormation.2.of_new_rows (congrArg LexicalScope.binders
+                (localReadScope_recordExpressionWithExpected_lexicalScope recorded)) produced.2⟩
+          | member found =>
+              have produced := recordExpressionWithExpected_normalized_formation
+                formation.toFormationContext continuation
+                (structField_projection formation.catalog formation.toFormationContext.signatures.symm
+                  found baseContinuation baseFormation.1).2 expectedFormed recorded
+              exact ⟨produced.1, baseFormation.2.of_new_rows (congrArg LexicalScope.binders
+                (localReadScope_recordExpressionWithExpected_lexicalScope recorded)) produced.2⟩
     | cons candidate rest =>
       cases rest with
       | cons second tail => simp at success

@@ -1979,6 +1979,78 @@ private def testMemrefStores : IO Unit := do
     "function bad(m: uint256[]) returns (uint256) { let put = CanStore.store; return 0; }"
     fun error => error == .unsupportedExpression "field"
 
+/-- `p.x` on a struct reads its field at the field's position, at the field's type at the struct's
+arguments, so the read is checked against what it flows into; a field named `length` is the
+struct's own, and a name the struct lacks, or a field read on an enum, is refused. -/
+private def testStructFieldReads : IO Unit := do
+  let functions ← check "struct field read" (String.intercalate "\n" [
+    "struct Point { x: word; y: bool; }",
+    "function second(p: Point) returns (bool) {",
+    "  return p.y;",
+    "}"
+  ])
+  let function ← match functions with
+    | [function] => pure function
+    | _ => throw (IO.userError "struct field read fixture lost its checked function")
+  let reads := function.typedBody.nodes.filterMap fun
+    | .expression { form := .member _ name index, type, .. } => some (name, index, type)
+    | _ => none
+  assertTrue (decide (reads = [("y", 1, TypeSystem.Ty.bool)]))
+    s!"p.y did not read Point's second field as a bool: {reprStr reads}"
+  let genericFunctions ← check "generic struct field reads" (String.intercalate "\n" [
+    "struct Pair<A, B> { first: A; second: B; }",
+    "struct Outer { pair: Pair<word, bool>; flag: bool; }",
+    "function nested(o: Outer) returns (bool) {",
+    "  return o.pair.second;",
+    "}"
+  ])
+  let genericFunction ← match genericFunctions with
+    | [function] => pure function
+    | _ => throw (IO.userError "generic struct field read fixture lost its checked function")
+  let genericReads := genericFunction.typedBody.nodes.filterMap fun
+    | .expression { form := .member _ name index, .. } => some (name, index)
+    | _ => none
+  let genericTypes := genericFunction.typedBody.nodes.filterMap fun
+    | .expression { form := .member _ "second" _, type, .. } => some type
+    | _ => none
+  assertTrue (decide (genericReads = [("pair", 0), ("second", 1)] ∧
+      genericTypes = [TypeSystem.Ty.bool]))
+    s!"o.pair.second did not read through Pair<word, bool>: {reprStr genericReads}, {reprStr genericTypes}"
+  let rigidFunctions ← check "struct field read at a type parameter" (String.intercalate "\n" [
+    "struct Pair<A, B> { first: A; second: B; }",
+    "function first<A, B>(p: Pair<A, B>) returns (A) {",
+    "  return p.first;",
+    "}"
+  ])
+  let rigidReads := rigidFunctions.flatMap fun function =>
+    function.typedBody.nodes.filterMap fun
+      | .expression { form := .member _ name index, .. } => some (name, index)
+      | _ => none
+  assertTrue (decide (rigidReads = [("first", 0)]))
+    s!"p.first did not read Pair<A, B>'s first field: {reprStr rigidReads}"
+  let lengthFunctions ← check "a struct field named length" (String.intercalate "\n" [
+    "struct Sized { flag: bool; length: word; }",
+    "function size(s: Sized) returns (word) {",
+    "  return s.length;",
+    "}"
+  ])
+  let lengthReads := lengthFunctions.flatMap fun function =>
+    function.typedBody.nodes.filterMap fun
+      | .expression { form := .member _ name index, type, .. } => some (name, index, type)
+      | .expression { form := .arrayLength _, type, .. } => some ("arrayLength", 0, type)
+      | _ => none
+  assertTrue (decide (lengthReads = [("length", 1, TypeSystem.Ty.word)]))
+    s!"s.length did not read Sized's length field: {reprStr lengthReads}"
+  expectInferenceError "a struct field read at another type"
+    "struct Point { x: word; y: bool; }\nfunction bad(p: Point) returns (word) { return p.y; }"
+    fun _ => true
+  expectInferenceError "a field the struct lacks"
+    "struct Point { x: word; }\nfunction bad(p: Point) returns (word) { return p.z; }"
+    fun error => error == .unsupportedExpression "field"
+  expectInferenceError "a field read on an enum"
+    "enum Box { Wrap(word) }\nfunction bad(b: Box) returns (word) { return b.x; }"
+    fun error => error == .unsupportedExpression "field"
+
 /-- Exercise every phase-7 source-inference form before runtime lowering. -/
 def testSourcePhase7Inference : IO Unit := do
   testConstructors
@@ -1989,6 +2061,7 @@ def testSourcePhase7Inference : IO Unit := do
   testNonterminalMatch
   testNewArray
   testArrayLength
+  testStructFieldReads
   testArrayIndex
   testArrayElementPlace
   testArrayLiteral

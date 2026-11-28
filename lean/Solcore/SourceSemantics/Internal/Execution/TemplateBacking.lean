@@ -233,7 +233,7 @@ theorem expression_newArray_length
   subst allocated
   exact backed.allocateExpressionId
 
-theorem expression_field_length_base
+theorem expression_field_base
       {fuel : Nat} {context : SourceInference.Context} {source base : Syntax.Expr}
       {dot : Syntax.SourceSpan} {name : Syntax.Identifier}
       {expected : Option Ty} {initial allocated final childFinal : State}
@@ -248,7 +248,7 @@ theorem expression_field_length_base
         .ok (childValue, childFinal))
       (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs)
       (backed : LiveTemplatesBacked initial) : LiveTemplatesBacked (CallIndex.expression fuel context base none allocated childValue childFinal).initial := by
-  have step : ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expression fuel context base none allocated childValue childFinal) := .expression_field_length_base accepted form allocation nonconstructor notBuiltin child
+  have step : ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expression fuel context base none allocated childValue childFinal) := .expression_field_base accepted form allocation nonconstructor notBuiltin child
   have childInputs := step.inputs inputs
   have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
   subst allocated
@@ -1677,7 +1677,7 @@ theorem ChildStep.liveTemplatesBacked {parent child : CallIndex}
   | solve | apply ActualTemplateBacking.statement_match_cases <;> assumption
   | solve | apply ActualTemplateBacking.statement_match_default <;> assumption
   | solve | apply ActualTemplateBacking.expression_newArray_length <;> assumption
-  | solve | apply ActualTemplateBacking.expression_field_length_base <;> assumption
+  | solve | apply ActualTemplateBacking.expression_field_base <;> assumption
 
 theorem CallOccurrence.liveTemplatesBacked {root call : CallIndex}
     (inputs : root.Inputs) (backed : LiveTemplatesBacked root.initial)

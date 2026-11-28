@@ -3,6 +3,7 @@ import Solcore.SourceSemantics.Internal.Selected.Operators
 import Solcore.SourceSemantics.Internal.Selected.OperatorMetadata
 import Solcore.SourceSemantics.Internal.Selected.State
 import Solcore.SourceSemantics.Internal.Selected.Candidates
+import Solcore.SourceSemantics.Internal.Inference.FieldReads
 
 /-!
 # Selected calls and constructors
@@ -859,9 +860,9 @@ theorem memrefStore_formType
       exact ⟨.memrefStore referenceTyped valueTyped,
         TypeAdmissible.builtin referenceTyped.type_admissible.binders .unit⟩
 
-/-- `a.length` types its base, inferred with no expected type, from the base's
-own retained subtree, and records the length at `uint256`. -/
-theorem actualFieldLength_typing {fuel : Nat}
+/-- A field read types its base, inferred with no expected type, from the base's own retained
+subtree, and records the struct's field or the array's length (`FieldReadRecord`). -/
+theorem actualFieldRead_typing {fuel : Nat}
     (recursive : ActualInferExprFuelRetainedSoundness fuel)
     {wholeContext inferenceContext : Frontend.SourceInference.Context}
     {wholeReturn : Ty} {expression base : Syntax.Expr} {dot : Syntax.SourceSpan}
@@ -919,8 +920,8 @@ theorem actualFieldLength_typing {fuel : Nat}
     (actualCovered : ActualContext.Covers finalized frames (.expression inferred.id)) :
     ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
       semanticContext finalized.substitution inferred := by
-  obtain ⟨arrayResult, arrayState, element, baseSuccess, resolved, recorded⟩ :=
-    Detail.inferExprFuel_success_fieldLength_facts expressionEq allocationEq nonconstructor notBuiltin
+  obtain ⟨arrayResult, arrayState, recordedType, recordedForm, baseSuccess, read, recorded⟩ :=
+    Detail.inferExprFuel_success_fieldRead_facts expressionEq allocationEq nonconstructor notBuiltin
       success
   have baseExpected : ∀ type ∈ (none : Option Ty), type.VariablesBelow allocated.inference.next := by
     intro _ member
@@ -930,7 +931,8 @@ theorem actualFieldLength_typing {fuel : Nat}
   have expectedAtBase : ∀ type ∈ expected, type.VariablesBelow arrayState.inference.next :=
     fun type member => (allocatedExpected type member).weaken properties.1.next_le
   have recording := Detail.recordExpressionWithExpected_inferenceProperties
-    properties.2.1 (Ty.variablesBelow_constructor _ _) expectedAtBase recorded
+    properties.2.1 (read.type_variablesBelow properties.2.1 signatureFormation properties.2.2)
+    expectedAtBase recorded
   have baseExtension := resultSubstitutionExtension.trans recording.1.substitution_extends
   have baseToParent : TypingSourceExtends (arrayState.toTypedSource roots)
       (resultState.toTypedSource roots) :=
@@ -940,7 +942,7 @@ theorem actualFieldLength_typing {fuel : Nat}
   have edge : DirectChild (resultState.toTypedSource roots)
       (.expression inferred.id) (.expression arrayResult.id) := by
     refine ⟨.expression _, ⟨contains.1, rfl⟩, ?_⟩
-    simp [nodeChildIds, Node.references, ExpressionForm.references]
+    simp [nodeChildIds, Node.references, read.references_eq]
   have finalEdge := childrenRetained edge
   have childFinal := (finalPreserved.childSubtree edge).monoBefore baseToParent
   have childSemantic := (semanticPreserved.childSubtree edge).monoBefore baseToParent
@@ -960,15 +962,26 @@ theorem actualFieldLength_typing {fuel : Nat}
     ((rawProper.childSubtree edge).monoBefore baseToParent).proper childPatterns childLiterals
     childRequirements (covered.expressionChild resources.graph_closed finalEdge)
     (actualCovered.directChild finalEdge)
-  have formType := arrayLength_formType resolved baseExtension (.cons baseTyped (.nil _))
-  have rawAdmissible : TypeAdmissible semanticContext
-      (finalized.substitution.apply (.fixed .uint256)) :=
-    TypeAdmissible.builtin
-      (invariant.typeParameterBinders (by simpa only [ownerEq, typeParametersEq] using canonical))
-      (.fixed .uint256)
-  exact recordExpressionWithExpected_success_expressionTypingBase_actual resources interfaces
-    recorded resultSubstitutionExtension requirementsSubset retained coercionsRetained
-    catalog signaturesEq invariant formType rawAdmissible covered
+  cases read with
+  | length _ _ resolved =>
+      have formType := arrayLength_formType resolved baseExtension (.cons baseTyped (.nil _))
+      have rawAdmissible : TypeAdmissible semanticContext
+          (finalized.substitution.apply (.fixed .uint256)) :=
+        TypeAdmissible.builtin
+          (invariant.typeParameterBinders (by simpa only [ownerEq, typeParametersEq] using canonical))
+          (.fixed .uint256)
+      exact recordExpressionWithExpected_success_expressionTypingBase_actual resources interfaces
+        recorded resultSubstitutionExtension requirementsSubset retained coercionsRetained
+        catalog signaturesEq invariant formType rawAdmissible covered
+  | member found =>
+      have semanticSignaturesEq : semanticContext.signatures = inferenceContext.signatures :=
+        invariant.signatures_eq_whole.trans signaturesEq.symm
+      obtain ⟨formType, rawAdmissible⟩ := member_formType
+        (by rw [semanticSignaturesEq]; exact catalog) semanticSignaturesEq.symm found baseExtension
+        baseTyped
+      exact recordExpressionWithExpected_success_expressionTypingBase_actual resources interfaces
+        recorded resultSubstitutionExtension requirementsSubset retained coercionsRetained
+        catalog signaturesEq invariant formType rawAdmissible covered
 
 theorem actualInferExprFuelRetainedSoundness_field_constructor {fuel : Nat}
     (recursive : ActualInferExprFuelRetainedSoundness fuel) :
@@ -1066,7 +1079,7 @@ theorem actualInferExprFuelRetainedSoundness_field_constructor {fuel : Nat}
             extension requirements retained coercionsRetained catalog signaturesEq
             (by simpa only [ownerEq, typeParametersEq] using canonical) invariant covered
       | none =>
-        exact actualFieldLength_typing recursive expressionEq allocationEq discovery builtinResult
+        exact actualFieldRead_typing recursive expressionEq allocationEq discovery builtinResult
           original resources interfaces extension signaturesEq ownerEq typeParametersEq assumptionsEq
           formation functions catalog canonical invariant actual allocatedInvariant
           allocatedOperational allocatedExpected final raw patterns literals requirements retained

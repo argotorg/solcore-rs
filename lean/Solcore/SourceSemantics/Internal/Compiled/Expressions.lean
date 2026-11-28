@@ -1865,9 +1865,9 @@ theorem constructor_dot_for {callProvenance : CallIndex → Prop}
       boundary.integerPatterns boundary.integerLiterals boundary.requirements boundary.expressionRequirements
       boundary.coercionPrimaries boundary.directChildren boundary.covered boundary.actualCovered
 
-/-- The actual `a.length` checks its base with no expected type in the same
-selected final source and records the length at `uint256`. -/
-theorem expressionRetained_fieldLength_for {callProvenance : CallIndex → Prop}
+/-- The actual field read checks its base with no expected type in the same selected final source
+and records the struct's field or the array's length (`FieldReadRecord`). -/
+theorem expressionRetained_fieldRead_for {callProvenance : CallIndex → Prop}
     (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
     (descend : ChildClosed callProvenance)
     (recursive : ExpressionRetainedSoundnessFor callProvenance selected childFuel)
@@ -1892,8 +1892,8 @@ theorem expressionRetained_fieldLength_for {callProvenance : CallIndex → Prop}
   have allocatedExpected : ∀ type ∈ expected, type.VariablesBelow allocated.inference.next := by
     rw [allocateExpressionId_inferenceNext_eq allocationEq]
     exact boundary.expectedBelow
-  obtain ⟨arrayResult, arrayState, element, baseSuccess, resolved, recorded⟩ :=
-    Detail.inferExprFuel_success_fieldLength_facts form allocationEq nonconstructor notBuiltin
+  obtain ⟨arrayResult, arrayState, recordedType, recordedForm, baseSuccess, read, recorded⟩ :=
+    Detail.inferExprFuel_success_fieldRead_facts form allocationEq nonconstructor notBuiltin
       boundary.accepted
   have baseExpected : ∀ type ∈ (none : Option Ty), type.VariablesBelow allocated.inference.next := by
     intro _ member
@@ -1904,7 +1904,8 @@ theorem expressionRetained_fieldLength_for {callProvenance : CallIndex → Prop}
     intro type member
     exact (allocatedExpected type member).weaken properties.1.next_le
   have recording := Detail.recordExpressionWithExpected_inferenceProperties
-    properties.2.1 (Ty.variablesBelow_constructor _ _) expectedAtBase recorded
+    properties.2.1 (read.type_variablesBelow properties.2.1 (boundary.scope.formation checked)
+      properties.2.2) expectedAtBase recorded
   have baseExtension := boundary.extension.trans recording.1.substitution_extends
   have baseToParent : TypingSourceExtends (arrayState.toTypedSource (bodyRoots selected))
       (resultState.toTypedSource (bodyRoots selected)) :=
@@ -1915,7 +1916,7 @@ theorem expressionRetained_fieldLength_for {callProvenance : CallIndex → Prop}
   have edge : DirectChild (resultState.toTypedSource (bodyRoots selected))
       (.expression inferred.id) (.expression arrayResult.id) := by
     refine ⟨.expression _, ⟨contains.1, rfl⟩, ?_⟩
-    simp [nodeChildIds, Node.references, ExpressionForm.references]
+    simp [nodeChildIds, Node.references, read.references_eq]
   have finalEdge := boundary.directChildren edge
   have childPatterns : arrayState.integerPatterns ⊆ selected.body.returned.integerPatterns := by
     rw [← recordExpressionWithExpected_integerPatterns_eq recorded]
@@ -1926,7 +1927,7 @@ theorem expressionRetained_fieldLength_for {callProvenance : CallIndex → Prop}
   have childRequirements := List.Subset.trans
     (Detail.recordExpressionWithExpected_requirements_subset recorded) boundary.requirements
   have childHere := descend here
-    (ChildStep.expression_field_length_base boundary.accepted form allocationEq nonconstructor notBuiltin
+    (ChildStep.expression_field_base boundary.accepted form allocationEq nonconstructor notBuiltin
       baseSuccess)
   have typed := expressionRooted_of_retained_for checked recursive childHere ({
     accepted := baseSuccess
@@ -1951,15 +1952,27 @@ theorem expressionRetained_fieldLength_for {callProvenance : CallIndex → Prop}
     rawSubtree := (boundary.rawProper.childSubtree edge).monoBefore baseToParent } :
     RootedExpressionBoundary selected childFuel inferenceContext base none allocated
       arrayResult arrayState frames target)
-  have formType := arrayLength_formType resolved baseExtension (.cons typed (.nil _))
-  have rawAdmissible : TypeAdmissible target
-      (selected.body.finalized.substitution.apply (.fixed .uint256)) :=
-    TypeAdmissible.builtin (boundary.invariant.typeParameterBinders
-      ((CheckingScope.refl selected).canonical checked)) (.fixed .uint256)
-  exact recordExpressionWithExpected_success_expressionTypingBase_actual resources boundary.interfaces
-    recorded boundary.extension boundary.requirements boundary.expressionRequirements boundary.coercionPrimaries
-    (boundary.scope.catalog checked) boundary.scope.signatures boundary.invariant formType rawAdmissible
-    boundary.covered
+  cases read with
+  | length _ _ resolved =>
+      have formType := arrayLength_formType resolved baseExtension (.cons typed (.nil _))
+      have rawAdmissible : TypeAdmissible target
+          (selected.body.finalized.substitution.apply (.fixed .uint256)) :=
+        TypeAdmissible.builtin (boundary.invariant.typeParameterBinders
+          ((CheckingScope.refl selected).canonical checked)) (.fixed .uint256)
+      exact recordExpressionWithExpected_success_expressionTypingBase_actual resources
+        boundary.interfaces recorded boundary.extension boundary.requirements
+        boundary.expressionRequirements boundary.coercionPrimaries (boundary.scope.catalog checked)
+        boundary.scope.signatures boundary.invariant formType rawAdmissible boundary.covered
+  | member found =>
+      have targetSignaturesEq : target.signatures = inferenceContext.signatures :=
+        boundary.invariant.signatures_eq_whole.trans boundary.scope.signatures.symm
+      obtain ⟨formType, rawAdmissible⟩ := member_formType
+        (by rw [targetSignaturesEq]; exact boundary.scope.catalog checked)
+        targetSignaturesEq.symm found baseExtension typed
+      exact recordExpressionWithExpected_success_expressionTypingBase_actual resources
+        boundary.interfaces recorded boundary.extension boundary.requirements
+        boundary.expressionRequirements boundary.coercionPrimaries (boundary.scope.catalog checked)
+        boundary.scope.signatures boundary.invariant formType rawAdmissible boundary.covered
 
 theorem constructor_field_for {callProvenance : CallIndex → Prop}
     (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
@@ -2004,7 +2017,7 @@ theorem constructor_field_for {callProvenance : CallIndex → Prop}
             boundary.coercionPrimaries (boundary.scope.catalog checked) boundary.scope.signatures
             ((CheckingScope.refl selected).canonical checked) boundary.invariant boundary.covered
       | none =>
-        exact expressionRetained_fieldLength_for checked descend recursive here form allocation
+        exact expressionRetained_fieldRead_for checked descend recursive here form allocation
           discovery builtinResult boundary
     | cons first rest =>
       obtain ⟨dataType, constructor⟩ := first

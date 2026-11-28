@@ -1851,6 +1851,7 @@ def run : IO Unit := do
   SourceCoreExecutionSnapshots.run
   SourceCoreActiveHeapPrefix.run
   SourceCompilerCoreGeneral.run
+  SourceCompilerStructFields.run
   SourceCompilerSession.run
   SourceCoreEvidence.run
   SourceCoreLocalPolymorphism.run

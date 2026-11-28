@@ -1025,6 +1025,62 @@ theorem viewElement_variablesBelow {state : State} {type element : Ty}
     element.VariablesBelow state.inference.next :=
   Ty.variablesBelow_of_viewElement? view (ready.solved.variablesBelow_apply below)
 
+/-- The arguments of a bounded nominal type are bounded. -/
+theorem nominal_arguments_variablesBelow {next : Nat} {id : Resolved.DeclarationId}
+    {arguments : List Ty} (below : (Ty.nominal id arguments).VariablesBelow next) :
+    ∀ argument ∈ arguments, argument.VariablesBelow next := by
+  suffices general : ∀ (head : Ty) (arguments : List Ty),
+      (Ty.applyMany head arguments).VariablesBelow next →
+        head.VariablesBelow next ∧ ∀ argument ∈ arguments, argument.VariablesBelow next from
+    (general _ arguments below).2
+  intro head arguments
+  induction arguments generalizing head with
+  | nil => intro headBelow; exact ⟨headBelow, by simp⟩
+  | cons first rest induction =>
+      intro applied
+      have step := induction (.application head first) applied
+      have parts := (Ty.variablesBelow_application_iff _ _ _).1 step.1
+      refine ⟨parts.1, ?_⟩
+      intro argument member
+      simp only [List.mem_cons] at member
+      rcases member with rfl | member
+      · exact parts.2
+      · exact step.2 argument member
+
+/-- A field read's recorded type is below a ready state's next variable whenever its base's type
+is: an array's length is closed, and a struct's field is its constructor's payload type at the
+arguments of the base's resolved type. -/
+theorem FieldReadRecord.type_variablesBelow {context : Context} {state : State}
+    {base : InferredExpression} {name : String} {type : Ty} {form : ExpressionForm}
+    (ready : state.InferenceReady)
+    (validated : ProgramSignatureFormationValidated context.signatures)
+    (below : base.type.VariablesBelow state.inference.next)
+    (read : FieldReadRecord context state base name type form) :
+    type.VariablesBelow state.inference.next := by
+  cases read with
+  | length => exact Ty.variablesBelow_constructor _ _
+  | member found =>
+      obtain ⟨dataType, constructor, arguments, typeEq, dataMember, constructorsEq, payloadEq⟩ :=
+        structFieldOf?_some found
+      have resolvedBelow : (state.resolve base.type).VariablesBelow state.inference.next :=
+        ready.solved.variablesBelow_apply below
+      rw [typeEq] at resolvedBelow
+      have constructorMember : constructor ∈ dataType.constructors := by
+        rw [constructorsEq]
+        exact List.mem_singleton_self _
+      have payloadsBelow := (instantiateDataConstructor_types_variablesBelow (dataType := dataType)
+        (nominal_arguments_variablesBelow resolvedBelow)
+        (validated.data_constructor_payloadTypes_variablesBelow dataMember constructorMember
+          state.inference.next)).1
+      exact payloadsBelow _ (List.mem_of_getElem? payloadEq)
+
+/-- A field read's record refers to its base alone. -/
+theorem FieldReadRecord.references_eq {context : Context} {state : State}
+    {base : InferredExpression} {name : String} {type : Ty} {form : ExpressionForm}
+    (read : FieldReadRecord context state base name type form) :
+    form.references = [NodeId.expression base.id] := by
+  cases read <;> rfl
+
 /-- Both sides of an assignable place's index equation are below a ready state's
 next variable whenever its base, key and value types are. -/
 theorem placeIndexEquation_variablesBelow {state : State} {base keyType valueType : Ty}
@@ -12094,12 +12150,13 @@ private theorem inferFuel_inferenceProperties_internal :
                       allocationProperties.2 schemeBelow expectedAtAllocated recorded
                   exact ⟨allocationProperties.1.trans recordedProperties.1, recordedProperties.2⟩
             | none =>
-                obtain ⟨arrayResult, arrayState, _, baseRun, _, recorded⟩ :=
-                  inferExprFuel_success_fieldLength_facts expressionEq allocationEq candidatesResult builtinResult overallSuccess
+                obtain ⟨arrayResult, arrayState, _, _, baseRun, read, recorded⟩ :=
+                  inferExprFuel_success_fieldRead_facts expressionEq allocationEq candidatesResult builtinResult overallSuccess
                 have baseProperties := baseInduction allocationProperties.2
                   validated canonical (by simp) (arrayResult, arrayState) baseRun
                 have recordedProperties := recordExpressionWithExpected_inferenceProperties
-                  baseProperties.2.1 (Ty.variablesBelow_constructor _ _)
+                  baseProperties.2.1
+                  (read.type_variablesBelow baseProperties.2.1 validated baseProperties.2.2)
                   (fun expectedType member =>
                     (expectedAtAllocated expectedType member).weaken baseProperties.1.next_le)
                   recorded
@@ -16128,8 +16185,8 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                   exact (recordExpressionWithExpected_lexicalScope recorded).trans
                     ((addRequirementsWithIds_lexicalScope _ _).trans allocationScope)
             | none =>
-                obtain ⟨arrayResult, arrayState, _, baseRun, _, recorded⟩ :=
-                  inferExprFuel_success_fieldLength_facts expressionEq allocationEq candidatesResult builtinResult overallSuccess
+                obtain ⟨arrayResult, arrayState, _, _, baseRun, _, recorded⟩ :=
+                  inferExprFuel_success_fieldRead_facts expressionEq allocationEq candidatesResult builtinResult overallSuccess
                 have baseScope := baseInduction (arrayResult, arrayState) baseRun
                 exact (recordExpressionWithExpected_lexicalScope recorded).trans
                   (baseScope.trans allocationScope)

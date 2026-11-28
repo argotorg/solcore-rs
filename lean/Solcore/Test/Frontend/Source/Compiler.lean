@@ -482,6 +482,60 @@ end Tests.SourceCompilerCoreGeneral
 end
 
 section
+/-! A struct's field reads compile and run: of a local the qualified, the contextual and the bare
+constructor build, of a parameter, through a generic struct nested in another, of a field named
+`length`, and of a call's result. -/
+set_option autoImplicit false
+namespace Tests.SourceCompilerStructFields
+open Solcore Solcore.Frontend Tests.SourceCompilerFeatureSupport
+
+private def workspace : Workspace.RawWorkspace := {
+  entry := "main.solc", externalLibraries := []
+  mainSources := [{ path := "main.solc", content := "pragma solcore;\n" ++ String.intercalate "\n" [
+    "struct Point { x: word; y: bool; }",
+    "struct Pair<A, B> { first: A; second: B; }",
+    "struct Outer { pair: Pair<word, bool>; flag: bool; }",
+    "struct Sized { flag: bool; length: word; }",
+    "function qualified(a: word, b: bool) returns (word) { let p = Point.Point(a, b); return p.x; }",
+    "function contextual(a: word, b: bool) returns (bool) { let p: Point = .Point(a, b); return p.y; }",
+    "function bare(a: word, b: bool) returns (word) { let p = Point(a, b); return p.x; }",
+    "function parameter(p: Point) returns (bool) { return p.y; }",
+    "function nested(a: word, b: bool) returns (word) { let o = Outer.Outer(Pair.Pair(a, b), b); return o.pair.first; }",
+    "function size(a: word) returns (word) { let s = Sized.Sized(true, a); return s.length; }",
+    "function make(a: word) returns (Point) { return Point.Point(a, false); }",
+    "function called(a: word) returns (word) { return make(a).x; }"
+  ] }] }
+
+def run : IO Unit := do
+  let program ← get "struct field checking" (checkProgram workspace)
+  let point ← match program.signatures.dataTypes.filter (·.name == "Point") with
+    | [signature] => pure signature
+    | _ => throw (IO.userError "struct Point's signature missing")
+  let constructor ← match point.constructors with
+    | [constructor] => pure constructor
+    | _ => throw (IO.userError "struct Point is not one constructor")
+  let metadata : SourceInference.DataConstructorInstantiation :=
+    ⟨constructor.id, [], constructor.payloadTypes, .nominal point.id []⟩
+  require ((← (← compileNamed program "qualified").run [scalar 41, .bool true]) == scalar 41)
+    "a field read of a qualified construction changed"
+  require ((← (← compileNamed program "contextual").run [scalar 41, .bool true]) == .bool true)
+    "a field read of a contextual construction changed"
+  require ((← (← compileNamed program "bare").run [scalar 41, .bool true]) == scalar 41)
+    "a field read of a bare construction changed"
+  require ((← (← compileNamed program "parameter").run
+      [.constructed metadata [scalar 3, .bool false]]) == .bool false)
+    "a field read of a struct parameter changed"
+  require ((← (← compileNamed program "nested").run [scalar 9, .bool false]) == scalar 9)
+    "a nested generic field read changed"
+  require ((← (← compileNamed program "size").run [scalar 5]) == scalar 5)
+    "a field named length did not read the struct's field"
+  require ((← (← compileNamed program "called").run [scalar 12]) == scalar 12)
+    "a field read of a call's result changed"
+  IO.println "struct field reads GREEN"
+end Tests.SourceCompilerStructFields
+end
+
+section
 -- leanmerge: from Solcore.Test.SourceCompilerFunctions
 set_option autoImplicit false
 namespace Tests.SourceCompilerFunctions

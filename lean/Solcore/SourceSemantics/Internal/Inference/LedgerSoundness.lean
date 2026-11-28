@@ -291,8 +291,8 @@ theorem inferExprFuelLedgerPreservation_step
               exact ((allocatedTracked.withInference).addRequirementsWithIds _)
                 |>.recordExpressionWithExpected recorded
         | none =>
-            obtain ⟨_, _, _, baseRun, _, recorded⟩ :=
-              Detail.inferExprFuel_success_fieldLength_facts form allocation discovery builtinResult accepted
+            obtain ⟨_, _, _, _, baseRun, _, recorded⟩ :=
+              Detail.inferExprFuel_success_fieldRead_facts form allocation discovery builtinResult accepted
             exact (expressionIH baseRun allocatedTracked).recordExpressionWithExpected recorded
       | cons candidate rest =>
         unfold Detail.inferExprFuel at accepted
