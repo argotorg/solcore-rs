@@ -314,7 +314,10 @@ below come from running upstream's own test programs through Lean's native front
     that name among the module's own traits, and `T.m(args)` the method of the trait the
     module declares or imports as `T`. Its arguments are inferred against the method's
     parameter types. The native compiler calls the implementation method that the call's
-    primary requirement selects, and direct linking inlines it. A method called on a
+    primary requirement selects, and direct linking inlines it. A program that reaches two
+    methods of one implementation is refused while compiling
+    (`existingSpecializationMismatch`) until a method has its own specialization key, where
+    upstream runs it. A method called on a
     receiver, `x.m(args)`, is a unit to come: `e.f(args)` will be the method's call and
     `(e.f)(args)` the call of a field's function, where upstream reads both as the method's
     call;
@@ -364,9 +367,12 @@ below come from running upstream's own test programs through Lean's native front
     Until then it is refused there (`compoundTargetNotSupported`), as `x += 1` is on a literal
     that meets a program's type with `Add`;
   - a trait method's own type parameters, with their `where` predicates, are instantiated at
-    each call, which records them: the call's form holds them, none yet. An implementation
-    method with more of them than its trait method has, and one that nothing at a call
-    determines, are refused, where upstream accepts them;
+    each call, which records them: the call's form holds them, none yet. Their declarations
+    are checked and a method's body may name them, and a call of such a method is refused
+    until then. An implementation method with more of them than its trait method has, and
+    one that nothing at a call determines, are refused, where upstream accepts them; so is
+    one named like a parameter of its trait or repeated in its own list
+    (`duplicateGenericParameter`), where upstream lets it shadow;
   - a literal at a program's type that implements the builtin `Int` is that implementation's
     `fromInteger` run at compile time on the literal's signed value, and a failed run refuses
     the program. The Source's form and its rules are built, with the well-formedness of such
