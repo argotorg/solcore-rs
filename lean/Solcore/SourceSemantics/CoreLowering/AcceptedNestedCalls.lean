@@ -2238,11 +2238,12 @@ value uses the named value bounds, with the function model's inclusion of the
 positive named handles; and an indirect call uses the indirect head, with the
 meaning of its callee and argument receipts, the row's sidecar at the
 invocation scope, the callable and named origins of the function model, and
-the fault words of both gates (`IndirectFaults`). The application of each
-admitted callee header below the grade is the input that the row lemma
-supplies; the application of an indirect callee's value follows from it, for
-a family that admits every planned instantiation in a program without
-lambdas, as the root model gives it. -/
+the fault words of both gates (`IndirectFaults`). The applications below the
+grade are the input (`PreservedBelow`, `ReflectedBelow`): each admitted callee
+header's, which the row lemma supplies, and, at an indirect site's premises,
+an indirect callee value's, which follows from them for a family that admits
+every planned instantiation in a program without lambdas, as the root model
+gives it. -/
 set_option autoImplicit false
 set_option Elab.async false
 set_option maxHeartbeats 4000000
@@ -2423,6 +2424,59 @@ theorem indirectFaults {compiled : SourceCoreUnifiedCompilation.Compiled}
     fun selected different => CellAwareInvocationAcceptedIndirectReceipts.arity_faults receiver
       (SelectedCompilationPhysicalProgramSupport.stagePrepared compiled) compiler prepared selected different⟩
 
+section Below
+variable [regime : IndirectRegime] {compiled : SourceCoreUnifiedCompilation.Compiled}
+  {attachment : optParam
+    (Dynamic.GeneralizedClosure → SourceCoreLocalPolymorphism.Binding → TypeSystem.Substitution → Prop)
+    (fun _ _ _ => True)}
+  {headers : List (Header compiled (Program.ofChecked compiled.sourceProgram))}
+  {keys : List (Key compiled (Program.ofChecked compiled.sourceProgram))}
+  {catalog : SourceCoreDataCatalog.Catalog} {projects : GenericHeap.Projection}
+  (model : GenericHeap.PayloadModel catalog projects compiled.indexed.layouts.definitions)
+  (registry : Staging.Recursive.Registry) (faults : RecursiveStageMeaning.FaultRep)
+  (called : DeclarationInstantiation → Prop)
+
+/-- The applications a nested receipt tree needs below a grade: every admitted
+header's, and an indirect callee's at the premises of an indirect site. -/
+def PreservedBelow (size : Nat) : Prop :=
+  (∀ header, header ∈ headers → called header.instantiation →
+    CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
+      (keys := keys) model registry faults header size) ∧
+  (CoversPlan compiled.indexed.base.plan called →
+    NoLambdas compiled.indexed.ancestry.graph.inputs.callable.table ∨ regime.holds →
+    CellAwareInvocationAcceptedIndirectApplication.PreservesBelow (attachment := attachment) (headers := headers)
+      (keys := keys) model registry faults size)
+
+/-- The native applications a nested receipt tree needs below a grade. -/
+def ReflectedBelow (size : Nat) : Prop :=
+  (∀ header, header ∈ headers → called header.instantiation →
+    CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
+      (keys := keys) model registry faults header size) ∧
+  (CoversPlan compiled.indexed.base.plan called →
+    NoLambdas compiled.indexed.ancestry.graph.inputs.callable.table ∨ regime.holds →
+    CellAwareInvocationAcceptedIndirectApplication.ReflectsBelow (attachment := attachment) (headers := headers)
+      (keys := keys) model registry faults size)
+
+variable {model registry faults called}
+
+theorem PreservedBelow.mono {size smaller : Nat}
+    (applications : PreservedBelow (attachment := attachment) (headers := headers) (keys := keys) model registry
+      faults called size) (le : smaller ≤ size) :
+    PreservedBelow (attachment := attachment) (headers := headers) (keys := keys) model registry faults called
+      smaller :=
+  ⟨fun header member admitted below less => applications.1 header member admitted below (Nat.lt_of_lt_of_le less le),
+    fun plan either below less => applications.2 plan either below (Nat.lt_of_lt_of_le less le)⟩
+
+theorem ReflectedBelow.mono {size smaller : Nat}
+    (applications : ReflectedBelow (attachment := attachment) (headers := headers) (keys := keys) model registry
+      faults called size) (le : smaller ≤ size) :
+    ReflectedBelow (attachment := attachment) (headers := headers) (keys := keys) model registry faults called
+      smaller :=
+  ⟨fun header member admitted below less => applications.1 header member admitted below (Nat.lt_of_lt_of_le less le),
+    fun plan either below less => applications.2 plan either below (Nat.lt_of_lt_of_le less le)⟩
+
+end Below
+
 variable {compiled : SourceCoreUnifiedCompilation.Compiled}
   {headers : List (Header compiled (Program.ofChecked compiled.sourceProgram))}
   {keys : List (Key compiled (Program.ofChecked compiled.sourceProgram))}
@@ -2483,24 +2537,6 @@ variable (namedIncluded : CellAwareInvocationNamedValueBounds.NamedValuesInclude
     SourceCoreStageContracts.prepareSidecar compiled.indexed.base.plan compilation.owner = .ok sidecar →
     SourceView sidecar.source invocation.source ∧ NodeOccurrencesUnique sidecar.source ∧
       invocation.guards = CallableLedger.frame sidecar)
-  (preservedApplications : CoversPlan compiled.indexed.base.plan called →
-    NoLambdas compiled.indexed.ancestry.graph.inputs.callable.table ∨ regime.holds → ∀ grade,
-    (∀ header, header ∈ headers → called header.instantiation →
-      CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
-        (keys := keys) (CompatibleAmbientHeap.payloadModel compiled.compatible.checked rawRegistry functions)
-        registry faults header grade) →
-    CellAwareInvocationAcceptedIndirectApplication.PreservesBelow (attachment := attachment) (headers := headers)
-      (keys := keys) (CompatibleAmbientHeap.payloadModel compiled.compatible.checked rawRegistry functions)
-      registry faults grade)
-  (reflectedApplications : CoversPlan compiled.indexed.base.plan called →
-    NoLambdas compiled.indexed.ancestry.graph.inputs.callable.table ∨ regime.holds → ∀ grade,
-    (∀ header, header ∈ headers → called header.instantiation →
-      CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
-        (keys := keys) (CompatibleAmbientHeap.payloadModel compiled.compatible.checked rawRegistry functions)
-        registry faults header grade) →
-    CellAwareInvocationAcceptedIndirectApplication.ReflectsBelow (attachment := attachment) (headers := headers)
-      (keys := keys) (CompatibleAmbientHeap.payloadModel compiled.compatible.checked rawRegistry functions)
-      registry faults grade)
 
 private theorem product_values :
     CallableIndexedOwnedPreparedStagedPairBounds.ProductValues (model := valueModel) := by
@@ -2509,8 +2545,7 @@ private theorem product_values :
 
 include callerBridge keyPhysical cache faithful functionLeaves functionTypes included extension sameLedger uninitialized
   missing
-  selectedBodies wellFormed runtime covers namedIncluded origins namedOrigins gateFaults sidecars
-  preservedApplications in
+  selectedBodies wellFormed runtime covers namedIncluded origins namedOrigins gateFaults sidecars in
 /-- Every nested receipt tree preserves its staged Source execution at every
 grade, given the application of every admitted callee header below the
 grade. -/
@@ -2519,9 +2554,8 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     {id : ExpressionId} {lowered : SourceCoreBasic.LoweredExpr}
     (tree : NestedTree compiled headers called compilation readFuel solved invocation.source context reasonAt scope id
       lowered) :
-    ∀ size, (∀ header, header ∈ headers → called header.instantiation →
-      CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
-        (keys := keys) valueModel registry faults header size) →
+    ∀ size, PreservedBelow (attachment := attachment) (headers := headers) (keys := keys) valueModel registry
+      faults called size →
     PreservesAt (attachment := attachment) callerBridge.forgetSlots context valueModel index registry invocation
       (Point scope id lowered) faults size := by
   have unique := runtime.graph.nodeOccurrencesUnique
@@ -2537,8 +2571,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     intro size applications
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope inner lowered) faults size :=
-      fun childSize smaller => ih childSize (fun header member admitted below less =>
-        applications header member admitted below (Nat.lt_trans less smaller))
+      fun childSize smaller => ih childSize (applications.mono (Nat.le_of_lt smaller))
     intro current expression code point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationGroups.group_preserves callerBridge.forgetSlots unique size children size (Nat.le_refl _)
@@ -2549,10 +2582,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Two scope left right first second) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl left => obtain ⟨rfl, rfl⟩ := left; intro _; exact leftIH childSize below ⟨rfl, rfl, rfl⟩
@@ -2567,8 +2597,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     intro size applications
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope operand ⟨core.operandType, childCode⟩) faults size :=
-      fun childSize smaller => ih childSize (fun header member admitted below less =>
-        applications header member admitted below (Nat.lt_trans less smaller))
+      fun childSize smaller => ih childSize (applications.mono (Nat.le_of_lt smaller))
     intro current expression code point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationOperatorBounds.preserves_at_selected callerBridge.forgetSlots functions size size
@@ -2583,10 +2612,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
         (Two scope left right ⟨mode.operandType operator, leftCode⟩ ⟨mode.operandType operator, rightCode⟩)
         faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl first => obtain ⟨rfl, rfl⟩ := first; intro _; exact leftIH childSize below ⟨rfl, rfl, rfl⟩
@@ -2603,10 +2629,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Three scope test yes no ⟨.bool, testCode⟩ ⟨type, yesCode⟩ ⟨type, noCode⟩) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       rcases alternative with test | yes | no
       · obtain ⟨rfl, rfl⟩ := test; intro _; exact testIH childSize below ⟨rfl, rfl, rfl⟩
@@ -2641,22 +2664,20 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
       obtain ⟨currentEq, member⟩ := member
       subst current
       exact ih (argument, argumentCode) member smaller
-        (fun header headerMember headerAdmitted below belowLess =>
-          applications header headerMember headerAdmitted below (Nat.lt_trans belowLess less))
+        (applications.mono (Nat.le_of_lt less))
         ⟨rfl, rfl, rfl⟩
     have evidenceAt := CallableIndexedOwnedPreparedStagedDirectCallAuthority.ordinary_evidence receipt port
       (monomorphic.ordinary _) requirements context invocation.evidence
     exact CellAwareInvocationAcceptedDirectCalls.preserves owner receipt port evidenceAt callerBridge keyPhysical cache
       valueModel index registry faults unique wellFormed runtime covers size ordered childMeaning
-      (applications port.header port.member (port.metadata ▸ selected)) ⟨rfl, rfl, rfl⟩ nodeFound typed
+      (applications.1 port.header port.member (port.metadata ▸ selected)) ⟨rfl, rfl, rfl⟩ nodeFound typed
       environments heaps locals agrees actualTyped initial admitted authority physical frameOwner ownerFrame trace
   | @conversion id node callee argument function target argumentCode metadata form conversion argumentFound
       child ih =>
     intro size applications
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope argument ⟨.word, argumentCode⟩) faults size :=
-      fun childSize smaller => ih childSize (fun header member admitted below less =>
-        applications header member admitted below (Nat.lt_trans less smaller))
+      fun childSize smaller => ih childSize (applications.mono (Nat.le_of_lt smaller))
     intro current expression code point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationAcceptedConversions.preserves callerBridge.forgetSlots functions
@@ -2668,10 +2689,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Two scope base key first second) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl first => obtain ⟨rfl, rfl⟩ := first; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -2705,8 +2723,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
       obtain ⟨currentEq, member⟩ := member
       subst current
       exact ih (argument, argumentCode) member smaller
-        (fun header headerMember headerAdmitted below belowLess =>
-          applications header headerMember headerAdmitted below (Nat.lt_trans belowLess less))
+        (applications.mono (Nat.le_of_lt less))
         ⟨rfl, rfl, rfl⟩
     exact CellAwareInvocationAcceptedBuiltins.preserves callerBridge.forgetSlots functions functionLeaves faults
       unique selectedBodies runtime covers (receipt.result ▸ receipt.metadata) receipt.form nativeTypes size ordered
@@ -2730,8 +2747,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
       obtain ⟨currentEq, member⟩ := member
       subst current
       exact ih (element, elementCode) member smaller
-        (fun header headerMember headerAdmitted below belowLess =>
-          applications header headerMember headerAdmitted below (Nat.lt_trans belowLess less))
+        (applications.mono (Nat.le_of_lt less))
         ⟨rfl, rfl, rfl⟩
     exact CellAwareInvocationTupleBounds.tuple_preserves callerBridge.forgetSlots functions faults unique
       selectedBodies runtime covers size childMeaning ⟨_, ids, types, codes, rfl,
@@ -2755,8 +2771,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
       obtain ⟨currentEq, member⟩ := member
       subst current
       exact ih (argument, argumentCode) member smaller
-        (fun header headerMember headerAdmitted below belowLess =>
-          applications header headerMember headerAdmitted below (Nat.lt_trans belowLess less))
+        (applications.mono (Nat.le_of_lt less))
         ⟨rfl, rfl, rfl⟩
     exact CellAwareInvocationAcceptedConstructors.preserves callerBridge.forgetSlots functions extension faults
       unique selectedBodies runtime covers receipt form ranges size ordered childMeaning ⟨rfl, rfl, rfl⟩ nodeFound
@@ -2766,8 +2781,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     intro size applications
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope base first) faults size :=
-      fun childSize smaller => ih childSize (fun header member admitted below less =>
-        applications header member admitted below (Nat.lt_trans less smaller))
+      fun childSize smaller => ih childSize (applications.mono (Nat.le_of_lt smaller))
     intro current expression code' point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationArrayBounds.length_preserves callerBridge.forgetSlots functions faults unique selectedBodies runtime covers metadata form baseFound
@@ -2778,10 +2792,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Two scope base subscript first second) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl left => obtain ⟨rfl, rfl⟩ := left; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -2796,10 +2807,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Three scope base start stop first startCode stopCode) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       rcases alternative with left | middle | right
       · obtain ⟨rfl, rfl⟩ := left; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -2816,10 +2824,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Two scope base bound first boundCode) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl left => obtain ⟨rfl, rfl⟩ := left; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -2834,10 +2839,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Two scope base bound first boundCode) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl left => obtain ⟨rfl, rfl⟩ := left; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -2850,8 +2852,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     intro size applications
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope base first) faults size :=
-      fun childSize smaller => ih childSize (fun header member admitted below less =>
-        applications header member admitted below (Nat.lt_trans less smaller))
+      fun childSize smaller => ih childSize (applications.mono (Nat.le_of_lt smaller))
     intro current expression code' point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationArrayBounds.slice_whole_preserves callerBridge.forgetSlots functions faults unique selectedBodies runtime covers metadata form baseFound
@@ -2861,8 +2862,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     intro size applications
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope length first) faults size :=
-      fun childSize smaller => ih childSize (fun header member admitted below less =>
-        applications header member admitted below (Nat.lt_trans less smaller))
+      fun childSize smaller => ih childSize (applications.mono (Nat.le_of_lt smaller))
     intro current expression code' point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationArrayBounds.new_preserves callerBridge.forgetSlots functions faults unique selectedBodies runtime covers metadata form lengthFound
@@ -2878,8 +2878,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
       obtain ⟨currentEq, inside⟩ := inside
       subst current
       exact ih (member, memberCode) inside smaller
-        (fun header headerMember headerAdmitted below belowLess =>
-          applications header headerMember headerAdmitted below (Nat.lt_trans belowLess less))
+        (applications.mono (Nat.le_of_lt less))
         ⟨rfl, rfl, rfl⟩
     intro current expression code' point
     obtain ⟨rfl, rfl, rfl⟩ := point
@@ -2890,8 +2889,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     intro size applications
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope slice first) faults size :=
-      fun childSize smaller => ih childSize (fun header member admitted below less =>
-        applications header member admitted below (Nat.lt_trans less smaller))
+      fun childSize smaller => ih childSize (applications.mono (Nat.le_of_lt smaller))
     intro current expression code' point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationArrayBounds.copy_preserves callerBridge.forgetSlots functions faults unique selectedBodies runtime covers metadata form sliceFound
@@ -2902,10 +2900,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Two scope base subscript first second) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl left => obtain ⟨rfl, rfl⟩ := left; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -2922,10 +2917,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Two scope base subscript first second) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl left => obtain ⟨rfl, rfl⟩ := left; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -2942,10 +2934,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Three scope base subscript value first second third) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       rcases alternative with left | middle | right
       · obtain ⟨rfl, rfl⟩ := left; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -2974,11 +2963,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have childMeaning : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Applied scope callee compiler.calleeCode ids compiler.codes) faults size := by
       intro smaller less current child childCode member _
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header smaller :=
-        fun header headerMember headerAdmitted belowSize belowLess =>
-          applications header headerMember headerAdmitted belowSize (Nat.lt_trans belowLess less)
+      have below := applications.mono (Nat.le_of_lt less)
       obtain ⟨currentEq, member⟩ := member
       subst current
       rcases member with ⟨rfl, rfl⟩ | member
@@ -2988,12 +2973,11 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     exact CellAwareInvocationAcceptedIndirectCalls.preserves callerBridge.forgetSlots cache valueModel index registry
       faults compiler prepared sourceParent functionType caller view originalUnique guardFrame origins namedOrigins
       stageFaults arityFaults unique wellFormed runtime covers size ⟨rfl, .inl ⟨rfl, rfl⟩⟩ sequence childMeaning
-      (preservedApplications plan noLambdas size applications) point
+      (applications.2 plan noLambdas) point
 
 include callerBridge keyPhysical cache faithful functionLeaves functionTypes included extension sameLedger uninitialized
   missing
-  selectedBodies wellFormed runtime covers namedIncluded origins namedOrigins gateFaults sidecars
-  reflectedApplications in
+  selectedBodies wellFormed runtime covers namedIncluded origins namedOrigins gateFaults sidecars in
 /-- Native completion of every nested receipt tree reconstructs its staged
 Source execution, given the native application of every admitted callee
 header below the grade. -/
@@ -3002,9 +2986,8 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     {id : ExpressionId} {lowered : SourceCoreBasic.LoweredExpr}
     (tree : NestedTree compiled headers called compilation readFuel solved invocation.source context reasonAt scope id
       lowered) :
-    ∀ size, (∀ header, header ∈ headers → called header.instantiation →
-      CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
-        (keys := keys) valueModel registry faults header size) →
+    ∀ size, ReflectedBelow (attachment := attachment) (headers := headers) (keys := keys) valueModel registry
+      faults called size →
     ReflectsAt (attachment := attachment) callerBridge.forgetSlots context valueModel index registry invocation
       (Point scope id lowered) faults size := by
   have unique := runtime.graph.nodeOccurrencesUnique
@@ -3027,10 +3010,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Two scope left right first second) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl left => obtain ⟨rfl, rfl⟩ := left; intro _; exact leftIH childSize below ⟨rfl, rfl, rfl⟩
@@ -3045,8 +3025,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     intro size applications
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope operand ⟨core.operandType, childCode⟩) faults size :=
-      fun childSize smaller => ih childSize (fun header member admitted below less =>
-        applications header member admitted below (Nat.lt_trans less smaller))
+      fun childSize smaller => ih childSize (applications.mono (Nat.le_of_lt smaller))
     intro current expression code point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationOperatorBounds.reflects_at_selected callerBridge.forgetSlots functions size size
@@ -3061,10 +3040,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
         (Two scope left right ⟨mode.operandType operator, leftCode⟩ ⟨mode.operandType operator, rightCode⟩)
         faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl first => obtain ⟨rfl, rfl⟩ := first; intro _; exact leftIH childSize below ⟨rfl, rfl, rfl⟩
@@ -3081,10 +3057,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Three scope test yes no ⟨.bool, testCode⟩ ⟨type, yesCode⟩ ⟨type, noCode⟩) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       rcases alternative with test | yes | no
       · obtain ⟨rfl, rfl⟩ := test; intro _; exact testIH childSize below ⟨rfl, rfl, rfl⟩
@@ -3119,22 +3092,20 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
       obtain ⟨currentEq, member⟩ := member
       subst current
       exact ih (argument, argumentCode) member smaller
-        (fun header headerMember headerAdmitted below belowLess =>
-          applications header headerMember headerAdmitted below (Nat.lt_trans belowLess less))
+        (applications.mono (Nat.le_of_lt less))
         ⟨rfl, rfl, rfl⟩
     have evidenceAt := CallableIndexedOwnedPreparedStagedDirectCallAuthority.ordinary_evidence receipt port
       (monomorphic.ordinary _) requirements context invocation.evidence
     exact CellAwareInvocationAcceptedDirectCalls.reflects owner receipt port evidenceAt callerBridge keyPhysical cache
       valueModel index registry faults unique wellFormed runtime covers size ordered childMeaning
-      (applications port.header port.member (port.metadata ▸ selected)) ⟨rfl, rfl, rfl⟩ nodeFound typed
+      (applications.1 port.header port.member (port.metadata ▸ selected)) ⟨rfl, rfl, rfl⟩ nodeFound typed
       environments heaps locals agrees actualTyped initial admitted authority physical frameOwner ownerFrame completed
   | @conversion id node callee argument function target argumentCode metadata form conversion argumentFound
       child ih =>
     intro size applications
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope argument ⟨.word, argumentCode⟩) faults (size + 1) :=
-      fun childSize within => ih childSize (fun header member admitted below less =>
-        applications header member admitted below (Nat.lt_of_lt_of_le less (Nat.le_of_lt_succ within)))
+      fun childSize within => ih childSize (applications.mono (Nat.le_of_lt_succ within))
     intro current expression code point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationAcceptedConversions.reflects callerBridge.forgetSlots functions
@@ -3146,10 +3117,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Two scope base key first second) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl first => obtain ⟨rfl, rfl⟩ := first; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -3183,8 +3151,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
       obtain ⟨currentEq, member⟩ := member
       subst current
       exact ih (argument, argumentCode) member smaller
-        (fun header headerMember headerAdmitted below belowLess =>
-          applications header headerMember headerAdmitted below (Nat.lt_trans belowLess less))
+        (applications.mono (Nat.le_of_lt less))
         ⟨rfl, rfl, rfl⟩
     exact CellAwareInvocationAcceptedBuiltins.reflects callerBridge.forgetSlots functions functionLeaves faults
       unique selectedBodies runtime covers (receipt.result ▸ receipt.metadata) receipt.form nativeTypes size ordered
@@ -3200,9 +3167,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
       obtain ⟨currentEq, member⟩ := member
       subst current
       exact ih (element, elementCode) member smaller
-        (fun header headerMember headerAdmitted below belowLess =>
-          applications header headerMember headerAdmitted below
-            (Nat.lt_of_lt_of_le belowLess (Nat.le_of_lt_succ less)))
+        (applications.mono (Nat.le_of_lt_succ less))
         ⟨rfl, rfl, rfl⟩
     intro actualNode nodeFound typed
       mapping world administrativeContext environment canonical actual actualContext before store ξ value finalStore
@@ -3235,8 +3200,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
       obtain ⟨currentEq, member⟩ := member
       subst current
       exact ih (argument, argumentCode) member smaller
-        (fun header headerMember headerAdmitted below belowLess =>
-          applications header headerMember headerAdmitted below (Nat.lt_trans belowLess less))
+        (applications.mono (Nat.le_of_lt less))
         ⟨rfl, rfl, rfl⟩
     exact CellAwareInvocationAcceptedConstructors.reflects callerBridge.forgetSlots functions extension faults
       unique selectedBodies runtime covers receipt form ranges size ordered childMeaning ⟨rfl, rfl, rfl⟩ nodeFound
@@ -3246,8 +3210,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     intro size applications
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope base first) faults size :=
-      fun childSize smaller => ih childSize (fun header member admitted below less =>
-        applications header member admitted below (Nat.lt_trans less smaller))
+      fun childSize smaller => ih childSize (applications.mono (Nat.le_of_lt smaller))
     intro current expression code' point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationArrayBounds.length_reflects callerBridge.forgetSlots functions faults unique selectedBodies runtime covers metadata form baseFound
@@ -3258,10 +3221,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Two scope base subscript first second) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl left => obtain ⟨rfl, rfl⟩ := left; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -3276,10 +3236,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Three scope base start stop first startCode stopCode) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       rcases alternative with left | middle | right
       · obtain ⟨rfl, rfl⟩ := left; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -3296,10 +3253,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Two scope base bound first boundCode) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl left => obtain ⟨rfl, rfl⟩ := left; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -3314,10 +3268,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Two scope base bound first boundCode) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl left => obtain ⟨rfl, rfl⟩ := left; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -3330,8 +3281,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     intro size applications
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope base first) faults size :=
-      fun childSize smaller => ih childSize (fun header member admitted below less =>
-        applications header member admitted below (Nat.lt_trans less smaller))
+      fun childSize smaller => ih childSize (applications.mono (Nat.le_of_lt smaller))
     intro current expression code' point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationArrayBounds.slice_whole_reflects callerBridge.forgetSlots functions faults unique selectedBodies runtime covers metadata form baseFound
@@ -3341,8 +3291,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     intro size applications
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope length first) faults size :=
-      fun childSize smaller => ih childSize (fun header member admitted below less =>
-        applications header member admitted below (Nat.lt_trans less smaller))
+      fun childSize smaller => ih childSize (applications.mono (Nat.le_of_lt smaller))
     intro current expression code' point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationArrayBounds.new_reflects callerBridge.forgetSlots functions faults unique selectedBodies runtime covers metadata form lengthFound
@@ -3358,8 +3307,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
       obtain ⟨currentEq, inside⟩ := inside
       subst current
       exact ih (member, memberCode) inside smaller
-        (fun header headerMember headerAdmitted below belowLess =>
-          applications header headerMember headerAdmitted below (Nat.lt_trans belowLess less))
+        (applications.mono (Nat.le_of_lt less))
         ⟨rfl, rfl, rfl⟩
     intro current expression code' point
     obtain ⟨rfl, rfl, rfl⟩ := point
@@ -3370,8 +3318,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     intro size applications
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope slice first) faults size :=
-      fun childSize smaller => ih childSize (fun header member admitted below less =>
-        applications header member admitted below (Nat.lt_trans less smaller))
+      fun childSize smaller => ih childSize (applications.mono (Nat.le_of_lt smaller))
     intro current expression code' point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationArrayBounds.copy_reflects callerBridge.forgetSlots functions faults unique selectedBodies runtime covers metadata form sliceFound sliceForm
@@ -3382,10 +3329,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Two scope base subscript first second) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl left => obtain ⟨rfl, rfl⟩ := left; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -3402,10 +3346,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Two scope base subscript first second) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       cases alternative with
       | inl left => obtain ⟨rfl, rfl⟩ := left; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -3422,10 +3363,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Three scope base subscript value first second third) faults size := by
       intro childSize smaller current child code point
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header childSize :=
-        fun header member admitted below less => applications header member admitted below (Nat.lt_trans less smaller)
+      have below := applications.mono (Nat.le_of_lt smaller)
       obtain ⟨rfl, alternative⟩ := point
       rcases alternative with left | middle | right
       · obtain ⟨rfl, rfl⟩ := left; intro _; exact baseIH childSize below ⟨rfl, rfl, rfl⟩
@@ -3454,11 +3392,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     have childMeaning : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Applied scope callee compiler.calleeCode ids compiler.codes) faults size := by
       intro smaller less current child childCode member _
-      have below : ∀ header, header ∈ headers → called header.instantiation →
-          CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
-            (keys := keys) valueModel registry faults header smaller :=
-        fun header headerMember headerAdmitted belowSize belowLess =>
-          applications header headerMember headerAdmitted belowSize (Nat.lt_trans belowLess less)
+      have below := applications.mono (Nat.le_of_lt less)
       obtain ⟨currentEq, member⟩ := member
       subst current
       rcases member with ⟨rfl, rfl⟩ | member
@@ -3468,7 +3402,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     exact CellAwareInvocationAcceptedIndirectCalls.reflects callerBridge.forgetSlots cache valueModel index registry
       faults compiler prepared sourceParent functionType caller view originalUnique guardFrame origins namedOrigins
       stageFaults arityFaults unique wellFormed runtime covers size ⟨rfl, .inl ⟨rfl, rfl⟩⟩ sequence childMeaning
-      (reflectedApplications plan noLambdas size applications) point
+      (applications.2 plan noLambdas) point
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedNestedBounds
 end
@@ -3554,8 +3488,8 @@ private theorem reads_lowered {fuel : Nat} {context : SourceSemantics.Context}
     (sourceEq ▸ certificate.metadata.found) certificate.form location
 
 /-- Every accepted nested site of the named row preserves its staged Source
-execution at every grade, given the call authority and the application of
-every admitted callee header below the grade. -/
+execution at every grade, given the call authority and the applications below
+the grade (`CellAwareInvocationAcceptedNestedBounds.PreservedBelow`). -/
 theorem preserves [RecursiveStageMeaning.FaultTokens faults]
     [CellAwareInvocationAcceptedConversionFaults.DirtyToken faults] [regime : IndirectRegime] (fuel : Nat)
     {context : SourceSemantics.Context}
@@ -3578,9 +3512,8 @@ theorem preserves [RecursiveStageMeaning.FaultTokens faults]
     (covers : invocation.evidence.Covers context)
     (sameLedger : context.solvedRequirements = (rowIndex generation record).compilation.solvedRequirements)
     (ports : Ports (headers := headers) generation record) (size : Nat)
-    (applications : ∀ header, header ∈ headers → called header.instantiation →
-      CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := fun _ _ _ => True) (headers := headers)
-        (keys := keys) model registry faults header size)
+    (applications : CellAwareInvocationAcceptedNestedBounds.PreservedBelow (attachment := fun _ _ _ => True)
+      (headers := headers) (keys := keys) model registry faults called size)
     (valuePorts : NamedValuesOf whole.indexed.base.plan named.signature.key →
       CellAwareNamedValuePorts.ValuePorts generation headers)
     (namedIncluded : CellAwareInvocationNamedValueBounds.NamedValuesIncluded headers keys functions)
@@ -3593,14 +3526,7 @@ theorem preserves [RecursiveStageMeaning.FaultTokens faults]
     (gateFaults : CellAwareInvocationAcceptedNestedBounds.IndirectFaults whole invocation faults)
     (guardFrames : ∀ {sidecar : SourceCoreStageContracts.Sidecar},
       SourceCoreStageContracts.prepareSidecar whole.indexed.base.plan named.signature.key = .ok sidecar →
-      invocation.guards = CallableLedger.frame sidecar)
-    (preservedApplications : CoversPlan whole.indexed.base.plan called →
-      NoLambdas whole.indexed.ancestry.graph.inputs.callable.table ∨ regime.holds → ∀ grade,
-      (∀ header, header ∈ headers → called header.instantiation →
-        CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := fun _ _ _ => True) (headers := headers)
-          (keys := keys) model registry faults header grade) →
-      CellAwareInvocationAcceptedIndirectApplication.PreservesBelow (attachment := fun _ _ _ => True)
-        (headers := headers) (keys := keys) model registry faults grade) :
+      invocation.guards = CallableLedger.frame sidecar) :
     CellAwareInvocationExpressionBounds.PreservesAt (attachment := fun _ _ _ => True)
       (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots context
       model (rowIndex generation record) registry invocation (Accepted generation record called fuel) faults size := by
@@ -3642,7 +3568,7 @@ theorem preserves [RecursiveStageMeaning.FaultTokens faults]
       (fun state => state.physical) functions faithful functionLeaves functionTypes profile included extension
       sameLedger faults
       uninitialized missing selectedBodies wellFormed sourceRuntime covers namedIncluded origins namedOrigins
-      gateFaults sidecars preservedApplications tree size applications ⟨rfl, rfl, rfl⟩
+      gateFaults sidecars tree size applications ⟨rfl, rfl, rfl⟩
       found typed environments heaps locals agrees actualTyped initial admitted authority physical
 
 /-- Every completed native run of an accepted nested site reconstructs an
@@ -3669,9 +3595,8 @@ theorem reflects [RecursiveStageMeaning.FaultTokens faults]
     (covers : invocation.evidence.Covers context)
     (sameLedger : context.solvedRequirements = (rowIndex generation record).compilation.solvedRequirements)
     (ports : Ports (headers := headers) generation record) (size : Nat)
-    (applications : ∀ header, header ∈ headers → called header.instantiation →
-      CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := fun _ _ _ => True) (headers := headers)
-        (keys := keys) model registry faults header size)
+    (applications : CellAwareInvocationAcceptedNestedBounds.ReflectedBelow (attachment := fun _ _ _ => True)
+      (headers := headers) (keys := keys) model registry faults called size)
     (valuePorts : NamedValuesOf whole.indexed.base.plan named.signature.key →
       CellAwareNamedValuePorts.ValuePorts generation headers)
     (namedIncluded : CellAwareInvocationNamedValueBounds.NamedValuesIncluded headers keys functions)
@@ -3684,14 +3609,7 @@ theorem reflects [RecursiveStageMeaning.FaultTokens faults]
     (gateFaults : CellAwareInvocationAcceptedNestedBounds.IndirectFaults whole invocation faults)
     (guardFrames : ∀ {sidecar : SourceCoreStageContracts.Sidecar},
       SourceCoreStageContracts.prepareSidecar whole.indexed.base.plan named.signature.key = .ok sidecar →
-      invocation.guards = CallableLedger.frame sidecar)
-    (reflectedApplications : CoversPlan whole.indexed.base.plan called →
-      NoLambdas whole.indexed.ancestry.graph.inputs.callable.table ∨ regime.holds → ∀ grade,
-      (∀ header, header ∈ headers → called header.instantiation →
-        CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := fun _ _ _ => True) (headers := headers)
-          (keys := keys) model registry faults header grade) →
-      CellAwareInvocationAcceptedIndirectApplication.ReflectsBelow (attachment := fun _ _ _ => True)
-        (headers := headers) (keys := keys) model registry faults grade) :
+      invocation.guards = CallableLedger.frame sidecar) :
     CellAwareInvocationExpressionBounds.ReflectsAt (attachment := fun _ _ _ => True)
       (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots context
       model (rowIndex generation record) registry invocation (Accepted generation record called fuel) faults size := by
@@ -3733,7 +3651,7 @@ theorem reflects [RecursiveStageMeaning.FaultTokens faults]
       (fun state => state.physical) functions faithful functionLeaves functionTypes profile included extension
       sameLedger faults
       uninitialized missing selectedBodies wellFormed sourceRuntime covers namedIncluded origins namedOrigins
-      gateFaults sidecars reflectedApplications tree size applications ⟨rfl, rfl, rfl⟩
+      gateFaults sidecars tree size applications ⟨rfl, rfl, rfl⟩
       found typed environments heaps locals agrees actualTyped initial admitted authority physical
 
 /-- A named row whose accepted expressions are all nested sites discharges the
@@ -3797,24 +3715,32 @@ theorem expressions [RecursiveStageMeaning.FaultTokens faults]
   intro fuel context runtime covers sameLedger
   refine ⟨?_, ?_⟩
   · intro size smaller scope id lowered generated
+    have below : ∀ header, header ∈ headers → called header.instantiation →
+        CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := fun _ _ _ => True) (headers := headers)
+          (keys := keys) model registry faults header size :=
+      fun header member admitted below less => (applications header member admitted).1 below
+        (Nat.lt_trans less smaller)
+    intro node
     exact preserves generation record called owner keyPhysical registry invocation faults fuel sourceEq extension
       reads faithful functionLeaves functionTypes profile included missing selectedBodies wellFormed runtime covers
-      sameLedger ports
-      size
-      (fun header member admitted below less => (applications header member admitted).1 below
-        (Nat.lt_trans less smaller))
+      sameLedger ports size
+      ⟨below, fun plan either =>
+        preservedApplications plan (either.resolve_right fun impossible => impossible) size below⟩
       valuePorts namedIncluded origins namedOrigins gateFaults guardFrames
-      (fun plan either => preservedApplications plan (either.resolve_right fun impossible => impossible))
       ⟨generated, closed fuel scope id lowered generated⟩
   · intro size smaller scope id lowered generated
+    have below : ∀ header, header ∈ headers → called header.instantiation →
+        CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := fun _ _ _ => True) (headers := headers)
+          (keys := keys) model registry faults header size :=
+      fun header member admitted below less => (applications header member admitted).2 below
+        (Nat.lt_trans less smaller)
+    intro node
     exact reflects generation record called owner keyPhysical registry invocation faults fuel sourceEq extension
       reads faithful functionLeaves functionTypes profile included missing selectedBodies wellFormed runtime covers
-      sameLedger ports
-      size
-      (fun header member admitted below less => (applications header member admitted).2 below
-        (Nat.lt_trans less smaller))
+      sameLedger ports size
+      ⟨below, fun plan either =>
+        reflectedApplications plan (either.resolve_right fun impossible => impossible) size below⟩
       valuePorts namedIncluded origins namedOrigins gateFaults guardFrames
-      (fun plan either => reflectedApplications plan (either.resolve_right fun impossible => impossible))
       ⟨generated, closed fuel scope id lowered generated⟩
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedNestedExpressions
@@ -4250,18 +4176,19 @@ def nested? {checked : SourceCoreCompatibleCatalog.Checked} [regime : IndirectRe
 
 /-- An expression node of the check: a nested site, a reference site, or the
 callee of a conversion. -/
-def Checked {checked : SourceCoreCompatibleCatalog.Checked} (prepared : Prepared checked)
+def Checked {checked : SourceCoreCompatibleCatalog.Checked} [regime : IndirectRegime] (prepared : Prepared checked)
     (named : SourceCoreGeneralFunctions.Function) (source : TypedSource) (called : DeclarationInstantiation → Prop)
     (id : ExpressionId) : Prop :=
   Nested prepared named source called id ∨ Nonempty (ReferenceSite prepared named source id) ∨
     Nonempty (ConversionReference prepared named source id)
 
-private def checkedNode? {checked : SourceCoreCompatibleCatalog.Checked} (prepared : Prepared checked)
-    (named : SourceCoreGeneralFunctions.Function) (source : TypedSource)
+private def checkedNode? {checked : SourceCoreCompatibleCatalog.Checked} [regime : IndirectRegime]
+    (prepared : Prepared checked) (named : SourceCoreGeneralFunctions.Function) (source : TypedSource)
     (called : DeclarationInstantiation → Prop) [DecidablePred called] (fuel : Nat) (id : ExpressionId)
-    (covers : Option (PLift (CoversPlan prepared.base.plan called)) := none) :
+    (covers : Option (PLift (CoversPlan prepared.base.plan called)) := none)
+    (regime? : Option (PLift regime.holds) := none) :
     Option (PLift (Checked prepared named source called id)) :=
-  match nested? prepared named source called fuel id covers with
+  match nested? prepared named source called fuel id covers regime? with
   | some ⟨nested⟩ => some ⟨.inl nested⟩
   | none =>
     match referenceSite? prepared named source id with
@@ -4271,23 +4198,24 @@ private def checkedNode? {checked : SourceCoreCompatibleCatalog.Checked} (prepar
       | some reference => some ⟨.inr (.inr ⟨reference⟩)⟩
       | none => none
 
-private def sweep? {checked : SourceCoreCompatibleCatalog.Checked} (prepared : Prepared checked)
-    (named : SourceCoreGeneralFunctions.Function) (source : TypedSource)
+private def sweep? {checked : SourceCoreCompatibleCatalog.Checked} [regime : IndirectRegime]
+    (prepared : Prepared checked) (named : SourceCoreGeneralFunctions.Function) (source : TypedSource)
     (called : DeclarationInstantiation → Prop) [DecidablePred called] (fuel : Nat) :
     (nodes : List Node) → (covers : Option (PLift (CoversPlan prepared.base.plan called)) := none) →
+      (regime? : Option (PLift regime.holds) := none) →
       Option (PLift (∀ node, Node.expression node ∈ nodes → Checked prepared named source called node.id))
-  | [], _ => some ⟨by intro node member; cases member⟩
-  | .expression node :: rest, covers => do
-    let ⟨head⟩ ← checkedNode? prepared named source called fuel node.id covers
-    let ⟨tail⟩ ← sweep? prepared named source called fuel rest covers
+  | [], _, _ => some ⟨by intro node member; cases member⟩
+  | .expression node :: rest, covers, regime? => do
+    let ⟨head⟩ ← checkedNode? prepared named source called fuel node.id covers regime?
+    let ⟨tail⟩ ← sweep? prepared named source called fuel rest covers regime?
     pure ⟨by
       intro other member
       rcases List.mem_cons.mp member with same | member
       · cases same
         exact head
       · exact tail other member⟩
-  | .statement _ :: rest, covers => do
-    let ⟨tail⟩ ← sweep? prepared named source called fuel rest covers
+  | .statement _ :: rest, covers, regime? => do
+    let ⟨tail⟩ ← sweep? prepared named source called fuel rest covers regime?
     pure ⟨by
       intro other member
       rcases List.mem_cons.mp member with same | member
@@ -4297,14 +4225,16 @@ private def sweep? {checked : SourceCoreCompatibleCatalog.Checked} (prepared : P
 /-- Every expression node of the Source is a nested site, a reference site or
 a conversion's callee.
 The fuel bounds the depth of the expression graph, which the node count
-bounds. Indirect calls are nested sites only under `covers`. -/
-def nodes? {checked : SourceCoreCompatibleCatalog.Checked} (prepared : Prepared checked)
+bounds. Indirect calls are nested sites only under `covers`, and, in a table
+with lambdas, under a proof of the regime's condition (`regime?`). -/
+def nodes? {checked : SourceCoreCompatibleCatalog.Checked} [regime : IndirectRegime] (prepared : Prepared checked)
     (named : SourceCoreGeneralFunctions.Function) (source : TypedSource)
     (called : DeclarationInstantiation → Prop) [DecidablePred called]
-    (covers : Option (PLift (CoversPlan prepared.base.plan called)) := none) :
+    (covers : Option (PLift (CoversPlan prepared.base.plan called)) := none)
+    (regime? : Option (PLift regime.holds) := none) :
     Option (PLift (∀ id node, source.lookupExpression? id = some node →
       Checked prepared named source called id)) := do
-  let ⟨all⟩ ← sweep? prepared named source called (source.nodes.length + 1) source.nodes covers
+  let ⟨all⟩ ← sweep? prepared named source called (source.nodes.length + 1) source.nodes covers regime?
   pure ⟨by
     intro id node found
     obtain ⟨member, same⟩ := lookupExpression?_sound found

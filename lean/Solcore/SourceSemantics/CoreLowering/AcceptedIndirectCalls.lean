@@ -292,6 +292,101 @@ def ReflectsBelow (budget : Nat) : Prop :=
   ∀ size, size < budget →
     ReflectsAt (attachment := attachment) (headers := headers) (keys := keys) model registry faults size
 
+/-- `PreservesAt` at one callee value. -/
+def PreservesAtValue (sourceValue : Dynamic.Value) (size : Nat) : Prop :=
+  ∀ {scope mapping world before store canonical}
+    (caller : State headers keys ⟨scope, mapping, world, before, store, canonical⟩),
+    CallableIndexedOwnedPhysicalGlobals.Authority compiled mapping store → StableRows caller →
+  ∀ {context : SourceSemantics.Context} {invocation : Staging.Recursive.Scope},
+    Dynamic.SourceRuntimeValid (Program.ofChecked compiled.sourceProgram) context invocation.source →
+    invocation.evidence.Covers context → Dynamic.HeapWellTyped context before →
+  ∀ {carrier parameter result parameterCore resultCore},
+    Dynamic.ValueHasType context before sourceValue (.function parameter result) →
+    model.Represents mapping world (.function parameter result) sourceValue carrier
+      (CallableContract.functionType parameterCore resultCore) →
+  ∀ {sourceTypes nativeTypes sources payloads},
+    TypeSystem.Ty.productMany sourceTypes = parameter →
+    SourceCoreCompatibleCatalog.packTypes nativeTypes = parameterCore →
+    Dynamic.ValuesHaveTypes context before sources sourceTypes →
+    DataExpressionSequence.Values model mapping world sourceTypes nativeTypes sources payloads →
+    RecursivePublicCallableArity.Arity (Program.ofChecked compiled.sourceProgram) sourceValue sources.length →
+    GenericHeap.CellHeapRepresents (GeneralizedLocalDescriptorHeap.cellModel model
+      (GeneralizedLocalAcceptedInstances.modelWith compiled.indexed attachment)) mapping world before store →
+  ∀ {outcome after},
+    Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram) registry size invocation context
+      before sourceValue sources outcome after →
+    ∃ value finalStore finalMap finalWorld,
+      Evaluates [carrier, DataPatternValues.packValues payloads] store
+        CallableIndexedLambdaCalls.applyPayload value finalStore ∧
+      RecursiveStageMeaning.ResultRepresentsFor model finalMap finalWorld result resultCore faults outcome value ∧
+      GenericHeap.CellHeapRepresents (GeneralizedLocalDescriptorHeap.cellModel model
+        (GeneralizedLocalAcceptedInstances.modelWith compiled.indexed attachment))
+        finalMap finalWorld after finalStore ∧
+      LocationMap.Extends mapping finalMap ∧ WorldExtends world finalWorld ∧
+      AdministrativePreserved mapping store finalMap finalStore ∧ Dynamic.HeapMetadataExtend before after ∧
+      CellAwareScopeAuthority.Effect (GeneralizedLocalAcceptedInstances.modelWith compiled.indexed attachment)
+        mapping world before store finalMap finalWorld after finalStore ∧
+      ∃ returned : State headers keys ⟨scope, finalMap, finalWorld, after, finalStore, canonical⟩,
+        Relates caller returned
+
+/-- A callee value that the model does not represent has every application. -/
+theorem PreservesAtValue.of_unrepresented {sourceValue : Dynamic.Value} {size : Nat}
+    (unrepresented : ∀ {mapping world sourceType carrier type},
+      model.Represents mapping world sourceType sourceValue carrier type → False) :
+    PreservesAtValue (attachment := attachment) (headers := headers) (keys := keys) model registry faults sourceValue
+      size := by
+  intro scope mapping world before store canonical caller cache stable context invocation runtime covers heapTyped
+    carrier parameter result parameterCore resultCore calleeTyped related
+  exact (unrepresented related).elim
+
+/-- `ReflectsAt` at one callee value. -/
+def ReflectsAtValue (sourceValue : Dynamic.Value) (size : Nat) : Prop :=
+  ∀ {scope mapping world before store canonical}
+    (caller : State headers keys ⟨scope, mapping, world, before, store, canonical⟩),
+    CallableIndexedOwnedPhysicalGlobals.Authority compiled mapping store → StableRows caller →
+  ∀ {context : SourceSemantics.Context} {invocation : Staging.Recursive.Scope},
+    Dynamic.SourceRuntimeValid (Program.ofChecked compiled.sourceProgram) context invocation.source →
+    invocation.evidence.Covers context → Dynamic.HeapWellTyped context before →
+  ∀ {carrier parameter result parameterCore resultCore},
+    Dynamic.ValueHasType context before sourceValue (.function parameter result) →
+    model.Represents mapping world (.function parameter result) sourceValue carrier
+      (CallableContract.functionType parameterCore resultCore) →
+  ∀ {sourceTypes nativeTypes sources payloads},
+    TypeSystem.Ty.productMany sourceTypes = parameter →
+    SourceCoreCompatibleCatalog.packTypes nativeTypes = parameterCore →
+    Dynamic.ValuesHaveTypes context before sources sourceTypes →
+    DataExpressionSequence.Values model mapping world sourceTypes nativeTypes sources payloads →
+    RecursivePublicCallableArity.Arity (Program.ofChecked compiled.sourceProgram) sourceValue sources.length →
+    GenericHeap.CellHeapRepresents (GeneralizedLocalDescriptorHeap.cellModel model
+      (GeneralizedLocalAcceptedInstances.modelWith compiled.indexed attachment)) mapping world before store →
+  ∀ {value finalStore},
+    EvaluationSize size [carrier, DataPatternValues.packValues payloads] store
+      CallableIndexedLambdaCalls.applyPayload value finalStore →
+    ∃ sourceSize outcome after finalMap finalWorld,
+      Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram) registry sourceSize invocation
+        context before sourceValue sources outcome after ∧
+      RecursiveStageMeaning.ResultRepresentsFor model finalMap finalWorld result resultCore faults outcome value ∧
+      GenericHeap.CellHeapRepresents (GeneralizedLocalDescriptorHeap.cellModel model
+        (GeneralizedLocalAcceptedInstances.modelWith compiled.indexed attachment))
+        finalMap finalWorld after finalStore ∧
+      LocationMap.Extends mapping finalMap ∧ WorldExtends world finalWorld ∧
+      AdministrativePreserved mapping store finalMap finalStore ∧ Dynamic.HeapMetadataExtend before after ∧
+      CellAwareScopeAuthority.Effect (GeneralizedLocalAcceptedInstances.modelWith compiled.indexed attachment)
+        mapping world before store finalMap finalWorld after finalStore ∧
+      ∃ returned : State headers keys ⟨scope, finalMap, finalWorld, after, finalStore, canonical⟩,
+        Relates caller returned
+
+/-- A callee value that the model does not represent has every native
+application. -/
+theorem ReflectsAtValue.of_unrepresented {sourceValue : Dynamic.Value} {size : Nat}
+    (unrepresented : ∀ {mapping world sourceType carrier type},
+      model.Represents mapping world sourceType sourceValue carrier type → False) :
+    ReflectsAtValue (attachment := attachment) (headers := headers) (keys := keys) model registry faults sourceValue
+      size := by
+  intro scope mapping world before store canonical caller cache stable context invocation runtime covers heapTyped
+    carrier parameter result parameterCore resultCore calleeTyped related
+  exact (unrepresented related).elim
+
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedIndirectApplication
 end
 
@@ -1263,9 +1358,12 @@ end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedIndirectRece
 end
 
 section
-/-! The application input at the root function model of the accepted family,
-for programs whose callable table records no lambda. A closure value has a
-stage origin, which such a table excludes. A builtin value applies its
+/-! The application input at the root function model of the accepted family.
+A closure value's application is an input (`preserves_application_with`,
+`reflects_application_with`), which a program whose callable table records no
+lambda discharges: a closure value has a stage origin, which such a table
+excludes (`preserves_application`, `reflects_application`). A builtin value
+applies its
 primitive at the unchanged pool, as `CallableIndexedOwnedPreparedStagedBuiltinApplicationBounds`
 applies it. A named value is the positive handle of a header of the
 inventory: its installed cell, read from the physical cache, gives a capture
@@ -1388,13 +1486,16 @@ variable (registry : Staging.Recursive.Registry) (faults : RecursiveStageMeaning
 local notation "rootModel" => CompatibleAmbientHeap.payloadModel compiled.compatible.checked receiving
   (CellAwarePhysicalFunctionOrigins.functions headers keys bodyRegistry semanticFaults profile)
 
-include keyPhysical wellFormed noLambdas covers sizes in
+include keyPhysical wellFormed covers sizes in
 /-- The application input holds at the root model when every admitted
-header's application does below the same Source grade. -/
-theorem preserves_application {size : Nat}
+header's application and every closure's hold below the same Source grade. -/
+theorem preserves_application_with {size : Nat}
     (applications : ∀ header, header ∈ headers → called header.instantiation →
       CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := fun _ _ _ => True)
-        (headers := headers) (keys := keys) rootModel registry faults header size) :
+        (headers := headers) (keys := keys) rootModel registry faults header size)
+    (closures : ∀ applicationSize, applicationSize < size → ∀ function,
+      CellAwareInvocationAcceptedIndirectApplication.PreservesAtValue (attachment := fun _ _ _ => True)
+        (headers := headers) (keys := keys) rootModel registry faults (.closure function) applicationSize) :
     CellAwareInvocationAcceptedIndirectApplication.PreservesBelow (attachment := fun _ _ _ => True)
       (headers := headers) (keys := keys) rootModel registry faults size := by
   intro applicationSize smaller scope mapping world before store canonical caller cacheAuth stable context
@@ -1403,8 +1504,8 @@ theorem preserves_application {size : Nat}
     heaps outcome after trace
   cases CellAwareIndirectArgumentPrefix.callable_shape calleeTyped with
   | closure function =>
-    exact False.elim (closure_absurd noLambdas
-      (CellAwarePhysicalFunctionOrigins.stage_origin profile related (.closure function)))
+    exact closures applicationSize smaller function caller cacheAuth stable runtime evidenceCovers heapTyped
+      calleeTyped related bundle nativeBundle sourcesTyped values arity heaps trace
   | builtin function =>
     cases function with
     | mk function =>
@@ -1500,12 +1601,30 @@ theorem preserves_application {size : Nat}
       exact applied
 
 include keyPhysical wellFormed noLambdas covers sizes in
+/-- The application input holds at the root model when every admitted
+header's application does below the same Source grade. -/
+theorem preserves_application {size : Nat}
+    (applications : ∀ header, header ∈ headers → called header.instantiation →
+      CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := fun _ _ _ => True)
+        (headers := headers) (keys := keys) rootModel registry faults header size) :
+    CellAwareInvocationAcceptedIndirectApplication.PreservesBelow (attachment := fun _ _ _ => True)
+      (headers := headers) (keys := keys) rootModel registry faults size :=
+  preserves_application_with profile registry faults owner keyPhysical wellFormed covers sizes applications
+    fun _ _ function => CellAwareInvocationAcceptedIndirectApplication.PreservesAtValue.of_unrepresented _ _ _
+      fun related => closure_absurd noLambdas
+        (CellAwarePhysicalFunctionOrigins.stage_origin profile related (.closure function))
+
+include keyPhysical wellFormed covers sizes in
 /-- Native completion of the application input holds at the root model when
-every admitted header's native completion does below the same native grade. -/
-theorem reflects_application {size : Nat}
+every admitted header's native completion and every closure's hold below the
+same native grade. -/
+theorem reflects_application_with {size : Nat}
     (applications : ∀ header, header ∈ headers → called header.instantiation →
       CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := fun _ _ _ => True)
-        (headers := headers) (keys := keys) rootModel registry faults header size) :
+        (headers := headers) (keys := keys) rootModel registry faults header size)
+    (closures : ∀ applicationSize, applicationSize < size → ∀ function,
+      CellAwareInvocationAcceptedIndirectApplication.ReflectsAtValue (attachment := fun _ _ _ => True)
+        (headers := headers) (keys := keys) rootModel registry faults (.closure function) applicationSize) :
     CellAwareInvocationAcceptedIndirectApplication.ReflectsBelow (attachment := fun _ _ _ => True)
       (headers := headers) (keys := keys) rootModel registry faults size := by
   intro applicationSize smaller scope mapping world before store canonical caller cacheAuth stable context
@@ -1514,8 +1633,8 @@ theorem reflects_application {size : Nat}
     heaps value finalStore completed
   cases CellAwareIndirectArgumentPrefix.callable_shape calleeTyped with
   | closure function =>
-    exact False.elim (closure_absurd noLambdas
-      (CellAwarePhysicalFunctionOrigins.stage_origin profile related (.closure function)))
+    exact closures applicationSize smaller function caller cacheAuth stable runtime evidenceCovers heapTyped
+      calleeTyped related bundle nativeBundle sourcesTyped values arity heaps completed
   | builtin function =>
     cases function with
     | mk function =>
@@ -1612,6 +1731,20 @@ theorem reflects_application {size : Nat}
       effect, returned, relatedPool⟩
     rw [signature.2, nativeSignature.2, header.resultType]
     exact applied
+
+include keyPhysical wellFormed noLambdas covers sizes in
+/-- Native completion of the application input holds at the root model when
+every admitted header's native completion does below the same native grade. -/
+theorem reflects_application {size : Nat}
+    (applications : ∀ header, header ∈ headers → called header.instantiation →
+      CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := fun _ _ _ => True)
+        (headers := headers) (keys := keys) rootModel registry faults header size) :
+    CellAwareInvocationAcceptedIndirectApplication.ReflectsBelow (attachment := fun _ _ _ => True)
+      (headers := headers) (keys := keys) rootModel registry faults size :=
+  reflects_application_with profile registry faults owner keyPhysical wellFormed covers sizes applications
+    fun _ _ function => CellAwareInvocationAcceptedIndirectApplication.ReflectsAtValue.of_unrepresented _ _ _
+      fun related => closure_absurd noLambdas
+        (CellAwarePhysicalFunctionOrigins.stage_origin profile related (.closure function))
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedIndirectLeaves
 end

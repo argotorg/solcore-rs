@@ -289,7 +289,7 @@ namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedLambda
 open Core Frontend SourceInference
 open CallableIndexedNamedGeneration (Prepared)
 open CellAwareInvocationAcceptedLambdaSites (LambdaSite lambdaSite?)
-open CellAwareInvocationAcceptedNestedTrees (Nested)
+open CellAwareInvocationAcceptedNestedTrees (Nested IndirectRegime)
 open CellAwareInvocationAcceptedNestedCheck (Checked nested?)
 open CellAwareInvocationAcceptedCallSubsetCheck (ReferenceSite referenceSite?)
 open CellAwareInvocationAcceptedConversionSites (ConversionReference conversionReference?)
@@ -338,7 +338,8 @@ def LambdaChecks (generation : CallableIndexedNamedGeneration.Compilation whole.
 
 /-- Every expression the compiler accepts for the row is a nested site or a
 lambda site. -/
-def ClosedLambda (generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code)
+def ClosedLambda [regime : IndirectRegime]
+    (generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code)
     (record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key =
       .ok named.specialized) (called : DeclarationInstantiation → Prop) : Prop :=
   ∀ fuel scope expression lowered, children (rowIndex generation record) fuel scope expression lowered →
@@ -376,19 +377,20 @@ def lambdaChecks? (generation : CallableIndexedNamedGeneration.Compilation whole
 
 /-- An expression node of the lambda check: a node of the nested check or a
 lambda site. -/
-def CheckedLambda (prepared : Prepared checked) (named : SourceCoreGeneralFunctions.Function) (source : TypedSource)
-    (called : DeclarationInstantiation → Prop) (id : ExpressionId) : Prop :=
+def CheckedLambda [regime : IndirectRegime] (prepared : Prepared checked) (named : SourceCoreGeneralFunctions.Function)
+    (source : TypedSource) (called : DeclarationInstantiation → Prop) (id : ExpressionId) : Prop :=
   Checked prepared named source called id ∨ Nonempty (LambdaSite prepared named source id)
 
-private def checkedLambda? (prepared : Prepared checked) (named : SourceCoreGeneralFunctions.Function)
-    (source : TypedSource) (called : DeclarationInstantiation → Prop) [DecidablePred called] (fuel : Nat)
-    (covers : Option (PLift (CoversPlan prepared.base.plan called))) :
+private def checkedLambda? [regime : IndirectRegime] (prepared : Prepared checked)
+    (named : SourceCoreGeneralFunctions.Function) (source : TypedSource) (called : DeclarationInstantiation → Prop)
+    [DecidablePred called] (fuel : Nat) (covers : Option (PLift (CoversPlan prepared.base.plan called)))
+    (regime? : Option (PLift regime.holds)) :
     (node : Node) → Option (PLift (match node with
       | .expression node => CheckedLambda prepared named source called node.id
       | .statement _ => True))
   | .statement _ => some ⟨trivial⟩
   | .expression node =>
-    match nested? prepared named source called fuel node.id covers with
+    match nested? prepared named source called fuel node.id covers regime? with
     | some ⟨nested⟩ => some ⟨.inl (.inl nested)⟩
     | none =>
       match referenceSite? prepared named source node.id with
@@ -403,12 +405,14 @@ private def checkedLambda? (prepared : Prepared checked) (named : SourceCoreGene
 
 /-- Every expression node of the Source is a node of the nested check or a
 lambda site. -/
-def lambdaNodes? (prepared : Prepared checked) (named : SourceCoreGeneralFunctions.Function) (source : TypedSource)
-    (called : DeclarationInstantiation → Prop) [DecidablePred called]
-    (covers : Option (PLift (CoversPlan prepared.base.plan called)) := none) :
+def lambdaNodes? [regime : IndirectRegime] (prepared : Prepared checked) (named : SourceCoreGeneralFunctions.Function)
+    (source : TypedSource) (called : DeclarationInstantiation → Prop) [DecidablePred called]
+    (covers : Option (PLift (CoversPlan prepared.base.plan called)) := none)
+    (regime? : Option (PLift regime.holds) := none) :
     Option (PLift (∀ id node, source.lookupExpression? id = some node →
       CheckedLambda prepared named source called id)) := do
-  let ⟨all⟩ ← all? (checkedLambda? prepared named source called (source.nodes.length + 1) covers) source.nodes
+  let ⟨all⟩ ← all? (checkedLambda? prepared named source called (source.nodes.length + 1) covers regime?)
+    source.nodes
   pure ⟨by
     intro id node found
     obtain ⟨member, same⟩ := lookupExpression?_sound found
@@ -418,7 +422,8 @@ def lambdaNodes? (prepared : Prepared checked) (named : SourceCoreGeneralFunctio
 
 /-- A row whose every expression node passes the lambda check has every
 accepted expression a nested site or a lambda site. -/
-theorem closedLambda (generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code)
+theorem closedLambda [regime : IndirectRegime]
+    (generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code)
     (record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key =
       .ok named.specialized)
     (nodes : ∀ id node, (CallableIndexedNamedGeneration.source named).lookupExpression? id = some node →

@@ -104,7 +104,7 @@ open CallableIndexedOwnedFunctionState
 open CallableIndexedOwnedFunctionValues (Header Key OwnedKey)
 open CellAwareInvocationAcceptedTerminals (children)
 open CellAwareInvocationAcceptedNamedInvocation (rowIndex)
-open CellAwareInvocationAcceptedNestedTrees (NamedValuesOf)
+open CellAwareInvocationAcceptedNestedTrees (NamedValuesOf IndirectRegime)
 open CellAwareInvocationAcceptedCallExpressions (Ports)
 open CellAwareInvocationAcceptedIndirectPremises (CoversPlan NoLambdas)
 open CellAwareInvocationAcceptedLambdaSites (LambdaSite)
@@ -119,7 +119,7 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
   (generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code)
   (record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key =
     .ok named.specialized)
-  (called : DeclarationInstantiation → Prop)
+  (called : DeclarationInstantiation → Prop) {regime : IndirectRegime}
   (closed : ClosedLambda generation record called) (lambdas : LambdaChecks generation record)
   (caller : Header whole (Program.ofChecked whole.sourceProgram)) (sameNamed : caller.named = named)
   (member : caller ∈ headers)
@@ -294,14 +294,14 @@ theorem reached_expressions [RecursiveStageMeaning.FaultTokens faults]
       SourceCoreStageContracts.prepareSidecar whole.indexed.base.plan named.signature.key = .ok sidecar →
       invocation.guards = CallableLedger.frame sidecar)
     (preservedApplications : CoversPlan whole.indexed.base.plan called →
-      NoLambdas whole.indexed.ancestry.graph.inputs.callable.table → ∀ grade,
+      NoLambdas whole.indexed.ancestry.graph.inputs.callable.table ∨ regime.holds → ∀ grade,
       (∀ header, header ∈ headers → called header.instantiation →
         CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := fun _ _ _ => True) (headers := headers)
           (keys := keys) model registry faults header grade) →
       CellAwareInvocationAcceptedIndirectApplication.PreservesBelow (attachment := fun _ _ _ => True)
         (headers := headers) (keys := keys) model registry faults grade)
     (reflectedApplications : CoversPlan whole.indexed.base.plan called →
-      NoLambdas whole.indexed.ancestry.graph.inputs.callable.table → ∀ grade,
+      NoLambdas whole.indexed.ancestry.graph.inputs.callable.table ∨ regime.holds → ∀ grade,
       (∀ header, header ∈ headers → called header.instantiation →
         CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := fun _ _ _ => True) (headers := headers)
           (keys := keys) model registry faults header grade) →
@@ -311,34 +311,46 @@ theorem reached_expressions [RecursiveStageMeaning.FaultTokens faults]
       (functions := rootFunctions) callerBridge (rowIndex generation record) registry invocation faults budget := by
   intro fuel context runtime covers sameLedger
   refine ⟨fun size smaller => ?_, fun size smaller => ?_⟩
-  · exact reached_preserves generation record called closed lambdas caller sameNamed member issued issuer inputs native
+  · have below : ∀ header, header ∈ headers → called header.instantiation →
+        CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := fun _ _ _ => True) (headers := headers)
+          (keys := keys) model registry faults header size :=
+      fun header member admitted below less => (applications header member admitted).1 below
+        (Nat.lt_trans less smaller)
+    have bundle : CellAwareInvocationAcceptedNestedBounds.PreservedBelow (attachment := fun _ _ _ => True)
+        (headers := headers) (keys := keys) model registry faults called size :=
+      ⟨below, fun plan either => preservedApplications plan either size below⟩
+    intro scope id lowered certified
+    refine reached_preserves generation record called closed lambdas caller sameNamed member issued issuer inputs native
       profile owner keyPhysical registry invocation faults fuel sourceEq runtime covers sameLedger size
       (preserves generation record called owner keyPhysical registry invocation faults fuel sourceEq extension reads
         (CallableIndexedLambdaValues.identity_faithful whole.indexed)
         (CellAwarePhysicalFunctionOrigins.observations profile) (CellAwarePhysicalFunctionOrigins.runtime_views profile)
         profile (CellAwareBuiltinValueOrigins.included profile) missing selectedBodies wellFormed runtime covers
-        sameLedger ports size
-        (fun header member admitted below less => (applications header member admitted).1 below
-          (Nat.lt_trans less smaller))
+        sameLedger ports size bundle
         valuePorts (CellAwareInvocationNamedValueBounds.included_root profile)
         (fun represented shape => CellAwareInvocationAcceptedIndirectReceipts.origins profile represented shape)
         (fun represented => CellAwareInvocationAcceptedIndirectReceipts.named_origins profile represented)
-        gateFaults guardFrames
-        (fun plan either => preservedApplications plan (either.resolve_right fun impossible => impossible)))
-  · exact reached_reflects generation record called closed lambdas caller sameNamed member issued issuer inputs native
+        gateFaults guardFrames) certified
+  · have below : ∀ header, header ∈ headers → called header.instantiation →
+        CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := fun _ _ _ => True) (headers := headers)
+          (keys := keys) model registry faults header size :=
+      fun header member admitted below less => (applications header member admitted).2 below
+        (Nat.lt_trans less smaller)
+    have bundle : CellAwareInvocationAcceptedNestedBounds.ReflectedBelow (attachment := fun _ _ _ => True)
+        (headers := headers) (keys := keys) model registry faults called size :=
+      ⟨below, fun plan either => reflectedApplications plan either size below⟩
+    intro scope id lowered certified
+    refine reached_reflects generation record called closed lambdas caller sameNamed member issued issuer inputs native
       profile owner keyPhysical registry invocation faults fuel sourceEq runtime covers sameLedger size
       (reflects generation record called owner keyPhysical registry invocation faults fuel sourceEq extension reads
         (CallableIndexedLambdaValues.identity_faithful whole.indexed)
         (CellAwarePhysicalFunctionOrigins.observations profile) (CellAwarePhysicalFunctionOrigins.runtime_views profile)
         profile (CellAwareBuiltinValueOrigins.included profile) missing selectedBodies wellFormed runtime covers
-        sameLedger ports size
-        (fun header member admitted below less => (applications header member admitted).2 below
-          (Nat.lt_trans less smaller))
+        sameLedger ports size bundle
         valuePorts (CellAwareInvocationNamedValueBounds.included_root profile)
         (fun represented shape => CellAwareInvocationAcceptedIndirectReceipts.origins profile represented shape)
         (fun represented => CellAwareInvocationAcceptedIndirectReceipts.named_origins profile represented)
-        gateFaults guardFrames
-        (fun plan either => reflectedApplications plan (either.resolve_right fun impossible => impossible)))
+        gateFaults guardFrames) certified
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedNestedExpressions
 end

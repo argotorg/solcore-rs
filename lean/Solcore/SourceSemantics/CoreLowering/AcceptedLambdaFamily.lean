@@ -26,39 +26,45 @@ namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedLambda
 open Core Frontend SourceInference
 open CallableIndexedNamedGeneration (Prepared)
 open CellAwareInvocationAcceptedLambdaSites (LambdaSite)
-open CellAwareInvocationAcceptedNestedTrees (Nested)
+open CellAwareInvocationAcceptedNestedTrees (Nested IndirectRegime)
 
 variable {checked : SourceCoreCompatibleCatalog.Checked} {prepared : Prepared checked}
   {named : SourceCoreGeneralFunctions.Function} {source : TypedSource} {called : DeclarationInstantiation → Prop}
 
-/-- No nested site is a lambda site: every nested site's node has a form other
-than a lambda. -/
-theorem Nested.not_lambda {id : ExpressionId} (nested : Nested prepared named source called id)
-    (site : LambdaSite prepared named source id) : False := by
-  have lambdaForm := site.form
+/-- No nested site is a lambda: every nested site's node has a form other than
+a lambda. -/
+theorem Nested.not_lambda_form [regime : IndirectRegime] {id : ExpressionId}
+    (nested : Nested prepared named source called id) {node : ExpressionNode}
+    (found : source.lookupExpression? id = some node) {parameters : List TypedBinder} {result : TypeSystem.Ty}
+    {body : List StatementId} (lambdaForm : node.form = .lambda parameters result body) : False := by
   cases nested with
   | literal nestedSite | read nestedSite | unary nestedSite | binary nestedSite | conditional nestedSite
   | group nestedSite | pair nestedSite | index nestedSite | builtinValue nestedSite =>
-    have same := Option.some.inj (site.found.symm.trans nestedSite.found)
+    have same := Option.some.inj (found.symm.trans nestedSite.found)
     have syntactic := nestedSite.form
     rw [← same, lambdaForm] at syntactic
     cases syntactic with
     | literal atomic => cases atomic
   | call nestedSite | conversion nestedSite | builtin nestedSite | tuple nestedSite | constructor nestedSite
   | namedValue nestedSite | indirect nestedSite =>
-    have same := Option.some.inj (site.found.symm.trans nestedSite.found)
+    have same := Option.some.inj (found.symm.trans nestedSite.found)
     have shaped := nestedSite.form
     rw [← same, lambdaForm] at shaped
     cases shaped
   | array nestedSite =>
-    have same := Option.some.inj (site.found.symm.trans nestedSite.found)
+    have same := Option.some.inj (found.symm.trans nestedSite.found)
     have shaped := nestedSite.shape
     rw [← nestedSite.formEq, ← same, lambdaForm] at shaped
     cases shaped
   | memrefLoad nestedSite form | memrefStore nestedSite form =>
-    have same := Option.some.inj (site.found.symm.trans nestedSite.found)
+    have same := Option.some.inj (found.symm.trans nestedSite.found)
     rw [← same, lambdaForm] at form
     cases form
+
+/-- No nested site is a lambda site. -/
+theorem Nested.not_lambda [regime : IndirectRegime] {id : ExpressionId}
+    (nested : Nested prepared named source called id) (site : LambdaSite prepared named source id) : False :=
+  Nested.not_lambda_form nested site.found site.form
 
 variable {whole : SourceCoreUnifiedCompilation.Compiled} {diagnostics : SourceCoreDataPlaceFaultSites.Program}
   {code : Expr}
@@ -83,6 +89,52 @@ theorem ClosedLambda.of_closedNested
     ClosedLambda generation record called :=
   fun fuel scope expression lowered accepted => .inl (closed fuel scope expression lowered accepted)
 
+/-- No node of the nested check is a lambda: a reference has a form other
+than a lambda. -/
+theorem Checked.not_lambda_form [regime : IndirectRegime] {id : ExpressionId}
+    (nodeChecked : CellAwareInvocationAcceptedNestedCheck.Checked prepared named source called id)
+    {node : ExpressionNode} (found : source.lookupExpression? id = some node) {parameters : List TypedBinder}
+    {result : TypeSystem.Ty} {body : List StatementId} (lambdaForm : node.form = .lambda parameters result body) :
+    False := by
+  rcases nodeChecked with nested | reference | reference
+  · exact Nested.not_lambda_form nested found lambdaForm
+  all_goals
+    obtain ⟨reference⟩ := reference
+    have same := Option.some.inj (found.symm.trans reference.found)
+    have form := lambdaForm
+    rw [same, reference.form] at form
+    cases form
+
+/-- No node of the nested check is a lambda site. -/
+theorem Checked.not_lambda [regime : IndirectRegime] {id : ExpressionId}
+    (nodeChecked : CellAwareInvocationAcceptedNestedCheck.Checked prepared named source called id)
+    (site : LambdaSite prepared named source id) : False :=
+  Checked.not_lambda_form nodeChecked site.found site.form
+
+/-- The whole-row checks of a row whose Source has a lambda site. -/
+def NodeChecks (prepared : Prepared checked) (named : SourceCoreGeneralFunctions.Function) : Prop :=
+  (∃ id, Nonempty (LambdaSite prepared named (CallableIndexedNamedGeneration.source named) id)) →
+    Whole (CallableIndexedNamedGeneration.source named)
+
+/-- The decision of the node-level checks: the whole-row checks, or no lambda
+site at all. -/
+def nodeChecks? (prepared : Prepared checked) (named : SourceCoreGeneralFunctions.Function) :
+    Option (PLift (NodeChecks prepared named)) :=
+  match whole? (CallableIndexedNamedGeneration.source named) with
+  | some ⟨checks⟩ => some ⟨fun _ => checks⟩
+  | none =>
+    if free : candidateFree prepared named (CallableIndexedNamedGeneration.source named) = true then
+      some ⟨fun ⟨_, ⟨site⟩⟩ => (candidateFree_sound free site).elim⟩
+    else none
+
+/-- The node-level checks give a row's lambda checks. -/
+theorem NodeChecks.lambdaChecks
+    {generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code}
+    {record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key =
+      .ok named.specialized}
+    (checks : NodeChecks whole.indexed named) : LambdaChecks generation record :=
+  fun ⟨_, _, id, _, _, site⟩ => checks ⟨id, site⟩
+
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedLambdaChecks
 end
 
@@ -103,15 +155,17 @@ open Core Frontend SourceInference GeneralHeap ReadOnly CompatiblePayload CorePr
 open CallableIndexedOwnedFunctionState
 open CallableIndexedOwnedFunctionValues (Header Key OwnedKey)
 open CellAwareInvocationAcceptedNamedInvocation (rowIndex)
+open CellAwareInvocationAcceptedNestedTrees (IndirectRegime)
 
 variable {whole : SourceCoreUnifiedCompilation.Compiled}
   {headers : List (Header whole (Program.ofChecked whole.sourceProgram))}
   {keys : List (Key whole (Program.ofChecked whole.sourceProgram))}
 
 /-- The receipts of one family row with lambda sites: a `Row` whose nested
-closure is the closure with nested sites or lambda sites, with the row's
-lambda checks. -/
-structure LambdaRow (called : DeclarationInstantiation → Prop)
+closure is the sweep of its expression nodes, each a nested site at the
+regime's indirect sites, a rejected reference or a lambda site, with the
+whole-row checks when its Source has a lambda site. -/
+structure LambdaRow [regime : IndirectRegime] (called : DeclarationInstantiation → Prop)
     (header : Header whole (Program.ofChecked whole.sourceProgram)) where
   named : SourceCoreGeneralFunctions.Function
   diagnostics : SourceCoreDataPlaceFaultSites.Program
@@ -141,25 +195,38 @@ structure LambdaRow (called : DeclarationInstantiation → Prop)
       RecursiveNamedLambdaFormationHeads.nativePrefix (values := .initial whole.compatible.checked) header)
     (rowIndex generation record).body nativeType whole.indexed.layouts.definitions
   issuer : CellAwareNamedDiagnosticIssuer.Named whole.indexed named (diagnostics.reasonAt named.signature.key)
-  closed : CellAwareInvocationAcceptedLambdaChecks.ClosedLambda generation record called
-  lambdas : CellAwareInvocationAcceptedLambdaChecks.LambdaChecks generation record
+  nodes : ∀ id node, (CallableIndexedNamedGeneration.source named).lookupExpression? id = some node →
+    CellAwareInvocationAcceptedLambdaChecks.CheckedLambda whole.indexed named
+      (CallableIndexedNamedGeneration.source named) called id
+  lambdas : CellAwareInvocationAcceptedLambdaChecks.NodeChecks whole.indexed named
   ports : CellAwareInvocationAcceptedCallExpressions.Ports (headers := headers) generation record
   valuePorts : CellAwareInvocationAcceptedNestedTrees.NamedValuesOf whole.indexed.base.plan named.signature.key →
     CellAwareNamedValuePorts.ValuePorts generation headers
   bodyScope : Staging.Recursive.Scope
   bodySelected : (SelectedCompilationPhysicalProgramSupport.stages whole).Closure header.function bodyScope
 
-/-- A row whose accepted expressions are nested sites is a row with lambda
-sites. -/
+/-- A row whose expression nodes pass the nested check is a row with lambda
+sites: none of its nodes is a lambda site. -/
 def Row.toLambdaRow {called : DeclarationInstantiation → Prop}
-    {header : Header whole (Program.ofChecked whole.sourceProgram)} (row : Row (headers := headers) called header) :
+    {header : Header whole (Program.ofChecked whole.sourceProgram)} (row : Row (headers := headers) called header)
+    (nodes : ∀ id node, (CallableIndexedNamedGeneration.source row.named).lookupExpression? id = some node →
+      CellAwareInvocationAcceptedNestedCheck.Checked whole.indexed row.named
+        (CallableIndexedNamedGeneration.source row.named) called id) :
     LambdaRow (headers := headers) called header :=
   { row with
-    closed := CellAwareInvocationAcceptedLambdaChecks.ClosedLambda.of_closedNested row.closed
-    lambdas := CellAwareInvocationAcceptedLambdaChecks.LambdaChecks.of_closedNested row.closed }
+    nodes := fun id node found => .inl (nodes id node found)
+    lambdas := fun ⟨id, ⟨site⟩⟩ =>
+      (CellAwareInvocationAcceptedLambdaChecks.Checked.not_lambda (nodes id site.node site.found) site).elim }
+
+/-- A lambda row's accepted expressions are nested sites or lambda sites. -/
+theorem LambdaRow.closed [regime : IndirectRegime] {called : DeclarationInstantiation → Prop}
+    {header : Header whole (Program.ofChecked whole.sourceProgram)}
+    (row : LambdaRow (headers := headers) called header) :
+    CellAwareInvocationAcceptedLambdaChecks.ClosedLambda row.generation row.record called :=
+  CellAwareInvocationAcceptedLambdaChecks.closedLambda row.generation row.record row.nodes
 
 /-- The Source inputs of a lambda row are its named inputs' binders. -/
-theorem LambdaRow.sourceInputs {called : DeclarationInstantiation → Prop}
+theorem LambdaRow.sourceInputs [regime : IndirectRegime] {called : DeclarationInstantiation → Prop}
     {header : Header whole (Program.ofChecked whole.sourceProgram)}
     (row : LambdaRow (headers := headers) called header) :
     (CallableIndexedNamedGeneration.source row.named).inputs = row.named.inputs.map Prod.fst := by
@@ -170,7 +237,7 @@ theorem LambdaRow.sourceInputs {called : DeclarationInstantiation → Prop}
 /-- A closure an accepted lambda site of a lambda row's header formed has the
 row's issued diagnostics: the base and the places of both are the program's
 issued ones, so the leaf's compilation has the row's fault-site function. -/
-theorem LambdaRow.tie {called : DeclarationInstantiation → Prop}
+theorem LambdaRow.tie [regime : IndirectRegime] {called : DeclarationInstantiation → Prop}
     {header : Header whole (Program.ofChecked whole.sourceProgram)}
     (row : LambdaRow (headers := headers) called header) {function : Dynamic.Closure}
     {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
@@ -274,7 +341,8 @@ theorem reached (size : Nat) :
         callee.globals = whole.indexed.base.globals.length :=
       fun callee calleeMember calleeAdmitted => (rows callee calleeMember calleeAdmitted).sameGlobals
     exact CellAwareInvocationAcceptedNestedExpressions.reached_expressions row.generation row.record called
-      row.closed row.lambdas header row.sameNamed member row.issued row.issuer row.sourceInputs row.native profile owner
+      row.closed row.lambdas.lambdaChecks header row.sameNamed member row.issued row.issuer row.sourceInputs
+      row.native profile owner
       keyPhysical stages child faults size (lambda_row_source row selected) completion.result.extension
       (CellAwareInvocationAcceptedNamedInvocation.reads row.generation row.record row.issuer receiver
         (lambda_row_unique support row))
@@ -283,10 +351,12 @@ theorem reached (size : Nat) :
       support.registryBodies wellFormed row.ports applications row.valuePorts
       (CellAwareInvocationAcceptedNestedBounds.indirectFaults receiver child)
       (fun issued => guard_frame artifact checked wellFormed header selected (row.sameNamed ▸ issued))
-      (fun plan noLambdas _grade below => CellAwareInvocationAcceptedIndirectLeaves.preserves_application profile
-        stages faults owner keyPhysical wellFormed noLambdas plan sizes below)
-      (fun plan noLambdas _grade below => CellAwareInvocationAcceptedIndirectLeaves.reflects_application profile
-        stages faults owner keyPhysical wellFormed noLambdas plan sizes below)
+      (fun plan either _grade below => CellAwareInvocationAcceptedIndirectLeaves.preserves_application profile
+        stages faults owner keyPhysical wellFormed (either.resolve_right fun impossible => impossible) plan sizes
+        below)
+      (fun plan either _grade below => CellAwareInvocationAcceptedIndirectLeaves.reflects_application profile
+        stages faults owner keyPhysical wellFormed (either.resolve_right fun impossible => impossible) plan sizes
+        below)
 
 include profile receiver support artifact checked wellFormed rows in
 /-- The direct-call head's application input holds for every admitted header
@@ -439,10 +509,12 @@ theorem reached_of_family {called : DeclarationInstantiation → Prop}
     valuePorts (CellAwareInvocationAcceptedNestedBounds.indirectFaults receiver child)
     (fun issued => CellAwareInvocationAcceptedCallFamily.guard_frame artifact checked wellFormed header selectedChild
       (aligned.named ▸ issued))
-    (fun plan noLambdas _grade below => CellAwareInvocationAcceptedIndirectLeaves.preserves_application
-      callableProfile stages faults owner keyPhysical wellFormed noLambdas plan sizes below)
-    (fun plan noLambdas _grade below => CellAwareInvocationAcceptedIndirectLeaves.reflects_application
-      callableProfile stages faults owner keyPhysical wellFormed noLambdas plan sizes below)
+    (fun plan either _grade below => CellAwareInvocationAcceptedIndirectLeaves.preserves_application
+      callableProfile stages faults owner keyPhysical wellFormed (either.resolve_right fun impossible => impossible)
+      plan sizes below)
+    (fun plan either _grade below => CellAwareInvocationAcceptedIndirectLeaves.reflects_application
+      callableProfile stages faults owner keyPhysical wellFormed (either.resolve_right fun impossible => impossible)
+      plan sizes below)
 
 end Solcore.SourceSemantics.CoreLowering.CellAwarePublicAcceptedCallRoot
 end
