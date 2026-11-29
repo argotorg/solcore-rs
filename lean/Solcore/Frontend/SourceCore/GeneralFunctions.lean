@@ -2121,7 +2121,7 @@ def lowerWithProjector (program : CheckedProgram) (projectType : Projector)
           let key ← methodKey context raw selected.method
           let arguments ← [left, right].mapM fun argument => child fuel source scope argument reasonAt
           invoke projectType context scope raw key (SourceCoreCalls.packArguments arguments) callables
-    | .methodCall _ _ arguments => do
+    | .methodCall _ _ _ arguments => do
         if ordinary.isEmpty then child fuel (withNode source raw) scope id reasonAt
         else
           let selected ← (SourceCompilationPlan.checkedMethodCallMethod program caller raw available)

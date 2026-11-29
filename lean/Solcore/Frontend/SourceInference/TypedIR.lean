@@ -413,9 +413,11 @@ inductive ExpressionForm where
   /-- `T.m(args)`, or a bare `m(args)` that names a trait's method: the method
   `method` of the trait `trait` at its arguments. The node's requirements are
   the trait's at one instantiation of its parameters, then the method's `where`
-  predicates', as an operator's node's are. -/
+  predicates', as an operator's node's are. `typeArguments` are the method's
+  own type arguments, in the order of its own type parameters; as no trait
+  method has type parameters of its own yet, every call records none. -/
   | methodCall (trait : Resolved.DeclarationId) (method : String)
-      (arguments : List ExpressionId)
+      (typeArguments : List Ty) (arguments : List ExpressionId)
   /-- A literal that its type's `fromInteger` makes, at a type whose builtin
   `Int` the node's requirement proves: the builtin's at a builtin integer type,
   an implementation's at a program's type. `integerLiteral` is a literal at a
@@ -556,7 +558,7 @@ def references : ExpressionForm → List NodeId
   | .elementRef base key => [NodeId.expression base, NodeId.expression key]
   | .memrefLoad target => [NodeId.expression target]
   | .memrefStore target stored => [NodeId.expression target, NodeId.expression stored]
-  | .methodCall _ _ arguments => arguments.map NodeId.expression
+  | .methodCall _ _ _ arguments => arguments.map NodeId.expression
   | .fromIntegerLiteral _ _ => []
 
 end ExpressionForm
@@ -794,7 +796,8 @@ def applySubstitution (substitution : Substitution) : ExpressionForm → Express
     | .elementRef base key => .elementRef base key
     | .memrefLoad target => .memrefLoad target
     | .memrefStore target stored => .memrefStore target stored
-    | .methodCall trait method arguments => .methodCall trait method arguments
+    | .methodCall trait method typeArguments arguments =>
+        .methodCall trait method (typeArguments.map substitution.apply) arguments
     | .fromIntegerLiteral source resolution =>
         .fromIntegerLiteral source (resolution.applySubstitution substitution)
 

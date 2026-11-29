@@ -191,10 +191,11 @@ inductive Selection (program : CheckedProgram) (caller : Specialized)
         { node with type := node.rawType, requirements, coercions := [] } selection) = .ok ()) :
       Selection program caller node available selection.method.specialized
   | methodCall {requirements : List RequirementId} {trait : Resolved.DeclarationId} {method : String}
-      {arguments : List ExpressionId}
+      {typeArguments : List TypeSystem.Ty} {arguments : List ExpressionId}
       {selection : SourceCompilationPlan.CheckedRuntimeOperatorMethod}
       (owned : SourceCompilationPlan.ordinaryOwnedRequirements? node = some requirements)
-      (nonempty : requirements ≠ []) (form : node.form = .methodCall trait method arguments)
+      (nonempty : requirements ≠ [])
+      (form : node.form = .methodCall trait method typeArguments arguments)
       (selected : SourceCompilationPlan.checkedMethodCallMethod program caller
         { node with type := node.rawType, requirements, coercions := [] } available = .ok selection)
       (boundary : SourceCompilationPlan.validateStagedCallBoundary caller
@@ -363,13 +364,13 @@ private theorem operator_origins {program : CheckedProgram}
               SourceCompilationPlan.checkedUnaryOperatorMethod program caller ownedNode available operator
           | .binary _ operator _ =>
               SourceCompilationPlan.checkedBinaryOperatorMethod program caller ownedNode available operator
-          | .methodCall _ _ _ =>
+          | .methodCall _ _ _ _ =>
               SourceCompilationPlan.checkedMethodCallMethod program caller ownedNode available
           | _ => throw (.unsupportedRequirements requirements)
         let arguments ← match ownedNode.form with
           | .unary _ operand => pure [operand]
           | .binary left _ right => pure [left, right]
-          | .methodCall _ _ arguments => pure arguments
+          | .methodCall _ _ _ arguments => pure arguments
           | _ => throw (.unsupportedRequirements requirements)
         SourceCompilationPlan.validateStagedCallBoundary caller ownedNode arguments
           selection.method.specialized
@@ -679,7 +680,7 @@ theorem selection_key_not_catalog {program : CheckedProgram}
       obtain ⟨_, _, _, _, _, ⟨receipt⟩⟩ := CallablePreparedMethodSelection.binary_of_accepted selected
       exact excluded _ receipt.selected.toSelection same.symm
   | methodCall _ _ _ selected _ _ =>
-      obtain ⟨_, _, _, _, _, _, _, _, ⟨receipt⟩⟩ := CallablePreparedMethodSelection.methodCall_of_accepted selected
+      obtain ⟨_, _, _, _, _, _, _, _, _, ⟨receipt⟩⟩ := CallablePreparedMethodSelection.methodCall_of_accepted selected
       exact excluded _ receipt.selected.toSelection same.symm
 
 private theorem exact_member_eq {plan : Plan} {key : SourceSpecialization.SpecializationKey}

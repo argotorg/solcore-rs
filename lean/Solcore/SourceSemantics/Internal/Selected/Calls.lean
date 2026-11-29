@@ -691,7 +691,7 @@ theorem traitMethodCall_formType
         (ParameterSubstitution.apply (signature.parameters.zip traitArguments))).map
           substitution.apply)) :
     ExpressionFormHasRawType semanticSource active
-        ((ExpressionForm.methodCall signature.id method.name
+        ((ExpressionForm.methodCall signature.id method.name []
           (arguments.map (·.id))).applySubstitution substitution)
         (substitution.apply (Ty.productMany (method.returnTypes.map
           (ParameterSubstitution.apply (signature.parameters.zip traitArguments)))))

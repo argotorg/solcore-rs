@@ -1544,8 +1544,8 @@ def traitMethodCallPredicates (signature : ProgramTraitSignature)
 its trait's parameters take fresh types (`freshTraitArguments`), the arguments unify with the
 method's parameter types there and the call has the product of its result types, and its
 requirements are the trait at those types, then the method's `where` predicates there
-(`traitMethodCallPredicates`). It records `ExpressionForm.methodCall`, whose rule is
-`MethodProfileInstantiates`. -/
+(`traitMethodCallPredicates`). It records `ExpressionForm.methodCall` with none of the method's
+own type arguments, whose rule is `MethodProfileInstantiates`. -/
 def recordTraitMethodCall (context : Context) (source : Syntax.Expr) (call : ExpressionId)
     (signature : ProgramTraitSignature) (method : ProgramTraitMethodSignature)
     (arguments : List InferredExpression) (expected : Option Ty) (state : State) :
@@ -1561,7 +1561,7 @@ def recordTraitMethodCall (context : Context) (source : Syntax.Expr) (call : Exp
   let (requirements, state) := state.addRequirementsWithIds predicates
   recordExpressionWithExpected context source call
     (Ty.productMany (method.returnTypes.map substitution.apply))
-    (.methodCall signature.id method.name (arguments.map (·.id))) requirements expected state
+    (.methodCall signature.id method.name [] (arguments.map (·.id))) requirements expected state
 
 /-- The steps of a successful trait method call: the fresh types its trait's parameters take, its
 arguments' unification with the method's parameter types there, its requirements and its node. -/
@@ -1582,7 +1582,7 @@ theorem recordTraitMethodCall_ok {context : Context} {source : Syntax.Expr} {cal
       recordExpressionWithExpected context source call
         (Ty.productMany (method.returnTypes.map
           (ParameterSubstitution.apply (signature.parameters.zip traitArguments))))
-        (.methodCall signature.id method.name (arguments.map (·.id)))
+        (.methodCall signature.id method.name [] (arguments.map (·.id)))
         (unifiedState.addRequirementsWithIds predicates).1 expected
         (unifiedState.addRequirementsWithIds predicates).2 = .ok result := by
   unfold recordTraitMethodCall at success

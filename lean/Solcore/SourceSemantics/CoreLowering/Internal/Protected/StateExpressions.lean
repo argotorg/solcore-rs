@@ -489,7 +489,7 @@ def actualOperandIds : ExpressionForm → List ExpressionId
   | .elementRef base key => [base, key]
   | .memrefLoad reference => [reference]
   | .memrefStore reference stored => [reference, stored]
-  | .methodCall _ _ arguments => arguments
+  | .methodCall _ _ _ arguments => arguments
   | .literal _ | .integerLiteral _ _ | .reference _ _ | .lambda _ _ _ | .proxy _
   | .fromIntegerLiteral _ _ => []
 

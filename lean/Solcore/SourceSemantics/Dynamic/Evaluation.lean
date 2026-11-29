@@ -1087,11 +1087,12 @@ mutual
     primary requirement selects on their values, as an operator's method is run
     (`BinaryOperationApplies.method`). The selection's trait name is left free:
     the primary requirement's goal names the trait, and under typing it is the
-    call's own (`OperatorMethodSelected.trait_of_methodProfile`). -/
+    call's own (`OperatorMethodSelected.trait_of_methodProfile`). The method's own
+    type arguments are left free too: under typing the call records none. -/
     | methodCall
         {context evidence source environment before argumentsHeap after trait method
-          arguments requirements coercions owned argumentValues traitName bodyInstance
-          calleeEvidence result}
+          typeArguments arguments requirements coercions owned argumentValues traitName
+          bodyInstance calleeEvidence result}
         (layout : OrdinaryRequirementLayout requirements coercions owned)
         (arguments_evaluate : ExpressionsEvaluate program context evidence source
           environment before arguments argumentValues argumentsHeap)
@@ -1100,7 +1101,7 @@ mutual
         (invokes : BodyInvokes program bodyInstance calleeEvidence argumentsHeap
           argumentValues result after) :
         ExpressionFormEvaluates program context evidence source environment before
-          (.methodCall trait method arguments) requirements coercions result after
+          (.methodCall trait method typeArguments arguments) requirements coercions result after
     /-- A literal that its type's `fromInteger` makes, at a builtin integer
     type: the builtin's, which constructs its value as `integerLiteral` does. -/
     | fromIntegerLiteralBuiltin

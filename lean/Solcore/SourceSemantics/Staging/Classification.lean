@@ -525,9 +525,10 @@ mutual
     | methodCall
         {scope : StageScope} {id : ExpressionId} {node : ExpressionNode}
         {trait : Resolved.DeclarationId} {method : String}
+        {typeArguments : List TypeSystem.Ty}
         {arguments : List ExpressionId} {argumentStages : List Stage}
         (contains : SourceSemantics.ContainsExpression source id node)
-        (form_eq : node.form = .methodCall trait method arguments)
+        (form_eq : node.form = .methodCall trait method typeArguments arguments)
         (argumentsStage :
           ExpressionsHaveStages source scope arguments argumentStages) :
         HasStage source scope id .deferred

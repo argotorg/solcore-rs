@@ -1917,7 +1917,7 @@ theorem recordTraitMethodCall_record
     ∃ type requirements before,
       before.nodes = state.nodes ∧ before.nextOccurrence = state.nextOccurrence ∧
       recordExpressionWithExpected context source call type
-        (.methodCall signature.id method.name (arguments.map (·.id))) requirements expected
+        (.methodCall signature.id method.name [] (arguments.map (·.id))) requirements expected
           before = .ok result := by
   obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
     recorded⟩ := recordTraitMethodCall_ok success

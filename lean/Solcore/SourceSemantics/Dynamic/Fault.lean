@@ -1792,25 +1792,25 @@ mutual
     /-- A trait's method called by its name faults with its first faulting
     argument, as a direct call does. -/
     | methodCallArguments
-        {context evidence source environment before after trait method arguments
-          requirements coercions owned reason}
+        {context evidence source environment before after trait method typeArguments
+          arguments requirements coercions owned reason}
         (layout : OrdinaryRequirementLayout requirements coercions owned)
         (fault : ExpressionsFault program context evidence source environment
           before arguments reason after) :
         ExpressionFormFaults program context evidence source environment before
-          (.methodCall trait method arguments) requirements coercions reason after
+          (.methodCall trait method typeArguments arguments) requirements coercions reason after
     /-- Its arguments evaluated, it faults with the first of its own
     requirements that closes to no evidence, as an operator's method does
     (`BinaryOperationFaults.requirement`). -/
     | methodCallRequirement
-        {context evidence source environment before after trait method arguments
-          requirements coercions owned argumentValues failed}
+        {context evidence source environment before after trait method typeArguments
+          arguments requirements coercions owned argumentValues failed}
         (layout : OrdinaryRequirementLayout requirements coercions owned)
         (arguments_evaluate : ExpressionsEvaluate program context evidence source
           environment before arguments argumentValues after)
         (fault : RequirementListFaults context evidence owned failed) :
         ExpressionFormFaults program context evidence source environment before
-          (.methodCall trait method arguments) requirements coercions
+          (.methodCall trait method typeArguments arguments) requirements coercions
           (.unsatisfiedRequirement failed) after
     /-- Its arguments evaluated, it faults with the selected method's body's
     fault, as an operator's method does (`BinaryOperationFaults.method`). The
@@ -1819,8 +1819,8 @@ mutual
     (`OperatorMethodSelected.trait_of_methodProfile`). -/
     | methodCallBody
         {context evidence source environment before argumentsHeap after trait method
-          arguments requirements coercions owned argumentValues traitName bodyInstance
-          calleeEvidence reason}
+          typeArguments arguments requirements coercions owned argumentValues traitName
+          bodyInstance calleeEvidence reason}
         (layout : OrdinaryRequirementLayout requirements coercions owned)
         (arguments_evaluate : ExpressionsEvaluate program context evidence source
           environment before arguments argumentValues argumentsHeap)
@@ -1829,7 +1829,7 @@ mutual
         (fault : BodyFaults program bodyInstance calleeEvidence argumentsHeap
           argumentValues reason after) :
         ExpressionFormFaults program context evidence source environment before
-          (.methodCall trait method arguments) requirements coercions reason after
+          (.methodCall trait method typeArguments arguments) requirements coercions reason after
     /-- A literal that its type's `fromInteger` makes faults where its
     requirement is unavailable, as `integerLiteral` does. -/
     | fromIntegerRequirement

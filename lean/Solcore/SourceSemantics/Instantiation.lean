@@ -761,7 +761,8 @@ def applyExpressionForm (substitution : ParameterSubstitution) :
   | .elementRef base index => .elementRef base index
   | .memrefLoad reference => .memrefLoad reference
   | .memrefStore reference value => .memrefStore reference value
-  | .methodCall trait method arguments => .methodCall trait method arguments
+  | .methodCall trait method typeArguments arguments =>
+      .methodCall trait method (typeArguments.map substitution.apply) arguments
   | .fromIntegerLiteral source resolution =>
       .fromIntegerLiteral source
         (applyIntegerLiteralResolution substitution resolution)

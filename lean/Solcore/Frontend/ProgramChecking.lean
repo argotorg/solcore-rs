@@ -536,7 +536,7 @@ def operatorMethodName? : SourceInference.ExpressionForm → Option String
       match SourceInference.Detail.unaryOperatorDispatch operator with
       | .traitMethod _ name => some name
       | .function _ => none
-  | .methodCall _ name _ => some name
+  | .methodCall _ name _ _ => some name
   | _ => none
 
 /-- The method requirements that a trait method's closure adds after its own

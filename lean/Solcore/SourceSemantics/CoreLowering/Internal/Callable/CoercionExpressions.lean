@@ -274,7 +274,7 @@ theorem delegated_of_accepted {ordinary : List RequirementId}
     simp only [Delegates, form] at delegates
     simp [rawNode, found, form, ordinaryAccepted, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at accepted ⊢
     exact accepted
-  | methodCall trait method arguments =>
+  | methodCall trait method typeArguments arguments =>
     simp only [Delegates, form] at delegates
     simp [rawNode, found, form, ordinaryAccepted, delegates, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at accepted ⊢
     exact accepted

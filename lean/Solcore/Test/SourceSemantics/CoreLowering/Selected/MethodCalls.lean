@@ -74,7 +74,7 @@ private def operatorAsMethodCall (program : CheckedProgram) (name : String) : IO
     typedBody := { function.typedBody with nodes := function.typedBody.nodes.map fun
       | .expression node => match node.form, node.requirements with
         | .binary left .add right, _ :: _ =>
-            .expression { node with form := .methodCall trait.id "add" [left, right] }
+            .expression { node with form := .methodCall trait.id "add" [] [left, right] }
         | _, _ => .expression node
       | other => other } })
 
@@ -110,7 +110,7 @@ private def callAsMethodCall (program : CheckedProgram) (name : String) : IO Che
         | .success evidence => pure (goal, PredicateEvidence.implementation evidence)
         | _ => throw (IO.userError s!"{name}: Mix is not resolved at the arguments' types")
   let fresh : RequirementId := ⟨(function.solvedRequirements.map (·.id.index)).foldl max 0 + 1⟩
-  let node := { call with form := .methodCall trait.id "mix" arguments, requirements := [fresh] }
+  let node := { call with form := .methodCall trait.id "mix" [] arguments, requirements := [fresh] }
   pure (replaceFunction program { function with
     solvedRequirements := function.solvedRequirements ++ [{ id := fresh, predicate := goal, evidence }]
     typedBody := { source with nodes := source.nodes.filterMap fun

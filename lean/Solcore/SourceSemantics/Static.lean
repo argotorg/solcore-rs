@@ -762,7 +762,8 @@ mutual
     parameter types and the call the product of its result types, and the
     node's own requirements prove the trait at that instantiation, then the
     method's `where` predicates, as an operator's prove its trait's
-    (`BinaryOperatorHasType.trait`). -/
+    (`BinaryOperatorHasType.trait`). The call records none of the method's own
+    type arguments, as no trait method has type parameters of its own yet. -/
     | methodCall
         {context : Context} {trait : Resolved.DeclarationId} {method : String}
         {arguments : List ExpressionId} {subject : TypeSystem.Ty}
@@ -773,7 +774,7 @@ mutual
         (evidence : RequirementSequenceProves context requirements predicates)
         (arguments_type : ExpressionsHaveTypes source context arguments
           parameterTypes) :
-        ExpressionFormHasRawType source context (.methodCall trait method arguments)
+        ExpressionFormHasRawType source context (.methodCall trait method [] arguments)
           (TypeSystem.Ty.productMany returnTypes) (.ordinary requirements)
     /-- A literal that its type's `fromInteger` makes has its resolution's
     target type, and its one requirement proves the builtin `Int` there. -/

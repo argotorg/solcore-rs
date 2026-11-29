@@ -1858,7 +1858,7 @@ private def lowerExpressionNodeWith {error : Type} (lift : Error → error)
                 loweredRight.consumedRequirements ++
                 plan.consumedRequirements
             }
-  | .methodCall trait method arguments => do
+  | .methodCall trait method _ arguments => do
       let plan ← onRequiredMethodCall scope node trait method arguments
       if plan.consumedRequirements != node.requirements then
         failWith lift (.occurrence id.occurrence)
@@ -1986,7 +1986,7 @@ private def lowerExpressionNodeWith {error : Type} (lift : Error → error)
               (.unsupportedExpression .memrefLoad)
           | .memrefStore _ _ => failWith lift (.occurrence id.occurrence)
               (.unsupportedExpression .memrefStore)
-          | .methodCall _ _ _ => failWith lift (.occurrence id.occurrence)
+          | .methodCall _ _ _ _ => failWith lift (.occurrence id.occurrence)
               (.unsupportedExpression .methodCall)
           | .fromIntegerLiteral _ _ => failWith lift (.occurrence id.occurrence)
               (.unsupportedExpression .fromIntegerLiteral)
@@ -3220,7 +3220,7 @@ private def evaluateStagedValueNodeWith {error : Type}
           | .elementRef _ _ => failWith lift site (.unsupportedExpression .elementRef)
           | .memrefLoad _ => failWith lift site (.unsupportedExpression .memrefLoad)
           | .memrefStore _ _ => failWith lift site (.unsupportedExpression .memrefStore)
-          | .methodCall _ _ _ => failWith lift site (.unsupportedExpression .methodCall)
+          | .methodCall _ _ _ _ => failWith lift site (.unsupportedExpression .methodCall)
           | .fromIntegerLiteral _ _ =>
               failWith lift site (.unsupportedExpression .fromIntegerLiteral)
           | .integerLiteral _ _ =>

@@ -407,7 +407,10 @@ private theorem recover_expression_form (original : ExpressionForm)
   | elementRef base index => rfl
   | memrefLoad reference => rfl
   | memrefStore reference value => rfl
-  | methodCall trait method arguments => rfl
+  | methodCall trait method typeArguments arguments =>
+      exact congrArg (fun selected => ExpressionForm.methodCall trait method selected arguments)
+        (recover_types leftClosed rightClosed typeArguments leftLocal rightLocal
+          (ExpressionForm.methodCall.inj same).2.2.1)
   | fromIntegerLiteral value resolution =>
       exact congrArg (ExpressionForm.fromIntegerLiteral value)
         (recover_integer leftClosed rightClosed resolution leftLocal rightLocal

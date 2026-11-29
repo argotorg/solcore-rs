@@ -565,7 +565,7 @@ def analyzeExpressionFormWith (source : TypedSource) (expression : ExpressionId)
       let (_, state) ← analyzeExpression state reference
       let (_, state) ← analyzeExpression state value
       pure (.deferred, state)
-  | .methodCall _ _ arguments => do
+  | .methodCall _ _ _ arguments => do
       let (_, state) ←
         analyzeExpressionListWith analyzeExpression arguments state
       pure (.deferred, state)

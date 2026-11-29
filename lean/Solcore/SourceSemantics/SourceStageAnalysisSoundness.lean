@@ -1756,7 +1756,7 @@ theorem analyzeExpressionFormWith_sound
                 expressionSound middleState value indexStage nextState
                   middleValid indexResult
               exact ⟨finalValid, .memrefStore contains form baseStages indexStages⟩
-  | methodCall trait method arguments =>
+  | methodCall trait method typeArguments arguments =>
       simp only [analyzeExpressionFormWith, form] at success
       cases analyzed : analyzeExpressionListWith analyzeExpression arguments
           state with

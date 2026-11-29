@@ -9261,7 +9261,7 @@ theorem recordTraitMethodCall_steps_inferenceProperties
     (recorded : recordExpressionWithExpected context source call
       (Ty.productMany (method.returnTypes.map
         (ParameterSubstitution.apply (signature.parameters.zip traitArguments))))
-      (.methodCall signature.id method.name (arguments.map (·.id)))
+      (.methodCall signature.id method.name [] (arguments.map (·.id)))
       (unifiedState.addRequirementsWithIds predicates).1 expected
       (unifiedState.addRequirementsWithIds predicates).2 = .ok result) :
     state.InferenceProgress unifiedState ∧ unifiedState.InferenceProgress result.2 ∧

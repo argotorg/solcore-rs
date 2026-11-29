@@ -296,6 +296,7 @@ private def expressionTypes : ExpressionForm → List Ty
   | .newArray element _ => [element]
   | .arrayLiteral element _ => [element]
   | .toArray element _ => [element]
+  | .methodCall _ _ typeArguments _ => typeArguments
   | .literal _
   | .group _
   | .tuple _
@@ -309,8 +310,7 @@ private def expressionTypes : ExpressionForm → List Ty
   | .arraySlice _ _ _
   | .elementRef _ _
   | .memrefLoad _
-  | .memrefStore _ _
-  | .methodCall _ _ _ => []
+  | .memrefStore _ _ => []
 
 private def expressionBinders : ExpressionForm → List TypedBinder
   | .lambda parameters _ _ => parameters
@@ -513,8 +513,10 @@ private theorem expression_congr {left right : Substitution} {form : ExpressionF
     exact congrArg (fun element => ExpressionForm.arrayLiteral element elements) same.head
   | toArray _ slice =>
     exact congrArg (fun element => ExpressionForm.toArray element slice) same.head
+  | methodCall trait method _ arguments =>
+    exact congrArg (fun types => ExpressionForm.methodCall trait method types arguments) same.map
   | literal | group | tuple | unary | binary | conditional | member | index | arrayLength
-  | arrayIndex | arraySlice | elementRef | memrefLoad | memrefStore | methodCall => rfl
+  | arrayIndex | arraySlice | elementRef | memrefLoad | memrefStore => rfl
 
 private theorem instruction_congr {left right : Substitution} {instruction : MatchPatternInstruction}
     (same : Agree left right (instructionTypes instruction))

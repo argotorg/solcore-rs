@@ -1899,7 +1899,7 @@ private def typingChildren : ExpressionForm → List ExpressionId
   | .elementRef base key => [base, key]
   | .memrefLoad reference => [reference]
   | .memrefStore reference stored => [reference, stored]
-  | .methodCall _ _ arguments => arguments
+  | .methodCall _ _ _ arguments => arguments
   | _ => []
 
 private theorem atomic_free {form : ExpressionForm} (atomic : CompatibleExpressionLiterals.Atomic form) :

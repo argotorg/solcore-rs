@@ -487,8 +487,8 @@ mutual
     | methodCall
         {size_arguments_evaluate size_invokes : Nat}
         {context evidence source environment before argumentsHeap after trait method
-          arguments requirements coercions owned argumentValues traitName bodyInstance
-          calleeEvidence result}
+          typeArguments arguments requirements coercions owned argumentValues traitName
+          bodyInstance calleeEvidence result}
         (layout : OrdinaryRequirementLayout requirements coercions owned)
         (arguments_evaluate : ExpressionsEvaluate program size_arguments_evaluate context
           evidence source environment before arguments argumentValues argumentsHeap)
@@ -497,7 +497,7 @@ mutual
         (invokes : BodyInvokes program size_invokes bodyInstance calleeEvidence
           argumentsHeap argumentValues result after) :
         ExpressionFormEvaluates program (stepSize [size_arguments_evaluate, size_invokes])
-          context evidence source environment before (.methodCall trait method arguments)
+          context evidence source environment before (.methodCall trait method typeArguments arguments)
           requirements coercions result after
     | fromIntegerLiteralBuiltin
         {context evidence source environment heap literal resolution requirements
@@ -3287,30 +3287,30 @@ mutual
           coercions reason after
     | methodCallArguments
         {size_fault : Nat}
-        {context evidence source environment before after trait method arguments
-          requirements coercions owned reason}
+        {context evidence source environment before after trait method typeArguments
+          arguments requirements coercions owned reason}
         (layout : OrdinaryRequirementLayout requirements coercions owned)
         (fault : ExpressionsFault program size_fault context evidence source environment
           before arguments reason after) :
         ExpressionFormFaults program (stepSize [size_fault]) context evidence source
-          environment before (.methodCall trait method arguments) requirements coercions
+          environment before (.methodCall trait method typeArguments arguments) requirements coercions
           reason after
     | methodCallRequirement
         {size_arguments_evaluate : Nat}
-        {context evidence source environment before after trait method arguments
-          requirements coercions owned argumentValues failed}
+        {context evidence source environment before after trait method typeArguments
+          arguments requirements coercions owned argumentValues failed}
         (layout : OrdinaryRequirementLayout requirements coercions owned)
         (arguments_evaluate : ExpressionsEvaluate program size_arguments_evaluate context
           evidence source environment before arguments argumentValues after)
         (fault : RequirementListFaults context evidence owned failed) :
         ExpressionFormFaults program (stepSize [size_arguments_evaluate]) context evidence
-          source environment before (.methodCall trait method arguments) requirements
+          source environment before (.methodCall trait method typeArguments arguments) requirements
           coercions (.unsatisfiedRequirement failed) after
     | methodCallBody
         {size_arguments_evaluate size_fault : Nat}
         {context evidence source environment before argumentsHeap after trait method
-          arguments requirements coercions owned argumentValues traitName bodyInstance
-          calleeEvidence reason}
+          typeArguments arguments requirements coercions owned argumentValues traitName
+          bodyInstance calleeEvidence reason}
         (layout : OrdinaryRequirementLayout requirements coercions owned)
         (arguments_evaluate : ExpressionsEvaluate program size_arguments_evaluate context
           evidence source environment before arguments argumentValues argumentsHeap)
@@ -3319,7 +3319,7 @@ mutual
         (fault : BodyFaults program size_fault bodyInstance calleeEvidence argumentsHeap
           argumentValues reason after) :
         ExpressionFormFaults program (stepSize [size_arguments_evaluate, size_fault])
-          context evidence source environment before (.methodCall trait method arguments)
+          context evidence source environment before (.methodCall trait method typeArguments arguments)
           requirements coercions reason after
     | fromIntegerRequirement
         {context evidence source environment heap literal resolution requirements

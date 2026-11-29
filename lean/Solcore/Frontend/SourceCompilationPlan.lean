@@ -1527,7 +1527,7 @@ def checkedMethodCallMethod (program : CheckedProgram)
     (caller : SourceSpecialization.SpecializedFunction)
     (node : ExpressionNode) (available : RuntimeEvidenceEnvironment) :
     Except RuntimeError CheckedRuntimeOperatorMethod := do
-  let .methodCall callTrait methodName argumentIds := node.form
+  let .methodCall callTrait methodName _ argumentIds := node.form
     | throw (.unsupportedRequirements node.requirements)
   let requirements ← match ordinaryOwnedRequirements? node with
     | some requirements => pure requirements
@@ -2286,7 +2286,7 @@ private def validateExpressionMetadata
       validateUnaryOperatorRequirementLayout specialized node operator
   | .binary _ operator _ =>
       validateBinaryOperatorRequirementLayout specialized node operator
-  | .methodCall _ _ _ =>
+  | .methodCall _ _ _ _ =>
       validateMethodCallRequirementLayout specialized node
   | _ =>
       match ordinaryOwnedRequirements? node with
@@ -2500,13 +2500,13 @@ private def extendOperatorMethodPlan (program : CheckedProgram)
       | .binary _ operator _ =>
           checkedBinaryOperatorMethod program specialized ownedNode available
             operator
-      | .methodCall _ _ _ =>
+      | .methodCall _ _ _ _ =>
           checkedMethodCallMethod program specialized ownedNode available
       | _ => throw (.unsupportedRequirements requirements)
     let arguments ← match ownedNode.form with
       | .unary _ operand => pure [operand]
       | .binary left _ right => pure [left, right]
-      | .methodCall _ _ arguments => pure arguments
+      | .methodCall _ _ _ arguments => pure arguments
       | _ => throw (.unsupportedRequirements requirements)
     validateStagedCallBoundary specialized ownedNode arguments
       selection.method.specialized
@@ -2539,7 +2539,7 @@ private def validateSpecializationEvidenceAndExtend
     match sourceNode with
     | .expression node =>
         match node.form with
-        | .unary _ _ | .binary _ _ _ | .methodCall _ _ _ =>
+        | .unary _ _ | .binary _ _ _ | .methodCall _ _ _ _ =>
             extended ← extendOperatorMethodPlan program helperBudget extended
               specialized available node
         | _ => pure ()

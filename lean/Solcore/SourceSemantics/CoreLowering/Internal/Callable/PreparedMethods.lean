@@ -188,8 +188,8 @@ theorem methodCall_of_accepted {program : CheckedProgram} {caller : SourceSpecia
     {node : ExpressionNode} {available : SourceTypedRuntime.RuntimeEvidenceEnvironment}
     {selection : SourceCompilationPlan.CheckedRuntimeOperatorMethod}
     (accepted : SourceCompilationPlan.checkedMethodCallMethod program caller node available = .ok selection) :
-    ∃ trait methodName arguments signature methodIds,
-      node.form = .methodCall trait methodName arguments ∧
+    ∃ trait methodName typeArguments arguments signature methodIds,
+      node.form = .methodCall trait methodName typeArguments arguments ∧
       program.signatures.trait? trait = some signature ∧
       SourceCompilationPlan.ordinaryOwnedRequirements? node = some (selection.primaryRequirement :: methodIds) ∧
       Nonempty (MethodCertificate program caller node available selection.primaryRequirement methodIds
@@ -197,7 +197,7 @@ theorem methodCall_of_accepted {program : CheckedProgram} {caller : SourceSpecia
   simp only [SourceCompilationPlan.checkedMethodCallMethod, bind, Except.bind, pure, Except.pure,
     throw, throwThe, MonadExceptOf.throw] at accepted
   split at accepted <;> try contradiction
-  rename_i callTrait methodName argumentIds form
+  rename_i callTrait methodName typeArguments argumentIds form
   split at accepted <;> try contradiction
   rename_i requirements ordinary
   cases requirements with
@@ -243,7 +243,7 @@ theorem methodCall_of_accepted {program : CheckedProgram} {caller : SourceSpecia
     rw [owner, traitIdEq] at selectedLookup
     have same := Option.some.inj (selectedLookup.symm.trans found)
     rw [sameTrait] at found
-    exact ⟨callTrait, methodName, argumentIds, trait, methodIds, form, found, ordinary,
+    exact ⟨callTrait, methodName, typeArguments, argumentIds, trait, methodIds, form, found, ordinary,
       ⟨⟨roots, selected, by rw [same]⟩⟩⟩
 
 
@@ -331,7 +331,7 @@ structure Operator (program : CheckedProgram) (project : Projector) (caller : Sp
   selectedMethod : (match node.form with
     | .unary operator _ => SourceCompilationPlan.checkedUnaryOperatorMethod program caller (rawNode node requirements) available operator
     | .binary _ operator _ => SourceCompilationPlan.checkedBinaryOperatorMethod program caller (rawNode node requirements) available operator
-    | .methodCall _ _ _ => SourceCompilationPlan.checkedMethodCallMethod program caller (rawNode node requirements) available
+    | .methodCall _ _ _ _ => SourceCompilationPlan.checkedMethodCallMethod program caller (rawNode node requirements) available
     | _ => .error (.unsupportedRequirements requirements)) = .ok selection
   dictionary : SourceTypedRuntime.RuntimeEvidenceEnvironment
   materialized : SourceCompilationPlan.operatorMethodRuntimeEvidence program caller (rawNode node requirements) selection = .ok dictionary
@@ -693,8 +693,9 @@ structure MethodCall (program : CheckedProgram) (project : Projector) (caller : 
     extends Output program project caller compilation child fuel source scope id reasonAt policy node output where
   trait : Resolved.DeclarationId
   methodName : String
+  typeArguments : List TypeSystem.Ty
   arguments : List ExpressionId
-  form : node.form = .methodCall trait methodName arguments
+  form : node.form = .methodCall trait methodName typeArguments arguments
   requirements : List RequirementId
   ordinary : SourceCompilationPlan.ordinaryOwnedRequirements? node = some requirements
   nonempty : requirements ≠ []
@@ -718,9 +719,10 @@ theorem MethodCall.of_accepted {program : CheckedProgram} {project : Projector} 
     {source : TypedSource} {scope : SourceCoreLocalCell.Scope} {id : ExpressionId}
     {reasonAt : ExpressionId → Word} {policy : SourceCoreFunctions.CallablePolicy}
     {node : ExpressionNode} {output : Lowered} {requirements : List RequirementId}
-    {trait : Resolved.DeclarationId} {methodName : String} {arguments : List ExpressionId}
+    {trait : Resolved.DeclarationId} {methodName : String} {typeArguments : List TypeSystem.Ty}
+    {arguments : List ExpressionId}
     (found : source.lookupExpression? id = some node)
-    (form : node.form = .methodCall trait methodName arguments)
+    (form : node.form = .methodCall trait methodName typeArguments arguments)
     (ordinary : SourceCompilationPlan.ordinaryOwnedRequirements? node = some requirements)
     (nonempty : requirements ≠ [])
     (original : SourceCoreEvidence.lowerWithProjector program project caller compilation child fuel source scope id
@@ -779,7 +781,8 @@ theorem MethodCall.of_accepted {program : CheckedProgram} {project : Projector} 
     available := available, operand := operand, found := found, accepted := original,
     pathValid := pathValid, owner := owner, resolved := mapError_ok resolved,
     suffix := ⟨?_, suffix, ?_⟩,
-    trait := trait, methodName := methodName, arguments := arguments, form := form,
+    trait := trait, methodName := methodName, typeArguments := typeArguments,
+    arguments := arguments, form := form,
     requirements := requirements, ordinary := ordinary, nonempty := nonempty,
     selection := selection, selectedMethod := ?_, dictionary := dictionary, materialized := materialized,
     key := key, edge := edge, loweredArguments := codes, argumentsAccepted := argumentsAccepted,
@@ -814,9 +817,10 @@ theorem MethodCall.source_receipt
       if receipt.requirements = receipt.requirements.take (receipt.requirements.length - 0) ++ [] then
         some (receipt.requirements.take (receipt.requirements.length - 0)) else none) = some receipt.requirements
     simp
-  obtain ⟨trait, methodName, arguments, signature, methodIds, form, lookup, owned, ⟨certificate⟩⟩ :=
-    methodCall_of_accepted receipt.selectedMethod
-  have same : node.form = .methodCall trait methodName arguments := by simpa only [rawNode] using form
+  obtain ⟨trait, methodName, typeArguments, arguments, signature, methodIds, form, lookup, owned,
+    ⟨certificate⟩⟩ := methodCall_of_accepted receipt.selectedMethod
+  have same : node.form = .methodCall trait methodName typeArguments arguments := by
+    simpa only [rawNode] using form
   rw [receipt.form] at same
   cases same
   exact ⟨⟨signature, lookup, methodIds, Option.some.inj (rawRequirements.symm.trans owned), certificate⟩⟩
@@ -860,7 +864,8 @@ theorem MethodCall.prepared
     operatorForm receipt.ordinary receipt.nonempty receipt.resolved
   have requirements := Option.some.inj (visit.owned.symm.trans receipt.ordinary)
   have reduced : (CallableCoercionPreparationSteps.operatorOwnedNode node receipt.requirements).form =
-      .methodCall receipt.trait receipt.methodName receipt.arguments := receipt.form
+      .methodCall receipt.trait receipt.methodName receipt.typeArguments receipt.arguments :=
+        receipt.form
   have selected := visit.selected
   rw [requirements, reduced] at selected
   have selection : visit.selection = receipt.selection :=
