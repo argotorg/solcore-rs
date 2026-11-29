@@ -314,10 +314,9 @@ below come from running upstream's own test programs through Lean's native front
     that name among the module's own traits, and `T.m(args)` the method of the trait the
     module declares or imports as `T`. Its arguments are inferred against the method's
     parameter types. The native compiler calls the implementation method that the call's
-    primary requirement selects, and direct linking inlines it. A program that reaches two
-    methods of one implementation is refused while compiling
-    (`existingSpecializationMismatch`) until a method has its own specialization key, where
-    upstream runs it. A method called on a
+    primary requirement selects, and direct linking inlines it. Each method of an
+    implementation is a specialization of its own (`SpecializationKey.method`), so a program
+    reaches several methods of one implementation, as upstream runs them. A method called on a
     receiver, `x.m(args)`, is a unit to come: `e.f(args)` will be the method's call and
     `(e.f)(args)` the call of a field's function, where upstream reads both as the method's
     call;
@@ -455,11 +454,12 @@ below come from running upstream's own test programs through Lean's native front
 - **The integer types stay builtin for now.** Upstream defines them in std, over `word` and
   the opcode functions. Whether Lean takes them from std's code is decided by differential
   testing, once the forms that std's integers need are in: a native mode with std's integers
-  is compared with the builtin mode and with upstream. That mode is off by default. It reads
-  std's modules from a root given to the tool, checked against the pinned commit, and
-  catalogues and checks only the declarations a program reaches. Lean's builtins step aside
-  where std declares a name, except `panic` and the shifts at `word`. The builtin rules would
-  then stay as the specification of std's integer module.
+  is compared with the builtin mode and with upstream. That mode is off by default. Its
+  loading is built: std's integer modules are read from a root given to the tool, checked
+  against their digests at the pin, and load as source with only the declarations a program
+  reaches. The rest waits: Lean's builtins stepping aside where std declares a name, except
+  `panic` and the shifts at `word`, and the comparison's runs. The builtin rules would then
+  stay as the specification of std's integer module.
 
 ## Handoff rules
 
