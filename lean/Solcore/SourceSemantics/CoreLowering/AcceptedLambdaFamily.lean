@@ -11,6 +11,9 @@ named application and the public call roots take.
 Main declarations:
 - `CellAwareInvocationAcceptedCallFamily.LambdaRow`, a row with lambda sites,
   and `Row.toLambdaRow`;
+- `CellAwareInvocationAcceptedCallFamily.LambdaRowArms`, the same row with the
+  whole-row checks under C2′ (`CellAwareInvocationAcceptedLambdaChecks.NodeChecksArms`),
+  and `LambdaRow.arms`;
 - `CellAwareInvocationAcceptedCallFamily.reached`, `preserves_reached` and
   `reflects_reached`, the family induction over lambda rows;
 - `CellAwarePublicAcceptedCallRoot.reached_of_family`, the reached-expression
@@ -20,7 +23,8 @@ Main declarations:
 section
 /-! A row whose accepted expressions are nested sites has no accepted lambda
 site, as no nested site is a lambda, so its lambda checks hold and it is
-closed with lambda sites. -/
+closed with lambda sites. The node-level checks have their twins with C2′ in
+place of C2 (`NodeChecksArms`), which the node-level checks give. -/
 set_option autoImplicit false
 namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedLambdaChecks
 open Core Frontend SourceInference
@@ -135,6 +139,35 @@ theorem NodeChecks.lambdaChecks
     (checks : NodeChecks whole.indexed named) : LambdaChecks generation record :=
   fun ⟨_, _, id, _, _, site⟩ => checks ⟨id, site⟩
 
+/-- The whole-row checks with C2′ in place of C2 of a row whose Source has a
+lambda site. -/
+def NodeChecksArms (prepared : Prepared checked) (named : SourceCoreGeneralFunctions.Function) : Prop :=
+  (∃ id, Nonempty (LambdaSite prepared named (CallableIndexedNamedGeneration.source named) id)) →
+    WholeArms (CallableIndexedNamedGeneration.source named)
+
+/-- The decision of the node-level checks with C2′: the whole-row checks with
+C2′, or no lambda site at all. -/
+def nodeChecksArms? (prepared : Prepared checked) (named : SourceCoreGeneralFunctions.Function) :
+    Option (PLift (NodeChecksArms prepared named)) :=
+  match wholeArms? (CallableIndexedNamedGeneration.source named) with
+  | some ⟨checks⟩ => some ⟨fun _ => checks⟩
+  | none =>
+    if free : candidateFree prepared named (CallableIndexedNamedGeneration.source named) = true then
+      some ⟨fun ⟨_, ⟨site⟩⟩ => (candidateFree_sound free site).elim⟩
+    else none
+
+/-- The node-level checks give the node-level checks with C2′. -/
+theorem NodeChecks.arms (checks : NodeChecks prepared named) : NodeChecksArms prepared named :=
+  fun site => (checks site).arms
+
+/-- The node-level checks with C2′ give a row's lambda checks with C2′. -/
+theorem NodeChecksArms.lambdaChecks
+    {generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code}
+    {record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key =
+      .ok named.specialized}
+    (checks : NodeChecksArms whole.indexed named) : LambdaChecksArms generation record :=
+  fun ⟨_, _, id, _, _, site⟩ => checks ⟨id, site⟩
+
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedLambdaChecks
 end
 
@@ -146,7 +179,9 @@ lambda checks in place of its nested closure (`LambdaRow`). The induction is
 `CellAwareInvocationAcceptedNestedExpressions.reached_expressions`, its callees'
 applications from the named application at the meaning of their bodies below
 the grade, and an indirect callee's from the same applications at the root
-model. -/
+model. A row under C2′ (`LambdaRowArms`) has the same receipts with the
+whole-row checks under C2′, which every lambda row gives (`LambdaRow.arms`);
+the row facts are proved for it and follow for `LambdaRow`. -/
 set_option autoImplicit false
 set_option Elab.async false
 set_option maxHeartbeats 4000000
@@ -205,41 +240,79 @@ structure LambdaRow [regime : IndirectRegime] (called : DeclarationInstantiation
   bodyScope : Staging.Recursive.Scope
   bodySelected : (SelectedCompilationPhysicalProgramSupport.stages whole).Closure header.function bodyScope
 
-/-- A row whose expression nodes pass the nested check is a row with lambda
-sites: none of its nodes is a lambda site. -/
-def Row.toLambdaRow {called : DeclarationInstantiation → Prop}
-    {header : Header whole (Program.ofChecked whole.sourceProgram)} (row : Row (headers := headers) called header)
-    (nodes : ∀ id node, (CallableIndexedNamedGeneration.source row.named).lookupExpression? id = some node →
-      CellAwareInvocationAcceptedNestedCheck.Checked whole.indexed row.named
-        (CallableIndexedNamedGeneration.source row.named) called id) :
-    LambdaRow (headers := headers) called header :=
-  { row with
-    nodes := fun id node found => .inl (nodes id node found)
-    lambdas := fun ⟨id, ⟨site⟩⟩ =>
-      (CellAwareInvocationAcceptedLambdaChecks.Checked.not_lambda (nodes id site.node site.found) site).elim }
+/-- The receipts of one family row with lambda sites under C2′: a `LambdaRow`
+whose whole-row checks have C2′ in place of C2, so that its Source may hold a
+match whose arm bodies and default body reach no lambda. -/
+structure LambdaRowArms [regime : IndirectRegime] (called : DeclarationInstantiation → Prop)
+    (header : Header whole (Program.ofChecked whole.sourceProgram)) where
+  named : SourceCoreGeneralFunctions.Function
+  diagnostics : SourceCoreDataPlaceFaultSites.Program
+  code : Expr
+  generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code
+  record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key = .ok named.specialized
+  sameNamed : header.named = named
+  sameLayouts : header.layouts = whole.indexed.layouts
+  sameGlobals : header.globals = whole.indexed.base.globals.length
+  sameBindings : header.bindings = named.inputs
+  sameBody : header.body = generation.body
+  sameSolved : header.solved = named.specialized.function.solvedRequirements
+  projection : whole.compatible.checked.catalog.project header.function.resultType = .ok named.signature.resultType
+  issued : CallableIndexedOwnedContextualLambdaIssuedRecipes.IssuedAt whole.indexed diagnostics
+  assignments : ∃ first, SourceCoreAssignmentFaultSites.prepare (CallableIndexedNamedGeneration.source named) first =
+    .ok generation.own.assignments
+  body : AcceptedNamedBodyFlow.Body (rowIndex generation record).policy (rowIndex generation record).fuel
+    (rowIndex generation record).compilerSource (rowIndex generation record).scope
+    (rowIndex generation record).statements (rowIndex generation record).result
+    (rowIndex generation record).reasonAt (rowIndex generation record).fellThrough
+    (rowIndex generation record).escaped (rowIndex generation record).body
+  covered : CellAwareInvocationAcceptedFlow.Covered (rowIndex generation record).source header.function.resultType
+    (CellAwareInvocationAcceptedMatches.Admitted (rowIndex generation record))
+    (CellAwareInvocationAcceptedInputs.Generalized (attachment := fun _ _ _ => True) (rowIndex generation record))
+    body.tree
+  native : ∃ nativeType, HasType (SourceCoreLocalCell.coreContext (rowIndex generation record).scope ++
+      RecursiveNamedLambdaFormationHeads.nativePrefix (values := .initial whole.compatible.checked) header)
+    (rowIndex generation record).body nativeType whole.indexed.layouts.definitions
+  issuer : CellAwareNamedDiagnosticIssuer.Named whole.indexed named (diagnostics.reasonAt named.signature.key)
+  nodes : ∀ id node, (CallableIndexedNamedGeneration.source named).lookupExpression? id = some node →
+    CellAwareInvocationAcceptedLambdaChecks.CheckedLambda whole.indexed named
+      (CallableIndexedNamedGeneration.source named) called id
+  lambdas : CellAwareInvocationAcceptedLambdaChecks.NodeChecksArms whole.indexed named
+  ports : CellAwareInvocationAcceptedCallExpressions.Ports (headers := headers) generation record
+  valuePorts : CellAwareInvocationAcceptedNestedTrees.NamedValuesOf whole.indexed.base.plan named.signature.key →
+    CellAwareNamedValuePorts.ValuePorts generation headers
+  bodyScope : Staging.Recursive.Scope
+  bodySelected : (SelectedCompilationPhysicalProgramSupport.stages whole).Closure header.function bodyScope
 
-/-- A lambda row's accepted expressions are nested sites or lambda sites. -/
-theorem LambdaRow.closed [regime : IndirectRegime] {called : DeclarationInstantiation → Prop}
+/-- A lambda row is a lambda row under C2′. -/
+def LambdaRow.arms [regime : IndirectRegime] {called : DeclarationInstantiation → Prop}
     {header : Header whole (Program.ofChecked whole.sourceProgram)}
-    (row : LambdaRow (headers := headers) called header) :
+    (row : LambdaRow (headers := headers) called header) : LambdaRowArms (headers := headers) called header :=
+  { row with lambdas := row.lambdas.arms }
+
+/-- The accepted expressions of a lambda row under C2′ are nested sites or
+lambda sites. -/
+theorem LambdaRowArms.closed [regime : IndirectRegime] {called : DeclarationInstantiation → Prop}
+    {header : Header whole (Program.ofChecked whole.sourceProgram)}
+    (row : LambdaRowArms (headers := headers) called header) :
     CellAwareInvocationAcceptedLambdaChecks.ClosedLambda row.generation row.record called :=
   CellAwareInvocationAcceptedLambdaChecks.closedLambda row.generation row.record row.nodes
 
-/-- The Source inputs of a lambda row are its named inputs' binders. -/
-theorem LambdaRow.sourceInputs [regime : IndirectRegime] {called : DeclarationInstantiation → Prop}
+/-- The Source inputs of a lambda row under C2′ are its named inputs' binders. -/
+theorem LambdaRowArms.sourceInputs [regime : IndirectRegime] {called : DeclarationInstantiation → Prop}
     {header : Header whole (Program.ofChecked whole.sourceProgram)}
-    (row : LambdaRow (headers := headers) called header) :
+    (row : LambdaRowArms (headers := headers) called header) :
     (CallableIndexedNamedGeneration.source row.named).inputs = row.named.inputs.map Prod.fst := by
   have inputs := header.inputs
   rw [header.agreement.source, row.sameNamed, row.sameBindings] at inputs
   exact inputs
 
-/-- A closure an accepted lambda site of a lambda row's header formed has the
-row's issued diagnostics: the base and the places of both are the program's
-issued ones, so the leaf's compilation has the row's fault-site function. -/
-theorem LambdaRow.tie [regime : IndirectRegime] {called : DeclarationInstantiation → Prop}
+/-- A closure an accepted lambda site of the header of a lambda row under C2′
+formed has the row's issued diagnostics: the base and the places of both are
+the program's issued ones, so the leaf's compilation has the row's fault-site
+function. -/
+theorem LambdaRowArms.tie [regime : IndirectRegime] {called : DeclarationInstantiation → Prop}
     {header : Header whole (Program.ofChecked whole.sourceProgram)}
-    (row : LambdaRow (headers := headers) called header) {function : Dynamic.Closure}
+    (row : LambdaRowArms (headers := headers) called header) {function : Dynamic.Closure}
     {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
     {code : CallableIndexedLambdaValues.Code whole.indexed function scope administrative}
     (site : CellAwarePhysicalFunctionOrigins.AcceptedCode code) (same : site.caller = header) :
@@ -258,6 +331,47 @@ theorem LambdaRow.tie [regime : IndirectRegime] {called : DeclarationInstantiati
   have siteOwn := site.generation.diagnostic
   rw [sameBase, key] at siteOwn
   exact Option.some.inj (siteOwn.symm.trans row.generation.diagnostic)
+
+/-- A row whose expression nodes pass the nested check is a row with lambda
+sites: none of its nodes is a lambda site. -/
+def Row.toLambdaRow {called : DeclarationInstantiation → Prop}
+    {header : Header whole (Program.ofChecked whole.sourceProgram)} (row : Row (headers := headers) called header)
+    (nodes : ∀ id node, (CallableIndexedNamedGeneration.source row.named).lookupExpression? id = some node →
+      CellAwareInvocationAcceptedNestedCheck.Checked whole.indexed row.named
+        (CallableIndexedNamedGeneration.source row.named) called id) :
+    LambdaRow (headers := headers) called header :=
+  { row with
+    nodes := fun id node found => .inl (nodes id node found)
+    lambdas := fun ⟨id, ⟨site⟩⟩ =>
+      (CellAwareInvocationAcceptedLambdaChecks.Checked.not_lambda (nodes id site.node site.found) site).elim }
+
+/-- A lambda row's accepted expressions are nested sites or lambda sites. -/
+theorem LambdaRow.closed [regime : IndirectRegime] {called : DeclarationInstantiation → Prop}
+    {header : Header whole (Program.ofChecked whole.sourceProgram)}
+    (row : LambdaRow (headers := headers) called header) :
+    CellAwareInvocationAcceptedLambdaChecks.ClosedLambda row.generation row.record called :=
+  row.arms.closed
+
+/-- The Source inputs of a lambda row are its named inputs' binders. -/
+theorem LambdaRow.sourceInputs [regime : IndirectRegime] {called : DeclarationInstantiation → Prop}
+    {header : Header whole (Program.ofChecked whole.sourceProgram)}
+    (row : LambdaRow (headers := headers) called header) :
+    (CallableIndexedNamedGeneration.source row.named).inputs = row.named.inputs.map Prod.fst := by
+  exact row.arms.sourceInputs
+
+/-- A closure an accepted lambda site of a lambda row's header formed has the
+row's issued diagnostics: the base and the places of both are the program's
+issued ones, so the leaf's compilation has the row's fault-site function. -/
+theorem LambdaRow.tie [regime : IndirectRegime] {called : DeclarationInstantiation → Prop}
+    {header : Header whole (Program.ofChecked whole.sourceProgram)}
+    (row : LambdaRow (headers := headers) called header) {function : Dynamic.Closure}
+    {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
+    {code : CallableIndexedLambdaValues.Code whole.indexed function scope administrative}
+    (site : CellAwarePhysicalFunctionOrigins.AcceptedCode code) (same : site.caller = header) :
+    site.diagnostics.base = row.diagnostics.base ∧ site.diagnostics.places = row.diagnostics.places ∧
+      site.generation.own = row.generation.own ∧
+      site.diagnostics.reasonAt site.caller.named.signature.key = row.diagnostics.reasonAt row.named.signature.key := by
+  exact row.arms.tie site same
 
 variable {bodyRegistry : SourceCoreRawMetadata.Registry} {semanticFaults : FunctionCalls.FaultRep}
   (profile : whole.compatible.checked.catalog.callableContracts = true)
