@@ -63,13 +63,12 @@ obligations. None follows from agreement in a test corpus.
     (`CellAwarePublicAcceptedCallRoot`), with their original traces lifted and instances at a
     call, a nested call, a conversion and `Typedef.rep` of a conversion (`Accepted/OneCall`); and
     the fault lifting of call-containing rows with the public failure theorem, instanced at the
-    faulting words of four rows.
-  - In progress, closures at named rows: the statement closure takes the reached expressions,
-    a row's lambdas are checked, the call roots have twins over a family whose rows may form
-    lambdas, and such a family applies its closures through an indirect call; the root over
-    that family and the fixture are to come.
-  - Remaining: the remaining expression and statement forms, a richer instance and chained
-    public calls.
+    faulting words of four rows; and closures at named rows, formed by lambdas that capture an
+    input and applied through indirect calls, over a family whose rows form lambdas, with the
+    call roots in both directions (`Accepted/Closures`).
+  - Remaining: the remaining expression and statement forms (lambdas in match arms, inside
+    lambda bodies or nested in an expression, and closures over generalized locals among them),
+    a richer instance and chained public calls.
 - **Hull public connections** ([Hull meaning preservation](hull-meaning-preservation.md)).
   - Connected: recursive functions, loops, language faults, memory, storage, logs, return data, all
     four message-call modes, root reentry and account destruction; the identity, SHA-256 and

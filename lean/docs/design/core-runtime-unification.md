@@ -337,8 +337,10 @@ Direct calls are in [AcceptedCalls](../../Solcore/SourceSemantics/CoreLowering/A
   applies through its body's meaning below the grade. The nested bounds take their applications
   below their grade (`PreservedBelow`, `ReflectedBelow`), so one strong induction over the
   grade gives the indirect sites' input and the bodies' reached expressions together
-  (`CallFamily.lambda_applications`, `reached_lambda`). No public root takes that family yet:
-  its root and a fixture follow.
+  (`CallFamily.lambda_applications`, `reached_lambda`). Its root is
+  `CellAwarePublicAcceptedCallRoot.reached_of_lambda_family`, which gives the call roots'
+  reached twins their input for such a family under `CoversPlan` and `InstancesEmpty`; the
+  third accepted fixture instantiates it.
 - **The public root.** `CellAwareInvocationAcceptedCallEntry` is the body-trace counterpart of the
   row lemma in both directions (`preserves_selected`, `reflects_selected`), packaged as the root's
   `NamedResultAt` with the restored caller's post-admission. In
@@ -537,9 +539,21 @@ program.
   its original Source execution (`accepted_call`, `accepted_reflection`). The rows hold for
   programs without a lambda in any planned source and whose planned functions all have runtime
   parameters and a runtime result (`RuntimeContracts`): a function returning `integer`, a
-  comptime-only type, excludes the program. The lambda premise goes with closures as the values
-  of indirect calls, which come next, and both would narrow to the callee's type once the
-  lifting carries Source typing.
+  comptime-only type, excludes the program. Rows that form lambdas take `lambdaRegime` instead,
+  which asks `InstancesEmpty` in place of the lambda premise (`Accepted/Closures`, below);
+  `RuntimeContracts` would narrow to the callee's type once the lifting carries Source typing.
+- **Closures.** The test
+  [Accepted/Closures](../../Solcore/Test/SourceSemantics/CoreLowering/Accepted/Closures.lean)
+  compiles a third program, whose rows form lambdas that capture an input and apply them
+  through local function values: `bumped` binds
+  `lam(item: word) -> word { seed += item; return seed; }` to a local `f` and returns
+  `f(seed)`, and `twice` binds `lam(item: word) -> word { return item + value; }` to `add` and
+  returns `add(add(value))`. Its rows pass the lambda check at `lambdaRegime`, and each has the
+  call root's reached twins in both directions at the root's own staged scope, through
+  `reached_of_lambda_family`, at 0, 7 and 2^256 - 1 (`accepted_closure`). The reflection's
+  staged trace drives the sufficiency theorem, so no Source execution is lifted
+  (`AcceptedClosure.round_trip`). Its per-site report of the lambda check refuses a lambda in a
+  match arm, whose scope holds the hidden scrutinee.
 
 ## Remaining work for the second goal
 
@@ -568,8 +582,8 @@ On the accepted-body route above, the next connected steps are:
     index, a call of an integer closure, a call of an imported opcode, a triple and a constructor
     application instantiates both directions.
   - The memory array forms, named functions as values and uncoerced indirect calls are nested
-    sites too. Next come closures as the values of indirect calls, then methods, generalized
-    reads and coercions.
+    sites too, and closures formed at named rows are applied through indirect calls
+    (`Accepted/Closures`). Next come methods, generalized reads and coercions.
   - Expressions of contextual closures need the relation between the compiler view and the Source
     that their writes and matches also need.
 - **Strengthen the named-row public connection.**
