@@ -1,0 +1,423 @@
+import Solcore.SourceSemantics.CoreLowering.AcceptedLambdaExpressions
+
+/-!
+# Accepted bodies: a family of rows with lambda sites
+
+The size induction across bodies of `CellAwareInvocationAcceptedCallFamily`,
+for rows whose accepted expressions are nested sites or lambda sites: each body
+has its meaning at the expressions its trees reach, which the call heads, the
+named application and the public call roots take.
+
+Main declarations:
+- `CellAwareInvocationAcceptedCallFamily.LambdaRow`, a row with lambda sites,
+  and `Row.toLambdaRow`;
+- `CellAwareInvocationAcceptedCallFamily.reached`, `preserves_reached` and
+  `reflects_reached`, the family induction over lambda rows;
+- `CellAwarePublicAcceptedCallRoot.reached_of_family`, the reached-expression
+  input of the `_reached` call roots in `AcceptedPublicRoots`.
+-/
+
+section
+/-! A row whose accepted expressions are nested sites has no accepted lambda
+site, as no nested site is a lambda, so its lambda checks hold and it is
+closed with lambda sites. -/
+set_option autoImplicit false
+namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedLambdaChecks
+open Core Frontend SourceInference
+open CallableIndexedNamedGeneration (Prepared)
+open CellAwareInvocationAcceptedLambdaSites (LambdaSite)
+open CellAwareInvocationAcceptedNestedTrees (Nested)
+
+variable {checked : SourceCoreCompatibleCatalog.Checked} {prepared : Prepared checked}
+  {named : SourceCoreGeneralFunctions.Function} {source : TypedSource} {called : DeclarationInstantiation → Prop}
+
+/-- No nested site is a lambda site: every nested site's node has a form other
+than a lambda. -/
+theorem Nested.not_lambda {id : ExpressionId} (nested : Nested prepared named source called id)
+    (site : LambdaSite prepared named source id) : False := by
+  have lambdaForm := site.form
+  cases nested with
+  | literal nestedSite | read nestedSite | unary nestedSite | binary nestedSite | conditional nestedSite
+  | group nestedSite | pair nestedSite | index nestedSite | builtinValue nestedSite =>
+    have same := Option.some.inj (site.found.symm.trans nestedSite.found)
+    have syntactic := nestedSite.form
+    rw [← same, lambdaForm] at syntactic
+    cases syntactic with
+    | literal atomic => cases atomic
+  | call nestedSite | conversion nestedSite | builtin nestedSite | tuple nestedSite | constructor nestedSite
+  | namedValue nestedSite | indirect nestedSite =>
+    have same := Option.some.inj (site.found.symm.trans nestedSite.found)
+    have shaped := nestedSite.form
+    rw [← same, lambdaForm] at shaped
+    cases shaped
+  | array nestedSite =>
+    have same := Option.some.inj (site.found.symm.trans nestedSite.found)
+    have shaped := nestedSite.shape
+    rw [← nestedSite.formEq, ← same, lambdaForm] at shaped
+    cases shaped
+  | memrefLoad nestedSite form | memrefStore nestedSite form =>
+    have same := Option.some.inj (site.found.symm.trans nestedSite.found)
+    rw [← same, lambdaForm] at form
+    cases form
+
+variable {whole : SourceCoreUnifiedCompilation.Compiled} {diagnostics : SourceCoreDataPlaceFaultSites.Program}
+  {code : Expr}
+
+/-- A row whose accepted expressions are nested sites has no accepted lambda
+site, so its lambda checks hold. -/
+theorem LambdaChecks.of_closedNested
+    {generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code}
+    {record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key =
+      .ok named.specialized}
+    (closed : CellAwareInvocationAcceptedNestedExpressions.ClosedNested generation record called) :
+    LambdaChecks generation record := by
+  rintro ⟨fuel, scope, expression, lowered, accepted, ⟨site⟩⟩
+  exact (Nested.not_lambda (closed fuel scope expression lowered accepted) site).elim
+
+/-- A row closed with nested sites is closed with lambda sites. -/
+theorem ClosedLambda.of_closedNested
+    {generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code}
+    {record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key =
+      .ok named.specialized}
+    (closed : CellAwareInvocationAcceptedNestedExpressions.ClosedNested generation record called) :
+    ClosedLambda generation record called :=
+  fun fuel scope expression lowered accepted => .inl (closed fuel scope expression lowered accepted)
+
+end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedLambdaChecks
+end
+
+section
+/-! The size induction across bodies for a family of rows with lambda sites:
+a row as `Row` has it, closed with nested sites or lambda sites and with the
+lambda checks in place of its nested closure (`LambdaRow`). The induction is
+`expressions`' at the reached expressions: a body's meaning comes from
+`CellAwareInvocationAcceptedNestedExpressions.reached_expressions`, its callees'
+applications from the named application at the meaning of their bodies below
+the grade, and an indirect callee's from the same applications at the root
+model. -/
+set_option autoImplicit false
+set_option Elab.async false
+set_option maxHeartbeats 4000000
+namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedCallFamily
+open Core Frontend SourceInference GeneralHeap ReadOnly CompatiblePayload CoreProof
+open CallableIndexedOwnedFunctionState
+open CallableIndexedOwnedFunctionValues (Header Key OwnedKey)
+open CellAwareInvocationAcceptedNamedInvocation (rowIndex)
+
+variable {whole : SourceCoreUnifiedCompilation.Compiled}
+  {headers : List (Header whole (Program.ofChecked whole.sourceProgram))}
+  {keys : List (Key whole (Program.ofChecked whole.sourceProgram))}
+
+/-- The receipts of one family row with lambda sites: a `Row` whose nested
+closure is the closure with nested sites or lambda sites, with the row's
+lambda checks. -/
+structure LambdaRow (called : DeclarationInstantiation → Prop)
+    (header : Header whole (Program.ofChecked whole.sourceProgram)) where
+  named : SourceCoreGeneralFunctions.Function
+  diagnostics : SourceCoreDataPlaceFaultSites.Program
+  code : Expr
+  generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code
+  record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key = .ok named.specialized
+  sameNamed : header.named = named
+  sameLayouts : header.layouts = whole.indexed.layouts
+  sameGlobals : header.globals = whole.indexed.base.globals.length
+  sameBindings : header.bindings = named.inputs
+  sameBody : header.body = generation.body
+  sameSolved : header.solved = named.specialized.function.solvedRequirements
+  projection : whole.compatible.checked.catalog.project header.function.resultType = .ok named.signature.resultType
+  issued : CallableIndexedOwnedContextualLambdaIssuedRecipes.IssuedAt whole.indexed diagnostics
+  assignments : ∃ first, SourceCoreAssignmentFaultSites.prepare (CallableIndexedNamedGeneration.source named) first =
+    .ok generation.own.assignments
+  body : AcceptedNamedBodyFlow.Body (rowIndex generation record).policy (rowIndex generation record).fuel
+    (rowIndex generation record).compilerSource (rowIndex generation record).scope
+    (rowIndex generation record).statements (rowIndex generation record).result
+    (rowIndex generation record).reasonAt (rowIndex generation record).fellThrough
+    (rowIndex generation record).escaped (rowIndex generation record).body
+  covered : CellAwareInvocationAcceptedFlow.Covered (rowIndex generation record).source header.function.resultType
+    (CellAwareInvocationAcceptedMatches.Admitted (rowIndex generation record))
+    (CellAwareInvocationAcceptedInputs.Generalized (attachment := fun _ _ _ => True) (rowIndex generation record))
+    body.tree
+  native : ∃ nativeType, HasType (SourceCoreLocalCell.coreContext (rowIndex generation record).scope ++
+      RecursiveNamedLambdaFormationHeads.nativePrefix (values := .initial whole.compatible.checked) header)
+    (rowIndex generation record).body nativeType whole.indexed.layouts.definitions
+  issuer : CellAwareNamedDiagnosticIssuer.Named whole.indexed named (diagnostics.reasonAt named.signature.key)
+  closed : CellAwareInvocationAcceptedLambdaChecks.ClosedLambda generation record called
+  lambdas : CellAwareInvocationAcceptedLambdaChecks.LambdaChecks generation record
+  ports : CellAwareInvocationAcceptedCallExpressions.Ports (headers := headers) generation record
+  valuePorts : CellAwareInvocationAcceptedNestedTrees.NamedValuesOf whole.indexed.base.plan named.signature.key →
+    CellAwareNamedValuePorts.ValuePorts generation headers
+  bodyScope : Staging.Recursive.Scope
+  bodySelected : (SelectedCompilationPhysicalProgramSupport.stages whole).Closure header.function bodyScope
+
+/-- A row whose accepted expressions are nested sites is a row with lambda
+sites. -/
+def Row.toLambdaRow {called : DeclarationInstantiation → Prop}
+    {header : Header whole (Program.ofChecked whole.sourceProgram)} (row : Row (headers := headers) called header) :
+    LambdaRow (headers := headers) called header :=
+  { row with
+    closed := CellAwareInvocationAcceptedLambdaChecks.ClosedLambda.of_closedNested row.closed
+    lambdas := CellAwareInvocationAcceptedLambdaChecks.LambdaChecks.of_closedNested row.closed }
+
+/-- The Source inputs of a lambda row are its named inputs' binders. -/
+theorem LambdaRow.sourceInputs {called : DeclarationInstantiation → Prop}
+    {header : Header whole (Program.ofChecked whole.sourceProgram)}
+    (row : LambdaRow (headers := headers) called header) :
+    (CallableIndexedNamedGeneration.source row.named).inputs = row.named.inputs.map Prod.fst := by
+  have inputs := header.inputs
+  rw [header.agreement.source, row.sameNamed, row.sameBindings] at inputs
+  exact inputs
+
+variable {bodyRegistry : SourceCoreRawMetadata.Registry} {semanticFaults : FunctionCalls.FaultRep}
+  (profile : whole.compatible.checked.catalog.callableContracts = true)
+  {completion : CallableIndexedOwnedPublicFaultReceivers.Receiver whole.indexed}
+  (receiver : CallableIndexedOwnedPublicFaultReceiverTables.IssuedAt whole.indexed completion.entry
+    completion.result.context.registry completion.result.extension completion.result.diagnostics)
+  (support : SelectedCompilationNamedSupport.Support whole)
+  {workspace : Workspace.RawWorkspace} {checkFuel : Nat} {sourceCompiled : SourceCoreCompiler.Compiled}
+  (artifact : sourceCompiled.artifact? = some whole)
+  (checked : checkProgram workspace checkFuel = .ok sourceCompiled.program)
+  (wellFormed : ProgramWellFormed (Program.ofChecked whole.sourceProgram))
+  {called : DeclarationInstantiation → Prop}
+  (rows : ∀ header, header ∈ headers → called header.instantiation → LambdaRow (headers := headers) called header)
+
+local notation "rootFunctions" =>
+  CellAwarePhysicalFunctionOrigins.functions headers keys bodyRegistry semanticFaults profile
+local notation "model" =>
+  CompatibleAmbientHeap.payloadModel whole.compatible.checked completion.result.context.registry rootFunctions
+local notation "stages" => SelectedCompilationPhysicalProgramSupport.stages whole
+local notation "faults" => CallableIndexedOwnedPublicDecodedStagedCallFaults.faults completion.result.diagnostics
+
+private theorem lambda_row_source {header : Header whole (Program.ofChecked whole.sourceProgram)}
+    (row : LambdaRow (headers := headers) called header) {child : Staging.Recursive.Scope}
+    (selected : (stages).Closure header.function child) :
+    child.source = (rowIndex row.generation row.record).source := by
+  show child.source = CallableIndexedNamedGeneration.source row.named
+  rw [← row.sameNamed]
+  exact ((SelectedCompilationPhysicalProgramSupport.stages whole).source selected).trans header.agreement.source
+
+include support in
+private theorem lambda_row_unique {header : Header whole (Program.ofChecked whole.sourceProgram)}
+    (row : LambdaRow (headers := headers) called header) :
+    NodeOccurrencesUnique (CallableIndexedNamedGeneration.source row.named) := by
+  obtain ⟨_facts, certificate⟩ := support.certified header
+  have functionUnique : NodeOccurrencesUnique header.function.source := by
+    rw [header.frame.source]
+    exact certificate.graph_closed.wellFormed.nodeOccurrencesUnique
+  rw [← row.sameNamed]
+  simpa only [CallableIndexedNamedGeneration.source, header.agreement.source] using functionUnique
+
+include profile receiver support artifact checked wellFormed rows in
+/-- Every body of a family of lambda rows has its reached-expression meaning
+on the slot-retaining protocol at every grade, for every owner key with
+physical locations and every registry scope of its function. -/
+theorem reached (size : Nat) :
+    ∀ header (member : header ∈ headers) (admitted : called header.instantiation) (owner : OwnedKey keys)
+      (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
+      {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
+        (receiving := completion.result.context.registry) (functions := rootFunctions)
+        (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
+        (rowIndex (rows header member admitted).generation (rows header member admitted).record) stages child faults
+        size := by
+  haveI := CallableIndexedOwnedPublicDecodedStagedCallFaults.tokens
+    (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree whole receiver)
+  haveI := CellAwareInvocationAcceptedConversionFaults.dirtyToken
+    (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree whole receiver)
+  induction size using Nat.strongRecOn with
+  | ind size ih =>
+    intro header member admitted owner keyPhysical child selected
+    have applications : ∀ callee, callee ∈ headers → called callee.instantiation →
+        CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := fun _ _ _ => True)
+          (headers := headers) (keys := keys) model stages faults callee size ∧
+        CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := fun _ _ _ => True)
+          (headers := headers) (keys := keys) model stages faults callee size := by
+      intro callee calleeMember calleeAdmitted
+      let row := rows callee calleeMember calleeAdmitted
+      refine ⟨fun smaller less => ?_, fun smaller less => ?_⟩
+      · exact CellAwareInvocationAcceptedNamedApplication.preserves profile receiver callee row.generation row.record
+          row.sameNamed row.sameLayouts row.sameGlobals row.sameBindings row.sameBody row.sameSolved row.projection
+          support row.issued row.assignments artifact checked row.body row.covered row.native wellFormed smaller
+          (fun calleeOwner calleeKey _ calleeSelected =>
+            ih smaller less callee calleeMember calleeAdmitted calleeOwner calleeKey calleeSelected)
+      · exact CellAwareInvocationAcceptedNamedApplication.reflects profile receiver callee row.generation row.record
+          row.sameNamed row.sameLayouts row.sameGlobals row.sameBindings row.sameBody row.sameSolved row.projection
+          support row.issued row.assignments artifact checked row.body row.covered row.native smaller row.bodySelected
+          (fun calleeOwner calleeKey _ calleeSelected =>
+            ih smaller less callee calleeMember calleeAdmitted calleeOwner calleeKey calleeSelected)
+    let row := rows header member admitted
+    have sizes : ∀ callee, callee ∈ headers → called callee.instantiation →
+        callee.globals = whole.indexed.base.globals.length :=
+      fun callee calleeMember calleeAdmitted => (rows callee calleeMember calleeAdmitted).sameGlobals
+    exact CellAwareInvocationAcceptedNestedExpressions.reached_expressions row.generation row.record called
+      row.closed row.lambdas header row.sameNamed member row.issued row.sourceInputs row.native profile owner
+      keyPhysical stages child faults size (lambda_row_source row selected) completion.result.extension
+      (CellAwareInvocationAcceptedNamedInvocation.reads row.generation row.record row.issuer receiver
+        (lambda_row_unique support row))
+      (CellAwareInvocationAcceptedNestedBounds.missingDefaults row.issuer row.record (lambda_row_source row selected)
+        ((lambda_row_source row selected) ▸ lambda_row_unique support row) receiver rootFunctions)
+      support.registryBodies wellFormed row.ports applications row.valuePorts
+      (CellAwareInvocationAcceptedNestedBounds.indirectFaults receiver child)
+      (fun issued => guard_frame artifact checked wellFormed header selected (row.sameNamed ▸ issued))
+      (fun plan noLambdas _grade below => CellAwareInvocationAcceptedIndirectLeaves.preserves_application profile
+        stages faults owner keyPhysical wellFormed noLambdas plan sizes below)
+      (fun plan noLambdas _grade below => CellAwareInvocationAcceptedIndirectLeaves.reflects_application profile
+        stages faults owner keyPhysical wellFormed noLambdas plan sizes below)
+
+include profile receiver support artifact checked wellFormed rows in
+/-- The direct-call head's application input holds for every admitted header
+of a family of lambda rows at every Source grade. -/
+theorem preserves_reached (header : Header whole (Program.ofChecked whole.sourceProgram)) (member : header ∈ headers)
+    (admitted : called header.instantiation) (size : Nat) :
+    CellAwareInvocationAcceptedDirectCalls.PreservesAt (attachment := fun _ _ _ => True) (headers := headers)
+      (keys := keys) model stages faults header size :=
+  let row := rows header member admitted
+  CellAwareInvocationAcceptedNamedApplication.preserves profile receiver header row.generation row.record
+    row.sameNamed row.sameLayouts row.sameGlobals row.sameBindings row.sameBody row.sameSolved row.projection
+    support row.issued row.assignments artifact checked row.body row.covered row.native wellFormed size
+    (fun owner keyPhysical _ selected =>
+      reached profile receiver support artifact checked wellFormed rows size header member admitted owner
+        keyPhysical selected)
+
+include profile receiver support artifact checked wellFormed rows in
+/-- The direct-call head's native application input holds for every admitted
+header of a family of lambda rows at every native grade. -/
+theorem reflects_reached (header : Header whole (Program.ofChecked whole.sourceProgram)) (member : header ∈ headers)
+    (admitted : called header.instantiation) (size : Nat) :
+    CellAwareInvocationAcceptedDirectCalls.ReflectsAt (attachment := fun _ _ _ => True) (headers := headers)
+      (keys := keys) model stages faults header size :=
+  let row := rows header member admitted
+  CellAwareInvocationAcceptedNamedApplication.reflects profile receiver header row.generation row.record
+    row.sameNamed row.sameLayouts row.sameGlobals row.sameBindings row.sameBody row.sameSolved row.projection
+    support row.issued row.assignments artifact checked row.body row.covered row.native size row.bodySelected
+    (fun owner keyPhysical _ selected =>
+      reached profile receiver support artifact checked wellFormed rows size header member admitted owner
+        keyPhysical selected)
+
+end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedCallFamily
+end
+
+section
+/-! The reached-expression input of the call roots' `_reached` twins in
+`AcceptedPublicRoots`, for a root row whose accepted expressions are nested
+sites or lambda sites that call only the admitted instantiations of a family
+of lambda rows, as `expressions_of_family` gives the accepted-expression input
+for a row of nested sites. The root row's lambda sites need its header among
+the headers and its native body typing, from the root's selection. -/
+set_option autoImplicit false
+set_option Elab.async false
+set_option maxHeartbeats 2000000
+namespace Solcore.SourceSemantics.CoreLowering.CellAwarePublicAcceptedCallRoot
+open Core Frontend SourceInference GeneralHeap ReadOnly CompatiblePayload CoreProof
+open CallableIndexedOwnedFunctionState
+open CallableIndexedOwnedFunctionValues (Header OwnedKey)
+open CellAwareInvocationAcceptedNamedHeaders (index)
+
+variable {whole : SourceCoreUnifiedCompilation.Compiled}
+  {headers : List (Header whole (Program.ofChecked whole.sourceProgram))}
+  {keys : List (CallableIndexedOwnedFunctionValues.Key whole (Program.ofChecked whole.sourceProgram))}
+  {bodyRegistry : SourceCoreRawMetadata.Registry} {semanticFaults : FunctionCalls.FaultRep}
+  (callableProfile : whole.compatible.checked.catalog.callableContracts = true)
+  {completion : CallableIndexedOwnedPublicFaultReceivers.Receiver whole.indexed}
+  (receiver : CallableIndexedOwnedPublicFaultReceiverTables.IssuedAt whole.indexed completion.entry
+    completion.result.context.registry completion.result.extension completion.result.diagnostics)
+  {row : SourceSpecialization.SpecializedFunction}
+  (prepared : RecursiveNamedPublicSpecializationMeaning.Prepared whole row)
+  {instantiation : DeclarationInstantiation}
+  {header : Header whole (Program.ofChecked whole.sourceProgram)}
+  (aligned : RecursiveNamedPreparedHeaders.Prepared.HeaderAt prepared instantiation header)
+  {recipe : SourceCoreIndexedSession.Recipe}
+  (ready : SourceCoreIndexedSession.Recipe.prepare whole = .ok recipe)
+  (diagnostic : CallableIndexedOwnedPublicDiagnosticReceipts.Receipt prepared)
+  (support : SelectedCompilationNamedSupport.Support whole)
+  {root : SourceCoreIndexedSession.Root whole}
+  (selected : RecursiveNamedPublicRootMeaning.RootSelection
+    (values := .initial whole.compatible.checked)
+    (ambient := CallableIndexedAmbient.ambientDefinitions whole.indexed)
+    (program := Program.ofChecked whole.sourceProgram) headers root header)
+  {workspace : Workspace.RawWorkspace} {checkFuel : Nat} {sourceCompiled : SourceCoreCompiler.Compiled}
+  (artifact : sourceCompiled.artifact? = some whole)
+  (checked : checkProgram workspace checkFuel = .ok sourceCompiled.program)
+
+local notation "rootFunctions" =>
+  CellAwarePhysicalFunctionOrigins.functions headers keys bodyRegistry semanticFaults callableProfile
+local notation "stages" => SelectedCompilationPhysicalProgramSupport.stages whole
+local notation "faults" => CallableIndexedOwnedPublicDecodedStagedCallFaults.faults completion.result.diagnostics
+
+include callableProfile receiver aligned ready diagnostic support selected artifact checked in
+/-- The reached-expression input of the `_reached` call roots at every grade,
+for a root row whose accepted expressions are nested sites or lambda sites that
+call only the admitted instantiations of a family of lambda rows. The row
+itself need not be admitted. -/
+theorem reached_of_family {called : DeclarationInstantiation → Prop}
+    (closed : CellAwareInvocationAcceptedLambdaChecks.ClosedLambda prepared.compilation
+      (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned) called)
+    (lambdas : CellAwareInvocationAcceptedLambdaChecks.LambdaChecks prepared.compilation
+      (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned))
+    (ports : CellAwareInvocationAcceptedCallExpressions.Ports (headers := headers) prepared.compilation
+      (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned))
+    (valuePorts : CellAwareInvocationAcceptedNestedTrees.NamedValuesOf whole.indexed.base.plan
+      prepared.named.signature.key → CellAwareNamedValuePorts.ValuePorts prepared.compilation headers)
+    (wellFormed : ProgramWellFormed (Program.ofChecked whole.sourceProgram))
+    (rows : ∀ callee, callee ∈ headers → called callee.instantiation →
+      CellAwareInvocationAcceptedCallFamily.LambdaRow (headers := headers) called callee) :
+    ∀ (size : Nat) (owner : OwnedKey keys)
+      (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
+      {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
+        (receiving := completion.result.context.registry) (functions := rootFunctions)
+        (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
+        (index prepared aligned) stages child faults size := by
+  haveI := CallableIndexedOwnedPublicDecodedStagedCallFaults.tokens
+    (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree whole receiver)
+  haveI := CellAwareInvocationAcceptedConversionFaults.dirtyToken
+    (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree whole receiver)
+  intro size owner keyPhysical child selectedChild
+  have issuer := CellAwareNamedDiagnosticIssuer.of_prepared prepared diagnostic aligned
+  rw [aligned.reasonAt, aligned.named] at issuer
+  obtain ⟨_facts, certificate⟩ := support.certified header
+  have functionUnique : NodeOccurrencesUnique header.function.source := by
+    rw [header.frame.source]
+    exact certificate.graph_closed.wellFormed.nodeOccurrencesUnique
+  have unique : NodeOccurrencesUnique (CallableIndexedNamedGeneration.source prepared.named) := by
+    rw [← aligned.named]
+    simpa only [CallableIndexedNamedGeneration.source, header.agreement.source] using functionUnique
+  have sizes : ∀ callee, callee ∈ headers → called callee.instantiation →
+      callee.globals = whole.indexed.base.globals.length :=
+    fun callee member admitted => (rows callee member admitted).sameGlobals
+  have sourceEq : child.source = (index prepared aligned).source := by
+    show child.source = CallableIndexedNamedGeneration.source prepared.named
+    rw [← aligned.named]
+    exact ((SelectedCompilationPhysicalProgramSupport.stages whole).source selectedChild).trans header.agreement.source
+  have inputs : (CallableIndexedNamedGeneration.source prepared.named).inputs =
+      prepared.named.inputs.map Prod.fst := by
+    have headerInputs := header.inputs
+    rw [header.agreement.source, aligned.named, aligned.bindings] at headerInputs
+    exact headerInputs
+  obtain ⟨_entry, entryMember, _shape, _first⟩ := selected.2
+  obtain ⟨_source, _signatures, _typing, _projection, native⟩ :=
+    CellAwareInvocationAcceptedNamedHeaders.static_inputs prepared aligned ready entryMember (support.certified header)
+  exact CellAwareInvocationAcceptedNestedExpressions.reached_expressions prepared.compilation
+    (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned) called closed lambdas header aligned.named
+    selected.member (CallableIndexedOwnedIssuedAssignmentRecipes.of_prepared prepared diagnostic) inputs native
+    callableProfile owner keyPhysical stages child faults size sourceEq completion.result.extension
+    (CellAwareInvocationAcceptedNamedInvocation.reads prepared.compilation
+      (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned) issuer receiver unique)
+    (CellAwareInvocationAcceptedNestedBounds.missingDefaults issuer
+      (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned) sourceEq (sourceEq ▸ unique) receiver
+      rootFunctions)
+    support.registryBodies wellFormed ports
+    (fun callee member admitted =>
+      ⟨fun smaller _ => CellAwareInvocationAcceptedCallFamily.preserves_reached callableProfile receiver support
+          artifact checked wellFormed rows callee member admitted smaller,
+        fun smaller _ => CellAwareInvocationAcceptedCallFamily.reflects_reached callableProfile receiver support
+          artifact checked wellFormed rows callee member admitted smaller⟩)
+    valuePorts (CellAwareInvocationAcceptedNestedBounds.indirectFaults receiver child)
+    (fun issued => CellAwareInvocationAcceptedCallFamily.guard_frame artifact checked wellFormed header selectedChild
+      (aligned.named ▸ issued))
+    (fun plan noLambdas _grade below => CellAwareInvocationAcceptedIndirectLeaves.preserves_application
+      callableProfile stages faults owner keyPhysical wellFormed noLambdas plan sizes below)
+    (fun plan noLambdas _grade below => CellAwareInvocationAcceptedIndirectLeaves.reflects_application
+      callableProfile stages faults owner keyPhysical wellFormed noLambdas plan sizes below)
+
+end Solcore.SourceSemantics.CoreLowering.CellAwarePublicAcceptedCallRoot
+end

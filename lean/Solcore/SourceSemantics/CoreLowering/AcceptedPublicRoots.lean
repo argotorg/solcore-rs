@@ -25,6 +25,9 @@ Main declarations:
   for their expression input, `CellAwarePublicAcceptedCallForward.first_value_selected` and
   `CellAwarePublicAcceptedCallForward.first_fault_selected`, from a staged trace that faults to a
   failed public resumption;
+- the `_reached` twin of each of these call roots and forwards, at the body's meaning at its
+  reached expressions, which `CellAwarePublicAcceptedCallRoot.reached_of_family` in
+  `AcceptedLambdaFamily` supplies for a row with lambda sites;
 - `CellAwarePublicAcceptedNamedRoot.compilation_receipts` and
   `CellAwarePublicAcceptedNamedRoot.refined_body`, which derive the static receipts, the latter with
   every match receipt at an admitted context.
@@ -491,7 +494,10 @@ cache and capture (`CellAwareInvocationAcceptedCallEntry`). The body's
 accepted-expression meaning is an input. `expressions_of_family` supplies it at
 every grade from the row's own nested sites and call authority and a family
 of callee rows, through the family induction
-(`CellAwareInvocationAcceptedCallFamily`). -/
+(`CellAwareInvocationAcceptedCallFamily`). Each root has a twin `…_reached` at the
+body's meaning at its reached expressions, which `reached_of_family`
+(`AcceptedLambdaFamily`) supplies for a row with lambda sites; each root follows from
+its twin. -/
 set_option autoImplicit false
 set_option Elab.async false
 set_option maxHeartbeats 2000000
@@ -573,6 +579,71 @@ include callableProfile receiver aligned ready diagnostic support selected globa
   stable heapTyped argumentsTyped bodySelected artifact checked covered represented heaps in
 /-- An independent Source trace of a call-containing body determines the
 actual root execution and the restored caller, given the body's
+meaning at its reached expressions on the slot-retaining protocol. -/
+theorem preserves_root_selected_reached
+    {environment : Dynamic.Environment} {bound after : Dynamic.Heap} {size : Nat}
+    {finalContext : SourceSemantics.Context} {outcome : Staging.Recursive.BodyOutcome}
+    (allocated : Dynamic.BindersAllocate [] before header.function.parameters arguments environment bound)
+    (trace : Staging.Recursive.Size.Statements (Program.ofChecked whole.sourceProgram) stages size
+      (RecursiveStageRegistry.scope sidecar [] header.function) header.context environment bound
+      header.function.body finalContext outcome after)
+    (expressions : ∀ (owner : OwnedKey keys)
+      (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
+      {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
+        (receiving := completion.result.context.registry) (functions := rootFunctions)
+        (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
+        (index prepared aligned) stages child faults size) :
+    ∃ capture : NamedCapture headers owner.key header mapping world,
+    ∃ value finalStore finalMap finalWorld required,
+      (∀ fuel, required ≤ fuel → runStateful fuel
+        (.initial root.body (payloads.reverse ++ SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed)
+          store) =
+        .done value finalStore) ∧
+      CellAwarePublicApplicationResult.NamedResultAt (registry := completion.result.context.registry)
+        rootFunctions accepted owner caller header capture payloads header.context
+        (CallableIndexedOwnedAdmittedStagedLexicalFlow.result outcome) after value finalStore finalMap finalWorld
+          faults := by
+  obtain ⟨capture⟩ := CallableIndexedOwnedNamedPhysicalCaptures.of_headerAt prepared aligned selected.member
+    keyPhysical physical heaps.runtime_hasTypes
+  obtain ⟨entry, entryMember, _shape, _first⟩ := selected.2
+  obtain ⟨_source, _signatures, _typing, projection, native⟩ :=
+    CellAwareInvocationAcceptedNamedHeaders.static_inputs prepared aligned ready entryMember (support.certified header)
+  obtain ⟨value, finalStore, finalMap, finalWorld, result⟩ :=
+    CellAwareInvocationAcceptedCallEntry.preserves_selected callableProfile receiver header prepared.compilation
+      (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned) aligned.named aligned.layouts
+      aligned.globals aligned.bindings aligned.body aligned.solved projection support
+      (CallableIndexedOwnedIssuedAssignmentRecipes.of_prepared prepared diagnostic)
+      (CallableIndexedOwnedPublicDiagnosticReceipts.assignments_prepared prepared diagnostic)
+      artifact checked body covered native owner caller capture physical stable heapTyped argumentsTyped represented
+      (heaps.includes CellAwareInvocationAcceptedNamedInvocation.cell_of_profiled) bodySelected allocated trace
+      (fun owner keyPhysical _ selected => expressions owner keyPhysical selected)
+  have argumentsEvaluated := selected.arguments_evaluate represented store
+  have actualReference :
+      (payloads.reverse ++ SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed)[header.slot +
+        root.types.length]? =
+      some (.cellRef (OptionalCell.cellType header.named.signature.functionType) (owner.key.locations header)) := by
+    simpa only [selected.argument_length represented, RecursiveGlobalInitializationMeaning.shift] using
+      RecursiveNamedPublicRootMeaning.globals_agree payloads
+        (SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed) globalReference
+  have read := OptionalCell.read_success Word.zero
+    (show Evaluates (DataPatternValues.packValues payloads :: payloads.reverse ++
+        SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed) store
+      (.var (header.slot + root.types.length + 1))
+      (.cellRef (OptionalCell.cellType header.named.signature.functionType) (owner.key.locations header)) store
+      from .var actualReference) capture.read
+  have called := SourceCoreCalls.call_success argumentsEvaluated read result.1
+  have rootEvaluation : Evaluates
+      (payloads.reverse ++ SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed) store root.body value
+        finalStore := by
+    simpa only [selected.shape.2] using called
+  obtain ⟨required, run⟩ := evaluation_runStateful_complete_with_sufficient_fuel rootEvaluation
+  exact ⟨capture.named, value, finalStore, finalMap, finalWorld, required, run, result⟩
+
+include callableProfile receiver aligned ready diagnostic support selected globalReference keyPhysical physical
+  stable heapTyped argumentsTyped bodySelected artifact checked covered represented heaps in
+/-- An independent Source trace of a call-containing body determines the
+actual root execution and the restored caller, given the body's
 accepted-expression meaning on the slot-retaining protocol. -/
 theorem preserves_root_selected
     {environment : Dynamic.Environment} {bound after : Dynamic.Heap} {size : Nat}
@@ -596,39 +667,70 @@ theorem preserves_root_selected
       CellAwarePublicApplicationResult.NamedResultAt (registry := completion.result.context.registry)
         rootFunctions accepted owner caller header capture payloads header.context
         (CallableIndexedOwnedAdmittedStagedLexicalFlow.result outcome) after value finalStore finalMap finalWorld faults := by
+  exact preserves_root_selected_reached callableProfile receiver prepared aligned ready diagnostic support selected
+    owner caller globalReference keyPhysical physical stable heapTyped argumentsTyped bodySelected artifact checked body
+    covered represented heaps allocated trace
+    (fun owner keyPhysical _ selected => (expressions owner keyPhysical selected).reached)
+
+include callableProfile receiver aligned ready diagnostic support selected globalReference keyPhysical physical
+  stable heapTyped argumentsTyped bodySelected artifact checked covered represented heaps in
+/-- Actual completion of the root reconstructs an independent Source execution
+of a call-containing body with the restored caller, given the body's
+meaning at its reached expressions on the slot-retaining protocol at every grade. -/
+theorem reflects_root_selected_reached
+    {fuel : Nat} {value : Value} {finalStore : Store}
+    (completed : runStateful fuel
+      (.initial root.body (payloads.reverse ++ SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed)
+        store) =
+      .done value finalStore)
+    (expressions : ∀ (size : Nat) (owner : OwnedKey keys)
+      (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
+      {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
+        (receiving := completion.result.context.registry) (functions := rootFunctions)
+        (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
+        (index prepared aligned) stages child faults size) :
+    ∃ capture : NamedCapture headers owner.key header mapping world,
+    ∃ size environment bound finalContext outcome after finalMap finalWorld,
+      Dynamic.BindersAllocate [] before header.function.parameters arguments environment bound ∧
+      Staging.Recursive.Size.Statements (Program.ofChecked whole.sourceProgram) stages size
+        (RecursiveStageRegistry.scope sidecar [] header.function) header.context environment bound
+        header.function.body finalContext outcome after ∧
+      Staging.Recursive.BodyResult header.function.resultType outcome
+        (CallableIndexedOwnedAdmittedStagedLexicalFlow.result outcome) ∧
+      CellAwarePublicApplicationResult.NamedResultAt (registry := completion.result.context.registry)
+        rootFunctions accepted owner caller header capture payloads header.context
+        (CallableIndexedOwnedAdmittedStagedLexicalFlow.result outcome) after value finalStore finalMap finalWorld
+          faults := by
   obtain ⟨capture⟩ := CallableIndexedOwnedNamedPhysicalCaptures.of_headerAt prepared aligned selected.member
     keyPhysical physical heaps.runtime_hasTypes
   obtain ⟨entry, entryMember, _shape, _first⟩ := selected.2
   obtain ⟨_source, _signatures, _typing, projection, native⟩ :=
     CellAwareInvocationAcceptedNamedHeaders.static_inputs prepared aligned ready entryMember (support.certified header)
-  obtain ⟨value, finalStore, finalMap, finalWorld, result⟩ :=
-    CellAwareInvocationAcceptedCallEntry.preserves_selected callableProfile receiver header prepared.compilation
+  have argumentsEvaluated := selected.arguments_evaluate represented store
+  have actualReference :
+      (payloads.reverse ++ SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed)[header.slot +
+        root.types.length]? =
+      some (.cellRef (OptionalCell.cellType header.named.signature.functionType) (owner.key.locations header)) := by
+    simpa only [selected.argument_length represented, RecursiveGlobalInitializationMeaning.shift] using
+      RecursiveNamedPublicRootMeaning.globals_agree payloads
+        (SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed) globalReference
+  obtain ⟨nativeSize, measured⟩ := evaluation_has_size (runStateful_evaluation_sound completed)
+  rw [selected.shape.2] at measured
+  obtain ⟨bodySize, _smaller, bodyEvaluation⟩ := RecursiveNamedCallBounds.call_body
+    argumentsEvaluated actualReference capture.read measured
+  obtain ⟨size, environment, bound, finalContext, outcome, after, finalMap, finalWorld,
+      allocated, trace, matched, result⟩ :=
+    CellAwareInvocationAcceptedCallEntry.reflects_selected callableProfile receiver header prepared.compilation
       (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned) aligned.named aligned.layouts
       aligned.globals aligned.bindings aligned.body aligned.solved projection support
       (CallableIndexedOwnedIssuedAssignmentRecipes.of_prepared prepared diagnostic)
       (CallableIndexedOwnedPublicDiagnosticReceipts.assignments_prepared prepared diagnostic)
       artifact checked body covered native owner caller capture physical stable heapTyped argumentsTyped represented
-      (heaps.includes CellAwareInvocationAcceptedNamedInvocation.cell_of_profiled) bodySelected allocated trace
-      (fun owner keyPhysical _ selected => (expressions owner keyPhysical selected).reached)
-  have argumentsEvaluated := selected.arguments_evaluate represented store
-  have actualReference :
-      (payloads.reverse ++ SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed)[header.slot + root.types.length]? =
-      some (.cellRef (OptionalCell.cellType header.named.signature.functionType) (owner.key.locations header)) := by
-    simpa only [selected.argument_length represented, RecursiveGlobalInitializationMeaning.shift] using
-      RecursiveNamedPublicRootMeaning.globals_agree payloads
-        (SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed) globalReference
-  have read := OptionalCell.read_success Word.zero
-    (show Evaluates (DataPatternValues.packValues payloads :: payloads.reverse ++
-        SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed) store
-      (.var (header.slot + root.types.length + 1))
-      (.cellRef (OptionalCell.cellType header.named.signature.functionType) (owner.key.locations header)) store
-      from .var actualReference) capture.read
-  have called := SourceCoreCalls.call_success argumentsEvaluated read result.1
-  have rootEvaluation : Evaluates
-      (payloads.reverse ++ SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed) store root.body value finalStore := by
-    simpa only [selected.shape.2] using called
-  obtain ⟨required, run⟩ := evaluation_runStateful_complete_with_sufficient_fuel rootEvaluation
-  exact ⟨capture.named, value, finalStore, finalMap, finalWorld, required, run, result⟩
+      (heaps.includes CellAwareInvocationAcceptedNamedInvocation.cell_of_profiled) bodySelected bodyEvaluation
+      (fun owner keyPhysical _ selected => expressions bodySize owner keyPhysical selected)
+  exact ⟨capture.named, size, environment, bound, finalContext, outcome, after, finalMap, finalWorld,
+    allocated, trace, matched, result⟩
 
 include callableProfile receiver aligned ready diagnostic support selected globalReference keyPhysical physical
   stable heapTyped argumentsTyped bodySelected artifact checked covered represented heaps in
@@ -658,34 +760,10 @@ theorem reflects_root_selected
       CellAwarePublicApplicationResult.NamedResultAt (registry := completion.result.context.registry)
         rootFunctions accepted owner caller header capture payloads header.context
         (CallableIndexedOwnedAdmittedStagedLexicalFlow.result outcome) after value finalStore finalMap finalWorld faults := by
-  obtain ⟨capture⟩ := CallableIndexedOwnedNamedPhysicalCaptures.of_headerAt prepared aligned selected.member
-    keyPhysical physical heaps.runtime_hasTypes
-  obtain ⟨entry, entryMember, _shape, _first⟩ := selected.2
-  obtain ⟨_source, _signatures, _typing, projection, native⟩ :=
-    CellAwareInvocationAcceptedNamedHeaders.static_inputs prepared aligned ready entryMember (support.certified header)
-  have argumentsEvaluated := selected.arguments_evaluate represented store
-  have actualReference :
-      (payloads.reverse ++ SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed)[header.slot + root.types.length]? =
-      some (.cellRef (OptionalCell.cellType header.named.signature.functionType) (owner.key.locations header)) := by
-    simpa only [selected.argument_length represented, RecursiveGlobalInitializationMeaning.shift] using
-      RecursiveNamedPublicRootMeaning.globals_agree payloads
-        (SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed) globalReference
-  obtain ⟨nativeSize, measured⟩ := evaluation_has_size (runStateful_evaluation_sound completed)
-  rw [selected.shape.2] at measured
-  obtain ⟨bodySize, _smaller, bodyEvaluation⟩ := RecursiveNamedCallBounds.call_body
-    argumentsEvaluated actualReference capture.read measured
-  obtain ⟨size, environment, bound, finalContext, outcome, after, finalMap, finalWorld,
-      allocated, trace, matched, result⟩ :=
-    CellAwareInvocationAcceptedCallEntry.reflects_selected callableProfile receiver header prepared.compilation
-      (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned) aligned.named aligned.layouts
-      aligned.globals aligned.bindings aligned.body aligned.solved projection support
-      (CallableIndexedOwnedIssuedAssignmentRecipes.of_prepared prepared diagnostic)
-      (CallableIndexedOwnedPublicDiagnosticReceipts.assignments_prepared prepared diagnostic)
-      artifact checked body covered native owner caller capture physical stable heapTyped argumentsTyped represented
-      (heaps.includes CellAwareInvocationAcceptedNamedInvocation.cell_of_profiled) bodySelected bodyEvaluation
-      (fun owner keyPhysical _ selected => (expressions bodySize owner keyPhysical selected).reached)
-  exact ⟨capture.named, size, environment, bound, finalContext, outcome, after, finalMap, finalWorld,
-    allocated, trace, matched, result⟩
+  exact reflects_root_selected_reached callableProfile receiver prepared aligned ready diagnostic support selected owner
+    caller globalReference keyPhysical physical stable heapTyped argumentsTyped bodySelected artifact checked body
+    covered represented heaps completed
+    (fun size owner keyPhysical _ selected => (expressions size owner keyPhysical selected).reached)
 
 include callableProfile receiver aligned diagnostic support artifact checked in
 /-- The accepted-expression input of the theorems of this section at every
@@ -774,6 +852,41 @@ include callableProfile receiver aligned ready diagnostic support selected globa
   sameCompiled started in
 /-- The actual public start uses the same root and captured cache. Sufficient
 execution fuel follows the independent Source derivation of a call-containing
+body, given the body's meaning at its reached expressions. -/
+theorem checkpoint_has_sufficient_fuel_selected_reached
+    {environment : Dynamic.Environment} {bound after : Dynamic.Heap} {size : Nat}
+    {finalContext : SourceSemantics.Context} {outcome : Staging.Recursive.BodyOutcome}
+    (allocated : Dynamic.BindersAllocate [] before header.function.parameters arguments environment bound)
+    (trace : Staging.Recursive.Size.Statements (Program.ofChecked whole.sourceProgram) stages size
+      (RecursiveStageRegistry.scope sidecar [] header.function) header.context environment bound
+      header.function.body finalContext outcome after)
+    (expressions : ∀ (owner : OwnedKey keys)
+      (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
+      {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
+        (receiving := completion.result.context.registry) (functions := rootFunctions)
+        (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
+        (index prepared aligned) stages child faults size) :
+    ∃ capture : NamedCapture headers owner.key header mapping world,
+    ∃ value finalStore finalMap finalWorld required,
+      (∀ fuel, required ≤ fuel → nativeCheckpoint.NativeDone fuel value finalStore) ∧
+      CellAwarePublicApplicationResult.NamedResultAt (registry := completion.result.context.registry)
+        rootFunctions accepted owner caller header capture payloads header.context
+        (CallableIndexedOwnedAdmittedStagedLexicalFlow.result outcome) after value finalStore finalMap finalWorld
+          faults := by
+  cases sameCompiled
+  obtain ⟨capture, value, finalStore, finalMap, finalWorld, required, run, result⟩ :=
+    preserves_root_selected_reached callableProfile receiver prepared aligned ready diagnostic support selected
+      owner caller globalReference keyPhysical physical stable heapTyped argumentsTyped bodySelected
+      artifact checked body covered represented heaps allocated trace expressions
+  exact ⟨capture, value, finalStore, finalMap, finalWorld, required,
+    fun fuel enough => started.initial.native_done_iff.mpr (run fuel enough), result⟩
+
+include callableProfile receiver aligned ready diagnostic support selected globalReference keyPhysical physical
+  stable heapTyped argumentsTyped bodySelected artifact checked covered represented heaps
+  sameCompiled started in
+/-- The actual public start uses the same root and captured cache. Sufficient
+execution fuel follows the independent Source derivation of a call-containing
 body. -/
 theorem checkpoint_has_sufficient_fuel_selected
     {environment : Dynamic.Environment} {bound after : Dynamic.Heap} {size : Nat}
@@ -795,13 +908,43 @@ theorem checkpoint_has_sufficient_fuel_selected
       CellAwarePublicApplicationResult.NamedResultAt (registry := completion.result.context.registry)
         rootFunctions accepted owner caller header capture payloads header.context
         (CallableIndexedOwnedAdmittedStagedLexicalFlow.result outcome) after value finalStore finalMap finalWorld faults := by
+  exact checkpoint_has_sufficient_fuel_selected_reached callableProfile receiver prepared aligned ready diagnostic
+    support selected owner caller globalReference keyPhysical physical stable heapTyped argumentsTyped bodySelected
+    artifact checked body covered represented heaps sameCompiled started allocated trace
+    (fun owner keyPhysical _ selected => (expressions owner keyPhysical selected).reached)
+
+include callableProfile receiver aligned ready diagnostic support selected globalReference keyPhysical physical
+  stable heapTyped argumentsTyped bodySelected artifact checked covered represented heaps
+  sameCompiled started in
+/-- Actual native completion at the public checkpoint reconstructs an
+independent Source execution of a call-containing body, given the body's
+meaning at its reached expressions. -/
+theorem checkpoint_reflects_selected_reached
+    {fuel : Nat} {value : Value} {finalStore : Store}
+    (completed : nativeCheckpoint.NativeDone fuel value finalStore)
+    (expressions : ∀ (size : Nat) (owner : OwnedKey keys)
+      (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
+      {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
+        (receiving := completion.result.context.registry) (functions := rootFunctions)
+        (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
+        (index prepared aligned) stages child faults size) :
+    ∃ capture : NamedCapture headers owner.key header mapping world,
+    ∃ size environment bound finalContext outcome after finalMap finalWorld,
+      Dynamic.BindersAllocate [] before header.function.parameters arguments environment bound ∧
+      Staging.Recursive.Size.Statements (Program.ofChecked whole.sourceProgram) stages size
+        (RecursiveStageRegistry.scope sidecar [] header.function) header.context environment bound
+        header.function.body finalContext outcome after ∧
+      Staging.Recursive.BodyResult header.function.resultType outcome
+        (CallableIndexedOwnedAdmittedStagedLexicalFlow.result outcome) ∧
+      CellAwarePublicApplicationResult.NamedResultAt (registry := completion.result.context.registry)
+        rootFunctions accepted owner caller header capture payloads header.context
+        (CallableIndexedOwnedAdmittedStagedLexicalFlow.result outcome) after value finalStore finalMap finalWorld
+          faults := by
   cases sameCompiled
-  obtain ⟨capture, value, finalStore, finalMap, finalWorld, required, run, result⟩ :=
-    preserves_root_selected callableProfile receiver prepared aligned ready diagnostic support selected owner caller
-      globalReference keyPhysical physical stable heapTyped argumentsTyped bodySelected
-      artifact checked body covered represented heaps allocated trace expressions
-  exact ⟨capture, value, finalStore, finalMap, finalWorld, required,
-    fun fuel enough => started.initial.native_done_iff.mpr (run fuel enough), result⟩
+  exact reflects_root_selected_reached callableProfile receiver prepared aligned ready diagnostic support selected
+    owner caller globalReference keyPhysical physical stable heapTyped argumentsTyped bodySelected
+    artifact checked body covered represented heaps (started.initial.native_done_iff.mp completed) expressions
 
 include callableProfile receiver aligned ready diagnostic support selected globalReference keyPhysical physical
   stable heapTyped argumentsTyped bodySelected artifact checked covered represented heaps
@@ -829,10 +972,10 @@ theorem checkpoint_reflects_selected
       CellAwarePublicApplicationResult.NamedResultAt (registry := completion.result.context.registry)
         rootFunctions accepted owner caller header capture payloads header.context
         (CallableIndexedOwnedAdmittedStagedLexicalFlow.result outcome) after value finalStore finalMap finalWorld faults := by
-  cases sameCompiled
-  exact reflects_root_selected callableProfile receiver prepared aligned ready diagnostic support selected owner caller
-    globalReference keyPhysical physical stable heapTyped argumentsTyped bodySelected
-    artifact checked body covered represented heaps (started.initial.native_done_iff.mp completed) expressions
+  exact checkpoint_reflects_selected_reached callableProfile receiver prepared aligned ready diagnostic support selected
+    owner caller globalReference keyPhysical physical stable heapTyped argumentsTyped bodySelected artifact checked body
+    covered represented heaps sameCompiled started completed
+    (fun size owner keyPhysical _ selected => (expressions size owner keyPhysical selected).reached)
 
 end Solcore.SourceSemantics.CoreLowering.CellAwarePublicAcceptedCallRoot
 end
@@ -843,7 +986,7 @@ independent staged Source trace, as `CellAwarePublicAcceptedNamedForward` has
 it for first-subset rows, and a faulting one reaches actual public failure with
 a token that represents its fault. The body's accepted-expression meaning is
 the input that `CellAwarePublicAcceptedCallRoot.expressions_of_family`
-supplies. -/
+supplies, and their twins `…_reached` take the meaning at the reached expressions. -/
 set_option autoImplicit false
 set_option Elab.async false
 set_option maxHeartbeats 2000000
@@ -939,6 +1082,58 @@ include callableProfile receiver aligned ready diagnostic support selected globa
   sameCompiled started atCheckpoint exactRegistry exportsReady in
 /-- A staged Source trace of a call-containing body that returns a value
 determines the actual public resumption: it succeeds with the exported value,
+and the returned session has a physical history in the accepted cell model.
+The body's meaning is taken at its reached expressions. -/
+theorem first_value_selected_reached
+    {environment : Dynamic.Environment} {bound after : Dynamic.Heap} {size : Nat}
+    {finalContext : SourceSemantics.Context} {source : Dynamic.Value}
+    (allocated : Dynamic.BindersAllocate [] before header.function.parameters arguments environment bound)
+    (trace : Staging.Recursive.Size.Statements (Program.ofChecked whole.sourceProgram) stages size
+      (RecursiveStageRegistry.scope sidecar [] header.function) header.context environment bound
+      header.function.body finalContext (.returned source) after)
+    (expressions : ∀ (owner : OwnedKey keys)
+      (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
+      {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
+        (receiving := completion.result.context.registry) (functions := rootFunctions)
+        (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
+        (index prepared aligned) stages child faults size) :
+    ∃ capture : NamedCapture headers owner.key header mapping world,
+      ∃ value finalStore finalMap finalWorld requiredExecution requiredOutput,
+        CellAwarePublicApplicationResult.NamedResultAt (registry := completion.result.context.registry)
+          rootFunctions accepted owner caller header capture payloads header.context
+          (.value source) after value finalStore finalMap finalWorld faults ∧
+        ∀ executionFuel outputFuel (outcome : SourceCoreExecution.Outcome publicArtifact),
+          requiredExecution ≤ executionFuel → requiredOutput ≤ outputFuel →
+          publicCheckpoint.ResumeAt executionFuel outputFuel outcome →
+          ∃ (returned : SourceCoreExecution.Completion publicArtifact)
+            (actual : SourceCoreIndexedSession.Completion nativeArtifact)
+            (generation : SourceCorePublicValues.ExportGeneration)
+            (reached : RecursiveNamedPublicFunctionHistory.Caller headers keys finalMap finalWorld after finalStore),
+            outcome = .succeeded returned ∧
+            nativeCheckpoint.SucceededResultAt executionFuel outputFuel generation value finalStore actual ∧
+            returned.IndexedAt actual ∧ CallableIndexedOwnedFunctionState.Relates caller reached ∧
+            CellAwarePublicPhysicalHistory.History (functions := rootFunctions) (cells := accepted)
+              (receiving := completion.result.context.registry) (anchor := header)
+              actual.session finalMap finalWorld after finalStore reached [] ∧
+            actual.session.RegistryAt completion.result.context.registry ∧ actual.session.ExportsReady := by
+  cases sameCompiled
+  obtain ⟨capture, value, finalStore, finalMap, finalWorld, required, run, result⟩ :=
+    CellAwarePublicAcceptedCallRoot.checkpoint_has_sufficient_fuel_selected_reached callableProfile receiver
+      prepared aligned ready diagnostic support selected owner caller globalReference keyPhysical physical stable
+      heapTyped argumentsTyped bodySelected artifact checked body covered represented heaps rfl started allocated
+      trace expressions
+  have publicResult := result.context
+    (SelectedCompilationPublicReturnedValues.header_context_supports header header support.bodyTyping).2
+  obtain ⟨requiredOutput, output⟩ := CellAwarePublicNamedOutput.first_success _ _ selected started
+    exactRegistry exportsReady atCheckpoint publicResult run physical
+  exact ⟨capture, value, finalStore, finalMap, finalWorld, required, requiredOutput, result, output⟩
+
+include callableProfile receiver aligned ready diagnostic support selected globalReference keyPhysical physical
+  stable heapTyped argumentsTyped bodySelected artifact checked covered represented heaps
+  sameCompiled started atCheckpoint exactRegistry exportsReady in
+/-- A staged Source trace of a call-containing body that returns a value
+determines the actual public resumption: it succeeds with the exported value,
 and the returned session has a physical history in the accepted cell model. -/
 theorem first_value_selected
     {environment : Dynamic.Environment} {bound after : Dynamic.Heap} {size : Nat}
@@ -973,16 +1168,63 @@ theorem first_value_selected
               (receiving := completion.result.context.registry) (anchor := header)
               actual.session finalMap finalWorld after finalStore reached [] ∧
             actual.session.RegistryAt completion.result.context.registry ∧ actual.session.ExportsReady := by
+  exact first_value_selected_reached callableProfile receiver prepared aligned ready diagnostic support selected owner
+    caller globalReference keyPhysical physical stable heapTyped argumentsTyped bodySelected artifact checked body
+    covered represented heaps sameCompiled started atCheckpoint exactRegistry exportsReady allocated trace
+    (fun owner keyPhysical _ selected => (expressions owner keyPhysical selected).reached)
+
+include callableProfile receiver aligned ready diagnostic support selected globalReference keyPhysical physical
+  stable heapTyped argumentsTyped bodySelected artifact checked covered represented heaps
+  sameCompiled started atCheckpoint exactRegistry exportsReady in
+/-- A staged Source trace of a call-containing body that faults determines the
+actual public resumption: it fails with a token that represents the fault, and
+the returned session has a physical history in the accepted cell model.
+The body's meaning is taken at its reached expressions. -/
+theorem first_fault_selected_reached
+    {environment : Dynamic.Environment} {bound after : Dynamic.Heap} {size : Nat}
+    {finalContext : SourceSemantics.Context} {failure : Staging.Recursive.Failure}
+    (allocated : Dynamic.BindersAllocate [] before header.function.parameters arguments environment bound)
+    (trace : Staging.Recursive.Size.Statements (Program.ofChecked whole.sourceProgram) stages size
+      (RecursiveStageRegistry.scope sidecar [] header.function) header.context environment bound
+      header.function.body finalContext (.fault failure) after)
+    (expressions : ∀ (owner : OwnedKey keys)
+      (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
+      {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
+        (receiving := completion.result.context.registry) (functions := rootFunctions)
+        (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
+        (index prepared aligned) stages child faults size) :
+    ∃ capture : NamedCapture headers owner.key header mapping world,
+      ∃ value finalStore finalMap finalWorld required token,
+        CellAwarePublicApplicationResult.NamedResultAt (registry := completion.result.context.registry)
+          rootFunctions accepted owner caller header capture payloads header.context
+          (.fault failure) after value finalStore finalMap finalWorld faults ∧ faults failure token ∧
+        ∀ executionFuel outputFuel (outcome : SourceCoreExecution.Outcome publicArtifact),
+          required ≤ executionFuel → publicCheckpoint.ResumeAt executionFuel outputFuel outcome →
+          ∃ (returned : SourceCoreExecution.Session publicArtifact)
+            (actual : SourceCoreIndexedSession.Session nativeArtifact)
+            (reached : RecursiveNamedPublicFunctionHistory.Caller headers keys finalMap finalWorld after finalStore),
+            outcome = .failed token returned ∧
+            nativeCheckpoint.FailedResultAt executionFuel value finalStore token actual ∧
+            returned.IndexedAt actual ∧ CallableIndexedOwnedFunctionState.Relates caller reached ∧
+            CellAwarePublicPhysicalHistory.History (functions := rootFunctions) (cells := accepted)
+              (receiving := completion.result.context.registry) (anchor := header)
+              actual finalMap finalWorld after finalStore reached [] ∧
+            actual.RegistryAt completion.result.context.registry ∧ returned.ExportsReady := by
   cases sameCompiled
   obtain ⟨capture, value, finalStore, finalMap, finalWorld, required, run, result⟩ :=
-    CellAwarePublicAcceptedCallRoot.checkpoint_has_sufficient_fuel_selected callableProfile receiver prepared aligned
-      ready diagnostic support selected owner caller globalReference keyPhysical physical stable heapTyped argumentsTyped
-      bodySelected artifact checked body covered represented heaps rfl started allocated trace expressions
-  have publicResult := result.context
-    (SelectedCompilationPublicReturnedValues.header_context_supports header header support.bodyTyping).2
-  obtain ⟨requiredOutput, output⟩ := CellAwarePublicNamedOutput.first_success _ _ selected started
-    exactRegistry exportsReady atCheckpoint publicResult run physical
-  exact ⟨capture, value, finalStore, finalMap, finalWorld, required, requiredOutput, result, output⟩
+    CellAwarePublicAcceptedCallRoot.checkpoint_has_sufficient_fuel_selected_reached callableProfile receiver
+      prepared aligned ready diagnostic support selected owner caller globalReference keyPhysical physical stable
+      heapTyped argumentsTyped bodySelected artifact checked body covered represented heaps rfl started allocated
+      trace expressions
+  have supports := (SelectedCompilationPublicReturnedValues.header_context_supports header header
+    support.bodyTyping).2
+  have faultHeap := CellAwareNamedFaultHeap.after_fault_selected header support bodySelected heapTyped
+    argumentsTyped allocated trace
+  obtain ⟨token, represented, output⟩ := CellAwarePublicNamedFailure.first_failure _ _ selected started
+    exactRegistry exportsReady atCheckpoint (faultHeap.transportContext supports) (result.context supports) run
+    physical
+  exact ⟨capture, value, finalStore, finalMap, finalWorld, required, token, result, represented, output⟩
 
 include callableProfile receiver aligned ready diagnostic support selected globalReference keyPhysical physical
   stable heapTyped argumentsTyped bodySelected artifact checked covered represented heaps
@@ -1021,19 +1263,10 @@ theorem first_fault_selected
               (receiving := completion.result.context.registry) (anchor := header)
               actual finalMap finalWorld after finalStore reached [] ∧
             actual.RegistryAt completion.result.context.registry ∧ returned.ExportsReady := by
-  cases sameCompiled
-  obtain ⟨capture, value, finalStore, finalMap, finalWorld, required, run, result⟩ :=
-    CellAwarePublicAcceptedCallRoot.checkpoint_has_sufficient_fuel_selected callableProfile receiver prepared aligned
-      ready diagnostic support selected owner caller globalReference keyPhysical physical stable heapTyped argumentsTyped
-      bodySelected artifact checked body covered represented heaps rfl started allocated trace expressions
-  have supports := (SelectedCompilationPublicReturnedValues.header_context_supports header header
-    support.bodyTyping).2
-  have faultHeap := CellAwareNamedFaultHeap.after_fault_selected header support bodySelected heapTyped
-    argumentsTyped allocated trace
-  obtain ⟨token, represented, output⟩ := CellAwarePublicNamedFailure.first_failure _ _ selected started
-    exactRegistry exportsReady atCheckpoint (faultHeap.transportContext supports) (result.context supports) run
-    physical
-  exact ⟨capture, value, finalStore, finalMap, finalWorld, required, token, result, represented, output⟩
+  exact first_fault_selected_reached callableProfile receiver prepared aligned ready diagnostic support selected owner
+    caller globalReference keyPhysical physical stable heapTyped argumentsTyped bodySelected artifact checked body
+    covered represented heaps sameCompiled started atCheckpoint exactRegistry exportsReady allocated trace
+    (fun owner keyPhysical _ selected => (expressions owner keyPhysical selected).reached)
 
 end Solcore.SourceSemantics.CoreLowering.CellAwarePublicAcceptedCallForward
 end
