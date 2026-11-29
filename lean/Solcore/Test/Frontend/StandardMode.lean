@@ -34,14 +34,16 @@ private def maximum : Nat := 2 ^ 256 - 1
 private def standardRoot : Workspace.RawSourceFile := {
   path := "std.sol"
   content := "pragma solcore;\n" ++
-    "export { f, g, broken, C, T(*) };\n" ++
+    "export { f, g, broken, C, T(*), Add };\n" ++
     "function f(x: word) returns (word) { return g(x); }\n" ++
     "function g(x: word) returns (word) { return x; }\n" ++
     "function broken(x: word) returns (word) { return missingName(x); }\n" ++
     "trait C<a> { function c(x: a) returns (word); }\n" ++
     "enum T { T(word) }\n" ++
     "impl C<T> { function c(x: T) returns (word) { match (x) { case T(w) { return w; } } } }\n" ++
-    "impl C<word> { function c(x: word) returns (word) { return x; } }\n" }
+    "impl C<word> { function c(x: word) returns (word) { return x; } }\n" ++
+    "trait Add<t> { function add(x: t, y: t) returns (t); }\n" ++
+    "impl Add<word> { function add(x: word, y: word) returns (word) { return 5; } }\n" }
 
 /-- A second std module, named `std.unsigned` as std's own is. -/
 private def standardUnsigned : Workspace.RawSourceFile := {
@@ -152,6 +154,22 @@ def testImplementations : IO Unit := do
     (workspace "import { h } from std.unsigned;" "a0")
     standard [9, maximum]
 
+/-- A program that imports no std module loads none of std: its `+` at `word` is the builtin's,
+though the std beside it implements `Add` at `word`. -/
+def testModules : IO Unit := do
+  let raw : Workspace.RawWorkspace := {
+    entry := "main.solc"
+    mainSources := [{ path := "main.solc", content :=
+      "pragma solcore;\nfunction main(a0: word) returns (word) { return a0 + 1; }\n" }]
+    externalLibraries := [] }
+  expectResults "no std import: std mode loads none of std" raw standard [10, 0]
+  let loaded ← match StandardReach.loadProgramWith raw standard with
+    | .ok loaded => pure loaded
+    | .error errors => throw (IO.userError s!"not loaded: {reprStr errors}")
+  assertTrue (loaded.sources.all fun file => match file.source.origin with
+    | .standard => false
+    | _ => true) "no std module is loaded"
+
 def testDigests : IO Unit := do
   let digest := fun (text : String) => StandardSources.hex (StandardSources.sha256 text.toUTF8)
   assertTrue (digest "abc" ==
@@ -199,9 +217,10 @@ def testDepth : IO Unit := do
 def run : IO Unit := do
   testReach
   testImplementations
+  testModules
   testDigests
   testDepth
   IO.println
-    "std mode's loading: on-demand reach, implementations, std.X, the root's digests, depth GREEN"
+    "std mode's loading: reach, implementations, std.X, modules, digests, depth GREEN"
 
 end Tests.StandardMode

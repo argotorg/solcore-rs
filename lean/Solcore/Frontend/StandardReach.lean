@@ -19,10 +19,12 @@ declarations a program reaches are catalogued and checked (`reach`):
 - an implementation is reached when its trait is and its subject's head type is reached, a type
   parameter or a builtin type; a default implementation when its trait is.
 
-Each std file keeps its pragmas, its imports and its reached declarations, and its exports less
-the names whose declarations were not reached. A std file's own imports and exports are kept and
-reach nothing, as they are no declarations. A file whose items nest deeper than the collection's
-fuel is refused while loading (`parseWithin`). With no std source the load is `loadProgram`'s
+Only the std modules that the program's imports reach load (`reachedModules`), as upstream loads
+only these, so a program that imports no std module loads as in the builtin mode. Each std file
+keeps its pragmas, its imports and its reached declarations, and its exports less the names whose
+declarations were not reached. A std file's own imports and exports are kept and reach nothing, as
+they are no declarations. A file whose items nest deeper than the collection's fuel is refused
+while loading (`parseWithin`). With no std source the load is `loadProgram`'s
 (`loadProgramWith_nil`). What steps aside where std declares a name is std mode's step 2.
 -/
 
@@ -381,9 +383,53 @@ def pruneExport (pruned : Std.HashSet String) (declaration : ExportDecl) : Optio
       | .wildcard _ => some declaration
   | _ => some declaration
 
-/-- Std's files with their reached declarations, their pragmas and imports, and their exports less
-the names that were not reached. -/
+/-- The module path an import names, by its components. -/
+def importComponents (declaration : ImportDecl) : List String :=
+  programModulePathComponents (match declaration.value with
+    | .plain path | .namespace path _ | .wildcard path _ | .selected _ path _ => path)
+
+/-- The module path an export takes names from, by its components; none for a local export. -/
+def exportComponents? (declaration : ExportDecl) : Option (List String) :=
+  match declaration.value with
+  | .module path | .moduleAs path _ | .itemsFrom path _ =>
+      some ((nonempty path.value.components).map (·.value))
+  | .local _ => none
+
+/-- The std module a path names, by its path in the standard library: `std` itself, or `X` for
+`std.X`; none for any other module. -/
+def standardPath? : List String → Option (List String)
+  | ["std"] => some ["std"]
+  | "std" :: first :: rest => some (first :: rest)
+  | _ => none
+
+/-- A std file's path in the standard library: its source path less its extension, by `/`. -/
+def standardFilePath (file : ParsedFile) : List String :=
+  ((file.source.path.splitOn ".").head!.splitOn "/")
+
+/-- The std modules that files' imports and exports name. -/
+private def namedStandardModules (files : List ParsedFile) : List (List String) :=
+  files.flatMap fun file => file.items.filterMap fun item => match item.value with
+    | .importDecl declaration => standardPath? (importComponents declaration)
+    | .exportDecl declaration => (exportComponents? declaration).bind standardPath?
+    | _ => none
+
+/-- The std modules a program reaches: those its own modules import or export from, and those
+the reached std modules import or export from in turn, as upstream loads only these. -/
+def reachedModules (program standard : List ParsedFile) : List (List String) := Id.run do
+  let mut reached := (namedStandardModules program).eraseDups
+  for _ in [0:standard.length + 1] do
+    let files := standard.filter fun file => reached.contains (standardFilePath file)
+    let more := (namedStandardModules files).eraseDups.filter (!reached.contains ·)
+    if more.isEmpty then break
+    reached := reached ++ more
+  return reached
+
+/-- Std's files that the program's imports reach (`reachedModules`), each with its reached
+declarations, its pragmas and imports, and its exports less the names that were not reached; a std
+module that no import reaches is not loaded. -/
 def prune (program standard : List ParsedFile) : List ParsedFile :=
+  let modules := reachedModules program standard
+  let standard := standard.filter fun file => modules.contains (standardFilePath file)
   let kept := reach program standard
   let keptItems := standard.zipIdx.flatMap fun (file, fileIndex) =>
     file.items.zipIdx.filterMap fun (item, itemIndex) =>
