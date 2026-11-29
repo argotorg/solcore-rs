@@ -5,6 +5,7 @@ import Solcore.Test.SourceSemantics.CoreLowering.Accepted.OneCall
 import Solcore.Test.SourceSemantics.CoreLowering.Accepted.Indirect
 import Solcore.Test.SourceSemantics.CoreLowering.Accepted.Closures
 import Solcore.Test.SourceSemantics.CoreLowering.Accepted.Chained
+import Solcore.Test.SourceSemantics.CoreLowering.Accepted.MatchedClosures
 import Solcore.Test.SourceSemantics.CoreLowering.Selected.Faulting
 import Solcore.Test.SourceSemantics.CoreLowering.Generalized.Body
 import Solcore.Test.SourceSemantics.CoreLowering.Mixed.Reads
@@ -2332,6 +2333,7 @@ def main : IO UInt32 := do
   Tests.SourceCoreAcceptedClosures.AcceptedClosureRuntime.run
   Tests.SourceCoreAcceptedClosures.LambdaReport.run
   Tests.SourceCoreAcceptedChained.AcceptedChainedRuntime.run
+  Tests.SourceCoreAcceptedMatchedClosures.AcceptedMatchedRuntime.run
   Tests.SourceCoreShiftSubset.run
   Tests.SourceCoreCompoundShiftSubset.run
   Tests.SourceCoreBitNotSubset.run
