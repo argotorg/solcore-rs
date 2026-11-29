@@ -275,11 +275,17 @@ Direct calls are in [AcceptedCalls](../../Solcore/SourceSemantics/CoreLowering/A
   (`valuePorts`, from the same complete inventory; a row with no reference edge in the plan,
   `NamedValuesOf`, asks nothing), and an uncoerced indirect call (`Nested.indirect`, over
   `IndirectSite`). An indirect site carries three whole-program facts: the family admits every
-  planned instantiation (`CoversPlan`), the callable table records no lambda (`NoLambdas`), and
-  every planned contract has runtime parameters and an unstaged result (`RuntimeContracts`).
-  Its heads (`AcceptedIndirectCalls`) take the callee's application as an input, which the
-  family gives at the root model: a builtin applies as a packed builtin, a named function as
-  its header's direct-call application, and no closure is a function value.
+  planned instantiation (`CoversPlan`), the callable table records no lambda (`NoLambdas`) or
+  the site's regime holds (`IndirectRegime`), and every planned contract has runtime parameters
+  and an unstaged result (`RuntimeContracts`). The route without lambdas has the regime
+  `IndirectRegime.main`, which holds nothing, so it asks `NoLambdas`; `lambdaRegime` is the
+  regime for rows that form lambdas, and holds when no binding of the local inventory has an
+  instance (`InstancesEmpty`). Its heads (`AcceptedIndirectCalls`) take the callee's
+  application as an input, which the family gives at the root model: a builtin applies as a
+  packed builtin, a named function as its header's direct-call application, and a closure
+  that an accepted lambda site formed through its body's meaning below the grade
+  (`CellAwareInvocationAcceptedLambdaLeaves.preserves_closure`, `reflects_closure`); under
+  `NoLambdas` no closure is a function value.
 - **Authority.** `CellAwareInvocationAcceptedCallAuthority` derives `Ports` from a complete
   inventory: a call receipt's global slot names an indexed function, and the inventory's header for
   that index gives the `Port`. `CellAwareNamedValuePorts.ports` derives `ValuePorts` from the
@@ -295,8 +301,9 @@ Direct calls are in [AcceptedCalls](../../Solcore/SourceSemantics/CoreLowering/A
   physical locations) and the accepted receipt of its code (`AcceptedCode`): the row's header
   and compilation, the named policy and body lowerer, the row's context, empty substitution,
   Source and reason words, unique nodes, runtime parameters and result, copied captures,
-  monomorphic context locals, the row's ledger, the creation scope's declarations and the row's
-  header among the model's headers (`member`). Each
+  monomorphic context locals, the row's ledger, the creation scope's declarations, the row's
+  issued diagnostics (their base and places, and the issued reason words) and the row's header
+  among the model's headers (`member`). Each
   field is proved where the closure is formed, so no leaf admits an erased closure. No
   theorem's text changed with the leaf. A theorem that takes a represented value, heap or step
   now covers such a closure, and one that concludes representation concludes it under the
@@ -321,10 +328,17 @@ Direct calls are in [AcceptedCalls](../../Solcore/SourceSemantics/CoreLowering/A
   (`CellAwareInvocationAcceptedNestedExpressions.reached_expressions`): a lambda child comes in
   through the accepted formation, with its scope's copies, its code's typing and its distinct
   scope, which the lambda body hook gives. A family of such rows (`CallFamily.LambdaRow`, which
-  every `Row` gives) supplies the call roots' reached twins
+  checks every expression node of the row's Source, and which every `Row` gives with its nested
+  sweep) supplies the call roots' reached twins
   (`CellAwarePublicAcceptedCallRoot.reached_of_family`, `preserves_root_selected_reached` and
-  the others), from which the existing roots follow. The indirect application's closure cases
-  and a fixture follow.
+  the others), from which the existing roots follow. Such a family applies its closures through
+  an indirect call (`AcceptedLambdaCalls`): where no binding of the local inventory has an
+  instance, a closure value of the root model is one an accepted lambda site formed, and it
+  applies through its body's meaning below the grade. The nested bounds take their applications
+  below their grade (`PreservedBelow`, `ReflectedBelow`), so one strong induction over the
+  grade gives the indirect sites' input and the bodies' reached expressions together
+  (`CallFamily.lambda_applications`, `reached_lambda`). No public root takes that family yet:
+  its root and a fixture follow.
 - **The public root.** `CellAwareInvocationAcceptedCallEntry` is the body-trace counterpart of the
   row lemma in both directions (`preserves_selected`, `reflects_selected`), packaged as the root's
   `NamedResultAt` with the restored caller's post-admission. In
