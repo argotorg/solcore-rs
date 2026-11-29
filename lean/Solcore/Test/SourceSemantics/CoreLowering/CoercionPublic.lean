@@ -1078,9 +1078,9 @@ structure ObservedProgram (fixture : CompiledFixture) where
   makeResultType : makeRow.row.function.inferredBodyType = closureType .word
   useResultType : useRow.row.function.inferredBodyType = .word
   keepResultType : keepRow.row.function.inferredBodyType = .bool
-  makeKey : makeRow.row.key = ⟨fixture.makeSignature.id, []⟩
-  useKey : useRow.row.key = ⟨fixture.useSignature.id, []⟩
-  keepKey : keepRow.row.key = ⟨fixture.keepSignature.id, [.bool]⟩
+  makeKey : makeRow.row.key = ⟨fixture.makeSignature.id, [], none⟩
+  useKey : useRow.row.key = ⟨fixture.useSignature.id, [], none⟩
+  keepKey : keepRow.row.key = ⟨fixture.keepSignature.id, [.bool], none⟩
   keepInstantiation : CallableNamedCanonicalOrder.retainedInstantiation keepRow.row =
     ⟨fixture.keepSignature.id, [(fixture.parameter, .bool)], .function .bool .bool,
       [predicate (.declaration fixture.mark.id) .bool], fixture.keepSignature.parameterComptime, fixture.keepSignature.returnComptime⟩
@@ -1113,9 +1113,9 @@ def observeProgram (fixture : CompiledFixture) : IO (ObservedProgram fixture) :=
   let ⟨makeResultType⟩ ← observed (makeRow.row.function.inferredBodyType = closureType .word) "actual coercion fixture makeResultType"
   let ⟨useResultType⟩ ← observed (useRow.row.function.inferredBodyType = .word) "actual coercion fixture useResultType"
   let ⟨keepResultType⟩ ← observed (keepRow.row.function.inferredBodyType = .bool) "actual coercion fixture keepResultType"
-  let ⟨makeKey⟩ ← observed (makeRow.row.key = ⟨fixture.makeSignature.id, []⟩) "actual coercion fixture makeKey"
-  let ⟨useKey⟩ ← observed (useRow.row.key = ⟨fixture.useSignature.id, []⟩) "actual coercion fixture useKey"
-  let ⟨keepKey⟩ ← observed (keepRow.row.key = ⟨fixture.keepSignature.id, [.bool]⟩) "actual coercion fixture keepKey"
+  let ⟨makeKey⟩ ← observed (makeRow.row.key = ⟨fixture.makeSignature.id, [], none⟩) "actual coercion fixture makeKey"
+  let ⟨useKey⟩ ← observed (useRow.row.key = ⟨fixture.useSignature.id, [], none⟩) "actual coercion fixture useKey"
+  let ⟨keepKey⟩ ← observed (keepRow.row.key = ⟨fixture.keepSignature.id, [.bool], none⟩) "actual coercion fixture keepKey"
   let ⟨keepInstantiation⟩ ← observed (CallableNamedCanonicalOrder.retainedInstantiation keepRow.row =
     ⟨fixture.keepSignature.id, [(fixture.parameter, .bool)], .function .bool .bool,
       [predicate (.declaration fixture.mark.id) .bool], fixture.keepSignature.parameterComptime, fixture.keepSignature.returnComptime⟩) "actual coercion fixture keepInstantiation"

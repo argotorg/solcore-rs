@@ -165,7 +165,7 @@ private def source : TypedSource :=
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def context : SourceSemantics.Context := .ofSignatures signatures
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reason : Word := Word.ofNatModulo 17
 private def faults : FunctionCalls.FaultRep := fun error token =>
@@ -597,7 +597,7 @@ private def source : TypedSource :=
     nodes := [.expression boolean, .expression leafNode, .expression branchNode] }
 private def context : SourceSemantics.Context := .ofSignatures signatures
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reason : Word := Word.ofNatModulo 17
 private def faults : FunctionCalls.FaultRep := fun error token =>
@@ -902,7 +902,7 @@ private def indexNode : ExpressionNode := { id := id 2, span, type := .bool, for
 private def source : TypedSource := { owner, inputs := [binder], roots := [.expression (id 2)], nodes := [.expression baseNode, .expression keyNode, .expression indexNode] }
 private def context : SourceSemantics.Context := (SourceSemantics.Context.ofSignatures signatures).withLocal binder.id binder.scheme
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reason : Word := Word.ofNatModulo 17
 private theorem unique : NodeOccurrencesUnique source := by cbv; decide
@@ -1514,7 +1514,7 @@ private def source : TypedSource :=
   { owner, inputs := [], roots := [.expression (id 2)], nodes := [.expression boolean, .expression constructorNode, .expression memberNode] }
 private def context : SourceSemantics.Context := .ofSignatures signatures
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reason : Word := Word.ofNatModulo 17
 private def faults : FunctionCalls.FaultRep := fun error token =>
@@ -1858,7 +1858,7 @@ private def source : TypedSource :=
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def context : SourceSemantics.Context := .ofSignatures signatures
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reason : Word := Word.ofNatModulo 17
 private def faults : FunctionCalls.FaultRep := fun error token =>
@@ -2303,7 +2303,7 @@ private def source : TypedSource :=
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def context : SourceSemantics.Context := .ofSignatures signatures
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reason : Word := Word.ofNatModulo 17
 private def faults : FunctionCalls.FaultRep := fun error token =>
@@ -3222,7 +3222,7 @@ private def source : TypedSource :=
       .expression unaryNode, .expression wrappedNode, .expression selectedNode, .expression conditionalNode, .expression pairedNode] }
 private def context : SourceSemantics.Context := .ofSignatures signatures
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reason : Word := Word.ofNatModulo 17
 private def faults : FunctionCalls.FaultRep := fun error token =>

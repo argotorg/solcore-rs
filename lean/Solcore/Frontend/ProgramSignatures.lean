@@ -403,6 +403,10 @@ structure ProgramFunctionSignature where
   /-- A method's own type parameters' names, which its body resolves after its
   implementation's (`ProgramTypeScope.ofDeclaration`); a function has none. -/
   typeParameterNames : List String := []
+  /-- An implementation method's index in its implementation
+  (`ProgramImplMethodId.methodIndex`), which its specialization's key carries
+  (`SpecializationKey.method`); a function has none. -/
+  method : Option Nat := none
   deriving Repr
 
 namespace ProgramFunctionSignature
@@ -985,6 +989,7 @@ def functionSignatureOfMethod
   declaredPredicates := implementation.declaredWherePredicates ++ method.declaredWherePredicates
   source := method.source.value.declaration
   typeParameterNames := methodTypeParameterNames method.source.value.declaration.value.signature
+  method := some method.id.methodIndex
 }
 
 /-- Present an implementation method to the ordinary body checker with the

@@ -408,7 +408,7 @@ private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
 private def environment : Dynamic.Environment := []
 private def before : Dynamic.Heap := ⟨[]⟩
 private def after : Dynamic.Heap := ⟨[{type := .unit, value := some .unit}]⟩
-private def functionCompilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def functionCompilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def expressionPolicy (native : SourceCoreGeneralFunctions.CallableContext) : SourceCoreFunctions.Policy :=
   {SourceCoreCompatibleDataExpressions.functionPolicy 100 values with callables := SourceCoreGeneralFunctions.callablePolicy (some native) []}
@@ -515,7 +515,7 @@ theorem actual_policy_ledger (solved : List SolvedRequirement)
     (assignments : SourceCoreAssignmentFaultSites.Table) (diagnostics : SourceCoreDataPlaceFaultSites.Program)
     (expression : SourceCoreLoops.ExpressionLowerer)
     (sourceCells : Option SourceCoreSourceCells.Allocator) (definitions : Option DataEnvironment) :
-    let policy := SourceCoreCompatibleDataMatches.loopPolicy values solved assignments diagnostics ⟨owner, []⟩ expression sourceCells definitions
+    let policy := SourceCoreCompatibleDataMatches.loopPolicy values solved assignments diagnostics ⟨owner, [], none⟩ expression sourceCells definitions
     let compilation : SourceCoreCompatibleDataMatches.Context := ⟨values, solved, sourceCells, definitions⟩
     policy.lowerMatch = some (SourceCoreCompatibleDataMatches.lowerWithReasons compilation) ∧
       compilation.solvedRequirements = solved := by
@@ -1528,7 +1528,7 @@ private def workspace : Workspace.RawWorkspace := {
 open Tests.SourceCompilerFeatureSupport in
 private def sourceFor (entry : Entry) (name : String) : IO TypedSource := do
   let key ← match entry.cached.sourceProgram.signatures.functions.filter (·.name == name) with
-    | [signature] => pure (SourceSpecialization.SpecializationKey.mk signature.id [])
+    | [signature] => pure (SourceSpecialization.SpecializationKey.mk signature.id [] none)
     | _ => throw (IO.userError s!"missing checked function {name}")
   let exact ← get "actual specialized source" (SourceCompilationPlan.exactSpecialization entry.cached.validationPlan key)
   pure exact.function.typedBody

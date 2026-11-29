@@ -447,7 +447,7 @@ private def viewRootWorkspace : Workspace.RawWorkspace := {
 private def callNamed {artifact : SourceCoreExecution.Artifact} (session : SourceCoreExecution.Session artifact)
     (id : Resolved.DeclarationId) (argument : SourceCorePublicValues.Value) :
     IO (Except SourceCoreIndexedSession.Error (SourceCoreExecution.Outcome artifact)) := do
-  let issued ← match ← session.named ⟨id, []⟩ with
+  let issued ← match ← session.named ⟨id, [], none⟩ with
     | .ok issued => pure issued
     | .error error => throw (IO.userError s!"named issuance refused: {reprStr error}")
   match issued.value with
@@ -727,7 +727,7 @@ private def workspace : Workspace.RawWorkspace := {
   ]}] }
 private def key (program : CheckedProgram) (name : String) : IO Key := do
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"lambda template fixture missing: {name}")
 private def artifact (program : CheckedProgram) (names : List String) : IO SourceCoreCompatibleFunctions.Automatic := do
   let keys ← names.mapM (key program)
@@ -1571,7 +1571,7 @@ private def reference : Ty := OptionalCell.referenceType .bool
 private def definitions : DataEnvironment :=
   [⟨[.unit]⟩, ⟨[reference]⟩, ⟨[.product reference reference]⟩]
 private def context : SourceCoreFunctions.Context := {
-  plan := ⟨[], [], [], []⟩, owner := ⟨owner, []⟩, globals := [], administrativePrefix := 0,
+  plan := ⟨[], [], [], []⟩, owner := ⟨owner, [], none⟩, globals := [], administrativePrefix := 0,
   solvedRequirements := [], internalReason := Word.zero }
 private def policy : SourceCoreFunctions.Policy := {sourceCells := some allocate}
 private def lowerBody : SourceCoreFunctions.BodyLowerer :=
@@ -1959,7 +1959,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO SourceCoreGeneralFunctions.Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"staged execution function missing: {name}")
 
 private def plan (program : CheckedProgram) (keys : List SourceCoreGeneralFunctions.Key) : IO SourceCoreGeneralFunctions.Plan :=

@@ -84,10 +84,14 @@ inductive Error where
   deriving Repr, DecidableEq
 
 /-- Worklist identity for one declaration specialized at concrete arguments in
-authoritative signature order. -/
+authoritative signature order. An implementation method's key also names the
+method, by its index in its implementation (`ProgramFunctionSignature.method`), so
+the methods of one implementation are specializations of their own; a function's
+names none. -/
 structure SpecializationKey where
   declaration : Resolved.DeclarationId
   arguments : List Ty
+  method : Option Nat := none
   deriving Repr, BEq, DecidableEq
 
 /-- A declaration-order specialization together with the checked source
@@ -1129,6 +1133,7 @@ def specializeFunction (signature : ProgramFunctionSignature)
     key := {
       declaration := function.declaration
       arguments := canonical.map Prod.snd
+      method := signature.method
     }
     declaration := function.declaration
     parameterSubstitution := canonical

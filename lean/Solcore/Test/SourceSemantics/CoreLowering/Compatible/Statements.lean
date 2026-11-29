@@ -1534,7 +1534,7 @@ private def policy (layouts : SourceCoreAllocationLayouts.Prepared) (frame : Sou
   lowerExpression := fun _ _ _ id _ => .error (.missingExpression id)
   readStatement := SourceCoreCompatibleDataExpressions.readStatement checked
   lowerBinder := SourceCoreCompatibleDataExpressions.lowerBinder checked
-  sourceCells := some (SourceCoreCallableIndexedAllocationFrames.allocator frame globals (layouts.allocatorAt ⟨owner, []⟩ [] onError)) }
+  sourceCells := some (SourceCoreCallableIndexedAllocationFrames.allocator frame globals (layouts.allocatorAt ⟨owner, [], none⟩ [] onError)) }
 
 /-- Any actual successful compiler output for the two marked bindings supplies
 its complete static tree, including both genuine allocation ledger receipts. -/
@@ -1543,7 +1543,7 @@ private theorem certified {layouts : SourceCoreAllocationLayouts.Prepared} {fram
     (accepted : SourceCoreLoops.lowerStatementsWithPolicy (policy layouts frame globals) fuel source []
       [statement 0, statement 1, statement 2] .unit (fun _ => reason) reason reason = .ok code) :
     ∃ flow, code = CompatibleStatements.finish .unit flow reason reason ∧
-      Tree layouts ⟨owner, []⟩ [] frame globals onError 10 values source finalContext [] (fun _ => reason)
+      Tree layouts ⟨owner, [], none⟩ [] frame globals onError 10 values source finalContext [] (fun _ => reason)
         initial [] [statement 0, statement 1, statement 2] .unit .unit flow := by
   apply tree_of_body rfl (fun _ _ _ => rfl) rfl ?_ syntaxTree ?_ rfl accepted
   · intro scope budget id node lowered _ _ _ _ generated
@@ -1717,7 +1717,7 @@ private theorem valid (context : SourceSemantics.Context) (same : context = init
 private theorem prepared : (SourceCoreCompatibleCatalog.prepare signatures 10 [.bool, .unit]).toOption.isSome = true := by cbv
 private def checked := (SourceCoreCompatibleCatalog.prepare signatures 10 [.bool, .unit]).toOption.get prepared
 private def values := SourceCoreCompatibleValues.Context.initial checked
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def expressionPolicy := SourceCoreCompatibleDataExpressions.functionPolicy 10 values
 private def onError (_ : SourceCoreAllocationLayouts.Error) : SourceCoreBasic.Error := .traversalExhausted (.declaration owner)
@@ -1726,7 +1726,7 @@ private def policy (layouts : SourceCoreAllocationLayouts.Prepared) (frame : Sou
     SourceCoreFunctions.lowerExpressionWithPolicy expressionPolicy noBody fuel compilation source scope id reasonAt
   readStatement := SourceCoreCompatibleDataExpressions.readStatement checked
   lowerBinder := SourceCoreCompatibleDataExpressions.lowerBinder checked
-  sourceCells := some (SourceCoreCallableIndexedAllocationFrames.allocator frame globals (layouts.allocatorAt ⟨owner, []⟩ [] onError)) }
+  sourceCells := some (SourceCoreCallableIndexedAllocationFrames.allocator frame globals (layouts.allocatorAt ⟨owner, [], none⟩ [] onError)) }
 private theorem declarations : CompatibleExpressionReads.ScopeDeclarations source scope initial := by
   intro id declared index type selected authentic
   simp only [scope, SourceCoreLocalCell.lookup?] at selected
@@ -1749,7 +1749,7 @@ private theorem certified {layouts : SourceCoreAllocationLayouts.Prepared} {fram
     (accepted : SourceCoreLoops.lowerStatementsWithPolicy (policy layouts frame globals) fuel source scope
       [statement 0, statement 1] .unit (fun _ => reason) reason reason = .ok code) :
     ∃ flow, code = CompatibleStatements.finish .unit flow reason reason ∧
-      Tree layouts ⟨owner, []⟩ [] frame globals onError 10 values source initial finalContext finalContext [] (fun _ => reason)
+      Tree layouts ⟨owner, [], none⟩ [] frame globals onError 10 values source initial finalContext finalContext [] (fun _ => reason)
         scope (statement 0) [statement 1] .unit .unit flow := by
   apply tree_of_body rfl (fun _ _ _ => rfl) rfl ?_ syntaxTree declarations rfl accepted
   intro current reachable currentScope budget id node lowered declared childSyntax found typed generated
@@ -2002,7 +2002,7 @@ private theorem valid : CompatibleExpressionLiterals.ContextValid [] initial [] 
 private theorem prepared : (SourceCoreCompatibleCatalog.prepare signatures 10 [.bool, .unit]).toOption.isSome = true := by cbv
 private def checked := (SourceCoreCompatibleCatalog.prepare signatures 10 [.bool, .unit]).toOption.get prepared
 private def values := SourceCoreCompatibleValues.Context.initial checked
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def expressionPolicy := SourceCoreCompatibleDataExpressions.functionPolicy 10 values
 private def onError (_ : SourceCoreAllocationLayouts.Error) : SourceCoreBasic.Error := .traversalExhausted (.declaration owner)
@@ -2011,7 +2011,7 @@ private def policy (layouts : SourceCoreAllocationLayouts.Prepared) (frame : Sou
     SourceCoreFunctions.lowerExpressionWithPolicy expressionPolicy noBody fuel compilation source scope id reasonAt
   readStatement := SourceCoreCompatibleDataExpressions.readStatement checked
   lowerBinder := SourceCoreCompatibleDataExpressions.lowerBinder checked
-  sourceCells := some (SourceCoreCallableIndexedAllocationFrames.allocator frame globals (layouts.allocatorAt ⟨owner, []⟩ [] onError)) }
+  sourceCells := some (SourceCoreCallableIndexedAllocationFrames.allocator frame globals (layouts.allocatorAt ⟨owner, [], none⟩ [] onError)) }
 private theorem declarations : CompatibleExpressionReads.ScopeDeclarations source scope initial := by
   intro id declared index type selected authentic
   simp only [scope, SourceCoreLocalCell.lookup?] at selected
@@ -2033,7 +2033,7 @@ private theorem certified {layouts : SourceCoreAllocationLayouts.Prepared} {fram
     (accepted : SourceCoreLoops.lowerStatementsWithPolicy (policy layouts frame globals) fuel source scope
       statements .unit (fun _ => reason) reason reason = .ok code) :
     ∃ flow, code = CompatibleStatements.finish .unit flow reason reason ∧
-      Tree layouts ⟨owner, []⟩ [] frame globals onError 10 values source [] (fun _ => reason)
+      Tree layouts ⟨owner, [], none⟩ [] frame globals onError 10 values source [] (fun _ => reason)
         initial scope statements .unit .unit flow := by
   apply tree_of_body rfl (fun _ _ _ => rfl) rfl ?_ syntaxTree rfl rfl declarations rfl accepted
   intro current closed residual currentScope budget id node lowered declared childSyntax found typed generated
@@ -2224,7 +2224,7 @@ private def source : TypedSource := {
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def context : SourceSemantics.Context := (SourceSemantics.Context.ofSignatures signatures).withLocal binder.id binder.scheme
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reason : Word := Word.ofNatModulo 17
 private def faults : FunctionCalls.FaultRep := fun fault token =>

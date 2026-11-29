@@ -130,7 +130,7 @@ its completed store. These checks use the native compiler only. -/
 def run : IO Unit := do
   let program ← get "ambient source checker" (checkProgram workspace)
   let key ← match program.signatures.functions.filter (·.name == "main") with
-    | [signature] => pure (⟨signature.id, []⟩ : SourceSpecialization.SpecializationKey)
+    | [signature] => pure (⟨signature.id, [], none⟩ : SourceSpecialization.SpecializationKey)
     | _ => throw (IO.userError "ambient fixture missing main")
   let plan ← match SourceSpecializationWorklist.run program [⟨key.declaration, []⟩] 256 with
     | .ok (.complete plan) => pure plan
@@ -1053,7 +1053,7 @@ private def key (program : CheckedProgram) (name : String) : IO SourceSpecializa
   let found ← match program.signatures.functions.find? (·.name == name) with
     | some found => pure found
     | none => throw (IO.userError s!"missing named fixture {name}")
-  pure ⟨found.id, []⟩
+  pure ⟨found.id, [], none⟩
 
 private def returned {checked : SourceCoreCompatibleCatalog.Checked} (prepared : Prepared checked)
     (name : String) : IO Value := do
@@ -1231,7 +1231,7 @@ private def workspace : Workspace.RawWorkspace := {
   ]}] }
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"deep output fixture missing {name}")
 private structure Projected (checked : SourceCoreCompatibleCatalog.Checked)
     (source : TypeSystem.Ty) (native : Core.Ty) : Type where
@@ -2123,7 +2123,7 @@ private theorem registered : layout.Registered definitions := ⟨rfl⟩
 private def dummyOwner : Resolved.DeclarationId :=
   ⟨⟨.main, ⟨[⟨"main", rfl⟩], by decide⟩⟩, 0⟩
 private def dummyState : SourceCoreCallableIndexedDispatch.State :=
-  ⟨⟨⟨dummyOwner, []⟩, [], ⟨dummyOwner, [], [], []⟩⟩, []⟩
+  ⟨⟨⟨dummyOwner, [], none⟩, [], ⟨dummyOwner, [], [], []⟩⟩, []⟩
 private def table : Table := {
   states := List.replicate 4 dummyState
   named := [⟨w 7, 0⟩]
@@ -2221,7 +2221,7 @@ def run : IO Unit := do
   let program ← get "indexed source checker" (checkProgram workspace)
   let signature ← match program.signatures.functions.find? (·.name == "sharedHistory") with
     | some signature => pure signature | none => throw (IO.userError "missing indexed root")
-  let key : SourceSpecialization.SpecializationKey := ⟨signature.id, []⟩
+  let key : SourceSpecialization.SpecializationKey := ⟨signature.id, [], none⟩
   let plan ← match SourceSpecializationWorklist.run program [⟨signature.id, []⟩] 256 with
     | .ok (.complete plan) => pure plan | other => throw (IO.userError s!"indexed plan: {reprStr other}")
   let automatic ← get "indexed compiler base" (SourceCoreCompatibleFunctions.prepare program plan 500)
@@ -2580,7 +2580,7 @@ private def workspace : Workspace.RawWorkspace := {
   ]}] }
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"read views fixture missing {name}")
 private def artifact (program : CheckedProgram) : IO SourceCoreCompatibleFunctions.Automatic := do
   let keys ← ["views", "nested", "shared", "mono", "failure", "suspended"].mapM (key program)
@@ -2944,7 +2944,7 @@ private def key (program : CheckedProgram) (name : String) : IO SourceSpecializa
   let found ← match program.signatures.functions.find? (·.name == name) with
     | some found => pure found
     | none => throw (IO.userError s!"missing retained fixture {name}")
-  pure ⟨found.id, []⟩
+  pure ⟨found.id, [], none⟩
 
 def run : IO Unit := do
   let program ← SourceCompilerFeatureSupport.get "retained named checker" (checkProgram workspace)
@@ -3274,7 +3274,7 @@ private def workspace : Workspace.RawWorkspace := {
   ]}] }
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"indexed native fixture missing {name}")
 private def initial : SourceCoreAllocationLedger.SourceHeap :=
   [⟨.word, none⟩, ⟨.function .word .word, none⟩, ⟨.mapping .word .word, none⟩]

@@ -96,7 +96,7 @@ private def check (program : CheckedProgram) (name : String) (arguments : List D
     | .ok functions => pure functions
     | .error error => throw (IO.userError s!"compatible signatures failed: {reprStr error}")
   let globals := functions.map (·.signature)
-  let key : SourceSpecialization.SpecializationKey := ⟨root.id, []⟩
+  let key : SourceSpecialization.SpecializationKey := ⟨root.id, [], none⟩
   let diagnostics ← match SourceCoreDataPlaceFaultSites.prepare strict program.signatures plan key with
     | .ok diagnostics => pure diagnostics
     | .error error => throw (IO.userError s!"compatible diagnostics failed: {reprStr error}")
@@ -210,7 +210,7 @@ private def unaryNode : ExpressionNode := { id := id 5, span, type := .bool, for
 private def source : TypedSource := { owner, inputs := [binder], roots := [.expression (id 5)], nodes := [.expression baseNode, .expression trueNode, .expression falseNode, .expression keyNode, .expression indexNode, .expression unaryNode] }
 private def context : SourceSemantics.Context := (SourceSemantics.Context.ofSignatures signatures).withLocal binder.id binder.scheme
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reason : Word := Word.ofNatModulo 17
 private theorem unique : NodeOccurrencesUnique source := by cbv; decide
@@ -578,7 +578,7 @@ private def indexNode : ExpressionNode := { id := id 4, span, type := .bool, for
 private def source : TypedSource := { owner, inputs := [binder], roots := [.expression (id 4)], nodes := [.expression baseNode, .expression trueNode, .expression falseNode, .expression keyNode, .expression indexNode] }
 private def context : SourceSemantics.Context := (SourceSemantics.Context.ofSignatures signatures).withLocal binder.id binder.scheme
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reason : Word := Word.ofNatModulo 17
 private theorem unique : NodeOccurrencesUnique source := by cbv; decide
@@ -1788,7 +1788,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"heap output fixture missing {name}")
 
 private def initial (owner : Key) : List Cell := [
@@ -1933,7 +1933,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO Key := do
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"compatible input fixture missing: {name}")
 
 example {context : Solcore.Frontend.SourceCoreCompatibleInputs.Context} {expected : List TypeSystem.Ty} {arguments : List SourceValue}
@@ -2307,7 +2307,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"marked fixture missing {name}")
 
 private def runSuccess {checked : SourceCoreCompatibleCatalog.Checked}
@@ -2488,7 +2488,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"marked ledger fixture missing {name}")
 
 private def opaquePrefix (key : Key) : SourceHeap := [
@@ -2804,7 +2804,7 @@ private def workspace : Workspace.RawWorkspace := {
   ]}] }
 private def key (program : CheckedProgram) (name : String) : IO Key := do
   match program.signatures.functions.find? (·.name == name) with
-  | some signature => pure ⟨signature.id, []⟩
+  | some signature => pure ⟨signature.id, [], none⟩
   | none => throw (IO.userError s!"leaf traversal function missing: {name}")
 
 private structure Projected (checked : SourceCoreCompatibleCatalog.Checked)
@@ -2921,7 +2921,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO Key := do
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"compatible output function missing: {name}")
 
 example {checked : Checked} {recipe : Recipe checked} {snapshot : SourceCoreCompatibleOutputs.Snapshot recipe}
@@ -3132,7 +3132,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO Key := do
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"compatible prepared fixture missing: {name}")
 
 private def completed {checked : SourceCoreCompatibleCatalog.Checked}

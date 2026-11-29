@@ -917,7 +917,7 @@ private theorem specialization_key {signature : ProgramFunctionSignature}
     {generic : CheckedFunction} {supplied : ParameterSubstitution}
     {row : SourceSpecialization.SpecializedFunction}
     (accepted : SourceSpecialization.specializeFunction signature generic supplied = .ok row) :
-    row.key = ⟨row.declaration, row.parameterSubstitution.map Prod.snd⟩ := by
+    row.key = ⟨row.declaration, row.parameterSubstitution.map Prod.snd, signature.method⟩ := by
   unfold SourceSpecialization.specializeFunction at accepted
   have accepted := reject_ok accepted
   have accepted := reject_ok accepted
@@ -1018,7 +1018,7 @@ private theorem origin_signature {program : CheckedProgram}
     ∃ signature ∈ program.signatures.functions,
       row.declaration = signature.id ∧
       row.parameterSubstitution.map Prod.fst = signature.scheme.parameters ∧
-      row.key = ⟨row.declaration, row.parameterSubstitution.map Prod.snd⟩ ∧
+      row.key = ⟨row.declaration, row.parameterSubstitution.map Prod.snd, signature.method⟩ ∧
       row.function.declaration = row.declaration ∧
       row.function.typedBody.owner = row.declaration := by
   obtain ⟨request, signature, generic, member, _, _, accepted⟩ := origin
@@ -1082,7 +1082,8 @@ theorem retained_target (compiled : SourceCoreUnifiedCompilation.Compiled)
         matchedFields.substitution (otherDomain.trans domain.symm)
       simp only [decide_eq_true_eq]
       rw [otherKey, matchedFields.declaration, sameSubstitution]
-      change (⟨named.specialized.declaration, named.specialized.parameterSubstitution.map Prod.snd⟩ :
+      change (⟨named.specialized.declaration, named.specialized.parameterSubstitution.map Prod.snd,
+          signature.method⟩ :
         SourceCompilationPlan.Key) = named.signature.key
       rw [← key, cached_key compiled selected]
     · intro accepted

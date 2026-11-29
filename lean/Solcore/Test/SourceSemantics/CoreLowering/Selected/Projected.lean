@@ -3997,7 +3997,7 @@ private def require (condition : Bool) (message : String) : IO Unit :=
   unless condition do throw (IO.userError message)
 private def findKey (program : CheckedProgram) (name : String) : IO SourceCoreExecution.Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError "missing function")
 private def word (n : Nat) : SourceCorePublicValues.Value := .word (Word.ofNatModulo n)
 private def table (entries : List (Nat × Nat)) : SourceCorePublicValues.Value :=

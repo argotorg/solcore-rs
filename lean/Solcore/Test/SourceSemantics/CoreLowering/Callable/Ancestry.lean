@@ -38,7 +38,7 @@ def run : IO Unit := do
     | .ok program => pure program | .error error => throw (IO.userError s!"allocation frame source rejected: {reprStr error}")
   let signature ← match program.signatures.functions.find? (·.name == "unusedViews") with
     | some signature => pure signature | none => throw (IO.userError "allocation frame root absent")
-  let key : SourceSpecialization.SpecializationKey := ⟨signature.id, []⟩
+  let key : SourceSpecialization.SpecializationKey := ⟨signature.id, [], none⟩
   let plan ← match SourceSpecializationWorklist.run program [⟨signature.id, []⟩] 128 with
     | .ok (.complete plan) => pure plan | result => throw (IO.userError s!"allocation frame plan failed: {reprStr result}")
   let automatic ← match SourceCoreCompatibleFunctions.prepare program plan 500 with
@@ -129,7 +129,7 @@ private def workspace : Workspace.RawWorkspace := {
   ]}] }
 private def key (program : CheckedProgram) (name : String) : IO Key := do
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"ancestry fixture missing {name}")
 private def artifact (program : CheckedProgram) : IO SourceCoreCompatibleFunctions.Automatic := do
   let keys ← ["escaped", "namedBoundary", "failure", "empty"].mapM (key program)
@@ -361,7 +361,7 @@ private def ownerModule : Workspace.ModuleId :=
 private def owner : Resolved.DeclarationId := ⟨ownerModule, 0⟩
 private def word (value : Nat) : Core.Word := Core.Word.ofNatModulo value
 private def state (requirement : Nat) : SourceCoreCallableAncestryCache.State := {
-  owner := ⟨owner, []⟩, active := [], source := {
+  owner := ⟨owner, [], none⟩, active := [], source := {
     owner, inputs := [], roots := [], nodes := [.expression {
       id := ⟨⟨owner, 0⟩⟩,
       span := { source := {origin := .main, path := "ancestry_cache.solc"}, startByte := 0, endByte := 1 },
@@ -434,7 +434,7 @@ private def workspace : Workspace.RawWorkspace := {
   ]}] }
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"captures fixture missing {name}")
 private def artifact (program : CheckedProgram) : IO SourceCoreCompatibleFunctions.Automatic := do
   let keys ← ["escaped", "repeated", "failure", "suspended"].mapM (key program)
@@ -811,7 +811,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO Key := do
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"compatible output function missing: {name}")
 
 private structure Projected (checked : Checked) (source : TypeSystem.Ty) (native : Core.Ty) : Type where
@@ -991,7 +991,7 @@ def run : IO Unit := do
   let program ← get "paired source checker" (checkProgram workspace)
   let signature ← match program.signatures.functions.find? (·.name == "sharedHistory") with
     | some signature => pure signature | none => throw (IO.userError "missing paired root")
-  let owner : SourceSpecialization.SpecializationKey := ⟨signature.id, []⟩
+  let owner : SourceSpecialization.SpecializationKey := ⟨signature.id, [], none⟩
   let plan ← match SourceSpecializationWorklist.run program [⟨signature.id, []⟩] 256 with
     | .ok (.complete plan) => pure plan | other => throw (IO.userError s!"paired plan failed: {reprStr other}")
   let automatic ← get "paired compiler base" (SourceCoreCompatibleFunctions.prepare program plan 500)
@@ -1400,7 +1400,7 @@ def run : IO Unit := do
     | .ok program => pure program | .error error => throw (IO.userError s!"principal header source rejected: {reprStr error}")
   let signature ← match program.signatures.functions.find? (·.name == "unusedViews") with
     | some signature => pure signature | none => throw (IO.userError "principal header root missing")
-  let key : SourceSpecialization.SpecializationKey := ⟨signature.id, []⟩
+  let key : SourceSpecialization.SpecializationKey := ⟨signature.id, [], none⟩
   let plan ← match SourceSpecializationWorklist.run program [⟨signature.id, []⟩] 128 with
     | .ok (.complete plan) => pure plan | result => throw (IO.userError s!"principal header plan failed: {reprStr result}")
   let automatic ← match SourceCoreCompatibleFunctions.prepare program plan 500 with
@@ -1562,7 +1562,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"marked fixture missing {name}")
 
 private def runSuccess {checked : SourceCoreCompatibleCatalog.Checked}
@@ -1902,7 +1902,7 @@ private def workspace : Workspace.RawWorkspace := {
   ]}] }
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"read views fixture missing {name}")
 private def artifact (program : CheckedProgram) : IO SourceCoreCompatibleFunctions.Automatic := do
   let keys ← ["views", "nested", "mono", "failure", "suspended"].mapM (key program)
@@ -2251,7 +2251,7 @@ private def workspace : Workspace.RawWorkspace := {
   ]}] }
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"ancestry template fixture missing {name}")
 private def artifact (program : CheckedProgram) : IO SourceCoreCompatibleFunctions.Automatic := do
   let keys ← ["escaped", "maker", "zero", "loop", "unused", "poly", "nestedPoly"].mapM (key program)

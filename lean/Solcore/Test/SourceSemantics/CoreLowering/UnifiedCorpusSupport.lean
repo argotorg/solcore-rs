@@ -31,7 +31,7 @@ def get {α ε : Type} [Repr ε] (label : String) : Except ε α → IO α
 
 def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"corpus function missing {name}")
 
 /-- Cache the actual Core compilation of an existing checked canonical plan.

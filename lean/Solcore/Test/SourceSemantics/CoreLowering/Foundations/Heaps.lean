@@ -48,7 +48,7 @@ private def check {α : Type} [DecidableEq α] [Repr α] (label : String)
 
 private def owner : Resolved.DeclarationId :=
   ⟨⟨.main, ⟨[⟨"allocation_codebook", by decide⟩], by decide⟩⟩, 0⟩
-private def key : Key := ⟨owner, []⟩
+private def key : Key := ⟨owner, [], none⟩
 private def active : TypeSystem.Substitution := [(⟨42⟩, .word)]
 private def binder (index : Nat) (type : TypeSystem.Ty) : TypedBinder := {
   id := ⟨owner, index⟩, name := "local", scheme := .mono type }
@@ -415,7 +415,7 @@ private def check {α : Type} [DecidableEq α] [Repr α] (label : String)
 
 private def owner : Resolved.DeclarationId :=
   ⟨⟨.main, ⟨[⟨"allocation_discovery", by decide⟩], by decide⟩⟩, 0⟩
-private def key : Key := ⟨owner, []⟩
+private def key : Key := ⟨owner, [], none⟩
 private def active : TypeSystem.Substitution := [(⟨99⟩, .bool)]
 private def binder (index : Nat) (type : TypeSystem.Ty) : TypedBinder := {
   id := ⟨owner, index⟩, name := "allocated", scheme := .mono type }
@@ -612,7 +612,7 @@ private def check {α : Type} [DecidableEq α] [Repr α] (label : String)
 
 private def owner : Resolved.DeclarationId :=
   ⟨⟨.main, ⟨[⟨"allocation_layouts", by decide⟩], by decide⟩⟩, 0⟩
-private def key : SourceSpecialization.SpecializationKey := ⟨owner, []⟩
+private def key : SourceSpecialization.SpecializationKey := ⟨owner, [], none⟩
 private def active : TypeSystem.Substitution := [(⟨42⟩, .bool)]
 private def binder (index : Nat) (type : TypeSystem.Ty) : TypedBinder := {
   id := ⟨owner, index⟩, name := "local", scheme := .mono type }
@@ -789,7 +789,7 @@ open SourceCoreAllocationLedger
 
 private def owner : Resolved.DeclarationId :=
   ⟨⟨.main, ⟨[⟨"allocation_ledger", by decide⟩], by decide⟩⟩, 0⟩
-private def key : SourceSpecialization.SpecializationKey := ⟨owner, []⟩
+private def key : SourceSpecialization.SpecializationKey := ⟨owner, [], none⟩
 private def active : TypeSystem.Substitution := [(⟨42⟩, .word)]
 private def binder (index : Nat) (type : TypeSystem.Ty) : TypedBinder := {
   id := ⟨owner, index⟩, name := "local", scheme := .mono type }

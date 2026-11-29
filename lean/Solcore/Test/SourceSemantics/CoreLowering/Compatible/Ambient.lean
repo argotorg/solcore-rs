@@ -620,7 +620,7 @@ private def complete (code : Expr) (environment : Environment) (store : Store) :
 def run : IO Unit := do
   let program ← get "ambient mapping source" (checkProgram workspace)
   let key ← match program.signatures.functions with
-    | [signature] => pure (⟨signature.id, []⟩ : SourceSpecialization.SpecializationKey)
+    | [signature] => pure (⟨signature.id, [], none⟩ : SourceSpecialization.SpecializationKey)
     | _ => throw (IO.userError "ambient mapping root missing")
   let plan ← match SourceSpecializationWorklist.run program [⟨key.declaration, []⟩] 256 with
     | .ok (.complete plan) => pure plan
@@ -894,7 +894,7 @@ def run : IO Unit := do
     | .ok prepared => pure prepared
     | .error error => throw (IO.userError s!"ambient mixed indexed compiler: {reprStr error}")
   let probe ← match program.signatures.functions.find? (·.name == "probe") with
-    | some signature => pure (⟨signature.id, []⟩ : SourceSpecialization.SpecializationKey)
+    | some signature => pure (⟨signature.id, [], none⟩ : SourceSpecialization.SpecializationKey)
     | none => throw (IO.userError "ambient mixed probe missing")
   let completion ← match artifact.runSource probe [.word (w 7)] 100000 500 with
     | .ok completed => pure completed
@@ -1063,7 +1063,7 @@ private def exercise {checked : Checked} (artifact : SourceCoreCallableIndexedPr
     (roots : List (List (SourceCoreDataValues.Value × SourceCoreDataValues.Value))) : IO Unit := do
   let signature ← match program.signatures.functions.find? (·.name == name) with
     | some signature => pure signature | none => throw (IO.userError "effectful function absent")
-  let key : SourceSpecialization.SpecializationKey := ⟨signature.id, []⟩
+  let key : SourceSpecialization.SpecializationKey := ⟨signature.id, [], none⟩
   let sourceCell ← match artifact.base.functions.find? (·.specialized.key == key) with
     | some function => match function.specialized.function.typedBody.inputs with
       | [input] => pure input | _ => throw (IO.userError "effectful root input changed")
@@ -1292,7 +1292,7 @@ def run : IO Unit := do
   let artifact ← match SourceCoreCallableIndexedPrograms.prepare automatic.prepared 500 with
     | .ok prepared => pure prepared | .error error => throw (IO.userError s!"snapshot indexed: {reprStr error}")
   let probe ← match program.signatures.functions.find? (·.name == "probe") with
-    | some signature => pure (⟨signature.id, []⟩ : SourceSpecialization.SpecializationKey) | none => throw (IO.userError "snapshot probe missing")
+    | some signature => pure (⟨signature.id, [], none⟩ : SourceSpecialization.SpecializationKey) | none => throw (IO.userError "snapshot probe missing")
   let completion ← match artifact.runSource probe [.word (w 7)] 100000 500 with
     | .ok completed => pure completed | .error error => throw (IO.userError s!"snapshot probe: {reprStr error}")
   match completion.result.native.observation with
@@ -1411,7 +1411,7 @@ private structure Projection (checked : SourceCoreCompatibleCatalog.Checked) (so
   equation : checked.catalog.project source = .ok native
 private def key (program : CheckedProgram) (name : String) : IO SourceSpecialization.SpecializationKey :=
   match program.signatures.functions.find? (·.name == name) with
-  | some signature => pure ⟨signature.id, []⟩ | none => throw (IO.userError s!"writeback fixture missing {name}")
+  | some signature => pure ⟨signature.id, [], none⟩ | none => throw (IO.userError s!"writeback fixture missing {name}")
 
 def run : IO Unit := do
   let program ← get "writeback source" (checkProgram workspace)

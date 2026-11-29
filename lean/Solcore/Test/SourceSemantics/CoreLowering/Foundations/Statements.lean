@@ -1606,7 +1606,7 @@ private def context : SourceSemantics.Context := {
 private def function : Dynamic.Closure := {
   parameters := [], resultType := .unit, body := [], source, captured := [], context, evidence := [] }
 private def compilation : SourceCoreFunctions.Context := {
-  plan := ⟨[], [], [], []⟩, owner := ⟨owner, []⟩, globals := [], administrativePrefix := 0
+  plan := ⟨[], [], [], []⟩, owner := ⟨owner, [], none⟩, globals := [], administrativePrefix := 0
   solvedRequirements := [], internalReason := Core.Word.zero }
 private def lowerBody : SourceCoreFunctions.BodyLowerer :=
   fun _ budget source scope statements result _ reason _ =>
@@ -2593,7 +2593,7 @@ private def workspace : Workspace.RawWorkspace := {
 open Tests.SourceCompilerFeatureSupport in
 private def sourceFor (entry : Entry) (name : String) : IO TypedSource := do
   let key ← match entry.cached.sourceProgram.signatures.functions.filter (·.name == name) with
-    | [signature] => pure (SourceSpecialization.SpecializationKey.mk signature.id [])
+    | [signature] => pure (SourceSpecialization.SpecializationKey.mk signature.id [] none)
     | _ => throw (IO.userError s!"missing checked function {name}")
   let exact ← get "actual specialized source" (SourceCompilationPlan.exactSpecialization entry.cached.validationPlan key)
   pure exact.function.typedBody
@@ -3178,7 +3178,7 @@ private def function : Dynamic.Closure := {
   parameters := [], resultType := .unit, body := [], source
   captured := [(self, ⟨0⟩)], context, evidence := [] }
 private def compilation : SourceCoreFunctions.Context := {
-  plan := ⟨[], [], [], []⟩, owner := ⟨owner, []⟩, globals := [], administrativePrefix := 0
+  plan := ⟨[], [], [], []⟩, owner := ⟨owner, [], none⟩, globals := [], administrativePrefix := 0
   solvedRequirements := [], internalReason := Core.Word.zero }
 private def policy : SourceCoreFunctions.Policy := {}
 private def lowerBody : SourceCoreFunctions.BodyLowerer :=
@@ -3368,7 +3368,7 @@ private def unaryNode : ExpressionNode := { id := id 5, span, type := .bool, for
 private def source : TypedSource := { owner, inputs := [binder], roots := [.expression (id 5)], nodes := [.expression baseNode, .expression trueNode, .expression falseNode, .expression keyNode, .expression indexNode, .expression unaryNode] }
 private def context : SourceSemantics.Context := (SourceSemantics.Context.ofSignatures signatures).withLocal binder.id binder.scheme
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reason : Word := Word.ofNatModulo 17
 private theorem unique : NodeOccurrencesUnique source := by cbv; decide

@@ -76,7 +76,7 @@ private def source : TypedSource := {
 private theorem checkExists : (SourceCoreCompatibleCatalog.prepare signatures 10 [.word, .integer]).toOption.isSome = true := by cbv
 private def checked := (SourceCoreCompatibleCatalog.prepare signatures 10 [.word, .integer]).toOption.get checkExists
 private def values := SourceCoreCompatibleValues.Context.initial checked
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reasonAt : ExpressionId → Word := fun _ => Word.zero
 private def policy (native : SourceCoreGeneralFunctions.CallableContext) : SourceCoreFunctions.Policy :=
@@ -3447,7 +3447,7 @@ private def source : TypedSource := {
 private theorem checkExists : (SourceCoreCompatibleCatalog.prepare signatures 10 [.word, .integer]).toOption.isSome = true := by cbv
 private def checked := (SourceCoreCompatibleCatalog.prepare signatures 10 [.word, .integer]).toOption.get checkExists
 private def values := SourceCoreCompatibleValues.Context.initial checked
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reasonAt : ExpressionId → Word := fun _ => Word.zero
 private def policy (native : SourceCoreGeneralFunctions.CallableContext) : SourceCoreFunctions.Policy :=
@@ -3788,7 +3788,7 @@ private def after : Dynamic.Heap := ⟨[{type := .bool, value := some (.bool tru
 private theorem checkExists : (SourceCoreCompatibleCatalog.prepare signatures 10 [.word, .integer, .bool]).toOption.isSome = true := by cbv
 private def checked := (SourceCoreCompatibleCatalog.prepare signatures 10 [.word, .integer, .bool]).toOption.get checkExists
 private def values := SourceCoreCompatibleValues.Context.initial checked
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reasonAt : ExpressionId → Word := fun _ => Word.zero
 private def policy (native : SourceCoreGeneralFunctions.CallableContext) : SourceCoreFunctions.Policy :=
@@ -4203,7 +4203,7 @@ private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
 private def environment : Dynamic.Environment := []
 private def before : Dynamic.Heap := ⟨[]⟩
 private def after : Dynamic.Heap := ⟨[{type := .unit, value := some .unit}]⟩
-private def functionCompilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def functionCompilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def expressionPolicy (native : SourceCoreGeneralFunctions.CallableContext) : SourceCoreFunctions.Policy :=
   {SourceCoreCompatibleDataExpressions.functionPolicy 100 values with callables := SourceCoreGeneralFunctions.callablePolicy (some native) []}
@@ -4625,7 +4625,7 @@ private def source : TypedSource := {
 private theorem checkExists : (SourceCoreCompatibleCatalog.prepare signatures 10 [.word, .integer]).toOption.isSome = true := by cbv
 private def checked := (SourceCoreCompatibleCatalog.prepare signatures 10 [.word, .integer]).toOption.get checkExists
 private def values := SourceCoreCompatibleValues.Context.initial checked
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reasonAt : ExpressionId → Word := fun _ => Word.zero
 private def policy (native : SourceCoreGeneralFunctions.CallableContext) : SourceCoreFunctions.Policy :=
@@ -4722,13 +4722,13 @@ private def loopPolicy (native : SourceCoreGeneralFunctions.CallableContext)
   lowerExpression := fun fuel source scope id reasonAt => SourceCoreFunctions.lowerExpressionWithPolicy (policy native) noBody fuel compilation source scope id reasonAt
   readStatement := SourceCoreCompatibleDataExpressions.readStatement checked
   lowerBinder := SourceCoreCompatibleDataExpressions.lowerBinder checked
-  sourceCells := some (SourceCoreCallableIndexedAllocationFrames.allocator frame globals (layouts.allocatorAt ⟨owner, []⟩ [] onError)) }
+  sourceCells := some (SourceCoreCallableIndexedAllocationFrames.allocator frame globals (layouts.allocatorAt ⟨owner, [], none⟩ [] onError)) }
 
 private theorem certified (native : SourceCoreGeneralFunctions.CallableContext)
     {layouts : SourceCoreAllocationLayouts.Prepared} {frame : SourceCoreCallableIndexedFrames.Layout} {globals fuel : Nat} {code : Expr}
     (accepted : SourceCoreLoops.lowerFlowStatementsWithPolicy (loopPolicy native layouts frame globals) fuel source []
       statements .word reasonAt true Word.zero = .ok code) :
-    BuiltinLexicalStatements.Tree layouts ⟨owner, []⟩ [] frame globals onError 100 values source [] reasonAt context [] true statements .word .word code := by
+    BuiltinLexicalStatements.Tree layouts ⟨owner, [], none⟩ [] frame globals onError 100 values source [] reasonAt context [] true statements .word .word code := by
   apply GenericLexicalStatements.tree_of_flow rfl (by intros; rfl) rfl ?_ statementSyntax rfl rfl rfl
     (by intro actual declared index native selected; cases selected) rfl accepted
   intro current currentClosed currentResidual currentSignatures scope budget expression expressionNode lowered declarations syntaxValue found typed generated
@@ -4919,7 +4919,7 @@ private def source : TypedSource := {
 private theorem checkExists : (SourceCoreCompatibleCatalog.prepare signatures 10 [.word, .integer]).toOption.isSome = true := by cbv
 private def checked := (SourceCoreCompatibleCatalog.prepare signatures 10 [.word, .integer]).toOption.get checkExists
 private def values := SourceCoreCompatibleValues.Context.initial checked
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reasonAt : ExpressionId → Word := fun _ => Word.zero
 private def policy (native : SourceCoreGeneralFunctions.CallableContext) : SourceCoreFunctions.Policy :=
@@ -5016,13 +5016,13 @@ private def loopPolicy (native : SourceCoreGeneralFunctions.CallableContext)
   lowerExpression := fun fuel source scope id reasonAt => SourceCoreFunctions.lowerExpressionWithPolicy (policy native) noBody fuel compilation source scope id reasonAt
   readStatement := SourceCoreCompatibleDataExpressions.readStatement checked
   lowerBinder := SourceCoreCompatibleDataExpressions.lowerBinder checked
-  sourceCells := some (SourceCoreCallableIndexedAllocationFrames.allocator frame globals (layouts.allocatorAt ⟨owner, []⟩ [] onError)) }
+  sourceCells := some (SourceCoreCallableIndexedAllocationFrames.allocator frame globals (layouts.allocatorAt ⟨owner, [], none⟩ [] onError)) }
 
 private theorem certified (native : SourceCoreGeneralFunctions.CallableContext)
     {layouts : SourceCoreAllocationLayouts.Prepared} {frame : SourceCoreCallableIndexedFrames.Layout} {globals fuel : Nat} {code : Expr}
     (accepted : SourceCoreLoops.lowerFlowStatementsWithPolicy (loopPolicy native layouts frame globals) fuel source []
       statements .word reasonAt true Word.zero = .ok code) :
-    BuiltinLexicalStatements.Tree layouts ⟨owner, []⟩ [] frame globals onError 100 values source [] reasonAt context [] true statements .word .word code := by
+    BuiltinLexicalStatements.Tree layouts ⟨owner, [], none⟩ [] frame globals onError 100 values source [] reasonAt context [] true statements .word .word code := by
   apply GenericLexicalStatements.tree_of_flow rfl (by intros; rfl) rfl ?_ statementSyntax rfl rfl rfl
     (by intro actual declared index native selected; cases selected) rfl accepted
   intro current currentClosed currentResidual currentSignatures scope budget expression expressionNode lowered declarations syntaxValue found typed generated
@@ -5050,7 +5050,7 @@ theorem accepted_body_certificate (native : SourceCoreGeneralFunctions.CallableC
     {globals fuel : Nat} {code : Expr}
     (accepted : SourceCoreLoops.lowerStatementsWithPolicy (loopPolicy native layouts frame globals) fuel
       source [] statements .word reasonAt Word.zero Word.zero = .ok code) :
-    Nonempty (BuiltinNamedBody.Certificate layouts ⟨owner, []⟩ [] frame globals onError 100 values source context []
+    Nonempty (BuiltinNamedBody.Certificate layouts ⟨owner, [], none⟩ [] frame globals onError 100 values source context []
       reasonAt [] statements .word .word (loopPolicy native layouts frame globals) fuel Word.zero Word.zero code) := by
   have original := accepted
   unfold SourceCoreLoops.lowerStatementsWithPolicy at accepted
@@ -5275,7 +5275,7 @@ private def source : TypedSource := {
 private theorem checkedExists : (SourceCoreCompatibleCatalog.prepare signatures 10 [.word, .integer]).toOption.isSome = true := by cbv
 private def checked := (SourceCoreCompatibleCatalog.prepare signatures 10 [.word, .integer]).toOption.get checkedExists
 private def values := SourceCoreCompatibleValues.Context.initial checked
-private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, []⟩, [], 0, [], Word.zero⟩
+private def compilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def reasonAt : ExpressionId → Word := fun _ => Word.zero
 private def policy (native : SourceCoreGeneralFunctions.CallableContext) : SourceCoreFunctions.Policy :=

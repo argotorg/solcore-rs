@@ -468,7 +468,7 @@ private def assertTrue (test : Bool) (message : String) : IO Unit :=
   unless test do throw (IO.userError message)
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"unified fixture missing {name}")
 private def workspace : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := [], mainSources := [{path := "main.solc", content := "pragma solcore;\n" ++ String.intercalate "\n" [
@@ -805,7 +805,7 @@ def run : IO Unit := do
         "unused principal closure did not capture its snapshot copy"
   | _ => throw (IO.userError "unused generalized source binding did not retain its principal closure heap cell")
   let key : SourceSpecialization.SpecializationKey ← match program.signatures.functions.filter (·.name == "scalar") with
-    | [signature] => pure ⟨signature.id, []⟩
+    | [signature] => pure ⟨signature.id, [], none⟩
     | _ => throw (IO.userError "source boundary selected global key missing")
   let apply ← compile program "apply"
   let globalState ← wordResult apply [.global key [], .word (word 8)] 8
@@ -885,7 +885,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"unified fixture missing {name}")
 
 private def initial : SourceTypedRuntime.RuntimeState := {heap := [⟨.word, none⟩]}

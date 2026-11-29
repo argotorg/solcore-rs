@@ -1202,7 +1202,7 @@ private def prepare (program : CheckedProgram) (name : String) : IO (SourceCoreS
   let signature ← match program.signatures.functions.filter (·.name == name) with
     | [signature] => pure signature
     | _ => throw (IO.userError "callable adapter root missing")
-  let key : Key := ⟨signature.id, []⟩
+  let key : Key := ⟨signature.id, [], none⟩
   let plan ← match SourceSpecializationWorklist.run program [⟨signature.id, []⟩] 16 with
     | .ok (.complete plan) => match SourceCompilationPlan.prepareExecutablePlanEvidence program plan with
       | .ok plan => pure plan
@@ -1286,7 +1286,7 @@ def run : IO Unit := do
       for phase in [Core.CallableContract.Phase.beforeArguments, .beforeApplication] do
         assertTrue (Core.CallableContract.decision site.gates phase (word 74) row.entry.id ==
           reason row reasonAt phase) "callable gate altered the retained exact decision"
-    let missing : Origin := .named ⟨key.declaration, [.bool]⟩
+    let missing : Origin := .named ⟨key.declaration, [.bool], none⟩
     assertTrue (match SourceCoreCallableContracts.descriptor table missing with
       | .error (.missingOrigin _) => true | _ => false) "unregistered origin acquired a descriptor"
     let absent := {row.call with occurrence := {row.call.occurrence with index := row.call.occurrence.index + 100000}}
@@ -1583,7 +1583,7 @@ def run : IO Unit := do
   let native ← get "paired header native program" (SourceCoreCallablePairedPrograms.prepare automatic.prepared 500)
   let nativeGraph ← get "owned native header graph" (SourceCoreCallableAncestryPairedPreparation.prepare native.base)
   let nativeHeaders ← get "owned native headers" (SourceCoreCallablePairedHeaders.prepare nativeGraph)
-  let owner : SourceSpecialization.SpecializationKey := ⟨signature.id, []⟩
+  let owner : SourceSpecialization.SpecializationKey := ⟨signature.id, [], none⟩
   let initial : SourceCoreAllocationLedger.SourceHeap := [⟨.integer, some (.integer 17)⟩, ⟨.bool, none⟩]
   for budget in [0, 31, 211, 100000] do
     let completion ← get "paired header execution" (native.runSource owner [.word (Core.Word.ofNatModulo 3)] budget)
@@ -1642,7 +1642,7 @@ private def workspace : Workspace.RawWorkspace := {
   ]}] }
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"deep output fixture missing {name}")
 private structure Projected (checked : SourceCoreCompatibleCatalog.Checked)
     (source : TypeSystem.Ty) (native : Core.Ty) : Type where
@@ -1857,7 +1857,7 @@ private def workspace : Workspace.RawWorkspace := {
   ]}] }
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"read views fixture missing {name}")
 private def artifact (program : CheckedProgram) : IO SourceCoreCompatibleFunctions.Automatic := do
   let keys ← ["views", "nested", "shared", "mono", "failure", "suspended"].mapM (key program)
@@ -2157,7 +2157,7 @@ private def workspace : Workspace.RawWorkspace := {
   ]}] }
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"restoration fixture missing {name}")
 private def artifact (program : CheckedProgram) : IO SourceCoreCompatibleFunctions.Automatic := do
   let keys ← ["qualified", "nested", "shared", "mono", "failure", "suspended", "named"].mapM (key program)
@@ -2352,7 +2352,7 @@ private def workspace : Workspace.RawWorkspace := {
   ]}] }
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"paired native fixture missing {name}")
 private def initial : SourceCoreAllocationLedger.SourceHeap :=
   [⟨.word, none⟩, ⟨.function .word .word, none⟩, ⟨.mapping .word .word, none⟩]
@@ -2974,7 +2974,7 @@ private def workspace : Workspace.RawWorkspace := {
   ]}] }
 private def key (program : CheckedProgram) (name : String) : IO Key :=
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"shared ancestry fixture missing {name}")
 private def artifact (program : CheckedProgram) : IO SourceCoreCompatibleFunctions.Automatic := do
   let owner ← key program "sharedHistory"
@@ -3220,7 +3220,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO Key := do
   match program.signatures.functions.filter (·.name == name) with
-  | [signature] => pure ⟨signature.id, []⟩
+  | [signature] => pure ⟨signature.id, [], none⟩
   | _ => throw (IO.userError s!"callable views fixture missing: {name}")
 
 private def artifact (program : CheckedProgram) (name : String) : IO SourceCoreCompatibleFunctions.Automatic := do

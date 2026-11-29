@@ -1897,7 +1897,7 @@ def run : IO Unit := do
         "unused principal closure did not capture its snapshot copy"
   | _ => throw (IO.userError "unused generalized source binding did not retain its principal closure heap cell")
   let key : SourceSpecialization.SpecializationKey ← match program.signatures.functions.filter (·.name == "scalar") with
-    | [signature] => pure ⟨signature.id, []⟩
+    | [signature] => pure ⟨signature.id, [], none⟩
     | _ => throw (IO.userError "source boundary selected global key missing")
   let apply ← compile program "apply"
   let globalState ← wordResult apply [.global key [], .word (word 8)] 8
@@ -2008,7 +2008,7 @@ def run : IO Unit := do
     [(.word (w 1), .word (w 7)), (.word (w 1), .word (w 9))]
   assertTrue (reprStr (← completed mapping [raw]).1 == reprStr raw) "raw header or ordered duplicate mapping changed"
   let scalar ← match program.signatures.functions.filter (·.name == "scalar") with
-    | [signature] => pure (⟨signature.id, []⟩ : SourceSpecialization.SpecializationKey)
+    | [signature] => pure (⟨signature.id, [], none⟩ : SourceSpecialization.SpecializationKey)
     | _ => throw (IO.userError "routing scalar missing")
   let apply ← compile program "apply"
   assertTrue (reprStr (← completed apply [.global scalar [], .word (w 8)]).1 == reprStr (.word (w 8) : SourceTypedRuntime.Value))

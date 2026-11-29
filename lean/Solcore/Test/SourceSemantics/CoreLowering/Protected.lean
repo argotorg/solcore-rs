@@ -146,7 +146,7 @@ private def workspace : Workspace.RawWorkspace := {
 open Tests.SourceCompilerFeatureSupport in
 private def sourceFor (entry : Entry) (name : String) : IO TypedSource := do
   let key ← match entry.cached.sourceProgram.signatures.functions.filter (·.name == name) with
-    | [signature] => pure (SourceSpecialization.SpecializationKey.mk signature.id [])
+    | [signature] => pure (SourceSpecialization.SpecializationKey.mk signature.id [] none)
     | _ => throw (IO.userError s!"missing checked function {name}")
   let exact ← get "actual specialized source" (SourceCompilationPlan.exactSpecialization entry.cached.validationPlan key)
   pure exact.function.typedBody

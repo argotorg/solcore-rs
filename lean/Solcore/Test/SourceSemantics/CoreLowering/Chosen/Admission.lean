@@ -68,7 +68,7 @@ structure Packet where
   compiledAccepted : SourceCoreUnifiedCompilation.prepare program plan 500 = .ok compiled
   named : Named
   namedSelected : compiled.indexed.base.functions[0]? = some named
-  namedKey : named.signature.key = ⟨signature.id, []⟩
+  namedKey : named.signature.key = ⟨signature.id, [], none⟩
   diagnostics : SourceCoreCompatibleDataPlaceFaultSites.Program (.initial compiled.compatible.checked)
   diagnosticsFound : compiled.indexed.base.diagnostics = some diagnostics
   namedCode : Expr
@@ -106,7 +106,7 @@ def prepare : Except String Packet := do
   let named ← match selected : compiled.val.indexed.base.functions[0]? with
     | none => throw "actual named slot missing"
     | some named => pure (⟨named, selected⟩ : {n // compiled.val.indexed.base.functions[0]? = some n})
-  if sameKey : named.val.signature.key = ⟨signature.val.id, []⟩ then
+  if sameKey : named.val.signature.key = ⟨signature.val.id, [], none⟩ then
     let diagnostics ← match found : compiled.val.indexed.base.diagnostics with
       | none => throw "actual diagnostics missing"
       | some diagnostics => pure (⟨diagnostics, found⟩ : {d // compiled.val.indexed.base.diagnostics = some d})

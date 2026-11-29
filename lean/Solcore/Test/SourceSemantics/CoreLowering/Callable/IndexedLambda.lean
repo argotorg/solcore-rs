@@ -101,7 +101,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO SourceSpecialization.SpecializationKey :=
   match program.signatures.functions.find? (·.name == name) with
-  | some signature => pure ⟨signature.id, []⟩
+  | some signature => pure ⟨signature.id, [], none⟩
   | none => throw (IO.userError s!"missing lambda call fixture {name}")
 
 /-- Each resumed run starts from the actual suspended machine state. The
@@ -299,7 +299,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) (arguments : List TypeSystem.Ty) : IO SourceSpecialization.SpecializationKey :=
   match program.signatures.functions.find? (·.name == name) with
-  | some signature => pure ⟨signature.id, arguments⟩
+  | some signature => pure ⟨signature.id, arguments, none⟩
   | none => throw (IO.userError s!"missing generation fixture {name}")
 
 private def audit {checked : SourceCoreCompatibleCatalog.Checked}
@@ -1048,7 +1048,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) (arguments : List TypeSystem.Ty) : IO SourceSpecialization.SpecializationKey :=
   match program.signatures.functions.find? (·.name == name) with
-  | some signature => pure ⟨signature.id, arguments⟩
+  | some signature => pure ⟨signature.id, arguments, none⟩
   | none => throw (IO.userError s!"missing lambda fixture {name}")
 
 private def capture {checked : SourceCoreCompatibleCatalog.Checked} {prepared : Prepared checked}
@@ -1528,7 +1528,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO SourceSpecialization.SpecializationKey :=
   match program.signatures.functions.find? (·.name == name) with
-  | some signature => pure ⟨signature.id, []⟩
+  | some signature => pure ⟨signature.id, [], none⟩
   | none => throw (IO.userError s!"runtime lambda missing fixture {name}")
 
 private def containsLambda : Nat → Core.Expr → Core.Expr → Bool
@@ -2424,7 +2424,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO SourceSpecialization.SpecializationKey :=
   match program.signatures.functions.find? (·.name == name) with
-  | some signature => pure ⟨signature.id, []⟩
+  | some signature => pure ⟨signature.id, [], none⟩
   | none => throw (IO.userError s!"runtime lambda missing fixture {name}")
 
 private def containsLambda : Nat → Core.Expr → Core.Expr → Bool
@@ -2770,7 +2770,7 @@ private def workspace : Workspace.RawWorkspace := {
 
 private def key (program : CheckedProgram) (name : String) : IO SourceSpecialization.SpecializationKey :=
   match program.signatures.functions.find? (·.name == name) with
-  | some signature => pure ⟨signature.id, []⟩
+  | some signature => pure ⟨signature.id, [], none⟩
   | none => throw (IO.userError s!"nested lambda missing fixture {name}")
 
 private def containsLambda : Nat → Core.Expr → Core.Expr → Bool
