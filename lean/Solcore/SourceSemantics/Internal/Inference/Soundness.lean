@@ -27465,7 +27465,8 @@ theorem finalize_uncheckedOperandsFit
         (validateAssignmentTargets_member witness.assignmentValidation rawMember)).1
       have formRaw : rawNode.form = .binary left operator right := by
         cases rawForm : rawNode.form <;>
-          simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution]
+          simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution] <;>
+          split at form <;> simp_all
       have requirementsRaw :
           rawNode.requirements = Detail.coercionRequirements rawNode.coercions := by
         simpa [ExpressionNode.applySubstitution, Detail.coercionRequirements,
@@ -27555,7 +27556,8 @@ theorem finalize_shiftOperandsFit
           (validateAssignmentTargets_member witness.assignmentValidation rawMember)).2.1
         have formRaw : rawNode.form = .binary left operator right := by
           cases rawForm : rawNode.form <;>
-            simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution]
+            simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution] <;>
+            split at form <;> simp_all
         have leftIdRaw : rawLeftNode.id = left := by
           simpa [ExpressionNode.applySubstitution] using leftContains.2
         have rightIdRaw : rawRightNode.id = right := by
@@ -27632,7 +27634,8 @@ theorem finalize_arrayIndexesFit
       have formRaw : rawNode.form = .arrayIndex base index ∨
           rawNode.form = .elementRef base index := by
         cases rawForm : rawNode.form <;>
-          simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution]
+          simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution] <;>
+          split at form <;> simp_all
       have indexIdRaw : rawIndexNode.id = index := by
         simpa [ExpressionNode.applySubstitution] using indexContains.2
       simpa [ExpressionNode.applySubstitution] using
@@ -27747,13 +27750,15 @@ theorem finalize_deferredOperatorsFit
     clear raw
     subst rawEq
     cases rawForm : rawNode.form <;>
-      simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution]
+      simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution] <;>
+      split at form <;> simp_all
   · intro id left right operator node leftNode contains form word requirements leftContains
     refine raw contains leftContains requirements fun rawNode _ rawEq => .inr ⟨operator, right, ?_, word⟩
     clear raw
     subst rawEq
     cases rawForm : rawNode.form <;>
-      simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution]
+      simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution] <;>
+      split at form <;> simp_all
 
 /-- The reusable whole-body resources exposed by one successful finalization.
 
@@ -27796,9 +27801,12 @@ structure FinalInferenceResources
   integer_pattern_target_supported : ∀ origin,
     origin ∈ state.integerPatterns →
       (result.substitution.apply (.variable origin.metavariable)).IntegerPatternCarrier
+  /-- Every literal's final target is a builtin literal's carrier, or a closed type at which its
+  type's `fromInteger` makes the literal. -/
   integer_literal_target_supported : ∀ origin,
     origin ∈ state.integerLiterals →
-      (result.substitution.apply (.variable origin.metavariable)).IntegerLiteralCarrier
+      (result.substitution.apply (.variable origin.metavariable)).IntegerLiteralCarrier ∨
+        (result.substitution.apply (.variable origin.metavariable)).freeVariables = []
   expression_type_formation_validated : ∀ {node : ExpressionNode},
     Node.expression node ∈ (state.toTypedSource roots).nodes →
       Frontend.InferenceTypeFormationValidated inferenceContext.signatures
@@ -27913,7 +27921,8 @@ theorem integerLiteralTargetSupported_of_subset
     {integerLiterals : List IntegerLiteralOrigin}
     (subset : integerLiterals ⊆ state.integerLiterals) :
     ∀ origin, origin ∈ integerLiterals →
-      (result.substitution.apply (.variable origin.metavariable)).IntegerLiteralCarrier :=
+      (result.substitution.apply (.variable origin.metavariable)).IntegerLiteralCarrier ∨
+        (result.substitution.apply (.variable origin.metavariable)).freeVariables = [] :=
   fun origin member =>
     resources.integer_literal_target_supported origin (subset member)
 
@@ -28166,9 +28175,53 @@ theorem requirementProvesAt
       exact occurs)
   simpa [Detail.applyPredicate, resources.substitution_eq] using proves.head
 
+/-- A residual variable's final type is admissible where the final substitution's range is: its
+replacement, or the variable itself. A literal's final type is one, whatever type it closes at. -/
+theorem residualVariable_admissible
+    {target : SourceSemantics.Context} {substitution : TypeSystem.Substitution}
+    {metavariable : TypeSystem.TypeVarId}
+    (binders : TypeParameterBindersWellFormed target)
+    (residual : target.residualTypeVariables = true)
+    (range : SubstitutionRangeAdmissible target substitution) :
+    TypeAdmissible target (substitution.apply (.variable metavariable)) := by
+  simp only [TypeSystem.Substitution.apply]
+  cases found : substitution.lookup? metavariable with
+  | none =>
+    exact ⟨binders, .variable (by
+      simp [admissibleTypeVariables, residual, TypeSystem.Ty.freeVariables])⟩
+  | some replacement =>
+    exact range metavariable replacement (TypeSystem.Substitution.lookup?_eq_some_mem found)
+
+/-- A literal whose open target the substitution closes at a type no builtin literal takes is the
+literal that type's `fromInteger` makes. -/
+theorem closesAtFromInteger_of_closed_not_carrier
+    {resolution : IntegerLiteralResolution} {substitution : TypeSystem.Substitution}
+    (targetOpen : resolution.targetType.freeVariables ≠ [])
+    (closed : (substitution.apply resolution.targetType).freeVariables = [])
+    (notCarrier : ¬ (substitution.apply resolution.targetType).IntegerLiteralCarrier) :
+    resolution.closesAtFromInteger substitution = true := by
+  have openEmpty : resolution.targetType.freeVariables.isEmpty = false := by
+    cases variables : resolution.targetType.freeVariables with
+    | nil => exact absurd variables targetOpen
+    | cons _ _ => rfl
+  have closedEmpty : (substitution.apply resolution.targetType).freeVariables.isEmpty = true := by
+    rw [closed]; rfl
+  unfold IntegerLiteralResolution.closesAtFromInteger IntegerLiteralResolution.madeByFromInteger
+  simp only [IntegerLiteralResolution.applySubstitution, openEmpty, closedEmpty, Bool.not_false,
+    Bool.true_and]
+  split
+  · rename_i targetEq
+    exact absurd (by rw [targetEq]; exact .inl rfl) notCarrier
+  · rename_i targetEq
+    exact absurd (by rw [targetEq]; exact .inr (.inl rfl)) notCarrier
+  · rename_i fixed targetEq
+    exact absurd (by rw [targetEq]; exact .inr (.inr ⟨fixed, rfl⟩)) notCarrier
+  · rfl
+
 /-- Finalization turns the exact origin and requirement row retained for one
 integer expression into declarative literal validity at its owning
-occurrence. -/
+occurrence, where the final substitution leaves it a builtin literal
+(`closesAtFromInteger`): its target is then a carrier. -/
 theorem integerLiteralValidAt
     {inferenceContext : Frontend.SourceInference.Context}
     {type : TypeSystem.Ty}
@@ -28200,15 +28253,25 @@ theorem integerLiteralValidAt
         active.assumptions)
     (covered : TemplateScopeCovered result.typedSource active occurrence)
     (occurs : PrimaryRequirementOccursAt result.typedSource occurrence
-      resolution.requirement) :
+      resolution.requirement)
+    (stays : resolution.closesAtFromInteger result.substitution = false) :
     IntegerLiteralValid active source
       (resolution.applySubstitution result.substitution) := by
   have supported := resources.integer_literal_target_supported origin
     origin_member
   have closedSupported :
       (resolution.applySubstitution result.substitution).targetType.IntegerLiteralCarrier := by
-    simpa [IntegerLiteralResolution.applySubstitution, resolution_target] using
-      supported
+    have targetEq : (resolution.applySubstitution result.substitution).targetType =
+        result.substitution.apply resolution.targetType := rfl
+    rw [targetEq]
+    rw [← resolution_target] at supported
+    rcases supported with carrier | closed
+    · exact carrier
+    · refine Classical.byContradiction fun notCarrier => ?_
+      have closes := closesAtFromInteger_of_closed_not_carrier
+        (by rw [resolution_target]; simp [TypeSystem.Ty.freeVariables]) closed notCarrier
+      rw [stays] at closes
+      cases closes
   have evidence := resources.requirementProvesAt signatures_eq requirements_eq
     assumptions_mono covered requirement_member (by
       simpa [resolution_requirement] using occurs)
@@ -28220,6 +28283,70 @@ theorem integerLiteralValidAt
       resolution_requirement, ProgramSignatures.builtinIntPredicate,
       TypedTraitResolution.applySubstitution] using evidence
   exact integerLiteralValid_of_evidence decoded closedSupported closedEvidence
+
+/-- A decoded literal whose requirement proves its target's builtin `Int` is
+the literal its target's `fromInteger` makes: its spelling denotes a signed
+value, and its one requirement is the evidence. -/
+theorem fromIntegerLiteralValid_of_evidence
+    {semanticContext : SourceSemantics.Context}
+    {source : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution}
+    (decoded : Frontend.literalMagnitude? source = some resolution.rawValue)
+    (evidence : RequirementProves semanticContext resolution.requirement
+      resolution.predicate) :
+    FromIntegerLiteralValid semanticContext source resolution := by
+  refine ⟨?_, by simpa [IntegerLiteralResolution.predicate] using evidence⟩
+  rcases Frontend.literalMagnitude?_sound decoded with meaning | meaning
+  · exact ⟨_, .nonnegative meaning⟩
+  · exact ⟨_, .negative meaning⟩
+
+/-- Finalization turns the exact origin and requirement row retained for one
+integer expression into the validity of the literal its type's `fromInteger`
+makes, where the final substitution closes its target at such a type. -/
+theorem fromIntegerLiteralValidAt
+    {inferenceContext : Frontend.SourceInference.Context}
+    {type : TypeSystem.Ty}
+    {state : Frontend.SourceInference.State}
+    {roots : List NodeId}
+    {result : Frontend.SourceInference.Result}
+    (resources : FinalInferenceResources inferenceContext type state roots
+      result)
+    {active : SourceSemantics.Context} {occurrence : NodeId}
+    {source : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution}
+    {origin : IntegerLiteralOrigin}
+    (decoded : Frontend.literalMagnitude? source = some resolution.rawValue)
+    (resolution_target : resolution.targetType =
+      .variable origin.metavariable)
+    (resolution_requirement : resolution.requirement = origin.requirement)
+    (requirement_member :
+      ({ id := origin.requirement,
+          predicate := ProgramSignatures.builtinIntPredicate
+            (.variable origin.metavariable) } : Requirement) ∈
+        state.requirements)
+    (signatures_eq : active.signatures =
+      (finalizedRequirementContext inferenceContext result).signatures)
+    (requirements_eq : active.solvedRequirements =
+      (finalizedRequirementContext inferenceContext result).solvedRequirements)
+    (assumptions_mono :
+      (finalizedRequirementContext inferenceContext result).assumptions ⊆
+        active.assumptions)
+    (covered : TemplateScopeCovered result.typedSource active occurrence)
+    (occurs : PrimaryRequirementOccursAt result.typedSource occurrence
+      resolution.requirement) :
+    FromIntegerLiteralValid active source
+      (resolution.applySubstitution result.substitution) := by
+  have evidence := resources.requirementProvesAt signatures_eq requirements_eq
+    assumptions_mono covered requirement_member (by
+      simpa [resolution_requirement] using occurs)
+  have closedEvidence : RequirementProves active
+      (resolution.applySubstitution result.substitution).requirement
+      (resolution.applySubstitution result.substitution).predicate := by
+    simpa [IntegerLiteralResolution.applySubstitution,
+      IntegerLiteralResolution.predicate, resolution_target,
+      resolution_requirement, ProgramSignatures.builtinIntPredicate,
+      TypedTraitResolution.applySubstitution] using evidence
+  exact fromIntegerLiteralValid_of_evidence decoded closedEvidence
 
 /-- A successful numeric-literal inference step closes to a reusable typing
 base once the enclosing finalization retains its origin, requirement, and
@@ -28261,6 +28388,8 @@ theorem inferExprFuel_success_numericLiteral_expressionTypingBase
     (catalog : SignatureCatalogWellFormed sourceContext.signatures)
     (context_valid : FlexibleSubstitution.ContextSubstitutionValid
       finalized.substitution closedVariables sourceContext active)
+    (source_binders : TypeParameterBindersWellFormed sourceContext)
+    (residual : sourceContext.residualTypeVariables = true)
     (signatures_eq : sourceContext.signatures = inferenceContext.signatures)
     (trait_success :
       Detail.conventionalTraitWithArity? inferenceContext "Coerce" 2 =
@@ -28326,31 +28455,62 @@ theorem inferExprFuel_success_numericLiteral_expressionTypingBase
     change resolution.requirement ∈
       [addition.1] ++ Detail.coercionRequirements coercions
     simp [resolution]
-  have literalValid : IntegerLiteralValid active source
-      (resolution.applySubstitution finalized.substitution) := by
-    apply resources.integerLiteralValidAt
-      (origin := origin) (decoded := by simpa [resolution] using decoded)
-    · simp [resolution, origin, rawType,
-        Frontend.SourceInference.State.fresh, TypeSystem.InferState.fresh]
-    · rfl
-    · exact originMemberFinal
-    · exact requirementMemberFinal
-    · exact active_signatures_eq
-    · exact active_requirements_eq
-    · exact assumptions_mono
-    · exact covered
-    · exact occurs
-  have formType : ExpressionFormHasRawType finalized.typedSource active
-      ((ExpressionForm.integerLiteral source resolution).applySubstitution
-        finalized.substitution)
-      (finalized.substitution.apply rawType) (.ordinary [addition.1]) := by
-    simpa [ExpressionForm.applySubstitution, resolution,
-      IntegerLiteralResolution.applySubstitution] using
-        (ExpressionFormHasRawType.integerLiteral literalValid)
-  have rawAdmissible : TypeAdmissible active
-      (finalized.substitution.apply rawType) := by
-    simpa [resolution, IntegerLiteralResolution.applySubstitution] using
-      literalValid.target_type_admissible active_binders
+  -- The final substitution leaves the literal a builtin literal, or makes it the literal its
+  -- type's `fromInteger` makes (`closesAtFromInteger`).
+  have literalTyping : ExpressionFormHasRawType finalized.typedSource active
+        ((ExpressionForm.integerLiteral source resolution).applySubstitution
+          finalized.substitution)
+        (finalized.substitution.apply rawType) (.ordinary [addition.1]) ∧
+      TypeAdmissible active (finalized.substitution.apply rawType) := by
+    cases closes : resolution.closesAtFromInteger finalized.substitution with
+    | false =>
+      have literalValid : IntegerLiteralValid active source
+          (resolution.applySubstitution finalized.substitution) := by
+        apply resources.integerLiteralValidAt
+          (origin := origin) (decoded := by simpa [resolution] using decoded)
+        · simp [resolution, origin, rawType,
+            Frontend.SourceInference.State.fresh, TypeSystem.InferState.fresh]
+        · rfl
+        · exact originMemberFinal
+        · exact requirementMemberFinal
+        · exact active_signatures_eq
+        · exact active_requirements_eq
+        · exact assumptions_mono
+        · exact covered
+        · exact occurs
+        · exact closes
+      rw [ExpressionForm.applySubstitution_integerLiteral_of_not_closes closes]
+      exact ⟨by simpa [resolution, IntegerLiteralResolution.applySubstitution] using
+          (ExpressionFormHasRawType.integerLiteral literalValid),
+        by simpa [resolution, IntegerLiteralResolution.applySubstitution] using
+          literalValid.target_type_admissible active_binders⟩
+    | true =>
+      have literalValid : FromIntegerLiteralValid active source
+          (resolution.applySubstitution finalized.substitution) := by
+        apply resources.fromIntegerLiteralValidAt
+          (origin := origin) (decoded := by simpa [resolution] using decoded)
+        · simp [resolution, origin, rawType,
+            Frontend.SourceInference.State.fresh, TypeSystem.InferState.fresh]
+        · rfl
+        · exact requirementMemberFinal
+        · exact active_signatures_eq
+        · exact active_requirements_eq
+        · exact assumptions_mono
+        · exact covered
+        · exact occurs
+      rw [ExpressionForm.applySubstitution_integerLiteral_of_closes closes]
+      refine ⟨by simpa [resolution, IntegerLiteralResolution.applySubstitution] using
+          (ExpressionFormHasRawType.fromIntegerLiteral literalValid), ?_⟩
+      -- Its type is a closed one the substitution gives the literal's residual variable.
+      have sourceRawAdmissible : TypeAdmissible sourceContext rawType :=
+        ⟨source_binders, .variable (by
+          simp [admissibleTypeVariables, residual, rawType,
+            Frontend.SourceInference.State.fresh, TypeSystem.InferState.fresh,
+            TypeSystem.Ty.freeVariables])⟩
+      exact FlexibleSubstitution.TypeAdmissible.applySubstitution context_valid.closes
+        sourceRawAdmissible
+  have formType := literalTyping.1
+  have rawAdmissible := literalTyping.2
   have finalSubstitutionEq :
       resources.finalState.inference.substitution = finalized.substitution :=
     resources.substitution_eq.symm
@@ -28602,7 +28762,8 @@ theorem finalize_integerLiteralValid_of_mem
     {source : Syntax.CoreLiteralValue}
     {resolution : IntegerLiteralResolution}
     (member : Node.expression node ∈ state.nodes)
-    (form_eq : node.form = .integerLiteral source resolution) :
+    (form_eq : node.form = .integerLiteral source resolution)
+    (stays : resolution.closesAtFromInteger result.substitution = false) :
     IntegerLiteralValid
       (finalizedRequirementContext inferenceContext result)
       source
@@ -28629,8 +28790,22 @@ theorem finalize_integerLiteralValid_of_mem
   subst result
   refine integerLiteralValid_of_solved decoded ?_ finalRequirementMember
     requirementsResult rfl solvedValid
-  simpa [targetEq, Frontend.SourceInference.State.resolve,
-    TypeSystem.InferState.resolve] using supported
+  -- A closed target that is no carrier would have made the literal its type's
+  -- `fromInteger` literal, which the substitution leaves it not.
+  have targetType : (resolution.applySubstitution finalState.inference.substitution).targetType =
+      finalState.inference.substitution.apply resolution.targetType := rfl
+  rw [targetType]
+  simp only [Frontend.SourceInference.State.resolve, TypeSystem.InferState.resolve] at supported
+  rw [← targetEq] at supported
+  rcases supported with carrier | closed
+  · exact carrier
+  · refine Classical.byContradiction fun notCarrier => ?_
+    have closes := FinalInferenceResources.closesAtFromInteger_of_closed_not_carrier
+      (by rw [targetEq]; simp [TypeSystem.Ty.freeVariables]) closed notCarrier
+    have staysFinal : resolution.closesAtFromInteger finalState.inference.substitution = false :=
+      stays
+    rw [staysFinal] at closes
+    cases closes
 
 /-- When finalization starts without qualified-local templates, every emitted
 solved row has independently valid retained evidence in the finalized
@@ -28677,13 +28852,14 @@ theorem finalize_integerLiteralValid_of_mem_ordinary
     {source : Syntax.CoreLiteralValue}
     {resolution : IntegerLiteralResolution}
     (member : Node.expression node ∈ state.nodes)
-    (form_eq : node.form = .integerLiteral source resolution) :
+    (form_eq : node.form = .integerLiteral source resolution)
+    (stays : resolution.closesAtFromInteger result.substitution = false) :
     IntegerLiteralValid
       (finalizedRequirementContext inferenceContext result)
       source
       (resolution.applySubstitution result.substitution) := by
   exact finalize_integerLiteralValid_of_mem success
-    (finalize_solvedRequirementsValid ordinary success) member form_eq
+    (finalize_solvedRequirementsValid ordinary success) member form_eq stays
 
 end Solcore.SourceSemantics.SourceInferenceSoundness
 

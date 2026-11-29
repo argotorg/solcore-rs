@@ -196,7 +196,44 @@ end CoercionPath
 @[simp] theorem ExpressionForm.applySubstitution_references
     (substitution : TypeSystem.Substitution) (form : ExpressionForm) :
     (form.applySubstitution substitution).references = form.references := by
-  cases form <;> rfl
+  cases form
+  case integerLiteral => simp only [ExpressionForm.applySubstitution]; split <;> rfl
+  all_goals rfl
+
+/-- A literal whose target the substitution does not close at a `fromInteger`
+type keeps the builtin literal's form. -/
+theorem ExpressionForm.applySubstitution_integerLiteral_of_not_closes
+    {substitution : TypeSystem.Substitution} {source : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution}
+    (stays : resolution.closesAtFromInteger substitution = false) :
+    (ExpressionForm.integerLiteral source resolution).applySubstitution substitution =
+      .integerLiteral source (resolution.applySubstitution substitution) := by
+  simp [ExpressionForm.applySubstitution, stays]
+
+/-- A literal whose open target the substitution closes at a `fromInteger` type
+becomes the literal that type's `fromInteger` makes. -/
+theorem ExpressionForm.applySubstitution_integerLiteral_of_closes
+    {substitution : TypeSystem.Substitution} {source : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution}
+    (closes : resolution.closesAtFromInteger substitution = true) :
+    (ExpressionForm.integerLiteral source resolution).applySubstitution substitution =
+      .fromIntegerLiteral source (resolution.applySubstitution substitution) := by
+  simp [ExpressionForm.applySubstitution, closes]
+
+/-- The empty substitution leaves a type as it is. -/
+theorem _root_.Solcore.TypeSystem.Substitution.apply_nil_self (type : TypeSystem.Ty) :
+    TypeSystem.Substitution.apply [] type = type := by
+  induction type <;>
+    simp [TypeSystem.Substitution.apply, TypeSystem.Substitution.lookup?, *]
+
+/-- The empty substitution closes no literal's target. -/
+@[simp] theorem IntegerLiteralResolution.closesAtFromInteger_nil
+    (resolution : IntegerLiteralResolution) :
+    resolution.closesAtFromInteger [] = false := by
+  unfold IntegerLiteralResolution.closesAtFromInteger
+    IntegerLiteralResolution.madeByFromInteger IntegerLiteralResolution.applySubstitution
+  simp only [TypeSystem.Substitution.apply_nil_self]
+  cases resolution.targetType.freeVariables.isEmpty <;> simp
 
 private theorem forItemReferences_map_applySubstitution
     (substitution : TypeSystem.Substitution) (items : List ForItemForm) :

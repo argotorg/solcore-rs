@@ -43,6 +43,8 @@ theorem indirectArgumentCoercions_applySubstitution
   cases form : node.form <;>
     simp only [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution,
       form, indirectArgumentCoercions, List.map_nil]
+  case integerLiteral source resolution =>
+    by_cases closes : resolution.closesAtFromInteger substitution <;> simp [closes]
   case call callee arguments resolution =>
     cases resolution <;> rfl
 
@@ -324,6 +326,46 @@ theorem SourceShiftOperandsFit.of_operatorSite
     retained contains [] (by simpa [Detail.coercionRequirements] using requirements)
       (by simp [OperatorApplicationForm, form])
   exact fits finalFound (finalForm.trans form) shift leftContains rightContains
+
+/-- A trait-free unary operator but `!` recorded with no requirement of its own
+keeps its form through later coercion attachment, so finalization's check of the
+finalized occurrence covers its operand. -/
+theorem SourceDeferredOperatorsFit.of_operatorSite_unary
+    {before source : TypedSource} {id operand : ExpressionId}
+    {operator : Syntax.UnaryOp} {node operandNode : ExpressionNode}
+    (fits : SourceDeferredOperatorsFit source)
+    (retained : ExpressionOperatorSiteRetainedAt before source id)
+    (contains : ContainsExpression before id node)
+    (form : node.form = .unary operator operand)
+    (notLogical : operator ≠ .logicalNot)
+    (requirements : node.requirements = Detail.coercionRequirements node.coercions)
+    (operandContains : ContainsExpression source operand operandNode) :
+    Detail.supportedIntegerLiteralTarget operandNode.type = true := by
+  obtain ⟨finalNode, finalFound, finalLayout, finalForm⟩ :=
+    retained contains [] (by simpa [Detail.coercionRequirements] using requirements)
+      (by simp [OperatorApplicationForm, form])
+  exact fits.unary finalFound (finalForm.trans form) notLogical
+    (by simpa [Detail.coercionRequirements] using finalLayout) operandContains
+
+/-- A trait-free binary operator whose builtin type is `word`, recorded with no
+requirement of its own, keeps its form through later coercion attachment, so
+finalization's check of the finalized occurrence covers its left operand. -/
+theorem SourceDeferredOperatorsFit.of_operatorSite_binary
+    {before source : TypedSource} {id left right : ExpressionId}
+    {operator : Syntax.BinaryOp} {node leftNode : ExpressionNode}
+    (fits : SourceDeferredOperatorsFit source)
+    (retained : ExpressionOperatorSiteRetainedAt before source id)
+    (contains : ContainsExpression before id node)
+    (form : node.form = .binary left operator right)
+    (word : Detail.binaryBuiltinType operator = .word)
+    (requirements : node.requirements = Detail.coercionRequirements node.coercions)
+    (leftContains : ContainsExpression source left leftNode) :
+    Detail.supportedIntegerLiteralTarget leftNode.type = true := by
+  obtain ⟨finalNode, finalFound, finalLayout, finalForm⟩ :=
+    retained contains [] (by simpa [Detail.coercionRequirements] using requirements)
+      (by simp [OperatorApplicationForm, form])
+  exact fits.binary finalFound (finalForm.trans form) word
+    (by simpa [Detail.coercionRequirements] using finalLayout) leftContains
 
 /-- A memory array read, or `lidx(a, i)`, keeps its form through later coercion
 attachment, so finalization's check of the finalized occurrence covers its
@@ -659,6 +701,8 @@ theorem inferExprFuel_success_numericLiteral_expressionTypingBase_scoped_of_reta
     (catalog : SignatureCatalogWellFormed sourceContext.signatures)
     (context_valid : FlexibleSubstitution.ContextSubstitutionValid
       finalized.substitution closedVariables sourceContext active)
+    (source_binders : TypeParameterBindersWellFormed sourceContext)
+    (residual : sourceContext.residualTypeVariables = true)
     (signatures_eq : sourceContext.signatures = inferenceContext.signatures)
     (trait_success :
       Detail.conventionalTraitWithArity? inferenceContext "Coerce" 2 =
@@ -721,31 +765,62 @@ theorem inferExprFuel_success_numericLiteral_expressionTypingBase_scoped_of_reta
     change resolution.requirement ∈
       [addition.1] ++ Detail.coercionRequirements coercions
     simp [resolution]
-  have literalValid : IntegerLiteralValid active source
-      (resolution.applySubstitution finalized.substitution) := by
-    apply resources.integerLiteralValidAt
-      (origin := origin) (decoded := by simpa [resolution] using decoded)
-    · simp [resolution, origin, rawType,
-        Frontend.SourceInference.State.fresh, TypeSystem.InferState.fresh]
-    · rfl
-    · exact originMemberFinal
-    · exact requirementMemberFinal
-    · exact active_signatures_eq
-    · exact active_requirements_eq
-    · exact assumptions_mono
-    · exact covered
-    · exact occurs
-  have formType : ExpressionFormHasRawType finalized.typedSource active
-      ((ExpressionForm.integerLiteral source resolution).applySubstitution
-        finalized.substitution)
-      (finalized.substitution.apply rawType) (.ordinary [addition.1]) := by
-    simpa [ExpressionForm.applySubstitution, resolution,
-      IntegerLiteralResolution.applySubstitution] using
-        (ExpressionFormHasRawType.integerLiteral literalValid)
-  have rawAdmissible : TypeAdmissible active
-      (finalized.substitution.apply rawType) := by
-    simpa [resolution, IntegerLiteralResolution.applySubstitution] using
-      literalValid.target_type_admissible active_binders
+  -- The final substitution leaves the literal a builtin literal, or makes it the literal its
+  -- type's `fromInteger` makes (`closesAtFromInteger`).
+  have literalTyping : ExpressionFormHasRawType finalized.typedSource active
+        ((ExpressionForm.integerLiteral source resolution).applySubstitution
+          finalized.substitution)
+        (finalized.substitution.apply rawType) (.ordinary [addition.1]) ∧
+      TypeAdmissible active (finalized.substitution.apply rawType) := by
+    cases closes : resolution.closesAtFromInteger finalized.substitution with
+    | false =>
+      have literalValid : IntegerLiteralValid active source
+          (resolution.applySubstitution finalized.substitution) := by
+        apply resources.integerLiteralValidAt
+          (origin := origin) (decoded := by simpa [resolution] using decoded)
+        · simp [resolution, origin, rawType,
+            Frontend.SourceInference.State.fresh, TypeSystem.InferState.fresh]
+        · rfl
+        · exact originMemberFinal
+        · exact requirementMemberFinal
+        · exact active_signatures_eq
+        · exact active_requirements_eq
+        · exact assumptions_mono
+        · exact covered
+        · exact occurs
+        · exact closes
+      rw [ExpressionForm.applySubstitution_integerLiteral_of_not_closes closes]
+      exact ⟨by simpa [resolution, IntegerLiteralResolution.applySubstitution] using
+          (ExpressionFormHasRawType.integerLiteral literalValid),
+        by simpa [resolution, IntegerLiteralResolution.applySubstitution] using
+          literalValid.target_type_admissible active_binders⟩
+    | true =>
+      have literalValid : FromIntegerLiteralValid active source
+          (resolution.applySubstitution finalized.substitution) := by
+        apply resources.fromIntegerLiteralValidAt
+          (origin := origin) (decoded := by simpa [resolution] using decoded)
+        · simp [resolution, origin, rawType,
+            Frontend.SourceInference.State.fresh, TypeSystem.InferState.fresh]
+        · rfl
+        · exact requirementMemberFinal
+        · exact active_signatures_eq
+        · exact active_requirements_eq
+        · exact assumptions_mono
+        · exact covered
+        · exact occurs
+      rw [ExpressionForm.applySubstitution_integerLiteral_of_closes closes]
+      refine ⟨by simpa [resolution, IntegerLiteralResolution.applySubstitution] using
+          (ExpressionFormHasRawType.fromIntegerLiteral literalValid), ?_⟩
+      -- Its type is a closed one the substitution gives the literal's residual variable.
+      have sourceRawAdmissible : TypeAdmissible sourceContext rawType :=
+        ⟨source_binders, .variable (by
+          simp [admissibleTypeVariables, residual, rawType,
+            Frontend.SourceInference.State.fresh, TypeSystem.InferState.fresh,
+            TypeSystem.Ty.freeVariables])⟩
+      exact FlexibleSubstitution.TypeAdmissible.applySubstitution context_valid.closes
+        sourceRawAdmissible
+  have formType := literalTyping.1
+  have rawAdmissible := literalTyping.2
   have finalSubstitutionEq :
       resources.finalState.inference.substitution = finalized.substitution :=
     resources.substitution_eq.symm

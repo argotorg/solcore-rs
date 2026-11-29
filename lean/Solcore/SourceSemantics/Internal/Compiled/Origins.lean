@@ -227,9 +227,8 @@ theorem solved_local_read_original {substitution : TypeSystem.Substitution}
     refine ⟨original, member, rfl, ?_, rfl, rfl⟩
     change original.form.applySubstitution substitution = .reference name (.local binder) at form
     cases shape : original.form <;>
-      simp_all [ExpressionForm.applySubstitution, ReferenceResolution.applySubstitution]
-    rename_i actual resolution
-    cases resolution <;> simp_all
+      simp_all [ExpressionForm.applySubstitution, ReferenceResolution.applySubstitution] <;>
+      split at form <;> simp_all
 
 /-- The final checked table is the node table from the actual statement
 inference, followed only by the solver's final type substitution. -/

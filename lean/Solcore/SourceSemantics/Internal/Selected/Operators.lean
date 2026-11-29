@@ -102,32 +102,60 @@ theorem
     change resolution.requirement ∈
       [addition.1] ++ Detail.coercionRequirements coercions
     simp [resolution]
-  have literalValid : IntegerLiteralValid active source
-      (resolution.applySubstitution finalized.substitution) := by
-    apply resources.integerLiteralValidAt
-      (origin := origin) (decoded := by simpa [resolution] using decoded)
-    · simp [resolution, origin, rawType, State.fresh,
-        TypeSystem.InferState.fresh]
-    · rfl
-    · exact originMemberFinal
-    · exact requirementMemberFinal
-    · exact invariant.signaturesEq
-    · exact invariant.solvedRequirementsEq
-    · exact invariant.assumptionsMono
-    · exact covered
-    · exact occurs
-  have formType : ExpressionFormHasRawType semanticSource active
-      ((ExpressionForm.integerLiteral source resolution).applySubstitution
-        finalized.substitution)
-      (finalized.substitution.apply rawType) (.ordinary [addition.1]) := by
-    simpa [ExpressionForm.applySubstitution, resolution,
-      IntegerLiteralResolution.applySubstitution] using
-        (ExpressionFormHasRawType.integerLiteral literalValid)
-  have rawAdmissible : TypeAdmissible active
-      (finalized.substitution.apply rawType) := by
-    simpa [resolution, IntegerLiteralResolution.applySubstitution] using
-      literalValid.target_type_admissible
-        (invariant.typeParameterBinders canonical)
+  -- The final substitution leaves the literal a builtin literal, or makes it the literal its
+  -- type's `fromInteger` makes (`closesAtFromInteger`).
+  have literalTyping : ExpressionFormHasRawType semanticSource active
+        ((ExpressionForm.integerLiteral source resolution).applySubstitution
+          finalized.substitution)
+        (finalized.substitution.apply rawType) (.ordinary [addition.1]) ∧
+      TypeAdmissible active (finalized.substitution.apply rawType) := by
+    cases closes : resolution.closesAtFromInteger finalized.substitution with
+    | false =>
+      have literalValid : IntegerLiteralValid active source
+          (resolution.applySubstitution finalized.substitution) := by
+        apply resources.integerLiteralValidAt
+          (origin := origin) (decoded := by simpa [resolution] using decoded)
+        · simp [resolution, origin, rawType, State.fresh,
+            TypeSystem.InferState.fresh]
+        · rfl
+        · exact originMemberFinal
+        · exact requirementMemberFinal
+        · exact invariant.signaturesEq
+        · exact invariant.solvedRequirementsEq
+        · exact invariant.assumptionsMono
+        · exact covered
+        · exact occurs
+        · exact closes
+      rw [ExpressionForm.applySubstitution_integerLiteral_of_not_closes closes]
+      exact ⟨by simpa [resolution, IntegerLiteralResolution.applySubstitution] using
+          (ExpressionFormHasRawType.integerLiteral literalValid),
+        by simpa [resolution, IntegerLiteralResolution.applySubstitution] using
+          literalValid.target_type_admissible (invariant.typeParameterBinders canonical)⟩
+    | true =>
+      have literalValid : FromIntegerLiteralValid active source
+          (resolution.applySubstitution finalized.substitution) := by
+        apply resources.fromIntegerLiteralValidAt
+          (origin := origin) (decoded := by simpa [resolution] using decoded)
+        · simp [resolution, origin, rawType, State.fresh,
+            TypeSystem.InferState.fresh]
+        · rfl
+        · exact requirementMemberFinal
+        · exact invariant.signaturesEq
+        · exact invariant.solvedRequirementsEq
+        · exact invariant.assumptionsMono
+        · exact covered
+        · exact occurs
+      rw [ExpressionForm.applySubstitution_integerLiteral_of_closes closes]
+      refine ⟨by simpa [resolution, IntegerLiteralResolution.applySubstitution] using
+          (ExpressionFormHasRawType.fromIntegerLiteral literalValid), ?_⟩
+      -- Its type is a closed one the final substitution gives the literal's residual variable.
+      exact FinalInferenceResources.residualVariable_admissible
+        (invariant.typeParameterBinders canonical) invariant.residual
+        (InferenceSubstitutionRangeFormationValidated.rangeAdmissible resources.range_formation
+          (invariant.typeParameterBinders canonical) invariant.signaturesEq
+          invariant.typeParametersEq invariant.declarationEq invariant.residual)
+  have formType := literalTyping.1
+  have rawAdmissible := literalTyping.2
   have finalSubstitutionEq :
       resources.finalState.inference.substitution = finalized.substitution :=
     resources.substitution_eq.symm
@@ -1830,9 +1858,8 @@ theorem unaryOperatorInferenceCase_hasType_in_active
       later.inference.substitution.SemanticallyExtends
         result.state.inference.substitution)
     (requirementsSubset : result.state.requirements ⊆ later.requirements)
-    (integerLiteralTargetsSupported : ∀ origin,
-      origin ∈ integerLiterals →
-        (later.inference.substitution.apply (.variable origin.metavariable)).IntegerLiteralCarrier)
+    (deferredFits : result.requirements = [] → operator ≠ .logicalNot →
+      (later.inference.substitution.apply operandType).IntegerLiteralCarrier)
     (catalog : SignatureCatalogWellFormed active.signatures)
     (signaturesEq : active.signatures = inferenceContext.signatures)
     (operatorNames : OperatorNamesAt inferenceContext.signatures solved result.requirements
@@ -1874,7 +1901,7 @@ theorem unaryOperatorInferenceCase_hasType_in_active
           integerLiterals operandType = true := by
         unfold Detail.isDeferredBuiltinOperatorTarget at deferred
         split at deferred <;> simp_all
-      obtain ⟨_, origin, _, originMember, originResolveEq⟩ :=
+      obtain ⟨_, origin, _, _, originResolveEq⟩ :=
         Detail.isOpenIntegerLiteralTarget_true_witness openTarget
       have originTargetEq :
           later.inference.substitution.apply
@@ -1897,8 +1924,10 @@ theorem unaryOperatorInferenceCase_hasType_in_active
           later.inference.substitution.apply operandType := by
         rw [typeEq]
         exact resolvedOperandEq
-      have supported := integerLiteralTargetsSupported origin
-        originMember
+      have supported : (later.inference.substitution.apply
+          (.variable origin.metavariable)).IntegerLiteralCarrier := by
+        rw [originTargetEq]
+        exact deferredFits requirementsEq (by simp [operatorEq])
       rcases supported with originWord | originInteger | ⟨fixed, originFixed⟩
       · have operandWord : later.inference.substitution.apply operandType =
             .word := originTargetEq.symm.trans originWord
@@ -1959,9 +1988,8 @@ theorem binaryOperatorInferenceCase_hasType_in_active
       later.inference.substitution.SemanticallyExtends
         result.state.inference.substitution)
     (requirementsSubset : result.state.requirements ⊆ later.requirements)
-    (integerLiteralTargetsSupported : ∀ origin,
-      origin ∈ integerLiterals →
-        (later.inference.substitution.apply (.variable origin.metavariable)).IntegerLiteralCarrier)
+    (deferredFits : result.requirements = [] → Detail.binaryBuiltinType operator = .word →
+      (later.inference.substitution.apply left).IntegerLiteralCarrier)
     (uncheckedFits : Detail.isUncheckedOperator operator = true → result.requirements = [] →
       later.inference.substitution.apply left ≠ .integer)
     (shiftFits : Detail.isShiftOperator operator = true →
@@ -2049,7 +2077,7 @@ theorem binaryOperatorInferenceCase_hasType_in_active
           unfold Detail.isDeferredBuiltinOperatorTarget at deferred
           split at deferred <;> simp_all
         have openEither := Bool.or_eq_true_iff.mp deferredFacts.2
-        obtain ⟨origin, originMember, originResolveEq⟩ :
+        obtain ⟨origin, _, originResolveEq⟩ :
             ∃ origin, origin ∈ integerLiterals ∧
               (initial.resolve (.variable origin.metavariable) =
                   initial.resolve left ∨
@@ -2095,8 +2123,10 @@ theorem binaryOperatorInferenceCase_hasType_in_active
                   laterExtendsInitial right
               _ = later.inference.substitution.apply left :=
                 finalOperandsEq.symm
-        have supported := integerLiteralTargetsSupported origin
-          originMember
+        have supported : (later.inference.substitution.apply
+            (.variable origin.metavariable)).IntegerLiteralCarrier := by
+          rw [originOperandEq]
+          exact deferredFits requirementsEq deferredFacts.1
         rcases supported with originWord | originInteger | ⟨fixed, originFixed⟩
         · have leftWord : later.inference.substitution.apply left = .word :=
             originOperandEq.symm.trans originWord
@@ -2190,7 +2220,7 @@ theorem binaryOperatorInferenceCase_hasType_in_active
         unfold Detail.isDeferredBuiltinOperatorTarget Detail.binaryDefers at deferred
         split at deferred <;> simp_all
       have openEither := Bool.or_eq_true_iff.mp deferredFacts.2
-      obtain ⟨origin, originMember, originResolveEq⟩ :
+      obtain ⟨origin, _, originResolveEq⟩ :
           ∃ origin, origin ∈ integerLiterals ∧
             (initial.resolve (.variable origin.metavariable) =
                 initial.resolve left ∨
@@ -2236,8 +2266,10 @@ theorem binaryOperatorInferenceCase_hasType_in_active
                 laterExtendsInitial right
             _ = later.inference.substitution.apply left :=
               finalOperandsEq.symm
-      have supported := integerLiteralTargetsSupported origin
-        originMember
+      have supported : (later.inference.substitution.apply
+          (.variable origin.metavariable)).IntegerLiteralCarrier := by
+        rw [originOperandEq]
+        exact deferredFits requirementsEq deferredFacts.1
       rcases supported with originWord | originInteger | ⟨fixed, originFixed⟩
       · have leftWord : later.inference.substitution.apply left = .word :=
           originOperandEq.symm.trans originWord
@@ -2346,9 +2378,8 @@ theorem inferUnaryOperator_recordExpressionWithExpected_typing_from_interfaces
       operandState.inference.next)
     (expectedBelow : ∀ expectedType ∈ expected,
       expectedType.VariablesBelow operandState.inference.next)
-    (integerLiteralTargetsSupported : ∀ origin,
-      origin ∈ integerLiterals →
-        (later.inference.substitution.apply (.variable origin.metavariable)).IntegerLiteralCarrier)
+    (deferredFits : inferred.requirements = [] → operator ≠ .logicalNot →
+      (later.inference.substitution.apply operand.type).IntegerLiteralCarrier)
     (substitutionExtends :
       later.inference.substitution.SemanticallyExtends
         result.2.inference.substitution)
@@ -2422,7 +2453,7 @@ theorem inferUnaryOperator_recordExpressionWithExpected_typing_from_interfaces
     unaryOperatorInferenceCase_hasType_in_active inferenceCase
       operatorProperties.1 inferredSubstitutionExtends
       inferredRequirementsSubset
-      integerLiteralTargetsSupported activeCatalog signaturesEq
+      deferredFits activeCatalog signaturesEq
       operatorNames solveSuccess solvedEq ledger ownership
       activeSignaturesEq activeRequirementsEq assumptionsMono covered
       operatorRequirementsOccur
@@ -2473,9 +2504,8 @@ theorem inferBinaryOperator_recordExpressionWithExpected_typing_from_interfaces
     (rightBelow : right.type.VariablesBelow operandState.inference.next)
     (expectedBelow : ∀ expectedType ∈ expected,
       expectedType.VariablesBelow operandState.inference.next)
-    (integerLiteralTargetsSupported : ∀ origin,
-      origin ∈ integerLiterals →
-        (later.inference.substitution.apply (.variable origin.metavariable)).IntegerLiteralCarrier)
+    (deferredFits : inferred.requirements = [] → Detail.binaryBuiltinType operator = .word →
+      (later.inference.substitution.apply left.type).IntegerLiteralCarrier)
     (uncheckedFits : Detail.isUncheckedOperator operator = true → inferred.requirements = [] →
       later.inference.substitution.apply left.type ≠ .integer)
     (shiftFits : Detail.isShiftOperator operator = true →
@@ -2555,7 +2585,7 @@ theorem inferBinaryOperator_recordExpressionWithExpected_typing_from_interfaces
     binaryOperatorInferenceCase_hasType_in_active inferenceCase
       operatorProperties.1 inferredSubstitutionExtends
       inferredRequirementsSubset
-      integerLiteralTargetsSupported uncheckedFits shiftFits activeCatalog signaturesEq
+      deferredFits uncheckedFits shiftFits activeCatalog signaturesEq
       operatorNames solveSuccess solvedEq ledger ownership
       activeSignaturesEq activeRequirementsEq assumptionsMono covered
       operatorRequirementsOccur

@@ -60,7 +60,12 @@ private theorem lambda_apply (source : TypedSource) (substitution : Substitution
   cases source.lookupExpression? id with
   | none => rfl
   | some node => cases node with
-    | mk id span type form requirements coercions localStart => cases form <;> rfl
+    | mk id span type form requirements coercions localStart =>
+      cases form
+      case integerLiteral literal resolution =>
+        by_cases closes : resolution.closesAtFromInteger substitution <;>
+          simp [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution, closes]
+      all_goals rfl
 
 /-- The exact first-match selector does not inspect expression requirements. -/
 theorem binder_erased (source : TypedSource) (id : Resolved.LocalId) :
@@ -342,7 +347,8 @@ theorem local_lookup
     have substituted := congrArg ExpressionNode.form same
     rw [form] at substituted
     cases shape : raw.form <;> simp [ExpressionNode.applySubstitution, shape,
-      ExpressionForm.applySubstitution] at substituted
+      ExpressionForm.applySubstitution] at substituted <;>
+      try (split at substituted <;> simp_all)
     rename_i rawName resolution
     cases resolution <;> simp_all [ReferenceResolution.applySubstitution]
   have actual := CallableLocalReadSourceTransport.authenticated_local_lookup (authenticated paired) selected rawFound rawForm
@@ -437,7 +443,8 @@ theorem paired_factory
     have substituted := congrArg ExpressionNode.form nodeEq
     rw [form] at substituted
     cases shape : node.form <;> simp [ExpressionNode.applySubstitution, shape,
-      ExpressionForm.applySubstitution] at substituted
+      ExpressionForm.applySubstitution] at substituted <;>
+      try (split at substituted <;> simp_all)
     rename_i rawName resolution
     cases resolution <;> simp_all [ReferenceResolution.applySubstitution]
   rw [sourceEq, CallableLocalReadSourceTransport.binder_apply] at detected

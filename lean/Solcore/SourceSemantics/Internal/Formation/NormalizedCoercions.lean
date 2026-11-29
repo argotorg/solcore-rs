@@ -724,20 +724,20 @@ theorem functionProducer
   exact ⟨actual.1, fun predicate member =>
     predicate_applySubstitution_residual scope.residual (resources.producerRange scope) (actual.2 predicate member)⟩
 
-/-- The literal requirement refers to its actual allocator variable. Its
-final type is obtained from the finalizer's checked literal-origin ledger. -/
+/-- The literal requirement refers to its actual allocator variable, a
+residual one, whose final type the final substitution's admissible range gives:
+a builtin literal's carrier, or a program's type at which its `fromInteger`
+makes the literal. -/
 theorem integerLiteralProducer
     (resources : FinalInferenceResources whole wholeReturn evidence roots finalized)
     (scope : ProducerScope whole semantic)
-    {origin : IntegerLiteralOrigin} (member : origin ∈ evidence.integerLiterals) :
+    {origin : IntegerLiteralOrigin} (_member : origin ∈ evidence.integerLiterals) :
     PredicateAdmissible semantic (TypedTraitResolution.applySubstitution finalized.substitution
       (ProgramSignatures.builtinIntPredicate (.variable origin.metavariable))) := by
   apply builtin_integer_predicate
   change TypeAdmissible semantic (finalized.substitution.apply (.variable origin.metavariable))
-  rcases resources.integer_literal_target_supported origin member with word | integer | ⟨fixed, fixedEq⟩
-  · rw [word]; exact .word scope.binders
-  · rw [integer]; exact .integer scope.binders
-  · rw [fixedEq]; exact .fixed scope.binders _
+  exact type_applySubstitution_residual scope.residual (resources.producerRange scope)
+    ⟨scope.binders, .variable (by simp [admissibleTypeVariables, scope.residual, Ty.freeVariables])⟩
 
 theorem integerPatternProducer
     (resources : FinalInferenceResources whole wholeReturn evidence roots finalized)

@@ -2105,12 +2105,14 @@ theorem substituted_index_iff (active : TypeSystem.Substitution) (node : Express
     (base key : ExpressionId) :
     (node.applySubstitution active).form = .index base key ↔ node.form = .index base key := by
   cases form : node.form <;> simp [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution, form]
+  case integerLiteral => split <;> simp
 
 theorem substituted_local_iff (active : TypeSystem.Substitution) (node : ExpressionNode)
     (name : String) (binder : Resolved.LocalId) :
     (node.applySubstitution active).form = .reference name (.local binder) ↔
       node.form = .reference name (.local binder) := by
   cases form : node.form <;> simp [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution, form]
+  case integerLiteral => split <;> simp
   case reference reference resolution =>
     cases resolution <;> simp [ReferenceResolution.applySubstitution]
 

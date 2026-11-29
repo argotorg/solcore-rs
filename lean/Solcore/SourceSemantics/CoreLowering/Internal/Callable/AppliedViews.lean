@@ -1602,7 +1602,12 @@ private theorem expression_function {left right : Substitution}
     (same : ∀ metavariable, left.lookup? metavariable = right.lookup? metavariable) :
     ExpressionForm.applySubstitution left = ExpressionForm.applySubstitution right := by
   funext form
-  cases form <;> simp only [ExpressionForm.applySubstitution, integer_function same,
+  cases form
+  case integerLiteral source resolution =>
+    have closesEq : resolution.closesAtFromInteger left = resolution.closesAtFromInteger right := by
+      simp only [IntegerLiteralResolution.closesAtFromInteger, integer_function same]
+    simp only [ExpressionForm.applySubstitution, closesEq, integer_function same]
+  all_goals simp only [ExpressionForm.applySubstitution, integer_function same,
     reference_function same, call_function same, constructor_function same,
     binder_function same, apply_function same]
 

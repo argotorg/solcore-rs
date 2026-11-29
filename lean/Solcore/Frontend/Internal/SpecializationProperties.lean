@@ -355,8 +355,13 @@ private theorem recover_expression_form (original : ExpressionForm)
   | literal value => rfl
   | integerLiteral value resolution =>
       exact congrArg (ExpressionForm.integerLiteral value)
-        (recover_integer leftClosed rightClosed resolution leftLocal rightLocal
-          (ExpressionForm.integerLiteral.inj same).2)
+        (recover_integer leftClosed rightClosed resolution leftLocal rightLocal (by
+          simp only [applyExpressionForm, ExpressionForm.applySubstitution] at same
+          split at same <;> split at same
+          all_goals first
+            | exact (ExpressionForm.fromIntegerLiteral.inj same).2
+            | exact (ExpressionForm.integerLiteral.inj same).2
+            | cases same))
   | reference name resolution =>
       exact congrArg (ExpressionForm.reference name)
         (recover_reference leftClosed rightClosed resolution leftLocal rightLocal

@@ -2045,6 +2045,7 @@ theorem original_lookup
                   cases actual <;>
                     simp only [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution,
                       reduceCtorEq] at form
+                  case integerLiteral => split at form <;> cases form
                   next originalName resolution =>
                     cases resolution <;> simp only [ReferenceResolution.applySubstitution] at form <;>
                       cases form <;> rfl

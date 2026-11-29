@@ -518,7 +518,9 @@ def substituteWord {source : TypedSource} (word : WordNode source) (substitution
   literal := word.literal
   resolution := word.resolution.applySubstitution substitution
   found := SourceTypedRuntime.TypedSource.lookupExpression?_applySubstitution _ _ _ _ word.found
-  form := by simp [ExpressionNode.applySubstitution,word.form,ExpressionForm.applySubstitution]
+  form := by
+    simp [ExpressionNode.applySubstitution,word.form,ExpressionForm.applySubstitution,
+      IntegerLiteralResolution.closesAtFromInteger,word.target,TypeSystem.Ty.word,TypeSystem.Ty.freeVariables]
   target := by simp [word.target]
   requirements := by simp [ExpressionNode.applySubstitution,word.requirements]
   coercions := by simp [ExpressionNode.applySubstitution,word.coercions]
@@ -2133,7 +2135,9 @@ def substituteWord {source : TypedSource} (word : WordNode source) (substitution
   literal := word.literal
   resolution := word.resolution.applySubstitution substitution
   found := SourceTypedRuntime.TypedSource.lookupExpression?_applySubstitution _ _ _ _ word.found
-  form := by simp [ExpressionNode.applySubstitution,word.form,ExpressionForm.applySubstitution]
+  form := by
+    simp [ExpressionNode.applySubstitution,word.form,ExpressionForm.applySubstitution,
+      IntegerLiteralResolution.closesAtFromInteger,word.target,TypeSystem.Ty.word,TypeSystem.Ty.freeVariables]
   target := by simp [word.target]
   requirements := by simp [ExpressionNode.applySubstitution,word.requirements]
   coercions := by simp [ExpressionNode.applySubstitution,word.coercions]

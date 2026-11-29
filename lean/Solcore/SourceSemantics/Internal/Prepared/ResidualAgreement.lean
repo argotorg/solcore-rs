@@ -495,7 +495,11 @@ private theorem expression_congr {left right : Substitution} {form : ExpressionF
       binder.applySubstitution left = binder.applySubstitution right) :
     form.applySubstitution left = form.applySubstitution right := by
   cases form with
-  | integerLiteral _ resolution => exact congrArg _ (integer_congr same.head)
+  | integerLiteral _ resolution =>
+    have resolved := integer_congr same.head
+    have closesEq : resolution.closesAtFromInteger left = resolution.closesAtFromInteger right := by
+      simp only [IntegerLiteralResolution.closesAtFromInteger, resolved]
+    simp only [ExpressionForm.applySubstitution, closesEq, resolved]
   | fromIntegerLiteral _ resolution => exact congrArg _ (integer_congr same.head)
   | reference _ resolution => exact congrArg _ (reference_congr same)
   | lambda parameters returnType body =>

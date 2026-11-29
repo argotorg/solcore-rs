@@ -1144,16 +1144,20 @@ theorem validateIntegerPatternTargets_success_supported
   · rintro (rfl | rfl | ⟨fixed, rfl⟩) <;> rfl
 
 /-- Successful literal-target validation exposes a carrier implemented by
-source literal materialization: `word`, `integer` or a fixed-width type. -/
+source literal materialization, `word`, `integer` or a fixed-width type, or a
+closed target, at which its type's `fromInteger` makes the literal. -/
 theorem validateIntegerLiteralTarget_success_supported
     {state : State} {origin : IntegerLiteralOrigin}
     (success : validateIntegerLiteralTarget origin state = .ok ()) :
-    (state.resolve (.variable origin.metavariable)).IntegerLiteralCarrier := by
+    (state.resolve (.variable origin.metavariable)).IntegerLiteralCarrier ∨
+      (state.resolve (.variable origin.metavariable)).freeVariables = [] := by
   simp only [validateIntegerLiteralTarget] at success
   by_cases supported : supportedIntegerLiteralTarget
       (state.resolve (.variable origin.metavariable)) = true
-  · exact (supportedIntegerLiteralTarget_eq_true_iff _).mp supported
-  · simp [supported] at success
+  · exact .inl ((supportedIntegerLiteralTarget_eq_true_iff _).mp supported)
+  · by_cases closed : (state.resolve (.variable origin.metavariable)).freeVariables = []
+    · exact .inr closed
+    · simp [supported, closed] at success
 
 /-- Successful literal-target validation also checks that every literal node
 at the origin's expression fits the carrier. -/
@@ -1163,13 +1167,16 @@ theorem validateIntegerLiteralTarget_success_fits
     literalNodesFit state origin.expression
       (state.resolve (.variable origin.metavariable)) = true := by
   simp only [validateIntegerLiteralTarget] at success
-  by_cases supported : supportedIntegerLiteralTarget
-      (state.resolve (.variable origin.metavariable)) = true
+  by_cases admitted : (supportedIntegerLiteralTarget
+      (state.resolve (.variable origin.metavariable)) ||
+        (state.resolve (.variable origin.metavariable)).freeVariables.isEmpty) = true
   · by_cases fits : literalNodesFit state origin.expression
         (state.resolve (.variable origin.metavariable)) = true
     · exact fits
-    · simp [supported, fits] at success
-  · simp [supported] at success
+    · rw [if_pos admitted] at success
+      simp [fits] at success
+  · rw [if_neg admitted] at success
+    cases success
 
 /-- A fitting expression identity bounds each of its literal nodes. -/
 theorem literalNodesFit_member {state : State} {expression : ExpressionId} {type : Ty}
@@ -1209,12 +1216,13 @@ theorem validateIntegerLiteralTargets_success_fits
           · exact induction tailResult origin tailMember
 
 /-- Successful validation of the complete origin row supports every retained
-integer-literal target. -/
+integer-literal target: a carrier, or a closed target. -/
 theorem validateIntegerLiteralTargets_success_supported
     {state : State} {origins : List IntegerLiteralOrigin}
     (success : validateIntegerLiteralTargets state origins = .ok ()) :
     ∀ origin, origin ∈ origins →
-      (state.resolve (.variable origin.metavariable)).IntegerLiteralCarrier := by
+      (state.resolve (.variable origin.metavariable)).IntegerLiteralCarrier ∨
+        (state.resolve (.variable origin.metavariable)).freeVariables = [] := by
   induction origins with
   | nil =>
       intro origin member
@@ -2976,14 +2984,16 @@ theorem finalize_integerPatternTarget_supported
   simpa [State.resolve, TypeSystem.InferState.resolve] using
     supported origin finalMember
 
-/-- Finalization closes every retained integer-literal origin to a carrier
-implemented by both the declarative semantics and runtime. -/
+/-- Finalization closes every retained integer-literal origin: to a carrier
+implemented by both the declarative semantics and runtime, or to a closed type,
+at which its type's `fromInteger` makes the literal. -/
 theorem finalize_integerLiteralTarget_supported
     {context : Context} {type : Ty} {state : State}
     {roots : List NodeId} {result : Result}
     (success : finalize context type state roots = .ok result) :
     ∀ origin, origin ∈ state.integerLiterals →
-      (result.substitution.apply (.variable origin.metavariable)).IntegerLiteralCarrier := by
+      (result.substitution.apply (.variable origin.metavariable)).IntegerLiteralCarrier ∨
+        (result.substitution.apply (.variable origin.metavariable)).freeVariables = [] := by
   obtain ⟨finalState, _, _, _, _, _, defaulting, _, literalValidation, _, _, _,
       resultEq⟩ := finalize_success_witness success
   have finalOrigins := defaultTargets_integerLiterals defaulting
@@ -3177,8 +3187,12 @@ theorem finalize_typedSource_integerLiteral_fits
         have formEq : ExpressionForm.integerLiteral originalSource
             (originalResolution.applySubstitution result.substitution) =
               .integerLiteral source resolution := by
-          simpa [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution,
-            originalForm] using form
+          have substituted := form
+          simp only [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution,
+            originalForm] at substituted
+          split at substituted
+          · cases substituted
+          · exact substituted
         obtain ⟨sourceEq, resolutionEq⟩ := ExpressionForm.integerLiteral.inj formEq
         subst sourceEq
         subst resolutionEq

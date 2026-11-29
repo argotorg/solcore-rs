@@ -1020,9 +1020,62 @@ theorem binder_function (newer older : Substitution) (closed : RangesClosed olde
     value.applySubstitution (newer.compose older) = (value.applySubstitution older).applySubstitution newer := by
   cases value <;> simp [CallResolution.applySubstitution]
 
+/-- A composition makes a literal its type's `fromInteger` literal exactly when its first
+substitution does, or its second does to what the first left: a closed target stays as it is. -/
+theorem closesAtFromInteger_compose (newer older : Substitution) (value : IntegerLiteralResolution) :
+    value.closesAtFromInteger (newer.compose older) =
+      (value.closesAtFromInteger older || (value.applySubstitution older).closesAtFromInteger newer) := by
+  have fixed : ∀ (substitution : Substitution) (type : Ty), type.freeVariables = [] →
+      substitution.apply type = type := fun substitution type closedType =>
+    Ty.apply_eq_self_of_domain_disjoint_freeVariables substitution type
+      (fun _ _ member => by simp [closedType] at member)
+  unfold IntegerLiteralResolution.closesAtFromInteger IntegerLiteralResolution.madeByFromInteger
+  simp only [IntegerLiteralResolution.applySubstitution, Substitution.compose_apply]
+  generalize value.targetType = target
+  by_cases closed0 : target.freeVariables = []
+  · rw [fixed older target closed0, fixed newer target closed0]
+    simp [closed0]
+  · have open0 : target.freeVariables.isEmpty = false := by
+      cases variables : target.freeVariables with
+      | nil => exact absurd variables closed0
+      | cons _ _ => rfl
+    by_cases closed1 : (older.apply target).freeVariables = []
+    · rw [fixed newer (older.apply target) closed1]
+      simp [open0, closed1]
+    · have open1 : (older.apply target).freeVariables.isEmpty = false := by
+        cases variables : (older.apply target).freeVariables with
+        | nil => exact absurd variables closed1
+        | cons _ _ => rfl
+      simp [open0, open1]
+
 @[simp] theorem expressionForm (newer older : Substitution) (closed : RangesClosed older) (value : ExpressionForm) :
     value.applySubstitution (newer.compose older) = (value.applySubstitution older).applySubstitution newer := by
-  cases value <;> simp [ExpressionForm.applySubstitution, binder_function newer older closed, List.map_map, Function.comp_def]
+  cases value
+  case integerLiteral source resolution =>
+    cases olderCloses : resolution.closesAtFromInteger older with
+    | true =>
+      have composeCloses : resolution.closesAtFromInteger (newer.compose older) = true := by
+        rw [closesAtFromInteger_compose, olderCloses]; rfl
+      rw [ExpressionForm.applySubstitution_integerLiteral_of_closes composeCloses,
+        ExpressionForm.applySubstitution_integerLiteral_of_closes olderCloses]
+      simp [ExpressionForm.applySubstitution]
+    | false =>
+      rw [ExpressionForm.applySubstitution_integerLiteral_of_not_closes olderCloses]
+      cases newerCloses : (resolution.applySubstitution older).closesAtFromInteger newer with
+      | true =>
+        have composeCloses : resolution.closesAtFromInteger (newer.compose older) = true := by
+          rw [closesAtFromInteger_compose, olderCloses, newerCloses]; rfl
+        rw [ExpressionForm.applySubstitution_integerLiteral_of_closes composeCloses,
+          ExpressionForm.applySubstitution_integerLiteral_of_closes newerCloses]
+        simp
+      | false =>
+        have composeStays : resolution.closesAtFromInteger (newer.compose older) = false := by
+          rw [closesAtFromInteger_compose, olderCloses, newerCloses]; rfl
+        rw [ExpressionForm.applySubstitution_integerLiteral_of_not_closes composeStays,
+          ExpressionForm.applySubstitution_integerLiteral_of_not_closes newerCloses]
+        simp
+  all_goals simp [ExpressionForm.applySubstitution, binder_function newer older closed, List.map_map,
+    Function.comp_def]
 
 @[simp] theorem expression (newer older : Substitution) (closed : RangesClosed older) (value : ExpressionNode) :
     value.applySubstitution (newer.compose older) = (value.applySubstitution older).applySubstitution newer := by

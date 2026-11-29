@@ -880,7 +880,11 @@ theorem declared (substitution : Substitution) (source : TypedSource) :
   funext node
   cases node with
   | expression node =>
-    cases form : node.form <;> simp [Node.applySubstitution, ExpressionNode.applySubstitution, ExpressionForm.applySubstitution, form]
+    cases form : node.form
+    case integerLiteral source resolution =>
+      by_cases closes : resolution.closesAtFromInteger substitution <;>
+        simp [Node.applySubstitution, ExpressionNode.applySubstitution, ExpressionForm.applySubstitution, form, closes]
+    all_goals simp [Node.applySubstitution, ExpressionNode.applySubstitution, ExpressionForm.applySubstitution, form]
   | statement node =>
     cases form : node.form <;>
       simp [Node.applySubstitution, StatementNode.applySubstitution, StatementForm.applySubstitution, form,

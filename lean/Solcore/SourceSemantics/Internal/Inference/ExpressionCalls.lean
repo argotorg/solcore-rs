@@ -3351,32 +3351,60 @@ theorem
     change resolution.requirement ∈
       [addition.1] ++ Detail.coercionRequirements coercions
     simp [resolution]
-  have literalValid : IntegerLiteralValid active source
-      (resolution.applySubstitution finalized.substitution) := by
-    apply resources.integerLiteralValidAt
-      (origin := origin) (decoded := by simpa [resolution] using decoded)
-    · simp [resolution, origin, rawType, State.fresh,
-        TypeSystem.InferState.fresh]
-    · rfl
-    · exact originMemberFinal
-    · exact requirementMemberFinal
-    · exact invariant.signaturesEq
-    · exact invariant.solvedRequirementsEq
-    · exact invariant.assumptionsMono
-    · exact covered
-    · exact occurs
-  have formType : ExpressionFormHasRawType semanticSource active
-      ((ExpressionForm.integerLiteral source resolution).applySubstitution
-        finalized.substitution)
-      (finalized.substitution.apply rawType) (.ordinary [addition.1]) := by
-    simpa [ExpressionForm.applySubstitution, resolution,
-      IntegerLiteralResolution.applySubstitution] using
-        (ExpressionFormHasRawType.integerLiteral literalValid)
-  have rawAdmissible : TypeAdmissible active
-      (finalized.substitution.apply rawType) := by
-    simpa [resolution, IntegerLiteralResolution.applySubstitution] using
-      literalValid.target_type_admissible
-        (invariant.typeParameterBinders canonical)
+  -- The final substitution leaves the literal a builtin literal, or makes it the literal its
+  -- type's `fromInteger` makes (`closesAtFromInteger`).
+  have literalTyping : ExpressionFormHasRawType semanticSource active
+        ((ExpressionForm.integerLiteral source resolution).applySubstitution
+          finalized.substitution)
+        (finalized.substitution.apply rawType) (.ordinary [addition.1]) ∧
+      TypeAdmissible active (finalized.substitution.apply rawType) := by
+    cases closes : resolution.closesAtFromInteger finalized.substitution with
+    | false =>
+      have literalValid : IntegerLiteralValid active source
+          (resolution.applySubstitution finalized.substitution) := by
+        apply resources.integerLiteralValidAt
+          (origin := origin) (decoded := by simpa [resolution] using decoded)
+        · simp [resolution, origin, rawType, State.fresh,
+            TypeSystem.InferState.fresh]
+        · rfl
+        · exact originMemberFinal
+        · exact requirementMemberFinal
+        · exact invariant.signaturesEq
+        · exact invariant.solvedRequirementsEq
+        · exact invariant.assumptionsMono
+        · exact covered
+        · exact occurs
+        · exact closes
+      rw [ExpressionForm.applySubstitution_integerLiteral_of_not_closes closes]
+      exact ⟨by simpa [resolution, IntegerLiteralResolution.applySubstitution] using
+          (ExpressionFormHasRawType.integerLiteral literalValid),
+        by simpa [resolution, IntegerLiteralResolution.applySubstitution] using
+          literalValid.target_type_admissible (invariant.typeParameterBinders canonical)⟩
+    | true =>
+      have literalValid : FromIntegerLiteralValid active source
+          (resolution.applySubstitution finalized.substitution) := by
+        apply resources.fromIntegerLiteralValidAt
+          (origin := origin) (decoded := by simpa [resolution] using decoded)
+        · simp [resolution, origin, rawType, State.fresh,
+            TypeSystem.InferState.fresh]
+        · rfl
+        · exact requirementMemberFinal
+        · exact invariant.signaturesEq
+        · exact invariant.solvedRequirementsEq
+        · exact invariant.assumptionsMono
+        · exact covered
+        · exact occurs
+      rw [ExpressionForm.applySubstitution_integerLiteral_of_closes closes]
+      refine ⟨by simpa [resolution, IntegerLiteralResolution.applySubstitution] using
+          (ExpressionFormHasRawType.fromIntegerLiteral literalValid), ?_⟩
+      -- Its type is a closed one the final substitution gives the literal's residual variable.
+      exact FinalInferenceResources.residualVariable_admissible
+        (invariant.typeParameterBinders canonical) invariant.residual
+        (InferenceSubstitutionRangeFormationValidated.rangeAdmissible resources.range_formation
+          (invariant.typeParameterBinders canonical) invariant.signaturesEq
+          invariant.typeParametersEq invariant.declarationEq invariant.residual)
+  have formType := literalTyping.1
+  have rawAdmissible := literalTyping.2
   have finalSubstitutionEq :
       resources.finalState.inference.substitution = finalized.substitution :=
     resources.substitution_eq.symm

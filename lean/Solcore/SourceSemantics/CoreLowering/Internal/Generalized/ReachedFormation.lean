@@ -992,6 +992,7 @@ theorem body_at_read (compiled : SourceCoreUnifiedCompilation.Compiled)
   | mk id span type actual requirements coercions localStart =>
     cases actual <;> simp only [ExpressionNode.applySubstitution,
       ExpressionForm.applySubstitution] at form <;> try contradiction
+    case integerLiteral => split at form <;> contradiction
     rename_i parameters result body
     have bodyEq : body = packet.statements := (ExpressionForm.lambda.inj form).2.2
     rw [GeneralizedLocalLambdaEmissionFacts.Emission.substitution, ← bodyEq]
@@ -1032,6 +1033,7 @@ theorem lambda_header_before_substitution
           cases actual <;>
             simp only [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution,
               reduceCtorEq] at form
+          case integerLiteral => split at form <;> cases form
           next oldParameters oldResult oldBody =>
             have sameBody := (ExpressionForm.lambda.inj form).2.2
             exact ⟨_, oldParameters, oldResult, rfl, sameBody ▸ rfl⟩

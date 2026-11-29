@@ -9000,7 +9000,11 @@ stable template requirement identities. -/
     (substitution : Substitution) (form : ExpressionForm) :
     expressionDefinedLocalIds (form.applySubstitution substitution) =
       expressionDefinedLocalIds form := by
-  cases form <;>
+  cases form
+  case integerLiteral source resolution =>
+    by_cases closes : resolution.closesAtFromInteger substitution <;>
+      simp [expressionDefinedLocalIds, ExpressionForm.applySubstitution, closes]
+  all_goals
     simp [expressionDefinedLocalIds, ExpressionForm.applySubstitution,
       TypedBinder.applySubstitution, List.map_map, Function.comp_def]
 
@@ -13210,6 +13214,8 @@ theorem StatementsHaveType.applySubstitution
   · intro context literal valid targetContext catalog contextValid
     exact .literal valid
   · intro context literal resolution valid targetContext catalog contextValid
+    rw [ExpressionForm.applySubstitution_integerLiteral_of_not_closes
+      (valid.closesAtFromInteger_eq_false substitution)]
     exact .integerLiteral
       (IntegerLiteralValid.applySubstitution contextValid valid)
   · intro context name resolution type requirements referenceUse

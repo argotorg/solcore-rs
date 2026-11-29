@@ -114,7 +114,11 @@ theorem nodeBinders_applySubstitution (substitution : TypeSystem.Substitution) (
   cases node with
   | expression node =>
     simp only [Node.applySubstitution, ExpressionNode.applySubstitution, nodeBinders]
-    cases node.form <;> simp [ExpressionForm.applySubstitution]
+    cases node.form
+    case integerLiteral source resolution =>
+      by_cases closes : resolution.closesAtFromInteger substitution <;>
+        simp [ExpressionForm.applySubstitution, closes]
+    all_goals simp [ExpressionForm.applySubstitution]
   | statement node =>
     simp only [Node.applySubstitution, StatementNode.applySubstitution, nodeBinders]
     cases node.form with

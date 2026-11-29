@@ -156,18 +156,21 @@ theorem expressionRetained_unary_operator_for
   have finalSubstitution := resources.substitution_eq.symm
   have finalRequirements : resultState.requirements ⊆ resources.finalState.requirements := by
     rw [resources.requirements_eq]; exact requirementsSubset
-  have targets : ∀ origin ∈ Detail.relevantIntegerLiterals operandState allocated.integerLiterals.length [operand],
-      (resources.finalState.inference.substitution.apply (.variable origin.metavariable)).IntegerLiteralCarrier := by
-    intro origin member
-    have present : origin ∈ operandState.integerLiterals := by
-      unfold Detail.relevantIntegerLiterals at member
-      exact (List.mem_filter.mp member).1
-    simpa only [finalSubstitution] using resources.integer_literal_target_supported origin (childLiterals present)
+  have deferredFits : operatorResult.requirements = [] → operator.value ≠ .logicalNot →
+      (resources.finalState.inference.substitution.apply operand.type).IntegerLiteralCarrier := by
+    intro empty notLogical
+    obtain ⟨operandNode, operandContains, operandNodeType⟩ := typed.stored_type
+    -- In explicit mode, so that the field keeps its `SourceDeferredOperatorsFit` type.
+    have fits := SourceDeferredOperatorsFit.of_operatorSite_unary
+      (@FinalInferenceResources.deferred_operators_fit _ _ _ _ _ resources) boundary.operatorSite contains rfl
+      notLogical (by simp [empty]) operandContains
+    rw [operandNodeType] at fits
+    simpa only [finalSubstitution, Detail.supportedIntegerLiteralTarget_eq_true_iff] using fits
   simpa only [finalSubstitution] using
     (inferUnaryOperator_recordExpressionWithExpected_typing_from_interfaces
       (later := resources.finalState) (base := finalizedRequirementContext wholeContext finalized)
       operatorSuccess recorded (by simpa only [finalSubstitution] using typed)
-      properties.2.1 properties.2.2 operandExpected targets
+      properties.2.1 properties.2.2 operandExpected deferredFits
       (by simpa only [finalSubstitution] using resultSubstitutionExtension)
       finalRequirements boundary.expressionRequirements (by simpa only [signaturesEq] using interfaces) boundary.coercionPrimaries boundary.operatorSite
       activeCatalog (invariant.typeParameterBinders wholeCanonical) activeSignatures
@@ -788,11 +791,16 @@ theorem expressionRetained_binary_operator_for
   have finalSubstitution := resources.substitution_eq.symm
   have finalRequirements : resultState.requirements ⊆ resources.finalState.requirements := by
     rw [resources.requirements_eq]; exact requirementsSubset
-  have targets : ∀ origin ∈ Detail.relevantIntegerLiterals rightState allocated.integerLiterals.length [left, right],
-      (resources.finalState.inference.substitution.apply (.variable origin.metavariable)).IntegerLiteralCarrier := by
-    intro origin member
-    have present : origin ∈ rightState.integerLiterals := (List.mem_filter.mp member).1
-    simpa only [finalSubstitution] using resources.integer_literal_target_supported origin (rightLiterals present)
+  have deferredFits : operatorResult.requirements = [] → Detail.binaryBuiltinType operator.value = .word →
+      (resources.finalState.inference.substitution.apply left.type).IntegerLiteralCarrier := by
+    intro empty word
+    obtain ⟨leftNode, leftContains, leftNodeType⟩ := leftTyped.stored_type
+    -- In explicit mode, so that the field keeps its `SourceDeferredOperatorsFit` type.
+    have fits := SourceDeferredOperatorsFit.of_operatorSite_binary
+      (@FinalInferenceResources.deferred_operators_fit _ _ _ _ _ resources) boundary.operatorSite contains rfl
+      word (by simp [empty]) leftContains
+    rw [leftNodeType] at fits
+    simpa only [finalSubstitution, Detail.supportedIntegerLiteralTarget_eq_true_iff] using fits
   have uncheckedFits : Detail.isUncheckedOperator operator.value = true →
       operatorResult.requirements = [] →
         resources.finalState.inference.substitution.apply left.type ≠ .integer := by
@@ -821,7 +829,7 @@ theorem expressionRetained_binary_operator_for
       (later := resources.finalState) (base := finalizedRequirementContext wholeContext finalized)
       operatorSuccess recorded (by simpa only [finalSubstitution] using leftTyped)
       (by simpa only [finalSubstitution] using rightTyped)
-      rightProperties.2.1 leftBelow rightProperties.2.2 rightExpected targets uncheckedFits shiftFits
+      rightProperties.2.1 leftBelow rightProperties.2.2 rightExpected deferredFits uncheckedFits shiftFits
       (by simpa only [finalSubstitution] using resultSubstitutionExtension)
       finalRequirements boundary.expressionRequirements (by simpa only [signaturesEq] using interfaces) boundary.coercionPrimaries boundary.operatorSite
       activeCatalog (invariant.typeParameterBinders wholeCanonical) activeSignatures

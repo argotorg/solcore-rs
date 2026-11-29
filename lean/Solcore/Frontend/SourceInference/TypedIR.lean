@@ -149,6 +149,25 @@ def applySubstitution (substitution : Substitution)
   resolution with targetType := substitution.apply resolution.targetType
 }
 
+/-- Whether its type's `fromInteger` makes the literal: its target is closed and
+none of the types whose literals the builtin constructs, `word`, `integer` and
+the twelve fixed-width types (`Ty.IntegerLiteralCarrier`). -/
+def madeByFromInteger (resolution : IntegerLiteralResolution) : Bool :=
+  resolution.targetType.freeVariables.isEmpty &&
+    match resolution.targetType with
+    | .constructor (.builtin .word) | .constructor (.builtin .integer)
+    | .constructor (.builtin (.fixed _)) => false
+    | _ => true
+
+/-- Whether a substitution closes the literal's open target at a type that its
+`fromInteger` makes the literal at: the literal is then that one. A closed
+target is left as it is, so the empty substitution changes no literal and two
+substitutions in turn agree with their composition. -/
+def closesAtFromInteger (substitution : Substitution)
+    (resolution : IntegerLiteralResolution) : Bool :=
+  !resolution.targetType.freeVariables.isEmpty &&
+    (resolution.applySubstitution substitution).madeByFromInteger
+
 end IntegerLiteralResolution
 
 /-- The exact supported projection of one source match pattern.  Keeping this
@@ -762,12 +781,17 @@ end CallResolution
 namespace ExpressionForm
 
 /-- Apply a final substitution to all semantic types embedded directly in an
-expression shape.  Child occurrence identities remain stable. -/
+expression shape.  Child occurrence identities remain stable.  A literal whose
+open target the substitution closes at a type that no builtin literal takes
+becomes the literal its type's `fromInteger` makes (`closesAtFromInteger`). -/
 def applySubstitution (substitution : Substitution) : ExpressionForm → ExpressionForm :=
   fun form => match form with
     | .literal value => .literal value
     | .integerLiteral source resolution =>
-        .integerLiteral source (resolution.applySubstitution substitution)
+        if resolution.closesAtFromInteger substitution then
+          .fromIntegerLiteral source (resolution.applySubstitution substitution)
+        else
+          .integerLiteral source (resolution.applySubstitution substitution)
     | .reference name resolution =>
         .reference name (resolution.applySubstitution substitution)
     | .group inner => .group inner

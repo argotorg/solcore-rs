@@ -4359,6 +4359,16 @@ private def rejectedByInference (label : String) (lines : List String) : IO Unit
   | .error [.inference _] => pure ()
   | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
 
+/-- The solver rejects the program: no implementation of the builtin `Int` proves a literal's
+requirement at its type. -/
+private def rejectedWithoutInt (label : String) (lines : List String) : IO Unit :=
+  match checkProgram (workspaceOf lines) with
+  | .ok _ => throw (IO.userError s!"{label} was accepted")
+  | .error [.noSolution _ predicate] =>
+      unless predicate.trait == .builtin .int do
+        throw (IO.userError s!"{label} gave no solution for {reprStr predicate}")
+  | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
+
 /-- Inference rejects a literal above its fixed-width type's greatest value,
 and the diagnostic names the type and the literal's value. -/
 private def rejectedOutOfRange (label : String) (name : String) (value : Int) (lines : List String) :
@@ -7108,9 +7118,9 @@ def run : IO Unit := do
   rejectedOutOfRange "-1 at uint256" "uint256" (-1) ["function bad() returns (uint256) { return -1; }"]
   rejectedOutOfRange "an operand of -129 at int8" "int8" (-129)
     ["function bad(x: int8) returns (int8) { return x + -129; }"]
-  -- `-e` reads as `0 - e`: a declared type has no builtin `Int` for the `0`, so it is rejected
-  -- even with `Sub`. In a block `-x` is unchecked, which wraps on the twelve types (`runUnchecked`).
-  rejectedByInference "unary minus on a declared type"
+  -- `-e` reads as `0 - e`: a declared type has no builtin `Int` for the `0`, so the solver rejects
+  -- it even with `Sub`. In a block `-x` is unchecked, which wraps on the twelve types (`runUnchecked`).
+  rejectedWithoutInt "unary minus on a declared type"
     ["enum Token { Token(word) }", "trait Sub<T> {", "  function sub(left: T, right: T) returns (T);", "}",
      "impl Sub<Token> {", "  function sub(left: Token, right: Token) returns (Token) {", "    return left;", "  }", "}",
      "function bad(t: Token) returns (Token) { return -t; }"]

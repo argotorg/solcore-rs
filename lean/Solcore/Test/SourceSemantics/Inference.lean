@@ -1868,16 +1868,20 @@ private def testDuplicateFunctionRefused : IO Unit := do
           | _ => false) s!"two functions named choose were refused otherwise: {reprStr errors}"
   | .ok _ => throw (IO.userError "two functions named choose were both accepted")
 
+/-- A literal at `bool` is the literal `bool`'s `fromInteger` would make, and no implementation
+of the builtin `Int` proves its requirement there. -/
 private def testIntegerLiteralExpectedType : IO Unit := do
   let source := "function bad() returns (bool) { return 1; }"
   match SourceInference.loadAndCheckProgram (workspace source) with
   | .error errors =>
       assertTrue (errors.any fun error => match error with
-        | .body { error := .unsupportedIntegerLiteralTarget _ type, .. } =>
-            type == TypeSystem.Ty.bool
-        | _ => false) "an integer literal silently checked as Bool"
+        | .body { error := .noTraitImplementation predicate, .. } =>
+            predicate.trait == .builtin .int && predicate.subject == TypeSystem.Ty.bool
+        | _ => false) s!"an integer literal at Bool was refused otherwise: {reprStr errors}"
   | .ok _ => throw (IO.userError "an integer literal checked as Bool")
 
+/-- Final validation passes a literal's closed target, whose requirement the solver decides, and
+refuses one left open at a type no builtin literal takes. -/
 private def testClosedUnsupportedIntegerLiteralTarget : IO Unit := do
   let metavariable : TypeSystem.TypeVarId := ⟨0⟩
   let expression : SourceInference.ExpressionId :=
@@ -1888,21 +1892,28 @@ private def testClosedUnsupportedIntegerLiteralTarget : IO Unit := do
     requirement := ⟨0⟩
   }
   let initial := SourceInference.State.initial solverRegressionOwner
-  let state : SourceInference.State := {
+  let state (substitution : TypeSystem.Substitution) : SourceInference.State := {
     initial with
     inference := {
-      next := 1
-      substitution := [(metavariable, .bool)]
+      next := 2
+      substitution
     }
   }
-  match SourceInference.Detail.validateIntegerLiteralTarget origin state with
-  | .error (.unsupportedIntegerLiteralTarget rejected type) =>
-      assertTrue (rejected == expression && type == TypeSystem.Ty.bool)
-        "unsupported closed integer-literal target lost its exact diagnostic"
+  match SourceInference.Detail.validateIntegerLiteralTarget origin
+      (state [(metavariable, .bool)]) with
+  | .ok _ => pure ()
   | .error error => throw (IO.userError
-      s!"unsupported closed integer-literal target produced {reprStr error}")
+      s!"a closed integer-literal target produced {reprStr error}")
+  let open_ : TypeSystem.Ty := .array (.variable ⟨1⟩)
+  match SourceInference.Detail.validateIntegerLiteralTarget origin
+      (state [(metavariable, open_)]) with
+  | .error (.unsupportedIntegerLiteralTarget rejected type) =>
+      assertTrue (rejected == expression && type == open_)
+        "an open unsupported integer-literal target lost its exact diagnostic"
+  | .error error => throw (IO.userError
+      s!"an open unsupported integer-literal target produced {reprStr error}")
   | .ok _ => throw (IO.userError
-      "unsupported closed integer-literal target passed final validation")
+      "an open unsupported integer-literal target passed final validation")
 
 private def literalLedgerMetavariable : TypeSystem.TypeVarId := ⟨0⟩
 
@@ -2317,10 +2328,11 @@ private def testSourceNamedLiteralTraitsDoNotAuthorize : IO Unit := do
   match SourceInference.loadAndCheckProgram (workspace source) with
   | .error errors =>
       assertTrue (errors.any fun error => match error with
-        | .body { error := .unsupportedIntegerLiteralTarget _ type, .. } =>
-            type != TypeSystem.Ty.word && type != TypeSystem.Ty.integer
+        | .body { error := .noTraitImplementation predicate, .. } =>
+            predicate.trait == .builtin .int && predicate.subject != TypeSystem.Ty.word &&
+              predicate.subject != TypeSystem.Ty.integer
         | _ => false)
-        "source traits named Int/FromLiteral/Numeric authorized a nominal literal"
+        s!"source traits named Int/FromLiteral/Numeric authorized a nominal literal: {reprStr errors}"
   | .ok _ => throw (IO.userError
       "source traits named Int/FromLiteral/Numeric authorized a nominal literal")
 

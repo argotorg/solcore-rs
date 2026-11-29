@@ -247,6 +247,18 @@ theorem target_supported
   | fixed _ target_eq _ => exact .inr (.inr ⟨_, target_eq⟩)
   | negative _ carrier _ => exact carrier
 
+/-- A valid builtin literal's target is a carrier, which is closed, so no
+substitution makes it the literal its type's `fromInteger` makes. -/
+theorem closesAtFromInteger_eq_false
+    {context : Context} {source : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution}
+    (valid : IntegerLiteralValid context source resolution)
+    (substitution : TypeSystem.Substitution) :
+    resolution.closesAtFromInteger substitution = false := by
+  have closed : resolution.targetType.freeVariables = [] := by
+    rcases valid.target_supported with target | target | ⟨_, target⟩ <;> rw [target] <;> rfl
+  simp [IntegerLiteralResolution.closesAtFromInteger, closed]
+
 /-- Every declaratively valid integer-literal resolution selects an
 admissible primitive target type. -/
 theorem target_type_admissible

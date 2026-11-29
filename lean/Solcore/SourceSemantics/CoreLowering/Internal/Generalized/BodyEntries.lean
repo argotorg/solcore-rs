@@ -1475,8 +1475,11 @@ private theorem reference_original {substitution : TypeSystem.Substitution} {nod
     {name : String} {binder : Resolved.LocalId}
     (form : (node.applySubstitution substitution).form = .reference name (.local binder)) :
     node.form = .reference name (.local binder) := by
-  cases original : node.form <;>
-    simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution]
+  cases original : node.form
+  case integerLiteral source resolution =>
+    by_cases closes : resolution.closesAtFromInteger substitution <;>
+      simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution]
+  all_goals simp_all [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution]
   rename_i originalName resolution
   cases resolution <;> simp_all [ReferenceResolution.applySubstitution]
 

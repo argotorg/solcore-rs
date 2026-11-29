@@ -898,6 +898,7 @@ theorem substituted_indirect_origin (active : TypeSystem.Substitution)
   cases originalForm : node.form <;>
     simp only [ExpressionNode.applySubstitution, ExpressionForm.applySubstitution, originalForm] at form <;>
     try cases form
+  case integerLiteral => split at form <;> cases form
   case call actualCallee actualIds resolution =>
     cases resolution with
     | indirect originalMetadata =>

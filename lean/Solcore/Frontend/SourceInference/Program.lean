@@ -599,10 +599,14 @@ def literalValueAt? (state : State) (expression : ExpressionId) : Option Int :=
         | _ => none
     | .statement _ => none
 
+/-- A literal's final target is a builtin literal's carrier, where the literal
+fits, or a closed type that its `fromInteger` makes the literal at, as upstream
+calls `Int.fromInteger` there, where every literal fits; an open one is
+refused. -/
 def validateIntegerLiteralTarget (origin : IntegerLiteralOrigin)
     (state : State) : Except Error Unit := do
   let type := state.resolve (.variable origin.metavariable)
-  if supportedIntegerLiteralTarget type then
+  if supportedIntegerLiteralTarget type || type.freeVariables.isEmpty then
     if literalNodesFit state origin.expression type then pure ()
     else throw (.integerLiteralOutOfRange origin.expression type
       ((literalValueAt? state origin.expression).getD 0))
