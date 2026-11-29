@@ -21,8 +21,10 @@ execution is lifted.
 Main declarations: `Tests.SourceCoreAcceptedClosures.LambdaCallRow`,
 `Tests.SourceCoreAcceptedClosures.family_lambda_row`,
 `Tests.SourceCoreAcceptedClosures.accepted_closure`,
-`Tests.SourceCoreAcceptedClosures.AcceptedClosure.round_trip` and the runtime check
-`Tests.SourceCoreAcceptedClosures.AcceptedClosureRuntime.run`.
+`Tests.SourceCoreAcceptedClosures.AcceptedClosure.round_trip` and the runtime checks
+`Tests.SourceCoreAcceptedClosures.AcceptedClosureRuntime.run` and
+`Tests.SourceCoreAcceptedClosures.LambdaReport.run`, the per-site report of the lambda check on both rows and on
+a row with a lambda in a match arm, which the check refuses.
 -/
 
 section
@@ -1022,4 +1024,199 @@ def run : IO Unit := do
 end AcceptedClosureRuntime
 
 end Tests.SourceCoreAcceptedClosures
+end
+
+section
+/-! The per-site report of the lambda check, which proves nothing; it counts. For every lambda node of a compiled
+row it records which of the lambda check's conditions pass at it, with the scope its statement reaches. The scope
+comes from a walk of the row's statements that follows the compiler's scope: the inputs, then each `let` and `for`
+binder, a match arm's pattern binders and hidden scrutinee, and a lambda body's parameters. The runtime check
+reports the fixture's two rows, which pass, and `armed`, a row with a lambda in a match arm, which C2 refuses: its
+whole-row checks and its node-level decision are `none`, and its lambda's scope holds the hidden scrutinee, which
+no closure copies. -/
+set_option autoImplicit false
+namespace Tests.SourceCoreAcceptedClosures.LambdaReport
+open Solcore Frontend SourceInference SourceSemantics CoreLowering
+open Tests.SourceCoreAcceptedFixture (CompiledFixture compileFixture)
+open CallableIndexedNamedGeneration (Prepared)
+open CellAwareInvocationAcceptedLambdaSites (lambdaSite?)
+open CellAwareInvocationAcceptedBodyShape (shapeWith?)
+open CellAwareInvocationAcceptedLambdaChecks (lambdaParts? guardedSlots bodyFree CopiedBinders MatchFree)
+
+/-- What the checks find at one lambda node of a row: whether it is a lambda site, whether it stands outside
+the guarded slots (C3), whether its body reaches no lambda (C4) and has the closure-body shape (C5), whether the
+row copies its binders (C1) and has no `match` (C2), and the scope its statement reaches, whether every
+identifier of it is a copied binder, and whether they are distinct. -/
+structure LambdaVerdict where
+  id : ExpressionId
+  site : Bool
+  slot : Bool
+  bodyFree : Bool
+  shaped : Bool
+  copiedRow : Bool
+  matchFree : Bool
+  reached : Bool
+  scope : List Resolved.LocalId
+  copiedScope : Bool
+  scopeNodup : Bool
+
+mutual
+/-- The lambdas below an expression, each with the scope it is formed in. -/
+def expressionScopes (source : TypedSource) :
+    Nat → List Resolved.LocalId → ExpressionId → List (ExpressionId × List Resolved.LocalId)
+  | 0, _, _ => []
+  | fuel + 1, scope, id =>
+    match source.lookupExpression? id with
+    | none => []
+    | some node =>
+      match lambdaParts? node.form with
+      | some (parameters, _, body) =>
+        (id, scope) :: statementScopes source fuel (parameters.reverse.map (·.id) ++ scope) body
+      | none => childScopes source fuel scope node.form.references
+
+/-- The lambdas below the expression edges of a node list. -/
+def childScopes (source : TypedSource) :
+    Nat → List Resolved.LocalId → List NodeId → List (ExpressionId × List Resolved.LocalId)
+  | 0, _, _ => []
+  | _ + 1, _, [] => []
+  | fuel + 1, scope, .expression id :: rest =>
+    expressionScopes source fuel scope id ++ childScopes source fuel scope rest
+  | fuel + 1, scope, .statement _ :: rest => childScopes source fuel scope rest
+
+/-- The lambdas of a statement list, each with the scope it is formed in. -/
+def statementScopes (source : TypedSource) :
+    Nat → List Resolved.LocalId → List StatementId → List (ExpressionId × List Resolved.LocalId)
+  | 0, _, _ => []
+  | _ + 1, _, [] => []
+  | fuel + 1, scope, id :: rest =>
+    match source.lookupStatement? id with
+    | none => statementScopes source fuel scope rest
+    | some node =>
+      match node.form with
+      | .letDecl binder initializer =>
+        childScopes source fuel scope (initializer.toList.map NodeId.expression) ++
+          statementScopes source fuel (binder.id :: scope) rest
+      | .block body => statementScopes source fuel scope body ++ statementScopes source fuel scope rest
+      | .ifThen condition thenBody elseBody =>
+        childScopes source fuel scope [.expression condition] ++ statementScopes source fuel scope thenBody ++
+          statementScopes source fuel scope (elseBody.getD []) ++ statementScopes source fuel scope rest
+      | .whileLoop condition body =>
+        childScopes source fuel scope [.expression condition] ++ statementScopes source fuel scope body ++
+          statementScopes source fuel scope rest
+      | .forLoop initializer condition post body =>
+        let loopScope := (initializer.filterMap fun
+          | .letDecl binder _ => some binder.id
+          | _ => none).reverse ++ scope
+        childScopes source fuel scope (initializer.flatMap ForItemForm.references) ++
+          childScopes source fuel loopScope (.expression condition :: post.flatMap ForItemForm.references) ++
+          statementScopes source fuel loopScope body ++ statementScopes source fuel scope rest
+      | .matchWith resolution =>
+        childScopes source fuel scope [.expression resolution.scrutinee] ++
+          resolution.cases.flatMap (fun arm => statementScopes source fuel
+            (resolution.hiddenScrutinee :: arm.pattern.binderIds ++ scope) arm.body) ++
+          statementScopes source fuel (resolution.hiddenScrutinee :: scope) (resolution.defaultBody.getD []) ++
+          statementScopes source fuel scope rest
+      | form => childScopes source fuel scope form.references ++ statementScopes source fuel scope rest
+end
+
+/-- The per-site report of a row. -/
+def lambdaVerdicts {checked : SourceCoreCompatibleCatalog.Checked} (prepared : Prepared checked)
+    (named : SourceCoreGeneralFunctions.Function) : List LambdaVerdict :=
+  let source := CallableIndexedNamedGeneration.source named
+  let fuel := source.nodes.length + 1
+  let statements := source.roots.filterMap fun
+    | .statement id => some id
+    | .expression _ => none
+  let scopes := statementScopes source fuel (source.inputs.reverse.map (·.id)) statements
+  let guarded := source.nodes.flatMap fun
+    | .statement statement => guardedSlots statement.form
+    | .expression _ => []
+  source.nodes.filterMap fun
+    | .expression node =>
+      match lambdaParts? node.form with
+      | some (_, result, body) =>
+        let found := scopes.find? (fun entry => entry.1 == node.id)
+        let scope := (found.map Prod.snd).getD []
+        some {
+          id := node.id
+          site := (lambdaSite? prepared named source node.id).isSome
+          slot := !guarded.contains node.id
+          bodyFree := bodyFree source body
+          shaped := (shapeWith? source result (fun _ => True) (fun _ => some ⟨trivial⟩) fuel true body).isSome
+          copiedRow := decide (CopiedBinders source)
+          matchFree := decide (MatchFree source)
+          reached := found.isSome
+          scope := scope
+          copiedScope := scope.all fun entry => (CaptureBinders.copiedBinder? source entry).isSome
+          scopeNodup := decide scope.Nodup }
+      | none => none
+    | .statement _ => none
+
+/-- A row's per-site report with its whole-row checks and node-level decision. -/
+structure RowReport where
+  name : String
+  whole : Bool
+  nodeChecks : Bool
+  verdicts : List LambdaVerdict
+
+def rowReport (compiled : SourceCoreUnifiedCompilation.Compiled) (named : SourceCoreGeneralFunctions.Function) :
+    RowReport :=
+  let name := (compiled.sourceProgram.signatures.functions.find? fun signature =>
+    decide (named.specialized.function.typedBody.owner = signature.id)).map (·.name)
+  { name := name.getD "?"
+    whole := (CellAwareInvocationAcceptedLambdaChecks.whole? (CallableIndexedNamedGeneration.source named)).isSome
+    nodeChecks := (CellAwareInvocationAcceptedLambdaChecks.nodeChecks? compiled.indexed named).isSome
+    verdicts := lambdaVerdicts compiled.indexed named }
+
+/-- The counts of one row: its lambda nodes and, among them, the sites and the nodes each check passes at. -/
+def RowReport.counts (report : RowReport) : List Nat :=
+  let count := fun (passes : LambdaVerdict → Bool) => (report.verdicts.filter passes).length
+  [report.verdicts.length, count (·.site), count (·.slot), count (·.copiedRow), count (·.matchFree),
+    count (·.bodyFree), count (·.shaped), count (·.reached), count (·.copiedScope), count (·.scopeNodup)]
+
+def decision (passes : Bool) : String := if passes then "some" else "none"
+
+def RowReport.line (report : RowReport) : String :=
+  " | ".intercalate (report.name :: (report.counts.map toString ++ [decision report.whole,
+    decision report.nodeChecks]))
+
+/-- `armed`, a row with a lambda in a match arm. -/
+def armedWorkspace : Workspace.RawWorkspace := {
+  entry := "main.solc", externalLibraries := [], mainSources := [{
+    path := "main.solc", content := String.intercalate "\n" [
+      "pragma solcore;",
+      "function armed(s: bool) returns (word) {",
+      "  match (s) { case true { let g = lam(y: word) -> word { return y; }; return g(1); } case false { return 0; } }",
+      "}" ]}] }
+
+/-- The per-site verdicts and the counts table of the fixture's rows and of `armed`. The fixture's rows pass the
+whole-row checks and the node-level decision; `armed` passes neither. -/
+def run : IO Unit := do
+  let fixture ← compileFixture workspace options
+  let refused ← compileFixture armedWorkspace options
+  let passing := (fixture.recipe.compiled.indexed.base.functions.map (rowReport fixture.recipe.compiled)).mergeSort
+    fun first second => decide (first.name ≤ second.name)
+  let armed := refused.recipe.compiled.indexed.base.functions.map (rowReport refused.recipe.compiled)
+  for report in passing ++ armed do
+    for verdict in report.verdicts do
+      IO.println s!"ACCEPTED_CLOSURE_SITE: {report.name}, lambda {verdict.id.occurrence.index}: site {verdict.site}, \
+        slot {verdict.slot}, C1 {verdict.copiedRow}, C2 {verdict.matchFree}, C4 {verdict.bodyFree}, \
+        C5 {verdict.shaped}, reached {verdict.reached}, scope {verdict.scope.map (·.binderIndex)}, \
+        copied scope {verdict.copiedScope}, distinct scope {verdict.scopeNodup}"
+  IO.println "ACCEPTED_CLOSURE_COUNTS: row | lambdas | sites | C3 slot | C1 | C2 | C4 | C5 | reached | copied scope | \
+    distinct scope | whole? | nodeChecks?"
+  for report in passing ++ armed do
+    IO.println s!"ACCEPTED_CLOSURE_COUNTS: {report.line}"
+  let totals := (passing ++ armed).foldl (fun sums report => List.zipWith (· + ·) sums report.counts)
+    (List.replicate 10 0)
+  let decided := fun (passes : RowReport → Bool) => toString ((passing ++ armed).filter passes).length
+  IO.println s!"ACCEPTED_CLOSURE_COUNTS: {" | ".intercalate ("total" :: (totals.map toString ++
+    [decided (·.whole), decided (·.nodeChecks)]))}"
+  unless passing.length == 2 && passing.all (fun report => report.whole && report.nodeChecks) do
+    throw (IO.userError "accepted closure rows refused by the lambda check")
+  unless armed.length == 1 && armed.all (fun report => !report.whole && !report.nodeChecks) do
+    throw (IO.userError "accepted closure match-arm lambda passed the lambda check")
+  IO.println "ACCEPTED_CLOSURE_SITES_PASS: bumped and twice pass the lambda check; armed's match-arm lambda is refused"
+
+end Tests.SourceCoreAcceptedClosures.LambdaReport
 end

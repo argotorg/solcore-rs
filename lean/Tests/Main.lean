@@ -2323,6 +2323,7 @@ def main : IO UInt32 := do
   Tests.SourceCoreAcceptedOneCall.AcceptedFaultRuntime.run
   Tests.SourceCoreAcceptedIndirect.AcceptedIndirectRuntime.run
   Tests.SourceCoreAcceptedClosures.AcceptedClosureRuntime.run
+  Tests.SourceCoreAcceptedClosures.LambdaReport.run
   Tests.SourceCoreShiftSubset.run
   Tests.SourceCoreCompoundShiftSubset.run
   Tests.SourceCoreBitNotSubset.run
