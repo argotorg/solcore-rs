@@ -115,6 +115,20 @@ function g(x: word) returns (word) {
         self.assertTrue(all(len(line) <= 100 for line in text.splitlines()))
 
 
+class DigestTests(unittest.TestCase):
+    def test_digests_name_each_integer_module_by_its_path_under_the_root(self):
+        contents = {path: path.encode() for path in standard.INTEGER_MODULES}
+        text = standard.render_digests(contents)
+        self.assertIn('("unchecked/signed.sol",', text)
+        self.assertIn('"' + __import__("hashlib").sha256(b"std/std.sol").hexdigest() + '"', text)
+        self.assertEqual(text.count('.sol",'), len(standard.INTEGER_MODULES))
+        self.assertTrue(all(len(line) <= 100 for line in text.splitlines()))
+
+    def test_a_missing_integer_module_is_an_error(self):
+        with self.assertRaises(standard.StandardError):
+            standard.render_digests({"std/std.sol": b""})
+
+
 class CheckoutTests(unittest.TestCase):
     def test_the_lean_tables_match_the_pinned_checkout(self):
         if not (standard.UPSTREAM / ".git").exists():
@@ -122,6 +136,13 @@ class CheckoutTests(unittest.TestCase):
         expected = standard.render(standard.read_checkout(standard.UPSTREAM))
         self.assertEqual(standard.TARGET.read_text(), expected,
                          "StandardModules.lean differs from std at the pin; run standard-modules.py --write")
+
+    def test_the_digests_match_the_pinned_checkout(self):
+        if not (standard.UPSTREAM / ".git").exists():
+            self.skipTest("the pinned upstream checkout is absent")
+        expected = standard.render_digests(standard.read_integer_modules(standard.UPSTREAM))
+        self.assertEqual(standard.DIGESTS.read_text(), expected,
+                         "StandardSourceDigests.lean differs from std at the pin; run standard-modules.py --write")
 
     def test_the_check_reports_a_match(self):
         if not (standard.UPSTREAM / ".git").exists():

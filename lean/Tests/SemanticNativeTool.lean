@@ -1,5 +1,7 @@
 import Lean.Data.Json
 import Solcore.Frontend.SourceCompiler
+import Solcore.Frontend.StandardReach
+import Solcore.Frontend.StandardSources
 
 /-! Lean's native frontend as a differential path. One program's sources go through the public
 pipeline: loading, checking and the compilation of one named function. Then each input runs on
@@ -9,8 +11,10 @@ The request and the result are JSON (`solcore-lean.semantic-native-request.v1` a
 An input's observation is the function's Word result, a language failure, out of fuel, or the
 stage that refused the run. A language failure is decoded by the session's own diagnostic:
 `Panic(code)` and upstream's `DirtyHigherBitsForInteger()` carry upstream's revert data, and any
-other failure names its runtime error. The tool compares nothing; `scripts/semantic-native.py`
-compares the observations with each case's direct Core result. -/
+other failure names its runtime error. With a std root (`stdRoot`, std mode), std's integer modules
+are read from it, checked against their SHA-256 at the pin and loaded as source, and a root that is
+not std at the pin is refused at the stage `standard`. The tool compares nothing;
+`scripts/semantic-native.py` compares the observations with each case's direct Core result. -/
 
 set_option autoImplicit false
 
@@ -43,6 +47,10 @@ structure Request where
   /-- The fuel of each comptime local's run while compiling (`SourceCompiler.Options.stagingFuel`),
   the compiler's default when absent. -/
   stagingFuel : Option Nat := none
+  /-- Std mode's std root: std's integer modules are read from it, checked against their digests at
+  the pin (`StandardSources.verify`) and loaded as source (`StandardReach.loadProgramWith`). With
+  none, the builtin mode. -/
+  stdRoot : Option String := none
   deriving FromJson
 
 /-- An error text on one line, its whitespace runs collapsed, then clipped: `Json.compress` leaves a
@@ -171,7 +179,19 @@ def run (request : Request) : IO Json := do
     externalLibraries := []
   }
   let started ← IO.monoMsNow
-  let loaded ← match loadProgram raw with
+  let standard ← match request.stdRoot with
+    | none => pure []
+    | some root =>
+        let files ← StandardSources.integerModulePaths.filterMapM fun (path : String) => do
+          let file := System.FilePath.mk root / System.FilePath.mk path
+          if ← file.pathExists then return some (path, ← IO.FS.readBinFile file)
+          else return none
+        match StandardSources.verify files with
+        | .ok sources => pure sources
+        | .error error =>
+            let now ← IO.monoMsNow
+            return result "rejected" "standard" (clip (reprStr error)) [("load", now - started)]
+  let loaded ← match StandardReach.loadProgramWith raw standard with
     | .ok loaded => pure loaded
     | .error errors =>
         let stage := (errors.head?.map loadStage).getD "loading"
