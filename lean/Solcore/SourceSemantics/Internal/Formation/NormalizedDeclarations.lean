@@ -1300,6 +1300,7 @@ theorem recordBuiltinFunctionCall_normalized_formation
     | exact .word formation.scope.binders
     | exact .bool formation.scope.binders
     | exact .fixed formation.scope.binders _
+    | exact .unit formation.scope.binders
 
 /-- A trait method's parameter types at type variables for its trait's parameters are admissible
 under the outer substitution: the variables are admissible, and the method's types are well scoped

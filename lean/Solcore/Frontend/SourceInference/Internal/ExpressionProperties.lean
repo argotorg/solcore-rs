@@ -8824,7 +8824,7 @@ private theorem builtinFunction_returnType_variablesBelow
     (function : BuiltinFunctionId) (next : Nat) :
     function.returnType.VariablesBelow next := by
   cases function <;>
-    simp [BuiltinFunctionId.returnType, Ty.integer, Ty.word, Ty.bool, Ty.fixed]
+    simp [BuiltinFunctionId.returnType, Ty.integer, Ty.word, Ty.bool, Ty.fixed, Ty.unit]
 
 /-- Consequently, the complete monomorphic type of a compiler-provided
 function is allocator-bounded at every bound. -/

@@ -275,6 +275,8 @@ structure ConversionSite {checked : SourceCoreCompatibleCatalog.Checked}
     decide (binding.caller = named.signature.key ∧ binding.initializer = id)) = none
   assumptions : named.specialized.assumptions = []
   conversion : function.conversion? = some target
+  /-- `panic` is lowered where it is called too, but no conversion: no receipt takes it yet. -/
+  notPanic : function ≠ .panic
 
 /-- The callee of a conversion: a reference to a conversion builtin, in a row
 without evidence assumptions. -/
@@ -407,7 +409,7 @@ theorem lowered_of_accepted
             SourceCoreFunctions.lowerExpressionWithPolicy policy body (min budget fuel)
               compilation childSource childScope childId childReasonAt)
           (fuel + 1) source scope id reasonAt) = .ok none)
-    (conversion : function.conversion? = some target)
+    (conversion : function.conversion? = some target) (notPanic : function ≠ .panic)
     (accepted : SourceCoreFunctions.lowerExpressionWithPolicy policy body (fuel + 1)
       compilation source scope id reasonAt = .ok lowered) :
     ∃ argumentCode,
@@ -418,7 +420,7 @@ theorem lowered_of_accepted
   all_goals
     unfold SourceCoreFunctions.lowerExpressionWithPolicy at accepted
     simp only [owner, ne_eq, not_true_eq_false, ↓reduceIte, found, hook, special, form, read, conversion,
-      bind, Except.bind, pure, Except.pure] at accepted
+      notPanic, bind, Except.bind, pure, Except.pure] at accepted
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
     obtain ⟨codes, generated, accepted⟩ := bind_ok accepted
     cases child : SourceCoreFunctions.lowerExpressionWithPolicy policy body fuel compilation source scope
@@ -450,7 +452,7 @@ theorem of_accepted
     {node : ExpressionNode} {reasonAt : ExpressionId → Word} {lowered : SourceCoreBasic.LoweredExpr}
     (found : source.lookupExpression? id = some node)
     (form : node.form = .call callee [argument] (.builtinFunction function))
-    (conversion : function.conversion? = some target)
+    (conversion : function.conversion? = some target) (notPanic : function ≠ .panic)
     (special : ∀ child budget, (match policy.lowerSpecial? with
       | none => (Except.ok none : Except SourceCoreBasic.Error (Option SourceCoreBasic.LoweredExpr))
       | some lower => lower compilation child budget source scope id reasonAt) = .ok none)
@@ -480,7 +482,7 @@ theorem of_accepted
       have same := Option.some.inj (metadata.found.symm.trans found)
       subst other
       obtain ⟨argumentCode, generated, rfl, emitted⟩ :=
-        lowered_of_accepted owner found read form (special _ _) conversion original
+        lowered_of_accepted owner found read form (special _ _) conversion notPanic original
       exact ⟨argumentCode, metadata, generated, emitted⟩
   · simp [owner, bind, Except.bind] at accepted
 
@@ -538,6 +540,7 @@ def conversionSite? (prepared : Prepared checked) (named : SourceCoreGeneralFunc
       match conversion : function.conversion? with
       | none => none
       | some target =>
+        if notPanic : function = .panic then none else
         match coercions : node.coercions, requirements : node.requirements with
         | [], [] =>
           match initializer : prepared.base.locals.bindings.find? (fun binding =>
@@ -546,7 +549,7 @@ def conversionSite? (prepared : Prepared checked) (named : SourceCoreGeneralFunc
           | none =>
             match assumptions : named.specialized.assumptions with
             | [] => some ⟨callee, argument, function, target,
-                ⟨node, found, form, coercions, requirements, initializer, assumptions, conversion⟩⟩
+                ⟨node, found, form, coercions, requirements, initializer, assumptions, conversion, notPanic⟩⟩
             | _ :: _ => none
         | _, _ => none
     | _ => none
@@ -589,6 +592,7 @@ def transport {first second : SourceCoreGeneralFunctions.Function}
   notInitializer := keyEq ▸ site.notInitializer
   assumptions := assumptions
   conversion := site.conversion
+  notPanic := site.notPanic
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedConversionSites
 end
@@ -646,6 +650,7 @@ structure Node (source : TypedSource) (id callee argument : ExpressionId) (node 
   coercions : node.coercions = []
   requirements : node.requirements = []
   conversion : function.conversion? = some target
+  notPanic : function ≠ .panic
   argumentFound : ∃ argumentNode, source.lookupExpression? argument = some argumentNode
 
 /-- The Source application of a conversion to a word. -/
@@ -672,7 +677,7 @@ are excluded, and the application keeps the heap. -/
 theorem applied {program : Program} {stages : Staging.Recursive.Registry} {invocation : Staging.Recursive.Scope}
     {context : SourceSemantics.Context} {size : Nat} {heap after : Dynamic.Heap} {word : Word}
     {outcome : Staging.Recursive.Outcome}
-    (conversion : function.conversion? = some target)
+    (conversion : function.conversion? = some target) (notPanic : function ≠ .panic)
     (called : Staging.Recursive.Size.Applies program stages size invocation context heap (.builtin ⟨function⟩)
       [.word word] outcome after) :
     after = heap ∧ Applied function target word outcome := by
@@ -715,13 +720,15 @@ theorem applied {program : Program} {stages : Staging.Recursive.Registry} {invoc
       simp only [BuiltinFunctionId.conversion?, Option.some.injEq] at conversion
       subst conversion
       exact .dirty dirty
+    | panic _ => exact absurd rfl notPanic
 
 /-- A conversion applies in the Source to a word that is canonical where the
 conversion takes a fixed-width value. -/
-theorem applies (conversion : function.conversion? = some target) (word : Word)
+theorem applies (conversion : function.conversion? = some target) (notPanic : function ≠ .panic) (word : Word)
     (representation : ∀ type, function = .fixedToWord type → type.canonical word.val = true) :
     ∃ outcome, Applied function target word outcome := by
   cases function <;> simp [BuiltinFunctionId.conversion?] at conversion
+  case panic => exact absurd rfl notPanic
   case fixedFromWord type =>
     subst conversion
     cases canonical : type.canonical word.val
@@ -820,7 +827,7 @@ theorem preserves [RecursiveStageMeaning.FaultTokens faults] [DirtyToken faults]
         cases represented with
         | value payload =>
           obtain ⟨word, rfl, rfl⟩ := CompatibleExpressionPrimitives.word_fields payload
-          obtain ⟨rfl, result⟩ := applied site.conversion called
+          obtain ⟨rfl, result⟩ := applied site.conversion site.notPanic called
           rw [resultType]
           cases result with
           | canonical canonical =>
@@ -919,7 +926,7 @@ theorem reflects [RecursiveStageMeaning.FaultTokens faults] [DirtyToken faults]
         cases sameSource
         exact canonical
       rw [resultType]
-      obtain ⟨_, result⟩ := applies site.conversion word representation
+      obtain ⟨_, result⟩ := applies site.conversion site.notPanic word representation
       cases result with
       | canonical canonical =>
         obtain ⟨rfl, rfl⟩ := evaluation_deterministic (conversion_success argumentEvaluation.sound canonical)

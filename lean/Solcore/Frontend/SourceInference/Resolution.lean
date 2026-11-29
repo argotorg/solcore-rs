@@ -39,14 +39,15 @@ def functionsNamed (context : Context) (name : String) :
         .ok (signaturesForDeclarations context (visibility.valuesNamed name))
 
 /-- The builtin a name denotes: one of the 26 that an import of upstream's `std.opcodes` binds
-the name to, then a bare compiler function (`builtinFunctionNamed?`). A name bound to one of
-`std.opcodes`' other functions denotes none, so it is refused where it is used. -/
+the name to, or std's `panic`, which an import of `std` binds (`importedBuiltin?`), then a bare
+compiler function (`builtinFunctionNamed?`). A name bound to one of `std.opcodes`' other functions
+denotes none, so it is refused where it is used. -/
 def builtinNamed? (context : Context) (name : String) : Option BuiltinFunctionId :=
   match buildProgramImports context.environment context.scope.currentModule with
   | .ok visibility =>
       match visibility.builtinsNamed name with
       | [] => builtinFunctionNamed? name
-      | function :: _ => (WordOpcode.ofName? function).map .wordOpcode
+      | function :: _ => importedBuiltin? function
   | .error _ => builtinFunctionNamed? name
 
 /-- The builtin an operator calls: one of the 26 that an import of upstream's `std.opcodes` binds
@@ -66,7 +67,8 @@ def operatorBuiltin? (context : Context) (callsInScope : Bool) (name : String) :
 
 /-- The builtin a qualified name denotes: one of the 26 under a namespace path that an import of
 upstream's `std.opcodes` gives the module (`ProgramImports.builtinNamespaces`), or that a user
-module's import names because the module re-exports it (`ProgramImports.builtinQualified`). A
+module's import names because the module re-exports it, or std's `panic` under a plain or
+namespace import of `std` (`ProgramImports.builtinQualified`). A
 name of one of its other functions denotes none, so it is refused where it is used. -/
 def qualifiedBuiltinNamed? (context : Context) (namespacePath : List String) (name : String) :
     Option BuiltinFunctionId :=
@@ -77,7 +79,7 @@ def qualifiedBuiltinNamed? (context : Context) (namespacePath : List String) (na
       else
         match visibility.builtinQualified.find? fun (path, publicName, _) =>
             path == namespacePath && publicName == name with
-        | some (_, _, function) => (WordOpcode.ofName? function).map .wordOpcode
+        | some (_, _, function) => importedBuiltin? function
         | none => none
   | .error _ => none
 

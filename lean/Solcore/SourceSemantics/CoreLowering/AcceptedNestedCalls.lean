@@ -921,7 +921,7 @@ inductive NestedTree [regime : IndirectRegime] (whole : SourceCoreUnifiedCompila
   | conversion {id node callee argument function target argumentCode}
       (metadata : CompatibleExpressionPrimitives.Metadata whole.compatible.checked source id node .word)
       (form : node.form = .call callee [argument] (.builtinFunction function))
-      (conversion : function.conversion? = some target)
+      (conversion : function.conversion? = some target) (notPanic : function ≠ .panic)
       (argumentFound : ∃ argumentNode, source.lookupExpression? argument = some argumentNode)
       (child : NestedTree whole headers called compilation readFuel solved source sourceContext reasonAt scope
         argument ⟨.word, argumentCode⟩) :
@@ -1238,7 +1238,7 @@ theorem projected
   | call receipt _ _ _ _ _ _ _ =>
     cases Option.some.inj (found.symm.trans receipt.metadata.found)
     exact receipt.metadata.projected
-  | conversion metadata _ _ _ _ =>
+  | conversion metadata _ _ _ _ _ =>
     cases Option.some.inj (found.symm.trans metadata.found)
     exact metadata.projected
   | index header _ _ _ _ _ =>
@@ -1794,13 +1794,13 @@ theorem of_nested {id : ExpressionId}
         CellAwareInvocationAcceptedConversionSites.of_accepted (policy := namedPolicy generation rootFuel)
           (body := namedLowerBody generation) (compilation := context whole.indexed named)
           (values := .initial whole.compatible.checked) (scope := scope) (reasonAt := reasonAt)
-          site.found site.form site.conversion (conversion_special generation rootFuel site)
+          site.found site.form site.conversion site.notPanic (conversion_special generation rootFuel site)
           (CellAwareInvocationAcceptedConversionSites.read generation site rootFuel) accepted
       obtain ⟨argumentNode, argumentFound⟩ := nested_found child
       obtain ⟨argumentsTyped, _resultType⟩ :=
         CallableIndexedOwnedPreparedStagedBuiltinSourceInversion.source_types unique site.found site.form
           site.coercions typed
-      exact .conversion metadata site.form site.conversion ⟨_, argumentFound⟩
+      exact .conversion metadata site.form site.conversion site.notPanic ⟨_, argumentFound⟩
         (ih argumentFound (CallableIndexedOwnedAdmittedExpressionSequence.member_expression_typed unique
           argumentsTyped (List.mem_singleton_self _) argumentFound) generated)
   | index site form first second firstIH secondIH =>
@@ -2672,8 +2672,8 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
       valueModel index registry faults unique wellFormed runtime covers size ordered childMeaning
       (applications.1 port.header port.member (port.metadata ▸ selected)) ⟨rfl, rfl, rfl⟩ nodeFound typed
       environments heaps locals agrees actualTyped initial admitted authority physical frameOwner ownerFrame trace
-  | @conversion id node callee argument function target argumentCode metadata form conversion argumentFound
-      child ih =>
+  | @conversion id node callee argument function target argumentCode metadata form conversion notPanic
+      argumentFound child ih =>
     intro size applications
     have children : PreservesBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope argument ⟨.word, argumentCode⟩) faults size :=
@@ -2681,7 +2681,7 @@ theorem preserves_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     intro current expression code point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationAcceptedConversions.preserves callerBridge.forgetSlots functions
-      ⟨metadata.found, form, metadata.coercions, metadata.requirements, conversion, argumentFound⟩
+      ⟨metadata.found, form, metadata.coercions, metadata.requirements, conversion, notPanic, argumentFound⟩
       unique selectedBodies runtime covers size children ⟨rfl, rfl, rfl⟩
   | @index id node base key baseNode keyNode layout comparison first second header keyFound form sourceType
       baseTree keyTree baseIH keyIH =>
@@ -3100,8 +3100,8 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
       valueModel index registry faults unique wellFormed runtime covers size ordered childMeaning
       (applications.1 port.header port.member (port.metadata ▸ selected)) ⟨rfl, rfl, rfl⟩ nodeFound typed
       environments heaps locals agrees actualTyped initial admitted authority physical frameOwner ownerFrame completed
-  | @conversion id node callee argument function target argumentCode metadata form conversion argumentFound
-      child ih =>
+  | @conversion id node callee argument function target argumentCode metadata form conversion notPanic
+      argumentFound child ih =>
     intro size applications
     have children : ReflectsBelow (attachment := attachment) callerBridge.forgetSlots context valueModel index
         registry invocation (Point scope argument ⟨.word, argumentCode⟩) faults (size + 1) :=
@@ -3109,7 +3109,7 @@ theorem reflects_nested_tree [RecursiveStageMeaning.FaultTokens faults]
     intro current expression code point
     obtain ⟨rfl, rfl, rfl⟩ := point
     exact CellAwareInvocationAcceptedConversions.reflects callerBridge.forgetSlots functions
-      ⟨metadata.found, form, metadata.coercions, metadata.requirements, conversion, argumentFound⟩
+      ⟨metadata.found, form, metadata.coercions, metadata.requirements, conversion, notPanic, argumentFound⟩
       unique selectedBodies runtime covers size children ⟨rfl, rfl, rfl⟩
   | @index id node base key baseNode keyNode layout comparison first second header keyFound form sourceType
       baseTree keyTree baseIH keyIH =>

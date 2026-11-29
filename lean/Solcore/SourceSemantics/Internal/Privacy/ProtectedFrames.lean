@@ -553,7 +553,7 @@ private theorem builtin_parameters_closed (function : BuiltinFunctionId) :
 
 private theorem builtin_return_closed (function : BuiltinFunctionId) :
     function.returnType.VariablesBelow 0 := by
-  cases function <;> simp [BuiltinFunctionId.returnType, Ty.integer, Ty.word, Ty.bool, Ty.fixed]
+  cases function <;> simp [BuiltinFunctionId.returnType, Ty.integer, Ty.word, Ty.bool, Ty.fixed, Ty.unit]
 
 private theorem builtin_type_closed (function : BuiltinFunctionId) :
     function.type.VariablesBelow 0 := by

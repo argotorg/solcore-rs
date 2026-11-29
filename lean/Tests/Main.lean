@@ -82,6 +82,7 @@ import Solcore.Test.Frontend.TraitMethodCalls
 import Solcore.Test.Frontend.OperatorMethodCalls
 import Solcore.Test.Frontend.IntImplementations
 import Solcore.Test.Frontend.LiteralTargets
+import Solcore.Test.Frontend.Panic
 import Solcore.Test.Frontend.Spellings
 import Solcore.Test.Frontend.LocalExpressions
 import Solcore.Test.Frontend.WordOperators
@@ -1045,6 +1046,7 @@ def staticSemanticsSpineTests : IO Unit := do
   Tests.OperatorMethodCalls.run
   Tests.IntImplementations.run
   Tests.LiteralTargets.run
+  Tests.Panic.run
   Tests.Spellings.run
   Tests.ImportedResolutionConsumers.testImportedResolutionConsumers
   testProgramLoading

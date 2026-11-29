@@ -441,7 +441,7 @@ private theorem projected {catalog : SourceCoreCompatibleCatalog.Catalog}
     catalog.project function.type = .ok
       (CallableContract.functionType (SourceCoreInteger.builtinParameter function) (SourceCoreInteger.builtinResult function)) := by
   cases function
-  case fixedFromWord | fixedToWord | wordIdentity => simp [BuiltinFunctionId.conversion?] at closure
+  case fixedFromWord | fixedToWord | wordIdentity | panic => simp [BuiltinFunctionId.conversion?] at closure
   case wordOpcode op =>
     cases op <;> simp [BuiltinFunctionId.type, BuiltinFunctionId.parameterTypes,
       BuiltinFunctionId.returnType, WordOpcode.arity, List.replicate, TypeSystem.Ty.productMany,

@@ -1223,11 +1223,14 @@ inductive BuiltinApplies : BuiltinFunctionId → List Value → Value → Prop w
       BuiltinApplies (.wordOpcode op) arguments result
 
 /-- The failure of one compiler-provided source function: a conversion of a
-word that is not canonical for its type. -/
+word that is not canonical for its type, and `panic`'s code below 256. -/
 inductive BuiltinFaults : BuiltinFunctionId → List Value → SemanticFault → Prop where
   | fixedFromWord {type : TypeSystem.FixedInteger} {value : Core.Word}
       (dirty : type.canonical value.val = false) :
       BuiltinFaults (.fixedFromWord type) [.word value] .dirtyHigherBitsForInteger
+  /-- `panic(code)` is Solidity's `Panic(code)`, for a code below 256. -/
+  | panic {code : Core.Word} (small : code.val < 256) :
+      BuiltinFaults .panic [.word code] (.panic (UInt8.ofNat code.val))
 
 /-- A failing application has no result. -/
 theorem BuiltinFaults.excludes_applies {function : BuiltinFunctionId} {arguments : List Value}
@@ -1237,20 +1240,19 @@ theorem BuiltinFaults.excludes_applies {function : BuiltinFunctionId} {arguments
   | fixedFromWord dirty =>
     cases applies with
     | fixedFromWord canonical => simp [dirty] at canonical
+  | panic _ => cases applies
 
 /-- A failing application takes the function's arguments. -/
 theorem BuiltinFaults.argument_count {function : BuiltinFunctionId} {arguments : List Value}
     {reason : SemanticFault} (fault : BuiltinFaults function arguments reason) :
     arguments.length = function.parameterTypes.length := by
-  cases fault
-  rfl
+  cases fault <;> rfl
 
-/-- Only a conversion fails. -/
+/-- Only an inline builtin fails: a conversion, or `panic`. -/
 theorem BuiltinFaults.conversion {function : BuiltinFunctionId} {arguments : List Value}
     {reason : SemanticFault} (fault : BuiltinFaults function arguments reason) :
     ∃ type, function.conversion? = some type := by
-  cases fault
-  exact ⟨_, rfl⟩
+  cases fault <;> exact ⟨_, rfl⟩
 
 namespace BuiltinApplies
 

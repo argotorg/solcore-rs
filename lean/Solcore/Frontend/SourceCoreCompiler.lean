@@ -200,9 +200,9 @@ argument. A constant function's comptime locals are not run, as the plan does no
 neither are a method's, as a method cannot be compiled on its own: one whose initializer is deferred
 is refused. The slice stands for its function in the program it is compiled with, so a run that
 reaches that function again reaches the slice. The run reads and leaves no state because every
-builtin a function reaches is pure (`BuiltinFunctionId`: the integer functions, the conversions and
-`std.opcodes`' word functions); a builtin that reads or writes state must be refused by the run when
-one is added. -/
+builtin a function reaches is pure (`BuiltinFunctionId`: the integer functions, the conversions,
+`std.opcodes`' word functions and `panic`, which only faults, so that a run that reaches it fails);
+a builtin that reads or writes state must be refused by the run when one is added. -/
 
 namespace StagedRun
 

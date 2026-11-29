@@ -1069,7 +1069,12 @@ theorem builtinFunctionResult
     TypeAdmissible context function.returnType := by
   cases function <;>
     simp [Frontend.BuiltinFunctionId.returnType] <;>
-    first | exact integer binders | exact word binders | exact bool binders | exact fixed binders _
+    first
+      | exact integer binders
+      | exact word binders
+      | exact bool binders
+      | exact fixed binders _
+      | exact unit binders
 
 /-- The complete monomorphic type advertised by every compiler-provided
 function is admissible. -/

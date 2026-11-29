@@ -2634,8 +2634,8 @@ def opcodeBody : WordOpcode → Core.Expr
 def builtinParameter : BuiltinFunctionId → Core.Ty
   | .wordToInteger => .word
   | .wordFromInteger => .integer
-  -- Unused: a conversion is lowered where it is called, never as a closure.
-  | .fixedFromWord _ | .fixedToWord _ | .wordIdentity => .integer
+  -- Unused: a conversion and `panic` are lowered where they are called, never as a closure.
+  | .fixedFromWord _ | .fixedToWord _ | .wordIdentity | .panic => .integer
   | .wordOpcode op => opcodeParameter op
   | _ => .product .integer .integer
 
@@ -2652,8 +2652,9 @@ def builtinBody : BuiltinFunctionId → Core.Expr
   | .integerLt => .binary .integerLt (.first (.var 0)) (.second (.var 0))
   | .wordFromInteger => .unary .integerToWord (.var 0)
   | .wordToInteger => .unary .wordToInteger (.var 0)
-  -- Unused: a conversion is lowered where it is called (`builtinConversion`), never as a closure.
-  | .fixedFromWord _ | .fixedToWord _ | .wordIdentity => .var 0
+  -- Unused: a conversion is lowered where it is called (`builtinConversion`), never as a closure,
+  -- and so is `panic`.
+  | .fixedFromWord _ | .fixedToWord _ | .wordIdentity | .panic => .var 0
   | .wordOpcode op => opcodeBody op
 
 def builtinClosure (function : BuiltinFunctionId) : Core.Expr :=
@@ -2680,6 +2681,14 @@ where every word is canonical, and the checked word at the other ten types. -/
 def conversion (type : TypeSystem.FixedInteger) (argument : Core.Expr) : Core.Expr :=
   if type.width = .w256 then argument
   else Core.LanguageResult.bind .word argument (conversionCheck type)
+
+/-- `panic` of a lowered code: the code, then the failure with the reason the
+checked operations fail with at that code (`SourceCorePanics.reason`), which
+is the base reason plus the code for a code below 256, the only codes
+finalization takes (`validatePanicCode`). -/
+def panicOf (code : Core.Expr) : Core.Expr :=
+  Core.LanguageResult.bind .unit code
+    (Core.LanguageResult.failure .unit (.binary .wordAdd (.var 0) (.word (SourceCorePanics.reason 0))))
 
 /-- A builtin conversion of a lowered word to the type it gives
 (`BuiltinFunctionId.conversion?`): `conversion` at a fixed-width type, and the
@@ -3215,6 +3224,15 @@ def lowerExpressionWithPolicy (policy : Policy) (lowerBody : BodyLowerer) : Nat 
                 |>.mapError SourceCoreBasic.Error.literalEvidence
               match function.conversion? with
               | some target =>
+                if function = .panic then
+                  -- `panic` is lowered where it is called: its code, then Solidity's `Panic(code)`.
+                  let lowered ← arguments.mapM fun argument =>
+                    lowerExpressionWithPolicy policy lowerBody fuel context source scope argument reasonAt
+                  let [code] := lowered | throw (.unsupportedExpression node.id node.form)
+                  SourceCoreBasic.ensureType site .word code.type
+                  SourceCoreBasic.ensureType site .unit type
+                  pure ⟨type, SourceCoreInteger.panicOf code.expression⟩
+                else
                   -- A conversion is lowered where it is called: no closure is called.
                   let lowered ← arguments.mapM fun argument =>
                     lowerExpressionWithPolicy policy lowerBody fuel context source scope argument reasonAt

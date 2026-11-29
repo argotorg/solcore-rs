@@ -49,7 +49,8 @@ structure ProgramImportedValue where
   deriving Repr
 
 /-- One unqualified spelling that an import of upstream's `std.opcodes` binds to one of its
-functions (`standardOpcodeNames`). -/
+functions (`standardOpcodeNames`), or that an import of `std` binds to its `panic`
+(`standardPanicBindings`). -/
 structure ProgramImportedBuiltin where
   localName : String
   function : String
@@ -67,8 +68,10 @@ structure ProgramImports where
   /-- The namespace paths that stand for upstream's `std.opcodes`: `opcodes` and `std.opcodes` for
   a plain import, the alias for a namespace import. -/
   builtinNamespaces : List (List String) := []
-  /-- The `std.opcodes` functions that a plain or namespace import of a user module names
-  qualified, the module re-exporting them: each namespace path, public name and function. -/
+  /-- The `std.opcodes` functions and std's `panic` that a plain or namespace import of a user
+  module names qualified, the module re-exporting them, and std's `panic` that a plain or
+  namespace import of `std` names (`standardPanicQualified`): each namespace path, public name
+  and function. -/
   builtinQualified : List (List String × String × String) := []
   deriving Repr
 
@@ -169,13 +172,19 @@ private def targetStandard (interfaces : ProgramInterfaces) (target : Workspace.
     List ProgramPublicStandard :=
   ((interfaces.interface? target).map (·.standard)).getD []
 
+/-- Whether a std name is one of Lean's builtins: one of `std.opcodes`' functions, or std's
+`panic`. -/
+private def standardBuiltinOrigin (entry : ProgramPublicStandard) : Bool :=
+  entry.originModule == ["std", "opcodes"] ||
+    (entry.originModule == ["std"] && entry.originName == "panic")
+
 /-- The builtins that std names a user module re-exports give under a local name: each of
-`std.opcodes`' functions its function, which `builtinNamed?` reads as it reads a direct import's.
-Another std name binds nothing, as an import of its std module binds nothing. -/
+`std.opcodes`' functions and std's `panic` its function, which `builtinNamed?` reads as it reads a
+direct import's. Another std name binds nothing, as an import of its std module binds nothing. -/
 private def relayedBuiltins (localName : String) (entries : List ProgramPublicStandard) :
     List ProgramImportedBuiltin :=
   entries.filterMap fun entry =>
-    if entry.originModule == ["std", "opcodes"] then
+    if standardBuiltinOrigin entry then
       some { localName, function := entry.originName }
     else none
 
@@ -365,12 +374,12 @@ private def processStandardOpcodesImport (earlier : List EarlierBinding)
       { localName, group := .value, target := standardOpcodesModule })
 
 /-- A plain or namespace import of a user module names qualified, under the import's namespace
-path, the `std.opcodes` functions the module re-exports. -/
+path, the `std.opcodes` functions and std's `panic` the module re-exports. -/
 private def addRelayedQualified (interfaces : ProgramInterfaces) (target : Workspace.ModuleId)
     (namespacePath : List String) (visibility : ProgramImports) : ProgramImports :=
   { visibility with
     builtinQualified := visibility.builtinQualified ++
-      ((targetStandard interfaces target).filter (·.originModule == ["std", "opcodes"])).map
+      ((targetStandard interfaces target).filter standardBuiltinOrigin).map
         fun entry => (namespacePath, entry.publicName, entry.originName) }
 
 private def processImport
@@ -383,9 +392,14 @@ private def processImport
     ([], visibility, bindings)
   else if (standardModuleImportExports? environment importer declaration).isSome then
     -- One of upstream's other std modules: Lean has none of its declarations, so its names bind
-    -- nothing and resolve as they would without the import. The load checks the import
-    -- (`standardModuleImportErrors`).
-    ([], visibility, [])
+    -- nothing and resolve as they would without the import, but for std's `panic`, which is
+    -- Lean's builtin. The load checks the import (`standardModuleImportErrors`).
+    ([], { visibility with
+        builtins := visibility.builtins ++
+          (standardPanicBindings environment importer declaration).map fun (localName, function) =>
+            { localName, function }
+        builtinQualified := visibility.builtinQualified ++
+          standardPanicQualified environment importer declaration }, [])
   else
   match declaration.value with
   | .plain path =>

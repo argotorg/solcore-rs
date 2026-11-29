@@ -125,6 +125,14 @@ negative for a negative literal. -/
   that take it, a fixed-width integer type. It names the assigned value. -/
   | compoundTargetNotSupported
       (value : ExpressionId) (operator : Syntax.ValueAssignOp) (type : Ty)
+  /-- A call of the builtin `panic` whose code is not a nonnegative integer
+  literal below 256 (`Detail.validatePanicCode`). It names the code. Upstream
+  reverts with any word; Lean's panic fault has a byte for its code. -/
+  | panicCodeNotConstant (code : ExpressionId)
+  /-- The builtin `panic` named as a value, where no call takes it
+  (`Detail.validatePanicCode`). It names the reference. A code the value is
+  called with is no constant; upstream calls it with the word it gets. -/
+  | panicNotCalled (reference : ExpressionId)
   | missingIntegerLiteralRequirement
       (expression : ExpressionId) (requirement : RequirementId)
   | integerLiteralRequirementPredicateMismatch

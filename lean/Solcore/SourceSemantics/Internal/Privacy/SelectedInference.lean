@@ -287,7 +287,7 @@ private theorem builtinFunction_type_closed (function : BuiltinFunctionId) :
   constructor
   · apply Ty.variablesBelow_productMany
     cases function <;> simp [BuiltinFunctionId.parameterTypes, Ty.integer, Ty.word, Ty.fixed]
-  · cases function <;> simp [BuiltinFunctionId.returnType, Ty.integer, Ty.word, Ty.bool, Ty.fixed]
+  · cases function <;> simp [BuiltinFunctionId.returnType, Ty.integer, Ty.word, Ty.bool, Ty.fixed, Ty.unit]
 
 private theorem functionCandidates_scheme_body_variablesBelow
     {context : SourceInference.Context} {candidates : List ProgramFunctionSignature}

@@ -37,11 +37,13 @@ def spelling : BuiltinFunctionId → String
   | .fixedToWord _ => "Typedef.rep"
   | .wordIdentity => "Typedef"
   | .wordOpcode op => "std.opcodes." ++ op.name
+  | .panic => "panic"
 
 /-- Whether a reference's name may denote the function: its spelling, or any name for an opcode,
-which an import of `std.opcodes` binds, an alias among them, or upstream's `primAddWord`. -/
+which an import of `std.opcodes` binds, an alias among them, or upstream's `primAddWord`, and any
+name for `panic`, which an import of `std` binds. -/
 def namedBy (function : BuiltinFunctionId) (name : String) : Bool :=
-  name == function.spelling || function.opcode?.isSome
+  name == function.spelling || function.opcode?.isSome || function == .panic
 
 /-- Exact compiler-function spellings remain pairwise distinct. -/
 theorem all_spellings_nodup : (all.map spelling).Nodup := by
@@ -60,6 +62,7 @@ def parameterTypes : BuiltinFunctionId → List TypeSystem.Ty
   | .fixedToWord type => [TypeSystem.Ty.fixed type]
   | .wordIdentity => [TypeSystem.Ty.word]
   | .wordOpcode op => List.replicate op.arity TypeSystem.Ty.word
+  | .panic => [TypeSystem.Ty.word]
 
 /-- Fixed source result type of one compiler-provided function. -/
 def returnType : BuiltinFunctionId → TypeSystem.Ty
@@ -72,6 +75,7 @@ def returnType : BuiltinFunctionId → TypeSystem.Ty
   | .wordToInteger => TypeSystem.Ty.integer
   | .fixedFromWord type => TypeSystem.Ty.fixed type
   | .fixedToWord _ | .wordIdentity | .wordOpcode _ => TypeSystem.Ty.word
+  | .panic => TypeSystem.Ty.unit
 
 /-- Exact monomorphic function type of one compiler-provided function. -/
 def type (function : BuiltinFunctionId) : TypeSystem.Ty :=
@@ -83,6 +87,11 @@ def scheme (function : BuiltinFunctionId) : TypeSystem.Scheme :=
   .mono function.type
 
 end BuiltinFunctionId
+
+/-- The builtin an import of upstream's std binds a name to (`ProgramImportedBuiltin`): std's
+`panic`, or one of `std.opcodes`' 26 pure word functions. -/
+def importedBuiltin? (function : String) : Option BuiltinFunctionId :=
+  if function == "panic" then some .panic else (WordOpcode.ofName? function).map .wordOpcode
 
 /-- Resolve the deliberately small exact bare compiler-function namespace: the
 closures by their spelling, the opcode `add` by upstream's primitive name

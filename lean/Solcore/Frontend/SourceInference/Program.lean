@@ -785,16 +785,58 @@ def validateDeferredOperator (state : State) (node : ExpressionNode) : Except Er
       else .ok ()
   | _ => .ok ()
 
+/-- The value of an integer literal at an expression, through its groups. -/
+def groupedLiteralValueAt? (state : State) : Nat → ExpressionId → Option Int
+  | 0, _ => none
+  | fuel + 1, expression =>
+      match literalValueAt? state expression with
+      | some value => some value
+      | none =>
+          state.nodes.findSome? fun node =>
+            match node with
+            | .expression node =>
+                match node.form with
+                | .group inner =>
+                    if node.id = expression then groupedLiteralValueAt? state fuel inner else none
+                | _ => none
+            | .statement _ => none
+
+/-- Whether a call of the builtin `panic` in the state has `reference` as its callee. -/
+def callsPanicAt (state : State) (reference : ExpressionId) : Bool :=
+  state.nodes.any fun node => match node with
+    | .expression node => match node.form with
+      | .call callee _ (.builtinFunction .panic) => decide (callee = reference)
+      | _ => false
+    | .statement _ => false
+
+/-- A call of the builtin `panic` takes a constant code below 256: its argument
+is a nonnegative integer literal below 256, in groups or not, as every call std's
+integer modules make is. Any other code is refused (`panicCodeNotConstant`),
+where upstream reverts with the word it gets, since Lean's panic fault has a
+byte for its code. A call of another arity was refused by inference. A `panic`
+named as a value, which no call takes as its callee, is refused too
+(`panicNotCalled`), since the code it is called with is no constant. -/
+def validatePanicCode (state : State) (node : ExpressionNode) : Except Error Unit :=
+  match node.form with
+  | .call _ [code] (.builtinFunction .panic) =>
+      match groupedLiteralValueAt? state state.nodes.length code with
+      | some value => if 0 ≤ value ∧ value < 256 then .ok () else throw (.panicCodeNotConstant code)
+      | none => throw (.panicCodeNotConstant code)
+  | .reference _ (.builtinFunction .panic) =>
+      if callsPanicAt state node.id then .ok () else throw (.panicNotCalled node.id)
+  | _ => .ok ()
+
 /-- The finalization checks of one expression node: an unchecked operator's
 operand type, a shift's operand types, a memory array read's index type, a
-memory array literal's element type and a trait-free operator's operand
-type. -/
+memory array literal's element type, a trait-free operator's operand type and
+a `panic`'s code. -/
 def validateExpressionNode (state : State) (node : ExpressionNode) : Except Error Unit := do
   validateUncheckedOperand state node
   validateShiftOperands state node
   validateArrayIndex state node
   validateArrayLiteral state node
   validateDeferredOperator state node
+  validatePanicCode state node
 
 /-- The finalization checks of one node: an assignment statement's value
 assignment or in-place `~`, a `for` loop's header items, an unchecked operator's

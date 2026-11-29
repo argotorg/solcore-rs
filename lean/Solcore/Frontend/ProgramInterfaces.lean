@@ -672,7 +672,13 @@ def ofName? (name : String) : Option WordOpcode :=
 
 end WordOpcode
 
-/-- Compiler-provided functions that do not have source declaration identities. -/
+/-- Compiler-provided functions that do not have source declaration identities.
+
+Every one is pure: none reads or writes a state, and `panic` only faults. The
+compiler's staged run relies on it (`SourceCoreCompiler`'s `Staged runs`): a run
+reads and leaves no state, and a run that reaches `panic` fails, which refuses
+its program. A builtin that reads or writes a state must be refused by the run
+when it is added. -/
 inductive BuiltinFunctionId where
   | integerSub
   | wordFromInteger
@@ -696,6 +702,10 @@ inductive BuiltinFunctionId where
   /-- One of upstream's `std.opcodes` pure word functions: a closure over its
   Core primitive. It has no bare spelling; only `std.opcodes` would name it. -/
   | wordOpcode (op : WordOpcode)
+  /-- `panic(code)`, std's: Solidity's `Panic(code)` for a constant code below
+  256, the Source's panic fault. It is lowered where it is called, so it is not
+  in `all`; only `std` names it. -/
+  | panic
   deriving Repr, BEq, DecidableEq
 
 namespace BuiltinFunctionId
@@ -713,16 +723,18 @@ def opcode? : BuiltinFunctionId → Option WordOpcode
   | .wordOpcode op => some op
   | _ => none
 
-/-- The type a conversion gives, or none for a closure. A conversion is
-lowered where it is called: the word checked against the type at a fixed-width
-type, and the word itself at `word`. -/
+/-- The type an inline builtin gives, or none for a closure. An inline builtin
+is lowered where it is called: a conversion's word checked against the type at
+a fixed-width type, or the word itself at `word`, and `panic`'s fault at the
+unit. -/
 def conversion? : BuiltinFunctionId → Option TypeSystem.Ty
   | .fixedFromWord type => some (.fixed type)
   | .fixedToWord _ | .wordIdentity => some .word
+  | .panic => some .unit
   | _ => none
 
-/-- Every compiler-function identity is a closure of the lookup catalog or a
-conversion. -/
+/-- Every compiler-function identity is a closure of the lookup catalog or an
+inline builtin. -/
 theorem all_complete (function : BuiltinFunctionId) :
     function ∈ all ∨ ∃ type, function.conversion? = some type := by
   cases function <;> simp [all, conversion?, WordOpcode.all_complete]
@@ -1522,6 +1534,33 @@ private def standardModuleSourceBindings (exports : List (String × StandardExpo
       (exports.map (·.1)).eraseDups.filterMap fun name =>
         if hidden.contains name then none else some (name, name)
   | _ => []
+
+/-- The names a selected or wildcard import of upstream's `std` binds to its `panic`, which Lean
+has as a builtin (`BuiltinFunctionId.panic`): `panic` under its alias, less a hidden name. -/
+def standardPanicBindings (environment : ProgramEnvironment) (owner : Workspace.ModuleId)
+    (declaration : Syntax.ImportDecl) : List (String × String) :=
+  match standardModuleImportExports? environment owner declaration with
+  | some exports =>
+      if programModulePathComponents (importPath declaration) == ["std"] then
+        (standardModuleSourceBindings exports declaration).filter (·.2 == "panic")
+      else []
+  | none => []
+
+/-- The qualified names a plain or namespace import of upstream's `std` gives its `panic`, as one of
+`std.opcodes`' gives its functions: `std.panic` for a plain import, and the alias's for a namespace
+import, each as a namespace path, public name and function (`ProgramImports.builtinQualified`). -/
+def standardPanicQualified (environment : ProgramEnvironment) (owner : Workspace.ModuleId)
+    (declaration : Syntax.ImportDecl) : List (List String × String × String) :=
+  match standardModuleImportExports? environment owner declaration with
+  | some exports =>
+      if programModulePathComponents (importPath declaration) == ["std"] &&
+          exports.any (·.1 == "panic") then
+        match declaration.value with
+        | .plain _ => [(["std"], "panic", "panic")]
+        | .namespace _ alias => [([alias.value], "panic", "panic")]
+        | _ => []
+      else []
+  | none => []
 
 /-- The std names a module's selected and wildcard imports of upstream's std modules bind:
 `std.opcodes`' functions (`standardOpcodeBindings`) and the other modules' exports, each with its

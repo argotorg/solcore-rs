@@ -27398,7 +27398,8 @@ theorem validateExpressionNode_ok {state : Frontend.SourceInference.State}
       Detail.validateShiftOperands state node = .ok () ∧
       Detail.validateArrayIndex state node = .ok () ∧
       Detail.validateArrayLiteral state node = .ok () ∧
-      Detail.validateDeferredOperator state node = .ok () := by
+      Detail.validateDeferredOperator state node = .ok () ∧
+      Detail.validatePanicCode state node = .ok () := by
   simp only [Detail.validateAssignmentTargetNode, Detail.validateExpressionNode] at success
   cases unchecked : Detail.validateUncheckedOperand state node with
   | error error => simp [unchecked, bind, Except.bind] at success
@@ -27416,7 +27417,11 @@ theorem validateExpressionNode_ok {state : Frontend.SourceInference.State}
         | error error => simp [literal] at success
         | ok _ =>
           simp only [literal] at success
-          exact ⟨rfl, rfl, rfl, rfl, success⟩
+          cases deferred : Detail.validateDeferredOperator state node with
+          | error error => simp [deferred] at success
+          | ok _ =>
+            simp only [deferred] at success
+            exact ⟨rfl, rfl, rfl, rfl, rfl, success⟩
 
 /-- One successful check of an unchecked operator gives its left operand's fit
 under the checked state's substitution. -/
@@ -27732,7 +27737,7 @@ theorem finalize_deferredOperatorsFit
         simp only [Node.applySubstitution, Node.expression.injEq] at rawEq rawOperandEq
         subst rawOperandEq
         have check := (validateExpressionNode_ok
-          (validateAssignmentTargets_member witness.assignmentValidation rawMember)).2.2.2.2
+          (validateAssignmentTargets_member witness.assignmentValidation rawMember)).2.2.2.2.1
         have requirementsRaw :
             rawNode.requirements = Detail.coercionRequirements rawNode.coercions := by
           rw [← rawEq] at requirements

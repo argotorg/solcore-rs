@@ -1521,8 +1521,8 @@ open BuiltinBodyMeaning
 def argumentTypes : BuiltinFunctionId → List Ty
   | .wordToInteger => [.word]
   | .wordFromInteger => [.integer]
-  -- A conversion is no closure; its argument has no integer representation.
-  | .fixedFromWord _ | .fixedToWord _ | .wordIdentity => [.integer]
+  -- A conversion is no closure, nor is `panic`; its argument has no integer representation.
+  | .fixedFromWord _ | .fixedToWord _ | .wordIdentity | .panic => [.integer]
   | .wordOpcode op => List.replicate op.arity .word
   | _ => [.integer, .integer]
 
