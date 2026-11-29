@@ -10,6 +10,7 @@ import Solcore.SourceSemantics.CoreLowering.AcceptedConstructors
 import Solcore.SourceSemantics.CoreLowering.AcceptedNestedCalls
 import Solcore.SourceSemantics.CoreLowering.AcceptedCallLifting
 import Solcore.SourceSemantics.CoreLowering.AcceptedPublicRoots
+import Solcore.SourceSemantics.CoreLowering.AcceptedLambdaCalls
 import Solcore.SourceSemantics.CoreLowering.CellAwarePublicRoots
 import Solcore.SourceSemantics.CoreLowering.CellAwarePublicForward
 import Solcore.SourceSemantics.CoreLowering.PublicSupport
@@ -458,6 +459,17 @@ The general route, from those receipts to the public root:
 - `AcceptedShapes`: a checkable Source shape, and staged traces lifted from Source;
 - `AcceptedCalls`: direct calls and the closure of a family of rows;
 - `AcceptedPublicRoots`: accepted bodies at the actual public start.
+
+Closures that named rows form, on that route:
+- `AcceptedLambdaSites`: a lambda of a named row with runtime parameters and result;
+- `AcceptedLambdaFormation`: the closure an accepted lambda site forms, as the root model's leaf;
+- `AcceptedLambdaApplication`: the application of such a closure, in both directions;
+- `AcceptedLambdaChecks`, `AcceptedLambdaTrees`: where a row's lambdas stand, their scopes and their
+  code's typing;
+- `AcceptedLambdaExpressions`, `AcceptedLambdaFamily`: a row's reached expressions where lambdas
+  stand, and families of such rows;
+- `AcceptedLambdaCalls`: closures applied through indirect calls, and the call roots' input for
+  such a family.
 
 The public API:
 - `PublicSupport`: the static profile, program support and session state;
