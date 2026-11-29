@@ -952,7 +952,7 @@ theorem preserves (size : Nat)
       history.ghost history.metadata function.source)
     (bodies : Bodies site)
     (expressions : ∀ {child : Staging.Recursive.Scope}, (stages).Closure function child →
-      CellAwareInvocationAcceptedInputs.Expressions (attachment := fun _ _ _ => True)
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
         (receiving := completion.result.context.registry) (functions := rootFunctions) bridge (lambdaIndex site)
         stages child faults size)
     {sourceTypes : List TypeSystem.Ty} {nativeTypes : List Ty} {sources : List Dynamic.Value}
@@ -1088,7 +1088,7 @@ theorem reflects (size : Nat)
       history.ghost history.metadata function.source)
     (bodies : Bodies site)
     (expressions : ∀ {child : Staging.Recursive.Scope}, (stages).Closure function child →
-      CellAwareInvocationAcceptedInputs.Expressions (attachment := fun _ _ _ => True)
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
         (receiving := completion.result.context.registry) (functions := rootFunctions) bridge (lambdaIndex site)
         stages child faults size)
     {child : Staging.Recursive.Scope} (selected : (stages).Closure function child)

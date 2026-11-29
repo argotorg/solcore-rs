@@ -1785,13 +1785,13 @@ local notation "faults" => CallableIndexedOwnedPublicDecodedStagedCallFaults.fau
 include profile receiver record sameNamed sameLayouts sameGlobals sameBindings sameBody sameSolved projection support
   issued assignments artifact checked covered native wellFormed in
 /-- The callee row's accepted body discharges the application input of the
-direct-call head at a Source grade, given the meaning of the body's accepted
-expressions below that grade on the slot-retaining protocol. -/
+direct-call head at a Source grade, given the meaning of the expressions the
+body's statements lower below that grade on the slot-retaining protocol. -/
 theorem preserves (size : Nat)
     (expressions : ∀ (owner : OwnedKey keys)
       (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
       {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
-      CellAwareInvocationAcceptedInputs.Expressions (attachment := fun _ _ _ => True)
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
         (receiving := completion.result.context.registry) (functions := rootFunctions)
         (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
         (rowIndex generation record) stages child faults size) :
@@ -1923,15 +1923,15 @@ theorem preserves (size : Nat)
 include profile receiver record sameNamed sameLayouts sameGlobals sameBindings sameBody sameSolved projection support
   issued assignments artifact checked covered native in
 /-- Native completion of the callee row's closure body reconstructs the staged
-application at an independent grade, given the native meaning of the body's
-accepted expressions below the native grade of the closure body. The callee's
-own registry scope is a row receipt. -/
+application at an independent grade, given the native meaning of the
+expressions the body's statements lower below the native grade of the closure
+body. The callee's own registry scope is a row receipt. -/
 theorem reflects (size : Nat) {bodyScope : Staging.Recursive.Scope}
     (bodySelected : (stages).Closure header.function bodyScope)
     (expressions : ∀ (owner : OwnedKey keys)
       (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
       {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
-      CellAwareInvocationAcceptedInputs.Expressions (attachment := fun _ _ _ => True)
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
         (receiving := completion.result.context.registry) (functions := rootFunctions)
         (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
         (rowIndex generation record) stages child faults size) :
@@ -2109,8 +2109,8 @@ theorem preserves_closed
       (keys := keys) model stages faults header size :=
   preserves profile receiver header generation record sameNamed sameLayouts sameGlobals sameBindings sameBody
     sameSolved projection support issued assignments artifact checked body covered native wellFormed size
-    (expressions_closed profile receiver header generation record sameNamed sameBindings sameBody sameSolved
-      projection support issuer closed size)
+    (fun owner keyPhysical _ selected => (expressions_closed profile receiver header generation record sameNamed
+      sameBindings sameBody sameSolved projection support issuer closed size owner keyPhysical selected).reached)
 
 include profile receiver record sameNamed sameLayouts sameGlobals sameBindings sameBody sameSolved projection support
   issued assignments artifact checked covered native in
@@ -2124,8 +2124,8 @@ theorem reflects_closed
       (keys := keys) model stages faults header size :=
   reflects profile receiver header generation record sameNamed sameLayouts sameGlobals sameBindings sameBody
     sameSolved projection support issued assignments artifact checked body covered native size bodySelected
-    (expressions_closed profile receiver header generation record sameNamed sameBindings sameBody sameSolved
-      projection support issuer closed size)
+    (fun owner keyPhysical _ selected => (expressions_closed profile receiver header generation record sameNamed
+      sameBindings sameBody sameSolved projection support issuer closed size owner keyPhysical selected).reached)
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedNamedApplication
 end
@@ -2269,7 +2269,7 @@ theorem preserves_selected {scope : SourceCoreLocalCell.Scope} {mapping : Locati
     (expressions : ∀ (owner : OwnedKey keys)
       (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
       {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
-      CellAwareInvocationAcceptedInputs.Expressions (attachment := fun _ _ _ => True)
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
         (receiving := completion.result.context.registry) (functions := rootFunctions)
         (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
         (rowIndex generation record) stages child faults size) :
@@ -2420,7 +2420,7 @@ theorem reflects_selected {scope : SourceCoreLocalCell.Scope} {mapping : Locatio
     (expressions : ∀ (owner : OwnedKey keys)
       (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
       {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
-      CellAwareInvocationAcceptedInputs.Expressions (attachment := fun _ _ _ => True)
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
         (receiving := completion.result.context.registry) (functions := rootFunctions)
         (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
         (rowIndex generation record) stages child faults size) :

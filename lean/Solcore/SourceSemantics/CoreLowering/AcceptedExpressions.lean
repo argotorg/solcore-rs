@@ -995,7 +995,8 @@ theorem body_preserves [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
           context expected (CallableIndexedOwnedAdmittedStagedLexicalFlow.result outcome) reached :=
   CellAwareInvocationAcceptedFlow.body_preserves bridge bindings transport index producer registered registry
     invocation faults administrative budget
-    (expressions bridge index registry invocation faults closed budget sourceEq writes.extension reads selectedBodies)
+    (expressions bridge index registry invocation faults closed budget sourceEq writes.extension reads
+      selectedBodies).reached
     writes selectedBodies artifact checked sourceEq unique result depth signatures sourceTyped projection body covered
     native
 
@@ -1064,7 +1065,8 @@ theorem body_reflects [RecursiveStageMeaning.FaultTokens faults] (budget : Nat) 
           context expected (CallableIndexedOwnedAdmittedStagedLexicalFlow.result outcome) reached :=
   CellAwareInvocationAcceptedFlow.body_reflects bridge bindings transport index producer registered registry
     invocation faults administrative budget
-    (expressions bridge index registry invocation faults closed budget sourceEq writes.extension reads selectedBodies)
+    (expressions bridge index registry invocation faults closed budget sourceEq writes.extension reads
+      selectedBodies).reached
     writes selectedBodies artifact checked sourceEq unique result depth signatures sourceTyped projection body covered
     native
 

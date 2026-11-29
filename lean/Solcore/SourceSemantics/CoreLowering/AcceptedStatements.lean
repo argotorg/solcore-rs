@@ -35,8 +35,9 @@ they relate a body to independent Source execution in both directions.
 
 Main declarations:
 - `CellAwareInvocationAcceptedFlow.Covered`, the statements closed so far;
-- `CellAwareInvocationAcceptedInputs.Expressions`, the meaning of accepted expressions,
-  an explicit premise here;
+- `CellAwareInvocationAcceptedInputs.ReachedExpressions`, the meaning of the expressions
+  the body's statements lower, an explicit premise here, which the meaning of every
+  accepted expression (`CellAwareInvocationAcceptedInputs.Expressions`) gives;
 - `CellAwareInvocationAcceptedInputs.Writes` and
   `CellAwareInvocationAcceptedInputs.Generalized`, the other premises;
 - `CellAwareInvocationAcceptedMatches.Admitted` and
@@ -391,6 +392,48 @@ end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedNative
 end
 
 section
+/-! Transparent trees: no node is an unrefined assignment, `~` update or
+match, whose code is the compiler's own, so every statement list's code binds
+its continuation's code. -/
+set_option autoImplicit false
+namespace Solcore.SourceSemantics.CoreLowering.AcceptedNamedBodyFlow
+open Core Frontend SourceInference
+
+variable {policy : SourceCoreLoops.Policy} {source : TypedSource} {result : Ty} {reasonAt : ExpressionId → Word}
+  {site : SourceCoreElaboration.ErrorSite} {next : SourceCoreLocalCell.Scope → Except SourceCoreBasic.Error Expr}
+  {finalScope : SourceCoreLocalCell.Scope} {finish : Expr}
+
+/-- A `for` header without unrefined items. -/
+def Items.Transparent {fuel scope items code}
+    (tree : Items policy source site result reasonAt next finalScope finish fuel scope items code) : Prop :=
+  match tree with
+  | .nil .. => True
+  | .absent _ remaining _ | .initialized _ _ _ _ remaining _ | .discard _ _ remaining | .assigned remaining _ _
+  | .projectedAssigned remaining _ _ | .bitNotted remaining _ _ | .projectedBitNotted remaining _ _ =>
+      remaining.Transparent
+  | .assigning .. | .bitNotting .. => False
+
+/-- A tree without unrefined nodes. -/
+def Tree.Transparent {mode : Bool} {escaped : Word} {fuel scope statements code}
+    (tree : Tree policy source result reasonAt mode escaped fuel scope statements code) : Prop :=
+  match tree with
+  | .assigning .. | .bitNotting .. | .matching .. => False
+  | .initialized _ _ _ _ _ _ _ tail _ | .absent _ _ _ _ tail _ | .assigned _ _ _ tail _ _
+  | .projectedAssigned _ _ _ tail _ _ | .bitNotted _ _ _ tail _ _ | .projectedBitNotted _ _ _ tail _ _
+  | .elementAssigned _ _ _ tail _ | .elementBitNotted _ _ _ tail _ | .discard _ _ _ _ _ tail
+  | .valueDiscard _ _ _ _ _ _ tail => tail.Transparent
+  | .block _ _ inner tail | .whileLoop _ _ _ _ _ _ inner tail => inner.Transparent ∧ tail.Transparent
+  | .conditional _ _ _ _ _ left right tail => left.Transparent ∧ right.Transparent ∧ tail.Transparent
+  | .matched _ _ _ branches tail => (∀ request member, (branches request member).Transparent) ∧ tail.Transparent
+  | .forLoop _ _ _ _ _ _ initial inner after tail =>
+      initial.Transparent ∧ inner.Transparent ∧ after.Transparent ∧ tail.Transparent
+  | .nil .. | .returning .. | .returnUnit .. | .tailValue .. | .breaking .. | .continuing .. | .forBoundary ..
+  | .boundary .. => True
+
+end Solcore.SourceSemantics.CoreLowering.AcceptedNamedBodyFlow
+end
+
+section
 -- leanmerge: from Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedInputs
 /-! Inputs of the accepted-body closure that are not statement flow: meaning of
 the expressions the compiler actually accepted, the fault interpretation,
@@ -419,8 +462,9 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
 
 local notation "model" => CompatibleAmbientHeap.payloadModel whole.compatible.checked receiving functions
 
-/-- Accepted-expression meaning for every child the compiler lowered, at every
-compiler fuel. This is the only expression input of the statement closure. -/
+/-- Accepted-expression meaning for every expression the compiler lowers, at
+every compiler fuel and scope. It gives the expression input of the statement
+closure (`Expressions.reached`). -/
 def Expressions (budget : Nat) : Prop :=
   ∀ fuel context, Dynamic.SourceRuntimeValid program context index.source →
     invocation.evidence.Covers context → context.solvedRequirements = index.compilation.solvedRequirements →
@@ -428,6 +472,81 @@ def Expressions (budget : Nat) : Prop :=
       registry invocation (children index fuel) faults budget ∧
     CellAwareInvocationExpressionBounds.ReflectsBelow (attachment := attachment) bridge context model index
       registry invocation (children index fuel) faults budget
+
+/-- The expression actions of the body's compiler trees: a child of some transparent flow tree of the index's
+accepted body, at that child's fuel, scope and code. -/
+def reached (fuel : Nat) : GenericExpressionMeaning.Certificate :=
+  fun scope expression lowered =>
+    ∃ body : AcceptedNamedBodyFlow.Body index.policy index.fuel index.compilerSource index.scope index.statements
+        index.result index.reasonAt index.fellThrough index.escaped index.body,
+      body.tree.Transparent ∧ ∃ child ∈ body.tree.children,
+        child.fuel = fuel ∧ child.scope = scope ∧ child.expression = expression ∧ child.lowered = lowered
+
+/-- Accepted-expression meaning for exactly the expressions the body's statements lower, each at the scope its
+statement compiles it at. This is the only expression input of the statement closure. -/
+def ReachedExpressions (budget : Nat) : Prop :=
+  ∀ fuel context, Dynamic.SourceRuntimeValid program context index.source →
+    invocation.evidence.Covers context → context.solvedRequirements = index.compilation.solvedRequirements →
+    CellAwareInvocationExpressionBounds.PreservesBelow (attachment := attachment) bridge context model index
+      registry invocation (reached index fuel) faults budget ∧
+    CellAwareInvocationExpressionBounds.ReflectsBelow (attachment := attachment) bridge context model index
+      registry invocation (reached index fuel) faults budget
+
+section Reached
+variable {bridge index registry invocation faults}
+
+/-- A reached child is a lowering the compiler accepted. -/
+theorem reached_children {fuel : Nat} {scope : SourceCoreLocalCell.Scope} {expression : ExpressionId}
+    {lowered : SourceCoreBasic.LoweredExpr} (certified : reached index fuel scope expression lowered) :
+    children index fuel scope expression lowered := by
+  obtain ⟨_, _, child, _, rfl, rfl, rfl, rfl⟩ := certified
+  exact child.accepted
+
+/-- The compiler's lowering is a function, so an expression reached at a fuel and scope is reached at the code
+it is lowered to there. -/
+theorem reached_of_children {fuel : Nat} {scope : SourceCoreLocalCell.Scope} {expression : ExpressionId}
+    {lowered : SourceCoreBasic.LoweredExpr} (certified : ∃ code, reached index fuel scope expression code)
+    (generated : children index fuel scope expression lowered) : reached index fuel scope expression lowered := by
+  obtain ⟨code, certified⟩ := certified
+  have accepted : index.policy.lowerExpression fuel index.compilerSource scope expression index.reasonAt =
+      .ok code := reached_children certified
+  cases Except.ok.inj (accepted.symm.trans generated)
+  exact certified
+
+/-- The keys of a retained key list are reached at its fuel and scope when its children are. -/
+theorem keys_reached {fuel : Nat} {scope : SourceCoreLocalCell.Scope} {keys : List (ExpressionId × Ty)}
+    {codes : List SourceCoreBasic.LoweredExpr}
+    {generated : DataPatternValues.ListRel (DataPlaceCertificates.KeyGenerated index.policy.lowerExpression fuel
+      index.compilerSource scope index.reasonAt) keys codes}
+    (within : ∀ child ∈ AcceptedNamedBodyFlow.keyChildren fuel scope keys codes generated,
+      reached index child.fuel child.scope child.expression child.lowered) :
+    ∀ id ∈ keys.map Prod.fst, ∃ lowered, reached index fuel scope id lowered := by
+  induction keys generalizing codes with
+  | nil => intro _ member; cases member
+  | cons key rest ih =>
+    cases generated with
+    | cons _ remaining =>
+      intro id member
+      rcases List.mem_cons.mp member with rfl | member
+      · exact ⟨_, within _ (List.mem_cons_self ..)⟩
+      · exact ih (fun child other => within child (List.mem_cons_of_mem _ other)) id member
+
+/-- The meaning of every accepted expression gives the meaning of every reached one, which the compiler
+accepted (`reached_children`). -/
+theorem Expressions.reached {budget : Nat}
+    (expressions : Expressions (attachment := attachment) (receiving := receiving) (functions := functions) bridge
+      index registry invocation faults budget) :
+    ReachedExpressions (attachment := attachment) (receiving := receiving) (functions := functions) bridge index
+      registry invocation faults budget := by
+  intro fuel context runtime covers ledger
+  obtain ⟨preserve, reflect⟩ := expressions fuel context runtime covers ledger
+  refine ⟨?_, ?_⟩
+  · intro size smaller scope id lowered certified
+    exact preserve size smaller (reached_children certified)
+  · intro size smaller scope id lowered certified
+    exact reflect size smaller (reached_children certified)
+
+end Reached
 
 /-- Write inputs shared by statements and `for` header items: the metadata
 registry extension, fault interpretation of the body's own diagnostic words,
@@ -472,8 +591,9 @@ end
 section
 -- leanmerge: from Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedAssignments
 /-! The accepted bare-assignment and bit-not receipts of an actual body supply
-the flow heads used by the mixed-cell write theorems. A right-hand side
-certificate is the compiler's own child lowering; checker typing supplies
+the flow heads used by the mixed-cell write theorems. A right-hand side or key
+certificate is the compiler's own child lowering, which the body's statements
+reach (`CellAwareInvocationAcceptedInputs.reached`); checker typing supplies
 writability, and diagnostic words come from the body's own fault tables. The
 heads are at a Source of which the compiler's is a metadata view: the view
 keeps the root binder, and with the Source's route of a projected write, the
@@ -482,7 +602,6 @@ set_option autoImplicit false
 set_option Elab.async false
 namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedAssignments
 open Core Frontend SourceInference
-open CellAwareInvocationAcceptedTerminals (children)
 
 variable {compiled : SourceCoreUnifiedCompilation.Compiled} {bodyRelation : ActualBodyInvocation.BodyRelation}
 
@@ -586,8 +705,9 @@ theorem lower_view {context : SourceCoreCompatibleDataPlaces.Context} {signature
 
 /-- The head is stated over any Source of which the compiler's is a metadata view, so it can be used directly
 at the invocation's own Source: the view keeps the root binder, and the right side's node and type are the
-Source's. -/
-theorem bare_head_view (index : ActualBodyInvocation.Index compiled bodyRelation) {target : TypedSource}
+Source's. Its certificate is the reached right side's (`rhsReached`). -/
+theorem bare_head_view (index : ActualBodyInvocation.Index compiled ActualBodyInvocation.ReachedView)
+    {target : TypedSource}
     (view : LambdaMetadataViews.MetadataView target index.compilerSource) (unique : NodeOccurrencesUnique target)
     {fuel : Nat} {scope : SourceCoreLocalCell.Scope} {site : SourceCoreElaboration.ErrorSite}
     {assignment : AssignmentResolution} {operator : Syntax.ValueAssignOp} {rhs : ExpressionId}
@@ -595,10 +715,12 @@ theorem bare_head_view (index : ActualBodyInvocation.Index compiled bodyRelation
     (receipt : AcceptedBareAssignmentReceipt.Receipt index.policy fuel index.compilerSource scope site assignment
       operator rhs output next index.reasonAt code)
     (targetType : receipt.binder.scheme.body = assignment.target.type)
+    (rhsReached : CellAwareInvocationAcceptedInputs.reached index fuel scope rhs receipt.child)
     {context : SourceSemantics.Context} (typed : SourceAssignmentHasType target context assignment operator rhs)
     (administrative : Core.Context) :
     ∃ head : GenericAssignmentStatements.Head (.initial compiled.compatible.checked) target context
-        (children index fuel) scope administrative compiled.indexed.layouts.definitions assignment operator rhs,
+        (CellAwareInvocationAcceptedInputs.reached index fuel) scope administrative
+        compiled.indexed.layouts.definitions assignment operator rhs,
       code = head.emit next output ∧ head.invalid = index.invalidOperand site assignment.target.root operator := by
   have plain : SourceCoreCompatibleDataPlaces.takesElement assignment.target.projections = false := by
     rw [receipt.bare]; rfl
@@ -610,7 +732,10 @@ theorem bare_head_view (index : ActualBodyInvocation.Index compiled bodyRelation
   obtain ⟨node, found, _, _⟩ := CellAwareInvocationAcceptedSourceFacts.expression_node unique rhsTyped
   exact GenericAssignmentStatements.Head.of_lower_bare_with_token
     (expression := fun fuel _ => index.policy.lowerExpression fuel index.compilerSource) receipt.bare unique writable
-    rightTyped profile (fun _ generated => ⟨node, found, generated⟩) lowered
+    rightTyped profile
+    (fun _ generated =>
+      ⟨node, found, CellAwareInvocationAcceptedInputs.reached_of_children ⟨_, rhsReached⟩ generated⟩)
+    lowered
 
 /-- The accepted bare bit-not receipt supplies the unary flow head and its diagnostic word from this body's own
 fault table, at a Source of which the compiler's is a metadata view, which keeps the root binder. -/
@@ -633,8 +758,10 @@ theorem bitNot_head_view (index : ActualBodyInvocation.Index compiled bodyRelati
 /-- A projected write's head retains the compiler's ordered key and right-hand actions, its native typing and
 the prepared place used by reached diagnostics, at a Source of which the compiler's is a metadata view. The
 view keeps the root binder; the keys' types, which it does not keep, come from the Source's own route of the
-root binder (`routed`), which with the compiler's (`route`) keeps the place's description. -/
-theorem projected_head_view (index : ActualBodyInvocation.Index compiled bodyRelation) {target : TypedSource}
+root binder (`routed`), which with the compiler's (`route`) keeps the place's description. Its certificate is
+the reached keys' and right side's (`keysReached`, `rhsReached`). -/
+theorem projected_head_view (index : ActualBodyInvocation.Index compiled ActualBodyInvocation.ReachedView)
+    {target : TypedSource}
     (view : LambdaMetadataViews.MetadataView target index.compilerSource) (unique : NodeOccurrencesUnique target)
     {fuel : Nat} {scope : SourceCoreLocalCell.Scope} {site : SourceCoreElaboration.ErrorSite}
     {assignment : AssignmentResolution} {operator : Syntax.ValueAssignOp} {rhs : ExpressionId}
@@ -645,13 +772,18 @@ theorem projected_head_view (index : ActualBodyInvocation.Index compiled bodyRel
       assignment.target.projections assignment.target.type)
     (routed : AcceptedProjectedAssignmentRoute.Route target receipt.binder.scheme.body
       assignment.target.projections assignment.target.type)
+    (keysReached : ∀ child ∈ AcceptedNamedBodyFlow.keyChildren fuel scope receipt.place.keys receipt.keys
+      receipt.keysGenerated, CellAwareInvocationAcceptedInputs.reached index child.fuel child.scope child.expression
+        child.lowered)
+    (rhsReached : CellAwareInvocationAcceptedInputs.reached index fuel scope rhs receipt.child)
     {context : SourceSemantics.Context} (signatures : context.signatures = compiled.compatible.checked.signatures)
     (typed : SourceAssignmentHasType target context assignment operator rhs)
     (administrative : Core.Context) {result : Ty}
     (native : HasType (SourceCoreLocalCell.coreContext scope ++ administrative) code result
       compiled.indexed.layouts.definitions) :
     ∃ head : GenericAssignmentStatements.Head (.initial compiled.compatible.checked) target context
-        (children index fuel) scope administrative compiled.indexed.layouts.definitions assignment operator rhs,
+        (CellAwareInvocationAcceptedInputs.reached index fuel) scope administrative
+        compiled.indexed.layouts.definitions assignment operator rhs,
       code = head.emit next output ∧ head.invalid = index.invalidOperand site assignment.target.root operator ∧
       head.PreparedAt site fuel (index.invalidProjection site assignment.target.root)
         (index.missingDefault site assignment.target.root) := by
@@ -668,14 +800,18 @@ theorem projected_head_view (index : ActualBodyInvocation.Index compiled bodyRel
       · subst id
         obtain ⟨_, rhsTyped, _⟩ := id rightTyped
         obtain ⟨node, found, _, _⟩ := CellAwareInvocationAcceptedSourceFacts.expression_node unique rhsTyped
-        exact ⟨node, found, generated⟩
+        exact ⟨node, found, CellAwareInvocationAcceptedInputs.reached_of_children ⟨_, rhsReached⟩ generated⟩
       · obtain ⟨node, found, _⟩ := routed.key_typed unique (sourceTyped _ declaration) member
-        exact ⟨node, found, generated⟩) lowered native
+        exact ⟨node, found, CellAwareInvocationAcceptedInputs.reached_of_children
+          (CellAwareInvocationAcceptedInputs.keys_reached keysReached _ (receipt.keyIds ▸ member)) generated⟩)
+    lowered native
 
 /-- The projected unary head keeps the absent operand literal; only ordered keys are compiler children, each
 certified by its own accepted lowering. It is at a Source of which the compiler's is a metadata view, with the
-Source's own route of the root binder, as `projected_head_view` has it. -/
-theorem projected_bitNot_head_view (index : ActualBodyInvocation.Index compiled bodyRelation) {target : TypedSource}
+Source's own route of the root binder, as `projected_head_view` has it, and its certificate is the reached
+keys' (`keysReached`). -/
+theorem projected_bitNot_head_view (index : ActualBodyInvocation.Index compiled ActualBodyInvocation.ReachedView)
+    {target : TypedSource}
     (view : LambdaMetadataViews.MetadataView target index.compilerSource) (unique : NodeOccurrencesUnique target)
     {fuel : Nat} {scope : SourceCoreLocalCell.Scope} {site : SourceCoreElaboration.ErrorSite}
     {assignment : AssignmentResolution} {output : Ty} {next code : Expr}
@@ -685,13 +821,17 @@ theorem projected_bitNot_head_view (index : ActualBodyInvocation.Index compiled 
       assignment.target.projections assignment.target.type)
     (routed : AcceptedProjectedAssignmentRoute.Route target receipt.binder.scheme.body
       assignment.target.projections assignment.target.type)
+    (keysReached : ∀ child ∈ AcceptedNamedBodyFlow.keyChildren fuel scope receipt.place.keys receipt.keys
+      receipt.keysGenerated, CellAwareInvocationAcceptedInputs.reached index child.fuel child.scope child.expression
+        child.lowered)
     {context : SourceSemantics.Context} (signatures : context.signatures = compiled.compatible.checked.signatures)
     (typed : SourceBitNotAssignmentValid target context assignment)
     (administrative : Core.Context) {result : Ty}
     (native : HasType (SourceCoreLocalCell.coreContext scope ++ administrative) code result
       compiled.indexed.layouts.definitions) :
     ∃ head : CompatibleProjectedBitNotStatements.Head (.initial compiled.compatible.checked) target context
-        (children index fuel) scope administrative compiled.indexed.layouts.definitions assignment,
+        (CellAwareInvocationAcceptedInputs.reached index fuel) scope administrative
+        compiled.indexed.layouts.definitions assignment,
       code = head.emit next output ∧ head.invalid = index.invalidUnary site assignment.target.root ∧
       head.PreparedAt site fuel (index.invalidProjection site assignment.target.root)
         (index.missingDefault site assignment.target.root) := by
@@ -705,7 +845,60 @@ theorem projected_bitNot_head_view (index : ActualBodyInvocation.Index compiled 
     sourceTyped writable receipt.projected routed.elementFree (WideBitNotProfile.of_word_or_fixed receipt.sourceProfile)
     (fun id _ member generated _ => by
       obtain ⟨node, found, _⟩ := routed.key_typed unique (sourceTyped _ declaration) member
-      exact ⟨node, found, generated⟩) lowered native
+      exact ⟨node, found, CellAwareInvocationAcceptedInputs.reached_of_children
+        (CellAwareInvocationAcceptedInputs.keys_reached keysReached _ (receipt.keyIds ▸ member)) generated⟩)
+    lowered native
+
+/-- The head of a write to one element at the reached certificate: `element_head`'s, whose index and right side
+are reached (`keyReached`, `rhsReached`). -/
+theorem element_head_view (index : ActualBodyInvocation.Index compiled ActualBodyInvocation.ReachedView)
+    {target : TypedSource}
+    (view : LambdaMetadataViews.MetadataView target index.compilerSource) (unique : NodeOccurrencesUnique target)
+    {fuel : Nat} {scope : SourceCoreLocalCell.Scope} {site : SourceCoreElaboration.ErrorSite}
+    {assignment : AssignmentResolution} {operator : Syntax.ValueAssignOp} {rhs : ExpressionId}
+    {output : Ty} {next code : Expr}
+    (receipt : AcceptedElementAssignmentReceipt.Receipt index.policy fuel index.compilerSource scope site
+      assignment operator rhs output next index.reasonAt code)
+    (keyReached : CellAwareInvocationAcceptedInputs.reached index fuel scope receipt.key receipt.keyCode)
+    (rhsReached : CellAwareInvocationAcceptedInputs.reached index fuel scope rhs receipt.child)
+    {context : SourceSemantics.Context} (typed : SourceAssignmentHasType target context assignment operator rhs) :
+    ∃ head : CellAwareElementWriteHeads.Head (.initial compiled.compatible.checked) target context
+        (CellAwareInvocationAcceptedInputs.reached index fuel) scope assignment operator rhs,
+      code = head.emit next output ∧ head.invalidProjection = index.invalidProjection site assignment.target.root ∧
+        head.invalid = index.invalidOperand site assignment.target.root operator ∧
+        CompatiblePlaceMissingPreparationCoverage.concrete target assignment = true := by
+  obtain ⟨head, emitted, invalidProjection, invalid, concrete⟩ :=
+    CellAwareInvocationAcceptedElementWrites.element_head index view unique receipt typed
+  have sameKey : head.key = receipt.key := by simpa using head.single.symm.trans receipt.single
+  exact ⟨{ head with
+      keyChild := CellAwareInvocationAcceptedInputs.reached_of_children ⟨receipt.keyCode, sameKey ▸ keyReached⟩
+        head.keyChild
+      right := CellAwareInvocationAcceptedInputs.reached_of_children ⟨_, rhsReached⟩ head.right },
+    emitted, invalidProjection, invalid, concrete⟩
+
+/-- The head of an in-place `~` at one element at the reached certificate: `element_bitNot_head`'s, whose index
+is reached (`keyReached`). -/
+theorem element_bitNot_head_view (index : ActualBodyInvocation.Index compiled ActualBodyInvocation.ReachedView)
+    {target : TypedSource}
+    (view : LambdaMetadataViews.MetadataView target index.compilerSource) (unique : NodeOccurrencesUnique target)
+    {fuel : Nat} {scope : SourceCoreLocalCell.Scope} {site : SourceCoreElaboration.ErrorSite}
+    {assignment : AssignmentResolution} {output : Ty} {next code : Expr}
+    (receipt : AcceptedElementBitNotReceipt.Receipt index.policy fuel index.compilerSource scope site assignment
+      output next index.reasonAt code)
+    (keyReached : CellAwareInvocationAcceptedInputs.reached index fuel scope receipt.key receipt.keyCode)
+    {context : SourceSemantics.Context} (typed : SourceBitNotAssignmentValid target context assignment) :
+    ∃ head : CellAwareElementWriteHeads.BitNotHead (.initial compiled.compatible.checked) target context
+        (CellAwareInvocationAcceptedInputs.reached index fuel) scope assignment,
+      code = head.emit next output ∧ head.invalidProjection = index.invalidProjection site assignment.target.root ∧
+        head.invalid = index.invalidUnary site assignment.target.root ∧
+        CompatiblePlaceMissingPreparationCoverage.concrete target assignment = true := by
+  obtain ⟨head, emitted, invalidProjection, invalid, concrete⟩ :=
+    CellAwareInvocationAcceptedElementWrites.element_bitNot_head index view unique receipt typed
+  have sameKey : head.key = receipt.key := by simpa using head.single.symm.trans receipt.single
+  exact ⟨{ head with
+      keyChild := CellAwareInvocationAcceptedInputs.reached_of_children ⟨receipt.keyCode, sameKey ▸ keyReached⟩
+        head.keyChild },
+    emitted, invalidProjection, invalid, concrete⟩
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedAssignments
 end
@@ -724,7 +917,6 @@ open Core Frontend SourceInference GeneralHeap ReadOnly CompatiblePayload CorePr
 open CallableIndexedOwnedFunctionState CallableIndexedOwnedSourceAdmission
 open CallableIndexedOwnedAdmittedStagedFlowOutcomes (Represents Post)
 open AcceptedNamedBodyFlow (Items)
-open CellAwareInvocationAcceptedTerminals (children)
 open CellAwareInvocationAcceptedSourceFacts (expression_node)
 
 section Coverage
@@ -756,6 +948,19 @@ def ItemsCovered (semantic : TypedSource) {fuel scope items code}
         AcceptedProjectedAssignmentRoute.Route semantic receipt.binder.scheme.body assignment.target.projections
           assignment.target.type ∧ ItemsCovered semantic remaining
   | .assigning .. | .bitNotting .. => False
+
+/-- Every covered header is transparent. -/
+theorem ItemsCovered.transparent {semantic : TypedSource} {fuel scope items code}
+    (tree : Items policy source site result reasonAt next finalScope finish fuel scope items code)
+    (covered : ItemsCovered semantic tree) : tree.Transparent := by
+  induction tree with
+  | nil => trivial
+  | absent _ _ _ ih => exact ih covered
+  | initialized _ _ _ _ _ _ ih => exact ih covered.2
+  | discard _ _ _ ih => exact ih covered
+  | assigned _ _ _ ih | bitNotted _ _ _ ih => exact ih covered.2
+  | projectedAssigned _ _ _ ih | projectedBitNotted _ _ _ ih => exact ih covered.2.2
+  | assigning | bitNotting => cases covered
 
 end Coverage
 
@@ -882,10 +1087,11 @@ end Empty
 
 include bindings transport registered in
 /-- Induction over the accepted update items of one actual `for` statement.
-The parent statement and the original compilation authenticate declarations. -/
+The parent statement and the original compilation authenticate declarations,
+and every child of the items is reached. -/
 theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
-    (expressions : CellAwareInvocationAcceptedInputs.Expressions (attachment := attachment) (receiving := receiving)
-      (functions := functions) bridge index registry invocation faults budget)
+    (expressions : CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := attachment)
+      (receiving := receiving) (functions := functions) bridge index registry invocation faults budget)
     (writes : CellAwareInvocationAcceptedInputs.Writes (receiving := receiving) (functions := functions)
       (protocol := protocol) index invocation faults)
     (sourceEq : invocation.source = index.source) (unique : NodeOccurrencesUnique invocation.source)
@@ -903,6 +1109,8 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
       (tree : Items index.policy index.compilerSource (.occurrence parentId.occurrence) index.result index.reasonAt
         next finalScope (LocalLoop.fallthrough index.result) fuel scope items code),
       ItemsCovered index.source tree →
+      (∀ child ∈ tree.children,
+        CellAwareInvocationAcceptedInputs.reached index child.fuel child.scope child.expression child.lowered) →
       (∀ item ∈ items, item ∈ allInitial ++ allPost) →
       ∀ {control : ControlContext} {context final : SourceSemantics.Context},
         context.signatures = whole.compatible.checked.signatures →
@@ -917,10 +1125,10 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
   intro fuel scope items code tree
   induction tree with
   | nil same accepted =>
-    intro _ _ control context final _ _ _
+    intro _ _ _ control context final _ _ _
     exact post_empty bridge index producer registry invocation faults administrative budget
   | @absent fuel scope binder payload rest tail code projected remaining allocated tailIH =>
-    intro covered members control context final signatures typed native
+    intro covered childrenReached members control context final signatures typed native
     cases typed with
     | @cons _ _ middle _ _ _ headTyped restTyped =>
     cases headTyped with
@@ -932,7 +1140,8 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     obtain ⟨allocation, annotation, same, emitted⟩ := index.let_uninitialized_receipt allocated
     obtain ⟨_, native⟩ := native
     have tailNative := TypedLexicalWhile.Native.absent_child allocation annotation same (emitted ▸ native)
-    have tailBounds := tailIH covered (fun item member => members item (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered childrenReached
+      (fun item member => members item (List.mem_cons_of_mem _ member))
       nextSignatures restTyped ⟨_, tailNative⟩
     have present := members _ (List.mem_cons_self ..)
     exact ⟨CellAwareInvocationForPostAcceptedAllocation.absent_preserves bridge bindings model index producer
@@ -943,7 +1152,7 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
         payloadProjected allocated sourceEq tailBounds.2⟩
   | @initialized fuel scope binder expression payload rest tail code projected child generated childType
       remaining allocated tailIH =>
-    intro covered members control context final signatures typed native
+    intro covered childrenReached members control context final signatures typed native
     obtain ⟨mono, covered⟩ := covered
     have monomorphic : binder.scheme.quantified.isEmpty = true := by rw [mono]; rfl
     rw [if_pos monomorphic] at allocated
@@ -965,21 +1174,26 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     obtain ⟨allocation, annotation, same, emitted⟩ := index.let_initialized_receipt allocated
     obtain ⟨_, native⟩ := native
     have tailNative := TypedLexicalWhile.Native.initialized_child allocation annotation same (emitted ▸ native)
-    have tailBounds := tailIH covered (fun item member => members item (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered (fun child member => childrenReached child (List.mem_cons_of_mem _ member))
+      (fun item member => members item (List.mem_cons_of_mem _ member))
       nextSignatures restTyped ⟨_, tailNative⟩
     have present := members _ (List.mem_cons_self ..)
     exact ⟨CellAwareInvocationForPostAcceptedAllocation.initialized_preserves bridge bindings model index producer
         registered artifact checked parentReached parentFound parentForm present projected extended
-        initializerFound valueType initializerTyped (certificates := fun _ => children index fuel) generated
+        initializerFound valueType initializerTyped
+        (certificates := fun _ => CellAwareInvocationAcceptedInputs.reached index fuel)
+        (childrenReached _ (List.mem_cons_self ..))
         childType allocated sourceEq (fun context runtime covers ledger => (expressions fuel context runtime covers ledger).1)
         tailBounds.1,
       CellAwareInvocationForPostAcceptedAllocation.initialized_reflects bridge bindings model index producer
         registered artifact checked parentReached parentFound parentForm present projected extended
-        initializerFound valueType initializerTyped (certificates := fun _ => children index fuel) generated
+        initializerFound valueType initializerTyped
+        (certificates := fun _ => CellAwareInvocationAcceptedInputs.reached index fuel)
+        (childrenReached _ (List.mem_cons_self ..))
         childType allocated sourceEq (fun context runtime covers ledger => (expressions fuel context runtime covers ledger).2)
         tailBounds.2⟩
   | @discard fuel scope expression rest tail child generated remaining tailIH =>
-    intro covered members control context final signatures typed native
+    intro covered childrenReached members control context final signatures typed native
     cases typed with
     | cons headTyped restTyped =>
     cases headTyped with
@@ -987,19 +1201,22 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     obtain ⟨expressionNode, expressionFound, _, expressionTyped⟩ := expression_node sourceUnique expressionTyped
     obtain ⟨_, native⟩ := native
     obtain ⟨_, tailNative⟩ := TypedLexicalWhile.Native.discard_child native
-    have tailBounds := tailIH covered (fun item member => members item (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered (fun child member => childrenReached child (List.mem_cons_of_mem _ member))
+      (fun item member => members item (List.mem_cons_of_mem _ member))
       signatures restTyped ⟨_, tailNative⟩
     exact ⟨post_preserves_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationForPostDiscard.preserves bridge context model index producer
           registry invocation faults administrative scope expected index.result (sourceEq ▸ expressionFound)
-          (sourceEq ▸ expressionTyped) generated budget (expressions fuel context runtime covers ledger).1 tailBounds.1,
+          (sourceEq ▸ expressionTyped) (childrenReached _ (List.mem_cons_self ..)) budget
+          (expressions fuel context runtime covers ledger).1 tailBounds.1,
       post_reflects_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationForPostDiscard.reflects bridge context model index producer
           registry invocation faults administrative scope expected index.result (sourceEq ▸ expressionFound)
-          (sourceEq ▸ expressionTyped) generated budget (expressions fuel context runtime covers ledger).2 tailBounds.2⟩
+          (sourceEq ▸ expressionTyped) (childrenReached _ (List.mem_cons_self ..)) budget
+          (expressions fuel context runtime covers ledger).2 tailBounds.2⟩
   | assigning => intro covered; cases covered
   | @assigned fuel scope assignment operator expression rest tail code remaining receipt targetType tailIH =>
-    intro covered members control context final signatures typed native
+    intro covered childrenReached members control context final signatures typed native
     obtain ⟨view, covered⟩ := covered
     rw [← sourceEq] at view
     cases typed with
@@ -1007,10 +1224,12 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     cases headTyped with
     | assignValue assignmentTyped =>
     obtain ⟨head, emitted, invalid⟩ := CellAwareInvocationAcceptedAssignments.bare_head_view index
-      view unique receipt targetType (sourceEq ▸ assignmentTyped) administrative
+      view unique receipt targetType (childrenReached _ (List.mem_cons_self ..)) (sourceEq ▸ assignmentTyped)
+      administrative
     obtain ⟨_, native⟩ := native
     have tailNative := TypedImperative.Native.execute_continuation (emitted ▸ native)
-    have tailBounds := tailIH covered (fun item member => members item (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered (fun child member => childrenReached child (List.mem_cons_of_mem _ member))
+      (fun item member => members item (List.mem_cons_of_mem _ member))
       signatures restTyped ⟨_, tailNative⟩
     have token : AssignmentOperandDiagnostics.OperandsLaw (fun reason token => faults (.semantic reason) token)
         operator head.invalid := by
@@ -1028,7 +1247,7 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
           producer sourceEq unique head receipt.bare writes.extension token budget
           (expressions fuel context runtime covers ledger).2 tailBounds.2⟩
   | @projectedAssigned fuel scope assignment operator expression rest tail code remaining receipt route tailIH =>
-    intro covered members control context final signatures typed native
+    intro covered childrenReached members control context final signatures typed native
     obtain ⟨view, routed, covered⟩ := covered
     rw [← sourceEq] at view routed
     cases typed with
@@ -1037,9 +1256,13 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     | assignValue assignmentTyped =>
     obtain ⟨_, native⟩ := native
     obtain ⟨head, emitted, invalid, preparedAt⟩ := CellAwareInvocationAcceptedAssignments.projected_head_view index
-      view unique receipt route routed signatures (sourceEq ▸ assignmentTyped) administrative native
+      view unique receipt route routed (fun child member => childrenReached child (List.mem_append_left _ member))
+      (childrenReached _ (List.mem_append_right _ (List.mem_cons_self ..))) signatures (sourceEq ▸ assignmentTyped)
+      administrative native
     have tailNative := TypedImperative.Native.execute_continuation (emitted ▸ native)
-    have tailBounds := tailIH covered (fun item member => members item (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered (fun child member => childrenReached child
+        (List.mem_append_right _ (List.mem_cons_of_mem _ member)))
+      (fun item member => members item (List.mem_cons_of_mem _ member))
       signatures restTyped ⟨_, tailNative⟩
     have found : invocation.source.lookupStatement? parentId = some statement := view.statement parentFound
     have shapes := fun (sourceTyped : SourceAssignmentHasType invocation.source context assignment operator expression)
@@ -1059,7 +1282,7 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
           tailBounds.2⟩
   | bitNotting => intro covered; cases covered
   | @bitNotted fuel scope assignment rest tail code remaining receipt targetType tailIH =>
-    intro covered members control context final signatures typed native
+    intro covered childrenReached members control context final signatures typed native
     obtain ⟨view, covered⟩ := covered
     rw [← sourceEq] at view
     cases typed with
@@ -1070,7 +1293,8 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
       view receipt targetType (sourceEq ▸ assignmentTyped)
     obtain ⟨_, native⟩ := native
     have tailNative := TypedImperative.Native.execute_continuation (emitted ▸ native)
-    have tailBounds := tailIH covered (fun item member => members item (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered childrenReached
+      (fun item member => members item (List.mem_cons_of_mem _ member))
       signatures restTyped ⟨_, tailNative⟩
     have errors : head.Errors (fun reason token => faults (.semantic reason) token) := by
       show faults (.semantic (.invalidUnaryOperand .bitNot)) head.invalid
@@ -1084,7 +1308,7 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
       CellAwareInvocationForPostBitNot.reflects bridge transport functions producer head sourceEq errors
         budget tailBounds.2⟩
   | @projectedBitNotted fuel scope assignment rest tail code remaining receipt route tailIH =>
-    intro covered members control context final signatures typed native
+    intro covered childrenReached members control context final signatures typed native
     obtain ⟨view, routed, covered⟩ := covered
     rw [← sourceEq] at view routed
     cases typed with
@@ -1093,9 +1317,12 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     | assignBitNot assignmentTyped =>
     obtain ⟨_, native⟩ := native
     obtain ⟨head, emitted, invalid, preparedAt⟩ := CellAwareInvocationAcceptedAssignments.projected_bitNot_head_view
-      index view unique receipt route routed signatures (sourceEq ▸ assignmentTyped) administrative native
+      index view unique receipt route routed
+      (fun child member => childrenReached child (List.mem_append_left _ member)) signatures
+      (sourceEq ▸ assignmentTyped) administrative native
     have tailNative := TypedImperative.Native.execute_continuation (emitted ▸ native)
-    have tailBounds := tailIH covered (fun item member => members item (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered (fun child member => childrenReached child (List.mem_append_right _ member))
+      (fun item member => members item (List.mem_cons_of_mem _ member))
       signatures restTyped ⟨_, tailNative⟩
     have found : invocation.source.lookupStatement? parentId = some statement := view.statement parentFound
     have reachedErrors : SourceBitNotAssignmentValid invocation.source context assignment →
@@ -1122,10 +1349,11 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
 
 include bindings transport registered in
 /-- Induction over the accepted initializer items of one actual `for` statement.
-The exhausted list enters the loop terminal at the final initializer context. -/
+The exhausted list enters the loop terminal at the final initializer context,
+and every child of the items is reached. -/
 theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
-    (expressions : CellAwareInvocationAcceptedInputs.Expressions (attachment := attachment) (receiving := receiving)
-      (functions := functions) bridge index registry invocation faults budget)
+    (expressions : CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := attachment)
+      (receiving := receiving) (functions := functions) bridge index registry invocation faults budget)
     (writes : CellAwareInvocationAcceptedInputs.Writes (receiving := receiving) (functions := functions)
       (protocol := protocol) index invocation faults)
     (sourceEq : invocation.source = index.source) (unique : NodeOccurrencesUnique invocation.source)
@@ -1152,6 +1380,8 @@ theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat
       (tree : Items index.policy index.compilerSource (.occurrence parentId.occurrence) index.result index.reasonAt
         next finalScope finish fuel scope items code),
       ItemsCovered index.source tree →
+      (∀ child ∈ tree.children,
+        CellAwareInvocationAcceptedInputs.reached index child.fuel child.scope child.expression child.lowered) →
       (∀ item ∈ items, item ∈ allInitial ++ allPost) →
       ∀ {context : SourceSemantics.Context},
         context.signatures = whole.compatible.checked.signatures →
@@ -1168,12 +1398,12 @@ theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat
   intro fuel scope items code tree
   induction tree with
   | @nil fuel scope same accepted =>
-    intro _ _ context _ typed native
+    intro _ _ _ context _ typed native
     subst scope
     cases typed
     exact terminal native
   | @absent fuel scope binder payload rest tail code projected remaining allocated tailIH =>
-    intro covered members context signatures typed native
+    intro covered childrenReached members context signatures typed native
     cases typed with
     | @cons _ _ middle _ _ _ headTyped restTyped =>
     cases headTyped with
@@ -1185,7 +1415,8 @@ theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat
     obtain ⟨allocation, annotation, same, emitted⟩ := index.let_uninitialized_receipt allocated
     obtain ⟨_, native⟩ := native
     have tailNative := TypedLexicalWhile.Native.absent_child allocation annotation same (emitted ▸ native)
-    have tailBounds := tailIH covered (fun item member => members item (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered childrenReached
+      (fun item member => members item (List.mem_cons_of_mem _ member))
       nextSignatures restTyped ⟨_, tailNative⟩
     have present := members _ (List.mem_cons_self ..)
     exact ⟨CellAwareInvocationForInitialAcceptedAllocation.absent_preserves bridge bindings model index producer
@@ -1196,7 +1427,7 @@ theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat
         payloadProjected allocated sourceEq tailBounds.2⟩
   | @initialized fuel scope binder expression payload rest tail code projected child generated childType
       remaining allocated tailIH =>
-    intro covered members context signatures typed native
+    intro covered childrenReached members context signatures typed native
     obtain ⟨mono, covered⟩ := covered
     have monomorphic : binder.scheme.quantified.isEmpty = true := by rw [mono]; rfl
     rw [if_pos monomorphic] at allocated
@@ -1218,21 +1449,26 @@ theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat
     obtain ⟨allocation, annotation, same, emitted⟩ := index.let_initialized_receipt allocated
     obtain ⟨_, native⟩ := native
     have tailNative := TypedLexicalWhile.Native.initialized_child allocation annotation same (emitted ▸ native)
-    have tailBounds := tailIH covered (fun item member => members item (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered (fun child member => childrenReached child (List.mem_cons_of_mem _ member))
+      (fun item member => members item (List.mem_cons_of_mem _ member))
       nextSignatures restTyped ⟨_, tailNative⟩
     have present := members _ (List.mem_cons_self ..)
     exact ⟨CellAwareInvocationForInitialAcceptedAllocation.initialized_preserves bridge bindings model index producer
         registered artifact checked parentReached parentFound parentForm present projected extended
-        initializerFound valueType initializerTyped (certificates := fun _ => children index fuel) generated
+        initializerFound valueType initializerTyped
+        (certificates := fun _ => CellAwareInvocationAcceptedInputs.reached index fuel)
+        (childrenReached _ (List.mem_cons_self ..))
         childType allocated sourceEq (fun context runtime covers ledger => (expressions fuel context runtime covers ledger).1)
         tailBounds.1,
       CellAwareInvocationForInitialAcceptedAllocation.initialized_reflects bridge bindings model index producer
         registered artifact checked parentReached parentFound parentForm present projected extended
-        initializerFound valueType initializerTyped (certificates := fun _ => children index fuel) generated
+        initializerFound valueType initializerTyped
+        (certificates := fun _ => CellAwareInvocationAcceptedInputs.reached index fuel)
+        (childrenReached _ (List.mem_cons_self ..))
         childType allocated sourceEq (fun context runtime covers ledger => (expressions fuel context runtime covers ledger).2)
         tailBounds.2⟩
   | @discard fuel scope expression rest tail child generated remaining tailIH =>
-    intro covered members context signatures typed native
+    intro covered childrenReached members context signatures typed native
     cases typed with
     | cons headTyped restTyped =>
     cases headTyped with
@@ -1240,19 +1476,22 @@ theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat
     obtain ⟨expressionNode, expressionFound, _, expressionTyped⟩ := expression_node sourceUnique expressionTyped
     obtain ⟨_, native⟩ := native
     obtain ⟨_, tailNative⟩ := TypedLexicalWhile.Native.discard_child native
-    have tailBounds := tailIH covered (fun item member => members item (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered (fun child member => childrenReached child (List.mem_cons_of_mem _ member))
+      (fun item member => members item (List.mem_cons_of_mem _ member))
       signatures restTyped ⟨_, tailNative⟩
     exact ⟨initial_preserves_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationForInitialDiscard.preserves bridge context model index producer
           registry invocation faults administrative scope expected index.result (sourceEq ▸ expressionFound)
-          (sourceEq ▸ expressionTyped) generated budget (expressions fuel context runtime covers ledger).1 tailBounds.1,
+          (sourceEq ▸ expressionTyped) (childrenReached _ (List.mem_cons_self ..)) budget
+          (expressions fuel context runtime covers ledger).1 tailBounds.1,
       initial_reflects_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationForInitialDiscard.reflects bridge context model index producer
           registry invocation faults administrative scope expected index.result (sourceEq ▸ expressionFound)
-          (sourceEq ▸ expressionTyped) generated budget (expressions fuel context runtime covers ledger).2 tailBounds.2⟩
+          (sourceEq ▸ expressionTyped) (childrenReached _ (List.mem_cons_self ..)) budget
+          (expressions fuel context runtime covers ledger).2 tailBounds.2⟩
   | assigning => intro covered; cases covered
   | @assigned fuel scope assignment operator expression rest tail code remaining receipt targetType tailIH =>
-    intro covered members context signatures typed native
+    intro covered childrenReached members context signatures typed native
     obtain ⟨view, covered⟩ := covered
     rw [← sourceEq] at view
     cases typed with
@@ -1260,10 +1499,12 @@ theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat
     cases headTyped with
     | assignValue assignmentTyped =>
     obtain ⟨head, emitted, invalid⟩ := CellAwareInvocationAcceptedAssignments.bare_head_view index
-      view unique receipt targetType (sourceEq ▸ assignmentTyped) administrative
+      view unique receipt targetType (childrenReached _ (List.mem_cons_self ..)) (sourceEq ▸ assignmentTyped)
+      administrative
     obtain ⟨_, native⟩ := native
     have tailNative := TypedImperative.Native.execute_continuation (emitted ▸ native)
-    have tailBounds := tailIH covered (fun item member => members item (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered (fun child member => childrenReached child (List.mem_cons_of_mem _ member))
+      (fun item member => members item (List.mem_cons_of_mem _ member))
       signatures restTyped ⟨_, tailNative⟩
     have token : AssignmentOperandDiagnostics.OperandsLaw (fun reason token => faults (.semantic reason) token)
         operator head.invalid := by
@@ -1281,7 +1522,7 @@ theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat
           producer unique head receipt.bare (sourceEq ▸ assignmentTyped) writes.extension token budget
           (expressions fuel context runtime covers ledger).2 tailBounds.2⟩
   | @projectedAssigned fuel scope assignment operator expression rest tail code remaining receipt route tailIH =>
-    intro covered members context signatures typed native
+    intro covered childrenReached members context signatures typed native
     obtain ⟨view, routed, covered⟩ := covered
     rw [← sourceEq] at view routed
     cases typed with
@@ -1290,9 +1531,13 @@ theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat
     | assignValue assignmentTyped =>
     obtain ⟨_, native⟩ := native
     obtain ⟨head, emitted, invalid, preparedAt⟩ := CellAwareInvocationAcceptedAssignments.projected_head_view index
-      view unique receipt route routed signatures (sourceEq ▸ assignmentTyped) administrative native
+      view unique receipt route routed (fun child member => childrenReached child (List.mem_append_left _ member))
+      (childrenReached _ (List.mem_append_right _ (List.mem_cons_self ..))) signatures (sourceEq ▸ assignmentTyped)
+      administrative native
     have tailNative := TypedImperative.Native.execute_continuation (emitted ▸ native)
-    have tailBounds := tailIH covered (fun item member => members item (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered (fun child member => childrenReached child
+        (List.mem_append_right _ (List.mem_cons_of_mem _ member)))
+      (fun item member => members item (List.mem_cons_of_mem _ member))
       signatures restTyped ⟨_, tailNative⟩
     have found : invocation.source.lookupStatement? parentId = some statement := view.statement parentFound
     have shapes := fun (sourceTyped : SourceAssignmentHasType invocation.source context assignment operator expression)
@@ -1312,7 +1557,7 @@ theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat
           tailBounds.2⟩
   | bitNotting => intro covered; cases covered
   | @bitNotted fuel scope assignment rest tail code remaining receipt targetType tailIH =>
-    intro covered members context signatures typed native
+    intro covered childrenReached members context signatures typed native
     obtain ⟨view, covered⟩ := covered
     rw [← sourceEq] at view
     cases typed with
@@ -1323,7 +1568,8 @@ theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat
       view receipt targetType (sourceEq ▸ assignmentTyped)
     obtain ⟨_, native⟩ := native
     have tailNative := TypedImperative.Native.execute_continuation (emitted ▸ native)
-    have tailBounds := tailIH covered (fun item member => members item (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered childrenReached
+      (fun item member => members item (List.mem_cons_of_mem _ member))
       signatures restTyped ⟨_, tailNative⟩
     have errors : head.Errors (fun reason token => faults (.semantic reason) token) := by
       show faults (.semantic (.invalidUnaryOperand .bitNot)) head.invalid
@@ -1337,7 +1583,7 @@ theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat
       CellAwareInvocationForInitialBitNot.reflects bridge transport functions producer head (sourceEq ▸ assignmentTyped) errors
         budget tailBounds.2⟩
   | @projectedBitNotted fuel scope assignment rest tail code remaining receipt route tailIH =>
-    intro covered members context signatures typed native
+    intro covered childrenReached members context signatures typed native
     obtain ⟨view, routed, covered⟩ := covered
     rw [← sourceEq] at view routed
     cases typed with
@@ -1346,9 +1592,12 @@ theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat
     | assignBitNot assignmentTyped =>
     obtain ⟨_, native⟩ := native
     obtain ⟨head, emitted, invalid, preparedAt⟩ := CellAwareInvocationAcceptedAssignments.projected_bitNot_head_view
-      index view unique receipt route routed signatures (sourceEq ▸ assignmentTyped) administrative native
+      index view unique receipt route routed
+      (fun child member => childrenReached child (List.mem_append_left _ member)) signatures
+      (sourceEq ▸ assignmentTyped) administrative native
     have tailNative := TypedImperative.Native.execute_continuation (emitted ▸ native)
-    have tailBounds := tailIH covered (fun item member => members item (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered (fun child member => childrenReached child (List.mem_append_right _ member))
+      (fun item member => members item (List.mem_cons_of_mem _ member))
       signatures restTyped ⟨_, tailNative⟩
     have found : invocation.source.lookupStatement? parentId = some statement := view.statement parentFound
     have reachedErrors : SourceBitNotAssignmentValid invocation.source context assignment →
@@ -1442,10 +1691,11 @@ Branch bounds are required only at the exact compiler requests and their
 original Source contexts; the hidden scrutinee and every pattern binder are
 non-inputs by the runtime ownership of the body's local identities. The
 compiler's source is a metadata view of the original Source whose scrutinee
-keeps its node type (`scrutineeType`), which a view does not keep. -/
+keeps its node type (`scrutineeType`), which a view does not keep, and the
+scrutinee is a reached child (`scrutineeReached`). -/
 theorem correct (budget : Nat)
-    (expressions : CellAwareInvocationAcceptedInputs.Expressions (attachment := attachment) (receiving := receiving)
-      (functions := functions) bridge index registry invocation faults budget)
+    (expressions : CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := attachment)
+      (receiving := receiving) (functions := functions) bridge index registry invocation faults budget)
     (writes : CellAwareInvocationAcceptedInputs.Writes (receiving := receiving) (functions := functions)
       (protocol := protocol) index invocation faults)
     (catalog : SignatureCatalogWellFormed whole.compatible.checked.signatures)
@@ -1459,6 +1709,8 @@ theorem correct (budget : Nat)
     (form : node.form = .matchWith resolution)
     (receipt : AcceptedNamedMatchFlow.Receipt index.policy compilation index.compilerSource scope id resolution
       index.result index.reasonAt escaped fuel matchedCode)
+    (scrutineeReached : CellAwareInvocationAcceptedInputs.reached index receipt.childFuel scope resolution.scrutinee
+      receipt.child)
     (admitted : Admitted index compilation) (view : LambdaMetadataViews.MetadataView index.source index.compilerSource)
     (scrutineeType : (index.source.lookupExpression? resolution.scrutinee).map ExpressionNode.type =
       (index.compilerSource.lookupExpression? resolution.scrutinee).map ExpressionNode.type)
@@ -1579,7 +1831,7 @@ theorem correct (budget : Nat)
         intro childSize smaller childScope expression lowered certified
         rcases certified with ⟨rfl, rfl, rfl⟩
         exact (expressions receipt.childFuel context runtime covers sameLedger).1 childSize smaller
-          receipt.generated)
+          scrutineeReached)
       (fun request member childContext related _ => (contexts request member childContext related).1) innerWithin
   · intro size within mapping world actualContext environment canonical actual before store embedding value
       finalStore environments heaps locals agrees actualTyped runtime covers sameLedger sourceTyped initial admission
@@ -1601,7 +1853,7 @@ theorem correct (budget : Nat)
         intro childSize smaller childScope expression lowered certified
         rcases certified with ⟨rfl, rfl, rfl⟩
         exact (expressions receipt.childFuel context runtime covers sameLedger).2 childSize smaller
-          receipt.generated)
+          scrutineeReached)
       (fun request member childContext related _ => (contexts request member childContext related).2) innerWithin
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedMatches
@@ -1612,7 +1864,8 @@ section
 /-! The actual accepted compiler tree closes the mixed-cell statement flows.
 Every child is the action run by the compiler at its original source, scope and
 fuel. Fixed-control checker typing supplies the Source facts; expression
-meaning is supplied for exactly the expressions the compiler accepted. -/
+meaning is supplied for exactly the expressions the body's statements lower,
+the children of its tree (`CellAwareInvocationAcceptedInputs.ReachedExpressions`). -/
 set_option autoImplicit false
 set_option Elab.async false
 set_option maxRecDepth 4096
@@ -1621,7 +1874,6 @@ namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedFlow
 open Core Frontend SourceInference GeneralHeap ReadOnly CompatiblePayload CoreProof
 open CallableIndexedOwnedFunctionState CallableIndexedOwnedSourceAdmission
 open AcceptedNamedBodyFlow (Tree)
-open CellAwareInvocationAcceptedTerminals (children)
 open CellAwareInvocationAcceptedSourceFacts (head_form expression_node)
 open CellAwareGeneralizedSnapshotCode (snapshotInner snapshotSequence)
 
@@ -1695,6 +1947,30 @@ def Covered (semantic : TypedSource) (expected : TypeSystem.Ty)
         CellAwareInvocationAcceptedForItems.ItemsCovered semantic after ∧
         Covered semantic expected admitted generalized tail
   | _ => False
+
+/-- Every covered tree is transparent. -/
+theorem Covered.transparent {semantic : TypedSource} {expected : TypeSystem.Ty}
+    {admitted : SourceCoreCompatibleDataMatches.Context → Prop} {generalized : Prop} {mode : Bool} {escaped : Word}
+    {fuel scope statements code} (tree : Tree policy source result reasonAt mode escaped fuel scope statements code)
+    (covered : Covered semantic expected admitted generalized tree) : tree.Transparent := by
+  induction tree with
+  | nil | returning | returnUnit | tailValue | breaking | continuing => trivial
+  | initialized _ _ _ _ _ _ _ _ _ ih => exact ih covered.2
+  | absent _ _ _ _ _ _ ih => exact ih covered
+  | assigned _ _ _ _ _ _ ih | bitNotted _ _ _ _ _ _ ih | elementAssigned _ _ _ _ _ ih
+  | elementBitNotted _ _ _ _ _ ih => exact ih covered.2
+  | projectedAssigned _ _ _ _ _ _ ih | projectedBitNotted _ _ _ _ _ _ ih => exact ih covered.2.2
+  | discard _ _ _ _ _ _ ih => exact ih covered
+  | valueDiscard _ _ _ _ _ _ _ ih => exact ih covered.2
+  | block _ _ _ _ innerIH ih => exact ⟨innerIH covered.1, ih covered.2⟩
+  | conditional _ _ _ _ _ _ _ _ leftIH rightIH ih => exact ⟨leftIH covered.1, rightIH covered.2.1, ih covered.2.2⟩
+  | matched _ _ _ _ _ branchesIH ih =>
+    exact ⟨fun request member => branchesIH request member (covered.2.2.2.1 request member), ih covered.2.2.2.2⟩
+  | whileLoop _ _ _ _ _ _ _ _ innerIH ih => exact ⟨innerIH covered.1, ih covered.2⟩
+  | forLoop _ _ _ _ _ _ initial _ after _ innerIH ih =>
+    exact ⟨CellAwareInvocationAcceptedForItems.ItemsCovered.transparent initial covered.1, innerIH covered.2.1,
+      CellAwareInvocationAcceptedForItems.ItemsCovered.transparent after covered.2.2.1, ih covered.2.2.2⟩
+  | assigning | bitNotting | matching | forBoundary | boundary => cases covered
 
 end Coverage
 
@@ -1808,11 +2084,11 @@ end Validity
 include bindings transport registered in
 /-- Induction over the actual compiler tree. Each covered branch applies its
 existing flow theorem to the compiler's read, lowered children and allocation
-receipt; nested statement lists inherit reachability, checker typing and native
-typing from the enclosing compiled code. -/
+receipt; nested statement lists inherit reachability, reached children, checker
+typing and native typing from the enclosing compiled code. -/
 theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
-    (expressions : CellAwareInvocationAcceptedInputs.Expressions (attachment := attachment) (receiving := receiving)
-      (functions := functions) bridge index registry invocation faults budget)
+    (expressions : CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := attachment)
+      (receiving := receiving) (functions := functions) bridge index registry invocation faults budget)
     (writes : CellAwareInvocationAcceptedInputs.Writes (receiving := receiving) (functions := functions)
       (protocol := protocol) index invocation faults)
     (selectedBodies : Staging.Recursive.SelectedPreservation.SelectedBodies program registry)
@@ -1825,6 +2101,8 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
       (tree : Tree index.policy index.compilerSource index.result index.reasonAt mode escaped fuel scope statements code),
       Covered index.source expected (CellAwareInvocationAcceptedMatches.Admitted index)
         (CellAwareInvocationAcceptedInputs.Generalized (attachment := attachment) index) tree →
+      (∀ child ∈ tree.children,
+        CellAwareInvocationAcceptedInputs.reached index child.fuel child.scope child.expression child.lowered) →
       (∀ id ∈ statements, index.Site (.statement id)) →
       ∀ {control : ControlContext} {context final : SourceSemantics.Context} {facts : BodyFacts},
         control.returnType = expected →
@@ -1843,14 +2121,16 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
   intro mode escaped fuel scope statements code tree
   induction tree with
   | nil =>
-    intro allowed _ control context final facts _ _ _ _
+    intro allowed _ _ control context final facts _ _ _ _
     exact ⟨fun size _ => CellAwareInvocationEmptyFlow.preserves bridge context model index producer
         registry invocation faults administrative _ _ expected index.result allowed size,
       fun size _ => CellAwareInvocationEmptyFlow.reflects bridge context model index producer
         registry invocation faults administrative _ _ expected index.result allowed size,
       CellAwareInvocationAcceptedNative.fallthrough_word _⟩
   | @returning mode escaped fuel scope id rest node stored expression read form statementType child generated childType =>
-    intro _ reached control context final facts result signatures typed _
+    intro _ childrenReached reached control context final facts result signatures typed _
+    have childReached : CellAwareInvocationAcceptedInputs.reached index fuel scope expression child :=
+      childrenReached _ (List.mem_cons_self ..)
     have statementFound := index.statement_read_reached (reached id (List.mem_cons_self ..)).reached read
     obtain ⟨middle, restFacts, formTyped, _restTyped⟩ := head_form sourceUnique typed statementFound
     rw [form] at formTyped
@@ -1864,15 +2144,15 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     rw [ensure_eq childType, ← valueType]
     exact ⟨preserves_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationScopedTerminalFlow.preserves bridge producer unique head
-          (sourceEq ▸ expressionFound) (sourceEq ▸ expressionTyped) generated budget
+          (sourceEq ▸ expressionFound) (sourceEq ▸ expressionTyped) childReached budget
           ((expressions fuel context runtime covers ledger).1),
       reflects_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationScopedTerminalFlow.reflects bridge producer head
-          (sourceEq ▸ expressionFound) (sourceEq ▸ expressionTyped) generated budget
+          (sourceEq ▸ expressionFound) (sourceEq ▸ expressionTyped) childReached budget
           ((expressions fuel context runtime covers ledger).2),
       CellAwareInvocationAcceptedNative.returnValue_word _ _⟩
   | @returnUnit mode escaped fuel scope id rest node stored read form statementType unitType =>
-    intro _ reached control context final facts result signatures typed _
+    intro _ _ reached control context final facts result signatures typed _
     have statementFound := index.statement_read_reached (reached id (List.mem_cons_self ..)).reached read
     obtain ⟨middle, restFacts, formTyped, _restTyped⟩ := head_form sourceUnique typed statementFound
     rw [form] at formTyped
@@ -1888,7 +2168,7 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
       CellAwareInvocationAcceptedNative.returned_word _⟩
   | @initialized mode escaped fuel scope id rest node stored binder initializer payload tail code
       read form statementType projected child generated childType remaining allocated tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     obtain ⟨shape, tailCovered⟩ := covered
     have headReached := reached id (List.mem_cons_self ..)
     have statementFound := index.statement_read_reached headReached.reached read
@@ -1913,17 +2193,20 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
         exact signatures
       obtain ⟨initializerNode, initializerFound, valueType, initializerTyped⟩ :=
         expression_node sourceUnique initializerTyped
-      have tailBounds := tailIH tailCovered (fun other member => reached other (List.mem_cons_of_mem _ member))
+      have initializerReached : CellAwareInvocationAcceptedInputs.reached index fuel scope initializer child :=
+        childrenReached _ (List.mem_cons_self ..)
+      have tailBounds := tailIH tailCovered (fun child member => childrenReached child (List.mem_cons_of_mem _ member))
+        (fun other member => reached other (List.mem_cons_of_mem _ member))
         result nextSignatures restTyped ⟨_, tailNative⟩
       exact ⟨preserves_of_valid bridge index producer registry invocation faults administrative
           fun runtime covers ledger => CellAwareInvocationOrdinaryAcceptedAllocation.preserves bridge bindings model
             index producer registered registry invocation faults headReached.reached read form mono extended
-            childType allocated sourceEq initializerFound valueType initializerTyped generated budget
+            childType allocated sourceEq initializerFound valueType initializerTyped initializerReached budget
             (expressions fuel context runtime covers ledger).1 tailBounds.1,
         reflects_of_valid bridge index producer registry invocation faults administrative
           fun runtime covers ledger => CellAwareInvocationOrdinaryAcceptedAllocation.reflects bridge bindings model
             index producer registered registry invocation faults headReached.reached read form mono extended
-            childType allocated sourceEq initializerFound valueType initializerTyped generated budget
+            childType allocated sourceEq initializerFound valueType initializerTyped initializerReached budget
             (expressions fuel context runtime covers ledger).2 tailBounds.2.1,
         by
           intro _ typed
@@ -1955,7 +2238,8 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
       obtain ⟨initializerNode, initializerFound, valueType, _⟩ := expression_node sourceUnique initializerTyped
       obtain ⟨⟨parameters, lambdaResult, lambdaBody, initializerForm⟩, requirements, coercions⟩ :=
         lambdaShape initializerNode initializerFound
-      have tailBounds := tailIH tailCovered (fun other member => reached other (List.mem_cons_of_mem _ member))
+      have tailBounds := tailIH tailCovered (fun child member => childrenReached child (List.mem_cons_of_mem _ member))
+        (fun other member => reached other (List.mem_cons_of_mem _ member))
         result nextSignatures restTyped ⟨_, tailNative⟩
       have word : CellAwareInvocationAcceptedNative.WordFailure (SourceCoreLocalCell.coreContext scope ++ administrative)
           code whole.indexed.layouts.definitions := by
@@ -1996,7 +2280,7 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
           runtime covers sameLedger sourceTyped initial admitted authority physical owner sameLocation ready completed
   | @absent mode escaped fuel scope id rest node stored binder payload tail code
       read form statementType projected remaining allocated tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     have headReached := reached id (List.mem_cons_self ..)
     have statementFound := index.statement_read_reached headReached.reached read
     obtain ⟨middle, restFacts, formTyped, restTyped⟩ := head_form sourceUnique typed statementFound
@@ -2010,7 +2294,8 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     obtain ⟨allocation, annotation, same, emitted⟩ := index.let_uninitialized_receipt allocated
     obtain ⟨_, native⟩ := native
     have tailNative := TypedLexicalWhile.Native.absent_child allocation annotation same (emitted ▸ native)
-    have tailBounds := tailIH covered (fun other member => reached other (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered childrenReached
+      (fun other member => reached other (List.mem_cons_of_mem _ member))
       result nextSignatures restTyped ⟨_, tailNative⟩
     exact ⟨CellAwareInvocationAbsentAcceptedAllocation.preserves bridge bindings model index producer registered
         registry invocation faults headReached.reached read form mono extended allocated sourceEq payloadProjected
@@ -2024,7 +2309,7 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
   | assigning => intro covered; cases covered
   | @assigned mode escaped fuel scope id rest node stored assignment operator expression tail code
       read form statementType remaining receipt targetType tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     obtain ⟨view, tailCovered⟩ := covered
     rw [← sourceEq] at view
     have statementFound := index.statement_read_reached (reached id (List.mem_cons_self ..)).reached read
@@ -2033,10 +2318,12 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     cases formTyped with
     | assignValue assignmentTyped =>
     obtain ⟨head, emitted, invalid⟩ := CellAwareInvocationAcceptedAssignments.bare_head_view index
-      view unique receipt targetType (sourceEq ▸ assignmentTyped) administrative
+      view unique receipt targetType (childrenReached _ (List.mem_cons_self ..)) (sourceEq ▸ assignmentTyped)
+      administrative
     obtain ⟨_, native⟩ := native
     have tailNative := TypedImperative.Native.execute_continuation (emitted ▸ native)
-    have tailBounds := tailIH tailCovered (fun other member => reached other (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH tailCovered (fun child member => childrenReached child (List.mem_cons_of_mem _ member))
+      (fun other member => reached other (List.mem_cons_of_mem _ member))
       result signatures restTyped ⟨_, tailNative⟩
     have token : AssignmentOperandDiagnostics.OperandsLaw (fun reason token => faults (.semantic reason) token)
         operator head.invalid := by
@@ -2057,7 +2344,7 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
           exact tailBounds.2.2 (TypedImperative.Native.execute_continuation typed)⟩
   | @projectedAssigned mode escaped fuel scope id rest node stored assignment operator expression tail code
       read form statementType remaining receipt route tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     obtain ⟨view, routed, tailCovered⟩ := covered
     rw [← sourceEq] at view routed
     have statementFound := index.statement_read_reached (reached id (List.mem_cons_self ..)).reached read
@@ -2067,9 +2354,13 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     | assignValue assignmentTyped =>
     obtain ⟨_, native⟩ := native
     obtain ⟨head, emitted, invalid, preparedAt⟩ := CellAwareInvocationAcceptedAssignments.projected_head_view index
-      view unique receipt route routed signatures (sourceEq ▸ assignmentTyped) administrative native
+      view unique receipt route routed (fun child member => childrenReached child (List.mem_append_left _ member))
+      (childrenReached _ (List.mem_append_right _ (List.mem_cons_self ..))) signatures (sourceEq ▸ assignmentTyped)
+      administrative native
     have tailNative := TypedImperative.Native.execute_continuation (emitted ▸ native)
-    have tailBounds := tailIH tailCovered (fun other member => reached other (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH tailCovered (fun child member =>
+        childrenReached child (List.mem_append_right _ (List.mem_cons_of_mem _ member)))
+      (fun other member => reached other (List.mem_cons_of_mem _ member))
       result signatures restTyped ⟨_, tailNative⟩
     have found := sourceEq ▸ statementFound
     have shapes := fun (sourceTyped : SourceAssignmentHasType invocation.source context assignment operator expression)
@@ -2092,7 +2383,7 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
   | bitNotting => intro covered; cases covered
   | @bitNotted mode escaped fuel scope id rest node stored assignment tail code
       read form statementType remaining receipt targetType tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     obtain ⟨view, tailCovered⟩ := covered
     rw [← sourceEq] at view
     have statementFound := index.statement_read_reached (reached id (List.mem_cons_self ..)).reached read
@@ -2104,7 +2395,8 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
       view receipt targetType (sourceEq ▸ assignmentTyped)
     obtain ⟨_, native⟩ := native
     have tailNative := TypedImperative.Native.execute_continuation (emitted ▸ native)
-    have tailBounds := tailIH tailCovered (fun other member => reached other (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH tailCovered childrenReached
+      (fun other member => reached other (List.mem_cons_of_mem _ member))
       result signatures restTyped ⟨_, tailNative⟩
     have errors : head.Errors (fun reason token => faults (.semantic reason) token) := by
       show faults (.semantic (.invalidUnaryOperand .bitNot)) head.invalid
@@ -2121,7 +2413,7 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
           exact tailBounds.2.2 (TypedImperative.Native.execute_continuation typed)⟩
   | @projectedBitNotted mode escaped fuel scope id rest node stored assignment tail code
       read form statementType remaining receipt route tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     obtain ⟨view, routed, tailCovered⟩ := covered
     rw [← sourceEq] at view routed
     have statementFound := index.statement_read_reached (reached id (List.mem_cons_self ..)).reached read
@@ -2131,9 +2423,12 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     | assignBitNot assignmentTyped =>
     obtain ⟨_, native⟩ := native
     obtain ⟨head, emitted, invalid, preparedAt⟩ := CellAwareInvocationAcceptedAssignments.projected_bitNot_head_view
-      index view unique receipt route routed signatures (sourceEq ▸ assignmentTyped) administrative native
+      index view unique receipt route routed
+      (fun child member => childrenReached child (List.mem_append_left _ member)) signatures
+      (sourceEq ▸ assignmentTyped) administrative native
     have tailNative := TypedImperative.Native.execute_continuation (emitted ▸ native)
-    have tailBounds := tailIH tailCovered (fun other member => reached other (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH tailCovered (fun child member => childrenReached child (List.mem_append_right _ member))
+      (fun other member => reached other (List.mem_cons_of_mem _ member))
       result signatures restTyped ⟨_, tailNative⟩
     have found := sourceEq ▸ statementFound
     have reachedErrors : SourceBitNotAssignmentValid invocation.source context assignment →
@@ -2159,7 +2454,7 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
           exact tailBounds.2.2 (TypedImperative.Native.execute_continuation typed)⟩
   | @elementAssigned mode escaped fuel scope id rest node stored assignment operator expression tail code
       read form statementType remaining receipt tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     obtain ⟨view, tailCovered⟩ := covered
     rw [← sourceEq] at view
     have statementFound := index.statement_read_reached (reached id (List.mem_cons_self ..)).reached read
@@ -2167,11 +2462,14 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     rw [form] at formTyped
     cases formTyped with
     | assignValue assignmentTyped =>
-    obtain ⟨head, emitted, invalidProjection, _, concrete⟩ := CellAwareInvocationAcceptedElementWrites.element_head
-      index view unique receipt (sourceEq ▸ assignmentTyped)
+    obtain ⟨head, emitted, invalidProjection, _, concrete⟩ := CellAwareInvocationAcceptedAssignments.element_head_view
+      index view unique receipt (childrenReached _ (List.mem_cons_self ..))
+      (childrenReached _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))) (sourceEq ▸ assignmentTyped)
     obtain ⟨_, native⟩ := native
     have tailNative := CompatibleElementWrites.code_continuation (emitted ▸ native)
-    have tailBounds := tailIH tailCovered (fun other member => reached other (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH tailCovered (fun child member =>
+        childrenReached child (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ member)))
+      (fun other member => reached other (List.mem_cons_of_mem _ member))
       result signatures restTyped ⟨_, tailNative⟩
     have found := sourceEq ▸ statementFound
     have uninitializedReason :
@@ -2195,7 +2493,7 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
           exact tailBounds.2.2 (CompatibleElementWrites.code_continuation typed)⟩
   | @elementBitNotted mode escaped fuel scope id rest node stored assignment tail code
       read form statementType remaining receipt tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     obtain ⟨view, tailCovered⟩ := covered
     rw [← sourceEq] at view
     have statementFound := index.statement_read_reached (reached id (List.mem_cons_self ..)).reached read
@@ -2204,11 +2502,12 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     cases formTyped with
     | assignBitNot assignmentTyped =>
     obtain ⟨head, emitted, invalidProjection, _, concrete⟩ :=
-      CellAwareInvocationAcceptedElementWrites.element_bitNot_head index view unique receipt
-        (sourceEq ▸ assignmentTyped)
+      CellAwareInvocationAcceptedAssignments.element_bitNot_head_view index view unique receipt
+        (childrenReached _ (List.mem_cons_self ..)) (sourceEq ▸ assignmentTyped)
     obtain ⟨_, native⟩ := native
     have tailNative := CompatibleElementWrites.code_continuation (emitted ▸ native)
-    have tailBounds := tailIH tailCovered (fun other member => reached other (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH tailCovered (fun child member => childrenReached child (List.mem_cons_of_mem _ member))
+      (fun other member => reached other (List.mem_cons_of_mem _ member))
       result signatures restTyped ⟨_, tailNative⟩
     have found := sourceEq ▸ statementFound
     have uninitializedReason :
@@ -2231,32 +2530,37 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
           intro _ typed
           exact tailBounds.2.2 (CompatibleElementWrites.code_continuation typed)⟩
   | @discard mode escaped fuel scope id rest node stored expression tail read form child generated statementType remaining tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     have statementFound := index.statement_read_reached (reached id (List.mem_cons_self ..)).reached read
     obtain ⟨middle, restFacts, formTyped, restTyped⟩ := head_form sourceUnique typed statementFound
     rw [form] at formTyped
     cases formTyped with
     | expressionDiscard expressionTyped =>
     obtain ⟨expressionNode, expressionFound, _, expressionTyped⟩ := expression_node sourceUnique expressionTyped
+    have childReached : CellAwareInvocationAcceptedInputs.reached index fuel scope expression child :=
+      childrenReached _ (List.mem_cons_self ..)
     obtain ⟨_, native⟩ := native
     obtain ⟨_, tailNative⟩ := TypedLexicalWhile.Native.discard_child native
-    have tailBounds := tailIH covered (fun other member => reached other (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered (fun child member => childrenReached child (List.mem_cons_of_mem _ member))
+      (fun other member => reached other (List.mem_cons_of_mem _ member))
       result signatures restTyped ⟨_, tailNative⟩
     exact ⟨preserves_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationDiscardFlow.preserves bridge context model index producer
           registry invocation faults administrative scope mode expected index.result sourceEq unique
           (sourceEq ▸ statementFound) form (.inl rfl) (sourceEq ▸ expressionFound) (sourceEq ▸ expressionTyped)
-          generated budget (expressions fuel context runtime covers ledger).1 tailBounds.1,
+          childReached budget (expressions fuel context runtime covers ledger).1 tailBounds.1,
       reflects_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationDiscardFlow.reflects bridge context model index producer
           registry invocation faults administrative scope mode expected index.result sourceEq unique
           (sourceEq ▸ statementFound) form (.inl rfl) (sourceEq ▸ expressionFound) (sourceEq ▸ expressionTyped)
-          generated budget (expressions fuel context runtime covers ledger).2 tailBounds.2.1,
+          childReached budget (expressions fuel context runtime covers ledger).2 tailBounds.2.1,
       by
           intro _ typed
           exact tailBounds.2.2 (CellAwareInvocationAcceptedNative.discard_tail typed)⟩
   | @tailValue escaped fuel scope id node stored expression read form child generated statementType childType =>
-    intro covered reached control context final facts result signatures typed _
+    intro covered childrenReached reached control context final facts result signatures typed _
+    have childReached : CellAwareInvocationAcceptedInputs.reached index fuel scope expression child :=
+      childrenReached _ (List.mem_cons_self ..)
     have statementFound := index.statement_read_reached (reached id (List.mem_cons_self ..)).reached read
     obtain ⟨middle, restFacts, formTyped, _restTyped⟩ := head_form sourceUnique typed statementFound
     rw [form] at formTyped
@@ -2269,15 +2573,15 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     rw [ensure_eq childType, ← valueType]
     exact ⟨preserves_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationScopedTerminalFlow.preserves bridge producer unique head
-          (sourceEq ▸ expressionFound) (sourceEq ▸ expressionTyped) generated budget
+          (sourceEq ▸ expressionFound) (sourceEq ▸ expressionTyped) childReached budget
           ((expressions fuel context runtime covers ledger).1),
       reflects_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationScopedTerminalFlow.reflects bridge producer head
-          (sourceEq ▸ expressionFound) (sourceEq ▸ expressionTyped) generated budget
+          (sourceEq ▸ expressionFound) (sourceEq ▸ expressionTyped) childReached budget
           ((expressions fuel context runtime covers ledger).2),
       CellAwareInvocationAcceptedNative.returnValue_word _ _⟩
   | @valueDiscard mode escaped fuel scope id rest node stored expression tail read form notTail child generated statementType remaining tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     obtain ⟨modeFalse, covered⟩ := covered
     have statementFound := index.statement_read_reached (reached id (List.mem_cons_self ..)).reached read
     obtain ⟨middle, restFacts, formTyped, restTyped⟩ := head_form sourceUnique typed statementFound
@@ -2285,25 +2589,28 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     cases formTyped with
     | expressionValue expressionTyped =>
     obtain ⟨expressionNode, expressionFound, _, expressionTyped⟩ := expression_node sourceUnique expressionTyped
+    have childReached : CellAwareInvocationAcceptedInputs.reached index fuel scope expression child :=
+      childrenReached _ (List.mem_cons_self ..)
     obtain ⟨_, native⟩ := native
     obtain ⟨_, tailNative⟩ := TypedLexicalWhile.Native.discard_child native
-    have tailBounds := tailIH covered (fun other member => reached other (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH covered (fun child member => childrenReached child (List.mem_cons_of_mem _ member))
+      (fun other member => reached other (List.mem_cons_of_mem _ member))
       result signatures restTyped ⟨_, tailNative⟩
     exact ⟨preserves_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationDiscardFlow.preserves bridge context model index producer
           registry invocation faults administrative scope mode expected index.result sourceEq unique
           (sourceEq ▸ statementFound) form (.inr modeFalse) (sourceEq ▸ expressionFound) (sourceEq ▸ expressionTyped)
-          generated budget (expressions fuel context runtime covers ledger).1 tailBounds.1,
+          childReached budget (expressions fuel context runtime covers ledger).1 tailBounds.1,
       reflects_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationDiscardFlow.reflects bridge context model index producer
           registry invocation faults administrative scope mode expected index.result sourceEq unique
           (sourceEq ▸ statementFound) form (.inr modeFalse) (sourceEq ▸ expressionFound) (sourceEq ▸ expressionTyped)
-          generated budget (expressions fuel context runtime covers ledger).2 tailBounds.2.1,
+          childReached budget (expressions fuel context runtime covers ledger).2 tailBounds.2.1,
       by
           intro _ typed
           exact tailBounds.2.2 (CellAwareInvocationAcceptedNative.discard_tail typed)⟩
   | @block mode escaped fuel scope id rest node stored statements innerCode tail read form inner remaining innerIH tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     obtain ⟨innerCovered, tailCovered⟩ := covered
     have headReached := reached id (List.mem_cons_self ..)
     have statementFound := index.statement_read_reached headReached.reached read
@@ -2315,8 +2622,10 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     obtain ⟨⟨_, innerNative⟩, ⟨_, tailNative⟩⟩ := TypedLexicalWhile.Native.sequence_children native
     have innerReached : ∀ other ∈ statements, index.Site (.statement other) := fun other member =>
       headReached.statement_source_child statementFound (by rw [form]; simp [StatementForm.references, member])
-    have innerBounds := innerIH innerCovered innerReached result signatures innerTyped ⟨_, innerNative⟩
-    have tailBounds := tailIH tailCovered (fun other member => reached other (List.mem_cons_of_mem _ member))
+    have innerBounds := innerIH innerCovered (fun child member => childrenReached child (List.mem_append_left _ member))
+      innerReached result signatures innerTyped ⟨_, innerNative⟩
+    have tailBounds := tailIH tailCovered (fun child member => childrenReached child (List.mem_append_right _ member))
+      (fun other member => reached other (List.mem_cons_of_mem _ member))
       result signatures restTyped ⟨_, tailNative⟩
     exact ⟨CellAwareInvocationBlockFlow.preserves bridge context model index producer registry invocation faults
         administrative scope mode expected index.result sourceEq unique (sourceEq ▸ statementFound) form budget
@@ -2327,7 +2636,7 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
       CellAwareInvocationAcceptedNative.sequence_word _ _ _⟩
   | @conditional mode escaped fuel scope id rest node stored condition thenBody elseBody thenCode elseCode tail
       read form child generated conditionType left right remaining leftIH rightIH tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     obtain ⟨leftCovered, rightCovered, tailCovered⟩ := covered
     have headReached := reached id (List.mem_cons_self ..)
     have statementFound := index.statement_read_reached headReached.reached read
@@ -2357,28 +2666,36 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     obtain ⟨conditionTyped, ⟨_, _, thenTyped⟩, ⟨_, _, elseTyped⟩, sameMiddle⟩ := branches
     subst middle
     obtain ⟨conditionNode, conditionFound, nodeType, conditionTyped⟩ := expression_node sourceUnique conditionTyped
-    have leftBounds := leftIH leftCovered thenReached result signatures thenTyped ⟨_, thenNative⟩
-    have rightBounds := rightIH rightCovered elseReached result signatures elseTyped ⟨_, elseNative⟩
-    have tailBounds := tailIH tailCovered tailReached result signatures restTyped ⟨_, tailNative⟩
+    have conditionReached : CellAwareInvocationAcceptedInputs.reached index fuel scope condition ⟨.bool, childCode⟩ :=
+      childrenReached _ (List.mem_cons_self ..)
+    have leftBounds := leftIH leftCovered (fun child member => childrenReached child
+        (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ member))))
+      thenReached result signatures thenTyped ⟨_, thenNative⟩
+    have rightBounds := rightIH rightCovered (fun child member => childrenReached child
+        (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_right _ member))))
+      elseReached result signatures elseTyped ⟨_, elseNative⟩
+    have tailBounds := tailIH tailCovered (fun child member => childrenReached child
+        (List.mem_cons_of_mem _ (List.mem_append_right _ member)))
+      tailReached result signatures restTyped ⟨_, tailNative⟩
     exact ⟨preserves_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationConditionalFlow.preserves bridge context model index producer
           registry invocation faults administrative scope expected index.result
           (fun represented => CompatibleExpressionPrimitives.bool_fields represented)
-          (sourceEq ▸ conditionFound) nodeType (sourceEq ▸ conditionTyped) generated sourceEq unique
+          (sourceEq ▸ conditionFound) nodeType (sourceEq ▸ conditionTyped) conditionReached sourceEq unique
           (sourceEq ▸ statementFound) form budget (expressions fuel context runtime covers ledger).1
           leftBounds.1 rightBounds.1 tailBounds.1,
       reflects_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationConditionalFlow.reflects bridge context model index producer
           registry invocation faults administrative scope expected index.result
           (fun represented => CompatibleExpressionPrimitives.bool_fields represented)
-          (sourceEq ▸ conditionFound) nodeType (sourceEq ▸ conditionTyped) generated sourceEq unique
+          (sourceEq ▸ conditionFound) nodeType (sourceEq ▸ conditionTyped) conditionReached sourceEq unique
           (sourceEq ▸ statementFound) form budget (expressions fuel context runtime covers ledger).2
           leftBounds.2.1 rightBounds.2.1 tailBounds.2.1,
       CellAwareInvocationAcceptedNative.sequence_word _ _ _⟩
   | matching => intro covered; cases covered
   | @matched mode escaped fuel scope id rest node stored resolution matchedCode tail compilation
       read form receipt branches remaining branchIH tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     obtain ⟨admitted, view, scrutineeType, branchesCovered, tailCovered⟩ := covered
     have headReached := reached id (List.mem_cons_self ..)
     have statementFound := index.statement_read_reached headReached.reached read
@@ -2388,7 +2705,9 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     subst middle
     obtain ⟨_, native⟩ := native
     obtain ⟨⟨_, matchedNative⟩, ⟨_, tailNative⟩⟩ := TypedLexicalWhile.Native.sequence_children native
-    have tailBounds := tailIH tailCovered (fun other member => reached other (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH tailCovered (fun child member =>
+        childrenReached child (List.mem_cons_of_mem _ (List.mem_append_right _ member)))
+      (fun other member => reached other (List.mem_cons_of_mem _ member))
       result signatures restTyped ⟨_, tailNative⟩
     have branchReached : ∀ request (member : request ∈ receipt.requests),
         ∀ other ∈ request.statements, index.Site (.statement other) := by
@@ -2403,17 +2722,19 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
         exact List.mem_append_right _ (List.mem_map.mpr ⟨other, otherMember, rfl⟩)
     have matchBounds := CellAwareInvocationAcceptedMatches.correct bridge bindings index producer registered
       registry invocation faults administrative budget expressions writes catalog sourceEq unique headReached.reached
-      read form receipt admitted view scrutineeType
+      read form receipt (childrenReached _ (List.mem_cons_self ..)) admitted view scrutineeType
       (by
         intro request member _ _ _ _ childResult childSignatures childTyped childNative
-        have branchBounds := branchIH request member (branchesCovered request member) (branchReached request member)
-          childResult childSignatures childTyped childNative
+        have branchBounds := branchIH request member (branchesCovered request member)
+          (fun child childMember => childrenReached child (List.mem_cons_of_mem _ (List.mem_append_left _
+            (List.mem_flatMap.mpr ⟨⟨request, member⟩, List.mem_attach _ _, childMember⟩))))
+          (branchReached request member) childResult childSignatures childTyped childNative
         exact ⟨branchBounds.1, branchBounds.2.1⟩)
       result signatures typed ⟨_, matchedNative⟩ ⟨tailBounds.1, tailBounds.2.1⟩
     exact ⟨matchBounds.1, matchBounds.2, CellAwareInvocationAcceptedNative.sequence_word _ _ _⟩
   | @whileLoop mode escaped fuel scope id rest node stored condition body loopCode tail read form statementType
       child generated conditionType inner remaining innerIH tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     obtain ⟨innerCovered, tailCovered⟩ := covered
     have headReached := reached id (List.mem_cons_self ..)
     have statementFound := index.statement_read_reached headReached.reached read
@@ -2427,14 +2748,20 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     cases formTyped with
     | whileLoop conditionTyped bodyTyped =>
     obtain ⟨conditionNode, conditionFound, nodeType, conditionTyped⟩ := expression_node sourceUnique conditionTyped
+    have conditionReached : CellAwareInvocationAcceptedInputs.reached index fuel scope condition ⟨.bool, childCode⟩ :=
+      childrenReached _ (List.mem_cons_self ..)
     obtain ⟨_, native⟩ := native
     obtain ⟨⟨_, loopNative⟩, ⟨_, tailNative⟩⟩ := TypedLexicalWhile.Native.sequence_children native
     obtain ⟨⟨_, bodyNative⟩, loopTyped⟩ := TypedLexicalWhile.Native.while_body loopNative
     have innerReached : ∀ other ∈ body, index.Site (.statement other) := fun other member =>
       headReached.statement_source_child statementFound (by rw [form]; simp [StatementForm.references, member])
-    have innerBounds := innerIH innerCovered innerReached (control := control.enterLoop) result signatures bodyTyped
+    have innerBounds := innerIH innerCovered
+      (fun child member => childrenReached child (List.mem_cons_of_mem _ (List.mem_append_left _ member)))
+      innerReached (control := control.enterLoop) result signatures bodyTyped
       ⟨_, bodyNative⟩
-    have tailBounds := tailIH tailCovered (fun other member => reached other (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH tailCovered (fun child member =>
+        childrenReached child (List.mem_cons_of_mem _ (List.mem_append_right _ member)))
+      (fun other member => reached other (List.mem_cons_of_mem _ member))
       result signatures restTyped ⟨_, tailNative⟩
     refine ⟨?_, ?_, CellAwareInvocationAcceptedNative.sequence_word _ _ _⟩
     · intro size within mapping world actualContext environment canonical actual before store embedding
@@ -2443,7 +2770,7 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
       exact CellAwareInvocationLoopSequences.preserves bridge model producer transport
         (fun represented => CompatibleExpressionPrimitives.bool_fields represented) sourceEq
         (expressions fuel context runtime covers sameLedger).1 (sourceEq ▸ conditionFound) nodeType
-        (sourceEq ▸ conditionTyped) generated loopTyped innerBounds.1 unique (sourceEq ▸ statementFound) form
+        (sourceEq ▸ conditionTyped) conditionReached loopTyped innerBounds.1 unique (sourceEq ▸ statementFound) form
         tailBounds.1 within environments heaps locals agrees actualTyped runtime covers sameLedger sourceTyped
         initial admitted authority physical owner sameLocation ready trace
     · intro size within mapping world actualContext environment canonical actual before store embedding value finalStore
@@ -2452,11 +2779,11 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
       exact CellAwareInvocationLoopSequences.reflects bridge model producer transport
         (fun represented => CompatibleExpressionPrimitives.bool_fields represented) sourceEq
         (expressions fuel context runtime covers sameLedger).2 (sourceEq ▸ conditionFound) nodeType
-        (sourceEq ▸ conditionTyped) generated loopTyped innerBounds.2.1 (sourceEq ▸ statementFound) form
+        (sourceEq ▸ conditionTyped) conditionReached loopTyped innerBounds.2.1 (sourceEq ▸ statementFound) form
         tailBounds.2.1 within environments heaps locals agrees actualTyped runtime covers sameLedger sourceTyped
         initial admitted authority physical owner sameLocation ready completed
   | @breaking mode escaped fuel scope id rest node stored read form statementType =>
-    intro _ reached control context final facts _ _ _ _
+    intro _ _ reached control context final facts _ _ _ _
     have found := sourceEq ▸ index.statement_read_reached (reached id (List.mem_cons_self ..)).reached read
     exact ⟨fun size _ => CellAwareInvocationTransferFlow.breaking_preserves bridge context model index producer
         registry invocation faults administrative scope mode expected index.result unique found form size,
@@ -2464,7 +2791,7 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
         registry invocation faults administrative scope mode expected index.result found form size,
       CellAwareInvocationAcceptedNative.breaking_word _⟩
   | @continuing mode escaped fuel scope id rest node stored read form statementType =>
-    intro _ reached control context final facts _ _ _ _
+    intro _ _ reached control context final facts _ _ _ _
     have found := sourceEq ▸ index.statement_read_reached (reached id (List.mem_cons_self ..)).reached read
     exact ⟨fun size _ => CellAwareInvocationTransferFlow.continuing_preserves bridge context model index producer
         registry invocation faults administrative scope mode expected index.result unique found form size,
@@ -2474,7 +2801,7 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
   | @forLoop mode escaped fuel scope id rest node stored initializer condition post body loopScope postScope
       loopCode postCode initialCode tail read form statementType child generated conditionType initial inner after
       remaining innerIH tailIH =>
-    intro covered reached control context final facts result signatures typed native
+    intro covered childrenReached reached control context final facts result signatures typed native
     obtain ⟨initialCovered, innerCovered, afterCovered, tailCovered⟩ := covered
     have headReached := reached id (List.mem_cons_self ..)
     have statementFound := index.statement_read_reached headReached.reached read
@@ -2490,11 +2817,16 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     | @forLoop _ _ _ _ loopContext _ _ _ initialTyped conditionTyped bodyTyped postTyped =>
     have loopSignatures := CellAwareInvocationAcceptedSourceFacts.items_signatures initialTyped signatures
     obtain ⟨conditionNode, conditionFound, nodeType, conditionTyped⟩ := expression_node sourceUnique conditionTyped
+    have conditionReached :
+        CellAwareInvocationAcceptedInputs.reached index fuel loopScope condition ⟨.bool, childCode⟩ :=
+      childrenReached _ (List.mem_append_right _ (List.mem_cons_self ..))
     obtain ⟨_, native⟩ := native
     obtain ⟨⟨_, initialNative⟩, ⟨_, tailNative⟩⟩ := TypedLexicalWhile.Native.sequence_children native
     have innerReached : ∀ other ∈ body, index.Site (.statement other) := fun other member =>
       headReached.statement_source_child statementFound (by rw [form]; simp [StatementForm.references, member])
-    have tailBounds := tailIH tailCovered (fun other member => reached other (List.mem_cons_of_mem _ member))
+    have tailBounds := tailIH tailCovered (fun child member => childrenReached child
+        (List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_append_right _ member))))
+      (fun other member => reached other (List.mem_cons_of_mem _ member))
       result signatures restTyped ⟨_, tailNative⟩
     have terminal : (∃ nativeType, HasType (SourceCoreLocalCell.coreContext loopScope ++ administrative)
           (LocalLoop.iterate index.result childCode loopCode postCode escaped) nativeType
@@ -2508,28 +2840,34 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
       intro loopNative
       obtain ⟨_, loopNative⟩ := loopNative
       obtain ⟨⟨_, bodyNative⟩, ⟨_, postNative⟩, loopTyped⟩ := TypedImperativeFor.Native.iterate_children loopNative
-      have innerBounds := innerIH innerCovered innerReached (control := control.enterLoop) result loopSignatures
+      have innerBounds := innerIH innerCovered (fun child member => childrenReached child
+          (List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ member)))))
+        innerReached (control := control.enterLoop) result loopSignatures
         bodyTyped ⟨_, bodyNative⟩
       have postBounds := CellAwareInvocationAcceptedForItems.post_correct (expected := expected) bridge bindings
         transport index producer registered registry invocation faults administrative budget expressions writes sourceEq
         unique artifact checked
-        headReached.reached compilerFound form after afterCovered (fun item member => List.mem_append_right _ member)
+        headReached.reached compilerFound form after afterCovered (fun child member => childrenReached child
+          (List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_right _ member)))))
+        (fun item member => List.mem_append_right _ member)
         loopSignatures postTyped ⟨_, postNative⟩
       exact ⟨CellAwareInvocationAcceptedForItems.initial_preserves_of_valid bridge index producer registry invocation
           faults administrative fun runtime covers ledger => CellAwareInvocationForInitialTerminal.preserves bridge
             model producer transport (fun represented => CompatibleExpressionPrimitives.bool_fields represented)
             (expressions fuel _ runtime covers ledger).1 (sourceEq ▸ conditionFound) nodeType
-            (sourceEq ▸ conditionTyped) generated loopTyped innerBounds.1 postBounds.1 ⟨_, _, _, bodyTyped⟩
+            (sourceEq ▸ conditionTyped) conditionReached loopTyped innerBounds.1 postBounds.1 ⟨_, _, _, bodyTyped⟩
             ⟨_, _, postTyped⟩,
         CellAwareInvocationAcceptedForItems.initial_reflects_of_valid bridge index producer registry invocation
           faults administrative fun runtime covers ledger => CellAwareInvocationForInitialTerminal.reflects bridge
             model producer transport (fun represented => CompatibleExpressionPrimitives.bool_fields represented)
             (expressions fuel _ runtime covers ledger).2 (sourceEq ▸ conditionFound) nodeType
-            (sourceEq ▸ conditionTyped) generated loopTyped innerBounds.2.1 postBounds.2 ⟨_, _, _, bodyTyped⟩
+            (sourceEq ▸ conditionTyped) conditionReached loopTyped innerBounds.2.1 postBounds.2 ⟨_, _, _, bodyTyped⟩
             ⟨_, _, postTyped⟩⟩
     have initialBounds := CellAwareInvocationAcceptedForItems.initial_correct bridge bindings transport index producer
       registered registry invocation faults administrative budget expressions writes sourceEq unique artifact checked
-      headReached.reached compilerFound form terminal initial initialCovered (fun item member => List.mem_append_left _ member)
+      headReached.reached compilerFound form terminal initial initialCovered
+      (fun child member => childrenReached child (List.mem_append_left _ member))
+      (fun item member => List.mem_append_left _ member)
       signatures initialTyped ⟨_, initialNative⟩
     refine ⟨?_, ?_, CellAwareInvocationAcceptedNative.sequence_word _ _ _⟩
     · intro size within mapping world actualContext environment canonical actual before store embedding
@@ -2552,8 +2890,8 @@ include bindings transport registered in
 its compiler tree, footer and native result. Source executions of the original
 statements are related in both directions at the actual reached heap. -/
 theorem body_preserves [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
-    (expressions : CellAwareInvocationAcceptedInputs.Expressions (attachment := attachment) (receiving := receiving)
-      (functions := functions) bridge index registry invocation faults budget)
+    (expressions : CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := attachment)
+      (receiving := receiving) (functions := functions) bridge index registry invocation faults budget)
     (writes : CellAwareInvocationAcceptedInputs.Writes (receiving := receiving) (functions := functions)
       (protocol := protocol) index invocation faults)
     (selectedBodies : Staging.Recursive.SelectedPreservation.SelectedBodies program registry)
@@ -2619,6 +2957,7 @@ theorem body_preserves [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     exact TypedLexicalWhile.Native.finished_flow native
   have bound := (correct bridge bindings transport index producer registered registry invocation faults
     administrative budget expressions writes selectedBodies artifact checked sourceEq unique body.tree covered
+    (fun child member => ⟨body, Covered.transparent body.tree covered, child, member, rfl, rfl, rfl, rfl⟩)
     (fun _ member => index.site_root member)
     result signatures sourceTyped flowNative).1
   intro size within
@@ -2630,8 +2969,8 @@ include bindings transport registered in
 /-- Native completion of the same complete accepted body reconstructs an
 original Source execution, its body result and the reached heap. -/
 theorem body_reflects [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
-    (expressions : CellAwareInvocationAcceptedInputs.Expressions (attachment := attachment) (receiving := receiving)
-      (functions := functions) bridge index registry invocation faults budget)
+    (expressions : CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := attachment)
+      (receiving := receiving) (functions := functions) bridge index registry invocation faults budget)
     (writes : CellAwareInvocationAcceptedInputs.Writes (receiving := receiving) (functions := functions)
       (protocol := protocol) index invocation faults)
     (selectedBodies : Staging.Recursive.SelectedPreservation.SelectedBodies program registry)
@@ -2697,6 +3036,7 @@ theorem body_reflects [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     exact TypedLexicalWhile.Native.finished_flow native
   have bound := (correct bridge bindings transport index producer registered registry invocation faults
     administrative budget expressions writes selectedBodies artifact checked sourceEq unique body.tree covered
+    (fun child member => ⟨body, Covered.transparent body.tree covered, child, member, rfl, rfl, rfl, rfl⟩)
     (fun _ member => index.site_root member)
     result signatures sourceTyped flowNative).2.1
   intro size within

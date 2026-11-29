@@ -609,7 +609,7 @@ theorem preserves_root_selected
       (CallableIndexedOwnedPublicDiagnosticReceipts.assignments_prepared prepared diagnostic)
       artifact checked body covered native owner caller capture physical stable heapTyped argumentsTyped represented
       (heaps.includes CellAwareInvocationAcceptedNamedInvocation.cell_of_profiled) bodySelected allocated trace
-      expressions
+      (fun owner keyPhysical _ selected => (expressions owner keyPhysical selected).reached)
   have argumentsEvaluated := selected.arguments_evaluate represented store
   have actualReference :
       (payloads.reverse ++ SourceCoreCallableIndexedTemplates.globalEnvironment whole.indexed)[header.slot + root.types.length]? =
@@ -683,7 +683,7 @@ theorem reflects_root_selected
       (CallableIndexedOwnedPublicDiagnosticReceipts.assignments_prepared prepared diagnostic)
       artifact checked body covered native owner caller capture physical stable heapTyped argumentsTyped represented
       (heaps.includes CellAwareInvocationAcceptedNamedInvocation.cell_of_profiled) bodySelected bodyEvaluation
-      (expressions bodySize)
+      (fun owner keyPhysical _ selected => (expressions bodySize owner keyPhysical selected).reached)
   exact ⟨capture.named, size, environment, bound, finalContext, outcome, after, finalMap, finalWorld,
     allocated, trace, matched, result⟩
 

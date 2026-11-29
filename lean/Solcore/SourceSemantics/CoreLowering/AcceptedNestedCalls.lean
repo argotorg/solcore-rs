@@ -3971,12 +3971,12 @@ theorem expressions (size : Nat) :
           row.sameNamed row.sameLayouts row.sameGlobals row.sameBindings row.sameBody row.sameSolved row.projection
           support row.issued row.assignments artifact checked row.body row.covered row.native wellFormed smaller
           (fun calleeOwner calleeKey _ calleeSelected =>
-            ih smaller less callee calleeMember calleeAdmitted calleeOwner calleeKey calleeSelected)
+            (ih smaller less callee calleeMember calleeAdmitted calleeOwner calleeKey calleeSelected).reached)
       · exact CellAwareInvocationAcceptedNamedApplication.reflects profile receiver callee row.generation row.record
           row.sameNamed row.sameLayouts row.sameGlobals row.sameBindings row.sameBody row.sameSolved row.projection
           support row.issued row.assignments artifact checked row.body row.covered row.native smaller row.bodySelected
           (fun calleeOwner calleeKey _ calleeSelected =>
-            ih smaller less callee calleeMember calleeAdmitted calleeOwner calleeKey calleeSelected)
+            (ih smaller less callee calleeMember calleeAdmitted calleeOwner calleeKey calleeSelected).reached)
     let row := rows header member admitted
     have sizes : ∀ callee, callee ∈ headers → called callee.instantiation →
         callee.globals = whole.indexed.base.globals.length :=
@@ -4012,8 +4012,8 @@ theorem preserves (header : Header whole (Program.ofChecked whole.sourceProgram)
     row.sameNamed row.sameLayouts row.sameGlobals row.sameBindings row.sameBody row.sameSolved row.projection
     support row.issued row.assignments artifact checked row.body row.covered row.native wellFormed size
     (fun owner keyPhysical _ selected =>
-      expressions profile receiver support artifact checked wellFormed rows size header member admitted owner
-        keyPhysical selected)
+      (expressions profile receiver support artifact checked wellFormed rows size header member admitted owner
+        keyPhysical selected).reached)
 
 include profile receiver support artifact checked wellFormed rows in
 /-- The direct-call head's native application input holds for every admitted
@@ -4027,8 +4027,8 @@ theorem reflects (header : Header whole (Program.ofChecked whole.sourceProgram))
     row.sameNamed row.sameLayouts row.sameGlobals row.sameBindings row.sameBody row.sameSolved row.projection
     support row.issued row.assignments artifact checked row.body row.covered row.native size row.bodySelected
     (fun owner keyPhysical _ selected =>
-      expressions profile receiver support artifact checked wellFormed rows size header member admitted owner
-        keyPhysical selected)
+      (expressions profile receiver support artifact checked wellFormed rows size header member admitted owner
+        keyPhysical selected).reached)
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedCallFamily
 end
