@@ -124,6 +124,7 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
   (caller : Header whole (Program.ofChecked whole.sourceProgram)) (sameNamed : caller.named = named)
   (member : caller ∈ headers)
   (issued : CallableIndexedOwnedContextualLambdaIssuedRecipes.IssuedAt whole.indexed diagnostics)
+  (issuer : CellAwareNamedDiagnosticIssuer.Named whole.indexed named (diagnostics.reasonAt named.signature.key))
   (inputs : (CallableIndexedNamedGeneration.source named).inputs = named.inputs.map Prod.fst)
   (native : ∃ nativeType, HasType (SourceCoreLocalCell.coreContext (rowIndex generation record).scope ++
       RecursiveNamedLambdaFormationHeads.nativePrefix (values := .initial whole.compatible.checked) caller)
@@ -199,7 +200,7 @@ private theorem site_inputs (sourceEq : invocation.source = (rowIndex generation
   exact ⟨rootFuel, lambdaFuel, ⟨receipt⟩, copiedScope,
     receipt.scope_nodup profile issued sourceNamed context typed, typed⟩
 
-include closed lambdas sameNamed member issued inputs native in
+include closed lambdas sameNamed member issued issuer inputs native in
 /-- Every reached child of a named row whose accepted expressions are nested
 sites or lambda sites preserves its staged Source execution at a grade, given
 the bounds of the row's nested children at the grade. -/
@@ -228,10 +229,10 @@ theorem reached_preserves (fuel : Nat) {context : SourceSemantics.Context}
         context
     exact CellAwareInvocationAcceptedLambdaBounds.preserves callerBridge
       (fun state => ((CallableIndexedOwnedPhysicalCanonicalState.caller 1).slots state).1) generation record member
-      receipt rfl copiedScope scopeNodup sameLedger profile issued sourceEq typed rfl faults
+      receipt rfl copiedScope scopeNodup sameLedger profile issued issuer sourceEq typed rfl faults
       sourceRuntime.graph.nodeOccurrencesUnique sourceRuntime covers size ⟨rfl, rfl, rfl⟩
 
-include closed lambdas sameNamed member issued inputs native in
+include closed lambdas sameNamed member issued issuer inputs native in
 /-- Every completed native run of a reached child of a named row whose
 accepted expressions are nested sites or lambda sites reconstructs a Source
 grade, outcome and heap, given the bounds of the row's nested children at the
@@ -261,10 +262,10 @@ theorem reached_reflects (fuel : Nat) {context : SourceSemantics.Context}
         context
     exact CellAwareInvocationAcceptedLambdaBounds.reflects callerBridge
       (fun state => ((CallableIndexedOwnedPhysicalCanonicalState.caller 1).slots state).1) generation record member
-      receipt rfl copiedScope scopeNodup sameLedger profile issued sourceEq typed rfl faults
+      receipt rfl copiedScope scopeNodup sameLedger profile issued issuer sourceEq typed rfl faults
       sourceRuntime.graph.nodeOccurrencesUnique sourceRuntime covers size ⟨rfl, rfl, rfl⟩
 
-include closed lambdas sameNamed member issued inputs native in
+include closed lambdas sameNamed member issued issuer inputs native in
 /-- A named row whose accepted expressions are nested sites or lambda sites
 discharges the reached-expression input of the statement closure at the root
 function model at a budget, from the inputs `expressions` takes for a row
@@ -310,7 +311,7 @@ theorem reached_expressions [RecursiveStageMeaning.FaultTokens faults]
       (functions := rootFunctions) callerBridge (rowIndex generation record) registry invocation faults budget := by
   intro fuel context runtime covers sameLedger
   refine ⟨fun size smaller => ?_, fun size smaller => ?_⟩
-  · exact reached_preserves generation record called closed lambdas caller sameNamed member issued inputs native
+  · exact reached_preserves generation record called closed lambdas caller sameNamed member issued issuer inputs native
       profile owner keyPhysical registry invocation faults fuel sourceEq runtime covers sameLedger size
       (preserves generation record called owner keyPhysical registry invocation faults fuel sourceEq extension reads
         (CallableIndexedLambdaValues.identity_faithful whole.indexed)
@@ -324,7 +325,7 @@ theorem reached_expressions [RecursiveStageMeaning.FaultTokens faults]
         (fun represented => CellAwareInvocationAcceptedIndirectReceipts.named_origins profile represented)
         gateFaults guardFrames
         (fun plan either => preservedApplications plan (either.resolve_right fun impossible => impossible)))
-  · exact reached_reflects generation record called closed lambdas caller sameNamed member issued inputs native
+  · exact reached_reflects generation record called closed lambdas caller sameNamed member issued issuer inputs native
       profile owner keyPhysical registry invocation faults fuel sourceEq runtime covers sameLedger size
       (reflects generation record called owner keyPhysical registry invocation faults fuel sourceEq extension reads
         (CallableIndexedLambdaValues.identity_faithful whole.indexed)

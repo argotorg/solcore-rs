@@ -613,14 +613,12 @@ abbrev lambdaIndex {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Sco
   .lambda (lambdaBody site)
 
 /-- The static receipts of the body of a closure an accepted lambda site formed:
-the row's issued diagnostics and assignment inventory and a covered accepted
-tree of the body. -/
+a covered accepted tree of the body. The row's issued diagnostics are the leaf's
+(`AcceptedCode.issued`), and its assignment inventory follows from them
+(`CallableIndexedOwnedIssuedAssignmentRecipes.assignments_prepared`). -/
 structure Bodies {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
     {code : CallableIndexedLambdaValues.Code whole.indexed function scope administrative}
     (site : CellAwarePhysicalFunctionOrigins.AcceptedCode code) : Prop where
-  issued : CallableIndexedOwnedContextualLambdaIssuedRecipes.IssuedAt whole.indexed site.diagnostics
-  assignments : ∃ first, SourceCoreAssignmentFaultSites.prepare
-    (CallableIndexedNamedGeneration.source site.caller.named) first = .ok site.generation.own.assignments
   covered : ∃ receipt : AcceptedNamedBodyFlow.Body (lambdaIndex site).policy (lambdaIndex site).fuel
       (lambdaIndex site).compilerSource (lambdaIndex site).scope (lambdaIndex site).statements
       (lambdaIndex site).result (lambdaIndex site).reasonAt (lambdaIndex site).fellThrough
@@ -791,15 +789,16 @@ private theorem site_ownership {function : Dynamic.Closure} {scope : SourceCoreL
 place diagnostics and owner of `Index.lambda` are those of the row. -/
 def writes {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
     {code : CallableIndexedLambdaValues.Code whole.indexed function scope administrative}
-    (site : CellAwarePhysicalFunctionOrigins.AcceptedCode code) (bodies : Bodies site)
-    {invocation : Staging.Recursive.Scope}
+    (site : CellAwarePhysicalFunctionOrigins.AcceptedCode code) {invocation : Staging.Recursive.Scope}
     (sourceEq : invocation.source = function.source) :
     CellAwareInvocationAcceptedInputs.Writes (receiving := completion.result.context.registry)
       (functions := rootFunctions) (protocol := CallableIndexedOwnedPhysicalCanonicalState.protocol headers keys 1)
       (lambdaIndex site) invocation faults :=
   { CellAwareInvocationAcceptedNamedInvocation.writes (headers := headers) (bodyRegistry := bodyRegistry)
       (semanticFaults := semanticFaults) profile site.generation
-      (CallableIndexedActualNamedSourceReceipts.header_record whole site.caller) bodies.issued bodies.assignments
+      (CallableIndexedActualNamedSourceReceipts.header_record whole site.caller) site.issued
+      (CallableIndexedOwnedIssuedAssignmentRecipes.assignments_prepared site.caller.selected site.generation
+        site.issued)
       receiver
       (protocol := CallableIndexedOwnedPhysicalCanonicalState.protocol headers keys 1) (sourceEq.trans site.source)
       (site.source ▸ site.unique) with }
@@ -1028,7 +1027,7 @@ theorem preserves (size : Nat)
       (keys := keys) 1 accepted)
     (CallableIndexedAmbient.frame_registered whole.indexed) stages child faults captured.administrative
     (Staging.Recursive.Size.stepSize [bodySize]) (expressions selected)
-    (writes profile receiver site bodies sourceEq) support.registryBodies artifact checked sourceEq
+    (writes profile receiver site sourceEq) support.registryBodies artifact checked sourceEq
     (sourceEq ▸ site.unique) (control := {returnType := function.resultType})
     (expected := function.resultType) rfl rfl
     (body_signatures site bodyRuntime.1) functionTyped (result_projection site) receipt
@@ -1163,7 +1162,7 @@ theorem reflects (size : Nat)
       (catalog := CompatibleEquality.storageCatalog whole.compatible.checked.catalog) (headers := headers)
       (keys := keys) 1 accepted)
     (CallableIndexedAmbient.frame_registered whole.indexed) stages child faults captured.administrative size
-    (expressions selected) (writes profile receiver site bodies sourceEq) support.registryBodies
+    (expressions selected) (writes profile receiver site sourceEq) support.registryBodies
     artifact checked sourceEq (sourceEq ▸ site.unique) (control := {returnType := function.resultType})
     (expected := function.resultType) rfl rfl (body_signatures site bodyRuntime.1) functionTyped
     (result_projection site) receipt covered (body_native site)

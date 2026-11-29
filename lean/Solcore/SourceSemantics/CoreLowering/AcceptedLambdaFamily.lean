@@ -167,6 +167,31 @@ theorem LambdaRow.sourceInputs {called : DeclarationInstantiation → Prop}
   rw [header.agreement.source, row.sameNamed, row.sameBindings] at inputs
   exact inputs
 
+/-- A closure an accepted lambda site of a lambda row's header formed has the
+row's issued diagnostics: the base and the places of both are the program's
+issued ones, so the leaf's compilation has the row's fault-site function. -/
+theorem LambdaRow.tie {called : DeclarationInstantiation → Prop}
+    {header : Header whole (Program.ofChecked whole.sourceProgram)}
+    (row : LambdaRow (headers := headers) called header) {function : Dynamic.Closure}
+    {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
+    {code : CallableIndexedLambdaValues.Code whole.indexed function scope administrative}
+    (site : CellAwarePhysicalFunctionOrigins.AcceptedCode code) (same : site.caller = header) :
+    site.diagnostics.base = row.diagnostics.base ∧ site.diagnostics.places = row.diagnostics.places ∧
+      site.generation.own = row.generation.own ∧
+      site.diagnostics.reasonAt site.caller.named.signature.key = row.diagnostics.reasonAt row.named.signature.key := by
+  obtain ⟨issued, present, base, places⟩ := site.issued
+  obtain ⟨rowIssued, rowPresent, rowBase, rowPlaces⟩ := row.issued
+  cases Option.some.inj (present.symm.trans rowPresent)
+  obtain ⟨reasonIssued, reasonPresent, reasonEq, _⟩ := site.issuer
+  obtain ⟨rowReasonIssued, rowReasonPresent, rowReasonEq, _⟩ := row.issuer
+  cases Option.some.inj (reasonPresent.symm.trans rowReasonPresent)
+  have sameBase := base.trans rowBase.symm
+  have key : site.caller.named.signature.key = row.named.signature.key := by rw [same, row.sameNamed]
+  refine ⟨sameBase, places.trans rowPlaces.symm, ?_, by rw [reasonEq, rowReasonEq, key]⟩
+  have siteOwn := site.generation.diagnostic
+  rw [sameBase, key] at siteOwn
+  exact Option.some.inj (siteOwn.symm.trans row.generation.diagnostic)
+
 variable {bodyRegistry : SourceCoreRawMetadata.Registry} {semanticFaults : FunctionCalls.FaultRep}
   (profile : whole.compatible.checked.catalog.callableContracts = true)
   {completion : CallableIndexedOwnedPublicFaultReceivers.Receiver whole.indexed}
@@ -249,7 +274,7 @@ theorem reached (size : Nat) :
         callee.globals = whole.indexed.base.globals.length :=
       fun callee calleeMember calleeAdmitted => (rows callee calleeMember calleeAdmitted).sameGlobals
     exact CellAwareInvocationAcceptedNestedExpressions.reached_expressions row.generation row.record called
-      row.closed row.lambdas header row.sameNamed member row.issued row.sourceInputs row.native profile owner
+      row.closed row.lambdas header row.sameNamed member row.issued row.issuer row.sourceInputs row.native profile owner
       keyPhysical stages child faults size (lambda_row_source row selected) completion.result.extension
       (CellAwareInvocationAcceptedNamedInvocation.reads row.generation row.record row.issuer receiver
         (lambda_row_unique support row))
@@ -398,7 +423,7 @@ theorem reached_of_family {called : DeclarationInstantiation → Prop}
     CellAwareInvocationAcceptedNamedHeaders.static_inputs prepared aligned ready entryMember (support.certified header)
   exact CellAwareInvocationAcceptedNestedExpressions.reached_expressions prepared.compilation
     (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned) called closed lambdas header aligned.named
-    selected.member (CallableIndexedOwnedIssuedAssignmentRecipes.of_prepared prepared diagnostic) inputs native
+    selected.member (CallableIndexedOwnedIssuedAssignmentRecipes.of_prepared prepared diagnostic) issuer inputs native
     callableProfile owner keyPhysical stages child faults size sourceEq completion.result.extension
     (CellAwareInvocationAcceptedNamedInvocation.reads prepared.compilation
       (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned) issuer receiver unique)

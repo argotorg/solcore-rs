@@ -490,6 +490,9 @@ theorem accepted_member (generation : Compilation whole.indexed caller.named dia
       (CallableIndexedNamedGeneration.context whole.indexed caller.named).solvedRequirements)
     (declarations : CellAwareScopeDeclarations.Full function.source scope function.context)
     (member : caller ∈ headers)
+    (issued : CallableIndexedOwnedContextualLambdaIssuedRecipes.IssuedAt whole.indexed diagnostics)
+    (issuer : CellAwareNamedDiagnosticIssuer.Named whole.indexed caller.named
+      (diagnostics.reasonAt caller.named.signature.key))
     {attachment : optParam
       (Dynamic.GeneralizedClosure → SourceCoreLocalPolymorphism.Binding → TypeSystem.Substitution → Prop)
       (fun _ _ _ => True)}
@@ -582,7 +585,7 @@ theorem accepted_member (generation : Compilation whole.indexed caller.named dia
         historyOwner, historyActive⟩
       ⟨caller, diagnostics, code, generation, rootFuel, samePolicy, sameBody, sameCompilation, sameActive, sameView,
         sameReason, sourceEq, unique, runtimeParameters, runtimeResult, copiedCaptures, monomorphicLocals,
-        ledger, declarations⟩
+        ledger, declarations, issued, issuer⟩
       rfl globals referenceIndex typed formedSlots paired member
 
 /-- The emitted code of a lambda has its function type. -/
@@ -672,6 +675,8 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
     (CallableIndexedNamedGeneration.context whole.indexed caller.named).solvedRequirements)
   (profile : whole.compatible.checked.catalog.callableContracts = true)
   (issued : CallableIndexedOwnedContextualLambdaIssuedRecipes.IssuedAt whole.indexed diagnostics)
+  (issuer : CellAwareNamedDiagnosticIssuer.Named whole.indexed caller.named
+    (diagnostics.reasonAt caller.named.signature.key))
   (sourceEq : invocation.source = CallableIndexedNamedGeneration.source caller.named)
   (typed : ∃ nativeType, HasType (SourceCoreLocalCell.coreContext scope ++
       RecursiveNamedLambdaFormationHeads.nativePrefix (values := .initial whole.compatible.checked) caller)
@@ -687,7 +692,7 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
 local notation "model" => CompatibleAmbientHeap.payloadModel whole.compatible.checked rawRegistry
   (CellAwarePhysicalFunctionOrigins.functions headers keys bodyRegistry semanticFaults profile)
 
-include bridge slots generation record member receipt reasonEq copiedScope scopeNodup sameLedger issued sourceEq
+include bridge slots generation record member receipt reasonEq copiedScope scopeNodup sameLedger issued issuer sourceEq
   typed row unique runtime covers in
 /-- An accepted lambda site preserves its staged execution: the Source's lambda
 rule is the only staged trace, and the emitted code forms the closure over the
@@ -719,7 +724,7 @@ theorem preserves (size : Nat) :
   have leaf := accepted_member (headers := headers) (bodyRegistry := bodyRegistry) (faults := semanticFaults)
     generation rootFuel record lambda samePolicy sameBody sameCompilation sameActive (sameView.trans sourceEq)
     (sameReason.trans reasonEq) sourceEq unique receipt.runtimeParameters receipt.runtimeResult captures.1
-    captures.2 sameLedger full member row environments agrees actualTyped heaps.runtime_hasTypes physical
+    captures.2 sameLedger full member issued issuer row environments agrees actualTyped heaps.runtime_hasTypes physical
     (slots initial)
     owner ownerFrame
     (by rw [sameLowered]; exact evaluated) finalEnvironments kept lookups finalTyped finalHeaps.runtime_hasTypes
@@ -727,7 +732,7 @@ theorem preserves (size : Nat) :
   exact ⟨_, finalStore, finalMap, finalWorld, evaluated, .value (represents receipt rfl rfl sameLowered leaf),
     finalHeaps, maps, worlds, frame, metadata, effect, reached, related, post⟩
 
-include bridge slots generation record member receipt reasonEq copiedScope scopeNodup sameLedger issued sourceEq
+include bridge slots generation record member receipt reasonEq copiedScope scopeNodup sameLedger issued issuer sourceEq
   typed row unique runtime covers in
 /-- Native completion of an accepted lambda site reconstructs the Source's
 lambda rule as the staged atomic value over the copies the emitted code made. -/
@@ -756,7 +761,7 @@ theorem reflects (size : Nat) :
   have leaf := accepted_member (headers := headers) (bodyRegistry := bodyRegistry) (faults := semanticFaults)
     generation rootFuel record lambda samePolicy sameBody sameCompilation sameActive (sameView.trans sourceEq)
     (sameReason.trans reasonEq) sourceEq unique receipt.runtimeParameters receipt.runtimeResult captures.1
-    captures.2 sameLedger full member row environments agrees actualTyped heaps.runtime_hasTypes physical
+    captures.2 sameLedger full member issued issuer row environments agrees actualTyped heaps.runtime_hasTypes physical
     (slots initial)
     owner ownerFrame
     (by rw [sameLowered]; exact evaluated) finalEnvironments kept lookups finalTyped finalHeaps.runtime_hasTypes

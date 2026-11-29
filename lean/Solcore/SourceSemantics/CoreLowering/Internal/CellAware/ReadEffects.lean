@@ -213,7 +213,9 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled}
 lowering at the named policy of its row's compilation, at the row's own Source
 and reason words, and the closure has runtime parameters and result, copies only
 copied binders and has monomorphic locals in its context, at the row's ledger and
-with the declarations of its creation scope. -/
+with the declarations of its creation scope; the row's diagnostics have the issued
+base and places, and its reason words are the issued ones, as
+`CellAwareNamedDiagnosticIssuer.Named` states them. -/
 structure AcceptedCode {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope}
     {administrative : Core.Context}
     (code : CallableIndexedLambdaValues.Code compiled.indexed function scope administrative) where
@@ -239,6 +241,11 @@ structure AcceptedCode {function : Dynamic.Closure} {scope : SourceCoreLocalCell
   ledger : function.context.solvedRequirements =
     (CallableIndexedNamedGeneration.context compiled.indexed caller.named).solvedRequirements
   declarations : CellAwareScopeDeclarations.Full function.source scope function.context
+  issued : CallableIndexedOwnedContextualLambdaIssuedRecipes.IssuedAt compiled.indexed diagnostics
+  issuer : ∃ issued : SourceCoreCompatibleDataPlaceFaultSites.Program (.initial compiled.compatible.checked),
+    compiled.indexed.base.diagnostics = some issued ∧
+    diagnostics.reasonAt caller.named.signature.key = issued.program.reasonAt caller.named.signature.key ∧
+    ∃ own : SourceCoreProgramFaultSites.Function, issued.program.base.find? caller.named.signature.key = some own
 
 /-- The closure's Source is its row's planned Source. -/
 theorem AcceptedCode.source_receipt {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope}
