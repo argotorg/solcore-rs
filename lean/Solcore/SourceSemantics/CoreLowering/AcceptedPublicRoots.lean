@@ -30,6 +30,9 @@ Main declarations:
   `AcceptedLambdaFamily` supplies for a row with lambda sites;
 - the `_accepted` variant of each `_reached` call root, over a heap represented in the accepted
   cell model, from which the twin follows;
+- `CellAwarePublicAcceptedCallForward.after_value_selected_reached` and
+  `CellAwarePublicAcceptedCallForward.after_fault_selected_reached`, the forwards at a later
+  call, from the history the earlier calls returned;
 - `CellAwarePublicAcceptedNamedRoot.compilation_receipts` and
   `CellAwarePublicAcceptedNamedRoot.refined_body`, which derive the static receipts, the latter with
   every match receipt at an admitted context.
@@ -1138,7 +1141,10 @@ independent staged Source trace, as `CellAwarePublicAcceptedNamedForward` has
 it for first-subset rows, and a faulting one reaches actual public failure with
 a token that represents its fault. The body's accepted-expression meaning is
 the input that `CellAwarePublicAcceptedCallRoot.expressions_of_family`
-supplies, and their twins `…_reached` take the meaning at the reached expressions. -/
+supplies, and their twins `…_reached` take the meaning at the reached expressions.
+At a later call, `after_value_selected_reached` and `after_fault_selected_reached`
+start from the history the earlier calls returned, whose heap is represented in
+the accepted cell model, and extend it. -/
 set_option autoImplicit false
 set_option Elab.async false
 set_option maxHeartbeats 2000000
@@ -1228,6 +1234,13 @@ local notation "accepted" => GeneralizedLocalDescriptorHeap.cellModel
   (GeneralizedLocalAcceptedInstances.modelWith whole.indexed (fun _ _ _ => True))
 local notation "stages" => SelectedCompilationPhysicalProgramSupport.stages whole
 local notation "faults" => CallableIndexedOwnedPublicDecodedStagedCallFaults.faults completion.result.diagnostics
+
+variable
+  (acceptedHeaps : GenericHeap.CellHeapRepresents
+    (GeneralizedLocalDescriptorHeap.cellModel
+      (CompatibleAmbientHeap.payloadModel whole.compatible.checked completion.result.context.registry
+        (CellAwarePhysicalFunctionOrigins.functions headers keys bodyRegistry semanticFaults callableProfile))
+      (GeneralizedLocalAcceptedInstances.modelWith whole.indexed (fun _ _ _ => True))) mapping world before store)
 
 include callableProfile receiver aligned ready diagnostic support selected globalReference keyPhysical physical
   stable heapTyped argumentsTyped bodySelected artifact checked covered represented heaps
@@ -1419,6 +1432,121 @@ theorem first_fault_selected
     caller globalReference keyPhysical physical stable heapTyped argumentsTyped bodySelected artifact checked body
     covered represented heaps sameCompiled started atCheckpoint exactRegistry exportsReady allocated trace
     (fun owner keyPhysical _ selected => (expressions owner keyPhysical selected).reached)
+
+include callableProfile receiver aligned ready diagnostic support selected globalReference keyPhysical physical
+  stable heapTyped argumentsTyped bodySelected artifact checked covered represented acceptedHeaps
+  sameCompiled started atCheckpoint exactRegistry exportsReady in
+/-- A staged Source trace of a call-containing body that returns a value, at a
+later call whose heap the earlier calls' history represents in the accepted
+cell model, determines the actual public resumption: it succeeds with the
+exported value, and the returned session extends that history. The body's
+meaning is taken at its reached expressions. -/
+theorem after_value_selected_reached {anchor : Header whole (Program.ofChecked whole.sourceProgram)}
+    {entries : List RecursiveNamedPublicFunctionHistory.Entry}
+    (history : CellAwarePublicPhysicalHistory.History (functions := rootFunctions) (cells := accepted)
+      (receiving := completion.result.context.registry) (anchor := anchor)
+      nativeSession mapping world before store caller entries)
+    {environment : Dynamic.Environment} {bound after : Dynamic.Heap} {size : Nat}
+    {finalContext : SourceSemantics.Context} {source : Dynamic.Value}
+    (allocated : Dynamic.BindersAllocate [] before header.function.parameters arguments environment bound)
+    (trace : Staging.Recursive.Size.Statements (Program.ofChecked whole.sourceProgram) stages size
+      (RecursiveStageRegistry.scope sidecar [] header.function) header.context environment bound
+      header.function.body finalContext (.returned source) after)
+    (expressions : ∀ (owner : OwnedKey keys)
+      (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
+      {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
+        (receiving := completion.result.context.registry) (functions := rootFunctions)
+        (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
+        (index prepared aligned) stages child faults size) :
+    ∃ capture : NamedCapture headers owner.key header mapping world,
+      ∃ value finalStore finalMap finalWorld requiredExecution requiredOutput,
+        CellAwarePublicApplicationResult.NamedResultAt (registry := completion.result.context.registry)
+          rootFunctions accepted owner caller header capture payloads header.context
+          (.value source) after value finalStore finalMap finalWorld faults ∧
+        ∀ executionFuel outputFuel (outcome : SourceCoreExecution.Outcome publicArtifact),
+          requiredExecution ≤ executionFuel → requiredOutput ≤ outputFuel →
+          publicCheckpoint.ResumeAt executionFuel outputFuel outcome →
+          ∃ (returned : SourceCoreExecution.Completion publicArtifact)
+            (actual : SourceCoreIndexedSession.Completion nativeArtifact)
+            (generation : SourceCorePublicValues.ExportGeneration)
+            (reached : RecursiveNamedPublicFunctionHistory.Caller headers keys finalMap finalWorld after finalStore),
+            outcome = .succeeded returned ∧
+            nativeCheckpoint.SucceededResultAt executionFuel outputFuel generation value finalStore actual ∧
+            returned.IndexedAt actual ∧ CallableIndexedOwnedFunctionState.Relates caller reached ∧
+            CellAwarePublicPhysicalHistory.History (functions := rootFunctions) (cells := accepted)
+              (receiving := completion.result.context.registry) (anchor := anchor)
+              actual.session finalMap finalWorld after finalStore reached entries ∧
+            actual.session.RegistryAt completion.result.context.registry ∧ actual.session.ExportsReady := by
+  cases sameCompiled
+  obtain ⟨capture, value, finalStore, finalMap, finalWorld, required, run, result⟩ :=
+    CellAwarePublicAcceptedCallRoot.checkpoint_has_sufficient_fuel_selected_reached_accepted callableProfile receiver
+      prepared aligned ready diagnostic support selected owner caller globalReference keyPhysical physical stable
+      heapTyped argumentsTyped bodySelected artifact checked body covered represented acceptedHeaps rfl started
+      allocated trace expressions
+  have publicResult := result.context
+    (SelectedCompilationPublicReturnedValues.header_context_supports header anchor support.bodyTyping).2
+  obtain ⟨requiredOutput, output⟩ := CellAwarePublicNamedOutput.after_success _ _ selected started
+    exactRegistry exportsReady atCheckpoint publicResult run history
+  exact ⟨capture, value, finalStore, finalMap, finalWorld, required, requiredOutput, result, output⟩
+
+include callableProfile receiver aligned ready diagnostic support selected globalReference keyPhysical physical
+  stable heapTyped argumentsTyped bodySelected artifact checked covered represented acceptedHeaps
+  sameCompiled started atCheckpoint exactRegistry exportsReady in
+/-- A staged Source trace of a call-containing body that faults, at a later
+call whose heap the earlier calls' history represents in the accepted cell
+model, determines the actual public resumption: it fails with a token that
+represents the fault, and the returned session extends that history. The
+body's meaning is taken at its reached expressions. -/
+theorem after_fault_selected_reached {anchor : Header whole (Program.ofChecked whole.sourceProgram)}
+    {entries : List RecursiveNamedPublicFunctionHistory.Entry}
+    (history : CellAwarePublicPhysicalHistory.History (functions := rootFunctions) (cells := accepted)
+      (receiving := completion.result.context.registry) (anchor := anchor)
+      nativeSession mapping world before store caller entries)
+    {environment : Dynamic.Environment} {bound after : Dynamic.Heap} {size : Nat}
+    {finalContext : SourceSemantics.Context} {failure : Staging.Recursive.Failure}
+    (allocated : Dynamic.BindersAllocate [] before header.function.parameters arguments environment bound)
+    (trace : Staging.Recursive.Size.Statements (Program.ofChecked whole.sourceProgram) stages size
+      (RecursiveStageRegistry.scope sidecar [] header.function) header.context environment bound
+      header.function.body finalContext (.fault failure) after)
+    (expressions : ∀ (owner : OwnedKey keys)
+      (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
+      {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
+        (receiving := completion.result.context.registry) (functions := rootFunctions)
+        (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
+        (index prepared aligned) stages child faults size) :
+    ∃ capture : NamedCapture headers owner.key header mapping world,
+      ∃ value finalStore finalMap finalWorld required token,
+        CellAwarePublicApplicationResult.NamedResultAt (registry := completion.result.context.registry)
+          rootFunctions accepted owner caller header capture payloads header.context
+          (.fault failure) after value finalStore finalMap finalWorld faults ∧ faults failure token ∧
+        ∀ executionFuel outputFuel (outcome : SourceCoreExecution.Outcome publicArtifact),
+          required ≤ executionFuel → publicCheckpoint.ResumeAt executionFuel outputFuel outcome →
+          ∃ (returned : SourceCoreExecution.Session publicArtifact)
+            (actual : SourceCoreIndexedSession.Session nativeArtifact)
+            (reached : RecursiveNamedPublicFunctionHistory.Caller headers keys finalMap finalWorld after finalStore),
+            outcome = .failed token returned ∧
+            nativeCheckpoint.FailedResultAt executionFuel value finalStore token actual ∧
+            returned.IndexedAt actual ∧ CallableIndexedOwnedFunctionState.Relates caller reached ∧
+            CellAwarePublicPhysicalHistory.History (functions := rootFunctions) (cells := accepted)
+              (receiving := completion.result.context.registry) (anchor := anchor)
+              actual finalMap finalWorld after finalStore reached entries ∧
+            actual.RegistryAt completion.result.context.registry ∧ returned.ExportsReady := by
+  cases sameCompiled
+  obtain ⟨capture, value, finalStore, finalMap, finalWorld, required, run, result⟩ :=
+    CellAwarePublicAcceptedCallRoot.checkpoint_has_sufficient_fuel_selected_reached_accepted callableProfile receiver
+      prepared aligned ready diagnostic support selected owner caller globalReference keyPhysical physical stable
+      heapTyped argumentsTyped bodySelected artifact checked body covered represented acceptedHeaps rfl started
+      allocated trace expressions
+  have supports := (SelectedCompilationPublicReturnedValues.header_context_supports header anchor
+    support.bodyTyping).2
+  have faultHeap := CellAwareNamedFaultHeap.after_fault_selected header support bodySelected heapTyped
+    argumentsTyped allocated trace
+  obtain ⟨token, represented, output⟩ := CellAwarePublicNamedFailure.after_failure _ _ selected started
+    exactRegistry exportsReady atCheckpoint (faultHeap.transportContext supports) (result.context supports) run
+    history
+  exact ⟨capture, value, finalStore, finalMap, finalWorld, required, token, result, represented, output⟩
 
 end Solcore.SourceSemantics.CoreLowering.CellAwarePublicAcceptedCallForward
 end
