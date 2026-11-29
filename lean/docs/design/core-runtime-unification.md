@@ -322,7 +322,12 @@ Direct calls are in [AcceptedCalls](../../Solcore/SourceSemantics/CoreLowering/A
   binder of the row is copied, the row has no `match` statement, and no lambda stands in a
   condition, a scrutinee, a loop item or a key, or inside a lambda body; every lambda body has
   the closure-body shape. At such a row a lambda's scope holds only copied binders and its code
-  is typed (`Tree.lambda_scopes`, `Tree.lambda_typed`). A named row whose accepted expressions
+  is typed (`Tree.lambda_scopes`, `Tree.lambda_typed`). A second set of whole-row checks
+  (`WholeArms`) asks instead that no lambda stand in a match arm or a match's default body
+  (`ArmFree`), so that a row with a match comes in when its lambdas stand outside the arms. The
+  reached bounds, the lambda rows and the family have versions over those checks
+  (`LambdaRowArms`, `reached_of_lambda_family_arms`), from which the first versions follow.
+  A named row whose accepted expressions
   are nested call sites or lambda sites, and whose lambdas pass the row's checks, has the
   meaning of its reached expressions
   (`CellAwareInvocationAcceptedNestedExpressions.reached_expressions`): a lambda child comes in
@@ -562,6 +567,13 @@ program.
   staged trace drives the sufficiency theorem, so no Source execution is lifted
   (`AcceptedClosure.round_trip`). Its per-site report of the lambda check refuses a lambda in a
   match arm, whose scope holds the hidden scrutinee.
+- **Matched closures.** The test
+  [MatchedClosures](../../Solcore/Test/SourceSemantics/CoreLowering/Accepted/MatchedClosures.lean)
+  compiles `matched`, which binds a lambda that captures its input and applies it in a match
+  arm, `match (value) { case copy { return add(copy); } }`, before it returns. The row fails the
+  first checks and passes the arm-free ones, and has the call root's reached twins in both
+  directions at 0, 7 and 2^256 - 1, through `reached_of_lambda_family_arms`. Its counts show
+  `armed`, whose lambda stands in an arm, refused by both.
 - **Chained calls.** The test
   [Accepted/Chained](../../Solcore/Test/SourceSemantics/CoreLowering/Accepted/Chained.lean)
   calls `relay(7)` on a fresh session and then `twice(2^256 - 1)`, `relay(0)` and the faulting
