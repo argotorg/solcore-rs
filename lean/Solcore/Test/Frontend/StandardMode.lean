@@ -65,9 +65,10 @@ private def options : SourceCompiler.Options :=
 
 /-- The function `main` loaded with `std`, checked, compiled and run at each input, or the stage
 that refused it. -/
-private def runMain (raw : Workspace.RawWorkspace) (std : List Workspace.RawSourceFile) :
+private def runLoaded (raw : Workspace.RawWorkspace)
+    (load : Workspace.RawWorkspace → Except (List ProgramLoadError) LoadedProgram) :
     IO (Except String (List Nat)) := do
-  let loaded ← match StandardReach.loadProgramWith raw std with
+  let loaded ← match load raw with
     | .ok loaded => pure loaded
     | .error errors => return .error s!"load {reprStr errors}"
   let checked ← match checkLoadedProgram loaded 4096 with
@@ -94,6 +95,10 @@ private def runMain (raw : Workspace.RawWorkspace) (std : List Workspace.RawSour
       | _ => return .error "value"
     | _ => return .error "run"
   return .ok results
+
+private def runMain (raw : Workspace.RawWorkspace) (std : List Workspace.RawSourceFile) :
+    IO (Except String (List Nat)) :=
+  runLoaded raw (StandardReach.loadProgramWith · std)
 
 private def expectResults (label : String) (raw : Workspace.RawWorkspace)
     (std : List Workspace.RawSourceFile) (expected : List Nat) : IO Unit := do
@@ -170,6 +175,26 @@ def testModules : IO Unit := do
     | .standard => false
     | _ => true) "no std module is loaded"
 
+/-- A batch: std parsed once, then each program loaded beside it (`loadProgramWithParsed`), with
+the results of loading each with std's sources (`loadProgramWith`); a refused program refuses no
+other. -/
+def testBatch : IO Unit := do
+  let parsed ← match standard.mapM StandardReach.parseStandard with
+    | .ok parsed => pure parsed
+    | .error error => throw (IO.userError s!"the small std: {reprStr error}")
+  let programs := [("f", workspace std "f(a0)", some [9, maximum]),
+    ("broken", workspace std "broken(a0)", none),
+    ("C.c at T", workspace std "C.c(T(a0))", some [9, maximum])]
+  for (label, raw, expected) in programs do
+    let batched ← runLoaded raw (StandardReach.loadProgramWithParsed · parsed)
+    let alone ← runMain raw standard
+    assertTrue (reprStr batched == reprStr alone)
+      s!"batch {label}: {reprStr batched} alone {reprStr alone}"
+    match expected, batched with
+    | some results, .ok found => assertTrue (found == results) s!"batch {label}: {found}"
+    | none, .error _ => pure ()
+    | _, _ => throw (IO.userError s!"batch {label}: {(reprStr batched).take 400}")
+
 def testDigests : IO Unit := do
   let digest := fun (text : String) => StandardSources.hex (StandardSources.sha256 text.toUTF8)
   assertTrue (digest "abc" ==
@@ -206,11 +231,23 @@ def testDepth : IO Unit := do
     let sources ← match StandardSources.verify files with
       | .ok sources => pure sources
       | .error error => throw (IO.userError s!"the pinned std: {reprStr error}")
-    for source in sources do
-      match StandardReach.parseStandard source with
-      | .ok _ => pure ()
-      | .error error => throw (IO.userError s!"the pinned {source.path}: {reprStr error}")
-    expectResults "a program beside the pinned std" (workspace std "a0") sources [9, maximum]
+    let started ← IO.monoMsNow
+    let parsed ← match sources.mapM StandardReach.parseStandard with
+      | .ok parsed => pure parsed
+      | .error error => throw (IO.userError s!"the pinned std: {reprStr error}")
+    let parsedAt ← IO.monoMsNow
+    let first ← runLoaded (workspace std "a0") (StandardReach.loadProgramWithParsed · parsed)
+    let firstAt ← IO.monoMsNow
+    let later ← runLoaded (workspace "import { uint8 } from std.unsigned;" "a0")
+      (StandardReach.loadProgramWithParsed · parsed)
+    let laterAt ← IO.monoMsNow
+    assertTrue (match first, later with
+      | .ok results, .ok results' => results == [9, maximum] && results' == [9, maximum]
+      | _, _ => false)
+      s!"programs beside the pinned std: {(reprStr first).take 300} {(reprStr later).take 300}"
+    let parse := parsedAt - started
+    IO.println (s!"std mode's batch over the pinned std: parsed once in {parse} ms, " ++
+      s!"a first program in {firstAt - parsedAt} ms and a later one in {laterAt - firstAt} ms")
   else
     IO.println "std mode's depth: the pinned checkout is absent, so the pinned std is not loaded"
 
@@ -218,9 +255,10 @@ def run : IO Unit := do
   testReach
   testImplementations
   testModules
+  testBatch
   testDigests
   testDepth
   IO.println
-    "std mode's loading: reach, implementations, std.X, modules, digests, depth GREEN"
+    "std mode's loading: reach, implementations, std.X, modules, batches, digests, depth GREEN"
 
 end Tests.StandardMode

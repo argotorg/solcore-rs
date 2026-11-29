@@ -23,6 +23,14 @@ Cases come from the pure runner's own preparation (`semantic-campaign.py`, with 
 compiles and executes nothing. The native tool is not in the shared tools receipt: `--check` prints
 the identity of every tool, script and corpus a run reads, and a run whose identity changes while it
 runs does not pass.
+
+With `--std-root`, std mode, the native tool reads std's integer modules from the root, checks them
+against their digests at the pin and loads them as source; a root that is not std at the pin stops
+the run, as it is no program's verdict. `--batch N` runs N programs in one native tool process, std
+read, checked and parsed once: a profile's programs go in one batch in std mode by default, and the
+builtin mode runs one program per process unless asked. A batch that times out, crashes or does not
+give each program a result runs again one program per process, so that a failure stays its own
+program's, and each program's saved request replays it alone.
 """
 from __future__ import annotations
 
@@ -56,6 +64,14 @@ runner = suite.pure_campaign
 SCHEMA = "solcore-lean.semantic-native.v1"
 REQUEST_SCHEMA = "solcore-lean.semantic-native-request.v1"
 RESULT_SCHEMA = "solcore-lean.semantic-native-result.v1"
+BATCH_REQUEST_SCHEMA = "solcore-lean.semantic-native-batch-request.v1"
+BATCH_RESULT_SCHEMA = "solcore-lean.semantic-native-batch-result.v1"
+# Std's integer modules under a std root, which the native tool checks against their digests at the pin.
+STANDARD_MODULES = ("std.sol", "unsigned.sol", "signed.sol", "unchecked/unsigned.sol", "unchecked/signed.sol")
+# A batch's allowance beyond its programs': reading, checking and parsing std once.
+STANDARD_SECONDS = 60.0
+# The most JSON a batch's programs take, half the native tool's limit on a request (16 MiB).
+BATCH_BYTES = 8 * 1024**2
 ADMISSION = "native-admission-v9"
 ADAPTER = "native-lift-v5"
 COMPARISON = "native-compare-v1"
@@ -469,11 +485,32 @@ def compare(core: dict, observation: dict) -> dict:
             "label": MISMATCH_LABELS.get(observation.get("error"))}
 
 
-def run_tool(tool: Path, program: dict, inputs: list[list[str]], work: Path, timeout: float) -> dict:
-    """One native tool run of a program with all of its inputs: the tool's result, or a timeout or crash."""
+class StandardRejected(ValueError):
+    """A std root that is not std at the pin, which stops the run: it is no program's verdict."""
+
+
+def inputs_of(group: dict) -> list[list[str]]:
+    return [words for _, _, words in group["cases"]]
+
+
+def program_request(program: dict, inputs: list[list[str]], std_root: Path | None = None) -> dict:
+    """One program's request: its sources, function and inputs, with the std root in std mode."""
     request = {"schema": REQUEST_SCHEMA, "entry": "main.sol",
                "sources": [{"path": "main.sol", "content": program["source"]}, *program.get("modules", [])],
                "function": program["function"], "inputs": inputs, **FUEL}
+    return {**request, "stdRoot": str(std_root)} if std_root is not None else request
+
+
+def valid_result(result: dict, inputs: list[list[str]]) -> bool:
+    return result.get("schema") == RESULT_SCHEMA and isinstance(result.get("observations"), list) and \
+        (result.get("status") != "compiled" or len(result["observations"]) == len(inputs))
+
+
+def run_tool(tool: Path, program: dict, inputs: list[list[str]], work: Path, timeout: float,
+             std_root: Path | None = None) -> dict:
+    """One native tool run of a program with all of its inputs: the tool's result, or a timeout or crash; a std
+    root that is not std at the pin raises `StandardRejected`."""
+    request = program_request(program, inputs, std_root)
     path = work / "request.json"
     path.write_text(json.dumps(request))
     started = time.monotonic()
@@ -487,10 +524,67 @@ def run_tool(tool: Path, program: dict, inputs: list[list[str]], work: Path, tim
         return {"status": "crash", "seconds": seconds, "request": request,
                 "detail": f"exit {completed.returncode}: " + (completed.stderr or completed.stdout)[-2000:]}
     result = json.loads(completed.stdout)
-    if result.get("schema") != RESULT_SCHEMA or not isinstance(result.get("observations"), list) or \
-            (result.get("status") == "compiled" and len(result["observations"]) != len(inputs)):
+    if not valid_result(result, inputs):
         raise ValueError(f"the native tool returned an unexpected result: {completed.stdout[:300]}")
+    if std_root is not None and result.get("status") == "rejected" and result.get("stage") == "standard":
+        raise StandardRejected(result.get("detail") or "")
     return {**result, "seconds": seconds, "request": request}
+
+
+def batches(groups: list[dict], size: int, limit: int = BATCH_BYTES) -> list[list[dict]]:
+    """The program groups in order, in batches of at most `size` whose programs take at most `limit` bytes of
+    JSON; a program past the limit is a batch of its own, which runs as one request."""
+    if size == 1:
+        return [[group] for group in groups]
+    found: list[list[dict]] = []
+    used = 0
+    for group in groups:
+        cost = len(json.dumps(program_request(group, inputs_of(group))))
+        if not found or len(found[-1]) == size or used + cost > limit:
+            found.append([])
+            used = 0
+        found[-1].append(group)
+        used += cost
+    return found
+
+
+def run_batch(tool: Path, programs: list[tuple[dict, list[list[str]]]], work: Path, timeout: float,
+              std_root: Path | None) -> list[dict] | None:
+    """One native tool run of several programs within `timeout`, std read, checked and parsed once: each
+    program's result as `run_tool` gives it, its seconds its own stages', and its request the one that replays it
+    alone; none where the batch times out, crashes, refuses std or does not give each program a result, so that
+    its programs run again one per request. A std root that is not std at the pin raises `StandardRejected`."""
+    request = {"schema": BATCH_REQUEST_SCHEMA,
+               "programs": [{key: value for key, value in program_request(program, inputs).items() if key != "schema"}
+                            for program, inputs in programs]}
+    if std_root is not None:
+        request["stdRoot"] = str(std_root)
+    path = work / "batch.json"
+    path.write_text(json.dumps(request))
+    try:
+        completed = subprocess.run([str(tool), str(path)], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                   timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return None
+    if completed.returncode:
+        return None
+    try:
+        batch = json.loads(completed.stdout)
+    except ValueError:
+        return None
+    standard = batch.get("standard") if isinstance(batch, dict) else None
+    if not isinstance(standard, dict) or batch.get("schema") != BATCH_RESULT_SCHEMA:
+        return None
+    if standard.get("status") == "rejected" and standard.get("stage") == "standard":
+        raise StandardRejected(standard.get("detail") or "")
+    results = batch.get("results")
+    if standard.get("status") == "rejected" or not isinstance(results, list) or len(results) != len(programs) or \
+            not all(isinstance(result, dict) and valid_result(result, inputs)
+                    for result, (_, inputs) in zip(results, programs)):
+        return None
+    return [{**result, "seconds": round(sum((result.get("milliseconds") or {}).values()) / 1000, 3),
+             "request": program_request(program, inputs, std_root)}
+            for result, (program, inputs) in zip(results, programs)]
 
 
 def prepare(arguments_: list[str]) -> dict:
@@ -530,11 +624,17 @@ def identity(args) -> dict:
     """Everything a run reads: the native and case tools, the scripts and, in fixed mode, the selected corpora."""
     tools = {name: {"path": str(path), "sha256": runner.m2.file_digest(path) if path.is_file() else None}
              for name, path in (("nativeTool", args.native_tool), ("caseTool", args.bin_dir / "semantic-case-tool"))}
-    return {"versions": {"admission": ADMISSION, "adapter": ADAPTER, "comparison": COMPARISON},
-            "admittedEmitters": sorted(EMITTERS), "tools": tools,
-            "scripts": {name: runner.m2.file_digest(ROOT / "scripts" / name) for name in SCRIPTS},
-            "corpora": {profile: runner.m2.file_digest(suite.manifest(profile)) for profile in args.profile}
-            if args.mode == "fixed" else {}}
+    found = {"versions": {"admission": ADMISSION, "adapter": ADAPTER, "comparison": COMPARISON},
+             "admittedEmitters": sorted(EMITTERS), "tools": tools,
+             "scripts": {name: runner.m2.file_digest(ROOT / "scripts" / name) for name in SCRIPTS},
+             "corpora": {profile: runner.m2.file_digest(suite.manifest(profile)) for profile in args.profile}
+             if args.mode == "fixed" else {}}
+    if getattr(args, "std_root", None) is not None:
+        found["standard"] = {"root": str(args.std_root),
+                             "modules": {name: runner.m2.file_digest(args.std_root / name)
+                                         if (args.std_root / name).is_file() else None
+                                         for name in STANDARD_MODULES}}
+    return found
 
 
 def counter(table: dict, key: str, amount: int = 1) -> None:
@@ -547,6 +647,8 @@ class NativeRun:
 
     def __init__(self, args, suite_args):
         self.args, self.suite_args = args, suite_args
+        # Std mode's options, which a caller's own namespace may lack (`semantic-fuzz.py`'s replay): the builtin mode.
+        self.std_root, self.batch = getattr(args, "std_root", None), getattr(args, "batch", 0)
         self.deadline = time.monotonic() + args.seconds
         self.findings: dict[str, dict] = {}
         self.programs: list[dict] = []
@@ -599,22 +701,52 @@ class NativeRun:
         counts["programs"] = len(groups)
         work = self.args.output / ".work"
         work.mkdir(exist_ok=True)
-        for group in groups.values():
-            if self.stopped or time.monotonic() >= self.deadline:
-                self.stopped = True
-                counts["unexecuted"] += len(group["cases"])
-                continue
-            try:
-                self.run_program(profile, group, totals, work)
-            except ValueError as error:
-                self.errors.append({"profile": profile, "programSha256": group["programSha256"], "detail": str(error)})
-                counts["unexecuted"] += len(group["cases"])
+        size = self.batch or (len(groups) if self.std_root is not None else 1)
+        for chunk in batches(list(groups.values()), size):
+            if len(chunk) > 1 and not self.stopped and time.monotonic() < self.deadline:
+                try:
+                    results = run_batch(self.args.native_tool, [(group, inputs_of(group)) for group in chunk], work,
+                                        self.batch_seconds(len(chunk)), self.std_root)
+                except StandardRejected as error:
+                    self.reject_standard(profile, error)
+                    results = None
+                if results is not None:
+                    for group, result in zip(chunk, results):
+                        self.record_program(profile, group, totals, result)
+                    continue
+            for group in chunk:
+                if self.stopped or time.monotonic() >= self.deadline:
+                    self.stopped = True
+                    counts["unexecuted"] += len(group["cases"])
+                    continue
+                try:
+                    self.run_program(profile, group, totals, work)
+                except StandardRejected as error:
+                    self.reject_standard(profile, error)
+                    counts["unexecuted"] += len(group["cases"])
+                except ValueError as error:
+                    self.errors.append({"profile": profile, "programSha256": group["programSha256"],
+                                        "detail": str(error)})
+                    counts["unexecuted"] += len(group["cases"])
         totals["seconds"] = round(time.monotonic() - started, 3)
 
+    def batch_seconds(self, programs: int) -> float:
+        """A batch's wall time: its programs' own, up to the run's deadline and one program past it, as a program
+        that begins before the deadline may run past it, and std's."""
+        each = self.args.program_seconds
+        return min(each * programs, max(self.deadline - time.monotonic(), 0.0) + each) + STANDARD_SECONDS
+
+    def reject_standard(self, profile: str, error: StandardRejected) -> None:
+        self.errors.append({"profile": profile, "detail": f"the std root is not std at the pin: {error}"})
+        self.stopped = True
+
     def run_program(self, profile: str, group: dict, totals: dict, work: Path) -> None:
+        result = run_tool(self.args.native_tool, group, inputs_of(group), work, self.args.program_seconds,
+                          self.std_root)
+        self.record_program(profile, group, totals, result)
+
+    def record_program(self, profile: str, group: dict, totals: dict, result: dict) -> None:
         counts = totals["counts"]
-        inputs = [words for _, _, words in group["cases"]]
-        result = run_tool(self.args.native_tool, group, inputs, work, self.args.program_seconds)
         record = {"profile": profile, "programSha256": group["programSha256"],
                   "cases": [index for index, _, _ in group["cases"]], "status": result["status"],
                   "stage": result.get("stage"), "seconds": result["seconds"],
@@ -699,13 +831,21 @@ def parse_args(argv=None):
     parser.add_argument("--native-tool", type=Path, default=TOOL)
     parser.add_argument("--bin-dir", type=Path, default=ROOT / ".lake/build/bin", help="the case tool's directory")
     parser.add_argument("--seconds", type=float, default=3600, help="wall time of the run; later programs do not run")
-    parser.add_argument("--program-seconds", type=float, default=120, help="wall time of one native tool run")
+    parser.add_argument("--program-seconds", type=float, default=120,
+                        help="wall time of one native tool run, and of each program in a batch")
+    parser.add_argument("--std-root", type=Path, help="std mode: std's root, whose integer modules the native tool "
+                                                      "checks against the pin and loads as source")
+    parser.add_argument("--batch", type=int, default=0,
+                        help="programs per native tool run, std read and parsed once per run; 0, the default, is "
+                             "one program per run in the builtin mode and a profile's programs in std mode")
     parser.add_argument("--check", action="store_true", help="print the identity of what a run reads and exit")
     args = parser.parse_args(argv)
     if args.output is None and not args.check:
         parser.error("--output is required unless --check is given")
     if min(args.seconds, args.program_seconds) <= 0:
         parser.error("time budgets must be positive")
+    if args.batch < 0:
+        parser.error("--batch takes a count of programs, 0 for the default")
     if args.profile is None:
         args.profile = list(PURE_PROFILES) if args.mode == "fixed" else \
             [profile for profile in PURE_PROFILES if profile_emitter(profile) in EMITTERS]
@@ -721,6 +861,8 @@ def parse_args(argv=None):
     suite_args = suite.parse_args(suite_argv)
     for key in ("native_tool", "bin_dir"):
         setattr(args, key, getattr(args, key).resolve())
+    if args.std_root is not None:
+        args.std_root = args.std_root.resolve()
     if args.output is not None:
         args.output = args.output.resolve()
     return args, suite_args
@@ -731,6 +873,8 @@ def main(argv=None) -> int:
     if args.check:
         found = identity(args)
         missing = [name for name, tool in found["tools"].items() if tool["sha256"] is None]
+        missing += [f"standard/{name}" for name, sha256 in found.get("standard", {}).get("modules", {}).items()
+                    if sha256 is None]
         status = "not-ready" if missing else "ready"
         print(json.dumps({"schema": SCHEMA + "/check", "status": status, "missing": missing, **found}, sort_keys=True))
         return 2 if missing else 0
@@ -740,6 +884,8 @@ def main(argv=None) -> int:
     started, started_identity = time.monotonic(), identity(args)
     if any(tool["sha256"] is None for tool in started_identity["tools"].values()):
         raise ValueError("a tool is missing: " + json.dumps(started_identity["tools"]))
+    if None in started_identity.get("standard", {}).get("modules", {}).values():
+        raise ValueError("the std root lacks one of std's integer modules: " + json.dumps(started_identity["standard"]))
     run = NativeRun(args, suite_args)
     previous = signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     interrupted = False

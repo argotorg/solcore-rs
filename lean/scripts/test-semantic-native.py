@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Native frontend harness tests; no case tool, Lean or native tool runs: a stub script stands in for the tool."""
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("semantic_native", ROOT / "scripts/semantic-native.py")
 native = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(native)
+subprocess_run = native.subprocess.run
 
 SOURCE = """pragma solcore;
 import * from std;
@@ -333,19 +335,46 @@ class ComparisonTests(unittest.TestCase):
 
 STUB = """#!/usr/bin/env python3
 import json, sys
+from pathlib import Path
 request = json.load(open(sys.argv[1]))
-source = request["sources"][0]["content"]
-if "REJECTED" in source:
-    detail = %r
-    print(json.dumps({"schema": "solcore-lean.semantic-native-result.v1", "status": "rejected", "stage": "inference",
-                      "detail": detail, "milliseconds": {}, "observations": []}))
-elif "CRASHED" in source:
-    sys.exit(3)
+with open(Path(sys.argv[0]).parent / "calls.jsonl", "a") as log:
+    log.write(json.dumps(request) + "\\n")
+
+
+def result(program, milliseconds):
+    source = program["sources"][0]["content"]
+    if "REJECTED" in source:
+        return {"schema": "solcore-lean.semantic-native-result.v1", "status": "rejected", "stage": "inference",
+                "detail": %r, "milliseconds": {}, "observations": []}
+    if "CRASHED" in source:
+        sys.exit(3)
+    return {"schema": "solcore-lean.semantic-native-result.v1", "status": "compiled", "stage": "compiled",
+            "detail": "", "milliseconds": milliseconds,
+            "observations": [{"status": "returned", "word": words[0]} for words in program["inputs"]]}
+
+
+missing = "Solcore.Frontend.StandardSources.Error.missing \\"std.sol\\""
+batch = request["schema"] == "solcore-lean.semantic-native-batch-request.v1"
+if "WRONG" in request.get("stdRoot", "") and batch:
+    print(json.dumps({"schema": "solcore-lean.semantic-native-batch-result.v1", "results": [],
+                      "standard": {"status": "rejected", "stage": "standard", "detail": missing,
+                                   "milliseconds": {"read": 1}}}))
+elif "WRONG" in request.get("stdRoot", ""):
+    print(json.dumps({"schema": "solcore-lean.semantic-native-result.v1", "status": "rejected", "stage": "standard",
+                      "detail": missing, "milliseconds": {"load": 1}, "observations": []}))
+elif batch:
+    standard = {"status": "ready", "stage": "", "detail": "", "milliseconds": {"read": 400, "parse": 6000}} \\
+        if "stdRoot" in request else {"status": "none", "stage": "", "detail": "", "milliseconds": {}}
+    print(json.dumps({"schema": "solcore-lean.semantic-native-batch-result.v1", "standard": standard,
+                      "results": [result(program, {"load": 2, "runs": 3}) for program in request["programs"]]}))
 else:
-    print(json.dumps({"schema": "solcore-lean.semantic-native-result.v1", "status": "compiled", "stage": "compiled",
-                      "detail": "", "milliseconds": {}, "observations": [{"status": "returned", "word": words[0]}
-                                                                         for words in request["inputs"]]}))
+    print(json.dumps(result(request, {})))
 """ % (INFERENCE + "nonExhaustiveMatch { startByte := 10 } }")
+
+
+def variant(tag: str) -> str:
+    """A program of its own: the source with `tag` in a comment."""
+    return SOURCE.replace("sc_fn0(sc_x)", f"sc_fn0(sc_x) /* {tag} */")
 
 
 class RunTests(unittest.TestCase):
@@ -364,6 +393,22 @@ class RunTests(unittest.TestCase):
     def arguments(self, *extra):
         return native.parse_args(["--output", str(self.root / "out"), "--native-tool", str(self.tool),
                                   "--bin-dir", str(self.root / "bin"), "--profile", "runtime-functions", *extra])
+
+    def calls(self) -> list[dict]:
+        """The requests the stub tool was given, in order."""
+        path = self.root / "calls.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def profile(self, cases, *extra):
+        """A run of one profile whose cases are `cases`, its output in a fresh directory."""
+        output = self.root / f"out-{len(list(self.root.glob('out*')))}"
+        args, suite_args = self.arguments("--output", str(output), *extra)
+        args.output.mkdir()
+        run = native.NativeRun(args, suite_args)
+        with patch.object(native, "prepare", return_value={"cases": cases, "excluded": []}), \
+                patch.object(native.suite, "command", return_value=["python", "runner"]):
+            run.run_profile("runtime-functions")
+        return run
 
     def test_cases_of_one_program_run_once_and_findings_keep_signatures_and_replays(self):
         returned = lambda word: {"stage": "execution", "status": "returned", "word": word}
@@ -411,6 +456,131 @@ class RunTests(unittest.TestCase):
             clean.run_profile("runtime-functions")
         self.assertEqual(clean.report({"a": 1}, {"a": 1}, 0.0)["status"], "passed")
         self.assertEqual(clean.report({"a": 1}, {"a": 2}, 0.0)["status"], "failed")
+
+    def test_the_builtin_mode_runs_one_program_per_request_and_batches_only_when_asked(self):
+        cases = [make_case(source=variant(tag)) for tag in "abc"]
+        run = self.profile(cases)
+        self.assertEqual([call["schema"] for call in self.calls()], [native.REQUEST_SCHEMA] * 3)
+        for call in self.calls():  # today's request, with no key of std mode's
+            self.assertEqual(call, {"schema": native.REQUEST_SCHEMA, "entry": "main.sol", "sources": call["sources"],
+                                    "function": "sc_native_run", "inputs": [["7"]], **native.FUEL})
+        self.assertEqual(run.profiles["runtime-functions"]["counts"]["agree"], 3)
+        batched = self.profile(cases, "--batch", "2")
+        self.assertEqual([call["schema"] for call in self.calls()[3:]],
+                         [native.BATCH_REQUEST_SCHEMA, native.REQUEST_SCHEMA])
+        self.assertEqual(len(self.calls()[3]["programs"]), 2)
+        self.assertNotIn("stdRoot", self.calls()[3])
+        self.assertEqual([program["verdicts"] for program in batched.programs], [["agree"]] * 3)
+        self.assertEqual([program["cases"] for program in batched.programs], [[0], [1], [2]])
+
+    def test_std_mode_batches_a_profiles_programs_and_each_result_replays_alone(self):
+        root = self.root / "std"
+        cases = [make_case(source=variant("a")), make_case(source=variant("b"), data=calldata(8),
+                                                           core={"stage": "execution", "status": "returned",
+                                                                 "word": "8"}),
+                 make_case(source=variant("c REJECTED"))]
+        run = self.profile(cases, "--std-root", str(root))
+        [batch] = self.calls()
+        self.assertEqual((batch["schema"], batch["stdRoot"]), (native.BATCH_REQUEST_SCHEMA, str(root.resolve())))
+        self.assertEqual([sorted(program) for program in batch["programs"]],
+                         [sorted(["entry", "sources", "function", "inputs", *native.FUEL])] * 3)
+        self.assertEqual([program["inputs"] for program in batch["programs"]], [[["7"]], [["8"]], [["7"]]])
+        counts = run.profiles["runtime-functions"]["counts"]
+        self.assertEqual((counts["programs"], counts["agree"], counts["rejected"]), (3, 2, 1))
+        self.assertEqual([(program["status"], program["seconds"]) for program in run.programs],
+                         [("compiled", 0.005), ("compiled", 0.005), ("rejected", 0.0)])
+        [finding] = run.findings.values()
+        replay = json.loads(Path(finding["replay"]).read_text())
+        self.assertEqual((replay["schema"], replay["stdRoot"], replay["inputs"]),
+                         (native.REQUEST_SCHEMA, str(root.resolve()), [["7"]]))
+        self.assertIn("c REJECTED", replay["sources"][0]["content"])
+
+    def test_a_failed_batch_runs_again_one_program_per_request_so_a_crash_stays_its_programs(self):
+        root = self.root / "std"
+        cases = [make_case(source=variant("a")), make_case(source=variant("b CRASHED")), make_case(source=variant("c"))]
+        run = self.profile(cases, "--std-root", str(root))
+        self.assertEqual([call["schema"] for call in self.calls()],
+                         [native.BATCH_REQUEST_SCHEMA] + [native.REQUEST_SCHEMA] * 3)
+        self.assertTrue(all(call["stdRoot"] == str(root.resolve()) for call in self.calls()))
+        self.assertEqual([(item["kind"], item["stage"], item["count"]) for item in run.findings.values()],
+                         [("native-rejection", "tool", 1)])
+        self.assertEqual([program["verdicts"] for program in run.programs], [["agree"], ["rejected"], ["agree"]])
+        counts = run.profiles["runtime-functions"]["counts"]
+        self.assertEqual((counts["agree"], counts["rejected"], counts["unexecuted"], run.errors), (2, 1, 0, []))
+
+    def test_a_batch_that_times_out_runs_again_one_program_per_request_within_the_deadline(self):
+        real, budgets = subprocess_run, []
+
+        def timed(command, **options):
+            if command[1].endswith("batch.json"):
+                budgets.append(options["timeout"])
+                raise native.subprocess.TimeoutExpired(command, options["timeout"])
+            return real(command, **options)
+
+        cases = [make_case(source=variant(tag)) for tag in "abc"]
+        with patch.object(native.subprocess, "run", side_effect=timed):
+            run = self.profile(cases, "--std-root", str(self.root / "std"), "--program-seconds", "2")
+        self.assertEqual(len(budgets), 1)
+        self.assertAlmostEqual(budgets[0], 2 * 3 + native.STANDARD_SECONDS, delta=0.5)
+        self.assertEqual([call["schema"] for call in self.calls()], [native.REQUEST_SCHEMA] * 3)
+        self.assertEqual(run.profiles["runtime-functions"]["counts"]["agree"], 3)
+        run.deadline = native.time.monotonic() + 1
+        self.assertAlmostEqual(run.batch_seconds(3), 1 + 2 + native.STANDARD_SECONDS, delta=0.5)
+        run.deadline = native.time.monotonic() - 100
+        self.assertAlmostEqual(run.batch_seconds(3), 2 + native.STANDARD_SECONDS, delta=0.5)
+
+    def test_a_root_that_is_not_std_at_the_pin_stops_the_run_with_no_verdict(self):
+        cases = [make_case(source=variant(tag)) for tag in "abc"]
+        for extra, requests in (((), [native.BATCH_REQUEST_SCHEMA]), (("--batch", "1"), [native.REQUEST_SCHEMA])):
+            before = len(self.calls())
+            run = self.profile(cases, "--std-root", str(self.root / "WRONG"), *extra)
+            self.assertEqual([call["schema"] for call in self.calls()[before:]], requests)
+            counts = run.profiles["runtime-functions"]["counts"]
+            self.assertEqual((counts["unexecuted"], counts["agree"], counts["rejected"], run.findings), (3, 0, 0, {}))
+            self.assertEqual(run.errors, [{"profile": "runtime-functions", "detail": "the std root is not std at the "
+                                           "pin: Solcore.Frontend.StandardSources.Error.missing \"std.sol\""}])
+            report = run.report({"a": 1}, {"a": 1}, 0.0)
+            self.assertEqual((report["status"], report["stopped"]), ("failed", True))
+
+    def test_batches_keep_their_size_and_half_the_tools_request_limit(self):
+        groups = [{"source": f"{index}" * 100, "function": "f", "cases": [(index, {}, ["1"])]} for index in range(5)]
+        self.assertEqual([len(chunk) for chunk in native.batches(groups, 2)], [2, 2, 1])
+        self.assertEqual(native.batches(groups, 1), [[group] for group in groups])
+        self.assertEqual(sum(native.batches(groups, 5), []), groups)
+        cost = len(json.dumps(native.program_request(groups[0], [["1"]])))
+        self.assertEqual([len(chunk) for chunk in native.batches(groups, 5, limit=2 * cost)], [2, 2, 1])
+        self.assertEqual([len(chunk) for chunk in native.batches(groups, 5, limit=cost - 1)], [1] * 5)
+        self.assertEqual(native.BATCH_BYTES * 2, 16 * 1024 * 1024)
+
+    def test_the_check_has_the_std_roots_modules_and_a_missing_one_is_not_ready(self):
+        modules = native.load("standard_modules", "standard-modules.py").INTEGER_MODULES
+        self.assertEqual(list(native.STANDARD_MODULES), [path.removeprefix("std/") for path in modules])
+        root = self.root / "std"
+        for name in native.STANDARD_MODULES:
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(f"// {name}\n")
+
+        def check(*extra):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = native.main(["--check", "--native-tool", str(self.tool), "--bin-dir", str(self.root / "bin"),
+                                    "--profile", "runtime-word", *extra])
+            return code, json.loads(output.getvalue())
+
+        code, found = check("--std-root", str(root))
+        self.assertEqual((code, found["status"], found["missing"]), (0, "ready", []))
+        self.assertEqual(found["standard"]["root"], str(root.resolve()))
+        self.assertEqual(found["standard"]["modules"]["unchecked/signed.sol"],
+                         hashlib.sha256(b"// unchecked/signed.sol\n").hexdigest())
+        (root / "signed.sol").unlink()
+        code, found = check("--std-root", str(root))
+        self.assertEqual((code, found["status"], found["missing"]), (2, "not-ready", ["standard/signed.sol"]))
+        with self.assertRaisesRegex(ValueError, "the std root lacks one of std's integer modules"):
+            native.main(["--output", str(self.root / "out-std"), "--native-tool", str(self.tool), "--bin-dir",
+                         str(self.root / "bin"), "--profile", "runtime-word", "--std-root", str(root)])
+        self.assertNotIn("standard", check()[1])
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            native.parse_args(["--check", "--batch", "-1"])
 
     def test_preparation_replaces_only_the_runners_run_for_its_call(self):
         calls = []

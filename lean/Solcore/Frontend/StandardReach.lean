@@ -494,31 +494,37 @@ def withBuiltinSum (workspace : Workspace.ValidatedUserWorkspace)
     | none => sources
   else sources
 
-/-- The load in std mode: the workspace as the load parses it (`loadValidatedProgram`'s steps),
-beside std's integer modules `standard` as Lean's standard library, each with the declarations the
-program reaches (`prune`), and then the imports, checked against them. With no std source it is
-`loadProgram`. -/
+/-- The load in std mode beside std modules already parsed (`parseStandard`): the workspace as the
+load parses it (`loadValidatedProgram`'s steps), beside the std modules as Lean's standard library,
+each with the declarations the program reaches (`prune`), and then the imports, checked against
+them. A batch of programs parses std once and loads each program so. -/
+def loadProgramWithParsed (raw : Workspace.RawWorkspace) (std : List Syntax.ParsedFile) :
+    Except (List ProgramLoadError) LoadedProgram := do
+  let workspace ← (Workspace.validate raw).mapError (·.map ProgramLoadError.workspace)
+  let parsed := workspace.files.map parseWithin
+  let errors := parsed.filterMap fun result => match result with
+    | .error error => some error
+    | .ok _ => none
+  unless errors.isEmpty do throw errors
+  let own := withBuiltinSum workspace (parsed.filterMap fun result => match result with
+    | .ok source => some source
+    | .error _ => none)
+  let sources := own ++ prune own std
+  let environment ←
+    (buildProgramEnvironment sources).mapError (·.map ProgramLoadError.environment)
+  match programImportErrors environment workspace.entry.toModuleId with
+  | [] => pure { workspace, sources, environment }
+  | errors => throw [.imports errors]
+
+/-- The load in std mode: std's integer modules `standard` parsed, then the program loaded beside
+them (`loadProgramWithParsed`). With no std source it is `loadProgram`. -/
 def loadProgramWith (raw : Workspace.RawWorkspace) (standard : List Workspace.RawSourceFile) :
     Except (List ProgramLoadError) LoadedProgram :=
   match standard with
   | [] => loadProgram raw
   | _ => do
-      let workspace ← (Workspace.validate raw).mapError (·.map ProgramLoadError.workspace)
-      let parsed := workspace.files.map parseWithin
-      let errors := parsed.filterMap fun result => match result with
-        | .error error => some error
-        | .ok _ => none
-      unless errors.isEmpty do throw errors
-      let own := withBuiltinSum workspace (parsed.filterMap fun result => match result with
-        | .ok source => some source
-        | .error _ => none)
       let std ← (standard.mapM parseStandard).mapError ([·])
-      let sources := own ++ prune own std
-      let environment ←
-        (buildProgramEnvironment sources).mapError (·.map ProgramLoadError.environment)
-      match programImportErrors environment workspace.entry.toModuleId with
-      | [] => pure { workspace, sources, environment }
-      | errors => throw [.imports errors]
+      loadProgramWithParsed raw std
 
 /-- With no std source, std mode's load is the ordinary one. -/
 theorem loadProgramWith_nil (raw : Workspace.RawWorkspace) :
