@@ -352,6 +352,14 @@ Direct calls are in [AcceptedCalls](../../Solcore/SourceSemantics/CoreLowering/A
   represents the fault. The body runs on the slot-retaining protocol from the root's physical cache
   and capture. Its expression meaning is an input, which `expressions_of_family` gives at every
   grade from the row's extended roots, its call authority and a family of callee rows.
+  A later public call of a session has the call roots too: the `_reached` twins have variants
+  at heaps represented in the accepted cell model (`preserves_root_selected_reached_accepted`
+  and the other three), from which the twins follow.
+  `CellAwarePublicAcceptedCallForward.after_value_selected_reached` and
+  `after_fault_selected_reached` take the history an earlier call left and give the next
+  resumption's result and the history after it, through
+  `CellAwarePublicNamedOutput.after_success` and `CellAwarePublicNamedFailure.after_failure`, so
+  calls chain on one session.
 
 ### The public connection of the subset
 
@@ -554,6 +562,12 @@ program.
   staged trace drives the sufficiency theorem, so no Source execution is lifted
   (`AcceptedClosure.round_trip`). Its per-site report of the lambda check refuses a lambda in a
   match arm, whose scope holds the hidden scrutinee.
+- **Chained calls.** The test
+  [Accepted/Chained](../../Solcore/Test/SourceSemantics/CoreLowering/Accepted/Chained.lean)
+  calls `relay(7)` on a fresh session and then `twice(2^256 - 1)`, `relay(0)` and the faulting
+  `narrow(256)`, each on the session the call before it returned. Each later call has the
+  forward theorems at every staged trace and the reflection at every native completion, from
+  the state the earlier calls left, and no Source execution is lifted.
 
 ## Remaining work for the second goal
 
@@ -592,7 +606,6 @@ On the accepted-body route above, the next connected steps are:
     that body, or a proof-producing Source evaluator for the closed subset.
   - Extend the shape, its coverage and the lifting to the statement forms it does not have yet,
     such as a write to an element in a `for` header or to a nested element.
-  - Carry the accepted instance model through public histories, so that later calls chain.
   - Issue program support from the compiler receipt for every accepted program, rather than from an
     observation of its typings.
 

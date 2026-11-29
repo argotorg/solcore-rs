@@ -65,10 +65,12 @@ obligations. None follows from agreement in a test corpus.
     the fault lifting of call-containing rows with the public failure theorem, instanced at the
     faulting words of four rows; and closures at named rows, formed by lambdas that capture an
     input and applied through indirect calls, over a family whose rows form lambdas, with the
-    call roots in both directions (`Accepted/Closures`).
+    call roots in both directions (`Accepted/Closures`); and chained public calls: every later
+    call of a session at the call roots, from the history the earlier calls left
+    (`Accepted/Chained`).
   - Remaining: the remaining expression and statement forms (lambdas in match arms, inside
-    lambda bodies or nested in an expression, and closures over generalized locals among them),
-    a richer instance and chained public calls.
+    lambda bodies or nested in an expression, and closures over generalized locals among them)
+    and a richer instance.
 - **Hull public connections** ([Hull meaning preservation](hull-meaning-preservation.md)).
   - Connected: recursive functions, loops, language faults, memory, storage, logs, return data, all
     four message-call modes, root reentry and account destruction; the identity, SHA-256 and
