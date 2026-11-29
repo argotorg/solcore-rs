@@ -120,9 +120,14 @@ execution in both directions, including failures, control transfers and the reac
 
 These theorems keep explicit premises:
 
-- **`Expressions`** supplies meaning for exactly the expressions the compiler accepted, at every
-  compiler fuel. The expression closure below discharges it for named-row bodies of a first subset
-  with direct calls and the builtin conversions at any expression position.
+- **`ReachedExpressions`** supplies meaning for an expression only where the body's compiler trees
+  lower it (`CellAwareInvocationAcceptedInputs.ReachedExpressions`, at `reached`: a child of a
+  transparent flow tree of the body, `AcceptedNamedBodyFlow.Tree.Transparent`). The closure, the
+  named application, the call entry and a closure's application take it. The meaning of every
+  expression the compiler accepted, at every compiler fuel (`Expressions`), implies it
+  (`Expressions.reached`), and the expression closure below discharges `Expressions` for named-row
+  bodies of a first subset with direct calls and the builtin conversions at any expression
+  position.
 - **`Covered`** admits returns, final values, discards, `break`/`continue`, blocks, conditionals,
   `while` and `for` loops, monomorphic initialized or uninitialized declarations, and bare,
   projected and element assignments and bit-not updates (an element of a local memory array:
@@ -280,13 +285,18 @@ Direct calls are in [AcceptedCalls](../../Solcore/SourceSemantics/CoreLowering/A
   that index gives the `Port`. `CellAwareNamedValuePorts.ports` derives `ValuePorts` from the
   same inventory.
 - **The function model.** The root model (`CellAwarePhysicalFunctionOrigins.FunctionOrigins`) has
-  a leaf for a closure that an accepted lambda site formed (`FunctionOrigins.accepted`). It keeps
+  a leaf for a closure that an accepted lambda site formed (`FunctionOrigins.accepted`), and its
+  `ordinary` leaf holds only retained globals and builtins (`notClosure`), so a closure an older
+  route formed is not represented at the root model. Nothing reachable is lost: the public
+  start's heap and data arguments are built at the root model by producers generic in the
+  function model. The accepted leaf keeps
   the closure's captures, its actual code and history, the creation frame paired with its
   Source, the captured slots (its owner's frame reference and the global cells at their
   physical locations) and the accepted receipt of its code (`AcceptedCode`): the row's header
   and compilation, the named policy and body lowerer, the row's context, empty substitution,
   Source and reason words, unique nodes, runtime parameters and result, copied captures,
-  monomorphic context locals, the row's ledger and the creation scope's declarations. Each
+  monomorphic context locals, the row's ledger, the creation scope's declarations and the row's
+  header among the model's headers (`member`). Each
   field is proved where the closure is formed, so no leaf admits an erased closure. No
   theorem's text changed with the leaf. A theorem that takes a represented value, heap or step
   now covers such a closure, and one that concludes representation concludes it under the
@@ -300,9 +310,14 @@ Direct calls are in [AcceptedCalls](../../Solcore/SourceSemantics/CoreLowering/A
   proves both. The accepted route takes a lambda only where every local in its scope is a
   copied binder, one declared once and monomorphically, and no two share an identifier, so
   that no generalized local and no match scrutinee is in scope; closures that capture
-  generalized locals wait for the unit that connects generalized declarations. The family
-  does not use these heads yet: the indirect application's closure cases, the nested site and
-  a fixture follow.
+  generalized locals wait for the unit that connects generalized declarations. A named row's
+  lambdas are checked as a whole (`CellAwareInvocationAcceptedLambdaChecks`): every declared
+  binder of the row is copied, the row has no `match` statement, and no lambda stands in a
+  condition, a scrutinee, a loop item or a key, or inside a lambda body; every lambda body has
+  the closure-body shape. At such a row a lambda's scope holds only copied binders and its code
+  is typed (`Tree.lambda_scopes`, `Tree.lambda_typed`). The family does not use these heads
+  yet: the lambda family and its roots, the indirect application's closure cases and a fixture
+  follow.
 - **The public root.** `CellAwareInvocationAcceptedCallEntry` is the body-trace counterpart of the
   row lemma in both directions (`preserves_selected`, `reflects_selected`), packaged as the root's
   `NamedResultAt` with the restored caller's post-admission. In

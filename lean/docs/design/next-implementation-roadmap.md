@@ -64,6 +64,9 @@ obligations. None follows from agreement in a test corpus.
     call, a nested call, a conversion and `Typedef.rep` of a conversion (`Accepted/OneCall`); and
     the fault lifting of call-containing rows with the public failure theorem, instanced at the
     faulting words of four rows.
+  - In progress, closures at named rows: the statement closure takes the reached expressions,
+    and a row's lambdas are checked; the lambda family and its roots, the application through
+    an indirect call and the fixture are to come.
   - Remaining: the remaining expression and statement forms, a richer instance and chained
     public calls.
 - **Hull public connections** ([Hull meaning preservation](hull-meaning-preservation.md)).
@@ -280,9 +283,7 @@ below come from running upstream's own test programs through Lean's native front
     once while compiling, an admission check that leaves the emitted code unchanged. A
     runtime initializer, a later assignment, a missing one and a run that reads a runtime
     value, faults or does not finish are refused as upstream refuses them (`SC0241`,
-    `SC0411`, `SC0409`, `SC0410`). A long run compiles slowly, as the run's machine keeps
-    each call's frame: running it as the compiled code's session runs a root is a unit to
-    come;
+    `SC0411`, `SC0409`, `SC0410`);
   - a requirement's open trait argument is fixed from the one given, ordinary impl or default
     whose main type matches its subject, before a literal defaults and after; a program's own
     `Coerce` keeps its target for Lean's coercion search;
@@ -312,7 +313,9 @@ below come from running upstream's own test programs through Lean's native front
     module declares or imports as `T`. Its arguments are inferred against the method's
     parameter types. The native compiler calls the implementation method that the call's
     primary requirement selects, and direct linking inlines it. A method called on a
-    receiver, `x.m(args)`, is a unit to come;
+    receiver, `x.m(args)`, is a unit to come: `e.f(args)` will be the method's call and
+    `(e.f)(args)` the call of a field's function, where upstream reads both as the method's
+    call;
   - a program's own or imported trait named `Typedef`, `Length` or `CanStore`, and an own
     method named `toArray` or `lidx`, come before Lean's compiler forms of those names, as
     upstream reads them as the program's own;
@@ -345,17 +348,21 @@ below come from running upstream's own test programs through Lean's native front
 
   To come, with a Source rule each:
   - a compound assignment at a program's own type or at a type variable runs the operator's
-    trait method, with its place evaluated once;
+    trait method, with its place evaluated once, also where the operator is a method's call:
+    a right operand of another type, a trait of two parameters, a shift at a declared type;
   - a trait method's own type parameters, with their `where` predicates, are instantiated at
-    each call;
+    each call, which records them: the call's form holds them, none yet. An implementation
+    method with more of them than its trait method has, and one that nothing at a call
+    determines, are refused, where upstream accepts them;
   - a literal at a program's type that implements the builtin `Int` is that implementation's
     `fromInteger` run at compile time on the literal's signed value, and a failed run refuses
     the program. The Source's form and its rules are built, with the well-formedness of such
     an implementation (`ExpressionForm.fromIntegerLiteral`). The literal's inference comes
     next, then the compile-time run;
-  - `panic(code)` is a builtin function that takes one `word` and returns the unit, whose
-    meaning is the Source's panic fault with that code, and the fault's code becomes a word;
-    `mstore`, `revert_` and `invalid` stay refused.
+  - `panic(code)` is a builtin function that takes a constant code below 256 and returns the
+    unit, whose meaning is the Source's panic fault with that code. A code that is no such
+    constant is refused, where upstream takes any `word`; `mstore`, `revert_` and `invalid`
+    stay refused.
 - **Lean keeps its own rule:**
   - mutually recursive data is accepted, as directly recursive data is;
   - an operator's trait is the one declared with its name, so a trait imported as `Add` under
