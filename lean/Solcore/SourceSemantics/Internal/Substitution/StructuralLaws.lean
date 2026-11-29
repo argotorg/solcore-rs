@@ -1072,6 +1072,27 @@ theorem Exact.mapRange
     rw [domainEq]
     exact exact.domain_permutation
 
+/-- A substitution of distinct keys that holds each parameter zipped with its
+value instantiates those parameters, in their order, at those values. -/
+theorem map_apply_parameters_of_zip_subset
+    {substitution : TypeSystem.ParameterSubstitution}
+    (unique :
+      (SourceSemantics.ParameterSubstitution.domain substitution).Nodup) :
+    ∀ {parameters : List TypeParameterId} {values : List Ty},
+      parameters.length = values.length →
+      (∀ entry, entry ∈ parameters.zip values → entry ∈ substitution) →
+      (parameters.map Ty.parameter).map substitution.apply = values
+  | [], [], _, _ => rfl
+  | [], _ :: _, length, _ => by simp at length
+  | _ :: _, [], length, _ => by simp at length
+  | parameter :: parameters, value :: values, length, members => by
+      have found := lookup?_eq_some_of_mem_of_domain_nodup unique
+        (members (parameter, value) (by simp))
+      simp only [List.map_cons, TypeSystem.ParameterSubstitution.apply, found,
+        Option.getD_some, List.cons.injEq, true_and]
+      exact map_apply_parameters_of_zip_subset unique (by simpa using length)
+        (fun entry member => members entry (by simp [member]))
+
 end ParameterSubstitution
 
 namespace Substitution
@@ -1601,6 +1622,88 @@ theorem TypesWellFormed.transportContext
   intro type member
   exact StructuralSubstitution.TypeWellFormed.transportContext signatures_eq
     parameters_eq declaration_eq (wellFormed type member)
+
+/-- A well-scoped type stays well-scoped where the same declaration binds more
+rigid parameters. -/
+theorem TypeWellScoped.weakenParameters
+    {source target : Context} {flexibleVariables : List TypeVarId}
+    {type : Ty}
+    (signatures_eq : target.signatures = source.signatures)
+    (parameters_included : ∀ parameter, parameter ∈ source.typeParameters →
+      parameter ∈ target.typeParameters)
+    (declaration_eq : target.currentDeclaration = source.currentDeclaration)
+    (wellScoped : TypeWellScoped source flexibleVariables type) :
+    TypeWellScoped target flexibleVariables type := by
+  refine TypeWellScoped.rec
+    (motive_1 := fun type _ => TypeWellScoped target flexibleVariables type)
+    (motive_2 := fun types _ => TypesWellScoped target flexibleVariables types)
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ wellScoped
+  · intro metavariable bound
+    exact .variable bound
+  · intro parameter bound owned
+    exact .parameter (parameters_included parameter bound)
+      (by simpa [declaration_eq] using owned)
+  · intro builtin
+    exact .builtin builtin
+  · intro dataType arguments cataloged arity _ argumentsInduction
+    exact .nominal dataType arguments
+      (by simpa [signatures_eq] using cataloged) arity argumentsInduction
+  · intro contract arguments cataloged arity _ argumentsInduction
+    exact .contractNominal contract arguments
+      (by simpa [signatures_eq] using cataloged) arity argumentsInduction
+  · intro parameter result _ _ parameterInduction resultInduction
+    exact .function parameterInduction resultInduction
+  · intro left right _ _ leftInduction rightInduction
+    exact .product leftInduction rightInduction
+  · intro key value _ _ keyInduction valueInduction
+    exact .mapping keyInduction valueInduction
+  · intro inner _ innerInduction
+    exact .proxy innerInduction
+  · intro inner _ innerInduction
+    exact .comptime innerInduction
+  · intro element _ elementInduction
+    exact .array elementInduction
+  · intro base _ baseInduction
+    exact .arraySlice baseInduction
+  · intro referenced _ referencedInduction
+    exact .memref referencedInduction
+  · exact .nil
+  · intro head tail _ _ headInduction tailInduction
+    exact .cons headInduction tailInduction
+
+/-- `TypeWellScoped.weakenParameters` for a closed type, given the larger
+scope's binders. -/
+theorem TypeWellFormed.weakenParameters
+    {source target : Context} {type : Ty}
+    (signatures_eq : target.signatures = source.signatures)
+    (parameters_included : ∀ parameter, parameter ∈ source.typeParameters →
+      parameter ∈ target.typeParameters)
+    (declaration_eq : target.currentDeclaration = source.currentDeclaration)
+    (binders : TypeParameterBindersWellFormed target)
+    (wellFormed : TypeWellFormed source type) :
+    TypeWellFormed target type :=
+  ⟨binders, StructuralSubstitution.TypeWellScoped.weakenParameters signatures_eq
+    parameters_included declaration_eq wellFormed.typeWellScoped⟩
+
+/-- `TypeWellFormed.weakenParameters` for a predicate. -/
+theorem PredicateWellFormed.weakenParameters
+    {source target : Context} {predicate : ProgramPredicate}
+    (signatures_eq : target.signatures = source.signatures)
+    (parameters_included : ∀ parameter, parameter ∈ source.typeParameters →
+      parameter ∈ target.typeParameters)
+    (declaration_eq : target.currentDeclaration = source.currentDeclaration)
+    (binders : TypeParameterBindersWellFormed target)
+    (wellFormed : PredicateWellFormed source predicate) :
+    PredicateWellFormed target predicate where
+  subject := StructuralSubstitution.TypeWellFormed.weakenParameters signatures_eq
+    parameters_included declaration_eq binders wellFormed.subject
+  arguments := fun argument member =>
+    StructuralSubstitution.TypeWellFormed.weakenParameters signatures_eq
+      parameters_included declaration_eq binders (wellFormed.arguments argument member)
+  trait := by
+    have trait := wellFormed.trait
+    rw [signatures_eq]
+    exact trait
 
 theorem SchemeWellFormed.transportContext
     {source target : Context} {scheme : Scheme}
@@ -2724,6 +2827,79 @@ theorem TypesWellFormed.applyParameters_compose
           outer inner innerExact (wellFormed head (by simp)).typeWellScoped
       · exact induction (fun type member => wellFormed type (by simp [member]))
 
+/-- Two rigid substitutions that look every parameter of a context up alike
+instantiate a type scoped in that context alike. -/
+theorem TypeWellScoped.applyParameters_congr
+    {context : Context} {flexibleVariables : List TypeVarId} {type : Ty}
+    (first second : ParameterSubstitution)
+    (agree : ∀ parameter, parameter ∈ context.typeParameters →
+      first.lookup? parameter = second.lookup? parameter)
+    (wellScoped : TypeWellScoped context flexibleVariables type) :
+    first.apply type = second.apply type := by
+  refine TypeWellScoped.rec
+    (motive_1 := fun type _ => first.apply type = second.apply type)
+    (motive_2 := fun types _ => types.map first.apply = types.map second.apply)
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ wellScoped
+  · intro metavariable _
+    rfl
+  · intro parameter bound _
+    simp [TypeSystem.ParameterSubstitution.apply, agree parameter bound]
+  · intro builtin
+    rfl
+  · intro dataType arguments _ _ _ argumentsInduction
+    rw [apply_nominal, apply_nominal]
+    exact congrArg (fun arguments => Ty.nominal dataType.id arguments)
+      argumentsInduction
+  · intro contract arguments _ _ _ argumentsInduction
+    rw [apply_nominal, apply_nominal]
+    exact congrArg (fun arguments => Ty.nominal contract.id arguments)
+      argumentsInduction
+  · intro parameter result _ _ parameterInduction resultInduction
+    simp only [TypeSystem.ParameterSubstitution.apply]
+    rw [parameterInduction, resultInduction]
+  · intro left right _ _ leftInduction rightInduction
+    simp only [TypeSystem.ParameterSubstitution.apply]
+    rw [leftInduction, rightInduction]
+  · intro key value _ _ keyInduction valueInduction
+    simp only [TypeSystem.ParameterSubstitution.apply]
+    rw [keyInduction, valueInduction]
+  · intro innerType _ innerInduction
+    simp only [TypeSystem.ParameterSubstitution.apply]
+    rw [innerInduction]
+  · intro innerType _ innerInduction
+    simp only [TypeSystem.ParameterSubstitution.apply]
+    rw [innerInduction]
+  · intro element _ elementInduction
+    simp only [TypeSystem.Ty.array, TypeSystem.ParameterSubstitution.apply]
+    rw [elementInduction]
+  · intro base _ baseInduction
+    simp only [TypeSystem.Ty.arraySlice, TypeSystem.ParameterSubstitution.apply]
+    rw [baseInduction]
+  · intro referenced _ referencedInduction
+    simp only [TypeSystem.Ty.memref, TypeSystem.ParameterSubstitution.apply]
+    rw [referencedInduction]
+  · rfl
+  · intro head tail _ _ headInduction tailInduction
+    simp only [List.map_cons]
+    rw [headInduction, tailInduction]
+
+/-- `TypeWellScoped.applyParameters_congr` for well-formed types. -/
+theorem TypesWellFormed.applyParameters_congr
+    {context : Context} {types : List Ty}
+    (first second : ParameterSubstitution)
+    (agree : ∀ parameter, parameter ∈ context.typeParameters →
+      first.lookup? parameter = second.lookup? parameter)
+    (wellFormed : TypesWellFormed context types) :
+    types.map first.apply = types.map second.apply := by
+  induction types with
+  | nil => rfl
+  | cons head tail induction =>
+      simp only [List.map_cons, List.cons.injEq]
+      constructor
+      · exact StructuralSubstitution.TypeWellScoped.applyParameters_congr
+          first second agree (wellFormed head (by simp)).typeWellScoped
+      · exact induction (fun type member => wellFormed type (by simp [member]))
+
 theorem TypesWellFormed.toTypesWellScoped
     {context : Context} {types : List Ty}
     (wellFormed : TypesWellFormed context types) :
@@ -3642,7 +3818,7 @@ theorem CoercionProfileInstantiates.applyParameters
         (ProgramPredicate.applyParameters substitution)) := by
   cases profile with
   | @intro signature method fromParameter toParameter signatureMem nameEq
-      parametersEq methodUnique parameterTypesEq returnTypesEq =>
+      parametersEq methodUnique typeParametersNil parameterTypesEq returnTypesEq =>
       have signatureWellFormed := catalog.traits_semantic signature signatureMem
       have methodFiltered : method ∈
           signature.methods.filter (fun candidate => candidate.name == "coerce") := by
@@ -3651,6 +3827,10 @@ theorem CoercionProfileInstantiates.applyParameters
       have methodMem : method ∈ signature.methods :=
         (List.mem_filter.mp methodFiltered).1
       have methodWellFormed := signatureWellFormed.methods method methodMem
+      have methodParameterTypes := methodWellFormed.parameter_types
+      have methodReturnTypes := methodWellFormed.return_types
+      have methodPredicates := methodWellFormed.predicates
+      rw [typeParametersNil, List.append_nil] at methodParameterTypes methodReturnTypes methodPredicates
       have innerExact : SourceSemantics.ParameterSubstitution.Exact
           [(fromParameter, source), (toParameter, target)]
           signature.parameters := by
@@ -3661,19 +3841,19 @@ theorem CoercionProfileInstantiates.applyParameters
       have parameterCompose :=
         StructuralSubstitution.TypesWellFormed.applyParameters_compose
           substitution [(fromParameter, source), (toParameter, target)]
-          innerExact methodWellFormed.parameter_types
+          innerExact methodParameterTypes
       have returnCompose :=
         StructuralSubstitution.TypesWellFormed.applyParameters_compose
           substitution [(fromParameter, source), (toParameter, target)]
-          innerExact methodWellFormed.return_types
+          innerExact methodReturnTypes
       have predicateCompose :=
         StructuralSubstitution.PredicatesWellFormed.applyParameters_compose
           substitution [(fromParameter, source), (toParameter, target)]
-          innerExact methodWellFormed.predicates
+          innerExact methodPredicates
       rw [predicateCompose]
       exact .intro
         (by simpa [applyContext] using signatureMem) nameEq parametersEq
-        methodUnique (by
+        methodUnique typeParametersNil (by
           change method.parameterTypes.map
             (ParameterSubstitution.mapRange substitution
               [(fromParameter, source), (toParameter, target)]).apply =
@@ -3737,7 +3917,7 @@ theorem OperatorProfileInstantiates.applyParameters
       (predicates.map (ProgramPredicate.applyParameters substitution)) := by
   cases profile with
   | @intro signature method parameter signatureMem traitNameEq parametersEq
-      methodUnique parameterTypesEq returnTypesEq =>
+      methodUnique typeParametersNil parameterTypesEq returnTypesEq =>
       have signatureWellFormed := catalog.traits_semantic signature signatureMem
       have methodFiltered : method ∈
           signature.methods.filter
@@ -3747,6 +3927,10 @@ theorem OperatorProfileInstantiates.applyParameters
       have methodMem : method ∈ signature.methods :=
         (List.mem_filter.mp methodFiltered).1
       have methodWellFormed := signatureWellFormed.methods method methodMem
+      have methodParameterTypes := methodWellFormed.parameter_types
+      have methodReturnTypes := methodWellFormed.return_types
+      have methodPredicates := methodWellFormed.predicates
+      rw [typeParametersNil, List.append_nil] at methodParameterTypes methodReturnTypes methodPredicates
       have innerExact : SourceSemantics.ParameterSubstitution.Exact
           [(parameter, operand)] signature.parameters := by
         constructor
@@ -3756,15 +3940,15 @@ theorem OperatorProfileInstantiates.applyParameters
       have parameterCompose :=
         StructuralSubstitution.TypesWellFormed.applyParameters_compose
           substitution [(parameter, operand)] innerExact
-          methodWellFormed.parameter_types
+          methodParameterTypes
       have returnCompose :=
         StructuralSubstitution.TypesWellFormed.applyParameters_compose
           substitution [(parameter, operand)] innerExact
-          methodWellFormed.return_types
+          methodReturnTypes
       have predicateCompose :=
         StructuralSubstitution.PredicatesWellFormed.applyParameters_compose
           substitution [(parameter, operand)] innerExact
-          methodWellFormed.predicates
+          methodPredicates
       change OperatorProfileInstantiates (applyContext substitution context)
         traitName methodName (substitution.apply operand)
         (parameterTypes.map substitution.apply)
@@ -3777,7 +3961,7 @@ theorem OperatorProfileInstantiates.applyParameters
               (ProgramPredicate.applyParameters substitution))
       rw [predicateCompose]
       exact .intro (by simpa [applyContext] using signatureMem) traitNameEq
-        parametersEq methodUnique
+        parametersEq methodUnique typeParametersNil
         (by
           change method.parameterTypes.map
               (ParameterSubstitution.mapRange substitution
@@ -3796,19 +3980,20 @@ its predicates, as it maps an operator's (`OperatorProfileInstantiates.applyPara
 theorem MethodProfileInstantiates.applyParameters
     {substitution : ParameterSubstitution} {context : Context}
     {trait : Resolved.DeclarationId} {methodName : String} {subject : Ty}
-    {traitArguments parameterTypes returnTypes : List Ty}
+    {traitArguments typeArguments parameterTypes returnTypes : List Ty}
     {predicates : List ProgramPredicate}
     (catalog : SignatureCatalogWellFormed context.signatures)
     (profile : MethodProfileInstantiates context trait methodName subject
-      traitArguments parameterTypes returnTypes predicates) :
+      traitArguments typeArguments parameterTypes returnTypes predicates) :
     MethodProfileInstantiates (applyContext substitution context) trait methodName
       (substitution.apply subject) (traitArguments.map substitution.apply)
+      (typeArguments.map substitution.apply)
       (parameterTypes.map substitution.apply)
       (returnTypes.map substitution.apply)
       (predicates.map (ProgramPredicate.applyParameters substitution)) := by
   cases profile with
   | @intro signature method signatureMem traitEq parametersLength methodUnique
-      parameterTypesEq returnTypesEq =>
+      typeArgumentsLength parameterTypesEq returnTypesEq =>
       have signatureWellFormed := catalog.traits_semantic signature signatureMem
       have methodFiltered : method ∈
           signature.methods.filter
@@ -3818,11 +4003,18 @@ theorem MethodProfileInstantiates.applyParameters
       have methodMem : method ∈ signature.methods :=
         (List.mem_filter.mp methodFiltered).1
       have methodWellFormed := signatureWellFormed.methods method methodMem
+      have zipEq : signature.parameters.zip (subject :: traitArguments) ++
+            method.typeParameters.zip typeArguments =
+          (signature.parameters ++ method.typeParameters).zip
+            ((subject :: traitArguments) ++ typeArguments) :=
+        (List.zip_append (by simp [parametersLength])).symm
       have innerExact : SourceSemantics.ParameterSubstitution.Exact
-          (signature.parameters.zip (subject :: traitArguments))
-          signature.parameters :=
-        ParameterSubstitution.exact_zip signatureWellFormed.parameters_nodup
-          (by simp [parametersLength])
+          (signature.parameters.zip (subject :: traitArguments) ++
+            method.typeParameters.zip typeArguments)
+          (signature.parameters ++ method.typeParameters) := by
+        rw [zipEq]
+        exact ParameterSubstitution.exact_zip methodWellFormed.type_parameters_nodup
+          (by simp only [List.length_append, List.length_cons]; omega)
       have parameterCompose :=
         StructuralSubstitution.TypesWellFormed.applyParameters_compose
           substitution _ innerExact methodWellFormed.parameter_types
@@ -3833,13 +4025,23 @@ theorem MethodProfileInstantiates.applyParameters
         StructuralSubstitution.PredicatesWellFormed.applyParameters_compose
           substitution _ innerExact methodWellFormed.predicates
       have rangeEq : ParameterSubstitution.mapRange substitution
-            (signature.parameters.zip (subject :: traitArguments)) =
+            (signature.parameters.zip (subject :: traitArguments) ++
+              method.typeParameters.zip typeArguments) =
           signature.parameters.zip
-            (substitution.apply subject :: traitArguments.map substitution.apply) :=
-        ParameterSubstitution.mapRange_zip substitution _ _
+              (substitution.apply subject :: traitArguments.map substitution.apply) ++
+            method.typeParameters.zip (typeArguments.map substitution.apply) := by
+        have appendEq : ∀ first second,
+            ParameterSubstitution.mapRange substitution (first ++ second) =
+              ParameterSubstitution.mapRange substitution first ++
+                ParameterSubstitution.mapRange substitution second := by
+          intro first second
+          simp [ParameterSubstitution.mapRange]
+        rw [appendEq, ParameterSubstitution.mapRange_zip, ParameterSubstitution.mapRange_zip]
+        rfl
       change MethodProfileInstantiates (applyContext substitution context) trait
         methodName (substitution.apply subject)
         (traitArguments.map substitution.apply)
+        (typeArguments.map substitution.apply)
         (parameterTypes.map substitution.apply)
         (returnTypes.map substitution.apply)
         ({ trait := .declaration trait
@@ -3847,11 +4049,13 @@ theorem MethodProfileInstantiates.applyParameters
            arguments := traitArguments.map substitution.apply } ::
           (method.wherePredicates.map
             (ProgramPredicate.applyParameters
-              (signature.parameters.zip (subject :: traitArguments)))).map
+              (signature.parameters.zip (subject :: traitArguments) ++
+                method.typeParameters.zip typeArguments))).map
               (ProgramPredicate.applyParameters substitution))
       rw [predicateCompose, rangeEq]
       exact .intro (by simpa [applyContext] using signatureMem) traitEq
         (by simpa using parametersLength) methodUnique
+        (by simpa using typeArgumentsLength)
         (by rw [← rangeEq, ← parameterCompose, parameterTypesEq])
         (by rw [← rangeEq, ← returnCompose, returnTypesEq])
 
@@ -5626,8 +5830,8 @@ theorem StatementsHaveType.applyParameters
   · intro context reference value element referenceTypeProof valueTypeProof referenceInduction
       valueInduction catalog contextValid
     exact .memrefStore (referenceInduction catalog contextValid) (valueInduction catalog contextValid)
-  · intro context trait method arguments subject traitArguments parameterTypes returnTypes
-      predicates requirements profile evidence argumentsType argumentsInduction catalog
+  · intro context trait method typeArguments arguments subject traitArguments parameterTypes
+      returnTypes predicates requirements profile evidence argumentsType argumentsInduction catalog
       contextValid
     rw [StructuralSubstitution.apply_productMany]
     exact .methodCall
@@ -6843,7 +7047,7 @@ theorem return_types_admissible
     ∀ type, type ∈ returnTypes → TypeAdmissible context type := by
   cases profile with
   | @intro signature method parameter signatureMem traitNameEq parametersEq
-      methodUnique parameterTypesEq returnTypesEq =>
+      methodUnique typeParametersNil parameterTypesEq returnTypesEq =>
       have signatureWellFormed :=
         catalog.traits_semantic signature signatureMem
       have methodFiltered : method ∈
@@ -6855,6 +7059,8 @@ theorem return_types_admissible
         (List.mem_filter.mp methodFiltered).1
       have methodWellFormed :=
         signatureWellFormed.methods method methodMem
+      have methodReturnTypes := methodWellFormed.return_types
+      rw [typeParametersNil, List.append_nil] at methodReturnTypes
       have substitutionExact :
           SourceSemantics.ParameterSubstitution.Exact
             [(parameter, operand)] signature.parameters := by
@@ -6883,7 +7089,7 @@ theorem return_types_admissible
         substitutionRange rfl binders
         (TypesWellScoped.member
           (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
-            methodWellFormed.return_types)
+            methodReturnTypes)
           rawMember)
 
 end Solcore.SourceSemantics.OperatorProfileInstantiates
@@ -11823,7 +12029,7 @@ theorem CoercionProfileInstantiates.applySubstitution
         (TypedTraitResolution.applySubstitution substitution)) := by
   cases profile with
   | @intro signature method fromParameter toParameter signatureMem nameEq
-      parametersEq methodUnique parameterTypesEq returnTypesEq =>
+      parametersEq methodUnique typeParametersNil parameterTypesEq returnTypesEq =>
       have signatureWellFormed := catalog.traits_semantic signature signatureMem
       have methodFiltered : method ∈
           signature.methods.filter
@@ -11833,6 +12039,10 @@ theorem CoercionProfileInstantiates.applySubstitution
       have methodMem : method ∈ signature.methods :=
         (List.mem_filter.mp methodFiltered).1
       have methodWellFormed := signatureWellFormed.methods method methodMem
+      have methodParameterTypes := methodWellFormed.parameter_types
+      have methodReturnTypes := methodWellFormed.return_types
+      have methodPredicates := methodWellFormed.predicates
+      rw [typeParametersNil, List.append_nil] at methodParameterTypes methodReturnTypes methodPredicates
       have innerExact : SourceSemantics.ParameterSubstitution.Exact
           [(fromParameter, sourceType), (toParameter, targetType)]
           signature.parameters := by
@@ -11848,7 +12058,7 @@ theorem CoercionProfileInstantiates.applySubstitution
           substitution
           [(fromParameter, sourceType), (toParameter, targetType)] innerExact
           (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
-            methodWellFormed.parameter_types)
+            methodParameterTypes)
       have returnCompose :=
         TypesWellScoped.applyFlexible_composeParameters
           (context := signatureContext sourceContext.signatures signature.id
@@ -11857,7 +12067,7 @@ theorem CoercionProfileInstantiates.applySubstitution
           substitution
           [(fromParameter, sourceType), (toParameter, targetType)] innerExact
           (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
-            methodWellFormed.return_types)
+            methodReturnTypes)
       have predicateCompose :=
         PredicatesWellFormed.applyFlexible_composeParameters
           (context := signatureContext sourceContext.signatures signature.id
@@ -11865,7 +12075,7 @@ theorem CoercionProfileInstantiates.applySubstitution
             (signature.wherePredicates ++ method.wherePredicates))
           substitution
           [(fromParameter, sourceType), (toParameter, targetType)] innerExact
-          methodWellFormed.predicates
+          methodPredicates
       change CoercionProfileInstantiates targetContext
         (substitution.apply sourceType) (substitution.apply targetType)
         { trait := .declaration signature.id
@@ -11880,7 +12090,7 @@ theorem CoercionProfileInstantiates.applySubstitution
         (by
           rw [← contextValid.closes.target_eq]
           exact signatureMem)
-        nameEq parametersEq methodUnique
+        nameEq parametersEq methodUnique typeParametersNil
         (by
           change method.parameterTypes.map
               (ParameterSubstitution.mapRange substitution
@@ -11956,7 +12166,7 @@ theorem OperatorProfileInstantiates.applySubstitution
         (TypedTraitResolution.applySubstitution substitution)) := by
   cases profile with
   | @intro signature method parameter signatureMem traitNameEq parametersEq
-      methodUnique parameterTypesEq returnTypesEq =>
+      methodUnique typeParametersNil parameterTypesEq returnTypesEq =>
       have signatureWellFormed := catalog.traits_semantic signature signatureMem
       have methodFiltered : method ∈
           signature.methods.filter
@@ -11966,6 +12176,10 @@ theorem OperatorProfileInstantiates.applySubstitution
       have methodMem : method ∈ signature.methods :=
         (List.mem_filter.mp methodFiltered).1
       have methodWellFormed := signatureWellFormed.methods method methodMem
+      have methodParameterTypes := methodWellFormed.parameter_types
+      have methodReturnTypes := methodWellFormed.return_types
+      have methodPredicates := methodWellFormed.predicates
+      rw [typeParametersNil, List.append_nil] at methodParameterTypes methodReturnTypes methodPredicates
       have innerExact : SourceSemantics.ParameterSubstitution.Exact
           [(parameter, operand)] signature.parameters := by
         constructor
@@ -11979,7 +12193,7 @@ theorem OperatorProfileInstantiates.applySubstitution
             (signature.wherePredicates ++ method.wherePredicates))
           substitution [(parameter, operand)] innerExact
           (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
-            methodWellFormed.parameter_types)
+            methodParameterTypes)
       have returnCompose :=
         TypesWellScoped.applyFlexible_composeParameters
           (context := signatureContext source.signatures signature.id
@@ -11987,14 +12201,14 @@ theorem OperatorProfileInstantiates.applySubstitution
             (signature.wherePredicates ++ method.wherePredicates))
           substitution [(parameter, operand)] innerExact
           (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
-            methodWellFormed.return_types)
+            methodReturnTypes)
       have predicateCompose :=
         PredicatesWellFormed.applyFlexible_composeParameters
           (context := signatureContext source.signatures signature.id
             signature.parameters
             (signature.wherePredicates ++ method.wherePredicates))
           substitution [(parameter, operand)] innerExact
-          methodWellFormed.predicates
+          methodPredicates
       change OperatorProfileInstantiates target traitName methodName
         (substitution.apply operand) (parameterTypes.map substitution.apply)
         (returnTypes.map substitution.apply)
@@ -12009,7 +12223,7 @@ theorem OperatorProfileInstantiates.applySubstitution
         (by
           rw [← contextValid.closes.target_eq]
           exact signatureMem)
-        traitNameEq parametersEq methodUnique
+        traitNameEq parametersEq methodUnique typeParametersNil
         (by
           change method.parameterTypes.map
               (ParameterSubstitution.mapRange substitution
@@ -12029,22 +12243,23 @@ and its predicates, as it maps an operator's
 theorem MethodProfileInstantiates.applySubstitution
     {substitution : Substitution} {closedVariables : List TypeVarId}
     {source target : Context} {trait : Resolved.DeclarationId} {methodName : String}
-    {subject : Ty} {traitArguments parameterTypes returnTypes : List Ty}
+    {subject : Ty} {traitArguments typeArguments parameterTypes returnTypes : List Ty}
     {predicates : List ProgramPredicate}
     (catalog : SignatureCatalogWellFormed source.signatures)
     (contextValid :
       ContextSubstitutionValid substitution closedVariables source target)
     (profile : MethodProfileInstantiates source trait methodName subject
-      traitArguments parameterTypes returnTypes predicates) :
+      traitArguments typeArguments parameterTypes returnTypes predicates) :
     MethodProfileInstantiates target trait methodName (substitution.apply subject)
       (traitArguments.map substitution.apply)
+      (typeArguments.map substitution.apply)
       (parameterTypes.map substitution.apply)
       (returnTypes.map substitution.apply)
       (predicates.map
         (TypedTraitResolution.applySubstitution substitution)) := by
   cases profile with
   | @intro signature method signatureMem traitEq parametersLength methodUnique
-      parameterTypesEq returnTypesEq =>
+      typeArgumentsLength parameterTypesEq returnTypesEq =>
       have signatureWellFormed := catalog.traits_semantic signature signatureMem
       have methodFiltered : method ∈
           signature.methods.filter
@@ -12054,15 +12269,22 @@ theorem MethodProfileInstantiates.applySubstitution
       have methodMem : method ∈ signature.methods :=
         (List.mem_filter.mp methodFiltered).1
       have methodWellFormed := signatureWellFormed.methods method methodMem
+      have zipEq : signature.parameters.zip (subject :: traitArguments) ++
+            method.typeParameters.zip typeArguments =
+          (signature.parameters ++ method.typeParameters).zip
+            ((subject :: traitArguments) ++ typeArguments) :=
+        (List.zip_append (by simp [parametersLength])).symm
       have innerExact : SourceSemantics.ParameterSubstitution.Exact
-          (signature.parameters.zip (subject :: traitArguments))
-          signature.parameters :=
-        StructuralSubstitution.ParameterSubstitution.exact_zip
-          signatureWellFormed.parameters_nodup (by simp [parametersLength])
+          (signature.parameters.zip (subject :: traitArguments) ++
+            method.typeParameters.zip typeArguments)
+          (signature.parameters ++ method.typeParameters) := by
+        rw [zipEq]
+        exact StructuralSubstitution.ParameterSubstitution.exact_zip methodWellFormed.type_parameters_nodup
+          (by simp only [List.length_append, List.length_cons]; omega)
       have parameterCompose :=
         TypesWellScoped.applyFlexible_composeParameters
           (context := signatureContext source.signatures signature.id
-            signature.parameters
+            (signature.parameters ++ method.typeParameters)
             (signature.wherePredicates ++ method.wherePredicates))
           substitution _ innerExact
           (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
@@ -12070,7 +12292,7 @@ theorem MethodProfileInstantiates.applySubstitution
       have returnCompose :=
         TypesWellScoped.applyFlexible_composeParameters
           (context := signatureContext source.signatures signature.id
-            signature.parameters
+            (signature.parameters ++ method.typeParameters)
             (signature.wherePredicates ++ method.wherePredicates))
           substitution _ innerExact
           (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
@@ -12078,17 +12300,27 @@ theorem MethodProfileInstantiates.applySubstitution
       have predicateCompose :=
         PredicatesWellFormed.applyFlexible_composeParameters
           (context := signatureContext source.signatures signature.id
-            signature.parameters
+            (signature.parameters ++ method.typeParameters)
             (signature.wherePredicates ++ method.wherePredicates))
           substitution _ innerExact
           methodWellFormed.predicates
       have rangeEq : ParameterSubstitution.mapRange substitution
-            (signature.parameters.zip (subject :: traitArguments)) =
+            (signature.parameters.zip (subject :: traitArguments) ++
+              method.typeParameters.zip typeArguments) =
           signature.parameters.zip
-            (substitution.apply subject :: traitArguments.map substitution.apply) :=
-        ParameterSubstitution.mapRange_zip substitution _ _
+              (substitution.apply subject :: traitArguments.map substitution.apply) ++
+            method.typeParameters.zip (typeArguments.map substitution.apply) := by
+        have appendEq : ∀ first second,
+            ParameterSubstitution.mapRange substitution (first ++ second) =
+              ParameterSubstitution.mapRange substitution first ++
+                ParameterSubstitution.mapRange substitution second := by
+          intro first second
+          simp [ParameterSubstitution.mapRange]
+        rw [appendEq, ParameterSubstitution.mapRange_zip, ParameterSubstitution.mapRange_zip]
+        rfl
       change MethodProfileInstantiates target trait methodName
         (substitution.apply subject) (traitArguments.map substitution.apply)
+        (typeArguments.map substitution.apply)
         (parameterTypes.map substitution.apply)
         (returnTypes.map substitution.apply)
         ({ trait := .declaration trait
@@ -12096,7 +12328,8 @@ theorem MethodProfileInstantiates.applySubstitution
            arguments := traitArguments.map substitution.apply } ::
           (method.wherePredicates.map
             (ProgramPredicate.applyParameters
-              (signature.parameters.zip (subject :: traitArguments)))).map
+              (signature.parameters.zip (subject :: traitArguments) ++
+                method.typeParameters.zip typeArguments))).map
               (TypedTraitResolution.applySubstitution substitution))
       rw [predicateCompose, rangeEq]
       exact .intro
@@ -12104,6 +12337,7 @@ theorem MethodProfileInstantiates.applySubstitution
           rw [← contextValid.closes.target_eq]
           exact signatureMem)
         traitEq (by simpa using parametersLength) methodUnique
+        (by simpa using typeArgumentsLength)
         (by rw [← rangeEq, ← parameterCompose, parameterTypesEq])
         (by rw [← rangeEq, ← returnCompose, returnTypesEq])
 
@@ -12112,21 +12346,22 @@ as a trait method's call is typed at its final substitution. -/
 theorem MethodProfileInstantiates.applySubstitution_signatures
     {substitution : Substitution}
     {source target : Context} {trait : Resolved.DeclarationId} {methodName : String}
-    {subject : Ty} {traitArguments parameterTypes returnTypes : List Ty}
+    {subject : Ty} {traitArguments typeArguments parameterTypes returnTypes : List Ty}
     {predicates : List ProgramPredicate}
     (catalog : SignatureCatalogWellFormed source.signatures)
     (signatures : target.signatures = source.signatures)
     (profile : MethodProfileInstantiates source trait methodName subject
-      traitArguments parameterTypes returnTypes predicates) :
+      traitArguments typeArguments parameterTypes returnTypes predicates) :
     MethodProfileInstantiates target trait methodName (substitution.apply subject)
       (traitArguments.map substitution.apply)
+      (typeArguments.map substitution.apply)
       (parameterTypes.map substitution.apply)
       (returnTypes.map substitution.apply)
       (predicates.map
         (TypedTraitResolution.applySubstitution substitution)) := by
   cases profile with
   | @intro signature method signatureMem traitEq parametersLength methodUnique
-      parameterTypesEq returnTypesEq =>
+      typeArgumentsLength parameterTypesEq returnTypesEq =>
       have signatureWellFormed := catalog.traits_semantic signature signatureMem
       have methodFiltered : method ∈
           signature.methods.filter
@@ -12136,15 +12371,22 @@ theorem MethodProfileInstantiates.applySubstitution_signatures
       have methodMem : method ∈ signature.methods :=
         (List.mem_filter.mp methodFiltered).1
       have methodWellFormed := signatureWellFormed.methods method methodMem
+      have zipEq : signature.parameters.zip (subject :: traitArguments) ++
+            method.typeParameters.zip typeArguments =
+          (signature.parameters ++ method.typeParameters).zip
+            ((subject :: traitArguments) ++ typeArguments) :=
+        (List.zip_append (by simp [parametersLength])).symm
       have innerExact : SourceSemantics.ParameterSubstitution.Exact
-          (signature.parameters.zip (subject :: traitArguments))
-          signature.parameters :=
-        StructuralSubstitution.ParameterSubstitution.exact_zip
-          signatureWellFormed.parameters_nodup (by simp [parametersLength])
+          (signature.parameters.zip (subject :: traitArguments) ++
+            method.typeParameters.zip typeArguments)
+          (signature.parameters ++ method.typeParameters) := by
+        rw [zipEq]
+        exact StructuralSubstitution.ParameterSubstitution.exact_zip methodWellFormed.type_parameters_nodup
+          (by simp only [List.length_append, List.length_cons]; omega)
       have parameterCompose :=
         TypesWellScoped.applyFlexible_composeParameters
           (context := signatureContext source.signatures signature.id
-            signature.parameters
+            (signature.parameters ++ method.typeParameters)
             (signature.wherePredicates ++ method.wherePredicates))
           substitution _ innerExact
           (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
@@ -12152,7 +12394,7 @@ theorem MethodProfileInstantiates.applySubstitution_signatures
       have returnCompose :=
         TypesWellScoped.applyFlexible_composeParameters
           (context := signatureContext source.signatures signature.id
-            signature.parameters
+            (signature.parameters ++ method.typeParameters)
             (signature.wherePredicates ++ method.wherePredicates))
           substitution _ innerExact
           (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
@@ -12160,17 +12402,27 @@ theorem MethodProfileInstantiates.applySubstitution_signatures
       have predicateCompose :=
         PredicatesWellFormed.applyFlexible_composeParameters
           (context := signatureContext source.signatures signature.id
-            signature.parameters
+            (signature.parameters ++ method.typeParameters)
             (signature.wherePredicates ++ method.wherePredicates))
           substitution _ innerExact
           methodWellFormed.predicates
       have rangeEq : ParameterSubstitution.mapRange substitution
-            (signature.parameters.zip (subject :: traitArguments)) =
+            (signature.parameters.zip (subject :: traitArguments) ++
+              method.typeParameters.zip typeArguments) =
           signature.parameters.zip
-            (substitution.apply subject :: traitArguments.map substitution.apply) :=
-        ParameterSubstitution.mapRange_zip substitution _ _
+              (substitution.apply subject :: traitArguments.map substitution.apply) ++
+            method.typeParameters.zip (typeArguments.map substitution.apply) := by
+        have appendEq : ∀ first second,
+            ParameterSubstitution.mapRange substitution (first ++ second) =
+              ParameterSubstitution.mapRange substitution first ++
+                ParameterSubstitution.mapRange substitution second := by
+          intro first second
+          simp [ParameterSubstitution.mapRange]
+        rw [appendEq, ParameterSubstitution.mapRange_zip, ParameterSubstitution.mapRange_zip]
+        rfl
       change MethodProfileInstantiates target trait methodName
         (substitution.apply subject) (traitArguments.map substitution.apply)
+        (typeArguments.map substitution.apply)
         (parameterTypes.map substitution.apply)
         (returnTypes.map substitution.apply)
         ({ trait := .declaration trait
@@ -12178,7 +12430,8 @@ theorem MethodProfileInstantiates.applySubstitution_signatures
            arguments := traitArguments.map substitution.apply } ::
           (method.wherePredicates.map
             (ProgramPredicate.applyParameters
-              (signature.parameters.zip (subject :: traitArguments)))).map
+              (signature.parameters.zip (subject :: traitArguments) ++
+                method.typeParameters.zip typeArguments))).map
               (TypedTraitResolution.applySubstitution substitution))
       rw [predicateCompose, rangeEq]
       exact .intro
@@ -12186,6 +12439,7 @@ theorem MethodProfileInstantiates.applySubstitution_signatures
           rw [signatures]
           exact signatureMem)
         traitEq (by simpa using parametersLength) methodUnique
+        (by simpa using typeArgumentsLength)
         (by rw [← rangeEq, ← parameterCompose, parameterTypesEq])
         (by rw [← rangeEq, ← returnCompose, returnTypesEq])
 
@@ -13356,8 +13610,8 @@ theorem StatementsHaveType.applySubstitution
       valueInduction targetContext catalog contextValid
     exact .memrefStore (referenceInduction targetContext catalog contextValid)
       (valueInduction targetContext catalog contextValid)
-  · intro context trait method arguments subject traitArguments parameterTypes returnTypes
-      predicates requirements profile evidence argumentsType argumentsInduction targetContext
+  · intro context trait method typeArguments arguments subject traitArguments parameterTypes
+      returnTypes predicates requirements profile evidence argumentsType argumentsInduction targetContext
       catalog contextValid
     rw [apply_productMany]
     exact .methodCall

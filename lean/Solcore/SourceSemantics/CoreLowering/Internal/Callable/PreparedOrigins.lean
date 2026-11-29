@@ -383,7 +383,7 @@ private theorem operator_origins {program : CheckedProgram}
               | (obtain ⟨_, _, _, _, _, ⟨certificate⟩⟩ :=
                     CallablePreparedMethodSelection.binary_of_accepted selected
                  exact CatalogOrigin.method certificate.selected.toSelection)
-              | (obtain ⟨_, _, _, _, _, _, _, _, _, ⟨certificate⟩⟩ :=
+              | (obtain ⟨_, _, _, _, _, _, _, _, ⟨certificate⟩⟩ :=
                     CallablePreparedMethodSelection.methodCall_of_accepted selected
                  exact CatalogOrigin.method certificate.selected.toSelection)
             cases extended : extendCompletePlan program before selection.method.specialized
@@ -601,7 +601,7 @@ private theorem operator_selected_receipt {program : CheckedProgram}
       CallablePreparedMethodSelection.binary_of_accepted accepted
     exact of_method_selection certificate.selected.toSelection
   case methodCall trait method typeArguments arguments =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, ⟨certificate⟩⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, _, ⟨certificate⟩⟩ :=
       CallablePreparedMethodSelection.methodCall_of_accepted accepted
     exact of_method_selection certificate.selected.toSelection
 
@@ -863,7 +863,7 @@ private theorem operator_receipts {program : CheckedProgram}
                     CallablePreparedMethodSelection.binary_of_accepted selected
                  exact CallablePreparedSpecializationOrigins.of_method_selection
                    certificate.selected.toSelection)
-              | (obtain ⟨_, _, _, _, _, _, _, _, _, ⟨certificate⟩⟩ :=
+              | (obtain ⟨_, _, _, _, _, _, _, _, ⟨certificate⟩⟩ :=
                     CallablePreparedMethodSelection.methodCall_of_accepted selected
                  exact CallablePreparedSpecializationOrigins.of_method_selection
                    certificate.selected.toSelection)

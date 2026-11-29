@@ -1545,11 +1545,14 @@ its trait's parameters take fresh types (`freshTraitArguments`), the arguments u
 method's parameter types there and the call has the product of its result types, and its
 requirements are the trait at those types, then the method's `where` predicates there
 (`traitMethodCallPredicates`). It records `ExpressionForm.methodCall` with none of the method's
-own type arguments, whose rule is `MethodProfileInstantiates`. -/
+own type arguments, whose rule is `MethodProfileInstantiates`, so a method with type parameters
+of its own is refused, as its call would have to instantiate them. -/
 def recordTraitMethodCall (context : Context) (source : Syntax.Expr) (call : ExpressionId)
     (signature : ProgramTraitSignature) (method : ProgramTraitMethodSignature)
     (arguments : List InferredExpression) (expected : Option Ty) (state : State) :
     Except Error (InferredExpression × State) := do
+  unless method.typeParameters.isEmpty do
+    throw (.noMatchingOverload method.name [signature.id])
   let (traitArguments, state) := freshTraitArguments signature state
   let substitution : ParameterSubstitution := signature.parameters.zip traitArguments
   let parameters := method.parameterTypes.map substitution.apply
@@ -1586,11 +1589,14 @@ theorem recordTraitMethodCall_ok {context : Context} {source : Syntax.Expr} {cal
         (unifiedState.addRequirementsWithIds predicates).1 expected
         (unifiedState.addRequirementsWithIds predicates).2 = .ok result := by
   unfold recordTraitMethodCall at success
+  cases ownEmpty : method.typeParameters.isEmpty
+  case false => simp [ownEmpty, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at success
+  simp only [ownEmpty, ↓reduceIte, bind, Except.bind] at success
   generalize freshEq : freshTraitArguments signature state = fresh at success
   rcases fresh with ⟨traitArguments, freshState⟩
   simp only [List.length_map] at success
   by_cases lengthEq : arguments.length = method.parameterTypes.length
-  · simp only [lengthEq, ↓reduceIte, bind, Except.bind] at success
+  · simp only [lengthEq, ↓reduceIte] at success
     cases predicatesEq : traitMethodCallPredicates signature method traitArguments with
     | none => simp [predicatesEq, throw, throwThe, MonadExceptOf.throw] at success
     | some predicates =>
@@ -1604,7 +1610,20 @@ theorem recordTraitMethodCall_ok {context : Context} {source : Syntax.Expr} {cal
             simp only [unified] at success
             exact ⟨traitArguments, freshState, predicates, unifiedState, rfl, lengthEq,
               predicatesEq, unified, success⟩
-  · simp [lengthEq, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at success
+  · simp [lengthEq, throw, throwThe, MonadExceptOf.throw] at success
+
+/-- A recorded trait method call is of a method with no type parameters of its own. -/
+theorem recordTraitMethodCall_typeParameters {context : Context} {source : Syntax.Expr}
+    {call : ExpressionId} {signature : ProgramTraitSignature}
+    {method : ProgramTraitMethodSignature} {arguments : List InferredExpression}
+    {expected : Option Ty} {state : State} {result : InferredExpression × State}
+    (success : recordTraitMethodCall context source call signature method arguments expected state =
+      .ok result) :
+    method.typeParameters = [] := by
+  unfold recordTraitMethodCall at success
+  cases ownEmpty : method.typeParameters.isEmpty
+  case false => simp [ownEmpty, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at success
+  simpa using ownEmpty
 
 /-- The two functions of upstream's `Typedef` trait, which Lean has as
 compiler functions rather than a trait. -/
@@ -2779,10 +2798,12 @@ as a function's call instantiates its scheme again. -/
 def traitMethodArgumentHints (signature : ProgramTraitSignature)
     (method : ProgramTraitMethodSignature) (arity : Nat) (state : State) :
     Option (List Ty × State) :=
-  if method.parameterTypes.length = arity then
-    some (method.parameterTypes.map (ParameterSubstitution.apply
-        (signature.parameters.zip (freshTraitArguments signature state).1)),
-      (freshTraitArguments signature state).2)
+  if method.typeParameters.isEmpty then
+    if method.parameterTypes.length = arity then
+      some (method.parameterTypes.map (ParameterSubstitution.apply
+          (signature.parameters.zip (freshTraitArguments signature state).1)),
+        (freshTraitArguments signature state).2)
+    else none
   else none
 
 /-- The types a call's arguments are inferred against, as upstream infers each argument against
@@ -2919,8 +2940,21 @@ theorem traitMethodArgumentHints_some {signature : ProgramTraitSignature}
       start = (freshTraitArguments signature state).2 := by
   unfold traitMethodArgumentHints at hinted
   split at hinted
+  · split at hinted
+    · cases hinted
+      exact ⟨by assumption, rfl, rfl⟩
+    · cases hinted
   · cases hinted
-    exact ⟨by assumption, rfl, rfl⟩
+
+/-- A trait method gives hints only where it has no type parameters of its own, as its call is
+refused otherwise (`recordTraitMethodCall`). -/
+theorem traitMethodArgumentHints_typeParameters {signature : ProgramTraitSignature}
+    {method : ProgramTraitMethodSignature} {arity : Nat} {state start : State} {hints : List Ty}
+    (hinted : traitMethodArgumentHints signature method arity state = some (hints, start)) :
+    method.typeParameters = [] := by
+  unfold traitMethodArgumentHints at hinted
+  split at hinted
+  · simpa using ‹method.typeParameters.isEmpty = true›
   · cases hinted
 
 /-- A tuple's hints are the components of its resolved expected type, from the state itself. -/

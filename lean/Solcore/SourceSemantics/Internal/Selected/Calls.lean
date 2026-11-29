@@ -680,6 +680,7 @@ theorem traitMethodCall_formType
     (signatureMember : signature ∈ active.signatures.traits)
     (methodUnique : signature.methods.filter
       (fun candidate => candidate.name == method.name) = [method])
+    (typeParametersNil : method.typeParameters = [])
     (lengthEq : traitArguments.length = signature.parameters.length)
     (variables : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable)
     (predicatesEq : Detail.traitMethodCallPredicates signature method traitArguments =
@@ -705,6 +706,8 @@ theorem traitMethodCall_formType
     simp
   have methodMem : method ∈ signature.methods := (List.mem_filter.mp methodFiltered).1
   have methodWellFormed := signatureWellFormed.methods method methodMem
+  have methodReturnTypes := methodWellFormed.return_types
+  rw [typeParametersNil, List.append_nil] at methodReturnTypes
   have innerExact : SourceSemantics.ParameterSubstitution.Exact
       (signature.parameters.zip traitArguments) signature.parameters :=
     StructuralSubstitution.ParameterSubstitution.exact_zip
@@ -714,7 +717,7 @@ theorem traitMethodCall_formType
       (context := signatureContext active.signatures signature.id signature.parameters
         (signature.wherePredicates ++ method.wherePredicates))
       substitution _ innerExact
-      (StructuralSubstitution.TypesWellFormed.toTypesWellScoped methodWellFormed.return_types)
+      (StructuralSubstitution.TypesWellFormed.toTypesWellScoped methodReturnTypes)
   have rangeEq : FlexibleSubstitution.ParameterSubstitution.mapRange substitution
         (signature.parameters.zip traitArguments) =
       signature.parameters.zip (traitArguments.map substitution.apply) :=
@@ -730,7 +733,7 @@ theorem traitMethodCall_formType
   | cons subject rest =>
     simp only [Detail.traitMethodCallPredicates, Option.some.injEq] at predicatesEq
     subst predicatesEq
-    have profile : MethodProfileInstantiates active signature.id method.name subject rest
+    have profile : MethodProfileInstantiates active signature.id method.name subject rest []
         (method.parameterTypes.map
           (ParameterSubstitution.apply (signature.parameters.zip (subject :: rest))))
         (method.returnTypes.map
@@ -738,7 +741,8 @@ theorem traitMethodCall_formType
         ({ trait := .declaration signature.id, subject, arguments := rest } ::
           method.wherePredicates.map
             (ProgramPredicate.applyParameters (signature.parameters.zip (subject :: rest)))) :=
-      .intro signatureMember rfl (by simpa using lengthEq.symm) methodUnique rfl rfl
+      MethodProfileInstantiates.of_typeParameters_nil signatureMember rfl
+        (by simpa using lengthEq.symm) methodUnique typeParametersNil
     have mapped := FlexibleSubstitution.MethodProfileInstantiates.applySubstitution_signatures
       (substitution := substitution) catalog rfl profile
     refine ⟨?_, ?_⟩
@@ -777,7 +781,7 @@ theorem traitMethodCall_formType
             (signature.wherePredicates ++ method.wherePredicates)) []
           (Ty.productMany method.returnTypes) :=
         StructuralSubstitution.TypesWellScoped.productMany
-          (StructuralSubstitution.TypesWellFormed.toTypesWellScoped methodWellFormed.return_types)
+          (StructuralSubstitution.TypesWellFormed.toTypesWellScoped methodReturnTypes)
       have admissible := StructuralSubstitution.TypeWellScoped.applyParametersAdmissibleTo
         (source := signatureContext active.signatures signature.id signature.parameters
           (signature.wherePredicates ++ method.wherePredicates)) (target := active)
@@ -2199,7 +2203,8 @@ theorem actualTraitMethodCall_typing_core :
     invariant.signatures_eq_whole invariant.typeParametersEq invariant.declarationEq invariant.residual
   have formType := traitMethodCall_formType activeCatalog binders invariant.residual
     (by simpa only [finalSubstitutionEq] using range)
-    (by rw [activeSignaturesEq]; exact signatureMember) methodUnique frame.length_eq variables
+    (by rw [activeSignaturesEq]; exact signatureMember) methodUnique
+    (Detail.recordTraitMethodCall_typeParameters recording) frame.length_eq variables
     predicatesEq finalSequence argumentsAtParameters
   exact recordExpressionWithExpected_success_expressionTypingBase_actual resources interfaces
     recorded resultSubstitutionExtension requirementsSubset retained coercionsRetained
@@ -2727,6 +2732,7 @@ theorem traitMethodParameters_finalAdmissible
     (range : SubstitutionRangeAdmissible active substitution)
     (signatureMember : signature ∈ active.signatures.traits)
     (methodMember : method ∈ signature.methods)
+    (typeParametersNil : method.typeParameters = [])
     (lengthEq : traitArguments.length = signature.parameters.length)
     (variables : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable) :
     ∀ type ∈ method.parameterTypes.map
@@ -2734,6 +2740,8 @@ theorem traitMethodParameters_finalAdmissible
       TypeAdmissible active (substitution.apply type) := by
   have signatureWellFormed := catalog.traits_semantic signature signatureMember
   have methodWellFormed := signatureWellFormed.methods method methodMember
+  have methodParameterTypes := methodWellFormed.parameter_types
+  rw [typeParametersNil, List.append_nil] at methodParameterTypes
   have innerExact : SourceSemantics.ParameterSubstitution.Exact
       (signature.parameters.zip traitArguments) signature.parameters :=
     StructuralSubstitution.ParameterSubstitution.exact_zip
@@ -2765,7 +2773,7 @@ theorem traitMethodParameters_finalAdmissible
   intro type member
   obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
   have parameterScoped :=
-    (methodWellFormed.parameter_types original originalMember).typeWellScoped
+    (methodParameterTypes original originalMember).typeWellScoped
   rw [FlexibleSubstitution.TypeWellScoped.applyFlexible_composeParameters
       (context := signatureContext active.signatures signature.id signature.parameters
         (signature.wherePredicates ++ method.wherePredicates))
@@ -2827,7 +2835,8 @@ theorem callArgumentHints_finalAdmissible
       rw [signaturesEq]
       exact member
     exact traitMethodParameters_finalAdmissible catalog binders residual range activeMember
-      methodMember (Detail.freshTraitArguments_frame signature state).length_eq
+      methodMember (Detail.traitMethodArgumentHints_typeParameters methodHinted)
+      (Detail.freshTraitArguments_frame signature state).length_eq
       (Detail.freshTraitArguments_variables signature state)
 
 theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}

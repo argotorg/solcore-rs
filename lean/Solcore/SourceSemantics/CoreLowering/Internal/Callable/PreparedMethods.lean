@@ -188,8 +188,8 @@ theorem methodCall_of_accepted {program : CheckedProgram} {caller : SourceSpecia
     {node : ExpressionNode} {available : SourceTypedRuntime.RuntimeEvidenceEnvironment}
     {selection : SourceCompilationPlan.CheckedRuntimeOperatorMethod}
     (accepted : SourceCompilationPlan.checkedMethodCallMethod program caller node available = .ok selection) :
-    ∃ trait methodName typeArguments arguments signature methodIds,
-      node.form = .methodCall trait methodName typeArguments arguments ∧
+    ∃ trait methodName arguments signature methodIds,
+      node.form = .methodCall trait methodName [] arguments ∧
       program.signatures.trait? trait = some signature ∧
       SourceCompilationPlan.ordinaryOwnedRequirements? node = some (selection.primaryRequirement :: methodIds) ∧
       Nonempty (MethodCertificate program caller node available selection.primaryRequirement methodIds
@@ -197,7 +197,7 @@ theorem methodCall_of_accepted {program : CheckedProgram} {caller : SourceSpecia
   simp only [SourceCompilationPlan.checkedMethodCallMethod, bind, Except.bind, pure, Except.pure,
     throw, throwThe, MonadExceptOf.throw] at accepted
   split at accepted <;> try contradiction
-  rename_i callTrait methodName typeArguments argumentIds form
+  rename_i callTrait methodName argumentIds form
   split at accepted <;> try contradiction
   rename_i requirements ordinary
   cases requirements with
@@ -243,7 +243,7 @@ theorem methodCall_of_accepted {program : CheckedProgram} {caller : SourceSpecia
     rw [owner, traitIdEq] at selectedLookup
     have same := Option.some.inj (selectedLookup.symm.trans found)
     rw [sameTrait] at found
-    exact ⟨callTrait, methodName, typeArguments, argumentIds, trait, methodIds, form, found, ordinary,
+    exact ⟨callTrait, methodName, argumentIds, trait, methodIds, form, found, ordinary,
       ⟨⟨roots, selected, by rw [same]⟩⟩⟩
 
 
@@ -817,13 +817,26 @@ theorem MethodCall.source_receipt
       if receipt.requirements = receipt.requirements.take (receipt.requirements.length - 0) ++ [] then
         some (receipt.requirements.take (receipt.requirements.length - 0)) else none) = some receipt.requirements
     simp
-  obtain ⟨trait, methodName, typeArguments, arguments, signature, methodIds, form, lookup, owned,
+  obtain ⟨trait, methodName, arguments, signature, methodIds, form, lookup, owned,
     ⟨certificate⟩⟩ := methodCall_of_accepted receipt.selectedMethod
-  have same : node.form = .methodCall trait methodName typeArguments arguments := by
+  have same : node.form = .methodCall trait methodName [] arguments := by
     simpa only [rawNode] using form
   rw [receipt.form] at same
-  cases same
+  obtain ⟨traitEq, methodEq, _, _⟩ := ExpressionForm.methodCall.inj same
+  subst traitEq methodEq
   exact ⟨⟨signature, lookup, methodIds, Option.some.inj (rawRequirements.symm.trans owned), certificate⟩⟩
+
+/-- The plan's method call records no type arguments of the method's own
+(`SourceCompilationPlan.checkedMethodCallMethod`). -/
+theorem MethodCall.typeArguments_nil
+    (receipt : MethodCall program project caller compilation child fuel source scope id reasonAt policy node output) :
+    receipt.typeArguments = [] := by
+  obtain ⟨trait, methodName, arguments, _, _, form, _, _, _⟩ :=
+    methodCall_of_accepted receipt.selectedMethod
+  have same : node.form = .methodCall trait methodName [] arguments := by
+    simpa only [rawNode] using form
+  rw [receipt.form] at same
+  exact (ExpressionForm.methodCall.inj same).2.2.1
 
 /-- The actual authenticated dictionaries supply the independent source method
 judgment, at the name of the call's trait and the call's method. -/
@@ -2194,11 +2207,11 @@ theorem methodCall_raw
     cases body with
     | value invoked =>
       dsimp only [CallableCoercionExpressionMeaning.RawOutcome]
-      rw [receipt.form]
+      rw [receipt.form, receipt.typeArguments_nil]
       exact .methodCall layout evaluated selection invoked
     | fault failed =>
       dsimp only [CallableCoercionExpressionMeaning.RawOutcome]
-      rw [receipt.form]
+      rw [receipt.form, receipt.typeArguments_nil]
       exact .methodCallBody layout evaluated selection failed
 
 /-- The whole-expression entry adds the empty coercion path to the same raw

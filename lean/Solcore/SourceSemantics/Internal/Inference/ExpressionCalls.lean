@@ -2614,7 +2614,7 @@ theorem coercionProfileInstantiates_apply_in_active
         (TypedTraitResolution.applySubstitution substitution)) := by
   cases profile with
   | @intro signature method fromParameter toParameter signatureMem nameEq
-      parametersEq methodUnique parameterTypesEq returnTypesEq =>
+      parametersEq methodUnique typeParametersNil parameterTypesEq returnTypesEq =>
       have signatureWellFormed := catalog.traits_semantic signature signatureMem
       have methodFiltered : method ∈
           signature.methods.filter
@@ -2624,6 +2624,10 @@ theorem coercionProfileInstantiates_apply_in_active
       have methodMem : method ∈ signature.methods :=
         (List.mem_filter.mp methodFiltered).1
       have methodWellFormed := signatureWellFormed.methods method methodMem
+      have methodParameterTypes := methodWellFormed.parameter_types
+      have methodReturnTypes := methodWellFormed.return_types
+      have methodPredicates := methodWellFormed.predicates
+      rw [typeParametersNil, List.append_nil] at methodParameterTypes methodReturnTypes methodPredicates
       have innerExact : SourceSemantics.ParameterSubstitution.Exact
           [(fromParameter, sourceType), (toParameter, targetType)]
           signature.parameters := by
@@ -2639,7 +2643,7 @@ theorem coercionProfileInstantiates_apply_in_active
           substitution
           [(fromParameter, sourceType), (toParameter, targetType)] innerExact
           (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
-            methodWellFormed.parameter_types)
+            methodParameterTypes)
       have returnCompose :=
         FlexibleSubstitution.TypesWellScoped.applyFlexible_composeParameters
           (context := signatureContext active.signatures signature.id
@@ -2648,7 +2652,7 @@ theorem coercionProfileInstantiates_apply_in_active
           substitution
           [(fromParameter, sourceType), (toParameter, targetType)] innerExact
           (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
-            methodWellFormed.return_types)
+            methodReturnTypes)
       have predicateCompose :=
         FlexibleSubstitution.PredicatesWellFormed.applyFlexible_composeParameters
           (context := signatureContext active.signatures signature.id
@@ -2656,7 +2660,7 @@ theorem coercionProfileInstantiates_apply_in_active
             (signature.wherePredicates ++ method.wherePredicates))
           substitution
           [(fromParameter, sourceType), (toParameter, targetType)] innerExact
-          methodWellFormed.predicates
+          methodPredicates
       change CoercionProfileInstantiates active
         (substitution.apply sourceType) (substitution.apply targetType)
         { trait := .declaration signature.id
@@ -2667,7 +2671,7 @@ theorem coercionProfileInstantiates_apply_in_active
             [(fromParameter, sourceType), (toParameter, targetType)])).map
               (TypedTraitResolution.applySubstitution substitution))
       rw [predicateCompose]
-      exact .intro signatureMem nameEq parametersEq methodUnique
+      exact .intro signatureMem nameEq parametersEq methodUnique typeParametersNil
         (by
           change method.parameterTypes.map
               (FlexibleSubstitution.ParameterSubstitution.mapRange substitution

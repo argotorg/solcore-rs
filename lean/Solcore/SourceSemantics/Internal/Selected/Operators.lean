@@ -1717,7 +1717,7 @@ theorem operatorProfile_applySubstitution_signatures
         (TypedTraitResolution.applySubstitution substitution)) := by
   cases profile with
   | @intro signature method parameter signatureMem traitNameEq parametersEq
-      methodUnique parameterTypesEq returnTypesEq =>
+      methodUnique typeParametersNil parameterTypesEq returnTypesEq =>
       have signatureWellFormed := catalog.traits_semantic signature signatureMem
       have methodFiltered : method ∈
           signature.methods.filter
@@ -1727,6 +1727,10 @@ theorem operatorProfile_applySubstitution_signatures
       have methodMem : method ∈ signature.methods :=
         (List.mem_filter.mp methodFiltered).1
       have methodWellFormed := signatureWellFormed.methods method methodMem
+      have methodParameterTypes := methodWellFormed.parameter_types
+      have methodReturnTypes := methodWellFormed.return_types
+      have methodPredicates := methodWellFormed.predicates
+      rw [typeParametersNil, List.append_nil] at methodParameterTypes methodReturnTypes methodPredicates
       have innerExact : SourceSemantics.ParameterSubstitution.Exact
           [(parameter, operand)] signature.parameters := by
         constructor
@@ -1740,7 +1744,7 @@ theorem operatorProfile_applySubstitution_signatures
             (signature.wherePredicates ++ method.wherePredicates))
           substitution [(parameter, operand)] innerExact
           (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
-            methodWellFormed.parameter_types)
+            methodParameterTypes)
       have returnCompose :=
         TypesWellScoped.applyFlexible_composeParameters
           (context := signatureContext source.signatures signature.id
@@ -1748,14 +1752,14 @@ theorem operatorProfile_applySubstitution_signatures
             (signature.wherePredicates ++ method.wherePredicates))
           substitution [(parameter, operand)] innerExact
           (StructuralSubstitution.TypesWellFormed.toTypesWellScoped
-            methodWellFormed.return_types)
+            methodReturnTypes)
       have predicateCompose :=
         PredicatesWellFormed.applyFlexible_composeParameters
           (context := signatureContext source.signatures signature.id
             signature.parameters
             (signature.wherePredicates ++ method.wherePredicates))
           substitution [(parameter, operand)] innerExact
-          methodWellFormed.predicates
+          methodPredicates
       change OperatorProfileInstantiates target traitName methodName
         (substitution.apply operand) (parameterTypes.map substitution.apply)
         (returnTypes.map substitution.apply)
@@ -1770,7 +1774,7 @@ theorem operatorProfile_applySubstitution_signatures
         (by
           rw [signatures]
           exact signatureMem)
-        traitNameEq parametersEq methodUnique
+        traitNameEq parametersEq methodUnique typeParametersNil
         (by
           change method.parameterTypes.map
               (ParameterSubstitution.mapRange substitution

@@ -466,7 +466,8 @@ theorem traitMethodCall_typing_core
     invariant.signatures_eq_whole invariant.typeParametersEq invariant.declarationEq invariant.residual
   have formType := traitMethodCall_formType activeCatalog binders invariant.residual
     (by simpa only [finalSubstitutionEq] using range)
-    (by rw [activeSignaturesEq]; exact signatureMember) methodUnique frame.length_eq variables
+    (by rw [activeSignaturesEq]; exact signatureMember) methodUnique
+    (Detail.recordTraitMethodCall_typeParameters recording) frame.length_eq variables
     predicatesEq finalSequence argumentsAtParameters
   exact recordExpressionWithExpected_success_expressionTypingBase_actual resources boundary.interfaces
     recorded boundary.extension boundary.requirements boundary.expressionRequirements boundary.coercionPrimaries

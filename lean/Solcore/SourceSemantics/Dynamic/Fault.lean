@@ -1816,7 +1816,7 @@ mutual
     fault, as an operator's method does (`BinaryOperationFaults.method`). The
     selection's trait name is left free, as in `ExpressionFormEvaluates.methodCall`:
     under typing the trait is the call's own
-    (`OperatorMethodSelected.trait_of_methodProfile`). -/
+    (`MethodSelected.trait_of_methodProfile`). -/
     | methodCallBody
         {context evidence source environment before argumentsHeap after trait method
           typeArguments arguments requirements coercions owned argumentValues traitName
@@ -1824,8 +1824,8 @@ mutual
         (layout : OrdinaryRequirementLayout requirements coercions owned)
         (arguments_evaluate : ExpressionsEvaluate program context evidence source
           environment before arguments argumentValues argumentsHeap)
-        (selected : OperatorMethodSelected program context evidence traitName method
-          owned bodyInstance calleeEvidence)
+        (selected : MethodSelected program context evidence traitName method
+          typeArguments owned bodyInstance calleeEvidence)
         (fault : BodyFaults program bodyInstance calleeEvidence argumentsHeap
           argumentValues reason after) :
         ExpressionFormFaults program context evidence source environment before

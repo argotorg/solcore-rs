@@ -113,6 +113,7 @@ theorem callArgumentHints_admissible {semantic : SourceSemantics.Context} {outer
   · obtain ⟨_, hintsEq, _⟩ := traitMethodArgumentHints_some methodHinted
     subst hintsEq
     exact traitMethodParameters_admissible formation member methodMember
+      (traitMethodArgumentHints_typeParameters methodHinted)
       (freshTraitArguments_frame signature state).length_eq
       (freshTraitArguments_variables signature state)
 

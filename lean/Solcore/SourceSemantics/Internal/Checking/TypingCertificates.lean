@@ -350,9 +350,9 @@ open Frontend SourceInference TypeSystem
 
 /-- The actual method-selection data and its exact static instance certificate.
 The original dictionary, substitution, body and requirement sequence are retained. -/
-inductive TypedOperatorMethodSelected (program : Program) (context : Context)
+inductive TypedMethodSelected (program : Program) (context : Context)
     (callerEvidence : EvidenceEnvironment)
-    (traitName methodName : String) :
+    (traitName methodName : String) (methodArguments : List Ty) :
     List RequirementId → BodyInstance → EvidenceEnvironment → Prop where
   | intro
       {primary : RequirementId} {methodRequirements : List RequirementId}
@@ -383,31 +383,44 @@ inductive TypedOperatorMethodSelected (program : Program) (context : Context)
         callerEvidence
         methodRequirements
         ((dispatchPredicates trait implementation method).map
-          (ProgramPredicate.applyParameters substitution)) methodEvidence)
+          (ProgramPredicate.applyParameters
+            (methodInstantiation substitution method methodArguments)))
+        methodEvidence)
       (instantiates : TraitMethodInstantiates program implementation method
-        trait definition substitution bodyInstance)
+        trait definition (methodInstantiation substitution method methodArguments)
+        bodyInstance)
       (callee_assembled : EvidenceEnvironment.AssembledFrom callerEvidence
         (closedEvidence :: methodEvidence.map Prod.snd)
         ((methodAssumptions trait implementation method).map
-          (ProgramPredicate.applyParameters substitution)) calleeEvidence)
+          (ProgramPredicate.applyParameters
+            (methodInstantiation substitution method methodArguments)))
+        calleeEvidence)
       (callee_covers : calleeEvidence.Covers bodyInstance.context)
       (certificate : ∃ inputTypes lexicalContext facts,
-        TraitMethodInstanceTypingCertificate program method substitution definition
+        TraitMethodInstanceTypingCertificate program method
+          (methodInstantiation substitution method methodArguments) definition
           bodyInstance inputTypes lexicalContext facts) :
-      TypedOperatorMethodSelected program context callerEvidence traitName methodName
-        (primary :: methodRequirements) bodyInstance calleeEvidence
+      TypedMethodSelected program context callerEvidence traitName methodName
+        methodArguments (primary :: methodRequirements) bodyInstance calleeEvidence
+
+/-- `TypedMethodSelected` at no type arguments of a call's own
+(`OperatorMethodSelected`). -/
+abbrev TypedOperatorMethodSelected (program : Program) (context : Context)
+    (callerEvidence : EvidenceEnvironment) (traitName methodName : String) :
+    List RequirementId → BodyInstance → EvidenceEnvironment → Prop :=
+  TypedMethodSelected program context callerEvidence traitName methodName []
 
 
 /-- Forget only the static certificate; every actual selection field remains. -/
-theorem TypedOperatorMethodSelected.selected
+theorem TypedMethodSelected.selected
     {program : Program} {context : Context}
     {callerEvidence calleeEvidence : EvidenceEnvironment}
-    {traitName methodName : String} {requirements : List RequirementId}
-    {bodyInstance : BodyInstance}
-    (typed : TypedOperatorMethodSelected program context callerEvidence traitName
-      methodName requirements bodyInstance calleeEvidence) :
-    OperatorMethodSelected program context callerEvidence traitName methodName
-      requirements bodyInstance calleeEvidence := by
+    {traitName methodName : String} {methodArguments : List Ty}
+    {requirements : List RequirementId} {bodyInstance : BodyInstance}
+    (typed : TypedMethodSelected program context callerEvidence traitName
+      methodName methodArguments requirements bodyInstance calleeEvidence) :
+    MethodSelected program context callerEvidence traitName methodName
+      methodArguments requirements bodyInstance calleeEvidence := by
   cases typed with
   | intro selects closed implementation trait traitName goal head method methodName owner
       requirements instantiates assembled covers certificate =>
@@ -436,7 +449,8 @@ theorem TypedOperatorMethodSelected.certificateOfProfile
         bodyInstance.resultType = Ty.productMany returnTypes := by
   cases profile with
   | @intro profileTrait profileMethod parameter profileTraitMem traitNameEq
-      parametersEq methodUnique parameterTypesEq returnTypesEq =>
+      parametersEq methodUnique profileTypeParametersNil parameterTypesEq
+      returnTypesEq =>
     cases selected with
     | @intro primary methodRequirements goal closedEvidence implementation method
         selectedTrait definition substitution _ methodEvidence _ selects
@@ -477,11 +491,11 @@ theorem TypedOperatorMethodSelected.certificateOfProfile
           implementationMem
       have methodWellFormed := implementationWellFormed.methods method methodMem
       obtain ⟨catalogTrait, catalogMethod, catalogTraitMem, headTraitEq,
-          catalogMethodMem, catalogMethodIdEq, catalogMethodName,
+          catalogMethodMem, catalogMethodIdEq, catalogMethodName, _,
           implementationParameterTypesEq, implementationReturnTypesEq,
           parameterComptimeEq, returnComptimeEq,
           implementationPredicatesEq⟩ := methodWellFormed.trait_method.resolve_right
-          (BuiltinIntImplMethod.not_of_goal headEq goalTrait)
+          (fun builtin => BuiltinIntImplMethod.not_of_goal headEq goalTrait builtin.1)
       have catalogMethodWellFormed :=
         (catalog.traits_semantic catalogTrait
           catalogTraitMem).methods catalogMethod catalogMethodMem
@@ -507,6 +521,8 @@ theorem TypedOperatorMethodSelected.certificateOfProfile
       have catalogMethodEq : catalogMethod = profileMethod := by
         simpa using catalogMethodFiltered
       subst catalogMethod
+      simp only [profileTypeParametersNil, List.zip_nil_left, List.append_nil]
+        at implementationParameterTypesEq implementationReturnTypesEq
       have profileTraitWellFormed :=
         catalog.traits_semantic profileTrait profileTraitMem'
       have profileMethodMem : profileMethod ∈ profileTrait.methods := by
@@ -517,6 +533,9 @@ theorem TypedOperatorMethodSelected.certificateOfProfile
         exact (List.mem_filter.mp this).1
       have profileMethodWellFormed :=
         profileTraitWellFormed.methods profileMethod profileMethodMem
+      have profileParameterTypes := profileMethodWellFormed.parameter_types
+      have profileReturnTypes := profileMethodWellFormed.return_types
+      rw [profileTypeParametersNil, List.append_nil] at profileParameterTypes profileReturnTypes
       have profileSubstitutionExact :
           SourceSemantics.ParameterSubstitution.Exact [(parameter, operand)]
             profileTrait.parameters := by
@@ -534,11 +553,11 @@ theorem TypedOperatorMethodSelected.certificateOfProfile
       have parameterCompose :=
         StructuralSubstitution.TypesWellFormed.applyParameters_compose
           substitution [(parameter, implementation.head.subject)]
-          headSubstitutionExact profileMethodWellFormed.parameter_types
+          headSubstitutionExact profileParameterTypes
       have returnCompose :=
         StructuralSubstitution.TypesWellFormed.applyParameters_compose
           substitution [(parameter, implementation.head.subject)]
-          headSubstitutionExact profileMethodWellFormed.return_types
+          headSubstitutionExact profileReturnTypes
       obtain ⟨actualInputs, lexicalContext, facts, certificate⟩ :=
         bodyCertificate
       have actualInputsEq : actualInputs = parameterTypes := by
@@ -594,7 +613,8 @@ theorem TypedOperatorMethodSelected.coercionCertificateOfProfile
         bodyInstance.resultType = target := by
   cases profile with
   | @intro profileTrait profileMethod fromParameter toParameter profileTraitMem
-      traitNameEq parametersEq methodUnique parameterTypesEq returnTypesEq =>
+      traitNameEq parametersEq methodUnique profileTypeParametersNil
+      parameterTypesEq returnTypesEq =>
     cases selected with
     | @intro selectedPrimary methodRequirements goal closedEvidence
         implementation method selectedTrait definition substitution _
@@ -656,11 +676,11 @@ theorem TypedOperatorMethodSelected.coercionCertificateOfProfile
         have methodWellFormed :=
           implementationWellFormed.methods method methodMem
         obtain ⟨catalogTrait, catalogMethod, catalogTraitMem, headTraitEq,
-            catalogMethodMem, catalogMethodIdEq, catalogMethodName,
+            catalogMethodMem, catalogMethodIdEq, catalogMethodName, _,
             implementationParameterTypesEq, implementationReturnTypesEq,
             parameterComptimeEq, returnComptimeEq,
             implementationPredicatesEq⟩ := methodWellFormed.trait_method.resolve_right
-            (BuiltinIntImplMethod.not_of_goal headEq goalTrait)
+            (fun builtin => BuiltinIntImplMethod.not_of_goal headEq goalTrait builtin.1)
         have catalogMethodWellFormed :=
           (catalog.traits_semantic catalogTrait
             catalogTraitMem).methods catalogMethod catalogMethodMem
@@ -687,6 +707,8 @@ theorem TypedOperatorMethodSelected.coercionCertificateOfProfile
         have catalogMethodEq : catalogMethod = profileMethod := by
           simpa using catalogMethodFiltered
         subst catalogMethod
+        simp only [profileTypeParametersNil, List.zip_nil_left, List.append_nil]
+          at implementationParameterTypesEq implementationReturnTypesEq
         have profileTraitWellFormed :=
           catalog.traits_semantic profileTrait
             profileTraitMem'
@@ -698,6 +720,9 @@ theorem TypedOperatorMethodSelected.coercionCertificateOfProfile
           exact (List.mem_filter.mp this).1
         have profileMethodWellFormed :=
           profileTraitWellFormed.methods profileMethod profileMethodMem
+        have profileParameterTypes := profileMethodWellFormed.parameter_types
+        have profileReturnTypes := profileMethodWellFormed.return_types
+        rw [profileTypeParametersNil, List.append_nil] at profileParameterTypes profileReturnTypes
         have headSubstitutionExact :
             SourceSemantics.ParameterSubstitution.Exact
               [(fromParameter, implementation.head.subject),
@@ -711,13 +736,13 @@ theorem TypedOperatorMethodSelected.coercionCertificateOfProfile
             substitution
             [(fromParameter, implementation.head.subject),
               (toParameter, headArgument)]
-            headSubstitutionExact profileMethodWellFormed.parameter_types
+            headSubstitutionExact profileParameterTypes
         have returnCompose :=
           StructuralSubstitution.TypesWellFormed.applyParameters_compose
             substitution
             [(fromParameter, implementation.head.subject),
               (toParameter, headArgument)]
-            headSubstitutionExact profileMethodWellFormed.return_types
+            headSubstitutionExact profileReturnTypes
         obtain ⟨actualInputs, lexicalContext, facts, certificate⟩ :=
           bodyCertificate
         have actualInputsEq : actualInputs = [source] := by

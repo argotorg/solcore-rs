@@ -680,7 +680,7 @@ theorem selection_key_not_catalog {program : CheckedProgram}
       obtain ⟨_, _, _, _, _, ⟨receipt⟩⟩ := CallablePreparedMethodSelection.binary_of_accepted selected
       exact excluded _ receipt.selected.toSelection same.symm
   | methodCall _ _ _ selected _ _ =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, ⟨receipt⟩⟩ := CallablePreparedMethodSelection.methodCall_of_accepted selected
+      obtain ⟨_, _, _, _, _, _, _, _, ⟨receipt⟩⟩ := CallablePreparedMethodSelection.methodCall_of_accepted selected
       exact excluded _ receipt.selected.toSelection same.symm
 
 private theorem exact_member_eq {plan : Plan} {key : SourceSpecialization.SpecializationKey}

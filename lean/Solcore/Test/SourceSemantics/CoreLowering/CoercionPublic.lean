@@ -85,12 +85,14 @@ structure CoercionProfile (trait : ProgramTraitSignature) where
   inputs : method.parameterTypes.map (TypeSystem.ParameterSubstitution.apply [(fromParameter,.bool),(toParameter,.word)]) = [.bool]
   returns : method.returnTypes.map (TypeSystem.ParameterSubstitution.apply [(fromParameter,.bool),(toParameter,.word)]) = [.word]
   predicates : method.wherePredicates = []
+  typeParameters : method.typeParameters = []
 
 theorem CoercionProfile.typed {trait} (profile : CoercionProfile trait) {context : SourceSemantics.Context}
     (member : trait ∈ context.signatures.traits) :
     CoercionProfileInstantiates context .bool .word ⟨.declaration trait.id,.bool,[.word]⟩ [] := by
   simpa only [profile.predicates, List.map_nil] using
-    (CoercionProfileInstantiates.intro member profile.name profile.parameters profile.methodUnique profile.inputs profile.returns)
+    (CoercionProfileInstantiates.intro member profile.name profile.parameters profile.methodUnique
+      profile.typeParameters profile.inputs profile.returns)
 
 def observeProfile (trait : ProgramTraitSignature) : IO (CoercionProfile trait) := do
   let [fromParameter,toParameter] := trait.parameters | throw (IO.userError "Coerce parameters")
@@ -103,7 +105,8 @@ def observeProfile (trait : ProgramTraitSignature) : IO (CoercionProfile trait) 
     let ⟨inputs⟩ ← observed (method.parameterTypes.map (TypeSystem.ParameterSubstitution.apply [(fromParameter,.bool),(toParameter,.word)]) = [.bool]) "Coerce inputs"
     let ⟨returns⟩ ← observed (method.returnTypes.map (TypeSystem.ParameterSubstitution.apply [(fromParameter,.bool),(toParameter,.word)]) = [.word]) "Coerce returns"
     let ⟨predicates⟩ ← observed (method.wherePredicates = []) "Coerce predicates"
-    return {method,fromParameter,toParameter,name,parameters,methodUnique,inputs,returns,predicates}
+    let ⟨typeParameters⟩ ← observed (method.typeParameters = []) "Coerce type parameters"
+    return {method,fromParameter,toParameter,name,parameters,methodUnique,inputs,returns,predicates,typeParameters}
   | _ => throw (IO.userError "Coerce methods")
 
 structure CoercedCall (source : TypedSource) (signature : ProgramFunctionSignature)

@@ -216,12 +216,14 @@ structure TraitShape (trait : ProgramTraitSignature) where
   inputs : method.parameterTypes = [.parameter parameter]
   returns : method.returnTypes = [.parameter parameter]
   predicates : method.wherePredicates = []
+  typeParameters : method.typeParameters = []
 
 theorem TraitShape.profile {trait : ProgramTraitSignature} (shape : TraitShape trait)
     {context : SourceSemantics.Context} (member : trait ∈ context.signatures.traits) (type : TypeSystem.Ty) :
     OperatorProfileInstantiates context "BitNot" "bnot" type [type] [type]
       [predicate (.declaration trait.id) type] := by
   have profile := OperatorProfileInstantiates.intro (operand := type) (parameterTypes := [type]) (returnTypes := [type]) member shape.name shape.parameters shape.unique
+    shape.typeParameters
     (by simp [shape.inputs, TypeSystem.ParameterSubstitution.apply, TypeSystem.ParameterSubstitution.lookup?])
     (by simp [shape.returns, TypeSystem.ParameterSubstitution.apply, TypeSystem.ParameterSubstitution.lookup?])
   simpa only [shape.predicates, List.map_nil, predicate] using profile
@@ -319,7 +321,8 @@ def observeTrait (trait : ProgramTraitSignature) : IO (TraitShape trait) := do
     let ⟨inputs⟩ ← observed (method.parameterTypes = [.parameter parameter]) "operator method input"
     let ⟨returns⟩ ← observed (method.returnTypes = [.parameter parameter]) "operator method result"
     let ⟨predicates⟩ ← observed (method.wherePredicates = []) "operator method predicates"
-    return {parameter, method, name, parameters, unique := by simp [rows, methodName], inputs, returns, predicates}
+    let ⟨typeParameters⟩ ← observed (method.typeParameters = []) "operator method type parameters"
+    return {parameter, method, name, parameters, unique := by simp [rows, methodName], inputs, returns, predicates, typeParameters}
   | _ => throw (IO.userError "operator trait methods")
 
 def observeVia (function : CheckedFunction) (signature : ProgramFunctionSignature)

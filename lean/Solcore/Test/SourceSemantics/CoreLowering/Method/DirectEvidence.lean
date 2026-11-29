@@ -3035,6 +3035,8 @@ private def observeMethodSource (fixture : CompiledFixture) (method : CheckedImp
 
 structure MethodBodies (fixture : CompiledFixture) : Prop where
   catalog : CallableIndexedOwnedPreparedStagedClosedMethodSelection.Catalog fixture.recipe.compiled.sourceProgram
+  ownParameters : ∀ implementation, implementation ∈ fixture.recipe.compiled.sourceProgram.signatures.implementations →
+    ∀ method, method ∈ implementation.methods → method.typeParameters = []
   bodies : ∀ definition, definition ∈ (Program.ofChecked fixture.recipe.compiled.sourceProgram).methods →
     Nonempty (MethodSource fixture (StructuralSubstitution.applyTypedSource [] definition.body.source)
       (TypeSystem.ParameterSubstitution.apply [] definition.body.resultType))
@@ -3055,8 +3057,12 @@ private def observeMethodBodyList (fixture : CompiledFixture) : (methods : List 
 
 def observeMethodBodies (fixture : CompiledFixture) : IO (PLift (MethodBodies fixture)) := do
   let ⟨catalog⟩ ← observeMethodCatalog fixture
+  let ⟨ownParameters⟩ ← observed (fixture.recipe.compiled.sourceProgram.signatures.implementations.all
+    (fun implementation => implementation.methods.all fun method => decide (method.typeParameters = [])) = true)
+    "method own type parameters"
   let ⟨bodies⟩ ← observeMethodBodyList fixture fixture.recipe.compiled.sourceProgram.methods
-  return ⟨⟨catalog, bodies⟩⟩
+  return ⟨⟨catalog, fun implementation member method methodMember => of_decide_eq_true
+    (List.all_eq_true.mp (List.all_eq_true.mp ownParameters implementation member) method methodMember), bodies⟩⟩
 
 theorem MethodBodies.selected {fixture : CompiledFixture} (bodies : MethodBodies fixture)
     {method : ExecutableImplMethods.CheckedMethod}
@@ -3064,10 +3070,11 @@ theorem MethodBodies.selected {fixture : CompiledFixture} (bodies : MethodBodies
     Nonempty (MethodSource fixture principal.sourceBody.source principal.sourceBody.resultType) := by
   obtain ⟨implementation, declaration, trait, definition, substitution, instantiated⟩ := principal.source_instantiation
   cases instantiated with
-  | intro implementationMember _method _trait _owner member _id _bodyOwner exact _range source result _context =>
+  | intro implementationMember methodMember _trait _owner member _id _bodyOwner exact _range source result _context =>
     have parameters := bodies.catalog.parameters implementation implementationMember
     have domain := exact.domain_permutation
-    rw [parameters] at domain
+    rw [parameters, bodies.ownParameters implementation implementationMember declaration methodMember,
+      List.append_nil] at domain
     have empty : substitution = [] := List.map_eq_nil_iff.mp (List.perm_nil.mp domain)
     subst substitution
     obtain ⟨shape⟩ := bodies.bodies definition member

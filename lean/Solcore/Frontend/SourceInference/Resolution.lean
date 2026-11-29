@@ -230,6 +230,9 @@ def coercionMethodProfile? (context : Context)
     })
   | methods => throw (.duplicateCoercionTraitMethod trait methods.length)
 
+/-- The `coerce` method's predicates at one source and target, where the method
+has the coercion's signature: the source to the target, and no type parameters
+of its own, as a coercion records no type arguments. -/
 def coercionMethodPredicates (profile : Option CoercionMethodProfile)
     (source target : Ty) : Except Error (List ProgramPredicate) := do
   let some profile := profile | pure []
@@ -240,7 +243,7 @@ def coercionMethodPredicates (profile : Option CoercionMethodProfile)
   let expectedParameters := [source]
   let expectedReturns := [target]
   unless actualParameters = expectedParameters &&
-      actualReturns = expectedReturns do
+      actualReturns = expectedReturns && profile.method.typeParameters.isEmpty do
     throw (.coercionTraitMethodSignatureMismatch profile.trait
       expectedParameters actualParameters expectedReturns actualReturns)
   pure (profile.method.wherePredicates.map
@@ -787,7 +790,8 @@ one source parameter, so instantiating it with the inferred operand closes the
 trait method's predicates, which a caller proves and among which, with its
 implementation's own, an implementation method's predicates must be.
 The instantiated parameter and result lists must also match the operator's
-fixed source-level signature. -/
+fixed source-level signature, and the method has no type parameters of its
+own, as an operator records no type arguments. -/
 def operatorTraitPredicates (context : Context)
     (trait : Resolved.DeclarationId) (methodName : String) (operand : Ty)
     (expectedParameters expectedReturns : List Ty) :
@@ -801,7 +805,7 @@ def operatorTraitPredicates (context : Context)
   let actualParameters := method.parameterTypes.map substitution.apply
   let actualReturns := method.returnTypes.map substitution.apply
   unless actualParameters = expectedParameters &&
-      actualReturns = expectedReturns do
+      actualReturns = expectedReturns && method.typeParameters.isEmpty do
     throw (.operatorTraitMethodSignatureMismatch trait methodName
       expectedParameters actualParameters expectedReturns actualReturns)
   let primary : ProgramPredicate := {

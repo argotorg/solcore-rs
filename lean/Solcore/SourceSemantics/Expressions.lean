@@ -573,7 +573,9 @@ inductive UnaryTraitDispatch : Syntax.UnaryOp → String → String → Prop whe
   | bitNot : UnaryTraitDispatch .bitNot "BitNot" "bnot"
 
 /-- A uniquely named operator method has the required instantiated signature
-and produces the declaration-ordered primary and method predicates. -/
+and produces the declaration-ordered primary and method predicates. It has no
+type parameters of its own, as an operator records no type arguments to
+instantiate them. -/
 inductive OperatorProfileInstantiates
     (context : Context) (traitName methodName : String)
     (operand : TypeSystem.Ty) (parameterTypes returnTypes : List TypeSystem.Ty) :
@@ -588,6 +590,7 @@ inductive OperatorProfileInstantiates
       (method_unique :
         signature.methods.filter (fun candidate => candidate.name == methodName) =
           [method])
+      (type_parameters_nil : method.typeParameters = [])
       (parameter_types_eq :
         method.parameterTypes.map
           (TypeSystem.ParameterSubstitution.apply [(parameter, operand)]) =
@@ -603,13 +606,15 @@ inductive OperatorProfileInstantiates
             (ProgramPredicate.applyParameters [(parameter, operand)]))
 
 /-- A trait's uniquely named method at one instantiation of all of the trait's
-parameters, `subject` the first's and `arguments` the rest's: the method's
-instantiated parameter and result types, and the declaration-ordered primary
-and method predicates. It is `OperatorProfileInstantiates` for a trait of any
-number of parameters, named by its declaration. -/
+parameters, `subject` the first's and `arguments` the rest's, and of the
+method's own type parameters, `methodArguments` in their order, as many as
+they: the method's instantiated parameter and result types, and the
+declaration-ordered primary and method predicates. It is
+`OperatorProfileInstantiates` for a trait of any number of parameters, named by
+its declaration. -/
 inductive MethodProfileInstantiates
     (context : Context) (trait : Resolved.DeclarationId) (methodName : String)
-    (subject : TypeSystem.Ty) (arguments : List TypeSystem.Ty)
+    (subject : TypeSystem.Ty) (arguments methodArguments : List TypeSystem.Ty)
     (parameterTypes returnTypes : List TypeSystem.Ty) :
     List ProgramPredicate → Prop where
   | intro
@@ -621,22 +626,57 @@ inductive MethodProfileInstantiates
       (method_unique :
         signature.methods.filter (fun candidate => candidate.name == methodName) =
           [method])
+      (type_arguments_length : method.typeParameters.length = methodArguments.length)
       (parameter_types_eq :
         method.parameterTypes.map
           (TypeSystem.ParameterSubstitution.apply
-            (signature.parameters.zip (subject :: arguments))) =
+            (signature.parameters.zip (subject :: arguments) ++
+              method.typeParameters.zip methodArguments)) =
             parameterTypes)
       (return_types_eq :
         method.returnTypes.map
           (TypeSystem.ParameterSubstitution.apply
-            (signature.parameters.zip (subject :: arguments))) =
+            (signature.parameters.zip (subject :: arguments) ++
+              method.typeParameters.zip methodArguments)) =
             returnTypes) :
       MethodProfileInstantiates context trait methodName subject arguments
-        parameterTypes returnTypes
+        methodArguments parameterTypes returnTypes
         ({ trait := .declaration trait, subject, arguments } ::
           method.wherePredicates.map
             (ProgramPredicate.applyParameters
-              (signature.parameters.zip (subject :: arguments))))
+              (signature.parameters.zip (subject :: arguments) ++
+                method.typeParameters.zip methodArguments)))
+
+/-- A method with no type parameters of its own has its profile at no type
+arguments at the trait's instantiation alone, as it had before methods had type
+parameters of their own. -/
+theorem MethodProfileInstantiates.of_typeParameters_nil
+    {context : Context} {trait : Resolved.DeclarationId} {methodName : String}
+    {subject : TypeSystem.Ty} {arguments : List TypeSystem.Ty}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    (signature_mem : signature ∈ context.signatures.traits)
+    (trait_eq : signature.id = trait)
+    (parameters_length : signature.parameters.length = arguments.length + 1)
+    (method_unique :
+      signature.methods.filter (fun candidate => candidate.name == methodName) =
+        [method])
+    (type_parameters_nil : method.typeParameters = []) :
+    MethodProfileInstantiates context trait methodName subject arguments []
+      (method.parameterTypes.map
+        (TypeSystem.ParameterSubstitution.apply
+          (signature.parameters.zip (subject :: arguments))))
+      (method.returnTypes.map
+        (TypeSystem.ParameterSubstitution.apply
+          (signature.parameters.zip (subject :: arguments))))
+      ({ trait := .declaration trait, subject, arguments } ::
+        method.wherePredicates.map
+          (ProgramPredicate.applyParameters
+            (signature.parameters.zip (subject :: arguments)))) := by
+  have profile := MethodProfileInstantiates.intro (context := context)
+    (methodName := methodName) (subject := subject) (methodArguments := [])
+    signature_mem trait_eq parameters_length method_unique
+    (by simp [type_parameters_nil]) rfl rfl
+  simpa only [List.zip_nil_right, List.append_nil] using profile
 
 /-- Complete unary source-operator typing, including exact evidence IDs. -/
 inductive UnaryOperatorHasType (context : Context) :

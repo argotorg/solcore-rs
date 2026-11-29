@@ -492,8 +492,8 @@ mutual
         (layout : OrdinaryRequirementLayout requirements coercions owned)
         (arguments_evaluate : ExpressionsEvaluate program size_arguments_evaluate context
           evidence source environment before arguments argumentValues argumentsHeap)
-        (selected : OperatorMethodSelected program context evidence traitName method
-          owned bodyInstance calleeEvidence)
+        (selected : MethodSelected program context evidence traitName method
+          typeArguments owned bodyInstance calleeEvidence)
         (invokes : BodyInvokes program size_invokes bodyInstance calleeEvidence
           argumentsHeap argumentValues result after) :
         ExpressionFormEvaluates program (stepSize [size_arguments_evaluate, size_invokes])
@@ -3314,8 +3314,8 @@ mutual
         (layout : OrdinaryRequirementLayout requirements coercions owned)
         (arguments_evaluate : ExpressionsEvaluate program size_arguments_evaluate context
           evidence source environment before arguments argumentValues argumentsHeap)
-        (selected : OperatorMethodSelected program context evidence traitName method
-          owned bodyInstance calleeEvidence)
+        (selected : MethodSelected program context evidence traitName method
+          typeArguments owned bodyInstance calleeEvidence)
         (fault : BodyFaults program size_fault bodyInstance calleeEvidence argumentsHeap
           argumentValues reason after) :
         ExpressionFormFaults program (stepSize [size_arguments_evaluate, size_fault])

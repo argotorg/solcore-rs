@@ -2169,11 +2169,15 @@ theorem instantiates_of_selection
     exact (of_decide_eq_true (List.find?_some
       (p := fun trait : ProgramTraitSignature => decide (trait.id = selected.declaration.traitMethod.trait))
       traitLookup)).symm
-  have domain : method.specialized.parameterSubstitution.map Prod.fst = selected.implementation.parameters :=
+  have domain : method.specialized.parameterSubstitution.map Prod.fst =
+      selected.implementation.parameters ++ selected.declaration.typeParameters :=
     SourceSpecialization.specializeFunction_parameterDomain selected.specialized
+  rw [selected.typeParametersNil, List.append_nil] at domain
   have exactSubstitution : SourceSemantics.ParameterSubstitution.Exact
-      method.specialized.parameterSubstitution selected.implementation.parameters :=
-    ⟨parameters, by rw [SourceSemantics.ParameterSubstitution.domain, domain]⟩
+      method.specialized.parameterSubstitution
+        (selected.implementation.parameters ++ selected.declaration.typeParameters) := by
+    rw [selected.typeParametersNil, List.append_nil]
+    exact ⟨parameters, by rw [SourceSemantics.ParameterSubstitution.domain, domain]⟩
   refine ⟨MethodDefinition.ofChecked retained, List.mem_map.mpr ⟨retained, member, rfl⟩,
     idEq.trans selected.methodId, ?_⟩
   apply Dynamic.TraitMethodInstantiates.intro selected.implementationMember selected.methodMember

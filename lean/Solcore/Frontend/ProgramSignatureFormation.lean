@@ -340,9 +340,10 @@ def SignaturePredicatesFormationValidated
     SignaturePredicateFormationValidated signatures owner parameters predicate
 
 /-- Every type and predicate retained in the directly resolved signature
-catalog is formed in its declaration's rigid scope.  Implementation methods
-are intentionally absent: their formation follows from the corresponding
-trait method under the already validated implementation-head substitution. -/
+catalog is formed in its declaration's rigid scope, a trait method's with its
+own type parameters after its trait's.  Implementation methods are
+intentionally absent: their formation follows from the corresponding trait
+method under the already validated implementation-head substitution. -/
 structure ProgramSignatureFormationValidated
     (signatures : ProgramSignatures) : Prop where
   functions : ∀ signature, signature ∈ signatures.functions →
@@ -361,11 +362,11 @@ structure ProgramSignatureFormationValidated
         signature.parameters signature.wherePredicates ∧
       ∀ method, method ∈ signature.methods →
         SignatureTypesFormationValidated signatures signature.id
-            signature.parameters method.parameterTypes ∧
+            (signature.parameters ++ method.typeParameters) method.parameterTypes ∧
           SignatureTypesFormationValidated signatures signature.id
-            signature.parameters method.returnTypes ∧
+            (signature.parameters ++ method.typeParameters) method.returnTypes ∧
           SignaturePredicatesFormationValidated signatures signature.id
-            signature.parameters method.wherePredicates
+            (signature.parameters ++ method.typeParameters) method.wherePredicates
   implementations : ∀ signature, signature ∈ signatures.implementations →
     SignaturePredicateFormationValidated signatures signature.id
         signature.parameters signature.head ∧
@@ -671,16 +672,16 @@ private def validateTraitMethodSignatureFormation
     (trait : ProgramTraitSignature)
     (method : ProgramTraitMethodSignature) :
     Except ProgramSignatureFormationError Unit :=
-  match validateSignatureTypes signatures trait.id trait.parameters
-      method.parameterTypes with
+  match validateSignatureTypes signatures trait.id
+      (trait.parameters ++ method.typeParameters) method.parameterTypes with
   | .error error => .error error
   | .ok () =>
-      match validateSignatureTypes signatures trait.id trait.parameters
-          method.returnTypes with
+      match validateSignatureTypes signatures trait.id
+          (trait.parameters ++ method.typeParameters) method.returnTypes with
       | .error error => .error error
       | .ok () =>
-          validateSignaturePredicates signatures trait.id trait.parameters
-            method.wherePredicates
+          validateSignaturePredicates signatures trait.id
+            (trait.parameters ++ method.typeParameters) method.wherePredicates
 
 private def validateTraitSignatureFormation
     (signatures : ProgramSignatures)
@@ -1478,27 +1479,28 @@ private theorem validateTraitMethodSignatureFormation_success
     {method : ProgramTraitMethodSignature}
     (success : validateTraitMethodSignatureFormation signatures trait method =
       .ok ()) :
-    SignatureTypesFormationValidated signatures trait.id trait.parameters
-        method.parameterTypes ∧
-      SignatureTypesFormationValidated signatures trait.id trait.parameters
-        method.returnTypes ∧
+    SignatureTypesFormationValidated signatures trait.id
+        (trait.parameters ++ method.typeParameters) method.parameterTypes ∧
+      SignatureTypesFormationValidated signatures trait.id
+        (trait.parameters ++ method.typeParameters) method.returnTypes ∧
       SignaturePredicatesFormationValidated signatures trait.id
-        trait.parameters method.wherePredicates := by
+        (trait.parameters ++ method.typeParameters) method.wherePredicates := by
   cases parametersResult : validateSignatureTypes signatures trait.id
-      trait.parameters method.parameterTypes with
+      (trait.parameters ++ method.typeParameters) method.parameterTypes with
   | error error =>
       simp [validateTraitMethodSignatureFormation, parametersResult] at success
   | ok parametersUnit =>
       cases parametersUnit
       cases returnsResult : validateSignatureTypes signatures trait.id
-          trait.parameters method.returnTypes with
+          (trait.parameters ++ method.typeParameters) method.returnTypes with
       | error error =>
           simp [validateTraitMethodSignatureFormation, parametersResult,
             returnsResult] at success
       | ok returnsUnit =>
           cases returnsUnit
           have predicatesSuccess : validateSignaturePredicates signatures trait.id
-              trait.parameters method.wherePredicates = .ok () := by
+              (trait.parameters ++ method.typeParameters) method.wherePredicates =
+                .ok () := by
             simpa [validateTraitMethodSignatureFormation, parametersResult,
               returnsResult] using success
           exact ⟨validateSignatureTypes_success parametersResult,
@@ -1513,11 +1515,12 @@ private theorem validateTraitSignatureFormation_success
         signature.parameters signature.wherePredicates ∧
       ∀ method, method ∈ signature.methods →
         SignatureTypesFormationValidated signatures signature.id
-            signature.parameters method.parameterTypes ∧
+            (signature.parameters ++ method.typeParameters) method.parameterTypes ∧
           SignatureTypesFormationValidated signatures signature.id
-            signature.parameters method.returnTypes ∧
+            (signature.parameters ++ method.typeParameters) method.returnTypes ∧
           SignaturePredicatesFormationValidated signatures signature.id
-            signature.parameters method.wherePredicates := by
+            (signature.parameters ++ method.typeParameters)
+              method.wherePredicates := by
   cases predicatesResult : validateSignaturePredicates signatures signature.id
       signature.parameters signature.wherePredicates with
   | error error =>

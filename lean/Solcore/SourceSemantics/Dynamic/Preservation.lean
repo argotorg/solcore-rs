@@ -3089,16 +3089,16 @@ parameter types, gives a value of the product of the profile's result types. -/
 def MethodCallExecutionPreserves
     (program : Program) (context : Context) (evidence : EvidenceEnvironment) :
     Prop :=
-  forall before after trait method subject traitArguments parameterTypes
-      returnTypes predicates requirements traitName bodyInstance calleeEvidence
-      arguments result,
+  forall before after trait method subject traitArguments typeArguments
+      parameterTypes returnTypes predicates requirements traitName bodyInstance
+      calleeEvidence arguments result,
     HeapWellTyped context before ->
     ValuesHaveTypes context before arguments parameterTypes ->
     MethodProfileInstantiates context trait method subject traitArguments
-      parameterTypes returnTypes predicates ->
+      typeArguments parameterTypes returnTypes predicates ->
     RequirementSequenceProves context requirements predicates ->
-    OperatorMethodSelected program context evidence traitName method requirements
-      bodyInstance calleeEvidence ->
+    MethodSelected program context evidence traitName method typeArguments
+      requirements bodyInstance calleeEvidence ->
     BodyInvokes program bodyInstance calleeEvidence before arguments result after ->
     ValueHasType context after result (Ty.productMany returnTypes) /\
       HeapWellTyped context after /\ HeapTypesExtend before after
@@ -3732,7 +3732,7 @@ theorem preservesWith
           rcases arguments_evaluate.preserves expression_preserves evidence_covers
               environment_agrees before_typed arguments_type with
             ⟨arguments_typed, arguments_heap_typed, arguments_extension⟩
-          rcases method_preserves _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ arguments_heap_typed
+          rcases method_preserves _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ arguments_heap_typed
               arguments_typed profile proves selected invokes with
             ⟨result_typed, after_typed, call_extension⟩
           exact ⟨result_typed, after_typed, arguments_extension.trans call_extension⟩

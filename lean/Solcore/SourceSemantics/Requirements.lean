@@ -367,7 +367,8 @@ open Frontend
 open Frontend.SourceInference
 
 /-- A cataloged `Coerce` method profile instantiated at one source/target
-pair. -/
+pair. Its method has no type parameters of its own, as a coercion records no
+type arguments to instantiate them. -/
 inductive CoercionProfileInstantiates
     (context : Context) (source target : TypeSystem.Ty) :
     ProgramPredicate → List ProgramPredicate → Prop where
@@ -381,6 +382,7 @@ inductive CoercionProfileInstantiates
       (method_unique :
         signature.methods.filter (fun candidate => candidate.name == "coerce") =
           [method])
+      (type_parameters_nil : method.typeParameters = [])
       (parameter_types_eq :
         method.parameterTypes.map
           (TypeSystem.ParameterSubstitution.apply

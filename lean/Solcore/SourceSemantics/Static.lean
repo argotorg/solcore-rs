@@ -758,23 +758,25 @@ mutual
         ExpressionFormHasRawType source context (.memrefStore reference value) TypeSystem.Ty.unit
           (.ordinary [])
     /-- A trait's method called by its name: at one instantiation of the trait's
-    parameters (`MethodProfileInstantiates`), the arguments have the method's
+    parameters and of the method's own, the latter at the type arguments the
+    call records (`MethodProfileInstantiates`), the arguments have the method's
     parameter types and the call the product of its result types, and the
     node's own requirements prove the trait at that instantiation, then the
     method's `where` predicates, as an operator's prove its trait's
-    (`BinaryOperatorHasType.trait`). The call records none of the method's own
-    type arguments, as no trait method has type parameters of its own yet. -/
+    (`BinaryOperatorHasType.trait`). -/
     | methodCall
         {context : Context} {trait : Resolved.DeclarationId} {method : String}
+        {typeArguments : List TypeSystem.Ty}
         {arguments : List ExpressionId} {subject : TypeSystem.Ty}
         {traitArguments parameterTypes returnTypes : List TypeSystem.Ty}
         {predicates : List ProgramPredicate} {requirements : List RequirementId}
         (profile : MethodProfileInstantiates context trait method subject
-          traitArguments parameterTypes returnTypes predicates)
+          traitArguments typeArguments parameterTypes returnTypes predicates)
         (evidence : RequirementSequenceProves context requirements predicates)
         (arguments_type : ExpressionsHaveTypes source context arguments
           parameterTypes) :
-        ExpressionFormHasRawType source context (.methodCall trait method [] arguments)
+        ExpressionFormHasRawType source context
+          (.methodCall trait method typeArguments arguments)
           (TypeSystem.Ty.productMany returnTypes) (.ordinary requirements)
     /-- A literal that its type's `fromInteger` makes has its resolution's
     target type, and its one requirement proves the builtin `Int` there. -/

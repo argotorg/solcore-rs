@@ -539,6 +539,7 @@ theorem checkedBodyStatementsHaveType_ofCheckProgram_method
     (programSuccess : Frontend.checkProgram raw fuel = .ok program)
     (implementationMember :
       implementation ∈ program.signatures.implementations)
+    (methodMember : method ∈ implementation.methods)
     (header : CheckedBodyHeaderWellFormed program.signatures
       (implementation.functionSignatureOfMethodWithTrait trait method)
       function)
@@ -565,7 +566,8 @@ theorem checkedBodyStatementsHaveType_ofCheckProgram_method
   · simpa [ProgramImplementationSignature.functionSignatureOfMethodWithTrait,
       ProgramImplementationSignature.functionSignatureOfMethod] using
       (Frontend.checkProgram_success_signature_parameters_wellFormed
-        programSuccess).implementations implementation implementationMember
+        programSuccess).implementationMethods implementation implementationMember
+        method methodMember
   · exact bodySuccess
   · exact recursiveSound
 
@@ -626,8 +628,9 @@ theorem checkedProgramBodiesHaveStatementTyping_of_inferStatementsFuel_sound
       implementationWellFormed.methods method methodMember
     obtain ⟨semanticTrait, traitMethod, semanticTraitMember,
       selectedHeadTrait, traitMethodMember, traitMethodId,
-      _, _, _, _, _, _⟩ := methodWellFormed.trait_method.resolve_right
-        (BuiltinIntImplMethod.not_of_trait? catalog implementationMember traitLookup)
+      _, _, _, _, _, _⟩ := methodWellFormed.trait_method.resolve_right fun builtin =>
+        BuiltinIntImplMethod.not_of_trait? catalog implementationMember traitLookup
+          builtin.1
     have rawLookup :
         checked.signatures.traits.find?
           (fun candidate =>
@@ -669,7 +672,7 @@ theorem checkedProgramBodiesHaveStatementTyping_of_inferStatementsFuel_sound
           implementationMember methodMember selectedMember
           selectedHeadTrait checkedMethod.checked.substitution
     exact checkedBodyStatementsHaveType_ofCheckProgram_method success
-      implementationMember header predicatesFixed bodySuccess recursiveSound
+      implementationMember methodMember header predicatesFixed bodySuccess recursiveSound
   · intro checkedMethod member implementation method implementationMember
       methodMember builtin bodySuccess
     let catalog := SignatureCatalogWellFormed.ofCheckProgram success
@@ -698,7 +701,8 @@ theorem checkedProgramBodiesHaveStatementTyping_of_inferStatementsFuel_sound
         success candidateMember).2
     · exact catalog
     · exact (Frontend.checkProgram_success_signature_parameters_wellFormed
-        success).implementations implementation implementationMember
+        success).implementationMethods implementation implementationMember method
+        methodMember
     · exact bodySuccess
     · exact recursiveSound
 

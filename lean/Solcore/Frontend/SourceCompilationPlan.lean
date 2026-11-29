@@ -1522,12 +1522,14 @@ def checkedBinaryOperatorMethod (program : CheckedProgram)
 The node's first requirement proves the call's trait at all of its parameters,
 and the others prove the method's `where` predicates there, in order. The
 selected method takes the arguments at the trait method's parameter types and
-returns the product of its result types, at the same instantiation. -/
+returns the product of its result types, at the same instantiation. A call that
+records type arguments of the method's own is refused, as the selection does not
+instantiate them yet. -/
 def checkedMethodCallMethod (program : CheckedProgram)
     (caller : SourceSpecialization.SpecializedFunction)
     (node : ExpressionNode) (available : RuntimeEvidenceEnvironment) :
     Except RuntimeError CheckedRuntimeOperatorMethod := do
-  let .methodCall callTrait methodName _ argumentIds := node.form
+  let .methodCall callTrait methodName [] argumentIds := node.form
     | throw (.unsupportedRequirements node.requirements)
   let requirements ← match ordinaryOwnedRequirements? node with
     | some requirements => pure requirements

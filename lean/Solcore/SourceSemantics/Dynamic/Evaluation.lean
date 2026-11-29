@@ -71,7 +71,9 @@ inductive FunctionInstantiates (program : Program)
               instantiation.parameterSubstitution))) :
       FunctionInstantiates program instantiation bodyInstance
 
-/-- Exact implementation-method instantiation, including the owning trait. -/
+/-- Exact implementation-method instantiation, including the owning trait: the
+substitution covers the implementation's type parameters and then the method's
+own. -/
 inductive TraitMethodInstantiates (program : Program)
     (implementation : ProgramImplementationSignature)
     (method : ProgramImplMethodSignature)
@@ -90,7 +92,7 @@ inductive TraitMethodInstantiates (program : Program)
       (owner_eq : definition.body.owner = implementation.id)
       (substitution_exact :
         SourceSemantics.ParameterSubstitution.Exact substitution
-          implementation.parameters)
+          (implementation.parameters ++ method.typeParameters))
       (substitution_range :
         SourceSemantics.ParameterSubstitution.RangeWellFormed
           (Context.ofSignatures program.signatures) substitution)
@@ -122,10 +124,28 @@ def ImplementationHeadDetermines
       implementation.parameters ∧
     ProgramPredicate.applyParameters substitution implementation.head = goal
 
-/-- A retained primary requirement selects one exact source method body. -/
-inductive OperatorMethodSelected (program : Program) (context : Context)
+/-- A selected implementation method's instantiation: the implementation's type
+parameters at `substitution`, what its head determines, and then the method's
+own at the type arguments that a call of the method records, in order. At no
+type arguments it is `substitution`. -/
+def methodInstantiation (substitution : ParameterSubstitution)
+    (method : ProgramImplMethodSignature) :
+    List TypeSystem.Ty → ParameterSubstitution
+  | [] => substitution
+  | methodArguments => substitution ++ method.typeParameters.zip methodArguments
+
+theorem methodInstantiation_eq (substitution : ParameterSubstitution)
+    (method : ProgramImplMethodSignature) (methodArguments : List TypeSystem.Ty) :
+    methodInstantiation substitution method methodArguments =
+      substitution ++ method.typeParameters.zip methodArguments := by
+  cases methodArguments <;> simp [methodInstantiation]
+
+/-- A retained primary requirement selects one exact source method body, at the
+type arguments `methodArguments` that a call of the method records
+(`methodInstantiation`). -/
+inductive MethodSelected (program : Program) (context : Context)
     (callerEvidence : EvidenceEnvironment)
-    (traitName methodName : String) :
+    (traitName methodName : String) (methodArguments : List TypeSystem.Ty) :
     List RequirementId → BodyInstance → EvidenceEnvironment → Prop where
   | intro
       {primary : RequirementId} {methodRequirements : List RequirementId}
@@ -156,16 +176,29 @@ inductive OperatorMethodSelected (program : Program) (context : Context)
         callerEvidence
         methodRequirements
         ((dispatchPredicates trait implementation method).map
-          (ProgramPredicate.applyParameters substitution)) methodEvidence)
+          (ProgramPredicate.applyParameters
+            (methodInstantiation substitution method methodArguments)))
+        methodEvidence)
       (instantiates : TraitMethodInstantiates program implementation method
-        trait definition substitution bodyInstance)
+        trait definition (methodInstantiation substitution method methodArguments)
+        bodyInstance)
       (callee_assembled : EvidenceEnvironment.AssembledFrom callerEvidence
         (closedEvidence :: methodEvidence.map Prod.snd)
         ((methodAssumptions trait implementation method).map
-          (ProgramPredicate.applyParameters substitution)) calleeEvidence)
+          (ProgramPredicate.applyParameters
+            (methodInstantiation substitution method methodArguments)))
+        calleeEvidence)
       (callee_covers : calleeEvidence.Covers bodyInstance.context) :
-      OperatorMethodSelected program context callerEvidence traitName methodName
-        (primary :: methodRequirements) bodyInstance calleeEvidence
+      MethodSelected program context callerEvidence traitName methodName
+        methodArguments (primary :: methodRequirements) bodyInstance calleeEvidence
+
+/-- A retained primary requirement selects one exact source method body at no
+type arguments of a call's own: an operator's or a coercion's method, or a
+called method with no type parameters of its own. -/
+abbrev OperatorMethodSelected (program : Program) (context : Context)
+    (callerEvidence : EvidenceEnvironment) (traitName methodName : String) :
+    List RequirementId → BodyInstance → EvidenceEnvironment → Prop :=
+  MethodSelected program context callerEvidence traitName methodName []
 
 /-- Under typing, the method that a call's primary requirement selects belongs
 to the call's trait, whatever name the selection gives that trait: the primary
@@ -173,21 +206,21 @@ requirement proves the profile's primary predicate, which names the trait, and
 the selection's goal is that requirement's predicate. This is why a trait's
 method called by its name (`ExpressionFormEvaluates.methodCall`) leaves the
 selection's trait name free. -/
-theorem OperatorMethodSelected.trait_of_methodProfile
+theorem MethodSelected.trait_of_methodProfile
     {program : Program} {context : Context}
     {callerEvidence calleeEvidence : EvidenceEnvironment}
     {traitName methodName : String} {trait : Resolved.DeclarationId}
     {subject : TypeSystem.Ty}
-    {traitArguments parameterTypes returnTypes : List TypeSystem.Ty}
+    {traitArguments typeArguments parameterTypes returnTypes : List TypeSystem.Ty}
     {predicates : List ProgramPredicate}
     {requirements : List RequirementId} {bodyInstance : BodyInstance}
     (ledger : RequirementIdsUnique context)
     (profile : MethodProfileInstantiates context trait methodName subject
-      traitArguments parameterTypes returnTypes predicates)
+      traitArguments typeArguments parameterTypes returnTypes predicates)
     (requirementsProve : RequirementSequenceProves context requirements
       predicates)
-    (selected : OperatorMethodSelected program context callerEvidence traitName
-      methodName requirements bodyInstance calleeEvidence) :
+    (selected : MethodSelected program context callerEvidence traitName
+      methodName typeArguments requirements bodyInstance calleeEvidence) :
     ∃ signature, signature ∈ program.signatures.traits ∧ signature.id = trait ∧
       signature.name = traitName := by
   cases profile
@@ -1087,8 +1120,8 @@ mutual
     primary requirement selects on their values, as an operator's method is run
     (`BinaryOperationApplies.method`). The selection's trait name is left free:
     the primary requirement's goal names the trait, and under typing it is the
-    call's own (`OperatorMethodSelected.trait_of_methodProfile`). The method's own
-    type arguments are left free too: under typing the call records none. -/
+    call's own (`MethodSelected.trait_of_methodProfile`). The method's own type
+    parameters are instantiated at the type arguments the call records. -/
     | methodCall
         {context evidence source environment before argumentsHeap after trait method
           typeArguments arguments requirements coercions owned argumentValues traitName
@@ -1096,8 +1129,8 @@ mutual
         (layout : OrdinaryRequirementLayout requirements coercions owned)
         (arguments_evaluate : ExpressionsEvaluate program context evidence source
           environment before arguments argumentValues argumentsHeap)
-        (selected : OperatorMethodSelected program context evidence traitName method
-          owned bodyInstance calleeEvidence)
+        (selected : MethodSelected program context evidence traitName method
+          typeArguments owned bodyInstance calleeEvidence)
         (invokes : BodyInvokes program bodyInstance calleeEvidence argumentsHeap
           argumentValues result after) :
         ExpressionFormEvaluates program context evidence source environment before

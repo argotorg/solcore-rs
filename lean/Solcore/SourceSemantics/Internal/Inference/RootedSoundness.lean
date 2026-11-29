@@ -894,6 +894,7 @@ theorem checkedBodyStatementsHaveType_ofCheckProgram_method
     (programSuccess : Frontend.checkProgram raw fuel = .ok program)
     (implementationMember :
       implementation ∈ program.signatures.implementations)
+    (methodMember : method ∈ implementation.methods)
     (header : CheckedBodyHeaderWellFormed program.signatures
       (implementation.functionSignatureOfMethodWithTrait trait method)
       function)
@@ -922,7 +923,8 @@ theorem checkedBodyStatementsHaveType_ofCheckProgram_method
   · simpa [ProgramImplementationSignature.functionSignatureOfMethodWithTrait,
       ProgramImplementationSignature.functionSignatureOfMethod] using
       (Frontend.checkProgram_success_signature_parameters_wellFormed
-        programSuccess).implementations implementation implementationMember
+        programSuccess).implementationMethods implementation implementationMember
+        method methodMember
   · exact bodySuccess
   · exact interfaces
   · exact sourceMonomorphic
@@ -968,7 +970,8 @@ theorem checkedBodyStatementsHaveType_ofCheckProgram_builtinMethod
   · exact catalog
   · simpa [ProgramImplementationSignature.functionSignatureOfMethod] using
       (Frontend.checkProgram_success_signature_parameters_wellFormed
-        programSuccess).implementations implementation implementationMember
+        programSuccess).implementationMethods implementation implementationMember
+        method methodMember
   · exact bodySuccess
   · exact interfaces
   · exact sourceMonomorphic

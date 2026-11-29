@@ -50,7 +50,8 @@ theorem operator_profile_predicates_normalized
     ∀ predicate ∈ predicates,
       PredicateAdmissible context (TypedTraitResolution.applySubstitution outer predicate) := by
   cases profile with
-  | @intro signature method parameter signatureMember _ parametersEq methodUnique _ _ =>
+  | @intro signature method parameter signatureMember _ parametersEq methodUnique
+      typeParametersNil _ =>
     have signatureFormed := catalog.traits_semantic signature signatureMember
     have methodMember : method ∈ signature.methods := by
       have filtered : method ∈ signature.methods.filter
@@ -69,12 +70,14 @@ theorem operator_profile_predicates_normalized
       exact ⟨operandFormed, by simp,
         signature, signatureMember, rfl, by simp [parametersEq]⟩
     · obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
+      have formed :=
+        (signatureFormed.methods method methodMember).predicates original originalMember
+      rw [typeParametersNil, List.append_nil] at formed
       apply predicate_applyParameters_normalized_admissible
         (source := signatureContext context.signatures signature.id signature.parameters
           (signature.wherePredicates ++ method.wherePredicates))
         (target := context)
-        outer [(parameter, operand)] exactSubstitution ?_ rfl operandFormed.binders
-        ((signatureFormed.methods method methodMember).predicates original originalMember)
+        outer [(parameter, operand)] exactSubstitution ?_ rfl operandFormed.binders formed
       intro candidate replacement member
       cases List.mem_singleton.mp member
       exact operandFormed
@@ -130,17 +133,23 @@ theorem coercion_issuance_normalized
           signatureFormed.parameters_nodup (by simpa using arity.symm)
       simp only [Detail.coercionMethodPredicates] at predicatesAccepted
       split at predicatesAccepted
-      · simp only [pure, Pure.pure, Except.pure, Except.ok.injEq] at predicatesAccepted
+      · rename_i signatureOk
+        have typeParametersNil : profile.method.typeParameters = [] := by
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at signatureOk
+          simpa using signatureOk.2
+        simp only [pure, Pure.pure, Except.pure, Except.ok.injEq] at predicatesAccepted
         cases predicatesAccepted
         intro predicate member
         obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
+        have formed :=
+          (signatureFormed.methods profile.method origin.2.2).predicates original originalMember
+        rw [typeParametersNil, List.append_nil] at formed
         apply predicate_applyParameters_normalized_admissible
           (source := signatureContext context.signatures signature.id signature.parameters
             (signature.wherePredicates ++ profile.method.wherePredicates))
           (target := context)
           outer (profile.parameters.zip [source, target]) exactSubstitution ?_
-          rfl sourceFormed.binders
-          ((signatureFormed.methods profile.method origin.2.2).predicates original originalMember)
+          rfl sourceFormed.binders formed
         intro parameter replacement member
         have choice := (List.of_mem_zip member).2
         rcases List.mem_cons.mp choice with rfl | choice

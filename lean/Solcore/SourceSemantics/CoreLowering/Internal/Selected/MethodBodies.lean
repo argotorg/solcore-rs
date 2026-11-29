@@ -1619,7 +1619,7 @@ theorem selects
     receipt.selected.methodMember receipt.selected.declarationName traitOwner methodsProduced instantiated ?_ ?_ certified
   · exact ⟨method.implementationPremises.map evidence, by
       simpa only [evidence] using congrArg evidence receipt.selected.primaryShape⟩
-  · simpa only [environment, List.map_map, Function.comp_def] using assembled
+  · simpa only [environment, List.map_map, Function.comp_def, methodInstantiation] using assembled
   · obtain ⟨_, valid, goals⟩ := CallableCoercionEvidenceOrigins.roots_origins receipt.roots covered resolved
       (CallableCoercionEvidenceOrigins.materialized_operator materialized)
     refine ⟨valid, ?_⟩

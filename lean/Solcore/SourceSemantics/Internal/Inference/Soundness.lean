@@ -18600,20 +18600,24 @@ theorem coercionMethodProfile?_some_instantiates
                           (TypeSystem.ParameterSubstitution.apply
                             [(fromParameter, source), (toParameter, target)]) =
                         [target]
-                  · have predicate_eq :
-                        method.wherePredicates.map
-                            (ProgramPredicate.applyParameters
-                              [(fromParameter, source),
-                                (toParameter, target)]) =
-                          methodPredicates := by
-                      simpa [Detail.coercionMethodPredicates, parameters_eq,
-                        parameter_types_eq, return_types_eq] using
-                          predicates_success
-                    rw [← signature_facts.2, ← predicate_eq]
-                    exact .intro
-                      (by rw [signatures_eq]; exact signature_facts.1)
-                      signature_name parameters_eq methods_eq
-                      parameter_types_eq return_types_eq
+                  · by_cases ownEmpty : method.typeParameters = []
+                    · have predicate_eq :
+                          method.wherePredicates.map
+                              (ProgramPredicate.applyParameters
+                                [(fromParameter, source),
+                                  (toParameter, target)]) =
+                            methodPredicates := by
+                        simpa [Detail.coercionMethodPredicates, parameters_eq,
+                          parameter_types_eq, return_types_eq, ownEmpty] using
+                            predicates_success
+                      rw [← signature_facts.2, ← predicate_eq]
+                      exact .intro
+                        (by rw [signatures_eq]; exact signature_facts.1)
+                        signature_name parameters_eq methods_eq ownEmpty
+                        parameter_types_eq return_types_eq
+                    · simp [Detail.coercionMethodPredicates, parameters_eq,
+                        parameter_types_eq, return_types_eq, ownEmpty, bind,
+                        Except.bind] at predicates_success
                   · simp [Detail.coercionMethodPredicates, parameters_eq,
                       parameter_types_eq, return_types_eq, bind, Except.bind]
                       at predicates_success
@@ -18678,23 +18682,26 @@ theorem operatorTraitPredicates_instantiates
                       method.returnTypes.map
                           (TypeSystem.ParameterSubstitution.apply
                             [(parameter, operand)]) = expectedReturns
-                  · have predicates_eq :
-                        ({
-                          trait
-                          subject := operand
-                          arguments := []
-                        } : ProgramPredicate) ::
-                            method.wherePredicates.map
-                              (ProgramPredicate.applyParameters
-                                [(parameter, operand)]) = predicates := by
-                      simpa [parameters_eq, parameter_types_eq,
-                        return_types_eq] using success
-                    subst predicates
-                    rw [← signature_facts.2]
-                    exact .intro
-                      (by rw [signatures_eq]; exact signature_facts.1)
-                      signature_name parameters_eq methods_eq
-                      parameter_types_eq return_types_eq
+                  · by_cases ownEmpty : method.typeParameters = []
+                    · have predicates_eq :
+                          ({
+                            trait
+                            subject := operand
+                            arguments := []
+                          } : ProgramPredicate) ::
+                              method.wherePredicates.map
+                                (ProgramPredicate.applyParameters
+                                  [(parameter, operand)]) = predicates := by
+                        simpa [parameters_eq, parameter_types_eq,
+                          return_types_eq, ownEmpty] using success
+                      subst predicates
+                      rw [← signature_facts.2]
+                      exact .intro
+                        (by rw [signatures_eq]; exact signature_facts.1)
+                        signature_name parameters_eq methods_eq ownEmpty
+                        parameter_types_eq return_types_eq
+                    · simp [parameters_eq, parameter_types_eq, return_types_eq,
+                        ownEmpty] at success
                   · simp [parameters_eq, parameter_types_eq,
                       return_types_eq] at success
                 · simp [parameters_eq, parameter_types_eq] at success

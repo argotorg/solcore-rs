@@ -604,20 +604,26 @@ structure ContractSignatureWellFormed
     parameter.owner = signature.id
   parameter_positions : TypeParameterPositionsCanonical signature.parameters
 
-/-- One trait method is closed in the enclosing trait's rigid scope. -/
+/-- One trait method is closed in the enclosing trait's rigid scope with its
+own type parameters, which the trait owns at the indices after its own. -/
 structure TraitMethodSignatureWellFormed (signatures : ProgramSignatures)
     (trait : ProgramTraitSignature)
     (method : ProgramTraitMethodSignature) : Prop where
   owner : method.id.trait = trait.id
   parameter_names_nodup : method.parameterNames.Nodup
+  type_parameters_nodup : (trait.parameters ++ method.typeParameters).Nodup
+  type_parameters_owned : ∀ parameter, parameter ∈ method.typeParameters →
+    parameter.owner = trait.id
+  type_parameter_positions :
+    TypeParameterPositionsCanonical (trait.parameters ++ method.typeParameters)
   parameter_types : TypesWellFormed
-    (signatureContext signatures trait.id trait.parameters
+    (signatureContext signatures trait.id (trait.parameters ++ method.typeParameters)
       (trait.wherePredicates ++ method.wherePredicates)) method.parameterTypes
   return_types : TypesWellFormed
-    (signatureContext signatures trait.id trait.parameters
+    (signatureContext signatures trait.id (trait.parameters ++ method.typeParameters)
       (trait.wherePredicates ++ method.wherePredicates)) method.returnTypes
   predicates : PredicatesWellFormed
-    (signatureContext signatures trait.id trait.parameters
+    (signatureContext signatures trait.id (trait.parameters ++ method.typeParameters)
       (trait.wherePredicates ++ method.wherePredicates)) method.wherePredicates
 
 /-- A trait signature validates its declaration predicates and every method. -/
@@ -679,10 +685,15 @@ theorem BuiltinIntImplMethod.not_of_goal
   cases traitEq
 
 /-- One implementation method has a closed signature in the implementation's
-rigid scope and names a cataloged method of the implemented trait, or is the
-builtin `Int`'s method of an implementation of `Int` (`BuiltinIntImplMethod`).
-It may require only predicates that its callers or its implementation provide:
-its trait method's, instantiated at the head, and the implementation's own. -/
+rigid scope with its own type parameters, which the implementation owns at the
+indices after its own, and names a cataloged method of the implemented trait, or
+is the builtin `Int`'s method of an implementation of `Int`
+(`BuiltinIntImplMethod`), which has none. Its own type parameters are as many as
+its trait method's and stand for them by position: its types and predicates are
+compared with the trait method's at the head, the trait method's own parameters
+renamed to its own. It may require only predicates that its callers or its
+implementation provide: its trait method's, instantiated so, and the
+implementation's own. -/
 structure ImplMethodSignatureWellFormed (signatures : ProgramSignatures)
     (implementation : ProgramImplementationSignature)
     (method : ProgramImplMethodSignature) : Prop where
@@ -693,9 +704,12 @@ structure ImplMethodSignatureWellFormed (signatures : ProgramSignatures)
     methodSignature ∈ trait.methods ∧
     methodSignature.id = method.traitMethod ∧
     methodSignature.name = method.name ∧
+    method.typeParameters.length = methodSignature.typeParameters.length ∧
     let substitution : TypeSystem.ParameterSubstitution :=
       trait.parameters.zip
-        (implementation.head.subject :: implementation.head.arguments)
+          (implementation.head.subject :: implementation.head.arguments) ++
+        methodSignature.typeParameters.zip
+          (method.typeParameters.map TypeSystem.Ty.parameter)
     method.parameterTypes =
       methodSignature.parameterTypes.map substitution.apply ∧
     method.returnTypes =
@@ -706,18 +720,26 @@ structure ImplMethodSignatureWellFormed (signatures : ProgramSignatures)
       predicate ∈ methodSignature.wherePredicates.map
         (ProgramPredicate.applyParameters substitution) ++
           implementation.wherePredicates) ∨
-    BuiltinIntImplMethod implementation method
+    (BuiltinIntImplMethod implementation method ∧ method.typeParameters = [])
   parameter_names_nodup : method.parameterNames.Nodup
+  type_parameters_nodup : (implementation.parameters ++ method.typeParameters).Nodup
+  type_parameters_owned : ∀ parameter, parameter ∈ method.typeParameters →
+    parameter.owner = implementation.id
+  type_parameter_positions :
+    TypeParameterPositionsCanonical (implementation.parameters ++ method.typeParameters)
   parameter_types : TypesWellFormed
-    (signatureContext signatures implementation.id implementation.parameters
+    (signatureContext signatures implementation.id
+      (implementation.parameters ++ method.typeParameters)
       (implementation.wherePredicates ++ method.wherePredicates))
     method.parameterTypes
   return_types : TypesWellFormed
-    (signatureContext signatures implementation.id implementation.parameters
+    (signatureContext signatures implementation.id
+      (implementation.parameters ++ method.typeParameters)
       (implementation.wherePredicates ++ method.wherePredicates))
     method.returnTypes
   predicates : PredicatesWellFormed
-    (signatureContext signatures implementation.id implementation.parameters
+    (signatureContext signatures implementation.id
+      (implementation.parameters ++ method.typeParameters)
       (implementation.wherePredicates ++ method.wherePredicates))
     method.wherePredicates
 
@@ -826,9 +848,11 @@ def methodAssumptions (trait : ProgramTraitSignature)
 
 /-- The predicates that a caller proves for a call answered by an
 implementation method: the where predicates of its trait method, the trait's
-method of the same name, instantiated at the implementation head.  The method's
-own predicates are among these and the implementation's, so its dictionary is
-assembled from the caller's evidence and the implementation's premises. -/
+method of the same name, instantiated at the implementation head, the trait
+method's own type parameters renamed to the method's own by position, so that
+the call's own type arguments instantiate them.  The method's own predicates are
+among these and the implementation's, so its dictionary is assembled from the
+caller's evidence and the implementation's premises. -/
 def dispatchPredicates (trait : ProgramTraitSignature)
     (implementation : ProgramImplementationSignature)
     (method : ProgramImplMethodSignature) : List ProgramPredicate :=
@@ -837,8 +861,27 @@ def dispatchPredicates (trait : ProgramTraitSignature)
   | some traitMethod => traitMethod.wherePredicates.map
       (ProgramPredicate.applyParameters
         (trait.parameters.zip
-          (implementation.head.subject :: implementation.head.arguments)))
+            (implementation.head.subject :: implementation.head.arguments) ++
+          traitMethod.typeParameters.zip
+            (method.typeParameters.map TypeSystem.Ty.parameter)))
   | none => []
+
+/-- At a method with no type parameters of its own, the dispatched predicates
+are the trait method's instantiated at the implementation head alone. -/
+theorem dispatchPredicates_of_typeParameters_nil {trait : ProgramTraitSignature}
+    {implementation : ProgramImplementationSignature}
+    {method : ProgramImplMethodSignature} (noOwn : method.typeParameters = []) :
+    dispatchPredicates trait implementation method =
+      match trait.methods.find? fun traitMethod =>
+          traitMethod.name == method.name with
+      | some traitMethod => traitMethod.wherePredicates.map
+          (ProgramPredicate.applyParameters
+            (trait.parameters.zip
+              (implementation.head.subject :: implementation.head.arguments)))
+      | none => [] := by
+  unfold dispatchPredicates
+  cases trait.methods.find? fun traitMethod => traitMethod.name == method.name <;>
+    simp [noOwn]
 
 namespace FunctionDefinition
 
@@ -860,7 +903,8 @@ end FunctionDefinition
 namespace MethodDefinition
 
 /-- One implementation-method body implements its cataloged method and is
-typed under trait-, implementation-, and method-level generic assumptions. -/
+typed under trait-, implementation-, and method-level generic assumptions, at
+the implementation's type parameters and then the method's own. -/
 inductive Valid (signatures : ProgramSignatures)
     (definition : MethodDefinition) : Prop where
   | intro
@@ -878,7 +922,8 @@ inductive Valid (signatures : ProgramSignatures)
       (trait_method_id_eq : method.traitMethod = trait_method.id)
       (trait_owner : trait_method.id.trait = trait.id)
       (owner_eq : definition.body.owner = implementation.id)
-      (body_valid : BodyDefinitionHasType signatures implementation.parameters
+      (body_valid : BodyDefinitionHasType signatures
+        (implementation.parameters ++ method.typeParameters)
         (methodAssumptions trait implementation method)
         method.parameterNames method.parameterTypes method.parameterComptime
         method.returnTypes method.returnComptime definition.body facts) :

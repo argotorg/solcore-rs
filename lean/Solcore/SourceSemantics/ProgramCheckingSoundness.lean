@@ -740,6 +740,26 @@ theorem ofCheckFunctionBody
       (by rfl)
       parameterTypesBody success
 
+/-- An implementation method's rigid parameters, its implementation's and then
+its own, in the checker's form. -/
+private theorem implMethodParameters
+    {signatures : ProgramSignatures}
+    {implementation : ProgramImplementationSignature}
+    {method : ProgramImplMethodSignature}
+    (implementationWellFormed : ImplementationSignatureWellFormed signatures
+      implementation)
+    (methodWellFormed : ImplMethodSignatureWellFormed signatures implementation
+      method) :
+    SignatureParametersWellFormed implementation.id
+      (implementation.parameters ++ method.typeParameters) where
+  parameters_nodup := methodWellFormed.type_parameters_nodup
+  parameter_owners := by
+    intro parameter member
+    rcases List.mem_append.mp member with member | member
+    · exact implementationWellFormed.parameters_owned parameter member
+    · exact methodWellFormed.type_parameters_owned parameter member
+  parameter_positions := methodWellFormed.type_parameter_positions
+
 /-- Implementation-method signature semantics supply the same body header for
 the synthetic ordinary-function view used by executable checking.  This local
 bridge is intentionally parametric in the selected trait; callers relating it
@@ -763,37 +783,36 @@ theorem ofCheckImplementationMethod
       (implementation.functionSignatureOfMethodWithTrait trait method)
       checked := by
   let signature := implementation.functionSignatureOfMethodWithTrait trait method
-  let parameters : SignatureParametersWellFormed implementation.id
-      implementation.parameters := {
-    parameters_nodup := implementationWellFormed.parameters_nodup
-    parameter_owners := implementationWellFormed.parameters_owned
-    parameter_positions := implementationWellFormed.parameter_positions
-  }
+  let parameters := implMethodParameters implementationWellFormed methodWellFormed
   have parameterTypes : TypesWellFormed
       (signatureContext signatures signature.id signature.scheme.parameters
         signature.scheme.predicates) signature.parameterTypes := by
     change TypesWellFormed
-      (signatureContext signatures implementation.id implementation.parameters
+      (signatureContext signatures implementation.id
+        (implementation.parameters ++ method.typeParameters)
         (implementation.methodAssumptions trait method)) method.parameterTypes
     exact StructuralSubstitution.TypesWellFormed.transportContext
       (source := signatureContext signatures implementation.id
-        implementation.parameters
+        (implementation.parameters ++ method.typeParameters)
         (implementation.wherePredicates ++ method.wherePredicates))
       (target := signatureContext signatures implementation.id
-        implementation.parameters (implementation.methodAssumptions trait method))
+        (implementation.parameters ++ method.typeParameters)
+        (implementation.methodAssumptions trait method))
       rfl rfl rfl methodWellFormed.parameter_types
   have returnTypes : TypesWellFormed
       (signatureContext signatures signature.id signature.scheme.parameters
         signature.scheme.predicates) signature.returnTypes := by
     change TypesWellFormed
-      (signatureContext signatures implementation.id implementation.parameters
+      (signatureContext signatures implementation.id
+        (implementation.parameters ++ method.typeParameters)
         (implementation.methodAssumptions trait method)) method.returnTypes
     exact StructuralSubstitution.TypesWellFormed.transportContext
       (source := signatureContext signatures implementation.id
-        implementation.parameters
+        (implementation.parameters ++ method.typeParameters)
         (implementation.wherePredicates ++ method.wherePredicates))
       (target := signatureContext signatures implementation.id
-        implementation.parameters (implementation.methodAssumptions trait method))
+        (implementation.parameters ++ method.typeParameters)
+        (implementation.methodAssumptions trait method))
       rfl rfl rfl methodWellFormed.return_types
   apply ofCheckFunctionBody parameters parameterTypes returnTypes
   · rfl
@@ -817,12 +836,7 @@ theorem ofCheckBuiltinIntMethod
       (implementation.functionSignatureOfMethod method) fuel = .ok checked) :
     CheckedBodyHeaderWellFormed signatures
       (implementation.functionSignatureOfMethod method) checked := by
-  let parameters : SignatureParametersWellFormed implementation.id
-      implementation.parameters := {
-    parameters_nodup := implementationWellFormed.parameters_nodup
-    parameter_owners := implementationWellFormed.parameters_owned
-    parameter_positions := implementationWellFormed.parameter_positions
-  }
+  let parameters := implMethodParameters implementationWellFormed methodWellFormed
   apply ofCheckFunctionBody parameters methodWellFormed.parameter_types
     methodWellFormed.return_types
   · rfl
@@ -942,6 +956,9 @@ theorem traitWellFormed
     (member : signature ∈ signatures.traits)
     (parameters : SignatureParametersWellFormed signature.id
       signature.parameters)
+    (methodParameters : ∀ method, method ∈ signature.methods →
+      SignatureParametersWellFormed signature.id
+        (signature.parameters ++ method.typeParameters))
     (structural : TraitSignatureStructuralWellFormed signature) :
     TraitSignatureWellFormed signatures signature := by
   rcases validated.traits signature member with ⟨predicates, methods⟩
@@ -958,17 +975,22 @@ theorem traitWellFormed
       intro method methodMember
       rcases methods method methodMember with
         ⟨parameterTypes, returnTypes, methodPredicates⟩
+      have rows := methodParameters method methodMember
       let assumptions := signature.wherePredicates ++ method.wherePredicates
       exact {
         owner := structural.method_owners method methodMember
         parameter_names_nodup :=
           structural.method_parameter_names_nodup method methodMember
+        type_parameters_nodup := rows.parameters_nodup
+        type_parameters_owned := fun parameter parameterMember =>
+          rows.parameter_owners parameter (List.mem_append_right _ parameterMember)
+        type_parameter_positions := rows.parameter_positions
         parameter_types := SignatureTypesFormationValidated.typesWellFormed
-          parameterTypes parameters assumptions
+          parameterTypes rows assumptions
         return_types := SignatureTypesFormationValidated.typesWellFormed
-          returnTypes parameters assumptions
+          returnTypes rows assumptions
         predicates := SignaturePredicatesFormationValidated.predicatesWellFormed
-          methodPredicates parameters assumptions
+          methodPredicates rows assumptions
       }
   }
 
@@ -992,9 +1014,12 @@ theorem semantic_method
       methodSignature ∈ trait.methods ∧
       methodSignature.id = method.traitMethod ∧
       methodSignature.name = method.name ∧
+      method.typeParameters.length = methodSignature.typeParameters.length ∧
       let substitution : TypeSystem.ParameterSubstitution :=
         trait.parameters.zip
-          (implementation.head.subject :: implementation.head.arguments)
+            (implementation.head.subject :: implementation.head.arguments) ++
+          methodSignature.typeParameters.zip
+            (method.typeParameters.map TypeSystem.Ty.parameter)
       method.parameterTypes =
         methodSignature.parameterTypes.map substitution.apply ∧
       method.returnTypes =
@@ -1005,20 +1030,20 @@ theorem semantic_method
         predicate ∈ methodSignature.wherePredicates.map
           (ProgramPredicate.applyParameters substitution) ++
             implementation.wherePredicates) ∨
-      BuiltinIntImplMethod implementation method := by
+      (BuiltinIntImplMethod implementation method ∧ method.typeParameters = []) := by
   rcases validated.trait_catalog with
     ⟨trait, traitMember, headTrait, correspondence, completeness⟩ |
     ⟨builtinHead, builtinMethods, _⟩
   · obtain ⟨traitMethod, traitMethodMember, traitMethodId, traitMethodName,
-      parameterTypes, returnTypes, parameterComptime, returnComptime,
-      predicates⟩ := correspondence method member
+      typeParametersLength, parameterTypes, returnTypes, parameterComptime,
+      returnComptime, predicates⟩ := correspondence method member
     exact .inl ⟨trait, traitMethod, traitMember, headTrait, traitMethodMember,
-      traitMethodId, traitMethodName, parameterTypes, returnTypes,
-      parameterComptime, returnComptime, predicates⟩
-  · obtain ⟨nameEq, traitEq, parameterTypes, returnTypes, predicates⟩ :=
-      builtinMethods method member
-    exact .inr ⟨builtinHead, nameEq, traitEq, parameterTypes, returnTypes,
-      predicates⟩
+      traitMethodId, traitMethodName, typeParametersLength, parameterTypes,
+      returnTypes, parameterComptime, returnComptime, predicates⟩
+  · obtain ⟨nameEq, traitEq, parameterTypes, returnTypes, predicates,
+      typeParametersNil⟩ := builtinMethods method member
+    exact .inr ⟨⟨builtinHead, nameEq, traitEq, parameterTypes, returnTypes,
+      predicates⟩, typeParametersNil⟩
 
 /-- Selected-trait completeness transports to the declarative judgment's
 arbitrary equal-headed trait entry using global trait identity uniqueness. -/
@@ -1140,7 +1165,8 @@ namespace ProgramSignatureFormationValidated
 /-- Combine checker-derived formation and catalog facts into the declarative
 implementation judgment.  Every implementation method inherits formation
 from its corresponding well-formed trait method through the exact,
-well-formed head substitution. -/
+well-formed head substitution, the trait method's own type parameters renamed
+to the method's own. -/
 theorem implementationWellFormed
     {signatures : ProgramSignatures}
     {signature : ProgramImplementationSignature}
@@ -1148,6 +1174,9 @@ theorem implementationWellFormed
     (member : signature ∈ signatures.implementations)
     (parameters : SignatureParametersWellFormed signature.id
       signature.parameters)
+    (methodParameters : ∀ method, method ∈ signature.methods →
+      SignatureParametersWellFormed signature.id
+        (signature.parameters ++ method.typeParameters))
     (structural : ImplementationSignatureStructuralWellFormed signature)
     (validated : Frontend.ImplementationSignatureHeadValidated
       signatures.traits signature)
@@ -1169,6 +1198,43 @@ theorem implementationWellFormed
   have predicatesWellFormed :=
     SignaturePredicatesFormationValidated.predicatesWellFormed
       predicateFormation parameters signature.wherePredicates
+  have methodContext : ∀ method, method ∈ signature.methods →
+      TypeParameterBindersWellFormed
+          (signatureContext signatures signature.id
+            (signature.parameters ++ method.typeParameters)
+            (signature.wherePredicates ++ method.wherePredicates)) ∧
+        PredicatesWellFormed
+          (signatureContext signatures signature.id
+            (signature.parameters ++ method.typeParameters)
+            (signature.wherePredicates ++ method.wherePredicates))
+          signature.wherePredicates := by
+    intro method member
+    have rows := methodParameters method member
+    have binders : TypeParameterBindersWellFormed
+        (signatureContext signatures signature.id
+          (signature.parameters ++ method.typeParameters)
+          (signature.wherePredicates ++ method.wherePredicates)) := by
+      constructor
+      · simpa [signatureContext, Context.withAssumptions,
+          Context.forDeclaration] using rows.parameters_nodup
+      · intro parameter parameterMember
+        have rowMember : parameter ∈ signature.parameters ++ method.typeParameters := by
+          simpa [signatureContext, Context.withAssumptions,
+            Context.forDeclaration] using parameterMember
+        have owner := rows.parameter_owners parameter rowMember
+        simp [signatureContext, Context.withAssumptions,
+          Context.forDeclaration, owner]
+    refine ⟨binders, ?_⟩
+    have implementationPredicatesWellFormed :=
+      SignaturePredicatesFormationValidated.predicatesWellFormed
+        predicateFormation parameters
+        (signature.wherePredicates ++ method.wherePredicates)
+    intro predicate predicateMember
+    exact StructuralSubstitution.PredicateWellFormed.weakenParameters
+      (source := signatureContext signatures signature.id signature.parameters
+        (signature.wherePredicates ++ method.wherePredicates))
+      rfl (fun _ parameterMember => List.mem_append_left _ parameterMember) rfl
+      binders (implementationPredicatesWellFormed predicate predicateMember)
   rcases ImplementationSignatureHeadValidated.semantic_trait_catalog validated
       headWellFormed traitIds traitParameters with
     ⟨trait, traitMember, headTrait, substitutionExact, substitutionRange,
@@ -1196,54 +1262,40 @@ theorem implementationWellFormed
       methods_complete := ?_
     }
     · intro method member
-      obtain ⟨nameEq, traitEq, parameterTypes, returnTypes, methodPredicates⟩ :=
-        builtinMethods method member
-      let targetContext :=
-        signatureContext signatures signature.id signature.parameters
-          (signature.wherePredicates ++ method.wherePredicates)
-      have targetBinders : TypeParameterBindersWellFormed targetContext := by
-        constructor
-        · simpa [targetContext, signatureContext, Context.withAssumptions,
-            Context.forDeclaration] using parameters.parameters_nodup
-        · intro parameter parameterMember
-          have member : parameter ∈ signature.parameters := by
-            simpa [targetContext, signatureContext, Context.withAssumptions,
-              Context.forDeclaration] using parameterMember
-          have owner := parameters.parameter_owners parameter member
-          simp [targetContext, signatureContext, Context.withAssumptions,
-            Context.forDeclaration, owner]
+      obtain ⟨nameEq, traitEq, parameterTypes, returnTypes, methodPredicates,
+        typeParametersNil⟩ := builtinMethods method member
+      have rows := methodParameters method member
+      obtain ⟨targetBinders, implementationPredicatesWellFormed⟩ :=
+        methodContext method member
       refine {
         owner := structural.method_owners method member
-        trait_method := .inr ⟨builtinHead, nameEq, traitEq, parameterTypes,
-          returnTypes, methodPredicates⟩
+        trait_method := .inr ⟨⟨builtinHead, nameEq, traitEq, parameterTypes,
+          returnTypes, methodPredicates⟩, typeParametersNil⟩
         parameter_names_nodup :=
           structural.method_parameter_names_nodup method member
+        type_parameters_nodup := rows.parameters_nodup
+        type_parameters_owned := fun parameter parameterMember =>
+          rows.parameter_owners parameter (List.mem_append_right _ parameterMember)
+        type_parameter_positions := rows.parameter_positions
         parameter_types := ?_
         return_types := ?_
         predicates := ?_
       }
-      · change TypesWellFormed targetContext method.parameterTypes
-        rw [parameterTypes]
+      · rw [parameterTypes]
         intro type typeMember
         rw [List.mem_singleton] at typeMember
         subst type
         exact ⟨targetBinders, .builtin _⟩
-      · change TypesWellFormed targetContext method.returnTypes
-        rw [returnTypes]
+      · rw [returnTypes]
         intro type typeMember
         rw [List.mem_singleton] at typeMember
         subst type
-        exact StructuralSubstitution.TypeWellFormed.transportContext
+        exact StructuralSubstitution.TypeWellFormed.weakenParameters
           (source := signatureContext signatures signature.id signature.parameters
             signature.wherePredicates)
-          (target := targetContext) rfl rfl rfl headWellFormed.subject
-      · change PredicatesWellFormed targetContext method.wherePredicates
-        have implementationPredicatesWellFormed : PredicatesWellFormed
-            targetContext signature.wherePredicates :=
-          SignaturePredicatesFormationValidated.predicatesWellFormed
-            predicateFormation parameters
-            (signature.wherePredicates ++ method.wherePredicates)
-        intro predicate predicateMember
+          rfl (fun _ parameterMember => List.mem_append_left _ parameterMember) rfl
+          targetBinders headWellFormed.subject
+      · intro predicate predicateMember
         exact implementationPredicatesWellFormed predicate
           (methodPredicates predicate predicateMember)
     · intro catalogTrait method catalogTraitMember catalogHeadTrait methodMember
@@ -1278,10 +1330,10 @@ theorem implementationWellFormed
     rcases ImplementationSignatureMethodCatalogValidated.semantic_method
         methodCatalog member with
       ⟨selectedTrait, traitMethod, selectedTraitMember, selectedHeadTrait,
-        traitMethodMember, traitMethodId, traitMethodName, parameterTypes,
-        returnTypes, parameterComptime, returnComptime, methodPredicates⟩ |
+        traitMethodMember, traitMethodId, traitMethodName, typeParametersLength,
+        parameterTypes, returnTypes, parameterComptime, returnComptime, methodPredicates⟩ |
       builtin
-    case inr => exact (BuiltinIntImplMethod.not_declared builtin headTrait).elim
+    case inr => exact (BuiltinIntImplMethod.not_declared builtin.1 headTrait).elim
     have selectedTraitId : selectedTrait.id = trait.id := by
       have equal := selectedHeadTrait.symm.trans headTrait
       injection equal
@@ -1291,47 +1343,79 @@ theorem implementationWellFormed
     subst selectedTrait
     have traitMethodWellFormed :=
       (traitSemantics trait traitMember).methods traitMethod traitMethodMember
+    have rows := methodParameters method member
     let targetContext :=
-      signatureContext signatures signature.id signature.parameters
+      signatureContext signatures signature.id (signature.parameters ++ method.typeParameters)
         (signature.wherePredicates ++ method.wherePredicates)
-    have targetBinders : TypeParameterBindersWellFormed targetContext := by
-      constructor
-      · simpa [targetContext, signatureContext, Context.withAssumptions,
-          Context.forDeclaration] using parameters.parameters_nodup
-      · intro parameter parameterMember
-        have member : parameter ∈ signature.parameters := by
-          simpa [targetContext, signatureContext, Context.withAssumptions,
-            Context.forDeclaration] using parameterMember
-        have owner := parameters.parameter_owners parameter member
-        simp [targetContext, signatureContext, Context.withAssumptions,
-          Context.forDeclaration, owner]
+    obtain ⟨targetBinders, implementationPredicatesWellFormed⟩ :
+        TypeParameterBindersWellFormed targetContext ∧
+          PredicatesWellFormed targetContext signature.wherePredicates :=
+      methodContext method member
+    have headLength : trait.parameters.length =
+        (signature.head.subject :: signature.head.arguments).length := by
+      have headCatalog := headWellFormed.trait
+      rw [headTrait] at headCatalog
+      rcases headCatalog with
+        ⟨headSignature, headSignatureMember, headSignatureId, headArity⟩
+      have headSignatureEq : headSignature = trait :=
+        Frontend.trait_signature_eq_of_mem_of_id_eq traitIds
+          headSignatureMember traitMember headSignatureId
+      subst headSignature
+      simp only [List.length_cons]
+      omega
+    let methodSubstitution : TypeSystem.ParameterSubstitution :=
+      substitution ++ traitMethod.typeParameters.zip
+        (method.typeParameters.map TypeSystem.Ty.parameter)
+    have methodSubstitutionExact : ParameterSubstitution.Exact methodSubstitution
+        (trait.parameters ++ traitMethod.typeParameters) := by
+      have zipEq : methodSubstitution =
+          (trait.parameters ++ traitMethod.typeParameters).zip
+            ((signature.head.subject :: signature.head.arguments) ++
+              method.typeParameters.map TypeSystem.Ty.parameter) :=
+        (List.zip_append headLength).symm
+      rw [zipEq]
+      exact StructuralSubstitution.ParameterSubstitution.exact_zip
+        traitMethodWellFormed.type_parameters_nodup (by
+          simp only [List.length_append, List.length_map]
+          omega)
     have targetRange : ParameterSubstitution.RangeWellFormed
-        targetContext substitution :=
-      StructuralSubstitution.ParameterSubstitution.RangeWellFormed.transportContext
-        (source := signatureContext signatures signature.id
-          signature.parameters signature.wherePredicates)
-        (target := targetContext) rfl rfl rfl substitutionRange
+        targetContext methodSubstitution := by
+      intro parameter replacement entryMember
+      rcases List.mem_append.mp entryMember with headMember | ownMember
+      · exact StructuralSubstitution.TypeWellFormed.weakenParameters
+          (source := signatureContext signatures signature.id signature.parameters
+            signature.wherePredicates)
+          rfl (fun _ parameterMember => List.mem_append_left _ parameterMember) rfl
+          targetBinders (substitutionRange parameter replacement headMember)
+      · obtain ⟨ownParameter, ownParameterMember, rfl⟩ :=
+          List.mem_map.mp (List.of_mem_zip ownMember).2
+        have rowMember : ownParameter ∈ signature.parameters ++ method.typeParameters :=
+          List.mem_append_right _ ownParameterMember
+        have owner := rows.parameter_owners ownParameter rowMember
+        exact ⟨targetBinders, .parameter rowMember (by
+          simp [targetContext, signatureContext, Context.withAssumptions,
+            Context.forDeclaration, owner])⟩
     have parameterTypesWellFormed : TypesWellFormed targetContext
-        (traitMethod.parameterTypes.map substitution.apply) :=
-      StructuralSubstitution.TypesWellFormed.applyParametersTo substitution
-        (source := signatureContext signatures trait.id trait.parameters
+        (traitMethod.parameterTypes.map methodSubstitution.apply) :=
+      StructuralSubstitution.TypesWellFormed.applyParametersTo methodSubstitution
+        (source := signatureContext signatures trait.id (trait.parameters ++ traitMethod.typeParameters)
           (trait.wherePredicates ++ traitMethod.wherePredicates))
-        (target := targetContext) substitutionExact targetRange rfl targetBinders
+        (target := targetContext) methodSubstitutionExact targetRange rfl targetBinders
         traitMethodWellFormed.parameter_types
     have returnTypesWellFormed : TypesWellFormed targetContext
-        (traitMethod.returnTypes.map substitution.apply) :=
-      StructuralSubstitution.TypesWellFormed.applyParametersTo substitution
-        (source := signatureContext signatures trait.id trait.parameters
+        (traitMethod.returnTypes.map methodSubstitution.apply) :=
+      StructuralSubstitution.TypesWellFormed.applyParametersTo methodSubstitution
+        (source := signatureContext signatures trait.id (trait.parameters ++ traitMethod.typeParameters)
           (trait.wherePredicates ++ traitMethod.wherePredicates))
-        (target := targetContext) substitutionExact targetRange rfl targetBinders
+        (target := targetContext) methodSubstitutionExact targetRange rfl targetBinders
         traitMethodWellFormed.return_types
     have predicatesWellFormed : PredicatesWellFormed targetContext
         (traitMethod.wherePredicates.map
-          (ProgramPredicate.applyParameters substitution)) :=
-      StructuralSubstitution.PredicatesWellFormed.applyParametersTo substitution
-        (source := signatureContext signatures trait.id trait.parameters
+          (ProgramPredicate.applyParameters methodSubstitution)) :=
+      StructuralSubstitution.PredicatesWellFormed.applyParametersTo methodSubstitution
+        (source := signatureContext signatures trait.id (trait.parameters ++ traitMethod.typeParameters)
           (trait.wherePredicates ++ traitMethod.wherePredicates))
-        (target := targetContext) substitutionExact targetRange rfl targetBinders
+        (target := targetContext) methodSubstitutionExact targetRange rfl targetBinders
         traitMethodWellFormed.predicates
     refine {
       owner := structural.method_owners method member
@@ -1339,6 +1423,10 @@ theorem implementationWellFormed
         methodCatalog member
       parameter_names_nodup :=
         structural.method_parameter_names_nodup method member
+      type_parameters_nodup := rows.parameters_nodup
+      type_parameters_owned := fun parameter parameterMember =>
+        rows.parameter_owners parameter (List.mem_append_right _ parameterMember)
+      type_parameter_positions := rows.parameter_positions
       parameter_types := ?_
       return_types := ?_
       predicates := ?_
@@ -1350,11 +1438,6 @@ theorem implementationWellFormed
       rw [returnTypes]
       exact returnTypesWellFormed
     · change PredicatesWellFormed targetContext method.wherePredicates
-      have implementationPredicatesWellFormed : PredicatesWellFormed
-          targetContext signature.wherePredicates :=
-        SignaturePredicatesFormationValidated.predicatesWellFormed
-          predicateFormation parameters
-          (signature.wherePredicates ++ method.wherePredicates)
       intro predicate predicateMember
       rcases List.mem_append.mp (methodPredicates predicate predicateMember) with
         traitMember | implementationMember
@@ -1475,6 +1558,7 @@ theorem complete
     exact ProgramSignatureFormationValidated.traitWellFormed checked.formation
       member
       (checked.parameters.traits trait member)
+      (checked.parameters.traitMethods trait member)
       (checked.trait_structures trait member)
   refine {
     impl_rules_eq := checked.impl_rules_eq
@@ -1529,6 +1613,7 @@ theorem complete
     apply ProgramSignatureFormationValidated.implementationWellFormed
       checked.formation member
       (checked.parameters.implementations signature member)
+      (checked.parameters.implementationMethods signature member)
       (checked.implementation_structures signature member)
       (checked.implementation_heads signature member)
       (checked.implementation_method_catalogs signature member)
@@ -1657,9 +1742,9 @@ theorem checkedMethodHeaderWellFormed_ofCheckLoadedProgram
       catalog.implementations_semantic implementation implementationMember
     have methodWellFormed := implementationWellFormed.methods method methodMember
     have builtin : BuiltinIntImplMethod implementation method :=
-      methodWellFormed.trait_method.resolve_left fun ⟨_, _, _, declaredHead, _⟩ => by
+      (methodWellFormed.trait_method.resolve_left fun ⟨_, _, _, declaredHead, _⟩ => by
         rw [builtinHead] at declaredHead
-        cases declaredHead
+        cases declaredHead).1
     exact .inr ⟨implementation, method, implementationMember, methodMember,
       builtin, methodId,
       CheckedBodyHeaderWellFormed.ofCheckBuiltinIntMethod

@@ -846,8 +846,8 @@ theorem method_valid
   have methodWellFormed := implementationWellFormed.methods method methodMember
   obtain ⟨semanticTrait, traitMethod, semanticTraitMember, selectedHeadTrait,
     traitMethodMember, traitMethodId, _, _, _, _, _, _⟩ :=
-    methodWellFormed.trait_method.resolve_right
-      (BuiltinIntImplMethod.not_of_trait? catalog implementationMember traitLookup)
+    methodWellFormed.trait_method.resolve_right fun builtin =>
+      BuiltinIntImplMethod.not_of_trait? catalog implementationMember traitLookup builtin.1
   have rawLookup : program.signatures.traits.find?
       (fun candidate => decide (candidate.id = method.traitMethod.trait)) = some trait := by
     simpa [ProgramSignatures.trait?] using traitLookup
@@ -873,7 +873,8 @@ theorem method_valid
         selectedMember selectedHeadTrait retained.checked.substitution
   apply checkedBodyHasType_ofStatements bodySuccess
   exact SelectedCheckedBodyTypingBridge.checkedBodyStatementsHaveType_ofCheckProgram_method
-    checked implementationMember header predicatesFixed bodySuccess interfaces monomorphic recursiveSound
+    checked implementationMember methodMember header predicatesFixed bodySuccess interfaces
+    monomorphic recursiveSound
   intro implementation method implementationMember methodMember _ bodySuccess
   apply checkedBodyHasType_ofStatements bodySuccess
   exact SelectedCheckedBodyTypingBridge.checkedBodyStatementsHaveType_ofCheckProgram_builtinMethod
@@ -1881,8 +1882,11 @@ theorem of_origin {compiled : SourceCoreUnifiedCompilation.Compiled}
         decide (trait.id = origin.declaration.traitMethod.trait)) found
     exact (of_decide_eq_true same).symm
   have exactSubstitution : SourceSemantics.ParameterSubstitution.Exact
-      method.specialized.parameterSubstitution origin.implementation.parameters := by
-    refine ⟨(bodies.signatures.implementations_semantic origin.implementation origin.implementationMember).parameters_nodup, ?_⟩
+      method.specialized.parameterSubstitution
+        (origin.implementation.parameters ++ origin.declaration.typeParameters) := by
+    refine ⟨((bodies.signatures.implementations_semantic origin.implementation
+      origin.implementationMember).methods origin.declaration
+        origin.methodMember).type_parameters_nodup, ?_⟩
     rw [SourceSemantics.ParameterSubstitution.domain,
       SourceSpecialization.specializeFunction_parameterDomain origin.specialized]
     rfl

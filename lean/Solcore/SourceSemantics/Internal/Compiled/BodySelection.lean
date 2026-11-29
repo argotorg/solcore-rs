@@ -73,8 +73,8 @@ theorem canonical {raw : Workspace.RawWorkspace}
     (receipt : MethodBodyReceipt program retained fuel)
     (checked : Frontend.checkProgram raw fuel = .ok program) :
     SignatureParametersWellFormed receipt.signature.id receipt.signature.scheme.parameters := by
-  exact (Frontend.checkProgram_success_signature_parameters_wellFormed checked).implementations
-    receipt.implementation receipt.implementationMember
+  exact (Frontend.checkProgram_success_signature_parameters_wellFormed checked).implementationMethods
+    receipt.implementation receipt.implementationMember receipt.method receipt.methodMember
 
 /-- The trait looked up by the original checker is the implementation head's
 actual trait, as witnessed by the same method in the validated catalog. -/
@@ -87,9 +87,9 @@ theorem trait_origin {raw : Workspace.RawWorkspace}
   have implementation := catalog.implementations_semantic receipt.implementation receipt.implementationMember
   have method := implementation.methods receipt.method receipt.methodMember
   obtain ⟨trait, signature, traitMember, head, signatureMember, signatureId, _⟩ :=
-    method.trait_method.resolve_right
-      (BuiltinIntImplMethod.not_of_trait? catalog receipt.implementationMember
-        receipt.traitLookup)
+    method.trait_method.resolve_right fun builtin =>
+      BuiltinIntImplMethod.not_of_trait? catalog receipt.implementationMember
+        receipt.traitLookup builtin.1
   have selectedMember : receipt.trait ∈ program.signatures.traits := List.mem_of_find?_eq_some receipt.traitLookup
   have selectedId : receipt.trait.id = receipt.method.traitMethod.trait := of_decide_eq_true
     (List.find?_some (p := fun candidate : ProgramTraitSignature => decide (candidate.id = receipt.method.traitMethod.trait)) receipt.traitLookup)
@@ -220,16 +220,30 @@ theorem predicates_formed {raw : Workspace.RawWorkspace}
     injection same
   have same := Frontend.trait_signature_eq_of_mem_of_id_eq catalog.trait_ids traitMember actual.1 idEq
   subst trait
+  have rows := receipt.canonical checked
+  have binders : TypeParameterBindersWellFormed (signatureContext program.signatures
+      receipt.signature.id receipt.signature.scheme.parameters receipt.signature.scheme.predicates) := by
+    constructor
+    · simpa [signatureContext, Context.withAssumptions, Context.forDeclaration] using
+        rows.parameters_nodup
+    · intro parameter parameterMember
+      have rowMember : parameter ∈ receipt.signature.scheme.parameters := by
+        simpa [signatureContext, Context.withAssumptions, Context.forDeclaration] using
+          parameterMember
+      have owner := rows.parameter_owners parameter rowMember
+      simp [signatureContext, Context.withAssumptions, Context.forDeclaration, owner]
   intro predicate member
   change predicate ∈ receipt.implementation.methodAssumptions receipt.trait receipt.method at member
   simp only [ProgramImplementationSignature.methodAssumptions, List.mem_append] at member
   rcases member with (inheritedMember | implementationMember) | methodMember
   · have formed := implementation.predicates predicate (inherited predicate inheritedMember)
-    exact predicate_transport (source := signatureContext program.signatures receipt.implementation.id receipt.implementation.parameters receipt.implementation.wherePredicates) rfl rfl rfl formed
+    exact StructuralSubstitution.PredicateWellFormed.weakenParameters
+      (source := signatureContext program.signatures receipt.implementation.id receipt.implementation.parameters receipt.implementation.wherePredicates) rfl (fun _ parameterMember => List.mem_append_left _ parameterMember) rfl binders formed
   · have formed := implementation.predicates predicate implementationMember
-    exact predicate_transport (source := signatureContext program.signatures receipt.implementation.id receipt.implementation.parameters receipt.implementation.wherePredicates) rfl rfl rfl formed
+    exact StructuralSubstitution.PredicateWellFormed.weakenParameters
+      (source := signatureContext program.signatures receipt.implementation.id receipt.implementation.parameters receipt.implementation.wherePredicates) rfl (fun _ parameterMember => List.mem_append_left _ parameterMember) rfl binders formed
   · have formed := method.predicates predicate methodMember
-    exact predicate_transport (source := signatureContext program.signatures receipt.implementation.id receipt.implementation.parameters (receipt.implementation.wherePredicates ++ receipt.method.wherePredicates)) rfl rfl rfl formed
+    exact predicate_transport (source := signatureContext program.signatures receipt.implementation.id (receipt.implementation.parameters ++ receipt.method.typeParameters) (receipt.implementation.wherePredicates ++ receipt.method.wherePredicates)) rfl rfl rfl formed
 
 theorem inferenceProgress {raw : Workspace.RawWorkspace}
     (receipt : MethodBodyReceipt program retained fuel)

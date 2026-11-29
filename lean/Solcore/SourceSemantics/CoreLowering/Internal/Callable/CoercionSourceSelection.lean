@@ -85,6 +85,7 @@ private theorem method_fields {program : CheckedProgram} {primary : RawEvidence}
     obtain ⟨_, accepted⟩ := require_ok accepted
     obtain ⟨_, accepted⟩ := require_ok accepted
     obtain ⟨_, accepted⟩ := require_ok accepted
+    obtain ⟨_, accepted⟩ := require_ok accepted
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
@@ -361,6 +362,9 @@ structure Selection (program : CheckedProgram) (method : ExecutableImplMethods.C
   specialized : SourceSpecialization.specializeFunction
     (implementation.functionSignatureOfMethodWithTrait trait declaration) generic supplied = .ok method.specialized
   checkedEq : method.checked = method.specialized.function
+  /-- The method has no type parameters of its own
+  (`ExecutableImplMethods.Error.methodTypeParametersNotExecutable`). -/
+  typeParametersNil : declaration.typeParameters = []
 
 /-- Recover the actual singleton selectors, association guards and complete
 same-fuel checker invocation from successful executable-method selection. -/
@@ -396,6 +400,7 @@ theorem selection {program : CheckedProgram} {primary : TypedTraitResolution.Evi
     obtain ⟨methodOwner, accepted⟩ := require_ok accepted
     obtain ⟨traitOwner, accepted⟩ := require_ok accepted
     obtain ⟨associated, accepted⟩ := require_ok accepted
+    obtain ⟨typeParametersEmpty, accepted⟩ := require_ok accepted
     obtain ⟨_, accepted⟩ := require_ok accepted
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
@@ -446,7 +451,8 @@ theorem selection {program : CheckedProgram} {primary : TypedTraitResolution.Evi
       rw [idEq]
       exact filtered_find selected
     refine ⟨⟨implementation, trait, declaration, generic, headMatch.parameterSubstitution, implementationMember, methodMember,
-      traitLookup, traitMember, rfl, methodOwner, associated, ?_, ?_, rfl⟩⟩
+      traitLookup, traitMember, rfl, methodOwner, associated, ?_, ?_, rfl,
+      List.isEmpty_iff.mp typeParametersEmpty⟩⟩
     · simpa only [synthetic_eq] using mapError_ok genericChecked
     · simpa only [synthetic_eq] using mapError_ok specializedChecked
 
@@ -922,6 +928,7 @@ theorem selection {program : CheckedProgram} {primary : TypedTraitResolution.Evi
     obtain ⟨methodOwner, accepted⟩ := require_ok accepted
     obtain ⟨traitOwner, accepted⟩ := require_ok accepted
     obtain ⟨associated, accepted⟩ := require_ok accepted
+    obtain ⟨typeParametersEmpty, accepted⟩ := require_ok accepted
     obtain ⟨_, accepted⟩ := require_ok accepted
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
@@ -1039,6 +1046,7 @@ theorem selection {program : CheckedProgram} {primary : TypedTraitResolution.Evi
       bodyChecked := by simpa only [CallableCoercionBodyProvenance.synthetic_eq] using mapError_ok genericChecked
       specialized := by simpa only [CallableCoercionBodyProvenance.synthetic_eq] using mapError_ok specializedChecked
       checkedEq := rfl
+      typeParametersNil := List.isEmpty_iff.mp typeParametersEmpty
       goal, headMatch, suppliedEq := rfl, matched := headMatched
       primaryShape := by rw [implementationIdentity]
       traitMember := traitEntry.1
@@ -1047,8 +1055,8 @@ theorem selection {program : CheckedProgram} {primary : TypedTraitResolution.Evi
       methodsGoals
       declared := rfl
       dispatch := by
-        unfold SourceSemantics.dispatchPredicates
-        rw [found]
+        rw [SourceSemantics.dispatchPredicates_of_typeParameters_nil
+          (List.isEmpty_iff.mp typeParametersEmpty), found]
         exact dispatchedPredicates
     }⟩
 
@@ -1077,8 +1085,12 @@ variable {program : CheckedProgram} {primary : TypedTraitResolution.Evidence} {n
   {method : ExecutableImplMethods.CheckedMethod}
 
 theorem domain (selected : Selection program primary name method) :
-    method.specialized.parameterSubstitution.map Prod.fst = selected.implementation.parameters :=
-  SourceSpecialization.specializeFunction_parameterDomain selected.specialized
+    method.specialized.parameterSubstitution.map Prod.fst = selected.implementation.parameters := by
+  have domain : method.specialized.parameterSubstitution.map Prod.fst =
+      selected.implementation.parameters ++ selected.declaration.typeParameters :=
+    SourceSpecialization.specializeFunction_parameterDomain selected.specialized
+  rw [selected.typeParametersNil, List.append_nil] at domain
+  exact domain
 
 theorem exact_substitution (selected : Selection program primary name method)
     (formed : selected.implementation.parameters.Nodup) :
@@ -1091,7 +1103,8 @@ theorem determines (selected : Selection program primary name method)
     (formed : Formation selected.implementation selected.declaration) :
     Dynamic.ImplementationHeadDetermines selected.implementation selected.goal method.specialized.parameterSubstitution := by
   refine ⟨selected.domain, selected.exact_substitution formed.parameters, ?_⟩
-  rw [specialization_predicate selected.specialized selected.implementation.head formed.headParameters,
+  rw [specialization_predicate selected.specialized selected.implementation.head
+      (fun parameter occurs => List.mem_append_left _ (formed.headParameters parameter occurs)),
     selected.suppliedEq]
   exact matched_parameter_head selected.matched formed.headRigid
 
@@ -1122,7 +1135,8 @@ theorem instantiates     (loadedAccepted : CallableMethodBodyCoherence.Checked p
   apply Dynamic.TraitMethodInstantiates.intro selected.implementationMember selected.methodMember selected.traitMember
     traitOwner
     (List.mem_map.mpr ⟨retained, member, rfl⟩) (idEq.trans selected.methodId) owner
-    (selected.exact_substitution formed) range
+    (by rw [selected.typeParametersNil, List.append_nil]; exact selected.exact_substitution formed)
+    range
   · exact receipt.body
   · exact receipt.result.1
   · change declarationContext program.signatures method.specialized.function.typedBody.owner [] method.specialized.assumptions
@@ -1728,7 +1742,7 @@ theorem MethodCertificate.selects {program : CheckedProgram}
     receipt.selected.methodMember receipt.selected.declarationName traitOwner methodsProduced instantiated ?_ ?_
   · exact ⟨method.implementationPremises.map evidence, by
       simpa only [evidence] using congrArg evidence receipt.selected.primaryShape⟩
-  · simpa only [environment, List.map_map, Function.comp_def] using assembled
+  · simpa only [environment, List.map_map, Function.comp_def, methodInstantiation] using assembled
   · obtain ⟨_, valid, goals⟩ := CallableCoercionEvidenceOrigins.roots_origins receipt.roots covered resolved
       (CallableCoercionEvidenceOrigins.materialized_operator materialized)
     refine ⟨valid, ?_⟩

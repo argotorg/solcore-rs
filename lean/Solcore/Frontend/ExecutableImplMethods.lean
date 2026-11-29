@@ -165,6 +165,9 @@ inductive Error where
   | methodAssociationMismatch
       (method : ProgramImplMethodId)
       (expected actual : ProgramTraitMethodId)
+  /-- An implementation method with type parameters of its own, which this
+  boundary does not instantiate yet. -/
+  | methodTypeParametersNotExecutable (method : ProgramImplMethodId)
   | methodComptimeMismatch
       (method : ProgramImplMethodId) (traitMethod : ProgramTraitMethodId)
       (expectedParameters actualParameters : List Bool)
@@ -448,6 +451,8 @@ def checkMethodWithEvidenceAndArity
   unless implementationMethod.traitMethod = traitMethod.id do
     throw (.methodAssociationMismatch implementationMethod.id traitMethod.id
       implementationMethod.traitMethod)
+  unless implementationMethod.typeParameters.isEmpty do
+    throw (.methodTypeParametersNotExecutable implementationMethod.id)
   unless traitMethod.parameterComptime =
         implementationMethod.parameterComptime &&
       traitMethod.returnComptime = implementationMethod.returnComptime do

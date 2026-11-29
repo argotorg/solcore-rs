@@ -460,7 +460,8 @@ theorem methodDefinitionValid_ofCheckProgram
       catalog.implementations_semantic implementation implementationMember
     have methodWellFormed :=
       implementationWellFormed.methods method methodMember
-    have builtin : BuiltinIntImplMethod implementation method :=
+    obtain ⟨builtin, typeParametersNil⟩ :
+        BuiltinIntImplMethod implementation method ∧ method.typeParameters = [] :=
       methodWellFormed.trait_method.resolve_left fun ⟨_, _, _, declaredHead, _⟩ => by
         rw [builtinHead] at declaredHead
         cases declaredHead
@@ -494,15 +495,15 @@ theorem methodDefinitionValid_ofCheckProgram
         ProgramFunctionSignature.parameterComptime,
         ProgramImplMethodSignature.parameterNames,
         ProgramImplMethodSignature.parameterTypes,
-        ProgramImplMethodSignature.parameterComptime] using bodyValid
+        ProgramImplMethodSignature.parameterComptime, typeParametersNil] using bodyValid
   have implementationWellFormed :=
     catalog.implementations_semantic implementation implementationMember
   have methodWellFormed :=
     implementationWellFormed.methods method methodMember
   obtain ⟨semanticTrait, traitMethod, semanticTraitMember, selectedHeadTrait,
     traitMethodMember, traitMethodId, _, _, _, _, _, _⟩ :=
-    methodWellFormed.trait_method.resolve_right
-      (BuiltinIntImplMethod.not_of_trait? catalog implementationMember traitLookup)
+    methodWellFormed.trait_method.resolve_right fun builtin =>
+      BuiltinIntImplMethod.not_of_trait? catalog implementationMember traitLookup builtin.1
   have rawLookup :
       checked.signatures.traits.find?
         (fun candidate => decide (candidate.id = method.traitMethod.trait)) =

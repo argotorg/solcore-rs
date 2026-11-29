@@ -69,10 +69,10 @@ private theorem ordinaryRequirementLayout_eq
 private theorem selected_covers
     {program : Program} {context : Context}
     {callerEvidence calleeEvidence : EvidenceEnvironment}
-    {traitName methodName : String} {requirements : List RequirementId}
-    {bodyInstance : BodyInstance}
-    (selected : OperatorMethodSelected program context callerEvidence traitName
-      methodName requirements bodyInstance calleeEvidence) :
+    {traitName methodName : String} {methodArguments : List Ty}
+    {requirements : List RequirementId} {bodyInstance : BodyInstance}
+    (selected : MethodSelected program context callerEvidence traitName
+      methodName methodArguments requirements bodyInstance calleeEvidence) :
     calleeEvidence.Covers bodyInstance.context := by
   cases selected with
   | intro _ _ _ _ _ _ _ _ _ _ _ _ _ covers =>

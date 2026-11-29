@@ -437,7 +437,7 @@ theorem methodCall_raw_inv_sized {size : Nat} {environment : Dynamic.Environment
   cases outcome with
   | value value =>
     change SourceExecutionSize.ExpressionFormEvaluates _ _ _ _ _ _ _ _ _ _ _ _ at raw
-    rw [receipt.form] at raw
+    rw [receipt.form, receipt.typeArguments_nil] at raw
     cases raw with
     | methodCall layout argumentsEvaluated actual invoked =>
       rw [methodCall_owned_eq (receipt := receipt) layout] at actual
@@ -448,7 +448,7 @@ theorem methodCall_raw_inv_sized {size : Nat} {environment : Dynamic.Environment
       all_goals (simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil]; omega)
   | fault reason =>
     change SourceExecutionSize.ExpressionFormFaults _ _ _ _ _ _ _ _ _ _ _ _ at raw
-    rw [receipt.form] at raw
+    rw [receipt.form, receipt.typeArguments_nil] at raw
     cases raw with
     | methodCallArguments _ failed =>
       refine ⟨_, selection, .argumentFault (ArgumentsFaultAt.of_sized failed ?_)⟩
