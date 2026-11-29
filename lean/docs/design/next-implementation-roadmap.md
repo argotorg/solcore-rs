@@ -339,8 +339,11 @@ below come from running upstream's own test programs through Lean's native front
     and a program's own `Int` comes first. A `where` predicate of it holds at the builtin
     integer types and at a type the program implements it at. Such an implementation has the
     builtin's one method, `fromInteger(x: integer) returns (T)`, checked under its own and
-    the implementation's `where` predicates. A literal at such a type is refused until the
-    unit below.
+    the implementation's `where` predicates. A literal at such a type is checked:
+    finalization closes its target there, where it is the literal the implementation's
+    `fromInteger` makes, and the implementation proves its requirement. A literal at a closed
+    type with no implementation is refused (`noTraitImplementation`). The compiler refuses
+    such a literal until the unit below.
 
   To come, as checker rules:
   - `.true` or `.false` as an operand of `&&` or `||`, where Lean's inference passes no
@@ -349,7 +352,9 @@ below come from running upstream's own test programs through Lean's native front
   To come, with a Source rule each:
   - a compound assignment at a program's own type or at a type variable runs the operator's
     trait method, with its place evaluated once, also where the operator is a method's call:
-    a right operand of another type, a trait of two parameters, a shift at a declared type;
+    a right operand of another type, a trait of two parameters, a shift at a declared type.
+    Until then it is refused there (`compoundTargetNotSupported`), as `x += 1` is on a literal
+    that meets a program's type with `Add`;
   - a trait method's own type parameters, with their `where` predicates, are instantiated at
     each call, which records them: the call's form holds them, none yet. An implementation
     method with more of them than its trait method has, and one that nothing at a call
@@ -357,8 +362,9 @@ below come from running upstream's own test programs through Lean's native front
   - a literal at a program's type that implements the builtin `Int` is that implementation's
     `fromInteger` run at compile time on the literal's signed value, and a failed run refuses
     the program. The Source's form and its rules are built, with the well-formedness of such
-    an implementation (`ExpressionForm.fromIntegerLiteral`). The literal's inference comes
-    next, then the compile-time run;
+    an implementation (`ExpressionForm.fromIntegerLiteral`). The literal's inference is
+    built; the compile-time run comes next, and it gives the literal's requirement its
+    evidence, which the compiler's plan refuses until then (`unsupportedRequirements`);
   - `panic(code)` is a builtin function that takes a constant code below 256 and returns the
     unit, whose meaning is the Source's panic fault with that code. A code that is no such
     constant is refused, where upstream takes any `word`; `mstore`, `revert_` and `invalid`
@@ -424,7 +430,11 @@ below come from running upstream's own test programs through Lean's native front
   where upstream calls the implementation's method. A call of a struct's function-typed
   field, `h.f(args)`, calls the field's function in Lean, where upstream reads every
   `e.f(args)` as a method's call: it refuses the call where no method has the name and
-  calls the method where one does.
+  calls the method where one does. A conditional whose arms are literals is typed arm by
+  arm at the expected type, so `untag(true ? 3 : 4)` at a program's type is checked, where
+  upstream refuses it (`SC0201`); the compiler refuses such a literal until its run is
+  built. An operator on a literal that meets `word` is the builtin's without std's trait,
+  so `~x` there runs where upstream refuses it without std's `BitNot` (`SC0207`).
 - **Forms Lean's native frontend lacks,** in the order planned after the rules above:
   an array's element written after a struct's field, `h.xs[i] = v`, which Lean checks and
   its lowering refuses; std's errors and reverts; std's own types and traits; strings and
