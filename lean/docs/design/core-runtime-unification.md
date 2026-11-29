@@ -315,9 +315,16 @@ Direct calls are in [AcceptedCalls](../../Solcore/SourceSemantics/CoreLowering/A
   binder of the row is copied, the row has no `match` statement, and no lambda stands in a
   condition, a scrutinee, a loop item or a key, or inside a lambda body; every lambda body has
   the closure-body shape. At such a row a lambda's scope holds only copied binders and its code
-  is typed (`Tree.lambda_scopes`, `Tree.lambda_typed`). The family does not use these heads
-  yet: the lambda family and its roots, the indirect application's closure cases and a fixture
-  follow.
+  is typed (`Tree.lambda_scopes`, `Tree.lambda_typed`). A named row whose accepted expressions
+  are nested call sites or lambda sites, and whose lambdas pass the row's checks, has the
+  meaning of its reached expressions
+  (`CellAwareInvocationAcceptedNestedExpressions.reached_expressions`): a lambda child comes in
+  through the accepted formation, with its scope's copies, its code's typing and its distinct
+  scope, which the lambda body hook gives. A family of such rows (`CallFamily.LambdaRow`, which
+  every `Row` gives) supplies the call roots' reached twins
+  (`CellAwarePublicAcceptedCallRoot.reached_of_family`, `preserves_root_selected_reached` and
+  the others), from which the existing roots follow. The indirect application's closure cases
+  and a fixture follow.
 - **The public root.** `CellAwareInvocationAcceptedCallEntry` is the body-trace counterpart of the
   row lemma in both directions (`preserves_selected`, `reflects_selected`), packaged as the root's
   `NamedResultAt` with the restored caller's post-admission. In

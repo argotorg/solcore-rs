@@ -65,8 +65,8 @@ obligations. None follows from agreement in a test corpus.
     the fault lifting of call-containing rows with the public failure theorem, instanced at the
     faulting words of four rows.
   - In progress, closures at named rows: the statement closure takes the reached expressions,
-    and a row's lambdas are checked; the lambda family and its roots, the application through
-    an indirect call and the fixture are to come.
+    a row's lambdas are checked, and the call roots have twins over a family whose rows may
+    form lambdas; the application through an indirect call and the fixture are to come.
   - Remaining: the remaining expression and statement forms, a richer instance and chained
     public calls.
 - **Hull public connections** ([Hull meaning preservation](hull-meaning-preservation.md)).
