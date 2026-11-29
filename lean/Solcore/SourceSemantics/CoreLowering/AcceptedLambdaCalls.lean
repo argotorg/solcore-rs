@@ -25,7 +25,10 @@ Main declarations:
 - the same for rows under C2′ (`LambdaRowArms`): `bodies_arms`,
   `reached_nested_arms`, `lambda_reached_arms`, `lambda_applications_arms`,
   `reached_lambda_arms`, `preserves_lambda_arms` and `reflects_lambda_arms`,
-  from which the declarations above follow.
+  from which the declarations above follow;
+- `CellAwarePublicAcceptedCallRoot.reached_of_lambda_family` and
+  `reached_of_lambda_family_arms`, the reached-expression input of the
+  `_reached` call roots on the route with lambdas, the second under C2′.
 -/
 
 section
@@ -1273,7 +1276,9 @@ admitted headers' applications come from `preserves_lambda` and
 `lambda_applications`, and the root row's reached children have the nested
 bounds and the lambda sites' formation heads at the grade. The call authority
 and the named-value authority of every compilation of an admitted row are
-inputs, as the family takes them. -/
+inputs, as the family takes them. `reached_of_lambda_family_arms` has the same
+input with C2′ in place of C2 in the root row's checks and the family's rows,
+and `reached_of_lambda_family` follows from it. -/
 set_option autoImplicit false
 set_option Elab.async false
 set_option maxHeartbeats 4000000
@@ -1324,11 +1329,13 @@ include callableProfile receiver aligned ready diagnostic support selected artif
 /-- The reached-expression input of the `_reached` call roots at every grade on
 the route with lambdas, for a root row whose accepted expressions are nested
 sites or lambda sites that call only the admitted instantiations of a family of
-lambda rows at a regime. The row itself need not be admitted. -/
-theorem reached_of_lambda_family {regime : IndirectRegime} {called : DeclarationInstantiation → Prop}
+lambda rows at a regime, with C2′ in place of C2 in the root row's checks and in
+the family's rows: their Sources may hold matches whose arm bodies and default
+bodies reach no lambda. The row itself need not be admitted. -/
+theorem reached_of_lambda_family_arms {regime : IndirectRegime} {called : DeclarationInstantiation → Prop}
     (closed : CellAwareInvocationAcceptedLambdaChecks.ClosedLambda prepared.compilation
       (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned) called)
-    (lambdas : CellAwareInvocationAcceptedLambdaChecks.LambdaChecks prepared.compilation
+    (lambdas : CellAwareInvocationAcceptedLambdaChecks.LambdaChecksArms prepared.compilation
       (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned))
     (ports : CellAwareInvocationAcceptedCallExpressions.Ports (headers := headers) prepared.compilation
       (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned))
@@ -1336,7 +1343,7 @@ theorem reached_of_lambda_family {regime : IndirectRegime} {called : Declaration
       CellAwareNamedValuePorts.ValuePorts prepared.compilation headers)
     (wellFormed : ProgramWellFormed (Program.ofChecked whole.sourceProgram))
     (rows : ∀ callee, callee ∈ headers → called callee.instantiation →
-      CellAwareInvocationAcceptedCallFamily.LambdaRow (headers := headers) called callee)
+      CellAwareInvocationAcceptedCallFamily.LambdaRowArms (headers := headers) called callee)
     (familyPorts : ∀ caller, caller ∈ headers → called caller.instantiation →
       ∀ {diagnostics : SourceCoreDataPlaceFaultSites.Program} {code : Expr}
         (generation : CallableIndexedNamedGeneration.Compilation whole.indexed caller.named diagnostics code),
@@ -1394,20 +1401,20 @@ theorem reached_of_lambda_family {regime : IndirectRegime} {called : Declaration
       CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := fun _ _ _ => True) (headers := headers)
         (keys := keys) model stages faults callee grade :=
     fun callee member admitted _ =>
-      ⟨fun lower _ => CellAwareInvocationAcceptedCallFamily.preserves_lambda callableProfile receiver support artifact
-          checked wellFormed rows familyPorts familyValuePorts covers empty callee member admitted lower,
-        fun lower _ => CellAwareInvocationAcceptedCallFamily.reflects_lambda callableProfile receiver support artifact
-          checked wellFormed rows familyPorts familyValuePorts covers empty callee member admitted lower⟩
+      ⟨fun lower _ => CellAwareInvocationAcceptedCallFamily.preserves_lambda_arms callableProfile receiver support
+          artifact checked wellFormed rows familyPorts familyValuePorts covers empty callee member admitted lower,
+        fun lower _ => CellAwareInvocationAcceptedCallFamily.reflects_lambda_arms callableProfile receiver support
+          artifact checked wellFormed rows familyPorts familyValuePorts covers empty callee member admitted lower⟩
   intro fuel context runtime evidence sameLedger
   refine ⟨fun grade smaller => ?_, fun grade smaller => ?_⟩
   · have bundle : PreservedBelow (attachment := fun _ _ _ => True) (headers := headers) (keys := keys) model stages
         faults called grade :=
       ⟨fun callee member admitted => (applications callee member admitted grade).1,
-        fun _ _ => (CellAwareInvocationAcceptedCallFamily.lambda_applications callableProfile receiver support artifact
-          checked wellFormed rows familyPorts familyValuePorts covers empty owner keyPhysical grade
+        fun _ _ => (CellAwareInvocationAcceptedCallFamily.lambda_applications_arms callableProfile receiver support
+          artifact checked wellFormed rows familyPorts familyValuePorts covers empty owner keyPhysical grade
           fun callee member admitted => applications callee member admitted grade).1⟩
     intro scope id lowered certified
-    exact CellAwareInvocationAcceptedNestedExpressions.reached_preserves prepared.compilation
+    exact CellAwareInvocationAcceptedNestedExpressions.reached_preserves_arms prepared.compilation
       (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned) called closed lambdas header aligned.named
       selected.member (CallableIndexedOwnedIssuedAssignmentRecipes.of_prepared prepared diagnostic) issuer inputs
       native callableProfile owner keyPhysical stages child faults fuel sourceEq runtime evidence sameLedger grade
@@ -1428,11 +1435,11 @@ theorem reached_of_lambda_family {regime : IndirectRegime} {called : Declaration
   · have bundle : ReflectedBelow (attachment := fun _ _ _ => True) (headers := headers) (keys := keys) model stages
         faults called grade :=
       ⟨fun callee member admitted => (applications callee member admitted grade).2,
-        fun _ _ => (CellAwareInvocationAcceptedCallFamily.lambda_applications callableProfile receiver support artifact
-          checked wellFormed rows familyPorts familyValuePorts covers empty owner keyPhysical grade
+        fun _ _ => (CellAwareInvocationAcceptedCallFamily.lambda_applications_arms callableProfile receiver support
+          artifact checked wellFormed rows familyPorts familyValuePorts covers empty owner keyPhysical grade
           fun callee member admitted => applications callee member admitted grade).2⟩
     intro scope id lowered certified
-    exact CellAwareInvocationAcceptedNestedExpressions.reached_reflects prepared.compilation
+    exact CellAwareInvocationAcceptedNestedExpressions.reached_reflects_arms prepared.compilation
       (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned) called closed lambdas header aligned.named
       selected.member (CallableIndexedOwnedIssuedAssignmentRecipes.of_prepared prepared diagnostic) issuer inputs
       native callableProfile owner keyPhysical stages child faults fuel sourceEq runtime evidence sameLedger grade
@@ -1450,6 +1457,45 @@ theorem reached_of_lambda_family {regime : IndirectRegime} {called : Declaration
         (fun issued => CellAwareInvocationAcceptedCallFamily.guard_frame artifact checked wellFormed header
           selectedChild (aligned.named ▸ issued)))
       certified
+
+include callableProfile receiver aligned ready diagnostic support selected artifact checked in
+/-- The reached-expression input of the `_reached` call roots at every grade on
+the route with lambdas, for a root row whose accepted expressions are nested
+sites or lambda sites that call only the admitted instantiations of a family of
+lambda rows at a regime. The row itself need not be admitted. -/
+theorem reached_of_lambda_family {regime : IndirectRegime} {called : DeclarationInstantiation → Prop}
+    (closed : CellAwareInvocationAcceptedLambdaChecks.ClosedLambda prepared.compilation
+      (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned) called)
+    (lambdas : CellAwareInvocationAcceptedLambdaChecks.LambdaChecks prepared.compilation
+      (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned))
+    (ports : CellAwareInvocationAcceptedCallExpressions.Ports (headers := headers) prepared.compilation
+      (CellAwareInvocationAcceptedNamedHeaders.record prepared aligned))
+    (valuePorts : NamedValuesOf whole.indexed.base.plan prepared.named.signature.key →
+      CellAwareNamedValuePorts.ValuePorts prepared.compilation headers)
+    (wellFormed : ProgramWellFormed (Program.ofChecked whole.sourceProgram))
+    (rows : ∀ callee, callee ∈ headers → called callee.instantiation →
+      CellAwareInvocationAcceptedCallFamily.LambdaRow (headers := headers) called callee)
+    (familyPorts : ∀ caller, caller ∈ headers → called caller.instantiation →
+      ∀ {diagnostics : SourceCoreDataPlaceFaultSites.Program} {code : Expr}
+        (generation : CallableIndexedNamedGeneration.Compilation whole.indexed caller.named diagnostics code),
+        CellAwareInvocationAcceptedCallExpressions.Ports (headers := headers) generation
+          (CallableIndexedActualNamedSourceReceipts.header_record whole caller))
+    (familyValuePorts : ∀ caller, caller ∈ headers → called caller.instantiation →
+      ∀ {diagnostics : SourceCoreDataPlaceFaultSites.Program} {code : Expr}
+        (generation : CallableIndexedNamedGeneration.Compilation whole.indexed caller.named diagnostics code),
+        NamedValuesOf whole.indexed.base.plan caller.named.signature.key →
+        CellAwareNamedValuePorts.ValuePorts generation headers)
+    (covers : CoversPlan whole.indexed.base.plan called) (empty : InstancesEmpty whole.indexed.base.locals) :
+    ∀ (size : Nat) (owner : OwnedKey keys)
+      (keyPhysical : CallableIndexedOwnedNamedPhysicalCaptures.KeyPhysical owner.key headers)
+      {child : Staging.Recursive.Scope}, (stages).Closure header.function child →
+      CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := fun _ _ _ => True)
+        (receiving := completion.result.context.registry) (functions := rootFunctions)
+        (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations).forgetSlots
+        (index prepared aligned) stages child faults size := by
+  exact reached_of_lambda_family_arms callableProfile receiver prepared aligned ready diagnostic support selected
+    artifact checked closed lambdas.arms ports valuePorts wellFormed
+    (fun callee member admitted => (rows callee member admitted).arms) familyPorts familyValuePorts covers empty
 
 end Solcore.SourceSemantics.CoreLowering.CellAwarePublicAcceptedCallRoot
 end
