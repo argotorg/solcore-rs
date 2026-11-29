@@ -343,7 +343,13 @@ below come from running upstream's own test programs through Lean's native front
     finalization closes its target there, where it is the literal the implementation's
     `fromInteger` makes, and the implementation proves its requirement. A literal at a closed
     type with no implementation is refused (`noTraitImplementation`). The compiler refuses
-    such a literal until the unit below.
+    such a literal until the unit below;
+  - `panic(code)` is std's `panic`, which an import of std names as an import of
+    `std.opcodes` names its functions: selected, wildcard, plain (`std.panic`), namespace, and
+    through a user module's relay. It is a builtin from `word` to the unit whose meaning is
+    the Source's panic fault with that code, and the compiled code fails with `Panic(code)`,
+    as the checked operations do. A comptime local's run that reaches it refuses the program,
+    as upstream's `SC0409` does. `mstore`, `revert_` and `invalid` stay refused.
 
   To come, as checker rules:
   - `.true` or `.false` as an operand of `&&` or `||`, where Lean's inference passes no
@@ -364,11 +370,7 @@ below come from running upstream's own test programs through Lean's native front
     the program. The Source's form and its rules are built, with the well-formedness of such
     an implementation (`ExpressionForm.fromIntegerLiteral`). The literal's inference is
     built; the compile-time run comes next, and it gives the literal's requirement its
-    evidence, which the compiler's plan refuses until then (`unsupportedRequirements`);
-  - `panic(code)` is a builtin function that takes a constant code below 256 and returns the
-    unit, whose meaning is the Source's panic fault with that code. A code that is no such
-    constant is refused, where upstream takes any `word`; `mstore`, `revert_` and `invalid`
-    stay refused.
+    evidence, which the compiler's plan refuses until then (`unsupportedRequirements`).
 - **Lean keeps its own rule:**
   - mutually recursive data is accepted, as directly recursive data is;
   - an operator's trait is the one declared with its name, so a trait imported as `Add` under
@@ -383,6 +385,9 @@ below come from running upstream's own test programs through Lean's native front
     such a cell, of the whole value or of one field, faults when it runs;
   - an implementation of the builtin `Int` with a missing, an extra or a mismatched method is
     refused where it is declared, where upstream accepts it while no literal uses it;
+  - `panic`'s code is a constant below 256, the byte of the Source's panic fault: a call with
+    any other code, and `panic` named as a value, are refused while checking
+    (`panicCodeNotConstant`, `panicNotCalled`), where upstream reverts with the word it gets;
   - a comptime local's run is bounded by Lean's own fuel and runs what Lean's Core runs, so a
     loop in the callee, a recursion past upstream's depth and a lambda that captures a
     comptime local are accepted where upstream refuses them (`SC0411`, `SC0410`), and a

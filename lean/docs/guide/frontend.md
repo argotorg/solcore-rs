@@ -53,7 +53,12 @@ pure functions are builtins (`builtinNamed?`), and `!` and `<` call the `not` an
 binds, as upstream's do (`operatorBuiltin?`). A plain import qualifies them by `opcodes` and
 `std.opcodes`, and a namespace import by its alias (`qualifiedBuiltinNamed?`). A std name that
 a user module re-exports binds on through its importers, `std.opcodes`' functions to their
-builtins (`ProgramPublicStandard`). A qualified name in a value names what it names in a
+builtins (`ProgramPublicStandard`). An import of std binds its `panic` to the builtin
+`BuiltinFunctionId.panic` as an import of `std.opcodes` binds its functions: a selected or
+wildcard import by name (`standardPanicBindings`), a plain or namespace import qualified
+(`standardPanicQualified`), and a user module's relay through its importers. Finalization
+refuses a code that is no constant below 256 and a `panic` that no call takes
+(`validatePanicCode`). A qualified name in a value names what it names in a
 call: a function of an imported module, the reference its unqualified name gives, or one of
 those builtins (`qualifiedValueReference?`). A plain import of a nested path names its module
 by its last component and by the full path it is seen by, a leading `lib` and an external

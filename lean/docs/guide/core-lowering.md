@@ -173,6 +173,9 @@ Build the umbrella and work up from the lowest failing file: its importers fail 
 - **A new builtin function**, such as the conversions `uint256(w)`, `uintN(w)` and `intN(w)`. A
   builtin that is not a closure stays out of `BuiltinFunctionId.all`, so no program's globals,
   callable table or closure identities change, and `lowerExpressionWithPolicy` lowers it inline.
+  A builtin that only faults, `panic`, is lowered inline as the conversions are
+  (`conversion? = some .unit`), and the accepted route's conversion sites exclude it
+  (`ConversionSite.notPanic`), so no receipt covers its call.
   A closure builtin, such as the 26 pure word functions of `std.opcodes`
   (`BuiltinFunctionId.wordOpcode`), is appended to `BuiltinFunctionId.all`: every program's
   callable table gains its entry, each indirect callsite's dispatch gains a gate for it, and the
