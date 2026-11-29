@@ -15,6 +15,9 @@ Main declarations:
 - `CellAwareInvocationAcceptedLambdaChecks.LambdaChecks`, the whole-row checks
   C1 to C5, vacuous for a row without an accepted lambda site, with
   `CellAwareInvocationAcceptedLambdaChecks.lambdaChecks?`;
+- `CellAwareInvocationAcceptedLambdaChecks.LambdaChecksArms`, the same with
+  C2′ (`ArmFree`, no lambda in a match arm or default body) in place of C2,
+  which the first gives (`LambdaChecks.arms`);
 - `CellAwareInvocationAcceptedLambdaChecks.ClosedLambda`, every accepted
   expression a nested site or a lambda site, with
   `CellAwareInvocationAcceptedLambdaChecks.lambdaNodes?` and
@@ -31,7 +34,9 @@ through a projection; with the nested sites, which close under their children,
 a lambda stands only as the value of a `let`, a return, an expression statement
 or a bare assignment. C4, `LambdaBodiesFree`: no lambda is reached from a
 lambda's body. C5, `LambdaBodiesShaped`: every lambda's body has the statement
-shape the closure-body coverage needs. Each has a sound decision. -/
+shape the closure-body coverage needs. C2′, `ArmFree`, weaker than C2: no
+lambda is reached from a match arm's body or default body. Each has a sound
+decision. -/
 set_option autoImplicit false
 namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedLambdaChecks
 open Core Frontend SourceInference
@@ -217,6 +222,41 @@ theorem bodyFree_sound {source : TypedSource} {body : List StatementId} (free : 
   have checked := clear _ member
   simpa using checked
 
+/-- C2′: no lambda is reached from a match arm's body or from a match's
+default body. -/
+def ArmFree (source : TypedSource) : Prop :=
+  ∀ statement : StatementNode, Node.statement statement ∈ source.nodes → ∀ resolution,
+    statement.form = .matchWith resolution →
+    (∀ arm ∈ resolution.cases, ∀ child, Reaches source (arm.body.map NodeId.statement) (.expression child) →
+      isLambda source child = false) ∧
+    ∀ child, Reaches source ((resolution.defaultBody.getD []).map NodeId.statement) (.expression child) →
+      isLambda source child = false
+
+/-- Every arm body and default body of every match reaches no lambda, by
+`bodyFree`. -/
+def armsFree (source : TypedSource) : Bool :=
+  source.nodes.all fun
+    | .statement statement => match statement.form with
+      | .matchWith resolution => resolution.cases.all (fun arm => bodyFree source arm.body) &&
+          bodyFree source (resolution.defaultBody.getD [])
+      | _ => true
+    | .expression _ => true
+
+theorem armsFree_sound {source : TypedSource} (free : armsFree source = true) : ArmFree source := by
+  intro statement member resolution form
+  have checked := List.all_eq_true.mp free _ member
+  simp only [form, Bool.and_eq_true, List.all_eq_true] at checked
+  exact ⟨fun arm armMember _ reached => bodyFree_sound (checked.1 arm armMember) reached,
+    fun _ reached => bodyFree_sound checked.2 reached⟩
+
+/-- The decision of C2′. -/
+def armFree? (source : TypedSource) : Option (PLift (ArmFree source)) :=
+  if free : armsFree source = true then some ⟨armsFree_sound free⟩ else none
+
+/-- A Source without a `match` meets C2′. -/
+theorem MatchFree.armFree {source : TypedSource} (matchFree : MatchFree source) : ArmFree source :=
+  fun statement member resolution form => (matchFree statement member resolution form).elim
+
 private def all? {α : Type} {P : α → Prop} (check : (item : α) → Option (PLift (P item))) :
     (items : List α) → Option (PLift (∀ item ∈ items, P item))
   | [] => some ⟨by intro item member; cases member⟩
@@ -317,6 +357,31 @@ def whole? (source : TypedSource) : Option (PLift (Whole source)) :=
     else none
   else none
 
+/-- The whole-row checks with C2′ in place of C2: C1, C2′, C3, C4 and C5. -/
+structure WholeArms (source : TypedSource) : Prop where
+  copied : CopiedBinders source
+  armFree : ArmFree source
+  slots : LambdaSlots source
+  bodiesFree : LambdaBodiesFree source
+  bodiesShaped : LambdaBodiesShaped source
+
+/-- The whole-row checks give the whole-row checks with C2′. -/
+theorem Whole.arms {source : TypedSource} (checks : Whole source) : WholeArms source :=
+  ⟨checks.copied, checks.matchFree.armFree, checks.slots, checks.bodiesFree, checks.bodiesShaped⟩
+
+/-- The decision of the whole-row checks with C2′. -/
+def wholeArms? (source : TypedSource) : Option (PLift (WholeArms source)) :=
+  if copied : CopiedBinders source then
+    match armFree? source with
+    | some ⟨armFree⟩ =>
+      if slots : LambdaSlots source then
+        match lambdaBodies? source with
+        | some ⟨bodies⟩ => some ⟨⟨copied, armFree, slots, bodies.1, bodies.2⟩⟩
+        | none => none
+      else none
+    | none => none
+  else none
+
 variable {checked : SourceCoreCompatibleCatalog.Checked} {prepared : Prepared checked}
   {named : SourceCoreGeneralFunctions.Function} {source : TypedSource} {called : DeclarationInstantiation → Prop}
 
@@ -335,6 +400,18 @@ def LambdaChecks (generation : CallableIndexedNamedGeneration.Compilation whole.
     (record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key =
       .ok named.specialized) : Prop :=
   HasLambdaSite generation record → Whole (CallableIndexedNamedGeneration.source named)
+
+/-- The whole-row checks with C2′ of a row with an accepted lambda site. -/
+def LambdaChecksArms (generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code)
+    (record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key =
+      .ok named.specialized) : Prop :=
+  HasLambdaSite generation record → WholeArms (CallableIndexedNamedGeneration.source named)
+
+/-- The lambda checks give the lambda checks with C2′. -/
+theorem LambdaChecks.arms {generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code}
+    {record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key =
+      .ok named.specialized} (checks : LambdaChecks generation record) : LambdaChecksArms generation record :=
+  fun site => (checks site).arms
 
 /-- Every expression the compiler accepts for the row is a nested site or a
 lambda site. -/

@@ -12,7 +12,11 @@ Main declarations:
 - `CellAwareInvocationAcceptedLambdaTrees.Tree.lambda_typed`, from the typing
   of a transparent tree's code (`AcceptedNamedBodyFlow.Tree.Transparent`, which
   every covered tree is by `CellAwareInvocationAcceptedFlow.Covered.transparent`),
-  with C1 to C3.
+  with C1 to C3;
+- `CellAwareInvocationAcceptedLambdaTrees.Tree.lambda_scopes_arms` and
+  `Tree.lambda_typed_arms`, the same for the lambda children of a tree with C2′
+  in place of C2, through `Tree.children_reaches`, which places every child of a
+  tree, a match's branches included, among the nodes its statements reach.
 -/
 
 section
@@ -204,7 +208,11 @@ emitted code typed at its scope's context, the form the lambda heads take as
 statement or a bare assignment, whose code the statement's code binds first,
 and every statement list on its way has its code typed by the same
 inversions the statement closure uses; C1 excludes generalized `let`s and C2
-matches. -/
+matches. With C2′ in place of C2 a match may stand among the statements: its
+scrutinee is a guarded slot, and every child of its branches is reached from
+an arm body or the default body (`Tree.children_reaches`), where C2′ puts no
+lambda, so the lambda children of a tree are at scopes of copied binders
+(`Tree.lambda_scopes_arms`) and typed (`Tree.lambda_typed_arms`). -/
 set_option autoImplicit false
 namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedLambdaTrees
 open Core Frontend SourceInference
@@ -293,6 +301,272 @@ theorem Items.child_slots {fuel scope items code}
     · obtain ⟨item, itemMember, slot⟩ := ih child member
       exact ⟨item, .tail _ itemMember, slot⟩
 
+open CellAwareInvocationAcceptedLambdaChecks (ArmFree)
+open CallableLambdaBodyReachability (Reaches)
+
+/-- A key a place's projections read is an edge of the projections. -/
+theorem projectionIds_reference : ∀ (projections : List PlaceProjection) (key : ExpressionId),
+    key ∈ projectionIds projections → NodeId.expression key ∈ projections.flatMap PlaceProjection.references
+  | [], _, member => by simp [projectionIds] at member
+  | .index first :: rest, key, member => by
+    simp only [projectionIds, List.filterMap_cons, List.mem_cons] at member
+    rw [List.flatMap_cons]
+    rcases member with rfl | member
+    · simp [PlaceProjection.references]
+    · exact List.mem_append_right _ (projectionIds_reference rest key member)
+  | .member _ _ :: rest, key, member => by
+    simp only [projectionIds, List.filterMap_cons] at member
+    rw [List.flatMap_cons]
+    exact List.mem_append_right _ (projectionIds_reference rest key member)
+  | .element first :: rest, key, member => by
+    simp only [projectionIds, List.filterMap_cons, List.mem_cons] at member
+    rw [List.flatMap_cons]
+    rcases member with rfl | member
+    · simp [PlaceProjection.references]
+    · exact List.mem_append_right _ (projectionIds_reference rest key member)
+
+/-- A slot of a `for` item is an edge of the item. -/
+theorem itemSlots_reference {item : ForItemForm} {expression : ExpressionId}
+    (slot : expression ∈ itemSlots item) : NodeId.expression expression ∈ item.references := by
+  cases item with
+  | letDecl binder initializer =>
+    cases initializer with
+    | none => cases slot
+    | some value =>
+      simp only [itemSlots, Option.toList_some, List.mem_singleton] at slot
+      subst slot
+      simp [ForItemForm.references]
+  | expression value =>
+    simp only [itemSlots, List.mem_singleton] at slot
+    subst slot
+    simp [ForItemForm.references]
+  | assignValue assignment operator value =>
+    simp only [itemSlots, List.mem_cons] at slot
+    simp only [ForItemForm.references, AssignmentResolution.references, PlaceResolution.references, List.mem_append,
+      List.mem_singleton]
+    rcases slot with rfl | slot
+    · exact .inr rfl
+    · exact .inl (projectionIds_reference _ _ slot)
+  | assignBitNot assignment =>
+    simp only [ForItemForm.references, AssignmentResolution.references, PlaceResolution.references]
+    exact projectionIds_reference _ _ slot
+
+/-- Every child of a tree of statements is reached from roots that reach the
+tree's statements: it is an edge of one of them, a match's branches included,
+as the scrutinee and the statements of every arm body and default body are
+edges of the match. -/
+theorem Tree.children_reaches
+    (reads : ∀ {id : StatementId} {node : StatementNode} {stored : Ty},
+      policy.readStatement source id = .ok (node, stored) → source.lookupStatement? id = some node)
+    {roots : List NodeId} :
+    ∀ {mode : Bool} {escaped : Word} {fuel : Nat} {scope : SourceCoreLocalCell.Scope}
+      {statements : List StatementId} {code : Expr}
+      (tree : Tree policy source result reasonAt mode escaped fuel scope statements code),
+      (∀ id ∈ statements, Reaches source roots (.statement id)) →
+      ∀ child ∈ tree.children, Reaches source roots (.expression child.expression) := by
+  intro mode escaped fuel scope statements code tree
+  induction tree with
+  | nil | returnUnit | breaking | continuing | boundary | forBoundary =>
+    intro _ child member
+    simp [Tree.children] at member
+  | returning read form _ _ _ _ | tailValue read form _ _ _ _ =>
+    intro reached child member
+    simp only [Tree.children, List.mem_singleton] at member
+    subst member
+    exact .statement (reached _ (.head _)) (reads read) (by rw [form]; simp [StatementForm.references])
+  | initialized read form _ _ _ _ _ _ _ ih | assigned read form _ _ _ _ ih | discard read form _ _ _ _ ih
+  | valueDiscard read form _ _ _ _ _ ih =>
+    intro reached child member
+    simp only [Tree.children, List.mem_cons] at member
+    rcases member with rfl | member
+    · exact .statement (reached _ (.head _)) (reads read)
+        (by rw [form]; simp [StatementForm.references, AssignmentResolution.references])
+    · exact ih (fun id member => reached id (.tail _ member)) child member
+  | absent _ _ _ _ _ _ ih | bitNotted _ _ _ _ _ _ ih | assigning _ _ _ _ _ ih | bitNotting _ _ _ _ _ ih
+  | matching _ _ _ _ _ ih =>
+    intro reached child member
+    exact ih (fun id member => reached id (.tail _ member)) child (by simpa [Tree.children] using member)
+  | @projectedAssigned mode escaped fuel scope id rest node stored assignment operator expression tail code read form
+      _ _ receipt _ ih =>
+    intro reached child member
+    simp only [Tree.children, List.mem_append, List.mem_cons] at member
+    rcases member with member | rfl | member
+    · exact .statement (reached _ (.head _)) (reads read) (by
+        rw [form]
+        simp only [StatementForm.references, AssignmentResolution.references, PlaceResolution.references]
+        exact List.mem_append_left _ (projectionIds_reference _ _ (keyChildren_slot receipt.keyIds member)))
+    · exact .statement (reached _ (.head _)) (reads read) (by rw [form]; simp [StatementForm.references])
+    · exact ih (fun id member => reached id (.tail _ member)) child member
+  | @projectedBitNotted mode escaped fuel scope id rest node stored assignment tail code read form _ _ receipt _ ih =>
+    intro reached child member
+    simp only [Tree.children, List.mem_append] at member
+    rcases member with member | member
+    · exact .statement (reached _ (.head _)) (reads read) (by
+        rw [form]
+        simp only [StatementForm.references, AssignmentResolution.references, PlaceResolution.references]
+        exact projectionIds_reference _ _ (keyChildren_slot receipt.keyIds member))
+    · exact ih (fun id member => reached id (.tail _ member)) child member
+  | @elementAssigned mode escaped fuel scope id rest node stored assignment operator expression tail code read form
+      _ _ receipt ih =>
+    intro reached child member
+    simp only [Tree.children, List.mem_cons] at member
+    rcases member with rfl | rfl | member
+    · exact .statement (reached _ (.head _)) (reads read) (by
+        rw [form]
+        simp [StatementForm.references, AssignmentResolution.references, PlaceResolution.references, receipt.single,
+          PlaceProjection.references])
+    · exact .statement (reached _ (.head _)) (reads read) (by rw [form]; simp [StatementForm.references])
+    · exact ih (fun id member => reached id (.tail _ member)) child member
+  | @elementBitNotted mode escaped fuel scope id rest node stored assignment tail code read form _ _ receipt ih =>
+    intro reached child member
+    simp only [Tree.children, List.mem_cons] at member
+    rcases member with rfl | member
+    · exact .statement (reached _ (.head _)) (reads read) (by
+        rw [form]
+        simp [StatementForm.references, AssignmentResolution.references, PlaceResolution.references, receipt.single,
+          PlaceProjection.references])
+    · exact ih (fun id member => reached id (.tail _ member)) child member
+  | block read form _ _ innerIH ih =>
+    intro reached child member
+    simp only [Tree.children, List.mem_append] at member
+    rcases member with member | member
+    · exact innerIH (fun id inner => .statement (reached _ (.head _)) (reads read)
+        (by rw [form]; exact List.mem_map.mpr ⟨id, inner, rfl⟩)) child member
+    · exact ih (fun id member => reached id (.tail _ member)) child member
+  | @conditional mode escaped fuel scope id rest node stored condition thenBody elseBody thenCode elseCode tail read
+      form _ _ _ _ _ _ leftIH rightIH ih =>
+    intro reached child member
+    simp only [Tree.children, List.mem_append, List.mem_cons] at member
+    rcases member with rfl | (member | member) | member
+    · exact .statement (reached _ (.head _)) (reads read) (by rw [form]; simp [StatementForm.references])
+    · exact leftIH (fun id inner => .statement (reached _ (.head _)) (reads read)
+        (by rw [form]; simp [StatementForm.references, inner])) child member
+    · exact rightIH (fun id inner => .statement (reached _ (.head _)) (reads read)
+        (by rw [form]; simp [StatementForm.references, inner])) child member
+    · exact ih (fun id member => reached id (.tail _ member)) child member
+  | @matched mode escaped fuel scope id rest node stored resolution matchedCode tail compilation read form receipt
+      branches _ branchIH ih =>
+    intro reached child member
+    simp only [Tree.children, List.mem_cons, List.mem_append, List.mem_flatMap, List.mem_attach, true_and,
+      Subtype.exists] at member
+    rcases member with rfl | ⟨request, requestMember, childMember⟩ | member
+    · exact .statement (reached _ (.head _)) (reads read)
+        (by rw [form]; simp [StatementForm.references, MatchResolution.references])
+    · refine branchIH request requestMember (fun statement inner => .statement (reached _ (.head _)) (reads read) ?_)
+        child childMember
+      rw [form]
+      show NodeId.statement statement ∈ resolution.references
+      unfold MatchResolution.references
+      rcases receipt.original request requestMember with ⟨arm, armMember, same⟩ | same
+      · exact List.mem_append_left _ (List.mem_append_right _
+          (List.mem_flatMap.mpr ⟨arm, armMember, List.mem_map.mpr ⟨statement, same ▸ inner, rfl⟩⟩))
+      · exact List.mem_append_right _ (List.mem_map.mpr ⟨statement, by rw [same, Option.getD_some]; exact inner, rfl⟩)
+    · exact ih (fun id member => reached id (.tail _ member)) child member
+  | @whileLoop mode escaped fuel scope id rest node stored condition body loopCode tail read form _ _ _ _ _ _
+      innerIH ih =>
+    intro reached child member
+    simp only [Tree.children, List.mem_append, List.mem_cons] at member
+    rcases member with rfl | member | member
+    · exact .statement (reached _ (.head _)) (reads read) (by rw [form]; simp [StatementForm.references])
+    · exact innerIH (fun id inner => .statement (reached _ (.head _)) (reads read)
+        (by rw [form]; simp [StatementForm.references, inner])) child member
+    · exact ih (fun id member => reached id (.tail _ member)) child member
+  | @forLoop mode escaped fuel scope id rest node stored initializer condition post body loopScope postScope
+      loopCode postCode initialCode tail read form _ _ _ _ initial inner after _ innerIH ih =>
+    intro reached child member
+    simp only [Tree.children, List.mem_append, List.mem_cons] at member
+    rcases member with member | rfl | (member | member) | member
+    · obtain ⟨item, itemMember, slot⟩ := Items.child_slots initial child member
+      exact .statement (reached _ (.head _)) (reads read) (by
+        rw [form]
+        simp only [StatementForm.references, List.mem_append]
+        exact .inl (.inl (.inl (List.mem_flatMap.mpr ⟨item, itemMember, itemSlots_reference slot⟩))))
+    · exact .statement (reached _ (.head _)) (reads read) (by rw [form]; simp [StatementForm.references])
+    · exact innerIH (fun id inner => .statement (reached _ (.head _)) (reads read)
+        (by rw [form]; simp [StatementForm.references, inner])) child member
+    · obtain ⟨item, itemMember, slot⟩ := Items.child_slots after child member
+      exact .statement (reached _ (.head _)) (reads read) (by
+        rw [form]
+        simp only [StatementForm.references, List.mem_append]
+        exact .inl (.inr (List.mem_flatMap.mpr ⟨item, itemMember, itemSlots_reference slot⟩)))
+    · exact ih (fun id member => reached id (.tail _ member)) child member
+
+/-- No child of a branch of a match is a lambda, under C2′: the child is
+reached from an arm body or from the default body. -/
+theorem matched_child_not_lambda
+    (reads : ∀ {id : StatementId} {node : StatementNode} {stored : Ty},
+      policy.readStatement source id = .ok (node, stored) → source.lookupStatement? id = some node)
+    (armFree : ArmFree source) {escaped : Word} {fuel : Nat} {scope : SourceCoreLocalCell.Scope}
+    {id : StatementId} {node : StatementNode} {stored : Ty} {resolution : MatchResolution}
+    {compilation : SourceCoreCompatibleDataMatches.Context} {matchedCode : Expr}
+    (read : policy.readStatement source id = .ok (node, stored)) (form : node.form = .matchWith resolution)
+    (receipt : AcceptedNamedMatchFlow.Receipt policy compilation source scope id resolution result reasonAt escaped
+      fuel matchedCode)
+    {request : GenericMatchChildren.Request} (requestMember : request ∈ receipt.requests)
+    (branch : Tree policy source result reasonAt false escaped fuel request.scope request.statements request.code)
+    {child : Child policy source reasonAt} (childMember : child ∈ branch.children) :
+    isLambda source child.expression = false := by
+  obtain ⟨armsFree, defaultFree⟩ := armFree _ (lookupStatement?_sound (reads read)).1 _ form
+  have reached := Tree.children_reaches reads branch (fun statement inner => .root (List.mem_map.mpr
+    ⟨statement, inner, rfl⟩)) child childMember
+  rcases receipt.original request requestMember with ⟨arm, armMember, same⟩ | same
+  · rw [same] at reached
+    exact armsFree arm armMember _ reached
+  · exact defaultFree _ (by rw [same, Option.getD_some]; exact reached)
+
+/-- Every lambda child of a tree of a row's statements is at a scope of copied
+binders, from C1, C2′ and an initial scope of copied binders: children inside
+a match's branches, whose scopes hold the hidden scrutinee, are not lambdas. -/
+theorem Tree.lambda_scopes_arms
+    (reads : ∀ {id : StatementId} {node : StatementNode} {stored : Ty},
+      policy.readStatement source id = .ok (node, stored) → source.lookupStatement? id = some node)
+    (copied : CopiedBinders source) (armFree : ArmFree source) :
+    ∀ {mode : Bool} {escaped : Word} {fuel : Nat} {scope : SourceCoreLocalCell.Scope}
+      {statements : List StatementId} {code : Expr}
+      (tree : Tree policy source result reasonAt mode escaped fuel scope statements code),
+      Copied source scope → ∀ child ∈ tree.children, isLambda source child.expression = true →
+        Copied source child.scope := by
+  intro mode escaped fuel scope statements code tree
+  induction tree
+  case initialized _ _ _ _ _ _ _ _ binder _ payload _ _ read form _ _ _ _ _ _ _ ih =>
+    intro initial
+    simp only [Tree.children, List.forall_mem_cons]
+    exact ⟨fun _ => initial, ih (Copied.cons copied (let_declared (reads read) form) initial payload)⟩
+  case absent _ _ _ _ _ _ _ _ binder payload _ _ read form _ _ _ _ ih =>
+    intro initial
+    simpa [Tree.children] using ih (Copied.cons copied (let_declared (reads read) form) initial payload)
+  case matched read form receipt branches _ _ ih =>
+    intro initial child member lambda
+    simp only [Tree.children, List.mem_cons, List.mem_append, List.mem_flatMap, List.mem_attach, true_and,
+      Subtype.exists] at member
+    rcases member with rfl | ⟨request, requestMember, childMember⟩ | member
+    · exact initial
+    · rw [matched_child_not_lambda reads armFree read form receipt requestMember (branches request requestMember)
+        childMember] at lambda
+      cases lambda
+    · exact ih initial child member lambda
+  case forLoop _ _ _ _ _ _ _ _ initializer _ post _ _ _ _ _ _ _ read form _ _ _ _ initial _ after _ innerIH ih =>
+    intro start
+    have declared := fun {items : List ForItemForm} (sub : ∀ item ∈ items, item ∈ initializer ++ post)
+        (binder : TypedBinder) (value : Option ExpressionId) (member : ForItemForm.letDecl binder value ∈ items) =>
+      item_declared (reads read) form (sub _ member)
+    obtain ⟨initialChildren, loopCopied⟩ :=
+      Items.lambda_scopes copied initial (declared fun item member => List.mem_append_left _ member) start
+    obtain ⟨afterChildren, _⟩ :=
+      Items.lambda_scopes copied after (declared fun item member => List.mem_append_right _ member) loopCopied
+    simp only [Tree.children, List.forall_mem_append, List.forall_mem_cons]
+    exact ⟨fun child member _ => initialChildren child member, fun _ => loopCopied,
+      ⟨innerIH loopCopied, fun child member _ => afterChildren child member⟩, ih start⟩
+  all_goals
+    intro initial
+    simp only [Tree.children, List.forall_mem_cons, List.forall_mem_append, List.not_mem_nil, false_imp_iff,
+      implies_true]
+    repeat' apply And.intro
+    all_goals first
+      | exact fun _ => initial
+      | exact fun child member _ => keyChildren_copied initial _ child member
+      | (apply_assumption <;> exact initial)
+
 variable {whole : SourceCoreUnifiedCompilation.Compiled} {bodyRelation : ActualBodyInvocation.BodyRelation}
 
 /-- The final continuation of a transparent `for` header is typed at the
@@ -369,9 +643,10 @@ private theorem guarded_absurd {source : TypedSource} (slots : LambdaSlots sourc
 
 /-- Every lambda child of a transparent tree of a row's statements has its
 emitted code typed at its scope's context, from the typing of the tree's code,
-C1, C2 and C3. -/
-theorem Tree.lambda_typed (index : ActualBodyInvocation.Index whole bodyRelation)
-    (copied : CopiedBinders index.compilerSource) (matchFree : MatchFree index.compilerSource)
+C1, C2′ and C3: a match's scrutinee is a guarded slot, and no child of its
+branches is a lambda. -/
+theorem Tree.lambda_typed_arms (index : ActualBodyInvocation.Index whole bodyRelation)
+    (copied : CopiedBinders index.compilerSource) (armFree : ArmFree index.compilerSource)
     (slots : LambdaSlots index.compilerSource) {administrative : Core.Context} :
     ∀ {mode : Bool} {escaped : Word} {fuel : Nat} {scope : SourceCoreLocalCell.Scope}
       {statements : List StatementId} {code : Expr}
@@ -509,9 +784,18 @@ theorem Tree.lambda_typed (index : ActualBodyInvocation.Index whole bodyRelation
     · exact leftIH transparent.1 thenNative other member lambda
     · exact rightIH transparent.2.1 elseNative other member lambda
     · exact ih transparent.2.2 tailNative other member lambda
-  | matched read form _ _ _ _ _ =>
-    intro _ _ _ _ _
-    exact (matchFree _ (lookupStatement?_sound (reads read)).1 _ form).elim
+  | matched read form receipt branches _ _ ih =>
+    intro transparent typed other member lambda
+    obtain ⟨_, native⟩ := typed
+    obtain ⟨_, tailNative⟩ := TypedLexicalWhile.Native.sequence_children native
+    simp only [Tree.children, List.mem_cons, List.mem_append, List.mem_flatMap, List.mem_attach, true_and,
+      Subtype.exists] at member
+    rcases member with rfl | ⟨request, requestMember, childMember⟩ | member
+    · exact (guarded_absurd slots (reads read) (by rw [form]; exact .head _) lambda).elim
+    · rw [matched_child_not_lambda reads armFree read form receipt requestMember (branches request requestMember)
+        childMember] at lambda
+      cases lambda
+    · exact ih transparent.2 tailNative other member lambda
   | @whileLoop mode escaped fuel scope id rest node stored condition body loopCode tail read form _ _ _ _ _ _
       innerIH ih =>
     intro transparent typed other member lambda
@@ -550,6 +834,24 @@ theorem Tree.lambda_typed (index : ActualBodyInvocation.Index whole bodyRelation
       exact (guarded_absurd slots (reads read) (itemSlot item (List.mem_append_right _ itemMember) _ slot)
         lambda).elim
     · exact ih transparent.2.2.2 tailNative other member lambda
+
+/-- Every lambda child of a transparent tree of a row's statements has its
+emitted code typed at its scope's context, from the typing of the tree's code,
+C1, C2 and C3. -/
+theorem Tree.lambda_typed (index : ActualBodyInvocation.Index whole bodyRelation)
+    (copied : CopiedBinders index.compilerSource) (matchFree : MatchFree index.compilerSource)
+    (slots : LambdaSlots index.compilerSource) {administrative : Core.Context} :
+    ∀ {mode : Bool} {escaped : Word} {fuel : Nat} {scope : SourceCoreLocalCell.Scope}
+      {statements : List StatementId} {code : Expr}
+      (tree : Tree index.policy index.compilerSource index.result index.reasonAt mode escaped fuel scope statements
+        code),
+      tree.Transparent →
+      (∃ nativeType, HasType (SourceCoreLocalCell.coreContext scope ++ administrative) code nativeType
+        whole.indexed.layouts.definitions) →
+      ∀ child ∈ tree.children, isLambda index.compilerSource child.expression = true →
+        ∃ nativeType, HasType (SourceCoreLocalCell.coreContext child.scope ++ administrative)
+          child.lowered.expression nativeType whole.indexed.layouts.definitions := by
+  exact Tree.lambda_typed_arms index copied matchFree.armFree slots
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedLambdaTrees
 end

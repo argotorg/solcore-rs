@@ -245,48 +245,11 @@ open CellAwareInvocationAcceptedLambdaChecks (projectionIds itemSlots)
 
 private theorem projection_reference : ∀ (projections : List PlaceProjection) (key : ExpressionId),
     key ∈ projectionIds projections → NodeId.expression key ∈ projections.flatMap PlaceProjection.references
-  | [], _, member => by simp [projectionIds] at member
-  | .index first :: rest, key, member => by
-    simp only [projectionIds, List.filterMap_cons, List.mem_cons] at member
-    rw [List.flatMap_cons]
-    rcases member with rfl | member
-    · simp [PlaceProjection.references]
-    · exact List.mem_append_right _ (projection_reference rest key member)
-  | .member _ _ :: rest, key, member => by
-    simp only [projectionIds, List.filterMap_cons] at member
-    rw [List.flatMap_cons]
-    exact List.mem_append_right _ (projection_reference rest key member)
-  | .element first :: rest, key, member => by
-    simp only [projectionIds, List.filterMap_cons, List.mem_cons] at member
-    rw [List.flatMap_cons]
-    rcases member with rfl | member
-    · simp [PlaceProjection.references]
-    · exact List.mem_append_right _ (projection_reference rest key member)
+  | projections, key, member => CellAwareInvocationAcceptedLambdaTrees.projectionIds_reference projections key member
 
 private theorem item_reference {item : ForItemForm} {expression : ExpressionId}
     (slot : expression ∈ itemSlots item) : NodeId.expression expression ∈ item.references := by
-  cases item with
-  | letDecl binder initializer =>
-    cases initializer with
-    | none => cases slot
-    | some value =>
-      simp only [itemSlots, Option.toList_some, List.mem_singleton] at slot
-      subst slot
-      simp [ForItemForm.references]
-  | expression value =>
-    simp only [itemSlots, List.mem_singleton] at slot
-    subst slot
-    simp [ForItemForm.references]
-  | assignValue assignment operator value =>
-    simp only [itemSlots, List.mem_cons] at slot
-    simp only [ForItemForm.references, AssignmentResolution.references, PlaceResolution.references, List.mem_append,
-      List.mem_singleton]
-    rcases slot with rfl | slot
-    · exact .inr rfl
-    · exact .inl (projection_reference _ _ slot)
-  | assignBitNot assignment =>
-    simp only [ForItemForm.references, AssignmentResolution.references, PlaceResolution.references]
-    exact projection_reference _ _ slot
+  exact CellAwareInvocationAcceptedLambdaTrees.itemSlots_reference slot
 
 variable {whole : SourceCoreUnifiedCompilation.Compiled} {bodyRelation : ActualBodyInvocation.BodyRelation}
 
@@ -300,119 +263,10 @@ theorem Tree.children_reached (index : ActualBodyInvocation.Index whole bodyRela
         code),
       tree.Transparent → (∀ id ∈ statements, index.Reached (.statement id)) →
       ∀ child ∈ tree.children, index.Reached (.expression child.expression) := by
-  intro mode escaped fuel scope statements code tree
-  induction tree with
-  | nil | returnUnit | breaking | continuing | boundary | forBoundary =>
-    intro _ _ child member
-    simp [Tree.children] at member
-  | returning read form _ _ _ _ | tailValue read form _ _ _ _ =>
-    intro _ roots child member
-    simp only [Tree.children, List.mem_singleton] at member
-    subst member
-    exact index.statement_child (roots _ (.head _)) read (by rw [form]; simp [StatementForm.references])
-  | initialized read form _ _ _ _ _ _ _ ih | assigned read form _ _ _ _ ih | discard read form _ _ _ _ ih
-  | valueDiscard read form _ _ _ _ _ ih =>
-    intro transparent roots child member
-    simp only [Tree.children, List.mem_cons] at member
-    rcases member with rfl | member
-    · exact index.statement_child (roots _ (.head _)) read
-        (by rw [form]; simp [StatementForm.references, AssignmentResolution.references])
-    · exact ih transparent (fun id member => roots id (.tail _ member)) child member
-  | absent _ _ _ _ _ _ ih | bitNotted _ _ _ _ _ _ ih =>
-    intro transparent roots child member
-    exact ih transparent (fun id member => roots id (.tail _ member)) child (by simpa [Tree.children] using member)
-  | assigning | bitNotting | matching => intro transparent; cases transparent
-  | @projectedAssigned mode escaped fuel scope id rest node stored assignment operator expression tail code read form
-      _ _ receipt _ ih =>
-    intro transparent roots child member
-    simp only [Tree.children, List.mem_append, List.mem_cons] at member
-    rcases member with member | rfl | member
-    · exact index.statement_child (roots _ (.head _)) read (by
-        rw [form]
-        simp only [StatementForm.references, AssignmentResolution.references, PlaceResolution.references]
-        exact List.mem_append_left _ (projection_reference _ _
-          (CellAwareInvocationAcceptedLambdaTrees.keyChildren_slot receipt.keyIds member)))
-    · exact index.statement_child (roots _ (.head _)) read (by rw [form]; simp [StatementForm.references])
-    · exact ih transparent (fun id member => roots id (.tail _ member)) child member
-  | @projectedBitNotted mode escaped fuel scope id rest node stored assignment tail code read form _ _ receipt _ ih =>
-    intro transparent roots child member
-    simp only [Tree.children, List.mem_append] at member
-    rcases member with member | member
-    · exact index.statement_child (roots _ (.head _)) read (by
-        rw [form]
-        simp only [StatementForm.references, AssignmentResolution.references, PlaceResolution.references]
-        exact projection_reference _ _ (CellAwareInvocationAcceptedLambdaTrees.keyChildren_slot receipt.keyIds member))
-    · exact ih transparent (fun id member => roots id (.tail _ member)) child member
-  | @elementAssigned mode escaped fuel scope id rest node stored assignment operator expression tail code read form
-      _ _ receipt ih =>
-    intro transparent roots child member
-    simp only [Tree.children, List.mem_cons] at member
-    rcases member with rfl | rfl | member
-    · exact index.statement_child (roots _ (.head _)) read (by
-        rw [form]
-        simp [StatementForm.references, AssignmentResolution.references, PlaceResolution.references, receipt.single,
-          PlaceProjection.references])
-    · exact index.statement_child (roots _ (.head _)) read (by rw [form]; simp [StatementForm.references])
-    · exact ih transparent (fun id member => roots id (.tail _ member)) child member
-  | @elementBitNotted mode escaped fuel scope id rest node stored assignment tail code read form _ _ receipt ih =>
-    intro transparent roots child member
-    simp only [Tree.children, List.mem_cons] at member
-    rcases member with rfl | member
-    · exact index.statement_child (roots _ (.head _)) read (by
-        rw [form]
-        simp [StatementForm.references, AssignmentResolution.references, PlaceResolution.references, receipt.single,
-          PlaceProjection.references])
-    · exact ih transparent (fun id member => roots id (.tail _ member)) child member
-  | block read form _ _ innerIH ih =>
-    intro transparent roots child member
-    simp only [Tree.children, List.mem_append] at member
-    rcases member with member | member
-    · exact innerIH transparent.1 (fun id inner => index.statement_child (roots _ (.head _)) read
-        (by rw [form]; exact List.mem_map.mpr ⟨id, inner, rfl⟩)) child member
-    · exact ih transparent.2 (fun id member => roots id (.tail _ member)) child member
-  | @conditional mode escaped fuel scope id rest node stored condition thenBody elseBody thenCode elseCode tail read
-      form _ _ _ _ _ _ leftIH rightIH ih =>
-    intro transparent roots child member
-    simp only [Tree.children, List.mem_append, List.mem_cons] at member
-    rcases member with rfl | (member | member) | member
-    · exact index.statement_child (roots _ (.head _)) read (by rw [form]; simp [StatementForm.references])
-    · exact leftIH transparent.1 (fun id inner => index.statement_child (roots _ (.head _)) read
-        (by rw [form]; simp [StatementForm.references, inner])) child member
-    · exact rightIH transparent.2.1 (fun id inner => index.statement_child (roots _ (.head _)) read
-        (by rw [form]; simp [StatementForm.references, inner])) child member
-    · exact ih transparent.2.2 (fun id member => roots id (.tail _ member)) child member
-  | matched read form _ _ _ _ _ =>
-    intro _ _ _ _
-    rw [index.statement_reader] at read
-    exact (matchFree _ (lookupStatement?_sound (AcceptedNamedBodyFlow.read_found read)).1 _ form).elim
-  | @whileLoop mode escaped fuel scope id rest node stored condition body loopCode tail read form _ _ _ _ _ _
-      innerIH ih =>
-    intro transparent roots child member
-    simp only [Tree.children, List.mem_append, List.mem_cons] at member
-    rcases member with rfl | member | member
-    · exact index.statement_child (roots _ (.head _)) read (by rw [form]; simp [StatementForm.references])
-    · exact innerIH transparent.1 (fun id inner => index.statement_child (roots _ (.head _)) read
-        (by rw [form]; simp [StatementForm.references, inner])) child member
-    · exact ih transparent.2 (fun id member => roots id (.tail _ member)) child member
-  | @forLoop mode escaped fuel scope id rest node stored initializer condition post body loopScope postScope
-      loopCode postCode initialCode tail read form _ _ _ _ initial inner after _ innerIH ih =>
-    intro transparent roots child member
-    simp only [Tree.children, List.mem_append, List.mem_cons] at member
-    rcases member with member | rfl | (member | member) | member
-    · obtain ⟨item, itemMember, slot⟩ := CellAwareInvocationAcceptedLambdaTrees.Items.child_slots initial child member
-      exact index.statement_child (roots _ (.head _)) read (by
-        rw [form]
-        simp only [StatementForm.references, List.mem_append]
-        exact .inl (.inl (.inl (List.mem_flatMap.mpr ⟨item, itemMember, item_reference slot⟩))))
-    · exact index.statement_child (roots _ (.head _)) read (by rw [form]; simp [StatementForm.references])
-    · exact innerIH transparent.2.1 (fun id inner => index.statement_child (roots _ (.head _)) read
-        (by rw [form]; simp [StatementForm.references, inner])) child member
-    · obtain ⟨item, itemMember, slot⟩ := CellAwareInvocationAcceptedLambdaTrees.Items.child_slots after child member
-      exact index.statement_child (roots _ (.head _)) read (by
-        rw [form]
-        simp only [StatementForm.references, List.mem_append]
-        exact .inl (.inr (List.mem_flatMap.mpr ⟨item, itemMember, item_reference slot⟩)))
-    · exact ih transparent.2.2.2 (fun id member => roots id (.tail _ member)) child member
+  intro mode escaped fuel scope statements code tree _ roots
+  have _ := matchFree
+  exact CellAwareInvocationAcceptedLambdaTrees.Tree.children_reaches
+    (fun read => AcceptedNamedBodyFlow.read_found (index.statement_reader ▸ read)) tree roots
 
 section Rows
 open CallableIndexedOwnedFunctionValues (Header)
