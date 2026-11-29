@@ -400,6 +400,9 @@ structure ProgramFunctionSignature where
   that upstream counts when two of them reach one goal. -/
   declaredPredicates : List ProgramPredicate := scheme.predicates
   source : Syntax.FunctionDecl
+  /-- A method's own type parameters' names, which its body resolves after its
+  implementation's (`ProgramTypeScope.ofDeclaration`); a function has none. -/
+  typeParameterNames : List String := []
   deriving Repr
 
 namespace ProgramFunctionSignature
@@ -928,6 +931,12 @@ structure ProgramContractSignature where
   source : Syntax.ContractDecl
   deriving Repr
 
+/-- The names of a method's own type parameters, as its signature declares them. -/
+def methodTypeParameterNames (signature : Syntax.FunctionSignature) : List String :=
+  match signature.genericParameters with
+  | none => []
+  | some parameters => parameters.elements.toList.map (·.value)
+
 namespace ProgramImplementationSignature
 
 /-- Exact generic assumptions available while checking one implementation
@@ -975,6 +984,7 @@ def functionSignatureOfMethod
   }
   declaredPredicates := implementation.declaredWherePredicates ++ method.declaredWherePredicates
   source := method.source.value.declaration
+  typeParameterNames := methodTypeParameterNames method.source.value.declaration.value.signature
 }
 
 /-- Present an implementation method to the ordinary body checker with the
@@ -1282,8 +1292,6 @@ inductive ProgramSignatureError where
   | typeResolution
       (declaration : Resolved.DeclarationId)
       (error : ProgramTypeResolutionError)
-  | traitMethodLocalGenerics (method : ProgramTraitMethodId)
-  | implMethodLocalGenerics (method : ProgramImplMethodId)
   | duplicateTraitMethod
       (trait : Resolved.DeclarationId) (name : String)
       (firstIndex duplicateIndex : Nat)
@@ -1363,8 +1371,6 @@ private def programSignatureErrorDeclaration :
   | .traitArityMismatch declaration _ _ _ => declaration
   | .importVisibility declaration _ => declaration
   | .typeResolution declaration _ => declaration
-  | .traitMethodLocalGenerics method => method.trait
-  | .implMethodLocalGenerics method => method.implementation
   | .duplicateTraitMethod trait _ _ _ => trait
   | .duplicateImplMethod implementation _ _ _ => implementation
   | .missingImplMethod implementation _ _ => implementation
@@ -1420,6 +1426,28 @@ private theorem declarationParameters_wellFormed
   · intro index
     rw [List.get_eq_getElem]
     simp [declarationParameters]
+
+/-- A method's own type parameters, owned by its declaration at the indices
+after the declaration's `offset` parameters. -/
+private def methodTypeParametersOf (owner : Resolved.DeclarationId) (offset : Nat)
+    (names : List String) : List TypeSystem.TypeParameterId :=
+  (names.zipIdx offset).map fun (_, index) => { owner, index }
+
+/-- A method's row, its declaration's parameters and then its own, is the
+declaration's canonical row of all of their names. -/
+private theorem declarationParameters_append_wellFormed
+    (declaration : ProgramDeclaration) (names : List String) :
+    SignatureParametersWellFormed declaration.id
+      (declarationParameters declaration ++
+        methodTypeParametersOf declaration.id declaration.genericParameters.length names) := by
+  have rowEq : declarationParameters declaration ++
+      methodTypeParametersOf declaration.id declaration.genericParameters.length names =
+        declarationParameters { declaration with
+          genericParameters := declaration.genericParameters ++ names } := by
+    simp [declarationParameters, methodTypeParametersOf, List.zipIdx_append]
+  rw [rowEq]
+  exact declarationParameters_wellFormed { declaration with
+    genericParameters := declaration.genericParameters ++ names }
 
 private def typeContainsError : TypeSystem.Ty → Bool
   | .error => true
@@ -1918,14 +1946,17 @@ private def traitMethodsOfDeclaration
         methodIndex := index
       }
       let signature := source.value.signature
-      if signature.genericParameters.isSome then
-        throw (.traitMethodLocalGenerics id)
+      match validateProgramTypeScope
+          (scope.withNames (methodTypeParameterNames signature)) with
+      | .error error => throw (.typeResolution declaration.id error)
+      | .ok () => pure ()
       let name := signature.name.value
       match seen.find? fun previous => previous.1 == name with
       | some previous =>
           throw (.duplicateTraitMethod declaration.id name previous.2 index)
       | none =>
-          let shape ← resolveMethodShape environment declaration scope signature
+          let shape ← resolveMethodShape environment declaration
+            (scope.withNames (methodTypeParameterNames signature)) signature
           let methods ← traitMethodsOfDeclaration environment declaration scope
             rest (index + 1) ((name, index) :: seen)
           pure ({
@@ -1936,6 +1967,8 @@ private def traitMethodsOfDeclaration
             returnComptime := shape.returnComptime
             wherePredicates := shape.wherePredicates
             source
+            typeParameters := methodTypeParametersOf declaration.id
+              scope.genericParameters.length (methodTypeParameterNames signature)
           } :: methods)
 
 /-- Successful trait-method collection preserves duplicate-name rejection,
@@ -1964,15 +1997,23 @@ private theorem traitMethodsOfDeclaration_success_structure
       simp
   | cons source rest induction =>
       simp only [traitMethodsOfDeclaration] at success
-      by_cases generics : source.value.signature.genericParameters.isSome
-      · simp [generics, bind, Except.bind] at success
-      · simp only [generics, Bool.false_eq_true, if_false] at success
+      cases scopeEq : validateProgramTypeScope
+          (scope.withNames (methodTypeParameterNames source.value.signature)) with
+      | error error =>
+          simp only [scopeEq] at success
+          change Except.error (ProgramSignatureError.typeResolution
+              declaration.id error) = Except.ok methods at success
+          cases success
+      | ok scopeUnit =>
+        cases scopeUnit
+        simp only [scopeEq] at success
         cases duplicateEq : seen.find? fun previous =>
             previous.1 == source.value.signature.name.value with
         | some previous => simp [duplicateEq] at success
         | none =>
             simp only [duplicateEq] at success
-            cases shapeEq : resolveMethodShape environment declaration scope
+            cases shapeEq : resolveMethodShape environment declaration
+                (scope.withNames (methodTypeParameterNames source.value.signature))
                 source.value.signature with
             | error error => simp [shapeEq, bind, Except.bind] at success
             | ok shape =>
@@ -2025,8 +2066,8 @@ private theorem traitMethodsOfDeclaration_success_structure
                           using parameterNames
                       · exact restStructure.2.2.2.2 method member
 
-/-- Trait-method collection gives no method type parameters of its own: a
-method that declares them is refused (`traitMethodLocalGenerics`). -/
+/-- Trait-method collection gives each method its own type parameters, owned by
+the trait at the indices after the scope's (`methodTypeParametersOf`). -/
 private theorem traitMethodsOfDeclaration_success_typeParameters
     {environment : ProgramEnvironment} {declaration : ProgramDeclaration}
     {scope : ProgramTypeScope} {sources : List Syntax.TraitMethod}
@@ -2034,7 +2075,8 @@ private theorem traitMethodsOfDeclaration_success_typeParameters
     {methods : List ProgramTraitMethodSignature}
     (success : traitMethodsOfDeclaration environment declaration scope
       sources index seen = .ok methods) :
-    ∀ method, method ∈ methods → method.typeParameters = [] := by
+    ∀ method, method ∈ methods → ∃ names, method.typeParameters =
+      methodTypeParametersOf declaration.id scope.genericParameters.length names := by
   induction sources generalizing index seen methods with
   | nil =>
       change Except.ok [] = Except.ok methods at success
@@ -2043,15 +2085,23 @@ private theorem traitMethodsOfDeclaration_success_typeParameters
       simp
   | cons source rest induction =>
       simp only [traitMethodsOfDeclaration] at success
-      by_cases generics : source.value.signature.genericParameters.isSome
-      · simp [generics, bind, Except.bind] at success
-      · simp only [generics, Bool.false_eq_true, if_false] at success
+      cases scopeEq : validateProgramTypeScope
+          (scope.withNames (methodTypeParameterNames source.value.signature)) with
+      | error error =>
+          simp only [scopeEq] at success
+          change Except.error (ProgramSignatureError.typeResolution
+              declaration.id error) = Except.ok methods at success
+          cases success
+      | ok scopeUnit =>
+        cases scopeUnit
+        simp only [scopeEq] at success
         cases duplicateEq : seen.find? fun previous =>
             previous.1 == source.value.signature.name.value with
         | some previous => simp [duplicateEq] at success
         | none =>
             simp only [duplicateEq] at success
-            cases shapeEq : resolveMethodShape environment declaration scope
+            cases shapeEq : resolveMethodShape environment declaration
+                (scope.withNames (methodTypeParameterNames source.value.signature))
                 source.value.signature with
             | error error => simp [shapeEq, bind, Except.bind] at success
             | ok shape =>
@@ -2067,7 +2117,7 @@ private theorem traitMethodsOfDeclaration_success_typeParameters
                     intro method member
                     simp only [List.mem_cons] at member
                     rcases member with rfl | member
-                    · rfl
+                    · exact ⟨_, rfl⟩
                     · exact induction restEq method member
 
 private def traitSignatureOfDeclaration
@@ -2213,14 +2263,17 @@ private def unmatchedImplMethodsOfDeclaration
         methodIndex := index
       }
       let signature := source.value.declaration.value.signature
-      if signature.genericParameters.isSome then
-        throw (.implMethodLocalGenerics id)
+      match validateProgramTypeScope
+          (scope.withNames (methodTypeParameterNames signature)) with
+      | .error error => throw (.typeResolution declaration.id error)
+      | .ok () => pure ()
       let name := signature.name.value
       match seen.find? fun previous => previous.1 == name with
       | some previous =>
           throw (.duplicateImplMethod declaration.id name previous.2 index)
       | none =>
-          let shape ← resolveMethodShape environment declaration scope signature
+          let shape ← resolveMethodShape environment declaration
+            (scope.withNames (methodTypeParameterNames signature)) signature
           let methods ← unmatchedImplMethodsOfDeclaration environment declaration
             scope rest (index + 1) ((name, index) :: seen)
           pure ({
@@ -2231,6 +2284,8 @@ private def unmatchedImplMethodsOfDeclaration
             returnComptime := shape.returnComptime
             wherePredicates := shape.wherePredicates
             source
+            typeParameters := methodTypeParametersOf declaration.id
+              scope.genericParameters.length (methodTypeParameterNames signature)
           } :: methods)
 
 /-- Successful implementation-method collection preserves duplicate-name
@@ -2252,16 +2307,25 @@ private theorem unmatchedImplMethodsOfDeclaration_success_structure
       constructor <;> simp
   | cons source rest induction =>
       simp only [unmatchedImplMethodsOfDeclaration] at success
-      by_cases generics :
-          source.value.declaration.value.signature.genericParameters.isSome
-      · simp [generics, bind, Except.bind] at success
-      · simp only [generics, Bool.false_eq_true, if_false] at success
+      cases scopeEq : validateProgramTypeScope
+          (scope.withNames (methodTypeParameterNames
+            source.value.declaration.value.signature)) with
+      | error error =>
+          simp only [scopeEq] at success
+          change Except.error (ProgramSignatureError.typeResolution
+              declaration.id error) = Except.ok methods at success
+          cases success
+      | ok scopeUnit =>
+        cases scopeUnit
+        simp only [scopeEq] at success
         cases duplicateEq : seen.find? fun previous =>
             previous.1 == source.value.declaration.value.signature.name.value with
         | some previous => simp [duplicateEq] at success
         | none =>
             simp only [duplicateEq] at success
-            cases shapeEq : resolveMethodShape environment declaration scope
+            cases shapeEq : resolveMethodShape environment declaration
+                (scope.withNames (methodTypeParameterNames
+                  source.value.declaration.value.signature))
                 source.value.declaration.value.signature with
             | error error => simp [shapeEq, bind, Except.bind] at success
             | ok shape =>
@@ -2323,8 +2387,9 @@ private theorem unmatchedImplMethodsOfDeclaration_success_structure
                       · exact restStructure.method_parameter_names_nodup method
                           member
 
-/-- Implementation-method collection gives no method type parameters of its
-own: a method that declares them is refused (`implMethodLocalGenerics`). -/
+/-- Implementation-method collection gives each method its own type parameters,
+owned by the implementation at the indices after the scope's
+(`methodTypeParametersOf`). -/
 private theorem unmatchedImplMethodsOfDeclaration_success_typeParameters
     {environment : ProgramEnvironment} {declaration : ProgramDeclaration}
     {scope : ProgramTypeScope} {sources : List Syntax.ImplMethod}
@@ -2332,7 +2397,8 @@ private theorem unmatchedImplMethodsOfDeclaration_success_typeParameters
     {methods : List UnmatchedProgramImplMethod}
     (success : unmatchedImplMethodsOfDeclaration environment declaration scope
       sources index seen = .ok methods) :
-    ∀ method, method ∈ methods → method.typeParameters = [] := by
+    ∀ method, method ∈ methods → ∃ names, method.typeParameters =
+      methodTypeParametersOf declaration.id scope.genericParameters.length names := by
   induction sources generalizing index seen methods with
   | nil =>
       change Except.ok [] = Except.ok methods at success
@@ -2341,16 +2407,25 @@ private theorem unmatchedImplMethodsOfDeclaration_success_typeParameters
       simp
   | cons source rest induction =>
       simp only [unmatchedImplMethodsOfDeclaration] at success
-      by_cases generics :
-          source.value.declaration.value.signature.genericParameters.isSome
-      · simp [generics, bind, Except.bind] at success
-      · simp only [generics, Bool.false_eq_true, if_false] at success
+      cases scopeEq : validateProgramTypeScope
+          (scope.withNames (methodTypeParameterNames
+            source.value.declaration.value.signature)) with
+      | error error =>
+          simp only [scopeEq] at success
+          change Except.error (ProgramSignatureError.typeResolution
+              declaration.id error) = Except.ok methods at success
+          cases success
+      | ok scopeUnit =>
+        cases scopeUnit
+        simp only [scopeEq] at success
         cases duplicateEq : seen.find? fun previous =>
             previous.1 == source.value.declaration.value.signature.name.value with
         | some previous => simp [duplicateEq] at success
         | none =>
             simp only [duplicateEq] at success
-            cases shapeEq : resolveMethodShape environment declaration scope
+            cases shapeEq : resolveMethodShape environment declaration
+                (scope.withNames (methodTypeParameterNames
+                  source.value.declaration.value.signature))
                 source.value.declaration.value.signature with
             | error error => simp [shapeEq, bind, Except.bind] at success
             | ok shape =>
@@ -2367,7 +2442,7 @@ private theorem unmatchedImplMethodsOfDeclaration_success_typeParameters
                     intro method member
                     simp only [List.mem_cons] at member
                     rcases member with rfl | member
-                    · rfl
+                    · exact ⟨_, rfl⟩
                     · exact induction restEq method member
 
 /-- Check a source-ordered list of required values against an available list,
@@ -2886,7 +2961,8 @@ theorem mem_impliedConditions_of_mem {conditions required : List ProgramPredicat
 
 /-- One source method of an implementation of the builtin `Int`, against the
 builtin's one method `fromInteger(x: integer) returns (T)` at the head's subject
-`T`: a method of another name is extra; its one parameter is an `integer` and
+`T`: a method of another name is extra; it has no type parameters of its own, as
+the builtin method has none; its one parameter is an `integer` and
 its result the subject, each comptime or not, as upstream's `Int` types the
 method `integer -> T` and stages both; and its `where` predicates are among the
 implementation's, as the builtin method has none of its own. -/
@@ -2896,6 +2972,9 @@ private def validateBuiltinIntMethod
     Except ProgramSignatureError Unit :=
   if method.name ≠ "fromInteger" then
     .error (.extraImplMethod method.id method.name)
+  else if method.typeParameters ≠ [] then
+    .error (.implMethodTypeParameterMismatch method.id
+      (builtinIntMethodId implementation) 0 method.typeParameters.length)
   else if method.parameterTypes ≠ [.integer] ∨
       TypeSystem.Ty.productMany method.returnTypes ≠ subject then
     .error (.implMethodSignatureMismatch method.id
@@ -2959,10 +3038,12 @@ private theorem validateBuiltinIntMethod_success
   · rename_i named
     split at success
     · cases success
-    · rename_i shaped
-      exact ⟨Classical.not_not.mp named,
-        Classical.not_not.mp (not_or.mp shaped).1,
-        validateContained_success success⟩
+    · split at success
+      · cases success
+      · rename_i shaped
+        exact ⟨Classical.not_not.mp named,
+          Classical.not_not.mp (not_or.mp shaped).1,
+          validateContained_success success⟩
 
 private theorem validateBuiltinIntMethods_success
     {implementation : Resolved.DeclarationId} {subject : TypeSystem.Ty}
@@ -3641,7 +3722,8 @@ private theorem traitSignatureOfDeclaration_success_header
     signature.id = declaration.id ∧
       signature.parameters = declarationParameters declaration ∧
       TraitSignatureStructuralWellFormed signature ∧
-      ∀ method, method ∈ signature.methods → method.typeParameters = [] := by
+      ∀ method, method ∈ signature.methods → ∃ names, method.typeParameters =
+        methodTypeParametersOf declaration.id declaration.genericParameters.length names := by
   cases scopeEq : validateProgramTypeScope
       (ProgramTypeScope.ofDeclaration declaration) with
   | error error =>
@@ -3720,8 +3802,8 @@ private theorem traitSignatureOfDeclaration_success_structure
     TraitSignatureStructuralWellFormed signature :=
   (traitSignatureOfDeclaration_success_header success).2.2.1
 
-/-- A collected trait's method has no type parameters of its own yet, so its
-row is its trait's. -/
+/-- A collected trait method's row, its trait's parameters and then its own, is
+canonical. -/
 private theorem traitSignatureOfDeclaration_success_method_parameters
     {environment : ProgramEnvironment} {declaration : ProgramDeclaration}
     {source : Syntax.TraitDecl} {signature : ProgramTraitSignature}
@@ -3732,8 +3814,9 @@ private theorem traitSignatureOfDeclaration_success_method_parameters
         (signature.parameters ++ method.typeParameters) := by
   have header := traitSignatureOfDeclaration_success_header success
   intro method member
-  rw [header.2.2.2 method member, List.append_nil, header.1, header.2.1]
-  exact declarationParameters_wellFormed declaration
+  obtain ⟨names, namesEq⟩ := header.2.2.2 method member
+  rw [namesEq, header.1, header.2.1]
+  exact declarationParameters_append_wellFormed declaration names
 
 private theorem functionSignatureOfDeclaration_success_header
     {environment : ProgramEnvironment} {declaration : ProgramDeclaration}
@@ -4284,19 +4367,22 @@ private theorem implementationSignatureOfDeclaration_success_head_validated
     ImplementationSignatureHeadValidated traits signature :=
   (implementationSignatureOfDeclaration_success_header success).2.2.2
 
-/-- A collected implementation's methods have no type parameters of their own
-yet: its source methods have none (`unmatchedImplMethodsOfDeclaration`), and
-attachment keeps a method's. -/
+/-- A collected implementation's methods have their own type parameters, owned
+by the implementation at the indices after its own: its source methods' are so
+(`unmatchedImplMethodsOfDeclaration`), attachment keeps a method's, and the
+builtin `Int`'s method has none. -/
 private theorem implementationSignatureOfDeclaration_success_method_typeParameters
     {environment : ProgramEnvironment} {declaration : ProgramDeclaration}
     {traits : List ProgramTraitSignature} {source : Syntax.ImplDecl}
     {signature : ProgramImplementationSignature}
     (success : implementationSignatureOfDeclaration environment declaration
       traits source = .ok signature) :
-    ∀ method, method ∈ signature.methods → method.typeParameters = [] := by
+    ∀ method, method ∈ signature.methods → ∃ names, method.typeParameters =
+      methodTypeParametersOf declaration.id declaration.genericParameters.length names := by
   have satisfies : Except.SuccessSatisfies
       (fun result : ProgramImplementationSignature =>
-        ∀ method, method ∈ result.methods → method.typeParameters = [])
+        ∀ method, method ∈ result.methods → ∃ names, method.typeParameters =
+          methodTypeParametersOf declaration.id declaration.genericParameters.length names)
       (implementationSignatureOfDeclaration environment declaration traits
         source) := by
     cases scopeEq : validateProgramTypeScope
@@ -4333,7 +4419,7 @@ private theorem implementationSignatureOfDeclaration_success_method_typeParamete
                 intro methodsChecked
                 intro method member
                 obtain ⟨original, _, rfl⟩ := List.mem_map.mp member
-                rfl
+                exact ⟨[], rfl⟩
             | declaration declared =>
                 dsimp only
                 cases traitEq : traits.find? fun candidate =>
@@ -4366,8 +4452,8 @@ private theorem implementationSignatureOfDeclaration_success_method_typeParamete
                     exact unmatchedNone unmatched unmatchedMember
   simpa [success, Except.SuccessSatisfies] using satisfies
 
-/-- A collected implementation's method has no type parameters of its own yet,
-so its row is its implementation's. -/
+/-- A collected implementation method's row, its implementation's parameters and
+then its own, is canonical. -/
 private theorem implementationSignatureOfDeclaration_success_method_parameters
     {environment : ProgramEnvironment} {declaration : ProgramDeclaration}
     {traits : List ProgramTraitSignature} {source : Syntax.ImplDecl}
@@ -4379,9 +4465,10 @@ private theorem implementationSignatureOfDeclaration_success_method_parameters
         (signature.parameters ++ method.typeParameters) := by
   have header := implementationSignatureOfDeclaration_success_header success
   intro method member
-  rw [implementationSignatureOfDeclaration_success_method_typeParameters success
-      method member, List.append_nil, header.1, header.2.1]
-  exact declarationParameters_wellFormed declaration
+  obtain ⟨names, namesEq⟩ :=
+    implementationSignatureOfDeclaration_success_method_typeParameters success method member
+  rw [namesEq, header.1, header.2.1]
+  exact declarationParameters_append_wellFormed declaration names
 
 private theorem all_mem_append_singleton {value : Type} {property : value → Prop}
     {values : List value} {last : value}

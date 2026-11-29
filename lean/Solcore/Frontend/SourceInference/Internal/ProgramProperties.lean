@@ -3309,7 +3309,7 @@ theorem checkFunctionBody_success_body_inferenceProperties
             {
               environment
               signatures
-              scope := .ofDeclaration declaration
+              scope := .ofDeclaration declaration signature.typeParameterNames
               typeParameters := signature.scheme.parameters
               assumptions := signature.scheme.predicates
             }

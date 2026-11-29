@@ -29,7 +29,7 @@ open Frontend SourceInference TypeSystem SourceInferenceSoundness
 
 def context (environment : ProgramEnvironment) (signatures : ProgramSignatures)
     (signature : ProgramFunctionSignature) (declaration : ProgramDeclaration) : SourceInference.Context :=
-  { environment, signatures, scope := .ofDeclaration declaration,
+  { environment, signatures, scope := .ofDeclaration declaration signature.typeParameterNames,
     typeParameters := signature.scheme.parameters, assumptions := signature.scheme.predicates }
 
 def initial (signature : ProgramFunctionSignature) (declaration : ProgramDeclaration) : State :=

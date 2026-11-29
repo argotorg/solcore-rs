@@ -1054,7 +1054,7 @@ example
             {
               environment
               signatures
-              scope := .ofDeclaration declaration
+              scope := .ofDeclaration declaration signature.typeParameterNames
               typeParameters := signature.scheme.parameters
               assumptions := signature.scheme.predicates
             }
@@ -1073,7 +1073,7 @@ example
                 {
                   environment
                   signatures
-                  scope := .ofDeclaration declaration
+                  scope := .ofDeclaration declaration signature.typeParameterNames
                   typeParameters := signature.scheme.parameters
                   assumptions := signature.scheme.predicates
                 }
@@ -4392,11 +4392,16 @@ private def testMethodFailures : IO Unit := do
     | .duplicateImplMethod _ "add" 0 1 => true
     | _ => false
   expectSingleError (String.intercalate "\n" [
-    "trait Add<T> { function add<U>(value: T) returns (T); }",
-    "impl Add<word> {}"
+    "trait Add<T> { function add<U>(value: T, other: U) returns (T); }",
+    "impl Add<word> { function add(value: word, other: word) returns (word) { return value; } }"
   ]) fun error => match error with
-    | .traitMethodLocalGenerics { methodIndex := 0, .. } => true
+    | .implMethodTypeParameterMismatch { methodIndex := 0, .. } { methodIndex := 0, .. } 1 0 =>
+        true
     | _ => false
+  expectSingleError "trait Add<T> { function add<T>(value: T) returns (T); }"
+    fun error => match error with
+      | .typeResolution _ (.duplicateGenericParameter "T" 0 1) => true
+      | _ => false
 
 /-- The one method of the one implementation that a source's signatures collect. -/
 private def collectedImplMethod (label content : String) :

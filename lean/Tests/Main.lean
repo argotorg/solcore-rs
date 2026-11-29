@@ -80,6 +80,7 @@ import Solcore.Test.Frontend.StagedCalls
 import Solcore.Test.Frontend.MatchBinderStages
 import Solcore.Test.Frontend.OperatorImplementations
 import Solcore.Test.Frontend.TraitMethodCalls
+import Solcore.Test.Frontend.MethodTypeParameters
 import Solcore.Test.Frontend.OperatorMethodCalls
 import Solcore.Test.Frontend.IntImplementations
 import Solcore.Test.Frontend.LiteralTargets
@@ -1044,6 +1045,7 @@ def staticSemanticsSpineTests : IO Unit := do
   Tests.MatchBinderStages.run
   Tests.OperatorImplementations.run
   Tests.TraitMethodCalls.run
+  Tests.MethodTypeParameters.run
   Tests.OperatorMethodCalls.run
   Tests.IntImplementations.run
   Tests.LiteralTargets.run

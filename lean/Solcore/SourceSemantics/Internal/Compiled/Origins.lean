@@ -239,7 +239,7 @@ theorem checkFunctionBody_inference_nodes
     ∃ declaration body substitution,
       environment.declaration? signature.id = some declaration ∧
       Detail.inferStatementsFuel fuel
-        { environment, signatures, scope := .ofDeclaration declaration,
+        { environment, signatures, scope := .ofDeclaration declaration signature.typeParameterNames,
           typeParameters := signature.scheme.parameters,
           assumptions := signature.scheme.predicates }
         signature.source.value.body.value (TypeSystem.Ty.productMany signature.returnTypes)
@@ -268,7 +268,7 @@ theorem compile_inferred_local_reads
       Detail.inferStatementsFuel options.checkingFuel
         { environment := compiled.program.environment,
           signatures := compiled.program.signatures,
-          scope := .ofDeclaration declaration,
+          scope := .ofDeclaration declaration signature.typeParameterNames,
           typeParameters := signature.scheme.parameters,
           assumptions := signature.scheme.predicates }
         signature.source.value.body.value (TypeSystem.Ty.productMany signature.returnTypes)
@@ -381,7 +381,7 @@ structure BodyRun (environment : ProgramEnvironment) (signatures : ProgramSignat
   substitution : Substitution
   declared : environment.declaration? signature.id = some declaration
   inferred : Detail.inferStatementsFuel fuel
-    {environment, signatures, scope := .ofDeclaration declaration,
+    {environment, signatures, scope := .ofDeclaration declaration signature.typeParameterNames,
       typeParameters := signature.scheme.parameters, assumptions := signature.scheme.predicates}
     signature.source.value.body.value (Ty.productMany signature.returnTypes)
     (State.initial declaration.id
@@ -573,7 +573,7 @@ structure InferredSelectedBody (compiled : SourceCoreCompiler.Compiled)
   substitution : Substitution
   inferred : Detail.inferStatementsFuel fuel
     { environment := compiled.program.environment, signatures := compiled.program.signatures,
-      scope := .ofDeclaration declaration, typeParameters := signature.scheme.parameters,
+      scope := .ofDeclaration declaration signature.typeParameterNames, typeParameters := signature.scheme.parameters,
       assumptions := signature.scheme.predicates }
     signature.source.value.body.value (Ty.productMany signature.returnTypes)
     (State.initial declaration.id
@@ -859,7 +859,7 @@ theorem compile_local_lookup_events
       Detail.inferStatementsFuel options.checkingFuel
         { environment := compiled.program.environment,
           signatures := compiled.program.signatures,
-          scope := .ofDeclaration declaration,
+          scope := .ofDeclaration declaration signature.typeParameterNames,
           typeParameters := signature.scheme.parameters,
           assumptions := signature.scheme.predicates }
         signature.source.value.body.value (TypeSystem.Ty.productMany signature.returnTypes)
@@ -911,7 +911,7 @@ theorem compile_local_obligations
       Detail.inferStatementsFuel options.checkingFuel
         { environment := compiled.program.environment,
           signatures := compiled.program.signatures,
-          scope := .ofDeclaration declaration,
+          scope := .ofDeclaration declaration signature.typeParameterNames,
           typeParameters := signature.scheme.parameters,
           assumptions := signature.scheme.predicates }
         signature.source.value.body.value (TypeSystem.Ty.productMany signature.returnTypes)

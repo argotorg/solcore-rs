@@ -1363,7 +1363,7 @@ private def checkFunctionBodyResult (environment : ProgramEnvironment)
   let context : Context := {
     environment
     signatures
-    scope := .ofDeclaration declaration
+    scope := .ofDeclaration declaration signature.typeParameterNames
     typeParameters := signature.scheme.parameters
     assumptions := signature.scheme.predicates
   }
@@ -1432,7 +1432,7 @@ theorem checkFunctionBody_success_witness
             {
               environment
               signatures
-              scope := .ofDeclaration declaration
+              scope := .ofDeclaration declaration signature.typeParameterNames
               typeParameters := signature.scheme.parameters
               assumptions := signature.scheme.predicates
             }
@@ -1449,7 +1449,7 @@ theorem checkFunctionBody_success_witness
                 {
                   environment
                   signatures
-                  scope := .ofDeclaration declaration
+                  scope := .ofDeclaration declaration signature.typeParameterNames
                   typeParameters := signature.scheme.parameters
                   assumptions := signature.scheme.predicates
                 }
@@ -1488,14 +1488,15 @@ theorem checkFunctionBody_success_witness
                 {
                   environment
                   signatures
-                  scope := .ofDeclaration declaration
+                  scope := .ofDeclaration declaration signature.typeParameterNames
                   typeParameters := signature.scheme.parameters
                   assumptions := signature.scheme.predicates
                 }
                 signature.source.value.body.value
                 (Ty.productMany signature.returnTypes)
                 (State.initial
-                  (ProgramTypeScope.ofDeclaration declaration).genericOwner
+                  (ProgramTypeScope.ofDeclaration declaration
+                    signature.typeParameterNames).genericOwner
                   ((signature.parameterNames.zip signature.parameterTypes).map
                     fun parameter => (parameter.1, Scheme.mono parameter.2))
                   signature.parameterComptime
@@ -1519,7 +1520,7 @@ theorem checkFunctionBody_success_witness
                         {
                           environment
                           signatures
-                          scope := .ofDeclaration declaration
+                          scope := .ofDeclaration declaration signature.typeParameterNames
                           typeParameters := signature.scheme.parameters
                           assumptions := signature.scheme.predicates
                         }

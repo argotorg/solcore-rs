@@ -31,12 +31,24 @@ structure ProgramTypeScope where
 
 namespace ProgramTypeScope
 
-/-- Resolve types in the scope introduced by one cataloged declaration. -/
-def ofDeclaration (declaration : ProgramDeclaration) : ProgramTypeScope := {
+/-- Resolve types in the scope introduced by one cataloged declaration, and then
+by a method's own type parameters (`names`), which follow its declaration's; with
+none, the scope is the declaration's. -/
+def ofDeclaration (declaration : ProgramDeclaration) (names : List String := []) :
+    ProgramTypeScope := {
   currentModule := declaration.id.moduleId
   genericOwner := declaration.id
-  genericParameters := declaration.genericParameters
+  genericParameters := match names with
+    | [] => declaration.genericParameters
+    | names => declaration.genericParameters ++ names
 }
+
+/-- The scope, and then a method's own type parameters (`names`); with none, the
+scope itself. -/
+def withNames (scope : ProgramTypeScope) (names : List String) : ProgramTypeScope :=
+  { scope with genericParameters := match names with
+    | [] => scope.genericParameters
+    | names => scope.genericParameters ++ names }
 
 end ProgramTypeScope
 

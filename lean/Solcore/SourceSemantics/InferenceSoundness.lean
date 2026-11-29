@@ -333,7 +333,7 @@ theorem checkedBodyStatementsHaveType_of_inferStatementsFuel_sound
       {
         environment
         signatures
-        scope := .ofDeclaration declaration
+        scope := .ofDeclaration declaration signature.typeParameterNames
         typeParameters := signature.scheme.parameters
         assumptions := signature.scheme.predicates
       }
@@ -350,7 +350,7 @@ theorem checkedBodyStatementsHaveType_of_inferStatementsFuel_sound
         {
           environment
           signatures
-          scope := .ofDeclaration declaration
+          scope := .ofDeclaration declaration signature.typeParameterNames
           typeParameters := signature.scheme.parameters
           assumptions := signature.scheme.predicates
         } result).signatures := by
@@ -398,7 +398,7 @@ theorem checkedBodyStatementsHaveType_of_inferStatementsFuel_sound
         {
           environment
           signatures
-          scope := .ofDeclaration declaration
+          scope := .ofDeclaration declaration signature.typeParameterNames
           typeParameters := signature.scheme.parameters
           assumptions := signature.scheme.predicates
         } result).solvedRequirements := by
@@ -417,7 +417,7 @@ theorem checkedBodyStatementsHaveType_of_inferStatementsFuel_sound
         {
           environment
           signatures
-          scope := .ofDeclaration declaration
+          scope := .ofDeclaration declaration signature.typeParameterNames
           typeParameters := signature.scheme.parameters
           assumptions := signature.scheme.predicates
         } result).assumptions ⊆ canonicalContext.assumptions := by
