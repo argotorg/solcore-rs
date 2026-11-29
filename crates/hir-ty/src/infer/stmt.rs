@@ -282,6 +282,10 @@ impl<'db> InferCtx<'db> {
             let pat_ty = self.infer_pat_expected(body, *pat, Some(scrutinee.clone()));
             self.unify_pat(body, *pat, scrutinee.clone(), pat_ty);
         }
+        if let Some(guard) = arm.guard {
+            let bool_ty = self.bool();
+            self.infer_expr_expected(body, guard, Some(bool_ty));
+        }
         let ty = self.infer_stmt_sequence(body, &arm.body);
         self.pop_sail_scope();
         ty

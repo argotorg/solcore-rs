@@ -61,6 +61,7 @@ function solcoreMonarchFallback(): Monaco.languages.IMonarchLanguage {
       "while",
       "unchecked",
       "new",
+      "when",
       "switch",
       "type",
       "case",

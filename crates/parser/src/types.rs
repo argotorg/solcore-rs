@@ -715,8 +715,19 @@ pub(crate) struct ParsedMatchArm<'src> {
     pub(crate) span: LexSpan,
     /// Patterns matched by the arm.
     pub(crate) pats: Vec<ParsedPat<'src>>,
+    /// Guard that must hold for the arm to run.
+    pub(crate) guard: Option<ParsedGuard<'src>>,
     /// Body statements.
     pub(crate) body: Vec<ParsedStmt<'src>>,
+}
+
+/// Parsed `when (<expr>)` guard of a match arm.
+#[derive(Debug, Clone)]
+pub(crate) struct ParsedGuard<'src> {
+    /// Span of the contextual `when` keyword.
+    pub(crate) kw: LexSpan,
+    /// Guard condition.
+    pub(crate) expr: ParsedExpr<'src>,
 }
 
 /// Parsed statement.

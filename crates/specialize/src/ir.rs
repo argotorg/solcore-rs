@@ -475,6 +475,7 @@ pub enum MonoExprKind<'db> {
 pub struct MonoArm<'db> {
     pub span: Span<'db>,
     pub pats: Vec<MonoPat<'db>>,
+    pub guard: Option<MonoExpr<'db>>,
     pub body: Vec<MonoStmt<'db>>,
 }
 

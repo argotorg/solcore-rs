@@ -408,6 +408,7 @@ impl<'db> Driver<'db> {
                     arms: vec![MonoArm {
                         span,
                         pats: vec![pat],
+                        guard: None,
                         body: vec![MonoStmt {
                             span,
                             kind: MonoStmtKind::Return(Some(result)),
@@ -858,6 +859,7 @@ impl<'db> Driver<'db> {
                     arms.push(MonoArm {
                         span,
                         pats: vec![pat],
+                        guard: None,
                         body: vec![abi_return(result, span)],
                     });
                 }
@@ -1003,6 +1005,7 @@ impl<'db> Driver<'db> {
                         arms: vec![MonoArm {
                             span,
                             pats: vec![pat],
+                            guard: None,
                             body: decode_body,
                         }],
                     },

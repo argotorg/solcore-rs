@@ -109,6 +109,7 @@ fn structural_matches_do_not_skip_runtime_literal_decisions() {
             .map(|arm| MonoArm {
                 span,
                 pats: vec![arm.pat.clone()],
+                guard: None,
                 body: vec![MonoStmt {
                     span,
                     kind: MonoStmtKind::Return(Some(arm.expr.clone())),

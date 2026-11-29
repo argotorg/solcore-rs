@@ -295,6 +295,9 @@ impl<'db> Visitor<'db> for StmtEffectsCollector<'_, 'db> {
                     self.locals = locals.clone();
                     self.locals
                         .extend(pattern_bindings(&arm.pats).into_iter().map(|id| id.name));
+                    if let Some(guard) = &arm.guard {
+                        self.visit_expr(guard);
+                    }
                     for stmt in &arm.body {
                         self.visit_stmt(stmt);
                     }
@@ -1393,6 +1396,32 @@ impl<'db> Evaluator<'db> {
         (env, comptime_env, out)
     }
 
+    fn match_known_arm(
+        &mut self,
+        env: &VEnv<'db>,
+        comptime_env: &CEnv,
+        scrutinees: &[MonoExpr<'db>],
+        arms: &[MonoArm<'db>],
+    ) -> Option<MatchedArm<'db>> {
+        let mut start = 0;
+        loop {
+            let mut matched = match_arms_with(env, scrutinees, &arms[start..], |expr| {
+                self.expr_is_known_value(expr)
+            })?;
+            matched.index += start;
+            let Some(guard) = arms[matched.index].guard.clone() else {
+                return Some(matched);
+            };
+            let guard_comptime =
+                self.with_known_env_bindings_comptime(&matched.env, comptime_env.clone());
+            let guard = self.eval_expr(&matched.env, &guard_comptime, guard);
+            if known_bool(self.db, &guard)? {
+                return Some(matched);
+            }
+            start = matched.index + 1;
+        }
+    }
+
     fn eval_match_input(
         &mut self,
         type_reg: &mut TypeReg<'db>,
@@ -1408,9 +1437,7 @@ impl<'db> Evaluator<'db> {
             arms,
         } = input;
         if scrutinees.iter().all(|expr| self.expr_is_known_value(expr)) {
-            let matched = match_arms_with(&env, &scrutinees, &arms, |expr| {
-                self.expr_is_known_value(expr)
-            });
+            let matched = self.match_known_arm(&env, &comptime_env, &scrutinees, &arms);
             if let Some(matched) = matched {
                 // Desugared `if` regions retain the explicit blocks that
                 // represent their source scopes; do not add a match arm scope.
@@ -1673,6 +1700,14 @@ impl<'db> Evaluator<'db> {
                     &mut arm_env,
                     &mut arm_comptime_env,
                 );
+                let guard = arm.guard.clone().and_then(|guard| {
+                    let mut guard_env = arm_env.clone();
+                    guard_env.extend(known.env.clone());
+                    let guard_comptime =
+                        self.with_known_env_bindings_comptime(&guard_env, arm_comptime_env.clone());
+                    let guard = self.eval_expr(&guard_env, &guard_comptime, guard);
+                    (known_bool(self.db, &guard) != Some(true)).then_some(guard)
+                });
                 let (arm_end_env, _, body) = if source_if {
                     self.eval_stmts_in_scope(
                         type_reg,
@@ -1724,7 +1759,12 @@ impl<'db> Evaluator<'db> {
                         (!specialize_columns || !self.expr_is_known_value(scrutinee)).then_some(pat)
                     })
                     .collect();
-                MonoArm { body, pats, ..arm }
+                MonoArm {
+                    body,
+                    pats,
+                    guard,
+                    ..arm
+                }
             })
             .collect::<Vec<_>>();
         let mut arms = arms;
@@ -3462,9 +3502,7 @@ impl<'db> Evaluator<'db> {
                             || (self.value_contains_callable(expr)
                                 && expr_is_pure(expr, &self.comptime_pure_funs))
                     }) {
-                        let matched = match_arms_with(&env, &scrutinees, &arms, |expr| {
-                            self.expr_is_known_value(expr)
-                        });
+                        let matched = self.match_known_arm(&env, &comptime_env, &scrutinees, &arms);
                         if let Some(matched) = matched {
                             let result = if self.if_stmt_spans.contains(&stmt.span) {
                                 let body = self.select_source_branch(

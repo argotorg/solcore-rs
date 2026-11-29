@@ -868,6 +868,9 @@ impl<'db> BodyCollector<'db> {
                     for pat in &arm.pats {
                         self.pat(*pat);
                     }
+                    if let Some(guard) = arm.guard {
+                        self.expr(guard);
+                    }
                     for stmt in &arm.body {
                         self.stmt(*stmt);
                     }

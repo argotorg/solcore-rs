@@ -344,6 +344,8 @@ pub struct MatchArm<'db> {
     pub span: Span<'db>,
     /// Patterns matched against the statement scrutinees.
     pub pats: Vec<Id<Pat<'db>>>,
+    /// Guard that must evaluate to `true` for the arm to run.
+    pub guard: Option<Id<Expr<'db>>>,
     /// Body statements for this arm.
     pub body: Vec<Id<Stmt<'db>>>,
 }

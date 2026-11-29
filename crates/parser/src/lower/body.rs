@@ -602,8 +602,16 @@ impl<'db, 'a> LoweringCtx<'db, 'a> {
                 .into_iter()
                 .map(|pat| lower_parsed_pat(self, anchor, base_start, pat, arenas))
                 .collect();
+            let guard = arm
+                .guard
+                .map(|guard| self.lower_expr(anchor, base_start, guard.expr, arenas));
             let body = self.lower_stmt_block(anchor, base_start, arm.body, arenas);
-            lowered_arms.push(function::MatchArm { span, pats, body });
+            lowered_arms.push(function::MatchArm {
+                span,
+                pats,
+                guard,
+                body,
+            });
         }
         let arms = lowered_arms;
         function::StmtKind::Match { scrutinees, arms }

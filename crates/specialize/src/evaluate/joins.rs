@@ -1200,6 +1200,7 @@ impl<'db> Evaluator<'db> {
                     ty: word,
                     kind: pat,
                 }],
+                guard: None,
                 body: vec![MonoStmt {
                     span,
                     kind: MonoStmtKind::Return(Some(call)),
