@@ -322,7 +322,8 @@ theorem reached_expressions [RecursiveStageMeaning.FaultTokens faults]
         valuePorts (CellAwareInvocationNamedValueBounds.included_root profile)
         (fun represented shape => CellAwareInvocationAcceptedIndirectReceipts.origins profile represented shape)
         (fun represented => CellAwareInvocationAcceptedIndirectReceipts.named_origins profile represented)
-        gateFaults guardFrames preservedApplications)
+        gateFaults guardFrames
+        (fun plan either => preservedApplications plan (either.resolve_right fun impossible => impossible)))
   · exact reached_reflects generation record called closed lambdas caller sameNamed member issued inputs native
       profile owner keyPhysical registry invocation faults fuel sourceEq runtime covers sameLedger size
       (reflects generation record called owner keyPhysical registry invocation faults fuel sourceEq extension reads
@@ -335,7 +336,8 @@ theorem reached_expressions [RecursiveStageMeaning.FaultTokens faults]
         valuePorts (CellAwareInvocationNamedValueBounds.included_root profile)
         (fun represented shape => CellAwareInvocationAcceptedIndirectReceipts.origins profile represented shape)
         (fun represented => CellAwareInvocationAcceptedIndirectReceipts.named_origins profile represented)
-        gateFaults guardFrames reflectedApplications)
+        gateFaults guardFrames
+        (fun plan either => reflectedApplications plan (either.resolve_right fun impossible => impossible)))
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedNestedExpressions
 end

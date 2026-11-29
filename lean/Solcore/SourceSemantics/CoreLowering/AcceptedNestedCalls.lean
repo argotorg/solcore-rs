@@ -725,6 +725,17 @@ theorem RuntimeContracts.accepts {plan : SourceCompilationPlan.Plan} (runtime : 
   · exact .effectful effectful
   · exact .ordinary effectful (arguments_accept unstaged parameters arity) (.ordinary unstaged)
 
+/-- The regime of the nested indirect sites: an indirect site needs the callable
+table to record no lambda, or the regime's condition. Main's regime, the
+default instance, has no condition, so its indirect sites are main's; a route
+that applies the closures of accepted lambda sites sets its own. -/
+class IndirectRegime where
+  holds : Prop
+
+/-- Main's regime: an indirect site needs the callable table to record no
+lambda. -/
+instance (priority := low) IndirectRegime.main : IndirectRegime := ⟨False⟩
+
 /-- Sites of the nested closure: the first subset's forms with nested
 children, direct calls with nested arguments whose instantiation the caller's
 family admits, builtin conversions with a nested argument, mapping indices
@@ -734,10 +745,10 @@ elements, constructor applications with nested arguments, array forms of
 the heads' shapes with nested children, named function values whose
 instantiation the plan records, and uncoerced indirect calls with a nested
 callee and nested arguments, in a family that admits every planned
-instantiation, in a program whose callable table records no lambda and whose
-planned instantiations have runtime contracts, in the order the Source
-evaluates them. -/
-inductive Nested {checked : SourceCoreCompatibleCatalog.Checked}
+instantiation, in a program whose callable table records no lambda or that
+meets the regime's condition and whose planned instantiations have runtime
+contracts, in the order the Source evaluates them. -/
+inductive Nested {checked : SourceCoreCompatibleCatalog.Checked} [regime : IndirectRegime]
     (prepared : Prepared checked) (named : SourceCoreGeneralFunctions.Function)
     (source : TypedSource) (called : DeclarationInstantiation → Prop) : ExpressionId → Prop where
   | literal {id} (site : Site prepared named source id)
@@ -799,7 +810,7 @@ inductive Nested {checked : SourceCoreCompatibleCatalog.Checked}
       Nested prepared named source called id
   | indirect {id callee ids metadata} (site : IndirectSite prepared named source id callee ids metadata)
       (covers : CoversPlan prepared.base.plan called)
-      (noLambdas : NoLambdas prepared.ancestry.graph.inputs.callable.table)
+      (noLambdas : NoLambdas prepared.ancestry.graph.inputs.callable.table ∨ regime.holds)
       (runtime : RuntimeContracts prepared.base.plan)
       (calleeChild : Nested prepared named source called callee)
       (arguments : ∀ argument ∈ ids, Nested prepared named source called argument) :
@@ -823,7 +834,7 @@ the compiler's value receipt and the authority of its selected header; and an
 indirect call keeps the compiler's indirect-call receipt, its prepared call
 site, its original metadata, the row's sidecar, the two whole-program premises
 and the receipts of its callee and of every argument at its lowered code. -/
-inductive NestedTree (whole : SourceCoreUnifiedCompilation.Compiled)
+inductive NestedTree [regime : IndirectRegime] (whole : SourceCoreUnifiedCompilation.Compiled)
     (headers : List (CallableIndexedOwnedFunctionValues.Header whole (Program.ofChecked whole.sourceProgram)))
     (called : DeclarationInstantiation → Prop) (compilation : SourceCoreFunctions.Context)
     (readFuel : Nat) (solved : List SolvedRequirement) (source : TypedSource)
@@ -1140,7 +1151,7 @@ inductive NestedTree (whole : SourceCoreUnifiedCompilation.Compiled)
       (functionType : policy.callables.functionType = CallableContract.functionType)
       (caller : SourceCoreStageContracts.prepareSidecar whole.indexed.base.plan prepared.site.caller = .ok sidecar)
       (covers : CoversPlan whole.indexed.base.plan called)
-      (noLambdas : NoLambdas whole.indexed.ancestry.graph.inputs.callable.table)
+      (noLambdas : NoLambdas whole.indexed.ancestry.graph.inputs.callable.table ∨ regime.holds)
       (calleeTree : NestedTree whole headers called compilation readFuel solved source sourceContext reasonAt scope
         callee compiler.calleeCode)
       (lengths : ids.length = compiler.codes.length)
@@ -1151,7 +1162,7 @@ inductive NestedTree (whole : SourceCoreUnifiedCompilation.Compiled)
       NestedTree whole headers called compilation readFuel solved source sourceContext reasonAt scope id lowered
 
 section Embedding
-variable {checked : SourceCoreCompatibleCatalog.Checked} {prepared : Prepared checked}
+variable {regime : IndirectRegime} {checked : SourceCoreCompatibleCatalog.Checked} {prepared : Prepared checked}
   {named : SourceCoreGeneralFunctions.Function} {source : TypedSource} {called : DeclarationInstantiation → Prop}
 
 /-- Every first-subset site is a nested site. -/
@@ -1195,7 +1206,7 @@ theorem nested_found {id : ExpressionId} (nested : Nested prepared named source 
 end Embedding
 
 section Projection
-variable {whole : SourceCoreUnifiedCompilation.Compiled}
+variable {regime : IndirectRegime} {whole : SourceCoreUnifiedCompilation.Compiled}
   {headers : List (CallableIndexedOwnedFunctionValues.Header whole (Program.ofChecked whole.sourceProgram))}
   {called : DeclarationInstantiation → Prop} {compilation : SourceCoreFunctions.Context} {readFuel : Nat}
   {solved : List SolvedRequirement} {source : TypedSource} {sourceContext : SourceSemantics.Context}
@@ -1360,7 +1371,7 @@ private theorem indirect_read {callee : ExpressionId} {ids : List ExpressionId}
   · simp [owner, bind, Except.bind] at accepted
 end Reads
 
-variable {whole : SourceCoreUnifiedCompilation.Compiled}
+variable {regime : IndirectRegime} {whole : SourceCoreUnifiedCompilation.Compiled}
   {headers : List (CallableIndexedOwnedFunctionValues.Header whole (Program.ofChecked whole.sourceProgram))}
   {called : DeclarationInstantiation → Prop}
   {named : SourceCoreGeneralFunctions.Function} {diagnostics : SourceCoreDataPlaceFaultSites.Program} {code : Expr}
@@ -2239,7 +2250,7 @@ namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedNested
 open Core Frontend SourceInference GeneralHeap ReadOnly CompatiblePayload CoreProof
 open CallableIndexedOwnedFunctionState
 open CellAwareInvocationExpressionBounds
-open CellAwareInvocationAcceptedNestedTrees (NestedTree)
+open CellAwareInvocationAcceptedNestedTrees (NestedTree IndirectRegime)
 open CallableIndexedOwnedFunctionValues (Header Key OwnedKey)
 open CallableIndexedOwnedPreparedStagedPhysicalDirectHeadBounds (Point)
 open DataPatternValues (ListRel)
@@ -2454,7 +2465,7 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled}
   (wellFormed : ProgramWellFormed (Program.ofChecked compiled.sourceProgram))
   (runtime : Dynamic.SourceRuntimeValid (Program.ofChecked compiled.sourceProgram) context invocation.source)
   (covers : invocation.evidence.Covers context)
-  {called : DeclarationInstantiation → Prop}
+  {called : DeclarationInstantiation → Prop} {regime : IndirectRegime}
 
 local notation "valueModel" => CompatibleAmbientHeap.payloadModel compiled.compatible.checked rawRegistry functions
 
@@ -2473,7 +2484,7 @@ variable (namedIncluded : CellAwareInvocationNamedValueBounds.NamedValuesInclude
     SourceView sidecar.source invocation.source ∧ NodeOccurrencesUnique sidecar.source ∧
       invocation.guards = CallableLedger.frame sidecar)
   (preservedApplications : CoversPlan compiled.indexed.base.plan called →
-    NoLambdas compiled.indexed.ancestry.graph.inputs.callable.table → ∀ grade,
+    NoLambdas compiled.indexed.ancestry.graph.inputs.callable.table ∨ regime.holds → ∀ grade,
     (∀ header, header ∈ headers → called header.instantiation →
       CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := attachment) (headers := headers)
         (keys := keys) (CompatibleAmbientHeap.payloadModel compiled.compatible.checked rawRegistry functions)
@@ -2482,7 +2493,7 @@ variable (namedIncluded : CellAwareInvocationNamedValueBounds.NamedValuesInclude
       (keys := keys) (CompatibleAmbientHeap.payloadModel compiled.compatible.checked rawRegistry functions)
       registry faults grade)
   (reflectedApplications : CoversPlan compiled.indexed.base.plan called →
-    NoLambdas compiled.indexed.ancestry.graph.inputs.callable.table → ∀ grade,
+    NoLambdas compiled.indexed.ancestry.graph.inputs.callable.table ∨ regime.holds → ∀ grade,
     (∀ header, header ∈ headers → called header.instantiation →
       CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := attachment) (headers := headers)
         (keys := keys) (CompatibleAmbientHeap.payloadModel compiled.compatible.checked rawRegistry functions)
@@ -3485,7 +3496,7 @@ open CallableIndexedOwnedFunctionState
 open CallableIndexedOwnedFunctionValues (Header Key OwnedKey)
 open CellAwareInvocationAcceptedTerminals (children)
 open CellAwareInvocationAcceptedNamedInvocation (rowIndex)
-open CellAwareInvocationAcceptedNestedTrees (Nested NamedValuesOf)
+open CellAwareInvocationAcceptedNestedTrees (Nested NamedValuesOf IndirectRegime)
 open CellAwareInvocationAcceptedCallExpressions (ClosedCalls Ports)
 open GeneralizedLocalInitializerCompilation (namedPolicy namedLowerBody)
 open CellAwareInvocationAcceptedIndirectPremises (CoversPlan NoLambdas)
@@ -3503,7 +3514,7 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
 
 /-- The nested sites as a predicate on the actual accepted receipts of the
 named row. -/
-def Accepted (fuel : Nat) : GenericExpressionMeaning.Certificate :=
+def Accepted [regime : IndirectRegime] (fuel : Nat) : GenericExpressionMeaning.Certificate :=
   fun scope expression lowered => children (rowIndex generation record) fuel scope expression lowered ∧
     Nested whole.indexed named (CallableIndexedNamedGeneration.source named) called expression
 
@@ -3546,7 +3557,8 @@ private theorem reads_lowered {fuel : Nat} {context : SourceSemantics.Context}
 execution at every grade, given the call authority and the application of
 every admitted callee header below the grade. -/
 theorem preserves [RecursiveStageMeaning.FaultTokens faults]
-    [CellAwareInvocationAcceptedConversionFaults.DirtyToken faults] (fuel : Nat) {context : SourceSemantics.Context}
+    [CellAwareInvocationAcceptedConversionFaults.DirtyToken faults] [regime : IndirectRegime] (fuel : Nat)
+    {context : SourceSemantics.Context}
     (sourceEq : invocation.source = (rowIndex generation record).source)
     (extension : SourceCoreRawMetadata.Extends
       (SourceCoreCompatibleValues.Context.initial whole.compatible.checked).registry receiving)
@@ -3583,7 +3595,7 @@ theorem preserves [RecursiveStageMeaning.FaultTokens faults]
       SourceCoreStageContracts.prepareSidecar whole.indexed.base.plan named.signature.key = .ok sidecar →
       invocation.guards = CallableLedger.frame sidecar)
     (preservedApplications : CoversPlan whole.indexed.base.plan called →
-      NoLambdas whole.indexed.ancestry.graph.inputs.callable.table → ∀ grade,
+      NoLambdas whole.indexed.ancestry.graph.inputs.callable.table ∨ regime.holds → ∀ grade,
       (∀ header, header ∈ headers → called header.instantiation →
         CellAwareInvocationAcceptedDirectCalls.PreservesBelow (attachment := fun _ _ _ => True) (headers := headers)
           (keys := keys) model registry faults header grade) →
@@ -3636,7 +3648,8 @@ theorem preserves [RecursiveStageMeaning.FaultTokens faults]
 /-- Every completed native run of an accepted nested site reconstructs an
 independent Source grade, outcome and reached heap. -/
 theorem reflects [RecursiveStageMeaning.FaultTokens faults]
-    [CellAwareInvocationAcceptedConversionFaults.DirtyToken faults] (fuel : Nat) {context : SourceSemantics.Context}
+    [CellAwareInvocationAcceptedConversionFaults.DirtyToken faults] [regime : IndirectRegime] (fuel : Nat)
+    {context : SourceSemantics.Context}
     (sourceEq : invocation.source = (rowIndex generation record).source)
     (extension : SourceCoreRawMetadata.Extends
       (SourceCoreCompatibleValues.Context.initial whole.compatible.checked).registry receiving)
@@ -3673,7 +3686,7 @@ theorem reflects [RecursiveStageMeaning.FaultTokens faults]
       SourceCoreStageContracts.prepareSidecar whole.indexed.base.plan named.signature.key = .ok sidecar →
       invocation.guards = CallableLedger.frame sidecar)
     (reflectedApplications : CoversPlan whole.indexed.base.plan called →
-      NoLambdas whole.indexed.ancestry.graph.inputs.callable.table → ∀ grade,
+      NoLambdas whole.indexed.ancestry.graph.inputs.callable.table ∨ regime.holds → ∀ grade,
       (∀ header, header ∈ headers → called header.instantiation →
         CellAwareInvocationAcceptedDirectCalls.ReflectsBelow (attachment := fun _ _ _ => True) (headers := headers)
           (keys := keys) model registry faults header grade) →
@@ -3790,7 +3803,8 @@ theorem expressions [RecursiveStageMeaning.FaultTokens faults]
       size
       (fun header member admitted below less => (applications header member admitted).1 below
         (Nat.lt_trans less smaller))
-      valuePorts namedIncluded origins namedOrigins gateFaults guardFrames preservedApplications
+      valuePorts namedIncluded origins namedOrigins gateFaults guardFrames
+      (fun plan either => preservedApplications plan (either.resolve_right fun impossible => impossible))
       ⟨generated, closed fuel scope id lowered generated⟩
   · intro size smaller scope id lowered generated
     exact reflects generation record called owner keyPhysical registry invocation faults fuel sourceEq extension
@@ -3799,7 +3813,8 @@ theorem expressions [RecursiveStageMeaning.FaultTokens faults]
       size
       (fun header member admitted below less => (applications header member admitted).2 below
         (Nat.lt_trans less smaller))
-      valuePorts namedIncluded origins namedOrigins gateFaults guardFrames reflectedApplications
+      valuePorts namedIncluded origins namedOrigins gateFaults guardFrames
+      (fun plan either => reflectedApplications plan (either.resolve_right fun impossible => impossible))
       ⟨generated, closed fuel scope id lowered generated⟩
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedNestedExpressions
@@ -4055,7 +4070,7 @@ namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedNested
 open Core Frontend SourceInference
 open CallableIndexedNamedGeneration (Prepared)
 open CellAwareNamedExpressionSyntax (Site site?)
-open CellAwareInvocationAcceptedNestedTrees (Nested RuntimeContracts)
+open CellAwareInvocationAcceptedNestedTrees (Nested RuntimeContracts IndirectRegime)
 open CellAwareInvocationAcceptedDirectSites (DirectSite)
 open CellAwareInvocationAcceptedCallSubsetCheck (ReferenceSite directSite? referenceSite?)
 open CellAwareInvocationAcceptedConversionSites (ConversionReference conversionSite? conversionReference?)
@@ -4109,14 +4124,15 @@ def valueSite? {checked : SourceCoreCompatibleCatalog.Checked} (prepared : Prepa
 
 /-- Proof-producing recognition of one nested site and its children. An
 indirect call is recognized only with a proof that the family admits every
-planned instantiation, which the check cannot decide. -/
-def nested? {checked : SourceCoreCompatibleCatalog.Checked} (prepared : Prepared checked)
+planned instantiation, which the check cannot decide, and with the table's
+check or a proof of the regime's condition (`regime?`). -/
+def nested? {checked : SourceCoreCompatibleCatalog.Checked} [regime : IndirectRegime] (prepared : Prepared checked)
     (named : SourceCoreGeneralFunctions.Function) (source : TypedSource)
     (called : DeclarationInstantiation → Prop) [DecidablePred called] :
     (fuel : Nat) → (id : ExpressionId) → (covers : Option (PLift (CoversPlan prepared.base.plan called)) := none) →
-      Option (PLift (Nested prepared named source called id))
-  | 0, _, _ => none
-  | fuel + 1, id, covers =>
+      (regime? : Option (PLift regime.holds) := none) → Option (PLift (Nested prepared named source called id))
+  | 0, _, _, _ => none
+  | fuel + 1, id, covers, regime? =>
     match site? prepared named source id with
     | some site =>
       match form : site.node.form with
@@ -4126,27 +4142,27 @@ def nested? {checked : SourceCoreCompatibleCatalog.Checked} (prepared : Prepared
       | .tuple [] => some ⟨.literal site (form ▸ .unit)⟩
       | .reference _name (.local _binder) => some ⟨.read site form⟩
       | .unary _operator operand => do
-        let ⟨child⟩ ← nested? prepared named source called fuel operand covers
+        let ⟨child⟩ ← nested? prepared named source called fuel operand covers regime?
         pure ⟨.unary site form child⟩
       | .binary left _operator right => do
-        let ⟨first⟩ ← nested? prepared named source called fuel left covers
-        let ⟨second⟩ ← nested? prepared named source called fuel right covers
+        let ⟨first⟩ ← nested? prepared named source called fuel left covers regime?
+        let ⟨second⟩ ← nested? prepared named source called fuel right covers regime?
         pure ⟨.binary site form first second⟩
       | .conditional condition thenId elseId => do
-        let ⟨test⟩ ← nested? prepared named source called fuel condition covers
-        let ⟨yes⟩ ← nested? prepared named source called fuel thenId covers
-        let ⟨no⟩ ← nested? prepared named source called fuel elseId covers
+        let ⟨test⟩ ← nested? prepared named source called fuel condition covers regime?
+        let ⟨yes⟩ ← nested? prepared named source called fuel thenId covers regime?
+        let ⟨no⟩ ← nested? prepared named source called fuel elseId covers regime?
         pure ⟨.conditional site form test yes no⟩
       | .group inner => do
-        let ⟨child⟩ ← nested? prepared named source called fuel inner covers
+        let ⟨child⟩ ← nested? prepared named source called fuel inner covers regime?
         pure ⟨.group site form child⟩
       | .tuple [left, right] => do
-        let ⟨first⟩ ← nested? prepared named source called fuel left covers
-        let ⟨second⟩ ← nested? prepared named source called fuel right covers
+        let ⟨first⟩ ← nested? prepared named source called fuel left covers regime?
+        let ⟨second⟩ ← nested? prepared named source called fuel right covers regime?
         pure ⟨.pair site form first second⟩
       | .index base key => do
-        let ⟨first⟩ ← nested? prepared named source called fuel base covers
-        let ⟨second⟩ ← nested? prepared named source called fuel key covers
+        let ⟨first⟩ ← nested? prepared named source called fuel base covers regime?
+        let ⟨second⟩ ← nested? prepared named source called fuel key covers regime?
         pure ⟨.index site form first second⟩
       | .reference _name (.builtinFunction function) =>
         match function.conversion? with
@@ -4155,47 +4171,51 @@ def nested? {checked : SourceCoreCompatibleCatalog.Checked} (prepared : Prepared
       | .call _callee _ids (.indirect _metadata) =>
         match CellAwareInvocationAcceptedIndirectSites.indirectSite? prepared named source id, covers with
         | some ⟨callee, ids, _metadata, ⟨indirect⟩⟩, some ⟨plan⟩ =>
-          if noLambdas : NoLambdas prepared.ancestry.graph.inputs.callable.table then
+          let either : Option (PLift (NoLambdas prepared.ancestry.graph.inputs.callable.table ∨ regime.holds)) :=
+            if noLambdas : NoLambdas prepared.ancestry.graph.inputs.callable.table then some ⟨.inl noLambdas⟩
+            else regime?.map fun ⟨holds⟩ => ⟨.inr holds⟩
+          match either with
+          | some ⟨either⟩ =>
             if runtime : RuntimeContracts prepared.base.plan then do
-              let ⟨calleeChild⟩ ← nested? prepared named source called fuel callee covers
-              let ⟨arguments⟩ ← all? (nested? prepared named source called fuel · covers) ids
-              pure ⟨indirect.elim fun indirect => .indirect indirect plan noLambdas runtime calleeChild arguments⟩
+              let ⟨calleeChild⟩ ← nested? prepared named source called fuel callee covers regime?
+              let ⟨arguments⟩ ← all? (nested? prepared named source called fuel · covers regime?) ids
+              pure ⟨indirect.elim fun indirect => .indirect indirect plan either runtime calleeChild arguments⟩
             else none
-          else none
+          | none => none
         | _, _ => none
       | _ => none
     | none =>
       match directSite? prepared named source id with
       | some ⟨_callee, ids, instantiation, site⟩ =>
         if selected : called instantiation then
-          match all? (nested? prepared named source called fuel · covers) ids with
+          match all? (nested? prepared named source called fuel · covers regime?) ids with
           | some ⟨arguments⟩ => some ⟨.call site selected arguments⟩
           | none => none
         else none
       | none =>
         match conversionSite? prepared named source id with
         | some ⟨_callee, argument, _function, _target, site⟩ => do
-          let ⟨child⟩ ← nested? prepared named source called fuel argument covers
+          let ⟨child⟩ ← nested? prepared named source called fuel argument covers regime?
           pure ⟨.conversion site child⟩
         | none =>
           match builtinSite? prepared named source id with
           | some ⟨_callee, ids, _function, site⟩ => do
-            let ⟨arguments⟩ ← all? (nested? prepared named source called fuel · covers) ids
+            let ⟨arguments⟩ ← all? (nested? prepared named source called fuel · covers regime?) ids
             pure ⟨.builtin site arguments⟩
           | none =>
             match CellAwareInvocationAcceptedTupleSites.tupleSite? prepared named source id with
             | some ⟨ids, site⟩ => do
-              let ⟨elements⟩ ← all? (nested? prepared named source called fuel · covers) ids
+              let ⟨elements⟩ ← all? (nested? prepared named source called fuel · covers regime?) ids
               pure ⟨.tuple site elements⟩
             | none =>
               match CellAwareInvocationAcceptedConstructorSites.constructorSite? prepared named source id with
               | some ⟨_instantiation, ids, site⟩ => do
-                let ⟨arguments⟩ ← all? (nested? prepared named source called fuel · covers) ids
+                let ⟨arguments⟩ ← all? (nested? prepared named source called fuel · covers regime?) ids
                 pure ⟨.constructor site arguments⟩
               | none =>
                 match CellAwareInvocationAcceptedArraySites.arraySite? prepared named source id with
                 | some ⟨form, site⟩ => do
-                  let ⟨children⟩ ← all? (nested? prepared named source called fuel · covers)
+                  let ⟨children⟩ ← all? (nested? prepared named source called fuel · covers regime?)
                     ((Staging.Recursive.arrayChildren form).getD [])
                   pure ⟨.array site children⟩
                 | none =>
@@ -4207,8 +4227,8 @@ def nested? {checked : SourceCoreCompatibleCatalog.Checked} (prepared : Prepared
                       match CellAwareInvocationAcceptedMemrefSites.memrefSite? prepared named source id reference with
                       | none => none
                       | some site => do
-                        let ⟨first⟩ ← nested? prepared named source called fuel site.base covers
-                        let ⟨second⟩ ← nested? prepared named source called fuel site.subscript covers
+                        let ⟨first⟩ ← nested? prepared named source called fuel site.base covers regime?
+                        let ⟨second⟩ ← nested? prepared named source called fuel site.subscript covers regime?
                         pure ⟨.memrefLoad site
                           ((congrArg ExpressionNode.form (Option.some.inj (site.found.symm.trans found))).trans form)
                           first second⟩
@@ -4216,9 +4236,9 @@ def nested? {checked : SourceCoreCompatibleCatalog.Checked} (prepared : Prepared
                       match CellAwareInvocationAcceptedMemrefSites.memrefSite? prepared named source id reference with
                       | none => none
                       | some site => do
-                        let ⟨first⟩ ← nested? prepared named source called fuel site.base covers
-                        let ⟨second⟩ ← nested? prepared named source called fuel site.subscript covers
-                        let ⟨third⟩ ← nested? prepared named source called fuel value covers
+                        let ⟨first⟩ ← nested? prepared named source called fuel site.base covers regime?
+                        let ⟨second⟩ ← nested? prepared named source called fuel site.subscript covers regime?
+                        let ⟨third⟩ ← nested? prepared named source called fuel value covers regime?
                         pure ⟨.memrefStore site
                           ((congrArg ExpressionNode.form (Option.some.inj (site.found.symm.trans found))).trans form)
                           first second third⟩

@@ -613,15 +613,15 @@ abbrev lambdaIndex {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Sco
   .lambda (lambdaBody site)
 
 /-- The static receipts of the body of a closure an accepted lambda site formed:
-the row's issued diagnostics and assignment inventory, the coverage of the
-body's compiler tree and the native typing of the body. -/
+the row's issued diagnostics and assignment inventory and a covered accepted
+tree of the body. -/
 structure Bodies {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
     {code : CallableIndexedLambdaValues.Code whole.indexed function scope administrative}
     (site : CellAwarePhysicalFunctionOrigins.AcceptedCode code) : Prop where
   issued : CallableIndexedOwnedContextualLambdaIssuedRecipes.IssuedAt whole.indexed site.diagnostics
   assignments : ∃ first, SourceCoreAssignmentFaultSites.prepare
     (CallableIndexedNamedGeneration.source site.caller.named) first = .ok site.generation.own.assignments
-  covered : ∀ receipt : AcceptedNamedBodyFlow.Body (lambdaIndex site).policy (lambdaIndex site).fuel
+  covered : ∃ receipt : AcceptedNamedBodyFlow.Body (lambdaIndex site).policy (lambdaIndex site).fuel
       (lambdaIndex site).compilerSource (lambdaIndex site).scope (lambdaIndex site).statements
       (lambdaIndex site).result (lambdaIndex site).reasonAt (lambdaIndex site).fellThrough
       (lambdaIndex site).escaped (lambdaIndex site).body,
@@ -629,8 +629,15 @@ structure Bodies {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope
       (CellAwareInvocationAcceptedMatches.Admitted (lambdaIndex site))
       (CellAwareInvocationAcceptedInputs.Generalized (attachment := fun _ _ _ => True) (lambdaIndex site))
       receipt.tree
-  native : ∃ nativeType, HasType (SourceCoreLocalCell.coreContext (lambdaIndex site).scope ++ administrative)
-    (lambdaIndex site).body nativeType whole.indexed.layouts.definitions
+
+/-- The native typing of the body at its lambda index, from the typing of the
+closure's code (`CallableIndexedOwnedPreparedLambdaBodyNativeInversion.body_native`). -/
+theorem body_native {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
+    {code : CallableIndexedLambdaValues.Code whole.indexed function scope administrative}
+    (site : CellAwarePhysicalFunctionOrigins.AcceptedCode code) :
+    ∃ nativeType, HasType (SourceCoreLocalCell.coreContext (lambdaIndex site).scope ++ administrative)
+      (lambdaIndex site).body nativeType whole.indexed.layouts.definitions :=
+  ⟨_, CallableIndexedOwnedPreparedLambdaBodyNativeInversion.body_native code⟩
 
 /-- The body's entry frame at its lambda index: the dispatched frame and its
 history, paired with the closure's Source through the lambda's permission. -/
@@ -1012,7 +1019,7 @@ theorem preserves (size : Nat)
       ⟨code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ capturedScope,
         entry.entry.mapping, entry.entry.world, entry.entry.heap, entry.entry.store, entry.entry.canonical⟩ :=
     ⟨⟨reached, slotsFact⟩, (cache.install (row_read caller owner) entry.next).extend entry.entry.frame⟩
-  obtain ⟨receipt⟩ := (lambdaIndex site).body_receipt
+  obtain ⟨receipt, covered⟩ := bodies.covered
   have meaning := CellAwareInvocationAcceptedFlow.body_preserves (attachment := fun _ _ _ => True) bridge
     (CallableIndexedOwnedPhysicalCanonicalState.bindings 1)
     (CallableIndexedOwnedPhysicalCanonicalState.administrativeTransport 1) (lambdaIndex site)
@@ -1025,7 +1032,7 @@ theorem preserves (size : Nat)
     (sourceEq ▸ site.unique) (control := {returnType := function.resultType})
     (expected := function.resultType) rfl rfl
     (body_signatures site bodyRuntime.1) functionTyped (result_projection site) receipt
-    (bodies.covered receipt) bodies.native (Nat.le_succ bodySize)
+    covered (body_native site) (Nat.le_succ bodySize)
     (mapping := entry.entry.mapping) (world := entry.entry.world)
     (actualContext := CellAwareParameterTyped.prefixContext code.receipt.loweredParameters entry.entry.copiedContext)
     (environment := entry.entry.environment) (canonical := entry.entry.canonical) (actual := entry.entry.actualBody)
@@ -1148,7 +1155,7 @@ theorem reflects (size : Nat)
       ⟨code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ capturedScope,
         entry.entry.mapping, entry.entry.world, entry.entry.heap, entry.entry.store, entry.entry.canonical⟩ :=
     ⟨⟨reached, slotsFact⟩, (cache.install (row_read caller owner) entry.next).extend entry.entry.frame⟩
-  obtain ⟨receipt⟩ := (lambdaIndex site).body_receipt
+  obtain ⟨receipt, covered⟩ := bodies.covered
   have meaning := CellAwareInvocationAcceptedFlow.body_reflects (attachment := fun _ _ _ => True) bridge
     (CallableIndexedOwnedPhysicalCanonicalState.bindings 1)
     (CallableIndexedOwnedPhysicalCanonicalState.administrativeTransport 1) (lambdaIndex site)
@@ -1159,7 +1166,7 @@ theorem reflects (size : Nat)
     (expressions selected) (writes profile receiver site bodies sourceEq) support.registryBodies
     artifact checked sourceEq (sourceEq ▸ site.unique) (control := {returnType := function.resultType})
     (expected := function.resultType) rfl rfl (body_signatures site bodyRuntime.1) functionTyped
-    (result_projection site) receipt (bodies.covered receipt) bodies.native
+    (result_projection site) receipt covered (body_native site)
     (Nat.le_of_lt (Nat.lt_trans nativeLess smaller))
     (mapping := entry.entry.mapping) (world := entry.entry.world)
     (actualContext := CellAwareParameterTyped.prefixContext code.receipt.loweredParameters entry.entry.copiedContext)
