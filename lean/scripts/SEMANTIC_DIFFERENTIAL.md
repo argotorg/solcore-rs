@@ -2005,8 +2005,17 @@ or CI job runs it, and the fuzz driver runs it only with
   `let m = [];`, row 4's array operations on an open base, local lambda generalization, `bool ==`,
   `!=` at types without a builtin, reads of uninitialized locals, a conversion's revert on a
   word that is not canonical for its type) are findings under their own labels.
-- `--check` prints the identity of every tool, script and corpus a run reads. A run whose identity
-  changes while it runs does not pass.
+- `--check` prints the identity of every tool, script and corpus a run reads, and in std mode
+  of std's integer modules under the root. A run whose identity changes while it runs does not
+  pass.
+- **Std mode** (`--std-root DIR`): the native tool reads std's integer modules from the root,
+  checks them against their digests at the pin, and loads as source those that a program's
+  imports reach. A root that is not std at the pin stops the run. `--batch N` runs N programs
+  in one native tool process, with std read and parsed once. By default std mode puts a
+  profile's programs in one batch, and the builtin mode runs one program per process. A batch
+  that times out, crashes or does not give each program a result runs again one program per
+  process, and each finding's request replays its program alone. The lift still drops std's
+  integer imports, so no admitted case loads a std module yet.
 
 ```sh
 lake build semanticNativeTool

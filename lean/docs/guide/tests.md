@@ -68,7 +68,7 @@ A merged test file is a sequence of sections. Each starts at a line
 | --- | --- | --- |
 | [`Main.lean`](../../Tests/Main.lean) | The test driver. A few older tests are defined in it. | `lake test` (`lean_exe solcoreTests`, executable `solcore-tests`) |
 | `Semantic*Tool.lean` | The case tools of the synthesis profiles: `SemanticCaseTool` for every pure profile, one tool per stateful profile; see [Synthesis](synthesis.md#profiles) | One `lean_exe` each in [`lakefile.lean`](../../lakefile.lean) |
-| `SemanticNativeTool.lean` | The native path's tool: Lean's native frontend on one program, run once per input | `lean_exe semanticNativeTool`; `scripts/semantic-native.py` runs it |
+| `SemanticNativeTool.lean` | The native path's tool: Lean's native frontend on one program, run once per input, or on a batch of programs with std parsed once | `lean_exe semanticNativeTool`; `scripts/semantic-native.py` runs it |
 | `RustHullContractRun.lean`, `RustHull*ScenarioRun.lean` | The imported-Hull runners of the differential tests | One `lean_exe` each (`rust-hull-*`) |
 | The other `RustHull*Run.lean`, `RustHull*Profile.lean`, `RustParity.lean` | Scripts with a `main`. Some run one group of driver tests: `RustHullKeccakRun.lean` is `def main : IO Unit := Tests.RustHullKeccak.run`. `scripts/rust-*-parity.py` and `scripts/test-rust-opcode-wrappers.py` run others. | `lake env lean --run Tests/<File>.lean`; no target builds them |
 | [`Fixtures/`](../../Tests/Fixtures) | Inputs of scripts: the EVM account reference (`EvmAccounts/`, for `scripts/evm-account-reference.py`; the Hull creation tests repeat its address vectors) and Solidity sources for `scripts/test-rust-opcode-wrappers.py` and `scripts/test-rust-recursive-layouts.py` | — |

@@ -251,7 +251,11 @@ needs nothing either.
   (`Dynamic.BuiltinApplies`). `Length.length` is a builtin qualified call when no namespace or local
   is named `Length`, as `Typedef.abs` is (`typedefCall?`). `a.length` is a field that names no
   constructor, and `a.length()` a call of it with no arguments, recorded as a group over that
-  field. Other names after a dot still give `unsupportedExpression "field"`. The base must be an
+  field. That is Lean's form for std's `Length.length`, and holds where no trait the module
+  sees has a method `length`. Where one does, `a.length()` is that method's call with `a` its
+  receiver, and it is refused beside std's `Length`, which an import of std shows, or beside
+  a second such trait, as upstream refuses it (`SC0101`). Other names after a dot still give
+  `unsupportedExpression "field"`. The base must be an
   array or a slice there: `arrayLengthOf` reads `Ty.viewElement?` (difference 14).
 - **Rejected.** `Typedef` at an array type, `==` on arrays, `push` and `pop`, and assignment to a
   length. A mapping key or value of an array type is rejected too: upstream's meaning there is a

@@ -318,9 +318,13 @@ below come from running upstream's own test programs through Lean's native front
     primary requirement selects, and direct linking inlines it. Each method of an
     implementation is a specialization of its own (`SpecializationKey.method`), so a program
     reaches several methods of one implementation, as upstream runs them. A method called on a
-    receiver, `x.m(args)`, is a unit to come: `e.f(args)` will be the method's call and
-    `(e.f)(args)` the call of a field's function, where upstream reads both as the method's
-    call;
+    receiver, `x.m(args)`, is the method's call with `x` its first argument, as upstream reads
+    it: the one method of that name among the traits the module sees, its own, those it imports
+    by name or by a wildcard, and those of the modules an imported namespace reaches. A std
+    trait that an import shows, directly or through a user module's exports, counts among
+    them, so the call is refused where a program's method has the same name beside it, as
+    upstream refuses it (`SC0101`). `e.f(args)` is the method's call, and `(e.f)(args)` the
+    call of a field's function;
   - a program's own or imported trait named `Typedef`, `Length` or `CanStore`, and an own
     method named `toArray` or `lidx`, come before Lean's compiler forms of those names, as
     upstream reads them as the program's own;
@@ -433,17 +437,19 @@ below come from running upstream's own test programs through Lean's native front
   Lean, where upstream reads it as runtime (`SC0409`). A local assigned later is deferred
   wherever it is assigned, where upstream follows the value assigned to it. Lean's
   forms for std's `Typedef.abs` and `Typedef.rep` stand where a program does not import
-  std's `Typedef`, where upstream refuses them until the program imports it by name. A
-  function of a comptime and a runtime parameter runs in Lean, whose comptime parameters are
-  runtime values behind a stage guard, where upstream refuses it (`SC0411`). A call whose
+  std's `Typedef`, where upstream refuses them until the program imports it by name, and
+  an array's `a.length()` stands where no import shows std's `Length`, where upstream finds
+  no such method (`SC0101`). A function of a comptime and a runtime parameter runs in Lean,
+  whose comptime parameters are runtime values behind a stage guard, where upstream refuses
+  it (`SC0411`). A call whose
   callee is not a name, such as a call's result or a lambda called in place, gives its
   arguments no hints, so an argument that needs one, a leading dot or a lambda's untyped
   parameter, is refused where upstream accepts it. The builtin `Int`'s method called by its
   name, `Int.fromInteger(5)`, is refused, as Lean's method calls name a declared trait,
-  where upstream calls the implementation's method. A call of a struct's function-typed
-  field, `h.f(args)`, calls the field's function in Lean, where upstream reads every
-  `e.f(args)` as a method's call: it refuses the call where no method has the name and
-  calls the method where one does. A conditional whose arms are literals is typed arm by
+  where upstream calls the implementation's method. A struct's function-typed field called
+  in parentheses, `(h.f)(args)`, calls the field's function in Lean, where upstream reads it
+  as the method call `h.f(args)`: it refuses the call where no method has the name and calls
+  the method where one does. A conditional whose arms are literals is typed arm by
   arm at the expected type, so `untag(true ? 3 : 4)` at a program's type is checked, where
   upstream refuses it (`SC0201`); the compiler refuses such a literal until its run is
   built. An operator on a literal that meets `word` is the builtin's without std's trait,
@@ -457,10 +463,11 @@ below come from running upstream's own test programs through Lean's native front
   testing, once the forms that std's integers need are in: a native mode with std's integers
   is compared with the builtin mode and with upstream. That mode is off by default. Its
   loading is built: std's integer modules are read from a root given to the tool, checked
-  against their digests at the pin, and load as source with only the declarations a program
-  reaches. The rest waits: Lean's builtins stepping aside where std declares a name, except
-  `panic` and the shifts at `word`, and the comparison's runs. The builtin rules would then
-  stay as the specification of std's integer module.
+  against their digests at the pin, and load as source: only the modules a program's imports
+  reach, with only the declarations it reaches. The harness runs a batch of programs in one
+  tool process, with std parsed once. The rest waits: Lean's builtins stepping aside where
+  std declares a name, except `panic` and the shifts at `word`, and the comparison's runs.
+  The builtin rules would then stay as the specification of std's integer module.
 
 ## Handoff rules
 
