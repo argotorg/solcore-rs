@@ -502,9 +502,10 @@ program.
   public call, with the existing start receipts.
   The premises come from the runtime subset and shape checks, the refined body receipt and its
   coverage, the compilation receipts and the trace of the row's independent Source execution
-  lifted through the shape. Program support comes from
-  `SelectedCompilationNamedSupport.Support.of_program`, with the well-formedness that the existing
-  typing observation derives; no `StaticProfile` enters. The runtime harness checks the subset and
+  lifted through the shape. Program support comes from the compiler's receipts
+  (`SelectedCompilationNamedSupport.Support.of_receipts`): the program's check, its compilation,
+  the prepared public recipe and the method ranges, which the fixture takes from its complete
+  inventory; no `StaticProfile` enters. The runtime harness checks the subset and
   the shape, builds this kernel-checked plan for both inputs and resumes the actual call. The
   instance exercises one ordinary local read under a returning first statement; the theorems it
   uses are general over the subset and the shape.
@@ -629,8 +630,8 @@ On the accepted-body route above, the next connected steps are:
   - Extend the shape, its coverage and the lifting to the statement forms it does not have yet,
     such as a write to an element in a `for` header, to a nested element, or through a
     field.
-  - Issue program support from the compiler receipt for every accepted program, rather than from an
-    observation of its typings.
+  - Take program well-formedness from the compiler receipt rather than from an observation of
+    the program's typings; support already comes from the receipts (`Support.of_receipts`).
 
 The final connection must:
 
