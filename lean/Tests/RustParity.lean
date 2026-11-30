@@ -76,7 +76,7 @@ private def compileStage : SourceCompiler.CompileError → String
     | .compilation _ => "core-lowering"
     | .root _ _ | .rootCountMismatch _ _ | .rootOrderMismatch
     | .rootWithoutPublicValue _ _ => "root-validation"
-    | .comptimeLocal _ _ _ => "staging"
+    | .comptimeLocal _ _ _ | .fromIntegerLiteral _ _ _ => "staging"
 
 private def input (scalar : Scalar) : Except String SourceCompiler.Value := do
   match scalar.kind with

@@ -127,7 +127,7 @@ private def compileStage : SourceCompiler.CompileError → String
     | .compilation _ => "core-lowering"
     | .root _ _ | .rootCountMismatch _ _ | .rootOrderMismatch
     | .rootWithoutPublicValue _ _ => "root-validation"
-    | .comptimeLocal _ _ _ => "staging"
+    | .comptimeLocal _ _ _ | .fromIntegerLiteral _ _ _ => "staging"
 
 private def word (text : String) : Except String SourceCompiler.Value :=
   match text.toNat? with

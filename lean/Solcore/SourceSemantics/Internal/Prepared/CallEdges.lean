@@ -467,8 +467,9 @@ private theorem fromInteger_origins {program : CheckedProgram}
     (accepted : SourceCompilationPlan.extendFromIntegerPlan program budget before caller available
       node = .ok after) :
     Growth before after ∧ All program input after := by
-  obtain ⟨requirements, selection, dictionary, owned, selected, materialized, extended⟩ :=
+  obtain rfl | ⟨requirements, selection, dictionary, owned, selected, materialized, extended⟩ :=
     CoreLowering.CallableCoercionPreparationSteps.fromInteger_step accepted
+  · exact ⟨Growth.refl _, receipts⟩
   have evidence : (discard <| SourceCompilationPlan.operatorMethodRuntimeEvidence program caller
       { node with type := node.rawType, requirements, coercions := [] } selection :
         Except SourceTypedRuntime.RuntimeError PUnit) = .ok () := by

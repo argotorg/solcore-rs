@@ -18,7 +18,8 @@ holds it (`extendFromIntegerPlan`):
 - S07: lowering takes the literal as a call of its `fromInteger`, so the program compiles; its
   values are `LiteralTargets`'.
 - S08: a literal at a type parameter that `word` instantiates, here in a generic `fromInteger`'s
-  own body, is refused at the plan's evidence: the builtin's evidence has no body to select.
+  own body, is the builtin's literal (`fromIntegerAtCarrier`): the pass adds no method for it, and
+  the program compiles.
 -/
 
 set_option autoImplicit false
@@ -280,14 +281,13 @@ def testLowering : IO Unit := do
   | .error error => throw (IO.userError s!"S07 refused with {(reprStr error).take 400}")
 
 /-- S08: `Box`'s `fromInteger` returns `Box.B(7)`, a literal at `a`, which `Box<word>` makes
-`word`; its evidence is the builtin `Int<word>`, which has no body to select. -/
+`word`: the builtin's literal, whose evidence is the builtin `Int<word>`, so the program
+compiles. -/
 def testCarrier : IO Unit := do
   let (_, outcome) ← compiled (workspace box "{ let b: Box<word> = 5; return first(b); }")
   match outcome with
-  | .error (.compilation (.planEvidence (.executableMethodCall _ _
-      (.builtinImplementationNotExecutable .intWord)))) => pure ()
+  | .ok _ => pure ()
   | .error error => throw (IO.userError s!"S08 refused with {(reprStr error).take 400}")
-  | .ok _ => throw (IO.userError "S08 compiled")
 
 def run : IO Unit := do
   testEnum
@@ -299,6 +299,6 @@ def run : IO Unit := do
   testLowering
   testCarrier
   IO.println ("a literal's fromInteger: selected at an enum and a generic head, its refusals, " ++
-    "held by the prepared plan, lowered as its call, and the carrier refused GREEN")
+    "held by the prepared plan, lowered as its call, and the builtin's at a carrier GREEN")
 
 end Tests.FromIntegerSelection

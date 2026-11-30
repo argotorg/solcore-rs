@@ -944,14 +944,15 @@ theorem operator_accepted {program : CheckedProgram} {caller : Specialized}
       : Except SourceTypedRuntime.RuntimeError Plan) = .ok after) : Extends before after :=
   (operator_accepted_with_visit accepted).1
 
-/-- The literal's `fromInteger` step (`extendFromIntegerPlan`): its owned requirements, the
-selected method, the materialized dictionary and the complete worklist extension. -/
+/-- The literal's `fromInteger` step (`extendFromIntegerPlan`): a literal at a builtin integer
+type leaves the plan as it is; any other gives its owned requirements, the selected method, the
+materialized dictionary and the complete worklist extension. -/
 theorem fromInteger_step {program : CheckedProgram} {caller : Specialized}
     {available : SourceTypedRuntime.RuntimeEvidenceEnvironment} {node : ExpressionNode}
     {before after : Plan} {budget : Nat}
     (accepted : SourceCompilationPlan.extendFromIntegerPlan program budget before caller available
       node = .ok after) :
-    ∃ requirements selection dictionary,
+    after = before ∨ ∃ requirements selection dictionary,
       SourceCompilationPlan.ordinaryOwnedRequirements? node = some requirements ∧
       SourceCompilationPlan.checkedFromIntegerMethod program caller
         (operatorOwnedNode node requirements) available = .ok selection ∧
@@ -961,6 +962,10 @@ theorem fromInteger_step {program : CheckedProgram} {caller : Specialized}
         ⟨caller.key, node.id, selection.method.specialized.key⟩ budget = .ok (.complete after) := by
   unfold SourceCompilationPlan.extendFromIntegerPlan at accepted
   dsimp only at accepted
+  split at accepted
+  · cases accepted
+    exact Or.inl rfl
+  right
   cases owned : SourceCompilationPlan.ordinaryOwnedRequirements? node with
   | none => simp only [owned, bind, Except.bind, pure, Except.pure] at accepted; cases accepted
   | some requirements =>
@@ -998,7 +1003,8 @@ theorem fromInteger_accepted {program : CheckedProgram} {caller : Specialized}
     {before after : Plan} {budget : Nat}
     (accepted : SourceCompilationPlan.extendFromIntegerPlan program budget before caller available
       node = .ok after) : Extends before after := by
-  obtain ⟨_, _, _, _, _, _, extended⟩ := fromInteger_step accepted
+  obtain rfl | ⟨_, _, _, _, _, _, extended⟩ := fromInteger_step accepted
+  · exact Extends.refl _
   exact extend extended
 
 end Solcore.SourceSemantics.CoreLowering.CallableCoercionPreparationSteps

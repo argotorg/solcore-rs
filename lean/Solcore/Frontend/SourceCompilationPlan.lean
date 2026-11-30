@@ -1597,8 +1597,9 @@ type's `fromInteger` (`ExpressionForm.fromIntegerLiteral`), as upstream calls
 (`ExecutableImplMethods.checkBuiltinIntMethod`). The selected method takes the
 literal's value as an `integer`, comptime or not, and returns the literal's
 type. Its mismatches are the method call's, as the literal is a call of the
-method on its value. No plan holds the selection yet: the plan refuses the
-literal's requirement (`validateExpressionMetadata`). -/
+method on its value. The plan's pass holds its specialization
+(`extendFromIntegerPlan`); a literal at a builtin integer type has none
+(`fromIntegerAtCarrier`). -/
 def checkedFromIntegerMethod (program : CheckedProgram)
     (caller : SourceSpecialization.SpecializedFunction)
     (node : ExpressionNode) (available : RuntimeEvidenceEnvironment) :
@@ -2579,16 +2580,29 @@ private def extendOperatorMethodPlan (program : CheckedProgram)
         throw (.operatorMethodSpecializationBudgetExhausted specialized.key
           node.id next pending.length)
 
+/-- Whether a node is a literal that its type's `fromInteger` makes at a builtin
+integer type (`Ty.IntegerLiteralCarrier`), as a type parameter's instantiation
+makes one: the builtin's literal (`Dynamic.fromIntegerLiteralBuiltin`), which
+selects no method. -/
+def fromIntegerAtCarrier (node : ExpressionNode) : Bool :=
+  match node.form with
+  | .fromIntegerLiteral _ resolution =>
+      SourceInference.Detail.supportedIntegerLiteralTarget resolution.targetType
+  | _ => false
+
 /-- A literal at a program's type calls its type's `fromInteger`
 (`checkedFromIntegerMethod`): the selected method's specialization joins the
 plan with the literal's outer edge, as an operator's method does. Its one
 argument is the literal's constant, so there is no staged boundary to check.
-It is public so that the proofs that replay the pass can name it. -/
+A literal at a builtin integer type is the builtin's (`fromIntegerAtCarrier`),
+so nothing joins the plan for it. It is public so that the proofs that replay
+the pass can name it. -/
 def extendFromIntegerPlan (program : CheckedProgram)
     (helperBudget : Nat) (plan : Plan)
     (specialized : SourceSpecialization.SpecializedFunction)
     (available : RuntimeEvidenceEnvironment) (node : ExpressionNode) :
     Except RuntimeError Plan := do
+  if fromIntegerAtCarrier node then return plan
   let requirements ← match ordinaryOwnedRequirements? node with
     | some requirements => pure requirements
     | none => throw (.unsupportedRequirements node.requirements)

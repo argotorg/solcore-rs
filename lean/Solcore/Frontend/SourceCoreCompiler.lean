@@ -35,8 +35,8 @@ structure Options where
   checkingFuel : Nat := 1024
   specializationBudget : Nat := 1024
   compilationFuel : Nat := 1024
-  /-- The Core steps each comptime local's run may take while compiling
-  (`stageComptimeLocals`). -/
+  /-- The Core steps each run while compiling may take: a comptime local's
+  (`stageComptimeLocals`) or a literal's `fromInteger` (`stageFromIntegerLiterals`). -/
   stagingFuel : Nat := 1000000
   deriving Repr, DecidableEq
 
@@ -51,7 +51,8 @@ inductive StagedRunGap where
   | slice (detail : String)
   deriving Repr
 
-/-- Why a comptime local's run while compiling refuses its program (`stageComptimeLocals`). -/
+/-- Why a run while compiling refuses its program: a comptime local's (`stageComptimeLocals`), or a
+literal's `fromInteger`, which reads no local (`stageFromIntegerLiterals`). -/
 inductive StagedRunFailure where
   /-- Its initializer, or a `let` it reads, reads a value not known while compiling: a runtime
   parameter, a local whose initializer is runtime, an assigned local, a local with no
@@ -88,6 +89,11 @@ inductive Error where
   upstream's `SC0409` for a value not known while compiling and for a fault, `SC0410` for a
   run that does not finish. -/
   | comptimeLocal (key : Key) (binder : Resolved.LocalId) (failure : StagedRunFailure)
+  /-- A literal's run while compiling, its type's `fromInteger` on its value, refuses the program
+  (`stageFromIntegerLiterals`): upstream's `SC0409` for a fault, `SC0410` for a run that does
+  not finish. -/
+  | fromIntegerLiteral (key : Key) (literal : SourceInference.ExpressionId)
+      (failure : StagedRunFailure)
   deriving Repr
 
 /-- Metadata comes from the exact original canonical specialization in this
@@ -202,7 +208,16 @@ is refused. The slice stands for its function in the program it is compiled with
 reaches that function again reaches the slice. The run reads and leaves no state because every
 builtin a function reaches is pure (`BuiltinFunctionId`: the integer functions, the conversions,
 `std.opcodes`' word functions and `panic`, which only faults, so that a run that reaches it fails);
-a builtin that reads or writes state must be refused by the run when one is added. -/
+a builtin that reads or writes state must be refused by the run when one is added.
+
+A literal at a program's type is its type's `fromInteger` run on its value
+(`Dynamic.fromIntegerLiteralMethod`), which upstream runs while compiling. The compiler runs it
+once for each type and value: the literal alone is a slice of its function, which stands for that
+function as a comptime local's slice does, and a run that faults or does not finish refuses the
+program (`stageFromIntegerLiterals`). A literal in a method is not run, as a method's comptime
+local is not, and so it refuses the program: nothing shows that its `fromInteger` succeeds. A
+literal at a builtin integer type, which a type parameter's instantiation makes, is the builtin's
+and has no run. -/
 
 namespace StagedRun
 
@@ -422,6 +437,27 @@ def comptimeLocals (specialized : SourceSpecialization.SpecializedFunction) :
         else none
     | _ => none
 
+/-- A literal's slice: the literal alone, which reads no local. -/
+def literalSlice (node : ExpressionNode) : Slice :=
+  { dependencies := [], nodes := [.expression node.id], readsParameter := false, unheld := none }
+
+/-- The literals at a program's type that one specialization holds, each with the key its run is
+made once for: the literal's type, its type after its coercions and its signed value. A literal at
+a builtin integer type is the builtin's and has no run
+(`SourceCompilationPlan.fromIntegerAtCarrier`). -/
+def fromIntegerLiterals (specialized : SourceSpecialization.SpecializedFunction) :
+    List (ExpressionNode × Ty × Ty × Int) :=
+  specialized.function.typedBody.nodes.filterMap fun
+    | .expression node =>
+        match node.form with
+        | .fromIntegerLiteral literal resolution =>
+            if SourceCompilationPlan.fromIntegerAtCarrier node then none
+            else some (node, resolution.targetType, node.type,
+              if Frontend.isNegativeLiteral literal then -(resolution.rawValue : Int)
+              else resolution.rawValue)
+        | _ => none
+    | _ => none
+
 end StagedRun
 
 /-- Run every comptime local of every specialization of the executable plan, in its order
@@ -457,6 +493,39 @@ def stageComptimeLocals (program : CheckedProgram) (plan : Plan) (options : Opti
               | .error (.notRun gap) => gapped gap
               | .error failure => throw (refuse failure)
 
+/-- Run the `fromInteger` of every literal at a program's type that the executable plan holds, once
+for each run's key (`StagedRun.fromIntegerLiterals`), as upstream runs it while compiling: a run
+that faults or runs out of fuel refuses the program. So does a literal whose run is not made
+(`StagedRunGap`), as a method's is not, since a method is no function a slice could stand for:
+nothing shows that its `fromInteger` succeeds. -/
+def stageFromIntegerLiterals (program : CheckedProgram) (plan : Plan) (options : Options) :
+    Except Error Unit := do
+  let holds (function : SourceInference.CheckedFunction) := function.typedBody.nodes.any fun
+    | .expression { form := .fromIntegerLiteral .., .. } => true
+    | _ => false
+  unless program.functions.any holds || program.methods.any (holds ·.checked) do return
+  let executable ← (SourceCompilationPlan.prepareExecutablePlanEvidence program plan).mapError
+    Error.planEvidence
+  discard <| executable.specializations.foldlM
+    (init := ([] : List (TypeSystem.Ty × TypeSystem.Ty × Int))) fun ran specialized => do
+      let function := program.signatures.functions.any fun signature =>
+        decide (signature.id = specialized.declaration)
+      (StagedRun.fromIntegerLiterals specialized).foldlM (init := ran) fun ran (node, key) => do
+        let refuse := Error.fromIntegerLiteral specialized.key node.id
+        unless function do throw (refuse (.notRun .method))
+        if ran.contains key then return ran
+        match StagedRun.run program specialized
+            (StagedRun.sliceFunction specialized.function (StagedRun.literalSlice node) node)
+            options with
+        | .ok () => pure (key :: ran)
+        | .error failure => throw (refuse failure)
+
+/-- The runs while compiling: every comptime local's (`stageComptimeLocals`), then every literal's
+at a program's type (`stageFromIntegerLiterals`). -/
+def stageRuns (program : CheckedProgram) (plan : Plan) (options : Options) : Except Error Unit := do
+  stageComptimeLocals program plan options
+  stageFromIntegerLiterals program plan options
+
 /-- Check each seed and discover one canonical frontier, then prepare one Core
 artifact. Duplicate requested roots keep their positions in the root list. -/
 def compileChecked (program : CheckedProgram) (seeds : List Seed) (options : Options := {}) :
@@ -470,7 +539,7 @@ def compileChecked (program : CheckedProgram) (seeds : List Seed) (options : Opt
   match validated : SourceCompilationPlan.validateExecutablePlanEvidence program plan with
   | .error error => throw (.planEvidence error)
   | .ok () =>
-    stageComptimeLocals program plan options
+    stageRuns program plan options
     if seeds = [] then
       if empty : plan.seedKeys = [] then
         pure ⟨program, plan, none, [], ⟨rfl, empty⟩, validated, by intro _ member; cases member⟩

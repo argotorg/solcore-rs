@@ -412,8 +412,9 @@ private theorem fromInteger_origins {program : CheckedProgram}
     (accepted : SourceCompilationPlan.extendFromIntegerPlan program budget before caller available
       node = .ok after) :
     ∀ row ∈ after.specializations, CatalogOrigin program row := by
-  obtain ⟨_, _, _, _, selected, _, extended⟩ :=
+  obtain rfl | ⟨_, _, _, _, selected, _, extended⟩ :=
     CallableCoercionPreparationSteps.fromInteger_step accepted
+  · exact origins
   obtain ⟨certificate⟩ := CallableBuiltinIntSelection.of_fromInteger selected
   exact extend_catalog_origins origins (.builtinIntMethod certificate) extended
 
@@ -918,8 +919,9 @@ private theorem fromInteger_receipts {program : CheckedProgram}
     (accepted : SourceCompilationPlan.extendFromIntegerPlan program budget before caller available
       node = .ok after) :
     ∀ row ∈ after.specializations, Receipt row := by
-  obtain ⟨_, _, _, _, selected, _, extended⟩ :=
+  obtain rfl | ⟨_, _, _, _, selected, _, extended⟩ :=
     CallableCoercionPreparationSteps.fromInteger_step accepted
+  · exact receipts
   obtain ⟨certificate⟩ := CallableBuiltinIntSelection.of_fromInteger selected
   exact CallablePreparedSpecializationOrigins.extend_receipts receipts
     (CallablePreparedSpecializationOrigins.of_builtin_selection certificate) extended

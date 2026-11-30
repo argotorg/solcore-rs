@@ -2022,6 +2022,55 @@ def withNode (source : TypedSource) (node : ExpressionNode) : TypedSource :=
       | .expression old => if old.id = node.id then .expression node else .expression old
       | .statement old => .statement old }
 
+private def literalRefusal (id : ExpressionId) (reason : SourceCoreElaboration.ErrorReason) :
+    Error :=
+  .literalEvidence { site := .occurrence id.occurrence, reason }
+
+/-- A literal's evidence at a builtin integer type: that type's builtin implementation of `Int`,
+with no premises, as a literal written at the type has (`validateIntegerLiteralResolutionWith`). -/
+private def checkCarrierEvidence (id : ExpressionId) (requirement : RequirementId)
+    (expected : ProgramImplId) : TypedTraitResolution.Evidence → Except Error Unit
+  | .byAssumption _ => throw (literalRefusal id (.unresolvedIntegerLiteralEvidence requirement))
+  | .byImpl _ implementation premises => do
+      unless implementation = expected do
+        throw (literalRefusal id
+          (.integerLiteralImplementationMismatch requirement expected implementation))
+      unless premises.isEmpty do
+        throw (literalRefusal id
+          (.integerLiteralPremiseCountMismatch requirement 0 premises.length))
+
+/-- A literal at a builtin integer type that a type parameter's instantiation made, the
+builtin's (`Dynamic.fromIntegerLiteralBuiltin`): its value is the one
+`ResolvedIntegerLiteralConstructs` constructs, and out of a fixed-width type's range it is
+refused while compiling, as a literal written at that type is
+(`SourceCoreElaboration.validateFixedIntegerLiteral`). -/
+def carrierLiteral (id : ExpressionId) (resolution : IntegerLiteralResolution) (negative : Bool)
+    (evidence : TypedTraitResolution.Evidence) : Except Error Lowered := do
+  let raw := resolution.rawValue
+  let check := fun (implementation : BuiltinImplId) =>
+    checkCarrierEvidence id resolution.requirement (.builtin implementation) evidence
+  if resolution.targetType = .integer then
+    check .intInteger
+    pure ⟨.integer, Core.LanguageResult.success
+      (.integer (if negative then -(raw : Int) else (raw : Int)))⟩
+  else match resolution.targetType.fixedInteger? with
+    | some fixed =>
+        check (.intFixed fixed)
+        if negative then
+          unless raw ≤ fixed.minMagnitude do
+            throw (literalRefusal id (.integerLiteralOutOfRange fixed (-(raw : Int))))
+          pure ⟨.word, Core.LanguageResult.success (.word (negativeLiteralWord raw))⟩
+        else
+          unless raw ≤ fixed.maxNat do
+            throw (literalRefusal id (.integerLiteralOutOfRange fixed raw))
+          pure ⟨.word, Core.LanguageResult.success (.word (Core.Word.ofNatModulo raw))⟩
+    | none =>
+        unless resolution.targetType = .word do
+          throw (literalRefusal id (.unsupportedType resolution.targetType))
+        check .intWord
+        pure ⟨.word, Core.LanguageResult.success
+          (.word (if negative then negativeLiteralWord raw else Core.Word.ofNatModulo raw))⟩
+
 /-- The prepared plan authenticates closed evidence and selected helper edges.
 Each special occurrence rechecks its ledger and endpoint types before emitting
 ordinary Core calls, including output coercions and indirect argument coercions. -/
@@ -2132,17 +2181,25 @@ def lowerWithProjector (program : CheckedProgram) (projectType : Projector)
           let arguments ← arguments.mapM fun argument => child fuel source scope argument reasonAt
           invoke projectType context scope raw key (SourceCoreCalls.packArguments arguments) callables
     | .fromIntegerLiteral literal resolution => do
-        -- A literal at a program's type calls its type's `fromInteger` on its signed value, as
-        -- `Dynamic.fromIntegerLiteralMethod` invokes the selected body on `[.integer v]`.
-        let selected ← (SourceCompilationPlan.checkedFromIntegerMethod program caller raw available)
-          |>.mapError SourceCoreBasic.Error.callPreparation
-        discard <| (SourceCompilationPlan.operatorMethodRuntimeEvidence program caller raw selected)
-          |>.mapError SourceCoreBasic.Error.callPreparation
-        let key ← methodKey context raw selected.method
-        let value : Int := if Frontend.isNegativeLiteral literal then -(resolution.rawValue : Int)
-          else resolution.rawValue
-        invoke projectType context scope raw key
-          ⟨.integer, Core.LanguageResult.success (.integer value)⟩ callables
+        let negative := Frontend.isNegativeLiteral literal
+        if SourceCompilationPlan.fromIntegerAtCarrier raw then
+          -- At a builtin integer type that a type parameter's instantiation made, the literal is
+          -- the builtin's, with its evidence from the caller's closed dictionary.
+          let evidence ← (SourceCompilationPlan.exactRuntimeRequirementEvidence program caller raw
+            available resolution.requirement resolution.predicate)
+            |>.mapError SourceCoreBasic.Error.callPreparation
+          carrierLiteral id resolution negative evidence
+        else
+          -- A literal at a program's type calls its type's `fromInteger` on its signed value, as
+          -- `Dynamic.fromIntegerLiteralMethod` invokes the selected body on `[.integer v]`.
+          let selected ← (SourceCompilationPlan.checkedFromIntegerMethod program caller raw
+            available) |>.mapError SourceCoreBasic.Error.callPreparation
+          discard <| (SourceCompilationPlan.operatorMethodRuntimeEvidence program caller raw
+            selected) |>.mapError SourceCoreBasic.Error.callPreparation
+          let key ← methodKey context raw selected.method
+          let value : Int := if negative then -(resolution.rawValue : Int) else resolution.rawValue
+          invoke projectType context scope raw key
+            ⟨.integer, Core.LanguageResult.success (.integer value)⟩ callables
     | _ => child fuel (withNode source raw) scope id reasonAt
   SourceCoreBasic.ensureType (.occurrence id.occurrence) (← project projectType node node.rawType) result.type
   let result ← applyCoercions program projectType context caller available scope node callables result node.coercions

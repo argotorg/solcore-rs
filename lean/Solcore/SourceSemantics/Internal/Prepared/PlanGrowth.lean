@@ -265,8 +265,9 @@ theorem fromInteger_accepted {program : CheckedProgram} {caller : Specialized}
     {before after : Plan} {budget : Nat}
     (accepted : SourceCompilationPlan.extendFromIntegerPlan program budget before caller available
       node = .ok after) : Growth before after := by
-  obtain ⟨_, _, _, _, _, _, extended⟩ :=
+  obtain rfl | ⟨_, _, _, _, _, _, extended⟩ :=
     CoreLowering.CallableCoercionPreparationSteps.fromInteger_step accepted
+  · exact Growth.refl _
   exact extend extended
 
 end Solcore.SourceSemantics.SourcePreparedPlanGrowth
