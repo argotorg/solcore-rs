@@ -565,8 +565,8 @@ Decision 2 changes a result only for lengths just below 2^251 − 1 (difference 
   compiler tree's element nodes carry `lowerElements`' receipt, the statement closure runs
   them through their heads and flows, the place's one fault word is its site's None-place
   entry, decoded as a root not yet initialized, and the row `bumped` runs them through the
-  public root. A write to an element in a `for` header and a write to a nested element
-  (`a[i][j]`) are not closed.
+  public root. A write to an element in a `for` header, a write to a nested element
+  (`a[i][j]`) and a write through a field (`h.xs[i] = v`) are not closed.
   The unit takes a memref only as the operand of a load or a store, and `toArray` only of
   slices made where it is called: the Source has no rule for a load, a store or a copy out of
   bounds, and the bound of a stored memref or slice would be an invariant over the heap. The
@@ -646,14 +646,14 @@ Decision 2 changes a result only for lengths just below 2^251 − 1 (difference 
     there takes the mapping rule, so a base that later turns out to be a memory array is rejected
     with a type mismatch. Upstream's `RValueIdxAccess` constraint waits for later uses to fix the
     type.
-16. **An element write's base is a local, or an element of one.** Lean's assignment target is a
+16. **An element write's base is rooted at a local.** Lean's assignment target is a
     place rooted at a local: an identifier, a group, or an index of a place. So `same(m)[1] = v`,
     whose base is a call's result, is rejected with `invalidAssignmentTarget`, while the pinned
     driver accepts it. Binding the array to a local first, `let r = same(m); r[1] = v;`, writes
     the same object, since an array is a reference. A struct field's element, `s.xs[1] = v`,
-    is a place that Lean checks, as the pinned driver accepts it, and the lowering refuses it:
-    it takes a local followed by elements only. A mapping of arrays is rejected (difference 5),
-    so no element place has a mapping index before its elements.
+    is a place that Lean checks, as the pinned driver accepts it, and the lowering reads the
+    leading fields on the root's value before the elements. A mapping of arrays is rejected
+    (difference 5), so no element place has a mapping index before its elements.
 17. **A slice views a memory array or a slice, and no array or mapping holds a slice.**
     `arraySlice<uint256>` is rejected with `unsupportedArrayType`. The pinned driver forms it: its
     `arraySlice<coll>` is an enum over any `coll`, whose values over other bases only its

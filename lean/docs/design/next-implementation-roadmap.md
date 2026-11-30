@@ -167,8 +167,8 @@ The last two are recorded without investigation, and the generators avoid them.
    the heap and payload relations relate array objects and views to their Core cells, and the
    compiler's receipts and the cell-aware heads take the array forms as nested sites, which
    accepted rows run through the public root. The writes to an element are closed at named
-   rows, with a row that runs them through the public root; a write in a `for` header and a
-   write to a nested element are not. This unit takes
+   rows, with a row that runs them through the public root; a write in a `for` header, a
+   write to a nested element and a write through a field are not. This unit takes
    a memref only as the
    operand of a load or a store, and `toArray` only of slices made where it is called. The
    public compiler rejects a root whose signature holds an array, a slice or a memref, and a
@@ -324,8 +324,11 @@ below come from running upstream's own test programs through Lean's native front
     by name or by a wildcard, and those of the modules an imported namespace reaches. A std
     trait that an import shows, directly or through a user module's exports, counts among
     them, so the call is refused where a program's method has the same name beside it, as
-    upstream refuses it (`SC0101`). `e.f(args)` is the method's call, and `(e.f)(args)` the
-    call of a field's function;
+    upstream refuses it (`SC0101`). Std's `Typedef` methods on a receiver, `x.rep()` and
+    `w.abs()`, are Lean's forms for `Typedef.rep(x)` and `Typedef.abs(w)` where an import
+    shows std's `Typedef` and no trait of the program has the method, as upstream finds
+    std's method alone. `e.f(args)` is the method's call, and `(e.f)(args)` the call of a
+    field's function;
   - a program's own or imported trait named `Typedef`, `Length` or `CanStore`, and an own
     method named `toArray` or `lidx`, come before Lean's compiler forms of those names, as
     upstream reads them as the program's own;
@@ -344,7 +347,9 @@ below come from running upstream's own test programs through Lean's native front
     reads the field at its position, at the field's type for the struct's type arguments,
     where the struct's constructor is visible. A struct's own `length` comes before an
     array's, and an unknown field, or a field of a struct imported without its constructor,
-    is refused at the read (`SC0205`);
+    is refused at the read (`SC0205`). An array held in a struct or an enum stays a
+    reference: its elements are read through the field, or after a local or a match takes
+    the array out, and written through the field, `h.xs[i] = v`, as upstream runs them;
   - `Int` names the builtin trait where a module declares and imports no trait of that name,
     and a program's own `Int` comes first. A `where` predicate of it holds at the builtin
     integer types and at a type the program implements it at. Such an implementation has the
@@ -460,9 +465,8 @@ below come from running upstream's own test programs through Lean's native front
   memory array, `m[h]` at `mapping(Holder => word)`, is checked by Lean and refused while
   compiling, since comparing its keys would compare the arrays.
 - **Forms Lean's native frontend lacks,** in the order planned after the rules above:
-  an array's element written after a struct's field, `h.xs[i] = v`, which Lean checks and
-  its lowering refuses; std's errors and reverts; std's own types and traits; strings and
-  bytes; `#[derive]`; inline assembly; and contracts, with storage, dispatch and the ABI.
+  std's errors and reverts; std's own types and traits; strings and bytes; `#[derive]`;
+  inline assembly; and contracts, with storage, dispatch and the ABI.
 - **The integer types stay builtin for now.** Upstream defines them in std, over `word` and
   the opcode functions. Whether Lean takes them from std's code is decided by differential
   testing, once the forms that std's integers need are in: a native mode with std's integers

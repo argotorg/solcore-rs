@@ -627,7 +627,8 @@ On the accepted-body route above, the next connected steps are:
     that their writes and matches also need.
 - **Strengthen the named-row public connection.**
   - Extend the shape, its coverage and the lifting to the statement forms it does not have yet,
-    such as a write to an element in a `for` header or to a nested element.
+    such as a write to an element in a `for` header, to a nested element, or through a
+    field.
   - Issue program support from the compiler receipt for every accepted program, rather than from an
     observation of its typings.
 

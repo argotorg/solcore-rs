@@ -500,7 +500,9 @@ Chosen by the user, option (a). The rule for `Typedef` is option B.
   and whose `rep` gives its word. A default is admitted only when no other instance head can unify
   with the goal. So `abs` takes its type from its context, and `rep` gives `word` at the twelve
   types.
-  - In Lean they are builtin calls when no local and no source namespace is named `Typedef`. The
+  - In Lean they are builtin calls when no local and no source namespace is named `Typedef`.
+    `e.rep()` and `e.abs()` are the same calls with `e` their argument, where an import shows
+    std's `Typedef` and no trait of the program has the method. The
     function is chosen at the call (`typedefFunction`): `Typedef.abs(e)` by the expected type the
     call is inferred against (an annotated `let`, a `return`, the right side of `=`, an
     argument at its parameter's type), and
