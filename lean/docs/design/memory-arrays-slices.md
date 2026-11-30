@@ -649,11 +649,11 @@ Decision 2 changes a result only for lengths just below 2^251 − 1 (difference 
 16. **An element write's base is a local, or an element of one.** Lean's assignment target is a
     place rooted at a local: an identifier, a group, or an index of a place. So `same(m)[1] = v`,
     whose base is a call's result, is rejected with `invalidAssignmentTarget`, while the pinned
-    driver accepts it, as it accepts a struct field's element `s.xs[1] = v`; Lean has no `struct`.
-    Binding the array to a local first, `let r = same(m); r[1] = v;`, writes the same object, since
-    an array is a reference. No element place has a member or a mapping index before its elements,
-    since inference's places hold no member and a mapping of arrays is rejected (difference 5), so
-    the lowering takes a local followed by elements only.
+    driver accepts it. Binding the array to a local first, `let r = same(m); r[1] = v;`, writes
+    the same object, since an array is a reference. A struct field's element, `s.xs[1] = v`,
+    is a place that Lean checks, as the pinned driver accepts it, and the lowering refuses it:
+    it takes a local followed by elements only. A mapping of arrays is rejected (difference 5),
+    so no element place has a mapping index before its elements.
 17. **A slice views a memory array or a slice, and no array or mapping holds a slice.**
     `arraySlice<uint256>` is rejected with `unsupportedArrayType`. The pinned driver forms it: its
     `arraySlice<coll>` is an enum over any `coll`, whose values over other bases only its
