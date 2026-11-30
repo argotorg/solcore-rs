@@ -1009,6 +1009,31 @@ def functionSignatureOfMethodWithTrait
     declaredPredicates := implementation.declaredWherePredicates ++ method.declaredWherePredicates
   }
 
+/-- The trait method that an implementation of the builtin `Int` implements with
+its `fromInteger`, which no trait signature declares: the builtin's
+`fromInteger(x: integer) returns (T)` at the head's subject `T`, named by the
+implementation (`builtinIntMethodId`). It has the method's own parameters and
+staging, as upstream's `Int` stages both, no `where` predicates and no type
+parameters, as the builtin method has none, and the method's signature as its
+source. -/
+def builtinIntTraitMethod (implementation : ProgramImplementationSignature)
+    (method : ProgramImplMethodSignature) : ProgramTraitMethodSignature := {
+  id := builtinIntMethodId implementation.id
+  name := method.name
+  parameters := method.parameters
+  returnTypes := [implementation.head.subject]
+  returnComptime := method.returnComptime
+  wherePredicates := []
+  source := {
+    span := method.source.span
+    value := {
+      leadingComments := method.source.value.leadingComments
+      signature := method.source.value.declaration.value.signature
+      semicolon := method.source.value.declaration.value.signature.span
+    }
+  }
+}
+
 /-- The predicates that a caller proves for one of the implementation's
 methods: its trait method's, closed under their superclasses
 (`ProgramTraitMethodSignature.closeUnderSuperclasses`) and instantiated at the

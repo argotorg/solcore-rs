@@ -177,6 +177,9 @@ inductive Error where
   | specializedAssumptionsMismatch
       (implementation : Resolved.DeclarationId)
       (expected actual : List ProgramPredicate)
+  /-- Evidence given for the builtin `Int`'s method (`checkBuiltinIntMethod`)
+  whose goal is another trait's. -/
+  | notBuiltinIntGoal (goal : ProgramPredicate)
   deriving Repr, DecidableEq
 
 private def exactImplementation
@@ -517,6 +520,85 @@ def checkMethodWithEvidenceAndArity
     declaredPredicates
     declaredPremises
     synthetic
+    checked := specialized.function
+    specialized
+  }
+
+/-- Select and check an implementation's `fromInteger`, the builtin `Int`'s one
+method, from closed evidence for `Int` at a program's type, as a literal's
+requirement gives it. The steps are `checkMethodWithEvidenceAndArity`'s with no
+trait: the builtin has no trait or method predicates and no trait signature, so
+the method is checked under its own signature, as the program checker checks it
+(`functionSignatureOfMethod`), and its trait method is the builtin's at the head
+(`builtinIntTraitMethod`). `checkMethodWithEvidenceAndArity` keeps refusing a
+builtin trait. -/
+def checkBuiltinIntMethod (program : CheckedProgram)
+    (evidence : TypedTraitResolution.Evidence) : Except Error CheckedMethod := do
+  let .byImpl goal implementationId premises := evidence
+    | throw (.assumptionNotExecutable evidence.goal)
+  let implementationId ← match implementationId with
+    | .declaration id => pure id
+    | .builtin id => throw (.builtinImplementationNotExecutable id)
+  unless goal.trait = .builtin .int do
+    throw (.notBuiltinIntGoal goal)
+  unless goal.arguments.isEmpty do
+    throw (.evidenceGoalArityMismatch goal.trait 1 (goal.arguments.length + 1))
+  let implementation ← exactImplementation program implementationId
+  match firstNonClosedGoalType goal with
+  | some reason => throw (.evidenceGoalNotClosed goal reason)
+  | none => pure ()
+  let headMatch ← match TypedTraitResolution.matchImplHeadWithParameters?
+      implementation.parameters implementation.implRule goal with
+    | some headMatch => pure headMatch
+    | none => throw (.implementationHeadMismatch implementation.id goal
+        implementation.head)
+  validateDeterminedParameters implementation.id
+    headMatch.parameterSubstitution
+  for predicate in headMatch.wherePredicates do
+    match firstNonClosedGoalType predicate with
+    | some reason => throw (.implementationPredicateNotClosed implementation.id
+        predicate reason)
+    | none => pure ()
+  validateEvidencePremises implementation.id headMatch.wherePredicates premises
+  validateSelectedEvidence program implementation.id goal evidence
+  let implementationMethod ← exactImplementationMethod implementation "fromInteger"
+  let traitMethod := implementation.builtinIntTraitMethod implementationMethod
+  unless implementationMethod.id.implementation = implementation.id do
+    throw (.implementationMethodOwnerMismatch implementationMethod.id
+      implementation.id implementationMethod.id.implementation)
+  unless implementationMethod.traitMethod = traitMethod.id do
+    throw (.methodAssociationMismatch implementationMethod.id traitMethod.id
+      implementationMethod.traitMethod)
+  unless implementationMethod.typeParameters.isEmpty do
+    throw (.methodTypeParametersNotExecutable implementationMethod.id)
+  validateProvided
+    (Error.methodPredicateUndeclared implementationMethod.id traitMethod.id)
+    implementation.wherePredicates implementationMethod.wherePredicates
+  let declaredPredicates := implementationMethod.wherePredicates.map
+    (ProgramPredicate.applyParameters headMatch.parameterSubstitution)
+  let declaredPremises ← selectDeclaredPremises implementationMethod.id
+    (headMatch.wherePredicates.zip premises) declaredPredicates
+  let genericSynthetic := implementation.functionSignatureOfMethod implementationMethod
+  let genericChecked ← SourceInference.checkFunctionBody program.environment
+    program.signatures genericSynthetic |>.mapError Error.sourceInference
+  let specialized ← SourceSpecialization.specializeFunction genericSynthetic
+    genericChecked headMatch.parameterSubstitution |>.mapError
+      Error.specialization
+  let expectedAssumptions := headMatch.wherePredicates ++ declaredPredicates
+  unless specialized.assumptions = expectedAssumptions do
+    throw (.specializedAssumptionsMismatch implementation.id
+      expectedAssumptions specialized.assumptions)
+  pure {
+    id := implementationMethod.id
+    traitMethod
+    traitPredicates := []
+    implementationPredicates := headMatch.wherePredicates
+    implementationPremises := premises
+    methodPredicates := []
+    methodPremises := []
+    declaredPredicates
+    declaredPremises
+    synthetic := closedSyntheticSignature genericSynthetic specialized
     checked := specialized.function
     specialized
   }

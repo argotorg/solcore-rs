@@ -1590,6 +1590,47 @@ def checkedMethodCallMethod (program : CheckedProgram)
       expectedResult node.rawType)
   pure { primaryRequirement, method }
 
+/-- The implementation method that makes a literal at a program's type, its
+type's `fromInteger` (`ExpressionForm.fromIntegerLiteral`), as upstream calls
+`Int.fromInteger` there. The node's one owned requirement proves the builtin
+`Int` at the literal's type, by a program's implementation
+(`ExecutableImplMethods.checkBuiltinIntMethod`). The selected method takes the
+literal's value as an `integer`, comptime or not, and returns the literal's
+type. Its mismatches are the method call's, as the literal is a call of the
+method on its value. No plan holds the selection yet: the plan refuses the
+literal's requirement (`validateExpressionMetadata`). -/
+def checkedFromIntegerMethod (program : CheckedProgram)
+    (caller : SourceSpecialization.SpecializedFunction)
+    (node : ExpressionNode) (available : RuntimeEvidenceEnvironment) :
+    Except RuntimeError CheckedRuntimeOperatorMethod := do
+  let .fromIntegerLiteral _ resolution := node.form
+    | throw (.unsupportedRequirements node.requirements)
+  let requirements ← match ordinaryOwnedRequirements? node with
+    | some requirements => pure requirements
+    | none => throw (.unsupportedRequirements node.requirements)
+  unless requirements = [resolution.requirement] do
+    throw (.unsupportedRequirements requirements)
+  let primaryRequirement := resolution.requirement
+  let primary ← exactRuntimeRequirementEvidence program caller node available
+    primaryRequirement resolution.predicate
+  let method ←
+    (ExecutableImplMethods.checkBuiltinIntMethod program primary).mapError
+      fun error => .executableMethodCall caller.key node.id error
+  let expectedInputs := [TypeSystem.Ty.integer]
+  let actualInputs := method.specialized.function.typedBody.inputs.map
+    fun binder => binder.scheme.body
+  unless actualInputs = expectedInputs do
+    throw (.runtimeMethodCallInputTypesMismatch caller.key node.id
+      expectedInputs actualInputs)
+  let expectedResult := resolution.targetType
+  unless method.specialized.function.inferredBodyType = expectedResult do
+    throw (.runtimeMethodCallResultTypeMismatch caller.key node.id
+      expectedResult method.specialized.function.inferredBodyType)
+  unless node.rawType = expectedResult do
+    throw (.runtimeMethodCallResultTypeMismatch caller.key node.id
+      expectedResult node.rawType)
+  pure { primaryRequirement, method }
+
 /-- Authenticate one retained `Coerce<From, To>` edge and recover the exact
 checked implementation method selected by its evidence. -/
 def checkedCoercionMethod (program : CheckedProgram)
