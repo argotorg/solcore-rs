@@ -270,7 +270,8 @@ below come from running upstream's own test programs through Lean's native front
     shares its type's name, as a bare name does;
   - upstream's primitive `primAddWord` is a name for the builtin;
   - two modules exported under one alias are refused (`SC0112`);
-  - `.true` and `.false` are the booleans where an expected `bool` reaches them;
+  - `.true` and `.false` are the booleans where an expected `bool` reaches them, the operands
+    of `&&` and `||` among them, which are inferred at `bool`;
   - a match is exhaustive where its arms together cover the scrutinee's type, a tuple pattern
     in parentheses among them;
   - a statement after a `return` in its sequence is refused (`SC0222`), and a block that ends
@@ -366,10 +367,6 @@ below come from running upstream's own test programs through Lean's native front
     as the checked operations do. A comptime local's run that reaches it refuses the program,
     as upstream's `SC0409` does. `mstore`, `revert_` and `invalid` stay refused.
 
-  To come, as checker rules:
-  - `.true` or `.false` as an operand of `&&` or `||`, where Lean's inference passes no
-    expected type yet.
-
   To come, with a Source rule each:
   - a compound assignment at a program's own type or at a type variable runs the operator's
     trait method, with its place evaluated once, also where the operator is a method's call:
@@ -462,7 +459,10 @@ below come from running upstream's own test programs through Lean's native front
   the method where one does. A conditional whose arms are literals is typed arm by
   arm at the expected type, so `untag(true ? 3 : 4)` at a program's type is checked, where
   upstream refuses it (`SC0201`); the compiler refuses such a literal until its run is
-  built. An operator on a literal that meets `word` is the builtin's without std's trait,
+  built. The operands of `&&` and `||` are inferred at `bool`, so a program's `Coerce` to
+  `bool` converts one, as Lean's coercion converts a condition and an annotated `let`:
+  `c && true` with `impl Coerce<Choice, bool>` runs, where upstream refuses it (`SC0201`).
+  An operator on a literal that meets `word` is the builtin's without std's trait,
   so `~x` there runs where upstream refuses it without std's `BitNot` (`SC0207`). A local
   mapping's write and read at `word` keys run in Lean, where upstream checks them and
   refuses them where it lowers the program (`SC0406`). One keyed by a struct that holds a
