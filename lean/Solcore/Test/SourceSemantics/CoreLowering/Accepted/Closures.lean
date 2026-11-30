@@ -871,7 +871,7 @@ theorem accepted_closure (selected : SelectedInventory whole row) {called : Decl
     (scheme : binder.scheme = .mono .word) :
     Nonempty (AcceptedClosure selected word started) := by
   have types := word_types selected inputs scheme
-  have support := SelectedCompilationNamedSupport.Support.of_program wellFormed
+  have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicInitialSelectedStart.from_selected_call
     (rows := whole.rows) (prepared := fixture.ready) (header := selected.packet.header) (call := started.call)
     fixture.accepted fixture.selected started.opened started.bootstrap started.fresh

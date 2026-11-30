@@ -1065,7 +1065,7 @@ theorem accepted_call (selected : SelectedInventory whole row) {called : Declara
       finalContext (.returned result) after) :
     Nonempty (AcceptedCall selected word started) := by
   obtain ⟨types, allocated⟩ := word_parameter selected inputs scheme ⟨[]⟩ word
-  have support := SelectedCompilationNamedSupport.Support.of_program wellFormed
+  have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicInitialSelectedStart.from_selected_call
     (rows := whole.rows) (prepared := fixture.ready) (header := selected.packet.header) (call := started.call)
     fixture.accepted fixture.selected started.opened started.bootstrap started.fresh
@@ -1168,7 +1168,7 @@ theorem accepted_reflection (selected : SelectedInventory whole row) {called : D
     (scheme : binder.scheme = .mono .word) :
     Nonempty (AcceptedReflection selected word started) := by
   obtain ⟨types, _allocated⟩ := word_parameter selected inputs scheme ⟨[]⟩ word
-  have support := SelectedCompilationNamedSupport.Support.of_program wellFormed
+  have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicInitialSelectedStart.from_selected_call
     (rows := whole.rows) (prepared := fixture.ready) (header := selected.packet.header) (call := started.call)
     fixture.accepted fixture.selected started.opened started.bootstrap started.fresh
@@ -1266,8 +1266,7 @@ def runViaLocal (observed : Observed) : IO Unit := do
       obtain ⟨selected⟩ := whole.select viaLocal
       obtain ⟨identitySelected⟩ := whole.select observed.identity
       obtain ⟨_, sourceTrace⟩ := viaLocal_source selected identitySelected observed.calls observed.identityBody
-        viaLocalBody ((SelectedCompilationNamedSupport.Support.of_program observed.wellFormed).certified
-          selected.packet.header) word
+        viaLocalBody (whole.support.certified selected.packet.header) word
       exact ⟨whole, selected, accepted_call selected observed.calls
         (fun planned => planned_retained observed.monomorphic planned) word observed.wellFormed started
         observed.callableProfile viaLocalBody.parts.inputs viaLocalBody.binderScheme sourceTrace⟩
@@ -1286,7 +1285,7 @@ def runViaBuiltin (observed : Observed) : IO Unit := do
       obtain ⟨whole⟩ := observed.fixture.inventory observed.cache observed.wellFormed
       obtain ⟨selected⟩ := whole.select viaBuiltin
       obtain ⟨_, sourceTrace⟩ := viaBuiltin_source selected viaBuiltinBody
-        ((SelectedCompilationNamedSupport.Support.of_program observed.wellFormed).certified selected.packet.header)
+        (whole.support.certified selected.packet.header)
         word
       exact ⟨whole, selected, accepted_call selected observed.calls
         (fun planned => planned_retained observed.monomorphic planned) word observed.wellFormed started

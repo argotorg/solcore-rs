@@ -4996,7 +4996,7 @@ theorem accepted_call_returning (selected : SelectedInventory whole row) {called
       finalContext (.returned result) after) :
     Nonempty (AcceptedCall selected word started) := by
   obtain ⟨types, allocated⟩ := word_parameter selected inputs scheme ⟨[]⟩ word
-  have support := SelectedCompilationNamedSupport.Support.of_program wellFormed
+  have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicInitialSelectedStart.from_selected_call
     (rows := whole.rows) (prepared := fixture.ready) (header := selected.packet.header) (call := started.call)
     fixture.accepted fixture.selected started.opened started.bootstrap started.fresh
@@ -5141,7 +5141,7 @@ theorem accepted_reflection (selected : SelectedInventory whole row) {called : D
     (scheme : binder.scheme = .mono .word) :
     Nonempty (AcceptedReflection selected word started) := by
   obtain ⟨types, _allocated⟩ := word_parameter selected inputs scheme ⟨[]⟩ word
-  have support := SelectedCompilationNamedSupport.Support.of_program wellFormed
+  have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicInitialSelectedStart.from_selected_call
     (rows := whole.rows) (prepared := fixture.ready) (header := selected.packet.header) (call := started.call)
     fixture.accepted fixture.selected started.opened started.bootstrap started.fresh
@@ -5223,7 +5223,7 @@ theorem accepted_failure (selected : SelectedInventory whole row) {called : Decl
       finalContext reason after) :
     Nonempty (AcceptedFailure selected word started reason) := by
   obtain ⟨types, allocated⟩ := word_parameter selected inputs scheme ⟨[]⟩ word
-  have support := SelectedCompilationNamedSupport.Support.of_program wellFormed
+  have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicInitialSelectedStart.from_selected_call
     (rows := whole.rows) (prepared := fixture.ready) (header := selected.packet.header) (call := started.call)
     fixture.accepted fixture.selected started.opened started.bootstrap started.fresh
@@ -5405,7 +5405,7 @@ def run : IO Unit := do
       obtain ⟨whole⟩ := observed.fixture.inventory observed.cache observed.wellFormed
       obtain ⟨selected⟩ := whole.select stored
       obtain ⟨_, sourceTrace⟩ := stored_source selected storedBody
-        ((SelectedCompilationNamedSupport.Support.of_program observed.wellFormed).certified selected.packet.header)
+        (whole.support.certified selected.packet.header)
         word
       exact ⟨whole, selected, accepted_call_with_locals selected observed.calls
         (fun admits => ⟨observed.identity, admits⟩) word observed.wellFormed started observed.callableProfile
@@ -5491,7 +5491,7 @@ def run : IO Unit := do
       obtain ⟨whole⟩ := observed.fixture.inventory observed.cache observed.wellFormed
       obtain ⟨selected⟩ := whole.select inverted
       obtain ⟨_, sourceTrace⟩ := inverted_source selected invertedBody
-        ((SelectedCompilationNamedSupport.Support.of_program observed.wellFormed).certified selected.packet.header)
+        (whole.support.certified selected.packet.header)
         word
       exact ⟨whole, selected, accepted_call_with_locals selected observed.calls
         (fun admits => ⟨observed.identity, admits⟩) word observed.wellFormed started observed.callableProfile
@@ -5541,7 +5541,7 @@ def run : IO Unit := do
       exact ⟨whole, selected, accepted_call selected observed.calls (fun admits => ⟨observed.identity, admits⟩)
         word observed.wellFormed started observed.callableProfile countedBody.parts.inputs countedBody.binderScheme
         (counted_source selected countedBody
-          ((SelectedCompilationNamedSupport.Support.of_program observed.wellFormed).certified selected.packet.header)
+          (whole.support.certified selected.packet.header)
           word)⟩
     let result ← started.call.checkpoint.resumeWithReceipt runOptions.executionFuel runOptions.outputValidationFuel
     match result.val with
@@ -5598,7 +5598,7 @@ def run : IO Unit := do
         (fun admits => ⟨observed.identity, admits⟩) word observed.wellFormed started observed.callableProfile
         boxedBody.parts.inputs boxedBody.binderScheme
         (boxed_source selected boxedBody
-          ((SelectedCompilationNamedSupport.Support.of_program observed.wellFormed).certified selected.packet.header)
+          (whole.support.certified selected.packet.header)
           word)⟩
     let result ← started.call.checkpoint.resumeWithReceipt runOptions.executionFuel runOptions.outputValidationFuel
     match result.val with
@@ -5878,7 +5878,7 @@ def run : IO Unit := do
       obtain ⟨whole⟩ := observed.fixture.inventory observed.cache observed.wellFormed
       obtain ⟨selected⟩ := whole.select doubled
       obtain ⟨_finalContext, sourceFault⟩ := doubled_panic selected doubledBody
-        ((SelectedCompilationNamedSupport.Support.of_program observed.wellFormed).certified selected.packet.header)
+        (whole.support.certified selected.packet.header)
         word canonical outside
       exact ⟨whole, selected, accepted_failure selected observed.calls (fun admits => ⟨observed.identity, admits⟩)
         word observed.wellFormed started observed.callableProfile doubledBody.parts.inputs doubledBody.binderScheme

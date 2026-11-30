@@ -100,7 +100,7 @@ theorem accepted_first (selected : SelectedInventory whole row) {called : Declar
     (scheme : binder.scheme = .mono .word) :
     Nonempty (AcceptedFirst selected word started callableProfile) := by
   obtain ⟨types, _allocated⟩ := word_parameter selected inputs scheme ⟨[]⟩ word
-  have support := SelectedCompilationNamedSupport.Support.of_program wellFormed
+  have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicInitialSelectedStart.from_selected_call
     (rows := whole.rows) (prepared := fixture.ready) (header := selected.packet.header) (call := started.call)
     fixture.accepted fixture.selected started.opened started.bootstrap started.fresh
@@ -184,7 +184,7 @@ theorem AcceptedFirst.retained (first : AcceptedFirst selected word started call
     {executionFuel outputFuel : Nat} {returned : SourceCoreExecution.Completion started.artifact}
     (resumed : started.call.checkpoint.ResumeAt executionFuel outputFuel (.succeeded returned)) :
     Nonempty (first.Retained returned.session []) := by
-  have support := SelectedCompilationNamedSupport.Support.of_program wellFormed
+  have support := whole.support
   let prepared :=
     CallableIndexedOwnedSelectedNamedHeaderReceipts.reissued selected.input.prepared selected.packet.selected
   have diagnostic : CallableIndexedOwnedPublicDiagnosticReceipts.Receipt prepared :=
@@ -324,7 +324,7 @@ theorem accepted_next (retained : first.Retained session entries) (next : Select
     (scheme : binder.scheme = .mono .word) :
     Nonempty (AcceptedNext retained next nextWord call) := by
   obtain ⟨types, _allocated⟩ := word_parameter next inputs scheme ⟨[]⟩ nextWord
-  have support := SelectedCompilationNamedSupport.Support.of_program wellFormed
+  have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicNextStart.from_call (prepared := fixture.ready) (header := next.packet.header)
     retained.state call
     (fun _ found => next.root_selection (List.mem_of_find?_eq_some found) (by simpa using List.find?_some found))
@@ -406,7 +406,7 @@ theorem AcceptedNext.retained {retained : first.Retained session entries} {next 
     {executionFuel outputFuel : Nat} {returned : SourceCoreExecution.Completion artifact}
     (resumed : call.checkpoint.ResumeAt executionFuel outputFuel (.succeeded returned)) :
     Nonempty (first.Retained returned.session entries) := by
-  have support := SelectedCompilationNamedSupport.Support.of_program wellFormed
+  have support := whole.support
   let prepared := CallableIndexedOwnedSelectedNamedHeaderReceipts.reissued next.input.prepared next.packet.selected
   have diagnostic : CallableIndexedOwnedPublicDiagnosticReceipts.Receipt prepared :=
     ⟨next.packet.selected.diagnostics, next.packet.selected.found, rfl⟩

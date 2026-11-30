@@ -203,6 +203,21 @@ theorem WholeInventory.complete {fixture : CompiledFixture workspace options} (w
   rw [same] at found
   exact ⟨input, present, same, Option.some.inj (found.symm.trans selected)⟩
 
+/-- Each cached row's input keeps its raw substitution range, so the complete inventory has every row's. -/
+theorem WholeInventory.ranges {fixture : CompiledFixture workspace options} (whole : WholeInventory fixture) :
+    SelectedCompilationRegistryMethodCertificates.Ranges fixture.recipe.compiled := by
+  intro index named selected
+  obtain ⟨input, _, _, same⟩ := whole.complete selected
+  have range := input.range
+  rw [← input.prepared.same, same] at range
+  exact range
+
+/-- The support named execution consumes, issued from the fixture's own compiler receipts and the inventory's
+ranges (`SelectedCompilationNamedSupport.Support.of_receipts`): no program typing is observed for it. -/
+theorem WholeInventory.support {fixture : CompiledFixture workspace options} (whole : WholeInventory fixture) :
+    SelectedCompilationNamedSupport.Support fixture.recipe.compiled :=
+  SelectedCompilationNamedSupport.Support.of_receipts fixture.checked fixture.accepted fixture.selected whole.ranges
+
 /-- The full list of actual slots is traversed directly. All ordinary source
 facts are finite observations, while origin and Header issuance come from the
 real preparation and original declarative program typing. -/

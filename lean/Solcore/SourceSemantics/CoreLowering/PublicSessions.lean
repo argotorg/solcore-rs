@@ -1238,6 +1238,34 @@ end Solcore.SourceSemantics.CoreLowering.SelectedCompilationCheckedRegistry
 end
 
 section
+/-! The compiler's own receipts issue named support: no program typing is observed. -/
+set_option autoImplicit false
+set_option Elab.async false
+namespace Solcore.SourceSemantics.CoreLowering.SelectedCompilationNamedSupport
+open Core Frontend SourceInference
+
+/-- The checker's success and the public compilation of the checked program, through the recipe it prepares,
+issue the support named execution consumes: the cached bodies' typing is the compiler's own
+(`compile_cached_bodies`), and with the raw substitution ranges of the cached rows the registry's selected bodies
+follow (`SelectedCompilationCheckedRegistry.Certificate`). -/
+theorem Support.of_receipts {recipe : SourceCoreIndexedSession.Recipe} {raw : Workspace.RawWorkspace}
+    {seeds : List SourceCompiler.Seed} {options : SourceCompiler.Options} {facade : SourceCompiler.Compiled}
+    (checked : checkProgram raw options.checkingFuel = .ok recipe.compiled.sourceProgram)
+    (accepted : SourceCompiler.compileChecked recipe.compiled.sourceProgram seeds options = .ok facade)
+    (selected : RecursiveNamedPreparedStageContracts.PublicRecipe facade recipe)
+    (ranges : SelectedCompilationRegistryMethodCertificates.Ranges recipe.compiled) :
+    Support recipe.compiled := by
+  obtain ⟨source, generated, artifact, _ready⟩ :=
+    RecursiveNamedPreparedStageContracts.public_compilation accepted selected
+  have compiled : SourceCoreCompiler.compile raw seeds options = .ok source := by
+    simpa only [SourceCoreCompiler.compile, checked, Except.mapError, bind, Except.bind] using generated
+  exact (SelectedCompilationCheckedRegistry.of_checked checked
+    (SourceCompiledActualInitializerBarriers.compile_cached_bodies compiled artifact) ranges).namedSupport
+
+end Solcore.SourceSemantics.CoreLowering.SelectedCompilationNamedSupport
+end
+
+section
 -- leanmerge: from Solcore.SourceSemantics.CoreLowering.CompilerCertifiedPublicSession
 /-! Finite checks of the complete compiled cache supply the program certificate
 used by authentic public initialization. Each compiler receipt is reconstructed

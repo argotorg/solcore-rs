@@ -124,8 +124,8 @@ private def testComparisons : IO Unit :=
 
 /-- A comparison that reaches an array stays refused while compiling. -/
 private def testRefused : IO Unit := do
-  -- Its key comparison would compare the struct's array, which no helper does; upstream's newer
-  -- pin refuses it too (`SC0406`).
+  -- Its key comparison would compare the struct's array, which no helper does; upstream checks it and
+  -- refuses it where it lowers the program (`SC0406`).
   expectRefused "D10 a mapping keyed by a struct holding an array" [holder]
     s!"\{ {held} let m: mapping(Holder => word); m[h] = 4; return m[h]; }" "compile"
 
