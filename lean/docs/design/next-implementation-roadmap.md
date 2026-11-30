@@ -69,10 +69,10 @@ obligations. None follows from agreement in a test corpus.
     lambdas stand outside its arms (`Accepted/MatchedClosures`), and closure factories, a
     named function returning a closure that other rows apply (`Accepted/Factories`); and
     chained public calls: every later call of a session at the call roots, from the history
-    the earlier calls left (`Accepted/Chained`).
+    the earlier calls left (`Accepted/Chained`); and a richer instance: declarations,
+    assignments, a conditional, operators and a pair (`Accepted/Richer`).
   - Remaining: the remaining expression and statement forms (lambdas in match arms, inside
-    lambda bodies or nested in an expression, and closures over generalized locals among them)
-    and a richer instance.
+    lambda bodies or nested in an expression, and closures over generalized locals among them).
 - **Hull public connections** ([Hull meaning preservation](hull-meaning-preservation.md)).
   - Connected: recursive functions, loops, language faults, memory, storage, logs, return data, all
     four message-call modes, root reentry and account destruction; the identity, SHA-256 and

@@ -581,6 +581,12 @@ program.
   checks, and `made` and `within` have the call root's reached twins in both directions at
   0, 7 and 2^256 - 1 through `reached_of_lambda_family`: a closure formed in one row is
   applied in another, through an indirect call.
+- **A richer instance.** The test
+  [Richer](../../Solcore/Test/SourceSemantics/CoreLowering/Accepted/Richer.lean) compiles
+  `mixed`, whose body has declarations, plain assignments, an if/else, `+`, `*`, `<` and `-` on
+  words and a pair it returns. It has the call root's reached twins in both directions at 0, 1,
+  2, 7 and 2^256 - 1, taking both branches, through `reached_of_lambda_family`, and no Source
+  execution is lifted.
 - **Chained calls.** The test
   [Accepted/Chained](../../Solcore/Test/SourceSemantics/CoreLowering/Accepted/Chained.lean)
   calls `relay(7)` on a fresh session and then `twice(2^256 - 1)`, `relay(0)` and the faulting
@@ -620,9 +626,6 @@ On the accepted-body route above, the next connected steps are:
   - Expressions of contextual closures need the relation between the compiler view and the Source
     that their writes and matches also need.
 - **Strengthen the named-row public connection.**
-  - Instantiate the theorems at a body with declarations, assignments, conditionals, operators and
-    pairs. This needs a fixture with the older root's receipts and an independent Source trace of
-    that body, or a proof-producing Source evaluator for the closed subset.
   - Extend the shape, its coverage and the lifting to the statement forms it does not have yet,
     such as a write to an element in a `for` header or to a nested element.
   - Issue program support from the compiler receipt for every accepted program, rather than from an
