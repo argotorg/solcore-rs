@@ -209,6 +209,11 @@ theorem original_of_catalogOrigin {program : CheckedProgram}
     exact ⟨selected.generic, Or.inr ⟨retained, member, identical⟩,
       (CallableCoercionBodyProvenance.specialization_fields selected.specialized).1,
       of_specialization selected.specialized covered⟩
+  | builtinIntMethod selected =>
+    obtain ⟨retained, member, _, identical⟩ := selected.retained checked
+    exact ⟨selected.generic, Or.inr ⟨retained, member, identical⟩,
+      (CallableCoercionBodyProvenance.specialization_fields selected.specialized).1,
+      of_specialization selected.specialized covered⟩
 
 /-- Every actual cached function belongs to the completed executable plan,
 including ordinary helpers and methods discovered during its traversal. -/

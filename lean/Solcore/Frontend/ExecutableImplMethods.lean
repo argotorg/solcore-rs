@@ -180,6 +180,10 @@ inductive Error where
   /-- Evidence given for the builtin `Int`'s method (`checkBuiltinIntMethod`)
   whose goal is another trait's. -/
   | notBuiltinIntGoal (goal : ProgramPredicate)
+  /-- A program trait whose identity is the builtin `Int` method's
+  (`builtinIntMethodId`), which the program checker's catalog never has. -/
+  | builtinIntMethodTraitDeclared (method : ProgramImplMethodId)
+      (trait : Resolved.DeclarationId)
   deriving Repr, DecidableEq
 
 private def exactImplementation
@@ -530,8 +534,11 @@ requirement gives it. The steps are `checkMethodWithEvidenceAndArity`'s with no
 trait: the builtin has no trait or method predicates and no trait signature, so
 the method is checked under its own signature, as the program checker checks it
 (`functionSignatureOfMethod`), and its trait method is the builtin's at the head
-(`builtinIntTraitMethod`). `checkMethodWithEvidenceAndArity` keeps refusing a
-builtin trait. -/
+(`builtinIntTraitMethod`). It checks, as the program checker's catalog has it,
+that the implementation's head is the builtin's and that no program trait
+answers the method (`builtinIntMethodTraitDeclared`), which a proof of its
+selection reads. `checkMethodWithEvidenceAndArity` keeps refusing a builtin
+trait. -/
 def checkBuiltinIntMethod (program : CheckedProgram)
     (evidence : TypedTraitResolution.Evidence) : Except Error CheckedMethod := do
   let .byImpl goal implementationId premises := evidence
@@ -552,6 +559,8 @@ def checkBuiltinIntMethod (program : CheckedProgram)
     | some headMatch => pure headMatch
     | none => throw (.implementationHeadMismatch implementation.id goal
         implementation.head)
+  unless implementation.head.trait = .builtin .int do
+    throw (.implementationHeadMismatch implementation.id goal implementation.head)
   validateDeterminedParameters implementation.id
     headMatch.parameterSubstitution
   for predicate in headMatch.wherePredicates do
@@ -569,6 +578,9 @@ def checkBuiltinIntMethod (program : CheckedProgram)
   unless implementationMethod.traitMethod = traitMethod.id do
     throw (.methodAssociationMismatch implementationMethod.id traitMethod.id
       implementationMethod.traitMethod)
+  match program.signatures.trait? implementationMethod.traitMethod.trait with
+  | some trait => throw (.builtinIntMethodTraitDeclared implementationMethod.id trait.id)
+  | none => pure ()
   unless implementationMethod.typeParameters.isEmpty do
     throw (.methodTypeParametersNotExecutable implementationMethod.id)
   validateProvided

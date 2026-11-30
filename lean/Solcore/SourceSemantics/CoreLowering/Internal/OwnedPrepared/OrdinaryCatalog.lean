@@ -191,6 +191,11 @@ theorem ordinary_origin (compiled : SourceCoreUnifiedCompilation.Compiled)
       have owner := identities.2.2.trans identities.1.symm
       exact False.elim (function_impl_ne wellFormed signatureMember selected.implementationMember
         (declaration.symm.trans owner))
+  | builtinIntMethod selected =>
+      have identities := RecursiveNamedSpecializationBodyFacts.identities selected.specialized
+      have owner := identities.2.2.trans identities.1.symm
+      exact False.elim (function_impl_ne wellFormed signatureMember selected.implementationMember
+        (declaration.symm.trans owner))
 
 private theorem origin_signature {program : CheckedProgram}
     {row : SourceSpecialization.SpecializedFunction} (origin : Origin program row) :

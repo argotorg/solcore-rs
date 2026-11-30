@@ -405,7 +405,8 @@ private theorem enable_row {named : SourceCoreGeneralFunctions.Function}
 private theorem method_origin {index : Nat} {named : SourceCoreGeneralFunctions.Function}
     (selected : compiled.indexed.base.functions[index]? = some named) (excluded : NoOrdinary compiled named) :
     ∃ method : ExecutableImplMethods.CheckedMethod,
-      Nonempty (CallableCoercionBodyProvenance.Selection compiled.sourceProgram method) ∧
+      (Nonempty (CallableCoercionBodyProvenance.Selection compiled.sourceProgram method) ∨
+        Nonempty (CallableBuiltinIntSelection.Selection compiled.sourceProgram method)) ∧
       named.specialized = method.specialized := by
   have origin := CallablePreparedFinalCatalogOrigins.of_default_preparation
     (SourceCoreUnifiedPreparationCertificates.compiled_planPrepared compiled)
@@ -419,13 +420,14 @@ private theorem method_origin {index : Nat} {named : SourceCoreGeneralFunctions.
       rw [same]
       exact fields.2.2.trans fields.1.symm
     exact False.elim (excluded signature member declaration)
-  | @method method selection => exact ⟨method, ⟨selection⟩, rfl⟩
+  | @method method selection => exact ⟨method, .inl ⟨selection⟩, rfl⟩
+  | @builtinIntMethod method selection => exact ⟨method, .inr ⟨selection⟩, rfl⟩
 
 private theorem primitive_row {index : Nat} {named : SourceCoreGeneralFunctions.Function}
     (selected : compiled.indexed.base.functions[index]? = some named)
     (profile : CompilerCoercedMethodProfile.Primitive compiled named) :
     Nonempty (CallableIndexedOwnedPreparedPrimitiveMethodAdmission.SourceCertificate compiled named) := by
-  obtain ⟨method, ⟨_selection⟩, same⟩ := method_origin selected profile.noOrdinary
+  obtain ⟨method, _origin, same⟩ := method_origin selected profile.noOrdinary
   obtain ⟨diagnostics, code, generated, ⟨compilation⟩⟩ :=
     CallableIndexedNamedGeneration.compiled_at compiled.indexed selected
   let cached : CallablePreparedMethodSelection.Cached compiled method.specialized :=
@@ -456,7 +458,7 @@ private theorem method_row {index : Nat} {named : SourceCoreGeneralFunctions.Fun
     (forms : CallableIndexedOwnedPreparedStagedMethodEvidenceScopedRoots.DirectSource named.specialized.function.typedBody)
     (profile : Scoped compiled named table.rows true) :
     Nonempty (CallableIndexedOwnedPreparedScopedMethodAdmission.SourceCertificate compiled named table.rows) := by
-  obtain ⟨method, ⟨selection⟩, same⟩ := method_origin selected excluded
+  obtain ⟨method, origin, same⟩ := method_origin selected excluded
   obtain ⟨diagnostics, code, generated, ⟨compilation⟩⟩ :=
     CallableIndexedNamedGeneration.compiled_at compiled.indexed selected
   let cached : CallablePreparedMethodSelection.Cached compiled method.specialized :=
@@ -468,12 +470,29 @@ private theorem method_row {index : Nat} {named : SourceCoreGeneralFunctions.Fun
     exact profile.finish
   obtain ⟨closed, monomorphic, children⟩ := AcceptedCompilerBodyProfile.facts receipt.tree
     (AcceptedMethodBodyReceipts.read cached) profile.body ready finish
-  have formation := catalog.formed.formed selection.implementation selection.implementationMember
-    selection.declaration selection.methodMember
-  exact SelectedCompilationAcceptedMethods.of_selection cached checked selection formation.parameters
-    (by rw [← same]; exact range) bodies table receipt forms profile.expressions.metadata
-    profile.expressions.covered profile.expressions.directForms profile.expressions.directArguments
-    profile.expressions.noInitializer children closed monomorphic
+  rcases origin with origin | origin
+  · obtain ⟨selection⟩ := origin
+    have formation := catalog.formed.formed selection.implementation selection.implementationMember
+      selection.declaration selection.methodMember
+    exact SelectedCompilationAcceptedMethods.of_selection cached checked selection
+      formation.parameters (by rw [← same]; exact range) bodies table receipt forms
+      profile.expressions.metadata profile.expressions.covered profile.expressions.directForms
+      profile.expressions.directArguments profile.expressions.noInitializer children closed
+      monomorphic
+  · -- The builtin `Int`'s `fromInteger`: the same body admission from its own certificate.
+    obtain ⟨builtin⟩ := origin
+    have formation := catalog.formed.formed builtin.implementation builtin.implementationMember
+      builtin.declaration builtin.methodMember
+    obtain ⟨retained, retainedMember, retainedId, complete⟩ := builtin.retained checked
+    have valid := bodies.builtinMethods retained
+      ⟨cached.index, cached.named, method, cached.selected, cached.same, builtin, retainedMember,
+        retainedId, complete⟩
+    exact SelectedCompilationAcceptedMethods.of_certificate cached
+      (builtin.typing bodies.signatures retainedId complete valid formation.parameters
+        (by rw [← same]; exact range))
+      bodies table receipt forms profile.expressions.metadata profile.expressions.covered
+      profile.expressions.directForms profile.expressions.directArguments
+      profile.expressions.noInitializer children closed monomorphic
 
 /-- Actual indices select flat profiles; equality preserves the complete named
 carrier, not just its key or result representation. -/
@@ -791,6 +810,24 @@ theorem method {compiled : SourceCoreUnifiedCompilation.Compiled}
     SelectedCompilationProfileBinders.of_profile profile cached accepted
       (SourceInferenceSoundness.checkFunctionBody_success_occurrenceGraphClosed bodyChecked)⟩
 
+/-- The builtin `Int`'s selected `fromInteger` likewise, under its own signature. -/
+theorem builtinMethod {compiled : SourceCoreUnifiedCompilation.Compiled}
+    {raw : Workspace.RawWorkspace} {checkingFuel : Nat}
+    (checked : Frontend.checkProgram raw checkingFuel = .ok compiled.sourceProgram)
+    (profile : StaticProfile compiled) {retained : CheckedImplementationMethod}
+    (selected : BuiltinMethodSource compiled retained) :
+    BodyInterfaces compiled.sourceProgram.signatures retained.checked ∧
+      SourceMonomorphic retained.checked.typedBody := by
+  obtain ⟨index, named, method, cached, same, selection, member, _, identical⟩ := selected
+  have accepted : SourceSpecialization.specializeFunction
+      (selection.implementation.functionSignatureOfMethod selection.declaration)
+      retained.checked selection.supplied = .ok named.specialized := by
+    simpa only [identical, same] using selection.specialized
+  obtain ⟨_, bodyChecked⟩ := Frontend.checkProgram_success_method_body_checked checked member
+  exact ⟨original_interfaces cached accepted,
+    SelectedCompilationProfileBinders.of_profile profile cached accepted
+      (SourceInferenceSoundness.checkFunctionBody_success_occurrenceGraphClosed bodyChecked)⟩
+
 end Solcore.SourceSemantics.CoreLowering.SelectedCompilationSelectedBodyInterfaces
 end
 
@@ -891,7 +928,7 @@ theorem of_checked_profile
     SelectedCompilationBodyTyping.Bodies compiled := by
   let catalog := SignatureCatalogWellFormed.ofCheckProgram checked
   obtain ⟨functionIds, methodIds⟩ := Frontend.checkProgram_success_ids checked
-  refine ⟨catalog, ?_, ?_, ?_, ?_⟩
+  refine ⟨catalog, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [Program.ofChecked, List.map_map, Function.comp_def,
       FunctionDefinition.ofChecked, BodyDefinition.ofChecked]
     rw [functionIds]
@@ -907,6 +944,11 @@ theorem of_checked_profile
   · intro retained selected
     obtain ⟨interfaces, monomorphic⟩ :=
       SelectedCompilationSelectedBodyInterfaces.method checked profile selected
+    obtain ⟨index, named, method, cached, same, selection, member, identity, original⟩ := selected
+    exact method_valid checked member interfaces monomorphic recursiveSound
+  · intro retained selected
+    obtain ⟨interfaces, monomorphic⟩ :=
+      SelectedCompilationSelectedBodyInterfaces.builtinMethod checked profile selected
     obtain ⟨index, named, method, cached, same, selection, member, identity, original⟩ := selected
     exact method_valid checked member interfaces monomorphic recursiveSound
 
@@ -1909,6 +1951,35 @@ theorem of_origin {compiled : SourceCoreUnifiedCompilation.Compiled}
   obtain ⟨types, lexical, facts, certificate⟩ := instantiates.certificate_of_valid bodies.signatures valid
   exact ⟨types, lexical, facts, certificate.toBodyInstanceTypingCertificate⟩
 
+/-- The builtin `Int`'s selected `fromInteger` has the same certificate as `of_origin` gives a
+declared trait's method, from its valid retained definition. -/
+theorem of_builtin_origin {compiled : SourceCoreUnifiedCompilation.Compiled}
+    (bodies : SelectedCompilationBodyTyping.Bodies compiled)
+    {raw : Workspace.RawWorkspace} {fuel : Nat}
+    (checked : Frontend.checkProgram raw fuel = .ok compiled.sourceProgram)
+    (ranges : Ranges compiled)
+    {method : ExecutableImplMethods.CheckedMethod}
+    (origin : CallableBuiltinIntSelection.Selection compiled.sourceProgram method)
+    (member : method.specialized ∈ compiled.indexed.base.plan.specializations) :
+    ∃ types lexical facts, BodyInstanceTypingCertificate (Program.ofChecked compiled.sourceProgram)
+      (CallableCoercionMethodInstantiation.bodyInstance compiled.sourceProgram method)
+      types lexical facts := by
+  obtain ⟨cached⟩ := CallablePreparedMethodSelection.cached_row compiled member
+  have range := ranges cached.index cached.named cached.selected
+  rw [cached.same] at range
+  obtain ⟨retained, retainedMember, retainedId, complete⟩ :=
+    origin.retained (CallableMethodBodyCoherence.of_checked checked)
+  have valid := bodies.builtinMethods retained
+    ⟨cached.index, cached.named, method, cached.selected, cached.same,
+      origin, retainedMember, retainedId, complete⟩
+  have parameters : origin.implementation.parameters.Nodup := by
+    have nodup := ((bodies.signatures.implementations_semantic origin.implementation
+      origin.implementationMember).methods origin.declaration
+        origin.methodMember).type_parameters_nodup
+    rw [origin.typeParametersNil, List.append_nil] at nodup
+    exact nodup
+  exact origin.typing bodies.signatures retainedId complete valid parameters range
+
 end Solcore.SourceSemantics.CoreLowering.SelectedCompilationRegistryMethodCertificates
 end
 
@@ -2036,6 +2107,10 @@ theorem methods {compiled : SourceCoreUnifiedCompilation.Compiled}
       | method origin =>
         simpa only [CallableCoercionMethodInstantiation.bodyInstance, rowEq] using
           SelectedCompilationRegistryMethodCertificates.of_origin bodies checked ranges origin member
+      | builtinIntMethod origin =>
+        simpa only [CallableCoercionMethodInstantiation.bodyInstance, rowEq] using
+          SelectedCompilationRegistryMethodCertificates.of_builtin_origin bodies checked ranges
+            origin member
     exact SelectedCompilationMethodCertificateTransport.selected checked method (bodyEq.symm ▸ certificate)
 
 /-- Actual checker success, selected original body typing and the existing

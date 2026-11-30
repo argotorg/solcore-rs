@@ -6,8 +6,9 @@ import Solcore.Frontend.SourceCompiler
 A literal whose open target finalization closes at a program's type is the literal that type's
 `fromInteger` makes (`ExpressionForm.fromIntegerLiteral`), as upstream calls `Int.fromInteger`
 there. The checker accepts it where an implementation of the builtin `Int` proves its requirement
-and refuses it where none does, and the compiler refuses it at the requirement's evidence until
-`Int` unit 3 compiles it by running the `fromInteger` body while compiling (`testChecked`). A
+and refuses it where none does. The compiler's plan holds the `fromInteger` it calls, and lowering
+refuses the literal until `Int` unit 3 lowers it as that call (`testChecked`); a literal at a type
+parameter that a builtin integer type instantiates is refused at the plan's evidence until then. A
 trait-free operator that waited for such a literal is refused with its trait's or function's name
 at the type (`validateDeferredOperator`), as upstream finds no implementation of the trait there,
 and one whose trait the program declares is that trait's method (`testDeferredOperators`). Each
@@ -96,8 +97,21 @@ private def expectRefused (label : String) (raw : Workspace.RawWorkspace)
     | .error [error] => assertTrue (expected error) s!"{label}: refused with {reprStr error}"
     | .error errors => throw (IO.userError s!"{label}: refused with {reprStr errors}")
 
-/-- The checker accepts the workspace, and the compiler refuses the literal's requirement at the
-plan's evidence, so no literal at a program's type is lowered. -/
+/-- The occurrence is a literal at a program's type in one of the checked program's bodies. -/
+private def literalAt (checked : CheckedProgram) (occurrence : SourceInference.OccurrenceId) :
+    Bool :=
+  let inBody := fun (source : SourceInference.TypedSource) => source.nodes.any fun
+    | .expression node => decide (node.id.occurrence = occurrence) &&
+        match node.form with
+        | .fromIntegerLiteral _ _ => true
+        | _ => false
+    | .statement _ => false
+  checked.functions.any (fun function => inBody function.typedBody) ||
+    checked.methods.any (fun method => inBody method.checked.typedBody)
+
+/-- The checker accepts the workspace, the compiler's plan holds the literal's `fromInteger`, and
+lowering refuses the literal, which it has no rule for yet: its traversal runs out at the literal's
+own occurrence. -/
 private def expectCheckedNotCompiled (label : String) (raw : Workspace.RawWorkspace) : IO Unit :=
   match loadProgram raw with
   | .error errors => throw (IO.userError s!"{label}: not loaded: {reprStr errors}")
@@ -107,7 +121,27 @@ private def expectCheckedNotCompiled (label : String) (raw : Workspace.RawWorksp
         let seed := SourceCompiler.Seed.named loaded.workspace.entry.toModuleId "main"
         match SourceCompiler.compileChecked checked [seed] options with
         | .ok _ => throw (IO.userError s!"{label}: compiled")
-        | .error (.compilation (.planEvidence (.unsupportedRequirements _))) => pure ()
+        | .error (.compilation (.compilation (.compatible (.functions (.lowering
+            (.traversalExhausted (.occurrence occurrence))))))) =>
+            assertTrue (literalAt checked occurrence)
+              s!"{label}: lowering ran out at another node, {reprStr occurrence}"
+        | .error error =>
+            throw (IO.userError s!"{label}: refused while compiling with {reprStr error}")
+
+/-- The checker accepts the workspace, and the compiler's plan refuses a literal at a type
+parameter that a builtin integer type instantiates: its evidence is the builtin's, which has no
+`fromInteger` body to select. -/
+private def expectCarrierRefused (label : String) (raw : Workspace.RawWorkspace) : IO Unit :=
+  match loadProgram raw with
+  | .error errors => throw (IO.userError s!"{label}: not loaded: {reprStr errors}")
+  | .ok loaded => match checkLoadedProgram loaded 4096 with
+    | .error errors => throw (IO.userError s!"{label}: refused while checking: {reprStr errors}")
+    | .ok checked =>
+        let seed := SourceCompiler.Seed.named loaded.workspace.entry.toModuleId "main"
+        match SourceCompiler.compileChecked checked [seed] options with
+        | .ok _ => throw (IO.userError s!"{label}: compiled")
+        | .error (.compilation (.planEvidence (.executableMethodCall _ _
+            (.builtinImplementationNotExecutable _)))) => pure ()
         | .error error =>
             throw (IO.userError s!"{label}: refused while compiling with {reprStr error}")
 
@@ -176,7 +210,8 @@ private def testChecked : IO Unit := do
     (workspace (tag ++ fromChecked) "untag(7)")
   expectCheckedNotCompiled "A02 a fromInteger that fails above 9, at 20"
     (workspace (tag ++ fromChecked) "untag(20)")
-  expectCheckedNotCompiled "I26 a generic Int under where a: Int"
+  -- I26's `fromInteger` returns `Box.B(7)`, a literal at `a`, which `Box<word>` makes `word`.
+  expectCarrierRefused "I26 a generic Int under where a: Int"
     (workspace box "{ let b: Box<word> = 5; return first(b); }")
 
 private def testDeferredOperators : IO Unit := do

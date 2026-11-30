@@ -2796,7 +2796,7 @@ theorem OriginalTyping.selected_bodies {fixture : CompiledFixture} (original : O
     SelectedCompilationBodyTyping.Bodies fixture.recipe.compiled := by
   let catalog := SignatureCatalogWellFormed.ofCheckProgram fixture.checked
   obtain ⟨functionIds,methodIds⟩ := Frontend.checkProgram_success_ids fixture.checked
-  refine ⟨catalog, ?_, ?_, ?_, ?_⟩
+  refine ⟨catalog, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [Program.ofChecked,List.map_map,Function.comp_def,FunctionDefinition.ofChecked,BodyDefinition.ofChecked]
     rw [functionIds]
     exact catalog.function_ids
@@ -2814,6 +2814,10 @@ theorem OriginalTyping.selected_bodies {fixture : CompiledFixture} (original : O
     subst signature
     apply checkedBodyHasType_ofStatements accepted
     exact typed.body.statements_typed
+  · intro method selected
+    obtain ⟨_,_,_,_,_,_,member,_,_⟩ := selected
+    rw [original.methods] at member
+    cases member
   · intro method selected
     obtain ⟨_,_,_,_,_,_,member,_,_⟩ := selected
     rw [original.methods] at member

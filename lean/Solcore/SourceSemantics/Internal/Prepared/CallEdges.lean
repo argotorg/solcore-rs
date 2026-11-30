@@ -204,6 +204,18 @@ inductive Selection (program : CheckedProgram) (caller : Specialized)
       (evidence : (discard <| SourceCompilationPlan.operatorMethodRuntimeEvidence program caller
         { node with type := node.rawType, requirements, coercions := [] } selection) = .ok ()) :
       Selection program caller node available selection.method.specialized
+  /-- A literal at a program's type, whose `fromInteger` the literal's evidence selects. Its one
+  argument is the literal's constant, so it has no staged boundary. -/
+  | fromInteger {requirements : List RequirementId} {source : Syntax.CoreLiteralValue}
+      {resolution : IntegerLiteralResolution}
+      {selection : SourceCompilationPlan.CheckedRuntimeOperatorMethod}
+      (owned : SourceCompilationPlan.ordinaryOwnedRequirements? node = some requirements)
+      (form : node.form = .fromIntegerLiteral source resolution)
+      (selected : SourceCompilationPlan.checkedFromIntegerMethod program caller
+        { node with type := node.rawType, requirements, coercions := [] } available = .ok selection)
+      (evidence : (discard <| SourceCompilationPlan.operatorMethodRuntimeEvidence program caller
+        { node with type := node.rawType, requirements, coercions := [] } selection) = .ok ()) :
+      Selection program caller node available selection.method.specialized
 
 structure Event (program : CheckedProgram) where
   before : Plan
@@ -441,6 +453,35 @@ private theorem operator_origins {program : CheckedProgram}
                       selectionReceipt, budget, extended⟩
                     exact ⟨event.growth, from_extension event receipts⟩
 
+private theorem fromInteger_origins {program : CheckedProgram}
+    {caller : SourceSpecialization.SpecializedFunction}
+    {available : SourceTypedRuntime.RuntimeEvidenceEnvironment}
+    {node : ExpressionNode} {input before after : Plan} {budget : Nat}
+    (receipts : All program input before)
+    (callerMember : caller ∈ before.specializations)
+    (nodeMember : .expression node ∈ caller.function.typedBody.nodes)
+    (resolved : SourceCompilationPlan.resolveRuntimeEvidenceEnvironment program caller.key
+      caller.assumptions = .ok available)
+    {source : Syntax.CoreLiteralValue} {resolution : IntegerLiteralResolution}
+    (form : node.form = .fromIntegerLiteral source resolution)
+    (accepted : SourceCompilationPlan.extendFromIntegerPlan program budget before caller available
+      node = .ok after) :
+    Growth before after ∧ All program input after := by
+  obtain ⟨requirements, selection, dictionary, owned, selected, materialized, extended⟩ :=
+    CoreLowering.CallableCoercionPreparationSteps.fromInteger_step accepted
+  have evidence : (discard <| SourceCompilationPlan.operatorMethodRuntimeEvidence program caller
+      { node with type := node.rawType, requirements, coercions := [] } selection :
+        Except SourceTypedRuntime.RuntimeError PUnit) = .ok () := by
+    change (discard (SourceCompilationPlan.operatorMethodRuntimeEvidence program caller
+      (CoreLowering.CallableCoercionPreparationSteps.operatorOwnedNode node requirements)
+        selection) : Except SourceTypedRuntime.RuntimeError PUnit) = .ok ()
+    rw [materialized]
+    rfl
+  let event : Event program := ⟨before, after, caller, callerMember,
+    node, nodeMember, available, resolved, selection.method.specialized,
+    .fromInteger owned form selected evidence, budget, extended⟩
+  exact ⟨event.growth, from_extension event receipts⟩
+
 private theorem aux_origins {program : CheckedProgram}
     {budget fuel next : Nat} {input before after : Plan}
     (origins : All program input before)
@@ -480,6 +521,13 @@ private theorem aux_origins {program : CheckedProgram}
                 first
                 | (obtain ⟨opPlan, opAccepted, nodeAccepted⟩ := bind_ok nodeAccepted
                    have opOrigins := operator_origins currentOrigins.2 currentMember member resolved opAccepted
+                   have opState : Growth before opPlan ∧ All program input opPlan :=
+                     ⟨currentOrigins.1.trans opOrigins.1, opOrigins.2⟩)
+                | (have _literal : ∃ source resolution,
+                     node.form = .fromIntegerLiteral source resolution := ⟨_, _, form⟩
+                   obtain ⟨opPlan, opAccepted, nodeAccepted⟩ := bind_ok nodeAccepted
+                   have opOrigins := fromInteger_origins currentOrigins.2 currentMember member
+                     resolved form opAccepted
                    have opState : Growth before opPlan ∧ All program input opPlan :=
                      ⟨currentOrigins.1.trans opOrigins.1, opOrigins.2⟩)
                 | (let opPlan := current
@@ -682,6 +730,12 @@ theorem selection_key_not_catalog {program : CheckedProgram}
   | methodCall _ _ _ selected _ _ =>
       obtain ⟨_, _, _, _, _, _, _, _, ⟨receipt⟩⟩ := CallablePreparedMethodSelection.methodCall_of_accepted selected
       exact excluded _ receipt.selected.toSelection same.symm
+  | @fromInteger _ _ _ chosen _ _ selected _ =>
+      obtain ⟨builtin⟩ := CallableBuiltinIntSelection.of_fromInteger selected
+      have excludedBuiltin : chosen.method.specialized.key.declaration ≠ signature.id := by
+        rw [specialization_key_owner builtin.specialized]
+        exact builtin.owner_ne_function catalog member
+      exact excludedBuiltin same.symm
 
 private theorem exact_member_eq {plan : Plan} {key : SourceSpecialization.SpecializationKey}
     {selected other : Specialized}

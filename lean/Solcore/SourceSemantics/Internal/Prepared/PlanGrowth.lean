@@ -260,6 +260,15 @@ theorem operator_accepted {program : CheckedProgram}
                     cases accepted
                     exact extend extended
 
+theorem fromInteger_accepted {program : CheckedProgram} {caller : Specialized}
+    {available : SourceTypedRuntime.RuntimeEvidenceEnvironment} {node : ExpressionNode}
+    {before after : Plan} {budget : Nat}
+    (accepted : SourceCompilationPlan.extendFromIntegerPlan program budget before caller available
+      node = .ok after) : Growth before after := by
+  obtain ⟨_, _, _, _, _, _, extended⟩ :=
+    CoreLowering.CallableCoercionPreparationSteps.fromInteger_step accepted
+  exact extend extended
+
 end Solcore.SourceSemantics.SourcePreparedPlanGrowth
 end
 
@@ -398,6 +407,10 @@ theorem aux {program : CheckedProgram} {budget fuel next : Nat} {before after : 
             first
             | (obtain ⟨opPlan, opAccepted, nodeAccepted⟩ := bind_ok nodeAccepted
                have opGrowth := SourcePreparedPlanGrowth.operator_accepted opAccepted)
+            | (have _literal : ∃ source resolution,
+                   node.form = .fromIntegerLiteral source resolution := ⟨_, _, form⟩
+               obtain ⟨opPlan, opAccepted, nodeAccepted⟩ := bind_ok nodeAccepted
+               have opGrowth := SourcePreparedPlanGrowth.fromInteger_accepted opAccepted)
             | (let opPlan := current
                have opGrowth : Growth current opPlan := .refl _)
           all_goals

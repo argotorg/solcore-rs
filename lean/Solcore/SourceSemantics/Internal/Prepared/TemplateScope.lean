@@ -748,8 +748,8 @@ theorem cached_template_scoped {raw : Workspace.RawWorkspace} {fuel : Nat}
     CoreLowering.CallablePreparedFinalSpecializationOrigins.of_default_preparation prepared _ member
   exact original_template_scoped artifact checked position selected specialized contains
 
-/-- Both catalog origins construct their own actual checker body. In the
-method branch the executable recheck is identified with the retained method. -/
+/-- Every catalog origin constructs its own actual checker body. In the method
+branches the executable recheck is identified with the retained method. -/
 theorem catalog_selection {raw : Workspace.RawWorkspace} {fuel : Nat}
     {compiled : SourceCoreCompiler.Compiled}
     (checked : checkProgram raw fuel = .ok compiled.program)
@@ -773,6 +773,16 @@ theorem catalog_selection {raw : Workspace.RawWorkspace} {fuel : Nat}
         (CoreLowering.CallableMethodBodyCoherence.of_checked checked)
       obtain ⟨body⟩ := SourceCompiledMethodFinalization.MethodBodyReceipt.of_checked checked member
         selection.implementationMember selection.methodMember
+        (identity.trans selection.methodId) selection.traitLookup
+      have specialized := selection.specialized
+      rw [same] at specialized
+      exact ⟨body.toBodySelection member
+        (CoreLowering.CallableCoercionBodyProvenance.specialization_fields specialized).1⟩
+  | builtinIntMethod selection =>
+      obtain ⟨retained, member, identity, same⟩ := selection.retained
+        (CoreLowering.CallableMethodBodyCoherence.of_checked checked)
+      obtain ⟨body⟩ := SourceCompiledMethodFinalization.BuiltinIntBodyReceipt.of_checked checked
+        member selection.implementationMember selection.methodMember
         (identity.trans selection.methodId) selection.traitLookup
       have specialized := selection.specialized
       rw [same] at specialized

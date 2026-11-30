@@ -487,6 +487,18 @@ def MethodSource (compiled : SourceCoreUnifiedCompilation.Compiled)
       retained ∈ compiled.sourceProgram.methods ∧ retained.id = method.id ∧
         selection.generic = retained.checked
 
+/-- The builtin `Int`'s selected method (`CallableBuiltinIntSelection.Selection`), with the same
+cache row and retained original method as `MethodSource`. -/
+def BuiltinMethodSource (compiled : SourceCoreUnifiedCompilation.Compiled)
+    (retained : CheckedImplementationMethod) : Prop :=
+  ∃ (index : Nat) (named : SourceCoreGeneralFunctions.Function)
+      (method : ExecutableImplMethods.CheckedMethod),
+    compiled.indexed.base.functions[index]? = some named ∧
+    named.specialized = method.specialized ∧
+    ∃ selection : CallableBuiltinIntSelection.Selection compiled.sourceProgram method,
+      retained ∈ compiled.sourceProgram.methods ∧ retained.id = method.id ∧
+        selection.generic = retained.checked
+
 /-- Global identity facts and typing of only the original definitions selected
 by the complete compiled cache. The original program and signature IDs stay fixed. -/
 structure Bodies (compiled : SourceCoreUnifiedCompilation.Compiled) : Prop where
@@ -499,6 +511,8 @@ structure Bodies (compiled : SourceCoreUnifiedCompilation.Compiled) : Prop where
     FunctionDefinition.Valid compiled.sourceProgram.signatures (FunctionDefinition.ofChecked generic)
   methods : ∀ retained, MethodSource compiled retained →
     MethodDefinition.Valid compiled.sourceProgram.signatures (MethodDefinition.ofChecked retained)
+  builtinMethods : ∀ retained, BuiltinMethodSource compiled retained →
+    MethodDefinition.Valid compiled.sourceProgram.signatures (MethodDefinition.ofChecked retained)
 
 namespace Bodies
 variable {compiled : SourceCoreUnifiedCompilation.Compiled}
@@ -506,10 +520,13 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled}
 /-- Existing whole-program clients can use the narrower interface directly. -/
 theorem of_program (wellFormed : ProgramWellFormed (Program.ofChecked compiled.sourceProgram)) :
     Bodies compiled := by
-  refine ⟨wellFormed.signatures, wellFormed.function_ids, wellFormed.method_ids, ?_, ?_⟩
+  refine ⟨wellFormed.signatures, wellFormed.function_ids, wellFormed.method_ids, ?_, ?_, ?_⟩
   · intro generic selected
     obtain ⟨index, named, signature, supplied, cached, signatureMember, member, accepted⟩ := selected
     exact wellFormed.functions_valid _ (List.mem_map.mpr ⟨generic, member, rfl⟩)
+  · intro retained selected
+    obtain ⟨index, named, method, cached, same, selection, member, identity, checked⟩ := selected
+    exact wellFormed.methods_valid _ (List.mem_map.mpr ⟨retained, member, rfl⟩)
   · intro retained selected
     obtain ⟨index, named, method, cached, same, selection, member, identity, checked⟩ := selected
     exact wellFormed.methods_valid _ (List.mem_map.mpr ⟨retained, member, rfl⟩)
@@ -1008,6 +1025,11 @@ theorem ordinary_origin (compiled : SourceCoreUnifiedCompilation.Compiled)
   cases tagged with
   | ordinary origin => exact origin
   | method selected =>
+      have identities := RecursiveNamedSpecializationBodyFacts.identities selected.specialized
+      have owner := identities.2.2.trans identities.1.symm
+      exact False.elim (function_impl_ne catalog signatureMember selected.implementationMember
+        (declaration.symm.trans owner))
+  | builtinIntMethod selected =>
       have identities := RecursiveNamedSpecializationBodyFacts.identities selected.specialized
       have owner := identities.2.2.trans identities.1.symm
       exact False.elim (function_impl_ne catalog signatureMember selected.implementationMember

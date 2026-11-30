@@ -230,6 +230,9 @@ private theorem catalog_scope {raw : Workspace.RawWorkspace} {fuel : Nat}
           metavariable ∈ owner.binder.scheme.quantified)) ∨
     (∃ method : ExecutableImplMethods.CheckedMethod,
       Nonempty (CallableCoercionBodyProvenance.Selection cached.sourceProgram method) ∧
+      named.specialized = method.specialized) ∨
+    (∃ method : ExecutableImplMethods.CheckedMethod,
+      Nonempty (CallableBuiltinIntSelection.Selection cached.sourceProgram method) ∧
       named.specialized = method.specialized) := by
   have finalMember := RecursiveNamedPreparedFinalPlanOrigins.final_member cached position rfl
   have origin := CallablePreparedFinalCatalogOrigins.of_default_preparation
@@ -240,7 +243,8 @@ private theorem catalog_scope {raw : Workspace.RawWorkspace} {fuel : Nat}
       rw [← rowEq] at ordinary
       apply Or.inl
       simpa only [← rowEq] using SourceCachedTemplateScope.cached_origin_scope artifact checked position ordinary
-  | method selected => exact .inr ⟨_, ⟨selected⟩, rfl⟩
+  | method selected => exact .inr (.inl ⟨_, ⟨selected⟩, rfl⟩)
+  | builtinIntMethod selected => exact .inr (.inr ⟨_, ⟨selected⟩, rfl⟩)
 
 private def workspace : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := [],

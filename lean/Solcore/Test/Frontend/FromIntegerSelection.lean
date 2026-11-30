@@ -4,16 +4,20 @@ import Solcore.Frontend.SourceCompiler
 # The selection of a literal's `fromInteger`
 
 A literal at a program's type (`ExpressionForm.fromIntegerLiteral`) is a call of its type's
-`fromInteger` on its value, as upstream calls `Int.fromInteger` there. This is `Int` unit 3's
-first step, the selection alone (`SourceCompilationPlan.checkedFromIntegerMethod`, over
-`ExecutableImplMethods.checkBuiltinIntMethod` and `builtinIntTraitMethod`):
+`fromInteger` on its value, as upstream calls `Int.fromInteger` there. `Int` unit 3 selects it
+(`SourceCompilationPlan.checkedFromIntegerMethod`, over
+`ExecutableImplMethods.checkBuiltinIntMethod` and `builtinIntTraitMethod`) and the plan's pass
+holds it (`extendFromIntegerPlan`):
 - S01, S02: it selects the implementation's `fromInteger` from the literal's requirement, checks
   it under its own signature and specializes it at the literal's type, at an enum and at a
   generic implementation's head under `where a: Int`.
 - S03, S04: it refuses another node and evidence for another trait.
 - S05: a declared trait's selection still refuses the builtin trait.
-- S06: no plan holds the selection yet, so the compiler still refuses the literal at the plan's
-  evidence.
+- S06: the prepared plan holds the selected `fromInteger`'s specialization and the literal's
+  outer edge, at an enum and at a generic head.
+- S07: lowering does not take the literal yet, so the compiler refuses it there, at the literal.
+- S08: a literal at a type parameter that `word` instantiates, here in a generic `fromInteger`'s
+  own body, is refused at the plan's evidence: the builtin's evidence has no body to select.
 -/
 
 set_option autoImplicit false
@@ -45,6 +49,14 @@ private def box : List String := [
   "function first<a>(b: Box<a>) returns (a) { match (b) { case Box.B(x) { return x; } } }",
   "impl<a> Int<Box<a>> where a: Int { function fromInteger(comptime x: integer) " ++
     "returns (Box<a>) { return Box.B(7); } }"]
+
+/-- A generic head whose `fromInteger` has no literal at its parameter. -/
+private def tagged : List String := [
+  "enum Tagged<a> { T(word) }",
+  "function untagged<a>(t: Tagged<a>) returns (word) { " ++
+    "match (t) { case Tagged.T(w) { return w; } } }",
+  "impl<a> Int<Tagged<a>> where a: Int { function fromInteger(comptime x: integer) " ++
+    "returns (Tagged<a>) { let w: comptime<word> = wordFromInteger(x); return Tagged.T(w); } }"]
 
 private def add : List String := [
   "trait Add<a> { function add(x: a, y: a) returns (a); }",
@@ -206,10 +218,48 @@ def testRefusals : IO Unit := do
         "S05 the builtin Int's selection takes the same evidence"
   | .error error => throw (IO.userError s!"S05 the builtin Int's selection: {reprStr error}")
 
-/-- S06: the plan does not take the selection yet, so the compiler refuses the literal's
-requirement at the plan's evidence, as before. -/
-def testPlan : IO Unit := do
-  let raw := workspace tag tagBody
+/-- The checked program, `main`'s plan from the worklist and `main`'s specialization in it. -/
+private def planned (raw : Workspace.RawWorkspace) :
+    IO (CheckedProgram × SourceSpecializationWorklist.Plan ×
+      SourceSpecialization.SpecializedFunction) := do
+  let (program, specialized) ← prepared raw
+  let main ← match program.signatures.functions.find? (·.name == "main") with
+    | some main => pure main
+    | none => throw (IO.userError "no main")
+  match SourceSpecializationWorklist.run program
+      [{ declaration := main.id, parameterSubstitution := [] }] 64 with
+  | .ok (.complete plan) => pure (program, plan, specialized)
+  | _ => throw (IO.userError "the worklist did not close main's plan")
+
+/-- S06: the prepared plan holds the selected `fromInteger`'s specialization, at the literal's
+type, and the literal's outer edge from `main`. -/
+def testPrepared (label : String) (raw : Workspace.RawWorkspace) : IO Unit := do
+  let (program, plan, specialized) ← planned raw
+  let node ← literal specialized
+  let .fromIntegerLiteral _ resolution := node.form
+    | throw (IO.userError s!"{label} the literal's form")
+  let implementation ← match program.signatures.implementations.filter
+      (·.head.trait == .builtin .int) with
+    | [implementation] => pure implementation
+    | found =>
+      throw (IO.userError s!"{label} expected one Int implementation, found {found.length}")
+  let preparedPlan ← match SourceCompilationPlan.prepareExecutablePlanEvidence program plan with
+    | .ok preparedPlan => pure preparedPlan
+    | .error error => throw (IO.userError s!"{label} the plan refused: {reprStr error}")
+  let row ← match preparedPlan.specializations.filter (·.declaration == implementation.id) with
+    | [row] => pure row
+    | found => throw (IO.userError s!"{label} expected one fromInteger row, found {found.length}")
+  assertTrue (decide (row.key.method = some 0 ∧
+      row.function.inferredBodyType = resolution.targetType ∧
+      plan.specializations.all (·.declaration != implementation.id)))
+    s!"{label} the fromInteger row, at the literal's type, added by the pass"
+  assertTrue (preparedPlan.callEdges.contains
+      { caller := specialized.key, occurrence := node.id, callee := row.key })
+    s!"{label} the literal's outer edge"
+
+/-- The program checked and compiled from `main`, or the compiler's refusal. -/
+private def compiled (raw : Workspace.RawWorkspace) :
+    IO (CheckedProgram × Except SourceCoreExecution.CompileError SourceCompiler.Compiled) := do
   let loaded ← match loadProgram raw with
     | .ok loaded => pure loaded
     | .error errors => throw (IO.userError s!"not loaded: {reprStr errors}")
@@ -217,18 +267,54 @@ def testPlan : IO Unit := do
     | .ok checked => pure checked
     | .error errors => throw (IO.userError s!"not checked: {reprStr errors}")
   let seed := SourceCompiler.Seed.named loaded.workspace.entry.toModuleId "main"
-  match SourceCompiler.compileChecked checked [seed]
-      {checkingFuel := 4096, compilationFuel := 4096, specializationBudget := 1024} with
-  | .error (.compilation (.planEvidence (.unsupportedRequirements _))) => pure ()
-  | .error error => throw (IO.userError s!"S06 refused with {(reprStr error).take 400}")
-  | .ok _ => throw (IO.userError "S06 compiled")
+  pure (checked, SourceCompiler.compileChecked checked [seed]
+    {checkingFuel := 4096, compilationFuel := 4096, specializationBudget := 1024})
+
+/-- S07: lowering has no rule for the literal yet, so its traversal runs out at the literal's own
+occurrence in `main`. -/
+def testLowering : IO Unit := do
+  let (checked, outcome) ← compiled (workspace tag tagBody)
+  let main ← match checked.functions.find? (fun function =>
+      function.typedBody.nodes.any fun
+        | .expression node => match node.form with
+          | .fromIntegerLiteral _ _ => true
+          | _ => false
+        | .statement _ => false) with
+    | some main => pure main
+    | none => throw (IO.userError "S07 no checked body holds the literal")
+  let literalIds := main.typedBody.nodes.filterMap fun
+    | .expression node => match node.form with
+      | .fromIntegerLiteral _ _ => some node.id.occurrence
+      | _ => none
+    | .statement _ => none
+  match outcome with
+  | .error (.compilation (.compilation (.compatible (.functions (.lowering
+      (.traversalExhausted (.occurrence occurrence))))))) =>
+      assertTrue (literalIds.contains occurrence)
+        s!"S07 lowering ran out at another node: {reprStr occurrence}"
+  | .error error => throw (IO.userError s!"S07 refused with {(reprStr error).take 400}")
+  | .ok _ => throw (IO.userError "S07 compiled")
+
+/-- S08: `Box`'s `fromInteger` returns `Box.B(7)`, a literal at `a`, which `Box<word>` makes
+`word`; its evidence is the builtin `Int<word>`, which has no body to select. -/
+def testCarrier : IO Unit := do
+  let (_, outcome) ← compiled (workspace box "{ let b: Box<word> = 5; return first(b); }")
+  match outcome with
+  | .error (.compilation (.planEvidence (.executableMethodCall _ _
+      (.builtinImplementationNotExecutable .intWord)))) => pure ()
+  | .error error => throw (IO.userError s!"S08 refused with {(reprStr error).take 400}")
+  | .ok _ => throw (IO.userError "S08 compiled")
 
 def run : IO Unit := do
   testEnum
   testGeneric
   testRefusals
-  testPlan
+  testPrepared "S06 Tag" (workspace tag tagBody)
+  testPrepared "S06 Tagged<word>"
+    (workspace tagged "{ let t: Tagged<word> = 5; return untagged(t); }")
+  testLowering
+  testCarrier
   IO.println ("a literal's fromInteger: selected at an enum and a generic head, its refusals, " ++
-    "and the plan's refusal as before GREEN")
+    "held by the prepared plan, refused while lowering, and the carrier refused GREEN")
 
 end Tests.FromIntegerSelection

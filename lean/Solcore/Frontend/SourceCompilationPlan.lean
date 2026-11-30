@@ -2291,6 +2291,14 @@ private def validateExpressionMetadata
           [resolution.requirement] ++ coercionRequirementIds node.coercions do
         throw (.unsupportedRequirements node.requirements)
       validateLiteralResolution function source resolution
+  | .fromIntegerLiteral source resolution =>
+      -- The evidence is a program's implementation, which the plan's pass
+      -- selects (`extendFromIntegerPlan`); the spelling is checked here.
+      unless node.requirements =
+          [resolution.requirement] ++ coercionRequirementIds node.coercions do
+        throw (.unsupportedRequirements node.requirements)
+      unless literalMagnitude? source = some resolution.rawValue do
+        throw (.invalidLiteralEvidence resolution.requirement)
   | .call callee arguments (.indirect metadata) =>
       validateIndirectCallMetadata function.typedBody node callee arguments
         metadata
@@ -2571,6 +2579,37 @@ private def extendOperatorMethodPlan (program : CheckedProgram)
         throw (.operatorMethodSpecializationBudgetExhausted specialized.key
           node.id next pending.length)
 
+/-- A literal at a program's type calls its type's `fromInteger`
+(`checkedFromIntegerMethod`): the selected method's specialization joins the
+plan with the literal's outer edge, as an operator's method does. Its one
+argument is the literal's constant, so there is no staged boundary to check.
+It is public so that the proofs that replay the pass can name it. -/
+def extendFromIntegerPlan (program : CheckedProgram)
+    (helperBudget : Nat) (plan : Plan)
+    (specialized : SourceSpecialization.SpecializedFunction)
+    (available : RuntimeEvidenceEnvironment) (node : ExpressionNode) :
+    Except RuntimeError Plan := do
+  let requirements ← match ordinaryOwnedRequirements? node with
+    | some requirements => pure requirements
+    | none => throw (.unsupportedRequirements node.requirements)
+  let ownedNode := { node with type := node.rawType, requirements, coercions := [] }
+  let selection ← checkedFromIntegerMethod program specialized ownedNode available
+  discard <| operatorMethodRuntimeEvidence program specialized ownedNode selection
+  let outerEdge : SourceSpecializationWorklist.CallEdge := {
+    caller := specialized.key
+    occurrence := node.id
+    callee := selection.method.specialized.key
+  }
+  let outcome ← match SourceSpecializationWorklist.extendCompletePlan program
+      plan selection.method.specialized outerEdge helperBudget with
+    | .ok outcome => pure outcome
+    | .error error => throw (.operatorMethodWorklist specialized.key node.id error)
+  match outcome with
+  | .complete extended => pure extended
+  | .budgetExhausted _ next pending =>
+      throw (.operatorMethodSpecializationBudgetExhausted specialized.key node.id next
+        pending.length)
+
 private def validateSpecializationEvidenceAndExtend
     (program : CheckedProgram) (helperBudget : Nat) (plan : Plan)
     (specialized : SourceSpecialization.SpecializedFunction) :
@@ -2584,6 +2623,9 @@ private def validateSpecializationEvidenceAndExtend
         match node.form with
         | .unary _ _ | .binary _ _ _ | .methodCall _ _ _ _ =>
             extended ← extendOperatorMethodPlan program helperBudget extended
+              specialized available node
+        | .fromIntegerLiteral _ _ =>
+            extended ← extendFromIntegerPlan program helperBudget extended
               specialized available node
         | _ => pure ()
         for step in node.coercions do

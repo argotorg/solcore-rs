@@ -162,6 +162,49 @@ theorem MethodBodyReceipt.valid_of_body
       ProgramImplMethodSignature.parameterTypes, ProgramImplMethodSignature.parameterComptime,
       methodAssumptions] using bodyValid
 
+/-- A builtin `Int` method's typed body is `MethodDefinition.Valid`'s `builtinInt` case: the
+catalog has no trait for it, so its implementation method is the builtin's. -/
+theorem BuiltinIntBodyReceipt.valid_of_body
+    {raw : Workspace.RawWorkspace} {program : CheckedProgram}
+    {retained : CheckedImplementationMethod} {fuel : Nat}
+    (receipt : BuiltinIntBodyReceipt program retained fuel)
+    (checked : Frontend.checkProgram raw fuel = .ok program)
+    (typed : CheckedBodyHasType program.signatures receipt.signature retained.checked) :
+    MethodDefinition.Valid program.signatures (MethodDefinition.ofChecked retained) := by
+  let catalog := SignatureCatalogWellFormed.ofCheckProgram checked
+  have implementation := catalog.implementations_semantic receipt.implementation
+    receipt.implementationMember
+  have method := implementation.methods receipt.method receipt.methodMember
+  obtain ⟨builtin, typeParametersNil⟩ :
+      BuiltinIntImplMethod receipt.implementation receipt.method ∧
+        receipt.method.typeParameters = [] := by
+    rcases method.trait_method with
+      ⟨trait, traitMethod, traitMember, _, traitMethodMember, traitMethodId, _⟩ | builtin
+    · exfalso
+      have lookup := receipt.traitLookup
+      unfold ProgramSignatures.trait? at lookup
+      apply List.find?_eq_none.mp lookup trait traitMember
+      apply decide_eq_true
+      rw [← traitMethodId]
+      exact ((catalog.traits_semantic trait traitMember).methods traitMethod
+        traitMethodMember).owner.symm
+    · exact builtin
+  have header := receipt.header checked
+  obtain ⟨facts, bodyTyping, factsType⟩ := typed
+  have bodyValid := bodyDefinitionHasType_ofCheckFunctionBody header
+    (receipt.predicates_fixed checked retained.checked.substitution) receipt.body.accepted
+    bodyTyping factsType
+  refine .builtinInt (facts := facts) receipt.implementationMember receipt.methodMember
+    receipt.methodId method.owner builtin ?_ ?_
+  · simpa [MethodDefinition.ofChecked, BodyDefinition.ofChecked, BuiltinIntBodyReceipt.signature,
+      ProgramImplementationSignature.functionSignatureOfMethod] using header.declaration_eq
+  · simpa [MethodDefinition.ofChecked, BuiltinIntBodyReceipt.signature,
+      ProgramImplementationSignature.functionSignatureOfMethod,
+      ProgramFunctionSignature.parameterNames, ProgramFunctionSignature.parameterTypes,
+      ProgramFunctionSignature.parameterComptime, ProgramImplMethodSignature.parameterNames,
+      ProgramImplMethodSignature.parameterTypes, ProgramImplMethodSignature.parameterComptime,
+      typeParametersNil] using bodyValid
+
 end Solcore.SourceSemantics.SourceCompiledMethodFinalization
 
 namespace Solcore.SourceSemantics.SourceCompiledGeneralizedSoundness
@@ -193,6 +236,26 @@ theorem cached_method_valid_of_barriers
   have valid := actual.receipt.valid_of_body checked originalTyped
   simpa only [(compiled.artifact_fields artifact).1] using valid
 
+/-- The builtin `Int`'s selected method on the same barrier route. -/
+theorem cached_builtin_method_valid_of_barriers
+    {raw : Workspace.RawWorkspace} {fuel : Nat}
+    {compiled : SourceCoreCompiler.Compiled} {cached : SourceCoreCompiler.Cached}
+    (artifact : compiled.artifact? = some cached)
+    (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
+    (barriers : CachedBodyInitializerBarriers compiled cached fuel)
+    {retained : CheckedImplementationMethod} (origin : BuiltinMethodSource cached retained) :
+    MethodDefinition.Valid cached.sourceProgram.signatures
+      (MethodDefinition.ofChecked retained) := by
+  obtain ⟨receipt, row, selected, originalEq, signatureEq, position, interfaces⟩ :=
+    cached_builtin_method_selection checked artifact origin
+  have typed := checked_body_of_barriers_of_interfaces selected checked interfaces
+    (barriers selected position)
+  have originalTyped :
+      CheckedBodyHasType compiled.program.signatures receipt.signature retained.checked := by
+    simpa only [originalEq, signatureEq] using typed
+  have valid := receipt.valid_of_body checked originalTyped
+  simpa only [(compiled.artifact_fields artifact).1] using valid
+
 /-- Raw compiler success supplies both original ordinary and method judgments
 for the actual complete cache, including rows added during preparation. -/
 theorem compile_cached_bodies_of_barriers
@@ -208,7 +271,7 @@ theorem compile_cached_bodies_of_barriers
     simpa only [(compiled.artifact_fields artifact).1] using checked
   let catalog := SignatureCatalogWellFormed.ofCheckProgram actualChecked
   obtain ⟨functionIds, methodIds⟩ := Frontend.checkProgram_success_ids actualChecked
-  refine ⟨catalog, ?_, ?_, ?_, ?_⟩
+  refine ⟨catalog, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [Program.ofChecked, List.map_map, Function.comp_def,
       FunctionDefinition.ofChecked, BodyDefinition.ofChecked]
     rw [functionIds]
@@ -221,6 +284,8 @@ theorem compile_cached_bodies_of_barriers
       (fun selected position => barriers selected.toBodySelection position) origin
   · intro retained origin
     exact cached_method_valid_of_barriers artifact checked barriers origin
+  · intro retained origin
+    exact cached_builtin_method_valid_of_barriers artifact checked barriers origin
 
 end Solcore.SourceSemantics.SourceCompiledGeneralizedSoundness
 end
@@ -294,6 +359,26 @@ theorem cached_method_valid_of_actual_barriers
   have valid := actual.receipt.valid_of_body checked originalTyped
   simpa only [(compiled.artifact_fields artifact).1] using valid
 
+/-- The builtin `Int`'s selected method on the actual-barrier route. -/
+theorem cached_builtin_method_valid_of_actual_barriers
+    {raw : Workspace.RawWorkspace} {fuel : Nat}
+    {compiled : SourceCoreCompiler.Compiled} {cached : SourceCoreCompiler.Cached}
+    (artifact : compiled.artifact? = some cached)
+    (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
+    (barriers : CachedActualBodyInitializerBarriers compiled cached fuel)
+    {retained : CheckedImplementationMethod} (origin : BuiltinMethodSource cached retained) :
+    MethodDefinition.Valid cached.sourceProgram.signatures
+      (MethodDefinition.ofChecked retained) := by
+  obtain ⟨receipt, row, selected, originalEq, signatureEq, position, interfaces⟩ :=
+    cached_builtin_method_selection checked artifact origin
+  have typed := checked_body_of_actual_barriers_of_interfaces selected checked interfaces
+    (barriers selected position)
+  have originalTyped :
+      CheckedBodyHasType compiled.program.signatures receipt.signature retained.checked := by
+    simpa only [originalEq, signatureEq] using typed
+  have valid := receipt.valid_of_body checked originalTyped
+  simpa only [(compiled.artifact_fields artifact).1] using valid
+
 theorem compile_cached_bodies_of_actual_barriers
     {raw : Workspace.RawWorkspace} {seeds : List SourceCoreCompiler.Seed}
     {options : SourceCoreCompiler.Options} {compiled : SourceCoreCompiler.Compiled}
@@ -307,7 +392,7 @@ theorem compile_cached_bodies_of_actual_barriers
     simpa only [(compiled.artifact_fields artifact).1] using checked
   let catalog := SignatureCatalogWellFormed.ofCheckProgram actualChecked
   obtain ⟨functionIds, methodIds⟩ := Frontend.checkProgram_success_ids actualChecked
-  refine ⟨catalog, ?_, ?_, ?_, ?_⟩
+  refine ⟨catalog, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [Program.ofChecked, List.map_map, Function.comp_def,
       FunctionDefinition.ofChecked, BodyDefinition.ofChecked]
     rw [functionIds]
@@ -319,6 +404,8 @@ theorem compile_cached_bodies_of_actual_barriers
     exact cached_ordinary_valid_of_actual_barriers artifact checked barriers origin
   · intro retained origin
     exact cached_method_valid_of_actual_barriers artifact checked barriers origin
+  · intro retained origin
+    exact cached_builtin_method_valid_of_actual_barriers artifact checked barriers origin
 
 end Solcore.SourceSemantics.SourceCompiledGeneralizedSoundness
 end

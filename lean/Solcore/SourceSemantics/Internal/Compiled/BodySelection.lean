@@ -369,6 +369,255 @@ theorem normalizedLedger {raw : Workspace.RawWorkspace}
   (receipt.normalizedBodyFormation checked rfl rfl rfl rfl).2.requirements
 
 end MethodBodyReceipt
+
+/-- A retained method of an implementation of the builtin `Int`, whose catalog method no trait
+answers, with its checker receipt under its own signature (`functionSignatureOfMethod`), as the
+program checker checks it. -/
+structure BuiltinIntBodyReceipt (program : CheckedProgram)
+    (retained : CheckedImplementationMethod) (fuel : Nat) where
+  implementation : ProgramImplementationSignature
+  method : ProgramImplMethodSignature
+  implementationMember : implementation ∈ program.signatures.implementations
+  methodMember : method ∈ implementation.methods
+  traitLookup : program.signatures.trait? method.traitMethod.trait = none
+  methodId : retained.id = method.id
+  body : BodyReceipt program.environment program.signatures
+    (implementation.functionSignatureOfMethod method) fuel retained.checked
+
+namespace BuiltinIntBodyReceipt
+variable {program : CheckedProgram} {retained : CheckedImplementationMethod} {fuel : Nat}
+
+def signature (receipt : BuiltinIntBodyReceipt program retained fuel) : ProgramFunctionSignature :=
+  receipt.implementation.functionSignatureOfMethod receipt.method
+
+/-- A retained method whose catalog method no trait answers has its receipt: the program checker
+took the builtin `Int`'s branch for it. -/
+theorem of_checked {raw : Workspace.RawWorkspace}
+    (checked : Frontend.checkProgram raw fuel = .ok program)
+    (member : retained ∈ program.methods)
+    {implementation : ProgramImplementationSignature} {method : ProgramImplMethodSignature}
+    (implementationMember : implementation ∈ program.signatures.implementations)
+    (methodMember : method ∈ implementation.methods)
+    (methodId : retained.id = method.id)
+    (traitLookup : program.signatures.trait? method.traitMethod.trait = none) :
+    Nonempty (BuiltinIntBodyReceipt program retained fuel) := by
+  let catalog := SignatureCatalogWellFormed.ofCheckProgram checked
+  have methodIds : ((program.signatures.implementations.flatMap
+      fun signature => signature.methods).map fun method => method.id).Nodup := by
+    simpa [List.map_flatMap, Function.comp_def] using catalog.implementation_method_ids
+  rcases Frontend.checkProgram_success_method_body checked member with
+    ⟨other, otherMethod, _, otherMember, otherMethodMember, otherLookup, otherId, _⟩ |
+    ⟨other, otherMethod, otherMember, otherMethodMember, _, _, otherId, body⟩
+  · have same : otherMethod = method := StructuralSubstitution.eq_of_mem_of_mapped_nodup methodIds
+      (List.mem_flatMap.mpr ⟨other, otherMember, otherMethodMember⟩)
+      (List.mem_flatMap.mpr ⟨implementation, implementationMember, methodMember⟩)
+      (otherId.symm.trans methodId)
+    subst otherMethod
+    rw [traitLookup] at otherLookup
+    cases otherLookup
+  · have same : otherMethod = method := StructuralSubstitution.eq_of_mem_of_mapped_nodup methodIds
+      (List.mem_flatMap.mpr ⟨other, otherMember, otherMethodMember⟩)
+      (List.mem_flatMap.mpr ⟨implementation, implementationMember, methodMember⟩)
+      (otherId.symm.trans methodId)
+    subst otherMethod
+    have sameImplementation : other = implementation :=
+      StructuralSubstitution.eq_of_mem_of_mapped_nodup catalog.implementation_ids otherMember
+        implementationMember
+        (((catalog.implementations_semantic other otherMember).methods method
+          otherMethodMember).owner.symm.trans
+          ((catalog.implementations_semantic implementation implementationMember).methods method
+            methodMember).owner)
+    subst other
+    obtain ⟨receipt⟩ := BodyReceipt.of_check body
+    exact ⟨⟨implementation, method, otherMember, otherMethodMember, traitLookup, methodId, receipt⟩⟩
+
+theorem header {raw : Workspace.RawWorkspace}
+    (receipt : BuiltinIntBodyReceipt program retained fuel)
+    (checked : Frontend.checkProgram raw fuel = .ok program) :
+    CheckedBodyHeaderWellFormed program.signatures receipt.signature retained.checked := by
+  have implementation :=
+    (SignatureCatalogWellFormed.ofCheckProgram checked).implementations_semantic
+      receipt.implementation receipt.implementationMember
+  exact CheckedBodyHeaderWellFormed.ofCheckBuiltinIntMethod implementation
+    (implementation.methods receipt.method receipt.methodMember) receipt.body.accepted
+
+theorem canonical {raw : Workspace.RawWorkspace}
+    (receipt : BuiltinIntBodyReceipt program retained fuel)
+    (checked : Frontend.checkProgram raw fuel = .ok program) :
+    SignatureParametersWellFormed receipt.signature.id receipt.signature.scheme.parameters :=
+  (Frontend.checkProgram_success_signature_parameters_wellFormed checked).implementationMethods
+    receipt.implementation receipt.implementationMember receipt.method receipt.methodMember
+
+/-- The assumptions are the implementation's and the method's `where` predicates, in the
+implementation's rigid scope. -/
+theorem predicates_formed {raw : Workspace.RawWorkspace}
+    (receipt : BuiltinIntBodyReceipt program retained fuel)
+    (checked : Frontend.checkProgram raw fuel = .ok program) :
+    PredicatesWellFormed (signatureContext program.signatures receipt.signature.id
+      receipt.signature.scheme.parameters receipt.signature.scheme.predicates)
+      receipt.signature.scheme.predicates := by
+  let catalog := SignatureCatalogWellFormed.ofCheckProgram checked
+  have implementation := catalog.implementations_semantic receipt.implementation
+    receipt.implementationMember
+  have method := implementation.methods receipt.method receipt.methodMember
+  have rows := receipt.canonical checked
+  have binders : TypeParameterBindersWellFormed (signatureContext program.signatures
+      receipt.signature.id receipt.signature.scheme.parameters
+      receipt.signature.scheme.predicates) := by
+    constructor
+    · simpa [signatureContext, Context.withAssumptions, Context.forDeclaration] using
+        rows.parameters_nodup
+    · intro parameter parameterMember
+      have rowMember : parameter ∈ receipt.signature.scheme.parameters := by
+        simpa [signatureContext, Context.withAssumptions, Context.forDeclaration] using
+          parameterMember
+      have owner := rows.parameter_owners parameter rowMember
+      simp [signatureContext, Context.withAssumptions, Context.forDeclaration, owner]
+  intro predicate member
+  change predicate ∈ receipt.implementation.wherePredicates ++ receipt.method.wherePredicates
+    at member
+  rcases List.mem_append.mp member with implementationMember | methodMember
+  · have formed := implementation.predicates predicate implementationMember
+    exact StructuralSubstitution.PredicateWellFormed.weakenParameters
+      (source := signatureContext program.signatures receipt.implementation.id
+        receipt.implementation.parameters receipt.implementation.wherePredicates)
+      rfl (fun _ parameterMember => List.mem_append_left _ parameterMember) rfl binders formed
+  · have formed := method.predicates predicate methodMember
+    exact predicate_transport (source := signatureContext program.signatures
+      receipt.implementation.id (receipt.implementation.parameters ++ receipt.method.typeParameters)
+      (receipt.implementation.wherePredicates ++ receipt.method.wherePredicates)) rfl rfl rfl formed
+
+theorem predicates_fixed {raw : Workspace.RawWorkspace}
+    (receipt : BuiltinIntBodyReceipt program retained fuel)
+    (checked : Frontend.checkProgram raw fuel = .ok program)
+    (substitution : Substitution) :
+    receipt.signature.scheme.predicates.map
+      (TypedTraitResolution.applySubstitution substitution) =
+        receipt.signature.scheme.predicates :=
+  builtinMethodAssumptions_applySubstitution_eq_self
+    (SignatureCatalogWellFormed.ofCheckProgram checked) receipt.implementationMember
+    receipt.methodMember substitution
+
+theorem inferenceProgress {raw : Workspace.RawWorkspace}
+    (receipt : BuiltinIntBodyReceipt program retained fuel)
+    (checked : Frontend.checkProgram raw fuel = .ok program) :
+    BodyInferenceProgress receipt.body := by
+  have formation := Frontend.checkProgram_success_signature_formation checked
+  have functions : ∀ candidate ∈ program.signatures.functions,
+      candidate.scheme.body = .function (Ty.productMany candidate.parameterTypes)
+        (Ty.productMany candidate.returnTypes) := by
+    intro candidate member
+    exact (Frontend.checkProgram_success_function_signature_shape checked member).2
+  have ready : (initial receipt.signature receipt.body.declaration).InferenceReady :=
+    State.InferenceReady.initial _ _ _
+  have returns : (Ty.productMany receipt.signature.returnTypes).VariablesBelow
+      (initial receipt.signature receipt.body.declaration).inference.next := by
+    apply Ty.variablesBelow_productMany
+    intro type member metavariable occurs
+    rw [StructuralSubstitution.TypeWellFormed.freeVariables_eq_nil
+      ((receipt.header checked).return_types type member)] at occurs
+    cases occurs
+  have body := Detail.inferStatementsFuel_inferenceProperties ready formation functions returns
+    receipt.body.inferred
+  have returnBound := returns.weaken body.1.next_le
+  have unified := Detail.unify_inferenceProgress body.2.1.solved body.2.2 returnBound
+    receipt.body.unified
+  have returned := Detail.unify_preserves_inferenceReady body.2.1 body.2.2 returnBound
+    receipt.body.unified
+  exact ⟨ready, returns, body.1, body.2.1, body.2.2, unified, returned,
+    receipt.body.resources.progress_of_ready returned⟩
+
+theorem normalizedFormationContext {raw : Workspace.RawWorkspace}
+    (receipt : BuiltinIntBodyReceipt program retained fuel)
+    (checked : Frontend.checkProgram raw fuel = .ok program)
+    {semantic : SourceSemantics.Context}
+    (signatures : semantic.signatures = program.signatures)
+    (parameters : semantic.typeParameters = receipt.signature.scheme.parameters)
+    (owner : semantic.currentDeclaration = some receipt.signature.id)
+    (residual : semantic.residualTypeVariables = true) :
+    InferenceFormationContext semantic
+      (context program.environment program.signatures receipt.signature receipt.body.declaration)
+      receipt.body.finalized.substitution := by
+  have catalog : SignatureCatalogWellFormed semantic.signatures :=
+    signatures.symm ▸ SignatureCatalogWellFormed.ofCheckProgram checked
+  have canonical := receipt.canonical checked
+  have declarationEq := (ProgramEnvironment.declaration?_sound receipt.body.declared).2
+  have binders : TypeParameterBindersWellFormed semantic :=
+    StructuralSubstitution.TypeParameterBindersWellFormed.transportContext parameters owner
+      (SourceSemantics.SignatureParametersWellFormed.declarationContextBinders
+        (signatures := program.signatures) canonical receipt.signature.scheme.predicates [])
+  have scope : ProducerScope
+      (context program.environment program.signatures receipt.signature receipt.body.declaration)
+      semantic := {
+    binders, signatures, parameters, residual, catalog
+    owner := by
+      simpa only [signature, context, ProgramTypeScope.ofDeclaration, declarationEq] using owner }
+  have assumptions : ∀ predicate ∈ receipt.signature.scheme.predicates,
+      PredicateWellFormed semantic predicate := by
+    intro predicate member
+    have formed := receipt.predicates_formed checked predicate member
+    exact predicate_transport (source := signatureContext program.signatures receipt.signature.id
+      receipt.signature.scheme.parameters receipt.signature.scheme.predicates) signatures
+      parameters owner formed
+  refine {
+    signatures := signatures
+    catalog := catalog
+    residual := residual
+    assumptions := assumptions
+    range := receipt.body.resources.producerRange scope
+    scope := scope
+    canonical := ?_
+    validated := Frontend.checkProgram_success_signature_formation checked
+    functionShapes := ?_ }
+  · simpa only [signature, context, ProgramTypeScope.ofDeclaration, declarationEq] using canonical
+  · intro candidate member
+    exact (Frontend.checkProgram_success_function_signature_shape checked member).2
+
+theorem normalizedBodyFormation {raw : Workspace.RawWorkspace}
+    (receipt : BuiltinIntBodyReceipt program retained fuel)
+    (checked : Frontend.checkProgram raw fuel = .ok program)
+    {semantic : SourceSemantics.Context}
+    (signatures : semantic.signatures = program.signatures)
+    (parameters : semantic.typeParameters = receipt.signature.scheme.parameters)
+    (owner : semantic.currentDeclaration = some receipt.signature.id)
+    (residual : semantic.residualTypeVariables = true) :
+    TypeAdmissible semantic (receipt.body.finalized.substitution.apply receipt.body.body.type) ∧
+      NormalizedStateFormation semantic receipt.body.finalized.substitution
+        receipt.body.body.state := by
+  have formation := receipt.normalizedFormationContext checked signatures parameters owner residual
+  have progress := receipt.inferenceProgress checked
+  have entry : NormalizedStateFormation semantic receipt.body.finalized.substitution
+      (initial receipt.signature receipt.body.declaration) := by
+    apply NormalizedStateFormation.initial
+    · intro entry member
+      obtain ⟨parameter, _, rfl⟩ := List.mem_map.mp member
+      rfl
+    · intro entry member
+      obtain ⟨parameter, present, rfl⟩ := List.mem_map.mp member
+      have formed := (receipt.header checked).parameter_types parameter.2
+        (List.of_mem_zip present).2
+      apply type_applySubstitution_residual residual formation.range
+      exact TypeAdmissible.ofWellFormed
+        (StructuralSubstitution.TypeWellFormed.transportContext
+          (source := checkedBodyContext program.signatures receipt.signature retained.checked)
+          signatures parameters owner formed)
+  have returns : ∀ type ∈ receipt.signature.returnTypes,
+      TypeAdmissible semantic (receipt.body.finalized.substitution.apply type) := by
+    intro type member
+    apply type_applySubstitution_residual residual formation.range
+    exact TypeAdmissible.ofWellFormed (StructuralSubstitution.TypeWellFormed.transportContext
+      (source := checkedBodyContext program.signatures receipt.signature retained.checked)
+      signatures parameters owner ((receipt.header checked).return_types type member))
+  have capture :
+      NoCaptureNodes receipt.body.finalized.substitution receipt.body.body.state.nodes := by
+    rw [← receipt.body.returned_nodes]
+    exact NoCaptureNodes.of_finalizer receipt.body.resources
+  exact inferStatementsFuel_normalized_formation semantic receipt.body.finalized.substitution
+    fuel _ _ _ _ progress.initialReady (State.initial_nodesBelowNextOccurrence _ _ _)
+    entry formation progress.returnBelow (normalized_productMany formation.scope.binders returns)
+    _ receipt.body.inferred progress.final_substitution capture
+
+end BuiltinIntBodyReceipt
 end Solcore.SourceSemantics.SourceCompiledMethodFinalization
 end
 
@@ -473,6 +722,17 @@ inductive BodyOrigin (program : CheckedProgram) :
       (methodId : retained.id = method.id) :
       BodyOrigin program retained.checked
         (implementation.functionSignatureOfMethodWithTrait trait method)
+  /-- A retained `fromInteger` of an implementation of the builtin `Int`, which no trait answers,
+  under its own signature. -/
+  | builtinIntMethod {retained : CheckedImplementationMethod}
+      {implementation : ProgramImplementationSignature}
+      {method : ProgramImplMethodSignature}
+      (retainedMember : retained ∈ program.methods)
+      (implementationMember : implementation ∈ program.signatures.implementations)
+      (methodMember : method ∈ implementation.methods)
+      (traitLookup : program.signatures.trait? method.traitMethod.trait = none)
+      (methodId : retained.id = method.id) :
+      BodyOrigin program retained.checked (implementation.functionSignatureOfMethod method)
 
 structure BodySelection (compiled : SourceCoreCompiler.Compiled)
     (row : SourceSpecialization.SpecializedFunction) (fuel : Nat) where
@@ -533,6 +793,18 @@ theorem of_origins {motive : BodySelection compiled row fuel → Prop}
         signature := receipt.signature
         body := receipt.body
         origin := .method member receipt.implementationMember receipt.methodMember receipt.traitLookup receipt.methodId
+        specialized })
+    (builtin : ∀ {retained : CheckedImplementationMethod}
+      (receipt : BuiltinIntBodyReceipt compiled.program retained fuel)
+      (member : retained ∈ compiled.program.methods)
+      (specialized : row.function =
+        SourceSpecialization.applyCheckedFunction row.parameterSubstitution retained.checked),
+      motive {
+        original := retained.checked
+        signature := receipt.signature
+        body := receipt.body
+        origin := .builtinIntMethod member receipt.implementationMember receipt.methodMember
+          receipt.traitLookup receipt.methodId
         specialized }) :
     motive selected := by
   rcases selected with ⟨original, signature, body, origin, specialized⟩
@@ -542,6 +814,11 @@ theorem of_origins {motive : BodySelection compiled row fuel → Prop}
   | @method retained implementation declaration trait member implementationMember methodMember lookup identity =>
       exact method
         ⟨implementation, declaration, trait, implementationMember, methodMember, lookup, identity, body⟩
+        member specialized
+  | @builtinIntMethod retained implementation declaration member implementationMember methodMember
+      lookup identity =>
+      exact builtin
+        ⟨implementation, declaration, implementationMember, methodMember, lookup, identity, body⟩
         member specialized
 
 end BodySelection
@@ -618,6 +895,8 @@ theorem header (selected : BodySelection compiled row fuel)
     exact formed
   · intro retained receipt _ _
     exact receipt.header checked
+  · intro retained receipt _ _
+    exact receipt.header checked
 
 theorem canonical (selected : BodySelection compiled row fuel)
     (checked : Frontend.checkProgram raw fuel = .ok compiled.program) :
@@ -626,6 +905,8 @@ theorem canonical (selected : BodySelection compiled row fuel)
   · intro ordinary
     exact (Frontend.checkProgram_success_signature_parameters_wellFormed checked).functions
       ordinary.signature ordinary.signatureMember
+  · intro retained receipt _ _
+    exact receipt.canonical checked
   · intro retained receipt _ _
     exact receipt.canonical checked
 
@@ -637,6 +918,8 @@ theorem predicates_fixed (selected : BodySelection compiled row fuel)
   · intro ordinary
     exact ((Frontend.checkProgram_success_signature_formation checked).functions
       ordinary.signature ordinary.signatureMember).2.2.apply_eq_self substitution
+  · intro retained receipt _ _
+    exact receipt.predicates_fixed checked substitution
   · intro retained receipt _ _
     exact receipt.predicates_fixed checked substitution
 
@@ -655,6 +938,8 @@ theorem inferenceProgress (selected : BodySelection compiled row fuel)
   apply selected.of_origins
   · intro ordinary
     exact ordinary.inferenceProgress checked
+  · intro retained receipt _ _
+    exact receipt.inferenceProgress checked
   · intro retained receipt _ _
     exact receipt.inferenceProgress checked
 
@@ -679,6 +964,8 @@ theorem normalizedFormationContext (selected : BodySelection compiled row fuel)
     exact ordinary.normalizedFormationContext checked signatures parameters owner residual
   · intro retained receipt _ _ parameters owner
     exact receipt.normalizedFormationContext checked signatures parameters owner residual
+  · intro retained receipt _ _ parameters owner
+    exact receipt.normalizedFormationContext checked signatures parameters owner residual
 
 theorem normalizedBodyFormation (selected : BodySelection compiled row fuel)
     (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
@@ -693,6 +980,8 @@ theorem normalizedBodyFormation (selected : BodySelection compiled row fuel)
   apply selected.of_origins
   · intro ordinary parameters owner
     exact ordinary.normalizedBodyFormation checked signatures parameters owner residual
+  · intro retained receipt _ _ parameters owner
+    exact receipt.normalizedBodyFormation checked signatures parameters owner residual
   · intro retained receipt _ _ parameters owner
     exact receipt.normalizedBodyFormation checked signatures parameters owner residual
 
@@ -740,6 +1029,24 @@ theorem toBodySelection_body (receipt : MethodBodyReceipt compiled.program retai
 
 end MethodBodyReceipt
 
+namespace BuiltinIntBodyReceipt
+variable {compiled : SourceCoreCompiler.Compiled} {retained : CheckedImplementationMethod}
+  {fuel : Nat} {row : SourceSpecialization.SpecializedFunction}
+
+def toBodySelection (receipt : BuiltinIntBodyReceipt compiled.program retained fuel)
+    (member : retained ∈ compiled.program.methods)
+    (specialized : row.function =
+      SourceSpecialization.applyCheckedFunction row.parameterSubstitution retained.checked) :
+    BodySelection compiled row fuel := {
+  original := retained.checked
+  signature := receipt.signature
+  body := receipt.body
+  origin := .builtinIntMethod member receipt.implementationMember receipt.methodMember
+    receipt.traitLookup receipt.methodId
+  specialized }
+
+end BuiltinIntBodyReceipt
+
 theorem CachedMethodBody.bodySelection
     {compiled : SourceCoreCompiler.Compiled} {cached : SourceCoreCompiler.Cached}
     {retained : CheckedImplementationMethod} {fuel : Nat}
@@ -768,6 +1075,46 @@ theorem CachedMethodBody.bodySelection
     actual.receipt.body.finalized.solvedRequirements actual.receipt.body.finalized.typedSource
   rw [← actual.receipt.body.solved, ← actual.receipt.body.source]
   exact actual.interfaces
+
+/-- A builtin `Int` method's cache row supplies its receipt, the same shared body carrier and the
+body's executable interfaces, as `CachedMethodBody.bodySelection` does for a declared trait's. -/
+theorem cached_builtin_method_selection {raw : Workspace.RawWorkspace} {fuel : Nat}
+    {compiled : SourceCoreCompiler.Compiled} {cached : SourceCoreCompiler.Cached}
+    {retained : CheckedImplementationMethod}
+    (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
+    (artifact : compiled.artifact? = some cached)
+    (origin : CoreLowering.SelectedCompilationBodyTyping.BuiltinMethodSource cached retained) :
+    ∃ (receipt : BuiltinIntBodyReceipt compiled.program retained fuel)
+      (row : SourceSpecialization.SpecializedFunction) (selected : BodySelection compiled row fuel),
+      selected.original = retained.checked ∧
+      selected.signature = receipt.signature ∧
+      (∃ (index : Nat) (named : SourceCoreGeneralFunctions.Function),
+        cached.indexed.base.functions[index]? = some named ∧ named.specialized = row) ∧
+      ExecutableCoercionInterfaces.SourceInterfaces compiled.program.signatures
+        selected.body.finalized.solvedRequirements selected.body.finalized.typedSource := by
+  obtain ⟨index, named, method, atIndex, same, selection, member, identity, original⟩ := origin
+  have programEq := (compiled.artifact_fields artifact).1
+  have retainedMember : retained ∈ compiled.program.methods := by
+    rw [← programEq]
+    exact member
+  obtain ⟨receipt⟩ := BuiltinIntBodyReceipt.of_checked checked retainedMember
+    (by rw [← programEq]; exact selection.implementationMember) selection.methodMember
+    (identity.trans selection.methodId) (by rw [← programEq]; exact selection.traitLookup)
+  have accepted : SourceSpecialization.specializeFunction
+      (selection.implementation.functionSignatureOfMethod selection.declaration)
+      retained.checked selection.supplied = .ok named.specialized := by
+    simpa only [original, same] using selection.specialized
+  let selected := receipt.toBodySelection retainedMember
+    (CoreLowering.CallableCoercionBodyProvenance.specialization_fields accepted).1
+  refine ⟨receipt, named.specialized, selected, rfl, rfl, ⟨index, named, atIndex, rfl⟩, ?_⟩
+  have recorded := CoreLowering.SelectedCompilationCoercionInterfaces.cached cached atIndex
+  rw [(CoreLowering.CallableCoercionBodyProvenance.specialization_fields accepted).1] at recorded
+  have originalInterfaces := CoreLowering.SelectedCompilationCoercionInterfaces.of_applied recorded
+  rw [programEq] at originalInterfaces
+  change ExecutableCoercionInterfaces.SourceInterfaces compiled.program.signatures
+    receipt.body.finalized.solvedRequirements receipt.body.finalized.typedSource
+  rw [← receipt.body.solved, ← receipt.body.source]
+  exact originalInterfaces
 
 end Solcore.SourceSemantics.SourceCompiledMethodFinalization
 end

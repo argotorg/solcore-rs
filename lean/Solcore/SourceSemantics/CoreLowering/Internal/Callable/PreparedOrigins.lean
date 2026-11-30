@@ -1,6 +1,7 @@
 import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.CatalogAndSpecialization
 import Solcore.SourceSemantics.CoreLowering.Internal.Callable.CoercionSpine
 import Solcore.SourceSemantics.CoreLowering.Internal.Callable.CoercionSourceSelection
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.BuiltinIntSelection
 import Solcore.SourceSemantics.CoreLowering.Internal.Callable.PreparedMethods
 import Solcore.Frontend.Internal.SpecializationProperties
 import Lean
@@ -227,6 +228,11 @@ inductive CatalogOrigin (program : CheckedProgram) :
   | method {method : ExecutableImplMethods.CheckedMethod}
       (selected : CallableCoercionBodyProvenance.Selection program method) :
       CatalogOrigin program method.specialized
+  /-- The `fromInteger` of an implementation of the builtin `Int`, which a literal at a program's
+  type selects; no trait signature declares the builtin. -/
+  | builtinIntMethod {method : ExecutableImplMethods.CheckedMethod}
+      (selected : CallableBuiltinIntSelection.Selection program method) :
+      CatalogOrigin program method.specialized
 
 /-- A worklist extension keeps each original tag and the exact supplied root
 while its newly resolved request rows receive ordinary catalog origins. -/
@@ -398,6 +404,19 @@ private theorem operator_origins {program : CheckedProgram}
                     exact extend_catalog_origins
                       origins rootOrigin extended
 
+private theorem fromInteger_origins {program : CheckedProgram}
+    {caller : SourceSpecialization.SpecializedFunction}
+    {available : SourceTypedRuntime.RuntimeEvidenceEnvironment}
+    {node : ExpressionNode} {before after : Plan} {budget : Nat}
+    (origins : ∀ row ∈ before.specializations, CatalogOrigin program row)
+    (accepted : SourceCompilationPlan.extendFromIntegerPlan program budget before caller available
+      node = .ok after) :
+    ∀ row ∈ after.specializations, CatalogOrigin program row := by
+  obtain ⟨_, _, _, _, selected, _, extended⟩ :=
+    CallableCoercionPreparationSteps.fromInteger_step accepted
+  obtain ⟨certificate⟩ := CallableBuiltinIntSelection.of_fromInteger selected
+  exact extend_catalog_origins origins (.builtinIntMethod certificate) extended
+
 private theorem aux_origins {program : CheckedProgram}
     {budget fuel next : Nat} {before after : Plan}
     (origins : ∀ row ∈ before.specializations, CatalogOrigin program row)
@@ -435,6 +454,10 @@ private theorem aux_origins {program : CheckedProgram}
                 first
                 | (obtain ⟨opPlan, opAccepted, nodeAccepted⟩ := bind_ok nodeAccepted
                    have opOrigins := operator_origins currentOrigins opAccepted)
+                | (have _literal : ∃ source resolution,
+                     node.form = .fromIntegerLiteral source resolution := ⟨_, _, form⟩
+                   obtain ⟨opPlan, opAccepted, nodeAccepted⟩ := bind_ok nodeAccepted
+                   have opOrigins := fromInteger_origins currentOrigins opAccepted)
                 | (let opPlan := current
                    have opOrigins : ∀ row ∈ opPlan.specializations, CatalogOrigin program row :=
                      currentOrigins)
@@ -563,6 +586,14 @@ theorem of_method_selection {program : CheckedProgram}
     Receipt method.specialized :=
   ⟨selected.implementation.functionSignatureOfMethodWithTrait
       selected.trait selected.declaration,
+    selected.generic, selected.supplied, selected.specialized⟩
+
+/-- The builtin `Int`'s selected method supplies its specialization receipt. -/
+theorem of_builtin_selection {program : CheckedProgram}
+    {method : ExecutableImplMethods.CheckedMethod}
+    (selected : CallableBuiltinIntSelection.Selection program method) :
+    Receipt method.specialized :=
+  ⟨selected.implementation.functionSignatureOfMethod selected.declaration,
     selected.generic, selected.supplied, selected.specialized⟩
 
 /-- A genuine reached coercion visit supplies its detached root receipt. -/
@@ -879,6 +910,20 @@ private theorem operator_receipts {program : CheckedProgram}
                     exact CallablePreparedSpecializationOrigins.extend_receipts
                       receipts rootReceipt extended
 
+private theorem fromInteger_receipts {program : CheckedProgram}
+    {caller : SourceSpecialization.SpecializedFunction}
+    {available : SourceTypedRuntime.RuntimeEvidenceEnvironment}
+    {node : ExpressionNode} {before after : Plan} {budget : Nat}
+    (receipts : ∀ row ∈ before.specializations, Receipt row)
+    (accepted : SourceCompilationPlan.extendFromIntegerPlan program budget before caller available
+      node = .ok after) :
+    ∀ row ∈ after.specializations, Receipt row := by
+  obtain ⟨_, _, _, _, selected, _, extended⟩ :=
+    CallableCoercionPreparationSteps.fromInteger_step accepted
+  obtain ⟨certificate⟩ := CallableBuiltinIntSelection.of_fromInteger selected
+  exact CallablePreparedSpecializationOrigins.extend_receipts receipts
+    (CallablePreparedSpecializationOrigins.of_builtin_selection certificate) extended
+
 private theorem aux_receipts {program : CheckedProgram}
     {budget fuel next : Nat} {before after : Plan}
     (receipts : ∀ row ∈ before.specializations, Receipt row)
@@ -916,6 +961,10 @@ private theorem aux_receipts {program : CheckedProgram}
                 first
                 | (obtain ⟨opPlan, opAccepted, nodeAccepted⟩ := bind_ok nodeAccepted
                    have opReceipts := operator_receipts currentReceipts opAccepted)
+                | (have _literal : ∃ source resolution,
+                     node.form = .fromIntegerLiteral source resolution := ⟨_, _, form⟩
+                   obtain ⟨opPlan, opAccepted, nodeAccepted⟩ := bind_ok nodeAccepted
+                   have opReceipts := fromInteger_receipts currentReceipts opAccepted)
                 | (let opPlan := current
                    have opReceipts : ∀ row ∈ opPlan.specializations, Receipt row :=
                      currentReceipts)

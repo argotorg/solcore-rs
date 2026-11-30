@@ -95,6 +95,7 @@ theorem ordinary_of_catalog_origin {program : CheckedProgram}
   cases origin with
   | ordinary original => exact original
   | method selected => exact False.elim (method_owner_ne_function catalog member selected owner)
+  | builtinIntMethod selected => exact False.elim (selected.owner_ne_function catalog member owner)
 
 /-- Successful public preparation supplies full ordinary catalog provenance
 for every final row at a cataloged function owner, including rows added later

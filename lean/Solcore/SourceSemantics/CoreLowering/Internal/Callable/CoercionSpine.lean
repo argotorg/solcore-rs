@@ -944,6 +944,63 @@ theorem operator_accepted {program : CheckedProgram} {caller : Specialized}
       : Except SourceTypedRuntime.RuntimeError Plan) = .ok after) : Extends before after :=
   (operator_accepted_with_visit accepted).1
 
+/-- The literal's `fromInteger` step (`extendFromIntegerPlan`): its owned requirements, the
+selected method, the materialized dictionary and the complete worklist extension. -/
+theorem fromInteger_step {program : CheckedProgram} {caller : Specialized}
+    {available : SourceTypedRuntime.RuntimeEvidenceEnvironment} {node : ExpressionNode}
+    {before after : Plan} {budget : Nat}
+    (accepted : SourceCompilationPlan.extendFromIntegerPlan program budget before caller available
+      node = .ok after) :
+    ∃ requirements selection dictionary,
+      SourceCompilationPlan.ordinaryOwnedRequirements? node = some requirements ∧
+      SourceCompilationPlan.checkedFromIntegerMethod program caller
+        (operatorOwnedNode node requirements) available = .ok selection ∧
+      SourceCompilationPlan.operatorMethodRuntimeEvidence program caller
+        (operatorOwnedNode node requirements) selection = .ok dictionary ∧
+      extendCompletePlan program before selection.method.specialized
+        ⟨caller.key, node.id, selection.method.specialized.key⟩ budget = .ok (.complete after) := by
+  unfold SourceCompilationPlan.extendFromIntegerPlan at accepted
+  dsimp only at accepted
+  cases owned : SourceCompilationPlan.ordinaryOwnedRequirements? node with
+  | none => simp only [owned, bind, Except.bind, pure, Except.pure] at accepted; cases accepted
+  | some requirements =>
+    simp only [owned] at accepted
+    obtain ⟨actualRequirements, sameRequirements, accepted⟩ := bind_ok accepted
+    have sameRequirements : actualRequirements = requirements :=
+      (Except.ok.inj sameRequirements).symm
+    subst actualRequirements
+    obtain ⟨selection, selected, accepted⟩ := bind_ok accepted
+    obtain ⟨returned, materialized, accepted⟩ := bind_ok accepted
+    cases returned
+    have materialized : ∃ dictionary, SourceCompilationPlan.operatorMethodRuntimeEvidence program
+        caller (operatorOwnedNode node requirements) selection = .ok dictionary := by
+      change (discard (SourceCompilationPlan.operatorMethodRuntimeEvidence program caller
+        (operatorOwnedNode node requirements) selection) :
+          Except SourceTypedRuntime.RuntimeError PUnit) = .ok PUnit.unit at materialized
+      cases result : SourceCompilationPlan.operatorMethodRuntimeEvidence program caller
+          (operatorOwnedNode node requirements) selection with
+      | error error => rw [result] at materialized; cases materialized
+      | ok dictionary => exact ⟨dictionary, rfl⟩
+    obtain ⟨dictionary, materialized⟩ := materialized
+    cases extended : extendCompletePlan program before selection.method.specialized
+        ⟨caller.key, node.id, selection.method.specialized.key⟩ budget with
+    | error error => rw [extended] at accepted; cases accepted
+    | ok outcome =>
+      rw [extended] at accepted
+      cases outcome with
+      | budgetExhausted plan next pending => cases accepted
+      | complete inserted =>
+        cases accepted
+        exact ⟨requirements, selection, dictionary, rfl, selected, materialized, extended⟩
+
+theorem fromInteger_accepted {program : CheckedProgram} {caller : Specialized}
+    {available : SourceTypedRuntime.RuntimeEvidenceEnvironment} {node : ExpressionNode}
+    {before after : Plan} {budget : Nat}
+    (accepted : SourceCompilationPlan.extendFromIntegerPlan program budget before caller available
+      node = .ok after) : Extends before after := by
+  obtain ⟨_, _, _, _, _, _, extended⟩ := fromInteger_step accepted
+  exact extend extended
+
 end Solcore.SourceSemantics.CoreLowering.CallableCoercionPreparationSteps
 end
 
@@ -1070,6 +1127,13 @@ theorem aux_with {program : CheckedProgram} {budget fuel next : Nat} {before aft
                have operatorReceipt := operator_accepted_with_visit opAccepted
                have opGrowth := operatorReceipt.1
                have opCovered := operatorReceipt.2)
+            | (have _literal : ∃ source resolution,
+                   node.form = .fromIntegerLiteral source resolution := ⟨_, _, form⟩
+               obtain ⟨opPlan, opAccepted, nodeAccepted⟩ := bind_ok nodeAccepted
+               have opGrowth := fromInteger_accepted opAccepted
+               have opCovered : OperatorCovered program caller available node opPlan := by
+                 intro _ _ _ impossible
+                 simp only [OperatorForm, form] at impossible)
             | (let opPlan := current
                have opGrowth : Extends current opPlan := .refl _
                have opCovered : OperatorCovered program caller available node opPlan := by

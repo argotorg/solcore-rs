@@ -583,11 +583,18 @@ private def observeMethodCompilerList (fixture : CompiledFixture)
 structure ObservedMethodCompilers (fixture : CompiledFixture)
     (rows : List SourceSpecialization.SpecializedFunction) : Prop where
   rows : ∀ named ∈ fixture.recipe.compiled.indexed.base.functions, MethodCompilerRow fixture named rows
+  /-- The fixture implements no builtin `Int`, so no cached row is a literal's `fromInteger`. -/
+  noBuiltinInt :
+    ∀ implementation ∈ fixture.recipe.compiled.sourceProgram.signatures.implementations,
+      implementation.head.trait ≠ .builtin .int
 
 def observeMethodCompilers (fixture : CompiledFixture)
     (rows : List SourceSpecialization.SpecializedFunction) : IO (PLift (ObservedMethodCompilers fixture rows)) := do
   let ⟨all⟩ ← observeMethodCompilerList fixture rows fixture.recipe.compiled.indexed.base.functions
-  pure ⟨⟨all⟩⟩
+  let ⟨noBuiltinInt⟩ ← observed (∀ implementation ∈
+      fixture.recipe.compiled.sourceProgram.signatures.implementations,
+      implementation.head.trait ≠ .builtin .int) "the fixture implements the builtin Int"
+  pure ⟨⟨all, noBuiltinInt⟩⟩
 
 /-- No operator selector is replayed. Actual final-plan provenance authenticates
 this same cache row, and its accepted compilation supplies the method body. -/
@@ -633,6 +640,8 @@ theorem ObservedMethodCompilers.complete {fixture : CompiledFixture}
           exact source.range
         exact .inr (method_compiler_admission cached checked selected formed.parameters range
           fixture.source_wellFormed table source.shape source.nodes noLocals source.first source.loop source.last)
+    | @builtinIntMethod method selected =>
+        exact False.elim (sources.noBuiltinInt _ selected.implementationMember selected.builtinHead)
 
 end Tests.SourceCoreMethodOriginEvidence
 end
