@@ -330,6 +330,7 @@ The tests are by subject under
 | `Accepted/MatchedClosures` | A row that applies a captured closure in a match arm, through the call root's reached twins in both directions at 0, 7 and 2^256 - 1, with the arm-free checks' counts |
 | `Accepted/Factories` | A named function returning a closure over its parameter, applied from a row and from inside a lambda body, through the call root's reached twins in both directions at 0, 7 and 2^256 - 1, with the checks' counts |
 | `Accepted/Richer` | A body with declarations, plain assignments, an if/else, word operators and a returned pair, through the call root's reached twins in both directions at five words that take both branches |
+| `Accepted/HeaderElements` | Compiled `for` headers whose items write to an element: the element items' shape recognizes and covers them, and plain headers convert to it; it runs no flow |
 | `Accepted/Chained` | One session with four calls: `relay(7)`, `twice(2^256 - 1)`, `relay(0)` and the faulting `narrow(256)`, each later call from the session the one before it left, through the call roots' reached twins or their accepted variants and the `after_*` theorems |
 
 ```sh

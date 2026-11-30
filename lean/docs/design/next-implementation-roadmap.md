@@ -377,18 +377,21 @@ below come from running upstream's own test programs through Lean's native front
     Until then it is refused there (`compoundTargetNotSupported`), as `x += 1` is on a literal
     that meets a program's type with `Add`;
   - a trait method's own type parameters, with their `where` predicates, are instantiated at
-    each call, which records them: the call's form holds them, none yet. Their declarations
-    are checked and a method's body may name them, and a call of such a method is refused
-    until then. An implementation method with more of them than its trait method has, and
+    each call, which records them in its form. Their declarations are checked and a method's
+    body may name them. The checker takes a call of such a method at fresh types for them,
+    and the compiler refuses it until its selection takes their type arguments. An
+    implementation method with more of them than its trait method has, and
     one that nothing at a call determines, are refused, where upstream accepts them; so is
     one named like a parameter of its trait or repeated in its own list
     (`duplicateGenericParameter`), where upstream lets it shadow;
-  - a literal at a program's type that implements the builtin `Int` is that implementation's
-    `fromInteger` run at compile time on the literal's signed value, and a failed run refuses
-    the program. The Source's form and its rules are built, with the well-formedness of such
-    an implementation (`ExpressionForm.fromIntegerLiteral`). The literal's inference is
-    built; the compile-time run comes next, and it gives the literal's requirement its
-    evidence, which the compiler's plan refuses until then (`unsupportedRequirements`).
+  - a literal at a program's type that implements the builtin `Int` is a call of that
+    implementation's `fromInteger` on the literal's signed value, run once while compiling
+    for admission, and a failed run refuses the program. The Source's form and its rules are
+    built, with the well-formedness of such an implementation
+    (`ExpressionForm.fromIntegerLiteral`). The literal's inference is built, and so is the
+    selection of its `fromInteger` (`checkedFromIntegerMethod`); the plan's pass, the
+    lowering and the run come next, and the compiler's plan refuses the literal until then
+    (`unsupportedRequirements`).
 - **Lean keeps its own rule:**
   - mutually recursive data is accepted, as directly recursive data is;
   - an operator's trait is the one declared with its name, so a trait imported as `Add` under
@@ -474,9 +477,14 @@ below come from running upstream's own test programs through Lean's native front
   loading is built: std's integer modules are read from a root given to the tool, checked
   against their digests at the pin, and load as source: only the modules a program's imports
   reach, with only the declarations it reaches. The harness runs a batch of programs in one
-  tool process, with std parsed once. The rest waits: Lean's builtins stepping aside where
-  std declares a name, except `panic` and the shifts at `word`, and the comparison's runs.
-  The builtin rules would then stay as the specification of std's integer module.
+  tool process, with std parsed once. The mode takes std's integer declarations only: Lean's
+  other compiler forms stay builtin in it, arrays and slices, `Length`, `CanStore` and
+  memrefs, and the public boundary, with std's declarations of those names set aside.
+  Whether those parts move to std's code is undecided. That would need std's effectful code
+  to run in Lean: memory as bytes, storage and calldata in the Source and Core, where Lean's
+  memory holds typed values. The rest waits: Lean's builtins stepping aside where std
+  declares a name, except `panic` and the shifts at `word`, and the comparison's runs. The
+  builtin rules would then stay as the specification of std's integer module.
 
 ## Handoff rules
 
