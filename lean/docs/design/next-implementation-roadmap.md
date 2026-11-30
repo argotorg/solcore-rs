@@ -454,11 +454,14 @@ below come from running upstream's own test programs through Lean's native front
   arm at the expected type, so `untag(true ? 3 : 4)` at a program's type is checked, where
   upstream refuses it (`SC0201`); the compiler refuses such a literal until its run is
   built. An operator on a literal that meets `word` is the builtin's without std's trait,
-  so `~x` there runs where upstream refuses it without std's `BitNot` (`SC0207`).
+  so `~x` there runs where upstream refuses it without std's `BitNot` (`SC0207`). A local
+  mapping's write and read at `word` keys run in Lean, where upstream checks them and
+  refuses them where it lowers the program (`SC0406`). One keyed by a struct that holds a
+  memory array, `m[h]` at `mapping(Holder => word)`, is checked by Lean and refused while
+  compiling, since comparing its keys would compare the arrays.
 - **Forms Lean's native frontend lacks,** in the order planned after the rules above:
-  an array held in a struct or an enum, whose element is read or written after the field,
-  `h.xs[i]`, or after a local or a match takes the array out, which Lean checks and its
-  lowering refuses; std's errors and reverts; std's own types and traits; strings and
+  an array's element written after a struct's field, `h.xs[i] = v`, which Lean checks and
+  its lowering refuses; std's errors and reverts; std's own types and traits; strings and
   bytes; `#[derive]`; inline assembly; and contracts, with storage, dispatch and the ABI.
 - **The integer types stay builtin for now.** Upstream defines them in std, over `word` and
   the opcode functions. Whether Lean takes them from std's code is decided by differential
