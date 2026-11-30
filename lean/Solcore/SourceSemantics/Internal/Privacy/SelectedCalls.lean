@@ -2033,6 +2033,23 @@ theorem inferExprFuel_call_private
               exact new_requirements_trans
                 (new_requirements_trans argumentsPrivacy.2.2.2 calleePrivacy.2.2.2 calleePrivacy.1)
                 recordedPrivacy.2.2.2 recordedPrivacy.1 row member fresh
+            cases typedefReceiverEq : receiverTypedefCall? context allocated callee
+            case some found =>
+              rcases found with ⟨_, call⟩
+              simp only [typedefReceiverEq] at success
+              cases functionResult : typedefFunction call arguments expected argumentState with
+              | error error => simp [functionResult] at success
+              | ok function =>
+                simp only [functionResult] at success
+                have builtinPrivacy := recordBuiltinFunctionCall_private
+                  argumentsPrivacy.2.1 expectedSafeAtArguments argumentsPrivacy.2.2.1 success
+                refine ⟨prefixPrivacy.trans builtinPrivacy.1, builtinPrivacy.2.1,
+                  builtinPrivacy.2.2.1, ?_⟩
+                intro row member fresh
+                have inArguments := builtinPrivacy.2.2.2 ▸ member
+                exact fun type typeMember => builtinPrivacy.1 _
+                  (argumentsPrivacy.2.2.2 row inArguments fresh type typeMember)
+            simp only [typedefReceiverEq] at success
             cases qualifiedEq : calleeQualifiedIdentifier? callee with
             | some qualified =>
                 rcases qualified with ⟨namespacePath, name⟩

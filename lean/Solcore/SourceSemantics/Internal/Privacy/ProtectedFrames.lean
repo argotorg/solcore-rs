@@ -1093,6 +1093,17 @@ theorem inferExprFuel_call_fixes_protected
                 catalog validated canonical (by simp) (by simp) (calleeResult,calleeState) calleeSuccess
               exact recordExpressionWithExpected_fixes_protected calleeFixed calleePrivacy.2.1
                 (fun type member => calleePrivacy.1 _ (expectedSafeAtArguments type member)) recorded
+            cases typedefReceiverEq : receiverTypedefCall? context allocated callee
+            case some found =>
+              rcases found with ⟨_, call⟩
+              simp only [typedefReceiverEq] at success
+              cases functionResult : typedefFunction call arguments expected argumentState with
+              | error error => simp [functionResult] at success
+              | ok function =>
+                simp only [functionResult] at success
+                exact recordBuiltinFunctionCall_fixes_protected
+                  argumentsPrivacy.2.1 expectedSafeAtArguments argumentsFixed success
+            simp only [typedefReceiverEq] at success
             cases qualifiedEq : calleeQualifiedIdentifier? callee with
             | some qualified =>
                 rcases qualified with ⟨namespacePath, name⟩

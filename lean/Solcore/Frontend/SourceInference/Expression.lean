@@ -2917,21 +2917,30 @@ theorem receiverMethodCall?_some {context : Context} {state : State} {callee : S
     · cases found
   · cases found
 
-/-- A call's elements, the expressions its arguments are inferred from: its receiver, where its
-callee is the receiver's method (`receiverMethodCall?`), then its arguments, as upstream prepends
-the receiver (`ufcs_logical_args`). -/
-def receiverElements
-    (receiver : Option (Syntax.Expr × ProgramTraitSignature × ProgramTraitMethodSignature))
-    (arguments : List Syntax.Expr) : List Syntax.Expr :=
-  match receiver with
-  | some (base, _) => base :: arguments
-  | none => arguments
-
 /-- Whether a trait the module sees, its own or an import's, has a method `name`. -/
 def programTraitMethodVisible (context : Context) (name : String) : Bool :=
   context.signatures.traits.any fun signature =>
     (visibleTraitIds context).contains signature.id &&
       signature.methods.any fun method => method.name == name
+
+/-- Where a call's callee is an unparenthesized `base.rep` or `base.abs` whose base is a value
+(`receiverIsValue`), an import shows a std trait with the method (`standardTraitMethodVisible`;
+only `Typedef` has them) and no trait of the program that the module sees has one
+(`programTraitMethodVisible`): the receiver `base` and `Typedef`'s function. Upstream reads
+`base.rep()` as std's `Typedef.rep(base)`, the one method of its name the module sees, and Lean
+has `Typedef`'s functions as compiler functions (`typedefCall?`), so the call is the qualified
+call's. Beside a program's method of the name, upstream finds two, and the call is refused. -/
+def receiverTypedefCall? (context : Context) (state : State) (callee : Syntax.Expr) :
+    Option (Syntax.Expr × TypedefCall) :=
+  match callee.value with
+  | .field base _ name =>
+      match typedefCall? ["Typedef"] name.value with
+      | some call =>
+          if receiverIsValue state base && standardTraitMethodVisible context name.value &&
+              !programTraitMethodVisible context name.value then some (base, call)
+          else none
+      | none => none
+  | _ => none
 
 /-- The refusal of a call `base.name(args)`, unparenthesized, that no receiver's method takes:
 Rust reads `e.f(args)` as a method's call and calls a field's value only as `(e.f)(args)`, and
@@ -2946,22 +2955,27 @@ def fieldCallWithoutMethod? (context : Context) (callee : Syntax.Expr)
       else some (.noMatchingOverload name.value [])
   | _ => none
 
-/-- The receiver's elements are its arguments where there is no receiver. -/
-@[simp] theorem receiverElements_none (arguments : List Syntax.Expr) :
-    receiverElements none arguments = arguments := rfl
-
-/-- A call's elements at its arm's state: its receiver, where its callee is the receiver's method,
-then its arguments (`receiverElements`). It is a definition of its own, so that a proof splitting
-the call arm on the receiver leaves the arguments' inference as it is written. -/
+/-- A call's elements at its arm's state, the expressions its arguments are inferred from: its
+receiver, where its callee is the receiver's method (`receiverMethodCall?`) or std's `Typedef`
+method on it (`receiverTypedefCall?`), then its arguments, as upstream prepends the receiver
+(`ufcs_logical_args`). It is a definition of its own, so that a proof splitting the call arm on the
+receiver leaves the arguments' inference as it is written. -/
 def callElements (context : Context) (state : State) (callee : Syntax.Expr)
     (arguments : List Syntax.Expr) : List Syntax.Expr :=
-  receiverElements (receiverMethodCall? context state callee) arguments
+  match receiverMethodCall? context state callee with
+  | some (base, _) => base :: arguments
+  | none =>
+      match receiverTypedefCall? context state callee with
+      | some (base, _) => base :: arguments
+      | none => arguments
 
-/-- A call's elements are its arguments where its callee is no receiver's method. -/
+/-- A call's elements are its arguments where its callee is no receiver's method and no std
+`Typedef` method on a receiver. -/
 theorem callElements_of_none {context : Context} {state : State} {callee : Syntax.Expr}
-    {arguments : List Syntax.Expr} (none : receiverMethodCall? context state callee = none) :
+    {arguments : List Syntax.Expr} (none : receiverMethodCall? context state callee = none)
+    (typedefNone : receiverTypedefCall? context state callee = Option.none) :
     callElements context state callee arguments = arguments := by
-  simp [callElements, none]
+  simp [callElements, none, typedefNone]
 
 /-- A call's elements are its receiver, then its arguments, where its callee is the receiver's
 method. -/
@@ -2970,7 +2984,7 @@ theorem callElements_of_some {context : Context} {state : State} {callee : Synta
     {method : ProgramTraitMethodSignature}
     (found : receiverMethodCall? context state callee = some (receiver, signature, method)) :
     callElements context state callee arguments = receiver :: arguments := by
-  simp [callElements, receiverElements, found]
+  simp [callElements, found]
 
 /-- The types a call's arguments are inferred against, as upstream infers each argument against
 its parameter's type (`infer_call_arg_expected`), with the state to infer them from: those of the
@@ -3481,6 +3495,7 @@ mutual
               -- `e.m(args)`: the receiver's method, its receiver the first of the call's
               -- elements (`receiverMethodCall?`).
               let receiver := receiverMethodCall? context state callee
+              let typedefReceiver := receiverTypedefCall? context state callee
               let integerLiteralStart := state.integerLiterals.length
               let (arguments, state) ← argumentsWithHints
                 (callArgumentHints context callee
@@ -3492,7 +3507,14 @@ mutual
                     (callElements context state callee arguments.elements) hints start
               let integerLiterals :=
                 relevantIntegerLiterals state integerLiteralStart arguments
-              match calleeQualifiedIdentifier? callee with
+              -- `e.rep()` and `e.abs()`: std's `Typedef` method on its receiver, the call's first
+              -- element, as the qualified call's `Typedef` branch (`receiverTypedefCall?`).
+              match typedefReceiver with
+              | some (_, call) =>
+                  let function ← typedefFunction call arguments expected state
+                  recordBuiltinFunctionCall expression callee function.spelling function arguments
+                    id expected state
+              | none => match calleeQualifiedIdentifier? callee with
               | some (namespacePath, name) =>
                   let namespaceName := namespacePath.head!
                   match state.lookupBinder? namespaceName with

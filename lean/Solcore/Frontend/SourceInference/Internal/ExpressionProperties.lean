@@ -13322,6 +13322,20 @@ private theorem inferFuel_inferenceProperties_internal :
                       exact ⟨prefixProgress.trans
                           (calleeProperties.1.trans recordedProperties.1),
                         recordedProperties.2⟩
+                    cases typedefReceiverEq : receiverTypedefCall? context allocated callee
+                    case some found =>
+                      rcases found with ⟨_, call⟩
+                      simp only [typedefReceiverEq] at success
+                      cases functionResult : typedefFunction call arguments expected
+                          argumentState with
+                      | error error => simp [functionResult, bind, Except.bind] at success
+                      | ok function =>
+                        simp only [functionResult, bind, Except.bind] at success
+                        have builtinProperties := recordBuiltinFunctionCall_inferenceProperties
+                          argumentsProperties.2.1 argumentsProperties.2.2 expectedAtArguments
+                          success
+                        exact ⟨prefixProgress.trans builtinProperties.1, builtinProperties.2⟩
+                    simp only [typedefReceiverEq] at success
                     cases qualifiedEq : calleeQualifiedIdentifier? callee with
                     | some qualified =>
                         rcases qualified with ⟨namespacePath, name⟩
@@ -15805,6 +15819,18 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                         (calleeResult, calleeState) calleeSuccess
                       exact (recordExpressionWithExpected_lexicalScope recorded).trans
                         (calleeScope.trans throughArguments)
+                    cases typedefReceiverEq : receiverTypedefCall? context allocated callee
+                    case some found =>
+                      rcases found with ⟨_, call⟩
+                      simp only [typedefReceiverEq] at success
+                      cases functionResult : typedefFunction call arguments expected
+                          argumentState with
+                      | error error => simp [functionResult, bind, Except.bind] at success
+                      | ok function =>
+                        simp only [functionResult, bind, Except.bind] at success
+                        exact (recordBuiltinFunctionCall_lexicalScope success).trans
+                          throughArguments
+                    simp only [typedefReceiverEq] at success
                     cases qualifiedEq : calleeQualifiedIdentifier? callee with
                     | some qualified =>
                         rcases qualified with ⟨namespacePath, name⟩

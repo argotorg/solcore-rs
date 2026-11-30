@@ -384,6 +384,13 @@ private def relay : List Workspace.RawSourceFile := [
   { path := "relay.solc"
     content := "pragma solcore;\nimport { Length } from std;\nexport { Length };" }]
 
+/-- A user module that gives std's `Typedef` and `uint256` on among its exports. -/
+private def typedefRelay : List Workspace.RawSourceFile := [
+  { path := "trelay.solc"
+    content := "pragma solcore;\nimport { Typedef, uint256 } from std;\nexport { Typedef, uint256 };" }]
+
+private def uintRep : String := "{ let x: uint256 = uint256(a0); return x.rep(); }"
+
 /-- A receiver's trait method, `e.m(args)`, is the method's call with `e` its first argument, as
 upstream reads it (`.upstream/lane-d-rows-8-13/ufcs/probes/`): the one method of its name among
 the traits the module sees, its own or imported ones, at one, two and three parameters, and at a
@@ -395,7 +402,10 @@ reaches, qualified, and a std trait that an import shows, by its name, a wildcar
 or through a user module's exports, shows its methods (`.upstream/lane-d-rows-8-13/ufcs/probes-c/`):
 beside a program's method of the name, they are two, and the call is refused. So `e.length()` is
 Lean's form for std's `Length.length` only where no trait the module sees has a method `length`
-(`ufcs/probes-length/`). -/
+(`ufcs/probes-length/`). Std's `Typedef` methods on a receiver, `x.rep()` and `w.abs()`, are the
+qualified calls `Typedef.rep(x)` and `Typedef.abs(w)` where an import shows std's `Typedef` and no
+trait of the program that the module sees has the method, as upstream finds std's alone
+(`.upstream/lane-d-rows-8-13/std-receivers/`). -/
 private def testReceivers : IO Unit := do
   expectResults "T18 a receiver's method" [] [size, atWord] "a0.size()" same
   expectResults "R01 two parameters" []
@@ -470,6 +480,31 @@ private def testReceivers : IO Unit := do
   expectResults "R34 a trait of a module imported plainly" ["import tlib;"] [] "a0.size()" same tlib
   expectResults "R35 a trait of a module imported as a namespace" ["import * as t from tlib;"] []
     "a0.size()" same tlib
+  expectResults "S01 std's rep at a uint256 local" ["import * from std;"] [] uintRep same
+  expectResults "S02 std's abs at an annotated let" ["import * from std;"] []
+    "{ let x: uint256 = a0.abs(); return Typedef.rep(x); }" same
+  expectResults "S03 std's rep at a field" ["import * from std;"]
+    ["struct Box { v: uint256; n: word; }"]
+    "{ let b: Box = Box(uint256(a0), 1); return b.v.rep(); }" same
+  expectResults "S04 std's rep at a call" ["import * from std;"]
+    ["function mk(w: word) returns (uint256) { return uint256(w); }"] "mk(a0).rep()" same
+  expectResults "S05 std's abs and rep at word" ["import * from std;"] []
+    "{ let w: word = a0.abs(); return w.rep(); }" same
+  expectResults "S06 std's Typedef selected" ["import { Typedef, uint256 } from std;"] [] uintRep
+    same
+  expectResults "S07 std's Typedef through a namespace"
+    ["import * as s from std;", "import { uint256 } from std;"] [] uintRep same
+  expectResults "S08 std's Typedef that a user module exports" ["import * from trelay;"] []
+    uintRep same typedefRelay
+  expectResults "S09 std's rep beside a function rep" ["import * from std;"]
+    ["function rep(x: uint256) returns (word) { return 1; }"] uintRep same
+  expectRefused "S10 an import that shows no Typedef" ["import { uint256 } from std;"] [] uintRep
+    "check"
+  expectRefused "S11 without std" [] [] uintRep "check"
+  expectRefused "S12 abs at a type still open" ["import * from std;"] []
+    "Typedef.rep(a0.abs())" "check"
+  expectRefused "S13 rep with an argument" ["import * from std;"] []
+    "{ let x: uint256 = uint256(a0); return x.rep(1); }" "check"
 
 /-- The differences from upstream that stay. -/
 private def testDifferences : IO Unit := do
@@ -480,6 +515,9 @@ private def testDifferences : IO Unit := do
     "{ let h: Holder = Holder(seven, 2); return (h.size)(5); }" [7, 7]
   expectResults "R18 the field called in parentheses beside the method" []
     (holderSize ++ holder) "{ let h: Holder = Holder(seven, 2); return (h.size)(5); }" [7, 7]
+  -- So `(x.rep)()` reads a field `rep` and is refused, where upstream calls std's `Typedef.rep`.
+  expectRefused "S14 std's rep called in parentheses" ["import * from std;"] []
+    "{ let x: uint256 = uint256(a0); return (x.rep)(); }" "check"
   -- A method call is deferred, as an ordinary call is, where upstream evaluates it while staged
   -- and accepts these with 3; the call guard refuses a deferred argument.
   expectRefused "U01 a method call at a comptime parameter" [] [size, atWord, static]

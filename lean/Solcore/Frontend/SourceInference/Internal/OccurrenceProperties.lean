@@ -5605,6 +5605,18 @@ private theorem inference_anchoredNodePrefixExtends :
                         (calleeResult, calleeState) calleeSuccess
                       exact throughArguments.trans (calleeExtends.trans
                         (recordExpressionWithExpected_anchoredNodePrefixExtends recorded))
+                    cases typedefReceiverEq : receiverTypedefCall? context allocated callee
+                    case some found =>
+                      rcases found with ⟨_, call⟩
+                      simp only [typedefReceiverEq] at success
+                      cases functionResult : typedefFunction call arguments expected
+                          argumentState with
+                      | error error => simp [functionResult, bind, Except.bind] at success
+                      | ok function =>
+                        simp only [functionResult, bind, Except.bind] at success
+                        exact throughArguments.trans
+                          (recordBuiltinFunctionCall_anchoredNodePrefixExtends success)
+                    simp only [typedefReceiverEq] at success
                     cases qualifiedEq : calleeQualifiedIdentifier? callee with
                     | some qualified =>
                         rcases qualified with ⟨namespacePath, name⟩

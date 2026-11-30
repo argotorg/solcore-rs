@@ -339,14 +339,16 @@ def assignmentExpected (operator : Syntax.ValueAssignOp) (state : State) (type :
   | .uncheckedModulo => some (compoundOperandType operator (state.resolve type))
 
 /-- The actual dispatch tests selecting an indirect callee after its arguments:
-a qualified name that no source namespace has is indirect unless it is a
-`std.opcodes` builtin under one of its namespace paths, one of the `Typedef`
-compiler functions or `Length.length`; a path through a local, and a callee
-that is no name, are indirect where the callee is no receiver's method at the
-arm's allocated state (`receiverMethodCall?`) and no field called without one
-(`fieldCallWithoutMethod?`). -/
+the callee is no std `Typedef` method on a receiver at the arm's allocated state
+(`receiverTypedefCall?`); a qualified name that no source namespace has is
+indirect unless it is a `std.opcodes` builtin under one of its namespace paths,
+one of the `Typedef` compiler functions or `Length.length`; a path through a
+local, and a callee that is no name, are indirect where the callee is no
+receiver's method at that state (`receiverMethodCall?`) and no field called
+without one (`fieldCallWithoutMethod?`). -/
 def IndirectCalleeAt (context : SourceInference.Context) (callee : Syntax.Expr)
     (allocated state : State) (arguments : List InferredExpression) : Prop :=
+  receiverTypedefCall? context allocated callee = none ∧
   match calleeQualifiedIdentifier? callee with
   | some (namespacePath, name) =>
       (state.lookupBinder? namespacePath.head! ≠ none ∧

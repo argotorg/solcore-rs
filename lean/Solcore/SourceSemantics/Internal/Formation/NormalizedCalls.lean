@@ -360,6 +360,24 @@ theorem inferExprFuel_call_formation
                 continuation calleeFormation.1 expectedFormed recorded
               exact ⟨produced.1, calleeFormation.2.of_new_rows (congrArg LexicalScope.binders
                 (localReadScope_recordExpressionWithExpected_lexicalScope recorded)) produced.2⟩
+            cases typedefReceiverEq : receiverTypedefCall? context allocated callee
+            case some found =>
+              rcases found with ⟨_, call⟩
+              simp only [typedefReceiverEq] at success
+              cases functionResult : typedefFunction call arguments expected argumentState with
+              | error error => simp [functionResult] at success
+              | ok function =>
+                simp only [functionResult] at success
+                have builtinProperties := recordBuiltinFunctionCall_inferenceProperties
+                  argumentsProperties.2.1 argumentsProperties.2.2 expectedAtArguments success
+                have argumentContinuation := continuation.trans builtinProperties.1.substitution_extends
+                have fields := recordBuiltinFunctionCall_normalized_fields success
+                have argumentCapture : NoCaptureNodes outer argumentState.nodes := by
+                  unfold NoCaptureNodes at capture ⊢
+                  rwa [fields.2.2] at capture
+                have argumentFormation := argumentsFormation argumentContinuation argumentCapture
+                exact recordBuiltinFunctionCall_normalized_formation formation argumentFormation.2 success
+            simp only [typedefReceiverEq] at success
             cases qualifiedEq : calleeQualifiedIdentifier? callee with
             | some qualified =>
                 rcases qualified with ⟨namespacePath, name⟩
