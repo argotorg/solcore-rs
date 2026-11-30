@@ -468,8 +468,6 @@ just past the scope, the frame cell and the frame's metadata and pairing at the
 row's own Source; the caller state's slots give the global cells. The code's
 reason words are the row's. -/
 theorem accepted_member (generation : Compilation whole.indexed caller.named diagnostics code) (rootFuel : Nat)
-    (record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan caller.named.signature.key =
-      .ok caller.named.specialized)
     {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope}
     (lambda : Code whole.indexed function scope rowPrefix)
     (samePolicy : lambda.policy = namedPolicy generation rootFuel)
@@ -489,6 +487,7 @@ theorem accepted_member (generation : Compilation whole.indexed caller.named dia
     (ledger : function.context.solvedRequirements =
       (CallableIndexedNamedGeneration.context whole.indexed caller.named).solvedRequirements)
     (declarations : CellAwareScopeDeclarations.Full function.source scope function.context)
+    (copiedScope : ∀ entry ∈ scope, ∃ binder, CaptureBinders.copiedBinder? function.source entry.1 = some binder)
     (member : caller ∈ headers)
     (issued : CallableIndexedOwnedContextualLambdaIssuedRecipes.IssuedAt whole.indexed diagnostics)
     (issuer : CellAwareNamedDiagnosticIssuer.Named whole.indexed caller.named
@@ -497,7 +496,10 @@ theorem accepted_member (generation : Compilation whole.indexed caller.named dia
       (Dynamic.GeneralizedClosure → SourceCoreLocalPolymorphism.Binding → TypeSystem.Substitution → Prop)
       (fun _ _ _ => True)}
     {bodyRelation : ActualBodyInvocation.BodyRelation} {index : ActualBodyInvocation.Index whole bodyRelation}
-    (row : index = .named generation record) {context : SourceSemantics.Context}
+    (ownerIndex : index.owner = caller.named.signature.key) (activeIndex : index.active = [])
+    (parameterIndex : index.parameterType = caller.named.signature.parameterType)
+    (sourceIndex : index.source = CallableIndexedNamedGeneration.source caller.named)
+    {context : SourceSemantics.Context}
     {mapping : LocationMap} {world : StoreTyping} {administrativeContext actualContext : Core.Context}
     {environment : Dynamic.Environment} {canonical actual : Environment} {heap : Dynamic.Heap} {store : Store}
     {ξ : Renaming}
@@ -526,12 +528,14 @@ theorem accepted_member (generation : Compilation whole.indexed caller.named dia
       finalMap finalWorld (FunctionValues.sourceType function) (.closure function)
       (value lambda finalEmbedding physical.native finalActual)
       (CallableContract.functionType lambda.receipt.parameterCore lambda.receipt.resultCore) := by
-  subst row
   have reference : canonical[scope.length + 1 + whole.indexed.base.globals.length]? =
       some (.cellRef whole.indexed.ancestry.layout.frame.type owner.key.frameLocation) := by
     rw [ownerFrame]
     exact physical.reference
-  have agreesPrefix := prefix_agrees environments physical.bundle slots reference
+  have bundle : (canonical.map Value.type)[scope.length]? = some caller.named.signature.parameterType := by
+    rw [← parameterIndex]
+    exact physical.bundle
+  have agreesPrefix := prefix_agrees environments bundle slots reference
   have respects : Renaming.Respects ξ (SourceCoreLocalCell.coreContext scope ++ rowPrefix) actualContext :=
     (prefixCaptures environments agreesPrefix agrees actualTyped).respects
   obtain ⟨future, _, futureStored, resultTyped⟩ :=
@@ -543,15 +547,15 @@ theorem accepted_member (generation : Compilation whole.indexed caller.named dia
     rw [sameCompilation]
     rfl
   have historySource : physical.frame.metadata.metadata.source = function.source :=
-    physical.frameSource.trans sourceEq.symm
+    (physical.frameSource.trans sourceIndex).trans sourceEq.symm
   have historyOwner : physical.frame.metadata.metadata.owner = lambda.compilation.owner := by
-    rw [physical.frame.owner, sameCompilation]
+    rw [physical.frame.owner, ownerIndex, sameCompilation]
     rfl
   have historyActive : physical.frame.metadata.nativeActive = lambda.active :=
-    physical.frame.active.trans sameActive.symm
+    (physical.frame.active.trans activeIndex).trans sameActive.symm
   have paired : CallableAppliedDynamicSourceMaterialization.Pair whole.indexed.ancestry.graph.inputs
       physical.ghost physical.frame.metadata function.source := by
-    rw [sourceEq]
+    rw [sourceEq, ← sourceIndex]
     exact physical.frame.paired
   have count : scope.length + (rowPrefix).length = scope.length + 1 + whole.indexed.base.globals.length + 1 := by
     simp only [nativePrefix, List.length_cons, List.length_append, List.length_map, List.length_nil]
@@ -585,7 +589,7 @@ theorem accepted_member (generation : Compilation whole.indexed caller.named dia
         historyOwner, historyActive⟩
       ⟨caller, diagnostics, code, generation, rootFuel, samePolicy, sameBody, sameCompilation, sameActive, sameView,
         sameReason, sourceEq, unique, runtimeParameters, runtimeResult, copiedCaptures, monomorphicLocals,
-        ledger, declarations, issued, issuer⟩
+        ledger, declarations, issued, issuer, copiedScope, rfl⟩
       rfl globals referenceIndex typed formedSlots paired member
 
 /-- The emitted code of a lambda has its function type. -/
@@ -722,9 +726,10 @@ theorem preserves (size : Nat) :
     exact declarations
   have captures := site_captures copiedScope scopeNodup environments locals full copy
   have leaf := accepted_member (headers := headers) (bodyRegistry := bodyRegistry) (faults := semanticFaults)
-    generation rootFuel record lambda samePolicy sameBody sameCompilation sameActive (sameView.trans sourceEq)
+    generation rootFuel lambda samePolicy sameBody sameCompilation sameActive (sameView.trans sourceEq)
     (sameReason.trans reasonEq) sourceEq unique receipt.runtimeParameters receipt.runtimeResult captures.1
-    captures.2 sameLedger full member issued issuer row environments agrees actualTyped heaps.runtime_hasTypes physical
+    captures.2 sameLedger full copiedScope member issued issuer (by subst row; rfl) (by subst row; rfl)
+    (by subst row; rfl) (by subst row; rfl) environments agrees actualTyped heaps.runtime_hasTypes physical
     (slots initial)
     owner ownerFrame
     (by rw [sameLowered]; exact evaluated) finalEnvironments kept lookups finalTyped finalHeaps.runtime_hasTypes
@@ -759,9 +764,10 @@ theorem reflects (size : Nat) :
     exact declarations
   have captures := site_captures copiedScope scopeNodup environments locals full copy
   have leaf := accepted_member (headers := headers) (bodyRegistry := bodyRegistry) (faults := semanticFaults)
-    generation rootFuel record lambda samePolicy sameBody sameCompilation sameActive (sameView.trans sourceEq)
+    generation rootFuel lambda samePolicy sameBody sameCompilation sameActive (sameView.trans sourceEq)
     (sameReason.trans reasonEq) sourceEq unique receipt.runtimeParameters receipt.runtimeResult captures.1
-    captures.2 sameLedger full member issued issuer row environments agrees actualTyped heaps.runtime_hasTypes physical
+    captures.2 sameLedger full copiedScope member issued issuer (by subst row; rfl) (by subst row; rfl)
+    (by subst row; rfl) (by subst row; rfl) environments agrees actualTyped heaps.runtime_hasTypes physical
     (slots initial)
     owner ownerFrame
     (by rw [sameLowered]; exact evaluated) finalEnvironments kept lookups finalTyped finalHeaps.runtime_hasTypes

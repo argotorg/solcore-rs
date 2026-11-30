@@ -215,7 +215,9 @@ and reason words, and the closure has runtime parameters and result, copies only
 copied binders and has monomorphic locals in its context, at the row's ledger and
 with the declarations of its creation scope; the row's diagnostics have the issued
 base and places, and its reason words are the issued ones, as
-`CellAwareNamedDiagnosticIssuer.Named` states them. -/
+`CellAwareNamedDiagnosticIssuer.Named` states them. The creation scope holds
+copied binders of the closure's Source, and the code's administrative context is
+the row's native prefix. -/
 structure AcceptedCode {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope}
     {administrative : Core.Context}
     (code : CallableIndexedLambdaValues.Code compiled.indexed function scope administrative) where
@@ -246,6 +248,11 @@ structure AcceptedCode {function : Dynamic.Closure} {scope : SourceCoreLocalCell
     compiled.indexed.base.diagnostics = some issued ∧
     diagnostics.reasonAt caller.named.signature.key = issued.program.reasonAt caller.named.signature.key ∧
     ∃ own : SourceCoreProgramFaultSites.Function, issued.program.base.find? caller.named.signature.key = some own
+  /-- The binders of the creation scope are copied binders of the closure's Source. -/
+  copiedScope : ∀ entry ∈ scope, ∃ binder, CaptureBinders.copiedBinder? function.source entry.1 = some binder
+  /-- The code's administrative context is the row's native prefix. -/
+  prefixContext : administrative = RecursiveNamedLambdaFormationHeads.nativePrefix
+    (values := .initial compiled.compatible.checked) caller
 
 /-- The closure's Source is its row's planned Source. -/
 theorem AcceptedCode.source_receipt {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope}
