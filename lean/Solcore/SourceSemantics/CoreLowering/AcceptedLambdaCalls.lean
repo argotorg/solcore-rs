@@ -234,49 +234,23 @@ end
 
 section
 /-! The static receipts of a closure body at its lambda index. Every child of
-a transparent tree of statements the index reaches is reached from the
-body's statements (`Tree.children_reached`). For a closure an accepted lambda
+a tree of statements the index reaches is reached from the body's statements
+(`Tree.children_reaches`). For a closure an accepted lambda
 site of a lambda row formed, the lambda is a lambda site of the row, by the
 row's sweep (`code_site`), so the row's whole-row checks hold; every reached
 child of the body is then a nested site: the sweep makes it one, a reference
 the compiler rejects, or a lambda site, which C4 excludes in a lambda's body
 (`reached_nested`). The body's refined receipt is covered, from C5's shape at
 the lambda's result (`bodies`). The same holds for a row under C2′
-(`LambdaRowArms`), whose body's children are reached through
-`Tree.children_reaches`; the declarations for lambda rows are proved from
-these twins through `LambdaRow.arms`. -/
+(`LambdaRowArms`); the declarations for lambda rows are proved from these
+twins through `LambdaRow.arms`. -/
 set_option autoImplicit false
 set_option Elab.async false
 set_option maxHeartbeats 4000000
 namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedLambdaBodies
 open Core Frontend SourceInference
 open AcceptedNamedBodyFlow (Tree)
-open CellAwareInvocationAcceptedLambdaChecks (projectionIds itemSlots)
-
-private theorem projection_reference : ∀ (projections : List PlaceProjection) (key : ExpressionId),
-    key ∈ projectionIds projections → NodeId.expression key ∈ projections.flatMap PlaceProjection.references
-  | projections, key, member => CellAwareInvocationAcceptedLambdaTrees.projectionIds_reference projections key member
-
-private theorem item_reference {item : ForItemForm} {expression : ExpressionId}
-    (slot : expression ∈ itemSlots item) : NodeId.expression expression ∈ item.references := by
-  exact CellAwareInvocationAcceptedLambdaTrees.itemSlots_reference slot
-
 variable {whole : SourceCoreUnifiedCompilation.Compiled} {bodyRelation : ActualBodyInvocation.BodyRelation}
-
-/-- Every child of a transparent tree of statements that the index reaches is
-reached from the index's statements. -/
-theorem Tree.children_reached (index : ActualBodyInvocation.Index whole bodyRelation)
-    (matchFree : CellAwareInvocationAcceptedLambdaChecks.MatchFree index.compilerSource) :
-    ∀ {mode : Bool} {escaped : Word} {fuel : Nat} {scope : SourceCoreLocalCell.Scope}
-      {statements : List StatementId} {code : Expr}
-      (tree : Tree index.policy index.compilerSource index.result index.reasonAt mode escaped fuel scope statements
-        code),
-      tree.Transparent → (∀ id ∈ statements, index.Reached (.statement id)) →
-      ∀ child ∈ tree.children, index.Reached (.expression child.expression) := by
-  intro mode escaped fuel scope statements code tree _ roots
-  have _ := matchFree
-  exact CellAwareInvocationAcceptedLambdaTrees.Tree.children_reaches
-    (fun read => AcceptedNamedBodyFlow.read_found (index.statement_reader ▸ read)) tree roots
 
 section RowsArms
 open CallableIndexedOwnedFunctionValues (Header)

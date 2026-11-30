@@ -422,35 +422,6 @@ local notation "model" => CompatibleAmbientHeap.payloadModel whole.compatible.ch
 local notation "callerBridge" => CallableIndexedOwnedNamedCallerProtocol.Carrier.forgetSlots
   (CallableIndexedOwnedPhysicalCanonicalState.ordinaryCaller owner 1 keyPhysical.locations)
 
-/-- The lambda receipt of an accepted expression of the row at a lambda site. -/
-private theorem site_receipt {fuel : Nat} {scope : SourceCoreLocalCell.Scope} {id : ExpressionId}
-    {lowered : SourceCoreBasic.LoweredExpr}
-    (site : LambdaSite whole.indexed named (CallableIndexedNamedGeneration.source named) id)
-    (accepted : children (rowIndex generation record) fuel scope id lowered) :
-    ∃ rootFuel lambdaFuel, Nonempty (Receipt generation rootFuel lambdaFuel
-      (CallableIndexedNamedGeneration.source named) scope id (rowIndex generation record).reasonAt lowered) := by
-  exact site_receipt_arms generation record site accepted
-
-include lambdas issued inputs native profile in
-/-- The site premises of the formation heads at a reached child of the row at
-a lambda site: the receipt, the copied scope, its distinct identifiers and the
-typing of the emitted code. -/
-private theorem site_inputs (sourceEq : invocation.source = (rowIndex generation record).source)
-    {fuel : Nat} {scope : SourceCoreLocalCell.Scope} {id : ExpressionId} {lowered : SourceCoreBasic.LoweredExpr}
-    (certified : CellAwareInvocationAcceptedInputs.reached (rowIndex generation record) fuel scope id lowered)
-    (site : LambdaSite whole.indexed named (CallableIndexedNamedGeneration.source named) id)
-    (context : SourceSemantics.Context) :
-    ∃ rootFuel lambdaFuel,
-      Nonempty (Receipt generation rootFuel lambdaFuel invocation.source scope id
-        (rowIndex generation record).reasonAt lowered) ∧
-      (∀ entry ∈ scope, ∃ binder, CaptureBinders.copiedBinder? invocation.source entry.1 = some binder) ∧
-      (scope.map Prod.fst).Nodup ∧
-      ∃ nativeType, HasType (SourceCoreLocalCell.coreContext scope ++
-          RecursiveNamedLambdaFormationHeads.nativePrefix (values := .initial whole.compatible.checked) caller)
-        lowered.expression nativeType whole.indexed.layouts.definitions := by
-  exact site_inputs_arms generation record lambdas.arms caller issued inputs native profile invocation sourceEq
-    certified site context
-
 include closed lambdas sameNamed member issued issuer inputs native in
 /-- Every reached child of a named row whose accepted expressions are nested
 sites or lambda sites preserves its staged Source execution at a grade, given
