@@ -2131,6 +2131,18 @@ def lowerWithProjector (program : CheckedProgram) (projectType : Projector)
           let key ← methodKey context raw selected.method
           let arguments ← arguments.mapM fun argument => child fuel source scope argument reasonAt
           invoke projectType context scope raw key (SourceCoreCalls.packArguments arguments) callables
+    | .fromIntegerLiteral literal resolution => do
+        -- A literal at a program's type calls its type's `fromInteger` on its signed value, as
+        -- `Dynamic.fromIntegerLiteralMethod` invokes the selected body on `[.integer v]`.
+        let selected ← (SourceCompilationPlan.checkedFromIntegerMethod program caller raw available)
+          |>.mapError SourceCoreBasic.Error.callPreparation
+        discard <| (SourceCompilationPlan.operatorMethodRuntimeEvidence program caller raw selected)
+          |>.mapError SourceCoreBasic.Error.callPreparation
+        let key ← methodKey context raw selected.method
+        let value : Int := if Frontend.isNegativeLiteral literal then -(resolution.rawValue : Int)
+          else resolution.rawValue
+        invoke projectType context scope raw key
+          ⟨.integer, Core.LanguageResult.success (.integer value)⟩ callables
     | _ => child fuel (withNode source raw) scope id reasonAt
   SourceCoreBasic.ensureType (.occurrence id.occurrence) (← project projectType node node.rawType) result.type
   let result ← applyCoercions program projectType context caller available scope node callables result node.coercions

@@ -29,11 +29,13 @@ def rawNode (node : ExpressionNode) (ordinary : List RequirementId) : Expression
   {node with type := node.rawType, requirements := ordinary, coercions := []}
 
 /-- The delegated cases of the actual match. Named/indirect calls, selected
-operator methods and trait methods called by their names use their separate
-compiler branches. -/
+operator methods, trait methods called by their names and a literal at a
+program's type, which calls its `fromInteger`, use their separate compiler
+branches. -/
 def Delegates (node : ExpressionNode) (ordinary : List RequirementId) : Prop :=
   match node.form with
-  | .call _ _ (.declaration _) | .reference _ (.declaration _) | .call _ _ (.indirect _) => False
+  | .call _ _ (.declaration _) | .reference _ (.declaration _) | .call _ _ (.indirect _)
+  | .fromIntegerLiteral .. => False
   | .unary .. | .binary .. | .methodCall .. => ordinary = []
   | _ => True
 
@@ -190,8 +192,6 @@ theorem delegated_of_accepted {ordinary : List RequirementId}
     exact accepted
   | fromIntegerLiteral literal resolution =>
     simp only [Delegates, form] at delegates
-    simp [rawNode, found, form, ordinaryAccepted, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at accepted ⊢
-    exact accepted
   | reference name resolution =>
     cases resolution <;> simp_all [Delegates, rawNode, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
     all_goals exact accepted

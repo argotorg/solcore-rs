@@ -6,9 +6,11 @@ import Solcore.Frontend.SourceCompiler
 A literal whose open target finalization closes at a program's type is the literal that type's
 `fromInteger` makes (`ExpressionForm.fromIntegerLiteral`), as upstream calls `Int.fromInteger`
 there. The checker accepts it where an implementation of the builtin `Int` proves its requirement
-and refuses it where none does. The compiler's plan holds the `fromInteger` it calls, and lowering
-refuses the literal until `Int` unit 3 lowers it as that call (`testChecked`); a literal at a type
-parameter that a builtin integer type instantiates is refused at the plan's evidence until then. A
+and refuses it where none does. The compiler lowers it as a call of that `fromInteger` on its
+signed value, with upstream's results (`testChecked`). A `fromInteger` that fails on the literal
+fails when it runs until `Int` unit 3's admission run refuses it while compiling, and a literal at
+a type parameter that a builtin integer type instantiates is refused at the plan's evidence until
+then. A
 trait-free operator that waited for such a literal is refused with its trait's or function's name
 at the type (`validateDeferredOperator`), as upstream finds no implementation of the trait there,
 and one whose trait the program declares is that trait's method (`testDeferredOperators`). Each
@@ -20,8 +22,9 @@ The differences from upstream (`testDifferences`):
   accepts it with 1006: Lean takes a compound assignment as the builtin, always.
 - D10, `~x` meeting `word` with no `BitNot`, is accepted with 2^256 − 6, where upstream refuses it
   (`SC0207`): Lean's builtin `~` at `word` needs no trait, as before.
-- C09, a conditional whose arms are literals at the type (`untag(true ? 3 : 4)`), is checked, where
-  upstream refuses it (`SC0201`, expected numeric): Lean types each arm at the expected type.
+- C09, a conditional whose arms are literals at the type (`untag(true ? 3 : 4)`), is accepted with
+  3, where upstream refuses it (`SC0201`, expected numeric): Lean types each arm at the expected
+  type.
 -/
 
 set_option autoImplicit false
@@ -97,36 +100,12 @@ private def expectRefused (label : String) (raw : Workspace.RawWorkspace)
     | .error [error] => assertTrue (expected error) s!"{label}: refused with {reprStr error}"
     | .error errors => throw (IO.userError s!"{label}: refused with {reprStr errors}")
 
-/-- The occurrence is a literal at a program's type in one of the checked program's bodies. -/
-private def literalAt (checked : CheckedProgram) (occurrence : SourceInference.OccurrenceId) :
-    Bool :=
-  let inBody := fun (source : SourceInference.TypedSource) => source.nodes.any fun
-    | .expression node => decide (node.id.occurrence = occurrence) &&
-        match node.form with
-        | .fromIntegerLiteral _ _ => true
-        | _ => false
-    | .statement _ => false
-  checked.functions.any (fun function => inBody function.typedBody) ||
-    checked.methods.any (fun method => inBody method.checked.typedBody)
-
-/-- The checker accepts the workspace, the compiler's plan holds the literal's `fromInteger`, and
-lowering refuses the literal, which it has no rule for yet: its traversal runs out at the literal's
-own occurrence. -/
-private def expectCheckedNotCompiled (label : String) (raw : Workspace.RawWorkspace) : IO Unit :=
-  match loadProgram raw with
-  | .error errors => throw (IO.userError s!"{label}: not loaded: {reprStr errors}")
-  | .ok loaded => match checkLoadedProgram loaded 4096 with
-    | .error errors => throw (IO.userError s!"{label}: refused while checking: {reprStr errors}")
-    | .ok checked =>
-        let seed := SourceCompiler.Seed.named loaded.workspace.entry.toModuleId "main"
-        match SourceCompiler.compileChecked checked [seed] options with
-        | .ok _ => throw (IO.userError s!"{label}: compiled")
-        | .error (.compilation (.compilation (.compatible (.functions (.lowering
-            (.traversalExhausted (.occurrence occurrence))))))) =>
-            assertTrue (literalAt checked occurrence)
-              s!"{label}: lowering ran out at another node, {reprStr occurrence}"
-        | .error error =>
-            throw (IO.userError s!"{label}: refused while compiling with {reprStr error}")
+/-- The checker accepts the workspace and the compiler compiles it, and `main` fails when it runs:
+a `fromInteger` that fails on the literal, until the admission run refuses it while compiling. -/
+private def expectRunFails (label : String) (raw : Workspace.RawWorkspace) : IO Unit := do
+  let found ← runMain raw [9]
+  assertTrue (match found with | .error "run" => true | _ => false)
+    s!"{label}: expected the run to fail, got {reprStr found}"
 
 /-- The checker accepts the workspace, and the compiler's plan refuses a literal at a type
 parameter that a builtin integer type instantiates: its evidence is the builtin's, which has no
@@ -202,13 +181,13 @@ private def noBuiltinInt : ProgramCheckError → Bool
 /-- Upstream accepts I01 with 5, A01 with 7 and I26 with 7, and refuses A02, whose `fromInteger`
 does not terminate at 20 (`SC0410`), and I01 without an implementation (`SC0207`). -/
 private def testChecked : IO Unit := do
-  expectCheckedNotCompiled "I01 a literal at a program's type"
-    (workspace (tag ++ [fromC]) "{ let t: Tag = 5; return untag(t); }")
+  expectResults "I01 a literal at a program's type"
+    (workspace (tag ++ [fromC]) "{ let t: Tag = 5; return untag(t); }") [5, 5]
   expectRefused "I01 with no implementation of Int at Tag"
     (workspace tag "{ let t: Tag = 5; return untag(t); }") noBuiltinInt
-  expectCheckedNotCompiled "A01 a fromInteger that fails above 9, at 7"
-    (workspace (tag ++ fromChecked) "untag(7)")
-  expectCheckedNotCompiled "A02 a fromInteger that fails above 9, at 20"
+  expectResults "A01 a fromInteger that fails above 9, at 7"
+    (workspace (tag ++ fromChecked) "untag(7)") [7, 7]
+  expectRunFails "A02 a fromInteger that fails above 9, at 20"
     (workspace (tag ++ fromChecked) "untag(20)")
   -- I26's `fromInteger` returns `Box.B(7)`, a literal at `a`, which `Box<word>` makes `word`.
   expectCarrierRefused "I26 a generic Int under where a: Int"
@@ -226,19 +205,19 @@ private def testDeferredOperators : IO Unit := do
     (workspace (tag ++ [fromC]) compoundBody) compoundTargetNotSupported
   -- Upstream accepts D02 with 105, D04 with 1006, D05 with 1010, D07 with 5, D11 with 1007 and D12
   -- with 5.
-  expectCheckedNotCompiled "D02 a deferred ~ meets Tag, BitNot at Tag"
-    (workspace (tag ++ [fromC] ++ bitNot) notBody)
-  expectCheckedNotCompiled "D04 a deferred + meets Tag, Add at Tag"
-    (workspace (tag ++ [fromC] ++ add) plusBody)
-  expectCheckedNotCompiled "D05 a deferred x + x meets Tag, Add at Tag"
-    (workspace (tag ++ [fromC] ++ add) twiceBody)
-  expectCheckedNotCompiled "D07 a deferred == meets Tag, Eq at Tag"
-    (workspace (tag ++ [fromC] ++ eq) compareBody)
-  expectCheckedNotCompiled "D11 + with one operand already Tag, Add at Tag"
+  expectResults "D02 a deferred ~ meets Tag, BitNot at Tag"
+    (workspace (tag ++ [fromC] ++ bitNot) notBody) [105, 105]
+  expectResults "D04 a deferred + meets Tag, Add at Tag"
+    (workspace (tag ++ [fromC] ++ add) plusBody) [1006, 1006]
+  expectResults "D05 a deferred x + x meets Tag, Add at Tag"
+    (workspace (tag ++ [fromC] ++ add) twiceBody) [1010, 1010]
+  expectResults "D07 a deferred == meets Tag, Eq at Tag"
+    (workspace (tag ++ [fromC] ++ eq) compareBody) [5, 5]
+  expectResults "D11 + with one operand already Tag, Add at Tag"
     (workspace (tag ++ [fromC] ++ add)
-      "{ let t0: Tag = Tag.T(2); let x = 5; let y = x + t0; return untag(y); }")
-  expectCheckedNotCompiled "D12 the literal meets Tag with no operator"
-    (workspace (tag ++ [fromC]) "{ let x = 5; let t: Tag = x; return untag(t); }")
+      "{ let t0: Tag = Tag.T(2); let x = 5; let y = x + t0; return untag(y); }") [1007, 1007]
+  expectResults "D12 the literal meets Tag with no operator"
+    (workspace (tag ++ [fromC]) "{ let x = 5; let t: Tag = x; return untag(t); }") [5, 5]
 
 private def testDifferences : IO Unit := do
   -- Upstream accepts D09 with 1006.
@@ -249,13 +228,14 @@ private def testDifferences : IO Unit := do
     (workspace (tag ++ [fromC]) "{ let x = 5; let y = ~x; let t: word = y; return t; }")
     [maximum - 5, maximum - 5]
   -- Upstream refuses C09 (`SC0201`).
-  expectCheckedNotCompiled "C09 a conditional's arms at Tag"
-    (workspace (tag ++ [fromC]) "untag(true ? 3 : 4)")
+  expectResults "C09 a conditional's arms at Tag"
+    (workspace (tag ++ [fromC]) "untag(true ? 3 : 4)") [3, 3]
 
 def run : IO Unit := do
   testChecked
   testDeferredOperators
   testDifferences
-  IO.println "literals at a program's type: checked literals, upstream's refusals and differences GREEN"
+  IO.println ("literals at a program's type: upstream's results and refusals, " ++
+    "a fromInteger that fails when run, the carrier refused, and the differences GREEN")
 
 end Tests.LiteralTargets

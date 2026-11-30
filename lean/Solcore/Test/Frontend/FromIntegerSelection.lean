@@ -15,7 +15,8 @@ holds it (`extendFromIntegerPlan`):
 - S05: a declared trait's selection still refuses the builtin trait.
 - S06: the prepared plan holds the selected `fromInteger`'s specialization and the literal's
   outer edge, at an enum and at a generic head.
-- S07: lowering does not take the literal yet, so the compiler refuses it there, at the literal.
+- S07: lowering takes the literal as a call of its `fromInteger`, so the program compiles; its
+  values are `LiteralTargets`'.
 - S08: a literal at a type parameter that `word` instantiates, here in a generic `fromInteger`'s
   own body, is refused at the plan's evidence: the builtin's evidence has no body to select.
 -/
@@ -270,30 +271,13 @@ private def compiled (raw : Workspace.RawWorkspace) :
   pure (checked, SourceCompiler.compileChecked checked [seed]
     {checkingFuel := 4096, compilationFuel := 4096, specializationBudget := 1024})
 
-/-- S07: lowering has no rule for the literal yet, so its traversal runs out at the literal's own
-occurrence in `main`. -/
+/-- S07: lowering takes the literal as a call of its `fromInteger` on its value
+(`SourceCoreEvidence.lowerWithProjector`), so the compiler compiles `main`. -/
 def testLowering : IO Unit := do
-  let (checked, outcome) ← compiled (workspace tag tagBody)
-  let main ← match checked.functions.find? (fun function =>
-      function.typedBody.nodes.any fun
-        | .expression node => match node.form with
-          | .fromIntegerLiteral _ _ => true
-          | _ => false
-        | .statement _ => false) with
-    | some main => pure main
-    | none => throw (IO.userError "S07 no checked body holds the literal")
-  let literalIds := main.typedBody.nodes.filterMap fun
-    | .expression node => match node.form with
-      | .fromIntegerLiteral _ _ => some node.id.occurrence
-      | _ => none
-    | .statement _ => none
+  let (_, outcome) ← compiled (workspace tag tagBody)
   match outcome with
-  | .error (.compilation (.compilation (.compatible (.functions (.lowering
-      (.traversalExhausted (.occurrence occurrence))))))) =>
-      assertTrue (literalIds.contains occurrence)
-        s!"S07 lowering ran out at another node: {reprStr occurrence}"
+  | .ok _ => pure ()
   | .error error => throw (IO.userError s!"S07 refused with {(reprStr error).take 400}")
-  | .ok _ => throw (IO.userError "S07 compiled")
 
 /-- S08: `Box`'s `fromInteger` returns `Box.B(7)`, a literal at `a`, which `Box<word>` makes
 `word`; its evidence is the builtin `Int<word>`, which has no body to select. -/
@@ -315,6 +299,6 @@ def run : IO Unit := do
   testLowering
   testCarrier
   IO.println ("a literal's fromInteger: selected at an enum and a generic head, its refusals, " ++
-    "held by the prepared plan, refused while lowering, and the carrier refused GREEN")
+    "held by the prepared plan, lowered as its call, and the carrier refused GREEN")
 
 end Tests.FromIntegerSelection
