@@ -98,7 +98,7 @@ compiler-accepted syntax.
 
 | Name | Reading | Used by |
 | --- | --- | --- |
-| `CellAwareInvocationAcceptedFlow.correct` | Induction over the accepted tree closes the statement flows that `Covered` admits | `body_preserves`, `body_reflects` |
+| `CellAwareInvocationAcceptedFlow.correct` | Induction over the accepted tree closes the statement flows that `Covered` admits; after a block, a conditional or a match whose branches all return, the suffix needs no flow, since no run reaches it | `body_preserves`, `body_reflects` |
 | `CellAwareInvocationAcceptedFlow.body_preserves`, `body_reflects` | An accepted body of an `ActualBodyInvocation.Index` and a staged Source execution of its statements imply each other, with the result, the heap relation and the protocol state. Premises: `Expressions`, `Writes`, the selected bodies (`SelectedBodies`, which keep an array's length across the right side of a write to its element), `Covered`, the compiler artifact, the checker run, fixed-control typing and Core typing of the body | `AcceptedExpressions`, `AcceptedCalls` |
 | `CellAwareInvocationAcceptedExpressions.expressions`, `body_preserves`, `body_reflects` | `Closed` gives `Expressions` at every budget, so the body theorems hold without it for the first subset | `CellAwareInvocationAcceptedNamedInvocation.preserves_selected` |
 | `CellAwareInvocationAcceptedCallFamily.preserves`, `reflects`, `expressions` | One strong induction on the grade closes a family of rows with direct calls and the conversions of a word at any expression position | The call root in `AcceptedPublicRoots` |
@@ -106,6 +106,7 @@ compiler-accepted syntax.
 | `CellAwarePublicAcceptedCallRoot.checkpoint_has_sufficient_fuel_selected`, `checkpoint_reflects_selected`, `expressions_of_family` | The same for a call-containing body, whose expression meaning comes from a family of callee rows; a named function used as a value needs its header's port (`valuePorts`, from the same complete inventory), and a row without one asks nothing | Tests `Accepted/OneCall`, `Accepted/Indirect` |
 | `CellAwarePublicAcceptedCallRoot.reached_of_lambda_family` | The reached-expression input of the call roots' `_reached` twins for a family of rows that form and apply lambdas, at a regime, under `CoversPlan` and `InstancesEmpty` | Test `Accepted/Closures` |
 | `CellAwarePublicAcceptedCallRoot.reached_of_lambda_family_arms` | The same input for a family whose lambda rows pass the arm-free checks; `reached_of_lambda_family` follows from it | Test `Accepted/MatchedClosures` |
+| `CellAwarePublicAcceptedCallRoot.reached_of_lambda_family_nested` | The same input for a family whose lambda rows pass the checks that let a lambda stand inside a lambda body (`WholeNested`), so that a closure body may form closures; `reached_of_lambda_family_arms` follows from it | `reached_of_lambda_family_arms` |
 | `CellAwarePublicAcceptedCallRoot.preserves_root_selected_reached_accepted`, `reflects_root_selected_reached_accepted`, `checkpoint_has_sufficient_fuel_selected_reached_accepted`, `checkpoint_reflects_selected_reached_accepted` | The `_reached` twins at heaps represented in the accepted cell model, such as a later call's; the twins follow from them | `after_value_selected_reached` |
 | `CellAwarePublicAcceptedCallForward.after_value_selected_reached`, `after_fault_selected_reached` | A later public call of a session, from the history an earlier call left: the next resumption's result and the history after it | Test `Accepted/Chained` |
 | `SelectedCompilationNamedSupport.Support.of_receipts` | Program support from the compiler's check and compile receipts, the prepared public recipe and the method ranges | The accepted fixtures |
@@ -259,7 +260,8 @@ work, under "Remaining work for the second goal". In short:
 - `StaticProfile` recognizes a strict subset on purpose. The general proof comes from the actual
   named and contextual compiler receipts, not from widening a recognizer or from a body-execution
   law.
-- `Covered` still excludes statements after an always-returning prefix in a non-Unit function.
+- `Covered` admits any transparent suffix after a block, a conditional or a match whose branches
+  all return; `Shape` recognizes one only when it is empty or itself returns.
   Under a contextual metadata view, a projected write asks the original Source's route of its root
   binder and a match its scrutinee's node type, which a view does not keep.
 - The expression closure covers a first subset, direct calls at any expression position and the
@@ -333,6 +335,7 @@ The tests are by subject under
 | `Accepted/Richer` | A body with declarations, plain assignments, an if/else, word operators and a returned pair, through the call root's reached twins in both directions at five words that take both branches |
 | `Accepted/HeaderElements` | Compiled `for` headers whose items write to an element: `itemsWith?` recognizes them as `ItemsShape` and `items_covered` covers them; it runs no flow |
 | `Accepted/HeaderWrites` | A body whose `for` headers write to an element, `a[i] = v`, `a[i] ~=;` and `a[i] += v`, through the call roots' reached twins in both directions at five words |
+| `Accepted/Fallthrough` | Four rows that end in a statement whose branches return (an if/else, a match with a default, one without, and a returning block before one no run reaches), through the call root's reached twins in both directions at five words |
 | `Accepted/Chained` | One session with four calls: `relay(7)`, `twice(2^256 - 1)`, `relay(0)` and the faulting `narrow(256)`, each later call from the session the one before it left, through the call roots' reached twins or their accepted variants and the `after_*` theorems |
 
 ```sh

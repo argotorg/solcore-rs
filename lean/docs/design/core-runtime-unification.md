@@ -133,7 +133,9 @@ These theorems keep explicit premises:
   projected and element assignments and bit-not updates (an element of a local memory array:
   `a[i] = v`, `a[i] op= v`, `a[i] ~=;`) when the compiler's source is a metadata view of the
   original Source (`LambdaMetadataViews.MetadataView`): the Source itself for a named row, a view
-  for a closure's body. It requires a function-mode fallthrough to have Unit result and a final
+  for a closure's body. It requires a function-mode fallthrough to have Unit result, except
+  after a block, a conditional or a match whose branches all return (`ReturnStopped`,
+  `MatchReturns`), whose suffix no run reaches and only has to be transparent; and a final
   bare value to have the declared result type. A view keeps the root binders
   (`MetadataView.rootBinder`) but not expression types, so a projected write, in a statement or a
   `for` header, also asks the original Source's route of its root binder
@@ -303,8 +305,9 @@ Direct calls are in [AcceptedCalls](../../Solcore/SourceSemantics/CoreLowering/A
   and compilation, the named policy and body lowerer, the row's context, empty substitution,
   Source and reason words, unique nodes, runtime parameters and result, copied captures,
   monomorphic context locals, the row's ledger, the creation scope's declarations, the row's
-  issued diagnostics (their base and places, and the issued reason words) and the row's header
-  among the model's headers (`member`). Each
+  issued diagnostics (their base and places, and the issued reason words), the row's header
+  among the model's headers (`member`), the creation scope's copied binders (`copiedScope`),
+  and the code's administrative context, the row's native prefix (`prefixContext`). Each
   field is proved where the closure is formed, so no leaf admits an erased closure. No
   theorem's text changed with the leaf. A theorem that takes a represented value, heap or step
   now covers such a closure, and one that concludes representation concludes it under the
@@ -328,6 +331,9 @@ Direct calls are in [AcceptedCalls](../../Solcore/SourceSemantics/CoreLowering/A
   (`ArmFree`), so that a row with a match comes in when its lambdas stand outside the arms. The
   reached bounds, the lambda rows and the family have versions over those checks
   (`LambdaRowArms`, `reached_of_lambda_family_arms`), from which the first versions follow.
+  A third set (`WholeNested`) keeps `WholeArms` but lets a lambda stand inside a lambda body,
+  so that a closure body may form closures. Its versions (`LambdaRowNested`,
+  `reached_of_lambda_family_nested`) give the second set's.
   A named row whose accepted expressions
   are nested call sites or lambda sites, and whose lambdas pass the row's checks, has the
   meaning of its reached expressions
@@ -425,8 +431,9 @@ program.
   declared result type (`Shape.tail`), with every expression and key in a given predicate. A
   `for` header is a vector of the same declarations, expression items, refined writes and
   writes to one element of a local array (`ItemsShape`, checked by `itemsWith?`). A list that
-  may end without returning is a branch or block body, or belongs
-  to a Unit function. `covered` shows that every refined accepted tree of such a list whose
+  may end without returning is a branch or block body, belongs to a Unit function, or ends
+  right after a block, a conditional or a match whose branches all return. `covered` shows
+  that every refined accepted tree of such a list whose
   match receipts are at admitted contexts (`Tree.MatchContexts`) is covered. At a match it
   gives the receipt's admitted context, the original Source view, and the covered branches and
   suffix. A refined tree keeps the unrefined assignment branch only for writes that are neither
@@ -610,9 +617,10 @@ On the accepted-body route above, the next connected steps are:
   - Derive the lambda shape of generalized initializers from the compiler's initializer receipt.
   - Derive the `Generalized` issuer at actual headers from the public diagnostic receipt, as
     `CellAwareNamedDiagnosticIssuer.of_prepared` does.
-  - Statements after an always-returning prefix in a non-Unit function, which the existing flows
-    cannot express, need a separate argument; the header certificate's `BodyCompletes` fact is the
-    available Source input.
+  - Recognize in `Shape` a nonempty suffix after a block, a conditional or a match whose
+    branches all return; `Covered` already admits it, as the flows take the prefix's stopping
+    (`GenericLexicalStatements.Stopped`, or `CellAwareInvocationMatchSequences.NoFallthrough`
+    from `match_control`) in place of the suffix's bounds.
 - **Extend the expression closure beyond its first subset**, over the same actual accepted
   expression compiler.
   - Direct calls, the builtin conversions, mapping indices, builtin closures with their calls,
