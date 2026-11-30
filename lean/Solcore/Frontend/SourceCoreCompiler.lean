@@ -212,12 +212,11 @@ a builtin that reads or writes state must be refused by the run when one is adde
 
 A literal at a program's type is its type's `fromInteger` run on its value
 (`Dynamic.fromIntegerLiteralMethod`), which upstream runs while compiling. The compiler runs it
-once for each type and value: the literal alone is a slice of its function, which stands for that
-function as a comptime local's slice does, and a run that faults or does not finish refuses the
-program (`stageFromIntegerLiterals`). A literal in a method is not run, as a method's comptime
-local is not, and so it refuses the program: nothing shows that its `fromInteger` succeeds. A
-literal at a builtin integer type, which a type parameter's instantiation makes, is the builtin's
-and has no run. -/
+once for each type and value, a method's literal as a function's: the literal alone is a slice,
+compiled as a function of its own at a declaration no source names (`StagedRun.literalProgram`),
+so a run that reaches the literal's function, or any other, runs that function. A run that faults
+or does not finish refuses the program (`stageFromIntegerLiterals`). A literal at a builtin integer
+type, which a type parameter's instantiation makes, is the builtin's and has no run. -/
 
 namespace StagedRun
 
@@ -387,13 +386,13 @@ def sliceProgram (program : CheckedProgram) (specialized : SourceSpecialization.
     functions := program.functions.map fun candidate =>
       if candidate.declaration = specialized.declaration then function else candidate }
 
-/-- Compile one slice with the program and run it, with no arguments, from an empty state. -/
-def run (program : CheckedProgram) (specialized : SourceSpecialization.SpecializedFunction)
-    (function : CheckedFunction) (options : Options) : Except StagedRunFailure Unit := do
+/-- Compile the program from this root, a function of no parameters, and run it, with no arguments,
+from an empty state. -/
+def runRoot (program : CheckedProgram) (root : Resolved.DeclarationId) (options : Options) :
+    Except StagedRunFailure Unit := do
   let gap := fun detail => StagedRunFailure.notRun (.slice detail)
-  let program ← (sliceProgram program specialized function).mapError gap
   let request : SourceSpecializationWorklist.Request :=
-    { declaration := specialized.declaration, parameterSubstitution := [] }
+    { declaration := root, parameterSubstitution := [] }
   let outcome ← (SourceSpecializationWorklist.run program [request] options.specializationBudget).mapError
     fun error => gap s!"specialization: {reprStr error}"
   let plan ← match outcome with
@@ -423,6 +422,14 @@ def run (program : CheckedProgram) (specialized : SourceSpecialization.Specializ
       | .outOfFuel _ => throw (.outOfFuel options.stagingFuel)
       | _ => throw (gap "run: an internal fault")
 
+/-- Compile one slice with the program, standing for its function, and run it, with no arguments,
+from an empty state. -/
+def run (program : CheckedProgram) (specialized : SourceSpecialization.SpecializedFunction)
+    (function : CheckedFunction) (options : Options) : Except StagedRunFailure Unit := do
+  let program ← (sliceProgram program specialized function).mapError fun detail =>
+    StagedRunFailure.notRun (.slice detail)
+  runRoot program specialized.declaration options
+
 /-- The comptime locals of one specialization, each with its initializer. A constant function's
 are left out, as the plan's staging check leaves them out. -/
 def comptimeLocals (specialized : SourceSpecialization.SpecializedFunction) :
@@ -440,6 +447,56 @@ def comptimeLocals (specialized : SourceSpecialization.SpecializedFunction) :
 /-- A literal's slice: the literal alone, which reads no local. -/
 def literalSlice (node : ExpressionNode) : Slice :=
   { dependencies := [], nodes := [.expression node.id], readsParameter := false, unheld := none }
+
+/-- A literal's run program: the program with one more function, at a declaration one past every
+declaration's index, which no source names. Its body is the literal's slice, the literal and its
+return, owned by that declaration, and its predicates are the literal's specialization's ground
+assumptions. Nothing of the program is replaced, so a run that reaches a function of the program,
+the literal's own among them, runs that function. Its signature and declaration are the program's
+first function's, renamed. -/
+def literalProgram (program : CheckedProgram) (assumptions : List ProgramPredicate)
+    (slice : CheckedFunction) : Except String (Resolved.DeclarationId × CheckedProgram) := do
+  let model := program.signatures.functions.findSome? fun signature =>
+    (program.environment.declarations.find? fun declaration =>
+      decide (declaration.id = signature.id)).map (signature, ·)
+  let (signature, declaration) ← match model with
+    | some model => pure model
+    | none => throw "no function to model the literal's root on"
+  let root : Resolved.DeclarationId := { signature.id with
+    declarationIndex :=
+      (program.environment.declarations.map (·.id.declarationIndex)).foldl max 0 + 1 }
+  let owned := fun (occurrence : OccurrenceId) => ({ occurrence with owner := root } : OccurrenceId)
+  let expression := fun (id : ExpressionId) => (⟨owned id.occurrence⟩ : ExpressionId)
+  let nodes := slice.typedBody.nodes.map fun
+    | .expression node => .expression { node with id := expression node.id }
+    | .statement node => .statement { node with
+        id := ⟨owned node.id.occurrence⟩
+        form := match node.form with
+          | .returnStmt (some returned) => .returnStmt (some (expression returned))
+          | form => form }
+  let roots := slice.typedBody.roots.map fun
+    | .statement id => .statement ⟨owned id.occurrence⟩
+    | .expression id => .expression (expression id)
+  let function := { slice with
+    declaration := root
+    typedBody := { slice.typedBody with owner := root, nodes, roots } }
+  let rooted : ProgramFunctionSignature := {
+    signature with
+    id := root
+    name := "literal run"
+    parameters := []
+    returnTypes := [slice.inferredBodyType]
+    returnComptime := false
+    scheme := { parameters := [], predicates := assumptions, body := slice.type }
+    declaredPredicates := assumptions
+  }
+  pure (root, { program with
+    environment := { program.environment with
+      declarations := program.environment.declarations ++
+        [{ declaration with id := root, name := some "literal run" }] }
+    signatures := { program.signatures with
+      functions := program.signatures.functions ++ [rooted] }
+    functions := program.functions ++ [function] })
 
 /-- The literals at a program's type that one specialization holds, each with the key its run is
 made once for: the literal's type, its type after its coercions and its signed value. A literal at
@@ -494,10 +551,11 @@ def stageComptimeLocals (program : CheckedProgram) (plan : Plan) (options : Opti
               | .error failure => throw (refuse failure)
 
 /-- Run the `fromInteger` of every literal at a program's type that the executable plan holds, once
-for each run's key (`StagedRun.fromIntegerLiterals`), as upstream runs it while compiling: a run
-that faults or runs out of fuel refuses the program. So does a literal whose run is not made
-(`StagedRunGap`), as a method's is not, since a method is no function a slice could stand for:
-nothing shows that its `fromInteger` succeeds. -/
+for each run's key (`StagedRun.fromIntegerLiterals`), as upstream runs it while compiling, a
+method's literal as a function's: each run starts at its own root, which no source names
+(`StagedRun.literalProgram`). A run that faults or runs out of fuel refuses the program, and so
+does one whose program does not compile (`StagedRunGap.slice`): nothing shows that its
+`fromInteger` succeeds. -/
 def stageFromIntegerLiterals (program : CheckedProgram) (plan : Plan) (options : Options) :
     Except Error Unit := do
   let holds (function : SourceInference.CheckedFunction) := function.typedBody.nodes.any fun
@@ -507,16 +565,14 @@ def stageFromIntegerLiterals (program : CheckedProgram) (plan : Plan) (options :
   let executable ← (SourceCompilationPlan.prepareExecutablePlanEvidence program plan).mapError
     Error.planEvidence
   discard <| executable.specializations.foldlM
-    (init := ([] : List (TypeSystem.Ty × TypeSystem.Ty × Int))) fun ran specialized => do
-      let function := program.signatures.functions.any fun signature =>
-        decide (signature.id = specialized.declaration)
+    (init := ([] : List (TypeSystem.Ty × TypeSystem.Ty × Int))) fun ran specialized =>
       (StagedRun.fromIntegerLiterals specialized).foldlM (init := ran) fun ran (node, key) => do
-        let refuse := Error.fromIntegerLiteral specialized.key node.id
-        unless function do throw (refuse (.notRun .method))
         if ran.contains key then return ran
-        match StagedRun.run program specialized
-            (StagedRun.sliceFunction specialized.function (StagedRun.literalSlice node) node)
-            options with
+        let refuse := Error.fromIntegerLiteral specialized.key node.id
+        let slice := StagedRun.sliceFunction specialized.function (StagedRun.literalSlice node) node
+        let (root, rooted) ← (StagedRun.literalProgram program specialized.assumptions slice)
+          |>.mapError fun detail => refuse (.notRun (.slice detail))
+        match StagedRun.runRoot rooted root options with
         | .ok () => pure (key :: ran)
         | .error failure => throw (refuse failure)
 

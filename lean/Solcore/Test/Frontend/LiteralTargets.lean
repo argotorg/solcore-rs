@@ -8,8 +8,9 @@ A literal whose open target finalization closes at a program's type is the liter
 there. The checker accepts it where an implementation of the builtin `Int` proves its requirement
 and refuses it where none does. The compiler lowers it as a call of that `fromInteger` on its
 signed value, with upstream's results, and runs the call once while compiling, so a `fromInteger`
-that fails on the literal refuses the program, as upstream refuses it (`testChecked`). A literal
-whose run cannot be made, as a method's cannot, is refused while compiling too. A literal at a
+that fails on the literal refuses the program, as upstream refuses it (`testChecked`). A method's
+literal is run as a function's, each at a root no source names, so a run that reaches the
+literal's function or `main` runs that function. A literal at a
 type parameter that a builtin integer type instantiates is that type's builtin literal, refused
 while compiling out of the type's range. A trait-free operator that waited for such a literal is
 refused with its trait's or function's name at the type (`validateDeferredOperator`), as upstream
@@ -26,9 +27,10 @@ The differences from upstream (`testDifferences`):
 - C09, a conditional whose arms are literals at the type (`untag(true ? 3 : 4)`), is accepted with
   3, where upstream refuses it (`SC0201`, expected numeric): Lean types each arm at the expected
   type.
-- M01, a method's literal at the type, is refused while compiling, where upstream accepts it with
-  5: Lean cannot run a method's literal while compiling, as no slice can stand for a method, and a
-  literal whose run is not made is refused.
+- R01, a `fromInteger` that calls the function holding the literal, is accepted with 5, and R02,
+  one that calls `main`, which holds the literal, is refused while compiling, its run out of fuel;
+  upstream refuses both at its staging (`SC0411`), as its comptime evaluation runs only
+  `fromInteger`'s comptime part and these pass the literal's value to a runtime call.
 -/
 
 set_option autoImplicit false
@@ -127,11 +129,6 @@ private def literalRunOutOfFuel : SourceCoreCompiler.Error → Bool
   | .fromIntegerLiteral _ _ (.outOfFuel _) => true
   | _ => false
 
-/-- A method's literal, whose run is not made, is refused while compiling. -/
-private def methodLiteralNotRun : SourceCoreCompiler.Error → Bool
-  | .fromIntegerLiteral _ _ (.notRun .method) => true
-  | _ => false
-
 /-- A literal whose run's program does not compile is refused while compiling. -/
 private def literalSliceNotRun : SourceCoreCompiler.Error → Bool
   | .fromIntegerLiteral _ _ (.notRun (.slice _)) => true
@@ -178,6 +175,36 @@ private def bitNotReturning (value : String) : List String := [
 
 private def notMethodBody : String := "{ let t: Tag = Tag.T(1); let y = ~t; return untag(y); }"
 
+/-- A second program type with `Int`, and `BitNot` at `Box<a>` under `where a: Int`, whose method
+returns `Box.B(20)`, a literal at `a`: the method's literal at `Tag2` and at `Tag`. -/
+private def tag2 : List String := [
+  "enum Tag2 { U(word) }",
+  "function untag2(t: Tag2) returns (word) { match (t) { case Tag2.U(w) { return w; } } }",
+  "impl Int<Tag2> { function fromInteger(comptime x: integer) returns (Tag2) { " ++
+    "let w: comptime<word> = wordFromInteger(x); return Tag2.U(w); } }"]
+private def boxedNot : List String := [
+  "enum Box<a> { B(a) }",
+  "function first<a>(b: Box<a>) returns (a) { match (b) { case Box.B(x) { return x; } } }",
+  "trait BitNot<a> { function bnot(x: a) returns (a); }",
+  "impl<a> BitNot<Box<a>> where a: Int { function bnot(x: Box<a>) returns (Box<a>) " ++
+    "{ return Box.B(20); } }"]
+private def twoBody : String :=
+  "{ let p: Box<Tag2> = Box.B(Tag2.U(1)); let q: Box<Tag> = Box.B(Tag.T(1)); " ++
+    "let x = ~p; let y = ~q; return untag2(first(x)); }"
+
+/-- A `fromInteger` that calls the function holding the literal, `helper`, whose literal is in the
+branch its call from `fromInteger` does not take. -/
+private def fromHelper : List String := [
+  "function helper(comptime x: integer) returns (word) { " ++
+    "if (integerLt(x, 1)) { let t: Tag = 5; return untag(t); } return wordFromInteger(x); }",
+  "impl Int<Tag> { function fromInteger(comptime x: integer) returns (Tag) { " ++
+    "let w: word = helper(x); return Tag.T(w); } }"]
+
+/-- A `fromInteger` that calls `main`, whose literal calls it again. -/
+private def fromMain : String :=
+  "impl Int<Tag> { function fromInteger(comptime x: integer) returns (Tag) { " ++
+    "let w: comptime<word> = wordFromInteger(x); return Tag.T(main(w)); } }"
+
 private def bitNot : List String := [
   "trait BitNot<a> { function bnot(x: a) returns (a); }",
   "impl BitNot<Tag> { function bnot(x: Tag) returns (Tag) { match (x) { case Tag.T(w) " ++
@@ -211,9 +238,10 @@ private def noBuiltinInt : ProgramCheckError → Bool
   | .noSolution _ predicate => predicate.trait == .builtin .int
   | _ => false
 
-/-- Upstream accepts I01 with 5, A01 with 7, I26 with 7, I28 with 2^256 − 1 and G01 with 7, and
-refuses A02, G02 and M02, whose `fromInteger` does not terminate at 20 (`SC0410`), I27 and I29,
-whose `uint8` it has only with std (`SC0103`), and I01 without an implementation (`SC0207`). -/
+/-- Upstream accepts I01 with 5, A01 with 7, I26 with 7, I28 with 2^256 − 1, G01 with 7, M01 with 5,
+M04 with 20 and M05 with 3, and refuses A02, G02, M02 and M03, whose `fromInteger` does not
+terminate at 20 (`SC0410`), I27 and I29, whose `uint8` it has only with std (`SC0103`), and I01
+without an implementation (`SC0207`). R01 and R02 are Lean's own (`testDifferences`). -/
 private def testChecked : IO Unit := do
   expectResults "I01 a literal at a program's type"
     (workspace (tag ++ [fromC]) "{ let t: Tag = 5; return untag(t); }") [5, 5]
@@ -239,9 +267,17 @@ private def testChecked : IO Unit := do
     (workspace (tag ++ [fromC, literalAt "7"]) "untag(lit())") [7, 7]
   expectCompileRefused "G02 a generic function's literal at Tag, fromInteger fails"
     (workspace (tag ++ fromChecked ++ [literalAt "20"]) "untag(lit())") literalRunOutOfFuel
-  -- Lean refuses M02 as a method's literal, whose run is not made.
+  expectResults "M01 a method's literal at Tag"
+    (workspace (tag ++ [fromC] ++ bitNotReturning "5") notMethodBody) [5, 5]
   expectCompileRefused "M02 a method's literal at Tag, fromInteger fails"
-    (workspace (tag ++ fromChecked ++ bitNotReturning "20") notMethodBody) methodLiteralNotRun
+    (workspace (tag ++ fromChecked ++ bitNotReturning "20") notMethodBody) literalRunOutOfFuel
+  expectCompileRefused "M03 a generic method's literal at Tag2 and Tag, Tag's fromInteger fails"
+    (workspace (tag ++ fromChecked ++ tag2 ++ boxedNot) twoBody) literalRunOutOfFuel
+  expectResults "M04 a generic method's literal at Tag2 and Tag"
+    (workspace (tag ++ [fromC] ++ tag2 ++ boxedNot) twoBody) [20, 20]
+  -- M05's method is reached by no run, so its literal is in no plan.
+  expectResults "M05 a method no run reaches, its literal's fromInteger failing"
+    (workspace (tag ++ fromChecked ++ bitNotReturning "20") "untag(Tag.T(3))") [3, 3]
 
 private def testDeferredOperators : IO Unit := do
   -- Upstream refuses D01, D03, D06 and D08 (`SC0207`): no `BitNot`, `Add` or `Eq` at `Tag`.
@@ -280,16 +316,20 @@ private def testDifferences : IO Unit := do
   -- Upstream refuses C09 (`SC0201`).
   expectResults "C09 a conditional's arms at Tag"
     (workspace (tag ++ [fromC]) "untag(true ? 3 : 4)") [3, 3]
-  -- Upstream accepts M01 with 5.
-  expectCompileRefused "M01 a method's literal at Tag"
-    (workspace (tag ++ [fromC] ++ bitNotReturning "5") notMethodBody) methodLiteralNotRun
+  -- Upstream refuses R01 and R02 at its staging (`SC0411`, a comptime `integer` at run time). They
+  -- show that a literal's run calls the function that holds the literal, `helper` or `main`, and
+  -- not the literal's slice: R01's run returns from `helper`, and R02's recurses through `main`.
+  expectResults "R01 a fromInteger that calls the literal's own function"
+    (workspace (tag ++ fromHelper) "helper(0)") [5, 5]
+  expectCompileRefused "R02 a fromInteger that calls main, whose literal calls it again"
+    (workspace (tag ++ [fromMain]) "{ let t: Tag = 5; return untag(t); }") literalRunOutOfFuel
 
 def run : IO Unit := do
   testChecked
   testDeferredOperators
   testDifferences
   IO.println ("literals at a program's type: upstream's results and refusals, the runs while " ++
-    "compiling, a method's literal refused, the builtin's literal at a type parameter, and the " ++
+    "compiling in functions and methods, the builtin's literal at a type parameter, and the " ++
     "differences GREEN")
 
 end Tests.LiteralTargets
