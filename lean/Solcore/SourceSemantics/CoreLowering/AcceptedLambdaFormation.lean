@@ -636,8 +636,11 @@ root function model. The Source's lambda rule is the only staged trace of the
 site and copies the creation environment; the emitted code copies the same
 cells natively and forms the decorated lambda over them, and the formed closure
 is the root model's accepted leaf, at the owner whose frame the body's physical
-evidence reads, given that the site's reason words are the row's. Native
-completion reconstructs the lambda rule as the staged atomic value. -/
+evidence reads, given that the site's reason words are the row's. The site may
+stand at any body index that keeps the row's owner, empty substitution,
+parameter type and Source: the row's own or the lambda index of a closure body
+the row formed. Native completion reconstructs the lambda rule as the staged
+atomic value. -/
 set_option autoImplicit false
 set_option Elab.async false
 set_option maxHeartbeats 4000000
@@ -665,8 +668,6 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
   {caller : Header whole (Program.ofChecked whole.sourceProgram)}
   {diagnostics : SourceCoreDataPlaceFaultSites.Program} {code : Expr}
   (generation : Compilation whole.indexed caller.named diagnostics code)
-  (record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan caller.named.signature.key =
-    .ok caller.named.specialized)
   (member : caller ∈ headers)
   {rootFuel fuel : Nat} {context : SourceSemantics.Context} {invocation : Staging.Recursive.Scope}
   {scope : SourceCoreLocalCell.Scope} {id : ExpressionId} {reasonAt : ExpressionId → Word}
@@ -686,7 +687,9 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
       RecursiveNamedLambdaFormationHeads.nativePrefix (values := .initial whole.compatible.checked) caller)
     lowered.expression nativeType whole.indexed.layouts.definitions)
   {bodyRelation : ActualBodyInvocation.BodyRelation} {index : ActualBodyInvocation.Index whole bodyRelation}
-  (row : index = .named generation record)
+  (ownerIndex : index.owner = caller.named.signature.key) (activeIndex : index.active = [])
+  (parameterIndex : index.parameterType = caller.named.signature.parameterType)
+  (sourceIndex : index.source = CallableIndexedNamedGeneration.source caller.named)
   {bodyRegistry rawRegistry : SourceCoreRawMetadata.Registry} {semanticFaults : FunctionCalls.FaultRep}
   {registry : Staging.Recursive.Registry} (faults : RecursiveStageMeaning.FaultRep)
   (unique : NodeOccurrencesUnique invocation.source)
@@ -696,8 +699,8 @@ variable {whole : SourceCoreUnifiedCompilation.Compiled}
 local notation "model" => CompatibleAmbientHeap.payloadModel whole.compatible.checked rawRegistry
   (CellAwarePhysicalFunctionOrigins.functions headers keys bodyRegistry semanticFaults profile)
 
-include bridge slots generation record member receipt reasonEq copiedScope scopeNodup sameLedger issued issuer sourceEq
-  typed row unique runtime covers in
+include bridge slots generation member receipt reasonEq copiedScope scopeNodup sameLedger issued issuer sourceEq
+  typed ownerIndex activeIndex parameterIndex sourceIndex unique runtime covers in
 /-- An accepted lambda site preserves its staged execution: the Source's lambda
 rule is the only staged trace, and the emitted code forms the closure over the
 same copies as the root model's accepted leaf. -/
@@ -721,24 +724,23 @@ theorem preserves (size : Nat) :
   obtain ⟨rfl, rfl⟩ := Dynamic.EnvironmentCopies.functional tracedCopy copy
   have full : CellAwareScopeDeclarations.Full invocation.source current context := by
     have declarations := physical.sourceDeclarations
-    rw [row] at declarations
+    rw [sourceIndex] at declarations
     rw [sourceEq]
     exact declarations
   have captures := site_captures copiedScope scopeNodup environments locals full copy
   have leaf := accepted_member (headers := headers) (bodyRegistry := bodyRegistry) (faults := semanticFaults)
     generation rootFuel lambda samePolicy sameBody sameCompilation sameActive (sameView.trans sourceEq)
     (sameReason.trans reasonEq) sourceEq unique receipt.runtimeParameters receipt.runtimeResult captures.1
-    captures.2 sameLedger full copiedScope member issued issuer (by subst row; rfl) (by subst row; rfl)
-    (by subst row; rfl) (by subst row; rfl) environments agrees actualTyped heaps.runtime_hasTypes physical
-    (slots initial)
+    captures.2 sameLedger full copiedScope member issued issuer ownerIndex activeIndex parameterIndex sourceIndex
+    environments agrees actualTyped heaps.runtime_hasTypes physical (slots initial)
     owner ownerFrame
     (by rw [sameLowered]; exact evaluated) finalEnvironments kept lookups finalTyped finalHeaps.runtime_hasTypes
     profile (registry := rawRegistry)
   exact ⟨_, finalStore, finalMap, finalWorld, evaluated, .value (represents receipt rfl rfl sameLowered leaf),
     finalHeaps, maps, worlds, frame, metadata, effect, reached, related, post⟩
 
-include bridge slots generation record member receipt reasonEq copiedScope scopeNodup sameLedger issued issuer sourceEq
-  typed row unique runtime covers in
+include bridge slots generation member receipt reasonEq copiedScope scopeNodup sameLedger issued issuer sourceEq
+  typed ownerIndex activeIndex parameterIndex sourceIndex unique runtime covers in
 /-- Native completion of an accepted lambda site reconstructs the Source's
 lambda rule as the staged atomic value over the copies the emitted code made. -/
 theorem reflects (size : Nat) :
@@ -759,16 +761,15 @@ theorem reflects (size : Nat) :
   subst sameNode
   have full : CellAwareScopeDeclarations.Full invocation.source current context := by
     have declarations := physical.sourceDeclarations
-    rw [row] at declarations
+    rw [sourceIndex] at declarations
     rw [sourceEq]
     exact declarations
   have captures := site_captures copiedScope scopeNodup environments locals full copy
   have leaf := accepted_member (headers := headers) (bodyRegistry := bodyRegistry) (faults := semanticFaults)
     generation rootFuel lambda samePolicy sameBody sameCompilation sameActive (sameView.trans sourceEq)
     (sameReason.trans reasonEq) sourceEq unique receipt.runtimeParameters receipt.runtimeResult captures.1
-    captures.2 sameLedger full copiedScope member issued issuer (by subst row; rfl) (by subst row; rfl)
-    (by subst row; rfl) (by subst row; rfl) environments agrees actualTyped heaps.runtime_hasTypes physical
-    (slots initial)
+    captures.2 sameLedger full copiedScope member issued issuer ownerIndex activeIndex parameterIndex sourceIndex
+    environments agrees actualTyped heaps.runtime_hasTypes physical (slots initial)
     owner ownerFrame
     (by rw [sameLowered]; exact evaluated) finalEnvironments kept lookups finalTyped finalHeaps.runtime_hasTypes
     profile (registry := rawRegistry)

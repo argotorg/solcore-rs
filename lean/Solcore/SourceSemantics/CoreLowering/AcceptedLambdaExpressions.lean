@@ -235,9 +235,10 @@ theorem reached_preserves_arms (fuel : Nat) {context : SourceSemantics.Context}
       site_inputs_arms generation record lambdas caller issued inputs native profile invocation sourceEq certified site
         context
     exact CellAwareInvocationAcceptedLambdaBounds.preserves callerBridge
-      (fun state => ((CallableIndexedOwnedPhysicalCanonicalState.caller 1).slots state).1) generation record member
-      receipt rfl copiedScope scopeNodup sameLedger profile issued issuer sourceEq typed rfl faults
-      sourceRuntime.graph.nodeOccurrencesUnique sourceRuntime covers size ⟨rfl, rfl, rfl⟩
+      (fun state => ((CallableIndexedOwnedPhysicalCanonicalState.caller 1).slots state).1) generation member
+      receipt rfl copiedScope scopeNodup sameLedger profile issued issuer sourceEq typed
+      (index := rowIndex generation record) rfl rfl rfl rfl faults sourceRuntime.graph.nodeOccurrencesUnique
+      sourceRuntime covers size ⟨rfl, rfl, rfl⟩
 
 include closed lambdas sameNamed member issued issuer inputs native in
 /-- `reached_reflects` from the row's checks under C2′: every completed native
@@ -268,9 +269,10 @@ theorem reached_reflects_arms (fuel : Nat) {context : SourceSemantics.Context}
       site_inputs_arms generation record lambdas caller issued inputs native profile invocation sourceEq certified site
         context
     exact CellAwareInvocationAcceptedLambdaBounds.reflects callerBridge
-      (fun state => ((CallableIndexedOwnedPhysicalCanonicalState.caller 1).slots state).1) generation record member
-      receipt rfl copiedScope scopeNodup sameLedger profile issued issuer sourceEq typed rfl faults
-      sourceRuntime.graph.nodeOccurrencesUnique sourceRuntime covers size ⟨rfl, rfl, rfl⟩
+      (fun state => ((CallableIndexedOwnedPhysicalCanonicalState.caller 1).slots state).1) generation member
+      receipt rfl copiedScope scopeNodup sameLedger profile issued issuer sourceEq typed
+      (index := rowIndex generation record) rfl rfl rfl rfl faults sourceRuntime.graph.nodeOccurrencesUnique
+      sourceRuntime covers size ⟨rfl, rfl, rfl⟩
 
 include closed lambdas sameNamed member issued issuer inputs native in
 /-- `reached_expressions` from the row's checks under C2′: a named row whose
