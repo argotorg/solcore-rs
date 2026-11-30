@@ -66,9 +66,10 @@ obligations. None follows from agreement in a test corpus.
     faulting words of four rows; and closures at named rows, formed by lambdas that capture an
     input and applied through indirect calls, over a family whose rows form lambdas, with the
     call roots in both directions (`Accepted/Closures`), also at a row with a match whose
-    lambdas stand outside its arms (`Accepted/MatchedClosures`); and chained public calls:
-    every later call of a session at the call roots, from the history the earlier calls left
-    (`Accepted/Chained`).
+    lambdas stand outside its arms (`Accepted/MatchedClosures`), and closure factories, a
+    named function returning a closure that other rows apply (`Accepted/Factories`); and
+    chained public calls: every later call of a session at the call roots, from the history
+    the earlier calls left (`Accepted/Chained`).
   - Remaining: the remaining expression and statement forms (lambdas in match arms, inside
     lambda bodies or nested in an expression, and closures over generalized locals among them)
     and a richer instance.

@@ -327,6 +327,7 @@ The tests are by subject under
 | `Accepted/Indirect` | Two rows of indirect calls through the call root, each in both directions: `viaLocal` calls a named function read from a local, and `viaBuiltin` the word opcode `add` read from a local, with two arguments. They hold for programs without a lambda in any planned source and whose planned functions all have runtime parameters and a runtime result (`RuntimeContracts`) |
 | `Accepted/Closures` | Two rows whose lambdas capture an input and are applied through local function values, each through the call root's reached twins in both directions at 0, 7 and 2^256 - 1; the per-site report of the lambda check, which refuses a lambda in a match arm |
 | `Accepted/MatchedClosures` | A row that applies a captured closure in a match arm, through the call root's reached twins in both directions at 0, 7 and 2^256 - 1, with the arm-free checks' counts |
+| `Accepted/Factories` | A named function returning a closure over its parameter, applied from a row and from inside a lambda body, through the call root's reached twins in both directions at 0, 7 and 2^256 - 1, with the checks' counts |
 | `Accepted/Chained` | One session with four calls: `relay(7)`, `twice(2^256 - 1)`, `relay(0)` and the faulting `narrow(256)`, each later call from the session the one before it left, through the call roots' reached twins or their accepted variants and the `after_*` theorems |
 
 ```sh

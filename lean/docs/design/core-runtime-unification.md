@@ -574,6 +574,13 @@ program.
   first checks and passes the arm-free ones, and has the call root's reached twins in both
   directions at 0, 7 and 2^256 - 1, through `reached_of_lambda_family_arms`. Its counts show
   `armed`, whose lambda stands in an arm, refused by both.
+- **Closure factories.** The test
+  [Factories](../../Solcore/Test/SourceSemantics/CoreLowering/Accepted/Factories.lean)
+  compiles `make`, which returns a lambda over its parameter, and `made` and `within`, which
+  apply that closure from a row and from inside a lambda body. Every row passes the first
+  checks, and `made` and `within` have the call root's reached twins in both directions at
+  0, 7 and 2^256 - 1 through `reached_of_lambda_family`: a closure formed in one row is
+  applied in another, through an indirect call.
 - **Chained calls.** The test
   [Accepted/Chained](../../Solcore/Test/SourceSemantics/CoreLowering/Accepted/Chained.lean)
   calls `relay(7)` on a fresh session and then `twice(2^256 - 1)`, `relay(0)` and the faulting
