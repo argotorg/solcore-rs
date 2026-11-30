@@ -205,9 +205,11 @@ theorem inferExprFuel_call_formation
       InferConstructorApplicationFuelFormation semantic outer fuel context expression
         initial.allocateExpressionId.1 instantiation sourceArguments.elements expected state)
     (argumentsInduction : InferExprsFuelFormation semantic outer fuel context
-      sourceArguments.elements initial.allocateExpressionId.2)
+      (callElements context initial.allocateExpressionId.2 callee sourceArguments.elements)
+      initial.allocateExpressionId.2)
     (hintedInduction : ∀ hints start, InferConstructorArgumentsFuelFormation semantic outer fuel
-      context sourceArguments.elements hints start)
+      context (callElements context initial.allocateExpressionId.2 callee sourceArguments.elements)
+      hints start)
     (calleeInduction : ∀ state, InferExprFuelFormation semantic outer fuel context callee none state) :
     InferExprFuelFormation semantic outer (fuel+1) context expression expected initial := by
   intro ready nodes formed formation expectedBelow expectedFormed result success continuation capture
@@ -248,10 +250,10 @@ theorem inferExprFuel_call_formation
         | some missing => rcases missing with ⟨qualifiers,name⟩; simp at success
         | none =>
           cases argumentsResult : argumentsWithHints
-              (callArgumentHints context callee sourceArguments.elements.length allocated)
-              (inferExprsFuel fuel context sourceArguments.elements allocated)
+              (callArgumentHints context callee (callElements context allocated callee sourceArguments.elements).length allocated)
+              (inferExprsFuel fuel context (callElements context allocated callee sourceArguments.elements) allocated)
               (fun hints start =>
-                inferConstructorArgumentsFuel fuel context sourceArguments.elements hints start) with
+                inferConstructorArgumentsFuel fuel context (callElements context allocated callee sourceArguments.elements) hints start) with
           | error error => simp [argumentsResult] at success
           | ok argumentsPair =>
             rcases argumentsPair with ⟨arguments,argumentState⟩
@@ -366,6 +368,31 @@ theorem inferExprFuel_call_formation
                     argumentState.lookupBinder? namespacePath.head! with
                 | some binder =>
                     simp only [binderEq] at success
+                    cases receiverEq : receiverMethodCall? context allocated callee
+                    case some found =>
+                      rcases found with ⟨receiver, signature, method⟩
+                      simp only [receiverEq] at success
+                      obtain ⟨_, signatureMember, methodName, filtered⟩ := receiverMethodCall?_some receiverEq
+                      have members : signature ∈ context.signatures.traits ∧
+                          signature.methods.filter (fun candidate => candidate.name == methodName) = [method] :=
+                        ⟨signatureMember, filtered⟩
+                      have methodMember := traitMethod_member_of_named ⟨_, members.2⟩
+                      have methodProperties := recordTraitMethodCall_inferenceProperties
+                        argumentsProperties.2.1 formation.validated members.1 methodMember
+                        argumentsProperties.2.2 expectedAtArguments success
+                      have argumentContinuation := continuation.trans methodProperties.1.substitution_extends
+                      have argumentCapture : NoCaptureNodes outer argumentState.nodes := by
+                        obtain ⟨_, _, before, nodesEq, _, recorded⟩ := recordTraitMethodCall_record success
+                        obtain ⟨_, fit, _, nodes⟩ := recordExpressionWithExpected_success_nodes recorded
+                        rw [nodes, (withExpected_occurrenceState_eq fit).1, nodesEq] at capture
+                        exact capture.of_prefix (List.prefix_append _ _)
+                      have argumentFormation := argumentsFormation argumentContinuation argumentCapture
+                      exact recordTraitMethodCall_normalized_formation formation members.1 methodMember
+                        continuation argumentFormation.2 expectedFormed success
+                    simp only [receiverEq] at success
+                    cases refusalEq : fieldCallWithoutMethod? context callee arguments
+                    case some refusal => simp [refusalEq] at success
+                    simp only [refusalEq] at success
                     cases calleeResult : inferExprFuel fuel context callee
                         none argumentState with
                     | error error =>
@@ -589,6 +616,31 @@ theorem inferExprFuel_call_formation
                 cases identifierEq : calleeIdentifier? callee with
                 | none =>
                     simp only [identifierEq] at success
+                    cases receiverEq : receiverMethodCall? context allocated callee
+                    case some found =>
+                      rcases found with ⟨receiver, signature, method⟩
+                      simp only [receiverEq] at success
+                      obtain ⟨_, signatureMember, methodName, filtered⟩ := receiverMethodCall?_some receiverEq
+                      have members : signature ∈ context.signatures.traits ∧
+                          signature.methods.filter (fun candidate => candidate.name == methodName) = [method] :=
+                        ⟨signatureMember, filtered⟩
+                      have methodMember := traitMethod_member_of_named ⟨_, members.2⟩
+                      have methodProperties := recordTraitMethodCall_inferenceProperties
+                        argumentsProperties.2.1 formation.validated members.1 methodMember
+                        argumentsProperties.2.2 expectedAtArguments success
+                      have argumentContinuation := continuation.trans methodProperties.1.substitution_extends
+                      have argumentCapture : NoCaptureNodes outer argumentState.nodes := by
+                        obtain ⟨_, _, before, nodesEq, _, recorded⟩ := recordTraitMethodCall_record success
+                        obtain ⟨_, fit, _, nodes⟩ := recordExpressionWithExpected_success_nodes recorded
+                        rw [nodes, (withExpected_occurrenceState_eq fit).1, nodesEq] at capture
+                        exact capture.of_prefix (List.prefix_append _ _)
+                      have argumentFormation := argumentsFormation argumentContinuation argumentCapture
+                      exact recordTraitMethodCall_normalized_formation formation members.1 methodMember
+                        continuation argumentFormation.2 expectedFormed success
+                    simp only [receiverEq] at success
+                    cases refusalEq : fieldCallWithoutMethod? context callee arguments
+                    case some refusal => simp [refusalEq] at success
+                    simp only [refusalEq] at success
                     cases calleeResult : inferExprFuel fuel context callee
                         none argumentState with
                     | error error =>
@@ -3029,7 +3081,7 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
     · intro instantiation state
       simpa only [allocationEq] using constructorIH instantiation state
     · simpa only [allocationEq] using argumentsIH
-    · exact hintedArgumentsIH
+    · simpa only [allocationEq] using hintedArgumentsIH
     · exact calleeIH
   case case14 =>
     intro context expression expected initial fuel id allocated allocationEq dot name arguments expressionEq constructorIH

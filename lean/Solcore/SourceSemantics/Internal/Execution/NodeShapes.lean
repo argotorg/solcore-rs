@@ -153,7 +153,8 @@ theorem callArguments
     {arguments : Syntax.DelimitedList Syntax.Expr} {id : ExpressionId} {expected : Option Ty}
     {initial : State} {child : List InferredExpression × State} {result : InferredExpression × State}
     (nonconstructor : constructorCalleeCandidates context initial callee = .ok [])
-    (chosen : callArguments fuel context callee arguments.elements initial = .ok child)
+    (chosen : callArguments fuel context callee
+      (callElements context initial callee arguments.elements) initial = .ok child)
     (dispatch : CallExpressionDispatchProvenanceFacts context source callee arguments id expected fuel initial result) :
     NodeShapesPreserved child.2.nodes result.2.nodes := by
   cases dispatch with

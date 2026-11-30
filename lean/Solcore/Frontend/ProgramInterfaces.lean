@@ -1645,6 +1645,36 @@ private def importedVisibility
           state.2 ++ earlierImports target next.entities)) ({}, [])
   result.1
 
+/-- The methods a std trait declares, by the std module that declares it and its name there
+(`upstreamStandardTraitMethods`): none for a trait without methods and for any other name. -/
+def standardTraitMethods (module : List String) (name : String) : List String :=
+  (((upstreamStandardTraitMethods.find? (·.1 == module)).bind fun entry =>
+      entry.2.find? (·.1 == name)).map (·.2)).getD []
+
+/-- The std traits a module's imports show, each by the std module that declares it and its name
+there: those its selected and wildcard imports of upstream's std bind (`standardNamesBound`), each
+trait a plain or namespace import of a std module shows under its qualifier, and those a selected or
+wildcard import of a user module brings among its std exports. Lean has none of their
+declarations, but upstream gives their methods, under a qualifier or not, as candidates for a
+receiver's method call (`lookup_unique_visible_class_method`). -/
+def standardTraitsImported (environment : ProgramEnvironment) (interfaces : ProgramInterfaces)
+    (moduleId : Workspace.ModuleId) : List (List String × String) :=
+  match environment.modules.find? fun module => decide (module.id = moduleId) with
+  | none => []
+  | some module =>
+      ((standardNamesBound environment module ++
+          (importedVisibility environment interfaces module).standard).filterMap fun entry =>
+        if entry.nameSpace == .trait then some (entry.originModule, entry.originName) else none) ++
+      (importsIn module).flatMap fun declaration =>
+        match declaration.value, standardModuleImportExports? environment module.id declaration with
+        | .plain _, some exports | .namespace _ _, some exports =>
+            exports.filterMap fun (name, nameSpace) =>
+              if nameSpace == .trait then
+                some (standardExportOrigin (programModulePathComponents (importPath declaration))
+                  name)
+              else none
+        | _, _ => []
+
 private def localEntities
     (environment : ProgramEnvironment) (moduleId : Workspace.ModuleId) :
     List VisibleEntity :=

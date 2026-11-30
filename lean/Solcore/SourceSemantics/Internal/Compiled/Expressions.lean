@@ -2773,8 +2773,10 @@ theorem expressionRetained_call_for {callProvenance : CallIndex → Prop}
   have hintRange := selected.body.resources.substitutionRangeAdmissible hintBinders
     invariant.signatures_eq_whole invariant.typeParametersEq invariant.declarationEq invariant.residual
   have hintsReady : HintedCompiledArgumentsReady callProvenance selected childFuel
-      (Detail.callArgumentHints inferenceContext callee arguments.elements.length allocated)
-      allocated arguments.elements.length target :=
+      (Detail.callArgumentHints inferenceContext callee
+        (Detail.callElements inferenceContext allocated callee arguments.elements).length allocated)
+      allocated (Detail.callElements inferenceContext allocated callee arguments.elements).length
+      target :=
     ⟨fun _ _ hinted => Detail.callArgumentHints_frame hinted,
       fun _ _ hinted => Detail.callArgumentHints_variablesBelow invariant.ready
         (boundary.scope.formation checked) hinted,

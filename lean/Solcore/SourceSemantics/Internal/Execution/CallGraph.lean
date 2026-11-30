@@ -341,12 +341,17 @@ def assignmentExpected (operator : Syntax.ValueAssignOp) (state : State) (type :
 /-- The actual dispatch tests selecting an indirect callee after its arguments:
 a qualified name that no source namespace has is indirect unless it is a
 `std.opcodes` builtin under one of its namespace paths, one of the `Typedef`
-compiler functions or `Length.length`. -/
+compiler functions or `Length.length`; a path through a local, and a callee
+that is no name, are indirect where the callee is no receiver's method at the
+arm's allocated state (`receiverMethodCall?`) and no field called without one
+(`fieldCallWithoutMethod?`). -/
 def IndirectCalleeAt (context : SourceInference.Context) (callee : Syntax.Expr)
-    (state : State) : Prop :=
+    (allocated state : State) (arguments : List InferredExpression) : Prop :=
   match calleeQualifiedIdentifier? callee with
   | some (namespacePath, name) =>
-      state.lookupBinder? namespacePath.head! ≠ none ∨
+      (state.lookupBinder? namespacePath.head! ≠ none ∧
+          receiverMethodCall? context allocated callee = none ∧
+          fieldCallWithoutMethod? context callee arguments = none) ∨
         (state.lookupBinder? namespacePath.head! = none ∧
           qualifiedFunctionsNamed context namespacePath name = .ok none ∧
           qualifiedBuiltinNamed? context namespacePath name = none ∧
@@ -358,7 +363,9 @@ def IndirectCalleeAt (context : SourceInference.Context) (callee : Syntax.Expr)
   | none =>
       match calleeIdentifier? callee with
       | some name => state.lookupBinder? name ≠ none
-      | none => True
+      | none =>
+          receiverMethodCall? context allocated callee = none ∧
+            fieldCallWithoutMethod? context callee arguments = none
 
 /-- The original match scrutinee prefix, including the actual synthetic tuple. -/
 def matchScrutinee (fuel : Nat) (context : SourceInference.Context)
@@ -995,12 +1002,12 @@ inductive ChildStep : CallIndex → CallIndex → Prop where
       (form : source.value = .call callee arguments)
       (allocation : initial.allocateExpressionId = (id, allocated))
       (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-      (child : (CallIndex.expressions fuel context arguments.elements allocated values childFinal).Accepted)
-      (chosen : callArguments fuel context callee arguments.elements allocated = .ok (values, childFinal))
-      (plainKept : keptArgumentHints (callArgumentHints context callee arguments.elements.length allocated)
-        (fun hints start => inferConstructorArgumentsFuel fuel context arguments.elements hints start) =
+      (child : (CallIndex.expressions fuel context (callElements context allocated callee arguments.elements) allocated values childFinal).Accepted)
+      (chosen : callArguments fuel context callee (callElements context allocated callee arguments.elements) allocated = .ok (values, childFinal))
+      (plainKept : keptArgumentHints (callArgumentHints context callee (callElements context allocated callee arguments.elements).length allocated)
+        (fun hints start => inferConstructorArgumentsFuel fuel context (callElements context allocated callee arguments.elements) hints start) =
           none) :
-      ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expressions fuel context arguments.elements allocated values childFinal)
+      ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expressions fuel context (callElements context allocated callee arguments.elements) allocated values childFinal)
   /-- A call's arguments inferred against its callee's hints, from the hints' start state. -/
   | expression_call_arguments_hinted
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
@@ -1012,13 +1019,13 @@ inductive ChildStep : CallIndex → CallIndex → Prop where
       (form : source.value = .call callee arguments)
       (allocation : initial.allocateExpressionId = (id, allocated))
       (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-      (hinted : callArgumentHints context callee arguments.elements.length allocated = some (hints, start))
-      (child : (CallIndex.constructorArguments fuel context arguments.elements hints start values childFinal).Accepted)
-      (chosen : callArguments fuel context callee arguments.elements allocated = .ok (values, childFinal))
-      (kept : keptArgumentHints (callArgumentHints context callee arguments.elements.length allocated)
-        (fun hints start => inferConstructorArgumentsFuel fuel context arguments.elements hints start) =
+      (hinted : callArgumentHints context callee (callElements context allocated callee arguments.elements).length allocated = some (hints, start))
+      (child : (CallIndex.constructorArguments fuel context (callElements context allocated callee arguments.elements) hints start values childFinal).Accepted)
+      (chosen : callArguments fuel context callee (callElements context allocated callee arguments.elements) allocated = .ok (values, childFinal))
+      (kept : keptArgumentHints (callArgumentHints context callee (callElements context allocated callee arguments.elements).length allocated)
+        (fun hints start => inferConstructorArgumentsFuel fuel context (callElements context allocated callee arguments.elements) hints start) =
           some (hints, start)) :
-      ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.constructorArguments fuel context arguments.elements hints start values childFinal)
+      ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.constructorArguments fuel context (callElements context allocated callee arguments.elements) hints start values childFinal)
   | expression_call_callee
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
       {expected : Option Ty} {initial allocated final : State} {id : ExpressionId}
@@ -1029,8 +1036,8 @@ inductive ChildStep : CallIndex → CallIndex → Prop where
       (form : source.value = .call callee arguments)
       (allocation : initial.allocateExpressionId = (id, allocated))
       (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsAccepted : callArguments fuel context callee arguments.elements allocated = .ok (values, argumentState))
-      (indirect : IndirectCalleeAt context callee argumentState)
+      (argumentsAccepted : callArguments fuel context callee (callElements context allocated callee arguments.elements) allocated = .ok (values, argumentState))
+      (indirect : IndirectCalleeAt context callee allocated argumentState values)
       (child : (CallIndex.expression fuel context callee none argumentState inferred childFinal).Accepted) :
       ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expression fuel context callee none argumentState inferred childFinal)
   | expression_contextual_constructor
@@ -1826,8 +1833,8 @@ theorem indirectCall_actual_suffix
     (form : source.value = .call callee arguments)
     (allocation : initial.allocateExpressionId = (id, allocated))
     (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-    (argumentsAccepted : callArguments fuel context callee arguments.elements allocated = .ok (inferredArguments, argumentState))
-    (indirect : IndirectCalleeAt context callee argumentState)
+    (argumentsAccepted : callArguments fuel context callee (callElements context allocated callee arguments.elements) allocated = .ok (inferredArguments, argumentState))
+    (indirect : IndirectCalleeAt context callee allocated argumentState inferredArguments)
     (calleeAccepted : inferExprFuel fuel context callee none argumentState = .ok (inferredCallee, calleeState))
     (accepted : inferExprFuel (fuel + 1) context source expected initial = .ok result) :
     (∃ application,
@@ -1837,9 +1844,9 @@ theorem indirectCall_actual_suffix
       (.group inferredCallee.id) [] expected calleeState = .ok result := by
   unfold inferExprFuel at accepted
   simp only [allocation, form, nonconstructor, bind, Except.bind] at accepted
-  rw [show argumentsWithHints (callArgumentHints context callee arguments.elements.length allocated)
-      (inferExprsFuel fuel context arguments.elements allocated)
-      (fun hints start => inferConstructorArgumentsFuel fuel context arguments.elements hints start) =
+  rw [show argumentsWithHints (callArgumentHints context callee (callElements context allocated callee arguments.elements).length allocated)
+      (inferExprsFuel fuel context (callElements context allocated callee arguments.elements) allocated)
+      (fun hints start => inferConstructorArgumentsFuel fuel context (callElements context allocated callee arguments.elements) hints start) =
       .ok (inferredArguments, argumentState) from argumentsAccepted] at accepted
   simp only [calleeAccepted] at accepted
   repeat' first | split at accepted

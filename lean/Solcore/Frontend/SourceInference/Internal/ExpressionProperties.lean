@@ -10730,6 +10730,13 @@ theorem callArgumentHints_cases {context : Context} {callee : Syntax.Expr} {arit
       ∃ signature ∈ context.signatures.traits, ∃ method ∈ signature.methods,
         traitMethodArgumentHints signature method arity state = some (hints, start) := by
   unfold callArgumentHints at hinted
+  cases receiverEq : receiverMethodCall? context state callee
+  case some found =>
+    rcases found with ⟨receiver, signature, method⟩
+    simp only [receiverEq] at hinted
+    obtain ⟨_, member, named⟩ := receiverMethodCall?_some receiverEq
+    exact .inr (.inr ⟨signature, member, method, traitMethod_member_of_named named, hinted⟩)
+  simp only [receiverEq] at hinted
   cases qualified : calleeQualifiedIdentifier? callee with
   | some pair =>
       obtain ⟨namespacePath, name⟩ := pair
@@ -13183,11 +13190,11 @@ private theorem inferFuel_inferenceProperties_internal :
                   simp at success
               | none =>
                 cases argumentsResult : argumentsWithHints
-                    (callArgumentHints context callee sourceArguments.elements.length
+                    (callArgumentHints context callee (callElements context allocated callee sourceArguments.elements).length
                       allocated)
-                    (inferExprsFuel fuel context sourceArguments.elements allocated)
+                    (inferExprsFuel fuel context (callElements context allocated callee sourceArguments.elements) allocated)
                     (fun hints start => inferConstructorArgumentsFuel fuel context
-                      sourceArguments.elements hints start) with
+                      (callElements context allocated callee sourceArguments.elements) hints start) with
                 | error error =>
                     simp [argumentsResult, bind, Except.bind] at success
                 | ok argumentsPair =>
@@ -13323,6 +13330,19 @@ private theorem inferFuel_inferenceProperties_internal :
                             argumentState.lookupBinder? namespacePath.head! with
                         | some binder =>
                             simp only [binderEq] at success
+                            cases receiverEq : receiverMethodCall? context allocated callee
+                            case some found =>
+                              rcases found with ⟨receiver, signature, method⟩
+                              simp only [receiverEq] at success
+                              obtain ⟨_, signatureMember, named⟩ := receiverMethodCall?_some receiverEq
+                              have traitProperties := recordTraitMethodCall_inferenceProperties
+                                argumentsProperties.2.1 validated signatureMember (traitMethod_member_of_named named)
+                                argumentsProperties.2.2 expectedAtArguments success
+                              exact ⟨prefixProgress.trans traitProperties.1, traitProperties.2⟩
+                            simp only [receiverEq] at success
+                            cases refusalEq : fieldCallWithoutMethod? context callee arguments
+                            case some refusal => simp [refusalEq] at success
+                            simp only [refusalEq] at success
                             cases calleeResult : inferExprFuel fuel context callee
                                 none argumentState with
                             | error error =>
@@ -13514,6 +13534,19 @@ private theorem inferFuel_inferenceProperties_internal :
                         cases identifierEq : calleeIdentifier? callee with
                         | none =>
                             simp only [identifierEq] at success
+                            cases receiverEq : receiverMethodCall? context allocated callee
+                            case some found =>
+                              rcases found with ⟨receiver, signature, method⟩
+                              simp only [receiverEq] at success
+                              obtain ⟨_, signatureMember, named⟩ := receiverMethodCall?_some receiverEq
+                              have traitProperties := recordTraitMethodCall_inferenceProperties
+                                argumentsProperties.2.1 validated signatureMember (traitMethod_member_of_named named)
+                                argumentsProperties.2.2 expectedAtArguments success
+                              exact ⟨prefixProgress.trans traitProperties.1, traitProperties.2⟩
+                            simp only [receiverEq] at success
+                            cases refusalEq : fieldCallWithoutMethod? context callee arguments
+                            case some refusal => simp [refusalEq] at success
+                            simp only [refusalEq] at success
                             cases calleeResult : inferExprFuel fuel context callee
                                 none argumentState with
                             | error error =>
@@ -15691,11 +15724,11 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                   simp at success
               | none =>
                 cases argumentsResult : argumentsWithHints
-                    (callArgumentHints context callee sourceArguments.elements.length
+                    (callArgumentHints context callee (callElements context allocated callee sourceArguments.elements).length
                       allocated)
-                    (inferExprsFuel fuel context sourceArguments.elements allocated)
+                    (inferExprsFuel fuel context (callElements context allocated callee sourceArguments.elements) allocated)
                     (fun hints start => inferConstructorArgumentsFuel fuel context
-                      sourceArguments.elements hints start) with
+                      (callElements context allocated callee sourceArguments.elements) hints start) with
                 | error error =>
                     simp [argumentsResult, bind, Except.bind] at success
                 | ok argumentsPair =>
@@ -15780,6 +15813,15 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                             argumentState.lookupBinder? namespacePath.head! with
                         | some binder =>
                             simp only [binderEq] at success
+                            cases receiverEq : receiverMethodCall? context allocated callee
+                            case some found =>
+                              rcases found with ⟨receiver, signature, method⟩
+                              simp only [receiverEq] at success
+                              exact (recordTraitMethodCall_lexicalScope success).trans throughArguments
+                            simp only [receiverEq] at success
+                            cases refusalEq : fieldCallWithoutMethod? context callee arguments
+                            case some refusal => simp [refusalEq] at success
+                            simp only [refusalEq] at success
                             cases calleeResult : inferExprFuel fuel context callee
                                 none argumentState with
                             | error error =>
@@ -15933,6 +15975,15 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                         cases identifierEq : calleeIdentifier? callee with
                         | none =>
                             simp only [identifierEq] at success
+                            cases receiverEq : receiverMethodCall? context allocated callee
+                            case some found =>
+                              rcases found with ⟨receiver, signature, method⟩
+                              simp only [receiverEq] at success
+                              exact (recordTraitMethodCall_lexicalScope success).trans throughArguments
+                            simp only [receiverEq] at success
+                            cases refusalEq : fieldCallWithoutMethod? context callee arguments
+                            case some refusal => simp [refusalEq] at success
+                            simp only [refusalEq] at success
                             cases calleeResult : inferExprFuel fuel context callee
                                 none argumentState with
                             | error error =>

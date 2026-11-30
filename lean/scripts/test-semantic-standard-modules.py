@@ -84,6 +84,22 @@ function g(x: word) returns (word) {
         self.assertIn('(["std"], [\n      ("T", ["T", "Other"])]),\n'
                       '  (["std", "a"], [\n      ("T", ["T", "Other"])])]', text)
 
+    def test_exported_traits_carry_their_methods_and_a_default_body_does_not_count(self):
+        sources = {
+            "std/std.sol": "pragma solcore;\nexport { L, E };\n"
+                           "trait L<a> { function length(x: a) returns (word); function pop(x: a); }\n"
+                           "trait E<a> {}\ntrait Hidden<a> { function h(x: a) returns (word); }\n"
+                           "default impl<a> L<a> { function length(x: a) returns (word) {\n"
+                           "  function inner() returns (word) { return 1; } return 2; }\n"
+                           "  function pop(x: a) {} }\n",
+            "std/opcodes.sol": "pragma solcore;\nexport { add };\n"
+                               "function add(x: word, y: word) returns (word) { return x; }\n"}
+        modules = standard.Library(sources)
+        self.assertEqual(modules.module("std").methods, {"L": ["length", "pop"], "E": [], "Hidden": ["h"]})
+        text = standard.render(sources)
+        self.assertIn('def upstreamStandardTraitMethods :\n    List (List String × List (String × List String)) := [\n'
+                      '  (["std"], [\n      ("L", ["length", "pop"])])]', text)
+
     def test_a_constructor_a_type_does_not_show_fails(self):
         modules = library(std__a="pragma solcore;\nexport { T };\nenum T { A }\n",
                           std__b="pragma solcore;\nexport std.a.{ T(A) };\n")

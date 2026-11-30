@@ -311,8 +311,8 @@ theorem expression_call_arguments
       (_form : source.value = .call callee arguments)
       (allocation : initial.allocateExpressionId = (id, allocated))
       (_nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-      (_child : (CallIndex.expressions fuel context arguments.elements allocated values childFinal).Accepted)
-      (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs) : (CallIndex.expressions fuel context arguments.elements allocated values childFinal).Inputs := by
+      (_child : (CallIndex.expressions fuel context (callElements context allocated callee arguments.elements) allocated values childFinal).Accepted)
+      (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs) : (CallIndex.expressions fuel context (callElements context allocated callee arguments.elements) allocated values childFinal).Inputs := by
   have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
   subst allocated
   exact ⟨inputs.ready.allocateExpressionId, inputs.wellFormed, inputs.catalog, trivial⟩
@@ -326,10 +326,10 @@ theorem expression_call_arguments_hinted
       (_accepted : (CallIndex.expression (fuel + 1) context source expected initial value final).Accepted)
       (_form : source.value = .call callee arguments)
       (allocation : initial.allocateExpressionId = (id, allocated))
-      (hinted : callArgumentHints context callee arguments.elements.length allocated =
+      (hinted : callArgumentHints context callee (callElements context allocated callee arguments.elements).length allocated =
         some (hints, start))
       (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs) :
-      (CallIndex.constructorArguments fuel context arguments.elements hints start values
+      (CallIndex.constructorArguments fuel context (callElements context allocated callee arguments.elements) hints start values
         childFinal).Inputs := by
   have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
   subst allocated
@@ -493,9 +493,9 @@ theorem expression_call_callee
       (_form : source.value = .call callee arguments)
       (allocation : initial.allocateExpressionId = (id, allocated))
       (_nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsAccepted : callArguments fuel context callee arguments.elements allocated =
+      (argumentsAccepted : callArguments fuel context callee (callElements context allocated callee arguments.elements) allocated =
         .ok (values, argumentState))
-      (_indirect : IndirectCalleeAt context callee argumentState)
+      (_indirect : IndirectCalleeAt context callee allocated argumentState values)
       (_child : (CallIndex.expression fuel context callee none argumentState inferred childFinal).Accepted)
       (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs) : (CallIndex.expression fuel context callee none argumentState inferred childFinal).Inputs := by
   have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm

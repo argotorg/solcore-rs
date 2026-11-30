@@ -1195,6 +1195,69 @@ theorem ownTraitMethodNamed?_some {context : Context} {name : String}
       · cases found
     · cases found
 
+/-- The traits a module sees: its own, the ones it imports, selected or by a wildcard, under
+whatever name an import gives them, and those of the modules an imported namespace reaches, which
+it sees qualified (`namespaceTraitIds`). -/
+def visibleTraitIds (context : Context) : List Resolved.DeclarationId :=
+  (context.signatures.traits.filter fun signature =>
+      decide (signature.id.moduleId = context.scope.currentModule)).map (·.id) ++
+    match buildProgramImports context.environment context.scope.currentModule with
+    | .ok visibility => visibility.traits.map (·.declaration.id) ++ visibility.namespaceTraitIds
+    | .error _ => []
+
+/-- Whether a std trait the module's imports show, by its name, a wildcard or a namespace, directly
+or through a user module's exports, declares a method `name` (`standardTraitsImported`,
+`namespaceStandardTraits`, `standardTraitMethods`). Lean has none of their declarations, but
+upstream counts std's method among a receiver's candidates. -/
+def standardTraitMethodVisible (context : Context) (name : String) : Bool :=
+  match buildProgramImports context.environment context.scope.currentModule with
+  | .ok visibility =>
+      (standardTraitsImported context.environment visibility.publicInterfaces
+          context.scope.currentModule ++ visibility.namespaceStandardTraits).any
+        fun (module, trait) => (standardTraitMethods module trait).contains name
+  | .error _ => false
+
+/-- The one method named `name` among the traits a module sees, its own or imported ones, which a
+call `e.name(args)` reaches with `e` its receiver, as upstream's
+`lookup_unique_visible_class_method` finds it. Two traits with such a method give none, and so
+does a std trait the module's imports show with one (`standardTraitMethodVisible`), since std's
+method is a second one. -/
+def visibleTraitMethodNamed? (context : Context) (name : String) :
+    Option (ProgramTraitSignature × ProgramTraitMethodSignature) :=
+  if standardTraitMethodVisible context name then none
+  else
+  match context.signatures.traits.filter (fun signature =>
+      (visibleTraitIds context).contains signature.id &&
+        signature.methods.any fun method => method.name == name) with
+  | [signature] =>
+      match signature.methods.filter fun method => method.name == name with
+      | [method] => some (signature, method)
+      | _ => none
+  | _ => none
+
+/-- What a receiver's trait method is: the one method of its name of one of the catalog's traits.
+-/
+theorem visibleTraitMethodNamed?_some {context : Context} {name : String}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    (found : visibleTraitMethodNamed? context name = some (signature, method)) :
+    signature ∈ context.signatures.traits ∧
+      signature.methods.filter (fun candidate => candidate.name == name) = [method] := by
+  unfold visibleTraitMethodNamed? at found
+  split at found
+  · cases found
+  split at found
+  · rename_i only listed
+    split at found
+    · rename_i methods
+      cases found
+      have member : signature ∈ context.signatures.traits.filter (fun signature =>
+          (visibleTraitIds context).contains signature.id &&
+            signature.methods.any fun method => method.name == name) := by
+        rw [listed]; exact List.mem_singleton_self _
+      exact ⟨(List.mem_filter.mp member).1, methods⟩
+    · cases found
+  · cases found
+
 /-- The builtin `sum`'s data type, where the load added its module (`isBuiltinSumModule`), whose
 `inl` and `inr` construct it unqualified after a program's own names, as upstream's builtin terms
 come last. -/
@@ -2806,8 +2869,112 @@ def traitMethodArgumentHints (signature : ProgramTraitSignature)
     else none
   else none
 
+/-- Whether a receiver is a value, as upstream asks its base to be: a path whose root a local binds,
+or any other expression. A path whose root no local binds is a qualified name. -/
+def receiverIsValue (state : State) (base : Syntax.Expr) : Bool :=
+  match calleeNameComponents? base with
+  | some (root :: _) => (state.lookupBinder? root).isSome
+  | some [] => false
+  | none => true
+
+/-- Where a call's callee is an unparenthesized `base.name` whose base is a value, a path whose
+root a local binds or any other expression, and a trait the module sees has the one method `name`
+(`visibleTraitMethodNamed?`): the receiver `base` and the method, as upstream reads
+`base.name(args)` as the method's call with `base` its first argument (`call_field_callee`,
+`ufcs_logical_args`). A path whose root no local binds is a qualified name, and a parenthesized
+`(base.name)(args)` is the call of the field's value, as Rust reads them. -/
+def receiverMethodCall? (context : Context) (state : State) (callee : Syntax.Expr) :
+    Option (Syntax.Expr × ProgramTraitSignature × ProgramTraitMethodSignature) :=
+  match callee.value with
+  | .field base _ name =>
+      if receiverIsValue state base then
+        match visibleTraitMethodNamed? context name.value with
+        | some found => some (base, found)
+        | none => none
+      else none
+  | _ => none
+
+/-- What a receiver's method call is: its callee's base, and the one method of its name of one of
+the catalog's traits. -/
+theorem receiverMethodCall?_some {context : Context} {state : State} {callee : Syntax.Expr}
+    {receiver : Syntax.Expr} {signature : ProgramTraitSignature}
+    {method : ProgramTraitMethodSignature}
+    (found : receiverMethodCall? context state callee = some (receiver, signature, method)) :
+    (∃ dot name, callee.value = .field receiver dot name ∧
+      visibleTraitMethodNamed? context name.value = some (signature, method)) ∧
+      signature ∈ context.signatures.traits ∧
+      ∃ name, signature.methods.filter (fun candidate => candidate.name == name) = [method] := by
+  unfold receiverMethodCall? at found
+  split at found
+  · rename_i base dot name calleeEq
+    split at found
+    · split at found
+      · rename_i visible
+        cases found
+        have facts := visibleTraitMethodNamed?_some visible
+        exact ⟨⟨dot, name, calleeEq, visible⟩, facts.1, ⟨_, facts.2⟩⟩
+      · cases found
+    · cases found
+  · cases found
+
+/-- A call's elements, the expressions its arguments are inferred from: its receiver, where its
+callee is the receiver's method (`receiverMethodCall?`), then its arguments, as upstream prepends
+the receiver (`ufcs_logical_args`). -/
+def receiverElements
+    (receiver : Option (Syntax.Expr × ProgramTraitSignature × ProgramTraitMethodSignature))
+    (arguments : List Syntax.Expr) : List Syntax.Expr :=
+  match receiver with
+  | some (base, _) => base :: arguments
+  | none => arguments
+
+/-- Whether a trait the module sees, its own or an import's, has a method `name`. -/
+def programTraitMethodVisible (context : Context) (name : String) : Bool :=
+  context.signatures.traits.any fun signature =>
+    (visibleTraitIds context).contains signature.id &&
+      signature.methods.any fun method => method.name == name
+
+/-- The refusal of a call `base.name(args)`, unparenthesized, that no receiver's method takes:
+Rust reads `e.f(args)` as a method's call and calls a field's value only as `(e.f)(args)`, and
+upstream refuses it too (`SC0101`). A `length()` with no arguments stays Lean's form for std's
+`Length.length` where no trait the module sees has a method `length`; beside one, upstream finds
+two methods of the name, the program's and std's or two of the program's, and refuses it. -/
+def fieldCallWithoutMethod? (context : Context) (callee : Syntax.Expr)
+    (arguments : List InferredExpression) : Option Error :=
+  match callee.value with
+  | .field _ _ name =>
+      if lengthMethodCall callee arguments && !programTraitMethodVisible context "length" then none
+      else some (.noMatchingOverload name.value [])
+  | _ => none
+
+/-- The receiver's elements are its arguments where there is no receiver. -/
+@[simp] theorem receiverElements_none (arguments : List Syntax.Expr) :
+    receiverElements none arguments = arguments := rfl
+
+/-- A call's elements at its arm's state: its receiver, where its callee is the receiver's method,
+then its arguments (`receiverElements`). It is a definition of its own, so that a proof splitting
+the call arm on the receiver leaves the arguments' inference as it is written. -/
+def callElements (context : Context) (state : State) (callee : Syntax.Expr)
+    (arguments : List Syntax.Expr) : List Syntax.Expr :=
+  receiverElements (receiverMethodCall? context state callee) arguments
+
+/-- A call's elements are its arguments where its callee is no receiver's method. -/
+theorem callElements_of_none {context : Context} {state : State} {callee : Syntax.Expr}
+    {arguments : List Syntax.Expr} (none : receiverMethodCall? context state callee = none) :
+    callElements context state callee arguments = arguments := by
+  simp [callElements, none]
+
+/-- A call's elements are its receiver, then its arguments, where its callee is the receiver's
+method. -/
+theorem callElements_of_some {context : Context} {state : State} {callee : Syntax.Expr}
+    {arguments : List Syntax.Expr} {receiver : Syntax.Expr} {signature : ProgramTraitSignature}
+    {method : ProgramTraitMethodSignature}
+    (found : receiverMethodCall? context state callee = some (receiver, signature, method)) :
+    callElements context state callee arguments = receiver :: arguments := by
+  simp [callElements, receiverElements, found]
+
 /-- The types a call's arguments are inferred against, as upstream infers each argument against
 its parameter's type (`infer_call_arg_expected`), with the state to infer them from: those of the
+method a receiver's call names, at its elements, the receiver first (`receiverMethodCall?`), of the
 one program function a plain or qualified name calls (`functionArgumentHints`), of the local a
 plain name reads (`localArgumentHints`), or of the trait method a name calls where it finds no
 function and no builtin, in the call's order (`traitMethodArgumentHints`); none where the name
@@ -2816,40 +2983,43 @@ It is irreducible, so that the inference proofs take its hints through what hold
 (`callArgumentHints_frame`) and the specification lemmas, and not through its definition. -/
 @[irreducible] def callArgumentHints (context : Context) (callee : Syntax.Expr) (arity : Nat)
     (state : State) : Option (List Ty × State) :=
-  match calleeQualifiedIdentifier? callee with
-  | some (namespacePath, name) =>
-      match state.lookupBinder? namespacePath.head! with
-      | some _ => none
-      | none =>
-          match qualifiedFunctionsNamed context namespacePath name with
-          | .ok (some [signature]) => functionArgumentHints signature arity state
-          | .ok none =>
-              match qualifiedBuiltinNamed? context namespacePath name with
-              | some _ => none
-              | none =>
-                  match qualifiedTraitMethod? context namespacePath name with
-                  | some (signature, method) =>
-                      traitMethodArgumentHints signature method arity state
-                  | none => none
-          | _ => none
+  match receiverMethodCall? context state callee with
+  | some (_, signature, method) => traitMethodArgumentHints signature method arity state
   | none =>
-      match calleeIdentifier? callee with
-      | some name =>
-          match state.lookupBinder? name with
-          | some binder => localArgumentHints binder arity state
-          | none =>
-              match functionsNamed context name with
-              | .ok [signature] => functionArgumentHints signature arity state
-              | .ok [] =>
-                  match builtinNamed? context name with
-                  | some _ => none
-                  | none =>
-                      match ownTraitMethodNamed? context name with
-                      | some (signature, method) =>
-                          traitMethodArgumentHints signature method arity state
-                      | none => none
-              | _ => none
-      | none => none
+    match calleeQualifiedIdentifier? callee with
+    | some (namespacePath, name) =>
+        match state.lookupBinder? namespacePath.head! with
+        | some _ => none
+        | none =>
+            match qualifiedFunctionsNamed context namespacePath name with
+            | .ok (some [signature]) => functionArgumentHints signature arity state
+            | .ok none =>
+                match qualifiedBuiltinNamed? context namespacePath name with
+                | some _ => none
+                | none =>
+                    match qualifiedTraitMethod? context namespacePath name with
+                    | some (signature, method) =>
+                        traitMethodArgumentHints signature method arity state
+                    | none => none
+            | _ => none
+    | none =>
+        match calleeIdentifier? callee with
+        | some name =>
+            match state.lookupBinder? name with
+            | some binder => localArgumentHints binder arity state
+            | none =>
+                match functionsNamed context name with
+                | .ok [signature] => functionArgumentHints signature arity state
+                | .ok [] =>
+                    match builtinNamed? context name with
+                    | some _ => none
+                    | none =>
+                        match ownTraitMethodNamed? context name with
+                        | some (signature, method) =>
+                            traitMethodArgumentHints signature method arity state
+                        | none => none
+                | _ => none
+        | none => none
 
 /-- The types a tuple's elements are inferred against, with the state to infer them from: the
 components of its resolved expected type, where their number is the tuple's, from the state
@@ -3308,12 +3478,18 @@ mutual
               | some (qualifiers, name) =>
                   throw (.unknownConstructor qualifiers name)
               | none => pure ()
+              -- `e.m(args)`: the receiver's method, its receiver the first of the call's
+              -- elements (`receiverMethodCall?`).
+              let receiver := receiverMethodCall? context state callee
               let integerLiteralStart := state.integerLiterals.length
               let (arguments, state) ← argumentsWithHints
-                (callArgumentHints context callee arguments.elements.length state)
-                (inferExprsFuel fuel context arguments.elements state)
+                (callArgumentHints context callee
+                  (callElements context state callee arguments.elements).length state)
+                (inferExprsFuel fuel context (callElements context state callee arguments.elements)
+                  state)
                 fun hints start =>
-                  inferConstructorArgumentsFuel fuel context arguments.elements hints start
+                  inferConstructorArgumentsFuel fuel context
+                    (callElements context state callee arguments.elements) hints start
               let integerLiterals :=
                 relevantIntegerLiterals state integerLiteralStart arguments
               match calleeQualifiedIdentifier? callee with
@@ -3321,16 +3497,24 @@ mutual
                   let namespaceName := namespacePath.head!
                   match state.lookupBinder? namespaceName with
                   | some _ =>
-                      let (calleeResult, state) ←
-                        inferExprFuel fuel context callee none state
-                      if lengthMethodCall callee arguments then
-                        recordExpressionWithExpected context expression id
-                          calleeResult.type (.group calleeResult.id) [] expected state
-                      else
-                        let result ← applyFunctionType context id calleeResult.type
-                          arguments expected state
-                        pure <| recordIndirectCall expression calleeResult
-                          arguments result
+                      match receiver with
+                      | some (_, signature, method) =>
+                          recordTraitMethodCall context expression id signature method
+                            arguments expected state
+                      | none =>
+                          match fieldCallWithoutMethod? context callee arguments with
+                          | some error => .error error
+                          | none => do
+                            let (calleeResult, state) ←
+                              inferExprFuel fuel context callee none state
+                            if lengthMethodCall callee arguments then
+                              recordExpressionWithExpected context expression id
+                                calleeResult.type (.group calleeResult.id) [] expected state
+                            else
+                              let result ← applyFunctionType context id calleeResult.type
+                                arguments expected state
+                              pure <| recordIndirectCall expression calleeResult
+                                arguments result
                   | none =>
                       match ← qualifiedFunctionsNamed context namespacePath name with
                       | some candidates =>
@@ -3435,15 +3619,23 @@ mutual
                           pure <| recordIndirectCall expression calleeResult
                             arguments result
                   | none =>
-                      let (calleeResult, state) ←
-                        inferExprFuel fuel context callee none state
-                      if lengthMethodCall callee arguments then
-                        recordExpressionWithExpected context expression id
-                          calleeResult.type (.group calleeResult.id) [] expected state
-                      else
-                        let result ← applyFunctionType context id calleeResult.type
-                          arguments expected state
-                        pure <| recordIndirectCall expression calleeResult arguments result
+                      match receiver with
+                      | some (_, signature, method) =>
+                          recordTraitMethodCall context expression id signature method
+                            arguments expected state
+                      | none =>
+                          match fieldCallWithoutMethod? context callee arguments with
+                          | some error => .error error
+                          | none => do
+                            let (calleeResult, state) ←
+                              inferExprFuel fuel context callee none state
+                            if lengthMethodCall callee arguments then
+                              recordExpressionWithExpected context expression id
+                                calleeResult.type (.group calleeResult.id) [] expected state
+                            else
+                              let result ← applyFunctionType context id calleeResult.type
+                                arguments expected state
+                              pure <| recordIndirectCall expression calleeResult arguments result
       | .dotConstructor _ name arguments =>
           -- `.true` and `.false` at `bool` are the booleans. The choice is an application, not a
           -- branch, so this arm stays one case of `inferExprFuel.mutual_induct`.

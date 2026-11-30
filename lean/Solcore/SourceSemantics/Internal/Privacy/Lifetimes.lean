@@ -975,7 +975,8 @@ theorem call_arguments_suffix
     (catalog : LifetimeInferenceContext context)
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
     (nonconstructor : constructorCalleeCandidates context initial callee = .ok [])
-    (chosen : callArguments fuel context callee arguments.elements initial = .ok child)
+    (chosen : callArguments fuel context callee
+      (callElements context initial callee arguments.elements) initial = .ok child)
     (properties : initial.InferenceProgress child.2 ∧ child.2.InferenceReady ∧
       ∀ argument ∈ child.1, argument.type.VariablesBelow child.2.inference.next)
     (childWellFormed : child.2.RequirementsWellFormed)
@@ -1103,8 +1104,8 @@ theorem call_arguments
     (form : source.value = .call callee arguments)
     (allocation : initial.allocateExpressionId = (id, allocated))
     (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-    (childAccepted : inferExprsFuel fuel context arguments.elements allocated = .ok child)
-    (chosen : callArguments fuel context callee arguments.elements allocated = .ok child)
+    (childAccepted : inferExprsFuel fuel context (callElements context allocated callee arguments.elements) allocated = .ok child)
+    (chosen : callArguments fuel context callee (callElements context allocated callee arguments.elements) allocated = .ok child)
     (accepted : inferExprFuel (fuel + 1) context source expected initial = .ok result)
     (lifetime : GeneralizationLifetime event allocated.inference.next child.2 (child.1.map (·.type))) :
     GeneralizationLifetime event initial.inference.next result.2 [result.1.type] := by
@@ -1132,11 +1133,11 @@ theorem call_arguments_hinted
     (form : source.value = .call callee arguments)
     (allocation : initial.allocateExpressionId = (id, allocated))
     (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-    (hinted : callArgumentHints context callee arguments.elements.length allocated =
+    (hinted : callArgumentHints context callee (callElements context allocated callee arguments.elements).length allocated =
       some (hints, start))
-    (childAccepted : inferConstructorArgumentsFuel fuel context arguments.elements hints start =
+    (childAccepted : inferConstructorArgumentsFuel fuel context (callElements context allocated callee arguments.elements) hints start =
       .ok child)
-    (chosen : callArguments fuel context callee arguments.elements allocated = .ok child)
+    (chosen : callArguments fuel context callee (callElements context allocated callee arguments.elements) allocated = .ok child)
     (accepted : inferExprFuel (fuel + 1) context source expected initial = .ok result)
     (lifetime : GeneralizationLifetime event start.inference.next child.2 (child.1.map (·.type))) :
     GeneralizationLifetime event initial.inference.next result.2 [result.1.type] := by
@@ -1168,9 +1169,10 @@ theorem call_callee
     (form : source.value = .call callee arguments)
     (allocation : initial.allocateExpressionId = (id, allocated))
     (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-    (argumentsAccepted : callArguments fuel context callee arguments.elements allocated =
+    (argumentsAccepted : callArguments fuel context callee (callElements context allocated callee arguments.elements) allocated =
       .ok (inferredArguments, argumentState))
-    (indirect : SourceInferenceExecution.IndirectCalleeAt context callee argumentState)
+    (indirect : SourceInferenceExecution.IndirectCalleeAt context callee allocated argumentState
+      inferredArguments)
     (calleeAccepted : inferExprFuel fuel context callee none argumentState = .ok (inferredCallee, calleeState))
     (accepted : inferExprFuel (fuel + 1) context source expected initial = .ok result)
     (lifetime : GeneralizationLifetime event argumentState.inference.next calleeState [inferredCallee.type]) :

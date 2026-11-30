@@ -16,9 +16,11 @@ is std's, as upstream reads a program's own trait of such a name as its own
 answers (`testUnchanged`), and the ones upstream refuses are refused (`testRefused`). Each case is
 a source upstream's pinned checker was probed with (`.upstream/trait-call-survey/`), and an accepted
 one runs at 9 and 2^256 − 1 with the results upstream's checked Hull gives. The differences that
-stay are in `testDifferences`: a receiver's method, `a0.size()`, waits for its own unit, and a
-method call at a comptime parameter is deferred where upstream evaluates it while staged. A method
-call bound to a comptime local is run while compiling, so it is accepted with upstream's result.
+stay are in `testDifferences`: a function-typed field is called as `(e.f)(args)`, where upstream
+reads that as the method call `e.f(args)`, and a method call at a comptime parameter is deferred
+where upstream evaluates it while staged. A method call bound to a comptime local is run while
+compiling, so it is accepted with upstream's result. A receiver's method, `e.m(args)`, is the
+method's call with `e` its first argument (`testReceivers`).
 -/
 
 set_option autoImplicit false
@@ -341,11 +343,143 @@ private def testHints : IO Unit := do
   expectRefused "A09 an imported trait, bare" ["import { C, Option, unwrap } from tr;"] []
     "m(a0, .Some(6))" "check" tr
 
+private def point : String := "struct Point { x: word; y: word; }"
+
+private def pointX : List String := [
+  "trait X<a> { function x(v: a) returns (word); }", point,
+  "impl X<Point> { function x(v: Point) returns (word) { return 1; } }"]
+
+/-- A struct with a function-typed field `size`, and a function to store in it. -/
+private def holder : List String := [
+  "struct Holder { size: function(word) returns (word); n: word; }",
+  "function seven(w: word) returns (word) { return 7; }"]
+
+private def holderSize : List String := [
+  "trait Size<a> { function size(x: a, w: word) returns (word); }",
+  "impl Size<Holder> { function size(x: Holder, w: word) returns (word) { return 1; } }"]
+
+private def sz : List String := [
+  "trait Sz<a> { function sz(x: a) returns (word); }",
+  "impl Sz<word> { function sz(x: word) returns (word) { return x; } }"]
+
+private def lenTrait : String := "trait Len<a> { function length(x: a) returns (word); }"
+
+private def lenAtWord : List String :=
+  [lenTrait, "impl Len<word> { function length(x: word) returns (word) { return 1; } }"]
+
+private def pointLen : List String :=
+  [lenTrait, point, "impl Len<Point> { function length(x: Point) returns (word) { return 1; } }"]
+
+private def pointLength : String := "{ let p: Point = Point(3, 4); return p.length(); }"
+
+private def arrayLength : String :=
+  "{ let xs: word[] = new word[](3); return Typedef.rep(xs.length()); }"
+
+private def pointRep : List String := [
+  "trait Rep<a> { function rep(x: a) returns (word); }", point,
+  "impl Rep<Point> { function rep(x: Point) returns (word) { return 2; } }"]
+
+/-- A user module that gives std's `Length` on among its exports. -/
+private def relay : List Workspace.RawSourceFile := [
+  { path := "relay.solc"
+    content := "pragma solcore;\nimport { Length } from std;\nexport { Length };" }]
+
+/-- A receiver's trait method, `e.m(args)`, is the method's call with `e` its first argument, as
+upstream reads it (`.upstream/lane-d-rows-8-13/ufcs/probes/`): the one method of its name among
+the traits the module sees, its own or imported ones, at one, two and three parameters, and at a
+local, a field, a call, a chain, an index or a type variable as the receiver. A field read of the
+method's name stays a field read. A function-typed field is called only as `(e.f)(args)`, as Rust
+calls it: `e.f(args)` is the method's call, and is refused where no trait has the method, as
+upstream refuses it (`SC0101`). The traits a module sees include those an imported namespace
+reaches, qualified, and a std trait that an import shows, by its name, a wildcard or a namespace,
+or through a user module's exports, shows its methods (`.upstream/lane-d-rows-8-13/ufcs/probes-c/`):
+beside a program's method of the name, they are two, and the call is refused. So `e.length()` is
+Lean's form for std's `Length.length` only where no trait the module sees has a method `length`
+(`ufcs/probes-length/`). -/
+private def testReceivers : IO Unit := do
+  expectResults "T18 a receiver's method" [] [size, atWord] "a0.size()" same
+  expectResults "R01 two parameters" []
+    ["trait Pick<a> { function pick(x: a, y: a) returns (a); }",
+      "impl Pick<word> { function pick(x: word, y: word) returns (word) { return y; } }"]
+    "a0.pick(4)" [4, 4]
+  expectResults "R02 three parameters" []
+    ["trait Mix<a> { function mix(x: a, y: word, z: word) returns (word); }",
+      "impl Mix<word> { function mix(x: word, y: word, z: word) returns (word) { return z; } }"]
+    "a0.mix(1, 2)" [2, 2]
+  expectResults "R03 the method beside a function-typed field of its name" []
+    (holder ++ holderSize) "{ let h: Holder = Holder(seven, 2); return h.size(5); }" [1, 1]
+  expectResults "R04 a field read beside a method of its name" [] pointX
+    "{ let p: Point = Point(3, 4); return p.x; }" [3, 3]
+  expectResults "R05 the method beside a word field of its name" [] pointX
+    "{ let p: Point = Point(3, 4); return p.x(); }" [1, 1]
+  expectResults "R06 a program's length method at a struct" [] pointLen pointLength [1, 1]
+  expectResults "R07 an imported trait's method, selected" ["import { Size } from tlib;"] []
+    "a0.size()" same tlib
+  expectResults "R08 an imported trait's method, by a wildcard" ["import * from tlib;"] []
+    "a0.size()" same tlib
+  expectResults "R09 a call as the receiver" []
+    [size, atWord, "function make() returns (word) { return 6; }"] "make().size()" [6, 6]
+  expectResults "R10 a field as the receiver" [] [size, atWord, point]
+    "{ let p: Point = Point(3, 4); return p.y.size(); }" [4, 4]
+  expectResults "R11 a chain" [] [size, atWord] "a0.size().size()" same
+  expectResults "R12 an index as the receiver" ["import * from std;"] sz
+    "{ let xs: word[] = new word[](3); xs[1] = 8; return xs[1].sz(); }" [8, 8]
+  expectResults "R13 a type variable as the receiver" []
+    (sz ++ ["function f<t>(x: t) returns (word) where t: Sz { return x.sz(); }"]) "f(a0)" same
+  expectRefused "R14 a function-typed field called without parentheses" [] holder
+    "{ let h: Holder = Holder(seven, 2); return h.size(5); }" "check"
+  expectRefused "R15 two visible traits with the method" []
+    ["trait A<a> { function m(x: a) returns (word); }",
+      "trait B<a> { function m(x: a) returns (word); }",
+      "impl A<word> { function m(x: word) returns (word) { return 1; } }",
+      "impl B<word> { function m(x: word) returns (word) { return 2; } }"] "a0.m()" "check"
+  expectRefused "R16 no instance at the receiver's type" [] [size, atWord, point]
+    "{ let p: Point = Point(3, 4); return p.size(); }" "check"
+  expectRefused "R19 a program's length beside std's, at an array" ["import * from std;"]
+    lenAtWord arrayLength "check"
+  expectRefused "R20 a program's length at another type, without std" [] lenAtWord arrayLength
+    "check"
+  expectResults "R21 an array's length with std and no program length" ["import * from std;"] []
+    arrayLength [3, 3]
+  expectRefused "R22 a program's length at the array's type beside std's" ["import * from std;"]
+    [lenTrait, "impl Len<word[]> { function length(x: word[]) returns (word) { return 7; } }"]
+    arrayLength "check"
+  expectRefused "R23 a program's length at a struct beside std's" ["import * from std;"] pointLen
+    pointLength "check"
+  expectRefused "R24 beside std's by a plain import" ["import std;"] pointLen pointLength "check"
+  expectRefused "R25 beside std's Length selected" ["import { Length } from std;"] pointLen
+    pointLength "check"
+  expectResults "R26 beside another std name selected" ["import { Typedef } from std;"] pointLen
+    pointLength [1, 1]
+  expectResults "R27 beside a wildcard of std hiding Length"
+    ["import * from std hiding { Length };"] pointLen pointLength [1, 1]
+  expectRefused "R28 beside std's namespace" ["import * as s from std;"] pointLen pointLength
+    "check"
+  expectRefused "R29 beside std's Length that a user module exports" ["import * from relay;"]
+    pointLen pointLength "check" relay
+  expectRefused "R30 a program's rep beside std's Typedef" ["import * from std;"] pointRep
+    "{ let p: Point = Point(3, 4); return p.rep(); }" "check"
+  expectRefused "R31 beside std's Typedef selected" ["import { Typedef } from std;"] pointRep
+    "{ let p: Point = Point(3, 4); return p.rep(); }" "check"
+  expectResults "R32 a method no std trait has, with std" ["import * from std;"]
+    ["trait Foo<a> { function foo(x: a) returns (word); }", point,
+      "impl Foo<Point> { function foo(x: Point) returns (word) { return 4; } }"]
+    "{ let p: Point = Point(3, 4); return p.foo(); }" [4, 4]
+  expectRefused "R33 two program traits with length, at an array" []
+    (lenAtWord ++ ["trait Len2<a> { function length(x: a) returns (word); }"]) arrayLength "check"
+  expectResults "R34 a trait of a module imported plainly" ["import tlib;"] [] "a0.size()" same tlib
+  expectResults "R35 a trait of a module imported as a namespace" ["import * as t from tlib;"] []
+    "a0.size()" same tlib
+
 /-- The differences from upstream that stay. -/
 private def testDifferences : IO Unit := do
-  -- Upstream calls a receiver's trait method, with the receiver its first argument; that is its
-  -- own unit.
-  expectRefused "T18 a receiver's method" [] [size, atWord] "a0.size()" "check"
+  -- A parenthesized `(e.f)(args)` calls the function-typed field, as Rust reads it, where upstream
+  -- reads it as the method call `e.f(args)`: it refuses it with no method (`SC0101`), and calls
+  -- the method, 1, beside one.
+  expectResults "R17 a function-typed field called in parentheses" [] holder
+    "{ let h: Holder = Holder(seven, 2); return (h.size)(5); }" [7, 7]
+  expectResults "R18 the field called in parentheses beside the method" []
+    (holderSize ++ holder) "{ let h: Holder = Holder(seven, 2); return (h.size)(5); }" [7, 7]
   -- A method call is deferred, as an ordinary call is, where upstream evaluates it while staged
   -- and accepts these with 3; the call guard refuses a deferred argument.
   expectRefused "U01 a method call at a comptime parameter" [] [size, atWord, static]
@@ -358,6 +492,7 @@ def run : IO Unit := do
   testUnchanged
   testRefused
   testHints
+  testReceivers
   testDifferences
   IO.println "trait method calls: upstream's forms, refusals, results and argument hints, and the differences GREEN"
 

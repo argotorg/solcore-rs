@@ -3063,7 +3063,7 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
     · intro instantiation state
       simpa only [allocationEq] using constructorIH instantiation state
     · simpa only [allocationEq] using argumentsIH
-    · exact hintedArgumentsIH
+    · simpa only [allocationEq] using hintedArgumentsIH
     · exact calleeIH
   case case14 =>
     intro context expression expected initial fuel id allocated allocationEq dot name arguments expressionEq constructorIH

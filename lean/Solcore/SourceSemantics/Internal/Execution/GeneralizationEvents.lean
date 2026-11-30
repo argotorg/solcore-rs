@@ -599,7 +599,8 @@ private theorem inferFuel_origins_progress_internal :
     have allocationProgress := allocateExpressionId_success_origins_progress (root := root) allocation
     have callArgumentsProgress {values : List InferredExpression} {argumentState : State}
         (nonconstructor : constructorCalleeCandidates context allocated callee = .ok [])
-        (argumentsAccepted : callArguments fuel context callee arguments.elements allocated =
+        (argumentsAccepted : callArguments fuel context callee
+          (callElements context allocated callee arguments.elements) allocated =
           .ok (values, argumentState)) :
         RelativeReadProgress root allocated argumentState := by
       rcases argumentsWithHints_kept_cases argumentsAccepted with

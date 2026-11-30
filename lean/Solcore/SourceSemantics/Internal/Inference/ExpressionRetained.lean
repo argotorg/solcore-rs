@@ -429,7 +429,8 @@ inductive CallExpressionDispatchProvenanceFacts
       {integerLiterals : List IntegerLiteralOrigin}
       {attempt : Detail.CandidateAttemptResult}
       (nonconstructor : Detail.constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee
+        (Detail.callElements context allocated callee arguments.elements)
         allocated = .ok (inferredArguments, argumentState))
       (candidateOrigin :
         SelectedCallCandidatesOrigin context name candidates)
@@ -445,7 +446,8 @@ inductive CallExpressionDispatchProvenanceFacts
       {argumentState : Frontend.SourceInference.State}
       {name : String} {function : BuiltinFunctionId}
       (nonconstructor : Detail.constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee
+        (Detail.callElements context allocated callee arguments.elements)
         allocated = .ok (inferredArguments, argumentState))
       (recording : Detail.recordBuiltinFunctionCall source callee name function
         inferredArguments id expected argumentState = .ok result) :
@@ -456,7 +458,8 @@ inductive CallExpressionDispatchProvenanceFacts
       {argumentState : Frontend.SourceInference.State}
       {array : InferredExpression}
       (nonconstructor : Detail.constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee
+        (Detail.callElements context allocated callee arguments.elements)
         allocated = .ok (inferredArguments, argumentState))
       (argument : Detail.arrayLengthArgument inferredArguments argumentState = .ok array)
       (recording : Detail.recordExpressionWithExpected context source id
@@ -469,7 +472,8 @@ inductive CallExpressionDispatchProvenanceFacts
       {argumentState : Frontend.SourceInference.State}
       {copied : InferredExpression × TypeSystem.Ty}
       (nonconstructor : Detail.constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee
+        (Detail.callElements context allocated callee arguments.elements)
         allocated = .ok (inferredArguments, argumentState))
       (argument : Detail.sliceCopyArgument inferredArguments argumentState = .ok copied)
       (recording : Detail.recordExpressionWithExpected context source id
@@ -482,7 +486,8 @@ inductive CallExpressionDispatchProvenanceFacts
       {argumentState : Frontend.SourceInference.State}
       {reference : InferredExpression × InferredExpression × TypeSystem.Ty}
       (nonconstructor : Detail.constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee
+        (Detail.callElements context allocated callee arguments.elements)
         allocated = .ok (inferredArguments, argumentState))
       (argument : Detail.elementRefArguments inferredArguments argumentState = .ok reference)
       (recording : Detail.recordExpressionWithExpected context source id
@@ -495,7 +500,8 @@ inductive CallExpressionDispatchProvenanceFacts
       {argumentState : Frontend.SourceInference.State}
       {loaded : InferredExpression × TypeSystem.Ty}
       (nonconstructor : Detail.constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee
+        (Detail.callElements context allocated callee arguments.elements)
         allocated = .ok (inferredArguments, argumentState))
       (argument : Detail.memrefLoadArgument inferredArguments argumentState = .ok loaded)
       (recording : Detail.recordExpressionWithExpected context source id
@@ -507,7 +513,8 @@ inductive CallExpressionDispatchProvenanceFacts
       {argumentState unifiedState : Frontend.SourceInference.State}
       {stored : InferredExpression × InferredExpression × TypeSystem.Ty}
       (nonconstructor : Detail.constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee
+        (Detail.callElements context allocated callee arguments.elements)
         allocated = .ok (inferredArguments, argumentState))
       (argument : Detail.memrefStoreArguments inferredArguments argumentState = .ok stored)
       (unification : Detail.unify argumentState stored.2.1.type stored.2.2 = .ok unifiedState)
@@ -522,9 +529,11 @@ inductive CallExpressionDispatchProvenanceFacts
       {inferredCallee : InferredExpression}
       {application : Detail.IndirectApplicationResult}
       (nonconstructor : Detail.constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee
+        (Detail.callElements context allocated callee arguments.elements)
         allocated = .ok (inferredArguments, argumentState))
-      (indirect : SourceInferenceExecution.IndirectCalleeAt context callee argumentState)
+      (indirect : SourceInferenceExecution.IndirectCalleeAt context callee allocated
+        argumentState inferredArguments)
       (calleeSuccess : Detail.inferExprFuel fuel context callee none
         argumentState = .ok (inferredCallee, calleeState))
       (applicationSuccess : Detail.applyFunctionType context id
@@ -539,9 +548,11 @@ inductive CallExpressionDispatchProvenanceFacts
       {argumentState calleeState : Frontend.SourceInference.State}
       {inferredCallee : InferredExpression}
       (nonconstructor : Detail.constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee
+        (Detail.callElements context allocated callee arguments.elements)
         allocated = .ok (inferredArguments, argumentState))
-      (indirect : SourceInferenceExecution.IndirectCalleeAt context callee argumentState)
+      (indirect : SourceInferenceExecution.IndirectCalleeAt context callee allocated
+        argumentState inferredArguments)
       (calleeSuccess : Detail.inferExprFuel fuel context callee none
         argumentState = .ok (inferredCallee, calleeState))
       (method : Detail.lengthMethodCall callee inferredArguments = true)
@@ -555,7 +566,8 @@ inductive CallExpressionDispatchProvenanceFacts
       {argumentState : Frontend.SourceInference.State}
       {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
       (nonconstructor : Detail.constructorCalleeCandidates context allocated callee = .ok [])
-      (argumentsSuccess : Detail.callArguments fuel context callee arguments.elements
+      (argumentsSuccess : Detail.callArguments fuel context callee
+        (Detail.callElements context allocated callee arguments.elements)
         allocated = .ok (inferredArguments, argumentState))
       (signatureMember : signature ∈ context.signatures.traits)
       (methodUnique : ∃ name, signature.methods.filter
@@ -615,6 +627,9 @@ theorem inferExprFuel_success_call_dispatch_provenance_facts
             | exact CallExpressionDispatchProvenanceFacts.traitMethod discovery (by assumption)
                 (Detail.qualifiedTraitMethod?_some (by assumption)).1
                 ⟨_, (Detail.qualifiedTraitMethod?_some (by assumption)).2⟩ (by assumption)
+            | exact CallExpressionDispatchProvenanceFacts.traitMethod discovery (by assumption)
+                (Detail.receiverMethodCall?_some (by assumption)).2.1
+                (Detail.receiverMethodCall?_some (by assumption)).2.2 (by assumption)
             | apply CallExpressionDispatchProvenanceFacts.lengthMethod
               · exact discovery
               · assumption

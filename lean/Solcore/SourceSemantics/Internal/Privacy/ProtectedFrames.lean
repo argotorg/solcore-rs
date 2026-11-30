@@ -964,9 +964,11 @@ theorem inferExprFuel_call_fixes_protected
       InferConstructorApplicationFuelFixedness protectedVars fuel context expression
         initial.allocateExpressionId.1 instantiation sourceArguments.elements expected state)
     (argumentsInduction : InferExprsFuelFixedness protectedVars fuel context
-      sourceArguments.elements initial.allocateExpressionId.2)
+      (callElements context initial.allocateExpressionId.2 callee sourceArguments.elements)
+      initial.allocateExpressionId.2)
     (hintedInduction : ∀ hints start, InferConstructorArgumentsFuelFixedness protectedVars fuel
-      context sourceArguments.elements hints start)
+      context (callElements context initial.allocateExpressionId.2 callee sourceArguments.elements)
+      hints start)
     (calleeInduction : ∀ state, InferExprFuelFixedness protectedVars fuel context callee none state) :
     InferExprFuelFixedness protectedVars (fuel+1) context expression expected initial := by
   intro ready wellFormed bound live fixed catalog validated canonical expectedBelow expectedSafe result success
@@ -1014,10 +1016,10 @@ theorem inferExprFuel_call_fixes_protected
         | some missing => rcases missing with ⟨qualifiers,name⟩; simp at success
         | none =>
           cases argumentsResult : argumentsWithHints
-              (callArgumentHints context callee sourceArguments.elements.length allocated)
-              (inferExprsFuel fuel context sourceArguments.elements allocated)
+              (callArgumentHints context callee (callElements context allocated callee sourceArguments.elements).length allocated)
+              (inferExprsFuel fuel context (callElements context allocated callee sourceArguments.elements) allocated)
               (fun hints start =>
-                inferConstructorArgumentsFuel fuel context sourceArguments.elements hints start) with
+                inferConstructorArgumentsFuel fuel context (callElements context allocated callee sourceArguments.elements) hints start) with
           | error error => simp [argumentsResult] at success
           | ok argumentsPair =>
             rcases argumentsPair with ⟨arguments, argumentState⟩
@@ -1025,9 +1027,10 @@ theorem inferExprFuel_call_fixes_protected
             have argumentsProperties := SourceInferenceExecution.callArguments_inferenceProperties
               allocatedReady validated canonical argumentsResult
             have argumentsPrivacy := argumentsWithHints_private
-              (inferExprsFuel_private protectedVars fuel context sourceArguments.elements allocated)
+              (inferExprsFuel_private protectedVars fuel context
+                (callElements context allocated callee sourceArguments.elements) allocated)
               (fun hints start => inferConstructorArgumentsFuel_private protectedVars fuel context
-                sourceArguments.elements hints start)
+                (callElements context allocated callee sourceArguments.elements) hints start)
               (fun _ _ hinted => callArgumentHints_frame hinted)
               (fun _ _ hinted => callArgumentHints_variablesBelow allocatedReady validated hinted)
               (fun _ _ hinted => callArgumentHints_safe allocatedReady bound allocatedLive validated
@@ -1098,6 +1101,22 @@ theorem inferExprFuel_call_fixes_protected
                     argumentState.lookupBinder? namespacePath.head! with
                 | some binder =>
                     simp only [binderEq] at success
+                    cases receiverEq : receiverMethodCall? context allocated callee
+                    case some found =>
+                      rcases found with ⟨receiver, signature, method⟩
+                      simp only [receiverEq] at success
+                      obtain ⟨_, signatureMember, methodName, filtered⟩ := receiverMethodCall?_some receiverEq
+                      have members : signature ∈ context.signatures.traits ∧
+                          signature.methods.filter (fun candidate => candidate.name == methodName) = [method] :=
+                        ⟨signatureMember, filtered⟩
+                      exact recordTraitMethodCall_fixes_protected validated
+                        members.1 (traitMethod_member_of_named ⟨_, members.2⟩)
+                        argumentsProperties.2.1 argumentBound argumentsPrivacy.2.1
+                        expectedSafeAtArguments argumentsFixed success
+                    simp only [receiverEq] at success
+                    cases refusalEq : fieldCallWithoutMethod? context callee arguments
+                    case some refusal => simp [refusalEq] at success
+                    simp only [refusalEq] at success
                     cases calleeResult : inferExprFuel fuel context callee
                         none argumentState with
                     | error error =>
@@ -1257,6 +1276,22 @@ theorem inferExprFuel_call_fixes_protected
                 cases identifierEq : calleeIdentifier? callee with
                 | none =>
                     simp only [identifierEq] at success
+                    cases receiverEq : receiverMethodCall? context allocated callee
+                    case some found =>
+                      rcases found with ⟨receiver, signature, method⟩
+                      simp only [receiverEq] at success
+                      obtain ⟨_, signatureMember, methodName, filtered⟩ := receiverMethodCall?_some receiverEq
+                      have members : signature ∈ context.signatures.traits ∧
+                          signature.methods.filter (fun candidate => candidate.name == methodName) = [method] :=
+                        ⟨signatureMember, filtered⟩
+                      exact recordTraitMethodCall_fixes_protected validated
+                        members.1 (traitMethod_member_of_named ⟨_, members.2⟩)
+                        argumentsProperties.2.1 argumentBound argumentsPrivacy.2.1
+                        expectedSafeAtArguments argumentsFixed success
+                    simp only [receiverEq] at success
+                    cases refusalEq : fieldCallWithoutMethod? context callee arguments
+                    case some refusal => simp [refusalEq] at success
+                    simp only [refusalEq] at success
                     cases calleeResult : inferExprFuel fuel context callee
                         none argumentState with
                     | error error =>

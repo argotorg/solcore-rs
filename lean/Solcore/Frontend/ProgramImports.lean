@@ -642,6 +642,25 @@ private def reachableNamespaceTargets
     (visibility.namespaces.length + publicEdges + 1) []
     (visibility.namespaces.map (·.target))
 
+/-- The public traits of the modules an imported namespace reaches, through the module re-exports
+it follows (`reachableNamespaceTargets`): the module sees each of them qualified, and upstream
+gives each one's methods under that qualifier as candidates for a receiver's method call. -/
+def namespaceTraitIds (visibility : ProgramImports) : List Resolved.DeclarationId :=
+  visibility.reachableNamespaceTargets.flatMap fun target =>
+    match visibility.publicInterfaces.interface? target with
+    | none => []
+    | some interface => interface.entities.filterMap fun entity =>
+        if entity.declaration.nameSpace == some .trait then some entity.declaration.id else none
+
+/-- The std traits that the modules an imported namespace reaches export, each by the std module
+that declares it and its name there. -/
+def namespaceStandardTraits (visibility : ProgramImports) : List (List String × String) :=
+  visibility.reachableNamespaceTargets.flatMap fun target =>
+    match visibility.publicInterfaces.interface? target with
+    | none => []
+    | some interface => interface.standard.filterMap fun entry =>
+        if entry.nameSpace == .trait then some (entry.originModule, entry.originName) else none
+
 /-- Constructor visibility available for a declaration through any direct
 unqualified import or imported public namespace. -/
 def constructorVisibilityForDeclaration?

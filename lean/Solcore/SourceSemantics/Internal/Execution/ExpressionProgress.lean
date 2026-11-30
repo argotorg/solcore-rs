@@ -356,7 +356,8 @@ theorem call_arguments_suffix_progress
     (ready : initial.InferenceReady) (catalog : LifetimeInferenceContext context)
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
     (nonconstructor : constructorCalleeCandidates context initial callee = .ok [])
-    (chosen : callArguments fuel context callee arguments.elements initial = .ok child)
+    (chosen : callArguments fuel context callee
+      (callElements context initial callee arguments.elements) initial = .ok child)
     (dispatch : CallExpressionDispatchProvenanceFacts context source callee arguments id expected fuel initial result) :
     child.2.InferenceProgress result.2 := by
   have properties := callArguments_inferenceProperties ready catalog.formation catalog.canonical chosen

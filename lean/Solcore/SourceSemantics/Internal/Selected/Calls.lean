@@ -2925,8 +2925,10 @@ theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
   have hintRange := resources.substitutionRangeAdmissible hintBinders invariant.signatures_eq_whole
     invariant.typeParametersEq invariant.declarationEq invariant.residual
   have hintsReady : HintedArgumentsReady fuel
-      (Detail.callArgumentHints inferenceContext callee arguments.elements.length allocated)
-      allocated arguments.elements.length finalized semanticContext :=
+      (Detail.callArgumentHints inferenceContext callee
+        (Detail.callElements inferenceContext allocated callee arguments.elements).length allocated)
+      allocated (Detail.callElements inferenceContext allocated callee arguments.elements).length
+      finalized semanticContext :=
     ⟨fun _ _ hinted => Detail.callArgumentHints_frame hinted,
       fun _ _ hinted => Detail.callArgumentHints_variablesBelow allocatedInvariant.ready
         signatureFormation hinted,

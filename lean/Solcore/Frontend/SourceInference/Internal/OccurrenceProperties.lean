@@ -5515,7 +5515,7 @@ private theorem inference_anchoredNodePrefixExtends :
                   simp at success
               | none =>
                 cases argumentsResult : callArguments fuel context callee
-                    sourceArguments.elements allocated with
+                    (callElements context allocated callee sourceArguments.elements) allocated with
                 | error error =>
                     simp [argumentsResult, bind, Except.bind] at success
                 | ok argumentsPair =>
@@ -5613,6 +5613,16 @@ private theorem inference_anchoredNodePrefixExtends :
                             argumentState.lookupBinder? namespacePath.head! with
                         | some binder =>
                             simp only [binderEq] at success
+                            cases receiverEq : receiverMethodCall? context allocated callee
+                            case some found =>
+                              rcases found with ⟨receiver, signature, method⟩
+                              simp only [receiverEq] at success
+                              exact throughArguments.trans
+                                (recordTraitMethodCall_anchoredNodePrefixExtends success)
+                            simp only [receiverEq] at success
+                            cases refusalEq : fieldCallWithoutMethod? context callee arguments
+                            case some refusal => simp [refusalEq] at success
+                            simp only [refusalEq] at success
                             cases calleeResult : inferExprFuel fuel context callee
                                 none argumentState with
                             | error error =>
@@ -5766,6 +5776,16 @@ private theorem inference_anchoredNodePrefixExtends :
                         cases identifierEq : calleeIdentifier? callee with
                         | none =>
                             simp only [identifierEq] at success
+                            cases receiverEq : receiverMethodCall? context allocated callee
+                            case some found =>
+                              rcases found with ⟨receiver, signature, method⟩
+                              simp only [receiverEq] at success
+                              exact throughArguments.trans
+                                (recordTraitMethodCall_anchoredNodePrefixExtends success)
+                            simp only [receiverEq] at success
+                            cases refusalEq : fieldCallWithoutMethod? context callee arguments
+                            case some refusal => simp [refusalEq] at success
+                            simp only [refusalEq] at success
                             cases calleeResult : inferExprFuel fuel context callee
                                 none argumentState with
                             | error error =>

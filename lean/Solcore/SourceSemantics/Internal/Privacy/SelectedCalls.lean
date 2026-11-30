@@ -1891,9 +1891,11 @@ theorem inferExprFuel_call_private
       InferConstructorApplicationFuelPrivacy protectedVars fuel context expression
         initial.allocateExpressionId.1 instantiation sourceArguments.elements expected state)
     (argumentsInduction : InferExprsFuelPrivacy protectedVars fuel context
-      sourceArguments.elements initial.allocateExpressionId.2)
+      (callElements context initial.allocateExpressionId.2 callee sourceArguments.elements)
+      initial.allocateExpressionId.2)
     (hintedInduction : ∀ hints start, InferConstructorArgumentsFuelPrivacy protectedVars fuel
-      context sourceArguments.elements hints start)
+      context (callElements context initial.allocateExpressionId.2 callee sourceArguments.elements)
+      hints start)
     (calleeInduction : ∀ state, InferExprFuelPrivacy protectedVars fuel context callee none state) :
     InferExprFuelPrivacy protectedVars (fuel+1) context expression expected initial := by
   intro ready wellFormed bound live catalog validated canonical expectedBelow expectedSafe result success
@@ -1944,10 +1946,10 @@ theorem inferExprFuel_call_private
         | some missing => rcases missing with ⟨qualifiers,name⟩; simp at success
         | none =>
           cases argumentsResult : argumentsWithHints
-              (callArgumentHints context callee sourceArguments.elements.length allocated)
-              (inferExprsFuel fuel context sourceArguments.elements allocated)
+              (callArgumentHints context callee (callElements context allocated callee sourceArguments.elements).length allocated)
+              (inferExprsFuel fuel context (callElements context allocated callee sourceArguments.elements) allocated)
               (fun hints start =>
-                inferConstructorArgumentsFuel fuel context sourceArguments.elements hints start) with
+                inferConstructorArgumentsFuel fuel context (callElements context allocated callee sourceArguments.elements) hints start) with
           | error error => simp [argumentsResult] at success
           | ok argumentsPair =>
             rcases argumentsPair with ⟨arguments, argumentState⟩
@@ -2039,6 +2041,28 @@ theorem inferExprFuel_call_private
                     argumentState.lookupBinder? namespacePath.head! with
                 | some binder =>
                     simp only [binderEq] at success
+                    cases receiverEq : receiverMethodCall? context allocated callee
+                    case some found =>
+                      rcases found with ⟨receiver, signature, method⟩
+                      simp only [receiverEq] at success
+                      obtain ⟨_, signatureMember, methodName, filtered⟩ := receiverMethodCall?_some receiverEq
+                      have members : signature ∈ context.signatures.traits ∧
+                          signature.methods.filter (fun candidate => candidate.name == methodName) = [method] :=
+                        ⟨signatureMember, filtered⟩
+                      have methodPrivacy := recordTraitMethodCall_private catalog validated
+                        members.1 (traitMethod_member_of_named ⟨_, members.2⟩)
+                        argumentsProperties.2.1 argumentBound argumentsProperties.2.2
+                        expectedAtArguments argumentsPrivacy.2.1 expectedSafeAtArguments
+                        argumentsPrivacy.2.2.1 success
+                      refine ⟨prefixPrivacy.trans methodPrivacy.1, methodPrivacy.2.1,
+                        methodPrivacy.2.2.1, ?_⟩
+                      intro row member fresh
+                      exact new_requirements_trans argumentsPrivacy.2.2.2
+                        methodPrivacy.2.2.2 methodPrivacy.1 row member fresh
+                    simp only [receiverEq] at success
+                    cases refusalEq : fieldCallWithoutMethod? context callee arguments
+                    case some refusal => simp [refusalEq] at success
+                    simp only [refusalEq] at success
                     cases calleeResult : inferExprFuel fuel context callee
                         none argumentState with
                     | error error =>
@@ -2243,6 +2267,28 @@ theorem inferExprFuel_call_private
                 cases identifierEq : calleeIdentifier? callee with
                 | none =>
                     simp only [identifierEq] at success
+                    cases receiverEq : receiverMethodCall? context allocated callee
+                    case some found =>
+                      rcases found with ⟨receiver, signature, method⟩
+                      simp only [receiverEq] at success
+                      obtain ⟨_, signatureMember, methodName, filtered⟩ := receiverMethodCall?_some receiverEq
+                      have members : signature ∈ context.signatures.traits ∧
+                          signature.methods.filter (fun candidate => candidate.name == methodName) = [method] :=
+                        ⟨signatureMember, filtered⟩
+                      have methodPrivacy := recordTraitMethodCall_private catalog validated
+                        members.1 (traitMethod_member_of_named ⟨_, members.2⟩)
+                        argumentsProperties.2.1 argumentBound argumentsProperties.2.2
+                        expectedAtArguments argumentsPrivacy.2.1 expectedSafeAtArguments
+                        argumentsPrivacy.2.2.1 success
+                      refine ⟨prefixPrivacy.trans methodPrivacy.1, methodPrivacy.2.1,
+                        methodPrivacy.2.2.1, ?_⟩
+                      intro row member fresh
+                      exact new_requirements_trans argumentsPrivacy.2.2.2
+                        methodPrivacy.2.2.2 methodPrivacy.1 row member fresh
+                    simp only [receiverEq] at success
+                    cases refusalEq : fieldCallWithoutMethod? context callee arguments
+                    case some refusal => simp [refusalEq] at success
+                    simp only [refusalEq] at success
                     cases calleeResult : inferExprFuel fuel context callee
                         none argumentState with
                     | error error =>

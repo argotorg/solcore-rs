@@ -1154,11 +1154,14 @@ theorem ArgumentsProvenance.call {provenance : CallIndex → Prop} (descend : Ch
     (form : source.value = .call callee arguments)
     (allocation : initial.allocateExpressionId = (id, allocated))
     (nonconstructor : Detail.constructorCalleeCandidates context allocated callee = .ok [])
-    (argumentsSuccess : Detail.callArguments childFuel context callee arguments.elements allocated =
+    (argumentsSuccess : Detail.callArguments childFuel context callee
+      (Detail.callElements context allocated callee arguments.elements) allocated =
       .ok (values, argumentState)) :
-    ArgumentsProvenance provenance childFuel context arguments.elements
-      (Detail.callArgumentHints context callee arguments.elements.length allocated) allocated values
-      argumentState := by
+    ArgumentsProvenance provenance childFuel context
+      (Detail.callElements context allocated callee arguments.elements)
+      (Detail.callArgumentHints context callee
+        (Detail.callElements context allocated callee arguments.elements).length allocated)
+      allocated values argumentState := by
   refine ⟨fun plainKept => ?_, fun hints start kept => ?_⟩
   · rcases argumentsWithHints_kept_cases argumentsSuccess with ⟨_, found⟩ | ⟨_, _, _, kept, _⟩
     · exact descend here (.expression_call_arguments accepted form allocation nonconstructor found
