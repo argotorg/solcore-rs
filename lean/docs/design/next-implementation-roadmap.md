@@ -72,8 +72,8 @@ obligations. None follows from agreement in a test corpus.
     the earlier calls left (`Accepted/Chained`); and a richer instance: declarations,
     assignments, a conditional, operators and a pair (`Accepted/Richer`); and bodies that end
     in a block, a conditional or a match whose branches all return (`Accepted/Fallthrough`).
-  - Remaining: the remaining expression and statement forms (lambdas in match arms, inside
-    lambda bodies or nested in an expression, and closures over generalized locals among them).
+  - Remaining: the remaining expression and statement forms (lambdas in match arms or nested
+    in an expression, and closures over generalized locals among them).
 - **Hull public connections** ([Hull meaning preservation](hull-meaning-preservation.md)).
   - Connected: recursive functions, loops, language faults, memory, storage, logs, return data, all
     four message-call modes, root reentry and account destruction; the identity, SHA-256 and
@@ -383,14 +383,15 @@ below come from running upstream's own test programs through Lean's native front
     one named like a parameter of its trait or repeated in its own list
     (`duplicateGenericParameter`), where upstream lets it shadow;
   - a literal at a program's type that implements the builtin `Int` is a call of that
-    implementation's `fromInteger` on the literal's signed value, run once while compiling
-    for admission, and a failed run refuses the program. The Source's form and its rules are
-    built, with the well-formedness of such an implementation
-    (`ExpressionForm.fromIntegerLiteral`). The literal's inference is built, and so are the
-    selection of its `fromInteger` (`checkedFromIntegerMethod`) and the plan's pass that holds
-    its specialization (`extendFromIntegerPlan`); the lowering and the run come next. Until
-    then the compiler refuses a literal at a program's type while lowering it, and one at a
-    type parameter that a builtin integer type instantiates at the plan's evidence.
+    implementation's `fromInteger` on the literal's signed value
+    (`ExpressionForm.fromIntegerLiteral`), and it compiles as that call. The compiler runs the
+    call once while compiling for each type and value, and refuses the program when the run
+    faults or does not finish, as upstream's `SC0409` and `SC0410` do. A literal whose run
+    cannot be made, as a method's cannot yet, is refused while compiling, where upstream
+    accepts one whose `fromInteger` succeeds. A literal at a type parameter that a builtin
+    integer type instantiates is that type's builtin literal, refused while compiling out of
+    the type's range. The meaning proofs do not cover the literal's lowering yet; its
+    receipts come next.
 - **Lean keeps its own rule:**
   - mutually recursive data is accepted, as directly recursive data is;
   - an operator's trait is the one declared with its name, so a trait imported as `Add` under
@@ -458,9 +459,9 @@ below come from running upstream's own test programs through Lean's native front
   in parentheses, `(h.f)(args)`, calls the field's function in Lean, where upstream reads it
   as the method call `h.f(args)`: it refuses the call where no method has the name and calls
   the method where one does. A conditional whose arms are literals is typed arm by
-  arm at the expected type, so `untag(true ? 3 : 4)` at a program's type is checked, where
-  upstream refuses it (`SC0201`); the compiler refuses such a literal until its run is
-  built. The operands of `&&` and `||` are inferred at `bool`, so a program's `Coerce` to
+  arm at the expected type, so `untag(true ? 3 : 4)` at a program's type is checked and
+  runs, where upstream refuses it (`SC0201`). The operands of `&&` and `||` are inferred at
+  `bool`, so a program's `Coerce` to
   `bool` converts one, as Lean's coercion converts a condition and an annotated `let`:
   `c && true` with `impl Coerce<Choice, bool>` runs, where upstream refuses it (`SC0201`).
   An operator on a literal that meets `word` is the builtin's without std's trait,

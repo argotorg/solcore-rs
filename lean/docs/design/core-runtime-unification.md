@@ -591,6 +591,12 @@ program.
   checks, and `made` and `within` have the call root's reached twins in both directions at
   0, 7 and 2^256 - 1 through `reached_of_lambda_family`: a closure formed in one row is
   applied in another, through an indirect call.
+- **Closures formed in closure bodies.** The test
+  [NestedClosures](../../Solcore/Test/SourceSemantics/CoreLowering/Accepted/NestedClosures.lean)
+  compiles `curried`, a lambda that returns a lambda over its parameter and is applied twice,
+  and `nested`, whose lambda body forms and applies a closure of its own. Both fail the first
+  and the arm-free checks and pass the third set, and have the call root's reached twins in
+  both directions at 0, 7 and 2^256 - 1 through `reached_of_lambda_family_nested`.
 - **A richer instance.** The test
   [Richer](../../Solcore/Test/SourceSemantics/CoreLowering/Accepted/Richer.lean) compiles
   `mixed`, whose body has declarations, plain assignments, an if/else, `+`, `*`, `<` and `-` on
