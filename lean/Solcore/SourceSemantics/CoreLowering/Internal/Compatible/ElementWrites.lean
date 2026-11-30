@@ -519,7 +519,8 @@ theorem generated_of_lower {context : SourceCoreCompatibleDataPlaces.Context}
     obtain ⟨slot, storedType⟩ := pair
     simp only [lookup, pure, Except.pure, bind, Except.bind] at accepted
     rw [single] at accepted
-    simp only [List.foldlM] at accepted
+    simp only [List.foldlM, SourceCoreCompatibleDataPlaces.leadingFields,
+      SourceCoreCompatibleDataPlaces.readRootFields, pure, Except.pure] at accepted
     cases typed : SourceCoreBasic.ensureType site rootType storedType with
     | error => simp [typed] at accepted
     | ok checkedUnit =>

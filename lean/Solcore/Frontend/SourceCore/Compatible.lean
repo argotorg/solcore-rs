@@ -1509,12 +1509,38 @@ def arrayElementWrite (outputType : Core.Ty) (comparison rhs next : Core.Expr)
           (Core.LanguageResult.failure outputType
             (.word (SourceCorePanics.reason SourceCorePanics.outOfBounds))))
 
-/-- A write to an element of memory arrays, `p[i₀]⋯[iₖ] = v`, a compound assignment or an
-in-place `~`, on a root local followed by elements only: the root's array, or the place's reason
-when the root is not yet initialized, as the route's getter fails, then `arrayElementWrite`. Each
-element's mapping layout is read off its array's Core cell type, as a read's, and its index is a
-word. A compound assignment and an in-place `~` take the route's modifier, check and wrap, at a
-Word or Integer leaf only, as the route does. -/
+/-- The fields a place reads before its first element, by their indexes, and its projections from
+that element on. -/
+def leadingFields : List PlaceProjection → List Nat × List PlaceProjection
+  | .member _ index :: rest =>
+      let (fields, after) := leadingFields rest
+      (index :: fields, after)
+  | projections => ([], projections)
+
+/-- What member steps read from a data value, as a field's read gives it: each step's field,
+taken from its constructor's payload. -/
+def readFields (leafType : Core.Ty) : List Step → Core.Expr → Core.Expr
+  | .member dataType index branches _ :: rest, current =>
+      .matchData dataType (Core.LanguageResult.resultType leafType) current
+        (branches.map fun branch => readFields leafType rest
+          (SourceCoreDataExpressions.projectPacked index branch.payloadTypes (.second (.var 0))))
+  | _, current => Core.LanguageResult.success current
+
+/-- A place's root read, then the fields it reads before its first element: the root read itself
+where it reads none. -/
+def readRootFields (leafType : Core.Ty) : List Step → Core.Expr → Core.Expr
+  | [], rootRead => rootRead
+  | steps, rootRead =>
+      Core.LanguageResult.bind leafType rootRead (readFields leafType steps (.var 0))
+
+/-- A write to an element of memory arrays, `p.f₀⋯.fⱼ[i₀]⋯[iₖ] = v`, a compound assignment or an
+in-place `~`, on a root local, then the fields of data values it reads, if any, then elements: the
+root's value, or the place's reason when the root is not yet initialized, as the route's getter
+fails; then the fields' read on it (`readFields`, at the route's member steps), which reaches the
+array, a reference, so nothing is written back; then `arrayElementWrite`. Each element's mapping
+layout is read off its array's Core cell type, as a read's, and its index is a word. A compound
+assignment and an in-place `~` take the route's modifier, check and wrap, at a Word or Integer leaf
+only, as the route does. -/
 def lowerElements (context : Context) (expression : ExpressionLowerer) (fuel : Nat)
     (source : TypedSource) (scope : Scope) (site : SourceCoreElaboration.ErrorSite)
     (assignment : AssignmentResolution) (operator : Syntax.ValueAssignOp) (rhs : Option ExpressionId)
@@ -1531,7 +1557,16 @@ def lowerElements (context : Context) (expression : ExpressionLowerer) (fuel : N
   SourceCoreBasic.ensureType site rootType storedType
   let comparison ← (SourceCoreCompatibleDataEquality.prepare fuel context.checked
     (.constructor (.builtin .word))).mapError (fun _ => SourceCoreBasic.Error.projectedAssignment root)
-  let (steps, leafType) ← assignment.target.projections.foldlM (init := ([], rootType))
+  let (fields, elements) := leadingFields assignment.target.projections
+  let (fieldSteps, fieldType) ← fields.foldlM (init := (([] : List Step), binder.scheme.body))
+    fun (steps, type) index => do
+      let (step, field) ←
+        memberStep context.checked context.checked.signatures site root type index
+      pure (steps ++ [step], field)
+  let arrayType ← match fieldSteps with
+    | [] => pure rootType
+    | _ => project context.checked site fieldType
+  let (steps, leafType) ← elements.foldlM (init := ([], arrayType))
     fun (steps, arrayType) projection => do
       let key ← match projection with
         | .element key => pure key
@@ -1560,8 +1595,10 @@ def lowerElements (context : Context) (expression : ExpressionLowerer) (fuel : N
     else some ⟨leafType, placeModifier assignment.target.type (leafType = .integer) operator bitNot,
       bitNot, invalidOperand, SourceCoreDataPlaces.placeWrap assignment.target.type operator bitNot⟩
   pure (Core.LanguageResult.bind outputType
-    (.caseE (.loadCell (.var index)) (Core.LanguageResult.failure storedType (.word invalidProjection))
-      (Core.LanguageResult.success (.var 0)))
+    (readRootFields arrayType fieldSteps
+      (.caseE (.loadCell (.var index))
+        (Core.LanguageResult.failure storedType (.word invalidProjection))
+        (Core.LanguageResult.success (.var 0))))
     (arrayElementWrite outputType comparison.expression value next modifier 1 steps))
 
 /-- The route of a place's write: keys, getter, right side, modifier, setter and guard, then

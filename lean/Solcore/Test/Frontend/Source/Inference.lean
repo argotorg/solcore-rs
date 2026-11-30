@@ -2129,8 +2129,8 @@ private def testStructFieldWrites : IO Unit := do
   assertTrue (decide (compound = [["x"]] ∧ bitNots = [["x"]]))
     s!"compound and bit-not field writes changed: {reprStr compound}, {reprStr bitNots}"
   -- An element after a field checks: the Source types the member step and then the element. The
-  -- lowering refuses it (`lowerElements` takes a root and elements only), a gap the compiled tests
-  -- pin.
+  -- lowering reads the field and then writes the element (`lowerElements`), as the compiled tests
+  -- run it.
   let elementFunctions ← check "an element after a field" (String.intercalate "\n" [
     "struct Holder { xs: word[]; n: word; }",
     "function write(h: Holder) returns (word) { h.xs[1] = 7; return h.n; }"

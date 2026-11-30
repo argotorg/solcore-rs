@@ -92,6 +92,7 @@ import Solcore.Test.Frontend.Panic
 import Solcore.Test.Frontend.StandardMode
 import Solcore.Test.Frontend.MethodKeys
 import Solcore.Test.Frontend.DataArrays
+import Solcore.Test.Frontend.FieldElementWrites
 import Solcore.Test.Frontend.Spellings
 import Solcore.Test.Frontend.LocalExpressions
 import Solcore.Test.Frontend.WordOperators
@@ -1060,6 +1061,7 @@ def staticSemanticsSpineTests : IO Unit := do
   Tests.StandardMode.run
   Tests.MethodKeys.run
   Tests.DataArrays.run
+  Tests.FieldElementWrites.run
   Tests.Spellings.run
   Tests.ImportedResolutionConsumers.testImportedResolutionConsumers
   testProgramLoading

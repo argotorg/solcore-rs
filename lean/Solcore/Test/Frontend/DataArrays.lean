@@ -10,9 +10,9 @@ compiler gives such a data type a placeholder helper and checks that a compariso
 types with their own helpers, so a data type that holds an array no longer refuses every comparison
 of the program (`testCompiled`), and comparisons at two other data types and at `word` beside it
 keep their results (`testComparisons`). A comparison that reaches one, a mapping keyed by such a
-struct, stays refused while compiling, and so does an element written through a struct's field,
-which waits for the place lowering to take a field before an element (`testRefused`). The
-preparation itself is checked at `word` and at the struct (`testPrepare`).
+struct, stays refused while compiling (`testRefused`); an element written through a field is
+`Tests.FieldElementWrites`'. The preparation itself is checked at `word` and at the struct
+(`testPrepare`).
 -/
 
 set_option autoImplicit false
@@ -122,12 +122,8 @@ private def testComparisons : IO Unit :=
       "return xs[1] + 10 * p[Pair(1, a0)] + 100 * p[Pair(a0, 1)] + 1000 * t[Tag.T(a0)] + " ++
       "10000 * t[Tag.U(true)] + 100000 * t[Tag.U(false)]; }") [64035, 64035]
 
-/-- A comparison that reaches an array stays refused while compiling, and so does an element written
-through a struct's field, which upstream accepts: the place lowering takes an element after a local
-only (`projectedAssignment`). -/
+/-- A comparison that reaches an array stays refused while compiling. -/
 private def testRefused : IO Unit := do
-  expectRefused "D01 an element written through a struct's field" [holder]
-    "{ let h: Holder = Holder(new word[](3), 2); h.xs[1] = 5; return h.xs[1]; }" "compile"
   -- Its key comparison would compare the struct's array, which no helper does; upstream's newer
   -- pin refuses it too (`SC0406`).
   expectRefused "D10 a mapping keyed by a struct holding an array" [holder]
@@ -183,6 +179,6 @@ def run : IO Unit := do
   testRefused
   testPrepare
   IO.println ("arrays held in data values: read and beside an array's operations and other comparisons, " ++
-    "a write through a field and a key that holds one refused GREEN")
+    "and a key that holds one refused GREEN")
 
 end Tests.DataArrays

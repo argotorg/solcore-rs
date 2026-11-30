@@ -489,8 +489,8 @@ results: a struct parameter, result and pattern (`s05`, 4), a whole struct assig
 (`s08`, 5), and a struct of no fields made bare and by a call (`e01`, 1; `e07`, 7). A local's
 field writes give their rebuilt twins' results: a write and a read of both fields, a copy taken
 before, a parameter's write, a nested write, compound and in-place writes, writes in a loop and a
-branch, and a generic struct's field. An element after a field (`h.xs[1] = 7`) checks, and the
-lowering refuses it. -/
+branch, and a generic struct's field. An element after a field (`h.xs[1] = 7`) is written in the
+array the field holds. -/
 set_option autoImplicit false
 namespace Tests.SourceCompilerStructFields
 open Solcore Solcore.Frontend Tests.SourceCompilerFeatureSupport
@@ -583,20 +583,11 @@ def run : IO Unit := do
       "b.value = 8; return b.value; }", 8)]
   for (label, source, expected) in writes do
     require ((← probeResult label source) == scalar expected) s!"probe {label}'s result changed"
-  -- An element after a field checks, and the lowering refuses it: `lowerElements` takes a root
-  -- and elements only.
-  let elementProgram ← get "an element after a field, checking" (checkProgram {
-    entry := "main.solc", externalLibraries := []
-    mainSources := [{ path := "main.solc", content := "pragma solcore;\n" ++
-      "struct Holder { xs: word[]; n: word; }\nfunction main() returns (word) { " ++
-      "let h: Holder = Holder(new word[](3), 1); h.xs[1] = 7; return h.xs[1]; }" }] })
-  let elementSignature ← match elementProgram.signatures.functions.filter (·.name == "main") with
-    | [signature] => pure signature
-    | _ => throw (IO.userError "an element after a field lost its function")
-  match SourceCoreCompiler.compileChecked elementProgram
-      [SourceCoreCompiler.Seed.declaration elementSignature.id []] options with
-  | .error (.compilation _) => pure ()
-  | _ => throw (IO.userError "an element after a field reached a Core representation")
+  -- An element after a field: `lowerElements` reads the field on the root's value, which reaches
+  -- the array, a reference, and writes the element there.
+  require ((← probeResult "an element after a field" ("struct Holder { xs: word[]; n: word; }\n" ++
+      "function main() returns (word) { let h: Holder = Holder(new word[](3), 1); h.xs[1] = 7; " ++
+      "return h.xs[1]; }")) == scalar 7) "an element written after a field changed its result"
   IO.println "struct field reads and writes GREEN"
 end Tests.SourceCompilerStructFields
 end
