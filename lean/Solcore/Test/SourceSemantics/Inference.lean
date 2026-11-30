@@ -2610,7 +2610,13 @@ private def testDeferredIntegerLiteralOperatorRejections : IO Unit := do
       let hasUnknown (name : String) := errors.any fun error => match error with
         | .body { error := .unknownVariable actual, .. } => actual == name
         | _ => false
-      assertTrue (hasUnknown "&&" && hasUnknown "||" && hasUnknown "not")
+      -- `&&` and `||` infer their operands at `bool` (`logicalOperandExpected`), so the literal
+      -- local is refused where it meets `word`, as upstream refuses it (`SC0201`); `!` has no
+      -- builtin and stays unknown.
+      let mismatches := errors.filter fun error => match error with
+        | .body { error := .unification _, .. } => true
+        | _ => false
+      assertTrue (mismatches.length == 2 && hasUnknown "not")
         "a Bool-domain logical operator was deferred over a Word literal target"
   | .ok _ => throw (IO.userError
       "Bool-domain logical operators were accepted over Word literal targets")

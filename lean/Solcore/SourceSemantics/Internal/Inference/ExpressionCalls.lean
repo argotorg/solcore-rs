@@ -1861,9 +1861,11 @@ def ordinaryBinary_childProvenances
     (allocationEq : initial.allocateExpressionId = (id, allocated))
     (parentSuccess : Detail.inferExprFuel (fuel + 1) inferenceContext
       expression expected initial = .ok result)
-    (leftSuccess : Detail.inferExprFuel fuel inferenceContext left none
+    (leftSuccess : Detail.inferExprFuel fuel inferenceContext left
+        (Detail.logicalOperandExpected operator.value)
       allocated = .ok (leftResult, leftState))
-    (rightSuccess : Detail.inferExprFuel fuel inferenceContext right none
+    (rightSuccess : Detail.inferExprFuel fuel inferenceContext right
+        (Detail.logicalOperandExpected operator.value)
       leftState = .ok (rightResult, rightState))
     (operatorSuccess : Detail.inferBinaryOperator inferenceContext
       operator.value leftResult.type rightResult.type expected integerLiterals
@@ -1958,7 +1960,7 @@ def ordinaryBinary_childProvenances
   exact ({
     fuel
     expression := left
-    expected := none
+    expected := Detail.logicalOperandExpected operator.value
     initial := allocated
     final := leftState
     inferred := leftResult
@@ -1972,7 +1974,7 @@ def ordinaryBinary_childProvenances
   }, {
     fuel
     expression := right
-    expected := none
+    expected := Detail.logicalOperandExpected operator.value
     initial := leftState
     final := rightState
     inferred := rightResult
@@ -2153,9 +2155,11 @@ theorem ordinaryBinary_expressionTypingBase_under_ambient_bounded
     (allocationEq : initial.allocateExpressionId = (id, allocated))
     (parentSuccess : Detail.inferExprFuel (fuel + 1) inferenceContext
       expression expected initial = .ok result)
-    (leftSuccess : Detail.inferExprFuel fuel inferenceContext left none
+    (leftSuccess : Detail.inferExprFuel fuel inferenceContext left
+        (Detail.logicalOperandExpected operator.value)
       allocated = .ok (leftResult, leftState))
-    (rightSuccess : Detail.inferExprFuel fuel inferenceContext right none
+    (rightSuccess : Detail.inferExprFuel fuel inferenceContext right
+        (Detail.logicalOperandExpected operator.value)
       leftState = .ok (rightResult, rightState))
     (operatorSuccess : Detail.inferBinaryOperator inferenceContext
       operator.value leftResult.type rightResult.type expected integerLiterals
@@ -2359,7 +2363,7 @@ the node-prefix premise concerns only the pre-attachment traversal. -/
 theorem selectedBinary_argumentTypingBases_of_retainedChildren
     {parentFuel fuel : Nat}
     {inferenceContext : Frontend.SourceInference.Context}
-    {left right : Syntax.Expr}
+    {left right : Syntax.Expr} {operator : Syntax.Located Syntax.BinaryOp}
     {initial leftState rightState evidenceState :
       Frontend.SourceInference.State}
     {leftResult rightResult : InferredExpression}
@@ -2368,12 +2372,14 @@ theorem selectedBinary_argumentTypingBases_of_retainedChildren
     {active : SourceSemantics.Context} {substitution : Substitution}
     (fuel_lt : fuel < parentFuel)
     (initialBelow : initial.NodesBelowNextOccurrence)
-    (leftSuccess : Detail.inferExprFuel fuel inferenceContext left none
+    (leftSuccess : Detail.inferExprFuel fuel inferenceContext left
+        (Detail.logicalOperandExpected operator.value)
       initial = .ok (leftResult, leftState))
     (leftToRight : TypingSourceExtends (leftState.toTypedSource roots)
       (rightState.toTypedSource roots))
     (rightBelow : leftState.NodesBelowNextOccurrence)
-    (rightSuccess : Detail.inferExprFuel fuel inferenceContext right none
+    (rightSuccess : Detail.inferExprFuel fuel inferenceContext right
+        (Detail.logicalOperandExpected operator.value)
       leftState = .ok (rightResult, rightState))
     (leftIntegerSubset :
       leftState.integerLiterals ⊆ evidenceState.integerLiterals)
@@ -2400,7 +2406,7 @@ theorem selectedBinary_argumentTypingBases_of_retainedChildren
       semanticSource active substitution leftResult := childSound {
     fuel
     expression := left
-    expected := none
+    expected := Detail.logicalOperandExpected operator.value
     initial
     final := leftState
     inferred := leftResult
@@ -2416,7 +2422,7 @@ theorem selectedBinary_argumentTypingBases_of_retainedChildren
       semanticSource active substitution rightResult := childSound {
     fuel
     expression := right
-    expected := none
+    expected := Detail.logicalOperandExpected operator.value
     initial := leftState
     final := rightState
     inferred := rightResult

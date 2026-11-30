@@ -888,10 +888,12 @@ theorem ChildStep.local_suffix {parent child : CallIndex} (step : ChildStep pare
   | expression_binary_left accepted form allocation child =>
       all_goals simp only [CallIndex.Accepted] at *
       all_goals unfold inferExprFuel at accepted
+      all_goals simp only [form, allocation, child, bind, Except.bind] at accepted
       finish_local_suffix accepted
   | expression_binary_right accepted form allocation leftAccepted child =>
       all_goals simp only [CallIndex.Accepted] at *
       all_goals unfold inferExprFuel at accepted
+      all_goals simp only [form, allocation, leftAccepted, child, bind, Except.bind] at accepted
       finish_local_suffix accepted
   | expression_conditional_condition accepted form allocation child =>
       all_goals simp only [CallIndex.Accepted] at *

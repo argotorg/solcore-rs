@@ -843,8 +843,8 @@ inductive ChildStep : CallIndex → CallIndex → Prop where
       (accepted : (CallIndex.expression (fuel + 1) context source expected initial value final).Accepted)
       (form : source.value = .binary left operator right)
       (allocation : initial.allocateExpressionId = (id, allocated))
-      (child : (CallIndex.expression fuel context left none allocated leftValue leftState).Accepted) :
-      ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expression fuel context left none allocated leftValue leftState)
+      (child : (CallIndex.expression fuel context left (logicalOperandExpected operator.value) allocated leftValue leftState).Accepted) :
+      ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expression fuel context left (logicalOperandExpected operator.value) allocated leftValue leftState)
   | expression_binary_right
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
       {expected : Option Ty} {initial allocated final : State} {id : ExpressionId}
@@ -855,9 +855,10 @@ inductive ChildStep : CallIndex → CallIndex → Prop where
       (accepted : (CallIndex.expression (fuel + 1) context source expected initial value final).Accepted)
       (form : source.value = .binary left operator right)
       (allocation : initial.allocateExpressionId = (id, allocated))
-      (leftAccepted : inferExprFuel fuel context left none allocated = .ok (leftValue, leftState))
-      (child : (CallIndex.expression fuel context right none leftState rightValue rightState).Accepted) :
-      ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expression fuel context right none leftState rightValue rightState)
+      (leftAccepted : inferExprFuel fuel context left
+          (logicalOperandExpected operator.value) allocated = .ok (leftValue, leftState))
+      (child : (CallIndex.expression fuel context right (logicalOperandExpected operator.value) leftState rightValue rightState).Accepted) :
+      ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expression fuel context right (logicalOperandExpected operator.value) leftState rightValue rightState)
   | expression_conditional_condition
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
       {expected : Option Ty} {initial allocated final : State} {id : ExpressionId}

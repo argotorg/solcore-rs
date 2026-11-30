@@ -5855,6 +5855,80 @@ def runLeadingDotBooleans : IO Unit := do
     ["function bad() returns (word) { let b: bool = .true(1); return 1; }"]
   IO.println "SOURCE_CORE_LEADING_DOT_BOOLEANS_PASS: .true and .false through the public API, the booleans where an expected bool reaches them (a condition, a loop's condition, an annotated let, a result, an assignment, a conditional's condition and () after the name), and refused with no expected type, at Word, at a generic parameter, as an operand of == or ! and with an argument, as upstream refuses them (SC0224)"
 
+/-- `.true` and `.false` as an operand of `&&` or `||`, whose operands are inferred at `bool`, as
+upstream infers them (`ok_and_or_bool_operands`): upstream's probes `b01` to `b11`, `d01` and
+`d03` (`.upstream/lane-d-rows-8-13/dotbool-ops/probes-c/`). -/
+private def leadingDotOperandWorkspace : Workspace.RawWorkspace := workspaceOf [
+  "function pick(b: bool) returns (word) { if (b) { return 1; } return 2; }",
+  "function both() returns (word) { let b: bool = .true && .false; return pick(b); }",
+  "function either() returns (word) { let b: bool = .true || .false; return pick(b); }",
+  "function unannotated() returns (word) { let b = .false || .true; return pick(b); }",
+  "function localAnd() returns (word) { let x: bool = true; return pick(x && .true); }",
+  "function nested() returns (word) { return pick((.true && .false) || .true); }",
+  "function condition() returns (word) { if (.false || .true) { return 1; } return 2; }",
+  "function loops() returns (word) { let n: word = 0; while (.false && .true) { n = 1; } return n; }",
+  "function argument() returns (word) { return pick(.true || .false); }",
+  "function result(x: bool) returns (bool) { return .true && x; }",
+  "function resulted() returns (word) { return pick(result(true)); }",
+  "function conditional() returns (word) { let x: bool = false; return pick((x ? .true : .false) && .true); }",
+  "function grouped() returns (word) { return pick(((.true)) || false); }"]
+
+private def leadingDotOperandNames : List String :=
+  ["both", "either", "unannotated", "localAnd", "nested", "condition", "loops", "argument",
+    "resulted", "conditional", "grouped"]
+
+/-- A program's `Coerce` to `bool` reaches an operand of `&&` and `||`, as Lean's coercion reaches
+a condition and an annotated `let`; upstream refuses all of these (`SC0201`): probes `c02`, `c03`
+and `c05`. -/
+private def coercedOperandWorkspace : Workspace.RawWorkspace := workspaceOf [
+  "enum Choice { Choice(word) }",
+  "trait Coerce<a, b> { function coerce(x: a) returns (b); }",
+  "impl Coerce<Choice, bool> { function coerce(x: Choice) returns (bool) { return true; } }",
+  "function pick(b: bool) returns (word) { if (b) { return 1; } return 2; }",
+  "function left() returns (word) { let c: Choice = Choice.Choice(1); return pick(c && true); }",
+  "function right() returns (word) { let c: Choice = Choice.Choice(1); return pick(.false || c); }",
+  "function arm() returns (word) { let c: Choice = Choice.Choice(1); let x: bool = true; return pick((x ? c : .false) && .true); }"]
+
+/-- The checker refuses the program: inference, or the trait resolution of a literal at `bool`. -/
+private def refusedOperand (label : String) (lines : List String) : IO Unit :=
+  match checkProgram (workspaceOf lines) with
+  | .ok _ => throw (IO.userError s!"{label} was accepted")
+  | .error _ => pure ()
+
+/-- Runs each named root of a compiled workspace and checks its word. -/
+private def runOperandRoots (label : String) (workspace : Workspace.RawWorkspace)
+    (cases : List (String × Nat)) : IO Unit := do
+  let program ← get s!"{label} check" (checkProgram workspace)
+  let names := cases.map (·.1)
+  let seeds ← names.mapM (seed program)
+  let compiled ← get s!"{label} compilation"
+    (compile workspace seeds {specializationBudget := 256, compilationFuel := 1000})
+  let mut session ← boot (← compiled.open)
+  for ((name, expected), index) in cases.zipIdx do
+    let key ← match compiled.keys[index]? with
+      | some key => pure key
+      | none => throw (IO.userError s!"{label} root {name} missing")
+    let completed ← execute session key []
+    require (completed.value == word expected) s!"{name} gave {reprStr completed.value}"
+    session := completed.session
+  let _ := session
+
+/-- Leading-dot booleans as operands of `&&` and `||` through the public API: the booleans, at
+upstream's results; `.true && 5`, `w || .false` at a `word` and `.yes && true` refused, as upstream
+refuses them; and the one difference from upstream, a program's `Coerce` to `bool` at an operand,
+accepted. -/
+def runLeadingDotBooleanOperands : IO Unit := do
+  runOperandRoots "leading-dot operands" leadingDotOperandWorkspace
+    (leadingDotOperandNames.zip [2, 1, 1, 1, 1, 1, 0, 1, 1, 2, 1])
+  refusedOperand "a word literal operand"
+    ["function bad() returns (word) { let b: bool = .true && 5; return 1; }"]
+  refusedOperand "a word operand"
+    ["function bad() returns (word) { let w: word = 1; let b: bool = w || .false; return 1; }"]
+  refusedOperand "an unknown leading dot"
+    ["function bad() returns (word) { let b: bool = .yes && true; return 1; }"]
+  runOperandRoots "coerced operands" coercedOperandWorkspace [("left", 1), ("right", 1), ("arm", 1)]
+  IO.println "SOURCE_CORE_LEADING_DOT_OPERANDS_PASS: .true and .false as operands of && and || through the public API, the booleans at upstream's results (b01 to b11, d01, d03), a word literal, a word and an unknown leading dot refused as upstream refuses them, and a program's Coerce to bool at an operand accepted, where upstream refuses it (SC0201)"
+
 /-- The booleans' leading-dot patterns: `case .true` and `case .false` at a `bool` scrutinee are the
 booleans, as upstream reads a leading dot at `bool` (`builtin_ctor_for_expected`), beside a bare
 `false`, inside a tuple, a payload and an enum's leading-dot constructors, and at a call's result;
@@ -7140,6 +7214,7 @@ def run : IO Unit := do
   runMatchCoverage
   runCallLookup
   runLeadingDotBooleans
+  runLeadingDotBooleanOperands
   runLeadingDotBoolPatterns
   runArgumentHints
   runNonFinalReturns

@@ -1622,8 +1622,10 @@ theorem inferExprFuel_binary_formation
     {context : SourceInference.Context} {fuel : Nat} {expression left right : Syntax.Expr}
     {operator : Syntax.Located Syntax.BinaryOp} {expected : Option Ty} {initial : State}
     (form : expression.value = .binary left operator right)
-    (leftIH : InferExprFuelFormation semantic outer fuel context left none initial.allocateExpressionId.2)
-    (rightIH : ∀ state, InferExprFuelFormation semantic outer fuel context right none state) :
+    (leftIH : InferExprFuelFormation semantic outer fuel context left
+      (logicalOperandExpected operator.value) initial.allocateExpressionId.2)
+    (rightIH : ∀ state, InferExprFuelFormation semantic outer fuel context right
+      (logicalOperandExpected operator.value) state) :
     InferExprFuelFormation semantic outer (fuel+1) context expression expected initial := by
   intro ready nodes formed formation expectedBelow expectedFormed result success continuation captures
   let id := initial.allocateExpressionId.1
@@ -1632,21 +1634,23 @@ theorem inferExprFuel_binary_formation
   have allocation := expression_allocation_normalized allocationEq ready nodes formed
   unfold inferExprFuel at success
   simp only [allocationEq, form, bind, Except.bind] at success
-  cases leftRun : inferExprFuel fuel context left none allocated with
+  cases leftRun : inferExprFuel fuel context left
+      (logicalOperandExpected operator.value) allocated with
   | error error => simp [leftRun] at success
   | ok pair =>
     rcases pair with ⟨leftValue, leftState⟩
     simp only [leftRun] at success
     have leftProperties := inferExprFuel_inferenceProperties allocation.1
-      formation.validated formation.functionShapes (by simp) leftRun
+      formation.validated formation.functionShapes (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _)) leftRun
     have leftNodes := (inferExprFuel_occurrenceBoundExtends leftRun).nodesBelowNextOccurrence allocation.2.1
-    cases rightRun : inferExprFuel fuel context right none leftState with
+    cases rightRun : inferExprFuel fuel context right
+        (logicalOperandExpected operator.value) leftState with
     | error error => simp [rightRun] at success
     | ok pair =>
       rcases pair with ⟨rightValue, rightState⟩
       simp only [rightRun] at success
       have rightProperties := inferExprFuel_inferenceProperties leftProperties.2.1
-        formation.validated formation.functionShapes (by simp) rightRun
+        formation.validated formation.functionShapes (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _)) rightRun
       have expectedRight : ∀ type ∈ expected, type.VariablesBelow rightState.inference.next :=
         fun type member => (expectedBelow type member).weaken (leftProperties.1.trans rightProperties.1).next_le
       have argumentsBelow : ∀ argument ∈ [leftValue, rightValue], argument.type.VariablesBelow rightState.inference.next := by
@@ -1665,9 +1669,12 @@ theorem inferExprFuel_binary_formation
           rightCapture.of_prefix (inferExprFuel_preserves_nodesPrefix
             (result := (rightValue, rightState)) rightRun (List.prefix_refl _) leftNodes (Nat.le_refl _))
         have leftFormation := leftIH allocation.1 allocation.2.1 allocation.2.2.1 formation
-          (by simp) (by simp) _ leftRun (rightContinuation.trans rightProperties.1.substitution_extends) leftCapture
+          (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+          (logicalOperandExpected_forall operator.value (.bool formation.scope.binders)) _ leftRun
+          (rightContinuation.trans rightProperties.1.substitution_extends) leftCapture
         have rightFormation := rightIH leftState leftProperties.2.1 leftNodes leftFormation.2 formation
-          (by simp) (by simp) _ rightRun rightContinuation rightCapture
+          (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+          (logicalOperandExpected_forall operator.value (.bool formation.scope.binders)) _ rightRun rightContinuation rightCapture
         refine ⟨?_, rightFormation.2⟩
         intro argument member
         rcases List.mem_cons.mp member with rfl | tail

@@ -5237,14 +5237,16 @@ private theorem inference_anchoredNodePrefixExtends :
       allocateExpressionId_success_anchoredNodePrefixExtends allocationEq
     unfold inferExprFuel at success
     simp only [allocationEq, expressionEq, bind, Except.bind] at success
-    cases leftResult : inferExprFuel fuel context left none allocated with
+    cases leftResult : inferExprFuel fuel context left
+        (logicalOperandExpected operator.value) allocated with
     | error error =>
         simp [leftResult, bind, Except.bind] at success
     | ok leftPair =>
         rcases leftPair with ⟨inferredLeft, leftState⟩
         simp only [leftResult, bind, Except.bind, Prod.eta] at success
         have leftExtends := leftInduction (inferredLeft, leftState) leftResult
-        cases rightResult : inferExprFuel fuel context right none leftState with
+        cases rightResult : inferExprFuel fuel context right
+            (logicalOperandExpected operator.value) leftState with
         | error error =>
             simp [rightResult, bind, Except.bind] at success
         | ok rightPair =>

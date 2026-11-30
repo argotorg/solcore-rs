@@ -2827,32 +2827,50 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
       exact wellFormed
     unfold inferExprFuel at success
     simp only [allocationEq, expressionEq, bind, Except.bind] at success
-    cases leftResult : inferExprFuel fuel context left none allocated with
+    cases leftResult : inferExprFuel fuel context left
+        (logicalOperandExpected operator.value) allocated with
     | error error =>
         simp [leftResult] at success
     | ok leftPair =>
         rcases leftPair with ⟨inferredLeft, leftState⟩
         simp only [leftResult] at success
-        have leftPrivacy := inferExprFuel_private protectedVars fuel context left none allocated allocationProperties.2 wfAllocated boundAllocated allocationPrivacy.2.1
-          catalog validated canonical (by simp) (by simp) (inferredLeft, leftState) leftResult
+        have leftPrivacy := inferExprFuel_private protectedVars fuel context left
+          (logicalOperandExpected operator.value) allocated allocationProperties.2 wfAllocated boundAllocated allocationPrivacy.2.1
+          catalog validated canonical
+            (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+            (logicalOperandExpected_forall operator.value (safe_closed _ _ (Ty.variablesBelow_constructor 0 _)))
+            (inferredLeft, leftState) leftResult
         have leftFixed := leftInduction allocationProperties.2 wfAllocated boundAllocated allocationPrivacy.2.1 fixedAllocated
-          catalog validated canonical (by simp) (by simp) (inferredLeft, leftState) leftResult
-        have leftProperties := inferExprFuel_inferenceProperties allocationProperties.2 validated canonical (by simp) leftResult
-        cases rightResult : inferExprFuel fuel context right none leftState with
+          catalog validated canonical
+            (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+            (logicalOperandExpected_forall operator.value (safe_closed _ _ (Ty.variablesBelow_constructor 0 _)))
+            (inferredLeft, leftState) leftResult
+        have leftProperties := inferExprFuel_inferenceProperties allocationProperties.2 validated canonical
+            (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _)) leftResult
+        cases rightResult : inferExprFuel fuel context right
+            (logicalOperandExpected operator.value) leftState with
         | error error =>
             simp [rightResult] at success
         | ok rightPair =>
             rcases rightPair with ⟨inferredRight, rightState⟩
             simp only [rightResult] at success
-            have rightPrivacy := inferExprFuel_private protectedVars fuel context right none leftState leftProperties.2.1
+            have rightPrivacy := inferExprFuel_private protectedVars fuel context right
+              (logicalOperandExpected operator.value) leftState leftProperties.2.1
               ((inferExprFuel_direct_progress leftResult).wellFormed wfAllocated)
               (fun metavariable member => Nat.lt_of_lt_of_le (boundAllocated metavariable member) leftProperties.1.next_le)
-              leftPrivacy.2.2.1 catalog validated canonical (by simp) (by simp) (inferredRight, rightState) rightResult
+              leftPrivacy.2.2.1 catalog validated canonical
+                (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+                (logicalOperandExpected_forall operator.value (safe_closed _ _ (Ty.variablesBelow_constructor 0 _)))
+                (inferredRight, rightState) rightResult
             have rightFixed := rightInduction leftState leftProperties.2.1
               ((inferExprFuel_direct_progress leftResult).wellFormed wfAllocated)
               (fun metavariable member => Nat.lt_of_lt_of_le (boundAllocated metavariable member) leftProperties.1.next_le)
-              leftPrivacy.2.2.1 leftFixed catalog validated canonical (by simp) (by simp) (inferredRight, rightState) rightResult
-            have rightProperties := inferExprFuel_inferenceProperties leftProperties.2.1 validated canonical (by simp) rightResult
+              leftPrivacy.2.2.1 leftFixed catalog validated canonical
+                (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+                (logicalOperandExpected_forall operator.value (safe_closed _ _ (Ty.variablesBelow_constructor 0 _)))
+                (inferredRight, rightState) rightResult
+            have rightProperties := inferExprFuel_inferenceProperties leftProperties.2.1 validated canonical
+                (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _)) rightResult
             have beforeRight := allocationPrivacy.1.trans (leftPrivacy.1.trans rightPrivacy.1)
             have expectedSafeAtRight : ∀ type ∈ expected, Safe protectedVars rightState type :=
               fun type member => beforeRight _ (expectedSafe _ member)

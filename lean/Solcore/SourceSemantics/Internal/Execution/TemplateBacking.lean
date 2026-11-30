@@ -358,10 +358,10 @@ theorem expression_binary_left
       (accepted : (CallIndex.expression (fuel + 1) context source expected initial value final).Accepted)
       (form : source.value = .binary left operator right)
       (allocation : initial.allocateExpressionId = (id, allocated))
-      (child : (CallIndex.expression fuel context left none allocated leftValue leftState).Accepted)
+      (child : (CallIndex.expression fuel context left (logicalOperandExpected operator.value) allocated leftValue leftState).Accepted)
       (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs)
-      (backed : LiveTemplatesBacked initial) : LiveTemplatesBacked (CallIndex.expression fuel context left none allocated leftValue leftState).initial := by
-  have step : ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expression fuel context left none allocated leftValue leftState) := .expression_binary_left accepted form allocation child
+      (backed : LiveTemplatesBacked initial) : LiveTemplatesBacked (CallIndex.expression fuel context left (logicalOperandExpected operator.value) allocated leftValue leftState).initial := by
+  have step : ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expression fuel context left (logicalOperandExpected operator.value) allocated leftValue leftState) := .expression_binary_left accepted form allocation child
   have childInputs := step.inputs inputs
   have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
   subst allocated
@@ -502,11 +502,12 @@ theorem expression_binary_right
       (accepted : (CallIndex.expression (fuel + 1) context source expected initial value final).Accepted)
       (form : source.value = .binary left operator right)
       (allocation : initial.allocateExpressionId = (id, allocated))
-      (leftAccepted : inferExprFuel fuel context left none allocated = .ok (leftValue, leftState))
-      (child : (CallIndex.expression fuel context right none leftState rightValue rightState).Accepted)
+      (leftAccepted : inferExprFuel fuel context left
+          (logicalOperandExpected operator.value) allocated = .ok (leftValue, leftState))
+      (child : (CallIndex.expression fuel context right (logicalOperandExpected operator.value) leftState rightValue rightState).Accepted)
       (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs)
-      (backed : LiveTemplatesBacked initial) : LiveTemplatesBacked (CallIndex.expression fuel context right none leftState rightValue rightState).initial := by
-  have step : ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expression fuel context right none leftState rightValue rightState) := .expression_binary_right accepted form allocation leftAccepted child
+      (backed : LiveTemplatesBacked initial) : LiveTemplatesBacked (CallIndex.expression fuel context right (logicalOperandExpected operator.value) leftState rightValue rightState).initial := by
+  have step : ChildStep (CallIndex.expression (fuel + 1) context source expected initial value final) (CallIndex.expression fuel context right (logicalOperandExpected operator.value) leftState rightValue rightState) := .expression_binary_right accepted form allocation leftAccepted child
   have childInputs := step.inputs inputs
   have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
   subst allocated

@@ -3456,8 +3456,11 @@ mutual
                     inferred.state
       | .binary left operator right => do
           let integerLiteralStart := state.integerLiterals.length
-          let (left, state) ← inferExprFuel fuel context left none state
-          let (right, state) ← inferExprFuel fuel context right none state
+          -- The operands of `&&` and `||` at `bool` (`logicalOperandExpected`).
+          let (left, state) ←
+            inferExprFuel fuel context left (logicalOperandExpected operator.value) state
+          let (right, state) ←
+            inferExprFuel fuel context right (logicalOperandExpected operator.value) state
           let integerLiterals :=
             relevantIntegerLiterals state integerLiteralStart [left, right]
           match binaryOperatorDispatch operator.value with

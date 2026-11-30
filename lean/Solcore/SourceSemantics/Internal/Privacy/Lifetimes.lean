@@ -552,8 +552,10 @@ theorem binary_left
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
     (form : source.value = .binary left operator right)
     (allocation : initial.allocateExpressionId = (id, allocated))
-    (leftAccepted : inferExprFuel fuel context left none allocated = .ok leftResult)
-    (rightAccepted : inferExprFuel fuel context right none leftResult.2 = .ok rightResult)
+    (leftAccepted : inferExprFuel fuel context left
+        (logicalOperandExpected operator.value) allocated = .ok leftResult)
+    (rightAccepted : inferExprFuel fuel context right
+        (logicalOperandExpected operator.value) leftResult.2 = .ok rightResult)
     (accepted : inferExprFuel (fuel + 1) context source expected initial = .ok final)
     (lifetime : GeneralizationLifetime event allocated.inference.next leftResult.2 [leftResult.1.type]) :
     GeneralizationLifetime event initial.inference.next final.2 [final.1.type] := by
@@ -564,15 +566,19 @@ theorem binary_left
   have lifetime : GeneralizationLifetime event initial.inference.next leftResult.2 [leftResult.1.type] := by
     simpa only [sameNext] using lifetime
   have leftProperties := inferExprFuel_inferenceProperties
-    (allocatedEq ▸ ready.allocateExpressionId) catalog.formation catalog.canonical (by simp) leftAccepted
+    (allocatedEq ▸ ready.allocateExpressionId) catalog.formation catalog.canonical
+    (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _)) leftAccepted
   have rightProperties := inferExprFuel_inferenceProperties leftProperties.2.1
-    catalog.formation catalog.canonical (by simp) rightAccepted
+    catalog.formation catalog.canonical (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+    rightAccepted
   have allocatedWellFormed : allocated.RequirementsWellFormed := by
     rw [allocatedEq]
     exact wellFormed
   have leftWellFormed := (inferExprFuel_direct_progress leftAccepted).wellFormed allocatedWellFormed
   have afterRight := lifetime.inferExpr leftProperties.2.1 leftWellFormed catalog
-    (by simp) (by simp) rightAccepted
+    (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+    (logicalOperandExpected_forall operator.value
+      (lifetime.older _ (Ty.variablesBelow_constructor _ _))) rightAccepted
   obtain ⟨actualLeft, leftState, actualRight, rightState, actualLeftAccepted, actualRightAccepted, dispatch⟩ :=
     inferExprFuel_success_binary_facts form allocation accepted
   have sameLeft := Except.ok.inj (actualLeftAccepted.symm.trans leftAccepted)
@@ -594,8 +600,10 @@ theorem binary_right
     (expectedBelow : ∀ type ∈ expected, type.VariablesBelow initial.inference.next)
     (form : source.value = .binary left operator right)
     (allocation : initial.allocateExpressionId = (id, allocated))
-    (leftAccepted : inferExprFuel fuel context left none allocated = .ok leftResult)
-    (rightAccepted : inferExprFuel fuel context right none leftResult.2 = .ok rightResult)
+    (leftAccepted : inferExprFuel fuel context left
+        (logicalOperandExpected operator.value) allocated = .ok leftResult)
+    (rightAccepted : inferExprFuel fuel context right
+        (logicalOperandExpected operator.value) leftResult.2 = .ok rightResult)
     (accepted : inferExprFuel (fuel + 1) context source expected initial = .ok final)
     (lifetime : GeneralizationLifetime event leftResult.2.inference.next rightResult.2 [rightResult.1.type]) :
     GeneralizationLifetime event initial.inference.next final.2 [final.1.type] := by
@@ -604,9 +612,11 @@ theorem binary_right
   have sameNext : allocated.inference.next = initial.inference.next := by
     rw [allocatedEq]; rfl
   have leftProperties := inferExprFuel_inferenceProperties
-    (allocatedEq ▸ ready.allocateExpressionId) catalog.formation catalog.canonical (by simp) leftAccepted
+    (allocatedEq ▸ ready.allocateExpressionId) catalog.formation catalog.canonical
+    (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _)) leftAccepted
   have rightProperties := inferExprFuel_inferenceProperties leftProperties.2.1
-    catalog.formation catalog.canonical (by simp) rightAccepted
+    catalog.formation catalog.canonical (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+    rightAccepted
   have both := lifetime.replaceOutputs (values := [leftResult.1.type, rightResult.1.type]) (by
     intro type member
     rcases List.mem_cons.mp member with rfl | member

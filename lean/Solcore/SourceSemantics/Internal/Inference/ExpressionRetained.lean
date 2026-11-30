@@ -1191,7 +1191,7 @@ coverage for the actual operand roots in the eventual evidence source. -/
 theorem selectedBinary_argumentTypingBasesValid_under_covered_retained_bounded
     {parentFuel fuel : Nat}
     {inferenceContext : Frontend.SourceInference.Context}
-    {left right : Syntax.Expr}
+    {left right : Syntax.Expr} {operator : Syntax.Located Syntax.BinaryOp}
     {initial leftState rightState evidenceState :
       Frontend.SourceInference.State}
     {leftResult rightResult : InferredExpression}
@@ -1205,7 +1205,8 @@ theorem selectedBinary_argumentTypingBasesValid_under_covered_retained_bounded
       active)
     (leftInitialBindersBelow : initial.LocalBindersBelowNextLocal)
     (initialBelow : initial.NodesBelowNextOccurrence)
-    (leftSuccess : Detail.inferExprFuel fuel inferenceContext left none
+    (leftSuccess : Detail.inferExprFuel fuel inferenceContext left
+        (Detail.logicalOperandExpected operator.value)
       initial = .ok (leftResult, leftState))
     (leftToRight : TypingSourceExtends (leftState.toTypedSource roots)
       (rightState.toTypedSource roots))
@@ -1214,7 +1215,8 @@ theorem selectedBinary_argumentTypingBasesValid_under_covered_retained_bounded
     (rightInitialInvariant : ActiveLocalContextInvariant leftState substitution
       active)
     (rightInitialBindersBelow : leftState.LocalBindersBelowNextLocal)
-    (rightSuccess : Detail.inferExprFuel fuel inferenceContext right none
+    (rightSuccess : Detail.inferExprFuel fuel inferenceContext right
+        (Detail.logicalOperandExpected operator.value)
       leftState = .ok (rightResult, rightState))
     (leftIntegerPatternsSubset :
       leftState.integerPatterns ⊆ evidenceState.integerPatterns)
@@ -1249,7 +1251,7 @@ theorem selectedBinary_argumentTypingBasesValid_under_covered_retained_bounded
       semanticSource active substitution leftResult := childSound {
     fuel
     expression := left
-    expected := none
+    expected := Detail.logicalOperandExpected operator.value
     initial
     final := leftState
     inferred := leftResult
@@ -1260,16 +1262,15 @@ theorem selectedBinary_argumentTypingBasesValid_under_covered_retained_bounded
     integerPatternsSubset := leftIntegerPatternsSubset
     integerLiteralsSubset := leftIntegerSubset
     requirementsSubset := leftRequirementsSubset
-  } leftInitialReady (by
-      intro expectedType member
-      simp at member)
+  } leftInitialReady (Detail.logicalOperandExpected_forall operator.value
+      (Ty.variablesBelow_constructor _ _))
     leftInitialInvariant leftInitialBindersBelow leftRetained
     leftChildrenRetained leftCovered
   have rightBase : ExpressionTypingBase (rightState.toTypedSource roots)
       semanticSource active substitution rightResult := childSound {
     fuel
     expression := right
-    expected := none
+    expected := Detail.logicalOperandExpected operator.value
     initial := leftState
     final := rightState
     inferred := rightResult
@@ -1280,9 +1281,8 @@ theorem selectedBinary_argumentTypingBasesValid_under_covered_retained_bounded
     integerPatternsSubset := rightIntegerPatternsSubset
     integerLiteralsSubset := rightIntegerSubset
     requirementsSubset := rightRequirementsSubset
-  } rightInitialReady (by
-      intro expectedType member
-      simp at member)
+  } rightInitialReady (Detail.logicalOperandExpected_forall operator.value
+      (Ty.variablesBelow_constructor _ _))
     rightInitialInvariant rightInitialBindersBelow rightRetained
     rightChildrenRetained rightCovered
   exact .cons (leftBase.weakenNodeSource leftToRight.nodes_prefix)
@@ -1502,6 +1502,7 @@ theorem
     inferExprFuel_selectFunctionCandidateFrom_withExpected_recordSelectedCallResult_success_selectedBinary_expressionTypingBase_under_covered_retained_bounded
     {parentFuel fuel : Nat}
     {inferenceContext : Frontend.SourceInference.Context}
+    {operator : Syntax.Located Syntax.BinaryOp}
     {leftSource rightSource source callee : Syntax.Expr}
     {name : String} {candidates : List ProgramFunctionSignature}
     {expected : Option TypeSystem.Ty}
@@ -1521,10 +1522,10 @@ theorem
     {semanticSource evidenceSource : TypedSource}
     {closedVariables : List TypeSystem.TypeVarId}
     (fuel_lt : fuel < parentFuel)
-    (leftSuccess : Detail.inferExprFuel fuel inferenceContext leftSource none
-      initial = .ok (left, leftState))
-    (rightSuccess : Detail.inferExprFuel fuel inferenceContext rightSource none
-      leftState = .ok (right, rightState))
+    (leftSuccess : Detail.inferExprFuel fuel inferenceContext leftSource
+      (Detail.logicalOperandExpected operator.value) initial = .ok (left, leftState))
+    (rightSuccess : Detail.inferExprFuel fuel inferenceContext rightSource
+      (Detail.logicalOperandExpected operator.value) leftState = .ok (right, rightState))
     (selectionSuccess : Detail.selectFunctionCandidateFrom inferenceContext
       name candidates [left, right] integerLiteralOrigins call (some .bool)
       rightState = .ok attempt)
@@ -1617,7 +1618,7 @@ theorem
     (Detail.recordSelectedCallResult_success_nodes recordEq).1
   subst result
   have leftProperties := Detail.inferExprFuel_inferenceProperties
-    initialReady signatureFormation functionsCanonical (by simp) leftSuccess
+    initialReady signatureFormation functionsCanonical (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _)) leftSuccess
   have leftBelow : leftState.NodesBelowNextOccurrence :=
     (Detail.inferExprFuel_occurrenceBoundExtends leftSuccess
       ).nodesBelowNextOccurrence initialBelow
@@ -1628,7 +1629,7 @@ theorem
     Detail.inferExprFuel_preserves_localBindersBelowNextLocal
       initialBindersBelow leftSuccess
   have rightProperties := Detail.inferExprFuel_inferenceProperties
-    leftProperties.2.1 signatureFormation functionsCanonical (by simp)
+    leftProperties.2.1 signatureFormation functionsCanonical (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
       rightSuccess
   have leftToRight : TypingSourceExtends (leftState.toTypedSource roots)
       (rightState.toTypedSource roots) :=

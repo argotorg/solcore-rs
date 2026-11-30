@@ -363,11 +363,11 @@ theorem expression_binary_left
       (_accepted : (CallIndex.expression (fuel + 1) context source expected initial value final).Accepted)
       (_form : source.value = .binary left operator right)
       (allocation : initial.allocateExpressionId = (id, allocated))
-      (_child : (CallIndex.expression fuel context left none allocated leftValue leftState).Accepted)
-      (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs) : (CallIndex.expression fuel context left none allocated leftValue leftState).Inputs := by
+      (_child : (CallIndex.expression fuel context left (logicalOperandExpected operator.value) allocated leftValue leftState).Accepted)
+      (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs) : (CallIndex.expression fuel context left (logicalOperandExpected operator.value) allocated leftValue leftState).Inputs := by
   have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
   subst allocated
-  exact ⟨inputs.ready.allocateExpressionId, inputs.wellFormed, inputs.catalog, (by intro type member; cases member)⟩
+  exact ⟨inputs.ready.allocateExpressionId, inputs.wellFormed, inputs.catalog, (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))⟩
 
 theorem expression_index_base
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}
@@ -473,15 +473,16 @@ theorem expression_binary_right
       (_accepted : (CallIndex.expression (fuel + 1) context source expected initial value final).Accepted)
       (_form : source.value = .binary left operator right)
       (allocation : initial.allocateExpressionId = (id, allocated))
-      (leftAccepted : inferExprFuel fuel context left none allocated = .ok (leftValue, leftState))
-      (_child : (CallIndex.expression fuel context right none leftState rightValue rightState).Accepted)
-      (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs) : (CallIndex.expression fuel context right none leftState rightValue rightState).Inputs := by
+      (leftAccepted : inferExprFuel fuel context left
+          (logicalOperandExpected operator.value) allocated = .ok (leftValue, leftState))
+      (_child : (CallIndex.expression fuel context right (logicalOperandExpected operator.value) leftState rightValue rightState).Accepted)
+      (inputs : (CallIndex.expression (fuel + 1) context source expected initial value final).Inputs) : (CallIndex.expression fuel context right (logicalOperandExpected operator.value) leftState rightValue rightState).Inputs := by
   have same : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocation).symm
   subst allocated
   have properties := inferExprFuel_inferenceProperties inputs.ready.allocateExpressionId
-    inputs.catalog.formation inputs.catalog.canonical (by intro type member; cases member) leftAccepted
+    inputs.catalog.formation inputs.catalog.canonical (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _)) leftAccepted
   exact ⟨properties.2.1, (inferExprFuel_direct_progress leftAccepted).wellFormed inputs.wellFormed,
-    inputs.catalog, (by intro type member; cases member)⟩
+    inputs.catalog, (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))⟩
 
 theorem expression_call_callee
       {fuel : Nat} {context : SourceInference.Context} {source : Syntax.Expr}

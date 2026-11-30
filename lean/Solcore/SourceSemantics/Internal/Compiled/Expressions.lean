@@ -644,11 +644,15 @@ theorem expressionRetained_binary_operator_for
     {left right : InferredExpression}
     {operatorResult : Detail.OperatorInferenceResult}
     (allocationEq : initial.allocateExpressionId = (id, allocated))
-    (leftSuccess : Detail.inferExprFuel childFuel inferenceContext leftExpression none allocated = .ok (left, leftState))
-    (rightSuccess : Detail.inferExprFuel childFuel inferenceContext rightExpression none leftState = .ok (right, rightState))
-    (leftHere : provenance (.expression childFuel inferenceContext leftExpression none
+    (leftSuccess : Detail.inferExprFuel childFuel inferenceContext leftExpression
+        (Detail.logicalOperandExpected operator.value) allocated = .ok (left, leftState))
+    (rightSuccess : Detail.inferExprFuel childFuel inferenceContext rightExpression
+        (Detail.logicalOperandExpected operator.value) leftState = .ok (right, rightState))
+    (leftHere : provenance (.expression childFuel inferenceContext leftExpression
+        (Detail.logicalOperandExpected operator.value)
       allocated left leftState))
-    (rightHere : provenance (.expression childFuel inferenceContext rightExpression none
+    (rightHere : provenance (.expression childFuel inferenceContext rightExpression
+        (Detail.logicalOperandExpected operator.value)
       leftState right rightState))
     (operatorSuccess : Detail.inferBinaryOperator inferenceContext operator.value left.type right.type expected
       (Detail.relevantIntegerLiterals rightState allocated.integerLiterals.length [left, right])
@@ -690,9 +694,11 @@ theorem expressionRetained_binary_operator_for
     rw [← show initial.allocateExpressionId.2 = allocated from congrArg Prod.snd allocationEq]
     exact boundary.operational.allocateExpressionId
   have leftProperties := Detail.inferExprFuel_inferenceProperties allocatedInvariant.ready
-    signatureFormation functionsCanonical (by simp) leftSuccess
+    signatureFormation functionsCanonical (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+      leftSuccess
   have rightProperties := Detail.inferExprFuel_inferenceProperties leftProperties.2.1
-    signatureFormation functionsCanonical (by simp) rightSuccess
+    signatureFormation functionsCanonical (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+      rightSuccess
   have allocatedExpected : ∀ type ∈ expected, type.VariablesBelow allocated.inference.next := by
     rw [allocateExpressionId_inferenceNext_eq allocationEq]
     exact expectedBelow
@@ -754,18 +760,25 @@ theorem expressionRetained_binary_operator_for
     invariant := allocatedInvariant
     actual := boundary.actual
     operational := allocatedOperational
-    expectedBelow := by simp
-    expectedAdmissible := by simp
-    expectedSafe := by simp
+    expectedBelow := (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+    expectedAdmissible := Detail.logicalOperandExpected_forall operator.value (TypeAdmissible.bool
+        (boundary.invariant.typeParameterBinders (by simpa only [boundary.scope.owner,
+          boundary.scope.parameters] using boundary.scope.canonical checked)))
+    expectedSafe := (fun _ _ => Detail.logicalOperandExpected_forall operator.value
+        (ProtectedVariables.safe_closed _ _ (Ty.variablesBelow_constructor 0 _)))
     integerPatterns := ((Detail.inferExprFuel_integerPatterns_subset rightSuccess).trans rightPatterns)
     integerLiterals := ((Detail.inferExprFuel_integerLiterals_subset rightSuccess).trans rightLiterals)
     requirements := ((Detail.inferExprFuel_requirements_subset rightSuccess).trans rightRequirements)
     covered := covered.expressionChild resources.graph_closed (boundary.directChildren leftEdge)
     actualCovered := actualCovered.directChild (boundary.directChildren leftEdge)
     rawSubtree := (rawProper.childSubtree leftEdge).monoBefore leftToParent } : RootedExpressionBoundary _ _ _ _ _ _ _ _ _ _)
-  have leftInvariant := allocatedInvariant.ofExpression signatureFormation functionsCanonical (by simp) leftExtension leftSuccess
+  have leftInvariant := allocatedInvariant.ofExpression signatureFormation functionsCanonical
+      (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _)) leftExtension leftSuccess
   have leftOperational := allocatedOperational.ofExpression allocatedInvariant.ready catalog
-    signatureFormation functionsCanonical (by simp) (by simp) leftSuccess
+    signatureFormation functionsCanonical
+      (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+      (fun _ _ => Detail.logicalOperandExpected_forall operator.value
+        (ProtectedVariables.safe_closed _ _ (Ty.variablesBelow_constructor 0 _))) leftSuccess
   have rightTyped := expressionRooted_of_retained_for checked recursive rightHere ({
     accepted := rightSuccess
     interfaces := boundary.interfaces
@@ -774,9 +787,12 @@ theorem expressionRetained_binary_operator_for
     invariant := leftInvariant
     actual := boundary.actual
     operational := leftOperational
-    expectedBelow := by simp
-    expectedAdmissible := by simp
-    expectedSafe := by simp
+    expectedBelow := (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+    expectedAdmissible := Detail.logicalOperandExpected_forall operator.value (TypeAdmissible.bool
+        (boundary.invariant.typeParameterBinders (by simpa only [boundary.scope.owner,
+          boundary.scope.parameters] using boundary.scope.canonical checked)))
+    expectedSafe := (fun _ _ => Detail.logicalOperandExpected_forall operator.value
+        (ProtectedVariables.safe_closed _ _ (Ty.variablesBelow_constructor 0 _)))
     integerPatterns := rightPatterns
     integerLiterals := rightLiterals
     requirements := rightRequirements
@@ -853,8 +869,10 @@ theorem expressionRetained_binary_operator
     {left right : InferredExpression}
     {operatorResult : Detail.OperatorInferenceResult}
     (allocationEq : initial.allocateExpressionId = (id, allocated))
-    (leftSuccess : Detail.inferExprFuel childFuel inferenceContext leftExpression none allocated = .ok (left, leftState))
-    (rightSuccess : Detail.inferExprFuel childFuel inferenceContext rightExpression none leftState = .ok (right, rightState))
+    (leftSuccess : Detail.inferExprFuel childFuel inferenceContext leftExpression
+        (Detail.logicalOperandExpected operator.value) allocated = .ok (left, leftState))
+    (rightSuccess : Detail.inferExprFuel childFuel inferenceContext rightExpression
+        (Detail.logicalOperandExpected operator.value) leftState = .ok (right, rightState))
     (operatorSuccess : Detail.inferBinaryOperator inferenceContext operator.value left.type right.type expected
       (Detail.relevantIntegerLiterals rightState allocated.integerLiterals.length [left, right])
       rightState = .ok operatorResult)
@@ -875,6 +893,7 @@ theorem expressionRetained_binary_selected_for
     (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
     (recursive : ExpressionRetainedSoundnessFor provenance selected childFuel)
     {inferenceContext : SourceInference.Context} {expression leftExpression rightExpression : Syntax.Expr}
+    {operator : Syntax.Located Syntax.BinaryOp}
     {expected : Option Ty}
     {initial resultState : State} {inferred : InferredExpression}
     {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
@@ -885,11 +904,15 @@ theorem expressionRetained_binary_selected_for
     {name : String} {candidates : List ProgramFunctionSignature}
     {attempt : Detail.CandidateAttemptResult} {fitted : Detail.ExpectationResult} {callee : Syntax.Expr}
     (allocationEq : initial.allocateExpressionId = (id, allocated))
-    (leftSuccess : Detail.inferExprFuel childFuel inferenceContext leftExpression none allocated = .ok (left, leftState))
-    (rightSuccess : Detail.inferExprFuel childFuel inferenceContext rightExpression none leftState = .ok (right, rightState))
-    (leftHere : provenance (.expression childFuel inferenceContext leftExpression none
+    (leftSuccess : Detail.inferExprFuel childFuel inferenceContext leftExpression
+        (Detail.logicalOperandExpected operator.value) allocated = .ok (left, leftState))
+    (rightSuccess : Detail.inferExprFuel childFuel inferenceContext rightExpression
+        (Detail.logicalOperandExpected operator.value) leftState = .ok (right, rightState))
+    (leftHere : provenance (.expression childFuel inferenceContext leftExpression
+        (Detail.logicalOperandExpected operator.value)
       allocated left leftState))
-    (rightHere : provenance (.expression childFuel inferenceContext rightExpression none
+    (rightHere : provenance (.expression childFuel inferenceContext rightExpression
+        (Detail.logicalOperandExpected operator.value)
       leftState right rightState))
     (selectionSuccess : Detail.selectFunctionCandidateFrom inferenceContext name candidates [left, right]
       (Detail.relevantIntegerLiterals rightState allocated.integerLiterals.length [left, right])
@@ -939,9 +962,11 @@ theorem expressionRetained_binary_selected_for
     rw [← show initial.allocateExpressionId.2 = allocated from congrArg Prod.snd allocationEq]
     exact boundary.operational.allocateExpressionId
   have leftProperties := Detail.inferExprFuel_inferenceProperties allocatedInvariant.ready
-    signatureFormation functionsCanonical (by simp) leftSuccess
+    signatureFormation functionsCanonical (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+      leftSuccess
   have rightProperties := Detail.inferExprFuel_inferenceProperties leftProperties.2.1
-    signatureFormation functionsCanonical (by simp) rightSuccess
+    signatureFormation functionsCanonical (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+      rightSuccess
   have argumentsBelow : ∀ argument ∈ [left, right], argument.type.VariablesBelow rightState.inference.next := by
     intro argument member
     rcases List.mem_cons.mp member with rfl | member
@@ -1051,9 +1076,12 @@ theorem expressionRetained_binary_selected_for
     invariant := allocatedInvariant
     actual := boundary.actual
     operational := allocatedOperational
-    expectedBelow := by simp
-    expectedAdmissible := by simp
-    expectedSafe := by simp
+    expectedBelow := (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+    expectedAdmissible := Detail.logicalOperandExpected_forall operator.value (TypeAdmissible.bool
+        (boundary.invariant.typeParameterBinders (by simpa only [boundary.scope.owner,
+          boundary.scope.parameters] using boundary.scope.canonical checked)))
+    expectedSafe := (fun _ _ => Detail.logicalOperandExpected_forall operator.value
+        (ProtectedVariables.safe_closed _ _ (Ty.variablesBelow_constructor 0 _)))
     integerPatterns := ((Detail.inferExprFuel_integerPatterns_subset rightSuccess).trans rightPatterns)
     integerLiterals := ((Detail.inferExprFuel_integerLiterals_subset rightSuccess).trans rightLiterals)
     requirements := ((Detail.inferExprFuel_requirements_subset rightSuccess).trans rightRequirements)
@@ -1065,9 +1093,13 @@ theorem expressionRetained_binary_selected_for
     coercionPrimaries := leftPreserved.coercions
     operatorSite := leftPreserved.operators
     directChildren := leftPreserved.children } : RetainedExpressionBoundary _ _ _ _ _ _ _ _ _ _)
-  have leftInvariant := allocatedInvariant.ofExpression signatureFormation functionsCanonical (by simp) leftExtension leftSuccess
+  have leftInvariant := allocatedInvariant.ofExpression signatureFormation functionsCanonical
+      (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _)) leftExtension leftSuccess
   have leftOperational := allocatedOperational.ofExpression allocatedInvariant.ready catalog
-    signatureFormation functionsCanonical (by simp) (by simp) leftSuccess
+    signatureFormation functionsCanonical
+      (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+      (fun _ _ => Detail.logicalOperandExpected_forall operator.value
+        (ProtectedVariables.safe_closed _ _ (Ty.variablesBelow_constructor 0 _))) leftSuccess
   have rightPreserved := argumentPreserved right (by simp)
   have rightTyped := recursive rightHere ({
     accepted := rightSuccess
@@ -1077,9 +1109,12 @@ theorem expressionRetained_binary_selected_for
     invariant := leftInvariant
     actual := boundary.actual
     operational := leftOperational
-    expectedBelow := by simp
-    expectedAdmissible := by simp
-    expectedSafe := by simp
+    expectedBelow := (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+    expectedAdmissible := Detail.logicalOperandExpected_forall operator.value (TypeAdmissible.bool
+        (boundary.invariant.typeParameterBinders (by simpa only [boundary.scope.owner,
+          boundary.scope.parameters] using boundary.scope.canonical checked)))
+    expectedSafe := (fun _ _ => Detail.logicalOperandExpected_forall operator.value
+        (ProtectedVariables.safe_closed _ _ (Ty.variablesBelow_constructor 0 _)))
     integerPatterns := rightPatterns
     integerLiterals := rightLiterals
     requirements := rightRequirements
@@ -1182,6 +1217,7 @@ theorem expressionRetained_binary_selected
     (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
     (recursive : ExpressionRetainedSoundness selected childFuel)
     {inferenceContext : SourceInference.Context} {expression leftExpression rightExpression : Syntax.Expr}
+    {operator : Syntax.Located Syntax.BinaryOp}
     {expected : Option Ty}
     {initial resultState : State} {inferred : InferredExpression}
     {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
@@ -1192,8 +1228,10 @@ theorem expressionRetained_binary_selected
     {name : String} {candidates : List ProgramFunctionSignature}
     {attempt : Detail.CandidateAttemptResult} {fitted : Detail.ExpectationResult} {callee : Syntax.Expr}
     (allocationEq : initial.allocateExpressionId = (id, allocated))
-    (leftSuccess : Detail.inferExprFuel childFuel inferenceContext leftExpression none allocated = .ok (left, leftState))
-    (rightSuccess : Detail.inferExprFuel childFuel inferenceContext rightExpression none leftState = .ok (right, rightState))
+    (leftSuccess : Detail.inferExprFuel childFuel inferenceContext leftExpression
+        (Detail.logicalOperandExpected operator.value) allocated = .ok (left, leftState))
+    (rightSuccess : Detail.inferExprFuel childFuel inferenceContext rightExpression
+        (Detail.logicalOperandExpected operator.value) leftState = .ok (right, rightState))
     (selectionSuccess : Detail.selectFunctionCandidateFrom inferenceContext name candidates [left, right]
       (Detail.relevantIntegerLiterals rightState allocated.integerLiterals.length [left, right])
       id (some .bool) rightState = .ok attempt)
@@ -1219,6 +1257,7 @@ theorem expressionRetained_binary_methodCall_for
     (checked : Frontend.checkProgram raw fuel = .ok compiled.program)
     (recursive : ExpressionRetainedSoundnessFor provenance selected childFuel)
     {inferenceContext : SourceInference.Context} {expression leftExpression rightExpression : Syntax.Expr}
+    {operator : Syntax.Located Syntax.BinaryOp}
     {expected : Option Ty}
     {initial resultState : State} {inferred : InferredExpression}
     {frames : List InitializedLetBinding} {target : SourceSemantics.Context}
@@ -1228,13 +1267,17 @@ theorem expressionRetained_binary_methodCall_for
     {left right : InferredExpression}
     {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
     (allocationEq : initial.allocateExpressionId = (id, allocated))
-    (leftSuccess : Detail.inferExprFuel childFuel inferenceContext leftExpression none allocated =
+    (leftSuccess : Detail.inferExprFuel childFuel inferenceContext leftExpression
+        (Detail.logicalOperandExpected operator.value) allocated =
       .ok (left, leftState))
-    (rightSuccess : Detail.inferExprFuel childFuel inferenceContext rightExpression none leftState =
+    (rightSuccess : Detail.inferExprFuel childFuel inferenceContext rightExpression
+        (Detail.logicalOperandExpected operator.value) leftState =
       .ok (right, rightState))
-    (leftHere : provenance (.expression childFuel inferenceContext leftExpression none
+    (leftHere : provenance (.expression childFuel inferenceContext leftExpression
+        (Detail.logicalOperandExpected operator.value)
       allocated left leftState))
-    (rightHere : provenance (.expression childFuel inferenceContext rightExpression none
+    (rightHere : provenance (.expression childFuel inferenceContext rightExpression
+        (Detail.logicalOperandExpected operator.value)
       leftState right rightState))
     (signatureMember : signature ∈ inferenceContext.signatures.traits)
     (methodNamed : ∃ name, signature.methods.filter (fun candidate => candidate.name == name) = [method])
@@ -1251,9 +1294,11 @@ theorem expressionRetained_binary_methodCall_for
     rw [← show initial.allocateExpressionId.2 = allocated from congrArg Prod.snd allocationEq]
     exact boundary.operational.allocateExpressionId
   have leftProperties := Detail.inferExprFuel_inferenceProperties allocatedInvariant.ready
-    signatureFormation functionsCanonical (by simp) leftSuccess
+    signatureFormation functionsCanonical (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+      leftSuccess
   have rightProperties := Detail.inferExprFuel_inferenceProperties leftProperties.2.1
-    signatureFormation functionsCanonical (by simp) rightSuccess
+    signatureFormation functionsCanonical (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+      rightSuccess
   have allocatedExpected : ∀ type ∈ expected, type.VariablesBelow allocated.inference.next := by
     rw [allocateExpressionId_inferenceNext_eq allocationEq]
     exact boundary.expectedBelow
@@ -1277,9 +1322,12 @@ theorem expressionRetained_binary_methodCall_for
       have leftToRight := inferExprFuel_success_typingSourceExtends rightSuccess leftNodes
         (bodyRoots selected)
       have leftInvariant := allocatedInvariant.ofExpression signatureFormation functionsCanonical
-        (by simp) leftExtension leftSuccess
+        (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _)) leftExtension leftSuccess
       have leftOperational := allocatedOperational.ofExpression allocatedInvariant.ready catalog
-        signatureFormation functionsCanonical (by simp) (by simp) leftSuccess
+        signatureFormation functionsCanonical
+          (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+          (fun _ _ => Detail.logicalOperandExpected_forall operator.value
+            (ProtectedVariables.safe_closed _ _ (Ty.variablesBelow_constructor 0 _))) leftSuccess
       have leftTyped := expressionRooted_of_retained_for checked recursive leftHere ({
         accepted := leftSuccess
         interfaces := boundary.interfaces
@@ -1288,9 +1336,12 @@ theorem expressionRetained_binary_methodCall_for
         invariant := allocatedInvariant
         actual := boundary.actual
         operational := allocatedOperational
-        expectedBelow := by simp
-        expectedAdmissible := by simp
-        expectedSafe := by simp
+        expectedBelow := (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+        expectedAdmissible := Detail.logicalOperandExpected_forall operator.value (TypeAdmissible.bool
+            (boundary.invariant.typeParameterBinders (by simpa only [boundary.scope.owner,
+              boundary.scope.parameters] using boundary.scope.canonical checked)))
+        expectedSafe := (fun _ _ => Detail.logicalOperandExpected_forall operator.value
+            (ProtectedVariables.safe_closed _ _ (Ty.variablesBelow_constructor 0 _)))
         integerPatterns := (Detail.inferExprFuel_integerPatterns_subset rightSuccess).trans patterns
         integerLiterals := (Detail.inferExprFuel_integerLiterals_subset rightSuccess).trans literals
         requirements := (Detail.inferExprFuel_requirements_subset rightSuccess).trans requirements
@@ -1300,7 +1351,8 @@ theorem expressionRetained_binary_methodCall_for
           (boundary.directChildren (edge left (by simp)))
         rawSubtree := ((boundary.rawProper.childSubtree (edge left (by simp))).monoBefore
           toParent).monoBefore leftToRight } :
-        RootedExpressionBoundary selected childFuel inferenceContext leftExpression none
+        RootedExpressionBoundary selected childFuel inferenceContext leftExpression
+            (Detail.logicalOperandExpected operator.value)
           allocated left leftState frames target)
       have rightTyped := expressionRooted_of_retained_for checked recursive rightHere ({
         accepted := rightSuccess
@@ -1310,9 +1362,12 @@ theorem expressionRetained_binary_methodCall_for
         invariant := leftInvariant
         actual := boundary.actual
         operational := leftOperational
-        expectedBelow := by simp
-        expectedAdmissible := by simp
-        expectedSafe := by simp
+        expectedBelow := (Detail.logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+        expectedAdmissible := Detail.logicalOperandExpected_forall operator.value (TypeAdmissible.bool
+            (boundary.invariant.typeParameterBinders (by simpa only [boundary.scope.owner,
+              boundary.scope.parameters] using boundary.scope.canonical checked)))
+        expectedSafe := (fun _ _ => Detail.logicalOperandExpected_forall operator.value
+            (ProtectedVariables.safe_closed _ _ (Ty.variablesBelow_constructor 0 _)))
         integerPatterns := patterns
         integerLiterals := literals
         requirements := requirements
@@ -1321,7 +1376,8 @@ theorem expressionRetained_binary_methodCall_for
         actualCovered := boundary.actualCovered.directChild
           (boundary.directChildren (edge right (by simp)))
         rawSubtree := (boundary.rawProper.childSubtree (edge right (by simp))).monoBefore toParent } :
-        RootedExpressionBoundary selected childFuel inferenceContext rightExpression none
+        RootedExpressionBoundary selected childFuel inferenceContext rightExpression
+            (Detail.logicalOperandExpected operator.value)
           leftState right rightState frames target)
       exact .cons leftTyped (.cons rightTyped (.nil target)))
     signatureMember methodNamed recording

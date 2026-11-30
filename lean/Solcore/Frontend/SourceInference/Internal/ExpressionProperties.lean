@@ -781,9 +781,9 @@ theorem inferExprFuel_success_binary_facts
     (success : inferExprFuel (fuel + 1) context expression expected initial =
       .ok result) :
     ∃ leftResult leftState rightResult rightState,
-      inferExprFuel fuel context left none allocated =
+      inferExprFuel fuel context left (logicalOperandExpected operator.value) allocated =
           .ok (leftResult, leftState) ∧
-        inferExprFuel fuel context right none leftState =
+        inferExprFuel fuel context right (logicalOperandExpected operator.value) leftState =
           .ok (rightResult, rightState) ∧
         BinaryExpressionDispatchFacts context expression id operator leftResult
           rightResult expected
@@ -792,13 +792,15 @@ theorem inferExprFuel_success_binary_facts
           rightState result := by
   unfold inferExprFuel at success
   simp only [allocationEq, expressionEq, bind, Except.bind] at success
-  cases leftSuccess : inferExprFuel fuel context left none allocated with
+  cases leftSuccess : inferExprFuel fuel context left
+      (logicalOperandExpected operator.value) allocated with
   | error error =>
       simp [leftSuccess, bind, Except.bind] at success
   | ok leftPair =>
       rcases leftPair with ⟨leftResult, leftState⟩
       simp only [leftSuccess, bind, Except.bind] at success
-      cases rightSuccess : inferExprFuel fuel context right none leftState with
+      cases rightSuccess : inferExprFuel fuel context right
+          (logicalOperandExpected operator.value) leftState with
       | error error =>
           simp [rightSuccess, bind, Except.bind] at success
       | ok rightPair =>
@@ -11545,22 +11547,27 @@ private theorem inferFuel_inferenceProperties_internal :
       allocateExpressionId_eq_inferenceProperties ready allocationEq
     unfold inferExprFuel at success
     simp only [allocationEq, expressionEq, bind, Except.bind] at success
-    cases leftResult : inferExprFuel fuel context left none allocated with
+    cases leftResult : inferExprFuel fuel context left
+        (logicalOperandExpected operator.value) allocated with
     | error error =>
         simp [leftResult, bind, Except.bind] at success
     | ok leftPair =>
         rcases leftPair with ⟨inferredLeft, leftState⟩
         simp only [leftResult, bind, Except.bind, Prod.eta] at success
         have leftProperties := leftInduction allocationProperties.2
-          validated canonical (by simp) (inferredLeft, leftState) leftResult
-        cases rightResult : inferExprFuel fuel context right none leftState with
+          validated canonical
+          (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
+          (inferredLeft, leftState) leftResult
+        cases rightResult : inferExprFuel fuel context right
+            (logicalOperandExpected operator.value) leftState with
         | error error =>
             simp [rightResult, bind, Except.bind] at success
         | ok rightPair =>
             rcases rightPair with ⟨inferredRight, rightState⟩
             simp only [rightResult, bind, Except.bind, Prod.eta] at success
             have rightProperties := rightInduction leftState
-              leftProperties.2.1 validated canonical (by simp)
+              leftProperties.2.1 validated canonical
+              (logicalOperandExpected_forall operator.value (Ty.variablesBelow_constructor _ _))
               (inferredRight, rightState) rightResult
             have leftAtRight : inferredLeft.type.VariablesBelow
                 rightState.inference.next :=
@@ -15518,7 +15525,8 @@ private theorem inferFuel_preserves_lexicalScope_internal :
     intro result success
     unfold inferExprFuel at success
     simp only [allocationEq, expressionEq, bind, Except.bind] at success
-    cases leftResult : inferExprFuel fuel context left none allocated with
+    cases leftResult : inferExprFuel fuel context left
+        (logicalOperandExpected operator.value) allocated with
     | error error =>
         simp [leftResult, bind, Except.bind] at success
     | ok leftPair =>
@@ -15526,7 +15534,8 @@ private theorem inferFuel_preserves_lexicalScope_internal :
         simp only [leftResult, bind, Except.bind, Prod.eta] at success
         have leftScope := leftInduction
           (inferredLeft, leftState) leftResult
-        cases rightResult : inferExprFuel fuel context right none leftState with
+        cases rightResult : inferExprFuel fuel context right
+            (logicalOperandExpected operator.value) leftState with
         | error error =>
             simp [rightResult, bind, Except.bind] at success
         | ok rightPair =>

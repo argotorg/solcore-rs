@@ -556,6 +556,23 @@ def binaryBuiltinType : Syntax.BinaryOp → Ty
   | .logicalAnd | .logicalOr => .bool
   | _ => .word
 
+/-- The type an operand of a binary operator is inferred against: `bool` for `&&` and `||`, whose
+operands upstream infers at `bool` (`ok_and_or_bool_operands`), so a leading dot's `.true` and
+`.false` are the booleans there; none for every other operator, whose operands are inferred on
+their own. -/
+def logicalOperandExpected : Syntax.BinaryOp → Option Ty
+  | .logicalAnd | .logicalOr => some .bool
+  | _ => none
+
+/-- What holds of `bool` holds of every type an operand is inferred against. -/
+theorem logicalOperandExpected_forall {property : Ty → Prop} (operator : Syntax.BinaryOp)
+    (bool : property .bool) : ∀ type ∈ logicalOperandExpected operator, property type := by
+  intro type member
+  unfold logicalOperandExpected at member
+  split at member
+  all_goals cases member
+  all_goals exact bool
+
 /-- The binary operators that are builtins on a fixed-width integer type, with
 both operands of that type: `==`, `!=`, `& | ^`, the orderings, checked
 `+ - * / %` and, in an `unchecked` block, unchecked `+ - * / %`. On canonical

@@ -732,7 +732,8 @@ theorem ChildStep.progress_expression
         inferExprFuel_success_binary_facts form allocation accepted
       cases Except.ok.inj (leftRun.symm.trans childAccepted)
       have rightProperties := inferExprFuel_inferenceProperties childProperties.2.1
-        inputs.catalog.formation inputs.catalog.canonical (by simp) rightRun
+        inputs.catalog.formation inputs.catalog.canonical
+        (logicalOperandExpected_forall _ (Ty.variablesBelow_constructor _ _)) rightRun
       exact rightProperties.1.trans (binary_suffix_progress rightProperties.2.1 inputs.catalog
         ((childProperties.2.2 _ (by simp [CallIndex.outputTypes])).weaken rightProperties.1.next_le)
         rightProperties.2.2
@@ -745,7 +746,8 @@ theorem ChildStep.progress_expression
       cases Except.ok.inj (rightRun.symm.trans childAccepted)
       have allocatedReady := allocation_ready inputs.ready allocation
       have leftProperties := inferExprFuel_inferenceProperties allocatedReady
-        inputs.catalog.formation inputs.catalog.canonical (by simp) leftAccepted
+        inputs.catalog.formation inputs.catalog.canonical
+        (logicalOperandExpected_forall _ (Ty.variablesBelow_constructor _ _)) leftAccepted
       exact binary_suffix_progress childProperties.2.1 inputs.catalog
         (leftProperties.2.2.weaken childProperties.1.next_le)
         (childProperties.2.2 _ (by simp [CallIndex.outputTypes]))
