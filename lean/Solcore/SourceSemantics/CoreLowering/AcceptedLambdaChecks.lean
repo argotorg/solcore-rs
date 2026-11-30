@@ -18,6 +18,9 @@ Main declarations:
 - `CellAwareInvocationAcceptedLambdaChecks.LambdaChecksArms`, the same with
   C2′ (`ArmFree`, no lambda in a match arm or default body) in place of C2,
   which the first gives (`LambdaChecks.arms`);
+- `CellAwareInvocationAcceptedLambdaChecks.LambdaChecksNested`, the checks C1,
+  C2′, C3 and C5 without C4, so that a lambda body may form closures, which the
+  second gives (`LambdaChecksArms.nested`), with `wholeNested?`;
 - `CellAwareInvocationAcceptedLambdaChecks.ClosedLambda`, every accepted
   expression a nested site or a lambda site, with
   `CellAwareInvocationAcceptedLambdaChecks.lambdaNodes?` and
@@ -311,6 +314,37 @@ def lambdaBodies? (source : TypedSource) : Option (PLift (LambdaBodiesFree sourc
     fun _ _ parameters result body found form =>
       ((all _ (lookupExpression?_sound found).1) parameters result body form).2⟩⟩
 
+/-- The conclusion of C5 at one node. -/
+private def ShapedNode (source : TypedSource) : Node → Prop
+  | .expression node => ∀ parameters result body, node.form = .lambda parameters result body →
+      Shape source result (fun _ => True) true body
+  | .statement _ => True
+
+private def shapedNode? (source : TypedSource) : (node : Node) → Option (PLift (ShapedNode source node))
+  | .statement _ => some ⟨trivial⟩
+  | .expression node =>
+    match parts : lambdaParts? node.form with
+    | none => some ⟨by
+        intro parameters result body same
+        rw [same] at parts
+        cases parts⟩
+    | some (_, result, body) =>
+      match shapeWith? source result (fun _ => True) (fun _ => some ⟨trivial⟩) (source.nodes.length + 1) true
+          body with
+      | some ⟨shape⟩ => some ⟨by
+          intro parameters' result' body' same
+          rw [same] at parts
+          simp only [lambdaParts?, Option.some.injEq, Prod.mk.injEq] at parts
+          obtain ⟨_, rfl, rfl⟩ := parts
+          exact shape⟩
+      | none => none
+
+/-- The decision of C5 alone: `lambdaBodies?`'s shape check, without C4. -/
+def lambdaShapes? (source : TypedSource) : Option (PLift (LambdaBodiesShaped source)) := do
+  let ⟨all⟩ ← all? (shapedNode? source) source.nodes
+  pure ⟨fun _ _ parameters result body found form =>
+    (all _ (lookupExpression?_sound found).1) parameters result body form⟩
+
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedLambdaChecks
 end
 
@@ -382,6 +416,31 @@ def wholeArms? (source : TypedSource) : Option (PLift (WholeArms source)) :=
     | none => none
   else none
 
+/-- The whole-row checks with C2′ and without C4: C1, C2′, C3 and C5, so that a
+lambda body may form closures. -/
+structure WholeNested (source : TypedSource) : Prop where
+  copied : CopiedBinders source
+  armFree : ArmFree source
+  slots : LambdaSlots source
+  bodiesShaped : LambdaBodiesShaped source
+
+/-- The whole-row checks with C2′ give the whole-row checks without C4. -/
+theorem WholeArms.nested {source : TypedSource} (checks : WholeArms source) : WholeNested source :=
+  ⟨checks.copied, checks.armFree, checks.slots, checks.bodiesShaped⟩
+
+/-- The decision of the whole-row checks without C4. -/
+def wholeNested? (source : TypedSource) : Option (PLift (WholeNested source)) :=
+  if copied : CopiedBinders source then
+    match armFree? source with
+    | some ⟨armFree⟩ =>
+      if slots : LambdaSlots source then
+        match lambdaShapes? source with
+        | some ⟨shaped⟩ => some ⟨⟨copied, armFree, slots, shaped⟩⟩
+        | none => none
+      else none
+    | none => none
+  else none
+
 variable {checked : SourceCoreCompatibleCatalog.Checked} {prepared : Prepared checked}
   {named : SourceCoreGeneralFunctions.Function} {source : TypedSource} {called : DeclarationInstantiation → Prop}
 
@@ -412,6 +471,19 @@ theorem LambdaChecks.arms {generation : CallableIndexedNamedGeneration.Compilati
     {record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key =
       .ok named.specialized} (checks : LambdaChecks generation record) : LambdaChecksArms generation record :=
   fun site => (checks site).arms
+
+/-- The whole-row checks without C4 of a row with an accepted lambda site. -/
+def LambdaChecksNested (generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code)
+    (record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key =
+      .ok named.specialized) : Prop :=
+  HasLambdaSite generation record → WholeNested (CallableIndexedNamedGeneration.source named)
+
+/-- The lambda checks with C2′ give the lambda checks without C4. -/
+theorem LambdaChecksArms.nested
+    {generation : CallableIndexedNamedGeneration.Compilation whole.indexed named diagnostics code}
+    {record : SourceCompilationPlan.exactSpecialization whole.indexed.base.plan named.signature.key =
+      .ok named.specialized} (checks : LambdaChecksArms generation record) : LambdaChecksNested generation record :=
+  fun site => (checks site).nested
 
 /-- Every expression the compiler accepts for the row is a nested site or a
 lambda site. -/

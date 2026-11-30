@@ -16,7 +16,10 @@ Main declarations:
 - `CellAwareInvocationAcceptedLambdaTrees.Tree.lambda_scopes_arms` and
   `Tree.lambda_typed_arms`, the same for the lambda children of a tree with C2′
   in place of C2, through `Tree.children_reaches`, which places every child of a
-  tree, a match's branches included, among the nodes its statements reach.
+  tree, a match's branches included, among the nodes its statements reach;
+- `CellAwareInvocationAcceptedLambdaTrees.Copied.declared` and `Copied.append`,
+  the initial scope of a closure body: its lambda's parameters and its creation
+  scope.
 -/
 
 section
@@ -54,6 +57,23 @@ theorem Copied.inputs (copied : CopiedBinders source) {inputs : List (TypedBinde
   intro entry member
   obtain ⟨input, inputMember, rfl⟩ := List.mem_map.mp member
   exact copied input.1 (List.mem_append_left _ (members input (List.mem_reverse.mp inputMember)))
+
+/-- The scope of bindings declared anywhere in the Source, as a lambda's
+parameters are. -/
+theorem Copied.declared (copied : CopiedBinders source) {bindings : List (TypedBinder × Ty)}
+    (members : ∀ binding ∈ bindings, binding.1 ∈ CaptureBinders.declaredBinders source) :
+    Copied source (bindings.reverse.map fun binding => (binding.1.id, binding.2)) := by
+  intro entry member
+  obtain ⟨binding, bindingMember, rfl⟩ := List.mem_map.mp member
+  exact copied binding.1 (members binding (List.mem_reverse.mp bindingMember))
+
+/-- Two scopes of copied binders append to one. -/
+theorem Copied.append {left right : SourceCoreLocalCell.Scope} (first : Copied source left)
+    (second : Copied source right) : Copied source (left ++ right) := by
+  intro entry member
+  rcases List.mem_append.mp member with member | member
+  · exact first entry member
+  · exact second entry member
 
 /-- The binder of a `let` statement is declared. -/
 theorem let_declared {id : StatementId} {node : StatementNode} (found : source.lookupStatement? id = some node)
