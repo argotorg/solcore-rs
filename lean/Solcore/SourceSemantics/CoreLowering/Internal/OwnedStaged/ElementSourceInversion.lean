@@ -509,3 +509,169 @@ theorem child_and_tail {program : Program} {registry : Registry} {mode : Bool} {
 
 end Solcore.SourceSemantics.CoreLowering.ElementBitNotSourceInversion
 end
+
+section
+/-! A `for` header's item that assigns at an element place runs the item rules `elementAssignment` and its
+faults, or faults at the root or a leading key by the projected item rules, as a statement does. The other
+projected item rules take a getter snapshot, and the bare ones take no projection. -/
+set_option autoImplicit false
+set_option Elab.async false
+namespace Solcore.SourceSemantics.CoreLowering.ElementAssignmentSourceInversion
+open Frontend SourceInference Staging.Recursive
+
+/-- The cases of a header item that assigns at an element place, as `Result`'s for a statement; the write is
+followed by the trace of the remaining items. -/
+inductive ItemResult (program : Program) (registry : Registry) (invocation : Scope)
+    (context : SourceSemantics.Context) (environment : Dynamic.Environment) (before : Dynamic.Heap)
+    (assignment : AssignmentResolution) (operator : Syntax.ValueAssignOp) (rhs : ExpressionId)
+    (rest : List ForItemForm) :
+    Nat → SourceSemantics.Context → ForItemsOutcome → Dynamic.Heap → Prop where
+  | rootFault {reason}
+      (failed : ProjectedTarget.RootFault environment before assignment.target reason) :
+      ItemResult program registry invocation context environment before assignment operator rhs rest
+        (Size.stepSize []) context (.fault (.semantic reason)) before
+  | keysFault {keysSize failure after}
+      (ready : ProjectedTarget.RootReady environment before assignment.target)
+      (keys : Size.Expressions program registry keysSize invocation context environment before
+        (ProjectedTarget.keys assignment.target.projections) (.fault failure) after) :
+      ItemResult program registry invocation context environment before assignment operator rhs rest
+        (Size.stepSize [keysSize]) context (.fault failure) after
+  | targetFault {targetSize failure after}
+      (failed : Size.ElementTarget program registry targetSize invocation context environment before
+        assignment.target (.fault failure) after) :
+      ItemResult program registry invocation context environment before assignment operator rhs rest
+        (Size.stepSize [targetSize]) context (.fault failure) after
+  | rhsFault {targetSize childSize target targetHeap failure after}
+      (resolved : Size.ElementTarget program registry targetSize invocation context environment before
+        assignment.target (.resolved target) targetHeap)
+      (child : Size.Expression program registry childSize invocation context environment targetHeap rhs
+        (.fault failure) after) :
+      ItemResult program registry invocation context environment before assignment operator rhs rest
+        (Size.stepSize [targetSize, childSize]) context (.fault failure) after
+  | writeFault {targetSize childSize target targetHeap right reason after}
+      (resolved : Size.ElementTarget program registry targetSize invocation context environment before
+        assignment.target (.resolved target) targetHeap)
+      (child : Size.Expression program registry childSize invocation context environment targetHeap rhs
+        (.value right) after)
+      (failed : ProjectedTarget.WriteFault operator target right after reason) :
+      ItemResult program registry invocation context environment before assignment operator rhs rest
+        (Size.stepSize [targetSize, childSize]) context (.fault (.semantic reason)) after
+  | success {targetSize childSize tailSize target targetHeap right middle updated written finalContext outcome after}
+      (resolved : Size.ElementTarget program registry targetSize invocation context environment before
+        assignment.target (.resolved target) targetHeap)
+      (child : Size.Expression program registry childSize invocation context environment targetHeap rhs
+        (.value right) middle)
+      (write : Dynamic.ResolvedPlaceWrites
+        (fun _ replacement =>
+          Dynamic.CompoundAssignmentApplies assignment.target.type operator target.selected right replacement)
+        middle target updated written)
+      (next : Size.ForItems program registry tailSize invocation context environment written rest finalContext
+        outcome after) :
+      ItemResult program registry invocation context environment before assignment operator rhs rest
+        (Size.stepSize [targetSize, childSize, tailSize]) finalContext outcome after
+
+/-- A sized header trace of `item :: rest`, where `item` assigns at an element place, is a root or key fault, a
+target or right side fault, a write fault, or the write followed by `rest`'s trace. -/
+theorem item_child_and_tail {program : Program} {registry : Registry} {invocation : Scope}
+    {context finalContext : SourceSemantics.Context} {environment : Dynamic.Environment}
+    {before after : Dynamic.Heap} {assignment : AssignmentResolution} {operator : Syntax.ValueAssignOp}
+    {rhs : ExpressionId} {rest : List ForItemForm} {size : Nat} {outcome : ForItemsOutcome}
+    (element : ElementPlace assignment.target.projections)
+    (trace : Size.ForItems program registry size invocation context environment before
+      (.assignValue assignment operator rhs :: rest) finalContext outcome after) :
+    ItemResult program registry invocation context environment before assignment operator rhs rest size
+      finalContext outcome after := by
+  cases trace with
+  | assignment snapshot _ _ _ | assignmentFailure snapshot _
+  | assignmentOperands snapshot _ _ _ _ _ _ | assignmentPanic snapshot _ _ _ _ _ _ =>
+    have empty : assignment.target.projections = [] := by cases snapshot; assumption
+    exact (element.ne_nil empty).elim
+  | unbound empty _ | dangling empty _ _ => exact (element.ne_nil empty).elim
+  | projectedAssignment _ _ snapshot _ _ _ | projectedAssignmentRhsFault _ _ snapshot _
+  | projectedAssignmentWriteFault _ _ snapshot _ _ => exact (snapshot_absurd element snapshot).elim
+  | projectedAssignmentGetterFault _ _ failed => exact (getterFault_absurd element failed).elim
+  | projectedAssignmentRootFault _ failed => exact .rootFault failed
+  | projectedAssignmentKeysFault _ ready keys => exact .keysFault ready keys
+  | elementAssignment _ resolved child write next => exact .success resolved child write next
+  | elementAssignmentTargetFault _ failed => exact .targetFault failed
+  | elementAssignmentRhsFault _ resolved child => exact .rhsFault resolved child
+  | elementAssignmentWriteFault _ resolved child failed => exact .writeFault resolved child failed
+
+end Solcore.SourceSemantics.CoreLowering.ElementAssignmentSourceInversion
+end
+
+section
+/-! A `for` header's item that runs in-place `~` at an element place runs the item rules `elementBitNot` and
+its faults, or faults at the root or a leading key by the projected item rules, as an assignment does. -/
+set_option autoImplicit false
+set_option Elab.async false
+namespace Solcore.SourceSemantics.CoreLowering.ElementBitNotSourceInversion
+open Frontend SourceInference Staging.Recursive
+
+/-- The cases of a header item that runs in-place `~` at an element place, as `Result`'s for a statement; the
+write is followed by the trace of the remaining items. -/
+inductive ItemResult (program : Program) (registry : Registry) (invocation : Scope)
+    (context : SourceSemantics.Context) (environment : Dynamic.Environment) (before : Dynamic.Heap)
+    (assignment : AssignmentResolution) (rest : List ForItemForm) :
+    Nat → SourceSemantics.Context → ForItemsOutcome → Dynamic.Heap → Prop where
+  | rootFault {reason}
+      (failed : ProjectedTarget.RootFault environment before assignment.target reason) :
+      ItemResult program registry invocation context environment before assignment rest
+        (Size.stepSize []) context (.fault (.semantic reason)) before
+  | keysFault {keysSize failure after}
+      (ready : ProjectedTarget.RootReady environment before assignment.target)
+      (keys : Size.Expressions program registry keysSize invocation context environment before
+        (ProjectedTarget.keys assignment.target.projections) (.fault failure) after) :
+      ItemResult program registry invocation context environment before assignment rest
+        (Size.stepSize [keysSize]) context (.fault failure) after
+  | targetFault {targetSize failure after}
+      (failed : Size.ElementTarget program registry targetSize invocation context environment before
+        assignment.target (.fault failure) after) :
+      ItemResult program registry invocation context environment before assignment rest
+        (Size.stepSize [targetSize]) context (.fault failure) after
+  | operandFault {targetSize target value after}
+      (resolved : Size.ElementTarget program registry targetSize invocation context environment before
+        assignment.target (.resolved target) after)
+      (selected : target.selected = some value)
+      (invalid : Dynamic.UnaryPrimitiveOperandInvalid .bitNot value) :
+      ItemResult program registry invocation context environment before assignment rest
+        (Size.stepSize [targetSize]) context (.fault (.semantic (.invalidUnaryOperand .bitNot))) after
+  | success {targetSize tailSize target targetHeap updated written finalContext outcome after}
+      (resolved : Size.ElementTarget program registry targetSize invocation context environment before
+        assignment.target (.resolved target) targetHeap)
+      (write : Dynamic.ResolvedPlaceWrites
+        (fun _ replacement => Dynamic.BitNotAssignmentApplies assignment.target.type target.selected replacement)
+        targetHeap target updated written)
+      (next : Size.ForItems program registry tailSize invocation context environment written rest finalContext
+        outcome after) :
+      ItemResult program registry invocation context environment before assignment rest
+        (Size.stepSize [targetSize, tailSize]) finalContext outcome after
+
+/-- A sized header trace of `item :: rest`, where `item` runs in-place `~` at an element place, is a root or key
+fault, a target or operand fault, or the write followed by `rest`'s trace. -/
+theorem item_child_and_tail {program : Program} {registry : Registry} {invocation : Scope}
+    {context finalContext : SourceSemantics.Context} {environment : Dynamic.Environment}
+    {before after : Dynamic.Heap} {assignment : AssignmentResolution} {rest : List ForItemForm} {size : Nat}
+    {outcome : ForItemsOutcome}
+    (element : ElementPlace assignment.target.projections)
+    (trace : Size.ForItems program registry size invocation context environment before
+      (.assignBitNot assignment :: rest) finalContext outcome after) :
+    ItemResult program registry invocation context environment before assignment rest size finalContext outcome
+      after := by
+  cases trace with
+  | bitNot snapshot _ _ =>
+    have empty : assignment.target.projections = [] := by cases snapshot; assumption
+    exact (element.ne_nil empty).elim
+  | bitNotFault empty _ => exact (element.ne_nil empty).elim
+  | projectedBitNot _ _ snapshot _ _ | projectedBitNotOperandFault _ _ snapshot _ _ =>
+    exact (ElementAssignmentSourceInversion.snapshot_absurd element snapshot).elim
+  | projectedBitNotGetterFault _ _ failed =>
+    exact (ElementAssignmentSourceInversion.getterFault_absurd element failed).elim
+  | projectedBitNotRootFault _ failed => exact .rootFault failed
+  | projectedBitNotKeysFault _ ready keys => exact .keysFault ready keys
+  | elementBitNot _ resolved write next => exact .success resolved write next
+  | elementBitNotTargetFault _ failed => exact .targetFault failed
+  | elementBitNotOperandFault _ resolved selected invalid => exact .operandFault resolved selected invalid
+
+end Solcore.SourceSemantics.CoreLowering.ElementBitNotSourceInversion
+end

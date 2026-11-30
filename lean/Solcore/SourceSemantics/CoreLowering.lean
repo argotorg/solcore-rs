@@ -60,6 +60,7 @@ import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.ImperativeBodies
 import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.ImperativeTrees
 import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationAssignments
 import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationForElementWrites
 import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationForLoops
 import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationLoops
 import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationMatches
