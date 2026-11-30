@@ -631,23 +631,25 @@ theorem recordTraitMethodCall_fixes_protected {protectedVars : List TypeVarId}
     (accepted : Detail.recordTraitMethodCall context source call signature method arguments
       expected state = .ok result) :
     FixesProtected protectedVars result.2 := by
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _,
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, _, _,
     unified, recorded⟩ := Detail.recordTraitMethodCall_ok accepted
-  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
-      freshState := by
-    have frame := Detail.freshTraitArguments_frame signature state
+  have frame : Detail.ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := Detail.freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
-  have fresh : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable ∧
-      state.inference.next ≤ metavariable.index := by
-    have fresh := freshTraitArguments_fresh signature state
+  have fresh : ∀ type ∈ traitArguments ++ methodArguments, ∃ metavariable,
+      type = .variable metavariable ∧ state.inference.next ≤ metavariable.index := by
+    have fresh := freshMethodCallArguments_fresh signature method state
     rw [freshEq] at fresh
     exact fresh
   have freshTransport : SafeTransport protectedVars state freshState :=
     .of_substitution_eq (by rw [frame.start_eq])
   have freshFixed : FixesProtected protectedVars freshState :=
     fixed.of_substitution_eq (by rw [frame.start_eq])
-  have traitArgumentsSafe : ∀ type ∈ traitArguments, Safe protectedVars freshState type := by
+  have traitArgumentsSafe : ∀ type ∈ traitArguments ++ methodArguments,
+      Safe protectedVars freshState type := by
     intro type member
     obtain ⟨metavariable, rfl, lower⟩ := fresh type member
     have resolvedEq : freshState.resolve (.variable metavariable) =
@@ -661,11 +663,12 @@ theorem recordTraitMethodCall_fixes_protected {protectedVars : List TypeVarId}
     subst candidate
     exact (Nat.not_lt.mpr lower) (bound metavariable protectedMember)
   have range : ∀ parameter replacement, (parameter, replacement) ∈
-      signature.parameters.zip traitArguments → Safe protectedVars freshState replacement :=
-    fun _ replacement entry => traitArgumentsSafe replacement (List.of_mem_zip entry).2
+      (Detail.methodCallSubstitution signature method traitArguments methodArguments) → Safe protectedVars freshState replacement :=
+    fun _ replacement entry =>
+      traitArgumentsSafe replacement (Detail.methodCallSubstitution_replacement entry)
   have methodTypes := (validated.traits signature signatureMember).2 method methodMember
   have parametersSafe : ∀ parameter ∈ method.parameterTypes.map
-      (ParameterSubstitution.apply (signature.parameters.zip traitArguments)),
+      (ParameterSubstitution.apply (Detail.methodCallSubstitution signature method traitArguments methodArguments)),
       Safe protectedVars freshState parameter := by
     intro parameter member
     obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
@@ -683,7 +686,7 @@ theorem recordTraitMethodCall_fixes_protected {protectedVars : List TypeVarId}
   have batchFixed : FixesProtected protectedVars (unifiedState.addRequirementsWithIds predicates).2 :=
     argumentFrame.2.of_substitution_eq (congrArg InferState.substitution batchInference)
   have resultSafe : Safe protectedVars freshState (Ty.productMany (method.returnTypes.map
-      (ParameterSubstitution.apply (signature.parameters.zip traitArguments)))) := by
+      (ParameterSubstitution.apply (Detail.methodCallSubstitution signature method traitArguments methodArguments)))) := by
     rw [← StructuralSubstitution.apply_productMany]
     exact safe_parameterApply range (safe_closed _ _
       (Ty.variablesBelow_productMany (methodTypes.2.1.variablesBelow 0)))

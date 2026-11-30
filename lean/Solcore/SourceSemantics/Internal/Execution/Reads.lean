@@ -268,11 +268,12 @@ theorem recordTraitMethodCall
     (accepted : Detail.recordTraitMethodCall context source call signature method arguments
       expected state = .ok result) :
     Progress root state result.2 := by
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
-    recorded⟩ := Detail.recordTraitMethodCall_ok accepted
-  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
-      freshState := by
-    have frame := Detail.freshTraitArguments_frame signature state
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, _, _,
+    unified, recorded⟩ := Detail.recordTraitMethodCall_ok accepted
+  have frame : Detail.ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := Detail.freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
   have freshProgress : Progress root state freshState :=
@@ -1396,11 +1397,12 @@ theorem recordTraitMethodCall
     (accepted : Detail.recordTraitMethodCall context source call signature method arguments
       expected state = .ok result) :
     ReadProgress root state result.2 := by
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
-    recorded⟩ := Detail.recordTraitMethodCall_ok accepted
-  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
-      freshState := by
-    have frame := Detail.freshTraitArguments_frame signature state
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, _, _,
+    unified, recorded⟩ := Detail.recordTraitMethodCall_ok accepted
+  have frame : Detail.ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := Detail.freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
   have freshProgress : ReadProgress root state freshState :=
@@ -1788,11 +1790,12 @@ theorem recordTraitMethodCall
     (accepted : Detail.recordTraitMethodCall context source call signature method arguments
       expected state = .ok result) :
     RelativeReadProgress root state result.2 := by
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
-    recorded⟩ := Detail.recordTraitMethodCall_ok accepted
-  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
-      freshState := by
-    have frame := Detail.freshTraitArguments_frame signature state
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, _, _,
+    unified, recorded⟩ := Detail.recordTraitMethodCall_ok accepted
+  have frame : Detail.ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := Detail.freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
   have freshProgress : RelativeReadProgress root state freshState :=

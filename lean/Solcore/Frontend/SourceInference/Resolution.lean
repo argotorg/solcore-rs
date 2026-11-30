@@ -839,12 +839,13 @@ def operatorMethodCallOperand : Ty → Bool
   | _ => true
 
 /-- Whether a trait's method is Lean's operator profile at an operand, as
-`operatorTraitPredicates` requires: one parameter, `arity` parameters of the operand's type, and
-one result of that type, or `bool` for a comparison. -/
+`operatorTraitPredicates` requires: one parameter, no type parameters of the method's own, `arity`
+parameters of the operand's type, and one result of that type, or `bool` for a comparison. A
+method with own type parameters is called as a method, which records its type arguments. -/
 def operatorProfileFits (signature : ProgramTraitSignature) (method : ProgramTraitMethodSignature)
     (arity : Nat) (resultIsBool : Bool) (operand : Ty) : Bool :=
   let substitution : ParameterSubstitution := signature.parameters.zip [operand]
-  signature.parameters.length == 1 &&
+  signature.parameters.length == 1 && method.typeParameters.isEmpty &&
     method.parameterTypes.map substitution.apply == List.replicate arity operand &&
     method.returnTypes.map substitution.apply == [if resultIsBool then Ty.bool else operand]
 

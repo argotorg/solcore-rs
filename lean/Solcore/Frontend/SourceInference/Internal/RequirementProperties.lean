@@ -2340,10 +2340,12 @@ theorem recordTraitMethodCall_requirements_subset
     (success : recordTraitMethodCall context source call signature method arguments expected
       state = .ok result) :
     state.requirements ⊆ result.2.requirements := by
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
-    recorded⟩ := recordTraitMethodCall_ok success
-  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
-    have frame := freshTraitArguments_frame signature state
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, _, _,
+    unified, recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
   have freshRequirements : freshState.requirements = state.requirements :=
@@ -3498,10 +3500,12 @@ theorem recordTraitMethodCall_integerPatterns_eq
     (success : recordTraitMethodCall context source call signature method arguments expected
       state = .ok result) :
     result.2.integerPatterns = state.integerPatterns := by
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
-    recorded⟩ := recordTraitMethodCall_ok success
-  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
-    have frame := freshTraitArguments_frame signature state
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, _, _,
+    unified, recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
   rw [recordExpressionWithExpected_integerPatterns_eq recorded,
@@ -4742,10 +4746,12 @@ theorem recordTraitMethodCall_integerLiterals_eq
     (success : recordTraitMethodCall context source call signature method arguments expected
       state = .ok result) :
     result.2.integerLiterals = state.integerLiterals := by
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
-    recorded⟩ := recordTraitMethodCall_ok success
-  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
-    have frame := freshTraitArguments_frame signature state
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, _, _,
+    unified, recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
   rw [recordExpressionWithExpected_integerLiterals_eq recorded,

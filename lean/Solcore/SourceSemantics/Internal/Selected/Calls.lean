@@ -663,15 +663,88 @@ theorem elementRef_formType
         exact arrayHead
       exact ⟨.elementRef arrayTyped indexHead (arrayIndexType_of_fits indexFits),
         TypeAdmissible.memref arrayTyped.type_admissible.array_element⟩
-/-- A trait method's call, `.methodCall` of its trait and method at its arguments, has its raw type,
-the product of its method's result types at its trait's arguments, which is admissible, once its
-arguments are typed at the method's parameter types there and its requirements prove the trait
-there and the method's `where` predicates, all under the final substitution. -/
+/-- A trait method's type, well scoped in its trait's parameters and its own, at its call's types
+for them, type variables, and then at a substitution whose range is admissible, is admissible: the
+substitution takes each variable to an admissible type, and the call's substitution is exact on the
+method's row of parameters. -/
+private theorem methodCallType_finalAdmissible
+    {active : SourceSemantics.Context} {substitution : Substitution}
+    {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
+    {traitArguments methodArguments : List Ty} {type : Ty}
+    (binders : TypeParameterBindersWellFormed active)
+    (residual : active.residualTypeVariables = true)
+    (range : SubstitutionRangeAdmissible active substitution)
+    (nodup : (signature.parameters ++ method.typeParameters).Nodup)
+    (lengthEq : traitArguments.length = signature.parameters.length)
+    (methodLengthEq : methodArguments.length = method.typeParameters.length)
+    (variables : ∀ type ∈ traitArguments ++ methodArguments,
+      ∃ metavariable, type = .variable metavariable)
+    (typeScoped : TypeWellScoped
+      (signatureContext active.signatures signature.id
+        (signature.parameters ++ method.typeParameters)
+        (signature.wherePredicates ++ method.wherePredicates)) [] type) :
+    TypeAdmissible active (substitution.apply (ParameterSubstitution.apply
+      (Detail.methodCallSubstitution signature method traitArguments methodArguments) type)) := by
+  have zipEq : Detail.methodCallSubstitution signature method traitArguments methodArguments =
+      (signature.parameters ++ method.typeParameters).zip (traitArguments ++ methodArguments) :=
+    (List.zip_append lengthEq.symm).symm
+  have lengths : (signature.parameters ++ method.typeParameters).length ≤
+      (traitArguments ++ methodArguments).length := by
+    simp only [List.length_append]
+    omega
+  have innerExact : SourceSemantics.ParameterSubstitution.Exact
+      (Detail.methodCallSubstitution signature method traitArguments methodArguments)
+      (signature.parameters ++ method.typeParameters) := by
+    rw [zipEq]
+    exact StructuralSubstitution.ParameterSubstitution.exact_zip nodup lengths
+  have rangeEq : FlexibleSubstitution.ParameterSubstitution.mapRange substitution
+        (Detail.methodCallSubstitution signature method traitArguments methodArguments) =
+      (signature.parameters ++ method.typeParameters).zip
+        ((traitArguments ++ methodArguments).map substitution.apply) := by
+    rw [zipEq]
+    exact FlexibleSubstitution.ParameterSubstitution.mapRange_zip substitution _ _
+  have outerExact : SourceSemantics.ParameterSubstitution.Exact
+      ((signature.parameters ++ method.typeParameters).zip
+        ((traitArguments ++ methodArguments).map substitution.apply))
+      (signature.parameters ++ method.typeParameters) :=
+    StructuralSubstitution.ParameterSubstitution.exact_zip nodup (by
+      rw [List.length_map]
+      exact lengths)
+  have outerRange : SourceSemantics.ParameterSubstitution.RangeAdmissible active
+      ((signature.parameters ++ method.typeParameters).zip
+        ((traitArguments ++ methodArguments).map substitution.apply)) := by
+    intro parameter replacement entry
+    have replacementMember := (List.of_mem_zip entry).2
+    obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp replacementMember
+    obtain ⟨metavariable, rfl⟩ := variables original originalMember
+    cases found : substitution.lookup? metavariable with
+    | none =>
+      simp only [Substitution.apply, found, Option.getD_none]
+      exact TypeAdmissible.variableOfResidual binders residual metavariable
+    | some type =>
+      simp only [Substitution.apply, found, Option.getD_some]
+      exact range metavariable type (Substitution.lookup?_eq_some_mem found)
+  rw [FlexibleSubstitution.TypeWellScoped.applyFlexible_composeParameters
+      (context := signatureContext active.signatures signature.id
+        (signature.parameters ++ method.typeParameters)
+        (signature.wherePredicates ++ method.wherePredicates))
+      substitution _ innerExact typeScoped, rangeEq]
+  exact StructuralSubstitution.TypeWellScoped.applyParametersAdmissibleTo
+    (source := signatureContext active.signatures signature.id
+      (signature.parameters ++ method.typeParameters)
+      (signature.wherePredicates ++ method.wherePredicates)) (target := active)
+    _ outerExact outerRange rfl binders typeScoped
+
+/-- A trait method's call, `.methodCall` of its trait and method at the method's own type
+arguments and its arguments, has its raw type, the product of its method's result types at its
+trait's arguments and its own, which is admissible, once its arguments are typed at the method's
+parameter types there and its requirements prove the trait there and the method's `where`
+predicates, all under the final substitution. -/
 theorem traitMethodCall_formType
     {semanticSource : TypedSource} {active : SourceSemantics.Context}
     {substitution : Substitution}
     {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
-    {traitArguments : List Ty} {predicates : List ProgramPredicate}
+    {traitArguments methodArguments : List Ty} {predicates : List ProgramPredicate}
     {arguments : List InferredExpression} {requirements : List RequirementId}
     (catalog : SignatureCatalogWellFormed active.signatures)
     (binders : TypeParameterBindersWellFormed active)
@@ -680,25 +753,27 @@ theorem traitMethodCall_formType
     (signatureMember : signature ∈ active.signatures.traits)
     (methodUnique : signature.methods.filter
       (fun candidate => candidate.name == method.name) = [method])
-    (typeParametersNil : method.typeParameters = [])
     (lengthEq : traitArguments.length = signature.parameters.length)
-    (variables : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable)
-    (predicatesEq : Detail.traitMethodCallPredicates signature method traitArguments =
-      some predicates)
+    (methodLengthEq : methodArguments.length = method.typeParameters.length)
+    (variables : ∀ type ∈ traitArguments ++ methodArguments,
+      ∃ metavariable, type = .variable metavariable)
+    (predicatesEq : Detail.traitMethodCallPredicates signature method traitArguments
+      methodArguments = some predicates)
     (evidence : RequirementSequenceProves active requirements
       (predicates.map (TypedTraitResolution.applySubstitution substitution)))
     (argumentsTyped : ExpressionsHaveTypes semanticSource active (arguments.map (·.id))
-      ((method.parameterTypes.map
-        (ParameterSubstitution.apply (signature.parameters.zip traitArguments))).map
+      ((method.parameterTypes.map (ParameterSubstitution.apply
+        (Detail.methodCallSubstitution signature method traitArguments methodArguments))).map
           substitution.apply)) :
     ExpressionFormHasRawType semanticSource active
-        ((ExpressionForm.methodCall signature.id method.name []
+        ((ExpressionForm.methodCall signature.id method.name methodArguments
           (arguments.map (·.id))).applySubstitution substitution)
-        (substitution.apply (Ty.productMany (method.returnTypes.map
-          (ParameterSubstitution.apply (signature.parameters.zip traitArguments)))))
+        (substitution.apply (Ty.productMany (method.returnTypes.map (ParameterSubstitution.apply
+          (Detail.methodCallSubstitution signature method traitArguments methodArguments)))))
         (.ordinary requirements) ∧
       TypeAdmissible active (substitution.apply (Ty.productMany (method.returnTypes.map
-        (ParameterSubstitution.apply (signature.parameters.zip traitArguments))))) := by
+        (ParameterSubstitution.apply
+          (Detail.methodCallSubstitution signature method traitArguments methodArguments))))) := by
   have signatureWellFormed := catalog.traits_semantic signature signatureMember
   have methodFiltered : method ∈
       signature.methods.filter (fun candidate => candidate.name == method.name) := by
@@ -706,89 +781,40 @@ theorem traitMethodCall_formType
     simp
   have methodMem : method ∈ signature.methods := (List.mem_filter.mp methodFiltered).1
   have methodWellFormed := signatureWellFormed.methods method methodMem
-  have methodReturnTypes := methodWellFormed.return_types
-  rw [typeParametersNil, List.append_nil] at methodReturnTypes
-  have innerExact : SourceSemantics.ParameterSubstitution.Exact
-      (signature.parameters.zip traitArguments) signature.parameters :=
-    StructuralSubstitution.ParameterSubstitution.exact_zip
-      signatureWellFormed.parameters_nodup (Nat.le_of_eq lengthEq.symm)
-  have returnCompose :=
-    FlexibleSubstitution.TypesWellScoped.applyFlexible_composeParameters
-      (context := signatureContext active.signatures signature.id signature.parameters
-        (signature.wherePredicates ++ method.wherePredicates))
-      substitution _ innerExact
-      (StructuralSubstitution.TypesWellFormed.toTypesWellScoped methodReturnTypes)
-  have rangeEq : FlexibleSubstitution.ParameterSubstitution.mapRange substitution
-        (signature.parameters.zip traitArguments) =
-      signature.parameters.zip (traitArguments.map substitution.apply) :=
-    FlexibleSubstitution.ParameterSubstitution.mapRange_zip substitution _ _
-  have resultEq : substitution.apply (Ty.productMany (method.returnTypes.map
-        (ParameterSubstitution.apply (signature.parameters.zip traitArguments)))) =
-      Ty.productMany ((method.returnTypes.map
-        (ParameterSubstitution.apply (signature.parameters.zip traitArguments))).map
-          substitution.apply) :=
-    Substitution.apply_productMany _ _
-  cases traitArguments with
-  | nil => simp [Detail.traitMethodCallPredicates] at predicatesEq
-  | cons subject rest =>
-    simp only [Detail.traitMethodCallPredicates, Option.some.injEq] at predicatesEq
-    subst predicatesEq
-    have profile : MethodProfileInstantiates active signature.id method.name subject rest []
-        (method.parameterTypes.map
-          (ParameterSubstitution.apply (signature.parameters.zip (subject :: rest))))
-        (method.returnTypes.map
-          (ParameterSubstitution.apply (signature.parameters.zip (subject :: rest))))
-        ({ trait := .declaration signature.id, subject, arguments := rest } ::
-          method.wherePredicates.map
-            (ProgramPredicate.applyParameters (signature.parameters.zip (subject :: rest)))) :=
-      MethodProfileInstantiates.of_typeParameters_nil signatureMember rfl
-        (by simpa using lengthEq.symm) methodUnique typeParametersNil
-    have mapped := FlexibleSubstitution.MethodProfileInstantiates.applySubstitution_signatures
-      (substitution := substitution) catalog rfl profile
-    refine ⟨?_, ?_⟩
-    · rw [resultEq]
+  refine ⟨?_, ?_⟩
+  · have resultEq : substitution.apply (Ty.productMany (method.returnTypes.map
+          (ParameterSubstitution.apply
+            (Detail.methodCallSubstitution signature method traitArguments methodArguments)))) =
+        Ty.productMany ((method.returnTypes.map (ParameterSubstitution.apply
+          (Detail.methodCallSubstitution signature method traitArguments methodArguments))).map
+            substitution.apply) :=
+      Substitution.apply_productMany _ _
+    rw [resultEq]
+    cases traitArguments with
+    | nil => simp [Detail.traitMethodCallPredicates] at predicatesEq
+    | cons subject rest =>
+      simp only [Detail.traitMethodCallPredicates, Option.some.injEq] at predicatesEq
+      subst predicatesEq
+      have profile : MethodProfileInstantiates active signature.id method.name subject rest
+          methodArguments
+          (method.parameterTypes.map (ParameterSubstitution.apply
+            (Detail.methodCallSubstitution signature method (subject :: rest) methodArguments)))
+          (method.returnTypes.map (ParameterSubstitution.apply
+            (Detail.methodCallSubstitution signature method (subject :: rest) methodArguments)))
+          ({ trait := .declaration signature.id, subject, arguments := rest } ::
+            method.wherePredicates.map (ProgramPredicate.applyParameters
+              (Detail.methodCallSubstitution signature method (subject :: rest)
+                methodArguments))) :=
+        .intro signatureMember rfl (by simpa using lengthEq.symm) methodUnique
+          methodLengthEq.symm rfl rfl
+      have mapped := FlexibleSubstitution.MethodProfileInstantiates.applySubstitution_signatures
+        (substitution := substitution) catalog rfl profile
       exact .methodCall mapped evidence argumentsTyped
-    · -- The result is the method's result types at the trait's arguments after the substitution,
-      -- each of them admissible.
-      have composedEq : (method.returnTypes.map
-            (ParameterSubstitution.apply (signature.parameters.zip (subject :: rest)))).map
-              substitution.apply =
-          method.returnTypes.map (ParameterSubstitution.apply
-            (signature.parameters.zip ((subject :: rest).map substitution.apply))) := by
-        rw [← rangeEq, ← returnCompose]
-      have outerExact : SourceSemantics.ParameterSubstitution.Exact
-          (signature.parameters.zip ((subject :: rest).map substitution.apply))
-          signature.parameters :=
-        StructuralSubstitution.ParameterSubstitution.exact_zip
-          signatureWellFormed.parameters_nodup (by
-            rw [List.length_map]
-            exact Nat.le_of_eq lengthEq.symm)
-      have outerRange : SourceSemantics.ParameterSubstitution.RangeAdmissible active
-          (signature.parameters.zip ((subject :: rest).map substitution.apply)) := by
-        intro parameter replacement entry
-        have replacementMember := (List.of_mem_zip entry).2
-        obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp replacementMember
-        obtain ⟨metavariable, rfl⟩ := variables original originalMember
-        cases found : substitution.lookup? metavariable with
-        | none =>
-          simp only [Substitution.apply, found, Option.getD_none]
-          exact TypeAdmissible.variableOfResidual binders residual metavariable
-        | some type =>
-          simp only [Substitution.apply, found, Option.getD_some]
-          exact range metavariable type (Substitution.lookup?_eq_some_mem found)
-      have returnsScoped : TypeWellScoped
-          (signatureContext active.signatures signature.id signature.parameters
-            (signature.wherePredicates ++ method.wherePredicates)) []
-          (Ty.productMany method.returnTypes) :=
-        StructuralSubstitution.TypesWellScoped.productMany
-          (StructuralSubstitution.TypesWellFormed.toTypesWellScoped methodReturnTypes)
-      have admissible := StructuralSubstitution.TypeWellScoped.applyParametersAdmissibleTo
-        (source := signatureContext active.signatures signature.id signature.parameters
-          (signature.wherePredicates ++ method.wherePredicates)) (target := active)
-        _ outerExact outerRange rfl binders returnsScoped
-      rw [StructuralSubstitution.apply_productMany] at admissible
-      rw [resultEq, composedEq]
-      exact admissible
+  · rw [← StructuralSubstitution.apply_productMany]
+    exact methodCallType_finalAdmissible binders residual range
+      methodWellFormed.type_parameters_nodup lengthEq methodLengthEq variables
+      (StructuralSubstitution.TypesWellScoped.productMany
+        (StructuralSubstitution.TypesWellFormed.toTypesWellScoped methodWellFormed.return_types))
 
 
 /-- A load, `.memrefLoad` of the memref at its element, has its raw type, which
@@ -2092,15 +2118,16 @@ theorem actualTraitMethodCall_typing_core :
     _actual _operational _expectedBelow _expectedAdmissible _finalPreserved _rawProper integerPatternsSubset
     integerLiteralsSubset requirementsSubset retained coercionsRetained _operatorsRetained _childrenRetained covered
     _semanticPreserved _actualCovered
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, lengthEq, predicatesEq,
-    unified, recorded⟩ := Detail.recordTraitMethodCall_ok recording
-  have frame : Detail.ArgumentHintsFrame argumentState signature.parameters.length traitArguments
-      freshState := by
-    have frame := Detail.freshTraitArguments_frame signature argumentState
-    rw [freshEq] at frame
-    exact frame
-  have variables : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable := by
-    have variables := Detail.freshTraitArguments_variables signature argumentState
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, lengthEq,
+    predicatesEq, unified, recorded⟩ := Detail.recordTraitMethodCall_ok recording
+  have lengths : traitArguments.length = signature.parameters.length ∧
+      methodArguments.length = method.typeParameters.length := by
+    have lengths := Detail.freshMethodCallArguments_lengths signature method argumentState
+    rw [freshEq] at lengths
+    exact lengths
+  have variables : ∀ type ∈ traitArguments ++ methodArguments,
+      ∃ metavariable, type = .variable metavariable := by
+    have variables := Detail.freshMethodCallArguments_variables signature method argumentState
     rw [freshEq] at variables
     exact variables
   have methodUnique : signature.methods.filter
@@ -2156,8 +2183,8 @@ theorem actualTraitMethodCall_typing_core :
     (by simpa using lengthEq) unified unifiedExtension
   have argumentsAtParameters : ExpressionsHaveTypes semanticSource semanticContext
       (arguments.map (·.id))
-      ((method.parameterTypes.map
-        (ParameterSubstitution.apply (signature.parameters.zip traitArguments))).map
+      ((method.parameterTypes.map (ParameterSubstitution.apply
+        (Detail.methodCallSubstitution signature method traitArguments methodArguments))).map
           finalized.substitution.apply) := by
     rw [← argumentTypesEq]
     exact argumentsTyped
@@ -2203,8 +2230,7 @@ theorem actualTraitMethodCall_typing_core :
     invariant.signatures_eq_whole invariant.typeParametersEq invariant.declarationEq invariant.residual
   have formType := traitMethodCall_formType activeCatalog binders invariant.residual
     (by simpa only [finalSubstitutionEq] using range)
-    (by rw [activeSignaturesEq]; exact signatureMember) methodUnique
-    (Detail.recordTraitMethodCall_typeParameters recording) frame.length_eq variables
+    (by rw [activeSignaturesEq]; exact signatureMember) methodUnique lengths.1 lengths.2 variables
     predicatesEq finalSequence argumentsAtParameters
   exact recordExpressionWithExpected_success_expressionTypingBase_actual resources interfaces
     recorded resultSubstitutionExtension requirementsSubset retained coercionsRetained
@@ -2719,69 +2745,34 @@ theorem actualLengthMethodCall_typing {fuel : Nat}
     recording resultSubstitutionExtension requirementsSubset retained coercionsRetained
     catalog signaturesEq invariant formType typed.type_admissible covered
 
-/-- A trait method's parameter types at type variables for its trait's parameters are admissible
-under a substitution whose range is admissible: the substitution takes each variable to an
-admissible type, and the method's types are well scoped in its trait's parameters. -/
+/-- A trait method's parameter types at type variables for its trait's parameters and its own are
+admissible under a substitution whose range is admissible: the substitution takes each variable to
+an admissible type, and the method's types are well scoped in its trait's parameters and its
+own. -/
 theorem traitMethodParameters_finalAdmissible
     {active : SourceSemantics.Context} {substitution : Substitution}
     {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
-    {traitArguments : List Ty}
+    {traitArguments methodArguments : List Ty}
     (catalog : SignatureCatalogWellFormed active.signatures)
     (binders : TypeParameterBindersWellFormed active)
     (residual : active.residualTypeVariables = true)
     (range : SubstitutionRangeAdmissible active substitution)
     (signatureMember : signature ∈ active.signatures.traits)
     (methodMember : method ∈ signature.methods)
-    (typeParametersNil : method.typeParameters = [])
     (lengthEq : traitArguments.length = signature.parameters.length)
-    (variables : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable) :
-    ∀ type ∈ method.parameterTypes.map
-        (ParameterSubstitution.apply (signature.parameters.zip traitArguments)),
+    (methodLengthEq : methodArguments.length = method.typeParameters.length)
+    (variables : ∀ type ∈ traitArguments ++ methodArguments,
+      ∃ metavariable, type = .variable metavariable) :
+    ∀ type ∈ method.parameterTypes.map (ParameterSubstitution.apply
+        (Detail.methodCallSubstitution signature method traitArguments methodArguments)),
       TypeAdmissible active (substitution.apply type) := by
-  have signatureWellFormed := catalog.traits_semantic signature signatureMember
-  have methodWellFormed := signatureWellFormed.methods method methodMember
-  have methodParameterTypes := methodWellFormed.parameter_types
-  rw [typeParametersNil, List.append_nil] at methodParameterTypes
-  have innerExact : SourceSemantics.ParameterSubstitution.Exact
-      (signature.parameters.zip traitArguments) signature.parameters :=
-    StructuralSubstitution.ParameterSubstitution.exact_zip
-      signatureWellFormed.parameters_nodup (Nat.le_of_eq lengthEq.symm)
-  have rangeEq : FlexibleSubstitution.ParameterSubstitution.mapRange substitution
-        (signature.parameters.zip traitArguments) =
-      signature.parameters.zip (traitArguments.map substitution.apply) :=
-    FlexibleSubstitution.ParameterSubstitution.mapRange_zip substitution _ _
-  have outerExact : SourceSemantics.ParameterSubstitution.Exact
-      (signature.parameters.zip (traitArguments.map substitution.apply))
-      signature.parameters :=
-    StructuralSubstitution.ParameterSubstitution.exact_zip
-      signatureWellFormed.parameters_nodup (by
-        rw [List.length_map]
-        exact Nat.le_of_eq lengthEq.symm)
-  have outerRange : SourceSemantics.ParameterSubstitution.RangeAdmissible active
-      (signature.parameters.zip (traitArguments.map substitution.apply)) := by
-    intro parameter replacement entry
-    have replacementMember := (List.of_mem_zip entry).2
-    obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp replacementMember
-    obtain ⟨metavariable, rfl⟩ := variables original originalMember
-    cases found : substitution.lookup? metavariable with
-    | none =>
-      simp only [Substitution.apply, found, Option.getD_none]
-      exact TypeAdmissible.variableOfResidual binders residual metavariable
-    | some type =>
-      simp only [Substitution.apply, found, Option.getD_some]
-      exact range metavariable type (Substitution.lookup?_eq_some_mem found)
+  have methodWellFormed :=
+    (catalog.traits_semantic signature signatureMember).methods method methodMember
   intro type member
   obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
-  have parameterScoped :=
-    (methodParameterTypes original originalMember).typeWellScoped
-  rw [FlexibleSubstitution.TypeWellScoped.applyFlexible_composeParameters
-      (context := signatureContext active.signatures signature.id signature.parameters
-        (signature.wherePredicates ++ method.wherePredicates))
-      substitution _ innerExact parameterScoped, rangeEq]
-  exact StructuralSubstitution.TypeWellScoped.applyParametersAdmissibleTo
-    (source := signatureContext active.signatures signature.id signature.parameters
-      (signature.wherePredicates ++ method.wherePredicates)) (target := active)
-    _ outerExact outerRange rfl binders parameterScoped
+  exact methodCallType_finalAdmissible binders residual range
+    methodWellFormed.type_parameters_nodup lengthEq methodLengthEq variables
+    (methodWellFormed.parameter_types original originalMember).typeWellScoped
 
 /-- The hints a call gives are admissible under a substitution whose range is admissible and which
 extends the state they are given at: a function's are its parameter types, freshly instantiated,
@@ -2835,9 +2826,9 @@ theorem callArgumentHints_finalAdmissible
       rw [signaturesEq]
       exact member
     exact traitMethodParameters_finalAdmissible catalog binders residual range activeMember
-      methodMember (Detail.traitMethodArgumentHints_typeParameters methodHinted)
-      (Detail.freshTraitArguments_frame signature state).length_eq
-      (Detail.freshTraitArguments_variables signature state)
+      methodMember (Detail.freshMethodCallArguments_lengths signature method state).1
+      (Detail.freshMethodCallArguments_lengths signature method state).2
+      (Detail.freshMethodCallArguments_variables signature method state)
 
 theorem actualInferExprFuelRetainedSoundness_call_nonConstructor {fuel : Nat}
     (recursive : ∀ smaller, smaller < fuel + 1 → ActualInferExprFuelRetainedSoundness smaller) :

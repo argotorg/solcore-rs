@@ -360,15 +360,16 @@ theorem traitMethodCall_typing_core
   have signatureFormation := boundary.scope.formation checked
   have catalog := boundary.scope.catalog checked
   have canonical := boundary.scope.canonical checked
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, lengthEq, predicatesEq,
-    unified, recorded⟩ := Detail.recordTraitMethodCall_ok recording
-  have frame : Detail.ArgumentHintsFrame argumentState signature.parameters.length traitArguments
-      freshState := by
-    have frame := Detail.freshTraitArguments_frame signature argumentState
-    rw [freshEq] at frame
-    exact frame
-  have variables : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable := by
-    have variables := Detail.freshTraitArguments_variables signature argumentState
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, lengthEq,
+    predicatesEq, unified, recorded⟩ := Detail.recordTraitMethodCall_ok recording
+  have lengths : traitArguments.length = signature.parameters.length ∧
+      methodArguments.length = method.typeParameters.length := by
+    have lengths := Detail.freshMethodCallArguments_lengths signature method argumentState
+    rw [freshEq] at lengths
+    exact lengths
+  have variables : ∀ type ∈ traitArguments ++ methodArguments,
+      ∃ metavariable, type = .variable metavariable := by
+    have variables := Detail.freshMethodCallArguments_variables signature method argumentState
     rw [freshEq] at variables
     exact variables
   have methodUnique : signature.methods.filter
@@ -418,8 +419,8 @@ theorem traitMethodCall_typing_core
     (by simpa using lengthEq) unified unifiedExtension
   have argumentsAtParameters : ExpressionsHaveTypes selected.body.finalized.typedSource target
       (arguments.map (·.id))
-      ((method.parameterTypes.map
-        (ParameterSubstitution.apply (signature.parameters.zip traitArguments))).map
+      ((method.parameterTypes.map (ParameterSubstitution.apply
+        (Detail.methodCallSubstitution signature method traitArguments methodArguments))).map
           selected.body.finalized.substitution.apply) := by
     rw [← argumentTypesEq]
     exact argumentsTyped
@@ -466,8 +467,7 @@ theorem traitMethodCall_typing_core
     invariant.signatures_eq_whole invariant.typeParametersEq invariant.declarationEq invariant.residual
   have formType := traitMethodCall_formType activeCatalog binders invariant.residual
     (by simpa only [finalSubstitutionEq] using range)
-    (by rw [activeSignaturesEq]; exact signatureMember) methodUnique
-    (Detail.recordTraitMethodCall_typeParameters recording) frame.length_eq variables
+    (by rw [activeSignaturesEq]; exact signatureMember) methodUnique lengths.1 lengths.2 variables
     predicatesEq finalSequence argumentsAtParameters
   exact recordExpressionWithExpected_success_expressionTypingBase_actual resources boundary.interfaces
     recorded boundary.extension boundary.requirements boundary.expressionRequirements boundary.coercionPrimaries

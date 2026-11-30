@@ -1590,103 +1590,127 @@ def freshTraitArguments (signature : ProgramTraitSignature) (state : State) : Li
       let (type, state) := result.2.fresh
       (result.1 ++ [type], state)) ([], state)
 
-/-- The requirements a trait method's call proves, at the types its trait's parameters take there:
-the trait, then the method's `where` predicates, as an operator's are
+/-- The fresh types a trait method's own type parameters take at one call of it, in their order,
+as its trait's take theirs (`freshTraitArguments`). A method with none takes none, and the state
+is unchanged. -/
+def freshMethodArguments (method : ProgramTraitMethodSignature) (state : State) :
+    List Ty × State :=
+  method.typeParameters.foldl
+    (fun (result : List Ty × State) _ =>
+      let (type, state) := result.2.fresh
+      (result.1 ++ [type], state)) ([], state)
+
+/-- The fresh types of one call of a trait method: its trait's parameters', then the method's
+own, and the state with all of them allocated. -/
+def freshMethodCallArguments (signature : ProgramTraitSignature)
+    (method : ProgramTraitMethodSignature) (state : State) : List Ty × List Ty × State :=
+  ((freshTraitArguments signature state).1,
+    (freshMethodArguments method (freshTraitArguments signature state).2).1,
+    (freshMethodArguments method (freshTraitArguments signature state).2).2)
+
+/-- A trait method call's substitution: its trait's parameters at the trait's arguments, then the
+method's own type parameters at the method's, as `MethodProfileInstantiates` instantiates them. -/
+def methodCallSubstitution (signature : ProgramTraitSignature)
+    (method : ProgramTraitMethodSignature) (traitArguments methodArguments : List Ty) :
+    ParameterSubstitution :=
+  signature.parameters.zip traitArguments ++ method.typeParameters.zip methodArguments
+
+/-- A call's substitution replaces with the trait's arguments and the method's. -/
+theorem methodCallSubstitution_replacement {signature : ProgramTraitSignature}
+    {method : ProgramTraitMethodSignature} {traitArguments methodArguments : List Ty}
+    {parameter : TypeParameterId} {replacement : Ty}
+    (entry : (parameter, replacement) ∈
+      methodCallSubstitution signature method traitArguments methodArguments) :
+    replacement ∈ traitArguments ++ methodArguments := by
+  rcases List.mem_append.mp entry with entry | entry
+  · exact List.mem_append_left _ (List.of_mem_zip entry).2
+  · exact List.mem_append_right _ (List.of_mem_zip entry).2
+
+/-- The requirements a trait method's call proves, at the types its trait's parameters and its
+own take there: the trait, then the method's `where` predicates, as an operator's are
 (`MethodProfileInstantiates`). A trait with no parameter gives none. -/
 def traitMethodCallPredicates (signature : ProgramTraitSignature)
-    (method : ProgramTraitMethodSignature) (traitArguments : List Ty) :
+    (method : ProgramTraitMethodSignature) (traitArguments methodArguments : List Ty) :
     Option (List ProgramPredicate) :=
   match traitArguments with
   | [] => none
   | subject :: arguments =>
       some ({ trait := .declaration signature.id, subject, arguments } ::
-        method.wherePredicates.map
-          (ProgramPredicate.applyParameters (signature.parameters.zip traitArguments)))
+        method.wherePredicates.map (ProgramPredicate.applyParameters
+          (methodCallSubstitution signature method traitArguments methodArguments)))
 
 /-- A trait method called by its name, `m(args)` or `T.m(args)`, once its arguments are inferred:
-its trait's parameters take fresh types (`freshTraitArguments`), the arguments unify with the
-method's parameter types there and the call has the product of its result types, and its
-requirements are the trait at those types, then the method's `where` predicates there
-(`traitMethodCallPredicates`). It records `ExpressionForm.methodCall` with none of the method's
-own type arguments, whose rule is `MethodProfileInstantiates`, so a method with type parameters
-of its own is refused, as its call would have to instantiate them. -/
+its trait's parameters take fresh types, and then the method's own type parameters
+(`freshMethodCallArguments`), the arguments unify with the method's parameter types there and the
+call has the product of its result types, and its requirements are the trait at its trait's
+types, then the method's `where` predicates there (`traitMethodCallPredicates`). It records
+`ExpressionForm.methodCall` with the method's own type arguments, whose rule is
+`MethodProfileInstantiates`. -/
 def recordTraitMethodCall (context : Context) (source : Syntax.Expr) (call : ExpressionId)
     (signature : ProgramTraitSignature) (method : ProgramTraitMethodSignature)
     (arguments : List InferredExpression) (expected : Option Ty) (state : State) :
     Except Error (InferredExpression × State) := do
-  unless method.typeParameters.isEmpty do
-    throw (.noMatchingOverload method.name [signature.id])
-  let (traitArguments, state) := freshTraitArguments signature state
-  let substitution : ParameterSubstitution := signature.parameters.zip traitArguments
+  let (traitArguments, methodArguments, state) := freshMethodCallArguments signature method state
+  let substitution := methodCallSubstitution signature method traitArguments methodArguments
   let parameters := method.parameterTypes.map substitution.apply
   unless arguments.length = parameters.length do
     throw (.noMatchingOverload method.name [signature.id])
-  let some predicates := traitMethodCallPredicates signature method traitArguments
+  let some predicates := traitMethodCallPredicates signature method traitArguments methodArguments
     | throw (.noMatchingOverload method.name [signature.id])
   let state ← unifyBuiltinFunctionArgumentsEqual arguments parameters state
   let (requirements, state) := state.addRequirementsWithIds predicates
   recordExpressionWithExpected context source call
     (Ty.productMany (method.returnTypes.map substitution.apply))
-    (.methodCall signature.id method.name [] (arguments.map (·.id))) requirements expected state
+    (.methodCall signature.id method.name methodArguments (arguments.map (·.id))) requirements
+    expected state
 
-/-- The steps of a successful trait method call: the fresh types its trait's parameters take, its
-arguments' unification with the method's parameter types there, its requirements and its node. -/
+/-- The steps of a successful trait method call: the fresh types its trait's parameters and its
+own take, its arguments' unification with the method's parameter types there, its requirements
+and its node, which records the method's own type arguments. -/
 theorem recordTraitMethodCall_ok {context : Context} {source : Syntax.Expr} {call : ExpressionId}
     {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
     {arguments : List InferredExpression} {expected : Option Ty} {state : State}
     {result : InferredExpression × State}
     (success : recordTraitMethodCall context source call signature method arguments expected state =
       .ok result) :
-    ∃ traitArguments freshState predicates unifiedState,
-      freshTraitArguments signature state = (traitArguments, freshState) ∧
+    ∃ traitArguments methodArguments freshState predicates unifiedState,
+      freshMethodCallArguments signature method state =
+        (traitArguments, methodArguments, freshState) ∧
       arguments.length = method.parameterTypes.length ∧
-      traitMethodCallPredicates signature method traitArguments = some predicates ∧
+      traitMethodCallPredicates signature method traitArguments methodArguments =
+        some predicates ∧
       unifyBuiltinFunctionArgumentsEqual arguments
-        (method.parameterTypes.map
-          (ParameterSubstitution.apply (signature.parameters.zip traitArguments))) freshState =
+        (method.parameterTypes.map (ParameterSubstitution.apply
+          (methodCallSubstitution signature method traitArguments methodArguments))) freshState =
           .ok unifiedState ∧
       recordExpressionWithExpected context source call
-        (Ty.productMany (method.returnTypes.map
-          (ParameterSubstitution.apply (signature.parameters.zip traitArguments))))
-        (.methodCall signature.id method.name [] (arguments.map (·.id)))
+        (Ty.productMany (method.returnTypes.map (ParameterSubstitution.apply
+          (methodCallSubstitution signature method traitArguments methodArguments))))
+        (.methodCall signature.id method.name methodArguments (arguments.map (·.id)))
         (unifiedState.addRequirementsWithIds predicates).1 expected
         (unifiedState.addRequirementsWithIds predicates).2 = .ok result := by
   unfold recordTraitMethodCall at success
-  cases ownEmpty : method.typeParameters.isEmpty
-  case false => simp [ownEmpty, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at success
-  simp only [ownEmpty, ↓reduceIte, bind, Except.bind] at success
-  generalize freshEq : freshTraitArguments signature state = fresh at success
-  rcases fresh with ⟨traitArguments, freshState⟩
+  simp only [bind, Except.bind] at success
+  generalize freshEq : freshMethodCallArguments signature method state = fresh at success
+  rcases fresh with ⟨traitArguments, methodArguments, freshState⟩
   simp only [List.length_map] at success
   by_cases lengthEq : arguments.length = method.parameterTypes.length
   · simp only [lengthEq, ↓reduceIte] at success
-    cases predicatesEq : traitMethodCallPredicates signature method traitArguments with
+    cases predicatesEq :
+        traitMethodCallPredicates signature method traitArguments methodArguments with
     | none => simp [predicatesEq, throw, throwThe, MonadExceptOf.throw] at success
     | some predicates =>
         simp only [predicatesEq] at success
         cases unified : unifyBuiltinFunctionArgumentsEqual arguments
-            (method.parameterTypes.map
-              (ParameterSubstitution.apply (signature.parameters.zip traitArguments)))
+            (method.parameterTypes.map (ParameterSubstitution.apply
+              (methodCallSubstitution signature method traitArguments methodArguments)))
             freshState with
         | error error => simp [unified] at success
         | ok unifiedState =>
             simp only [unified] at success
-            exact ⟨traitArguments, freshState, predicates, unifiedState, rfl, lengthEq,
-              predicatesEq, unified, success⟩
+            exact ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, rfl,
+              lengthEq, predicatesEq, unified, success⟩
   · simp [lengthEq, throw, throwThe, MonadExceptOf.throw] at success
-
-/-- A recorded trait method call is of a method with no type parameters of its own. -/
-theorem recordTraitMethodCall_typeParameters {context : Context} {source : Syntax.Expr}
-    {call : ExpressionId} {signature : ProgramTraitSignature}
-    {method : ProgramTraitMethodSignature} {arguments : List InferredExpression}
-    {expected : Option Ty} {state : State} {result : InferredExpression × State}
-    (success : recordTraitMethodCall context source call signature method arguments expected state =
-      .ok result) :
-    method.typeParameters = [] := by
-  unfold recordTraitMethodCall at success
-  cases ownEmpty : method.typeParameters.isEmpty
-  case false => simp [ownEmpty, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at success
-  simpa using ownEmpty
 
 /-- The two functions of upstream's `Typedef` trait, which Lean has as
 compiler functions rather than a trait. -/
@@ -2855,18 +2879,17 @@ def localArgumentHints (binder : TypedBinder) (arity : Nat) (state : State) :
 
 /-- The types a trait method's call infers its arguments against, as upstream infers the method
 first and takes its function type's parameters: the method's parameter types at fresh types for
-its trait's parameters (`freshTraitArguments`), from the state with them allocated, where the
-arity matches. The call gives its trait's parameters fresh types again (`recordTraitMethodCall`),
-as a function's call instantiates its scheme again. -/
+its trait's parameters and its own (`freshMethodCallArguments`), from the state with them
+allocated, where the arity matches. The call gives them fresh types again
+(`recordTraitMethodCall`), as a function's call instantiates its scheme again. -/
 def traitMethodArgumentHints (signature : ProgramTraitSignature)
     (method : ProgramTraitMethodSignature) (arity : Nat) (state : State) :
     Option (List Ty × State) :=
-  if method.typeParameters.isEmpty then
-    if method.parameterTypes.length = arity then
-      some (method.parameterTypes.map (ParameterSubstitution.apply
-          (signature.parameters.zip (freshTraitArguments signature state).1)),
-        (freshTraitArguments signature state).2)
-    else none
+  if method.parameterTypes.length = arity then
+    some (method.parameterTypes.map (ParameterSubstitution.apply
+        (methodCallSubstitution signature method (freshMethodCallArguments signature method state).1
+          (freshMethodCallArguments signature method state).2.1)),
+      (freshMethodCallArguments signature method state).2.2)
   else none
 
 /-- Whether a receiver is a value, as upstream asks its base to be: a path whose root a local binds,
@@ -3113,32 +3136,20 @@ theorem localArgumentHints_some {binder : TypedBinder} {arity : Nat} {state star
     · cases hinted
   · cases hinted
 
-/-- A trait method's hints are its parameter types at its trait's fresh types, from the state
-with them allocated. -/
+/-- A trait method's hints are its parameter types at its call's fresh types, its trait's and its
+own, from the state with them allocated. -/
 theorem traitMethodArgumentHints_some {signature : ProgramTraitSignature}
     {method : ProgramTraitMethodSignature} {arity : Nat} {state start : State} {hints : List Ty}
     (hinted : traitMethodArgumentHints signature method arity state = some (hints, start)) :
     method.parameterTypes.length = arity ∧
       hints = method.parameterTypes.map (ParameterSubstitution.apply
-        (signature.parameters.zip (freshTraitArguments signature state).1)) ∧
-      start = (freshTraitArguments signature state).2 := by
+        (methodCallSubstitution signature method (freshMethodCallArguments signature method state).1
+          (freshMethodCallArguments signature method state).2.1)) ∧
+      start = (freshMethodCallArguments signature method state).2.2 := by
   unfold traitMethodArgumentHints at hinted
   split at hinted
-  · split at hinted
-    · cases hinted
-      exact ⟨by assumption, rfl, rfl⟩
-    · cases hinted
   · cases hinted
-
-/-- A trait method gives hints only where it has no type parameters of its own, as its call is
-refused otherwise (`recordTraitMethodCall`). -/
-theorem traitMethodArgumentHints_typeParameters {signature : ProgramTraitSignature}
-    {method : ProgramTraitMethodSignature} {arity : Nat} {state start : State} {hints : List Ty}
-    (hinted : traitMethodArgumentHints signature method arity state = some (hints, start)) :
-    method.typeParameters = [] := by
-  unfold traitMethodArgumentHints at hinted
-  split at hinted
-  · simpa using ‹method.typeParameters.isEmpty = true›
+    exact ⟨by assumption, rfl, rfl⟩
   · cases hinted
 
 /-- A tuple's hints are the components of its resolved expected type, from the state itself. -/
@@ -3255,6 +3266,76 @@ theorem freshTraitArguments_variablesBelow (signature : ProgramTraitSignature) (
       type.VariablesBelow (freshTraitArguments signature state).2.inference.next :=
   freshTraitArguments_fold_below signature.parameters [] state (by simp)
 
+/-- A method's own fresh types, from a state that differs from `state` only in its counter: one
+per own type parameter, and a state that still differs from `state` only in its counter. -/
+private theorem freshMethodArguments_fold (method : ProgramTraitMethodSignature)
+    {state current : State}
+    (currentEq : current =
+      { state with inference := { state.inference with next := current.inference.next } })
+    (le : state.inference.next ≤ current.inference.next) :
+    (freshMethodArguments method current).1.length = method.typeParameters.length ∧
+      (freshMethodArguments method current).2 =
+        { state with inference := { state.inference with
+          next := (freshMethodArguments method current).2.inference.next } } ∧
+      state.inference.next ≤ (freshMethodArguments method current).2.inference.next := by
+  have fold := freshTraitArguments_fold state method.typeParameters [] current currentEq le
+  exact ⟨by simpa [freshMethodArguments] using fold.1, fold.2.1, fold.2.2⟩
+
+/-- A trait method call's fresh types, its trait's and then its own, are a frame for its
+arguments' hints (`ArgumentHintsFrame`): one per type parameter of the trait and of the method,
+and a state that differs from the one before only in having allocated more type variables. -/
+theorem freshMethodCallArguments_frame (signature : ProgramTraitSignature)
+    (method : ProgramTraitMethodSignature) (state : State) :
+    ArgumentHintsFrame state (signature.parameters.length + method.typeParameters.length)
+      ((freshMethodCallArguments signature method state).1 ++
+        (freshMethodCallArguments signature method state).2.1)
+      (freshMethodCallArguments signature method state).2.2 := by
+  have traitFrame := freshTraitArguments_frame signature state
+  have methodFold := freshMethodArguments_fold method traitFrame.start_eq traitFrame.next_le
+  refine ⟨?_, methodFold.2.1, methodFold.2.2⟩
+  show ((freshTraitArguments signature state).1 ++
+    (freshMethodArguments method (freshTraitArguments signature state).2).1).length = _
+  rw [List.length_append, traitFrame.length_eq, methodFold.1]
+
+/-- A trait method call's fresh types number its trait's parameters, then the method's own. -/
+theorem freshMethodCallArguments_lengths (signature : ProgramTraitSignature)
+    (method : ProgramTraitMethodSignature) (state : State) :
+    (freshMethodCallArguments signature method state).1.length = signature.parameters.length ∧
+      (freshMethodCallArguments signature method state).2.1.length =
+        method.typeParameters.length := by
+  have traitFrame := freshTraitArguments_frame signature state
+  exact ⟨traitFrame.length_eq,
+    (freshMethodArguments_fold method traitFrame.start_eq traitFrame.next_le).1⟩
+
+/-- A trait method call's fresh types, its trait's and its own, are type variables. -/
+theorem freshMethodCallArguments_variables (signature : ProgramTraitSignature)
+    (method : ProgramTraitMethodSignature) (state : State) :
+    ∀ type ∈ (freshMethodCallArguments signature method state).1 ++
+        (freshMethodCallArguments signature method state).2.1,
+      ∃ metavariable, type = .variable metavariable := by
+  intro type member
+  rcases List.mem_append.mp member with member | member
+  · exact freshTraitArguments_variables signature state type member
+  · exact freshTraitArguments_fold_variables method.typeParameters []
+      (freshTraitArguments signature state).2 (by simp) type member
+
+/-- A trait method call's fresh types, its trait's and its own, are variables below the state's
+next one after all of them. -/
+theorem freshMethodCallArguments_variablesBelow (signature : ProgramTraitSignature)
+    (method : ProgramTraitMethodSignature) (state : State) :
+    ∀ type ∈ (freshMethodCallArguments signature method state).1 ++
+        (freshMethodCallArguments signature method state).2.1,
+      type.VariablesBelow (freshMethodCallArguments signature method state).2.2.inference.next := by
+  intro type member
+  rcases List.mem_append.mp member with member | member
+  · have methodFold := freshMethodArguments_fold method
+      (state := (freshTraitArguments signature state).2)
+      (current := (freshTraitArguments signature state).2) rfl (Nat.le_refl _)
+    exact (freshTraitArguments_variablesBelow signature state type member).weaken
+      methodFold.2.2
+  · exact freshTraitArguments_fold_below method.typeParameters []
+      (freshTraitArguments signature state).2 (by simp) type member
+
 theorem traitMethodArgumentHints_frame {signature : ProgramTraitSignature}
     {method : ProgramTraitMethodSignature} {arity : Nat} {state start : State} {hints : List Ty}
     (hinted : traitMethodArgumentHints signature method arity state = some (hints, start)) :
@@ -3262,7 +3343,7 @@ theorem traitMethodArgumentHints_frame {signature : ProgramTraitSignature}
   obtain ⟨lengthEq, hintsEq, startEq⟩ := traitMethodArgumentHints_some hinted
   subst hintsEq
   subst startEq
-  have frame := freshTraitArguments_frame signature state
+  have frame := freshMethodCallArguments_frame signature method state
   exact ⟨by rw [List.length_map]; exact lengthEq, frame.start_eq, frame.next_le⟩
 
 theorem callArgumentHints_frame {context : Context} {callee : Syntax.Expr} {arity : Nat}

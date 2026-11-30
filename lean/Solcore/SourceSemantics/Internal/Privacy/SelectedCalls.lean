@@ -582,6 +582,20 @@ theorem freshTraitArguments_fresh (signature : ProgramTraitSignature) (state : S
   freshTraitArguments_fold_fresh state.inference.next signature.parameters [] state
     (Nat.le_refl _) (by simp)
 
+/-- A trait method call's fresh types, its trait's and its own, are variables at or past the
+state's next one. -/
+theorem freshMethodCallArguments_fresh (signature : ProgramTraitSignature)
+    (method : ProgramTraitMethodSignature) (state : State) :
+    ∀ type ∈ (Detail.freshMethodCallArguments signature method state).1 ++
+        (Detail.freshMethodCallArguments signature method state).2.1, ∃ metavariable,
+      type = .variable metavariable ∧ state.inference.next ≤ metavariable.index := by
+  intro type member
+  rcases List.mem_append.mp member with member | member
+  · exact freshTraitArguments_fresh signature state type member
+  · exact freshTraitArguments_fold_fresh state.inference.next method.typeParameters []
+      (Detail.freshTraitArguments signature state).2
+      (Detail.freshTraitArguments_frame signature state).next_le (by simp) type member
+
 /-- A trait method's parameter types at its trait's fresh types are safe for the protected
 variables, from the state with those types allocated: the fresh types are no protected variable,
 and the method's types are closed. -/
@@ -594,23 +608,28 @@ theorem traitMethodParameters_safe {protectedVars : List TypeVarId}
     (ready : state.InferenceReady)
     (bound : ∀ metavariable ∈ protectedVars, metavariable.index < state.inference.next) :
     ∀ parameter ∈ method.parameterTypes.map (ParameterSubstitution.apply
-        (signature.parameters.zip (Detail.freshTraitArguments signature state).1)),
-      Safe protectedVars (Detail.freshTraitArguments signature state).2 parameter := by
-  generalize freshEq : Detail.freshTraitArguments signature state = fresh
-  rcases fresh with ⟨traitArguments, freshState⟩
+        (Detail.methodCallSubstitution signature method
+          (Detail.freshMethodCallArguments signature method state).1
+          (Detail.freshMethodCallArguments signature method state).2.1)),
+      Safe protectedVars (Detail.freshMethodCallArguments signature method state).2.2
+        parameter := by
+  generalize freshEq : Detail.freshMethodCallArguments signature method state = fresh
+  rcases fresh with ⟨traitArguments, methodArguments, freshState⟩
   show ∀ parameter ∈ method.parameterTypes.map (ParameterSubstitution.apply
-      (signature.parameters.zip traitArguments)), Safe protectedVars freshState parameter
-  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
-      freshState := by
-    have frame := Detail.freshTraitArguments_frame signature state
+      (Detail.methodCallSubstitution signature method traitArguments methodArguments)), Safe protectedVars freshState parameter
+  have frame : Detail.ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := Detail.freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
-  have fresh : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable ∧
-      state.inference.next ≤ metavariable.index := by
-    have fresh := freshTraitArguments_fresh signature state
+  have fresh : ∀ type ∈ traitArguments ++ methodArguments, ∃ metavariable,
+      type = .variable metavariable ∧ state.inference.next ≤ metavariable.index := by
+    have fresh := freshMethodCallArguments_fresh signature method state
     rw [freshEq] at fresh
     exact fresh
-  have traitArgumentsSafe : ∀ type ∈ traitArguments, Safe protectedVars freshState type := by
+  have traitArgumentsSafe : ∀ type ∈ traitArguments ++ methodArguments,
+      Safe protectedVars freshState type := by
     intro type member
     obtain ⟨metavariable, rfl, lower⟩ := fresh type member
     have resolvedEq : freshState.resolve (.variable metavariable) =
@@ -624,8 +643,9 @@ theorem traitMethodParameters_safe {protectedVars : List TypeVarId}
     subst candidate
     exact (Nat.not_lt.mpr lower) (bound metavariable protectedMember)
   have range : ∀ parameter replacement, (parameter, replacement) ∈
-      signature.parameters.zip traitArguments → Safe protectedVars freshState replacement :=
-    fun _ replacement entry => traitArgumentsSafe replacement (List.of_mem_zip entry).2
+      (Detail.methodCallSubstitution signature method traitArguments methodArguments) → Safe protectedVars freshState replacement :=
+    fun _ replacement entry =>
+      traitArgumentsSafe replacement (Detail.methodCallSubstitution_replacement entry)
   have methodTypes := (validated.traits signature signatureMember).2 method methodMember
   intro parameter member
   obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
@@ -657,20 +677,22 @@ theorem recordTraitMethodCall_private {protectedVars : List TypeVarId}
       LiveBindersSafe protectedVars result.2 ∧
       ∀ row ∈ result.2.requirements, row ∉ state.requirements →
         PredicateSafe protectedVars result.2 row.predicate := by
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, predicatesEq,
-    unified, recorded⟩ := Detail.recordTraitMethodCall_ok accepted
-  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
-      freshState := by
-    have frame := Detail.freshTraitArguments_frame signature state
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, _,
+    predicatesEq, unified, recorded⟩ := Detail.recordTraitMethodCall_ok accepted
+  have frame : Detail.ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := Detail.freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
-  have fresh : ∀ type ∈ traitArguments, ∃ metavariable, type = .variable metavariable ∧
-      state.inference.next ≤ metavariable.index := by
-    have fresh := freshTraitArguments_fresh signature state
+  have fresh : ∀ type ∈ traitArguments ++ methodArguments, ∃ metavariable,
+      type = .variable metavariable ∧ state.inference.next ≤ metavariable.index := by
+    have fresh := freshMethodCallArguments_fresh signature method state
     rw [freshEq] at fresh
     exact fresh
-  have freshBelow : ∀ type ∈ traitArguments, type.VariablesBelow freshState.inference.next := by
-    have below := Detail.freshTraitArguments_variablesBelow signature state
+  have freshBelow : ∀ type ∈ traitArguments ++ methodArguments,
+      type.VariablesBelow freshState.inference.next := by
+    have below := Detail.freshMethodCallArguments_variablesBelow signature method state
     rw [freshEq] at below
     exact below
   -- The fresh state.
@@ -685,7 +707,8 @@ theorem recordTraitMethodCall_private {protectedVars : List TypeVarId}
   have freshBinders : freshState.localBinders = state.localBinders :=
     Detail.argumentHints_start_field State.localBinders (fun _ => rfl) frame.start_eq
   have freshLive : LiveBindersSafe protectedVars freshState := live.transport freshBinders freshTransport
-  have traitArgumentsSafe : ∀ type ∈ traitArguments, Safe protectedVars freshState type := by
+  have traitArgumentsSafe : ∀ type ∈ traitArguments ++ methodArguments,
+      Safe protectedVars freshState type := by
     intro type member
     obtain ⟨metavariable, rfl, lower⟩ := fresh type member
     have resolvedEq : freshState.resolve (.variable metavariable) =
@@ -699,25 +722,25 @@ theorem recordTraitMethodCall_private {protectedVars : List TypeVarId}
     subst candidate
     exact (Nat.not_lt.mpr lower) (bound metavariable protectedMember)
   have range : ∀ parameter replacement, (parameter, replacement) ∈
-      signature.parameters.zip traitArguments → Safe protectedVars freshState replacement :=
-    fun _ replacement entry => traitArgumentsSafe replacement (List.of_mem_zip entry).2
+      (Detail.methodCallSubstitution signature method traitArguments methodArguments) → Safe protectedVars freshState replacement :=
+    fun _ replacement entry =>
+      traitArgumentsSafe replacement (Detail.methodCallSubstitution_replacement entry)
   have methodTypes := (validated.traits signature signatureMember).2 method methodMember
   have parametersSafe : ∀ parameter ∈ method.parameterTypes.map
-      (ParameterSubstitution.apply (signature.parameters.zip traitArguments)),
+      (ParameterSubstitution.apply (Detail.methodCallSubstitution signature method traitArguments methodArguments)),
       Safe protectedVars freshState parameter := by
     intro parameter member
     obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
     exact safe_parameterApply range
       (safe_closed _ _ (methodTypes.1.variablesBelow 0 original originalMember))
   have substitutedBelow : ∀ {types : List Ty}, (∀ type ∈ types, type.VariablesBelow 0) →
-      ∀ type ∈ types.map
-        (ParameterSubstitution.apply (signature.parameters.zip traitArguments)),
+      ∀ type ∈ types.map (ParameterSubstitution.apply (Detail.methodCallSubstitution signature method traitArguments methodArguments)),
         type.VariablesBelow freshState.inference.next := by
     intro types typesBelow type member
     rcases List.mem_map.mp member with ⟨sourceType, sourceMember, rfl⟩
     apply TypeSystem.ParameterSubstitution.apply_variables_below
     · intro parameter replacement entryMember
-      exact freshBelow replacement (List.of_mem_zip entryMember).2
+      exact freshBelow replacement (Detail.methodCallSubstitution_replacement entryMember)
     · exact (typesBelow sourceType sourceMember).weaken (Nat.zero_le _)
   -- The arguments' unification.
   have argumentsAtFresh : ∀ argument ∈ arguments,
@@ -745,12 +768,12 @@ theorem recordTraitMethodCall_private {protectedVars : List TypeVarId}
   -- The result type is safe at the batch.
   have returnsBelow := substitutedBelow (methodTypes.2.1.variablesBelow 0)
   have resultBelow : (Ty.productMany (method.returnTypes.map
-      (ParameterSubstitution.apply (signature.parameters.zip traitArguments)))).VariablesBelow
+      (ParameterSubstitution.apply (Detail.methodCallSubstitution signature method traitArguments methodArguments)))).VariablesBelow
         batch.2.inference.next := by
     rw [batchInference]
     exact (Ty.variablesBelow_productMany returnsBelow).weaken unifiedProperties.1.next_le
   have resultSafe : Safe protectedVars freshState (Ty.productMany (method.returnTypes.map
-      (ParameterSubstitution.apply (signature.parameters.zip traitArguments)))) := by
+      (ParameterSubstitution.apply (Detail.methodCallSubstitution signature method traitArguments methodArguments)))) := by
     rw [← StructuralSubstitution.apply_productMany]
     exact safe_parameterApply range (safe_closed _ _
       (Ty.variablesBelow_productMany (methodTypes.2.1.variablesBelow 0)))
@@ -782,8 +805,9 @@ theorem recordTraitMethodCall_private {protectedVars : List TypeVarId}
           intro type typeMember
           apply toBatch
           rcases List.mem_cons.mp typeMember with rfl | typeMember
-          · exact traitArgumentsSafe _ List.mem_cons_self
-          · exact traitArgumentsSafe _ (List.mem_cons_of_mem _ typeMember)
+          · exact traitArgumentsSafe _ (List.mem_append_left _ List.mem_cons_self)
+          · exact traitArgumentsSafe _
+              (List.mem_append_left _ (List.mem_cons_of_mem _ typeMember))
         · obtain ⟨original, originalMember, predicateEq⟩ := List.mem_map.mp wherePredicate
           rw [← predicateEq]
           intro type typeMember

@@ -787,10 +787,12 @@ theorem recordTraitMethodCall_direct_progress
     (success : recordTraitMethodCall context source call signature method arguments expected
       state = .ok result) :
     DirectRequirementsProgress state result.2 := by
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
-    recorded⟩ := recordTraitMethodCall_ok success
-  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
-    have frame := freshTraitArguments_frame signature state
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, _, _,
+    unified, recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
   have freshProgress : DirectRequirementsProgress state freshState := by
@@ -1887,11 +1889,12 @@ theorem Origins.recordTraitMethodCall {state : State} (origins : Origins state)
     (accepted : Detail.recordTraitMethodCall context source call signature method arguments
       expected state = .ok result) :
     Origins result.2 := by
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
-    recorded⟩ := Detail.recordTraitMethodCall_ok accepted
-  have frame : Detail.ArgumentHintsFrame state signature.parameters.length traitArguments
-      freshState := by
-    have frame := Detail.freshTraitArguments_frame signature state
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, _, _,
+    unified, recorded⟩ := Detail.recordTraitMethodCall_ok accepted
+  have frame : Detail.ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := Detail.freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
   have freshOrigins : Origins freshState :=

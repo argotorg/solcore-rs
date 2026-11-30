@@ -9251,24 +9251,27 @@ theorem recordTraitMethodCall_steps_inferenceProperties
       argument.type.VariablesBelow state.inference.next)
     (expectedBelow : ∀ expectedType ∈ expected,
       expectedType.VariablesBelow state.inference.next)
-    {traitArguments : List Ty} {freshState unifiedState : State}
+    {traitArguments methodArguments : List Ty} {freshState unifiedState : State}
     {predicates : List ProgramPredicate}
-    (freshEq : freshTraitArguments signature state = (traitArguments, freshState))
+    (freshEq : freshMethodCallArguments signature method state =
+      (traitArguments, methodArguments, freshState))
     (unified : unifyBuiltinFunctionArgumentsEqual arguments
-      (method.parameterTypes.map
-        (ParameterSubstitution.apply (signature.parameters.zip traitArguments))) freshState =
+      (method.parameterTypes.map (ParameterSubstitution.apply
+        (methodCallSubstitution signature method traitArguments methodArguments))) freshState =
         .ok unifiedState)
     (recorded : recordExpressionWithExpected context source call
-      (Ty.productMany (method.returnTypes.map
-        (ParameterSubstitution.apply (signature.parameters.zip traitArguments))))
-      (.methodCall signature.id method.name [] (arguments.map (·.id)))
+      (Ty.productMany (method.returnTypes.map (ParameterSubstitution.apply
+        (methodCallSubstitution signature method traitArguments methodArguments))))
+      (.methodCall signature.id method.name methodArguments (arguments.map (·.id)))
       (unifiedState.addRequirementsWithIds predicates).1 expected
       (unifiedState.addRequirementsWithIds predicates).2 = .ok result) :
     state.InferenceProgress unifiedState ∧ unifiedState.InferenceProgress result.2 ∧
       result.2.InferenceReady ∧
       result.1.type.VariablesBelow result.2.inference.next := by
-  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
-    have frame := freshTraitArguments_frame signature state
+  have frame : ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
   have freshProgress : state.InferenceProgress freshState :=
@@ -9278,21 +9281,20 @@ theorem recordTraitMethodCall_steps_inferenceProperties
     State.InferenceReady.of_progress_of_binderEnvironment_eq ready freshProgress (by
       rw [frame.start_eq]
       rfl)
-  have traitArgumentsBelow : ∀ type ∈ traitArguments,
+  have traitArgumentsBelow : ∀ type ∈ traitArguments ++ methodArguments,
       type.VariablesBelow freshState.inference.next := by
-    have below := freshTraitArguments_variablesBelow signature state
+    have below := freshMethodCallArguments_variablesBelow signature method state
     rw [freshEq] at below
     exact below
   have methodTypes := (validated.traits signature signatureMember).2 method methodMember
   have substitutedBelow : ∀ {types : List Ty}, (∀ type ∈ types, type.VariablesBelow 0) →
-      ∀ type ∈ types.map
-        (ParameterSubstitution.apply (signature.parameters.zip traitArguments)),
+      ∀ type ∈ types.map (ParameterSubstitution.apply (methodCallSubstitution signature method traitArguments methodArguments)),
         type.VariablesBelow freshState.inference.next := by
     intro types typesBelow type member
     rcases List.mem_map.mp member with ⟨sourceType, sourceMember, rfl⟩
     apply TypeSystem.ParameterSubstitution.apply_variables_below
     · intro parameter replacement entryMember
-      exact traitArgumentsBelow replacement (List.of_mem_zip entryMember).2
+      exact traitArgumentsBelow replacement (methodCallSubstitution_replacement entryMember)
     · exact (typesBelow sourceType sourceMember).weaken (Nat.zero_le _)
   have parametersBelow := substitutedBelow (methodTypes.1.variablesBelow 0)
   have returnsBelow := substitutedBelow (methodTypes.2.1.variablesBelow 0)
@@ -9310,7 +9312,7 @@ theorem recordTraitMethodCall_steps_inferenceProperties
     State.InferenceReady.of_progress_of_binderEnvironment_eq unifiedProperties.2 addedProgress
       (by simp [State.binderEnvironment])
   have returnBelow : (Ty.productMany (method.returnTypes.map
-      (ParameterSubstitution.apply (signature.parameters.zip traitArguments)))).VariablesBelow
+      (ParameterSubstitution.apply (methodCallSubstitution signature method traitArguments methodArguments)))).VariablesBelow
         (unifiedState.addRequirementsWithIds predicates).2.inference.next := by
     rw [addRequirementsWithIds_inference]
     exact (Ty.variablesBelow_productMany returnsBelow).weaken unifiedProperties.1.next_le
@@ -9345,7 +9347,7 @@ theorem recordTraitMethodCall_inferenceProperties
     state.InferenceProgress result.2 ∧
       result.2.InferenceReady ∧
       result.1.type.VariablesBelow result.2.inference.next := by
-  obtain ⟨_, _, _, _, freshEq, _, _, unified, recorded⟩ := recordTraitMethodCall_ok success
+  obtain ⟨_, _, _, _, _, freshEq, _, _, unified, recorded⟩ := recordTraitMethodCall_ok success
   have steps := recordTraitMethodCall_steps_inferenceProperties ready validated signatureMember
     methodMember argumentsBelow expectedBelow freshEq unified recorded
   exact ⟨steps.1.trans steps.2.1, steps.2.2⟩
@@ -9676,7 +9678,7 @@ theorem recordTraitMethodCall_some_apply_eq
     (extension : outer.SemanticallyExtends
       result.2.inference.substitution) :
     outer.apply result.1.type = outer.apply expected := by
-  obtain ⟨_, _, _, _, _, _, _, _, recorded⟩ := recordTraitMethodCall_ok success
+  obtain ⟨_, _, _, _, _, _, _, _, _, recorded⟩ := recordTraitMethodCall_ok success
   exact recordExpressionWithExpected_some_apply_eq recorded extension
 
 /-- Recording an indirect call changes only typed-source metadata, so it
@@ -10211,10 +10213,12 @@ theorem recordTraitMethodCall_state_header
     (success : recordTraitMethodCall context source call signature method arguments expected
       state = .ok result) :
     result.2.header = state.header := by
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
-    recorded⟩ := recordTraitMethodCall_ok success
-  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
-    have frame := freshTraitArguments_frame signature state
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, _, _,
+    unified, recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
   rw [recordExpressionWithExpected_state_header recorded,
@@ -10239,10 +10243,12 @@ theorem recordTraitMethodCall_lexicalScope
     (success : recordTraitMethodCall context source call signature method arguments expected
       state = .ok result) :
     result.2.lexicalScope = state.lexicalScope := by
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
-    recorded⟩ := recordTraitMethodCall_ok success
-  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
-    have frame := freshTraitArguments_frame signature state
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, _, _,
+    unified, recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
   rw [recordExpressionWithExpected_lexicalScope recorded, addRequirementsWithIds_lexicalScope,
@@ -10257,10 +10263,12 @@ theorem recordTraitMethodCall_nextLocal
     (success : recordTraitMethodCall context source call signature method arguments expected
       state = .ok result) :
     result.2.nextLocal = state.nextLocal := by
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
-    recorded⟩ := recordTraitMethodCall_ok success
-  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
-    have frame := freshTraitArguments_frame signature state
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, _, _,
+    unified, recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
   rw [recordExpressionWithExpected_nextLocal recorded, addRequirementsWithIds_nextLocal,
@@ -10699,23 +10707,25 @@ private def InferMatchCasesFuelInferenceProperties
         result.state.InferenceReady ∧
         result.state.lexicalScope = outerScope
 
-/-- A trait method's parameter types at its trait's fresh types lie below the counter after them:
-the method's validated types are closed, and the fresh types lie below it. -/
+/-- A trait method's parameter types at its call's fresh types, its trait's and its own, lie below
+the counter after them: the method's validated types are closed, and the fresh types lie below
+it. -/
 theorem traitMethodParameters_variablesBelow {context : Context}
     {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature} {state : State}
     (validated : ProgramSignatureFormationValidated context.signatures)
     (signatureMember : signature ∈ context.signatures.traits)
     (methodMember : method ∈ signature.methods) :
     ∀ type ∈ method.parameterTypes.map (ParameterSubstitution.apply
-        (signature.parameters.zip (freshTraitArguments signature state).1)),
-      type.VariablesBelow (freshTraitArguments signature state).2.inference.next := by
+        (methodCallSubstitution signature method (freshMethodCallArguments signature method state).1
+          (freshMethodCallArguments signature method state).2.1)),
+      type.VariablesBelow (freshMethodCallArguments signature method state).2.2.inference.next := by
   have methodTypes := (validated.traits signature signatureMember).2 method methodMember
   intro type member
   rcases List.mem_map.mp member with ⟨sourceType, sourceMember, rfl⟩
   apply TypeSystem.ParameterSubstitution.apply_variables_below
   · intro parameter replacement entryMember
-    exact freshTraitArguments_variablesBelow signature state replacement
-      (List.of_mem_zip entryMember).2
+    exact freshMethodCallArguments_variablesBelow signature method state replacement
+      (methodCallSubstitution_replacement entryMember)
   · exact (methodTypes.1.variablesBelow 0 sourceType sourceMember).weaken (Nat.zero_le _)
 
 /-- A call's hints are those of one cataloged program function, of the local its name reads, or

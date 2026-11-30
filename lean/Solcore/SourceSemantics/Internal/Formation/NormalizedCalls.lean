@@ -113,9 +113,9 @@ theorem callArgumentHints_admissible {semantic : SourceSemantics.Context} {outer
   · obtain ⟨_, hintsEq, _⟩ := traitMethodArgumentHints_some methodHinted
     subst hintsEq
     exact traitMethodParameters_admissible formation member methodMember
-      (traitMethodArgumentHints_typeParameters methodHinted)
-      (freshTraitArguments_frame signature state).length_eq
-      (freshTraitArguments_variables signature state)
+      (freshMethodCallArguments_lengths signature method state).1
+      (freshMethodCallArguments_lengths signature method state).2
+      (freshMethodCallArguments_variables signature method state)
 
 /-- The hints a tuple gives are admissible under an outer substitution that extends the state
 they are given at, given an admissible expected type: they are the components of the resolved

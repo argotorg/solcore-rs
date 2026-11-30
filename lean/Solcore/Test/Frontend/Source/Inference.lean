@@ -2154,22 +2154,24 @@ private def testStructFieldWrites : IO Unit := do
     "function bad() returns (word) { make().x = 1; return 0; }"
   ]) fun error => error matches .invalidAssignmentTarget _
 
-/-- A trait's method called by its name, bare or qualified, records none of the method's own type
-arguments, as no trait method has type parameters of its own yet. -/
+/-- A trait's method called by its name, bare or qualified, records the method's own type
+arguments: none for a method without them, and their final types for one with them. -/
 private def testMethodCallTypeArguments : IO Unit := do
   let functions ← check "trait method calls" (String.intercalate "\n" [
     "trait Size<a> { function size(x: a) returns (word); }",
     "impl Size<word> { function size(x: word) returns (word) { return x; } }",
+    "trait Mix<a> { function mix<u>(x: a, y: u) returns (word); }",
+    "impl Mix<word> { function mix<u>(x: word, y: u) returns (word) { return x; } }",
     "function both(a: word) returns (word) {",
-    "  return Size.size(a) + size(a);",
+    "  return Size.size(a) + size(a) + mix(a, true);",
     "}"
   ])
   let calls := functions.flatMap fun function => function.typedBody.nodes.filterMap fun
     | .expression { form := .methodCall _ method typeArguments _, .. } =>
         some (method, typeArguments)
     | _ => none
-  assertTrue (decide (calls = [("size", []), ("size", [])]))
-    s!"a trait method call recorded type arguments of the method's own: {reprStr calls}"
+  assertTrue (decide (calls = [("size", []), ("size", []), ("mix", [.bool])]))
+    s!"a trait method call recorded other type arguments of the method's own: {reprStr calls}"
 
 /-- Exercise every phase-7 source-inference form before runtime lowering. -/
 def testSourcePhase7Inference : IO Unit := do

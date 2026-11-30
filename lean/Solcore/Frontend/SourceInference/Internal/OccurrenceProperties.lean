@@ -1906,7 +1906,8 @@ theorem unifyBuiltinFunctionArgumentsEqual_occurrenceBoundExtends
   exact .of_nodes_eq_nextOccurrence_eq exactState.1 exactState.2
 
 /-- A trait method's call keeps the node table and the occurrence allocator until it records its
-node: its fresh types, its arguments' unification and its requirements change neither. -/
+node, at the method's own fresh types: its fresh types, its arguments' unification and its
+requirements change neither. -/
 theorem recordTraitMethodCall_record
     {context : Context} {source : Syntax.Expr} {call : ExpressionId}
     {signature : ProgramTraitSignature} {method : ProgramTraitMethodSignature}
@@ -1917,16 +1918,18 @@ theorem recordTraitMethodCall_record
     ∃ type requirements before,
       before.nodes = state.nodes ∧ before.nextOccurrence = state.nextOccurrence ∧
       recordExpressionWithExpected context source call type
-        (.methodCall signature.id method.name [] (arguments.map (·.id))) requirements expected
-          before = .ok result := by
-  obtain ⟨traitArguments, freshState, predicates, unifiedState, freshEq, _, _, unified,
-    recorded⟩ := recordTraitMethodCall_ok success
-  have frame : ArgumentHintsFrame state signature.parameters.length traitArguments freshState := by
-    have frame := freshTraitArguments_frame signature state
+        (.methodCall signature.id method.name (freshMethodCallArguments signature method state).2.1
+          (arguments.map (·.id))) requirements expected before = .ok result := by
+  obtain ⟨traitArguments, methodArguments, freshState, predicates, unifiedState, freshEq, _, _,
+    unified, recorded⟩ := recordTraitMethodCall_ok success
+  have frame : ArgumentHintsFrame state
+      (signature.parameters.length + method.typeParameters.length)
+      (traitArguments ++ methodArguments) freshState := by
+    have frame := freshMethodCallArguments_frame signature method state
     rw [freshEq] at frame
     exact frame
   have unifiedEq := unifyBuiltinFunctionArgumentsEqual_occurrenceState_eq unified
-  refine ⟨_, _, _, ?_, ?_, recorded⟩
+  refine ⟨_, _, _, ?_, ?_, by rw [freshEq]; exact recorded⟩
   · rw [State.addRequirementsWithIds_nodes, unifiedEq.1]
     exact argumentHints_start_field State.nodes (fun _ => rfl) frame.start_eq
   · rw [State.addRequirementsWithIds_nextOccurrence, unifiedEq.2]

@@ -9,8 +9,10 @@ method declares as many, which stand for them by position
 case is a probe that upstream's checker was run with (`.upstream/lane-d-rows-8-13/methodgen/`).
 Declarations that upstream accepts are accepted, compiled and run, and a method's body resolves its
 own names (`testAccepted`). Refused declarations are refused by the error that names their
-difference (`testRefused`). A call of such a method is refused until the selection instantiates
-its own type parameters (`testCalls`). The differences from upstream are in `testDifferences`.
+difference (`testRefused`). A call of such a method is checked: the checker instantiates its own
+type parameters at fresh types and records their type arguments, and the compiler refuses the
+call until its selection takes them (`testCalls`). The differences from upstream are in
+`testDifferences`.
 -/
 
 set_option autoImplicit false
@@ -102,15 +104,16 @@ private def duplicateName (name : String) : ProgramCheckError → Bool
   | .signature (.typeResolution _ (.duplicateGenericParameter found _ _)) => found == name
   | _ => false
 
-/-- A named call refused because no method of its name takes it (`recordTraitMethodCall`). -/
-private def noMatchingMethod (name : String) : ProgramCheckError → Bool
-  | .inference { error := .noMatchingOverload found _, .. } => found == name
-  | _ => false
+/-- The program checked, and then refused by the compiler. -/
+private def expectCheckedNotCompiled (label : String) (declarations : List String)
+    (body : String) : IO Unit := do
+  let found ← runMain declarations body [9]
+  assertTrue (match found with | .error stage => stage == "compile" | .ok _ => false)
+    s!"{label}: expected the compiler's refusal, got {reprStr found}"
 
-/-- An operator refused because its trait method's signature is not an operator's, which has no
-type parameters of its own (`operatorTraitPredicates`). -/
-private def operatorMismatch (name : String) : ProgramCheckError → Bool
-  | .inference { error := .operatorTraitMethodSignatureMismatch _ found .., .. } => found == name
+/-- A requirement that no implementation proves. -/
+private def unprovable : ProgramCheckError → Bool
+  | .noSolution _ _ => true
   | _ => false
 
 private def mix : String := "trait Mix<a> { function mix<u>(x: a, y: u) returns (word); }"
@@ -182,23 +185,27 @@ private def testRefused : IO Unit := do
     "impl<t> Mix<Box<t>> { function mix<t>(x: Box<t>, y: t) returns (word) { return 1; } }"]
     "return a0;" (duplicateName "t")
 
-/-- The calls of such a method, refused until the selection instantiates its own parameters. -/
+/-- The calls of such a method: checked, at fresh types for its own parameters, and refused by the
+compiler until its selection takes their type arguments. Its own parameter's predicate is proved
+at the call, so an unprovable one is refused by the checker (`g02b`, upstream's `SC0207`). -/
 private def testCalls : IO Unit := do
-  expectRefused "g01a bare" [mix, mixAtWord] "return mix(a0, true);" (noMatchingMethod "mix")
-  expectRefused "g01b qualified" [mix, mixAtWord] "return Mix.mix(a0, true);"
-    (noMatchingMethod "mix")
-  expectRefused "g01c from a generic caller" [mix, mixAtWord,
-    "function g<t>(x: t) returns (word) where t: Mix { return mix(x, true); }"]
-    "return g(a0);" (noMatchingMethod "mix")
-  expectRefused "g02a with its own parameter's predicate" (size ++ [sizedMix, sizedMixAtWord])
-    "return mix(a0, true);" (noMatchingMethod "mix")
-  expectRefused "g04 its own parameter determined by the result" empty
+  expectCheckedNotCompiled "g01a bare" [mix, mixAtWord] "return mix(a0, true);"
+  expectCheckedNotCompiled "g01b qualified" [mix, mixAtWord] "return Mix.mix(a0, true);"
+  expectCheckedNotCompiled "g01c from a generic caller" [mix, mixAtWord,
+    "function g<t>(x: t) returns (word) where t: Mix { return mix(x, true); }"] "return g(a0);"
+  expectCheckedNotCompiled "a receiver's call" [mix, mixAtWord] "return a0.mix(true);"
+  expectCheckedNotCompiled "two calls at two types" [mix, mixAtWord]
+    "let x: word = mix(a0, true); return mix(x, a0);"
+  expectCheckedNotCompiled "g02a with its own parameter's predicate"
+    (size ++ [sizedMix, sizedMixAtWord]) "return mix(a0, true);"
+  expectRefused "g02b its own parameter's predicate unprovable"
+    (size ++ choice ++ [sizedMix, sizedMixAtWord]) "return mix(a0, Choice.Choice(1));" unprovable
+  expectCheckedNotCompiled "g04 its own parameter determined by the result" empty
     "let m: Maybe<bool> = empty(a0); match (m) { case .Nothing { return 3; } case .Just(b) { return 4; } }"
-    (noMatchingMethod "empty")
-  expectRefused "g05 a default implementation's method" [mix, defaultMix]
-    "return mix(a0, true);" (noMatchingMethod "mix")
-  expectRefused "g06 an operator whose trait method has its own" (choice ++ add)
-    "let c: Choice = Choice.Choice(9) + Choice.Choice(1); return un(c);" (operatorMismatch "add")
+  expectCheckedNotCompiled "g05 a default implementation's method" [mix, defaultMix]
+    "return mix(a0, true);"
+  expectCheckedNotCompiled "g06 an operator whose trait method has its own" (choice ++ add)
+    "let c: Choice = Choice.Choice(9) + Choice.Choice(1); return un(c);"
 
 /-- The differences from upstream that stay: upstream accepts each of these. -/
 private def testDifferences : IO Unit := do
@@ -223,6 +230,6 @@ def run : IO Unit := do
   testRefused
   testCalls
   testDifferences
-  IO.println "trait methods' own type parameters: declarations, refusals and the calls refused GREEN"
+  IO.println "trait methods' own type parameters: declarations, refusals and the calls checked GREEN"
 
 end Tests.MethodTypeParameters
