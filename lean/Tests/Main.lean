@@ -11,6 +11,7 @@ import Solcore.Test.SourceSemantics.CoreLowering.Accepted.Richer
 import Solcore.Test.SourceSemantics.CoreLowering.Accepted.HeaderElements
 import Solcore.Test.SourceSemantics.CoreLowering.Accepted.HeaderWrites
 import Solcore.Test.SourceSemantics.CoreLowering.Accepted.Fallthrough
+import Solcore.Test.SourceSemantics.CoreLowering.Accepted.NestedClosures
 import Solcore.Test.SourceSemantics.CoreLowering.Selected.Faulting
 import Solcore.Test.SourceSemantics.CoreLowering.Generalized.Body
 import Solcore.Test.SourceSemantics.CoreLowering.Mixed.Reads
@@ -2350,6 +2351,7 @@ def main : IO UInt32 := do
   Tests.SourceCoreAcceptedHeaderElements.run
   Tests.SourceCoreAcceptedHeaderWrites.AcceptedSweptRuntime.run
   Tests.SourceCoreAcceptedFallthrough.AcceptedFallthroughRuntime.run
+  Tests.SourceCoreAcceptedNestedClosures.AcceptedNestedRuntime.run
   Tests.SourceCoreShiftSubset.run
   Tests.SourceCoreCompoundShiftSubset.run
   Tests.SourceCoreBitNotSubset.run
