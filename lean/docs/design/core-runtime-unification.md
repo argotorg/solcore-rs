@@ -148,7 +148,8 @@ These theorems keep explicit premises:
     the selected bodies, which `correct`, `body_preserves` and `body_reflects` take.
   - `for` headers are closed over the compiler's header items
     (`CellAwareInvocationAcceptedForItems`), with their declarations authenticated by the original
-    compilation receipt.
+    compilation receipt, and a header's write to one element is closed as a statement's is
+    (`ItemsCovered`, `post_correct`, `initial_correct`).
   - Matches are closed along the same view (`CellAwareInvocationAcceptedMatches`), with the
     scrutinee's node type from the original Source.
     `Covered` requires a match receipt's compilation context to be admitted (`Admitted`: the
@@ -422,15 +423,16 @@ program.
   conditionals, matches whose arms and default are branch bodies (`Shape.matched`), `while` and
   `for` loops, `break` and `continue`, and a function body's final value whose node has the
   declared result type (`Shape.tail`), with every expression and key in a given predicate. A
-  `for` header is a vector of the same declarations, expression items and refined writes
-  (`ItemsShape`). A list that may end without returning is a branch or block body, or belongs
+  `for` header is a vector of the same declarations, expression items, refined writes and
+  writes to one element of a local array (`ItemsShape`, checked by `itemsWith?`). A list that
+  may end without returning is a branch or block body, or belongs
   to a Unit function. `covered` shows that every refined accepted tree of such a list whose
   match receipts are at admitted contexts (`Tree.MatchContexts`) is covered. At a match it
   gives the receipt's admitted context, the original Source view, and the covered branches and
   suffix. A refined tree keeps the unrefined assignment branch only for writes that are neither
   `ValueAssignable` nor `ElementAssignable`, and the unrefined `~=` branch only for those that
   are neither `UnaryAssignable` nor `ElementBitNotAssignable`; a `for` header keeps an element
-  write unrefined.
+  write unrefined, which `items_covered` covers.
   It also covers the loop trees and their headers, and refutes the header boundary, which no
   header reaches. `shape?` checks a shape with subset-site expressions on an actually compiled
   row.
@@ -628,8 +630,7 @@ On the accepted-body route above, the next connected steps are:
     that their writes and matches also need.
 - **Strengthen the named-row public connection.**
   - Extend the shape, its coverage and the lifting to the statement forms it does not have yet,
-    such as a write to an element in a `for` header, to a nested element, or through a
-    field.
+    such as a write to a nested element or through a field.
   - Take program well-formedness from the compiler receipt rather than from an observation of
     the program's typings; support already comes from the receipts (`Support.of_receipts`).
 

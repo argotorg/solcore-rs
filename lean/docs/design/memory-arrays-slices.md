@@ -565,8 +565,9 @@ Decision 2 changes a result only for lengths just below 2^251 − 1 (difference 
   compiler tree's element nodes carry `lowerElements`' receipt, the statement closure runs
   them through their heads and flows, the place's one fault word is its site's None-place
   entry, decoded as a root not yet initialized, and the row `bumped` runs them through the
-  public root. A write to an element in a `for` header, a write to a nested element
-  (`a[i][j]`) and a write through a field (`h.xs[i] = v`) are not closed.
+  public root. A write to an element in a `for` header is closed too, and the row `swept`
+  runs it through the public root; a write to a nested element (`a[i][j]`) and a write
+  through a field (`h.xs[i] = v`) are not closed.
   The unit takes a memref only as the operand of a load or a store, and `toArray` only of
   slices made where it is called: the Source has no rule for a load, a store or a copy out of
   bounds, and the bound of a stored memref or slice would be an invariant over the heap. The

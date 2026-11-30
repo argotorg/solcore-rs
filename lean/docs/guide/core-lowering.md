@@ -34,7 +34,7 @@ API, and families with a finite profile.
 | [ActualBodyInvocation](../../Solcore/SourceSemantics/CoreLowering/ActualBodyInvocation.lean) | `ActualBodyInvocation.Index`: one invocation, a named cache row, a materialized closure, or the body of a closure that an accepted lambda site of a named row formed (`Index.lambda`, over `LambdaBody`) |
 | [AcceptedStatements](../../Solcore/SourceSemantics/CoreLowering/AcceptedStatements.lean) | The statement closure: `CellAwareInvocationAcceptedFlow.Covered`, `correct`, `body_preserves`, `body_reflects`, and their inputs (`CellAwareInvocationAcceptedInputs.ReachedExpressions`, which `Expressions` implies, `Writes`, `Generalized`). A new statement branch goes here |
 | [AcceptedExpressions](../../Solcore/SourceSemantics/CoreLowering/AcceptedExpressions.lean) | The first expression subset (`CellAwareInvocationAcceptedExpressionTrees.Subset`, `CellAwareInvocationAcceptedExpressions.Closed`) and the named-row entry |
-| [AcceptedShapes](../../Solcore/SourceSemantics/CoreLowering/AcceptedShapes.lean) | A Source shape that implies `Covered` (`CellAwareInvocationAcceptedBodyShape.Shape`, checked by `shapeWith?`, with `for` headers as `ItemsShape`), a function body's final value, assignments and in-place `~` through mapping indices, matches and loops included, and staged traces of call-free bodies lifted from Source (`CellAwareInvocationAcceptedStatementLifting.body`) |
+| [AcceptedShapes](../../Solcore/SourceSemantics/CoreLowering/AcceptedShapes.lean) | A Source shape that implies `Covered` (`CellAwareInvocationAcceptedBodyShape.Shape`, checked by `shapeWith?`, with `for` headers as `ItemsShape`, writes to one element included), a function body's final value, assignments and in-place `~` through mapping indices, matches and loops included, and staged traces of call-free bodies lifted from Source (`CellAwareInvocationAcceptedStatementLifting.body`) |
 | [AcceptedCalls](../../Solcore/SourceSemantics/CoreLowering/AcceptedCalls.lean) | Direct calls at expression roots and their check on a compiled row |
 | [AcceptedConversions](../../Solcore/SourceSemantics/CoreLowering/AcceptedConversions.lean) | The builtin conversions as compiler sites: the native check, the compiler's receipt, the dirty-integer revert's token law (`CellAwareInvocationAcceptedConversionFaults.DirtyToken`) and the head |
 | [AcceptedBuiltins](../../Solcore/SourceSemantics/CoreLowering/AcceptedBuiltins.lean) | The builtin closures as compiler sites of named-row bodies, and the cell-aware head of their calls (`CellAwareInvocationAcceptedBuiltins.preserves`, `reflects`) |
@@ -69,7 +69,7 @@ Each directory is one family, merged by topic; each file opens with a module doc
 | `Statements/` | Statement, loop and match meaning on the typed and generic carriers; named and builtin calls |
 | `Protected/` | Contracts that carry a state witness (`ProtectedStateTransition`) through expressions, statements and loops |
 | `Diagnostics/` | Emitted diagnostic plans and reached fault paths |
-| `Callable/` | Callable ancestry, coercions, lambda views, prepared methods, an operator's and a trait method's called by its name (`CallablePreparedMethodSelection.MethodCall`, `methodCall_preserves`, `methodCall_reflects_sized`, `methodCall_source_inv`), and indexed callables (lambda values, entries, parameters) |
+| `Callable/` | Callable ancestry, coercions, lambda views, prepared methods, an operator's and a trait method's called by its name (`CallablePreparedMethodSelection.MethodCall`, `methodCall_preserves`, `methodCall_reflects_sized`, `methodCall_source_inv`), the builtin `Int`'s `fromInteger` that a literal selects (`CallableBuiltinIntSelection`), and indexed callables (lambda values, entries, parameters) |
 | `Owned/` | Function values with immutable keys and reached pools; stored, chosen and contextual calls; lambda receipts |
 | `OwnedAdmitted/`, `OwnedPrepared/`, `OwnedStaged/` | Graded interfaces of the recursive staged profile; receipts read from actual cached preparation; staged bounds by body shape and call form |
 | `RecursiveNamed/` | The finite named-call catalog, the staged profile's primitives and calls, and their public results |
@@ -272,7 +272,8 @@ work, under "Remaining work for the second goal". In short:
   ([decision 6](../design/memory-arrays-slices.md#6-meaning-proofs)). Relating array objects to
   their Core cells, and slices and memrefs to their Core products, is under way: the staged
   traces, the heap and payload relations, the compiler receipts, the heads and the accepted
-  rows have the array expressions, and the writes to an element are closed at named rows.
+  rows have the array expressions, and the writes to an element are closed at named rows, in
+  a statement or a `for` header.
 
 ## Pitfalls
 
@@ -330,7 +331,8 @@ The tests are by subject under
 | `Accepted/MatchedClosures` | A row that applies a captured closure in a match arm, through the call root's reached twins in both directions at 0, 7 and 2^256 - 1, with the arm-free checks' counts |
 | `Accepted/Factories` | A named function returning a closure over its parameter, applied from a row and from inside a lambda body, through the call root's reached twins in both directions at 0, 7 and 2^256 - 1, with the checks' counts |
 | `Accepted/Richer` | A body with declarations, plain assignments, an if/else, word operators and a returned pair, through the call root's reached twins in both directions at five words that take both branches |
-| `Accepted/HeaderElements` | Compiled `for` headers whose items write to an element: the element items' shape recognizes and covers them, and plain headers convert to it; it runs no flow |
+| `Accepted/HeaderElements` | Compiled `for` headers whose items write to an element: `itemsWith?` recognizes them as `ItemsShape` and `items_covered` covers them; it runs no flow |
+| `Accepted/HeaderWrites` | A body whose `for` headers write to an element, `a[i] = v`, `a[i] ~=;` and `a[i] += v`, through the call roots' reached twins in both directions at five words |
 | `Accepted/Chained` | One session with four calls: `relay(7)`, `twice(2^256 - 1)`, `relay(0)` and the faulting `narrow(256)`, each later call from the session the one before it left, through the call roots' reached twins or their accepted variants and the `after_*` theorems |
 
 ```sh

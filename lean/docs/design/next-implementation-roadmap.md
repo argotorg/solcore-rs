@@ -167,7 +167,7 @@ The last two are recorded without investigation, and the generators avoid them.
    the heap and payload relations relate array objects and views to their Core cells, and the
    compiler's receipts and the cell-aware heads take the array forms as nested sites, which
    accepted rows run through the public root. The writes to an element are closed at named
-   rows, with a row that runs them through the public root; a write in a `for` header, a
+   rows, in a statement or a `for` header, with rows that run them through the public root; a
    write to a nested element and a write through a field are not. This unit takes
    a memref only as the
    operand of a load or a store, and `toArray` only of slices made where it is called. The
@@ -388,10 +388,11 @@ below come from running upstream's own test programs through Lean's native front
     implementation's `fromInteger` on the literal's signed value, run once while compiling
     for admission, and a failed run refuses the program. The Source's form and its rules are
     built, with the well-formedness of such an implementation
-    (`ExpressionForm.fromIntegerLiteral`). The literal's inference is built, and so is the
-    selection of its `fromInteger` (`checkedFromIntegerMethod`); the plan's pass, the
-    lowering and the run come next, and the compiler's plan refuses the literal until then
-    (`unsupportedRequirements`).
+    (`ExpressionForm.fromIntegerLiteral`). The literal's inference is built, and so are the
+    selection of its `fromInteger` (`checkedFromIntegerMethod`) and the plan's pass that holds
+    its specialization (`extendFromIntegerPlan`); the lowering and the run come next. Until
+    then the compiler refuses a literal at a program's type while lowering it, and one at a
+    type parameter that a builtin integer type instantiates at the plan's evidence.
 - **Lean keeps its own rule:**
   - mutually recursive data is accepted, as directly recursive data is;
   - an operator's trait is the one declared with its name, so a trait imported as `Add` under
