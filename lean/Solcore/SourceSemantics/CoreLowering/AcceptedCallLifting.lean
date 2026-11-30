@@ -22,6 +22,9 @@ Main declarations:
   body family with an indirect call;
 - `CellAwareInvocationAcceptedSizedLifting.statements`, the sized lifting of a
   supported statement list given the lifting of its expressions below the size;
+- `CellAwareInvocationAcceptedSizedLifting.element_items_lift` and
+  `CellAwareInvocationAcceptedFaultLifting.element_items_fault_lift`, the sized
+  liftings of a `for` header that also writes to one element;
 - `CellAwareInvocationAcceptedCallLifting.nested_value` and
   `CellAwareInvocationAcceptedCallLifting.nested_roots`, the value execution of
   every nested site, given the facts an indirect call reads (`IndirectFacts`):
@@ -703,13 +706,14 @@ private theorem while_lift {child : ExpressionId → Prop} {bound : Nat}
       exact ⟨ran.1, ran.2.1, .returned tested.2.2
         ran.2.2, .inr ⟨_, rfl⟩⟩
 
-/-- The sized Source execution of a supported header vector whose expressions
-`child` admits is the staged execution of the vector, with the same context,
-bindings and heap, given the lifting of `child` within the bound. The vector
-keeps the signatures of its context. -/
-private theorem items_lift {child : ExpressionId → Prop} {bound : Nat}
+/-- The sized Source execution of a header vector of `ElementItemsShape` whose
+expressions `child` admits is the staged execution of the vector, with the
+same context, bindings and heap, given the lifting of `child` within the bound.
+The vector keeps the signatures of its context. A write to one element resolves
+its element target as the statement does (`element_resolved`, `element_kept`). -/
+theorem element_items_lift {child : ExpressionId → Prop} {bound : Nat}
     (lift : ChildLifts program registry scope child bound plan closures guard) {items : List ForItemForm}
-    (shape : CellAwareInvocationAcceptedBodyShape.ItemsShape scope.source child items) :
+    (shape : CellAwareInvocationAcceptedBodyShape.ElementItemsShape scope.source child items) :
     ∀ {size : Nat} {context : SourceSemantics.Context} {environment : Dynamic.Environment}
       {before after : Dynamic.Heap} {finalContext : SourceSemantics.Context} {finalEnvironment : Dynamic.Environment},
       size ≤ bound →
@@ -824,6 +828,57 @@ private theorem items_lift {child : ExpressionId → Prop} {bound : Nat}
           have target := target_kept lift keys (by omega) resolve kept
           obtain ⟨keptAfter, remaining, signatures⟩ := tailIH (by omega) tail (target.1.bitNots target.2 write)
           exact ⟨keptAfter, .projectedBitNot assignable.2.1 staged snapshot write remaining, signatures⟩
+  | elementAssigned _ single index value _ tailIH =>
+    intro size context environment before after finalContext finalEnvironment within executes
+    intro kept
+    cases executes with
+    | cons head tail =>
+      cases head with
+      | assignValue executes =>
+        cases executes with
+        | intro resolve evaluate write =>
+          have below := within
+          simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil] at below
+          have target := element_kept lift single index (by omega) resolve kept
+          have evaluated := lift value (by omega) evaluate target.1
+          obtain ⟨keptAfter, remaining, signatures⟩ := tailIH (by omega) tail
+            (evaluated.1.assigns target.2 evaluated.2.1 write)
+          exact ⟨keptAfter, .elementAssignment (CellAwareElementTargetLifting.element_place single)
+            (element_resolved lift single index (by omega) kept resolve) evaluated.2.2 write remaining, signatures⟩
+  | elementBitNotted _ single index _ tailIH =>
+    intro size context environment before after finalContext finalEnvironment within executes
+    intro kept
+    cases executes with
+    | cons head tail =>
+      cases head with
+      | assignBitNot executes =>
+        cases executes with
+        | intro resolve write =>
+          have below := within
+          simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil] at below
+          have target := element_kept lift single index (by omega) resolve kept
+          obtain ⟨keptAfter, remaining, signatures⟩ := tailIH (by omega) tail (target.1.bitNots target.2 write)
+          exact ⟨keptAfter, .elementBitNot (CellAwareElementTargetLifting.element_place single)
+            (element_resolved lift single index (by omega) kept resolve) write remaining, signatures⟩
+
+/-- The sized Source execution of a supported header vector whose expressions
+`child` admits is the staged execution of the vector, with the same context,
+bindings and heap, given the lifting of `child` within the bound. The vector
+keeps the signatures of its context: `element_items_lift`, since the vector is
+one of `ElementItemsShape`. -/
+private theorem items_lift {child : ExpressionId → Prop} {bound : Nat}
+    (lift : ChildLifts program registry scope child bound plan closures guard) {items : List ForItemForm}
+    (shape : CellAwareInvocationAcceptedBodyShape.ItemsShape scope.source child items) :
+    ∀ {size : Nat} {context : SourceSemantics.Context} {environment : Dynamic.Environment}
+      {before after : Dynamic.Heap} {finalContext : SourceSemantics.Context} {finalEnvironment : Dynamic.Environment},
+      size ≤ bound →
+      SourceExecutionSize.ForItemsExecute program size context scope.evidence scope.source environment before items
+        finalContext finalEnvironment after →
+      Kept plan closures guard before → Kept plan closures guard after ∧
+      Staging.Recursive.ForItems program registry scope context environment before items finalContext
+          (.done finalEnvironment) after ∧
+        finalContext.signatures = context.signatures :=
+  element_items_lift lift shape.elements
 
 /-- The sized Source iterations of a `for` loop whose condition `child` admits,
 whose body lifts within the bound and whose post header is supported are the
@@ -4108,14 +4163,18 @@ private theorem items_bare_target_fault {assignment : AssignmentResolution} {ope
     rw [bare] at projectionsEq
     simp at projectionsEq
 
-/-- The sized Source fault of a supported header vector whose expressions
-`child` admits, with an expressible reason at a context with the program's
-signatures, is a staged fault of the vector with the same heap, given the value
-and fault liftings of `child` within the bound. -/
-private theorem items_fault_lift {child : ExpressionId → Prop} {bound : Nat}
+/-- The sized Source fault of a header vector of `ElementItemsShape` whose
+expressions `child` admits, with an expressible reason at a context with the
+program's signatures, is a staged fault of the vector with the same heap, given
+the value and fault liftings of `child` within the bound. A write to one element
+faults at its element target (`element_fault`), at its right side, or at a
+compound write: an invalid operand, a panic or a structural update, and an
+in-place `~` at its target or its operand; its resolved target selects a value,
+so an in-place `~` never reads an uninitialized operand. -/
+theorem element_items_fault_lift {child : ExpressionId → Prop} {bound : Nat}
     (lift : ChildLifts program registry scope child bound plan closures guard)
     (faultLift : ChildFaultLifts program registry scope child bound plan closures guard) {items : List ForItemForm}
-    (shape : CellAwareInvocationAcceptedBodyShape.ItemsShape scope.source child items) :
+    (shape : CellAwareInvocationAcceptedBodyShape.ElementItemsShape scope.source child items) :
     ∀ {size : Nat} {context : SourceSemantics.Context} {environment : Dynamic.Environment}
       {before after : Dynamic.Heap} {failedContext : SourceSemantics.Context} {reason : Dynamic.SemanticFault},
       size ≤ bound → context.signatures = program.signatures → Expressible reason →
@@ -4401,6 +4460,113 @@ private theorem items_fault_lift {child : ExpressionId → Prop} {bound : Nat}
           have target := CellAwareInvocationAcceptedSizedLifting.target_kept lift keys (by omega) resolve kept
           exact .projectedBitNot assignable.2.1 staged snapshot write (tailIH (by omega) signatures expressible fault
             (target.1.bitNots target.2 write))
+  | elementAssigned _ single index value _ tailIH =>
+    intro size context environment before after failedContext reason within signatures expressible failed
+    intro kept
+    have element := CellAwareElementTargetLifting.element_place single
+    cases failed with
+    | head fault =>
+      cases fault with
+      | assignValue fault =>
+        cases fault with
+        | target failed =>
+          have below := within
+          simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil] at below
+          exact .elementAssignmentTargetFault element
+            (element_fault lift faultLift single index (by omega) signatures expressible failed kept)
+        | rhs resolve failed =>
+          have below := within
+          simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil] at below
+          have target := CellAwareInvocationAcceptedSizedLifting.element_kept lift single index (by omega) resolve kept
+          exact .elementAssignmentRhsFault element
+            (CellAwareInvocationAcceptedSizedLifting.element_resolved lift single index (by omega) kept resolve)
+            (faultLift value (by omega) signatures expressible failed target.1)
+        | operands resolve evaluate currentRead rootType initialValue pathRead invalid =>
+          have below := within
+          simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil] at below
+          have target := CellAwareInvocationAcceptedSizedLifting.element_kept lift single index (by omega) resolve kept
+          exact .elementAssignmentWriteFault element
+            (CellAwareInvocationAcceptedSizedLifting.element_resolved lift single index (by omega) kept resolve)
+            (lift value (by omega) evaluate target.1).2.2 (.operands currentRead rootType initialValue pathRead invalid)
+        | panic resolve evaluate currentRead rootType initialValue pathRead panics =>
+          have below := within
+          simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil] at below
+          have target := CellAwareInvocationAcceptedSizedLifting.element_kept lift single index (by omega) resolve kept
+          exact .elementAssignmentWriteFault element
+            (CellAwareInvocationAcceptedSizedLifting.element_resolved lift single index (by omega) kept resolve)
+            (lift value (by omega) evaluate target.1).2.2 (.panic currentRead rootType initialValue pathRead panics)
+        | structuralUpdate resolve evaluate currentRead rootType initialValue failed =>
+          have below := within
+          simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil] at below
+          have target := CellAwareInvocationAcceptedSizedLifting.element_kept lift single index (by omega) resolve kept
+          exact .elementAssignmentWriteFault element
+            (CellAwareInvocationAcceptedSizedLifting.element_resolved lift single index (by omega) kept resolve)
+            (lift value (by omega) evaluate target.1).2.2 (.structural currentRead rootType initialValue failed)
+    | tail head fault =>
+      cases head with
+      | assignValue executes =>
+        cases executes with
+        | intro resolve evaluate write =>
+          have below := within
+          simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil] at below
+          have target := CellAwareInvocationAcceptedSizedLifting.element_kept lift single index (by omega) resolve kept
+          have evaluated := lift value (by omega) evaluate target.1
+          exact .elementAssignment element
+            (CellAwareInvocationAcceptedSizedLifting.element_resolved lift single index (by omega) kept resolve)
+            evaluated.2.2 write
+            (tailIH (by omega) signatures expressible fault (evaluated.1.assigns target.2 evaluated.2.1 write))
+  | elementBitNotted _ single index _ tailIH =>
+    intro size context environment before after failedContext reason within signatures expressible failed
+    intro kept
+    have element := CellAwareElementTargetLifting.element_place single
+    cases failed with
+    | head fault =>
+      cases fault with
+      | assignBitNot fault =>
+        cases fault with
+        | target failed =>
+          have below := within
+          simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil] at below
+          exact .elementBitNotTargetFault element
+            (element_fault lift faultLift single index (by omega) signatures expressible failed kept)
+        | uninitialized resolve empty =>
+          exact absurd empty (CellAwareElementTargetLifting.selected_ne_none single resolve.sound)
+        | operand resolve selected invalid =>
+          have below := within
+          simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil] at below
+          exact .elementBitNotOperandFault element
+            (CellAwareInvocationAcceptedSizedLifting.element_resolved lift single index (by omega) kept resolve)
+            selected invalid
+    | tail head fault =>
+      cases head with
+      | assignBitNot executes =>
+        cases executes with
+        | intro resolve write =>
+          have below := within
+          simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil] at below
+          have target := CellAwareInvocationAcceptedSizedLifting.element_kept lift single index (by omega) resolve kept
+          exact .elementBitNot element
+            (CellAwareInvocationAcceptedSizedLifting.element_resolved lift single index (by omega) kept resolve) write
+            (tailIH (by omega) signatures expressible fault (target.1.bitNots target.2 write))
+
+/-- The sized Source fault of a supported header vector whose expressions
+`child` admits, with an expressible reason at a context with the program's
+signatures, is a staged fault of the vector with the same heap, given the value
+and fault liftings of `child` within the bound: `element_items_fault_lift`,
+since the vector is one of `ElementItemsShape`. -/
+private theorem items_fault_lift {child : ExpressionId → Prop} {bound : Nat}
+    (lift : ChildLifts program registry scope child bound plan closures guard)
+    (faultLift : ChildFaultLifts program registry scope child bound plan closures guard) {items : List ForItemForm}
+    (shape : CellAwareInvocationAcceptedBodyShape.ItemsShape scope.source child items) :
+    ∀ {size : Nat} {context : SourceSemantics.Context} {environment : Dynamic.Environment}
+      {before after : Dynamic.Heap} {failedContext : SourceSemantics.Context} {reason : Dynamic.SemanticFault},
+      size ≤ bound → context.signatures = program.signatures → Expressible reason →
+      SourceExecutionSize.ForItemsFault program size context scope.evidence scope.source environment before items
+        failedContext reason after →
+      Kept plan closures guard before →
+      Staging.Recursive.ForItems program registry scope context environment before items failedContext
+        (.fault (.semantic reason)) after :=
+  element_items_fault_lift lift faultLift shape.elements
 
 /-- The sized Source fault of a `for` loop whose condition `child` admits,
 whose body lifts within the bound and whose post header is supported, with an

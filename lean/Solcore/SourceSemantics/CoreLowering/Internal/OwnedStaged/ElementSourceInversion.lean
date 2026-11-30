@@ -7,11 +7,12 @@ import Solcore.SourceSemantics.CoreLowering.Internal.OwnedAdmitted.StagedExpress
 /-!
 # Staged inversions of writes to an element
 
-A sized Source trace of an assignment, or of an in-place `~`, at an element place, inverted into the
-cases a head takes: the root's or a leading key's fault, the element target's fault, the right side's or
-the operand's fault, the write's fault, and the write with the tail; and the sized `ElementTarget` of one
-element, resolved or faulting. Main declarations: `ElementAssignmentSourceInversion.child_and_tail`,
-`single_resolved`, `single_fault` and `ElementBitNotSourceInversion.child_and_tail`.
+A sized Source trace of an assignment, or of an in-place `~`, at an element place, as a statement or as a
+`for` header's item, inverted into the cases a head takes: the root's or a leading key's fault, the element
+target's fault, the right side's or the operand's fault, the write's fault, and the write with the tail; and
+the sized `ElementTarget` of one element, resolved or faulting. Main declarations:
+`ElementAssignmentSourceInversion.child_and_tail` and `item_child_and_tail`, `single_resolved`, `single_fault`,
+and `ElementBitNotSourceInversion.child_and_tail` and `item_child_and_tail`.
 -/
 
 section
