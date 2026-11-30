@@ -3,19 +3,22 @@ import Solcore.Test.SourceSemantics.CoreLowering.Accepted.HeaderWrites
 /-!
 # Bodies whose last statement branches and returns, at the accepted-body public root
 
-Four rows take a `word` and return a `word`. Each statement list ends right after a block, a conditional or a
+Six rows take a `word` and return a `word`. Each statement list ends after a block, a conditional or a
 match whose branches all return, with no return or final value of its own, as `Covered` and `Shape` admit in a
 function of a non-Unit result: `chosen` ends in
 `if (value < value * value) { return value; } else { return value + value; }`; `defaulted` ends in a match of the
 same condition whose arm `true` returns `value` and whose default returns `value + value`; `copied` ends in a match
 of its input with one catch-all binder arm `copy` that returns `copy + copy`, and no default; `blocked` runs a block
-that returns `value + value`, and after it a block that returns `value`, which no run reaches.
+that returns `value + value`, and after it a block that returns `value`, which no run reaches. `blockedSquare` runs
+`blocked`'s first block and `chosenSquare` `chosen`'s conditional, each followed by `value = value * value;`,
+which no run reaches and which could fall through.
 
 Runtime checks place every expression node of each row among the nested sites of the family that admits every
 instantiation the plan records, at the regime of the route with lambdas (`lambdaRegime`), given that admission
 and an inventory without materialized instances; no row has a lambda site, so the node-level decision is vacuous,
 and the rows pass the whole-row checks with C2′ (two of them hold a match, which C2 refuses); and each statement
-list has a supported shape, which recognizes the empty list after its last statement. With the complete inventory
+list has a supported shape, which recognizes the suffix after its statement whose branches return as a branch
+body: the empty list, or the assignment of the last two rows. With the complete inventory
 the rows make a family of lambda rows, and the call root's `_reached` twins apply at each row's first public call
 in both directions at the root's own staged scope, through `reached_of_lambda_family`: the reflection at every
 native completion, and the output and sufficiency theorems at every staged trace, among them the one the
@@ -37,7 +40,7 @@ namespace Tests.SourceCoreAcceptedFallthrough
 open Solcore Frontend SourceInference SourceSemantics
 open Tests.SourceCoreAcceptedFixture (observed)
 open Tests.SourceCoreAcceptedClosures (LocalBinder observeLocalBinder)
-open Tests.SourceCoreAcceptedRicher (Operation observeOperation)
+open Tests.SourceCoreAcceptedRicher (Assignment Operation observeAssignment observeOperation)
 open Tests.SourceCoreNamedBranch (Read observeRead)
 
 def workspace : Workspace.RawWorkspace := {
@@ -56,6 +59,14 @@ def workspace : Workspace.RawWorkspace := {
       "function blocked(value: word) returns (word) {",
       "  { return value + value; }",
       "  { return value; }",
+      "}",
+      "function blockedSquare(value: word) returns (word) {",
+      "  { return value + value; }",
+      "  value = value * value;",
+      "}",
+      "function chosenSquare(value: word) returns (word) {",
+      "  if (value < value * value) { return value; } else { return value + value; }",
+      "  value = value * value;",
       "}" ]}] }
 
 def options : SourceCoreCompiler.Options :=
@@ -587,6 +598,172 @@ def observeBlocked (function : CheckedFunction) (signature : ProgramFunctionSign
   let ⟨facts⟩ ← observeWordSignature function signature parts.binder "blocked"
   return ⟨parts, facts⟩
 
+/-- The facts of a bare assignment. -/
+abbrev assigned : StatementFacts := {type := .unit, hasValue := false, sawReturn := false, control := .ordinary .unit}
+
+/-- `value = value * value`, the last statement of a row, which no run reaches. -/
+structure Squared (source : TypedSource) (binder : TypedBinder) where
+  left : Read source binder .word
+  right : Read source binder .word
+  square : Operation source left.node.id .multiply right.node.id .word
+  assignment : Assignment source binder square.node.id
+
+def observeSquared (source : TypedSource) (binder : TypedBinder) (id : StatementId) (label : String) :
+    IO (Squared source binder) := do
+  let some node := source.lookupStatement? id | throw (IO.userError s!"{label} assignment")
+  let .assignValue _ _ squareId := node.form | throw (IO.userError s!"{label} assignment form")
+  let some squareNode := source.lookupExpression? squareId | throw (IO.userError s!"{label} square")
+  let .binary leftId _ rightId := squareNode.form | throw (IO.userError s!"{label} square form")
+  let left ← observeReadAt source binder leftId .word s!"{label} square left"
+  let right ← observeReadAt source binder rightId .word s!"{label} square right"
+  let square ← observeOperation source left.node.id .multiply right.node.id .word squareNode
+  let assignment ← observeAssignment source binder square.node.id node
+  return ⟨left, right, square, assignment⟩
+
+/-- The assignment is typed where the input is a `word` local. -/
+theorem Squared.typed {source : TypedSource} {binder : TypedBinder} (parts : Squared source binder)
+    {context : SourceSemantics.Context} (scheme : binder.scheme = .mono .word)
+    (requirements : binder.schemeRequirements = []) (binders : TypeParameterBindersWellFormed context)
+    (lookup : context.LocalLookup binder.id binder.scheme)
+    (localRequirements : context.LocalSchemeRequirementsLookup binder.id binder.schemeRequirements) :
+    StatementHasType source ⟨.word, 0⟩ context parts.assignment.node.id context assigned := by
+  have word : TypeAdmissible context .word := ⟨binders, .builtin .word⟩
+  have read := fun (read : Read source binder .word) => read.typed scheme requirements word lookup localRequirements
+  exact parts.assignment.typed scheme word lookup
+    (parts.square.typed word (read parts.left) (read parts.right) (.wordArithmetic .multiply))
+
+/-- `blockedSquare`'s body: a block that returns `value + value`, then `value = value * value`. -/
+structure BlockedSquareParts (source : TypedSource) where
+  binder : TypedBinder
+  block : StatementNode
+  sumLeft : Read source binder .word
+  sumRight : Read source binder .word
+  sum : Operation source sumLeft.node.id .add sumRight.node.id .word
+  blockReturn : Return source sum.node.id
+  squared : Squared source binder
+  roots : source.roots = [.statement block.id, .statement squared.assignment.node.id]
+  found : source.lookupStatement? block.id = some block
+  form : block.form = .block [blockReturn.node.id]
+  type : block.type = .word
+
+def observeBlockedSquareParts (source : TypedSource) : IO (BlockedSquareParts source) := do
+  let [binder] := source.inputs | throw (IO.userError "blockedSquare input")
+  let [.statement blockId, .statement assignmentId] := source.roots | throw (IO.userError "blockedSquare roots")
+  let some block := source.lookupStatement? blockId | throw (IO.userError "blockedSquare block")
+  let .block [returnId] := block.form | throw (IO.userError "blockedSquare block form")
+  let some returnNode := source.lookupStatement? returnId | throw (IO.userError "blockedSquare return")
+  let .returnStmt (some sumId) := returnNode.form | throw (IO.userError "blockedSquare return form")
+  let some sumNode := source.lookupExpression? sumId | throw (IO.userError "blockedSquare sum")
+  let .binary sumLeftId _ sumRightId := sumNode.form | throw (IO.userError "blockedSquare sum form")
+  let sumLeft ← observeReadAt source binder sumLeftId .word "blockedSquare sum left"
+  let sumRight ← observeReadAt source binder sumRightId .word "blockedSquare sum right"
+  let sum ← observeOperation source sumLeft.node.id .add sumRight.node.id .word sumNode
+  let blockReturn ← observeReturn source sum.node.id returnId "blockedSquare"
+  let squared ← observeSquared source binder assignmentId "blockedSquare"
+  let ⟨roots⟩ ← observed (source.roots = [.statement block.id, .statement squared.assignment.node.id])
+    "blockedSquare roots shape"
+  let ⟨found⟩ ← observed (source.lookupStatement? block.id = some block) "blockedSquare found"
+  let ⟨form⟩ ← observed (block.form = .block [blockReturn.node.id]) "blockedSquare form"
+  let ⟨type⟩ ← observed (block.type = .word) "blockedSquare type"
+  return ⟨binder, block, sumLeft, sumRight, sum, blockReturn, squared, roots, found, form, type⟩
+
+structure BlockedSquareShape (function : CheckedFunction) (signature : ProgramFunctionSignature) where
+  parts : BlockedSquareParts function.typedBody
+  facts : WordSignature function signature parts.binder
+
+theorem BlockedSquareShape.statementTyping {function : CheckedFunction} {signature : ProgramFunctionSignature}
+    (shape : BlockedSquareShape function signature) (signatures : ProgramSignatures) :
+    CheckedBodyStatementsHaveType signatures signature function := by
+  intro statements roots
+  have same : statements = [shape.parts.block.id, shape.parts.squared.assignment.node.id] :=
+    statementRoots_injective (roots.symm.trans shape.parts.roots)
+  subst statements
+  rw [shape.facts.returns]
+  let blockFacts : StatementFacts :=
+    {type := .word, hasValue := true, sawReturn := true, control := ControlSummary.returned.eraseValue}
+  refine ⟨BodyFacts.cons blockFacts (BodyFacts.singleton assigned), rfl, ?_⟩
+  intro lexical extension
+  obtain ⟨scheme, binders, lookup, localRequirements, _⟩ := shape.facts.context extension
+  have word : TypeAdmissible lexical .word := ⟨binders, .builtin .word⟩
+  have read := fun (read : Read function.typedBody shape.parts.binder .word) =>
+    read.typed scheme shape.facts.requirements word lookup localRequirements
+  have sumTyped := shape.parts.sum.typed word (read shape.parts.sumLeft) (read shape.parts.sumRight)
+    (.wordArithmetic .add)
+  exact ⟨_, .cons (.block (lookupStatement?_sound shape.parts.found) shape.parts.form
+      (shape.parts.blockReturn.typed sumTyped) shape.parts.type)
+    (.singleton (shape.parts.squared.typed scheme shape.facts.requirements binders lookup localRequirements))⟩
+
+def observeBlockedSquare (function : CheckedFunction) (signature : ProgramFunctionSignature) :
+    IO (BlockedSquareShape function signature) := do
+  let parts ← observeBlockedSquareParts function.typedBody
+  let ⟨facts⟩ ← observeWordSignature function signature parts.binder "blockedSquare"
+  return ⟨parts, facts⟩
+
+/-- `chosenSquare`'s body: `chosen`'s conditional, then `value = value * value`. -/
+structure ChosenSquareParts (source : TypedSource) where
+  binder : TypedBinder
+  conditional : StatementNode
+  branches : Branches source binder
+  thenReturn : Return source branches.kept.node.id
+  elseReturn : Return source branches.sum.node.id
+  squared : Squared source binder
+  roots : source.roots = [.statement conditional.id, .statement squared.assignment.node.id]
+  found : source.lookupStatement? conditional.id = some conditional
+  form : conditional.form = .ifThen branches.test.node.id [thenReturn.node.id] (some [elseReturn.node.id])
+  type : conditional.type = .word
+
+def observeChosenSquareParts (source : TypedSource) : IO (ChosenSquareParts source) := do
+  let [binder] := source.inputs | throw (IO.userError "chosenSquare input")
+  let [.statement conditionalId, .statement assignmentId] := source.roots
+    | throw (IO.userError "chosenSquare roots")
+  let some conditional := source.lookupStatement? conditionalId | throw (IO.userError "chosenSquare if")
+  let .ifThen testId [thenId] (some [elseId]) := conditional.form | throw (IO.userError "chosenSquare if form")
+  let some thenNode := source.lookupStatement? thenId | throw (IO.userError "chosenSquare then")
+  let .returnStmt (some keptId) := thenNode.form | throw (IO.userError "chosenSquare then form")
+  let some elseNode := source.lookupStatement? elseId | throw (IO.userError "chosenSquare else")
+  let .returnStmt (some sumId) := elseNode.form | throw (IO.userError "chosenSquare else form")
+  let branches ← observeBranches source binder testId keptId sumId "chosenSquare"
+  let thenReturn ← observeReturn source branches.kept.node.id thenId "chosenSquare then"
+  let elseReturn ← observeReturn source branches.sum.node.id elseId "chosenSquare else"
+  let squared ← observeSquared source binder assignmentId "chosenSquare"
+  let ⟨roots⟩ ← observed (source.roots = [.statement conditional.id, .statement squared.assignment.node.id])
+    "chosenSquare roots shape"
+  let ⟨found⟩ ← observed (source.lookupStatement? conditional.id = some conditional) "chosenSquare found"
+  let ⟨form⟩ ← observed (conditional.form = .ifThen branches.test.node.id [thenReturn.node.id]
+    (some [elseReturn.node.id])) "chosenSquare form"
+  let ⟨type⟩ ← observed (conditional.type = .word) "chosenSquare type"
+  return ⟨binder, conditional, branches, thenReturn, elseReturn, squared, roots, found, form, type⟩
+
+structure ChosenSquareShape (function : CheckedFunction) (signature : ProgramFunctionSignature) where
+  parts : ChosenSquareParts function.typedBody
+  facts : WordSignature function signature parts.binder
+
+theorem ChosenSquareShape.statementTyping {function : CheckedFunction} {signature : ProgramFunctionSignature}
+    (shape : ChosenSquareShape function signature) (signatures : ProgramSignatures) :
+    CheckedBodyStatementsHaveType signatures signature function := by
+  intro statements roots
+  have same : statements = [shape.parts.conditional.id, shape.parts.squared.assignment.node.id] :=
+    statementRoots_injective (roots.symm.trans shape.parts.roots)
+  subst statements
+  rw [shape.facts.returns]
+  let ifFacts : StatementFacts := {
+    type := .word, hasValue := true, sawReturn := true
+    control := ControlSummary.returned.branches .returned }
+  refine ⟨BodyFacts.cons ifFacts (BodyFacts.singleton assigned), rfl, ?_⟩
+  intro lexical extension
+  obtain ⟨scheme, binders, lookup, localRequirements, _⟩ := shape.facts.context extension
+  obtain ⟨testTyped, keptTyped, sumTyped⟩ :=
+    shape.parts.branches.typed scheme shape.facts.requirements binders lookup localRequirements
+  exact ⟨_, .cons (.ifWithElse (lookupStatement?_sound shape.parts.found) shape.parts.form testTyped
+      (shape.parts.thenReturn.typed keptTyped) (shape.parts.elseReturn.typed sumTyped) shape.parts.type)
+    (.singleton (shape.parts.squared.typed scheme shape.facts.requirements binders lookup localRequirements))⟩
+
+def observeChosenSquare (function : CheckedFunction) (signature : ProgramFunctionSignature) :
+    IO (ChosenSquareShape function signature) := do
+  let parts ← observeChosenSquareParts function.typedBody
+  let ⟨facts⟩ ← observeWordSignature function signature parts.binder "chosenSquare"
+  return ⟨parts, facts⟩
+
 private theorem signature_of_id {signatures : List ProgramFunctionSignature}
     (distinct : (signatures.map (·.id)).Nodup) {first second : ProgramFunctionSignature}
     (firstMember : first ∈ signatures) (secondMember : second ∈ signatures) (same : first.id = second.id) :
@@ -610,18 +787,26 @@ def observeWellFormed {program : CheckedProgram}
     (checked : checkProgram workspace options.checkingFuel = .ok program) :
     IO (PLift (ProgramWellFormed (Program.ofChecked program))) := do
   match functions : program.functions, signatures : program.signatures.functions with
-  | [chosenFunction, defaultedFunction, copiedFunction, blockedFunction],
-    [chosenSignature, defaultedSignature, copiedSignature, blockedSignature] =>
+  | [chosenFunction, defaultedFunction, copiedFunction, blockedFunction, blockedSquareFunction,
+      chosenSquareFunction],
+    [chosenSignature, defaultedSignature, copiedSignature, blockedSignature, blockedSquareSignature,
+      chosenSquareSignature] =>
     let chosenShape ← observeChosen chosenFunction chosenSignature
     let defaultedShape ← observeDefaulted defaultedFunction defaultedSignature
     let copiedShape ← observeCopied copiedFunction copiedSignature
     let blockedShape ← observeBlocked blockedFunction blockedSignature
+    let blockedSquareShape ← observeBlockedSquare blockedSquareFunction blockedSquareSignature
+    let chosenSquareShape ← observeChosenSquare chosenSquareFunction chosenSquareSignature
     let ⟨methods⟩ ← observed (program.methods = []) "fallthrough methods"
     let ⟨chosenDeclaration⟩ ← observed (chosenFunction.declaration = chosenSignature.id) "chosen declaration"
     let ⟨defaultedDeclaration⟩ ← observed (defaultedFunction.declaration = defaultedSignature.id)
       "defaulted declaration"
     let ⟨copiedDeclaration⟩ ← observed (copiedFunction.declaration = copiedSignature.id) "copied declaration"
     let ⟨blockedDeclaration⟩ ← observed (blockedFunction.declaration = blockedSignature.id) "blocked declaration"
+    let ⟨blockedSquareDeclaration⟩ ← observed (blockedSquareFunction.declaration = blockedSquareSignature.id)
+      "blockedSquare declaration"
+    let ⟨chosenSquareDeclaration⟩ ← observed (chosenSquareFunction.declaration = chosenSquareSignature.id)
+      "chosenSquare declaration"
     let ⟨distinct⟩ ← observed ((program.signatures.functions.map (·.id)).Nodup) "fallthrough distinct signatures"
     let deep : CheckedProgramBodiesHaveStatementTyping program options.checkingFuel := {
       functions := by
@@ -631,7 +816,7 @@ def observeWellFormed {program : CheckedProgram}
             actual.declaration = signature.id → candidate = signature := fun signatureMember same =>
           signature_of_id distinct candidateMember signatureMember (declared.symm.trans same)
         simp only [functions, List.mem_cons, List.not_mem_nil, or_false] at member
-        rcases member with rfl | rfl | rfl | rfl
+        rcases member with rfl | rfl | rfl | rfl | rfl | rfl
         · obtain rfl := selects (by simp [signatures]) chosenDeclaration
           exact chosenShape.statementTyping program.signatures
         · obtain rfl := selects (by simp [signatures]) defaultedDeclaration
@@ -640,6 +825,10 @@ def observeWellFormed {program : CheckedProgram}
           exact copiedShape.statementTyping program.signatures
         · obtain rfl := selects (by simp [signatures]) blockedDeclaration
           exact blockedShape.statementTyping program.signatures
+        · obtain rfl := selects (by simp [signatures]) blockedSquareDeclaration
+          exact blockedSquareShape.statementTyping program.signatures
+        · obtain rfl := selects (by simp [signatures]) chosenSquareDeclaration
+          exact chosenSquareShape.statementTyping program.signatures
       methods := by intro method member; simp only [methods, List.not_mem_nil] at member
       builtinMethods := builtinMethodStatementTyping_vacuous (.inl methods) }
     return ⟨programWellFormed_ofCheckProgram_statements checked deep⟩
@@ -879,17 +1068,19 @@ namespace AcceptedFallthroughRuntime
 2^256 - 1, whose square is 1. -/
 def words : List Word := [Word.zero, Word.ofNatModulo 1, Word.ofNatModulo 2, Word.ofNatModulo 7, Word.maximum]
 
-/-- A row's word at an argument, modulo 2^256: `chosen` and `defaulted` return `value` when `value < value * value`
-and `value + value` otherwise; `copied` and `blocked` return `value + value`. -/
+/-- A row's word at an argument, modulo 2^256: `chosen`, `defaulted` and `chosenSquare` return `value` when
+`value < value * value` and `value + value` otherwise; `copied`, `blocked` and `blockedSquare` return
+`value + value`. -/
 def expected (name : String) (word : Word) : Word :=
-  if (name == "chosen" || name == "defaulted") && word.val < (word.mul word).val then word else word.add word
+  if (name == "chosen" || name == "defaulted" || name == "chosenSquare") && word.val < (word.mul word).val then word
+  else word.add word
 
 /-- At each row, the first public call at each word. Each call starts a fresh actual session; the plan is
 kernel-checked against whatever the observed compile, check, row and start receipts are, and the resume runs the
 real compiled code, whose word is `expected` of the row and the argument. -/
 def run : IO Unit := do
   let observed ← observe
-  for name in ["chosen", "defaulted", "copied", "blocked"] do
+  for name in ["chosen", "defaulted", "copied", "blocked", "blockedSquare", "chosenSquare"] do
     let row ← observeRow observed.fixture name
     let input ← observeWordInput row.original.function.typedBody
     for word in words do
@@ -910,7 +1101,8 @@ def run : IO Unit := do
       | _ => throw (IO.userError s!"accepted fallthrough {name} call did not succeed")
   IO.println "ACCEPTED_FALLTHROUGH_PUBLIC_PASS: chosen (an if/else), defaulted (a match with a default) and copied \
     (a match without one), whose branches return, and blocked (a returning block, then one no run reaches), each \
-    ending in that statement, at 0, 1, 2, 7 and 2^256-1, by reached_of_lambda_family"
+    ending in that statement, and blockedSquare and chosenSquare (a returning block and an if/else whose branches \
+    return, each followed by an assignment no run reaches), at 0, 1, 2, 7 and 2^256-1, by reached_of_lambda_family"
 
 end AcceptedFallthroughRuntime
 
