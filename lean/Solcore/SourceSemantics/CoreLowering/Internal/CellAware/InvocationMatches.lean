@@ -860,8 +860,9 @@ end
 section
 -- leanmerge: from Solcore.SourceSemantics.CoreLowering.CellAwareInvocationMatchSequences
 /-! Match heads restore the selected lexical scope before the actual suffix.
-Returning and failing bypass that suffix; a genuine default-stopping receipt
-justifies the compiler's unreachable continuation. -/
+Returning and failing bypass that suffix; a match none of whose runs at a valid
+context falls through (`NoFallthrough`) justifies the compiler's unreachable
+continuation. -/
 set_option autoImplicit false
 set_option Elab.async false
 set_option maxHeartbeats 4000000
@@ -1014,15 +1015,15 @@ private theorem continuing_environment {program registry size invocation context
       cases outcome <;> simp_all [Staging.Recursive.BodyOutcome.restore]
   | noBranch => cases outcomeEq
 
-private theorem stopped_not_fallthrough {program registry size invocation context before after resolution environment inner id statement}
-    (unique : NodeOccurrencesUnique invocation.source)
-    (found : invocation.source.lookupStatement? id = some statement)
-    (form : statement.form = .matchWith resolution)
-    (stopped : ReachableMatchContinuations.DefaultStopped invocation.source id resolution)
-    (trace : Staging.Recursive.Size.Match program registry size invocation context environment before
-      resolution (.fallthrough inner) after) : False := by
-  have executed := trace.sound.plain id statement (lookupStatement?_sound found) form
-  cases stopped.terminates unique executed
+/-- No run of the match from a valid context and a typed heap falls through, as when its arms, and its default
+when it has one, return: its suffix is then unreachable. -/
+def NoFallthrough (program : Program) (stages : Staging.Recursive.Registry) (invocation : Staging.Recursive.Scope)
+    (source : TypedSource) (context : SourceSemantics.Context) (resolution : MatchResolution) : Prop :=
+  ∀ (size : Nat) (environment inner : Dynamic.Environment) (before after : Dynamic.Heap),
+    Dynamic.SourceRuntimeValid program context source → invocation.evidence.Covers context →
+    Dynamic.EnvironmentAgrees before context.locals environment → Dynamic.HeapWellTyped context before →
+    ¬ Staging.Recursive.Size.Match program stages size invocation context environment before resolution
+      (.fallthrough inner) after
 
 variable {context : SourceSemantics.Context} {scope : SourceCoreLocalCell.Scope}
   {resolution : MatchResolution} {expected : TypeSystem.Ty} {type : Ty} {innerCode : Expr}
@@ -1037,7 +1038,7 @@ theorem reflects {budget : Nat}
     (statementFound : invocation.source.lookupStatement? id = some statement)
     (form : statement.form = .matchWith resolution)
     (remaining : CellAwareInvocationFlowBounds.ReflectsAtMost (attachment := attachment) bridge context model index producer stages invocation faults administrative scope mode rest expected type body budget ∨
-      (NodeOccurrencesUnique invocation.source ∧ ReachableMatchContinuations.DefaultStopped invocation.source id resolution))
+      NoFallthrough program stages invocation index.source context resolution)
     {size : Nat} (within : size ≤ budget)
     {mapping : LocationMap} {world : StoreTyping} {actualContext : Core.Context}
     {environment : Dynamic.Environment} {canonical actual : Environment} {before : Dynamic.Heap}
@@ -1111,7 +1112,7 @@ theorem reflects {budget : Nat}
   | fallthrough innerEnvironment _ =>
       have environmentEq := fallthrough_environment headTrace
       subst innerEnvironment
-      rcases remaining with remaining | ⟨unique, stopped⟩
+      rcases remaining with remaining | stopped
       · obtain ⟨tailSize, smaller, tailEval⟩ := completed.sequence_fallthrough headEval.sound
         obtain ⟨tailSourceSize, finalContext, outcome, after, finalMap, finalWorld, tailTrace, represented,
             finalHeaps, maps, worlds, framePreserved, metadata, effect, reached, tailRelated, post⟩ :=
@@ -1128,7 +1129,7 @@ theorem reflects {budget : Nat}
           represented, finalHeaps, firstMaps.trans maps, firstWorlds.trans worlds,
           firstFrame.trans framePreserved, firstMetadata.trans metadata, firstEffect.trans effect, reached,
           callerProtocol.trans headRelated tailRelated, post⟩
-      · exact False.elim (stopped_not_fallthrough unique statementFound form stopped headTrace)
+      · exact False.elim (stopped _ _ _ _ _ runtime covers locals admitted.heap headTrace)
 
 include bridge functions index producer in
 theorem preserves {budget : Nat}
@@ -1138,7 +1139,7 @@ theorem preserves {budget : Nat}
     (statementFound : invocation.source.lookupStatement? id = some statement)
     (form : statement.form = .matchWith resolution)
     (remaining : CellAwareInvocationFlowBounds.PreservesAtMost (attachment := attachment) bridge context model index producer stages invocation faults administrative scope mode rest expected type body budget ∨
-      (ReachableMatchContinuations.DefaultStopped invocation.source id resolution))
+      NoFallthrough program stages invocation index.source context resolution)
     {size : Nat} (within : size ≤ budget)
     {mapping : LocationMap} {world : StoreTyping} {actualContext : Core.Context}
     {environment : Dynamic.Environment} {canonical actual : Environment} {before : Dynamic.Heap}
@@ -1258,7 +1259,7 @@ theorem preserves {budget : Nat}
           rw [LoopRenaming.sequence]
           simp only [GenericExpressionMeaning.rename_prefix] at tailEval
           exact LocalLoop.sequence_fallthrough _ headEval tailEval
-    · exact False.elim (stopped_not_fallthrough unique statementFound form stopped innerTrace)
+    · exact False.elim (stopped _ _ _ _ _ runtime covers locals admitted.heap innerTrace)
 
 end Solcore.SourceSemantics.CoreLowering.CellAwareInvocationMatchSequences
 end

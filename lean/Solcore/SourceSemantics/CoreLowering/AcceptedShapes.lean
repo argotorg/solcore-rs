@@ -86,8 +86,9 @@ inductive ItemsShape (source : TypedSource) (child : ExpressionId → Prop) : Li
       ItemsShape source child (.assignBitNot assignment :: rest)
 
 /-- Statement lists of the supported forms. A list may end without returning
-only as a branch or block body, or in a Unit function, and a function body may
-end in a value whose node has the expected type; every expression of the list
+only as a branch or block body, in a Unit function, or right after a block, a
+conditional or a match whose branches all return, and a function body may end
+in a value whose node has the expected type; every expression of the list
 satisfies `child`. The arms of a match and its default, when it has one, are
 branch bodies. -/
 inductive Shape (source : TypedSource) (expected : TypeSystem.Ty) (child : ExpressionId → Prop) :
@@ -145,22 +146,29 @@ inductive Shape (source : TypedSource) (expected : TypeSystem.Ty) (child : Expre
       {expression : ExpressionId} (found : source.lookupStatement? id = some node)
       (form : node.form = .expression expression true) (value : child expression)
       (tail : Shape source expected child mode rest) : Shape source expected child mode (id :: rest)
-  | block {mode : Bool} {id : StatementId} {rest : List StatementId} {node : StatementNode}
+  | block {mode tailMode : Bool} {id : StatementId} {rest : List StatementId} {node : StatementNode}
       {statements : List StatementId} (found : source.lookupStatement? id = some node)
       (form : node.form = .block statements) (inner : Shape source expected child false statements)
-      (tail : Shape source expected child mode rest) : Shape source expected child mode (id :: rest)
-  | conditional {mode : Bool} {id : StatementId} {rest : List StatementId} {node : StatementNode}
+      (tail : Shape source expected child tailMode rest)
+      (modes : tailMode = mode ∨ rest = [] ∧ ScopedSourceBodyStopping.ReturnStopped source statements) :
+      Shape source expected child mode (id :: rest)
+  | conditional {mode tailMode : Bool} {id : StatementId} {rest : List StatementId} {node : StatementNode}
       {condition : ExpressionId} {thenBody : List StatementId} {elseBody : Option (List StatementId)}
       (found : source.lookupStatement? id = some node) (form : node.form = .ifThen condition thenBody elseBody)
       (test : child condition) (left : Shape source expected child false thenBody)
       (right : Shape source expected child false (elseBody.getD []))
-      (tail : Shape source expected child mode rest) : Shape source expected child mode (id :: rest)
-  | matched {mode : Bool} {id : StatementId} {rest : List StatementId} {node : StatementNode}
+      (tail : Shape source expected child tailMode rest)
+      (modes : tailMode = mode ∨ rest = [] ∧ ScopedSourceBodyStopping.ReturnStopped source thenBody ∧
+        ScopedSourceBodyStopping.ReturnStopped source (elseBody.getD [])) :
+      Shape source expected child mode (id :: rest)
+  | matched {mode tailMode : Bool} {id : StatementId} {rest : List StatementId} {node : StatementNode}
       {resolution : MatchResolution} (found : source.lookupStatement? id = some node)
       (form : node.form = .matchWith resolution) (scrutinee : child resolution.scrutinee)
       (arms : ∀ arm ∈ resolution.cases, Shape source expected child false arm.body)
       (fallback : Shape source expected child false (resolution.defaultBody.getD []))
-      (tail : Shape source expected child mode rest) : Shape source expected child mode (id :: rest)
+      (tail : Shape source expected child tailMode rest)
+      (modes : tailMode = mode ∨ rest = [] ∧ CellAwareInvocationAcceptedFlow.MatchReturns source resolution) :
+      Shape source expected child mode (id :: rest)
   | breaking {mode : Bool} {id : StatementId} {rest : List StatementId} {node : StatementNode}
       (found : source.lookupStatement? id = some node) (form : node.form = .breakStmt) :
       Shape source expected child mode (id :: rest)
@@ -371,9 +379,21 @@ def armsWith? {body : List StatementId → Prop}
         exact head
       · exact tail other member⟩
 
+/-- Proof-producing recognition of a match whose arms, and its default when it has one, return. -/
+def matchReturns? (source : TypedSource) (resolution : MatchResolution) :
+    Option (PLift (CellAwareInvocationAcceptedFlow.MatchReturns source resolution)) := do
+  let ⟨arms⟩ ← armsWith? (body := ScopedSourceBodyStopping.ReturnStopped source)
+    (AcceptedCompilerBodyCompletion.stopped? source) resolution.cases
+  match present : resolution.defaultBody with
+  | none => pure ⟨⟨arms, fun _ same => by rw [present] at same; cases same⟩⟩
+  | some fallback => do
+    let ⟨stops⟩ ← AcceptedCompilerBodyCompletion.stopped? source fallback
+    pure ⟨⟨arms, fun _ same => by rw [present] at same; cases same; exact stops⟩⟩
+
 /-- Proof-producing recognition of a supported statement list whose
 expressions satisfy `child`, which `child?` checks. The fuel bounds the nesting
-of statement lists. -/
+of statement lists. After a block, a conditional or a match whose branches
+all return, the list may end at once. -/
 def shapeWith? (source : TypedSource) (expected : TypeSystem.Ty) (child : ExpressionId → Prop)
     (child? : (id : ExpressionId) → Option (PLift (child id))) :
     (fuel : Nat) → (mode : Bool) → (statements : List StatementId) →
@@ -455,14 +475,27 @@ def shapeWith? (source : TypedSource) (expected : TypeSystem.Ty) (child : Expres
         | _, _ => none
       | .block statements => do
         let ⟨inner⟩ ← shapeWith? source expected child child? fuel false statements
-        let ⟨tail⟩ ← shapeWith? source expected child child? fuel mode rest
-        pure ⟨.block found form inner tail⟩
+        match shapeWith? source expected child child? fuel mode rest with
+        | some ⟨tail⟩ => pure ⟨.block found form inner tail (.inl rfl)⟩
+        | none =>
+          if empty : rest = [] then do
+            let ⟨stops⟩ ← AcceptedCompilerBodyCompletion.stopped? source statements
+            pure ⟨.block (tailMode := false) found form inner (by subst empty; exact .nil (.inl rfl))
+              (.inr ⟨empty, stops⟩)⟩
+          else none
       | .ifThen condition thenBody elseBody => do
         let ⟨test⟩ ← child? condition
         let ⟨left⟩ ← shapeWith? source expected child child? fuel false thenBody
         let ⟨right⟩ ← shapeWith? source expected child child? fuel false (elseBody.getD [])
-        let ⟨tail⟩ ← shapeWith? source expected child child? fuel mode rest
-        pure ⟨.conditional found form test left right tail⟩
+        match shapeWith? source expected child child? fuel mode rest with
+        | some ⟨tail⟩ => pure ⟨.conditional found form test left right tail (.inl rfl)⟩
+        | none =>
+          if empty : rest = [] then do
+            let ⟨first⟩ ← AcceptedCompilerBodyCompletion.stopped? source thenBody
+            let ⟨second⟩ ← AcceptedCompilerBodyCompletion.stopped? source (elseBody.getD [])
+            pure ⟨.conditional (tailMode := false) found form test left right (by subst empty; exact .nil (.inl rfl))
+              (.inr ⟨empty, first, second⟩)⟩
+          else none
       | .breakStmt => pure ⟨.breaking found form⟩
       | .continueStmt => pure ⟨.continuing found form⟩
       | .whileLoop condition body => do
@@ -482,8 +515,14 @@ def shapeWith? (source : TypedSource) (expected : TypeSystem.Ty) (child : Expres
         let ⟨arms⟩ ← armsWith? (fun statements => shapeWith? source expected child child? fuel false statements)
           resolution.cases
         let ⟨fallback⟩ ← shapeWith? source expected child child? fuel false (resolution.defaultBody.getD [])
-        let ⟨tail⟩ ← shapeWith? source expected child child? fuel mode rest
-        pure ⟨.matched found form scrutinee arms fallback tail⟩
+        match shapeWith? source expected child child? fuel mode rest with
+        | some ⟨tail⟩ => pure ⟨.matched found form scrutinee arms fallback tail (.inl rfl)⟩
+        | none =>
+          if empty : rest = [] then do
+            let ⟨stops⟩ ← matchReturns? source resolution
+            pure ⟨.matched (tailMode := false) found form scrutinee arms fallback
+              (by subst empty; exact .nil (.inl rfl)) (.inr ⟨empty, stops⟩)⟩
+          else none
 
 /-- Proof-producing recognition of a supported statement list whose expressions
 are subset sites of the row. The fuel bounds the nesting of statement lists. -/
@@ -610,6 +649,13 @@ theorem items_covered {policy : SourceCoreLoops.Policy} {source semantic : Typed
     | bitNotted _ tail => exact ⟨view, by subst sameSource; exact route, ih ready tail⟩
     | projectedBitNotted _ _ tail => exact ⟨view, by subst sameSource; exact route, ih ready tail⟩
     | elementBitNotted _ _ _ tail => exact ⟨view, by subst sameSource; exact route, ih ready tail⟩
+
+/-- The tree of an empty list is transparent. -/
+private theorem nil_transparent {policy : SourceCoreLoops.Policy} {source : TypedSource} {result : Ty}
+    {reasonAt : ExpressionId → Word} {mode : Bool} {escaped : Word} {fuel : Nat} {scope : SourceCoreLocalCell.Scope}
+    {code : Expr} (tree : Tree policy source result reasonAt mode escaped fuel scope [] code) : tree.Transparent := by
+  cases tree
+  trivial
 
 /-- Every refined accepted tree of a supported statement list whose match
 receipts are at contexts that `admitted` admits is covered, for every
@@ -817,28 +863,33 @@ theorem covered (index : ActualBodyInvocation.Index whole bodyRelation) {semanti
       obtain rfl := Option.some.inj ((node_of_read index read).symm.trans (by assumption))
       clear ih ready contexts
       simp_all
-  | block read form _ _ innerIH tailIH =>
+  | block read form _ remaining innerIH tailIH =>
     intro ready contexts shape
     cases shape with
-    | block found form' inner tail =>
+    | block found form' inner tail modes =>
       obtain rfl := Option.some.inj ((node_of_read index read).symm.trans found)
       rw [form] at form'
       cases form'
-      exact ⟨innerIH ready.1 contexts.1 inner, tailIH ready.2 contexts.2 tail⟩
+      refine ⟨innerIH ready.1 contexts.1 inner, ?_⟩
+      rcases modes with rfl | ⟨rfl, stops⟩
+      · exact .inl (tailIH ready.2 contexts.2 tail)
+      · exact .inr ⟨by subst sameSource; exact stops, nil_transparent remaining⟩
     | _ =>
       exfalso
       obtain rfl := Option.some.inj ((node_of_read index read).symm.trans (by assumption))
       clear innerIH tailIH ready contexts
       simp_all
-  | conditional read form _ _ _ _ _ _ leftIH rightIH tailIH =>
+  | conditional read form _ _ _ _ _ remaining leftIH rightIH tailIH =>
     intro ready contexts shape
     cases shape with
-    | conditional found form' _ left right tail =>
+    | conditional found form' _ left right tail modes =>
       obtain rfl := Option.some.inj ((node_of_read index read).symm.trans found)
       rw [form] at form'
       cases form'
-      exact ⟨leftIH ready.1 contexts.1 left, rightIH ready.2.1 contexts.2.1 right,
-        tailIH ready.2.2 contexts.2.2 tail⟩
+      refine ⟨leftIH ready.1 contexts.1 left, rightIH ready.2.1 contexts.2.1 right, ?_⟩
+      rcases modes with rfl | ⟨rfl, stops⟩
+      · exact .inl (tailIH ready.2.2 contexts.2.2 tail)
+      · exact .inr ⟨by subst sameSource; exact stops, nil_transparent remaining⟩
     | _ =>
       exfalso
       obtain rfl := Option.some.inj ((node_of_read index read).symm.trans (by assumption))
@@ -902,20 +953,23 @@ theorem covered (index : ActualBodyInvocation.Index whole bodyRelation) {semanti
     rw [outside] at expanded
     cases expanded
   | matching => intro ready _ _; exact False.elim ready
-  | matched read form receipt branches _ branchIH tailIH =>
+  | matched read form receipt branches remaining branchIH tailIH =>
     intro ready contexts shape
     cases shape with
-    | matched found form' _ arms fallback tail =>
+    | matched found form' _ arms fallback tail modes =>
       obtain rfl := Option.some.inj ((node_of_read index read).symm.trans found)
       rw [form] at form'
       cases form'
-      refine ⟨contexts.1, view, by subst sameSource; rfl, fun request member => ?_, tailIH ready.2 contexts.2.2 tail⟩
-      refine branchIH request member (ready.1 request member) (contexts.2.1 request member) ?_
-      rcases receipt.original request member with ⟨arm, armMember, same⟩ | same
-      · rw [same]
-        exact arms arm armMember
-      · rw [same] at fallback
-        exact fallback
+      refine ⟨contexts.1, view, by subst sameSource; rfl, fun request member => ?_, ?_⟩
+      · refine branchIH request member (ready.1 request member) (contexts.2.1 request member) ?_
+        rcases receipt.original request member with ⟨arm, armMember, same⟩ | same
+        · rw [same]
+          exact arms arm armMember
+        · rw [same] at fallback
+          exact fallback
+      · rcases modes with rfl | ⟨rfl, stops⟩
+        · exact .inl (tailIH ready.2 contexts.2.2 tail)
+        · exact .inr ⟨by subst sameSource; exact stops, nil_transparent remaining⟩
     | _ =>
       exfalso
       obtain rfl := Option.some.inj ((node_of_read index read).symm.trans (by assumption))
@@ -1695,6 +1749,24 @@ private theorem sequence {mode : Bool} {id : StatementId} {rest : List Statement
     | cons head next => exact step head next
     | terminal head terminal => exact stop head terminal
 
+/-- The suffix after a block, a conditional or a match of `Shape`: lifted at the list's own mode, or empty. -/
+private theorem suffix {mode tailMode : Bool} {rest : List StatementId} {stops : Prop}
+    (modes : tailMode = mode ∨ rest = [] ∧ stops)
+    (lift : ∀ {context : SourceSemantics.Context} {environment : Dynamic.Environment} {before after : Dynamic.Heap}
+      {finalContext : SourceSemantics.Context} {outcome : Dynamic.ControlOutcome},
+      Original program tailMode context scope.evidence scope.source environment before rest finalContext outcome after →
+      Staging.Recursive.StatementsIn program registry tailMode scope context environment before rest finalContext
+        (control outcome) after) :
+    ∀ {context : SourceSemantics.Context} {environment : Dynamic.Environment} {before after : Dynamic.Heap}
+      {finalContext : SourceSemantics.Context} {outcome : Dynamic.ControlOutcome},
+      Original program mode context scope.evidence scope.source environment before rest finalContext outcome after →
+      Staging.Recursive.StatementsIn program registry mode scope context environment before rest finalContext
+        (control outcome) after := by
+  rcases modes with rfl | ⟨rfl, _⟩
+  · exact lift
+  · intro context environment before after finalContext outcome original
+    cases mode <;> unfold Original at original <;> cases original <;> exact .nil
+
 /-- An ordinary execution of a supported statement list whose expressions are
 subset sites is a staged execution with the same context, outcome and heap. A
 function body's final value is the staged final value. -/
@@ -1849,7 +1921,7 @@ theorem statements (unique : NodeOccurrencesUnique scope.source) {mode : Bool} {
       obtain ⟨_, _, _, same⟩ := discarded_inv unique found form head
       subst same
       cases terminal
-  | block found form _ _ innerIH tailIH =>
+  | block found form _ _ modes innerIH tailIH =>
     intro context environment before after finalContext outcome
     apply sequence unique found (fun _ same => by rw [form] at same; cases same)
     · intro context environment before middleContext nextEnvironment middle finalContext outcome after head next
@@ -1857,7 +1929,7 @@ theorem statements (unique : NodeOccurrencesUnique scope.source) {mode : Bool} {
       cases inner with
       | fallthrough innerEnvironment =>
         cases same
-        exact .blockFallthrough (lookupStatement?_sound found) form (innerIH executes) (tailIH next)
+        exact .blockFallthrough (lookupStatement?_sound found) form (innerIH executes) (suffix modes tailIH next)
       | _ => cases same
     · intro context environment before finalContext outcome after head terminal
       obtain ⟨_, inner, executes, rfl, rfl⟩ := block_inv unique found form head
@@ -1868,7 +1940,7 @@ theorem statements (unique : NodeOccurrencesUnique scope.source) {mode : Bool} {
       | breaking => exact .blockBreaking (lookupStatement?_sound found) form staged
       | continuing => exact .blockContinuing (lookupStatement?_sound found) form staged
       | fault => exact .blockFault (lookupStatement?_sound found) form staged
-  | @conditional mode id rest node condition thenBody elseBody found form test _ _ _ leftIH rightIH tailIH =>
+  | @conditional mode _ id rest node condition thenBody elseBody found form test _ _ _ modes leftIH rightIH tailIH =>
     intro context environment before after finalContext outcome
     have branch : ∀ {truth : Bool} {context environment before innerContext inner after},
         Dynamic.StatementsExecute program context scope.evidence scope.source environment before
@@ -1886,7 +1958,7 @@ theorem statements (unique : NodeOccurrencesUnique scope.source) {mode : Bool} {
       | fallthrough innerEnvironment =>
         cases same
         exact .ifFallthrough (lookupStatement?_sound found) form (expression_value unique test evaluate)
-          (branch executes) (tailIH next)
+          (branch executes) (suffix modes tailIH next)
       | _ => cases same
     · intro context environment before finalContext outcome after head terminal
       obtain ⟨rfl, truth, _, _, inner, evaluate, executes, rfl⟩ := conditional_inv unique found form head
@@ -1898,7 +1970,7 @@ theorem statements (unique : NodeOccurrencesUnique scope.source) {mode : Bool} {
       | breaking => exact .ifBreaking (lookupStatement?_sound found) form tested staged
       | continuing => exact .ifContinuing (lookupStatement?_sound found) form tested staged
       | fault => exact .ifFault (lookupStatement?_sound found) form tested staged
-  | @matched mode id rest node resolution found form scrutinee _ _ _ armsIH fallbackIH tailIH =>
+  | @matched mode _ id rest node resolution found form scrutinee _ _ _ modes armsIH fallbackIH tailIH =>
     intro context environment before after finalContext outcome
     have body : ∀ {statements : List StatementId}, ((∃ arm ∈ resolution.cases, arm.body = statements) ∨
         resolution.defaultBody = some statements) →
@@ -1919,7 +1991,7 @@ theorem statements (unique : NodeOccurrencesUnique scope.source) {mode : Bool} {
       cases inner with
       | fallthrough innerEnvironment =>
         cases same
-        exact .matchFallthrough (lookupStatement?_sound found) form staged (tailIH next)
+        exact .matchFallthrough (lookupStatement?_sound found) form staged (suffix modes tailIH next)
       | _ => cases same
     · intro context environment before finalContext outcome after head terminal
       obtain ⟨rfl, inner, rfl, staged⟩ := match_lift unique found form

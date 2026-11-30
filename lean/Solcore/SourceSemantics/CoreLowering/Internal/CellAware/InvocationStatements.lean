@@ -1254,7 +1254,9 @@ end
 section
 -- leanmerge: from Solcore.SourceSemantics.CoreLowering.CellAwareInvocationBlockFlow
 /-! A scoped block restores its lexical observations while keeping the
-actual mixed heap, every retained descriptor, and its original control outcome. -/
+actual mixed heap, every retained descriptor, and its original control outcome.
+A block whose body stops (`GenericLexicalStatements.Stopped`) never reaches its
+suffix, which then needs no bounds. -/
 set_option autoImplicit false
 set_option Elab.async false
 namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationBlockFlow
@@ -1284,6 +1286,17 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled} {program : Program}
   (scope : SourceCoreLocalCell.Scope) (mode : Bool)
   (expected : TypeSystem.Ty) (type : Ty)
 
+/-- A statement list that stops has no staged run that falls through. -/
+theorem stopped_fallthrough {program : Program} {registry : Staging.Recursive.Registry}
+    {invocation : Staging.Recursive.Scope} {size : Nat} {context innerContext : SourceSemantics.Context}
+    {environment inner : Dynamic.Environment} {before after : Dynamic.Heap} {statements : List StatementId}
+    (unique : NodeOccurrencesUnique invocation.source)
+    (stopped : GenericLexicalStatements.Stopped invocation.source statements)
+    (trace : Staging.Recursive.Size.StatementsIn program registry false size invocation context environment before
+      statements innerContext (.fallthrough inner) after) : False := by
+  have executed : ScalarStatementViews.ListExecutes false program context invocation.evidence invocation.source
+      environment before statements innerContext (.fallthrough inner) after := trace.sound.body_plain
+  cases stopped.terminates unique false executed
 
 variable {id : StatementId} {statement : StatementNode} {statements rest : List StatementId}
   {innerCode body : Expr}
@@ -1297,7 +1310,8 @@ theorem reflects (budget : Nat)
     (innerCorrect : CellAwareInvocationFlowBounds.ReflectsAtMost (attachment := attachment) bridge context model index producer registry invocation faults
       administrative scope false statements expected type innerCode budget)
     (remaining : CellAwareInvocationFlowBounds.ReflectsAtMost (attachment := attachment) bridge context model index producer registry invocation faults
-      administrative scope mode rest expected type body budget) :
+      administrative scope mode rest expected type body budget ∨
+      GenericLexicalStatements.Stopped invocation.source statements) :
     ∀ size, size ≤ budget → CellAwareInvocationFlowBounds.ReflectsAt (attachment := attachment) bridge context model index producer registry invocation faults
       administrative scope mode (id :: rest) expected type (LocalLoop.sequence type innerCode body) size := by
   intro size within mapping world actualContext environment canonical actual before store embedding value finalStore
@@ -1340,6 +1354,7 @@ theorem reflects (budget : Nat)
         .fault matched, middleHeaps, firstMaps, firstWorlds, firstFrame, firstMetadata, firstEffect,
         middleState, headRelated, headPost⟩
   | fallthrough innerEnvironment _ =>
+      have remaining := remaining.resolve_right fun stopped => stopped_fallthrough unique stopped headTrace
       obtain ⟨tailSize, smaller, tailEval⟩ := completed.sequence_fallthrough headEval.sound
       obtain ⟨tailSourceSize, finalContext, outcome, after, finalMap, finalWorld, tailTrace, represented,
           finalHeaps, maps, worlds, framePreserved, metadata, effect, reached, tailRelated, post⟩ :=
@@ -1362,7 +1377,8 @@ theorem preserves (budget : Nat)
     (innerCorrect : CellAwareInvocationFlowBounds.PreservesAtMost (attachment := attachment) bridge context model index producer registry invocation faults
       administrative scope false statements expected type innerCode budget)
     (remaining : CellAwareInvocationFlowBounds.PreservesAtMost (attachment := attachment) bridge context model index producer registry invocation faults
-      administrative scope mode rest expected type body budget) :
+      administrative scope mode rest expected type body budget ∨
+      GenericLexicalStatements.Stopped invocation.source statements) :
     ∀ size, size ≤ budget → CellAwareInvocationFlowBounds.PreservesAt (attachment := attachment) bridge context model index producer registry invocation faults
       administrative scope mode (id :: rest) expected type (LocalLoop.sequence type innerCode body) size := by
   intro size within mapping world actualContext environment canonical actual before store embedding
@@ -1432,7 +1448,8 @@ theorem preserves (budget : Nat)
   · subst outcome
     exact finish innerTrace (by intros; intro impossible; cases impossible)
       (Nat.le_trans (Nat.le_of_lt (sameSize ▸ Staging.Recursive.Size.child_lt_stepSize (by simp))) within)
-  · have headWithin : innerSize ≤ budget := Nat.le_trans (Nat.le_of_lt (by
+  · have remaining := remaining.resolve_right fun stopped => stopped_fallthrough unique stopped innerTrace
+    have headWithin : innerSize ≤ budget := Nat.le_trans (Nat.le_of_lt (by
       rw [sameSize]; exact Staging.Recursive.Size.child_lt_stepSize (by simp))) within
     obtain ⟨value, middleStore, middleMap, middleWorld, headEval, represented, middleHeaps,
         maps, worlds, preservation, metadata, firstEffect, middleState, headRelated, headPost⟩ :=
@@ -1680,7 +1697,8 @@ end
 section
 -- leanmerge: from Solcore.SourceSemantics.CoreLowering.CellAwareInvocationConditionalFlow
 /-! An actual Boolean condition chooses exactly one mixed scoped branch.
-Both phases retain their concrete descriptor effects and reached admission. -/
+Both phases retain their concrete descriptor effects and reached admission.
+When both branches stop, the suffix is never reached and needs no bounds. -/
 set_option autoImplicit false
 set_option Elab.async false
 namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationConditionalFlow
@@ -1710,6 +1728,18 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled} {program : Program}
   (scope : SourceCoreLocalCell.Scope)
   (expected : TypeSystem.Ty) (type : Ty)
 
+/-- When both branches stop, no staged run of the chosen branch falls through. -/
+theorem stopped_branch {program : Program} {registry : Staging.Recursive.Registry}
+    {invocation : Staging.Recursive.Scope} {size : Nat} {context innerContext : SourceSemantics.Context}
+    {environment inner : Dynamic.Environment} {before after : Dynamic.Heap} {truth : Bool}
+    {left : List StatementId} {right : Option (List StatementId)} (unique : NodeOccurrencesUnique invocation.source)
+    (stopped : GenericLexicalStatements.Stopped invocation.source left ∧
+      GenericLexicalStatements.Stopped invocation.source (right.getD []))
+    (trace : Staging.Recursive.Size.StatementsIn program registry false size invocation context environment before
+      (if truth then left else right.getD []) innerContext (.fallthrough inner) after) : False := by
+  cases truth
+  · exact CellAwareInvocationBlockFlow.stopped_fallthrough unique stopped.2 trace
+  · exact CellAwareInvocationBlockFlow.stopped_fallthrough unique stopped.1 trace
 
 open CallableIndexedOwnedAdmittedStagedConditionalHeads (Trace)
 variable {test : ExpressionId} {node : ExpressionNode}
@@ -1738,7 +1768,9 @@ theorem reflects (budget : Nat)
     (rightCorrect : CellAwareInvocationFlowBounds.ReflectsAtMost (attachment := attachment) bridge context model index producer registry invocation faults
       administrative scope false (right.getD []) expected type rightCode budget)
     (remaining : CellAwareInvocationFlowBounds.ReflectsAtMost (attachment := attachment) bridge context model index producer registry invocation faults
-      administrative scope mode rest expected type body budget) :
+      administrative scope mode rest expected type body budget ∨
+      (GenericLexicalStatements.Stopped invocation.source left ∧
+        GenericLexicalStatements.Stopped invocation.source (right.getD []))) :
     ∀ size, size ≤ budget → CellAwareInvocationFlowBounds.ReflectsAt (attachment := attachment) bridge context model index producer registry invocation faults
       administrative scope mode (id :: rest) expected type
       (LocalLoop.sequence type (LocalLoop.conditional type testCode leftCode rightCode) body) size := by
@@ -1801,6 +1833,7 @@ theorem reflects (budget : Nat)
   | fallthrough innerEnvironment _ =>
       cases headTrace with
       | @branch testSize branchSize truth tested innerContext outcome after testTrace branchTrace =>
+        have remaining := remaining.resolve_right fun stopped => stopped_branch unique stopped branchTrace
         obtain ⟨tailSize, smaller, tailEval⟩ := completed.sequence_fallthrough headEval.sound
         obtain ⟨tailSourceSize, finalContext, outcome, after, finalMap, finalWorld, tailTrace, represented,
             finalHeaps, maps, worlds, framePreserved, metadata, effect, reached, tailRelated, post⟩ :=
@@ -1826,7 +1859,9 @@ theorem preserves (budget : Nat)
     (rightCorrect : CellAwareInvocationFlowBounds.PreservesAtMost (attachment := attachment) bridge context model index producer registry invocation faults
       administrative scope false (right.getD []) expected type rightCode budget)
     (remaining : CellAwareInvocationFlowBounds.PreservesAtMost (attachment := attachment) bridge context model index producer registry invocation faults
-      administrative scope mode rest expected type body budget) :
+      administrative scope mode rest expected type body budget ∨
+      (GenericLexicalStatements.Stopped invocation.source left ∧
+        GenericLexicalStatements.Stopped invocation.source (right.getD []))) :
     ∀ size, size ≤ budget → CellAwareInvocationFlowBounds.PreservesAt (attachment := attachment) bridge context model index producer registry invocation faults
       administrative scope mode (id :: rest) expected type
       (LocalLoop.sequence type (LocalLoop.conditional type testCode leftCode rightCode) body) size := by
@@ -1898,7 +1933,8 @@ theorem preserves (budget : Nat)
     exact finish (.branch testTrace branchTrace) (by intros; intro impossible; cases impossible) (sameSize ▸ within)
   · subst outcome
     exact finish (.branch testTrace branchTrace) (by intros; intro impossible; cases impossible) (sameSize ▸ within)
-  · have headWithin : Staging.Recursive.Size.stepSize [testSize, branchSize] ≤ budget := by
+  · have remaining := remaining.resolve_right fun stopped => stopped_branch unique stopped branchTrace
+    have headWithin : Staging.Recursive.Size.stepSize [testSize, branchSize] ≤ budget := by
       rw [sameSize] at within
       simp only [Staging.Recursive.Size.stepSize, List.sum_cons, List.sum_nil] at within ⊢
       omega

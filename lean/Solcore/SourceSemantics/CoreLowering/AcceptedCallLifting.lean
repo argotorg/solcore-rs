@@ -921,6 +921,30 @@ private theorem for_lift {child : ExpressionId → Prop} {bound : Nat}
       exact ⟨ran.1, ran.2.1, .returnedFromBody tested.2.2
         ran.2.2, .inr ⟨_, rfl⟩⟩
 
+/-- The suffix after a block, a conditional or a match of `Shape`: lifted at the list's own mode, or empty. -/
+private theorem suffix {bound : Nat} {mode tailMode : Bool} {rest : List StatementId} {stops : Prop}
+    (modes : tailMode = mode ∨ rest = [] ∧ stops)
+    (lift : ∀ {size : Nat} {context : SourceSemantics.Context} {environment : Dynamic.Environment}
+      {before after : Dynamic.Heap} {finalContext : SourceSemantics.Context} {outcome : Dynamic.ControlOutcome},
+      size ≤ bound →
+      Original program size tailMode context scope.evidence scope.source environment before rest finalContext
+        outcome after →
+      Kept plan closures guard before → Kept plan closures guard after ∧ KeptOutcome plan closures guard outcome ∧
+      Staging.Recursive.StatementsIn program registry tailMode scope context environment before rest finalContext
+        (control outcome) after) :
+    ∀ {size : Nat} {context : SourceSemantics.Context} {environment : Dynamic.Environment}
+      {before after : Dynamic.Heap} {finalContext : SourceSemantics.Context} {outcome : Dynamic.ControlOutcome},
+      size ≤ bound →
+      Original program size mode context scope.evidence scope.source environment before rest finalContext
+        outcome after →
+      Kept plan closures guard before → Kept plan closures guard after ∧ KeptOutcome plan closures guard outcome ∧
+      Staging.Recursive.StatementsIn program registry mode scope context environment before rest finalContext
+        (control outcome) after := by
+  rcases modes with rfl | ⟨rfl, _⟩
+  · exact lift
+  · intro size context environment before after finalContext outcome _ original
+    cases mode <;> unfold Original at original <;> cases original <;> exact fun kept => ⟨kept, trivial, .nil⟩
+
 /-- A sized ordinary execution of a supported statement list is a staged
 execution with the same context, outcome and heap, given the lifting of its
 expressions below the size. It keeps the stored functions, and a returned value
@@ -1144,7 +1168,7 @@ theorem statements (unique : NodeOccurrencesUnique scope.source) {child : Expres
       obtain ⟨_, _, _, _, _, same⟩ := discarded_inv unique found form head
       subst same
       cases terminal
-  | block found form _ _ innerIH tailIH =>
+  | block found form _ _ modes innerIH tailIH =>
     intro size context environment before after finalContext outcome within
     apply sequence unique found (fun _ same => by rw [form] at same; cases same)
     · intro context environment before middleContext nextEnvironment middle finalContext outcome after headSize
@@ -1155,7 +1179,7 @@ theorem statements (unique : NodeOccurrencesUnique scope.source) {child : Expres
       | fallthrough innerEnvironment =>
         cases same
         have ran := innerIH (by omega) executes kept
-        have rest := tailIH (by omega) next ran.1
+        have rest := suffix modes tailIH (by omega) next ran.1
         refine ⟨rest.1, rest.2.1, ?_⟩
         exact .blockFallthrough (lookupStatement?_sound found) form ran.2.2
           rest.2.2
@@ -1172,7 +1196,7 @@ theorem statements (unique : NodeOccurrencesUnique scope.source) {child : Expres
       | breaking => exact .blockBreaking (lookupStatement?_sound found) form staged
       | continuing => exact .blockContinuing (lookupStatement?_sound found) form staged
       | fault => exact .blockFault (lookupStatement?_sound found) form staged
-  | @conditional mode id rest node condition thenBody elseBody found form test _ _ _ leftIH rightIH tailIH =>
+  | @conditional mode _ id rest node condition thenBody elseBody found form test _ _ _ modes leftIH rightIH tailIH =>
     intro size context environment before after finalContext outcome within
     have branch : ∀ {truth : Bool} {innerSize : Nat} {context environment before innerContext inner after},
         innerSize ≤ bound →
@@ -1196,7 +1220,7 @@ theorem statements (unique : NodeOccurrencesUnique scope.source) {child : Expres
         cases same
         have tested := lift test (by omega) evaluate kept
         have ran := branch (by omega) executes tested.1
-        have rest := tailIH (by omega) next ran.1
+        have rest := suffix modes tailIH (by omega) next ran.1
         refine ⟨rest.1, rest.2.1, ?_⟩
         exact .ifFallthrough (lookupStatement?_sound found) form tested.2.2
           ran.2.2 rest.2.2
@@ -1216,7 +1240,7 @@ theorem statements (unique : NodeOccurrencesUnique scope.source) {child : Expres
       | breaking => exact .ifBreaking (lookupStatement?_sound found) form tested staged
       | continuing => exact .ifContinuing (lookupStatement?_sound found) form tested staged
       | fault => exact .ifFault (lookupStatement?_sound found) form tested staged
-  | @matched mode id rest node resolution found form scrutinee _ _ _ armsIH fallbackIH tailIH =>
+  | @matched mode _ id rest node resolution found form scrutinee _ _ _ modes armsIH fallbackIH tailIH =>
     intro size context environment before after finalContext outcome within
     have body : ∀ {statements : List StatementId}, ((∃ arm ∈ resolution.cases, arm.body = statements) ∨
         resolution.defaultBody = some statements) →
@@ -1240,7 +1264,7 @@ theorem statements (unique : NodeOccurrencesUnique scope.source) {child : Expres
       cases inner with
       | fallthrough innerEnvironment =>
         cases same
-        have rest := tailIH (by omega) next keptMiddle
+        have rest := suffix modes tailIH (by omega) next keptMiddle
         refine ⟨rest.1, rest.2.1, ?_⟩
         exact .matchFallthrough (lookupStatement?_sound found) form staged rest.2.2
       | _ => cases same
@@ -4681,6 +4705,31 @@ private theorem match_fault {child : ExpressionId → Prop} {bound : Nat} (uniqu
     obtain rfl := CellAwareInvocationAcceptedSizedLifting.same_node unique found (by assumption)
     simp_all
 
+/-- The suffix after a block, a conditional or a match of `Shape`: lifted at the list's own mode, or empty, which
+has no fault. -/
+private theorem suffix_fault {bound : Nat} {mode tailMode : Bool} {rest : List StatementId} {stops : Prop}
+    (modes : tailMode = mode ∨ rest = [] ∧ stops)
+    (lift : ∀ {size : Nat} {context : SourceSemantics.Context} {environment : Dynamic.Environment}
+      {before after : Dynamic.Heap} {finalContext : SourceSemantics.Context} {reason : Dynamic.SemanticFault},
+      size ≤ bound → context.signatures = program.signatures → Expressible reason →
+      FaultOriginal program size tailMode context scope.evidence scope.source environment before rest finalContext
+        reason after →
+      Kept plan closures guard before →
+      Staging.Recursive.StatementsIn program registry tailMode scope context environment before rest finalContext
+        (.fault (.semantic reason)) after) :
+    ∀ {size : Nat} {context : SourceSemantics.Context} {environment : Dynamic.Environment}
+      {before after : Dynamic.Heap} {finalContext : SourceSemantics.Context} {reason : Dynamic.SemanticFault},
+      size ≤ bound → context.signatures = program.signatures → Expressible reason →
+      FaultOriginal program size mode context scope.evidence scope.source environment before rest finalContext
+        reason after →
+      Kept plan closures guard before →
+      Staging.Recursive.StatementsIn program registry mode scope context environment before rest finalContext
+        (.fault (.semantic reason)) after := by
+  rcases modes with rfl | ⟨rfl, _⟩
+  · exact lift
+  · intro size context environment before after finalContext reason _ _ _ original
+    cases mode <;> unfold FaultOriginal at original <;> cases original
+
 /-- A sized fault execution of a supported statement list with an expressible
 reason, at a context with the program's signatures and from a heap that keeps
 the stored functions, is a staged fault execution with the same context, reason
@@ -5086,7 +5135,7 @@ theorem statements_fault (unique : NodeOccurrencesUnique scope.source) {child : 
       obtain ⟨_, childBelow, fault⟩ := expression_fault_inv unique found form fault
       exact .expressionFault (lookupStatement?_sound found) form
         (faultLift value (by omega) signatures expressible fault kept)
-  | block found form inner _ innerIH tailIH =>
+  | block found form inner _ modes innerIH tailIH =>
     intro size context environment before after finalContext reason within signatures expressible original
     refine sequence_fault unique found (fun _ same => by rw [form] at same; cases same) ?_ ?_ signatures original
     · intro context environment before middleContext nextEnvironment middle finalContext after headSize
@@ -5100,13 +5149,14 @@ theorem statements_fault (unique : NodeOccurrencesUnique scope.source) {child : 
         have ran := CellAwareInvocationAcceptedSizedLifting.statements unique lift inner (by omega) executes kept
         exact .blockFallthrough (lookupStatement?_sound found) form
           ran.2.2
-          (tailIH (by omega) signatures expressible next ran.1)
+          (suffix_fault modes tailIH (by omega) signatures expressible next ran.1)
       | _ => cases same
     · intro context environment before after headSize headBelow signatures fault
       intro kept
       obtain ⟨_, _, innerBelow, fault⟩ := block_fault_inv unique found form fault
       exact .blockFault (lookupStatement?_sound found) form (innerIH (by omega) signatures expressible fault kept)
-  | @conditional mode id rest node condition thenBody elseBody found form test left right _ leftIH rightIH tailIH =>
+  | @conditional mode _ id rest node condition thenBody elseBody found form test left right _ modes leftIH rightIH
+      tailIH =>
     intro size context environment before after finalContext reason within signatures expressible original
     have branch : ∀ {truth : Bool} {innerSize : Nat} {context environment before innerContext inner after},
         innerSize ≤ bound →
@@ -5143,7 +5193,7 @@ theorem statements_fault (unique : NodeOccurrencesUnique scope.source) {child : 
         have tested := lift test (by omega) evaluate kept
         have ran := branch (by omega) executes tested.1
         exact .ifFallthrough (lookupStatement?_sound found) form tested.2.2
-          ran.2.2 (tailIH (by omega) signatures expressible next ran.1)
+          ran.2.2 (suffix_fault modes tailIH (by omega) signatures expressible next ran.1)
       | _ => cases same
     · intro context environment before after headSize headBelow signatures fault
       intro kept
@@ -5155,7 +5205,7 @@ theorem statements_fault (unique : NodeOccurrencesUnique scope.source) {child : 
       · have tested := lift test (by omega) evaluate kept
         exact .ifFault (lookupStatement?_sound found) form tested.2.2
           (branchFault (by omega) signatures failed tested.1)
-  | @matched mode id rest node resolution found form scrutinee arms fallback _ armsIH fallbackIH tailIH =>
+  | @matched mode _ id rest node resolution found form scrutinee arms fallback _ modes armsIH fallbackIH tailIH =>
     intro size context environment before after finalContext reason within signatures expressible original
     have body : ∀ {statements : List StatementId}, ((∃ arm ∈ resolution.cases, arm.body = statements) ∨
         resolution.defaultBody = some statements) →
@@ -5194,7 +5244,7 @@ theorem statements_fault (unique : NodeOccurrencesUnique scope.source) {child : 
       | fallthrough innerEnvironment =>
         cases same
         exact .matchFallthrough (lookupStatement?_sound found) form staged
-          (tailIH (by omega) signatures expressible next keptMiddle)
+          (suffix_fault modes tailIH (by omega) signatures expressible next keptMiddle)
       | _ => cases same
     · intro context environment before after headSize headBelow signatures fault
       intro kept

@@ -1873,7 +1873,8 @@ original Source contexts; the hidden scrutinee and every pattern binder are
 non-inputs by the runtime ownership of the body's local identities. The
 compiler's source is a metadata view of the original Source whose scrutinee
 keeps its node type (`scrutineeType`), which a view does not keep, and the
-scrutinee is a reached child (`scrutineeReached`). -/
+scrutinee is a reached child (`scrutineeReached`). The suffix needs no bounds
+when no run of the match falls through (`CellAwareInvocationMatchSequences.NoFallthrough`). -/
 theorem correct (budget : Nat)
     (expressions : CellAwareInvocationAcceptedInputs.ReachedExpressions (attachment := attachment)
       (receiving := receiving) (functions := functions) bridge index registry invocation faults budget)
@@ -1913,10 +1914,11 @@ theorem correct (budget : Nat)
     (typed : StatementsHaveType index.source control context (id :: rest) final facts)
     (native : ∃ nativeType, HasType (SourceCoreLocalCell.coreContext scope ++ administrative) matchedCode nativeType
       whole.indexed.layouts.definitions)
-    (tailBounds : CellAwareInvocationFlowBounds.PreservesAtMost (attachment := attachment) bridge context model index
+    (tailBounds : (CellAwareInvocationFlowBounds.PreservesAtMost (attachment := attachment) bridge context model index
         producer registry invocation faults administrative scope mode rest expected index.result tail budget ∧
       CellAwareInvocationFlowBounds.ReflectsAtMost (attachment := attachment) bridge context model index
-        producer registry invocation faults administrative scope mode rest expected index.result tail budget) :
+        producer registry invocation faults administrative scope mode rest expected index.result tail budget) ∨
+      CellAwareInvocationMatchSequences.NoFallthrough program registry invocation index.source context resolution) :
     CellAwareInvocationFlowBounds.PreservesAtMost (attachment := attachment) bridge context model index producer
       registry invocation faults administrative scope mode (id :: rest) expected index.result
       (LocalLoop.sequence index.result matchedCode tail) budget ∧
@@ -2001,7 +2003,7 @@ theorem correct (budget : Nat)
       (index.compiler_noninput hiddenOrdinary)
       (fun arm member binder bound => index.compiler_noninput (armsOrdinary arm member binder bound))
     refine CellAwareInvocationMatchSequences.preserves bridge functions index producer sourceEq ?_ unique
-      statementAt form (.inl tailBounds.1) within environments heaps locals agrees actualTyped sourceTyped
+      statementAt form (tailBounds.imp_left And.left) within environments heaps locals agrees actualTyped sourceTyped
       runtime covers sameLedger initial admission authority physical owner sameLocation ready trace
     intro innerSize innerWithin
     exact CellAwareInvocationMatchTreeHeads.preserves bridge functions index
@@ -2023,7 +2025,7 @@ theorem correct (budget : Nat)
       (index.compiler_noninput hiddenOrdinary)
       (fun arm member binder bound => index.compiler_noninput (armsOrdinary arm member binder bound))
     refine CellAwareInvocationMatchSequences.reflects bridge functions index producer sourceEq ?_
-      statementAt form (.inl tailBounds.2) within environments heaps locals agrees actualTyped sourceTyped
+      statementAt form (tailBounds.imp_left And.right) within environments heaps locals agrees actualTyped sourceTyped
       runtime covers sameLedger initial admission authority physical owner sameLocation ready completed
     intro innerSize innerWithin
     exact CellAwareInvocationMatchTreeHeads.reflects bridge functions index
@@ -2069,9 +2071,17 @@ def LambdaInitializer (semantic : TypedSource) (expression : ExpressionId) : Pro
     (∃ parameters result body, node.form = .lambda parameters result body) ∧
       node.requirements = [] ∧ node.coercions = []
 
+/-- A match whose arms, and its default when it has one, all return
+(`ScopedSourceBodyStopping.ReturnStopped`). -/
+def MatchReturns (semantic : TypedSource) (resolution : MatchResolution) : Prop :=
+  (∀ arm ∈ resolution.cases, ScopedSourceBodyStopping.ReturnStopped semantic arm.body) ∧
+    ∀ fallback, resolution.defaultBody = some fallback → ScopedSourceBodyStopping.ReturnStopped semantic fallback
+
 /-- Compiler branches whose statement flow is closed below. Function-mode
 fallthrough is admitted only at a Unit result, and a final bare value only at
-the declared result type of its original node. A nonfinal bare value in
+the declared result type of its original node. A block, a conditional or a
+match whose branches all return may instead be followed by any transparent
+suffix, which no run reaches. A nonfinal bare value in
 function mode has no Source rule and is outside this closure. Bare,
 projected and element assignments and bit-not updates are closed when the
 compiler's source is a metadata view of the original Source, as a closure's
@@ -2109,17 +2119,22 @@ def Covered (semantic : TypedSource) (expected : TypeSystem.Ty)
       LambdaMetadataViews.MetadataView semantic source ∧ Covered semantic expected admitted generalized remaining
   | .discard _ _ _ _ _ tail => Covered semantic expected admitted generalized tail
   | .valueDiscard _ _ _ _ _ _ tail => mode = false ∧ Covered semantic expected admitted generalized tail
-  | .block _ _ inner tail =>
-      Covered semantic expected admitted generalized inner ∧ Covered semantic expected admitted generalized tail
-  | .conditional _ _ _ _ _ left right tail =>
+  | @Tree.block _ _ _ _ _ _ _ _ _ _ _ _ statements _ _ _ _ inner tail =>
+      Covered semantic expected admitted generalized inner ∧
+        (Covered semantic expected admitted generalized tail ∨
+          ScopedSourceBodyStopping.ReturnStopped semantic statements ∧ tail.Transparent)
+  | @Tree.conditional _ _ _ _ _ _ _ _ _ _ _ _ _ thenBody elseBody _ _ _ _ _ _ _ _ left right tail =>
       Covered semantic expected admitted generalized left ∧
-        Covered semantic expected admitted generalized right ∧ Covered semantic expected admitted generalized tail
+        Covered semantic expected admitted generalized right ∧
+        (Covered semantic expected admitted generalized tail ∨
+          (ScopedSourceBodyStopping.ReturnStopped semantic thenBody ∧
+            ScopedSourceBodyStopping.ReturnStopped semantic (elseBody.getD [])) ∧ tail.Transparent)
   | @Tree.matched _ _ _ _ _ _ _ _ _ _ _ _ resolution _ _ compilation _ _ _ branches tail =>
       admitted compilation ∧ LambdaMetadataViews.MetadataView semantic source ∧
         (semantic.lookupExpression? resolution.scrutinee).map ExpressionNode.type =
           (source.lookupExpression? resolution.scrutinee).map ExpressionNode.type ∧
         (∀ request member, Covered semantic expected admitted generalized (branches request member)) ∧
-        Covered semantic expected admitted generalized tail
+        (Covered semantic expected admitted generalized tail ∨ MatchReturns semantic resolution ∧ tail.Transparent)
   | .whileLoop _ _ _ _ _ _ inner tail =>
       Covered semantic expected admitted generalized inner ∧ Covered semantic expected admitted generalized tail
   | .forLoop _ _ _ _ _ _ initial inner after tail =>
@@ -2143,10 +2158,12 @@ theorem Covered.transparent {semantic : TypedSource} {expected : TypeSystem.Ty}
   | projectedAssigned _ _ _ _ _ _ ih | projectedBitNotted _ _ _ _ _ _ ih => exact ih covered.2.2
   | discard _ _ _ _ _ _ ih => exact ih covered
   | valueDiscard _ _ _ _ _ _ _ ih => exact ih covered.2
-  | block _ _ _ _ innerIH ih => exact ⟨innerIH covered.1, ih covered.2⟩
-  | conditional _ _ _ _ _ _ _ _ leftIH rightIH ih => exact ⟨leftIH covered.1, rightIH covered.2.1, ih covered.2.2⟩
+  | block _ _ _ _ innerIH ih => exact ⟨innerIH covered.1, covered.2.elim ih And.right⟩
+  | conditional _ _ _ _ _ _ _ _ leftIH rightIH ih =>
+    exact ⟨leftIH covered.1, rightIH covered.2.1, covered.2.2.elim ih And.right⟩
   | matched _ _ _ _ _ branchesIH ih =>
-    exact ⟨fun request member => branchesIH request member (covered.2.2.2.1 request member), ih covered.2.2.2.2⟩
+    exact ⟨fun request member => branchesIH request member (covered.2.2.2.1 request member),
+      covered.2.2.2.2.elim ih And.right⟩
   | whileLoop _ _ _ _ _ _ _ _ innerIH ih => exact ⟨innerIH covered.1, ih covered.2⟩
   | forLoop _ _ _ _ _ _ initial _ after _ innerIH ih =>
     exact ⟨CellAwareInvocationAcceptedForItems.ItemsCovered.transparent initial covered.1, innerIH covered.2.1,
@@ -2154,6 +2171,91 @@ theorem Covered.transparent {semantic : TypedSource} {expected : TypeSystem.Ty}
   | assigning | bitNotting | matching | forBoundary | boundary => cases covered
 
 end Coverage
+
+/-- At its typing, a match whose arms, and its default when it has one, return has no fallthrough. -/
+theorem MatchReturns.no_fallthrough {semantic : TypedSource} {resolution : MatchResolution}
+    (returns : MatchReturns semantic resolution) (unique : NodeOccurrencesUnique semantic)
+    {control : ControlContext} {context : SourceSemantics.Context} {facts : StatementFacts}
+    (typed : Dynamic.StatementControlFormTyping semantic control context (.matchWith resolution) facts) :
+    facts.control.fallthrough = none := by
+  have arms : ∀ {cases : List TypedMatchCase} {type : TypeSystem.Ty} {caseFacts : List BodyFacts},
+      (∀ arm ∈ cases, ScopedSourceBodyStopping.ReturnStopped semantic arm.body) →
+      MatchCasesHaveType semantic control context type cases caseFacts →
+      ∀ fact ∈ caseFacts, fact.control.fallthrough = none := by
+    intro cases
+    induction cases with
+    | nil =>
+      intro type caseFacts _ casesTyped fact member
+      cases casesTyped
+      cases member
+    | cons arm rest ih =>
+      intro type caseFacts stops casesTyped fact member
+      cases casesTyped with
+      | cons head tail =>
+        rcases List.mem_cons.mp member with rfl | member
+        · cases head with
+          | intro _ _ body => exact ((stops arm List.mem_cons_self).facts unique body).1.no_fallthrough
+        · exact ih (fun other otherMember => stops other (List.mem_cons_of_mem _ otherMember)) tail fact member
+  have merged : ∀ {caseFacts : List BodyFacts} {fallback : Option BodyFacts} {summary : ControlSummary},
+      mergeBodyControls caseFacts fallback = some summary → (∀ fact ∈ caseFacts, fact.control.fallthrough = none) →
+      (∀ body, fallback = some body → body.control.fallthrough = none) → summary.fallthrough = none := by
+    intro caseFacts
+    induction caseFacts with
+    | nil =>
+      intro fallback summary merge _ stops
+      cases fallback with
+      | none => cases merge
+      | some body =>
+        cases merge
+        exact stops body rfl
+    | cons fact rest ih =>
+      intro fallback summary merge bodies stops
+      have first := bodies fact List.mem_cons_self
+      cases tailMerge : mergeBodyControls rest fallback with
+      | none =>
+        simp only [mergeBodyControls, tailMerge, Option.some.injEq] at merge
+        subst merge
+        exact first
+      | some tail =>
+        simp only [mergeBodyControls, tailMerge, Option.some.injEq] at merge
+        subst merge
+        have second := ih tailMerge (fun other member => bodies other (List.mem_cons_of_mem _ member)) stops
+        simp [ControlSummary.branches, ControlSummary.canFallthrough, first, second]
+  cases typed with
+  | matchWithoutDefault _ _ casesTyped _ merge =>
+    have stops := merged merge (arms returns.1 casesTyped) (fun _ same => by cases same)
+    simp [ControlSummary.eraseValue, stops]
+  | matchWithDefault present _ casesTyped defaultTyped merge =>
+    have stops := merged merge (arms returns.1 casesTyped) fun body same => by
+      cases same
+      exact ((returns.2 _ present).facts unique defaultTyped).1.no_fallthrough
+    simp [ControlSummary.eraseValue, stops]
+
+/-- So no run of a list's first statement that is such a match, from a valid context and a typed heap, falls
+through (`Staging.Recursive.SelectedPreservation.match_control`). -/
+theorem MatchReturns.no_run_fallthrough {program : Program} {registry : Staging.Recursive.Registry}
+    {invocation : Staging.Recursive.Scope} {semantic : TypedSource} {resolution : MatchResolution}
+    (returns : MatchReturns semantic resolution)
+    (selectedBodies : Staging.Recursive.SelectedPreservation.SelectedBodies program registry)
+    (sourceEq : invocation.source = semantic) (unique : NodeOccurrencesUnique semantic)
+    {control : ControlContext} {context final : SourceSemantics.Context} {facts : BodyFacts}
+    {id : StatementId} {rest : List StatementId} {node : StatementNode}
+    (typed : StatementsHaveType semantic control context (id :: rest) final facts)
+    (found : semantic.lookupStatement? id = some node) (form : node.form = .matchWith resolution) :
+    CellAwareInvocationMatchSequences.NoFallthrough program registry invocation semantic context resolution := by
+  obtain ⟨headFacts, controlTyped⟩ : ∃ headFacts,
+      Dynamic.StatementControlFormTyping semantic control context (.matchWith resolution) headFacts := by
+    cases typed with
+    | singleton head | cons head _ =>
+      obtain ⟨original, contains, formTyped⟩ := Dynamic.StatementHasType.controlFormTyping head
+      cases Option.some.inj ((lookupStatement?_complete unique contains).symm.trans found)
+      exact ⟨_, form ▸ formTyped⟩
+  have stops := returns.no_fallthrough unique controlTyped
+  subst sourceEq
+  intro size environment inner before after runtime covers locals heap trace
+  have falls := Staging.Recursive.SelectedPreservation.match_control selectedBodies runtime covers locals heap
+    controlTyped trace rfl
+  simp [ControlSummary.canFallthrough, stops] at falls
 
 private theorem ensure_eq {site : SourceCoreElaboration.ErrorSite} {expected actual : Core.Ty}
     (accepted : SourceCoreBasic.ensureType site expected actual = .ok ()) : expected = actual := by
@@ -2805,15 +2907,18 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
       headReached.statement_source_child statementFound (by rw [form]; simp [StatementForm.references, member])
     have innerBounds := innerIH innerCovered (fun child member => childrenReached child (List.mem_append_left _ member))
       innerReached result signatures innerTyped ⟨_, innerNative⟩
-    have tailBounds := tailIH tailCovered (fun child member => childrenReached child (List.mem_append_right _ member))
+    have tailBounds := tailCovered.imp (fun tailCovered => tailIH tailCovered (fun child member =>
+        childrenReached child (List.mem_append_right _ member))
       (fun other member => reached other (List.mem_cons_of_mem _ member))
-      result signatures restTyped ⟨_, tailNative⟩
+      result signatures restTyped ⟨_, tailNative⟩)
+      fun stops => (show GenericLexicalStatements.Stopped invocation.source statements by
+        rw [sourceEq]; exact stops.1.stopped sourceUnique innerTyped)
     exact ⟨CellAwareInvocationBlockFlow.preserves bridge context model index producer registry invocation faults
         administrative scope mode expected index.result sourceEq unique (sourceEq ▸ statementFound) form budget
-        innerBounds.1 tailBounds.1,
+        innerBounds.1 (tailBounds.imp_left (·.1)),
       CellAwareInvocationBlockFlow.reflects bridge context model index producer registry invocation faults
         administrative scope mode expected index.result sourceEq unique (sourceEq ▸ statementFound) form budget
-        innerBounds.2.1 tailBounds.2.1,
+        innerBounds.2.1 (tailBounds.imp_left (·.2.1)),
       CellAwareInvocationAcceptedNative.sequence_word _ _ _⟩
   | @conditional mode escaped fuel scope id rest node stored condition thenBody elseBody thenCode elseCode tail
       read form child generated conditionType left right remaining leftIH rightIH tailIH =>
@@ -2855,23 +2960,26 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     have rightBounds := rightIH rightCovered (fun child member => childrenReached child
         (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_right _ member))))
       elseReached result signatures elseTyped ⟨_, elseNative⟩
-    have tailBounds := tailIH tailCovered (fun child member => childrenReached child
+    have tailBounds := tailCovered.imp (fun tailCovered => tailIH tailCovered (fun child member => childrenReached child
         (List.mem_cons_of_mem _ (List.mem_append_right _ member)))
-      tailReached result signatures restTyped ⟨_, tailNative⟩
+      tailReached result signatures restTyped ⟨_, tailNative⟩)
+      fun stops => (show GenericLexicalStatements.Stopped invocation.source thenBody ∧
+          GenericLexicalStatements.Stopped invocation.source (elseBody.getD []) by
+        rw [sourceEq]; exact ⟨stops.1.1.stopped sourceUnique thenTyped, stops.1.2.stopped sourceUnique elseTyped⟩)
     exact ⟨preserves_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationConditionalFlow.preserves bridge context model index producer
           registry invocation faults administrative scope expected index.result
           (fun represented => CompatibleExpressionPrimitives.bool_fields represented)
           (sourceEq ▸ conditionFound) nodeType (sourceEq ▸ conditionTyped) conditionReached sourceEq unique
           (sourceEq ▸ statementFound) form budget (expressions fuel context runtime covers ledger).1
-          leftBounds.1 rightBounds.1 tailBounds.1,
+          leftBounds.1 rightBounds.1 (tailBounds.imp_left (·.1)),
       reflects_of_valid bridge index producer registry invocation faults administrative
         fun runtime covers ledger => CellAwareInvocationConditionalFlow.reflects bridge context model index producer
           registry invocation faults administrative scope expected index.result
           (fun represented => CompatibleExpressionPrimitives.bool_fields represented)
           (sourceEq ▸ conditionFound) nodeType (sourceEq ▸ conditionTyped) conditionReached sourceEq unique
           (sourceEq ▸ statementFound) form budget (expressions fuel context runtime covers ledger).2
-          leftBounds.2.1 rightBounds.2.1 tailBounds.2.1,
+          leftBounds.2.1 rightBounds.2.1 (tailBounds.imp_left (·.2.1)),
       CellAwareInvocationAcceptedNative.sequence_word _ _ _⟩
   | matching => intro covered; cases covered
   | @matched mode escaped fuel scope id rest node stored resolution matchedCode tail compilation
@@ -2886,10 +2994,12 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     subst middle
     obtain ⟨_, native⟩ := native
     obtain ⟨⟨_, matchedNative⟩, ⟨_, tailNative⟩⟩ := TypedLexicalWhile.Native.sequence_children native
-    have tailBounds := tailIH tailCovered (fun child member =>
+    have tailBounds := tailCovered.imp (fun tailCovered => tailIH tailCovered (fun child member =>
         childrenReached child (List.mem_cons_of_mem _ (List.mem_append_right _ member)))
       (fun other member => reached other (List.mem_cons_of_mem _ member))
-      result signatures restTyped ⟨_, tailNative⟩
+      result signatures restTyped ⟨_, tailNative⟩)
+      fun stops => MatchReturns.no_run_fallthrough stops.1 selectedBodies sourceEq sourceUnique typed statementFound
+        form
     have branchReached : ∀ request (member : request ∈ receipt.requests),
         ∀ other ∈ request.statements, index.Site (.statement other) := by
       intro request member other otherMember
@@ -2911,7 +3021,7 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
             (List.mem_flatMap.mpr ⟨⟨request, member⟩, List.mem_attach _ _, childMember⟩))))
           (branchReached request member) childResult childSignatures childTyped childNative
         exact ⟨branchBounds.1, branchBounds.2.1⟩)
-      result signatures typed ⟨_, matchedNative⟩ ⟨tailBounds.1, tailBounds.2.1⟩
+      result signatures typed ⟨_, matchedNative⟩ (tailBounds.imp_left fun bounds => ⟨bounds.1, bounds.2.1⟩)
     exact ⟨matchBounds.1, matchBounds.2, CellAwareInvocationAcceptedNative.sequence_word _ _ _⟩
   | @whileLoop mode escaped fuel scope id rest node stored condition body loopCode tail read form statementType
       child generated conditionType inner remaining innerIH tailIH =>
