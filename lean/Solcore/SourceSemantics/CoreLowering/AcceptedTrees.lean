@@ -433,6 +433,40 @@ theorem keyChildren_ids {policy : SourceCoreLoops.Policy} {source : TypedSource}
           simp only [keyChildren, List.map_cons]
           exact congrArg (List.cons key.1) (ih remaining)
 
+/-- The compiler's own lowering of an expression at a fuel and scope, as a child, when it accepts it. -/
+def loweredChildren {policy : SourceCoreLoops.Policy} {source : TypedSource} {reasonAt : ExpressionId → Word}
+    (fuel : Nat) (scope : SourceCoreLocalCell.Scope) (expression : ExpressionId) :
+    List (Child policy source reasonAt) :=
+  match accepted : policy.lowerExpression fuel source scope expression reasonAt with
+  | .ok lowered => [⟨fuel, scope, expression, lowered, accepted⟩]
+  | .error _ => []
+
+/-- An accepted lowering is the child `loweredChildren` lists. -/
+theorem mem_loweredChildren {policy : SourceCoreLoops.Policy} {source : TypedSource}
+    {reasonAt : ExpressionId → Word} {fuel : Nat} {scope : SourceCoreLocalCell.Scope} {expression : ExpressionId}
+    {lowered : SourceCoreBasic.LoweredExpr}
+    (accepted : policy.lowerExpression fuel source scope expression reasonAt = .ok lowered) :
+    (⟨fuel, scope, expression, lowered, accepted⟩ : Child policy source reasonAt) ∈
+      loweredChildren fuel scope expression := by
+  unfold loweredChildren
+  split
+  · next other same =>
+    cases accepted.symm.trans same
+    exact List.mem_singleton_self _
+  · next failure failed => cases accepted.symm.trans failed
+
+/-- A child `loweredChildren` lists is the expression's, at that fuel and scope. -/
+theorem of_mem_loweredChildren {policy : SourceCoreLoops.Policy} {source : TypedSource}
+    {reasonAt : ExpressionId → Word} {fuel : Nat} {scope : SourceCoreLocalCell.Scope} {expression : ExpressionId}
+    {child : Child policy source reasonAt} (member : child ∈ loweredChildren fuel scope expression) :
+    child.fuel = fuel ∧ child.scope = scope ∧ child.expression = expression := by
+  unfold loweredChildren at member
+  split at member
+  · rw [List.mem_singleton] at member
+    subst member
+    exact ⟨rfl, rfl, rfl⟩
+  · cases member
+
 structure Binding (policy : SourceCoreLoops.Policy) (source : TypedSource) where
   scope : SourceCoreLocalCell.Scope
   binder : TypedBinder
@@ -687,10 +721,13 @@ def closed {fuel scope items code} (tree : Items policy source site result reaso
   | .absent _ remaining _ | .initialized _ _ _ _ remaining _ | .discard _ _ remaining | .assigned remaining _ _ | .projectedAssigned remaining _ _ | .bitNotted remaining _ _ | .projectedBitNotted remaining _ _ => remaining.closed
   | .assigning .. | .bitNotting .. => false
 
+/-- The header's expression actions, in the order the compiler lowers them: a refined item's from its receipt, and
+a raw write to one element of a local array's index and right side from the compiler's own lowering
+(`loweredChildren`), as `Tree.children` lists a refined element write's. -/
 def children {fuel scope items code} (tree : Items policy source site result reasonAt next finalScope finish fuel scope items code) : List (Child policy source reasonAt) :=
   match tree with
   | .nil .. => []
-  | .absent _ remaining _ | .assigning remaining _ | .bitNotting remaining _ | .bitNotted remaining _ _ => remaining.children
+  | .absent _ remaining _ | .bitNotted remaining _ _ => remaining.children
   | @Items.initialized _ _ _ _ _ _ _ _ fuel scope _ expression _ _ _ _ _ child generated _ remaining _ =>
       ⟨fuel, scope, expression, child, generated⟩ :: remaining.children
   | @Items.discard _ _ _ _ _ _ _ _ fuel scope expression _ _ child generated remaining =>
@@ -702,6 +739,15 @@ def children {fuel scope items code} (tree : Items policy source site result rea
         (⟨fuel, scope, expression, receipt.child, receipt.generated⟩ :: remaining.children)
   | @Items.projectedBitNotted _ _ _ _ _ _ _ _ fuel scope _ _ _ _ remaining receipt _route =>
       keyChildren fuel scope receipt.place.keys receipt.keys receipt.keysGenerated ++ remaining.children
+  | @Items.assigning _ _ _ _ _ _ _ _ fuel scope assignment _ expression _ _ _ remaining _ =>
+      match assignment.target.projections with
+      | [.element key] =>
+          loweredChildren fuel scope key ++ (loweredChildren fuel scope expression ++ remaining.children)
+      | _ => remaining.children
+  | @Items.bitNotting _ _ _ _ _ _ _ _ fuel scope assignment _ _ _ remaining _ =>
+      match assignment.target.projections with
+      | [.element key] => loweredChildren fuel scope key ++ remaining.children
+      | _ => remaining.children
 
 def bindings {fuel scope items code} (tree : Items policy source site result reasonAt next finalScope finish fuel scope items code) : List (Binding policy source) :=
   match tree with

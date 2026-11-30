@@ -29,7 +29,7 @@ lambda heads take as `copiedScope`. -/
 set_option autoImplicit false
 namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedLambdaTrees
 open Core Frontend SourceInference
-open AcceptedNamedBodyFlow (Tree Items Child keyChildren)
+open AcceptedNamedBodyFlow (Tree Items Child keyChildren of_mem_loweredChildren)
 open CellAwareInvocationAcceptedLambdaChecks (CopiedBinders MatchFree)
 
 /-- Every entry of a scope is a copied binder of the Source. -/
@@ -140,6 +140,28 @@ theorem Items.lambda_scopes (copied : CopiedBinders source) {site : SourceCoreEl
       (Copied.cons copied (declared binder (some expression) (.head _)) initial payload)
     simp only [Items.children, List.forall_mem_cons]
     exact ⟨⟨initial, children⟩, final⟩
+  case assigning assignment _ expression _ _ _ _ _ ih =>
+    intro declared initial
+    obtain ⟨children, final⟩ := ih (fun binder value member => declared binder value (.tail _ member)) initial
+    refine ⟨fun child member => ?_, final⟩
+    simp only [Items.children] at member
+    split at member
+    · rcases List.mem_append.mp member with member | member
+      · exact (of_mem_loweredChildren member).2.1 ▸ initial
+      rcases List.mem_append.mp member with member | member
+      · exact (of_mem_loweredChildren member).2.1 ▸ initial
+      · exact children child member
+    · exact children child member
+  case bitNotting assignment _ _ _ _ _ ih =>
+    intro declared initial
+    obtain ⟨children, final⟩ := ih (fun binder value member => declared binder value (.tail _ member)) initial
+    refine ⟨fun child member => ?_, final⟩
+    simp only [Items.children] at member
+    split at member
+    · rcases List.mem_append.mp member with member | member
+      · exact (of_mem_loweredChildren member).2.1 ▸ initial
+      · exact children child member
+    · exact children child member
   all_goals
     rename_i ih
     intro declared initial
@@ -200,7 +222,8 @@ end
 section
 /-! The typing of a tree's lambda children. A tree is transparent when none
 of its nodes is an unrefined assignment, `~` update or match, whose code is
-the compiler's own (`AcceptedNamedBodyFlow.Tree.Transparent`); every covered
+the compiler's own, but a `for` header's write to one element, whose code binds
+its continuation's (`AcceptedNamedBodyFlow.Tree.Transparent`); every covered
 tree is (`CellAwareInvocationAcceptedFlow.Covered.transparent`). From the
 typing of a transparent tree's code, every child that is a lambda has its
 emitted code typed at its scope's context, the form the lambda heads take as
@@ -216,7 +239,7 @@ lambda, so the lambda children of a tree are at scopes of copied binders
 set_option autoImplicit false
 namespace Solcore.SourceSemantics.CoreLowering.CellAwareInvocationAcceptedLambdaTrees
 open Core Frontend SourceInference
-open AcceptedNamedBodyFlow (Tree Items Child keyChildren)
+open AcceptedNamedBodyFlow (Tree Items Child keyChildren of_mem_loweredChildren)
 open CellAwareInvocationAcceptedLambdaChecks (CopiedBinders MatchFree LambdaSlots isLambda guardedSlots itemSlots
   projectionIds)
 
@@ -274,10 +297,40 @@ theorem Items.child_slots {fuel scope items code}
     ∀ child ∈ tree.children, ∃ item ∈ items, child.expression ∈ itemSlots item := by
   induction tree with
   | nil => intro _ member; simp [Items.children] at member
-  | absent _ _ _ ih | assigning _ _ ih | bitNotting _ _ ih | bitNotted _ _ _ ih =>
+  | absent _ _ _ ih | bitNotted _ _ _ ih =>
     intro child member
     obtain ⟨item, itemMember, slot⟩ := ih child (by simpa [Items.children] using member)
     exact ⟨item, .tail _ itemMember, slot⟩
+  | @assigning _ _ assignment _ _ _ _ _ _ _ ih =>
+    intro child member
+    simp only [Items.children] at member
+    split at member
+    · next key single =>
+      rcases List.mem_append.mp member with member | member
+      · refine ⟨_, .head _, ?_⟩
+        rw [(of_mem_loweredChildren member).2.2]
+        simp [itemSlots, single, projectionIds]
+      rcases List.mem_append.mp member with member | member
+      · refine ⟨_, .head _, ?_⟩
+        rw [(of_mem_loweredChildren member).2.2]
+        simp [itemSlots]
+      · obtain ⟨item, itemMember, slot⟩ := ih child member
+        exact ⟨item, .tail _ itemMember, slot⟩
+    · obtain ⟨item, itemMember, slot⟩ := ih child member
+      exact ⟨item, .tail _ itemMember, slot⟩
+  | @bitNotting _ _ assignment _ _ _ _ _ ih =>
+    intro child member
+    simp only [Items.children] at member
+    split at member
+    · next key single =>
+      rcases List.mem_append.mp member with member | member
+      · refine ⟨_, .head _, ?_⟩
+        rw [(of_mem_loweredChildren member).2.2]
+        simp [itemSlots, single, projectionIds]
+      · obtain ⟨item, itemMember, slot⟩ := ih child member
+        exact ⟨item, .tail _ itemMember, slot⟩
+    · obtain ⟨item, itemMember, slot⟩ := ih child member
+      exact ⟨item, .tail _ itemMember, slot⟩
   | initialized _ _ _ _ _ _ ih | discard _ _ _ ih | assigned _ _ _ ih =>
     intro child member
     simp only [Items.children, List.mem_cons] at member
@@ -569,8 +622,23 @@ theorem Tree.lambda_scopes_arms
 
 variable {whole : SourceCoreUnifiedCompilation.Compiled} {bodyRelation : ActualBodyInvocation.BodyRelation}
 
+/-- The continuation of an element write is typed. -/
+theorem element_continuation {context : SourceCoreCompatibleDataPlaces.Context}
+    {expression : SourceCoreCompatibleDataPlaces.ExpressionLowerer} {fuel : Nat} {writeSource : TypedSource}
+    {scope : SourceCoreLocalCell.Scope} {writeSite : SourceCoreElaboration.ErrorSite}
+    {assignment : AssignmentResolution}
+    {operator : Syntax.ValueAssignOp} {rhs : Option ExpressionId} {outputType : Ty} {continuation : Expr}
+    {reasons : ExpressionId → Word} {invalidProjection invalidOperand : Word} {key : ExpressionId} {code : Expr}
+    (generated : CompatibleElementWrites.Generated context expression fuel writeSource scope writeSite assignment
+      operator rhs outputType continuation reasons invalidProjection invalidOperand key code)
+    {definitions : DataEnvironment} {typingContext : Core.Context} {type : Ty}
+    (typed : HasType typingContext code type definitions) : HasType typingContext continuation type definitions := by
+  cases generated
+  exact CompatibleElementWrites.code_continuation typed
+
 /-- The final continuation of a transparent `for` header is typed at the
-header's final scope. -/
+header's final scope. A raw write to one element binds its continuation as a
+refined one does, through its receipt, which the body's policies rebuild. -/
 theorem Items.finish_typed (index : ActualBodyInvocation.Index whole bodyRelation)
     (copied : CopiedBinders index.compilerSource) {next : SourceCoreLocalCell.Scope → Except SourceCoreBasic.Error Expr}
     {administrative : Core.Context} :
@@ -610,7 +678,23 @@ theorem Items.finish_typed (index : ActualBodyInvocation.Index whole bodyRelatio
     obtain ⟨_, native⟩ := typed
     exact ih transparent (fun binder value member => declared binder value (.tail _ member))
       (TypedLexicalWhile.Native.discard_child native)
-  | assigning | bitNotting => intro transparent; cases transparent
+  | @assigning fuel scope assignment operator expression rest tail code remaining accepted ih =>
+    intro transparent declared typed
+    obtain ⟨⟨profile, key, single⟩, transparent⟩ := transparent
+    obtain ⟨receipt⟩ := AcceptedElementAssignmentReceipt.of_accepted index.assignment_policy profile single accepted
+    obtain ⟨_, native⟩ := typed
+    exact ih transparent (fun binder value member => declared binder value (.tail _ member))
+      ⟨_, element_continuation receipt.generated native⟩
+  | @bitNotting fuel scope assignment rest tail code remaining accepted ih =>
+    intro transparent declared typed
+    obtain ⟨⟨profile, key, single⟩, transparent⟩ := transparent
+    have unary := index.bitNot_policy
+    have lowered := accepted
+    simp only [SourceCoreLoops.lowerForItems, unary, remaining.accepted, bind, Except.bind] at lowered
+    obtain ⟨receipt⟩ := AcceptedElementBitNotReceipt.of_accepted unary profile single unary lowered
+    obtain ⟨_, native⟩ := typed
+    exact ih transparent (fun binder value member => declared binder value (.tail _ member))
+      ⟨_, element_continuation receipt.generated native⟩
   | assigned remaining receipt _ ih | projectedAssigned remaining receipt _ ih | bitNotted remaining receipt _ ih
   | projectedBitNotted remaining receipt _ ih =>
     intro transparent declared typed
@@ -618,20 +702,6 @@ theorem Items.finish_typed (index : ActualBodyInvocation.Index whole bodyRelatio
     rw [receipt.emitted] at native
     exact ih transparent (fun binder value member => declared binder value (.tail _ member))
       ⟨_, TypedImperative.Native.execute_continuation native⟩
-
-/-- The continuation of an element write is typed. -/
-theorem element_continuation {context : SourceCoreCompatibleDataPlaces.Context}
-    {expression : SourceCoreCompatibleDataPlaces.ExpressionLowerer} {fuel : Nat} {writeSource : TypedSource}
-    {scope : SourceCoreLocalCell.Scope} {writeSite : SourceCoreElaboration.ErrorSite}
-    {assignment : AssignmentResolution}
-    {operator : Syntax.ValueAssignOp} {rhs : Option ExpressionId} {outputType : Ty} {continuation : Expr}
-    {reasons : ExpressionId → Word} {invalidProjection invalidOperand : Word} {key : ExpressionId} {code : Expr}
-    (generated : CompatibleElementWrites.Generated context expression fuel writeSource scope writeSite assignment
-      operator rhs outputType continuation reasons invalidProjection invalidOperand key code)
-    {definitions : DataEnvironment} {typingContext : Core.Context} {type : Ty}
-    (typed : HasType typingContext code type definitions) : HasType typingContext continuation type definitions := by
-  cases generated
-  exact CompatibleElementWrites.code_continuation typed
 
 /-- A lambda at a guarded slot contradicts C3. -/
 private theorem guarded_absurd {source : TypedSource} (slots : LambdaSlots source) {id : StatementId}

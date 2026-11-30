@@ -13,16 +13,13 @@ shape includes a function body's final value.
 
 Main declarations:
 - `CellAwareInvocationAcceptedBodyShape.Shape` and
-  `CellAwareInvocationAcceptedBodyShape.covered`, a Source shape that implies `Covered`;
-- `CellAwareInvocationAcceptedBodyShape.ElementItemsShape`, checked by `elementItemsWith?`,
-  and `element_items_covered`, a `for` header that also writes to one element, covered
-  with its element writes;
+  `CellAwareInvocationAcceptedBodyShape.covered`, a Source shape that implies `Covered`,
+  and `CellAwareInvocationAcceptedBodyShape.items_covered`, a `for` header's;
 - `CellAwareInvocationAcceptedSourceLifting.expression_value`, staging a value execution
   of a subset expression;
 - `CellAwareInvocationAcceptedStatementLifting.statements` and
   `CellAwareInvocationAcceptedStatementLifting.body`, staging a shaped list and a function
-  body, and `CellAwareInvocationAcceptedStatementLifting.element_items_lift`, staging a
-  header of `ElementItemsShape`.
+  body.
 -/
 
 section
@@ -47,9 +44,11 @@ open AcceptedNamedBodyFlow (ElementAssignable ElementBitNotAssignable)
 open CellAwareInvocationAcceptedFlow (Covered)
 
 /-- For-header vectors of the supported forms: monomorphic declarations,
-expression items, and bare assignments, assignments through mapping indices
+expression items, bare assignments, assignments through mapping indices
 and in-place `~`, bare or through mapping indices, that the compiler refines,
-each with its expressions in `child`. -/
+and writes to one element of a local memory array, `a[i] = v`, `a[i] op= v` and
+`a[i] ~=;` of the compiler's profile, each with its expressions, an element's
+index included, in `child`. -/
 inductive ItemsShape (source : TypedSource) (child : ExpressionId → Prop) : List ForItemForm → Prop where
   | nil : ItemsShape source child []
   | absent {binder : TypedBinder} {rest : List ForItemForm} (monomorphic : binder.scheme.quantified = [])
@@ -76,59 +75,15 @@ inductive ItemsShape (source : TypedSource) (child : ExpressionId → Prop) : Li
       (assignable : ProjectedBitNotAssignable source assignment)
       (keys : ∀ projection ∈ assignment.target.projections, ∃ key, projection = .index key ∧ child key)
       (tail : ItemsShape source child rest) : ItemsShape source child (.assignBitNot assignment :: rest)
-
-/-- For-header vectors of `ItemsShape`'s forms and of writes to one element of a local memory array, `a[i] = v`,
-`a[i] op= v` and `a[i] ~=;` of the compiler's profile, each with its expressions, an element's index included, in
-`child`. -/
-inductive ElementItemsShape (source : TypedSource) (child : ExpressionId → Prop) : List ForItemForm → Prop where
-  | nil : ElementItemsShape source child []
-  | absent {binder : TypedBinder} {rest : List ForItemForm} (monomorphic : binder.scheme.quantified = [])
-      (tail : ElementItemsShape source child rest) : ElementItemsShape source child (.letDecl binder none :: rest)
-  | initialized {binder : TypedBinder} {expression : ExpressionId} {rest : List ForItemForm}
-      (monomorphic : binder.scheme.quantified = []) (value : child expression)
-      (tail : ElementItemsShape source child rest) :
-      ElementItemsShape source child (.letDecl binder (some expression) :: rest)
-  | discarded {expression : ExpressionId} {rest : List ForItemForm} (value : child expression)
-      (tail : ElementItemsShape source child rest) : ElementItemsShape source child (.expression expression :: rest)
-  | assigned {assignment : AssignmentResolution} {operator : Syntax.ValueAssignOp} {expression : ExpressionId}
-      {rest : List ForItemForm} (assignable : Assignable source assignment operator) (value : child expression)
-      (tail : ElementItemsShape source child rest) :
-      ElementItemsShape source child (.assignValue assignment operator expression :: rest)
-  | projectedAssigned {assignment : AssignmentResolution} {operator : Syntax.ValueAssignOp}
-      {expression : ExpressionId} {rest : List ForItemForm}
-      (assignable : ProjectedAssignable source assignment operator)
-      (keys : ∀ projection ∈ assignment.target.projections, ∃ key, projection = .index key ∧ child key)
-      (value : child expression) (tail : ElementItemsShape source child rest) :
-      ElementItemsShape source child (.assignValue assignment operator expression :: rest)
-  | bitNotted {assignment : AssignmentResolution} {rest : List ForItemForm}
-      (assignable : BitNotAssignable source assignment) (tail : ElementItemsShape source child rest) :
-      ElementItemsShape source child (.assignBitNot assignment :: rest)
-  | projectedBitNotted {assignment : AssignmentResolution} {rest : List ForItemForm}
-      (assignable : ProjectedBitNotAssignable source assignment)
-      (keys : ∀ projection ∈ assignment.target.projections, ∃ key, projection = .index key ∧ child key)
-      (tail : ElementItemsShape source child rest) : ElementItemsShape source child (.assignBitNot assignment :: rest)
   | elementAssigned {assignment : AssignmentResolution} {operator : Syntax.ValueAssignOp}
       {expression key : ExpressionId} {rest : List ForItemForm} (assignable : ElementAssignable assignment operator)
       (single : assignment.target.projections = [.element key]) (index : child key) (value : child expression)
-      (tail : ElementItemsShape source child rest) :
-      ElementItemsShape source child (.assignValue assignment operator expression :: rest)
+      (tail : ItemsShape source child rest) :
+      ItemsShape source child (.assignValue assignment operator expression :: rest)
   | elementBitNotted {assignment : AssignmentResolution} {key : ExpressionId} {rest : List ForItemForm}
       (assignable : ElementBitNotAssignable assignment) (single : assignment.target.projections = [.element key])
-      (index : child key) (tail : ElementItemsShape source child rest) :
-      ElementItemsShape source child (.assignBitNot assignment :: rest)
-
-/-- Every supported header vector is one of `ElementItemsShape`, which only adds the writes to one element. -/
-theorem ItemsShape.elements {source : TypedSource} {child : ExpressionId → Prop} {items : List ForItemForm}
-    (shape : ItemsShape source child items) : ElementItemsShape source child items := by
-  induction shape with
-  | nil => exact .nil
-  | absent monomorphic _ tail => exact .absent monomorphic tail
-  | initialized monomorphic value _ tail => exact .initialized monomorphic value tail
-  | discarded value _ tail => exact .discarded value tail
-  | assigned assignable value _ tail => exact .assigned assignable value tail
-  | projectedAssigned assignable keys value _ tail => exact .projectedAssigned assignable keys value tail
-  | bitNotted assignable _ tail => exact .bitNotted assignable tail
-  | projectedBitNotted assignable keys _ tail => exact .projectedBitNotted assignable keys tail
+      (index : child key) (tail : ItemsShape source child rest) :
+      ItemsShape source child (.assignBitNot assignment :: rest)
 
 /-- Statement lists of the supported forms. A list may end without returning
 only as a branch or block body, or in a Unit function, and a function body may
@@ -338,7 +293,8 @@ def projectedBitNotAssignable? (source : TypedSource) (assignment : AssignmentRe
   else none
 
 /-- Proof-producing recognition of a supported header vector whose
-expressions satisfy `child`, which `child?` checks. -/
+expressions satisfy `child`, which `child?` checks, a write to one element as
+`shapeWith?` recognizes it at a statement. -/
 def itemsWith? (source : TypedSource) (child : ExpressionId → Prop)
     (child? : (id : ExpressionId) → Option (PLift (child id))) :
     (items : List ForItemForm) → Option (PLift (ItemsShape source child items))
@@ -366,53 +322,6 @@ def itemsWith? (source : TypedSource) (child : ExpressionId → Prop)
       let ⟨value⟩ ← child? expression
       let ⟨tail⟩ ← itemsWith? source child child? rest
       pure ⟨.assigned assignable value tail⟩
-    | none => do
-      let ⟨assignable⟩ ← projectedAssignable? source assignment operator
-      let ⟨keys⟩ ← indexKeys? child? assignment.target.projections
-      let ⟨value⟩ ← child? expression
-      let ⟨tail⟩ ← itemsWith? source child child? rest
-      pure ⟨.projectedAssigned assignable keys value tail⟩
-  | .assignBitNot assignment :: rest =>
-    match bitNotAssignable? source assignment with
-    | some ⟨assignable⟩ => do
-      let ⟨tail⟩ ← itemsWith? source child child? rest
-      pure ⟨.bitNotted assignable tail⟩
-    | none => do
-      let ⟨assignable⟩ ← projectedBitNotAssignable? source assignment
-      let ⟨keys⟩ ← indexKeys? child? assignment.target.projections
-      let ⟨tail⟩ ← itemsWith? source child child? rest
-      pure ⟨.projectedBitNotted assignable keys tail⟩
-
-/-- Proof-producing recognition of a header vector of `ElementItemsShape` whose expressions satisfy `child`, which
-`child?` checks: `itemsWith?`'s forms, and a write to one element of the compiler's profile, as `shapeWith?`
-recognizes it at a statement. -/
-def elementItemsWith? (source : TypedSource) (child : ExpressionId → Prop)
-    (child? : (id : ExpressionId) → Option (PLift (child id))) :
-    (items : List ForItemForm) → Option (PLift (ElementItemsShape source child items))
-  | [] => some ⟨.nil⟩
-  | .letDecl binder none :: rest =>
-    match monomorphic : binder.scheme.quantified with
-    | [] => do
-      let ⟨tail⟩ ← elementItemsWith? source child child? rest
-      pure ⟨.absent monomorphic tail⟩
-    | _ :: _ => none
-  | .letDecl binder (some expression) :: rest =>
-    match monomorphic : binder.scheme.quantified with
-    | [] => do
-      let ⟨value⟩ ← child? expression
-      let ⟨tail⟩ ← elementItemsWith? source child child? rest
-      pure ⟨.initialized monomorphic value tail⟩
-    | _ :: _ => none
-  | .expression expression :: rest => do
-    let ⟨value⟩ ← child? expression
-    let ⟨tail⟩ ← elementItemsWith? source child child? rest
-    pure ⟨.discarded value tail⟩
-  | .assignValue assignment operator expression :: rest =>
-    match assignable? source assignment operator with
-    | some ⟨assignable⟩ => do
-      let ⟨value⟩ ← child? expression
-      let ⟨tail⟩ ← elementItemsWith? source child child? rest
-      pure ⟨.assigned assignable value tail⟩
     | none =>
       match single : assignment.target.projections with
       | [.element key] =>
@@ -420,32 +329,32 @@ def elementItemsWith? (source : TypedSource) (child : ExpressionId → Prop)
             FixedCompoundAssignment operator assignment.target.type then do
           let ⟨index⟩ ← child? key
           let ⟨value⟩ ← child? expression
-          let ⟨tail⟩ ← elementItemsWith? source child child? rest
+          let ⟨tail⟩ ← itemsWith? source child child? rest
           pure ⟨.elementAssigned ⟨operatorOk, key, single⟩ single index value tail⟩
         else none
       | _ => do
         let ⟨assignable⟩ ← projectedAssignable? source assignment operator
         let ⟨keys⟩ ← indexKeys? child? assignment.target.projections
         let ⟨value⟩ ← child? expression
-        let ⟨tail⟩ ← elementItemsWith? source child child? rest
+        let ⟨tail⟩ ← itemsWith? source child child? rest
         pure ⟨.projectedAssigned assignable keys value tail⟩
   | .assignBitNot assignment :: rest =>
     match bitNotAssignable? source assignment with
     | some ⟨assignable⟩ => do
-      let ⟨tail⟩ ← elementItemsWith? source child child? rest
+      let ⟨tail⟩ ← itemsWith? source child child? rest
       pure ⟨.bitNotted assignable tail⟩
     | none =>
       match single : assignment.target.projections with
       | [.element key] =>
         if profile : assignment.target.type = .word ∨ ∃ type, assignment.target.type = .fixed type then do
           let ⟨index⟩ ← child? key
-          let ⟨tail⟩ ← elementItemsWith? source child child? rest
+          let ⟨tail⟩ ← itemsWith? source child child? rest
           pure ⟨.elementBitNotted ⟨profile, key, single⟩ single index tail⟩
         else none
       | _ => do
         let ⟨assignable⟩ ← projectedBitNotAssignable? source assignment
         let ⟨keys⟩ ← indexKeys? child? assignment.target.projections
-        let ⟨tail⟩ ← elementItemsWith? source child child? rest
+        let ⟨tail⟩ ← itemsWith? source child child? rest
         pure ⟨.projectedBitNotted assignable keys tail⟩
 
 /-- Proof-producing recognition of match arms whose bodies `body?` recognizes. -/
@@ -639,8 +548,9 @@ private theorem node_of_read (index : ActualBodyInvocation.Index whole bodyRelat
   exact read_found read
 
 /-- Every refined accepted header tree of a supported header vector is covered
-when the compiler's view is the original Source. -/
-private theorem items_covered {policy : SourceCoreLoops.Policy} {source semantic : TypedSource}
+when the compiler's view is the original Source, its writes to one element,
+which `Ready` keeps raw, included. -/
+theorem items_covered {policy : SourceCoreLoops.Policy} {source semantic : TypedSource}
     {site : SourceCoreElaboration.ErrorSite} {result : Ty} {reasonAt : ExpressionId → Word}
     {next : SourceCoreLocalCell.Scope → Except SourceCoreBasic.Error Expr} {finalScope : SourceCoreLocalCell.Scope}
     {finish : Expr} {child : ExpressionId → Prop} (sameSource : source = semantic) :
@@ -648,64 +558,6 @@ private theorem items_covered {policy : SourceCoreLoops.Policy} {source semantic
       (tree : AcceptedNamedBodyFlow.Items policy source site result reasonAt next finalScope finish fuel scope items
         code),
       tree.Ready → ItemsShape source child items → CellAwareInvocationAcceptedForItems.ItemsCovered semantic tree := by
-  have view : LambdaMetadataViews.MetadataView semantic source := by subst sameSource; exact .refl _
-  intro fuel scope items code tree
-  induction tree with
-  | nil => intro _ _; trivial
-  | absent _ _ _ ih =>
-    intro ready shape
-    cases shape with
-    | absent _ tail => exact ih ready tail
-  | initialized _ _ _ _ _ _ ih =>
-    intro ready shape
-    cases shape with
-    | initialized monomorphic _ tail => exact ⟨monomorphic, ih ready tail⟩
-  | discard _ _ _ ih =>
-    intro ready shape
-    cases shape with
-    | discarded _ tail => exact ih ready tail
-  | assigning =>
-    intro ready shape
-    cases shape with
-    | assigned assignable _ _ => exact absurd (.inl assignable) ready.1
-    | projectedAssigned assignable _ _ _ => exact absurd (.inr assignable) ready.1
-  | assigned _ _ _ ih =>
-    intro ready shape
-    cases shape with
-    | assigned _ _ tail => exact ⟨view, ih ready tail⟩
-    | projectedAssigned _ _ _ tail => exact ⟨view, ih ready tail⟩
-  | projectedAssigned _ _ route ih =>
-    intro ready shape
-    cases shape with
-    | assigned _ _ tail => exact ⟨view, by subst sameSource; exact route, ih ready tail⟩
-    | projectedAssigned _ _ _ tail => exact ⟨view, by subst sameSource; exact route, ih ready tail⟩
-  | bitNotting =>
-    intro ready shape
-    cases shape with
-    | bitNotted assignable _ => exact absurd (.inl assignable) ready.1
-    | projectedBitNotted assignable _ _ => exact absurd (.inr assignable) ready.1
-  | bitNotted _ _ _ ih =>
-    intro ready shape
-    cases shape with
-    | bitNotted _ tail => exact ⟨view, ih ready tail⟩
-    | projectedBitNotted _ _ tail => exact ⟨view, ih ready tail⟩
-  | projectedBitNotted _ _ route ih =>
-    intro ready shape
-    cases shape with
-    | bitNotted _ tail => exact ⟨view, by subst sameSource; exact route, ih ready tail⟩
-    | projectedBitNotted _ _ tail => exact ⟨view, by subst sameSource; exact route, ih ready tail⟩
-
-/-- Every refined accepted header tree of a header vector of `ElementItemsShape` is covered with its writes to
-one element, which `Ready` keeps raw, when the compiler's view is the original Source. -/
-theorem element_items_covered {policy : SourceCoreLoops.Policy} {source semantic : TypedSource}
-    {site : SourceCoreElaboration.ErrorSite} {result : Ty} {reasonAt : ExpressionId → Word}
-    {next : SourceCoreLocalCell.Scope → Except SourceCoreBasic.Error Expr} {finalScope : SourceCoreLocalCell.Scope}
-    {finish : Expr} {child : ExpressionId → Prop} (sameSource : source = semantic) :
-    ∀ {fuel : Nat} {scope : SourceCoreLocalCell.Scope} {items : List ForItemForm} {code : Expr}
-      (tree : AcceptedNamedBodyFlow.Items policy source site result reasonAt next finalScope finish fuel scope items
-        code),
-      tree.Ready → ElementItemsShape source child items →
-        CellAwareInvocationAcceptedForItems.ItemsElementCovered semantic tree := by
   have view : LambdaMetadataViews.MetadataView semantic source := by subst sameSource; exact .refl _
   intro fuel scope items code tree
   induction tree with
@@ -1600,14 +1452,13 @@ private theorem while_lift {evidence : Dynamic.EvidenceEnvironment} {source : Ty
     | breaks evaluate executes => exact ⟨.breakFromBody (test evaluate.sound) (inner executes.sound), .inl rfl⟩
     | returns evaluate executes => exact ⟨.returned (test evaluate.sound) (inner executes.sound), .inr ⟨_, rfl⟩⟩
 
-/-- The Source's execution of a header vector of `ElementItemsShape` whose
-expressions are subset sites is the staged execution of the vector, with the
-same context, bindings and heap. A write to one element resolves its element
-target from the key's staged value, as the statement `assignElement` and
-`bitNotElement` do. -/
-theorem element_items_lift (unique : NodeOccurrencesUnique scope.source) {items : List ForItemForm}
-    (shape : CellAwareInvocationAcceptedBodyShape.ElementItemsShape scope.source
-      (Subset prepared named scope.source) items) :
+/-- The Source's execution of a supported header vector whose expressions are
+subset sites is the staged execution of the vector, with the same context,
+bindings and heap. A write to one element resolves its element target from the
+key's staged value, as the statement `assignElement` and `bitNotElement` do. -/
+private theorem items_lift (unique : NodeOccurrencesUnique scope.source) {items : List ForItemForm}
+    (shape : CellAwareInvocationAcceptedBodyShape.ItemsShape scope.source (Subset prepared named scope.source)
+      items) :
     ∀ {context : SourceSemantics.Context} {environment : Dynamic.Environment} {before after : Dynamic.Heap}
       {finalContext : SourceSemantics.Context} {finalEnvironment : Dynamic.Environment},
       Dynamic.ForItemsExecute program context scope.evidence scope.source environment before items finalContext
@@ -1702,21 +1553,6 @@ theorem element_items_lift (unique : NodeOccurrencesUnique scope.source) {items 
           exact .elementBitNot (CellAwareElementTargetLifting.element_place single)
             (CellAwareElementTargetLifting.resolved single (expression_value unique index) resolve) write
             (tailIH tail)
-
-/-- The Source's execution of a supported header vector whose expressions are
-subset sites is the staged execution of the vector, with the same context,
-bindings and heap: `element_items_lift`, since the vector is one of
-`ElementItemsShape`. -/
-private theorem items_lift (unique : NodeOccurrencesUnique scope.source) {items : List ForItemForm}
-    (shape : CellAwareInvocationAcceptedBodyShape.ItemsShape scope.source (Subset prepared named scope.source)
-      items) :
-    ∀ {context : SourceSemantics.Context} {environment : Dynamic.Environment} {before after : Dynamic.Heap}
-      {finalContext : SourceSemantics.Context} {finalEnvironment : Dynamic.Environment},
-      Dynamic.ForItemsExecute program context scope.evidence scope.source environment before items finalContext
-        finalEnvironment after →
-      Staging.Recursive.ForItems program registry scope context environment before items finalContext
-        (.done finalEnvironment) after :=
-  element_items_lift unique shape.elements
 
 /-- The Source's iterations of a `for` loop whose condition, body and post
 header lift are the staged iterations, with the same outcome and heap. The
