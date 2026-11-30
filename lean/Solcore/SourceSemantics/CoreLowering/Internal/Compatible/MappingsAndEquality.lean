@@ -50,7 +50,7 @@ private theorem mapM_length {α β ε : Type} (function : α → Except ε β) {
 
 theorem bodies_length {fuel : Nat} {catalog : Catalog} {bodies : List Expr}
     (generated : helperBodies fuel catalog = .ok bodies) : bodies.length = catalog.entries.length := by
-  simpa using mapM_length (fun (row : SourceCoreDataCatalog.Entry × Nat) => helperBody fuel catalog ⟨row.2⟩) generated
+  simpa using mapM_length _ generated
 
 abbrev Installed (catalog : Catalog) := DataEqualityInstalled.Installed (storageCatalog catalog)
 
@@ -90,13 +90,17 @@ theorem prepared_run {checked : Checked} (prepared : Prepared checked) (environm
   ⟨evaluation_runStateful_complete_with_sufficient_fuel (prepared_evaluates_exact prepared environment store),
     fun _ _ _ ran => evaluation_deterministic (runStateful_evaluation_sound ran) (prepared_evaluates_exact prepared environment store)⟩
 
-/-- Lookup in the actual compatible helper generator, retaining each body. -/
+/-- Lookup in the actual compatible helper generator, retaining the body of each entry whose own
+helper is generated. -/
 theorem helperBodies_lookup {fuel : Nat} {catalog : Catalog} {bodies : List Expr}
-    (generated : helperBodies fuel catalog = .ok bodies) {index : Nat} (bound : index < catalog.entries.length) :
-    ∃ body, bodies[index]? = some body ∧ helperBody fuel catalog ⟨index⟩ = .ok body :=
-  DataEqualityGeneration.mapM_lookup
-    (fun (row : SourceCoreDataCatalog.Entry × Nat) => helperBody fuel catalog ⟨row.2⟩) generated
+    (generated : helperBodies fuel catalog = .ok bodies) {index : Nat} (bound : index < catalog.entries.length)
+    (supported : ∃ helper, helperBody fuel catalog ⟨index⟩ = .ok helper) :
+    ∃ body, bodies[index]? = some body ∧ helperBody fuel catalog ⟨index⟩ = .ok body := by
+  obtain ⟨helper, helperGenerated⟩ := supported
+  obtain ⟨body, selected, bodyGenerated⟩ := DataEqualityGeneration.mapM_lookup _ generated (index := index)
     (input := (catalog.entries[index], index)) (by simp [List.getElem?_zipIdx, List.getElem?_eq_getElem bound])
+  simp only [helperGenerated] at bodyGenerated
+  exact ⟨body, selected, helperGenerated.trans bodyGenerated⟩
 
 theorem nominalBody_branches {fuel : Nat} {catalog : Catalog} {id : DataTypeId}
     {payloads : List Ty} {body : Expr} (generated : nominalBody fuel catalog id payloads = .ok body)
@@ -536,14 +540,20 @@ theorem _root_.Solcore.SourceSemantics.CoreLowering.CompatiblePayload.ViewCarrie
       | zero => simp [compareType] at firstCompiled
       | succ fuel => simp [compareType, isMappingCarrier] at firstCompiled
 
+/-- The generated comparison at `type` has a tree for two observations at `type` when the data
+types `found` cover the ones `type` names, are closed under the ones their payloads name, and each
+have their own helper. -/
 theorem tree_of_compareType {catalog : Catalog} {registry : Registry}
     {identities : Dynamic.Value → Word → Prop} {helperFuel : Nat} {bodies : List Expr}
     (generatedHelpers : helperBodies helperFuel catalog = .ok bodies)
+    {found : List Nat} (closed : ∀ index ∈ found, ∀ named ∈ payloadNames catalog index, named ∈ found)
+    (supported : ∀ index ∈ found, ∃ helper, helperBody helperFuel catalog ⟨index⟩ = .ok helper)
     {base : Nat} {ambient : Environment} {store : Store}
     (installed : Installed catalog bodies base ambient store)
     {type : Ty} {sourceLeft sourceRight : Dynamic.Value} {leftValue rightValue : Value}
     (leftObserved : Observation catalog registry identities type sourceLeft leftValue)
     (rightObserved : Observation catalog registry identities type sourceRight rightValue)
+    (covered : ∀ index ∈ namedIn type, index ∈ found)
     {fuel depth : Nat} {leftExpression rightExpression compiled : Expr}
     (accepted : compareType fuel catalog depth type leftExpression rightExpression = .ok compiled)
     (environment : Environment) (mapping : Renaming)
@@ -589,8 +599,12 @@ theorem tree_of_compareType {catalog : Catalog} {registry : Registry}
         obtain ⟨leftCode, leftCompiled, generated⟩ := bind_ok generated
         obtain ⟨rightCode, rightCompiled, generated⟩ := bind_ok generated
         cases generated
-        obtain ⟨leftResult, leftTree⟩ := firstIH otherFirst leftCompiled environment mapping references (.first leftSelected) (.first rightSelected)
-        obtain ⟨rightResult, rightTree⟩ := secondIH otherSecond rightCompiled environment mapping references (.second leftSelected) (.second rightSelected)
+        obtain ⟨leftResult, leftTree⟩ := firstIH otherFirst
+          (fun index named => covered index (List.mem_append_left _ named)) leftCompiled environment mapping
+          references (.first leftSelected) (.first rightSelected)
+        obtain ⟨rightResult, rightTree⟩ := secondIH otherSecond
+          (fun index named => covered index (List.mem_append_right _ named)) rightCompiled environment mapping
+          references (.second leftSelected) (.second rightSelected)
         exact ⟨_, .product leftTree rightTree⟩
   | @mapping id valueType recognized key value entries carrier =>
     cases rightObserved with
@@ -664,7 +678,9 @@ theorem tree_of_compareType {catalog : Catalog} {registry : Registry}
       have entries := Option.some.inj (selected.symm.trans otherSelected)
       subst otherEntry
       have bound : id.index < catalog.entries.length := List.getElem?_eq_some_iff.mp selected |>.1
-      obtain ⟨body, bodySelected, generatedBody⟩ := CompatibleEquality.helperBodies_lookup generatedHelpers bound
+      have member : id.index ∈ found := covered id.index (List.mem_singleton_self _)
+      obtain ⟨body, bodySelected, generatedBody⟩ :=
+        CompatibleEquality.helperBodies_lookup generatedHelpers bound (supported id.index member)
       obtain ⟨definition, definitionSelected, generatedNominal⟩ := data_helperBody selected notMapping generatedBody
       have leftPayload := CompatibleEquality.registered_payload selected definitionSelected registered
       have rightPayload := CompatibleEquality.registered_payload selected definitionSelected otherRegistered
@@ -683,8 +699,12 @@ theorem tree_of_compareType {catalog : Catalog} {registry : Registry}
         have payloadTypes := Option.some.inj (leftPayload.symm.trans rightPayload)
         subst otherPayloadType
         simp only [↓reduceIte] at branchGenerated
-        obtain ⟨result, payloadTree⟩ := ih otherRepresentation branchGenerated _ shift.lift.lift helperReferences
-          (.var rfl) (.var rfl)
+        have payloadCovered : ∀ index ∈ namedIn payloadType, index ∈ found := fun index named =>
+          closed id.index member index (by
+            simpa only [payloadNames, selected, definitionSelected] using
+              List.mem_flatMap.mpr ⟨payloadType, List.mem_of_getElem? leftPayload, named⟩)
+        obtain ⟨result, payloadTree⟩ := ih otherRepresentation payloadCovered branchGenerated _ shift.lift.lift
+          helperReferences (.var rfl) (.var rfl)
         refine ⟨result, .invoke (.var (references id.index bound)) leftSelected rightSelected installedBody ?_⟩
         change Tree identities store (pair :: captured) (body.rename shift) _ _ result
         rw [bodyEq]
@@ -871,7 +891,13 @@ theorem prepared_tree {checked : Checked} (prepared : Prepared checked) {registr
       (.pair leftValue rightValue :: DataEqualityInstalled.captured prepared.bodies.length
         (DataEqualityInstalled.allocatedEnvironment (storageCatalog checked.catalog) initialStore.length environment))
       (prepared.body.rename (DataEqualityInstalled.offset prepared.bodies.length).lift) sourceLeft sourceRight result := by
-  apply tree_of_compareType prepared.bodiesGenerated installed leftObserved rightObserved prepared.bodyGenerated
+  have supported : ∀ index ∈ prepared.reachedTypes, ∃ helper,
+      helperBody prepared.compilationFuel checked.catalog ⟨index⟩ = .ok helper := fun index member => by
+    obtain ⟨position, selected⟩ := List.mem_iff_getElem?.mp member
+    obtain ⟨helper, _, generated⟩ := DataEqualityGeneration.mapM_lookup _ prepared.reachedGenerated selected
+    exact ⟨helper, generated⟩
+  apply tree_of_compareType prepared.bodiesGenerated prepared.reachedClosed supported installed leftObserved
+    rightObserved prepared.reachedCovers prepared.bodyGenerated
   · exact DataEqualityCertificates.installedReferences _ _ _ _ _
   · exact .first (.var rfl)
   · exact .second (.var rfl)
@@ -3294,9 +3320,11 @@ open Core Frontend SourceInference SourceCoreCompatibleDataPlaces
     (accepted : SourceCoreCompatibleDataEquality.prepare fuel checked source = .ok prepared) : prepared.sourceType = source := by
   unfold SourceCoreCompatibleDataEquality.prepare at accepted
   split at accepted <;> try cases accepted
-  split at accepted <;> try cases accepted
-  split at accepted <;> try cases accepted
   dsimp only at accepted
+  split at accepted <;> try cases accepted
+  split at accepted <;> try cases accepted
+  split at accepted <;> try cases accepted
+  split at accepted <;> try cases accepted
   split at accepted <;> cases accepted
   rfl
 

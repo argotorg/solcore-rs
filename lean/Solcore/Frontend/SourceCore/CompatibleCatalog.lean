@@ -447,14 +447,52 @@ def install (catalog : Catalog) (bodies : List Expr) (next : Expr) : Expr :=
       (.inRight .unit (.lambda (.product (.namedData ⟨index⟩) (.namedData ⟨index⟩)) .bool body)))
       (next.weakenAt 0)) next
 
+/-- The data types a Core type names, by index, in its order. -/
+def namedIn : Core.Ty → List Nat
+  | .namedData id => [id.index]
+  | .product left right | .function left right | .sum left right => namedIn left ++ namedIn right
+  | .cell inner => namedIn inner
+  | .unit | .bool | .word | .integer => []
+
+/-- The data types that an entry's payloads name. -/
+def payloadNames (catalog : Catalog) (index : Nat) : List Nat :=
+  match catalog.entries[index]? with
+  | some entry => match entry.definition with
+      | some definition => definition.constructorPayloadTypes.flatMap namedIn
+      | none => []
+  | none => []
+
+/-- The data types that a comparison at `type` reaches: those `type` names, then those their
+payloads name, within as many rounds as the catalog has entries. -/
+def reached (catalog : Catalog) (type : Core.Ty) : List Nat :=
+  (List.range catalog.entries.length).foldl
+    (fun found _ => (found ++ found.flatMap (payloadNames catalog)).eraseDups)
+    (namedIn type).eraseDups
+
+/-- Each entry's helper, and `.bool false`, never called, for an entry whose payloads hold a
+carrier that `compareType` does not compare, such as a memory array's cell: a comparison that
+reaches such an entry is refused where it is prepared. -/
 def helperBodies (fuel : Nat) (catalog : Catalog) : Except Error (List Expr) :=
-  catalog.entries.zipIdx.mapM fun (_, index) => helperBody fuel catalog ⟨index⟩
+  catalog.entries.zipIdx.mapM fun (_, index) =>
+    match helperBody fuel catalog ⟨index⟩ with
+    | .error (.unsupportedCarrier _) => pure (.bool false)
+    | result => result
 
 structure Prepared (checked : Checked) where
   sourceType : TypeSystem.Ty
   type : Core.Ty
   projection : checked.catalog.project sourceType = .ok type
   compilationFuel : Nat
+  /-- The data types the comparison reaches: every one its type names, and every one their
+  payloads name, each with its own helper. -/
+  reachedTypes : List Nat
+  reachedCovers : ∀ index ∈ namedIn type, index ∈ reachedTypes
+  reachedClosed : ∀ index ∈ reachedTypes, ∀ named ∈ payloadNames checked.catalog index,
+    named ∈ reachedTypes
+  reachedBodies : List Expr
+  reachedGenerated :
+    reachedTypes.mapM (fun index => helperBody compilationFuel checked.catalog ⟨index⟩) =
+      .ok reachedBodies
   bodies : List Expr
   bodiesGenerated : helperBodies compilationFuel checked.catalog = .ok bodies
   body : Expr
@@ -468,18 +506,34 @@ def prepare (fuel : Nat) (checked : Checked) (sourceType : TypeSystem.Ty) : Exce
   match projected : checked.catalog.project sourceType with
   | .error error => throw (.catalog error)
   | .ok type =>
-      match generated : helperBodies fuel checked.catalog with
-      | .error error => throw error
-      | .ok bodies =>
-          match bodyGenerated : compareType fuel checked.catalog 1 type (.first (.var 0)) (.second (.var 0)) with
-          | .error error => throw error
-          | .ok body =>
-              let expression := allocate checked.catalog (install checked.catalog bodies
-                (.lambda (.product type type) .bool body))
-              if accepted : infer? [] expression checked.catalog.definitions = some (comparatorType type) then
-                pure ⟨sourceType, type, projected, fuel, bodies, generated, body, bodyGenerated,
-                  expression, rfl, infer_sound accepted⟩
-              else throw (.checkFailed (comparatorType type) (infer? [] expression checked.catalog.definitions))
+      let found := reached checked.catalog type
+      if reach : (namedIn type).all found.contains = true ∧
+          found.all (fun index => (payloadNames checked.catalog index).all found.contains) =
+            true then
+        match reachedOk : found.mapM (fun index => helperBody fuel checked.catalog ⟨index⟩) with
+        | .error error => throw error
+        | .ok reachedBodies =>
+            match generated : helperBodies fuel checked.catalog with
+            | .error error => throw error
+            | .ok bodies =>
+                match bodyGenerated : compareType fuel checked.catalog 1 type
+                    (.first (.var 0)) (.second (.var 0)) with
+                | .error error => throw error
+                | .ok body =>
+                    let expression := allocate checked.catalog (install checked.catalog bodies
+                      (.lambda (.product type type) .bool body))
+                    if accepted : infer? [] expression checked.catalog.definitions =
+                        some (comparatorType type) then
+                      pure ⟨sourceType, type, projected, fuel, found,
+                        fun index member => by simpa using List.all_eq_true.mp reach.1 index member,
+                        fun index member named namedMember => by
+                          simpa using List.all_eq_true.mp (List.all_eq_true.mp reach.2 index member)
+                            named namedMember,
+                        reachedBodies, reachedOk, bodies, generated, body, bodyGenerated,
+                        expression, rfl, infer_sound accepted⟩
+                    else throw (.checkFailed (comparatorType type)
+                      (infer? [] expression checked.catalog.definitions))
+      else throw .exhausted
 
 end Solcore.Frontend.SourceCoreCompatibleDataEquality
 end
