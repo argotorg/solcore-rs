@@ -1862,30 +1862,12 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         span: Span<'db>,
     ) -> Option<Vec<MonoStmt<'db>>> {
         let lhs_span = self.body.exprs(self.driver.db).get(lhs).span;
-        if let Some((slot, field_ty)) = self.struct_storage_field_ref(lhs, lhs_span) {
-            let mut value = self.expr(rhs)?;
-            if let Some(op) = op {
-                let loaded = self.resolved_contract_field_class_call(
-                    "CanStore",
-                    "load",
-                    vec![slot.clone()],
-                    field_ty,
-                    span,
-                )?;
-                value = if let Some((class, method)) = overloaded_operator_method(op) {
-                    self.resolved_class_call(class, method, vec![loaded, value], field_ty, span)?
-                } else {
-                    MonoExpr {
-                        span,
-                        ty: loaded.ty,
-                        kind: MonoExprKind::BinOp {
-                            lhs: Box::new(loaded),
-                            op,
-                            rhs: Box::new(value),
-                        },
-                    }
-                };
-            }
+        // The parser represents `s.f op= v` as `s.f = s.f op v`, so `op` is
+        // `None` here and the right-hand side already reads the field.
+        if op.is_none()
+            && let Some((slot, _)) = self.struct_storage_field_ref(lhs, lhs_span)
+        {
+            let value = self.expr(rhs)?;
             let store = self.resolved_contract_field_class_call(
                 "CanStore",
                 "store",
