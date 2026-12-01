@@ -5,9 +5,12 @@
 //! it. The call assigns known values to storage fields. The checks:
 //!
 //! 1. exactly the expected fields have a storage pointer, each at the slot the
-//!    case states, and no two pointers name the same slot;
-//! 2. the word in the slot that a pointer names is the value the program
-//!    assigned to that field, or 0 for a field it never assigned;
+//!    case states, naming the bytes that the width of its type calls for, and no
+//!    two pointers name the same slot;
+//! 2. the bytes that a pointer names, read as the description of the field's type
+//!    says (a big-endian number, in two's complement when it is signed), are the
+//!    value the program assigned to that field, or 0 for a field it never
+//!    assigned;
 //! 3. for a mapping with a pointer template, the word in the slot that the
 //!    template computes for a key is the value assigned for that key, and a
 //!    mapping that has no template has none in the resources either;
@@ -15,7 +18,11 @@
 //!    states where the program really put one, the word is there, which shows
 //!    what the missing pointer would have had to say;
 //! 5. a field that no code accesses has the slot that the same field has in a
-//!    contract that accesses it.
+//!    contract that accesses it;
+//! 6. boundary values of every integer width, a `bool`, an `address` and a
+//!    `bytes32`, stored through the functions of one contract, are found again in
+//!    exactly the bytes that the pointer of the field names, and in no other
+//!    slot.
 
 use std::collections::BTreeSet;
 
@@ -211,7 +218,7 @@ const CASES: &[Case] = &[
     },
     // A bool, narrow unsigned integers and signed integers, with all bits set
     // where the type has bits to set. std stores the whole word of each in a slot
-    // of its own, so the pointer is the whole slot.
+    // of its own, and the pointer names the bytes at the low end that hold it.
     Case {
         fixture: "storage-layout",
         contract: "AfterNarrow",
@@ -408,6 +415,90 @@ fn pointers_of(fixture: &str, contract: &str) -> Vec<(String, u64)> {
         .collect()
 }
 
+/// The width in bytes that the label of a type says it has: `uint8` is 1 byte and
+/// `int128` 16, an `address` 20, a `bool` 1, and the word types 32. The labels
+/// are the source language's names of the types.
+fn width_of(label: &str) -> usize {
+    match label {
+        "bool" => 1,
+        "address" => 20,
+        "word" | "bytes32" => 32,
+        other => {
+            let bits = other
+                .strip_prefix("uint")
+                .or_else(|| other.strip_prefix("int"))
+                .and_then(|bits| bits.parse::<usize>().ok())
+                .unwrap_or_else(|| panic!("no width for the type `{other}`"));
+            bits / 8
+        }
+    }
+}
+
+/// The bytes of a storage slot that a pointer names.
+struct Named {
+    slot: U256,
+    offset: usize,
+    length: usize,
+}
+
+/// What the pointer of `variable` names, after checking that it is a pointer to
+/// storage that carries the field's name, and that the bytes it names are those
+/// at the low end of the slot that the width of the type calls for. The offset
+/// counts from the most significant byte of the slot's 32-byte word. A type of 32
+/// bytes has neither `offset` nor `length`: it is the whole slot.
+fn named(name: &str, variable: &Value) -> Option<Named> {
+    let pointer = variable.get("pointer")?;
+    assert_eq!(pointer["location"], "storage", "{name}: {variable}");
+    assert_eq!(
+        pointer["name"], variable["identifier"],
+        "{name}: {variable}"
+    );
+    let label = variable["type"]["label"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{name}: no type label in {variable}"));
+    let width = width_of(label);
+    let (offset, length) = if width == 32 {
+        assert!(
+            pointer.get("offset").is_none() && pointer.get("length").is_none(),
+            "{name}: {variable}"
+        );
+        (0, 32)
+    } else {
+        (
+            pointer["offset"].as_u64().expect("an offset") as usize,
+            pointer["length"].as_u64().expect("a length") as usize,
+        )
+    };
+    assert_eq!((offset, length), (32 - width, width), "{name}: {variable}");
+    Some(Named {
+        slot: U256::from(pointer["slot"].as_u64().unwrap()),
+        offset,
+        length,
+    })
+}
+
+/// The value of the bytes that `named` names in `word`, as the description of
+/// the type says to read them: a big-endian integer, in two's complement when the
+/// description says the number is signed. The result says whether the value is
+/// negative and gives its magnitude.
+fn read(named: &Named, word: U256, ty: &Value) -> (bool, U256) {
+    let bytes = word.to_be_bytes::<32>();
+    let bytes = &bytes[named.offset..named.offset + named.length];
+    let value = U256::from_be_slice(bytes);
+    let signed = ty["kind"] == "number" && ty["signed"] == true;
+    if signed && bytes[0] & 0x80 != 0 {
+        // Two's complement of `length` bytes: the magnitude is 2^(8 length) - v.
+        let modulus = if named.length == 32 {
+            U256::ZERO
+        } else {
+            U256::from(1u8) << (8 * named.length)
+        };
+        (true, modulus.wrapping_sub(value))
+    } else {
+        (false, value)
+    }
+}
+
 fn run(case: &Case) {
     let name = format!("{} {}", case.fixture, case.contract);
     let dir = repo_root().join("tests/ethdebug").join(case.fixture);
@@ -418,21 +509,16 @@ fn run(case: &Case) {
 
     // The fields of the program-level context, in declaration order.
     let fields = runtime_program["context"]["variables"].as_array().unwrap();
-    let slot_of = |field: &str| -> Option<U256> {
-        let variable = fields
+    let variable_of = |field: &str| -> &Value {
+        fields
             .iter()
             .find(|variable| variable["identifier"] == field)
-            .unwrap_or_else(|| panic!("{name}: no field `{field}`"));
-        let pointer = variable.get("pointer")?;
-        assert_eq!(pointer["location"], "storage", "{name}: {variable}");
-        assert_eq!(pointer["name"], field, "{name}: {variable}");
-        // A pointer names a whole slot.
-        assert!(
-            pointer.get("offset").is_none() && pointer.get("length").is_none(),
-            "{name}: {variable}"
-        );
-        Some(U256::from(pointer["slot"].as_u64().unwrap()))
+            .unwrap_or_else(|| panic!("{name}: no field `{field}`"))
     };
+    // Every pointer names the bytes that the width of its type calls for.
+    for variable in fields {
+        named(&name, variable);
+    }
 
     // 1. Which fields have a pointer, and where it points.
     let with_pointer: Vec<(&str, u64)> = fields
@@ -468,11 +554,22 @@ fn run(case: &Case) {
 
     // 2. What the advertised slots hold.
     for (field, value) in case.held {
-        let slot = slot_of(field).unwrap_or_else(|| panic!("{name}: `{field}` has no pointer"));
+        let variable = variable_of(field);
+        let pointer =
+            named(&name, variable).unwrap_or_else(|| panic!("{name}: `{field}` has no pointer"));
+        let (negative, magnitude) = read(&pointer, stored(pointer.slot), &variable["type"]);
+        let word = if negative {
+            U256::ZERO.wrapping_sub(magnitude)
+        } else {
+            magnitude
+        };
         assert_eq!(
-            stored(slot),
+            word,
             value.word(),
-            "{name}: the slot {slot} that `{field}` advertises"
+            "{name}: the bytes {}..{} of slot {} that `{field}` advertises",
+            pointer.offset,
+            pointer.offset + pointer.length,
+            pointer.slot
         );
     }
     // 3. The entries of mappings.
@@ -545,4 +642,188 @@ fn a_field_that_no_code_accesses_has_the_slot_it_would_have_if_it_were_accessed(
         never,
         [("unused_word".to_owned(), 2), ("used".to_owned(), 3)]
     );
+}
+
+/// The values stored through a setter, as the language states them.
+enum Values {
+    /// An unsigned integer of this many bits.
+    Unsigned(u32),
+    /// A signed integer of this many bits.
+    Signed(u32),
+    Bool,
+    /// An address: 20 bytes.
+    Address,
+    /// 32 bytes.
+    Bytes32,
+}
+
+/// A value as a sign and a magnitude, so that nothing in the comparison depends
+/// on how a negative number is laid out in a word.
+type Number = (bool, U256);
+
+fn two_pow(bits: u32) -> U256 {
+    U256::from(1u8) << bits as usize
+}
+
+impl Values {
+    /// Boundary values of the type: zero, one, and the largest and smallest
+    /// values (for the signed types also minus one), with a value that has only
+    /// its highest bit set.
+    fn boundaries(&self) -> Vec<Number> {
+        let positive = |value: U256| (false, value);
+        match *self {
+            Values::Unsigned(bits) => vec![
+                positive(U256::ZERO),
+                positive(U256::from(1u8)),
+                positive(two_pow(bits - 1)),
+                positive(if bits == 256 {
+                    U256::MAX
+                } else {
+                    two_pow(bits) - U256::from(1u8)
+                }),
+            ],
+            Values::Signed(bits) => vec![
+                positive(U256::ZERO),
+                positive(U256::from(1u8)),
+                (true, U256::from(1u8)),
+                positive(two_pow(bits - 1) - U256::from(1u8)),
+                (true, two_pow(bits - 1)),
+            ],
+            Values::Bool => vec![positive(U256::ZERO), positive(U256::from(1u8))],
+            Values::Address => vec![
+                positive(U256::ZERO),
+                positive(U256::from(1u8)),
+                positive(two_pow(159)),
+                positive(two_pow(160) - U256::from(1u8)),
+            ],
+            Values::Bytes32 => vec![
+                positive(U256::ZERO),
+                positive(U256::from(1u8)),
+                positive(U256::MAX),
+            ],
+        }
+    }
+}
+
+/// The word that the ABI gives a function for `number`: a negative number is
+/// sign-extended to 256 bits.
+fn abi_word((negative, magnitude): Number) -> U256 {
+    if negative {
+        U256::ZERO.wrapping_sub(magnitude)
+    } else {
+        magnitude
+    }
+}
+
+/// Every integer width, a `bool`, an `address` and a `bytes32` are stored through
+/// the contract's own setter at boundary values. The bytes that the field's
+/// pointer names, read as its type description says, are the value that was
+/// stored, and no other slot holds anything.
+#[test]
+fn boundary_values_are_found_in_the_bytes_that_the_pointer_names() {
+    let dir = repo_root().join("tests/ethdebug/storage-layout");
+    let output = compile(&dir, &["--ethdebug"]);
+    let [_, (runtime_program, runtime)] = output.programs("Narrow");
+    let creation = output.bytes("Narrow.bin");
+    let fields = runtime_program["context"]["variables"].as_array().unwrap();
+    let fields_and_setters: &[(&str, &str, Values)] = &[
+        ("u8", "setU8(uint8)", Values::Unsigned(8)),
+        ("u16", "setU16(uint16)", Values::Unsigned(16)),
+        ("u32", "setU32(uint32)", Values::Unsigned(32)),
+        ("u64", "setU64(uint64)", Values::Unsigned(64)),
+        ("u128", "setU128(uint128)", Values::Unsigned(128)),
+        ("u256", "setU256(uint256)", Values::Unsigned(256)),
+        ("flag", "setFlag(bool)", Values::Bool),
+        ("owner", "setOwner(address)", Values::Address),
+        ("hash", "setHash(bytes32)", Values::Bytes32),
+        ("i8", "setI8(int8)", Values::Signed(8)),
+        ("i16", "setI16(int16)", Values::Signed(16)),
+        ("i32", "setI32(int32)", Values::Signed(32)),
+        ("i64", "setI64(int64)", Values::Signed(64)),
+        ("i128", "setI128(int128)", Values::Signed(128)),
+        ("i256", "setI256(int256)", Values::Signed(256)),
+    ];
+    assert_eq!(fields.len(), fields_and_setters.len());
+    let mut checked = 0;
+    for (field, setter, values) in fields_and_setters {
+        let variable = fields
+            .iter()
+            .find(|variable| variable["identifier"] == *field)
+            .unwrap_or_else(|| panic!("no field `{field}`"));
+        let pointer = named(field, variable).unwrap_or_else(|| panic!("`{field}` has no pointer"));
+        for value in values.boundaries() {
+            let mut calls = vec![call_data(setter, &[abi_word(value)])];
+            if matches!(values, Values::Bool) && value.1.is_zero() {
+                // Zero is what an untouched slot holds. Store one first, so that
+                // the zero is a value the program wrote.
+                calls.insert(0, call_data(setter, &[U256::from(1u8)]));
+            }
+            let execution = execute(&creation, &runtime, &calls);
+            let word = execution
+                .storage
+                .get(&pointer.slot)
+                .copied()
+                .unwrap_or_default();
+            assert_eq!(
+                read(&pointer, word, &variable["type"]),
+                value,
+                "{field}: {} stored through `{setter}`, bytes {}..{} of slot {} = {word:#x}",
+                abi_word(value),
+                pointer.offset,
+                pointer.offset + pointer.length,
+                pointer.slot
+            );
+            // The store reached no other slot.
+            let others: Vec<_> = execution
+                .storage
+                .iter()
+                .filter(|(slot, word)| **slot != pointer.slot && !word.is_zero())
+                .collect();
+            assert!(others.is_empty(), "{field}: other slots hold {others:?}");
+            checked += 1;
+        }
+    }
+    println!("{checked} stored values read back through their pointers");
+}
+
+/// Parameters and locals are described through the same type table as fields:
+/// the parameter `v` of each setter has the description of the type of the
+/// field it sets, a signed number for `int8` to `int256` and an unsigned one for
+/// the others.
+#[test]
+fn parameters_have_the_same_number_descriptions_as_fields() {
+    fn parameters(value: &Value, found: &mut Vec<(String, bool)>) {
+        match value {
+            Value::Object(object) => {
+                if object.get("identifier") == Some(&Value::from("v"))
+                    && let Some(ty) = object.get("type")
+                    && ty["kind"] == "number"
+                {
+                    found.push((
+                        ty["label"].as_str().unwrap().to_owned(),
+                        ty["signed"] == true,
+                    ));
+                }
+                object.values().for_each(|value| parameters(value, found));
+            }
+            Value::Array(items) => items.iter().for_each(|value| parameters(value, found)),
+            _ => {}
+        }
+    }
+    let dir = repo_root().join("tests/ethdebug/storage-layout");
+    let output = compile(&dir, &["--ethdebug"]);
+    let [_, (runtime_program, _)] = output.programs("Narrow");
+    let mut found = Vec::new();
+    parameters(&runtime_program, &mut found);
+    let labels: BTreeSet<&str> = found.iter().map(|(label, _)| label.as_str()).collect();
+    assert_eq!(
+        labels,
+        BTreeSet::from([
+            "int8", "int16", "int32", "int64", "int128", "int256", "uint8", "uint16", "uint32",
+            "uint64", "uint128", "uint256"
+        ])
+    );
+    for (label, signed) in found {
+        assert_eq!(signed, label.starts_with("int"), "{label}");
+    }
 }

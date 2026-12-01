@@ -39,6 +39,9 @@ pub struct Env<'a, 'db> {
 /// The std unsigned integer types besides `uint256`, which live in `std/unsigned.sol`.
 const UNSIGNED: [&str; 5] = ["uint8", "uint16", "uint32", "uint64", "uint128"];
 
+/// The std signed integer types, which live in `std/signed.sol`.
+const SIGNED: [&str; 6] = ["int8", "int16", "int32", "int64", "int128", "int256"];
+
 /// What a table entry stands for. A constructor payload with several fields has
 /// no type of its own in the language, so it is keyed by its constructor.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -318,9 +321,11 @@ fn shape<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> Shape {
 
 /// The std types whose meaning is fixed, each one word in std:
 /// `uint256` (`std/std.sol`), `uint8` to `uint128` (`std/unsigned.sol`),
-/// `address`, `bytes32`, and the `string` and `bytes` that a reference such as
-/// `memory<string>` points to. A `uint` is described by its whole word and is
-/// never truncated to its width.
+/// `int8` to `int256` (`std/signed.sol`), `address`, `bytes32`, and the `string`
+/// and `bytes` that a reference such as `memory<string>` points to. The integer
+/// types are described as numbers without a width: the draft takes the width
+/// from the location that a value is read from, and reads a signed number in
+/// two's complement.
 fn std_leaf<'db>(
     env: &Env<'_, 'db>,
     def: DefId<'db>,
@@ -337,7 +342,18 @@ fn std_leaf<'db>(
             .iter()
             .any(|name| is_canonical_std_module_def_named(db, def, "unsigned", name))
     {
-        Some(TypeDesc::Number { label: label() })
+        Some(TypeDesc::Number {
+            label: label(),
+            signed: false,
+        })
+    } else if SIGNED
+        .iter()
+        .any(|name| is_canonical_std_module_def_named(db, def, "signed", name))
+    {
+        Some(TypeDesc::Number {
+            label: label(),
+            signed: true,
+        })
     } else if is("address") {
         Some(TypeDesc::Address { label: label() })
     } else if is("bytes32") || is("bytes") {
@@ -349,9 +365,20 @@ fn std_leaf<'db>(
     }
 }
 
-/// The byte width of a value of `ty` when it fits in one word on the stack,
-/// or `None` when `ty` is not a one-word elementary type (`word`, `bool`,
-/// `uint8`..`uint256`, `address`, `bytes32`).
+/// The number of bytes at the low-order end of the stored word that a value of
+/// `ty` occupies, for the types that std stores as one `rep` word in a slot of
+/// its own: 1 for `bool`, `uint8` and `int8`, 2 for `uint16` and `int16`, up to
+/// 16 for `uint128` and `int128`, 20 for `address` and 32 for `word`, `uint256`,
+/// `int256` and `bytes32`. `None` for every other type.
+///
+/// Std stores the whole `rep` word (`StorageType<word>` is `sstore` and `sload`
+/// of it, with no mask) and keeps the value in the low bytes of it: a `bool` is
+/// 0 or 1, an `address` has its 20 bytes at the low end, an unsigned integer is
+/// at most its width, and a signed integer is its two's complement value
+/// sign-extended to the word. Checked arithmetic, the bit operations and
+/// `fromInteger` produce only such words, and ABI decoding rejects any other. A
+/// word built by hand with `Typedef.abs` or a constructor can break that; the
+/// range then shows the low bytes of what is stored.
 pub(super) fn stored_width<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> Option<u8> {
     let db = env.db;
     let TyKind::Named { ctor, args } = ty.kind(db) else {
@@ -371,10 +398,15 @@ pub(super) fn stored_width<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> Option<u8> {
                 Some(32)
             } else if is_canonical_std_def_named(db, def, "address") {
                 Some(20)
+            } else if let Some(at) = UNSIGNED
+                .iter()
+                .position(|name| is_canonical_std_module_def_named(db, def, "unsigned", name))
+            {
+                Some(1 << at)
             } else {
-                UNSIGNED
+                SIGNED
                     .iter()
-                    .position(|name| is_canonical_std_module_def_named(db, def, "unsigned", name))
+                    .position(|name| is_canonical_std_module_def_named(db, def, "signed", name))
                     .map(|at| 1 << at)
             }
         }

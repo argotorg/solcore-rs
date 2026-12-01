@@ -8,34 +8,40 @@
 //! A field has a slot in `FieldFacts` when that number is a constant of the
 //! compiler, and none after a field whose size it cannot fold.
 //!
-//! A field with a slot gets a pointer when std stores its type as the whole word
-//! that the program holds for it, in a slot of its own, with nothing packed
-//! beside it: `word`, `bool` (`0` or `1`), `uint8` to `uint256`, `int8` to
-//! `int256`, `bytes32` and `address` (`StorageType` and `CanStore` in
-//! `std/std.sol`, `std/unsigned.sol` and `std/signed.sol` store the `rep` word
-//! with `sstore`). A type description does not truncate such a type to its width,
-//! so the pointer is the whole slot. A mapping from one-word keys to one-word
-//! values has no bytes of its own, and its entries are reached through a pointer
-//! template that starts at the slot.
+//! A field with a slot gets a pointer when std stores its type as one `rep` word
+//! in a slot of its own, with nothing packed beside it: `word`, `bool` (`0` or
+//! `1`), `uint8` to `uint256`, `int8` to `int256`, `bytes32` and `address`
+//! (`StorageType` and `CanStore` in `std/std.sol`, `std/unsigned.sol` and
+//! `std/signed.sol` store the `rep` word with `sstore`). The type description of
+//! a number, a `bool` or an `address` has no width: the draft takes it from the
+//! length of the location. The pointer therefore names the bytes that hold the
+//! value, right-aligned in the slot: `offset` counts from the most significant
+//! byte of the 32-byte word, so a value `n` bytes wide is at `offset` `32 - n`
+//! with `length` `n` (see `stored_width`). A type of 32 bytes names the whole
+//! slot. A mapping from one-word keys to one-word values has no bytes of its own,
+//! and its entries are reached through a pointer template that starts at the slot.
 //!
 //! Limitation: a user data type, a tuple, a `string`, a `bytes` or an array has a
 //! type, and a slot when its place is known, and no pointer. Which slots a user
 //! data type takes, and how it fills them, is decided by its `StorageSize` and
 //! `CanStore` instances, which the compiler may derive or the program may write.
+//! A tuple's layout is fixed by std, but the writer is given the slot where it
+//! starts and not the slots of its members, and a pointer is one range of one
+//! slot.
 //!
 //! The debug writer does not guess a size anywhere: a slot is a fact it is given.
 
-use ethdebug::{Pointer, Template, Variable, is_pointer_identifier};
-use hir_ty::{
-    BuiltinTyCtor, Ty, TyCtor, TyKind, UserTyCtorKind, is_canonical_std_def_named,
-    is_canonical_std_module_def_named,
-};
+use ethdebug::{ByteRange, Pointer, Template, Variable, is_pointer_identifier};
+use hir_ty::{BuiltinTyCtor, Ty, TyCtor, TyKind, UserTyCtorKind, is_canonical_std_def_named};
 use hull::FieldFacts;
 
 use super::{
     Resources,
-    types::{Env, holds_one_word, locate},
+    types::{Env, locate, stored_width},
 };
+
+/// The bytes of a storage slot.
+const WORD_BYTES: u8 = 32;
 
 /// What the variables of contract `contract` are: the list for every
 /// instruction, which leaves out each declaration to keep the file small, and the
@@ -70,10 +76,14 @@ pub(super) fn fields<'db>(
         }
         let pointer = field
             .slot
-            .filter(|_| stored_as_whole_word(env, ty))
-            .map(|slot| Pointer::Storage {
+            .zip(stored_width(env, ty))
+            .map(|(slot, width)| Pointer::Storage {
                 name: field.name.clone(),
                 slot,
+                bytes: (width < WORD_BYTES).then_some(ByteRange {
+                    offset: WORD_BYTES - width,
+                    length: width,
+                }),
             });
         let variable = Variable {
             identifier: field.name.clone(),
@@ -117,33 +127,6 @@ fn one_word<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> bool {
         .iter()
         .any(|name| is_std(env, ty, name, 0))
 }
-
-/// Whether std stores a value of `ty` as the whole word that the program holds
-/// for it, alone in its slot: the types of `holds_one_word` (`word`, `bool`,
-/// `uint8` to `uint256`, `bytes32`, `address`) and the signed integers, which are
-/// a struct of that one word.
-fn stored_as_whole_word<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> bool {
-    holds_one_word(env, ty) || is_signed_int(env, ty)
-}
-
-/// `int8` to `int256` of `std/signed.sol`.
-fn is_signed_int<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> bool {
-    match ty.kind(env.db) {
-        TyKind::Named {
-            ctor: TyCtor::User(user),
-            args,
-        } => {
-            user.kind == UserTyCtorKind::Adt
-                && args.is_empty()
-                && SIGNED
-                    .iter()
-                    .any(|name| is_canonical_std_module_def_named(env.db, user.def, "signed", name))
-        }
-        _ => false,
-    }
-}
-
-const SIGNED: [&str; 6] = ["int8", "int16", "int32", "int64", "int128", "int256"];
 
 fn mapping_parts<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> Option<(Ty<'db>, Ty<'db>)> {
     if !is_std(env, ty, "mapping", 2) {
@@ -260,7 +243,7 @@ mod tests {
         run_in_large_stack(|| {
             // A `bool` and the integer types of std each take one whole slot, so
             // the fields around them are in place. `b` and `c` are described as a
-            // number and a bool and have the pointers of the whole slot.
+            // number and a bool, and their pointers name the bytes that hold them.
             let (slots, resources, _) = listed("AfterBool");
             assert_eq!(
                 slots,
@@ -339,6 +322,67 @@ mod tests {
                 .map(|field| field.ty.is_some())
                 .collect();
             assert_eq!(has_type, [true, false, false, true, true]);
+        });
+    }
+
+    #[test]
+    fn a_pointer_names_the_bytes_at_the_low_end_of_the_slot_that_hold_the_value() {
+        run_in_large_stack(|| {
+            let (_, _, fields) = listed_in("storage-layout", "Narrow");
+            // Offsets count from the most significant byte of the 32-byte word.
+            let ranges: Vec<_> = fields
+                .per_instruction
+                .iter()
+                .map(|field| match &field.pointer {
+                    Some(Pointer::Storage { slot, bytes, .. }) => (
+                        field.identifier.as_str(),
+                        *slot,
+                        bytes.map(|bytes| (bytes.offset, bytes.length)),
+                    ),
+                    other => panic!("{}: {other:?}", field.identifier),
+                })
+                .collect();
+            assert_eq!(
+                ranges,
+                [
+                    ("u8", 0, Some((31, 1))),
+                    ("u16", 1, Some((30, 2))),
+                    ("u32", 2, Some((28, 4))),
+                    ("u64", 3, Some((24, 8))),
+                    ("u128", 4, Some((16, 16))),
+                    ("u256", 5, None),
+                    ("flag", 6, Some((31, 1))),
+                    ("owner", 7, Some((12, 20))),
+                    ("hash", 8, None),
+                    ("i8", 9, Some((31, 1))),
+                    ("i16", 10, Some((30, 2))),
+                    ("i32", 11, Some((28, 4))),
+                    ("i64", 12, Some((24, 8))),
+                    ("i128", 13, Some((16, 16))),
+                    ("i256", 14, None),
+                ]
+            );
+            // A signed integer is a signed number, and not a struct of a word.
+            let described = |name: &str| {
+                fields
+                    .per_instruction
+                    .iter()
+                    .find(|field| field.identifier == name)
+                    .and_then(|field| field.ty.as_ref())
+                    .map(|ty| ty.to_json())
+            };
+            assert_eq!(
+                described("i8"),
+                Some(serde_json::json!({"kind": "number", "label": "int8", "signed": true}))
+            );
+            assert_eq!(
+                described("i256"),
+                Some(serde_json::json!({"kind": "number", "label": "int256", "signed": true}))
+            );
+            assert_eq!(
+                described("u8"),
+                Some(serde_json::json!({"kind": "number", "label": "uint8"}))
+            );
         });
     }
 

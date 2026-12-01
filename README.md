@@ -241,13 +241,22 @@ What the programs describe:
   when the type of an earlier field mentions a type parameter of the contract.
   A field after one that has no slot has none either, except that sizes add
   modulo 2^256, so a sum that wraps around gives the field after it a slot
-  again.
-  A field of type `word`, `bool`, `uint8` to `uint256`,
-  `int8` to `int256`, `bytes32` or `address` has a storage location, which names
-  the whole slot: std stores such a value as one word in a slot of its own. A
-  mapping from a one-word key to a one-word value has a pointer template that
-  locates an entry from a key. Other fields (structs, tuples, enums, strings,
-  arrays) have a type and no location.
+  again. A field of type
+  `word`, `bool`, `uint8` to `uint256`, `int8` to `int256`, `bytes32` or
+  `address` has a storage location. Std stores such a value as one word in a
+  slot of its own, right-aligned: the location names the bytes that hold the
+  value, with `offset` counted from the most significant byte of the slot, so a
+  `uint8` is `offset` 31 and `length` 1, an `address` is `offset` 12 and `length`
+  20, and a `bool` is the last byte. A 32-byte type (`word`, `uint256`, `int256`,
+  `bytes32`) names the whole slot. The type of a number has no width in the
+  draft schema, which reads it from the length of the location, and a signed
+  integer is described as a signed number, read in two's complement. Std keeps a
+  signed value sign-extended in the slot, so its low bytes hold it. A word that
+  a program builds by hand with `Typedef.abs` can break these invariants, and
+  the location then shows the low bytes of what is stored. A mapping from a
+  one-word key to a one-word value has a pointer template that locates an entry
+  from a key. Other fields (structs, tuples, enums, strings, arrays) have a type
+  and no location.
 - Parameters and locals. Each runtime instruction of user and library code lists
   the parameters and local variables in scope, with name, declaration range and
   type. Generated code and the opcodes that jump list none. Bindings that exist

@@ -68,7 +68,11 @@ pub struct Range {
     pub context: Context,
 }
 
-/// A slice of a 32-byte word, measured in bytes from the most significant byte.
+/// Bytes of a 32-byte big-endian word, numbered from the most significant byte:
+/// byte 0 is the first byte of the word and byte 31 the last, so a value that
+/// is right-aligned in the word and `n` bytes wide has `offset` `32 - n` and
+/// `length` `n`. This is the numbering of the `offset` of the pointer schema's
+/// segment scheme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ByteRange {
     pub offset: u8,
@@ -78,9 +82,14 @@ pub struct ByteRange {
 /// Where a variable's value is, as far as the compiler can state it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pointer {
-    /// The whole word at a constant storage slot. `name` is written only when
-    /// it is a valid pointer identifier.
-    Storage { name: String, slot: u64 },
+    /// A constant storage slot, or the bytes `bytes` of it. Without `bytes` it is
+    /// the whole word. `name` is written only when it is a valid pointer
+    /// identifier.
+    Storage {
+        name: String,
+        slot: u64,
+        bytes: Option<ByteRange>,
+    },
     /// A stack slot, counted from the top of the stack at the time the context
     /// holds: slot 0 is the top. When `bytes` is `None`, the region is the
     /// whole 32-byte slot; when `Some`, it names the low `length` bytes at
@@ -271,13 +280,17 @@ fn template_json(template: &Template) -> Value {
 
 fn pointer_json(pointer: &Pointer) -> Value {
     match pointer {
-        Pointer::Storage { name, slot } => {
+        Pointer::Storage { name, slot, bytes } => {
             let mut out = Map::new();
             if is_pointer_identifier(name) {
                 out.insert("name".to_owned(), json!(name));
             }
             out.insert("location".to_owned(), json!("storage"));
             out.insert("slot".to_owned(), json!(slot));
+            if let Some(ByteRange { offset, length }) = bytes {
+                out.insert("offset".to_owned(), json!(offset));
+                out.insert("length".to_owned(), json!(length));
+            }
             Value::Object(out)
         }
         Pointer::Stack { slot, bytes } => {
@@ -930,10 +943,12 @@ mod tests {
             declaration,
             ty: Some(TypeRef::Inline(Box::new(TypeDesc::Number {
                 label: "uint256".to_owned(),
+                signed: false,
             }))),
             pointer: Some(Pointer::Storage {
                 name: identifier.to_owned(),
                 slot,
+                bytes: None,
             }),
         }
     }
@@ -1213,10 +1228,29 @@ mod tests {
         let pointer = Pointer::Storage {
             name: "größe".to_owned(),
             slot: 2,
+            bytes: None,
         };
         assert_eq!(
             pointer_json(&pointer),
             json!({"location": "storage", "slot": 2})
+        );
+    }
+
+    #[test]
+    fn a_storage_pointer_names_the_bytes_of_the_slot_that_hold_the_value() {
+        // A value that is `n` bytes wide and right-aligned in the 32-byte word
+        // starts at byte `32 - n`, counted from the most significant byte.
+        let pointer = Pointer::Storage {
+            name: "owner".to_owned(),
+            slot: 3,
+            bytes: Some(ByteRange {
+                offset: 12,
+                length: 20,
+            }),
+        };
+        assert_eq!(
+            pointer_json(&pointer),
+            json!({"name": "owner", "location": "storage", "slot": 3, "offset": 12, "length": 20})
         );
     }
 

@@ -1047,6 +1047,20 @@ const ENTRIES: &[Entry] = &[
         once: &[(Some("contract Beyond"), "function main(")],
         pointers: 0,
     },
+    // The setters of narrow and signed fields: no function of them runs once per
+    // call to check, and the stack locations of their parameters are evaluated.
+    Entry {
+        fixture: "storage-layout",
+        contract: "Narrow",
+        calls: &[
+            ("setU8(uint8)", &[7]),
+            ("setFlag(bool)", &[1]),
+            ("setI8(int8)", &[3]),
+            ("setU128(uint128)", &[9]),
+        ],
+        once: &[],
+        pointers: 0,
+    },
 ];
 
 /// Properties 1 and 2 on every contract of every fixture that has an entry

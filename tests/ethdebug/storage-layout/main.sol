@@ -3,8 +3,8 @@ import * from std;
 import * from std.dispatch;
 import * from std.Generic;
 import * from std.StorageGeneric;
-import { uint8, uint128 } from std.unsigned;
-import { int8, int256 } from std.signed;
+import { uint8, uint16, uint32, uint64, uint128 } from std.unsigned;
+import { int8, int16, int32, int64, int128, int256 } from std.signed;
 
 // Where fields are stored, for the test that runs each contract and reads the
 // slots that the debug information names. Every contract writes a distinctive
@@ -98,5 +98,72 @@ contract Accessed {
         unused_word = uint256(3);
         used = uint256(42);
         return used;
+    }
+}
+
+// One field of each integer width of std, a `bool`, an `address` and a
+// `bytes32`, set by a function of the contract, for the test that stores boundary
+// values and reads back the bytes that each pointer names.
+contract Narrow {
+    u8: uint8;
+    u16: uint16;
+    u32: uint32;
+    u64: uint64;
+    u128: uint128;
+    u256: uint256;
+    flag: bool;
+    owner: address;
+    hash: bytes32;
+    i8: int8;
+    i16: int16;
+    i32: int32;
+    i64: int64;
+    i128: int128;
+    i256: int256;
+
+    function setU8(v: uint8) public {
+        u8 = v;
+    }
+    function setU16(v: uint16) public {
+        u16 = v;
+    }
+    function setU32(v: uint32) public {
+        u32 = v;
+    }
+    function setU64(v: uint64) public {
+        u64 = v;
+    }
+    function setU128(v: uint128) public {
+        u128 = v;
+    }
+    function setU256(v: uint256) public {
+        u256 = v;
+    }
+    function setFlag(v: bool) public {
+        flag = v;
+    }
+    function setOwner(v: address) public {
+        owner = v;
+    }
+    function setHash(v: bytes32) public {
+        hash = v;
+    }
+    function setI8(v: int8) public {
+        i8 = v;
+    }
+    function setI16(v: int16) public {
+        i16 = v;
+    }
+    function setI32(v: int32) public {
+        i32 = v;
+    }
+    function setI64(v: int64) public {
+        i64 = v;
+    }
+    function setI128(v: int128) public {
+        i128 = v;
+    }
+    function setI256(v: int256) public {
+        i256 = v;
     }
 }

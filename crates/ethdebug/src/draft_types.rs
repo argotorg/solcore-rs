@@ -59,9 +59,11 @@ pub struct Case {
 /// display only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypeDesc {
-    /// An integer of unstated width, read from the bytes of its location.
+    /// An integer of unstated width: the bytes of its location, read as a
+    /// big-endian integer, in two's complement when `signed`.
     Number {
         label: String,
+        signed: bool,
     },
     Bool {
         label: String,
@@ -146,7 +148,13 @@ impl Definition {
 impl TypeDesc {
     pub fn to_json(&self) -> Value {
         match self {
-            Self::Number { label } => elementary("number", label),
+            Self::Number { label, signed } => {
+                let mut out = elementary("number", label);
+                if *signed {
+                    out["signed"] = json!(true);
+                }
+                out
+            }
             Self::Bool { label } => elementary("bool", label),
             Self::Bytes { label } => elementary("bytes", label),
             Self::String { label } => elementary("string", label),
@@ -268,7 +276,24 @@ mod tests {
     fn number(label: &str) -> TypeRef {
         TypeRef::Inline(Box::new(TypeDesc::Number {
             label: label.to_owned(),
+            signed: false,
         }))
+    }
+
+    #[test]
+    fn a_number_says_that_it_is_signed_only_when_it_is() {
+        let number = |signed| {
+            TypeDesc::Number {
+                label: "int8".to_owned(),
+                signed,
+            }
+            .to_json()
+        };
+        assert_eq!(number(false), json!({"kind": "number", "label": "int8"}));
+        assert_eq!(
+            number(true),
+            json!({"kind": "number", "label": "int8", "signed": true})
+        );
     }
 
     #[test]
