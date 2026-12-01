@@ -184,15 +184,22 @@ pub struct MonoContract<'db> {
 /// functions, and this is what was learned about them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MonoFieldSlots {
+    /// Recording was not requested (`SpecializeOptions::record_field_slots`).
+    Unrecorded,
     /// The contract is in a module that sees none of the classes std uses for
     /// field access. Its fields stay plain variables, and lowering gives each one
     /// the slot of its declaration index.
     ByDeclaration,
     /// One entry for each declared field: the slot that specialization computes
-    /// for it, when that is a constant that fits 64 bits. A field has none when
-    /// the size of an earlier field is not a constant the evaluator can fold, when
-    /// it follows a field whose type mentions a type parameter of the contract,
-    /// or when the module sees only some of the classes.
+    /// for it, when that is a constant that fits 64 bits. The slot is the sum of
+    /// the sizes of the types of the fields before it, and each size is folded on
+    /// its own, with a budget of its own. A field has no slot when the size of an
+    /// earlier field's type is not a constant that the evaluator folds within
+    /// that budget (the size reads storage, loops, reverts or runs out of
+    /// budget), when its slot is 2^64 or more, when the type of an earlier field
+    /// mentions a type parameter of the contract, or when the module sees only
+    /// some of the classes. Sizes add modulo 2^256, so a field after one whose
+    /// slot is out of range can have a slot again.
     Evaluated(Vec<Option<u64>>),
 }
 

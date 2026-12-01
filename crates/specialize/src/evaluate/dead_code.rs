@@ -36,6 +36,34 @@ pub(super) fn eliminate_dead_functions<'db>(mut module: MonoModule<'db>) -> Mono
     module
 }
 
+/// `module` with only the functions that `roots` call, directly or through other
+/// functions of the module. The other items stay.
+pub(super) fn retain_called_functions<'db, 'a>(
+    mut module: MonoModule<'db>,
+    roots: impl Iterator<Item = &'a MonoExpr<'db>>,
+) -> MonoModule<'db>
+where
+    'db: 'a,
+{
+    let function_names = module
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            MonoItem::Function(function) => Some(function.name.clone()),
+            _ => None,
+        })
+        .collect::<BTreeSet<_>>();
+    let mut collector = CallCollector {
+        calls: BTreeSet::new(),
+        function_names: &function_names,
+    };
+    for root in roots {
+        collector.visit_expr(root);
+    }
+    module.entry_points = collector.calls.into_iter().collect();
+    eliminate_dead_functions(module)
+}
+
 fn calls_in_stmts(stmts: &[MonoStmt<'_>], function_names: &BTreeSet<String>) -> BTreeSet<String> {
     let mut collector = CallCollector {
         calls: BTreeSet::new(),

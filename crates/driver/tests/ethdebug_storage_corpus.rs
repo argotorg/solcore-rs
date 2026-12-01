@@ -1,16 +1,17 @@
-//! `--ethdebug` and the contracts of the end-to-end programs that have storage
-//! fields.
+//! `--ethdebug` changes no byte of the code, over the programs of the test
+//! corpus.
 //!
-//! The debug output of such a contract lists its fields, with the slot each one
-//! has, and the compiler works the slots out by folding the same size
-//! expressions that the code of the contract is generated from. Producing them
-//! must change no byte of the code.
+//! The debug output of a contract lists its storage fields with the slot each one
+//! has. The compiler works the slots out only when debug output is asked for, by
+//! folding the same size expressions that the code of the contract is generated
+//! from. Plain compilation does none of that work, so comparing the two shows
+//! whether the work reaches the code.
 //!
-//! Every program of `tests/e2e` is compiled with `--ethdebug`. A program that
-//! the driver rejects (some fixtures test a diagnostic) is left out. Of the
-//! others, those with a contract that has a field are compiled again with
-//! `--bin`, and the two sets of bytecode files must be the same. The programs of
-//! `tests/ethdebug` are compared by the conformance test.
+//! Every program of `tests/e2e` and `tests/ethdebug` is compiled with `--bin` and
+//! with `--ethdebug`, both at optimization level 0 (`try_compile` passes it),
+//! the only level that `--ethdebug` allows. A program that plain compilation rejects (some fixtures
+//! test a diagnostic) is left out. Every other program must also compile with
+//! `--ethdebug`, and the bytecode files of the two runs must be the same.
 
 use std::{
     fs,
@@ -45,9 +46,10 @@ fn bytecode_files(output: &Output) -> Vec<String> {
 }
 
 #[test]
-fn debug_output_changes_no_byte_of_a_contract_that_has_storage_fields() {
-    let mut dirs: Vec<PathBuf> = fs::read_dir(repo_root().join("tests/e2e"))
-        .unwrap()
+fn debug_output_changes_no_byte_of_any_program_that_compiles_without_it() {
+    let mut dirs: Vec<PathBuf> = ["tests/e2e", "tests/ethdebug"]
+        .into_iter()
+        .flat_map(|corpus| fs::read_dir(repo_root().join(corpus)).unwrap())
         .map(|entry| entry.unwrap().path())
         .filter(|path| path.join("main.sol").is_file())
         .collect();
@@ -55,8 +57,8 @@ fn debug_output_changes_no_byte_of_a_contract_that_has_storage_fields() {
     let programs = dirs.len();
     let queue = Mutex::new(dirs);
     let rejected = AtomicUsize::new(0);
+    let compared = AtomicUsize::new(0);
     let with_fields = AtomicUsize::new(0);
-    let contracts = AtomicUsize::new(0);
     let files = AtomicUsize::new(0);
     let workers = thread::available_parallelism().map_or(4, |n| n.get().min(8));
     thread::scope(|scope| {
@@ -66,24 +68,22 @@ fn debug_output_changes_no_byte_of_a_contract_that_has_storage_fields() {
                     let next = queue.lock().unwrap().pop();
                     let Some(dir) = next else { break };
                     let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-                    let Ok(with_debug) = try_compile(&dir, &["--ethdebug"]) else {
+                    let Ok(plain) = try_compile(&dir, &["--bin"]) else {
                         rejected.fetch_add(1, Ordering::Relaxed);
                         continue;
                     };
-                    let with_storage = with_debug
+                    // A program that compiles without debug output compiles with it.
+                    let with_debug = try_compile(&dir, &["--ethdebug"])
+                        .unwrap_or_else(|stderr| panic!("{name}: --ethdebug failed: {stderr}"));
+                    compared.fetch_add(1, Ordering::Relaxed);
+                    if with_debug
                         .contracts()
-                        .into_iter()
-                        .filter(|contract| has_fields(&with_debug, contract))
-                        .count();
-                    if with_storage == 0 {
-                        continue;
+                        .iter()
+                        .any(|contract| has_fields(&with_debug, contract))
+                    {
+                        with_fields.fetch_add(1, Ordering::Relaxed);
                     }
-                    with_fields.fetch_add(1, Ordering::Relaxed);
-                    contracts.fetch_add(with_storage, Ordering::Relaxed);
-                    let plain = try_compile(&dir, &["--bin"])
-                        .unwrap_or_else(|stderr| panic!("{name}: --bin failed: {stderr}"));
                     let names = bytecode_files(&plain);
-                    assert!(!names.is_empty(), "{name}: --bin wrote no bytecode");
                     assert_eq!(
                         names,
                         bytecode_files(&with_debug),
@@ -101,14 +101,19 @@ fn debug_output_changes_no_byte_of_a_contract_that_has_storage_fields() {
             });
         }
     });
+    let (rejected, compared) = (rejected.into_inner(), compared.into_inner());
     let with_fields = with_fields.into_inner();
     println!(
-        "{programs} programs: {} rejected by the driver, {with_fields} with storage fields \
-         ({} contracts, {} bytecode files compared)",
-        rejected.into_inner(),
-        contracts.into_inner(),
+        "{programs} programs: {rejected} rejected by plain compilation, {compared} compiled \
+         both ways ({with_fields} with storage fields, {} bytecode files compared)",
         files.into_inner()
     );
-    // The corpus must keep contracts with fields, or this checks nothing.
+    assert_eq!(rejected + compared, programs);
+    // The corpus must keep contracts with fields and most of its programs, or
+    // this checks little.
     assert!(with_fields >= 40, "only {with_fields} programs have fields");
+    assert!(
+        compared * 10 >= programs * 8,
+        "plain compilation rejected {rejected} of {programs} programs"
+    );
 }

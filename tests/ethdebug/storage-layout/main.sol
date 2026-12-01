@@ -24,7 +24,7 @@ contract AfterNarrow {
     marks: mapping(uint256 => uint256);
 
     function main() public returns (uint256) {
-        head = uint256(1);
+        head = uint256(2);
         flag = true;
         small = 255;
         wide = 0xffffffffffffffffffffffffffffffff;

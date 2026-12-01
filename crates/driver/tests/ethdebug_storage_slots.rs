@@ -44,7 +44,7 @@ struct Case {
     /// template starts from; every other mapping has none.
     templates: &'static [(&'static str, u64)],
     /// Slots that the program wrote for fields without a pointer, and the words.
-    unlocated: &'static [(u64, Held)],
+    unlocated: &'static [(u128, Held)],
 }
 
 #[derive(Clone, Copy)]
@@ -68,6 +68,7 @@ impl Held {
     fn word(self) -> U256 {
         match self {
             Held::Number(n) => U256::from(n),
+            Held::Ones(bits) if bits >= 256 => U256::MAX,
             Held::Ones(bits) => (U256::from(1u8) << bits) - U256::from(1u8),
             Held::Negative(n) => U256::ZERO.wrapping_sub(U256::from(n)),
         }
@@ -225,7 +226,7 @@ const CASES: &[Case] = &[
             ("tail", 6),
         ],
         held: &[
-            ("head", n(1)),
+            ("head", n(2)),
             ("flag", n(1)),
             ("small", Held::Ones(8)),
             ("wide", Held::Ones(128)),
@@ -318,10 +319,34 @@ const CASES: &[Case] = &[
         templates: &[],
         unlocated: &[(4, n(5))],
     },
-    // A `StorageSize` of 2^64 puts `after` out of the 64 bits that a pointer has.
+    // A `StorageSize` of 2^64 puts `after` out of the 64 bits that a pointer has:
+    // it is at slot 2^64 + 1 when the program runs.
     Case {
         fixture: "storage-custom",
         contract: "Beyond",
+        dispatches: true,
+        pointers: &[("first", 0)],
+        held: &[("first", n(1))],
+        entries: &[],
+        templates: &[],
+        unlocated: &[((1 << 64) + 1, n(5))],
+    },
+    // A `StorageSize` that reverts when it runs, and one that recurses deeper
+    // than evaluation unfolds. Nothing accesses the fields after them, so the
+    // programs run; the fields after them have no slot to name.
+    Case {
+        fixture: "storage-custom",
+        contract: "Reverts",
+        dispatches: true,
+        pointers: &[("first", 0)],
+        held: &[("first", n(1))],
+        entries: &[],
+        templates: &[],
+        unlocated: &[],
+    },
+    Case {
+        fixture: "storage-custom",
+        contract: "Exhausts",
         dispatches: true,
         pointers: &[("first", 0)],
         held: &[("first", n(1))],
@@ -424,9 +449,10 @@ fn run(case: &Case) {
         with_pointer, case.pointers,
         "{name}: fields with a pointer, and their slots"
     );
-    // The slots of pointers, and of the starts of mapping templates, are all
-    // different: std shares no slot between fields.
-    let mut taken: Vec<u64> = case.pointers.iter().map(|(_, slot)| *slot).collect();
+    // The slots of pointers, as the compiler wrote them, and of the starts of
+    // mapping templates (which step 3 checks against the compiler's output), are
+    // all different: std shares no slot between fields.
+    let mut taken: Vec<u64> = with_pointer.iter().map(|(_, slot)| *slot).collect();
     taken.extend(case.templates.iter().map(|(_, slot)| *slot));
     let distinct: BTreeSet<u64> = taken.iter().copied().collect();
     assert_eq!(distinct.len(), taken.len(), "{name}: overlapping slots");

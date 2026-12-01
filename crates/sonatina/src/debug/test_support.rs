@@ -14,6 +14,15 @@ use specialize::{SpecializeOptions, specialize_module};
 
 define_frontend_test_db!(TestDb, hir_ty);
 
+/// The options that the debug output needs: the slots of storage fields are
+/// recorded.
+fn debug_options() -> SpecializeOptions {
+    SpecializeOptions {
+        record_field_slots: true,
+        ..SpecializeOptions::default()
+    }
+}
+
 /// The database, entry module and Hull program of the fixture `types`. The
 /// caller runs in a large stack (`run_in_large_stack`).
 pub(super) fn lower() -> (
@@ -48,7 +57,7 @@ pub(super) fn lower_case(
     );
     let file = db.module_file(entry_id).expect("entry source file");
     let module = parse_file_to_hir(db, file).module(db);
-    let specialized = specialize_module(db, module, SpecializeOptions::default());
+    let specialized = specialize_module(db, module, debug_options());
     assert!(specialized.diagnostics.is_empty(), "specialization");
     let emitted = hull::emit_module(db, &specialized.module, hull::EmitOptions::default());
     assert!(emitted.diagnostics.is_empty(), "Hull emission");
@@ -78,7 +87,7 @@ pub(super) fn with_lowered<R>(
     }
     let file = db.module_file(entry_id)?;
     let module = parse_file_to_hir(db, file).module(db);
-    let specialized = specialize_module(db, module, SpecializeOptions::default());
+    let specialized = specialize_module(db, module, debug_options());
     if !specialized.diagnostics.is_empty() {
         return None;
     }

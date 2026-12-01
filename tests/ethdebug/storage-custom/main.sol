@@ -251,3 +251,129 @@ contract Beyond {
         return first;
     }
 }
+
+// A `StorageSize` that reverts when the program computes it. No code accesses
+// `after`, so the program runs; the compiler does not fold the size, and the
+// field after `reverting` has no pointer.
+enum Reverting {
+    Reverting(word)
+}
+
+impl StorageSize<Reverting> {
+    function size(x: Proxy<Reverting>) returns (word) {
+        assembly {
+            revert(0, 0)
+        }
+        return 1;
+    }
+}
+
+impl CanStore<storage<Reverting>, Reverting> {
+    function store(r: storage<Reverting>, v: Reverting) returns (()) {
+        let slot: word;
+        let value: word;
+        match (r) {
+            case storage(x) {
+                slot = x;
+            }
+        }
+        match (v) {
+            case Reverting(x) {
+                value = x;
+            }
+        }
+        assembly {
+            sstore(slot, value)
+        }
+    }
+    function load(r: storage<Reverting>) returns (Reverting) {
+        let slot: word;
+        let value: word;
+        match (r) {
+            case storage(x) {
+                slot = x;
+            }
+        }
+        assembly {
+            value := sload(slot)
+        }
+        return Reverting(value);
+    }
+}
+
+
+contract Reverts {
+    first: uint256;
+    reverting: Reverting;
+    after: uint256;
+
+    function main() public returns (uint256) {
+        first = uint256(1);
+        return first;
+    }
+}
+
+// A `StorageSize` that is computed by a recursion 100000 calls deep. Evaluation
+// at compile time runs out of its budget on it, so the field after `deep` has no
+// pointer. No code accesses that field, so the program never computes the size.
+function depth(n: word) returns (word) {
+    if (n == 0) {
+        return 0;
+    }
+    return depth(n - 1) + 1;
+}
+
+enum Deep {
+    Deep(word)
+}
+
+impl StorageSize<Deep> {
+    function size(x: Proxy<Deep>) returns (word) {
+        return depth(100000);
+    }
+}
+
+impl CanStore<storage<Deep>, Deep> {
+    function store(r: storage<Deep>, v: Deep) returns (()) {
+        let slot: word;
+        let value: word;
+        match (r) {
+            case storage(x) {
+                slot = x;
+            }
+        }
+        match (v) {
+            case Deep(x) {
+                value = x;
+            }
+        }
+        assembly {
+            sstore(slot, value)
+        }
+    }
+    function load(r: storage<Deep>) returns (Deep) {
+        let slot: word;
+        let value: word;
+        match (r) {
+            case storage(x) {
+                slot = x;
+            }
+        }
+        assembly {
+            value := sload(slot)
+        }
+        return Deep(value);
+    }
+}
+
+
+contract Exhausts {
+    first: uint256;
+    deep: Deep;
+    after: uint256;
+
+    function main() public returns (uint256) {
+        first = uint256(1);
+        return first;
+    }
+}

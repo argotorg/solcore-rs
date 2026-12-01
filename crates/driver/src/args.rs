@@ -444,6 +444,9 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
     if ethdebug && opt_level != sonatina::OptLevel::O0 {
         return Err("--ethdebug requires --opt-level 0 for accurate source locations".to_owned());
     }
+    // The slots of storage fields are worked out only for the debug output that
+    // lists them.
+    specialize_options.record_field_slots = ethdebug;
     Ok(ParsedArgs::Run(Box::new(Args {
         input,
         main_root,

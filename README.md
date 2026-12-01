@@ -231,13 +231,18 @@ What the programs describe:
 - Storage fields. Each runtime instruction lists the contract's storage fields
   with their types, except a field that a local of the same name hides at an
   instruction that lists locals (a jump lists none, so it lists every field).
-  The compiler records the slot of each declared field: the number that the
-  `StorageSize` of the earlier fields adds up to, as the code of the contract
-  computes it, or the declaration index for a program that does not use std. A
-  field has no slot when that number is not a constant the compiler can compute
-  (a `StorageSize` that reads storage or loops, a slot that does not fit 64
-  bits, or a type parameter of the contract in an earlier field), and neither
-  has any field after it. A field of type `word`, `bool`, `uint8` to `uint256`,
+  With `--ethdebug` the compiler records the slot of each declared field: the
+  number that the `StorageSize` of the earlier fields adds up to, as the code of
+  the contract computes it, or the declaration index for a program that does
+  not use std. The size of each type is worked out with an evaluation budget
+  of its own. A field has no slot when that number is not a constant the
+  compiler can compute (a `StorageSize` that reads storage, loops, reverts or
+  needs more work than the budget allows), when it does not fit 64 bits, or
+  when the type of an earlier field mentions a type parameter of the contract.
+  A field after one that has no slot has none either, except that sizes add
+  modulo 2^256, so a sum that wraps around gives the field after it a slot
+  again.
+  A field of type `word`, `bool`, `uint8` to `uint256`,
   `int8` to `int256`, `bytes32` or `address` has a storage location, which names
   the whole slot: std stores such a value as one word in a slot of its own. A
   mapping from a one-word key to a one-word value has a pointer template that

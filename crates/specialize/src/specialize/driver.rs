@@ -208,7 +208,7 @@ impl<'db> Driver<'db> {
         driver
     }
 
-    pub(super) fn run(&mut self) -> SpecializeOutput<'db> {
+    pub(super) fn run(mut self) -> SpecializeOutput<'db> {
         let (contracts, roots) = self.collect_roots();
         let root_names = roots
             .iter()
@@ -239,18 +239,29 @@ impl<'db> Driver<'db> {
         // Install canonical ABI selectors before partial evaluation can
         // propagate the candidate into comparisons or inline the helper.
         patch_runtime_dispatch_selectors(self.db, &mut module, &self.dispatch_selector_overrides);
+        let record = self.options.record_field_slots;
         let options = EvaluateOptions {
             fuel: self.options.eval_fuel,
             inline_depth: self.options.max_depth,
+            // The sizes are noted for the check in `record_field_slots`, which
+            // only debug builds make.
+            track_field_offsets: record && cfg!(debug_assertions),
         };
         let mut evaluated = evaluate_module(self.db, module, options);
         self.diagnostics.append(&mut evaluated.diagnostics);
-        let module =
-            self.record_field_slots(evaluated.module, &evaluated.folded_field_offsets, options);
+        let diagnostics = std::mem::take(&mut self.diagnostics);
+        // Recording consumes the driver, and the diagnostics are already out of
+        // it, so nothing that recording specializes or reports can reach the
+        // output.
+        let module = if record {
+            self.record_field_slots(evaluated.module, &evaluated.folded_field_offsets, options)
+        } else {
+            evaluated.module
+        };
 
         SpecializeOutput {
             module,
-            diagnostics: std::mem::take(&mut self.diagnostics),
+            diagnostics,
         }
     }
 
@@ -587,7 +598,7 @@ impl<'db> Driver<'db> {
                 constructor: constructor_meta,
                 fallback: fallback_meta,
                 entries,
-                field_slots: MonoFieldSlots::Evaluated(Vec::new()),
+                field_slots: MonoFieldSlots::Unrecorded,
             });
         }
 

@@ -300,8 +300,9 @@ mod tests {
     fn a_field_after_a_unit_field_has_the_slot_of_the_module_that_places_it() {
         run_in_large_stack(|| {
             // A module that sees std sizes `()` as 0, so `w` is at slot 1. Hull
-            // gives the unit field a slot, so `w` is at slot 2 where Hull lowers
-            // the access. The unit field has a slot and no pointer in neither.
+            // numbers the fields by declaration index and does not lower a `()`
+            // field, so `w` is at slot 2 where Hull lowers the access. The unit
+            // field has no pointer in either module.
             for (case, w) in [("no-std", 2), ("types", 1)] {
                 let (slots, _, fields) = listed_in(case, "AfterUnit");
                 assert_eq!(
@@ -406,6 +407,14 @@ mod tests {
                 recorded("storage-custom", "Beyond"),
                 named(&[("first", Some(0)), ("huge", Some(1)), ("after", None)])
             );
+            // A size that reverts, and a recursion that evaluation cannot finish.
+            for (contract, field) in [("Reverts", "reverting"), ("Exhausts", "deep")] {
+                assert_eq!(
+                    recorded("storage-custom", contract),
+                    named(&[("first", Some(0)), (field, Some(1)), ("after", None)]),
+                    "{contract}"
+                );
+            }
             // Hull places the fields of a module that sees no std by index, and
             // has no slot for a field it does not lower, such as a bool.
             assert_eq!(

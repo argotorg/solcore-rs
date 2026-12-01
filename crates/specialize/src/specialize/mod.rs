@@ -108,6 +108,10 @@ pub struct SpecializeOptions {
     pub max_type_nodes: usize,
     /// Per-function evaluation budget and module-wide large-literal work budget.
     pub eval_fuel: usize,
+    /// Records where the fields of each contract are stored, for debug output.
+    /// Off by default: recording evaluates the size of every declared field in
+    /// an evaluator of its own, which no compiled output needs.
+    pub record_field_slots: bool,
 }
 
 impl Default for SpecializeOptions {
@@ -121,6 +125,7 @@ impl Default for SpecializeOptions {
             // `basic` surface, while still bounding exponential pure-call
             // fan-out and growth of compile-time strings and integers.
             eval_fuel: 8192,
+            record_field_slots: false,
         }
     }
 }

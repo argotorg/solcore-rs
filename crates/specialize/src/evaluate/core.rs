@@ -230,8 +230,11 @@ pub(super) struct Evaluator<'db> {
     poisons: FxHashMap<String, Poison<'db>>,
     next_poison_id: usize,
     deferred_diagnostics: Vec<(String, SpecializeDiagnostic<'db>)>,
-    // The `StorageSize` of each type that a contract field access folded, by
-    // the type whose size it is (see `eval_expr_inner`).
+    // Whether to note the sizes that contract field accesses fold. Only the
+    // check of recorded field slots reads them.
+    pub(super) track_field_offsets: bool,
+    // The size that each contract field access folded, by the type whose size it
+    // is (see `eval_expr_inner`).
     pub(super) folded_field_offsets: Vec<(MonoTy<'db>, BigInt)>,
 }
 
@@ -402,13 +405,13 @@ impl<'db> Evaluator<'db> {
             poisons: FxHashMap::default(),
             next_poison_id: 0,
             deferred_diagnostics: Vec::new(),
+            track_field_offsets: false,
             folded_field_offsets: Vec::new(),
         }
     }
 
-    /// The type whose size `expr` computes, when `expr` is the call
-    /// `StorageSize.size(Proxy<t>)` that a contract field access annotates as a
-    /// `storage` reference to the field.
+    /// The type `t`, when `expr` is the call `StorageSize.size(Proxy<t>)` that a
+    /// contract field access annotates as a `storage` reference to the field.
     fn contract_field_offset_ty(
         &self,
         expr: &MonoExpr<'db>,
@@ -440,10 +443,15 @@ impl<'db> Evaluator<'db> {
         }
     }
 
-    /// The value of `expr` when evaluation folds it to a number, with the budget
-    /// of a function of its own. Nothing is kept of the evaluation but the answer.
+    /// The value of `expr` when evaluation folds it to a number, with budgets of
+    /// its own: the per-function work budget, and the module-wide budgets of
+    /// clones and of large literals, which another expression may have spent.
+    /// Nothing is kept of the evaluation but the answer.
     pub(super) fn fold_number(&mut self, expr: MonoExpr<'db>) -> Option<BigInt> {
         self.fuel = self.fuel_limit;
+        self.clone_fuel = self.fuel_limit;
+        self.literal_fuel = self.fuel_limit;
+        self.diagnostics.clear();
         self.memory.clear();
         let context = self.enter_join_context();
         let value = self.eval_expr(&VEnv::default(), &CEnv::default(), expr);
@@ -2235,7 +2243,11 @@ impl<'db> Evaluator<'db> {
                 kind: MonoExprKind::Proxy(proxy_ty),
             },
             MonoExprKind::TypeAnnot { expr, ty: annot_ty } => {
-                let offset_ty = self.contract_field_offset_ty(&expr, annot_ty);
+                let offset_ty = if self.track_field_offsets {
+                    self.contract_field_offset_ty(&expr, annot_ty)
+                } else {
+                    None
+                };
                 let expr = self.eval_expr(env, comptime_env, *expr);
                 if let (Some(offset_ty), Some(size)) = (offset_ty, known_int(&expr)) {
                     self.folded_field_offsets.push((offset_ty, size));
