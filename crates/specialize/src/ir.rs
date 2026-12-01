@@ -175,6 +175,25 @@ pub struct MonoContract<'db> {
     pub constructor: MonoConstructor<'db>,
     pub fallback: MonoFallback<'db>,
     pub entries: Vec<MonoEntry<'db>>,
+    /// Where the fields are in storage, for debug information only.
+    pub field_slots: MonoFieldSlots,
+}
+
+/// The storage slots of the declared fields of a contract. No generated code
+/// depends on it: the slots the code uses are literals in the specialized
+/// functions, and this is what was learned about them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MonoFieldSlots {
+    /// The contract is in a module that sees none of the classes std uses for
+    /// field access. Its fields stay plain variables, and lowering gives each one
+    /// the slot of its declaration index.
+    ByDeclaration,
+    /// One entry for each declared field: the slot that specialization computes
+    /// for it, when that is a constant that fits 64 bits. A field has none when
+    /// the size of an earlier field is not a constant the evaluator can fold, when
+    /// it follows a field whose type mentions a type parameter of the contract,
+    /// or when the module sees only some of the classes.
+    Evaluated(Vec<Option<u64>>),
 }
 
 /// One dispatch entry and its concrete specialized function name.

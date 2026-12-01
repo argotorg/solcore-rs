@@ -115,7 +115,7 @@ impl<'db> Emitter<'db> {
                 ..DebugTables::default()
             };
             for contract in &contracts {
-                let facts = self.contract_field_facts(contract.def);
+                let facts = self.contract_field_facts(contract);
                 debug.contracts.insert(contract.name.clone(), facts);
             }
             Program {

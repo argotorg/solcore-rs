@@ -49,14 +49,15 @@ use crate::{
     ir::{
         LetMode, MonoAbiParam, MonoArm, MonoBuiltinCtor, MonoCallOrigin, MonoComptimeObligation,
         MonoComptimeObligationKind, MonoConstructor, MonoContract, MonoEntry, MonoExpr,
-        MonoExprArm, MonoExprKind, MonoFallback, MonoFunction, MonoFunctionOrigin, MonoId,
-        MonoIntrinsic, MonoItem, MonoModule, MonoParam, MonoPat, MonoPatKind,
+        MonoExprArm, MonoExprKind, MonoFallback, MonoFieldSlots, MonoFunction, MonoFunctionOrigin,
+        MonoId, MonoIntrinsic, MonoItem, MonoModule, MonoParam, MonoPat, MonoPatKind,
         MonoRuntimeMainOrigin, MonoStmt, MonoStmtKind, MonoStorageIndexKind, MonoTy, ParamMode,
     },
 };
 
 mod body;
 mod call_resolver;
+mod contract_storage;
 mod derived_abi;
 mod derived_class;
 mod derived_generic;
@@ -71,6 +72,7 @@ mod products;
 mod ty_subst;
 
 use body::{BinOpExpr, BodyCtx, BodyIndex};
+use contract_storage::{FieldAccessSupport, FieldSite};
 pub use diagnostics::{RuntimeFunctionChoiceIssue, SpecializeDiagnostic, SpecializeDiagnosticKind};
 use dictionary::{Evidence, MethodEvidence};
 use driver::{

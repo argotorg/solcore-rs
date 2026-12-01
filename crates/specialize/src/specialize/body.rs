@@ -2353,47 +2353,8 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         field_ty: Ty<'db>,
         span: Span<'db>,
     ) -> Option<MonoExpr<'db>> {
-        let offset_ty = prefix
-            .iter()
-            .rev()
-            .fold(Ty::unit(self.driver.db), |tail, head| {
-                Ty::named(
-                    self.driver.db,
-                    TyCtor::Builtin(BuiltinTyCtor::Pair),
-                    vec![*head, tail],
-                )
-            });
-        let proxy_ty = self.canonical_std_adt_ty("Proxy", vec![offset_ty])?;
-        let proxy = MonoExpr {
-            span,
-            ty: self
-                .driver
-                .mono_ty(proxy_ty, "contract field offset proxy", span)?,
-            kind: MonoExprKind::Proxy(self.driver.mono_ty(
-                offset_ty,
-                "contract field offset type",
-                span,
-            )?),
-        };
-        let offset = self.resolved_contract_field_class_call(
-            "StorageSize",
-            "size",
-            vec![proxy],
-            Ty::word(self.driver.db),
-            span,
-        )?;
-        let storage_ty = self.canonical_std_adt_ty("storage", vec![field_ty])?;
-        let mono_storage_ty =
-            self.driver
-                .mono_ty(storage_ty, "contract field storage reference", span)?;
-        Some(MonoExpr {
-            span,
-            ty: mono_storage_ty,
-            kind: MonoExprKind::TypeAnnot {
-                expr: Box::new(offset),
-                ty: mono_storage_ty,
-            },
-        })
+        let site = self.field_site();
+        self.driver.storage_ref_after(site, prefix, field_ty, span)
     }
 
     fn contract_field_tys(
@@ -2401,43 +2362,8 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         field: hir_nameres::FieldId<'db>,
         span: Span<'db>,
     ) -> Option<Vec<Ty<'db>>> {
-        let (module, contract) = self.driver.modules.iter().find_map(|module| {
-            module
-                .items(self.driver.db)
-                .iter()
-                .find_map(|item| match item {
-                    Item::ContractDef(contract)
-                        if contract.def_id_value(self.driver.db) == field.contract =>
-                    {
-                        Some((*module, *contract))
-                    }
-                    _ => None,
-                })
-        })?;
-        let Some(resolution) = self.driver.try_module_resolution(module) else {
-            self.driver.push_missing_module_resolution(Some(span));
-            return None;
-        };
-        let type_vars = type_var_bindings(
-            contract.def_id_value(self.driver.db),
-            contract.ty_param_elems(self.driver.db),
-        );
-        let lowerer = TypeLowering::from_item_resolutions(
-            self.driver.db,
-            &resolution.item_resolutions,
-            BinderEnv::from_type_vars(&type_vars),
-        );
-        let mut normalizer =
-            AliasNormalizer::new(self.driver.db, module, &resolution.item_resolutions);
-        contract
-            .fields(self.driver.db)
-            .iter()
-            .map(|field| {
-                let ty = normalizer.normalize_ty(lowerer.lower_field(field).ty);
-                let ty = self.subst.apply_ty(self.driver.db, ty);
-                Some(normalizer.normalize_ty(ty))
-            })
-            .collect()
+        self.driver
+            .contract_field_tys(field.contract, &self.subst, span)
     }
 
     fn storage_index_load(
@@ -3044,10 +2970,6 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         })
     }
 
-    /// Resolves a synthesized contract-field call against the canonical class
-    /// that is visible in the source module. Unlike operator lowering, these
-    /// calls come from the compiler-generated FieldAccess instances and must
-    /// not consider unrelated reachable classes that happen to share a name.
     fn resolved_contract_field_class_call(
         &mut self,
         class: &str,
@@ -3056,49 +2978,18 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         result_ty: Ty<'db>,
         span: Span<'db>,
     ) -> Option<MonoExpr<'db>> {
-        let class_def =
-            self.visible_canonical_type_def(class, hir_nameres::DefResolutionKind::Class)?;
-        let callee_ty = Ty::function(
-            self.driver.db,
-            args.iter().map(|arg| arg.ty.ty()).collect(),
-            result_ty,
-        );
-        let evidence = self.driver.solve_class_method_pred_in_module(
-            class_def,
-            method,
-            callee_ty,
-            self.info.module,
-            Some(span),
-        );
-        let Some(name) = evidence.and_then(|evidence| {
-            self.driver
-                .resolve_class_method_call(method, evidence, callee_ty, span, self.depth)
-        }) else {
-            self.driver.diagnostics.push(SpecializeDiagnostic {
-                kind: SpecializeDiagnosticKind::MissingEvidence {
-                    context: format!("{class}.{method}"),
-                },
-                span: Some(span),
-            });
-            return None;
-        };
-        Some(MonoExpr {
-            span,
-            ty: self
-                .driver
-                .mono_ty(result_ty, "contract field trait call result", span)?,
-            kind: MonoExprKind::Call {
-                callee: MonoId {
-                    name,
-                    ty: self
-                        .driver
-                        .mono_ty(callee_ty, "contract field trait call callee", span)?,
-                    span,
-                },
-                args,
-                origin: MonoCallOrigin::ByName,
-            },
-        })
+        let site = self.field_site();
+        self.driver
+            .resolved_contract_field_class_call(site, class, method, args, result_ty, span)
+    }
+
+    /// The module whose std this body's contract field accesses are lowered
+    /// against, and the depth they are lowered at.
+    fn field_site(&self) -> FieldSite<'db> {
+        FieldSite {
+            module: self.info.module,
+            depth: self.depth,
+        }
     }
 
     fn synthetic_std_call(
@@ -3140,18 +3031,7 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
     }
 
     fn canonical_std_adt_ty(&self, name: &str, args: Vec<Ty<'db>>) -> Option<Ty<'db>> {
-        self.driver.adts.keys().copied().find_map(|def| {
-            is_canonical_std_def_named(self.driver.db, def, name).then(|| {
-                Ty::named(
-                    self.driver.db,
-                    TyCtor::User(UserTyCtor {
-                        def,
-                        kind: UserTyCtorKind::Adt,
-                    }),
-                    args.clone(),
-                )
-            })
-        })
+        self.driver.canonical_std_adt_ty(name, args)
     }
 
     fn mono_number(&mut self, value: usize, ty: Ty<'db>, span: Span<'db>) -> Option<MonoExpr<'db>> {
@@ -3173,14 +3053,7 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
     }
 
     fn has_canonical_contract_field_ref_access(&self) -> bool {
-        self.has_visible_canonical_type_def("Proxy", hir_nameres::DefResolutionKind::Adt)
-            && self.has_visible_canonical_type_def("storage", hir_nameres::DefResolutionKind::Adt)
-            && self.has_visible_canonical_type_def(
-                "StorageSize",
-                hir_nameres::DefResolutionKind::Class,
-            )
-            && self
-                .has_visible_canonical_type_def("CanStore", hir_nameres::DefResolutionKind::Class)
+        self.driver.field_access_support(self.info.module) == FieldAccessSupport::Full
     }
 
     fn has_canonical_contract_field_read_access(&self) -> bool {
@@ -3188,16 +3061,7 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
     }
 
     fn has_any_canonical_contract_field_access_support(&self) -> bool {
-        self.has_visible_canonical_type_def("Proxy", hir_nameres::DefResolutionKind::Adt)
-            || self.has_visible_canonical_type_def("storage", hir_nameres::DefResolutionKind::Adt)
-            || self.has_visible_canonical_type_def(
-                "StorageSize",
-                hir_nameres::DefResolutionKind::Class,
-            )
-            || self
-                .has_visible_canonical_type_def("CanStore", hir_nameres::DefResolutionKind::Class)
-            || self.has_visible_canonical_type_def("Assign", hir_nameres::DefResolutionKind::Class)
-            || self.has_visible_canonical_term_def("storeArrayLit")
+        self.driver.field_access_support(self.info.module) != FieldAccessSupport::None
     }
 
     fn push_missing_contract_field_support(&mut self, operation: &str, span: Span<'db>) {
@@ -3218,89 +3082,13 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
             .is_some()
     }
 
-    fn has_visible_canonical_term_def(&self, name: &str) -> bool {
-        self.visible_canonical_term_def(name).is_some()
-    }
-
-    fn visible_type_resolution(&self, name: &str) -> Option<hir_nameres::Resolution<'db>> {
-        let file = self
-            .info
-            .module
-            .def_id_value(self.driver.db)
-            .file(self.driver.db);
-        if let Some(module_id) = module_id_for_source_file(self.driver.db, file) {
-            let surface = nameres::module_import_surface(self.driver.db, module_id);
-            if let Some(resolution) = surface
-                .item_scope
-                .as_ref()
-                .and_then(|scope| scope.type_resolution(name))
-            {
-                return Some(resolution);
-            }
-            if let Some(resolution) = surface.types.get(name) {
-                return Some(resolution.clone());
-            }
-        }
-        self.driver
-            .try_module_resolution(self.info.module)
-            .and_then(|resolution| resolution.item_scope.type_resolution(name))
-    }
-
-    fn visible_term_resolution(&self, name: &str) -> Option<hir_nameres::Resolution<'db>> {
-        let file = self
-            .info
-            .module
-            .def_id_value(self.driver.db)
-            .file(self.driver.db);
-        if let Some(module_id) = module_id_for_source_file(self.driver.db, file) {
-            let surface = nameres::module_import_surface(self.driver.db, module_id);
-            if let Some(resolution) = surface
-                .item_scope
-                .as_ref()
-                .and_then(|scope| scope.term_resolution(name))
-            {
-                return Some(resolution);
-            }
-            if let Some(resolution) = surface.terms.get(name) {
-                return Some(resolution.clone());
-            }
-        }
-        self.driver
-            .try_module_resolution(self.info.module)
-            .and_then(|resolution| resolution.item_scope.term_resolution(name))
-    }
-
     fn visible_canonical_type_def(
         &self,
         name: &str,
         expected_kind: hir_nameres::DefResolutionKind,
     ) -> Option<DefId<'db>> {
-        let hir_nameres::Resolution::Def { def, kind } = self.visible_type_resolution(name)? else {
-            return None;
-        };
-        if kind != expected_kind || !is_canonical_std_def_named(self.driver.db, def, name) {
-            return None;
-        }
-        match expected_kind {
-            hir_nameres::DefResolutionKind::Adt if self.driver.adts.contains_key(&def) => Some(def),
-            hir_nameres::DefResolutionKind::Class if self.driver.classes.contains_key(&def) => {
-                Some(def)
-            }
-            _ => None,
-        }
-    }
-
-    fn visible_canonical_term_def(&self, name: &str) -> Option<DefId<'db>> {
-        let hir_nameres::Resolution::Def {
-            def,
-            kind: hir_nameres::DefResolutionKind::Function,
-        } = self.visible_term_resolution(name)?
-        else {
-            return None;
-        };
-        (is_canonical_std_def_named(self.driver.db, def, name)
-            && self.driver.functions.contains_key(&def))
-        .then_some(def)
+        self.driver
+            .visible_canonical_type_def(self.info.module, name, expected_kind)
     }
 
     fn is_storage_array_field(&self, expr: Id<Expr<'db>>) -> bool {

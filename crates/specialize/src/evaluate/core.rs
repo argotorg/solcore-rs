@@ -9,7 +9,7 @@ use hir::{
     },
     span::Span,
 };
-use hir_ty::{BuiltinTyCtor, Db, TyKind};
+use hir_ty::{BuiltinTyCtor, Db, TyCtor, TyKind, UserTyCtorKind, is_canonical_std_def_named};
 use nameres::{LibraryId, module_key_for_path};
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -230,6 +230,9 @@ pub(super) struct Evaluator<'db> {
     poisons: FxHashMap<String, Poison<'db>>,
     next_poison_id: usize,
     deferred_diagnostics: Vec<(String, SpecializeDiagnostic<'db>)>,
+    // The `StorageSize` of each type that a contract field access folded, by
+    // the type whose size it is (see `eval_expr_inner`).
+    pub(super) folded_field_offsets: Vec<(MonoTy<'db>, BigInt)>,
 }
 
 #[derive(Clone)]
@@ -399,7 +402,53 @@ impl<'db> Evaluator<'db> {
             poisons: FxHashMap::default(),
             next_poison_id: 0,
             deferred_diagnostics: Vec::new(),
+            folded_field_offsets: Vec::new(),
         }
+    }
+
+    /// The type whose size `expr` computes, when `expr` is the call
+    /// `StorageSize.size(Proxy<t>)` that a contract field access annotates as a
+    /// `storage` reference to the field.
+    fn contract_field_offset_ty(
+        &self,
+        expr: &MonoExpr<'db>,
+        annot_ty: MonoTy<'db>,
+    ) -> Option<MonoTy<'db>> {
+        let TyKind::Named {
+            ctor: TyCtor::User(user),
+            ..
+        } = annot_ty.ty().kind(self.db)
+        else {
+            return None;
+        };
+        if user.kind != UserTyCtorKind::Adt
+            || !is_canonical_std_def_named(self.db, user.def, "storage")
+        {
+            return None;
+        }
+        match &expr.kind {
+            MonoExprKind::Call { args, .. } => match args.as_slice() {
+                [
+                    MonoExpr {
+                        kind: MonoExprKind::Proxy(offset_ty),
+                        ..
+                    },
+                ] => Some(*offset_ty),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The value of `expr` when evaluation folds it to a number, with the budget
+    /// of a function of its own. Nothing is kept of the evaluation but the answer.
+    pub(super) fn fold_number(&mut self, expr: MonoExpr<'db>) -> Option<BigInt> {
+        self.fuel = self.fuel_limit;
+        self.memory.clear();
+        let context = self.enter_join_context();
+        let value = self.eval_expr(&VEnv::default(), &CEnv::default(), expr);
+        self.leave_join_context(context);
+        known_int(&value)
     }
 
     pub(super) fn eval_function(&mut self, function: MonoFunction<'db>) -> MonoFunction<'db> {
@@ -2186,7 +2235,11 @@ impl<'db> Evaluator<'db> {
                 kind: MonoExprKind::Proxy(proxy_ty),
             },
             MonoExprKind::TypeAnnot { expr, ty: annot_ty } => {
+                let offset_ty = self.contract_field_offset_ty(&expr, annot_ty);
                 let expr = self.eval_expr(env, comptime_env, *expr);
+                if let (Some(offset_ty), Some(size)) = (offset_ty, known_int(&expr)) {
+                    self.folded_field_offsets.push((offset_ty, size));
+                }
                 if self.expr_is_known_value(&expr) {
                     MonoExpr {
                         span,

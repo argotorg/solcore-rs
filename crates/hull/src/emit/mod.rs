@@ -24,9 +24,9 @@ use hir_ty::{
 use parser::parse_file_to_hir;
 use specialize::{
     LIFTED_LAMBDA_BASE, MonoArm, MonoBuiltinCtor, MonoCallOrigin, MonoContract, MonoEntry,
-    MonoExpr, MonoExprArm, MonoExprKind, MonoFunction, MonoFunctionOrigin, MonoId, MonoIntrinsic,
-    MonoItem, MonoModule, MonoParam, MonoPat, MonoPatKind, MonoRuntimeMainOrigin, MonoStmt,
-    MonoStmtKind, MonoStorageIndexKind, collect_leaking_let_stmts, decode_string_literal,
+    MonoExpr, MonoExprArm, MonoExprKind, MonoFieldSlots, MonoFunction, MonoFunctionOrigin, MonoId,
+    MonoIntrinsic, MonoItem, MonoModule, MonoParam, MonoPat, MonoPatKind, MonoRuntimeMainOrigin,
+    MonoStmt, MonoStmtKind, MonoStorageIndexKind, collect_leaking_let_stmts, decode_string_literal,
 };
 
 use crate::{

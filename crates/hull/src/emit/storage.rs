@@ -42,27 +42,52 @@ impl<'db> Emitter<'db> {
     }
 
     /// The fields of a contract as declared, with the lowered and normalized
-    /// type of each. Only debug information reads them: they are built the way
+    /// type of each and the slot it is stored at when that is known. Only debug
+    /// information reads them: they are built the way
     /// [`Self::contract_storage_fields`] builds its types, and no pass depends
     /// on them.
-    pub(super) fn contract_field_facts(&mut self, def: DefId<'db>) -> Vec<FieldFacts<'db>> {
+    ///
+    /// A contract whose module sees std's field-access classes has the slots
+    /// that specialization computed. Any other contract has the slots that
+    /// [`Self::contract_storage_fields`] assigns, which are the ones its field
+    /// accesses are lowered to.
+    pub(super) fn contract_field_facts(
+        &mut self,
+        contract: &MonoContract<'db>,
+    ) -> Vec<FieldFacts<'db>> {
+        let def = contract.def;
+        let assigned = match &contract.field_slots {
+            MonoFieldSlots::ByDeclaration => Some(self.contract_storage_fields(def)),
+            MonoFieldSlots::Evaluated(_) => None,
+        };
         let module = parse_file_to_hir(self.db, def.file(self.db)).module(self.db);
-        let Some(contract) = find_contract(self.db, module, def) else {
+        let Some(declaration) = find_contract(self.db, module, def) else {
             return Vec::new();
         };
         let resolutions = storage_item_type_facts(self.db, module);
         let lowerer =
             TypeLowering::from_item_resolutions(self.db, &resolutions, BinderEnv::empty());
         let mut normalizer = AliasNormalizer::new(self.db, module, &resolutions);
-        contract
+        declaration
             .fields(self.db)
             .iter()
             .enumerate()
-            .map(|(index, field)| FieldFacts {
-                name: field.name().atom().text(self.db).to_owned(),
-                declaration: field.name().span(self.db),
-                ty: normalizer.normalize_ty(lowerer.lower_field(field).ty),
-                index,
+            .map(|(index, field)| {
+                let name = field.name().atom().text(self.db).to_owned();
+                let slot = match (&contract.field_slots, &assigned) {
+                    (MonoFieldSlots::Evaluated(slots), _) => slots.get(index).copied().flatten(),
+                    (MonoFieldSlots::ByDeclaration, Some(assigned)) => assigned
+                        .get(&name)
+                        .and_then(|field| u64::try_from(field.slot).ok()),
+                    (MonoFieldSlots::ByDeclaration, None) => None,
+                };
+                FieldFacts {
+                    name,
+                    declaration: field.name().span(self.db),
+                    ty: normalizer.normalize_ty(lowerer.lower_field(field).ty),
+                    index,
+                    slot,
+                }
             })
             .collect()
     }

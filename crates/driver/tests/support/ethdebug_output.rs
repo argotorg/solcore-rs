@@ -26,9 +26,12 @@ pub fn std_root() -> PathBuf {
     repo_root().join("std")
 }
 
+static TEMP_COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 pub fn temp_dir(label: &str) -> PathBuf {
+    let count = TEMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     std::env::temp_dir().join(format!(
-        "solcore-driver-ethdebug-{label}-{}-{}",
+        "solcore-driver-ethdebug-{label}-{}-{count}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -157,6 +160,16 @@ impl Drop for Case {
 /// Runs the driver in `source_dir` on `main.sol` with `flags`, writing to a new
 /// output directory. Panics with the driver's stderr when it fails.
 pub fn compile(source_dir: &Path, flags: &[&str]) -> Output {
+    try_compile(source_dir, flags).unwrap_or_else(|stderr| {
+        panic!(
+            "driver failed on {}\nstderr:\n{stderr}",
+            source_dir.display()
+        )
+    })
+}
+
+/// Like [`compile`], with the driver's stderr as the error when it fails.
+pub fn try_compile(source_dir: &Path, flags: &[&str]) -> Result<Output, String> {
     let dir = temp_dir("out");
     let result = Command::new(env!("CARGO_BIN_EXE_solcore-driver"))
         .current_dir(source_dir)
@@ -168,13 +181,12 @@ pub fn compile(source_dir: &Path, flags: &[&str]) -> Output {
         .arg("main.sol")
         .output()
         .expect("run driver");
-    assert!(
-        result.status.success(),
-        "driver failed on {}\nstderr:\n{}",
-        source_dir.display(),
-        String::from_utf8_lossy(&result.stderr)
-    );
-    Output { dir }
+    let output = Output { dir };
+    if result.status.success() {
+        Ok(output)
+    } else {
+        Err(String::from_utf8_lossy(&result.stderr).into_owned())
+    }
 }
 
 /// The files the driver wrote. The directory is removed when this is dropped.

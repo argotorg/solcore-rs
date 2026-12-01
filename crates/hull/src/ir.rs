@@ -147,6 +147,10 @@ pub struct FieldFacts<'db> {
     pub ty: hir_ty::Ty<'db>,
     /// The position among the contract's fields.
     pub index: usize,
+    /// The storage slot that specialization computed for the field, or that
+    /// lowering assigns it when the contract sees none of std's field-access
+    /// classes. `None` when the slot is not known to be a constant.
+    pub slot: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
