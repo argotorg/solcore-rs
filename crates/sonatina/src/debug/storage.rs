@@ -1,34 +1,40 @@
 //! Contract storage fields as the variables of a runtime program.
 //!
-//! A field is listed with its type whenever the type has a description. It gets
-//! a pointer only when its place is known for certain: every field before it is
-//! exactly one slot, so its slot is its declaration index. Hull assigns a slot
-//! by declaration index, and the specializer (a contract whose module sees
-//! std's field-access classes) sums std's `StorageSize` over the earlier fields;
-//! the two agree only while every size is 1, which is why `()` (size 0 in std,
-//! one slot in Hull) is treated as of unknown size.
+//! A field is listed with its type whenever the type has a description. Where
+//! it is stored is not worked out here: the specializer folds the `StorageSize`
+//! of the fields declared before it (std's product instance sums them) and
+//! records the slot it gets, and for a contract that sees none of std's
+//! field-access classes Hull records the slot it assigns, the declaration index.
+//! A field has a slot in `FieldFacts` when that number is a constant of the
+//! compiler, and none after a field whose size it cannot fold.
 //!
-//! The size table is that of std's explicit `StorageSize` instances that return
-//! 1 (`std/std.sol`: `word`, `uint256`, `bytes32`, `address`, `string`,
-//! `memory<string>`, `bytes`, `memory<bytes>`, `mapping` and `array`). std also
-//! has explicit instances for `uint8` to `uint128` and `int8` to `int256`, each
-//! returning 1, but they are left out of the table to keep it short, so a field
-//! after one of them has no pointer. A `bool` and a user data type have no
-//! explicit instance; their size comes from the type's representation, which is
-//! not known here, so no later field gets a pointer.
+//! A field with a slot gets a pointer when std stores its type as the whole word
+//! that the program holds for it, in a slot of its own, with nothing packed
+//! beside it: `word`, `bool` (`0` or `1`), `uint8` to `uint256`, `int8` to
+//! `int256`, `bytes32` and `address` (`StorageType` and `CanStore` in
+//! `std/std.sol`, `std/unsigned.sol` and `std/signed.sol` store the `rep` word
+//! with `sstore`). A type description does not truncate such a type to its width,
+//! so the pointer is the whole slot. A mapping from one-word keys to one-word
+//! values has no bytes of its own, and its entries are reached through a pointer
+//! template that starts at the slot.
 //!
-//! Limitation: a pointer says where the whole word is when the field is a
-//! `word`, `uint256`, `bytes32` or `address`. A `bool`, a `string` or a user
-//! type has a type and no pointer; a mapping has no bytes of its own, and its
-//! entries are reached through a pointer template.
+//! Limitation: a user data type, a tuple, a `string`, a `bytes` or an array has a
+//! type, and a slot when its place is known, and no pointer. Which slots a user
+//! data type takes, and how it fills them, is decided by its `StorageSize` and
+//! `CanStore` instances, which the compiler may derive or the program may write.
+//!
+//! The debug writer does not guess a size anywhere: a slot is a fact it is given.
 
 use ethdebug::{Pointer, Template, Variable, is_pointer_identifier};
-use hir_ty::{BuiltinTyCtor, Ty, TyCtor, TyKind, UserTyCtorKind, is_canonical_std_def_named};
+use hir_ty::{
+    BuiltinTyCtor, Ty, TyCtor, TyKind, UserTyCtorKind, is_canonical_std_def_named,
+    is_canonical_std_module_def_named,
+};
 use hull::FieldFacts;
 
 use super::{
     Resources,
-    types::{Env, locate},
+    types::{Env, holds_one_word, locate},
 };
 
 /// What the variables of contract `contract` are: the list for every
@@ -49,12 +55,9 @@ pub(super) fn fields<'db>(
         per_instruction: Vec::new(),
         program: Vec::new(),
     };
-    // The slot of the next field, while every field so far has a size std states.
-    let mut slot = Some(0u64);
     for field in facts {
         let ty = field.ty;
-        let own_slot = slot.filter(|_| one_word(env, ty) || mapping_parts(env, ty).is_some());
-        if let (Some(slot), Some((key, value))) = (own_slot, mapping_parts(env, ty))
+        if let (Some(slot), Some((key, value))) = (field.slot, mapping_parts(env, ty))
             && one_word(env, key)
             && one_word(env, value)
         {
@@ -65,8 +68,9 @@ pub(super) fn fields<'db>(
                 resources.add_template(name, Template::MappingEntry { slot });
             }
         }
-        let pointer = own_slot
-            .filter(|_| one_word(env, ty))
+        let pointer = field
+            .slot
+            .filter(|_| stored_as_whole_word(env, ty))
             .map(|slot| Pointer::Storage {
                 name: field.name.clone(),
                 slot,
@@ -82,9 +86,6 @@ pub(super) fn fields<'db>(
             ..variable.clone()
         });
         out.per_instruction.push(variable);
-        slot = slot
-            .zip(storage_size(env, ty))
-            .map(|(slot, size)| slot + size);
     }
     out
 }
@@ -117,6 +118,33 @@ fn one_word<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> bool {
         .any(|name| is_std(env, ty, name, 0))
 }
 
+/// Whether std stores a value of `ty` as the whole word that the program holds
+/// for it, alone in its slot: the types of `holds_one_word` (`word`, `bool`,
+/// `uint8` to `uint256`, `bytes32`, `address`) and the signed integers, which are
+/// a struct of that one word.
+fn stored_as_whole_word<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> bool {
+    holds_one_word(env, ty) || is_signed_int(env, ty)
+}
+
+/// `int8` to `int256` of `std/signed.sol`.
+fn is_signed_int<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> bool {
+    match ty.kind(env.db) {
+        TyKind::Named {
+            ctor: TyCtor::User(user),
+            args,
+        } => {
+            user.kind == UserTyCtorKind::Adt
+                && args.is_empty()
+                && SIGNED
+                    .iter()
+                    .any(|name| is_canonical_std_module_def_named(env.db, user.def, "signed", name))
+        }
+        _ => false,
+    }
+}
+
+const SIGNED: [&str; 6] = ["int8", "int16", "int32", "int64", "int128", "int256"];
+
 fn mapping_parts<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> Option<(Ty<'db>, Ty<'db>)> {
     if !is_std(env, ty, "mapping", 2) {
         return None;
@@ -125,34 +153,6 @@ fn mapping_parts<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> Option<(Ty<'db>, Ty<'d
         TyKind::Named { args, .. } => Some((args[0], args[1])),
         _ => None,
     }
-}
-
-/// The slots of `ty`, when std's explicit `StorageSize` instance gives exactly 1.
-///
-/// Every size here is 1, so the slot of a field is its declaration index. That
-/// is the slot Hull assigns and the sum the specializer folds, so the pointer
-/// does not depend on which of the two lowers the field access. `()` is left
-/// out: std sizes it 0 and Hull gives it a slot.
-fn storage_size<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> Option<u64> {
-    let db = env.db;
-    match ty.kind(db) {
-        TyKind::Named {
-            ctor: TyCtor::Builtin(BuiltinTyCtor::Word),
-            args,
-        } if args.is_empty() => return Some(1),
-        _ => {}
-    }
-    let std_one = ["uint256", "bytes32", "address", "string", "bytes"]
-        .iter()
-        .any(|name| is_std(env, ty, name, 0));
-    let std_array = is_std(env, ty, "array", 1) || is_std(env, ty, "mapping", 2);
-    let reference = is_std(env, ty, "memory", 1)
-        && matches!(
-            ty.kind(db),
-            TyKind::Named { args, .. }
-                if is_std(env, args[0], "string", 0) || is_std(env, args[0], "bytes", 0)
-        );
-    (std_one || std_array || reference).then_some(1)
 }
 
 #[cfg(test)]
@@ -204,7 +204,7 @@ mod tests {
     }
 
     #[test]
-    fn a_field_has_a_pointer_when_its_slot_is_the_sum_of_sizes_std_states() {
+    fn a_field_has_a_pointer_when_it_is_a_whole_word_at_a_known_slot() {
         run_in_large_stack(|| {
             let (slots, resources, fields) = listed("Early");
             // `b` and `d` are one slot each in std, but are no whole word of
@@ -256,38 +256,59 @@ mod tests {
     }
 
     #[test]
-    fn no_field_after_one_of_unstated_size_has_a_pointer() {
+    fn a_field_after_a_bool_or_a_narrow_integer_has_a_pointer() {
         run_in_large_stack(|| {
-            // A `bool` has no explicit `StorageSize` instance, and the table leaves
-            // out std's instances for `uint8` and the other integer widths, so
-            // no field after either has a pointer.
+            // A `bool` and the integer types of std each take one whole slot, so
+            // the fields around them are in place. `b` and `c` are described as a
+            // number and a bool and have the pointers of the whole slot.
             let (slots, resources, _) = listed("AfterBool");
             assert_eq!(
                 slots,
-                named(&[("a", Some(0)), ("b", None), ("c", None), ("d", None)])
+                named(&[("a", Some(0)), ("b", Some(1)), ("c", Some(2)), ("d", None)])
             );
-            assert!(resources.templates().is_empty());
+            // `d` is a mapping of one-word keys and values, and has a template
+            // that starts at its slot.
+            assert_eq!(
+                resources.templates(),
+                [(
+                    "solcore$AfterBool$d$entry".to_owned(),
+                    Template::MappingEntry { slot: 3 }
+                )]
+            );
+            // `Types` begins with a `uint8`, a `bool`, an `address` and a
+            // `bytes32`, which have a pointer each; `text` is a reference to a
+            // string, `nested` a mapping of mappings and `words` an array.
             let (slots, resources, fields) = listed("Types");
-            assert!(slots.iter().all(|(_, slot)| slot.is_none()));
+            assert_eq!(
+                slots,
+                named(&[
+                    ("small", Some(0)),
+                    ("flag", Some(1)),
+                    ("owner", Some(2)),
+                    ("hash", Some(3)),
+                    ("text", None),
+                    ("nested", None),
+                    ("words", None),
+                ])
+            );
             assert!(resources.templates().is_empty());
             assert_eq!(fields.per_instruction.len(), 7);
         });
     }
 
     #[test]
-    fn no_field_after_a_unit_field_has_a_pointer() {
+    fn a_field_after_a_unit_field_has_the_slot_of_the_module_that_places_it() {
         run_in_large_stack(|| {
-            // Hull gives `u` a slot and std sizes it 0, so `w` is at slot 2 where
-            // Hull lowers the access and at slot 1 where the specializer does.
-            // `w` has no pointer; `v`, before the unit field, keeps its own.
-            for case in ["no-std", "types"] {
+            // A module that sees std sizes `()` as 0, so `w` is at slot 1. Hull
+            // gives the unit field a slot, so `w` is at slot 2 where Hull lowers
+            // the access. The unit field has a slot and no pointer in neither.
+            for (case, w) in [("no-std", 2), ("types", 1)] {
                 let (slots, _, fields) = listed_in(case, "AfterUnit");
                 assert_eq!(
                     slots,
-                    named(&[("v", Some(0)), ("u", None), ("w", None)]),
+                    named(&[("v", Some(0)), ("u", None), ("w", Some(w))]),
                     "{case}"
                 );
-                // `w` is still listed, with its type.
                 assert!(fields.per_instruction[2].ty.is_some(), "{case}");
             }
         });
@@ -299,8 +320,8 @@ mod tests {
             let (slots, _, fields) = listed_in("no-std", "Tagged");
             // `Shape` (three constructors) and `Holder` (a struct that holds it)
             // have no type; `Flip` (two constructors) has one. A field with no
-            // type is still listed, and fields around it keep their pointers
-            // where every earlier field is one word.
+            // type is still listed, and the fields around it have the pointers
+            // of the slots Hull gave them.
             assert_eq!(
                 slots,
                 named(&[
@@ -308,7 +329,7 @@ mod tests {
                     ("s", None),
                     ("h", None),
                     ("f", None),
-                    ("w", None)
+                    ("w", Some(4))
                 ])
             );
             let has_type: Vec<bool> = fields

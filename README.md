@@ -230,12 +230,19 @@ What the programs describe:
   out, and a variable of that type is listed with its name only.
 - Storage fields. Each runtime instruction lists the contract's storage fields
   with their types, except a field that a local of the same name hides at an
-  instruction that lists locals (a jump lists none, so it lists every field). A
-  field of type `word`, `uint256`, `bytes32` or `address` has a storage location
-  when the slot is certain, which holds while every earlier field takes exactly
-  one slot. A mapping from a one-word key to a one-word value has a pointer
-  template that locates an entry from a key. Other fields have a type and no
-  location.
+  instruction that lists locals (a jump lists none, so it lists every field).
+  The compiler records the slot of each declared field: the number that the
+  `StorageSize` of the earlier fields adds up to, as the code of the contract
+  computes it, or the declaration index for a program that does not use std. A
+  field has no slot when that number is not a constant the compiler can compute
+  (a `StorageSize` that reads storage or loops, a slot that does not fit 64
+  bits, or a type parameter of the contract in an earlier field), and neither
+  has any field after it. A field of type `word`, `bool`, `uint8` to `uint256`,
+  `int8` to `int256`, `bytes32` or `address` has a storage location, which names
+  the whole slot: std stores such a value as one word in a slot of its own. A
+  mapping from a one-word key to a one-word value has a pointer template that
+  locates an entry from a key. Other fields (structs, tuples, enums, strings,
+  arrays) have a type and no location.
 - Parameters and locals. Each runtime instruction of user and library code lists
   the parameters and local variables in scope, with name, declaration range and
   type. Generated code and the opcodes that jump list none. Bindings that exist

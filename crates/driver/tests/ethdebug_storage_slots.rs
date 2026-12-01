@@ -4,9 +4,8 @@
 //! Each case compiles a fixture, deploys one of its contracts in revm and calls
 //! it. The call assigns known values to storage fields. The checks:
 //!
-//! 1. exactly the expected fields have a storage pointer, and a pointer names
-//!    the slot at the field's declaration index (the slot that holds the field
-//!    when every earlier field takes one slot);
+//! 1. exactly the expected fields have a storage pointer, each at the slot the
+//!    case states, and no two pointers name the same slot;
 //! 2. the word in the slot that a pointer names is the value the program
 //!    assigned to that field, or 0 for a field it never assigned;
 //! 3. for a mapping with a pointer template, the word in the slot that the
@@ -32,16 +31,18 @@ struct Case {
     contract: &'static str,
     /// Whether the contract dispatches on a selector (it imports `std.dispatch`).
     dispatches: bool,
-    /// The fields that must have a storage pointer, in declaration order.
-    pointers: &'static [&'static str],
+    /// The fields that must have a storage pointer, in declaration order, and the
+    /// slot of each.
+    pointers: &'static [(&'static str, u64)],
     /// A field with a pointer and the word its slot holds after the call.
-    held: &'static [(&'static str, u64)],
+    held: &'static [(&'static str, Held)],
     /// A mapping field with a template, a key and the word the entry holds.
-    entries: &'static [(&'static str, Key, u64)],
-    /// Mapping fields that have a template; every other has none.
-    templates: &'static [&'static str],
+    entries: &'static [(&'static str, Key, Held)],
+    /// Mapping fields that have a template, each with the slot that the
+    /// template starts from; every other mapping has none.
+    templates: &'static [(&'static str, u64)],
     /// Slots that the program wrote for fields without a pointer, and the words.
-    unlocated: &'static [(u64, u64)],
+    unlocated: &'static [(u64, Held)],
 }
 
 #[derive(Clone, Copy)]
@@ -50,46 +51,70 @@ enum Key {
     Caller,
 }
 
+/// A word that a slot holds.
+#[derive(Clone, Copy)]
+enum Held {
+    /// The number.
+    Number(u64),
+}
+
+impl Held {
+    fn word(self) -> U256 {
+        match self {
+            Held::Number(n) => U256::from(n),
+        }
+    }
+}
+
+const fn n(value: u64) -> Held {
+    Held::Number(value)
+}
+
 const CASES: &[Case] = &[
     Case {
         fixture: "storage-slots",
         contract: "Slots",
         dispatches: true,
-        pointers: &["first", "owner", "second", "digest", "last"],
+        pointers: &[
+            ("first", 0),
+            ("owner", 1),
+            ("second", 2),
+            ("digest", 3),
+            ("last", 7),
+        ],
         held: &[
-            ("first", 11),
-            ("owner", 0x22),
-            ("second", 33),
-            ("digest", 44),
-            ("last", 55),
+            ("first", n(11)),
+            ("owner", n(0x22)),
+            ("second", n(33)),
+            ("digest", n(44)),
+            ("last", n(55)),
         ],
         entries: &[
-            ("balances", Key::Word(0x66), 66),
-            ("marks", Key::Word(7), 77),
+            ("balances", Key::Word(0x66), n(66)),
+            ("marks", Key::Word(7), n(77)),
         ],
-        templates: &["balances", "marks"],
+        templates: &[("balances", 5), ("marks", 6)],
         unlocated: &[],
     },
-    // A bool has no explicit size in std, so nothing after it is known.
+    // A bool is one whole slot in std, so the fields after it are in place.
     Case {
         fixture: "storage-slots",
         contract: "AfterBool",
         dispatches: true,
-        pointers: &["head"],
-        held: &[("head", 1)],
-        entries: &[],
-        templates: &[],
-        // `flag` at slot 1, `tail` at slot 2.
-        unlocated: &[(1, 1), (2, 3)],
+        pointers: &[("head", 0), ("flag", 1), ("tail", 2)],
+        held: &[("head", n(1)), ("flag", n(1)), ("tail", n(3))],
+        entries: &[("marks", Key::Word(5), n(9))],
+        templates: &[("marks", 3)],
+        unlocated: &[],
     },
     Case {
         fixture: "storage-fields",
         contract: "StorageFields",
         dispatches: true,
-        pointers: &["count", "untouched"],
-        held: &[("count", 17), ("untouched", 0)],
-        entries: &[("balances", Key::Caller, 17)],
-        templates: &["balances"],
+        pointers: &[("count", 0), ("untouched", 1)],
+        held: &[("count", n(17)), ("untouched", n(0))],
+        entries: &[("balances", Key::Caller, n(17))],
+        templates: &[("balances", 3)],
         unlocated: &[],
     },
     // A module that sees no std class: slots follow the declaration order, and
@@ -98,61 +123,67 @@ const CASES: &[Case] = &[
         fixture: "no-std",
         contract: "AfterUnit",
         dispatches: false,
-        pointers: &["v"],
-        held: &[("v", 3)],
+        pointers: &[("v", 0), ("w", 2)],
+        held: &[("v", n(3)), ("w", n(7))],
         entries: &[],
         templates: &[],
-        unlocated: &[(2, 7)],
+        unlocated: &[],
     },
     Case {
         fixture: "no-std",
         contract: "Tagged",
         dispatches: false,
-        pointers: &["a"],
-        held: &[("a", 5)],
+        pointers: &[("a", 0), ("w", 4)],
+        held: &[("a", n(5)), ("w", n(9))],
         entries: &[],
         templates: &[],
-        unlocated: &[(4, 9)],
+        unlocated: &[],
     },
     // The size table of std: strings, memory strings and mappings take one slot.
     Case {
         fixture: "types",
         contract: "Early",
         dispatches: true,
-        pointers: &["a", "c", "h"],
-        held: &[("a", 1), ("c", 3), ("h", 8)],
+        pointers: &[("a", 0), ("c", 2), ("h", 7)],
+        held: &[("a", n(1)), ("c", n(3)), ("h", n(8))],
         entries: &[],
-        templates: &["e"],
+        templates: &[("e", 4)],
         unlocated: &[],
     },
     Case {
         fixture: "types",
         contract: "AfterBool",
         dispatches: true,
-        pointers: &["a"],
-        held: &[("a", 1)],
+        pointers: &[("a", 0), ("b", 1), ("c", 2)],
+        held: &[("a", n(1)), ("b", n(0)), ("c", n(3))],
         entries: &[],
-        templates: &[],
-        unlocated: &[(2, 3)],
+        templates: &[("d", 3)],
+        unlocated: &[],
     },
     // A `()` field is one slot in Hull and none in std: a module that sees std
-    // gives the field after it no pointer.
+    // puts the field after it at the next slot.
     Case {
         fixture: "types",
         contract: "AfterUnit",
         dispatches: true,
-        pointers: &["v"],
-        held: &[("v", 3)],
+        pointers: &[("v", 0), ("w", 1)],
+        held: &[("v", n(3)), ("w", n(7))],
         entries: &[],
         templates: &[],
-        unlocated: &[(1, 7)],
+        unlocated: &[],
     },
+    // Fields of types that std stores as a whole word each, none of them written.
     Case {
         fixture: "types",
         contract: "Types",
         dispatches: true,
-        pointers: &[],
-        held: &[],
+        pointers: &[("small", 0), ("flag", 1), ("owner", 2), ("hash", 3)],
+        held: &[
+            ("small", n(0)),
+            ("flag", n(0)),
+            ("owner", n(0)),
+            ("hash", n(0)),
+        ],
         entries: &[],
         templates: &[],
         unlocated: &[],
@@ -209,16 +240,35 @@ fn run(case: &Case) {
         let pointer = variable.get("pointer")?;
         assert_eq!(pointer["location"], "storage", "{name}: {variable}");
         assert_eq!(pointer["name"], field, "{name}: {variable}");
+        // A pointer names a whole slot.
+        assert!(
+            pointer.get("offset").is_none() && pointer.get("length").is_none(),
+            "{name}: {variable}"
+        );
         Some(U256::from(pointer["slot"].as_u64().unwrap()))
     };
 
     // 1. Which fields have a pointer, and where it points.
-    let with_pointer: Vec<&str> = fields
+    let with_pointer: Vec<(&str, u64)> = fields
         .iter()
         .filter(|variable| variable.get("pointer").is_some())
-        .map(|variable| variable["identifier"].as_str().unwrap())
+        .map(|variable| {
+            (
+                variable["identifier"].as_str().unwrap(),
+                variable["pointer"]["slot"].as_u64().unwrap(),
+            )
+        })
         .collect();
-    assert_eq!(with_pointer, case.pointers, "{name}: fields with a pointer");
+    assert_eq!(
+        with_pointer, case.pointers,
+        "{name}: fields with a pointer, and their slots"
+    );
+    // The slots of pointers, and of the starts of mapping templates, are all
+    // different: std shares no slot between fields.
+    let mut taken: Vec<u64> = case.pointers.iter().map(|(_, slot)| *slot).collect();
+    taken.extend(case.templates.iter().map(|(_, slot)| *slot));
+    let distinct: BTreeSet<u64> = taken.iter().copied().collect();
+    assert_eq!(distinct.len(), taken.len(), "{name}: overlapping slots");
 
     // Run `main()` once.
     let data = if case.dispatches {
@@ -234,15 +284,9 @@ fn run(case: &Case) {
         let slot = slot_of(field).unwrap_or_else(|| panic!("{name}: `{field}` has no pointer"));
         assert_eq!(
             stored(slot),
-            U256::from(*value),
+            value.word(),
             "{name}: the slot {slot} that `{field}` advertises"
         );
-    }
-    // The slot of a pointer is the declaration index of its field.
-    for (index, field) in fields.iter().enumerate() {
-        if let Some(slot) = slot_of(field["identifier"].as_str().unwrap()) {
-            assert_eq!(slot, U256::from(index), "{name}: slot of `{field}`");
-        }
     }
     // 3. The entries of mappings.
     let templates = resources["pointers"].as_object().unwrap();
@@ -253,9 +297,18 @@ fn run(case: &Case) {
         .collect();
     assert_eq!(
         found,
-        case.templates.iter().copied().collect(),
+        case.templates.iter().map(|(field, _)| *field).collect(),
         "{name}: mappings with a template"
     );
+    for (field, slot) in case.templates {
+        let template = &templates[&format!("{prefix}{field}$entry")];
+        // The slot of the mapping is the base of the hash of an entry.
+        assert_eq!(
+            template["for"]["slot"]["~keccak256"][0],
+            serde_json::json!({"~wordsized": slot}),
+            "{name}: the slot that the template of `{field}` starts from"
+        );
+    }
     for (field, key, value) in case.entries {
         let template = &templates[&format!("{prefix}{field}$entry")];
         assert_eq!(template["expect"], serde_json::json!(["key"]));
@@ -267,7 +320,7 @@ fn run(case: &Case) {
         let slot = U256::from_be_slice(&evaluate(&template["for"]["slot"], key));
         assert_eq!(
             stored(slot),
-            U256::from(*value),
+            value.word(),
             "{name}: the entry of `{field}` that its template locates"
         );
     }
@@ -275,7 +328,7 @@ fn run(case: &Case) {
     for (slot, value) in case.unlocated {
         assert_eq!(
             stored(U256::from(*slot)),
-            U256::from(*value),
+            value.word(),
             "{name}: slot {slot}"
         );
     }
