@@ -1787,6 +1787,14 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         self.contract_field_resolution(base).map(|_| base)
     }
 
+    /// The storage reference to field `f` and the type of `f`, when `expr` is
+    /// `s.f` on a contract field `s` whose struct has the derived storage
+    /// layout.
+    ///
+    /// The derived impls store the fields in declaration order, each one
+    /// `StorageSize` slots after the field before it. The slot of `f` is then
+    /// the storage size of the contract fields before `s` followed by the
+    /// fields of the struct before `f`.
     fn struct_storage_field_ref(
         &mut self,
         expr: Id<Expr<'db>>,
@@ -1805,7 +1813,7 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
             .collect::<Vec<_>>();
         let struct_ty = self.subst.apply_ty(self.driver.db, self.expr_ty(base)?);
         let struct_ty = self.normalize_body_ty(struct_ty);
-        if !self.struct_storage_layout_is_derived(struct_ty, &field_tys, span) {
+        if !self.struct_storage_layout_is_derived(struct_ty, span) {
             return None;
         }
         let mut prefix = self.contract_field_tys(field_id, span)?;
@@ -1815,12 +1823,14 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         Some((self.storage_ref_after(&prefix, field_ty, span)?, field_ty))
     }
 
-    fn struct_storage_layout_is_derived(
-        &mut self,
-        struct_ty: Ty<'db>,
-        field_tys: &[Ty<'db>],
-        span: Span<'db>,
-    ) -> bool {
+    /// Whether `struct_ty` is stored through the compiler-derived impls.
+    ///
+    /// The derived `CanStore` impl stores the derived `Generic` representation
+    /// of the struct, and the product impl of `std.StorageGeneric` places the
+    /// fields of that representation one after another. A hand-written
+    /// `CanStore` or `Generic` impl may lay the fields out differently, so a
+    /// struct that has one is loaded and stored as a whole.
+    fn struct_storage_layout_is_derived(&mut self, struct_ty: Ty<'db>, span: Span<'db>) -> bool {
         let db = self.driver.db;
         let TyKind::Named {
             ctor: TyCtor::User(user),
@@ -1851,7 +1861,15 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         };
         self.driver
             .resolve_generic_instance(&info, struct_ty)
-            .is_some_and(|generic| generic.rep == product_rep_ty(db, field_tys))
+            .is_some_and(|generic| {
+                matches!(
+                    generic.evidence,
+                    Evidence::Derived {
+                        kind: DerivedClauseKind::Generic { .. },
+                        ..
+                    }
+                )
+            })
     }
 
     fn struct_storage_field_store(
@@ -2275,6 +2293,8 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         self.storage_ref_after(&field_tys[..field.index.as_usize()], field_ty, span)
     }
 
+    /// A `storage<field_ty>` reference to the slot after the storage of the
+    /// `prefix` types: the `StorageSize` of their right-nested product.
     fn storage_ref_after(
         &mut self,
         prefix: &[Ty<'db>],
@@ -3430,16 +3450,4 @@ fn ty_is_calldata_array<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
             args,
         } if args.len() == 1 && is_canonical_std_def_named(db, array.def, "array")
     )
-}
-
-fn product_rep_ty<'db>(db: &'db dyn Db, fields: &[Ty<'db>]) -> Ty<'db> {
-    match fields {
-        [] => Ty::unit(db),
-        [field] => *field,
-        [first, rest @ ..] => Ty::named(
-            db,
-            TyCtor::Builtin(BuiltinTyCtor::Pair),
-            vec![*first, product_rep_ty(db, rest)],
-        ),
-    }
 }
