@@ -6,6 +6,10 @@ function main(input: word) returns (word) {
     match (input) {
         case arm { let armLocal = arm; arm; }
     }
+    match (input) {
+        case 0 { let zeroLocal = input; zeroLocal; }
+        default { let defaultLocal = input; defaultLocal; }
+    }
     let closure = lam (nested: word) -> word { nested; return nested; };
     return later;
 }
