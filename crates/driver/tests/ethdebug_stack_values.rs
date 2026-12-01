@@ -978,6 +978,48 @@ const ENTRIES: &[Entry] = &[
         pointers: 0,
     },
     Entry {
+        fixture: "types",
+        contract: "Wide",
+        calls: MAIN,
+        once: &[(Some("contract Wide"), "function main(")],
+        pointers: 0,
+    },
+    // Contracts that hold an enumeration of two, three or five constructors, and
+    // the locals of those types: none has a stack location.
+    Entry {
+        fixture: "case-types",
+        contract: "Lights",
+        calls: &[
+            ("setHead()", &[]),
+            ("setTail()", &[]),
+            ("setRed()", &[]),
+            ("setGreen()", &[]),
+        ],
+        once: &[],
+        pointers: 0,
+    },
+    Entry {
+        fixture: "case-types",
+        contract: "Dirs",
+        calls: &[("setNorth()", &[]), ("setEast()", &[]), ("setSouth()", &[])],
+        once: &[],
+        pointers: 0,
+    },
+    Entry {
+        fixture: "case-types",
+        contract: "Days",
+        calls: &[("setMon()", &[]), ("setFri()", &[])],
+        once: &[],
+        pointers: 0,
+    },
+    Entry {
+        fixture: "case-types",
+        contract: "Locals",
+        calls: MAIN,
+        once: &[(Some("contract Locals"), "function main(")],
+        pointers: 0,
+    },
+    Entry {
         fixture: "no-std",
         contract: "WithBool",
         calls: &[("", &[])],

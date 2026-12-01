@@ -46,8 +46,9 @@ const STORAGE_FIELDS: &str = "tests/ethdebug/storage-fields";
 /// statements (see `origin_listed_locals_follow_name_resolution`). Each minimum is
 /// about half of what the fixture lists today. A fixture without a line here
 /// fails the test, so that a new fixture gets a minimum.
-const MINIMUM_LISTINGS: [(&str, usize); 9] = [
+const MINIMUM_LISTINGS: [(&str, usize); 10] = [
     ("calls", 900),
+    ("case-types", 1900),
     ("storage-layout", 600),
     ("storage-custom", 400),
     ("storage-fields", 500),

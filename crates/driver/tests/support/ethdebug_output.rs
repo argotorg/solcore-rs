@@ -650,3 +650,119 @@ pub fn edited_std(label: &str, edits: &[(&str, &str)]) -> PathBuf {
     fs::write(&path, text).expect("write std.sol");
     dir
 }
+
+/// The type that a variable's `type` member stands for: the entry of the
+/// resources' type table when it is `{"id": ...}`, and the member itself when the
+/// type is written in place.
+pub fn resolve_type<'a>(types: &'a Value, ty: &'a Value) -> &'a Value {
+    match ty.get("id").and_then(Value::as_str) {
+        Some(id) => &types[id],
+        None => ty,
+    }
+}
+
+/// How many variants a type is or contains, with the number of cases of the
+/// widest one: `None` when it holds no variant. A type is followed through the
+/// type table, so a data type that holds itself is visited once.
+pub fn widest_variant(types: &Value, ty: &Value) -> Option<usize> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut pending = vec![ty];
+    let mut widest = None;
+    while let Some(value) = pending.pop() {
+        match value {
+            Value::Object(object) => {
+                if let (1, Some(id)) = (object.len(), object.get("id").and_then(Value::as_str)) {
+                    if seen.insert(id.to_owned()) {
+                        pending.push(&types[id]);
+                    }
+                    continue;
+                }
+                if object.get("kind") == Some(&Value::from("variant")) {
+                    let cases = object["cases"].as_array().map_or(0, Vec::len);
+                    widest = widest.max(Some(cases));
+                }
+                pending.extend(object.values());
+            }
+            Value::Array(items) => pending.extend(items),
+            _ => {}
+        }
+    }
+    widest
+}
+
+/// The variables of the runtime programs of `output` whose type is, or contains,
+/// a variant, counted by the cases of the widest variant they hold (at most two, or
+/// three or more), and the names of those among them that have a pointer. The
+/// pointer templates of the resources document locate the entries of a mapping
+/// field (`solcore$<contract>$<field>$entry`); `with_template` names those whose
+/// field has a type that holds a variant, and `templates` counts all that were
+/// looked up.
+#[derive(Default)]
+pub struct VariantVariables {
+    pub at_most_two: usize,
+    pub three_or_more: usize,
+    pub with_pointer: Vec<String>,
+    pub templates: usize,
+    pub with_template: Vec<String>,
+}
+
+pub fn variant_variables(output: &Output) -> VariantVariables {
+    let resources = output.resources();
+    let types = &resources["types"];
+    let mut found = VariantVariables::default();
+    for contract in output.contracts() {
+        let [_, (runtime, _)] = output.programs(&contract);
+        let mut lists: Vec<&Value> = vec![&runtime["context"]["variables"]];
+        lists.extend(
+            runtime["instructions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|instruction| &instruction["context"]["variables"]),
+        );
+        for variable in lists.into_iter().filter_map(Value::as_array).flatten() {
+            let Some(ty) = variable.get("type") else {
+                continue;
+            };
+            match widest_variant(types, ty) {
+                None => continue,
+                Some(cases) if cases >= 3 => found.three_or_more += 1,
+                Some(_) => found.at_most_two += 1,
+            }
+            if variable.get("pointer").is_some() {
+                found
+                    .with_pointer
+                    .push(format!("{contract} {}", variable["identifier"]));
+            }
+        }
+    }
+    // A mapping field is located by a template that is named for its contract and
+    // field, and not by a pointer on the variable. The template is for a key and
+    // a value of one word, so the field's type must hold no variant.
+    for name in resources["pointers"].as_object().unwrap().keys() {
+        let Some((contract, field)) = name
+            .strip_prefix("solcore$")
+            .and_then(|rest| rest.strip_suffix("$entry"))
+            .and_then(|rest| rest.split_once('$'))
+        else {
+            continue;
+        };
+        let [_, (runtime, _)] = output.programs(contract);
+        let field = runtime["context"]["variables"]
+            .as_array()
+            .and_then(|variables| {
+                variables
+                    .iter()
+                    .find(|variable| variable["identifier"] == field)
+            })
+            .unwrap_or_else(|| panic!("`{name}` names no field of the runtime program"));
+        found.templates += 1;
+        if field
+            .get("type")
+            .is_some_and(|ty| widest_variant(types, ty).is_some())
+        {
+            found.with_template.push(name.clone());
+        }
+    }
+    found
+}
