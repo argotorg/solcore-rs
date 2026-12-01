@@ -260,9 +260,7 @@ work, under "Remaining work for the second goal". In short:
 - `StaticProfile` recognizes a strict subset on purpose. The general proof comes from the actual
   named and contextual compiler receipts, not from widening a recognizer or from a body-execution
   law.
-- `Covered` admits any transparent suffix after a block, a conditional or a match whose branches
-  all return; `Shape` recognizes one only when it is empty or itself returns.
-  Under a contextual metadata view, a projected write asks the original Source's route of its root
+- Under a contextual metadata view, a projected write asks the original Source's route of its root
   binder and a match its scrutinee's node type, which a view does not keep.
 - The expression closure covers a first subset, direct calls at any expression position and the
   builtin conversions. Indirect calls, the other builtin calls, methods, indices, tuples,
@@ -335,7 +333,7 @@ The tests are by subject under
 | `Accepted/Richer` | A body with declarations, plain assignments, an if/else, word operators and a returned pair, through the call root's reached twins in both directions at five words that take both branches |
 | `Accepted/HeaderElements` | Compiled `for` headers whose items write to an element: `itemsWith?` recognizes them as `ItemsShape` and `items_covered` covers them; it runs no flow |
 | `Accepted/HeaderWrites` | A body whose `for` headers write to an element, `a[i] = v`, `a[i] ~=;` and `a[i] += v`, through the call roots' reached twins in both directions at five words |
-| `Accepted/Fallthrough` | Four rows that end in a statement whose branches return (an if/else, a match with a default, one without, and a returning block before one no run reaches), through the call root's reached twins in both directions at five words |
+| `Accepted/Fallthrough` | Six rows that end in, or after, a statement whose branches return (an if/else, a match with a default, one without, a returning block before one no run reaches, and a returning block and an if/else each before an assignment no run reaches), through the call root's reached twins in both directions at five words |
 | `Accepted/NestedClosures` | Two rows whose closure bodies form closures (a lambda returning a lambda, and a lambda body that forms and applies its own), through `reached_of_lambda_family_nested` in both directions at three words |
 | `Accepted/Chained` | One session with four calls: `relay(7)`, `twice(2^256 - 1)`, `relay(0)` and the faulting `narrow(256)`, each later call from the session the one before it left, through the call roots' reached twins or their accepted variants and the `after_*` theorems |
 

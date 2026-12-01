@@ -71,7 +71,8 @@ obligations. None follows from agreement in a test corpus.
     chained public calls: every later call of a session at the call roots, from the history
     the earlier calls left (`Accepted/Chained`); and a richer instance: declarations,
     assignments, a conditional, operators and a pair (`Accepted/Richer`); and bodies that end
-    in a block, a conditional or a match whose branches all return (`Accepted/Fallthrough`).
+    in, or after, a block, a conditional or a match whose branches all return
+    (`Accepted/Fallthrough`).
   - Remaining: the remaining expression and statement forms (lambdas in match arms or nested
     in an expression, and closures over generalized locals among them).
 - **Hull public connections** ([Hull meaning preservation](hull-meaning-preservation.md)).
@@ -385,12 +386,12 @@ below come from running upstream's own test programs through Lean's native front
   - a literal at a program's type that implements the builtin `Int` is a call of that
     implementation's `fromInteger` on the literal's signed value
     (`ExpressionForm.fromIntegerLiteral`), and it compiles as that call. The compiler runs the
-    call once while compiling for each type and value, and refuses the program when the run
-    faults or does not finish, as upstream's `SC0409` and `SC0410` do. A literal whose run
-    cannot be made, as a method's cannot yet, is refused while compiling, where upstream
-    accepts one whose `fromInteger` succeeds. A literal at a type parameter that a builtin
-    integer type instantiates is that type's builtin literal, refused while compiling out of
-    the type's range. The meaning proofs do not cover the literal's lowering yet; its
+    call once while compiling for each type and value, in a function or a method, and refuses
+    the program when the run faults or does not finish, as upstream's `SC0409` and `SC0410`
+    do. Each run starts at a root of its own that no source names, so a run that reaches the
+    literal's own function or `main` runs that function. A literal at a type parameter that a
+    builtin integer type instantiates is that type's builtin literal, refused while compiling
+    out of the type's range. The meaning proofs do not cover the literal's lowering yet; its
     receipts come next.
 - **Lean keeps its own rule:**
   - mutually recursive data is accepted, as directly recursive data is;
@@ -415,6 +416,9 @@ below come from running upstream's own test programs through Lean's native front
     lambda that captures a runtime local is refused where upstream accepts it. A comptime
     local that reads its function's comptime parameter runs only within a run that reaches
     it, so a failure that upstream refuses while compiling can stay a revert at run time;
+  - a literal's run while compiling is the whole call of its `fromInteger`, where upstream's
+    diagnostics show it evaluating the call's compile-time part: a `fromInteger` that calls
+    the function holding the literal runs where upstream refuses it (`SC0411`);
   - a two-parameter trait named `Coerce` gives implicit coercions, which upstream does not
     have, and two of its impls overlap only where both arguments unify;
   - a function type holds its parameters as one product, so a function of one pair takes two

@@ -431,9 +431,10 @@ program.
   declared result type (`Shape.tail`), with every expression and key in a given predicate. A
   `for` header is a vector of the same declarations, expression items, refined writes and
   writes to one element of a local array (`ItemsShape`, checked by `itemsWith?`). A list that
-  may end without returning is a branch or block body, belongs to a Unit function, or ends
-  right after a block, a conditional or a match whose branches all return. `covered` shows
-  that every refined accepted tree of such a list whose
+  may end without returning is a branch or block body, belongs to a Unit function, or
+  follows a block, a conditional or a match whose branches all return, as a suffix that no
+  run reaches and that `covered` covers at a Unit result (`Shape.unit_of_branch`). `covered`
+  shows that every refined accepted tree of such a list whose
   match receipts are at admitted contexts (`Tree.MatchContexts`) is covered. At a match it
   gives the receipt's admitted context, the original Source view, and the covered branches and
   suffix. A refined tree keeps the unrefined assignment branch only for writes that are neither
@@ -623,10 +624,6 @@ On the accepted-body route above, the next connected steps are:
   - Derive the lambda shape of generalized initializers from the compiler's initializer receipt.
   - Derive the `Generalized` issuer at actual headers from the public diagnostic receipt, as
     `CellAwareNamedDiagnosticIssuer.of_prepared` does.
-  - Recognize in `Shape` a nonempty suffix after a block, a conditional or a match whose
-    branches all return; `Covered` already admits it, as the flows take the prefix's stopping
-    (`GenericLexicalStatements.Stopped`, or `CellAwareInvocationMatchSequences.NoFallthrough`
-    from `match_control`) in place of the suffix's bounds.
 - **Extend the expression closure beyond its first subset**, over the same actual accepted
   expression compiler.
   - Direct calls, the builtin conversions, mapping indices, builtin closures with their calls,
