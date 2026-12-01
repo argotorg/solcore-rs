@@ -300,7 +300,6 @@ mod tests {
     use super::*;
     use crate::{FunctionInfo, PcDebug};
 
-    const PUSH0: u8 = 0x5f;
     const PUSH1: u8 = 0x60;
     const SWAP1: u8 = 0x90;
 
@@ -451,6 +450,127 @@ mod tests {
         let map = vec![
             range((0, 1), "h", 0, None, ""),
             range((1, 3), "h", 0, Some(1), "return"),
+        ];
+        assert_eq!(described(&code, map, vec![info("h", 0)]), vec![]);
+    }
+
+    /// The range, in the unit `unit`.
+    fn in_unit(mut range: PcRange, unit: u32) -> PcRange {
+        range.debug.unit = Some(unit);
+        range
+    }
+
+    #[test]
+    fn a_push0_jump_to_an_entry_is_a_jump_that_is_no_call() {
+        // The entry is at offset 0, which a `PUSH0` reaches.
+        let code = vec![JUMPDEST, PUSH0, JUMP, JUMPDEST, SWAP1, JUMP];
+        let map = vec![
+            range((0, 1), "h", 0, None, ""),
+            range((1, 2), "h", 0, Some(1), ""),
+            range((2, 3), "h", 0, Some(1), ""),
+            range((3, 4), "h", 1, None, ""),
+            range((4, 6), "h", 1, Some(2), "return"),
+        ];
+        assert_eq!(described(&code, map, vec![info("h", 0)]), vec![]);
+    }
+
+    #[test]
+    fn a_jump_is_a_call_only_when_the_jumpdest_after_it_is_of_the_same_unit() {
+        // `f` calls `g`: the `JUMPDEST` after the `JUMP` has the machine
+        // instruction of the `JUMP`, in the same unit or in another one.
+        for (resume_unit, call) in [(1, true), (2, false)] {
+            let code = vec![
+                JUMPDEST, PUSH1, 6, PUSH1, 9, JUMP, JUMPDEST, SWAP1, JUMP, JUMPDEST, SWAP1, JUMP,
+            ];
+            let map = vec![
+                in_unit(range((0, 1), "f", 0, None, ""), 1),
+                in_unit(range((1, 3), "f", 0, Some(1), ""), 1),
+                in_unit(range((3, 5), "f", 0, Some(1), ""), 1),
+                in_unit(range((5, 6), "f", 0, Some(1), ""), 1),
+                in_unit(range((6, 7), "f", 0, Some(1), ""), resume_unit),
+                in_unit(range((7, 9), "f", 0, Some(2), "return"), 1),
+                in_unit(range((9, 10), "g", 0, None, ""), 2),
+                in_unit(range((10, 12), "g", 0, Some(1), "return"), 2),
+            ];
+            let at = described(&code, map, vec![info("f", 0), info("g", 0)]);
+            let invokes = at
+                .iter()
+                .filter(|(_, call)| matches!(call, Call::Invoke(_)))
+                .count();
+            assert_eq!(
+                (invokes, at.contains(&(11, Call::Return(1)))),
+                if call { (2, true) } else { (1, false) },
+                "resume unit {resume_unit}: {at:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_function_that_never_returns_is_called_by_a_jump_that_an_invalid_of_its_block_follows() {
+        // `f` calls `g`, which reverts and returns no address: the `INVALID` after
+        // the `JUMP` ends the block of the call, or begins another block.
+        for (block, call) in [(0, true), (1, false)] {
+            let code = vec![
+                JUMPDEST, PUSH1, 5, JUMP, INVALID, JUMPDEST, PUSH0, PUSH0, REVERT,
+            ];
+            let map = vec![
+                range((0, 1), "f", 0, None, ""),
+                range((1, 3), "f", 0, Some(1), ""),
+                range((3, 4), "f", 0, Some(1), ""),
+                range((4, 5), "f", block, Some(2), ""),
+                range((5, 6), "g", 0, None, ""),
+                range((6, 9), "g", 0, Some(1), "revert"),
+            ];
+            assert_eq!(
+                described(&code, map, vec![info("f", 0), info("g", 0)]),
+                if call {
+                    vec![
+                        (0, Call::Invoke(0)),
+                        (5, Call::Invoke(1)),
+                        (8, Call::Revert(1)),
+                    ]
+                } else {
+                    vec![(0, Call::Invoke(0))]
+                },
+                "the INVALID is in block {block}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_revert_run_is_held_to_what_a_return_run_is_held_to() {
+        // Each `REVERT` of a run reverts.
+        let code = vec![JUMPDEST, PUSH0, PUSH0, REVERT, REVERT];
+        let map = vec![
+            range((0, 1), "h", 0, None, ""),
+            range((1, 5), "h", 0, Some(1), "revert"),
+        ];
+        assert_eq!(
+            described(&code, map, vec![info("h", 0)]),
+            vec![
+                (0, Call::Invoke(0)),
+                (3, Call::Revert(0)),
+                (4, Call::Revert(0)),
+            ]
+        );
+        // A run that does not end in `REVERT` leaves the function undescribed.
+        let code = vec![JUMPDEST, PUSH0, PUSH0];
+        let map = vec![
+            range((0, 1), "h", 0, None, ""),
+            range((1, 3), "h", 0, Some(1), "revert"),
+        ];
+        assert_eq!(described(&code, map, vec![info("h", 0)]), vec![]);
+    }
+
+    #[test]
+    fn a_function_is_not_entered_at_a_byte_of_an_immediate() {
+        // Offset 1 holds the byte of a `JUMPDEST`, as the immediate of a `PUSH1`.
+        // Its return would be described with no invoke before it.
+        let code = vec![PUSH1, JUMPDEST, SWAP1, JUMP];
+        let map = vec![
+            range((0, 1), "z", 0, Some(1), ""),
+            range((1, 2), "h", 0, None, ""),
+            range((2, 4), "h", 0, Some(2), "return"),
         ];
         assert_eq!(described(&code, map, vec![info("h", 0)]), vec![]);
     }

@@ -46,7 +46,8 @@ const STORAGE_FIELDS: &str = "tests/ethdebug/storage-fields";
 /// statements (see `origin_listed_locals_follow_name_resolution`). Each minimum is
 /// about half of what the fixture lists today. A fixture without a line here
 /// fails the test, so that a new fixture gets a minimum.
-const MINIMUM_LISTINGS: [(&str, usize); 6] = [
+const MINIMUM_LISTINGS: [(&str, usize); 7] = [
+    ("calls", 900),
     ("storage-fields", 500),
     ("scopes", 800),
     ("stack-values", 500),
@@ -698,18 +699,20 @@ fn origin_locates_the_condition_of_an_if_and_leaves_the_jumps_out_of_its_arms_un
         }
         // The condition and its branch, an arm, and an unmapped jump out of the
         // arm; the `else` arm is entered by a second test of the condition. The
-        // `if` without an `else` ends in two unmapped jumps.
+        // `if` without an `else` ends in two unmapped jumps. The `+` of an arm is a
+        // call, which carries the range of the call expression, `r + uint256(10)`,
+        // not that of the assignment around it.
         assert_eq!(
             sequence,
             [
                 "x == uint256(1)",
-                "r = r + uint256(10);",
+                "r + uint256(10)",
                 "-",
                 "x == uint256(1)",
-                "r = r + uint256(20);",
+                "r + uint256(20)",
                 "-",
                 "r == uint256(11)",
-                "r = r + uint256(1);",
+                "r + uint256(1)",
                 "-",
                 "r == uint256(11)",
                 "-",

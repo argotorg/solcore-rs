@@ -372,9 +372,9 @@ pub fn opcode_name(opcode: u8) -> String {
 use std::collections::BTreeMap;
 
 use revm::{
-    Context, ExecuteCommitEvm, InspectCommitEvm, Inspector, MainBuilder, MainContext,
+    Context, InspectCommitEvm, Inspector, MainBuilder, MainContext,
     context::TxEnv,
-    context_interface::result::{ExecutionResult, Output as TxOutput},
+    context_interface::result::{ExecutionResult, Output as TxOutput, SuccessReason},
     database::InMemoryDB,
     interpreter::{Interpreter, interpreter_types::Jumps},
     primitives::{Address, Bytes, TxKind, U256, address, hardfork::SpecId, keccak256},
@@ -390,9 +390,13 @@ pub struct Step {
     pub stack: Vec<U256>,
 }
 
-/// Records the steps of the frame that runs the runtime code, once armed.
+/// Records the steps of the frame that runs `runtime`, once armed: the frame
+/// whose bytecode is `runtime` exactly, or, for `deployment`, starts with it
+/// (the creation code is followed by the constructor arguments). For a
+/// deployment `runtime` holds the creation code.
 struct Recorder {
     runtime: Vec<u8>,
+    deployment: bool,
     armed: bool,
     bound: bool,
     steps: Vec<Step>,
@@ -402,7 +406,12 @@ impl<CTX> Inspector<CTX> for Recorder {
     fn initialize_interp(&mut self, interp: &mut Interpreter, _: &mut CTX) {
         if self.armed {
             self.armed = false;
-            self.bound = interp.bytecode.original_byte_slice() == self.runtime;
+            let bytecode = interp.bytecode.original_byte_slice();
+            self.bound = if self.deployment {
+                bytecode.starts_with(&self.runtime)
+            } else {
+                bytecode == self.runtime
+            };
         }
     }
 
@@ -416,10 +425,29 @@ impl<CTX> Inspector<CTX> for Recorder {
     }
 }
 
+/// How a transaction ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exit {
+    Stop,
+    Return,
+    /// `REVERT`: the call failed and its changes were undone.
+    Revert,
+}
+
 /// What deploying a contract and calling it saw.
 pub struct Execution {
+    /// The steps of the creation code that the deployment ran.
+    pub creation: Vec<Step>,
     /// The steps of the runtime code of each call, in the order of the calls.
     pub calls: Vec<Vec<Step>>,
+    /// How each call ended, in the order of the calls.
+    pub exits: Vec<Exit>,
+    /// The number of bytes of revert data of each call, 0 for a call that did not
+    /// revert.
+    pub revert_data: Vec<usize>,
+    /// The words in the storage of the contract after each call, in the order of
+    /// the calls.
+    pub storage_after: Vec<BTreeMap<U256, U256>>,
     /// The words in the storage of the contract after the last call.
     pub storage: BTreeMap<U256, U256>,
 }
@@ -433,16 +461,47 @@ pub fn call_data(signature: &str, words: &[U256]) -> Vec<u8> {
     data
 }
 
+/// The words in the storage of `$contract` that the journal of `$ctx` holds.
+macro_rules! storage_of {
+    ($ctx:expr, $contract:expr) => {
+        $ctx.journaled_state
+            .database
+            .cache
+            .accounts
+            .get(&$contract)
+            .map(|account| {
+                account
+                    .storage
+                    .iter()
+                    .map(|(&slot, &word)| (slot, word))
+                    .collect::<BTreeMap<U256, U256>>()
+            })
+            .unwrap_or_default()
+    };
+}
+
 /// Deploys `init`, then sends each of `calls` to the contract in a transaction of
-/// its own, recording every step of the frame that runs `runtime`. Every
-/// transaction must succeed.
+/// its own. The steps of the frame that runs the creation code and of the frame
+/// that runs `runtime` in each call are recorded. Every transaction must succeed.
 pub fn execute(init: &[u8], runtime: &[u8], calls: &[Vec<u8>]) -> Execution {
+    let execution = execute_allowing_reverts(init, runtime, calls);
+    assert!(
+        execution.exits.iter().all(|exit| *exit != Exit::Revert),
+        "a call reverted: {:?}",
+        execution.exits
+    );
+    execution
+}
+
+/// As [`execute`], but a call may revert; [`Execution::exits`] says which ones
+/// did. Deployment must succeed, and so must a call that does not revert.
+pub fn execute_allowing_reverts(init: &[u8], runtime: &[u8], calls: &[Vec<u8>]) -> Execution {
     let mut db = InMemoryDB::default();
     db.insert_account_info(
         CALLER,
         AccountInfo::default().with_balance(U256::from(10u128.pow(20))),
     );
-    let mut evm = Context::mainnet()
+    let evm = Context::mainnet()
         .with_db(db)
         .modify_cfg_chained(|cfg| {
             cfg.set_spec_and_mainnet_gas_params(SpecId::OSAKA);
@@ -465,8 +524,16 @@ pub fn execute(init: &[u8], runtime: &[u8], calls: &[Vec<u8>]) -> Execution {
             .gas_price(0)
             .build_fill()
     };
-    let deployed = evm
-        .transact_commit(tx(TxKind::Create, init.to_vec().into(), 0, 10_000_000))
+    let recorder = Recorder {
+        runtime: init.to_vec(),
+        deployment: true,
+        armed: true,
+        bound: false,
+        steps: Vec::new(),
+    };
+    let mut inspected = evm.with_inspector(recorder);
+    let deployed = inspected
+        .inspect_tx_commit(tx(TxKind::Create, init.to_vec().into(), 0, 10_000_000))
         .expect("deployment runs");
     let ExecutionResult::Success {
         output: TxOutput::Create(_, Some(contract_address)),
@@ -475,14 +542,17 @@ pub fn execute(init: &[u8], runtime: &[u8], calls: &[Vec<u8>]) -> Execution {
     else {
         panic!("deployment failed: {deployed:?}");
     };
-    let recorder = Recorder {
-        runtime: runtime.to_vec(),
-        armed: false,
-        bound: false,
-        steps: Vec::new(),
-    };
-    let mut inspected = evm.with_inspector(recorder);
+    assert!(
+        inspected.inspector.bound,
+        "the recorded frame runs the creation code"
+    );
+    let creation = std::mem::take(&mut inspected.inspector.steps);
+    inspected.inspector.runtime = runtime.to_vec();
+    inspected.inspector.deployment = false;
     let mut recorded = Vec::new();
+    let mut exits = Vec::new();
+    let mut revert_data = Vec::new();
+    let mut storage_after = Vec::new();
     for (at, data) in calls.iter().enumerate() {
         inspected.inspector.armed = true;
         inspected.inspector.bound = false;
@@ -494,32 +564,36 @@ pub fn execute(init: &[u8], runtime: &[u8], calls: &[Vec<u8>]) -> Execution {
                 1_000_000,
             ))
             .expect("the call runs");
-        let ExecutionResult::Success { .. } = called else {
-            panic!("call {at} failed: {called:?}");
-        };
+        revert_data.push(match &called {
+            ExecutionResult::Revert { output, .. } => output.len(),
+            _ => 0,
+        });
+        exits.push(match called {
+            ExecutionResult::Success {
+                reason: SuccessReason::Stop,
+                ..
+            } => Exit::Stop,
+            ExecutionResult::Success {
+                reason: SuccessReason::Return,
+                ..
+            } => Exit::Return,
+            ExecutionResult::Revert { .. } => Exit::Revert,
+            other => panic!("call {at} failed: {other:?}"),
+        });
         assert!(
             inspected.inspector.bound,
             "the recorded frame runs the runtime code"
         );
         recorded.push(std::mem::take(&mut inspected.inspector.steps));
+        storage_after.push(storage_of!(inspected.ctx, contract_address));
     }
-    let storage = inspected
-        .ctx
-        .journaled_state
-        .database
-        .cache
-        .accounts
-        .get(&contract_address)
-        .map(|account| {
-            account
-                .storage
-                .iter()
-                .map(|(&slot, &word)| (slot, word))
-                .collect()
-        })
-        .unwrap_or_default();
+    let storage = storage_of!(inspected.ctx, contract_address);
     Execution {
+        creation,
         calls: recorded,
+        exits,
+        revert_data,
+        storage_after,
         storage,
     }
 }

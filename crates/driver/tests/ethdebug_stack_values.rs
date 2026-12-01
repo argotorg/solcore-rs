@@ -910,6 +910,18 @@ const ENTRIES: &[Entry] = &[
         pointers: 0,
     },
     Entry {
+        fixture: "calls",
+        contract: "Calls",
+        calls: &[
+            ("chain(uint256)", &[3]),
+            ("looped(uint256)", &[5]),
+            ("operator(uint256,uint256)", &[7, 8]),
+            ("recurse(uint256)", &[4]),
+        ],
+        once: &[],
+        pointers: 0,
+    },
+    Entry {
         fixture: "no-std",
         contract: "AfterUnit",
         calls: &[("", &[])],

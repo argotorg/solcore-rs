@@ -38,7 +38,9 @@ struct Counts {
 ///    which ends where the code ends.
 /// 3. Every mnemonic is the name of the opcode at its offset in that decode.
 /// 4. An instruction's context holds a source range, or a `generated:` remark, or
-///    neither, and never both, and nothing but code, remark and variables.
+///    neither, and never both, and nothing else but variables, an `invoke` on a
+///    `JUMPDEST`, a `return` on a `JUMP` and a `revert` on a `REVERT`, each with
+///    an activation and an identifier or a declaration.
 /// 5. Every source range of every document names a source of the compilation and
 ///    lies inside its text on character boundaries.
 /// 6. Every type identifier resolves in the type table, and every entry of the
@@ -161,9 +163,40 @@ fn check_programs(name: &str, output: &Output, counts: &mut Counts) -> Vec<Value
                     .unwrap_or_default();
                 for key in context.keys() {
                     assert!(
-                        ["code", "remark", "variables"].contains(&key.as_str()),
+                        ["code", "remark", "variables", "invoke", "return", "revert"]
+                            .contains(&key.as_str()),
                         "{what}: unexpected `{key}` in {instruction}"
                     );
+                }
+                for (key, opcode) in [
+                    ("invoke", "JUMPDEST"),
+                    ("return", "JUMP"),
+                    ("revert", "REVERT"),
+                ] {
+                    if let Some(call) = context.get(key) {
+                        assert_eq!(
+                            instruction["operation"]["mnemonic"], opcode,
+                            "{what}: `{key}` on another opcode: {instruction}"
+                        );
+                        // A function that the source does not name, a lambda, has a
+                        // declaration and no identifier.
+                        assert!(
+                            call["activation"]
+                                .as_str()
+                                .is_some_and(|text| !text.is_empty()),
+                            "{what}: `{key}` without an activation: {instruction}"
+                        );
+                        assert!(
+                            call["identifier"]
+                                .as_str()
+                                .is_some_and(|text| !text.is_empty())
+                                || call.get("declaration").is_some(),
+                            "{what}: `{key}` without a name: {instruction}"
+                        );
+                    }
+                }
+                if let Some(invoke) = context.get("invoke") {
+                    assert_eq!(invoke["jump"], true, "{what}: {instruction}");
                 }
                 let (code, remark) = (context.get("code"), context.get("remark"));
                 assert!(
