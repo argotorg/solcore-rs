@@ -1,0 +1,13 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/solver/manual_generic_impl_in_import_cycle/main.sol
+---
+error[SC0227]: type 'S' has a manual Generic impl but no 'pragma no-generic-instance-for S'; add the pragma to suppress auto-derivation
+  --> /main/main.sol:12:8
+   |
+11 | // `pragma no-generic-instance-for S` although the impl is not in this module.
+12 | struct S {
+   |        ^ manual Generic impl conflicts with auto-derivation
+13 |     a: uint256;
+   |

@@ -106,6 +106,13 @@ pub(super) fn no_generic_instance_for<'db>(
     excluded
 }
 
+/// ADTs with a hand-written `Generic` impl among the impls `module` sees: its
+/// own and those of the modules it imports.
+///
+/// Coherence lets the impl for an ADT live in any module of the import cycle
+/// of the ADT's module, and the ADT's module sees the impls of every module of
+/// that cycle. So for an ADT of `module` this finds the impl wherever it may
+/// be written.
 pub(super) fn manual_generic_instance_types<'db>(
     db: &'db dyn Db,
     module: Module<'db>,
@@ -113,6 +120,15 @@ pub(super) fn manual_generic_instance_types<'db>(
     generic: DefId<'db>,
 ) -> FxHashSet<DefId<'db>> {
     let mut types = FxHashSet::default();
+    if let Some(module_id) =
+        nameres::module_id_for_source_file(db, module.def_id_value(db).file(db))
+    {
+        types.extend(
+            imported_manual_generic_instance_types(db, module_id, generic)
+                .iter()
+                .copied(),
+        );
+    }
     for item in module.items(db) {
         let Item::InstanceDef(instance) = item else {
             continue;
@@ -138,6 +154,44 @@ pub(super) fn manual_generic_instance_types<'db>(
         }
         if let Some(def) = ty_head_adt_def(db, *main) {
             types.insert(def);
+        }
+    }
+    types
+}
+
+/// ADTs with a hand-written `Generic` impl in another module whose impls
+/// `module` sees: one it imports, directly or through other modules.
+#[salsa::tracked(returns(ref))]
+fn imported_manual_generic_instance_types<'db>(
+    db: &'db dyn Db,
+    module: ModuleId<'db>,
+    generic: DefId<'db>,
+) -> Vec<DefId<'db>> {
+    let mut types = Vec::new();
+    for imported in nameres::instance_import_modules(db, module) {
+        if imported == module {
+            continue;
+        }
+        let Some(facts) = module_instance_facts(db, imported) else {
+            continue;
+        };
+        for fact in &facts.instances {
+            let PredKind::InClass {
+                class: ClassId::User(class),
+                main,
+                ..
+            } = fact.head.kind(db)
+            else {
+                continue;
+            };
+            if *class != generic {
+                continue;
+            }
+            if let Some(def) = ty_head_adt_def(db, *main)
+                && !types.contains(&def)
+            {
+                types.push(def);
+            }
         }
     }
     types
