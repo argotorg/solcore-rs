@@ -267,6 +267,10 @@ pub struct MonoFunction<'db> {
     pub body: Vec<MonoStmt<'db>>,
 }
 
+/// The base of the name of a lambda that specialization lifts into a function
+/// of its own. A name made from it begins with it.
+pub const LIFTED_LAMBDA_BASE: &str = "__lambda";
+
 /// Provenance for a specialized function.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum MonoFunctionOrigin<'db> {

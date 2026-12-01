@@ -176,7 +176,37 @@ What the programs describe:
   The condition of an `if` is located at the condition, and the jumps that leave
   its arms have no location. A `match` statement is not treated this way: its
   scrutinee and the jumps that leave its arms carry the range of the whole
-  statement.
+  statement. The instructions that make a call (the return address, the jump and the
+  point where the callee returns to) carry the range of the call expression,
+  such as `a + b` or `f(x)`; the other instructions of the statement, those
+  that compute the arguments included, keep the range of the statement. A call
+  inside an `assembly` block keeps the range of its statement of the block.
+- Calls. The first instruction of a function that an internal call enters, a
+  `JUMPDEST`, has an `invoke` context of kind `jump`; each `JUMP` that returns
+  from the function has a `return` context; and each `REVERT` inside a function
+  has a `revert` context. A context holds after its instruction has run, so a
+  debugger that applies the contexts of the instructions that ran has the callee
+  on its call stack from the `JUMPDEST` on and the caller again after the
+  `JUMP`. The three contexts name the function as the source declares it:
+  `identifier` is the name as written (for a method of an instance, the name of
+  the method), `declaration` is the range of the definition, and `activation` is
+  the name of the compiled function, which no other function has. The `invoke`
+  of a function and its `return` and `revert` carry the same `activation`; it
+  belongs to the function, not to a run-time call, so the concurrent calls of a
+  recursive function share it, and a debugger pairs them in the order of the
+  stack. A function that the compiler made has an identifier and no
+  declaration: the method name for a derived method, the compiled name for a
+  helper such as the dispatcher that a join of function values calls. A lifted
+  lambda has a declaration and no identifier, because the source gives it no
+  name. A call that ends the transaction (`RETURN`, `STOP` or `REVERT`) leaves
+  the frames of its callers open: the stack at that instruction is the stack of
+  the call. `INVALID` has no context. The code of a
+  section is entered by the EVM, not by a call, and has no contexts. A
+  function is described only when everything that closes its frame is known:
+  none is described above `--opt-level 0`, and a function that a jump other than
+  a call lands on (a branch back to its first instruction) has no contexts and
+  runs in the frame of its caller. The pointers to arguments, return values and
+  revert reasons are not written.
 - Types. Types are written in the draft type schema: numbers, booleans,
   addresses, bytes, strings, arrays, mappings and functions, and user data types
   (one constructor is a struct, two are a variant). A type that has no
@@ -227,7 +257,7 @@ What the programs describe:
     with no word below that address has no location, at any of its opcodes.
 
 Not described: values of variables that have no stack pointer, variables in
-creation code, call structure (which function a call enters or returns from) and
+creation code, arguments, return values and revert reasons of calls, and
 optimized code.
 
 The tests validate the emitted documents against the ethdebug/format schemas.

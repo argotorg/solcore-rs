@@ -4,7 +4,8 @@
 //! produced the data. Field names and required fields follow the schemas of
 //! ethdebug/format at commit 952f1bd, specification version 0.1.0-draft.3:
 //! `program`, `program/instruction`, `program/context`,
-//! `program/context/variables`, `pointer`, `materials/compilation`,
+//! `program/context/variables`, `program/context/function/invoke`,
+//! `program/context/function/return`, `program/context/function/revert`, `pointer`, `materials/compilation`,
 //! `materials/source`, `materials/source-range` and `info/resources`. The schemas
 //! reject unknown fields, so nothing else is written.
 //!
@@ -107,6 +108,40 @@ pub struct Variable {
     pub pointer: Option<Pointer>,
 }
 
+/// A function of the program as the source declares it, the subject of the
+/// `invoke`, `return` and `revert` contexts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Function {
+    /// The name that the source gives the function; none for a function that has
+    /// no name, such as a lambda.
+    pub identifier: Option<String>,
+    /// Source id, offset and length of the definition. A function that the
+    /// compiler made has none.
+    pub declaration: Option<(u32, u32, u32)>,
+    /// The `activation` of the contexts that name the function: a value that no
+    /// other function of the program has, so that a debugger can pair the `invoke`
+    /// that enters the function with the `return` or `revert` that leaves it. It
+    /// belongs to the function, not to a run-time call: the concurrent calls of a
+    /// recursive function share it.
+    pub activation: String,
+}
+
+/// A call event at an instruction. The context holds after the instruction has
+/// run, so a call is written on the first instruction of the callee, a return on
+/// the instruction that jumps back to the caller and a revert on the instruction
+/// that reverts the transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Call {
+    /// The function, by its index in [`Program::functions`], has been entered by
+    /// an internal call.
+    Invoke(u32),
+    /// The function has returned to its caller.
+    Return(u32),
+    /// The function has reverted the transaction. The frames of its callers end
+    /// with it.
+    Revert(u32),
+}
+
 /// One bytecode and what is known about it.
 pub struct Program<'a> {
     pub contract: &'a str,
@@ -126,6 +161,11 @@ pub struct Program<'a> {
     /// offset must be the start of an instruction.
     pub variables_at: &'a [(u32, u32)],
     pub variable_lists: &'a [Vec<Variable>],
+    /// The functions that `calls_at` refers to.
+    pub functions: &'a [Function],
+    /// The call event after the instruction at each offset. Sorted by offset,
+    /// strictly ascending; every offset must be the start of an instruction.
+    pub calls_at: &'a [(u32, Call)],
 }
 
 /// A program that cannot be written as it stands.
@@ -292,12 +332,17 @@ pub fn instruction_offsets(code: &[u8]) -> Vec<u32> {
 /// A program object with one instruction per opcode of `program.code`.
 ///
 /// Each instruction gets the context of the range that contains its offset, and
-/// the variables of the list that `variables_at` names for its offset.
+/// the variables of the list that `variables_at` names for its offset and the
+/// `invoke`, `return` or `revert` that `calls_at` has for it.
 /// Refused: ranges that are empty, unsorted, overlapping, leave a gap, pass the
 /// end of the code or start inside an instruction; a code context, a variable
 /// declaration or the definition naming a source that is not in `sources` or a
 /// range that cannot be sliced as UTF-8 text; a variable list that does not
-/// exist; `variables_at` entries that are unsorted or not at an instruction.
+/// exist; `variables_at` entries that are unsorted or not at an instruction;
+/// `calls_at` entries that are unsorted or not at an instruction or that name
+/// a function that does not exist; and functions that have an empty identifier or
+/// no activation, share an activation or have a declaration in a source that is not
+/// in `sources`.
 pub fn program_json(program: &Program<'_>, sources: &[Source<'_>]) -> Result<Value, Error> {
     let (def_source, def_offset, def_length) = program.definition;
     check_source(sources, def_source, def_offset, def_length).map_err(|why| {
@@ -308,6 +353,7 @@ pub fn program_json(program: &Program<'_>, sources: &[Source<'_>]) -> Result<Val
     })?;
     check_ranges(program.ranges, program.code.len(), sources)?;
     check_variables(program, sources)?;
+    check_calls(program, sources)?;
 
     let mut instructions = Vec::new();
     let (mut pc, mut range) = (0, 0);
@@ -345,6 +391,32 @@ pub fn program_json(program: &Program<'_>, sources: &[Source<'_>]) -> Result<Val
                 context.insert("variables".to_owned(), variables_json(list));
             }
         }
+        if let Ok(at) = program
+            .calls_at
+            .binary_search_by_key(&(pc as u32), |(offset, _)| *offset)
+        {
+            let (call, function) = match program.calls_at[at].1 {
+                Call::Invoke(function) => ("invoke", function),
+                Call::Return(function) => ("return", function),
+                Call::Revert(function) => ("revert", function),
+            };
+            let function = &program.functions[function as usize];
+            let mut facts = Map::new();
+            if let Some(identifier) = &function.identifier {
+                facts.insert("identifier".to_owned(), json!(identifier));
+            }
+            if let Some((source, offset, length)) = function.declaration {
+                facts.insert(
+                    "declaration".to_owned(),
+                    source_range(source, offset, length),
+                );
+            }
+            facts.insert("activation".to_owned(), json!(function.activation));
+            if call == "invoke" {
+                facts.insert("jump".to_owned(), json!(true));
+            }
+            context.insert(call.to_owned(), Value::Object(facts));
+        }
         if !context.is_empty() {
             instruction["context"] = Value::Object(context);
         }
@@ -363,6 +435,14 @@ pub fn program_json(program: &Program<'_>, sources: &[Source<'_>]) -> Result<Val
         if starts.binary_search(&(*offset as usize)).is_err() {
             return Err(Error::new(format!(
                 "variables at {offset} are not at an instruction"
+            )));
+        }
+    }
+
+    for (offset, _) in program.calls_at {
+        if starts.binary_search(&(*offset as usize)).is_err() {
+            return Err(Error::new(format!(
+                "a call at {offset} is not at an instruction"
             )));
         }
     }
@@ -419,6 +499,50 @@ fn check_variables(program: &Program<'_>, sources: &[Source<'_>]) -> Result<(), 
                 Error::new(format!(
                     "declaration of `{}` is invalid: {why}",
                     variable.identifier
+                ))
+            })?;
+        }
+    }
+    Ok(())
+}
+
+fn check_calls(program: &Program<'_>, sources: &[Source<'_>]) -> Result<(), Error> {
+    for window in program.calls_at.windows(2) {
+        if window[0].0 >= window[1].0 {
+            return Err(Error::new(format!(
+                "a call at {} follows a call at {}",
+                window[1].0, window[0].0
+            )));
+        }
+    }
+    let functions = program.functions.len();
+    for (offset, call) in program.calls_at {
+        let (Call::Invoke(function) | Call::Return(function) | Call::Revert(function)) = *call;
+        if function as usize >= functions {
+            return Err(Error::new(format!(
+                "the call at {offset} names function {function}, but there are {functions}"
+            )));
+        }
+    }
+    let mut activations = std::collections::BTreeSet::new();
+    for function in program.functions {
+        let name = function.identifier.as_deref().unwrap_or("(anonymous)");
+        if function.identifier.as_deref() == Some("") {
+            return Err(Error::new("a function has an empty identifier".to_owned()));
+        }
+        if function.activation.is_empty() {
+            return Err(Error::new(format!("function `{name}` has no activation")));
+        }
+        if !activations.insert(function.activation.as_str()) {
+            return Err(Error::new(format!(
+                "two functions have the activation `{}`",
+                function.activation
+            )));
+        }
+        if let Some((source, offset, length)) = function.declaration {
+            check_source(sources, source, offset, length).map_err(|why| {
+                Error::new(format!(
+                    "declaration of function `{name}` is invalid: {why}"
                 ))
             })?;
         }
@@ -591,6 +715,8 @@ mod tests {
             program_variables: None,
             variables_at: &[],
             variable_lists: &[],
+            functions: &[],
+            calls_at: &[],
         };
         program_json(&program, &SOURCES)
     }
@@ -697,6 +823,8 @@ mod tests {
                 program_variables: None,
                 variables_at: &[],
                 variable_lists: &[],
+                functions: &[],
+                calls_at: &[],
             };
             let result = program_json(&program, &sources);
             if valid {
@@ -836,6 +964,8 @@ mod tests {
                 program_variables,
                 variables_at,
                 variable_lists: &lists,
+                functions: &[],
+                calls_at: &[],
             };
             program_json(&program, &SOURCES)
         };
@@ -905,6 +1035,8 @@ mod tests {
                 program_variables,
                 variables_at,
                 variable_lists: lists,
+                functions: &[],
+                calls_at: &[],
             };
             let message = program_json(&program, &SOURCES).unwrap_err().to_string();
             assert!(message.contains(expected), "{message}");
@@ -937,6 +1069,137 @@ mod tests {
         refused(&[], Some(0), &lists, "declaration of `count` is invalid");
         let nameless = [vec![variable("", None, 0)]];
         refused(&[], Some(0), &nameless, "has no identifier");
+    }
+
+    /// A program of `CODE` with `functions` and `calls_at`. The PUSH1 has a source
+    /// range, the SSTORE a remark and the rest no context.
+    fn with_calls(functions: &[Function], calls_at: &[(u32, Call)]) -> Result<Value, Error> {
+        let ranges = [
+            range(0, 3, code(0, 4, 2)),
+            range(3, 4, Context::Remark("generated: entry".to_owned())),
+            range(4, 6, Context::None),
+        ];
+        let program = Program {
+            contract: "C",
+            definition: (0, 2, 5),
+            environment: Environment::Call,
+            compilation_id: "solcore-1",
+            code: &CODE,
+            ranges: &ranges,
+            program_variables: None,
+            variables_at: &[],
+            variable_lists: &[],
+            functions,
+            calls_at,
+        };
+        program_json(&program, &SOURCES)
+    }
+
+    fn function(identifier: &str, declaration: Option<(u32, u32, u32)>) -> Function {
+        Function {
+            identifier: (!identifier.is_empty()).then(|| identifier.to_owned()),
+            declaration,
+            activation: format!("{identifier}#0"),
+        }
+    }
+
+    #[test]
+    fn program_writes_invoke_return_and_revert_beside_the_range_of_the_instruction() {
+        let functions = [function("f", Some((0, 1, 3))), function("g", None)];
+        // The PUSH1 has a range and keeps it, the SSTORE has a remark and keeps
+        // it, and the STOP has no context. A call event never adds a remark.
+        let json = with_calls(
+            &functions,
+            &[
+                (0, Call::Invoke(0)),
+                (3, Call::Return(1)),
+                (4, Call::Revert(1)),
+            ],
+        )
+        .unwrap();
+        let instructions = json["instructions"].as_array().unwrap();
+        assert_eq!(
+            instructions[0]["context"],
+            json!({
+                "code": {"source": {"id": 0}, "range": {"offset": 4, "length": 2}},
+                "invoke": {
+                    "identifier": "f",
+                    "declaration": {"source": {"id": 0}, "range": {"offset": 1, "length": 3}},
+                    "activation": "f#0",
+                    "jump": true,
+                },
+            })
+        );
+        // A return has no `jump`, and the remark that was there stays.
+        assert_eq!(
+            instructions[2]["context"],
+            json!({
+                "remark": "generated: entry",
+                "return": {"identifier": "g", "activation": "g#0"},
+            })
+        );
+        // A revert is written like a return.
+        assert_eq!(
+            instructions[3]["context"],
+            json!({"revert": {"identifier": "g", "activation": "g#0"}})
+        );
+        // The other instructions say nothing about calls.
+        assert!(instructions[1]["context"].get("invoke").is_none());
+        assert!(instructions[4].get("context").is_none());
+
+        // A function without a name has an activation and no identifier.
+        let lambda = Function {
+            identifier: None,
+            declaration: Some((0, 2, 3)),
+            activation: "lambda#0".to_owned(),
+        };
+        let json = with_calls(&[lambda], &[(3, Call::Invoke(0))]).unwrap();
+        assert_eq!(
+            json["instructions"][2]["context"]["invoke"],
+            json!({
+                "declaration": {"source": {"id": 0}, "range": {"offset": 2, "length": 3}},
+                "activation": "lambda#0",
+                "jump": true,
+            })
+        );
+    }
+
+    #[test]
+    fn program_refuses_calls_that_do_not_fit_the_code() {
+        let functions = [function("f", None)];
+        let refused = |functions: &[Function], calls_at: &[(u32, Call)], expected: &str| {
+            let message = with_calls(functions, calls_at).unwrap_err().to_string();
+            assert!(message.contains(expected), "{message}");
+        };
+        refused(&functions, &[(0, Call::Invoke(1))], "names function 1");
+        refused(
+            &functions,
+            &[(2, Call::Invoke(0)), (0, Call::Return(0))],
+            "a call at 0 follows a call at 2",
+        );
+        refused(
+            &functions,
+            &[(1, Call::Invoke(0))],
+            "a call at 1 is not at an instruction",
+        );
+        let mut empty = function("f", None);
+        empty.identifier = Some(String::new());
+        refused(&[empty], &[], "has an empty identifier");
+        let mut unnamed = function("f", None);
+        unnamed.activation.clear();
+        refused(&[unnamed], &[], "function `f` has no activation");
+        let mut same = function("g", None);
+        same.activation = "f#0".to_owned();
+        refused(
+            &[function("f", None), same],
+            &[],
+            "two functions have the activation `f#0`",
+        );
+        refused(
+            &[function("f", Some((7, 0, 1)))],
+            &[],
+            "declaration of function `f` is invalid",
+        );
     }
 
     #[test]

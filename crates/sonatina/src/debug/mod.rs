@@ -1,6 +1,7 @@
 //! Source attribution and contract storage fields for Sonatina bytecode shared by
 //! native and browser callers.
 
+mod calls;
 mod locals;
 mod stack;
 mod storage;
@@ -83,10 +84,11 @@ pub fn program_json<'db>(
         .and_then(|len| section.bytes.get(..len as usize))
         .ok_or_else(|| format!("`{}` has no code region", object.contract))?;
     let ranges = ranges(table, section)?;
+    let calls = calls::calls(&|url| table.id(url), section, code)?;
 
-    // The create program has no variables: deployment is not recorded, so
-    // nothing would check them. The runtime program lists the contract's fields
-    // and, after each opcode, the parameters and locals in scope there.
+    // The create program has no variables. The runtime program lists the
+    // contract's fields and, after each opcode, the parameters and locals in
+    // scope there.
     let mut lists = Vec::new();
     let mut program_variables = None;
     let mut variables_at = Vec::new();
@@ -119,6 +121,8 @@ pub fn program_json<'db>(
         program_variables,
         variables_at: &variables_at,
         variable_lists: &lists,
+        functions: &calls.functions,
+        calls_at: &calls.calls_at,
     };
     ethdebug::program_json(&program, compilation.sources)
         .map_err(|err| format!("ethdebug program of `{}`: {err}", object.contract))

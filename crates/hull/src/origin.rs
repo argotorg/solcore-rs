@@ -20,7 +20,7 @@ use hir::{
     span::Span,
 };
 
-use crate::ir::{Function, Object, Program, Stmt, StmtKind};
+use crate::ir::{Expr, ExprKind, Function, Object, Program, Stmt, StmtKind};
 
 /// Why a piece of code exists although no source text says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -260,8 +260,8 @@ pub struct SourceTable {
 }
 
 impl SourceTable {
-    /// Collects the files of every function, statement and inline Yul
-    /// statement span in `program`. Zero-width spans are skipped: they resolve
+    /// Collects the files of every function, statement, call expression and
+    /// inline Yul statement span in `program`. Zero-width spans are skipped: they resolve
     /// to no origin, so no origin can name their file.
     ///
     /// Edge-only, like [`Span::resolve_to_absolute`].
@@ -417,8 +417,59 @@ fn stmt_origins<'db>(
     visit: &mut impl FnMut(Origin<'db>),
 ) {
     visit(stmt_origin(function, stmt.span));
-    if let StmtKind::Assembly(body) = &stmt.kind {
-        yul_stmts_origins(function, body, visit);
+    match &stmt.kind {
+        StmtKind::Assembly(body) => yul_stmts_origins(function, body, visit),
+        StmtKind::Assign { lhs, rhs, .. } => {
+            call_origins(function, lhs, visit);
+            call_origins(function, rhs, visit);
+        }
+        StmtKind::Expr(expr) | StmtKind::Return(expr) => call_origins(function, expr, visit),
+        StmtKind::For { cond, .. } => call_origins(function, cond, visit),
+        StmtKind::Match { scrutinee, .. } => call_origins(function, scrutinee, visit),
+        StmtKind::Let { .. }
+        | StmtKind::Block(_)
+        | StmtKind::Break
+        | StmtKind::Continue
+        | StmtKind::Revert(_)
+        | StmtKind::Comment(_) => {}
+    }
+}
+
+/// Calls `visit` with the origin of each call expression in `expr`. Lowering
+/// gives the instructions of a call the origin of the call expression, so the
+/// file of its span must be in the table even if no statement names that file.
+fn call_origins<'db>(
+    function: Option<&Function<'db>>,
+    expr: &Expr<'db>,
+    visit: &mut impl FnMut(Origin<'db>),
+) {
+    match &expr.kind {
+        ExprKind::Call { args, .. } => {
+            visit(stmt_origin(function, expr.span));
+            for arg in args {
+                call_origins(function, arg, visit);
+            }
+        }
+        ExprKind::Pair(left, right) => {
+            call_origins(function, left, visit);
+            call_origins(function, right, visit);
+        }
+        ExprKind::Fst(inner)
+        | ExprKind::Snd(inner)
+        | ExprKind::Inl { value: inner, .. }
+        | ExprKind::Inr { value: inner, .. }
+        | ExprKind::InK { value: inner, .. } => call_origins(function, inner, visit),
+        ExprKind::If {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => {
+            call_origins(function, cond, visit);
+            call_origins(function, then_expr, visit);
+            call_origins(function, else_expr, visit);
+        }
+        ExprKind::Word(_) | ExprKind::Bool(_) | ExprKind::Unit | ExprKind::Var(_) => {}
     }
 }
 
@@ -642,6 +693,27 @@ mod tests {
             .map(|resolved| resolved.encode()),
             Some("g derived 1 2 memory:///main.sol".to_owned())
         );
+    }
+
+    #[test]
+    fn origin_source_table_has_the_file_of_a_call_expression_that_no_statement_names() {
+        let db = TestDb::default();
+        let main = file(&db, "memory:///main.sol");
+        let other = file(&db, "memory:///other.sol");
+        let word = Ty::word(span(&db, main, 0, 1));
+        let call = Expr {
+            span: span(&db, other, 4, 9),
+            ty: word.clone(),
+            kind: ExprKind::Call {
+                callee: "g".into(),
+                args: vec![Expr::var(span(&db, main, 2, 3), "x", word.clone())],
+            },
+        };
+        let mut f = function("f", span(&db, main, 0, 30), None, &[span(&db, main, 2, 8)]);
+        f.body[0].kind = StmtKind::Return(call);
+        let table = SourceTable::from_program(&db, &program(vec![f], span(&db, main, 0, 1)));
+        assert_eq!(table.id("memory:///main.sol"), Some(0));
+        assert_eq!(table.id("memory:///other.sol"), Some(1));
     }
 
     #[test]

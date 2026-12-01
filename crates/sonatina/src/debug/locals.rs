@@ -461,6 +461,8 @@ mod tests {
                     after_labels: vec![None; after.len()],
                     frame,
                 }),
+                is_return: false,
+                is_revert: false,
             },
         }
     }
@@ -477,6 +479,8 @@ mod tests {
                 unit: None,
                 machine_inst: None,
                 tag: None,
+                is_return: false,
+                is_revert: false,
             },
         }
     }
@@ -487,6 +491,7 @@ mod tests {
             code_len: Some(code.len() as u32),
             map,
             stack_plans: Vec::new(),
+            functions: Vec::new(),
         }
     }
 

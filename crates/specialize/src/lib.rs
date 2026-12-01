@@ -20,11 +20,11 @@ mod specialize;
 
 pub use hir::string_literal::decode_string_literal;
 pub use ir::{
-    LetMode, MonoAbiParam, MonoArm, MonoBuiltinCtor, MonoCallOrigin, MonoComptimeObligation,
-    MonoComptimeObligationKind, MonoConstructor, MonoContract, MonoEntry, MonoExpr, MonoExprArm,
-    MonoExprKind, MonoFallback, MonoFunction, MonoFunctionOrigin, MonoId, MonoIntrinsic, MonoItem,
-    MonoModule, MonoParam, MonoPat, MonoPatKind, MonoRuntimeMainOrigin, MonoStmt, MonoStmtKind,
-    MonoStorageIndexKind, MonoTy, ParamMode, collect_leaking_let_stmts,
+    LIFTED_LAMBDA_BASE, LetMode, MonoAbiParam, MonoArm, MonoBuiltinCtor, MonoCallOrigin,
+    MonoComptimeObligation, MonoComptimeObligationKind, MonoConstructor, MonoContract, MonoEntry,
+    MonoExpr, MonoExprArm, MonoExprKind, MonoFallback, MonoFunction, MonoFunctionOrigin, MonoId,
+    MonoIntrinsic, MonoItem, MonoModule, MonoParam, MonoPat, MonoPatKind, MonoRuntimeMainOrigin,
+    MonoStmt, MonoStmtKind, MonoStorageIndexKind, MonoTy, ParamMode, collect_leaking_let_stmts,
 };
 pub use specialize::{
     RuntimeFunctionChoiceIssue, SpecializeDiagnostic, SpecializeDiagnosticKind, SpecializeOptions,

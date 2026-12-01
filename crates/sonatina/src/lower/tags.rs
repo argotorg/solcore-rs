@@ -1,10 +1,13 @@
 //! The visible source bindings around each instruction that lowering stamped.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use sonatina_ir::{InstId, module::FuncRef};
 
-use crate::locals::{Frame, LocalsTag};
+use crate::{
+    functions::FunctionInfo,
+    locals::{Frame, LocalsTag},
+};
 
 /// A set of visible bindings, as the id [`DebugTags::intern`] gave it.
 pub(super) type SetId = u32;
@@ -29,6 +32,12 @@ pub(crate) struct DebugTags {
     sets: Vec<Vec<u32>>,
     ids: HashMap<Vec<u32>, SetId>,
     pub(super) insts: HashMap<(FuncRef, InstId), InstTag>,
+    /// The instructions that return from their function.
+    pub(super) returns: HashSet<(FuncRef, InstId)>,
+    /// The instructions that revert the transaction.
+    pub(super) reverts: HashSet<(FuncRef, InstId)>,
+    /// Every function of the module.
+    pub(crate) functions: Vec<FunctionInfo>,
 }
 
 impl DebugTags {
@@ -47,6 +56,16 @@ impl DebugTags {
     /// The binder ids of an interned set.
     pub(super) fn set(&self, id: SetId) -> &[u32] {
         &self.sets[id as usize]
+    }
+
+    /// Whether `inst` of `func` returns from the function.
+    pub(crate) fn is_return(&self, func: FuncRef, inst: InstId) -> bool {
+        self.returns.contains(&(func, inst))
+    }
+
+    /// Whether `inst` of `func` reverts the transaction.
+    pub(crate) fn is_revert(&self, func: FuncRef, inst: InstId) -> bool {
+        self.reverts.contains(&(func, inst))
     }
 
     /// The tag of `inst` of `func`, when lowering gave the instruction one.

@@ -23,10 +23,10 @@ use hir_ty::{
 };
 use parser::parse_file_to_hir;
 use specialize::{
-    MonoArm, MonoBuiltinCtor, MonoCallOrigin, MonoContract, MonoEntry, MonoExpr, MonoExprArm,
-    MonoExprKind, MonoFunction, MonoFunctionOrigin, MonoId, MonoIntrinsic, MonoItem, MonoModule,
-    MonoParam, MonoPat, MonoPatKind, MonoRuntimeMainOrigin, MonoStmt, MonoStmtKind,
-    MonoStorageIndexKind, collect_leaking_let_stmts, decode_string_literal,
+    LIFTED_LAMBDA_BASE, MonoArm, MonoBuiltinCtor, MonoCallOrigin, MonoContract, MonoEntry,
+    MonoExpr, MonoExprArm, MonoExprKind, MonoFunction, MonoFunctionOrigin, MonoId, MonoIntrinsic,
+    MonoItem, MonoModule, MonoParam, MonoPat, MonoPatKind, MonoRuntimeMainOrigin, MonoStmt,
+    MonoStmtKind, MonoStorageIndexKind, collect_leaking_let_stmts, decode_string_literal,
 };
 
 use crate::{
@@ -97,6 +97,12 @@ struct Emitter<'db> {
     /// The span of the function being emitted when its bindings are the source's
     /// own; `None` inside generated functions.
     binder_scope: Option<Span<'db>>,
+    /// The name that the source gives each function that has one, by the name
+    /// of the Hull function.
+    source_names: BTreeMap<String, String>,
+    /// The Hull functions that the compiler made for no source text and that are
+    /// neither generated code nor lifted lambdas.
+    helper_names: BTreeSet<String>,
 }
 
 /// Identity of a declaration occurrence in the immutable Mono tree currently

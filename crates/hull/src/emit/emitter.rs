@@ -29,6 +29,8 @@ impl<'db> Emitter<'db> {
             fresh: 0,
             binders: Vec::new(),
             binder_scope: None,
+            source_names: BTreeMap::new(),
+            helper_names: BTreeSet::new(),
         }
     }
 
@@ -95,6 +97,8 @@ impl<'db> Emitter<'db> {
                 objects: Vec::new(),
                 debug: DebugTables {
                     binders: std::mem::take(&mut self.binders),
+                    source_names: std::mem::take(&mut self.source_names),
+                    helper_names: std::mem::take(&mut self.helper_names),
                     ..DebugTables::default()
                 },
             }
@@ -106,6 +110,8 @@ impl<'db> Emitter<'db> {
                 .collect();
             let mut debug = DebugTables {
                 binders: std::mem::take(&mut self.binders),
+                source_names: std::mem::take(&mut self.source_names),
+                helper_names: std::mem::take(&mut self.helper_names),
                 ..DebugTables::default()
             };
             for contract in &contracts {
@@ -130,6 +136,11 @@ impl<'db> Emitter<'db> {
 
     fn emit_function(&mut self, function: &MonoFunction<'db>) -> Function<'db> {
         let generated = self.generated_reason(function);
+        if let Some(name) = self.source_function_name(function) {
+            self.source_names.insert(function.name.clone(), name);
+        } else if generated.is_none() && !function.name.starts_with(LIFTED_LAMBDA_BASE) {
+            self.helper_names.insert(function.name.clone());
+        }
         self.binder_scope = generated.is_none().then_some(function.span);
         let emitted = self.with_scope(|this| {
             let args = function
@@ -214,6 +225,21 @@ impl<'db> Emitter<'db> {
             hir::diag::Offset::new(begin),
             hir::diag::Offset::new(begin + name.len() as u32),
         ))
+    }
+
+    /// The name that the source gives the function, which is not the name of
+    /// its specialization: the method for a method of an instance or a derived
+    /// method, else the name of the declaration. A function that has no
+    /// declaration of its own, such as a lifted lambda, has none. A name that is
+    /// empty is no name.
+    fn source_function_name(&self, function: &MonoFunction<'db>) -> Option<String> {
+        let name = match &function.origin {
+            MonoFunctionOrigin::InstanceMethod { method, .. }
+            | MonoFunctionOrigin::DerivedGeneric { method, .. }
+            | MonoFunctionOrigin::DerivedClass { method, .. } => Some(method.clone()),
+            _ => function.source.and_then(|def| def.name(self.db)),
+        };
+        name.filter(|name| !name.is_empty())
     }
 
     /// Why the compiler, not source text, made this function, if it did.

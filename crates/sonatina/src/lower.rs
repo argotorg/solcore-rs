@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
 
@@ -10,7 +10,8 @@ use hir::{
 use hull::{
     BinderId, Con, DebugBinder, Expr as HullExpr, ExprKind, Function as HullFunction,
     Object as HullObject, PatKind, Program as HullProgram, Stmt as HullStmt, StmtKind,
-    Ty as HullTy, TyKind, origin::stmt_origin,
+    Ty as HullTy, TyKind,
+    origin::{GeneratedReason, Origin, function_origin, stmt_origin},
 };
 use smallvec::{SmallVec, smallvec};
 use sonatina_ir::{
@@ -49,7 +50,10 @@ use sonatina_ir::{
 use sonatina_triple::{Architecture, EvmVersion, OperatingSystem, TargetTriple, Vendor};
 use sonatina_verifier::{VerificationLevel, VerifierConfig, verify_module};
 
-use crate::TranslationError;
+use crate::{
+    TranslationError,
+    functions::{FunctionInfo, FunctionKind},
+};
 
 mod reachability;
 mod tags;
@@ -171,6 +175,10 @@ struct Translator<'db> {
     tags: DebugTags,
     /// The next number for a value label, which is unique in the module.
     next_label: u32,
+    /// The name that the source gives each Hull function, by Hull name.
+    source_names: BTreeMap<String, String>,
+    /// The Hull functions that the compiler made for no source text.
+    helper_names: BTreeSet<String>,
 }
 
 impl<'db> Translator<'db> {
@@ -181,6 +189,8 @@ impl<'db> Translator<'db> {
             stamp_origins,
             tags: DebugTags::default(),
             next_label: 0,
+            source_names: BTreeMap::new(),
+            helper_names: BTreeSet::new(),
             db,
             builder,
             isa,
@@ -204,6 +214,8 @@ impl<'db> Translator<'db> {
         mut self,
         program: &HullProgram<'db>,
     ) -> Result<(Module, DebugTags), TranslationError> {
+        self.source_names = program.debug.source_names.clone();
+        self.helper_names = program.debug.helper_names.clone();
         if program.objects.is_empty() {
             let entry_function = match program.entry_points.as_slice() {
                 [] => None,
@@ -384,7 +396,7 @@ impl<'db> Translator<'db> {
         scope: &str,
         functions: &[HullFunction<'db>],
         _stmts: &[hull::Stmt<'db>],
-        _span: hir::span::Span<'db>,
+        span: hir::span::Span<'db>,
     ) -> Result<(), TranslationError> {
         for function in functions {
             let args = function
@@ -406,6 +418,32 @@ impl<'db> Translator<'db> {
                 .insert(key(scope, function.name.as_str()), func);
             self.function_returns
                 .insert(key(scope, function.name.as_str()), function.ret.clone());
+            if self.stamp_origins {
+                // A function of the source has the name that the source gives it.
+                // A function that the compiler made has its Hull name and no
+                // declaration: the range of a generated function is the text it
+                // was made for, and a helper has no text. A lifted lambda, which
+                // the source writes but does not name, has no identifier, and its
+                // declaration is its text. So every function has one of the two.
+                let name = function.name.as_str();
+                let helper = self.helper_names.contains(name);
+                let identifier =
+                    self.source_names.get(name).cloned().or_else(|| {
+                        (helper || function.generated.is_some()).then(|| name.to_owned())
+                    });
+                let definition = if helper {
+                    None
+                } else {
+                    function_origin(function).resolve(self.db)
+                };
+                self.tags.functions.push(FunctionInfo {
+                    symbol,
+                    kind: FunctionKind::Called,
+                    identifier,
+                    definition,
+                    entry_block: None,
+                });
+            }
         }
         let entry_symbol = entry_symbol(scope);
         let entry = self
@@ -413,6 +451,19 @@ impl<'db> Translator<'db> {
             .declare_function(Signature::new_unit(&entry_symbol, Linkage::Public, &[]))
             .map_err(|err| TranslationError::new(format!("failed to declare entry: {err}")))?;
         self.entries.insert(scope.to_owned(), entry);
+        if self.stamp_origins {
+            self.tags.functions.push(FunctionInfo {
+                symbol: entry_symbol,
+                kind: FunctionKind::SectionEntry,
+                identifier: Some(scope.to_owned()),
+                definition: Origin::Generated {
+                    reason: GeneratedReason::Entry,
+                    context: span,
+                }
+                .resolve(self.db),
+                entry_block: None,
+            });
+        }
         Ok(())
     }
 
@@ -707,6 +758,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                     .insert_inst_no_result(Return::new_single(self.module.inst_set(), value));
             }
         }
+        self.mark_returns();
         self.label_values();
         self.fb.seal_all();
         self.fb.finish();
@@ -717,10 +769,37 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         if !terminated {
             self.emit_yul_return()?;
         }
+        self.mark_returns();
         self.label_values();
         self.fb.seal_all();
         self.fb.finish();
         Ok(())
+    }
+
+    /// Records which instructions return from the function. The byte map says it
+    /// of their opcodes whether or not a statement gave them an origin, because
+    /// the implicit return at the end of a function has none.
+    fn mark_returns(&mut self) {
+        if !self.module.stamp_origins {
+            return;
+        }
+        for index in 0..self.fb.func.dfg.num_insts() {
+            let inst = InstId(index as u32);
+            if self.fb.func.dfg.is_return(inst) {
+                self.module.tags.returns.insert((self.func_ref, inst));
+            }
+        }
+    }
+
+    /// Records that the instruction just inserted is a revert, so that the byte
+    /// map says it of its opcode.
+    fn mark_revert(&mut self) {
+        if !self.module.stamp_origins {
+            return;
+        }
+        if let Some(inst) = self.fb.last_inst() {
+            self.module.tags.reverts.insert((self.func_ref, inst));
+        }
     }
 
     /// Labels the values that hold source bindings, and records the labels in the
@@ -1018,13 +1097,25 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         visible: SetId,
         leaves_scopes: bool,
     ) {
-        let end = self.fb.func.dfg.num_insts();
-        if !self.module.stamp_origins || end == watermark {
+        if !self.module.stamp_origins || self.fb.func.dfg.num_insts() == watermark {
             return;
         }
         let origin = stmt_origin(self.function, span)
             .resolve(self.module.db)
             .map(|origin| Arc::<str>::from(origin.encode()));
+        self.stamp_insts(watermark, origin, visible, leaves_scopes);
+    }
+
+    /// Gives every instruction created since `watermark` that no nested
+    /// statement has taken `origin`, or leaves it unmapped when there is none.
+    fn stamp_insts(
+        &mut self,
+        watermark: usize,
+        origin: Option<Arc<str>>,
+        visible: SetId,
+        leaves_scopes: bool,
+    ) {
+        let end = self.fb.func.dfg.num_insts();
         for index in watermark..end {
             let inst = InstId(index as u32);
             if !self.claimed.insert(inst) {
@@ -1055,6 +1146,23 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                     },
                 );
             }
+        }
+    }
+
+    /// Gives the instruction of a call made since `watermark` the origin of the
+    /// call expression at `span`, so that it is not left to the statement that
+    /// contains the expression. The instructions that compute the arguments were
+    /// made before the call and keep what the statement gives them; the opcodes
+    /// that place the arguments for the call belong to the call, and so to the
+    /// call expression. A call expression with no range of its own (a zero-width
+    /// span) is left to the statement.
+    fn stamp_call(&mut self, watermark: usize, span: hir::span::Span<'db>) {
+        if !self.module.stamp_origins {
+            return;
+        }
+        if let Some(origin) = stmt_origin(self.function, span).resolve(self.module.db) {
+            let origin = Arc::<str>::from(origin.encode());
+            self.stamp_insts(watermark, Some(origin), self.visible, false);
         }
     }
 
@@ -1165,6 +1273,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                 ));
                 self.fb
                     .insert_inst_no_result(EvmRevert::new(self.module.inst_set(), zero, size));
+                self.mark_revert();
                 Ok(true)
             }
             StmtKind::Comment(_) => Ok(false),
@@ -1248,12 +1357,15 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                 {
                     let ret = self.module.lower_ty(&expr.ty)?;
                     let call = Call::new(self.module.inst_set(), func, values);
-                    if ret == Type::Unit {
+                    let watermark = self.fb.func.dfg.num_insts();
+                    let result = if ret == Type::Unit {
                         self.fb.insert_inst_no_result(call);
-                        Ok(self.fb.func.dfg.make_zero_const(Type::Unit))
+                        self.fb.func.dfg.make_zero_const(Type::Unit)
                     } else {
-                        Ok(self.fb.insert_inst(call, ret))
-                    }
+                        self.fb.insert_inst(call, ret)
+                    };
+                    self.stamp_call(watermark, expr.span);
+                    Ok(result)
                 } else {
                     self.lower_builtin_call(callee.as_str(), &values, &expr.ty)
                 }
@@ -1878,6 +1990,15 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                         "failed to declare inline Yul function `{source_name}`: {err}"
                     ))
                 })?;
+            if self.module.stamp_origins {
+                self.module.tags.functions.push(FunctionInfo {
+                    symbol,
+                    kind: FunctionKind::Called,
+                    identifier: Some(source_name),
+                    definition: stmt_origin(self.function, stmt.span).resolve(self.module.db),
+                    entry_block: None,
+                });
+            }
             declaration.insert(YulFunctionDecl {
                 func,
                 params: params.len(),
@@ -2840,6 +2961,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                     arg(0)?,
                     arg(1)?,
                 ));
+                self.mark_revert();
                 BuiltinOutcome::Terminated
             }
             "stop" => {

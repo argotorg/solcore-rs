@@ -12,7 +12,7 @@ use crate::evaluate::{
     erasure::{strip_comptime, ty_is_function},
     known::collect_pat_binders,
 };
-use crate::ir::{MonoFunctionOrigin, MonoParam, ParamMode, visit::walk_expr};
+use crate::ir::{LIFTED_LAMBDA_BASE, MonoFunctionOrigin, MonoParam, ParamMode, visit::walk_expr};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) struct ClosureCloneKey<'db> {
@@ -712,7 +712,7 @@ impl<'db> Evaluator<'db> {
             origin: MonoFunctionOrigin::Source,
             source: None,
             shadowed_top_level: None,
-            name: self.fresh_clone_name("__lambda"),
+            name: self.fresh_clone_name(LIFTED_LAMBDA_BASE),
             span: expr.span,
             params: lifted_params,
             ret,

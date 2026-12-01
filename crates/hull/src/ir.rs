@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use hir::{ast::function::YulStmt, span::Span};
 
@@ -59,6 +59,16 @@ pub struct DebugTables<'db> {
     /// The fields of each contract in declaration order, by the name of the
     /// contract's runtime object.
     pub contracts: BTreeMap<String, Vec<FieldFacts<'db>>>,
+    /// The name that the source gives a function, by the name of the Hull
+    /// function, for the functions that have one. The Hull name is the name of the
+    /// specialization; a lifted lambda and a generated helper have no entry.
+    pub source_names: BTreeMap<String, String>,
+    /// The functions that the compiler made during specialization for no source
+    /// text: they have no name in the source, are not generated code (see
+    /// [`Function::generated`]) and are not lifted lambdas, which the source
+    /// does write. An example is the dispatcher that a join of function values
+    /// calls. Their Hull name is their only name and they have no declaration.
+    pub helper_names: BTreeSet<String>,
 }
 
 impl PartialEq for DebugTables<'_> {

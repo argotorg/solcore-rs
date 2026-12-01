@@ -3,6 +3,7 @@
 
 mod compile;
 pub mod debug;
+mod functions;
 mod locals;
 mod lower;
 
@@ -16,6 +17,7 @@ pub use compile::{
     CompileOptions, CompiledObject, CompiledSection, OptLevel, PcDebug, PcRange,
     compile_hull_program,
 };
+pub use functions::{FunctionInfo, FunctionKind};
 pub use locals::{Frame, LocalsTag};
 
 /// A failure while translating typed Hull into Sonatina IR.
