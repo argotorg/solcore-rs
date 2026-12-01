@@ -617,7 +617,16 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
                 self.call_expr(expr_id, *callee, args, ty, expr.span)?
             }
             ExprKind::Field { base, field } => {
-                if self.expr_resolution(expr_id).is_none()
+                if let Some((slot, field_ty)) = self.struct_storage_field_ref(expr_id, expr.span) {
+                    self.resolved_contract_field_class_call(
+                        "CanStore",
+                        "load",
+                        vec![slot],
+                        field_ty,
+                        expr.span,
+                    )?
+                    .kind
+                } else if self.expr_resolution(expr_id).is_none()
                     && let Some(projection) = self.struct_field_parts(*base, field, expr.span)
                 {
                     let receiver = self.expr(*base)?;
@@ -1830,6 +1839,91 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         self.contract_field_resolution(base).map(|_| base)
     }
 
+    /// The storage reference to field `f` and the type of `f`, when `expr` is
+    /// `s.f` on a contract field `s` whose struct has the derived storage
+    /// layout.
+    ///
+    /// The derived impls store the fields in declaration order, each one
+    /// `StorageSize` slots after the field before it. The slot of `f` is then
+    /// the storage size of the contract fields before `s` followed by the
+    /// fields of the struct before `f`.
+    fn struct_storage_field_ref(
+        &mut self,
+        expr: Id<Expr<'db>>,
+        span: Span<'db>,
+    ) -> Option<(MonoExpr<'db>, Ty<'db>)> {
+        let base = self.struct_storage_field_base(expr)?;
+        let ExprKind::Field { field, .. } = &self.body.exprs(self.driver.db).get(expr).kind else {
+            return None;
+        };
+        let field_id = self.contract_field_resolution(base)?;
+        let projection = self.struct_field_parts(base, field, span)?;
+        let field_tys = projection
+            .vars
+            .iter()
+            .map(|var| var.ty.ty())
+            .collect::<Vec<_>>();
+        let struct_ty = self.subst.apply_ty(self.driver.db, self.expr_ty(base)?);
+        let struct_ty = self.normalize_body_ty(struct_ty);
+        if !self.struct_storage_layout_is_derived(struct_ty, span) {
+            return None;
+        }
+        let mut prefix = self.contract_field_tys(field_id, span)?;
+        prefix.truncate(field_id.index.as_usize());
+        prefix.extend_from_slice(&field_tys[..projection.index]);
+        let field_ty = field_tys[projection.index];
+        Some((self.storage_ref_after(&prefix, field_ty, span)?, field_ty))
+    }
+
+    /// Whether `struct_ty` is stored through the compiler-derived impls.
+    ///
+    /// The derived `CanStore` impl stores the derived `Generic` representation
+    /// of the struct, and the product impl of `std.StorageGeneric` places the
+    /// fields of that representation one after another. A hand-written
+    /// `CanStore` or `Generic` impl may lay the fields out differently, so a
+    /// struct that has one is loaded and stored as a whole.
+    fn struct_storage_layout_is_derived(&mut self, struct_ty: Ty<'db>, span: Span<'db>) -> bool {
+        let db = self.driver.db;
+        let TyKind::Named {
+            ctor: TyCtor::User(user),
+            ..
+        } = struct_ty.kind(db)
+        else {
+            return false;
+        };
+        let (Some(storage_ty), Some(can_store)) = (
+            self.canonical_std_adt_ty("storage", vec![struct_ty]),
+            self.visible_canonical_type_def("CanStore", hir_nameres::DefResolutionKind::Class),
+        ) else {
+            return false;
+        };
+        let pred = Pred::in_class(db, ClassId::User(can_store), storage_ty, vec![struct_ty]);
+        if !matches!(
+            self.driver
+                .solve_pred_in_module(pred, self.info.module, Some(span)),
+            Some(Evidence::Derived {
+                kind: DerivedClauseKind::CanStore { .. },
+                ..
+            })
+        ) {
+            return false;
+        }
+        let Some(info) = self.driver.adts.get(&user.def).cloned() else {
+            return false;
+        };
+        self.driver
+            .resolve_generic_instance(&info, struct_ty)
+            .is_some_and(|generic| {
+                matches!(
+                    generic.evidence,
+                    Evidence::Derived {
+                        kind: DerivedClauseKind::Generic { .. },
+                        ..
+                    }
+                )
+            })
+    }
+
     fn struct_storage_field_store(
         &mut self,
         lhs: Id<Expr<'db>>,
@@ -1837,27 +1931,46 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         op: Option<BinOp>,
         span: Span<'db>,
     ) -> Option<Vec<MonoStmt<'db>>> {
+        let lhs_span = self.body.exprs(self.driver.db).get(lhs).span;
+        // The parser represents `s.f op= v` as `s.f = s.f op v`, so `op` is
+        // `None` here and the right-hand side already reads the field.
+        if op.is_none()
+            && let Some((slot, _)) = self.struct_storage_field_ref(lhs, lhs_span)
+        {
+            let value = self.expr(rhs)?;
+            let store = self.resolved_contract_field_class_call(
+                "CanStore",
+                "store",
+                vec![slot, value],
+                Ty::unit(self.driver.db),
+                span,
+            )?;
+            return Some(vec![MonoStmt {
+                span,
+                kind: MonoStmtKind::Expr(store),
+            }]);
+        }
         let ExprKind::Field { base, field } = &self.body.exprs(self.driver.db).get(lhs).kind else {
             return None;
         };
         let base = *base;
         let projection = self.struct_field_parts(base, field, span)?;
+        // The right-hand side is evaluated before the struct is loaded, so a
+        // value it stores to another field of the struct is kept, as it is
+        // when only the field is stored.
+        let value = self.expr(rhs)?;
+        let value_id = MonoId {
+            name: format!("$struct_value_{}", span.begin().as_u32()),
+            ty: value.ty,
+            span: value.span,
+        };
+        let value_var = MonoExpr {
+            span: value.span,
+            ty: value.ty,
+            kind: MonoExprKind::Var(value_id.clone()),
+        };
         let receiver = self.expr(base)?;
-        let receiver_id = MonoId {
-            name: format!("$struct_receiver_{}", span.begin().as_u32()),
-            ty: receiver.ty,
-            span: receiver.span,
-        };
-        let receiver_var = MonoExpr {
-            span: receiver.span,
-            ty: receiver.ty,
-            kind: MonoExprKind::Var(receiver_id.clone()),
-        };
-        let mut rhs = self.expr(rhs)?;
-        replace_desugared_read_at_span(&mut rhs, receiver.span, receiver.ty, &receiver_var, |_| {
-            true
-        });
-        let updated = self.struct_field_call(receiver_var, projection, Some(rhs), op, span)?;
+        let updated = self.struct_field_call(receiver, projection, Some(value_var), op, span)?;
         let slot = self.contract_field_ref(self.contract_field_resolution(base)?, span)?;
         let store = self.resolved_contract_field_class_call(
             "Assign",
@@ -1871,9 +1984,9 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
                 span,
                 kind: MonoStmtKind::Let {
                     mode: LetMode::Runtime,
-                    id: receiver_id,
-                    ty: Some(receiver.ty),
-                    init: Some(receiver),
+                    id: value_id,
+                    ty: Some(value.ty),
+                    init: Some(value),
                 },
             },
             MonoStmt {
@@ -2229,16 +2342,27 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
     ) -> Option<MonoExpr<'db>> {
         let field_tys = self.contract_field_tys(field, span)?;
         let field_ty = *field_tys.get(field.index.as_usize())?;
-        let offset_ty = field_tys[..field.index.as_usize()].iter().rev().fold(
-            Ty::unit(self.driver.db),
-            |tail, head| {
+        self.storage_ref_after(&field_tys[..field.index.as_usize()], field_ty, span)
+    }
+
+    /// A `storage<field_ty>` reference to the slot after the storage of the
+    /// `prefix` types: the `StorageSize` of their right-nested product.
+    fn storage_ref_after(
+        &mut self,
+        prefix: &[Ty<'db>],
+        field_ty: Ty<'db>,
+        span: Span<'db>,
+    ) -> Option<MonoExpr<'db>> {
+        let offset_ty = prefix
+            .iter()
+            .rev()
+            .fold(Ty::unit(self.driver.db), |tail, head| {
                 Ty::named(
                     self.driver.db,
                     TyCtor::Builtin(BuiltinTyCtor::Pair),
                     vec![*head, tail],
                 )
-            },
-        );
+            });
         let proxy_ty = self.canonical_std_adt_ty("Proxy", vec![offset_ty])?;
         let proxy = MonoExpr {
             span,

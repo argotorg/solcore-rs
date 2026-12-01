@@ -28,22 +28,33 @@ impl CanStore<storage<Point>, Point> {
 contract StructLoadOnce {
     p: Point;
 
-    // The generated read shares the receiver saved for the field update.
+    // With hand-written storage impls a store to a field loads the struct
+    // after its right-hand side is evaluated, so it keeps what the right-hand
+    // side stored.
     // #[() -> 1]
+    function store() public returns (uint256) {
+        sstore(200, 0);
+        p.x = 5;
+        return uint256(sload(200));
+    }
+
+    // Each read of a field loads the struct as well.
+    // #[() -> 2]
     function compound() public returns (uint256) {
         sstore(200, 0);
         p.x += 5;
         return uint256(sload(200));
     }
 
-    // #[() -> 1]
+    // #[() -> 2]
     function unary() public returns (uint256) {
         sstore(200, 0);
         p.x ~=;
         return uint256(sload(200));
     }
 
-    // Explicit source reads remain independent of the saved receiver.
+    // A compound assignment loads the struct as often as the assignment it
+    // stands for.
     // #[() -> 2]
     function plain() public returns (uint256) {
         sstore(200, 0);
@@ -51,7 +62,7 @@ contract StructLoadOnce {
         return uint256(sload(200));
     }
 
-    // #[() -> 2]
+    // #[() -> 3]
     function explicitOperand() public returns (uint256) {
         sstore(200, 0);
         p.x += p.y;
