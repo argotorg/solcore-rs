@@ -48,3 +48,20 @@ contract Tagged {
         return r;
     }
 }
+
+// Hull assigns no slot to a bool field (it cannot be accessed in a module that
+// sees no std), so the field has none; the field after it is still placed by its
+// declaration index.
+contract WithBool {
+    a: word;
+    b: bool;
+    c: word;
+
+    function main() returns (word) {
+        a = 1;
+        c = 9;
+        let r: word = c;
+        assembly { mstore(0, r) return(0, 32) }
+        return r;
+    }
+}

@@ -340,4 +340,197 @@ mod tests {
             assert_eq!(has_type, [true, false, false, true, true]);
         });
     }
+
+    /// The slot that Hull has for each field of `contract` in the fixture `case`,
+    /// by field name.
+    fn recorded(case: &str, contract: &str) -> Vec<(String, Option<u64>)> {
+        let (_, _, program) = lower_case(case);
+        program.debug.contracts[contract]
+            .iter()
+            .map(|field| (field.name.clone(), field.slot))
+            .collect()
+    }
+
+    #[test]
+    fn the_slot_of_a_field_is_recorded_whether_or_not_it_has_a_pointer() {
+        run_in_large_stack(|| {
+            // A struct and a tuple take two slots each, and are not whole words,
+            // so they have a slot and no pointer.
+            assert_eq!(
+                recorded("storage-layout", "AfterCompounds"),
+                named(&[
+                    ("p", Some(0)),
+                    ("after_pair", Some(2)),
+                    ("t", Some(3)),
+                    ("after_tuple", Some(5)),
+                    ("m", Some(6)),
+                ])
+            );
+            // No code accesses `unused_pair` or `unused_word`.
+            assert_eq!(
+                recorded("storage-layout", "NeverAccessed"),
+                named(&[
+                    ("unused_pair", Some(0)),
+                    ("unused_word", Some(2)),
+                    ("used", Some(3)),
+                ])
+            );
+            // A constant `StorageSize` of 7 that the program wrote.
+            assert_eq!(
+                recorded("storage-custom", "CustomSize"),
+                named(&[
+                    ("first", Some(0)),
+                    ("wide", Some(1)),
+                    ("second", Some(8)),
+                    ("marks", Some(9)),
+                ])
+            );
+            // A `StorageSize` that reads storage: the field before it is placed,
+            // it is placed, and nothing after it.
+            assert_eq!(
+                recorded("storage-custom", "NotConstant"),
+                named(&[
+                    ("count", Some(0)),
+                    ("before", Some(1)),
+                    ("moving", Some(2)),
+                    ("tail", None),
+                    ("marks", None),
+                ])
+            );
+            // A loop is not folded, and a size of 2^64 does not fit.
+            assert_eq!(
+                recorded("storage-custom", "Loops"),
+                named(&[("first", Some(0)), ("looped", Some(1)), ("after", None)])
+            );
+            assert_eq!(
+                recorded("storage-custom", "Beyond"),
+                named(&[("first", Some(0)), ("huge", Some(1)), ("after", None)])
+            );
+            // Hull places the fields of a module that sees no std by index, and
+            // has no slot for a field it does not lower, such as a bool.
+            assert_eq!(
+                recorded("no-std", "WithBool"),
+                named(&[("a", Some(0)), ("b", None), ("c", Some(2))])
+            );
+        });
+    }
+
+    /// What the fields of the contracts of `programs` come to: contracts, declared
+    /// fields, fields with a recorded slot and fields with a pointer.
+    #[derive(Default, Debug, PartialEq)]
+    struct Counts {
+        programs: usize,
+        contracts: usize,
+        fields: usize,
+        slots: usize,
+        pointers: usize,
+    }
+
+    fn count_fields(dir: &std::path::Path) -> Option<Counts> {
+        super::super::test_support::with_lowered(dir, |db, program| {
+            let sources = SourceTable::from_program(db, program);
+            let env = Env {
+                db,
+                sources: &sources,
+            };
+            let mut counts = Counts {
+                programs: 1,
+                ..Counts::default()
+            };
+            for (contract, facts) in &program.debug.contracts {
+                let mut resources = Resources::new();
+                let listed = fields(&env, &mut resources, contract, facts);
+                counts.contracts += 1;
+                counts.fields += facts.len();
+                counts.slots += facts.iter().filter(|field| field.slot.is_some()).count();
+                counts.pointers += listed
+                    .per_instruction
+                    .iter()
+                    .filter(|field| field.pointer.is_some())
+                    .count();
+            }
+            counts
+        })
+    }
+
+    /// Prints how many fields of the contracts of `tests/ethdebug` and
+    /// `tests/e2e` have a recorded slot and a pointer. It lowers about two hundred
+    /// programs, so it runs on request:
+    /// `cargo test -p solcore-sonatina --lib debug::storage::tests::measure -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "lowers every program of tests/ethdebug and tests/e2e"]
+    fn measure_the_fields_of_the_test_corpus() {
+        use std::sync::{Arc, Mutex};
+
+        let repo = solcore_test_utils::repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
+        let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+        for corpus in ["tests/ethdebug", "tests/e2e"] {
+            let Ok(entries) = std::fs::read_dir(repo.join(corpus)) else {
+                continue;
+            };
+            dirs.extend(
+                entries
+                    .map(|entry| entry.unwrap().path())
+                    .filter(|path| path.join("main.sol").is_file()),
+            );
+        }
+        dirs.sort();
+        let queue = Arc::new(Mutex::new(dirs.clone()));
+        type Measured = Vec<(std::path::PathBuf, Option<Counts>)>;
+        let results: Arc<Mutex<Measured>> = Arc::default();
+        let workers: Vec<_> = (0..6)
+            .map(|_| {
+                let (queue, results) = (queue.clone(), results.clone());
+                std::thread::Builder::new()
+                    .stack_size(256 * 1024 * 1024)
+                    .spawn(move || {
+                        loop {
+                            let next = queue.lock().unwrap().pop();
+                            let Some(dir) = next else { break };
+                            let counts = count_fields(&dir);
+                            results.lock().unwrap().push((dir, counts));
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for worker in workers {
+            worker.join().unwrap();
+        }
+        let mut results = results.lock().unwrap();
+        results.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut total = Counts::default();
+        let mut skipped = Vec::new();
+        for (dir, counts) in results.iter() {
+            let Some(counts) = counts else {
+                skipped.push(dir.file_name().unwrap().to_string_lossy().into_owned());
+                continue;
+            };
+            if counts.fields > 0 {
+                println!(
+                    "{}: {} fields, {} with a slot, {} with a pointer",
+                    dir.strip_prefix(&repo).unwrap().display(),
+                    counts.fields,
+                    counts.slots,
+                    counts.pointers
+                );
+            }
+            total.programs += counts.programs;
+            total.contracts += counts.contracts;
+            total.fields += counts.fields;
+            total.slots += counts.slots;
+            total.pointers += counts.pointers;
+        }
+        println!(
+            "{} programs lowered ({} skipped: {}); {} contracts, {} declared fields, {} with a recorded slot, {} with a pointer",
+            total.programs,
+            skipped.len(),
+            skipped.join(" "),
+            total.contracts,
+            total.fields,
+            total.slots,
+            total.pointers
+        );
+        assert!(total.pointers <= total.slots && total.slots <= total.fields);
+    }
 }

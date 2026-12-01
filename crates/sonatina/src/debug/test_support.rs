@@ -54,3 +54,37 @@ pub(super) fn lower_case(
     assert!(emitted.diagnostics.is_empty(), "Hull emission");
     (db, module, emitted.program)
 }
+
+/// Lowers the program of `dir` (a directory with a `main.sol`) and hands it to
+/// `inspect`, without keeping the database. `None` when the program does not
+/// lower: it has a diagnostic of the front end, of specialization or of Hull
+/// emission, which is the case for a fixture that tests a diagnostic.
+pub(super) fn with_lowered<R>(
+    dir: &std::path::Path,
+    inspect: impl for<'db> FnOnce(&'db dyn hir_ty::Db, &hull::Program<'db>) -> R,
+) -> Option<R> {
+    let mut db = TestDb::default();
+    let repo = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
+    let entry = load_fixture_case_with_file_urls(&mut db, dir, &repo, BTreeMap::new());
+    load_reachable_modules_with_file_urls(&mut db, entry.clone());
+    let db = &db;
+    let entry_id = module_id_from_key(db, &entry);
+    let diagnostics = hir_ty::collect_frontend_diagnostics(db, entry_id);
+    if diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.level == DiagnosticLevel::Error)
+    {
+        return None;
+    }
+    let file = db.module_file(entry_id)?;
+    let module = parse_file_to_hir(db, file).module(db);
+    let specialized = specialize_module(db, module, SpecializeOptions::default());
+    if !specialized.diagnostics.is_empty() {
+        return None;
+    }
+    let emitted = hull::emit_module(db, &specialized.module, hull::EmitOptions::default());
+    if !emitted.diagnostics.is_empty() {
+        return None;
+    }
+    Some(inspect(db, &emitted.program))
+}

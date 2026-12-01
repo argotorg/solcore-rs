@@ -13,7 +13,9 @@
 //!    mapping that has no template has none in the resources either;
 //! 4. fields that have no pointer are not claimed to be anywhere: where a case
 //!    states where the program really put one, the word is there, which shows
-//!    what the missing pointer would have had to say.
+//!    what the missing pointer would have had to say;
+//! 5. a field that no code accesses has the slot that the same field has in a
+//!    contract that accesses it.
 
 use std::collections::BTreeSet;
 
@@ -56,12 +58,18 @@ enum Key {
 enum Held {
     /// The number.
     Number(u64),
+    /// The `n` lowest bits set.
+    Ones(usize),
+    /// 2^256 minus the number: the word of a negative integer.
+    Negative(u64),
 }
 
 impl Held {
     fn word(self) -> U256 {
         match self {
             Held::Number(n) => U256::from(n),
+            Held::Ones(bits) => (U256::from(1u8) << bits) - U256::from(1u8),
+            Held::Negative(n) => U256::ZERO.wrapping_sub(U256::from(n)),
         }
     }
 }
@@ -139,6 +147,18 @@ const CASES: &[Case] = &[
         templates: &[],
         unlocated: &[],
     },
+    // Hull assigns no slot to a bool field, so it has none, and the field after
+    // it is at its declaration index.
+    Case {
+        fixture: "no-std",
+        contract: "WithBool",
+        dispatches: false,
+        pointers: &[("a", 0), ("c", 2)],
+        held: &[("a", n(1)), ("c", n(9))],
+        entries: &[],
+        templates: &[],
+        unlocated: &[],
+    },
     // The size table of std: strings, memory strings and mappings take one slot.
     Case {
         fixture: "types",
@@ -188,6 +208,127 @@ const CASES: &[Case] = &[
         templates: &[],
         unlocated: &[],
     },
+    // A bool, narrow unsigned integers and signed integers, with all bits set
+    // where the type has bits to set. std stores the whole word of each in a slot
+    // of its own, so the pointer is the whole slot.
+    Case {
+        fixture: "storage-layout",
+        contract: "AfterNarrow",
+        dispatches: true,
+        pointers: &[
+            ("head", 0),
+            ("flag", 1),
+            ("small", 2),
+            ("wide", 3),
+            ("low", 4),
+            ("deep", 5),
+            ("tail", 6),
+        ],
+        held: &[
+            ("head", n(1)),
+            ("flag", n(1)),
+            ("small", Held::Ones(8)),
+            ("wide", Held::Ones(128)),
+            ("low", Held::Negative(1)),
+            ("deep", Held::Negative(256)),
+            ("tail", n(77)),
+        ],
+        entries: &[("marks", Key::Word(5), n(55))],
+        templates: &[("marks", 7)],
+        unlocated: &[],
+    },
+    // `()` is no slot in std.
+    Case {
+        fixture: "storage-layout",
+        contract: "AfterUnit",
+        dispatches: true,
+        pointers: &[("v", 0), ("w", 1)],
+        held: &[("v", n(3)), ("w", n(7))],
+        entries: &[("m", Key::Word(9), n(99))],
+        templates: &[("m", 2)],
+        unlocated: &[],
+    },
+    // A struct and a tuple of two words take two slots each. Neither has a
+    // pointer: which slots a user type takes is its own instances' business.
+    Case {
+        fixture: "storage-layout",
+        contract: "AfterCompounds",
+        dispatches: true,
+        pointers: &[("after_pair", 2), ("after_tuple", 5)],
+        held: &[("after_pair", n(20)), ("after_tuple", n(60))],
+        entries: &[("m", Key::Word(2), n(22))],
+        templates: &[("m", 6)],
+        unlocated: &[(0, n(10)), (1, n(11)), (3, n(50)), (4, n(51))],
+    },
+    // No code accesses the first two fields, and they have their slots anyway.
+    Case {
+        fixture: "storage-layout",
+        contract: "NeverAccessed",
+        dispatches: true,
+        pointers: &[("unused_word", 2), ("used", 3)],
+        held: &[("unused_word", n(0)), ("used", n(42))],
+        entries: &[],
+        templates: &[],
+        unlocated: &[],
+    },
+    Case {
+        fixture: "storage-layout",
+        contract: "Accessed",
+        dispatches: true,
+        pointers: &[("unused_word", 2), ("used", 3)],
+        held: &[("unused_word", n(3)), ("used", n(42))],
+        entries: &[],
+        templates: &[],
+        unlocated: &[(0, n(1)), (1, n(2))],
+    },
+    // The program writes a constant `StorageSize` of 7: `wide` is at slot 1 to
+    // 7, and the fields after it follow. `wide` has no pointer.
+    Case {
+        fixture: "storage-custom",
+        contract: "CustomSize",
+        dispatches: true,
+        pointers: &[("first", 0), ("second", 8)],
+        held: &[("first", n(1)), ("second", n(2))],
+        entries: &[("marks", Key::Word(3), n(33))],
+        templates: &[("marks", 9)],
+        unlocated: &[(1, n(31))],
+    },
+    // The `StorageSize` of `moving` reads storage and is 3 when `tail` is
+    // written, so the program puts `tail` at slot 5. No pointer names it, and the
+    // mapping after it has no template.
+    Case {
+        fixture: "storage-custom",
+        contract: "NotConstant",
+        dispatches: true,
+        pointers: &[("count", 0), ("before", 1)],
+        held: &[("count", n(2)), ("before", n(11))],
+        entries: &[],
+        templates: &[],
+        unlocated: &[(5, n(77))],
+    },
+    // A constant `StorageSize` that evaluation does not fold, because it loops:
+    // `after` is at slot 4 when the program runs, and no pointer names it.
+    Case {
+        fixture: "storage-custom",
+        contract: "Loops",
+        dispatches: true,
+        pointers: &[("first", 0)],
+        held: &[("first", n(1))],
+        entries: &[],
+        templates: &[],
+        unlocated: &[(4, n(5))],
+    },
+    // A `StorageSize` of 2^64 puts `after` out of the 64 bits that a pointer has.
+    Case {
+        fixture: "storage-custom",
+        contract: "Beyond",
+        dispatches: true,
+        pointers: &[("first", 0)],
+        held: &[("first", n(1))],
+        entries: &[],
+        templates: &[],
+        unlocated: &[],
+    },
 ];
 
 /// The slot a pointer template computes for `key`. A template is a tree of
@@ -220,6 +361,26 @@ fn evaluate(expression: &Value, key: U256) -> Vec<u8> {
         }
         other => panic!("unknown operator {other}"),
     }
+}
+
+/// The fields of the runtime program of `contract` that have a storage pointer,
+/// with the slot of each, in declaration order.
+fn pointers_of(fixture: &str, contract: &str) -> Vec<(String, u64)> {
+    let dir = repo_root().join("tests/ethdebug").join(fixture);
+    let output = compile(&dir, &["--ethdebug"]);
+    let [_, (runtime_program, _)] = output.programs(contract);
+    runtime_program["context"]["variables"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|variable| {
+            let pointer = variable.get("pointer")?;
+            Some((
+                variable["identifier"].as_str().unwrap().to_owned(),
+                pointer["slot"].as_u64().unwrap(),
+            ))
+        })
+        .collect()
 }
 
 fn run(case: &Case) {
@@ -345,4 +506,17 @@ fn storage_pointers_name_the_slots_the_running_code_uses() {
     for case in CASES {
         run(case);
     }
+}
+
+/// A field that no code reads or writes has the slot that the field has when
+/// code does. `NeverAccessed` and `Accessed` declare the same fields.
+#[test]
+fn a_field_that_no_code_accesses_has_the_slot_it_would_have_if_it_were_accessed() {
+    let never = pointers_of("storage-layout", "NeverAccessed");
+    let accessed = pointers_of("storage-layout", "Accessed");
+    assert_eq!(never, accessed);
+    assert_eq!(
+        never,
+        [("unused_word".to_owned(), 2), ("used".to_owned(), 3)]
+    );
 }
