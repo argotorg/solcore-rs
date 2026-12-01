@@ -338,6 +338,18 @@ const CASES: &[Case] = &[
         templates: &[],
         unlocated: &[((1 << 64) + 1, n(5))],
     },
+    // Sizes add modulo 2^256: `wrapped` is at slot 0 after 2^64 and 2^256 - 2^64
+    // slots, which fits a pointer. The fields before it have none.
+    Case {
+        fixture: "storage-custom",
+        contract: "Wraps",
+        dispatches: true,
+        pointers: &[("wrapped", 0)],
+        held: &[("wrapped", n(5))],
+        entries: &[],
+        templates: &[],
+        unlocated: &[],
+    },
     // A `StorageSize` that reverts when it runs, and one that recurses deeper
     // than evaluation unfolds. Nothing accesses the fields after them, so the
     // programs run; the fields after them have no slot to name.
@@ -434,6 +446,18 @@ fn width_of(label: &str) -> usize {
     }
 }
 
+/// The kind that the description of a type with this label has: a number for
+/// the integer types, and the kind that has the type's name for the others
+/// (`word` and `bytes32` are 32 bytes).
+fn kind_of(label: &str) -> &'static str {
+    match label {
+        "bool" => "bool",
+        "address" => "address",
+        "word" | "bytes32" => "bytes",
+        _ => "number",
+    }
+}
+
 /// The bytes of a storage slot that a pointer names.
 struct Named {
     slot: U256,
@@ -482,6 +506,13 @@ fn named(name: &str, variable: &Value) -> Option<Named> {
 /// description says the number is signed. The result says whether the value is
 /// negative and gives its magnitude.
 fn read(named: &Named, word: U256, ty: &Value) -> (bool, U256) {
+    let label = ty["label"].as_str().expect("a label");
+    assert_eq!(ty["kind"], kind_of(label), "the kind of `{label}`: {ty}");
+    assert_eq!(
+        ty.get("signed"),
+        label.starts_with("int").then_some(&Value::Bool(true)),
+        "`signed` of `{label}`: {ty}"
+    );
     let bytes = word.to_be_bytes::<32>();
     let bytes = &bytes[named.offset..named.offset + named.length];
     let value = U256::from_be_slice(bytes);
@@ -826,4 +857,188 @@ fn parameters_have_the_same_number_descriptions_as_fields() {
     for (label, signed) in found {
         assert_eq!(signed, label.starts_with("int"), "{label}");
     }
+}
+
+/// The entry of a mapping whose value is an `address` is the 20 bytes at the low
+/// end of the slot that the template computes, as a field of that type is; the
+/// entry of a mapping of whole words has no byte range.
+#[test]
+fn a_mapping_entry_of_addresses_names_the_bytes_of_an_address() {
+    let dir = repo_root().join("tests/ethdebug/storage-layout");
+    let output = compile(&dir, &["--ethdebug"]);
+    let creation = output.bytes("Owners.bin");
+    let [_, (_, runtime)] = output.programs("Owners");
+    let templates = output.resources()["pointers"].clone();
+    let owners = &templates["solcore$Owners$owners$entry"]["for"];
+    let plain = &templates["solcore$Owners$plain$entry"]["for"];
+    assert_eq!(
+        (&owners["offset"], &owners["length"]),
+        (&12.into(), &20.into())
+    );
+    assert!(plain.get("offset").is_none() && plain.get("length").is_none());
+
+    let execution = execute(&creation, &runtime, &[call_data("main()", &[])]);
+    let stored = |region: &Value| {
+        let slot = U256::from_be_slice(&evaluate(&region["slot"], U256::from(5u8)));
+        execution.storage.get(&slot).copied().unwrap_or_default()
+    };
+    let word = stored(owners).to_be_bytes::<32>();
+    let (offset, length) = (12, 20);
+    assert_eq!(
+        U256::from_be_slice(&word[offset..offset + length]),
+        U256::from(0x1234u32)
+    );
+    assert!(word[..offset].iter().all(|byte| *byte == 0));
+    assert_eq!(stored(plain), U256::from(7u8));
+}
+
+/// The program that the edited-library test compiles: three whole-word fields,
+/// each assigned a distinct value.
+const EDITED: &str = "pragma solcore;
+import * from std;
+import * from std.dispatch;
+
+contract Edited {
+    a: uint256;
+    b: uint256;
+    c: uint256;
+
+    function main() public returns (uint256) {
+        a = uint256(11);
+        b = uint256(22);
+        c = uint256(33);
+        return a;
+    }
+}
+";
+
+/// A library whose `StorageSize` does not give the slots that adding the sizes of
+/// the fields before one would. Debug output compiles, makes the same bytecode as
+/// plain compilation, and records no slot that the code does not use: every
+/// pointer it writes names a slot that holds the value the program stored in that
+/// field. `slots` are the slots that the code of this library gives `a`, `b` and
+/// `c`, which the test reads from the contract's storage, and `pointers` are the
+/// fields that keep a pointer.
+fn compile_with_edited_library(
+    name: &str,
+    edits: &[(&str, &str)],
+    slots: [u64; 3],
+    pointers: &[(&str, u64)],
+) {
+    let std = ethdebug_output::edited_std(name, edits);
+    let dir = ethdebug_output::write_program(name, &[("main.sol", EDITED)]);
+    let compiled = |flags: &[&str]| {
+        ethdebug_output::try_compile_with_std(&dir, flags, &std)
+            .unwrap_or_else(|stderr| panic!("{name}: {flags:?} failed: {stderr}"))
+    };
+    let plain = compiled(&["--bin"]);
+    let debug = compiled(&["--ethdebug"]);
+    for file in ["Edited.bin", "Edited.bin-runtime"] {
+        assert_eq!(
+            plain.bytes(file),
+            debug.bytes(file),
+            "{name}: {file} differs with --ethdebug"
+        );
+    }
+    let creation = debug.bytes("Edited.bin");
+    let [_, (program, runtime)] = debug.programs("Edited");
+    let execution = execute(&creation, &runtime, &[call_data("main()", &[])]);
+    let stored = |slot: u64| {
+        execution
+            .storage
+            .get(&U256::from(slot))
+            .copied()
+            .unwrap_or_default()
+    };
+    // What the code of the edited library does.
+    for (slot, value) in slots.into_iter().zip([11u8, 22, 33]) {
+        assert_eq!(stored(slot), U256::from(value), "{name}: slot {slot}");
+    }
+    // What debug output says.
+    let found: Vec<(String, u64)> = program["context"]["variables"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|variable| {
+            let pointer = variable.get("pointer")?;
+            Some((
+                variable["identifier"].as_str()?.to_owned(),
+                pointer["slot"].as_u64()?,
+            ))
+        })
+        .collect();
+    assert_eq!(
+        found,
+        pointers
+            .iter()
+            .map(|(field, slot)| ((*field).to_owned(), *slot))
+            .collect::<Vec<_>>(),
+        "{name}: fields with a pointer"
+    );
+    for (field, slot) in found {
+        let value = [("a", 11u8), ("b", 22), ("c", 33)]
+            .into_iter()
+            .find(|(candidate, _)| *candidate == field)
+            .unwrap()
+            .1;
+        assert_eq!(stored(slot), U256::from(value), "{name}: `{field}`");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&std);
+}
+
+const PAIR: &str = "        let b_sz: word = StorageSize.size(@b);
+        return a_sz + b_sz;";
+
+/// The instance for a product adds one to the sum: `b` is at 2 and `c` at 4. Only
+/// `a`, whose slot is the size of `()`, keeps a pointer.
+#[test]
+fn a_library_whose_product_size_is_not_the_sum_gives_no_wrong_slot() {
+    compile_with_edited_library(
+        "pair-plus-one",
+        &[(
+            PAIR,
+            "        let b_sz: word = StorageSize.size(@b);
+        return a_sz + b_sz + 1;",
+        )],
+        [0, 2, 4],
+        &[("a", 0)],
+    );
+}
+
+/// The instance for a product counts its second type twice, so a product with `()`
+/// is as large as its first type, and the first sum that is off is the size of two
+/// types: `b` is at 1 and `c` at 3. `a` and `b` keep a pointer, which follow from
+/// the size of one type, and `c` has none.
+#[test]
+fn a_library_whose_product_size_counts_a_type_twice_gives_no_wrong_slot() {
+    compile_with_edited_library(
+        "pair-second-twice",
+        &[(
+            PAIR,
+            "        let b_sz: word = StorageSize.size(@b);
+        return a_sz + b_sz + b_sz;",
+        )],
+        [0, 1, 3],
+        &[("a", 0), ("b", 1)],
+    );
+}
+
+/// The size of `()` is 3: every slot is 3 higher than the sum, and no field has
+/// a pointer.
+#[test]
+fn a_library_whose_unit_size_is_not_zero_gives_no_wrong_slot() {
+    compile_with_edited_library(
+        "unit-three",
+        &[(
+            "    function size(x: Proxy<()>) returns (word) {
+        return 0;
+    }",
+            "    function size(x: Proxy<()>) returns (word) {
+        return 3;
+    }",
+        )],
+        [3, 4, 5],
+        &[],
+    );
 }

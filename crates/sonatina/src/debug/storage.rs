@@ -19,7 +19,9 @@
 //! byte of the 32-byte word, so a value `n` bytes wide is at `offset` `32 - n`
 //! with `length` `n` (see `stored_width`). A type of 32 bytes names the whole
 //! slot. A mapping from one-word keys to one-word values has no bytes of its own,
-//! and its entries are reached through a pointer template that starts at the slot.
+//! and its entries are reached through a pointer template that starts at the slot;
+//! the region of an entry names the bytes of its slot that a field of the value
+//! type would, so the entry of a `mapping(k => address)` is 20 bytes.
 //!
 //! Limitation: a user data type, a tuple, a `string`, a `bytes` or an array has a
 //! type, and a slot when its place is known, and no pointer. Which slots a user
@@ -30,6 +32,10 @@
 //! slot.
 //!
 //! The debug writer does not guess a size anywhere: a slot is a fact it is given.
+//! The specializer gives one only for a contract whose sizes it has seen add up
+//! as the slot assumes (the size of `()` is 0 and the instance for a product
+//! adds), and drops the slots of a contract that the code of an access disagrees
+//! with.
 
 use ethdebug::{ByteRange, Pointer, Template, Variable, is_pointer_identifier};
 use hir_ty::{BuiltinTyCtor, Ty, TyCtor, TyKind, UserTyCtorKind, is_canonical_std_def_named};
@@ -71,7 +77,8 @@ pub(super) fn fields<'db>(
             // value itself for the one-word types above, and not for others.
             let name = format!("solcore${contract}${}$entry", field.name);
             if is_pointer_identifier(&name) {
-                resources.add_template(name, Template::MappingEntry { slot });
+                let bytes = stored_width(env, value).and_then(byte_range);
+                resources.add_template(name, Template::MappingEntry { slot, bytes });
             }
         }
         let pointer = field
@@ -80,10 +87,7 @@ pub(super) fn fields<'db>(
             .map(|(slot, width)| Pointer::Storage {
                 name: field.name.clone(),
                 slot,
-                bytes: (width < WORD_BYTES).then_some(ByteRange {
-                    offset: WORD_BYTES - width,
-                    length: width,
-                }),
+                bytes: byte_range(width),
             });
         let variable = Variable {
             identifier: field.name.clone(),
@@ -98,6 +102,15 @@ pub(super) fn fields<'db>(
         out.per_instruction.push(variable);
     }
     out
+}
+
+/// The bytes of the slot that a value `width` bytes wide holds, at the low end: none
+/// for a whole slot.
+fn byte_range(width: u8) -> Option<ByteRange> {
+    (width < WORD_BYTES).then_some(ByteRange {
+        offset: WORD_BYTES - width,
+        length: width,
+    })
 }
 
 fn is_std<'db>(env: &Env<'_, 'db>, ty: Ty<'db>, name: &str, arity: usize) -> bool {
@@ -227,12 +240,19 @@ mod tests {
             );
             assert_eq!(fields.program.len(), fields.per_instruction.len());
             // Only a mapping from one-word keys to one-word values has a template,
-            // named for the contract and the field, at the field's own slot.
+            // named for the contract and the field, at the field's own slot. `e`
+            // maps to `address`, so its entry is the 20 bytes of an address.
             assert_eq!(
                 resources.templates(),
                 [(
                     "solcore$Early$e$entry".to_owned(),
-                    Template::MappingEntry { slot: 4 }
+                    Template::MappingEntry {
+                        slot: 4,
+                        bytes: Some(ByteRange {
+                            offset: 12,
+                            length: 20
+                        })
+                    }
                 )]
             );
         });
@@ -255,7 +275,10 @@ mod tests {
                 resources.templates(),
                 [(
                     "solcore$AfterBool$d$entry".to_owned(),
-                    Template::MappingEntry { slot: 3 }
+                    Template::MappingEntry {
+                        slot: 3,
+                        bytes: None
+                    }
                 )]
             );
             // `Types` begins with a `uint8`, a `bool`, an `address` and a

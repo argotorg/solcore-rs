@@ -9,10 +9,13 @@
 //! field (for debug output, on request) does not build a product for each field:
 //! std's `StorageSize` of a product is the sum of the sizes of its two types, so
 //! the slot is the sum of the sizes of the types before the field, and the record
-//! folds the size of each type once ([`Driver::size_of`]). Debug builds check the
-//! sum against the slots that the access sites fold.
+//! folds the size of each type once ([`Driver::size_of`]). The library can be
+//! replaced, so the record checks, for the types of each contract, that the size
+//! of `()` is 0 and that the instance for a product adds, and it drops the slots
+//! of a contract that an access site folds differently, in every build.
 
 use super::*;
+use crate::evaluate::{ContractSizes, FieldSizes};
 
 /// How much of std's contract-field machinery a module sees.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,21 +45,13 @@ pub(super) enum FieldSlotPlan<'db> {
     /// the types of the fields are not available. The number is that of the
     /// declared fields.
     Unavailable(usize),
-    /// One step for each declared field.
-    Fields(Vec<FieldSlotStep<'db>>),
-}
-
-/// What the slot of one field is worked out from. The slot is the sum of the
-/// sizes of the types of the fields before it.
-pub(super) struct FieldSlotStep<'db> {
-    /// The call that gives the size of the type of the field, when that type is
-    /// closed and a later field needs it: not for the last field, and not for a
-    /// type that mentions a type parameter of the contract.
-    pub(super) size: Option<MonoExpr<'db>>,
-    /// The type that an access to the field takes the size of, the product of
-    /// the types before it, when all of them are closed. The evaluation of an
-    /// access folds the size of this type to the slot of the field.
-    pub(super) before: Option<MonoTy<'db>>,
+    /// The calls that the slots are worked out and checked from, and what is
+    /// needed to name, afterwards, the product of the types before a field.
+    Fields {
+        sizes: ContractSizes<'db>,
+        field_tys: Vec<Ty<'db>>,
+        span: Span<'db>,
+    },
 }
 
 impl<'db> Driver<'db> {
@@ -369,10 +364,12 @@ impl<'db> Driver<'db> {
     ///
     /// In a module that sees std's field-access classes, the slot of a field is
     /// the size of the product of the types before it, which is the sum of their
-    /// sizes: the plan has the call that gives the size of the type of each
-    /// field, and the type whose size an access to the field takes. Building the
-    /// calls may add functions to the driver's tables; recording is the last
-    /// thing the driver does and drops them.
+    /// sizes if std's `StorageSize` of `()` is 0 and its instance for a product
+    /// adds the sizes of its two types. The library can be replaced, so the plan
+    /// also has the calls that let the record see that this holds for the types
+    /// of the contract (see `fold_field_slots`). Building the calls may add
+    /// functions to the driver's tables; recording is the last thing the driver
+    /// does and drops them.
     pub(super) fn field_slot_plan(&mut self, contract: DefId<'db>) -> FieldSlotPlan<'db> {
         let Some((module, declaration)) = self.contract_declaration(contract) else {
             return FieldSlotPlan::Unavailable(0);
@@ -388,6 +385,14 @@ impl<'db> Driver<'db> {
         let Some(field_tys) = self.contract_field_tys(contract, &TySubst::default(), span) else {
             return FieldSlotPlan::Unavailable(fields.len());
         };
+        let sizes = ContractSizes {
+            // The slot of the first field is the size of `()`. A contract with no
+            // field has no slot to work out.
+            unit: (!fields.is_empty())
+                .then(|| self.offset_after(site, &[], span))
+                .flatten(),
+            fields: Vec::new(),
+        };
         // The slot of a field is the size of the types before it, so a type that
         // is not closed leaves every field after it without a slot, and the field
         // of that type keeps its own.
@@ -395,22 +400,30 @@ impl<'db> Driver<'db> {
             .iter()
             .take_while(|ty| ty_is_closed(self.db, **ty))
             .count();
+        // A size is needed for a closed type that a later field follows.
+        let sized = |at: usize| at < closed && at + 1 < fields.len();
         let steps = (0..fields.len())
             .map(|index| {
+                if !sized(index) {
+                    return FieldSizes::default();
+                }
                 let span = fields[index].name().span(self.db);
-                let before = (index <= closed)
-                    .then(|| {
-                        let product = self.product_ty(&field_tys[..index]);
-                        self.mono_ty(product, "contract field offset type", span)
-                    })
+                let size = self.size_of(site, field_tys[index], span);
+                let alone = self.offset_after(site, &field_tys[index..=index], span);
+                let next = sized(index + 1)
+                    .then(|| self.offset_after(site, &field_tys[index..=index + 1], span))
                     .flatten();
-                let size = (index < closed && index + 1 < fields.len())
-                    .then(|| self.size_of(site, field_tys[index], span))
-                    .flatten();
-                FieldSlotStep { size, before }
+                FieldSizes { size, alone, next }
             })
             .collect();
-        FieldSlotPlan::Fields(steps)
+        FieldSlotPlan::Fields {
+            sizes: ContractSizes {
+                fields: steps,
+                ..sizes
+            },
+            field_tys,
+            span,
+        }
     }
 }
 
@@ -450,19 +463,23 @@ impl<'db> Driver<'db> {
     /// Records, for each contract of the evaluated `module`, where its declared
     /// fields are in storage. Only debug information reads the record.
     ///
-    /// The slot of a field is the sum of the sizes of the types before it, as
-    /// `StorageSize` of the product of those types adds them up in the code that
-    /// accesses the field. The size of each type is folded once, in an evaluator
-    /// of its own with a budget of its own for each size, over the functions as
-    /// specialization produced them, so that a field that no code accesses has a
-    /// slot too, and the work is linear in the number of distinct types and not
-    /// in the number of products. The driver is consumed: the functions that
-    /// building the calls specializes and the diagnostics they raise end with
-    /// it, and nothing the compiler emits depends on this.
+    /// The slot of a field is the sum of the sizes of the types before it, which
+    /// is what `StorageSize` of the product of those types folds to in the code
+    /// that accesses the field if the library's size of `()` is 0 and its
+    /// instance for a product adds. Both are checked here, for the types of each
+    /// contract, before a slot is recorded (`fold_field_slots`), and so is every
+    /// slot against what the access sites fold, whatever the build. The size of
+    /// each type is folded once, in an evaluator of its own with a budget of its
+    /// own for each size, over the functions as specialization produced them, so
+    /// that a field that no code accesses has a slot too, and the work is linear
+    /// in the number of distinct types. The driver is consumed: the functions that
+    /// building the calls specializes and the diagnostics they raise end with it,
+    /// and nothing the compiler emits depends on this.
     ///
     /// `folded` is what the evaluation of `module` folded at access sites, by the
-    /// type whose size it is. Where that type is also the product before a field
-    /// here, a recorded slot that differs from it is a bug.
+    /// type whose size it is. A contract with a field whose access folded a slot
+    /// other than the recorded one has no slot at all: its sizes do not add up as
+    /// the record assumed.
     pub(super) fn record_field_slots(
         mut self,
         mut module: MonoModule<'db>,
@@ -478,17 +495,15 @@ impl<'db> Driver<'db> {
         while let Some(pending) = self.queue.pop_front() {
             self.specialize_pending(pending);
         }
-        // The size calls of each contract that has steps, in the order of the
-        // plans.
+        // A contract with no declared field has no slot to work out, and the
+        // functions are copied for the others only.
         let sizes = plans
             .iter()
             .filter_map(|(_, plan)| match plan {
-                FieldSlotPlan::Fields(steps) => {
-                    Some(steps.iter().map(|step| step.size.clone()).collect())
-                }
+                FieldSlotPlan::Fields { sizes, .. } if !sizes.fields.is_empty() => Some(sizes),
                 _ => None,
             })
-            .collect::<Vec<Vec<_>>>();
+            .collect::<Vec<_>>();
         let mut slots = if sizes.is_empty() {
             Vec::new()
         } else {
@@ -504,26 +519,26 @@ impl<'db> Driver<'db> {
                     .chain(self.function_items())
                     .collect(),
             };
-            crate::evaluate::fold_field_slots(self.db, probe, options, sizes)
+            crate::evaluate::fold_field_slots(self.db, probe, options, &sizes)
         }
         .into_iter();
 
-        // The slot of a field is what the access sites to it fold: the size that
-        // evaluation folded for the product of the types before a field and the
-        // slot recorded for the field are the same number, or the record is wrong.
-        let mut recorded = FxHashMap::default();
         for (index, plan) in plans {
-            let contract_slots = match &plan {
+            let contract_slots = match plan {
                 FieldSlotPlan::ByDeclaration => None,
-                FieldSlotPlan::Unavailable(count) => Some(vec![None; *count]),
-                FieldSlotPlan::Fields(steps) => {
-                    let contract_slots = slots.next().unwrap_or_default();
-                    if cfg!(debug_assertions) {
-                        for (step, slot) in steps.iter().zip(&contract_slots) {
-                            if let (Some(before), Some(slot)) = (step.before, slot) {
-                                recorded.insert(before.ty(), *slot);
-                            }
-                        }
+                FieldSlotPlan::Unavailable(count) => Some(vec![None; count]),
+                FieldSlotPlan::Fields { sizes, .. } if sizes.fields.is_empty() => Some(Vec::new()),
+                FieldSlotPlan::Fields {
+                    field_tys, span, ..
+                } => {
+                    let mut contract_slots = slots.next().unwrap_or_default();
+                    if self.slots_disagree_with_access_sites(
+                        &contract_slots,
+                        &field_tys,
+                        span,
+                        folded,
+                    ) {
+                        contract_slots.fill(None);
                     }
                     Some(contract_slots)
                 }
@@ -536,16 +551,32 @@ impl<'db> Driver<'db> {
                 None => MonoFieldSlots::ByDeclaration,
             };
         }
-        if cfg!(debug_assertions) {
-            for (ty, folded_size) in folded {
-                if let Some(slot) = recorded.get(&ty.ty()) {
-                    debug_assert_eq!(
-                        slot, folded_size,
-                        "recorded slot differs from the slot folded at an access site"
-                    );
-                }
-            }
-        }
         module
+    }
+
+    /// Whether the evaluation of an access to a field of the contract folded a
+    /// slot other than the recorded one for it: the access takes the size of the
+    /// product of the types before the field, and the record has the slot of
+    /// that field. The products are built only when an access was folded.
+    fn slots_disagree_with_access_sites(
+        &mut self,
+        slots: &[Option<u64>],
+        field_tys: &[Ty<'db>],
+        span: Span<'db>,
+        folded: &[(MonoTy<'db>, u64)],
+    ) -> bool {
+        if folded.is_empty() {
+            return false;
+        }
+        slots.iter().enumerate().any(|(index, slot)| {
+            let Some(slot) = slot else { return false };
+            let product = self.product_ty(&field_tys[..index]);
+            let Some(before) = self.mono_ty(product, "contract field offset type", span) else {
+                return false;
+            };
+            folded
+                .iter()
+                .any(|(ty, size)| ty.ty() == before.ty() && size != slot)
+        })
     }
 }

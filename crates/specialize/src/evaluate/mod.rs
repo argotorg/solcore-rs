@@ -86,55 +86,111 @@ pub(crate) fn evaluate_module<'db>(
     }
 }
 
-/// The slot of each field of each contract. A contract is given as the call of
-/// `StorageSize.size` for the type of each of its fields in declaration order,
-/// with none for a field whose size nothing needs or that is not available. The
-/// slot of a field is the sum of the sizes before it modulo 2^256, which is what
-/// std's `StorageSize` of a product (the sum of the sizes of its two types)
-/// computes for the types before the field. Each size is folded as the
-/// evaluation of a function of its own with budgets of its own, in a module whose
-/// functions are `module`'s that the calls reach. The evaluation is separate from
-/// the one that produces code and reports no diagnostics. A field has no slot
-/// when a size before it does not fold to a number, or when the slot does not fit
-/// 64 bits.
+/// The calls of `StorageSize.size` that the slots of the fields of one contract
+/// are worked out and checked from.
+pub(crate) struct ContractSizes<'db> {
+    /// The size of `()`, which is the slot of the first field.
+    pub(crate) unit: Option<MonoExpr<'db>>,
+    /// One entry for each declared field.
+    pub(crate) fields: Vec<FieldSizes<'db>>,
+}
+
+/// What is folded for one field `t` that is followed by a field `u`, with each
+/// call present only when the types it names are closed.
+#[derive(Default)]
+pub(crate) struct FieldSizes<'db> {
+    /// The size of `t`.
+    pub(crate) size: Option<MonoExpr<'db>>,
+    /// The size of the product `(t, ())`, which std's instance for a product
+    /// makes the size of `t` plus the size of `()`.
+    pub(crate) alone: Option<MonoExpr<'db>>,
+    /// The size of the product `(t, (u, ()))`, which the instance makes the sum
+    /// of the sizes of `t` and `u`.
+    pub(crate) next: Option<MonoExpr<'db>>,
+}
+
+/// The slot of each field of each contract.
+///
+/// The slot of a field is what `StorageSize.size` of the product of the types
+/// before it folds to in the code that accesses the field. That is the sum of
+/// the sizes of those types modulo 2^256 only if the library's `StorageSize` of
+/// `()` is 0 and its instance for a product adds the sizes of its two types. The
+/// library is read from disk and can be replaced, so neither is taken on trust:
+/// the size of `()` is folded and must be 0, and for each field the size of
+/// `(t, ())` must be that of `t` and the size of `(t, (u, ()))` must be the sum
+/// of those of `t` and `u`, for the field's own type `t` and the type `u` of the
+/// field after it. A field has no slot where the law is not seen to hold for the
+/// fields before it, a size before it does not fold to a number, or the sum does
+/// not fit 64 bits. Each size is folded as the evaluation of a function of its
+/// own with budgets of its own, in a module whose functions are `module`'s that
+/// the calls reach, separately from the evaluation that produces code, and no
+/// diagnostics are reported. A size is folded once for each distinct function.
 pub(crate) fn fold_field_slots<'db>(
     db: &'db dyn Db,
     module: MonoModule<'db>,
     options: EvaluateOptions,
-    contracts: Vec<Vec<Option<MonoExpr<'db>>>>,
+    contracts: &[&ContractSizes<'db>],
 ) -> Vec<Vec<Option<u64>>> {
-    let module = retain_called_functions(module, contracts.iter().flatten().flatten());
+    let roots = contracts.iter().flat_map(|contract| {
+        contract.unit.iter().chain(
+            contract
+                .fields
+                .iter()
+                .flat_map(|field| field.size.iter().chain(&field.alone).chain(&field.next)),
+        )
+    });
+    let module = retain_called_functions(module, roots);
     let mut evaluator = Evaluator::new(db, &module, options.fuel, options.inline_depth);
-    // The size of a type is folded once, however many fields have the type.
     let mut folded: FxHashMap<String, Option<BigInt>> = FxHashMap::default();
+    let mut fold = |expr: &MonoExpr<'db>| -> Option<BigInt> {
+        let MonoExprKind::Call { callee, .. } = &expr.kind else {
+            return evaluator.fold_number(expr.clone());
+        };
+        folded
+            .entry(callee.name.clone())
+            .or_insert_with(|| evaluator.fold_number(expr.clone()))
+            .clone()
+    };
     contracts
-        .into_iter()
-        .map(|sizes| {
+        .iter()
+        .map(|contract| {
+            let mut slots = vec![None; contract.fields.len()];
+            let unit = contract.unit.as_ref().and_then(&mut fold);
+            if !unit.is_some_and(|unit| unit.mod_word().is_zero()) {
+                return slots;
+            }
+            // The sum of the sizes before the field, while the law holds for every
+            // field before it.
             let mut slot = Some(BigInt::from_u64(0));
-            sizes
-                .into_iter()
-                .map(|size| {
-                    let this = slot.take();
-                    slot = match (&this, size) {
-                        (Some(slot), Some(size)) => {
-                            let name = match &size.kind {
-                                MonoExprKind::Call { callee, .. } => Some(callee.name.clone()),
-                                _ => None,
-                            };
-                            let size = match name {
-                                Some(name) => folded
-                                    .entry(name)
-                                    .or_insert_with(|| evaluator.fold_number(size))
-                                    .clone(),
-                                None => evaluator.fold_number(size),
-                            };
-                            size.map(|size| slot.add(&size).mod_word())
-                        }
-                        _ => None,
-                    };
-                    this?.to_u64()
-                })
-                .collect()
+            for (at, field) in contract.fields.iter().enumerate() {
+                let Some(before) = slot.take() else { break };
+                slots[at] = before.to_u64();
+                let Some(size) = field.size.as_ref().and_then(&mut fold) else {
+                    break;
+                };
+                let alone = field.alone.as_ref().and_then(&mut fold);
+                if !alone.is_some_and(|alone| alone.mod_word() == size.mod_word()) {
+                    break;
+                }
+                let next_size = contract
+                    .fields
+                    .get(at + 1)
+                    .and_then(|next| next.size.as_ref())
+                    .and_then(&mut fold);
+                slot = Some(before.add(&size).mod_word());
+                if let Some(next_size) = next_size {
+                    // The law for the pair `(t, u)`; a field without a size after
+                    // it is the last that has a slot, and needs no more.
+                    let pair = field.next.as_ref().and_then(&mut fold);
+                    let sum = size.add(&next_size).mod_word();
+                    if !pair.is_some_and(|pair| pair.mod_word() == sum) {
+                        // The slot of `u` rests on the sum of `t` alone.
+                        slots[at + 1] = slot.take().and_then(|slot| slot.to_u64());
+                        break;
+                    }
+                }
+            }
+            slots
         })
         .collect()
 }

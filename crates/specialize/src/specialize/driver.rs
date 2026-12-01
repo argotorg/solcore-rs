@@ -243,9 +243,8 @@ impl<'db> Driver<'db> {
         let options = EvaluateOptions {
             fuel: self.options.eval_fuel,
             inline_depth: self.options.max_depth,
-            // The sizes are noted for the check in `record_field_slots`, which
-            // only debug builds make.
-            track_field_offsets: record && cfg!(debug_assertions),
+            // The sizes are noted for the check in `record_field_slots`.
+            track_field_offsets: record,
         };
         let mut evaluated = evaluate_module(self.db, module, options);
         self.diagnostics.append(&mut evaluated.diagnostics);

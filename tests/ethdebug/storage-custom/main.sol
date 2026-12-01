@@ -252,6 +252,64 @@ contract Beyond {
     }
 }
 
+// Sizes add modulo 2^256 as the code adds them. `huge` is 2^64 slots and `rest`
+// the rest of the 2^256, so `wrapped` is at slot 0, which fits a pointer again.
+// `huge` and `rest` have no pointer.
+enum Rest {
+    Rest(word)
+}
+
+impl StorageSize<Rest> {
+    function size(x: Proxy<Rest>) returns (word) {
+        return 0 - 0x10000000000000000;
+    }
+}
+
+impl CanStore<storage<Rest>, Rest> {
+    function store(r: storage<Rest>, v: Rest) returns (()) {
+        let slot: word;
+        let value: word;
+        match (r) {
+            case storage(x) {
+                slot = x;
+            }
+        }
+        match (v) {
+            case Rest(x) {
+                value = x;
+            }
+        }
+        assembly {
+            sstore(slot, value)
+        }
+    }
+    function load(r: storage<Rest>) returns (Rest) {
+        let slot: word;
+        let value: word;
+        match (r) {
+            case storage(x) {
+                slot = x;
+            }
+        }
+        assembly {
+            value := sload(slot)
+        }
+        return Rest(value);
+    }
+}
+
+contract Wraps {
+    huge: Huge;
+    rest: Rest;
+    wrapped: uint256;
+
+    function main() public returns (uint256) {
+        wrapped = uint256(5);
+        return wrapped;
+    }
+}
+
+
 // A `StorageSize` that reverts when the program computes it. No code accesses
 // `after`, so the program runs; the compiler does not fold the size, and the
 // field after `reverting` has no pointer.

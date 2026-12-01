@@ -103,8 +103,9 @@ pub enum Pointer {
 pub enum Template {
     /// The entry of a mapping whose own slot is `slot`: the word at
     /// `keccak256(slot ++ key)`, both operands one word wide. The reader gives
-    /// the variable `key`.
-    MappingEntry { slot: u64 },
+    /// the variable `key`. A value narrower than a word is the `bytes` of the
+    /// word, as for a field.
+    MappingEntry { slot: u64, bytes: Option<ByteRange> },
 }
 
 /// One variable of a context. Nothing is known about a value without `pointer`.
@@ -267,14 +268,18 @@ pub fn is_pointer_identifier(name: &str) -> bool {
 
 fn template_json(template: &Template) -> Value {
     match template {
-        Template::MappingEntry { slot } => json!({
-            "expect": ["key"],
-            "for": {
+        Template::MappingEntry { slot, bytes } => {
+            let mut region = json!({
                 "name": "entry",
                 "location": "storage",
                 "slot": { "~keccak256": [{ "~wordsized": slot }, { "~wordsized": "key" }] },
-            },
-        }),
+            });
+            if let Some(ByteRange { offset, length }) = bytes {
+                region["offset"] = json!(offset);
+                region["length"] = json!(length);
+            }
+            json!({ "expect": ["key"], "for": region })
+        }
     }
 }
 
@@ -902,7 +907,10 @@ mod tests {
         ];
         let templates = [(
             "solcore$C$balances$entry".to_owned(),
-            Template::MappingEntry { slot: 3 },
+            Template::MappingEntry {
+                slot: 3,
+                bytes: None,
+            },
         )];
         let resources = resources_json(&compilation, &types, &templates);
         assert_eq!(

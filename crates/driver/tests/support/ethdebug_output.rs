@@ -170,6 +170,15 @@ pub fn compile(source_dir: &Path, flags: &[&str]) -> Output {
 
 /// Like [`compile`], with the driver's stderr as the error when it fails.
 pub fn try_compile(source_dir: &Path, flags: &[&str]) -> Result<Output, String> {
+    try_compile_with_std(source_dir, flags, &std_root())
+}
+
+/// Like [`try_compile`], with the standard library at `std_root`.
+pub fn try_compile_with_std(
+    source_dir: &Path,
+    flags: &[&str],
+    std_root: &Path,
+) -> Result<Output, String> {
     let dir = temp_dir("out");
     let result = Command::new(env!("CARGO_BIN_EXE_solcore-driver"))
         .current_dir(source_dir)
@@ -177,7 +186,7 @@ pub fn try_compile(source_dir: &Path, flags: &[&str]) -> Result<Output, String> 
         .args(["--opt-level", "0", "-o"])
         .arg(&dir)
         .arg("--std-root")
-        .arg(std_root())
+        .arg(std_root)
         .arg("main.sol")
         .output()
         .expect("run driver");
@@ -608,4 +617,36 @@ pub fn execute_allowing_reverts(init: &[u8], runtime: &[u8], calls: &[Vec<u8>]) 
         storage_after,
         storage,
     }
+}
+
+/// A copy of the standard library in a new directory, with `edits` applied to
+/// `std.sol`: each is a text that occurs once in it and the text to put there.
+/// The caller removes the directory.
+pub fn edited_std(label: &str, edits: &[(&str, &str)]) -> PathBuf {
+    fn copy(from: &Path, to: &Path) {
+        fs::create_dir_all(to).expect("create std copy");
+        for entry in fs::read_dir(from).expect("read std") {
+            let entry = entry.expect("std entry");
+            let target = to.join(entry.file_name());
+            if entry.file_type().expect("std entry type").is_dir() {
+                copy(&entry.path(), &target);
+            } else {
+                fs::copy(entry.path(), target).expect("copy std file");
+            }
+        }
+    }
+    let dir = temp_dir(label);
+    copy(&std_root(), &dir);
+    let path = dir.join("std.sol");
+    let mut text = fs::read_to_string(&path).expect("read std.sol");
+    for (old, new) in edits {
+        assert_eq!(
+            text.matches(old).count(),
+            1,
+            "`{old}` is not in std.sol once"
+        );
+        text = text.replacen(old, new, 1);
+    }
+    fs::write(&path, text).expect("write std.sol");
+    dir
 }

@@ -241,7 +241,14 @@ What the programs describe:
   when the type of an earlier field mentions a type parameter of the contract.
   A field after one that has no slot has none either, except that sizes add
   modulo 2^256, so a sum that wraps around gives the field after it a slot
-  again. A field of type
+  again. The slot is that sum only if the library's `StorageSize` of `()` is 0
+  and its instance for a product adds the sizes of its two types, and the
+  library can be replaced. The compiler therefore folds, for the types of each
+  contract, the size of `()`, and for each field the size of the product of its
+  type alone and with the type of the next field, and gives a field no slot where
+  that does not agree with the sizes. Where the code that accesses a field folds
+  a different slot from the recorded one, the contract has no slot at all. A
+  field of type
   `word`, `bool`, `uint8` to `uint256`, `int8` to `int256`, `bytes32` or
   `address` has a storage location. Std stores such a value as one word in a
   slot of its own, right-aligned: the location names the bytes that hold the
@@ -251,12 +258,23 @@ What the programs describe:
   `bytes32`) names the whole slot. The type of a number has no width in the
   draft schema, which reads it from the length of the location, and a signed
   integer is described as a signed number, read in two's complement. Std keeps a
-  signed value sign-extended in the slot, so its low bytes hold it. A word that
-  a program builds by hand with `Typedef.abs` can break these invariants, and
-  the location then shows the low bytes of what is stored. A mapping from a
-  one-word key to a one-word value has a pointer template that locates an entry
-  from a key. Other fields (structs, tuples, enums, strings, arrays) have a type
-  and no location.
+  signed value sign-extended in the slot, and an unsigned value, a `bool` and an
+  `address` within their widths, because the ways std makes such a value check or
+  normalize it: `fromInteger` of the type is range-checked, checked arithmetic
+  is range-checked, the bit operations mask or sign-extend, `frombool` gives 0
+  or 1, and ABI decoding rejects a word that is out of range. These do not check
+  and can leave bits above the width set, or a negative `intN` not sign-extended:
+  `Typedef.abs`, the constructor of the type (`int8(w)`), `Num.fromWord` and
+  `Num.fromInteger` of the default `Num` instance (both call `Typedef.abs`), and
+  inline assembly that stores to the slot. The location then names the low bytes
+  and a debugger shows those, not the rest of the word: an `int8` slot that holds
+  `0xff` is shown as -1 while the contract compares the word as 255, one that
+  holds `0x100` is shown as 0 while the contract compares 256, and a `bool` slot
+  that holds 2 is shown as 2, which the draft does not define, while a load
+  reads true. A mapping from a one-word key to a one-word value has a pointer
+  template that locates an entry from a key; for an `address` value the entry
+  has the same `offset` 12 and `length` 20 as a field of that type. Other fields
+  (structs, tuples, enums, strings, arrays) have a type and no location.
 - Parameters and locals. Each runtime instruction of user and library code lists
   the parameters and local variables in scope, with name, declaration range and
   type. Generated code and the opcodes that jump list none. Bindings that exist

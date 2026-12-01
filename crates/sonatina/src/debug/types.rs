@@ -375,10 +375,15 @@ fn std_leaf<'db>(
 /// of it, with no mask) and keeps the value in the low bytes of it: a `bool` is
 /// 0 or 1, an `address` has its 20 bytes at the low end, an unsigned integer is
 /// at most its width, and a signed integer is its two's complement value
-/// sign-extended to the word. Checked arithmetic, the bit operations and
-/// `fromInteger` produce only such words, and ABI decoding rejects any other. A
-/// word built by hand with `Typedef.abs` or a constructor can break that; the
-/// range then shows the low bytes of what is stored.
+/// sign-extended to the word. Range-checked `fromInteger`, checked arithmetic and
+/// the bit operations produce only such words, `frombool` gives 0 or 1, and ABI
+/// decoding rejects any other. These build a word without a check:
+/// `Typedef.abs`, the constructor of the type, `Num.fromWord` and
+/// `Num.fromInteger` of the default `Num` instance (both call `Typedef.abs`), and
+/// inline assembly that stores to the slot. The word may then have bits set above
+/// the width, or a negative signed value that is not sign-extended. The range
+/// names only the low bytes, so a debugger shows those and not the rest: an
+/// `int8` slot that holds `0xff` is shown as -1 where the contract compares 255.
 pub(super) fn stored_width<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> Option<u8> {
     let db = env.db;
     let TyKind::Named { ctor, args } = ty.kind(db) else {

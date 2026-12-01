@@ -167,3 +167,18 @@ contract Narrow {
         i256 = v;
     }
 }
+
+// A mapping whose value is an `address` has the entry of an address: 20 bytes at
+// the low end of the slot of the entry, as for a field. `plain` has a whole slot.
+contract Owners {
+    head: uint256;
+    owners: mapping(uint256 => address);
+    plain: mapping(uint256 => uint256);
+
+    function main() public returns (uint256) {
+        head = uint256(1);
+        owners[uint256(5)] = address(0x1234);
+        plain[uint256(5)] = uint256(7);
+        return head;
+    }
+}

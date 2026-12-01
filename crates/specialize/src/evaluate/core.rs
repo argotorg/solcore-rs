@@ -412,6 +412,8 @@ impl<'db> Evaluator<'db> {
 
     /// The type `t`, when `expr` is the call `StorageSize.size(Proxy<t>)` that a
     /// contract field access annotates as a `storage` reference to the field.
+    /// That call returns a `word`; an annotation of another expression as a
+    /// `storage` reference, such as a call that returns one, is not an access.
     fn contract_field_offset_ty(
         &self,
         expr: &MonoExpr<'db>,
@@ -427,6 +429,9 @@ impl<'db> Evaluator<'db> {
         if user.kind != UserTyCtorKind::Adt
             || !is_canonical_std_def_named(self.db, user.def, "storage")
         {
+            return None;
+        }
+        if expr.ty.ty() != hir_ty::Ty::word(self.db) {
             return None;
         }
         match &expr.kind {

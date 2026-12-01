@@ -206,7 +206,10 @@ function spin(n: word) returns (word) { return spin(n + 1); }";
 }
 
 /// Sizes add modulo 2^256 as the code adds them, so a field after one whose slot
-/// is 2^64 or more has a slot again when the sum wraps around.
+/// is 2^64 or more has a slot again when the sum wraps around. The program
+/// stores to `wrapped`, so the evaluation folds the slot of that access: the
+/// record keeps the slot only if it is the number that the access folded, and the
+/// driver test `Wraps` runs the code to see where it stores.
 fn a_slot_that_wraps_around_is_recorded_as_the_code_computes_it_body() {
     let source = format!(
         r#"
@@ -228,7 +231,10 @@ contract C {{
     near: uint256;
     rest: Rest;
     wrapped: uint256;
-    function main() returns (word) {{ return 0; }}
+    function main() returns (word) {{
+        wrapped = uint256(1);
+        return 0;
+    }}
 }}
 "#,
         huge_store = store_impl("Huge"),
@@ -264,8 +270,10 @@ contract G<t> {
 /// One field's evaluation cannot starve another's. The size of a `Hog` type pays
 /// for large multiplications out of the work budget of the module's large
 /// literals, which one evaluation could spend and leave too little for the next.
-/// The budget is 500 and one `Hog` costs more than half of it, so the sizes of
-/// three of them fit only when each is folded with a budget of its own.
+/// The budget is 800 and one `Hog` costs between 350 and 400 (the sizes of two
+/// of them in one product do not fit with a budget of 700), so the product of two
+/// fits, and the sizes of three fit only when each is folded with a budget of
+/// its own.
 fn each_size_is_folded_with_a_work_budget_of_its_own_body() {
     let hogs = ["Hog1", "Hog2", "Hog3"].map(|name| {
         format!(
@@ -297,7 +305,7 @@ contract C {{
         hogs = hogs.join("\n")
     );
     let options = SpecializeOptions {
-        eval_fuel: 500,
+        eval_fuel: 800,
         ..SpecializeOptions::default()
     };
     let output = record_and_compare(&source, options);
@@ -348,4 +356,73 @@ fn the_first_field_of_an_open_type_has_a_slot_and_the_fields_after_it_do_not() {
 #[test]
 fn each_size_is_folded_with_a_work_budget_of_its_own() {
     solcore_test_utils::run_in_large_stack(each_size_is_folded_with_a_work_budget_of_its_own_body);
+}
+
+#[test]
+fn a_contract_with_no_or_one_field_has_the_slots_it_has() {
+    solcore_test_utils::run_in_large_stack(
+        a_contract_with_no_or_one_field_has_the_slots_it_has_body,
+    );
+}
+
+#[test]
+fn a_storage_annotation_in_a_program_is_not_taken_for_a_field_access() {
+    solcore_test_utils::run_in_large_stack(
+        a_storage_annotation_in_a_program_is_not_taken_for_a_field_access_body,
+    );
+}
+
+/// A contract with no field has nothing to record, and one with a single field
+/// has its slot, the size of `()`.
+fn a_contract_with_no_or_one_field_has_the_slots_it_has_body() {
+    let output = record_and_compare(
+        r#"
+pragma solcore;
+import * from std;
+contract None {
+    function main() returns (word) { return 0; }
+}
+contract One {
+    only: uint256;
+    function main() returns (word) { return 0; }
+}
+"#,
+        SpecializeOptions::default(),
+    );
+    assert_eq!(evaluated(&output, "None"), []);
+    assert_eq!(evaluated(&output, "One"), [Some(0)]);
+}
+
+/// A program may annotate the call of a function as a `storage` reference too.
+/// It is not an access to a field, and what it folds to is not a slot of the
+/// contract: `helper` returns the reference for slot 5 and takes the proxy of
+/// `()`, the type whose size is the slot of the first field, which is 0. The
+/// record keeps its slots. This does not reach the check that the access of a
+/// field has `word` for the type of the size call: the call of `helper` does not
+/// fold to a number (a data constructor is not one), and the same program
+/// compiles to the same slots with that check taken out. Nothing in the language
+/// was found that gives a user annotation a number that is known, since an
+/// annotation must have the type of what it annotates.
+fn a_storage_annotation_in_a_program_is_not_taken_for_a_field_access_body() {
+    let output = record_and_compare(
+        r#"
+pragma solcore;
+import * from std;
+function helper(p: Proxy<()>) returns (storage<uint256>) {
+    return storage(5);
+}
+contract C {
+    a: uint256;
+    b: uint256;
+    c: uint256;
+    function main() returns (word) {
+        let by_hand: storage<uint256> = helper(@()) : storage<uint256>;
+        c = uint256(1);
+        return 0;
+    }
+}
+"#,
+        SpecializeOptions::default(),
+    );
+    assert_eq!(evaluated(&output, "C"), [Some(0), Some(1), Some(2)]);
 }
