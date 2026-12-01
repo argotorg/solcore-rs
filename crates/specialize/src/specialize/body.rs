@@ -1903,22 +1903,22 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         };
         let base = *base;
         let projection = self.struct_field_parts(base, field, span)?;
+        // The right-hand side is evaluated before the struct is loaded, so a
+        // value it stores to another field of the struct is kept, as it is
+        // when only the field is stored.
+        let value = self.expr(rhs)?;
+        let value_id = MonoId {
+            name: format!("$struct_value_{}", span.begin().as_u32()),
+            ty: value.ty,
+            span: value.span,
+        };
+        let value_var = MonoExpr {
+            span: value.span,
+            ty: value.ty,
+            kind: MonoExprKind::Var(value_id.clone()),
+        };
         let receiver = self.expr(base)?;
-        let receiver_id = MonoId {
-            name: format!("$struct_receiver_{}", span.begin().as_u32()),
-            ty: receiver.ty,
-            span: receiver.span,
-        };
-        let receiver_var = MonoExpr {
-            span: receiver.span,
-            ty: receiver.ty,
-            kind: MonoExprKind::Var(receiver_id.clone()),
-        };
-        let mut rhs = self.expr(rhs)?;
-        replace_desugared_read_at_span(&mut rhs, receiver.span, receiver.ty, &receiver_var, |_| {
-            true
-        });
-        let updated = self.struct_field_call(receiver_var, projection, Some(rhs), op, span)?;
+        let updated = self.struct_field_call(receiver, projection, Some(value_var), op, span)?;
         let slot = self.contract_field_ref(self.contract_field_resolution(base)?, span)?;
         let store = self.resolved_contract_field_class_call(
             "Assign",
@@ -1932,9 +1932,9 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
                 span,
                 kind: MonoStmtKind::Let {
                     mode: LetMode::Runtime,
-                    id: receiver_id,
-                    ty: Some(receiver.ty),
-                    init: Some(receiver),
+                    id: value_id,
+                    ty: Some(value.ty),
+                    init: Some(value),
                 },
             },
             MonoStmt {

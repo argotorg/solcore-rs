@@ -127,6 +127,29 @@ contract C {
         return reversed.b;
     }
 
+    function setReversedB(v: uint256) returns (uint256) {
+        reversed.b = v;
+        return 5;
+    }
+
+    // With hand-written storage impls the whole struct is stored, and it is
+    // loaded after the right-hand side is evaluated, so the `b` that
+    // `setReversedB` stored is kept as well.
+    // #[() -> (5, 99)]
+    function writeReversedKeepsOtherFields() public returns (uint256, uint256) {
+        reversed = Reversed(10, 20);
+        reversed.a = setReversedB(99);
+        return (reversed.a, reversed.b);
+    }
+
+    // The same holds for a compound assignment.
+    // #[() -> (15, 99)]
+    function bumpReversedKeepsOtherFields() public returns (uint256, uint256) {
+        reversed = Reversed(10, 20);
+        reversed.a += setReversedB(99);
+        return (reversed.a, reversed.b);
+    }
+
     function second(p: (uint256, uint256)) returns (uint256) {
         match (p) {
             case (_, b) {
