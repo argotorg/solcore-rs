@@ -1252,7 +1252,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                 scrutinee,
                 alts,
                 condition,
-            } => self.lower_match(target, scrutinee, alts, condition.0),
+            } => self.lower_match(stmt.span, target, scrutinee, alts, condition.0),
             StmtKind::Assembly(stmts) => self.lower_yul_stmts(stmts),
             StmtKind::Revert(message) => {
                 let bytes = message.as_bytes();
@@ -1557,23 +1557,35 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         Ok(false)
     }
 
-    /// Lowers a `match`. For a statement that stands for a source `if`, the
-    /// span of its `condition` is given: the scrutinee and the pattern tests
-    /// belong to the condition's text, and the jumps that leave an arm to no
-    /// text, because the range of the whole `if` also covers the arms and a jump
-    /// after an arm must not show it again.
+    /// Lowers a `match`, a statement at `stmt_span`. The scrutinee is located at
+    /// its own text, each test at the pattern of its alternative, and the read of
+    /// the payload and the bindings of an alternative at the pattern that they
+    /// belong to. A Hull `match` that stands for a source `if` gives the span of
+    /// its `condition`, which replaces all of these: the test, the payload read and
+    /// the bindings are located at the condition, as the `if` has no patterns.
+    ///
+    /// The jumps that leave an arm, and the unreachable end of a `match` whose
+    /// arms all leave, have no text: the range of the whole statement also covers
+    /// the arms, and code after an arm must not show it again.
+    ///
+    /// Code that the compiler generated is not source text. Everything in a
+    /// `match` of a generated function is left to the statement, which gives it
+    /// the generated origin, whatever spans the patterns of the `match` have.
     fn lower_match(
         &mut self,
+        stmt_span: hir::span::Span<'db>,
         target: &HullTy<'db>,
         scrutinee: &HullExpr<'db>,
         alts: &[hull::Alt<'db>],
         condition: Option<hir::span::Span<'db>>,
     ) -> Result<bool, TranslationError> {
         let start = self.visible;
+        let source = matches!(stmt_origin(self.function, stmt_span), Origin::Source(_));
+        let unmapped = condition.is_some() || source;
         let watermark = self.fb.func.dfg.num_insts();
         let value = self.lower_expr(scrutinee)?;
-        if let Some(condition) = condition {
-            self.stamp_insts_since(watermark, condition, start, false);
+        if unmapped {
+            self.stamp_insts_since(watermark, condition.unwrap_or(scrutinee.span), start, false);
         }
         let done = self.fb.append_block();
         let mut exhaustive = false;
@@ -1581,6 +1593,8 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
             let arm = self.fb.append_block();
             let catch_all = matches!(&alt.pat.kind, PatKind::Wildcard | PatKind::Var(_));
             let next = (!catch_all).then(|| self.fb.append_block());
+            let test = condition.unwrap_or(alt.pat.span);
+            let watermark = self.fb.func.dfg.num_insts();
             if catch_all {
                 exhaustive = true;
                 self.emit_jump(arm);
@@ -1588,26 +1602,29 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                 match &alt.pat.kind {
                     PatKind::Wildcard | PatKind::Var(_) => unreachable!(),
                     pat => {
-                        let watermark = self.fb.func.dfg.num_insts();
                         let cond = self.pattern_condition(value, target, pat)?;
                         self.emit_branch(cond, arm, next.expect("non-catch-all has a next block"));
-                        if let Some(condition) = condition {
-                            self.stamp_insts_since(watermark, condition, start, false);
-                        }
                     }
                 }
             }
+            if unmapped {
+                self.stamp_insts_since(watermark, test, start, false);
+            }
             self.fb.switch_to_block(arm);
             self.push_scope();
+            let watermark = self.fb.func.dfg.num_insts();
             let (binder_ty, binder_value) = self.pattern_payload(value, target, &alt.pat.kind)?;
             self.bind_value(alt.binder.as_str(), &binder_ty, binder_value)?;
             if let PatKind::Var(name) = &alt.pat.kind {
                 self.bind_value(name.as_str(), target, value)?;
             }
+            if unmapped {
+                self.stamp_insts_since(watermark, condition.unwrap_or(alt.span), start, false);
+            }
             let terminated = self.lower_stmts(&alt.body)?;
             self.pop_scope();
             if !terminated {
-                self.emit_jump_to_done(done, condition.is_some());
+                self.emit_jump_to_done(done, unmapped);
             }
             if let Some(next) = next {
                 self.fb.switch_to_block(next);
@@ -1616,9 +1633,17 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
             }
         }
         if !exhaustive {
-            self.emit_jump_to_done(done, condition.is_some());
+            self.emit_jump_to_done(done, unmapped);
         }
-        Ok(!self.switch_to_reachable_block(done))
+        let watermark = self.fb.func.dfg.num_insts();
+        let reachable = self.switch_to_reachable_block(done);
+        if unmapped {
+            // The `Unreachable` that ends a `match` whose arms all leave.
+            for index in watermark..self.fb.func.dfg.num_insts() {
+                self.claimed.insert(InstId(index as u32));
+            }
+        }
+        Ok(!reachable)
     }
 
     /// Emits the jump that ends an arm of a `match`. With `unmapped`, no

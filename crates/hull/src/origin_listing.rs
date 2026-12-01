@@ -6,6 +6,7 @@
 //! fn <name> <origin>
 //!   S <kind> <origin>
 //!     E <kind> <start>-<end> <path>
+//!     A <pattern> <origin>
 //! # stmts=<n> source=<n> generated=<n> none=<n> escaping_literals=<n>
 //! ```
 //!
@@ -13,6 +14,11 @@
 //! or `none` for a zero-width span. `<path>` is the last two segments of the
 //! file URL. Object-level code is listed under an `object <name>` line.
 //! Expressions show their range only, plus the text of word and bool literals.
+//! An `A` line is an alternative of a `match`, with the origin that its test and
+//! its bindings are attributed to, which lowering decides: the text of the
+//! condition for a `match` that stands for a source `if`, the pattern of the
+//! alternative for any other `match` of source text, and the origin of the
+//! `match` itself in a generated function. The statements of its body follow it.
 //!
 //! `escaping_literals` counts word and bool literal expressions whose range is
 //! not inside the range of their enclosing statement in the same file. Inline
@@ -20,11 +26,11 @@
 
 use std::fmt::Write as _;
 
-use hir::{Db as HirDb, diag::AbsoluteSpan};
+use hir::{Db as HirDb, diag::AbsoluteSpan, span::Span};
 
 use crate::{
-    ir::{CodeBlock, Expr, ExprKind, Function, Object, Program, Stmt, StmtKind},
-    origin::{ResolvedOrigin, function_origin, stmt_origin, walk_stmts},
+    ir::{Alt, CodeBlock, Con, Expr, ExprKind, Function, Object, PatKind, Program, Stmt, StmtKind},
+    origin::{Origin, ResolvedOrigin, function_origin, stmt_origin},
 };
 
 /// Renders the origin listing of `program`, ending with a summary line.
@@ -98,9 +104,43 @@ impl<'db> Listing<'db> {
     }
 
     fn stmts(&mut self, function: Option<&Function<'db>>, stmts: &[Stmt<'db>], depth: usize) {
-        walk_stmts(function, stmts, depth, &mut |function, stmt, depth| {
+        for stmt in stmts {
             self.stmt(function, stmt, depth);
-        });
+        }
+    }
+
+    /// An alternative of a `match` in the statement at `stmt_span`: where its test,
+    /// its payload read and its bindings are attributed, then its body. A `match`
+    /// that stands for an `if` has its `condition` as that text.
+    fn alt(
+        &mut self,
+        function: Option<&Function<'db>>,
+        stmt_span: Span<'db>,
+        condition: Option<Span<'db>>,
+        alt: &Alt<'db>,
+        depth: usize,
+    ) {
+        let kind = match &alt.pat.kind {
+            PatKind::Var(name) => format!("var {name}"),
+            PatKind::Con(Con::Inl) => "inl".to_owned(),
+            PatKind::Con(Con::Inr) => "inr".to_owned(),
+            PatKind::Con(Con::InK(index)) => format!("ink {index}"),
+            PatKind::Wildcard => "wild".to_owned(),
+            PatKind::IntLit(text) => format!("lit {text}"),
+        };
+        let located = match condition {
+            Some(condition) => condition,
+            None if matches!(stmt_origin(function, stmt_span), Origin::Source(_)) => alt.pat.span,
+            None => stmt_span,
+        };
+        let origin = stmt_origin(function, located).resolve(self.db);
+        let _ = writeln!(
+            self.out,
+            "{}A {kind} {}",
+            indent(depth),
+            origin_text(origin.as_ref())
+        );
+        self.stmts(function, &alt.body, depth + 1);
     }
 
     fn stmt(&mut self, function: Option<&Function<'db>>, stmt: &Stmt<'db>, depth: usize) {
@@ -146,6 +186,32 @@ impl<'db> Listing<'db> {
             StmtKind::Match { scrutinee, .. } => self.expr(scrutinee, within, inner),
             StmtKind::Let { .. }
             | StmtKind::Block(_)
+            | StmtKind::Break
+            | StmtKind::Continue
+            | StmtKind::Assembly(_)
+            | StmtKind::Revert(_)
+            | StmtKind::Comment(_) => {}
+        }
+        match &stmt.kind {
+            StmtKind::Block(body) => self.stmts(function, body, inner),
+            StmtKind::For {
+                init, post, body, ..
+            } => {
+                for nested in [init, post, body] {
+                    self.stmts(function, nested, inner);
+                }
+            }
+            StmtKind::Match {
+                alts, condition, ..
+            } => {
+                for alt in alts {
+                    self.alt(function, stmt.span, condition.0, alt, inner);
+                }
+            }
+            StmtKind::Let { .. }
+            | StmtKind::Assign { .. }
+            | StmtKind::Expr(_)
+            | StmtKind::Return(_)
             | StmtKind::Break
             | StmtKind::Continue
             | StmtKind::Assembly(_)

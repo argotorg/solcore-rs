@@ -55,8 +55,17 @@ const MINIMUM_LISTINGS: [(&str, usize); 7] = [
     ("no-std", 6),
     ("types", 150),
 ];
+/// The fixtures outside `tests/ethdebug` that the same check covers, with the
+/// fewest locals each must list. `match_positions` has arms whose patterns hold
+/// variables, and tests to the right of them.
+const EXTRA_LISTINGS: [(&str, usize); 1] = [(MATCH_POSITIONS, 1800)];
+const MATCH_POSITIONS: &str = "crates/hull/tests/fixtures/regressions/locations/match_positions";
 /// The fewest locals each `tests/e2e` fixture of the corpus must list.
 const MIN_E2E: usize = 500;
+/// The conditional jumps of the functions of `match_positions` that have a
+/// `match`, which are its tests: two for each switch on a type of two
+/// constructors, one for each literal.
+const BRANCHES: usize = 66;
 const LEVELS: [OptLevel; 2] = [OptLevel::O0, OptLevel::O2];
 
 /// The directories of `tests/ethdebug`, relative to the repository, each a program
@@ -131,7 +140,7 @@ fn origin_debug_info_does_not_change_the_bytes() {
         let cases = FIXTURES
             .into_iter()
             .map(|name| (name, lower_fixture(name)))
-            .chain([(STORAGE_FIELDS, lower_case(STORAGE_FIELDS))]);
+            .chain([STORAGE_FIELDS, MATCH_POSITIONS].map(|name| (name, lower_case(name))));
         for (name, (db, program)) in cases {
             for opt_level in LEVELS {
                 let plain = compile(db, &program, opt_level, false);
@@ -188,7 +197,7 @@ fn value_labels_do_not_change_the_ir() {
         let cases = FIXTURES
             .into_iter()
             .map(|name| (name, lower_fixture(name)))
-            .chain([(STORAGE_FIELDS, lower_case(STORAGE_FIELDS))]);
+            .chain([STORAGE_FIELDS, MATCH_POSITIONS].map(|name| (name, lower_case(name))));
         let mut labelled = 0;
         for (name, (db, program)) in cases {
             let plain = translate_hull_program(db, &program).expect("lowering succeeds");
@@ -455,7 +464,12 @@ fn origin_listed_locals_follow_name_resolution() {
                     .1;
                 let lowered = lower_case(&name);
                 (name, minimum, lowered)
-            }));
+            }))
+            .chain(
+                EXTRA_LISTINGS
+                    .into_iter()
+                    .map(|(name, minimum)| (name.to_owned(), minimum, lower_case(name))),
+            );
         for (name, minimum, (db, program)) in cases {
             let table = SourceTable::from_program(db, &program);
             let resolved = scoped_bindings(db, &table);
@@ -805,6 +819,744 @@ fn origin_never_attributes_code_to_a_whole_if_statement() {
     });
 }
 
+/// The tests of a `match` are located at the patterns of its alternatives, the
+/// payload reads and bindings at the patterns they belong to, and the jumps
+/// that leave an arm have no location: the range of the whole `match` also
+/// covers the arms, and the debugger would show the `match` again after them.
+#[test]
+fn origin_locates_the_tests_of_a_match_at_patterns_and_leaves_its_arm_exits_unmapped() {
+    run_in_large_stack(|| {
+        let case = "crates/hull/tests/fixtures/regressions/locations/match_positions";
+        let (db, program) = lower_case(case);
+        let repo = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(repo.join(case).join("main.sol")).unwrap();
+        let [object] = <[_; 1]>::try_from(compile(db, &program, OptLevel::O0, true)).unwrap();
+        let runtime = object.runtime.expect("a runtime section");
+
+        // What each range of the runtime code is attributed to: its source text,
+        // `-` for no origin and `generated` for code the compiler made.
+        let attributions: Vec<(Option<std::ops::Range<usize>>, &str)> = runtime
+            .map
+            .iter()
+            .map(|range| {
+                let Ok(stamp) = &range.origin else {
+                    return (None, "-");
+                };
+                let origin = ResolvedOrigin::parse(stamp).unwrap();
+                if origin.generated.is_some() || !origin.url.ends_with("/match_positions/main.sol")
+                {
+                    return (None, "generated");
+                }
+                let span = origin.start as usize..origin.end as usize;
+                let slice = &text[span.clone()];
+                (Some(span), slice)
+            })
+            .collect();
+        let offset = |needle: &str| text.find(needle).unwrap();
+
+        // The ranges of the source `match` statements, their scrutinees and
+        // patterns in the fixture.
+        let table = SourceTable::from_program(db, &program);
+        let ranges = match_ranges(db, &table);
+        let (_, found) = ranges
+            .iter()
+            .find(|(url, _)| url.ends_with("/match_positions/main.sol"))
+            .expect("the fixture is a source of the program");
+        assert_eq!(found.statements.len(), 19, "{:?}", found.statements);
+
+        // No instruction is attributed to the range of a whole `match`.
+        for (span, slice) in &attributions {
+            assert!(
+                span.as_ref().is_none_or(|span| !found
+                    .statements
+                    .contains(&(span.start as u32, span.end as u32))),
+                "an instruction is attributed to a whole `match`: {slice}"
+            );
+        }
+        // The same when the code is optimized.
+        let [optimized] = <[_; 1]>::try_from(compile(db, &program, OptLevel::O2, true)).unwrap();
+        let runtime_o2 = optimized.runtime.expect("a runtime section");
+        let mut at_patterns = 0;
+        for range in &runtime_o2.map {
+            let Ok(stamp) = &range.origin else { continue };
+            let origin = ResolvedOrigin::parse(stamp).unwrap();
+            if origin.generated.is_some() || !origin.url.ends_with("/match_positions/main.sol") {
+                continue;
+            }
+            let at = (origin.start, origin.end);
+            assert!(
+                !found.statements.contains(&at),
+                "O2: code is attributed to a whole `match`: {}",
+                &text[at.0 as usize..at.1 as usize]
+            );
+            at_patterns += usize::from(
+                found
+                    .patterns
+                    .iter()
+                    .any(|pat| pat.0 <= at.0 && at.1 <= pat.1),
+            );
+        }
+        assert!(at_patterns > 0, "O2: nothing is attributed to a pattern");
+
+        // The text of `function`, up to the next function of the fixture.
+        let function_text = |function: &str| {
+            let start = offset(&format!("function {function}("));
+            let end = text[start + 1..]
+                .find("    function ")
+                .map_or(text.len(), |at| start + 1 + at);
+            start..end
+        };
+        let functions = [
+            "payload",
+            "exits",
+            "three",
+            "wild",
+            "pair",
+            "nested",
+            "call",
+            "word_cases",
+            "lead",
+            "lead_words",
+            "trailing",
+            "two_vars",
+            "whole",
+            "inside",
+            "dead",
+            "dead_words",
+            "both",
+            "reversed",
+        ];
+
+        // Each conditional jump that a function with a `match` contains is a
+        // test. It has an origin, which is a pattern of the same function.
+        let mut branches = 0;
+        for (range, (span, slice)) in runtime.map.iter().zip(&attributions) {
+            let is_branch =
+                range.end - range.start == 1 && runtime.bytes[range.start as usize] == 0x57;
+            let name = functions.iter().find(|name| {
+                range.debug.func.contains(&format!(
+                    "_5fMatchPositions_5f{}_5fd",
+                    name.replace('_', "_5f")
+                ))
+            });
+            let (true, Some(name)) = (is_branch, name) else {
+                continue;
+            };
+            branches += 1;
+            let span = span
+                .as_ref()
+                .unwrap_or_else(|| panic!("a test of `{name}` has no origin ({slice})"));
+            assert!(
+                function_text(name).contains(&span.start)
+                    && found
+                        .patterns
+                        .iter()
+                        .any(|pat| pat.0 as usize <= span.start && span.end <= pat.1 as usize),
+                "a branch of `{name}` is attributed to {slice:?}, which is not a pattern of it"
+            );
+        }
+        println!("{branches} tests in the functions of the fixture");
+        assert_eq!(branches, BRANCHES, "tests of the fixture");
+
+        // The attributions of the ranges inside `function`, with repeats merged.
+        let sequence = |function: &str| -> Vec<&str> {
+            let (start, end) = (function_text(function).start, function_text(function).end);
+            let inside = |span: &Option<std::ops::Range<usize>>| {
+                span.as_ref()
+                    .is_some_and(|span| (start..end).contains(&span.start))
+            };
+            let first = attributions
+                .iter()
+                .position(|(span, _)| inside(span))
+                .unwrap();
+            let last = attributions
+                .iter()
+                .rposition(|(span, _)| inside(span))
+                .unwrap();
+            let mut sequence: Vec<&str> = Vec::new();
+            for (_, slice) in &attributions[first..=last] {
+                if sequence.last() != Some(slice) {
+                    sequence.push(slice);
+                }
+            }
+            sequence
+        };
+        // The attribution of each function, the tests and what each is at. Each
+        // test and its branch are at the pattern of its alternative (the `-` in
+        // a test is code that Sonatina adds to the test of a constructor, which
+        // has no origin). Each arm that does not return is followed by an
+        // unmapped jump out of it, so that the `match` does not show again
+        // after an arm. The unmapped `-` before the next test is the jump to it.
+        let expected: [(&str, &[&str]); 18] = [
+            (
+                "payload",
+                &[
+                    "pick(n)",
+                    "Opt.None",
+                    "-",
+                    "Opt.None",
+                    "return uint256(1);",
+                    "-",
+                    "Opt.Some(x)",
+                    "-",
+                    "Opt.Some(x)",
+                    "-",
+                    "Opt.Some(x)",
+                    "x + uint256(2)",
+                    "return x + uint256(2);",
+                ],
+            ),
+            (
+                "exits",
+                &[
+                    "pick(n)",
+                    "Opt.None",
+                    "-",
+                    "Opt.None",
+                    "r + uint256(1)",
+                    "-",
+                    "Opt.Some(x)",
+                    "-",
+                    "Opt.Some(x)",
+                    "r + x",
+                    "-",
+                    "return r;",
+                ],
+            ),
+            // Three constructors: the test that enters the other two is the
+            // failure of the first test and stays at its pattern; the two
+            // inside are at their own.
+            (
+                "three",
+                &[
+                    "shade(n)",
+                    "Color.Red",
+                    "-",
+                    "Color.Red",
+                    "return uint256(10);",
+                    "-",
+                    "Color.Red",
+                    "-",
+                    "Color.Red",
+                    "Color.Green",
+                    "return uint256(20);",
+                    "-",
+                    "Color.Blue",
+                    "return uint256(30);",
+                ],
+            ),
+            // The wildcard serves the two constructors that no arm names.
+            (
+                "wild",
+                &[
+                    "shade(n)",
+                    "Color.Red",
+                    "-",
+                    "Color.Red",
+                    "return uint256(1);",
+                    "-",
+                    "Color.Red",
+                    "-",
+                    "Color.Red",
+                    "_",
+                    "return uint256(2);",
+                    "-",
+                    "_",
+                    "return uint256(2);",
+                ],
+            ),
+            // The test of `Color.Blue` is right of the variable `x` of its arm,
+            // which is not bound yet: it is at the patterns of the arm.
+            (
+                "pair",
+                &[
+                    "pick(n)",
+                    "shade(m)",
+                    "Color.Red",
+                    "-",
+                    "Color.Red",
+                    "return uint256(3);",
+                    "-",
+                    "Color.Red",
+                    "-",
+                    "Color.Red",
+                    "_",
+                    "return uint256(4);",
+                    "-",
+                    "Opt.Some(x), Color.Blue",
+                    "_",
+                    "-",
+                    "_",
+                    "return uint256(4);",
+                    "-",
+                    "Opt.Some(x)",
+                    "-",
+                    "Opt.Some(x)",
+                    "return x;",
+                ],
+            ),
+            (
+                "nested",
+                &[
+                    "pick(n)",
+                    "shade(m)",
+                    "Opt.None",
+                    "-",
+                    "Opt.None",
+                    "return uint256(6);",
+                    "-",
+                    "Opt.Some(x)",
+                    "-",
+                    "Opt.Some(x)",
+                    "Color.Red",
+                    "-",
+                    "Color.Red",
+                    "return x;",
+                    "-",
+                    "Color.Red",
+                    "-",
+                    "Color.Red",
+                    "_",
+                    "return uint256(5);",
+                    "-",
+                    "_",
+                    "return uint256(5);",
+                ],
+            ),
+            (
+                "call",
+                &[
+                    "pick(n)",
+                    "Opt.None",
+                    "-",
+                    "Opt.None",
+                    "return uint256(7);",
+                    "-",
+                    "Opt.Some(x)",
+                    "-",
+                    "Opt.Some(x)",
+                    "-",
+                    "Opt.Some(x)",
+                    "return x;",
+                ],
+            ),
+            (
+                "word_cases",
+                &[
+                    "Typedef.rep(n)",
+                    "0",
+                    "return uint256(8);",
+                    "-",
+                    "7",
+                    "return uint256(9);",
+                    "-",
+                    "return uint256(10);",
+                ],
+            ),
+            // The first arm leaves the colour unconstrained and the arms after
+            // it name the constructors: each test is at the arm that names the
+            // constructor, and the tests of the option inside are at the arm
+            // that serves them.
+            (
+                "lead",
+                &[
+                    "shade(n)",
+                    "pick(m)",
+                    "Color.Red",
+                    "-",
+                    "Color.Red",
+                    "_",
+                    "-",
+                    "_",
+                    "return uint256(1);",
+                    "-",
+                    "Opt.Some(x)",
+                    "-",
+                    "Opt.Some(x)",
+                    "return x;",
+                    "-",
+                    "Color.Red",
+                    "-",
+                    "Color.Red",
+                    "Color.Green",
+                    "_",
+                    "-",
+                    "_",
+                    "return uint256(2);",
+                    "-",
+                    "Opt.Some(x)",
+                    "-",
+                    "Opt.Some(x)",
+                    "return x;",
+                    "-",
+                    "Color.Blue",
+                    "_",
+                    "-",
+                    "_",
+                    "return uint256(3);",
+                    "-",
+                    "Opt.Some(x)",
+                    "-",
+                    "Opt.Some(x)",
+                    "return x;",
+                ],
+            ),
+            (
+                "lead_words",
+                &[
+                    "Typedef.rep(n)",
+                    "pick(m)",
+                    "0",
+                    "_",
+                    "-",
+                    "_",
+                    "return uint256(1);",
+                    "-",
+                    "Opt.Some(x)",
+                    "-",
+                    "Opt.Some(x)",
+                    "return x;",
+                    "-",
+                    "1",
+                    "_",
+                    "-",
+                    "_",
+                    "return uint256(2);",
+                    "-",
+                    "Opt.Some(x)",
+                    "-",
+                    "Opt.Some(x)",
+                    "return x;",
+                    "-",
+                    "_",
+                    "-",
+                    "_",
+                    "return uint256(3);",
+                    "-",
+                    "Opt.Some(x)",
+                    "-",
+                    "Opt.Some(x)",
+                    "return x;",
+                ],
+            ),
+            // The wildcard serves `Color.Red` and `Color.Green`, which no arm
+            // names; `Color.Blue` is tested at its own arm.
+            (
+                "trailing",
+                &[
+                    "shade(n)",
+                    "_",
+                    "-",
+                    "_",
+                    "return uint256(2);",
+                    "-",
+                    "_",
+                    "-",
+                    "_",
+                    "return uint256(2);",
+                    "-",
+                    "Color.Blue",
+                    "return uint256(1);",
+                ],
+            ),
+            // One constructor: nothing is tested, and the bindings of the two
+            // variables make no instruction.
+            ("two_vars", &["return uint256(11);"]),
+            // A variable arm serves the constructors that no arm names, so their
+            // tests are at the variable, which is bound at its own text. The test
+            // that enters both stays at the pattern of the test that failed.
+            (
+                "whole",
+                &[
+                    "shade(n)",
+                    "Color.Red",
+                    "-",
+                    "Color.Red",
+                    "return uint256(1);",
+                    "-",
+                    "Color.Red",
+                    "-",
+                    "Color.Red",
+                    "other",
+                    "return uint256(2);",
+                    "-",
+                    "other",
+                    "return uint256(2);",
+                ],
+            ),
+            // Patterns inside a pattern: the test of `Opt.None` is right of the
+            // variable `x`, so it is at the patterns of the arm.
+            (
+                "inside",
+                &[
+                    "pick(n)",
+                    "pick(m)",
+                    "let t = Two.Two(pick(n), pick(m));",
+                    "_",
+                    "-",
+                    "_",
+                    "return uint256(12);",
+                    "-",
+                    "Opt.Some(x)",
+                    "-",
+                    "Opt.Some(x)",
+                    "Two.Two(Opt.Some(x), Opt.None)",
+                    "-",
+                    "Two.Two(Opt.Some(x), Opt.None)",
+                    "return x;",
+                    "-",
+                    "_",
+                    "-",
+                    "_",
+                    "return uint256(12);",
+                ],
+            ),
+            // An arm after a catch-all arm is never reached: the tests that the
+            // catch-all serves are at it, and nothing is at `Color.Blue`, `7` or
+            // the arms that follow.
+            (
+                "dead",
+                &[
+                    "shade(n)",
+                    "Color.Red",
+                    "-",
+                    "Color.Red",
+                    "return uint256(1);",
+                    "-",
+                    "Color.Red",
+                    "-",
+                    "Color.Red",
+                    "_",
+                    "return uint256(2);",
+                    "-",
+                    "_",
+                    "return uint256(2);",
+                ],
+            ),
+            (
+                "dead_words",
+                &[
+                    "Typedef.rep(n)",
+                    "0",
+                    "return uint256(1);",
+                    "-",
+                    "_",
+                    "return uint256(2);",
+                    "-",
+                    "return uint256(2);",
+                ],
+            ),
+            // One constructor with two variables that the arm uses: the reads
+            // that bind them are at the patterns, and make instructions.
+            (
+                "both",
+                &[
+                    "let w = Words.Words(n, m);",
+                    "Words.Words(x, y)",
+                    "x + y",
+                    "return x + y;",
+                ],
+            ),
+            // The option is tested first and each test follows the variable `x` of
+            // its arm, so each is at the patterns of its arm; the variables of the
+            // first arm are not bound in the order of the text and have no origin.
+            (
+                "reversed",
+                &[
+                    "pick(m)",
+                    "x, Opt.None",
+                    "-",
+                    "x, Opt.None",
+                    "return x;",
+                    "-",
+                    "x, Opt.Some(y)",
+                    "-",
+                    "x, Opt.Some(y)",
+                    "-",
+                    "x, Opt.Some(y)",
+                    "x + y",
+                    "return x + y;",
+                ],
+            ),
+        ];
+        for (name, attribution) in expected {
+            assert_eq!(sequence(name), attribution, "{name}");
+        }
+    });
+}
+
+/// The text ranges of the source `match` statements of a program, of their
+/// scrutinees and of the patterns of their arms, by file url, including those in
+/// lambda bodies.
+#[derive(Default)]
+struct MatchRanges {
+    statements: Vec<(u32, u32)>,
+    scrutinees: Vec<(u32, u32)>,
+    patterns: Vec<(u32, u32)>,
+}
+
+fn match_ranges(db: &'static TestDb, table: &SourceTable) -> BTreeMap<String, MatchRanges> {
+    fn range(db: &TestDb, span: Span<'_>) -> (u32, u32) {
+        let range = span.resolve_to_absolute(db);
+        (range.start.as_u32(), range.end.as_u32())
+    }
+    fn walk<'db>(db: &'db TestDb, body: FuncBody<'db>, found: &mut MatchRanges) {
+        for (_, stmt) in body.stmts(db).iter() {
+            let HirStmtKind::Match { scrutinees, arms } = &stmt.kind else {
+                continue;
+            };
+            found.statements.push(range(db, stmt.span));
+            for scrutinee in scrutinees {
+                found
+                    .scrutinees
+                    .push(range(db, body.exprs(db).get(*scrutinee).span));
+            }
+            for arm in arms {
+                let pats: Vec<(u32, u32)> = arm
+                    .pats
+                    .iter()
+                    .map(|pat| range(db, body.pats(db).get(*pat).span))
+                    .collect();
+                found.patterns.extend(pats.iter().copied());
+                // The patterns of an arm together, from the first to the last:
+                // the text that its bindings and some of its tests are at.
+                if let (Some(first), Some(last)) = (pats.first(), pats.last()) {
+                    found.patterns.push((first.0, last.1));
+                }
+            }
+        }
+        for (_, expr) in body.exprs(db).iter() {
+            if let HirExprKind::Lambda { body, .. } = &expr.kind {
+                walk(db, *body, found);
+            }
+        }
+    }
+    let mut by_url = BTreeMap::<String, MatchRanges>::new();
+    for (_, url, file) in table.entries() {
+        let module = parse_file_to_hir(db, file).module(db);
+        let mut found = MatchRanges::default();
+        for map in hir::nameres::resolve_module(db, module).bodies {
+            for expr in map.exprs {
+                walk(db, expr.body, &mut found);
+            }
+        }
+        for ranges in [
+            &mut found.statements,
+            &mut found.scrutinees,
+            &mut found.patterns,
+        ] {
+            ranges.sort();
+            ranges.dedup();
+        }
+        by_url.insert(url.to_owned(), found);
+    }
+    by_url
+}
+
+/// No instruction is attributed to the range of a whole `match` statement, which
+/// covers its arms: the debugger would show the `match` again at each step. Its
+/// tests and bindings are at patterns, and the jumps out of its arms have no
+/// origin. Measured over the programs of the `if` tests, at each optimization
+/// level, counting the ranges of the pc map (one per instruction) by what they
+/// are attributed to; the counts are printed.
+#[test]
+fn origin_never_attributes_code_to_a_whole_match_statement() {
+    run_in_large_stack(|| {
+        #[derive(Default, Debug)]
+        struct Counts {
+            statements: usize,
+            scrutinees: usize,
+            patterns: usize,
+            unmapped: usize,
+            other: usize,
+            generated: usize,
+            matches: usize,
+        }
+        // The programs of the `if` tests, and then the fixtures of
+        // `tests/ethdebug` with `match_positions`. Each group is counted at each
+        // level.
+        let groups: [(&str, Vec<(&'static TestDb, Program<'static>)>); 2] = [
+            (
+                "if tests",
+                FIXTURES.into_iter().map(lower_fixture).collect(),
+            ),
+            (
+                "ethdebug fixtures and match_positions",
+                ethdebug_fixtures()
+                    .iter()
+                    .map(String::as_str)
+                    .chain([MATCH_POSITIONS])
+                    .map(lower_case)
+                    .collect(),
+            ),
+        ];
+        for (group, programs) in &groups {
+            let mut counts = [Counts::default(), Counts::default()];
+            for (db, program) in programs {
+                let (db, program) = (*db, program.clone());
+                let table = SourceTable::from_program(db, &program);
+                let ranges = match_ranges(db, &table);
+                for (level, counts) in LEVELS.into_iter().zip(&mut counts) {
+                    counts.matches += ranges
+                        .values()
+                        .map(|found| found.statements.len())
+                        .sum::<usize>();
+                    for object in compile(db, &program, level, true) {
+                        for section in [Some(&object.init), object.runtime.as_ref()]
+                            .into_iter()
+                            .flatten()
+                        {
+                            for range in &section.map {
+                                let Ok(stamp) = &range.origin else {
+                                    counts.unmapped += 1;
+                                    continue;
+                                };
+                                let origin = ResolvedOrigin::parse(stamp).expect("an origin");
+                                if origin.generated.is_some() {
+                                    counts.generated += 1;
+                                    continue;
+                                }
+                                let at = (origin.start, origin.end);
+                                let Some(found) = ranges.get(&origin.url) else {
+                                    counts.other += 1;
+                                    continue;
+                                };
+                                if found.statements.contains(&at) {
+                                    counts.statements += 1;
+                                } else if found.scrutinees.contains(&at) {
+                                    counts.scrutinees += 1;
+                                } else if found
+                                    .patterns
+                                    .iter()
+                                    .any(|pat| pat.0 <= at.0 && at.1 <= pat.1)
+                                {
+                                    counts.patterns += 1;
+                                } else {
+                                    counts.other += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for (level, counts) in LEVELS.into_iter().zip(&counts) {
+                println!("match attribution of the {group} at {level:?}: {counts:?}");
+            }
+            for (level, counts) in LEVELS.into_iter().zip(&counts) {
+                assert_eq!(
+                    counts.statements, 0,
+                    "{group} {level:?}: code is attributed to a whole `match`"
+                );
+                // A count that is zero because nothing was measured would pass.
+                assert!(
+                    counts.matches > 0 && counts.patterns > 0 && counts.unmapped > 0,
+                    "{group} {level:?}: {counts:?}"
+                );
+            }
+        }
+    });
+}
+
 /// The function families that the compiler generates, as the infix of a function
 /// name and the reason the listing gives the whole family.
 const GENERATED_FAMILIES: [(&str, &str); 5] = [
@@ -880,5 +1632,257 @@ fn origin_marks_every_function_of_a_generated_family_in_every_fixture() {
                 family.0
             );
         }
+    });
+}
+
+/// Programs that derive methods for sum types, whose derived functions hold a
+/// `match`.
+const DERIVING_FIXTURES: [&str; 3] = [
+    "tests/e2e/derive-ord",
+    "tests/e2e/abi-sum-padding",
+    "tests/e2e/storage-adt-abi",
+];
+
+/// The `match` of a function that the compiler generated is not source text:
+/// every alternative of a `match` that has a generated origin has that origin on
+/// its `A` line, and so has every `match` inside it. The parameters of a derived
+/// method may carry the span of the class that it derives, so the span of a
+/// scrutinee or pattern is not what decides. Returns the number of generated
+/// `match`es and of their alternatives.
+fn check_generated_alternatives(name: &str, listing: &str) -> (usize, usize) {
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let origin = |text: &str| text.split_once(" gen ").map(|(_, rest)| rest.to_owned());
+    // The enclosing `S match` lines, by indent, with whether each is generated.
+    let mut matches: Vec<(usize, &str, bool)> = Vec::new();
+    let (mut generated, mut alternatives) = (0, 0);
+    for line in listing.lines() {
+        let depth = indent(line);
+        matches.retain(|(outer, _, _)| *outer < depth);
+        let trimmed = line.trim_start();
+        if let Some(rest) = trimmed.strip_prefix("S match ") {
+            let is_generated = origin(&format!(" {rest}")).is_some();
+            assert!(
+                is_generated || !matches.iter().any(|(_, _, outer)| *outer),
+                "{name}: a `match` inside a generated `match` is not generated: {line}"
+            );
+            generated += usize::from(is_generated);
+            matches.push((depth, rest, is_generated));
+        } else if let Some(rest) = trimmed.strip_prefix("A ") {
+            let Some((_, statement, true)) = matches.last() else {
+                continue;
+            };
+            alternatives += 1;
+            assert_eq!(
+                origin(rest),
+                origin(&format!(" {statement}")),
+                "{name}: an alternative of a generated `match`: {line}"
+            );
+        }
+    }
+    (generated, alternatives)
+}
+
+#[test]
+fn origin_gives_the_alternatives_of_a_generated_match_the_generated_origin() {
+    run_in_large_stack(|| {
+        let cases = FIXTURES
+            .into_iter()
+            .map(|name| (name.to_owned(), lower_fixture(name)))
+            .chain(ethdebug_fixtures().into_iter().map(|name| {
+                let lowered = lower_case(&name);
+                (name, lowered)
+            }))
+            .chain(DERIVING_FIXTURES.map(|name| (name.to_owned(), lower_case(name))));
+        let (mut generated, mut alternatives) = (0, 0);
+        for (name, (db, program)) in cases {
+            let listing = hull::origin_listing(db, &program);
+            let (matches, found) = check_generated_alternatives(&name, &listing);
+            generated += matches;
+            alternatives += found;
+        }
+        println!("{alternatives} alternatives of {generated} generated matches checked");
+        assert!(generated > 0, "no generated `match` in the corpus");
+        assert!(
+            alternatives >= generated,
+            "a generated `match` has alternatives"
+        );
+    });
+}
+
+/// Gives the scrutinee, the patterns and the arms of the `match`es that the
+/// compiler generated in `stmts`, the statements of a function at `function`, the
+/// text `to`. Returns how many `match`es it changed.
+fn move_the_parts_of_generated_matches<'db>(
+    stmts: &mut [Stmt<'db>],
+    function: Span<'db>,
+    to: Span<'db>,
+) -> usize {
+    let mut moved = 0;
+    for stmt in stmts {
+        // A statement at the span of its generated function is generated.
+        let generated = stmt.span == function;
+        match &mut stmt.kind {
+            StmtKind::Match {
+                scrutinee,
+                alts,
+                condition,
+                ..
+            } => {
+                if generated && condition.0.is_none() {
+                    scrutinee.span = to;
+                    for alt in alts.iter_mut() {
+                        alt.span = to;
+                        alt.pat.span = to;
+                    }
+                    moved += 1;
+                }
+                for alt in alts.iter_mut() {
+                    moved += move_the_parts_of_generated_matches(&mut alt.body, function, to);
+                }
+            }
+            StmtKind::Block(body) => {
+                moved += move_the_parts_of_generated_matches(body, function, to);
+            }
+            StmtKind::For {
+                init, post, body, ..
+            } => {
+                for part in [init, post, body] {
+                    moved += move_the_parts_of_generated_matches(part, function, to);
+                }
+            }
+            _ => {}
+        }
+    }
+    moved
+}
+
+/// The functions of `program`, those of its objects included.
+fn functions_of<'a, 'db>(program: &'a mut Program<'db>) -> Vec<&'a mut Function<'db>> {
+    fn of_objects<'a, 'db>(
+        objects: &'a mut [hull::Object<'db>],
+        found: &mut Vec<&'a mut Function<'db>>,
+    ) {
+        for object in objects {
+            found.extend(object.code.functions.iter_mut());
+            of_objects(&mut object.inners, found);
+        }
+    }
+    let mut found: Vec<&mut Function<'db>> = program.functions.iter_mut().collect();
+    of_objects(&mut program.objects, &mut found);
+    found
+}
+
+/// The origins of the instructions of the IR of `program`, the ones that the
+/// code generator drops included.
+fn ir_origins(db: &'static TestDb, program: &Program<'static>) -> Vec<ResolvedOrigin> {
+    let module = translate_hull_program_with_origins(db, program).expect("lowering succeeds");
+    let mut found = Vec::new();
+    for func in module.funcs() {
+        module.func_store.view(func, |function| {
+            for block in function.layout.iter_block() {
+                for inst in function.layout.iter_inst(block) {
+                    if let Some(origin) = function.inst_frontend_origin(inst) {
+                        found.push(ResolvedOrigin::parse(origin).expect("an origin"));
+                    }
+                }
+            }
+        });
+    }
+    found
+}
+
+/// A `match` of a generated function whose scrutinee, patterns and arms are at
+/// the text of another function stays generated: the listing says so, and
+/// lowering gives none of its instructions that text. The parameters of a
+/// derived method can carry the span of the class that it derives, so these
+/// spans are not what makes a `match` generated.
+#[test]
+fn origin_leaves_a_generated_match_whose_parts_are_elsewhere_to_its_statement() {
+    run_in_large_stack(|| {
+        let mut moved_in_all = 0;
+        for name in DERIVING_FIXTURES {
+            let (db, mut program) = lower_case(name);
+            // The text of the first function that the source wrote.
+            let to = functions_of(&mut program)
+                .iter()
+                .find(|function| function.generated.is_none())
+                .expect("a function of the source")
+                .span;
+            let foreign = hull::origin::Origin::Source(to)
+                .resolve(db)
+                .expect("the text of a function");
+            let at_foreign = |origins: &[ResolvedOrigin]| {
+                origins
+                    .iter()
+                    .filter(|origin| {
+                        origin.generated.is_none()
+                            && (origin.url.as_str(), origin.start, origin.end)
+                                == (foreign.url.as_str(), foreign.start, foreign.end)
+                    })
+                    .count()
+            };
+            let before = at_foreign(&ir_origins(db, &program));
+
+            let mut moved = 0;
+            for function in functions_of(&mut program) {
+                if function.generated.is_some() {
+                    let span = function.span;
+                    moved += move_the_parts_of_generated_matches(&mut function.body, span, to);
+                }
+            }
+            moved_in_all += moved;
+            let listing = hull::origin_listing(db, &program);
+            let (generated, _) = check_generated_alternatives(name, &listing);
+            assert!(generated >= moved, "{name}");
+            assert_eq!(
+                at_foreign(&ir_origins(db, &program)),
+                before,
+                "{name}: an instruction of a generated `match` has the text of its parts"
+            );
+        }
+        assert!(moved_in_all > 0, "no generated `match` was changed");
+    });
+}
+
+/// No instruction of the IR, whether or not the code generator keeps it, has the
+/// origin of a whole `match`. The `unreachable` that ends a `match` whose arms
+/// all leave is one that the byte map does not show, so the map cannot tell.
+#[test]
+fn origin_gives_no_ir_instruction_the_range_of_a_whole_match() {
+    run_in_large_stack(|| {
+        let (db, program) = lower_case(MATCH_POSITIONS);
+        let table = SourceTable::from_program(db, &program);
+        let ranges = match_ranges(db, &table);
+        let (_, found) = ranges
+            .iter()
+            .find(|(url, _)| url.ends_with("/match_positions/main.sol"))
+            .expect("the fixture is a source of the program");
+        let module = translate_hull_program_with_origins(db, &program).expect("lowering succeeds");
+        let (mut instructions, mut unreachable) = (0, 0);
+        for func in module.funcs() {
+            module.func_store.view(func, |function| {
+                for block in function.layout.iter_block() {
+                    for inst in function.layout.iter_inst(block) {
+                        instructions += 1;
+                        let Some(origin) = function.inst_frontend_origin(inst) else {
+                            if function.dfg.inst(inst).as_text() == "unreachable" {
+                                unreachable += 1;
+                            }
+                            continue;
+                        };
+                        let origin = ResolvedOrigin::parse(origin).expect("an origin");
+                        if origin.url.ends_with("/match_positions/main.sol") {
+                            assert!(
+                                !found.statements.contains(&(origin.start, origin.end)),
+                                "an instruction has the range of a whole `match`: {:?}",
+                                origin
+                            );
+                        }
+                    }
+                }
+            });
+        }
+        println!("{instructions} instructions, {unreachable} unreachable without an origin");
+        assert!(unreachable > 0, "no `match` ends in an `unreachable`");
     });
 }

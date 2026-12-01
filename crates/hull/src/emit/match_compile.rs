@@ -18,6 +18,9 @@ pub(super) struct CtorLayout<'db> {
 struct Branch<'db> {
     binder: String,
     body: Vec<Stmt<'db>>,
+    /// The pattern of the source arm that the test of this constructor is
+    /// located at (see [`constructor_spans`]).
+    span: Span<'db>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -30,28 +33,55 @@ struct MatchColumn<'db> {
     span: Span<'db>,
 }
 
+/// The row of one source arm. `span` is the arm, and `pats` are the patterns of
+/// the columns that remain to be tested.
 #[derive(Debug, Clone)]
 struct MatchRow<'db> {
     span: Span<'db>,
-    pats: Vec<MatrixPat>,
-    bindings: Vec<(PatVar, Occurrence)>,
+    /// The patterns of the arm, from the first to the last.
+    patterns: Span<'db>,
+    /// The text of each variable that the patterns of the arm bind, in the
+    /// order of the text.
+    variables: Vec<Span<'db>>,
+    pats: Vec<SpannedPat<'db>>,
+    bindings: Vec<(PatVar<'db>, Occurrence)>,
     body: Vec<MonoStmt<'db>>,
 }
 
-/// A pattern variable: its name and, when it may be listed, the debug binder.
+/// A pattern variable: its name, the span of its pattern and, when it may be
+/// listed, the debug binder.
 #[derive(Debug, Clone)]
-struct PatVar {
+struct PatVar<'db> {
     name: String,
+    span: Span<'db>,
     binder: DebugBinder,
 }
 
+/// A pattern and the source text it was written as. A pattern that stands in for
+/// a wildcard that was expanded into the fields of a constructor has the span of
+/// the pattern it was expanded from.
 #[derive(Debug, Clone)]
-enum MatrixPat {
+struct SpannedPat<'db> {
+    span: Span<'db>,
+    pat: MatrixPat<'db>,
+}
+
+#[derive(Debug, Clone)]
+enum MatrixPat<'db> {
     Wildcard,
-    Var { var: PatVar },
-    Lit { lit: LitKind },
-    Con { ctor: String, args: Vec<MatrixPat> },
-    Tuple { elems: Vec<MatrixPat> },
+    Var {
+        var: PatVar<'db>,
+    },
+    Lit {
+        lit: LitKind,
+    },
+    Con {
+        ctor: String,
+        args: Vec<SpannedPat<'db>>,
+    },
+    Tuple {
+        elems: Vec<SpannedPat<'db>>,
+    },
     ComptimeLabel,
     Error,
 }
@@ -59,7 +89,11 @@ enum MatrixPat {
 #[derive(Debug, Clone)]
 enum DecisionTree<'db> {
     Leaf {
-        bindings: Vec<(PatVar, Occurrence)>,
+        /// The source arm.
+        span: Span<'db>,
+        /// The patterns of the arm.
+        patterns: Span<'db>,
+        bindings: Vec<(PatVar<'db>, Occurrence)>,
         body: Vec<MonoStmt<'db>>,
     },
     Fail {
@@ -70,18 +104,32 @@ enum DecisionTree<'db> {
         fields: Vec<Ty<'db>>,
         subtree: Box<DecisionTree<'db>>,
     },
-    Switch {
-        occurrence: Occurrence,
-        layout: AdtLayout<'db>,
-        branches: Vec<CtorDecision<'db>>,
-        default: Option<Box<DecisionTree<'db>>>,
-    },
-    AtomicSwitch {
-        occurrence: Occurrence,
-        target: Ty<'db>,
-        branches: Vec<AtomicDecision<'db>>,
-        default: Option<Box<DecisionTree<'db>>>,
-    },
+    Switch(CtorSwitch<'db>),
+    AtomicSwitch(LitSwitch<'db>),
+}
+
+/// A test of the constructor of a value, with a decision for each constructor
+/// that a pattern names and a default for the others.
+#[derive(Debug, Clone)]
+struct CtorSwitch<'db> {
+    occurrence: Occurrence,
+    layout: AdtLayout<'db>,
+    /// For each constructor of `layout`, the pattern that its test is
+    /// located at.
+    spans: Vec<Span<'db>>,
+    branches: Vec<CtorDecision<'db>>,
+    default: Option<Box<DecisionTree<'db>>>,
+}
+
+/// A test of a value against literals, with a default for the others.
+#[derive(Debug, Clone)]
+struct LitSwitch<'db> {
+    occurrence: Occurrence,
+    target: Ty<'db>,
+    branches: Vec<AtomicDecision<'db>>,
+    /// The pattern that the test of the default alternative is located at.
+    default_span: Span<'db>,
+    default: Option<Box<DecisionTree<'db>>>,
 }
 
 #[derive(Debug, Clone)]
@@ -93,6 +141,8 @@ struct CtorDecision<'db> {
 #[derive(Debug, Clone)]
 struct AtomicDecision<'db> {
     lit: LitKind,
+    /// The pattern that the test of this literal is located at.
+    span: Span<'db>,
     tree: DecisionTree<'db>,
 }
 
@@ -130,12 +180,14 @@ impl<'db> MatchMatrix<'db> {
     fn first_row_is_var_like(&self) -> bool {
         self.rows
             .first()
-            .is_some_and(|row| row.pats.iter().all(MatrixPat::is_var_like))
+            .is_some_and(|row| row.pats.iter().all(SpannedPat::is_var_like))
     }
 
     fn into_first_leaf(self) -> DecisionTree<'db> {
         let row = self.rows.into_iter().next().expect("row exists");
         DecisionTree::Leaf {
+            span: row.span,
+            patterns: row.patterns,
             bindings: row.bindings,
             body: row.body,
         }
@@ -144,17 +196,24 @@ impl<'db> MatchMatrix<'db> {
     fn into_var_like_leaf(self) -> DecisionTree<'db> {
         let row = self.rows.into_iter().next().expect("row exists");
         let MatchRow {
-            span: _,
+            span,
+            patterns,
+            variables: _,
             pats,
             mut bindings,
             body,
         } = row;
         for (pat, column) in pats.into_iter().zip(self.columns) {
-            if let MatrixPat::Var { var } = pat {
+            if let MatrixPat::Var { var } = pat.pat {
                 bindings.push((var, column.occurrence));
             }
         }
-        DecisionTree::Leaf { bindings, body }
+        DecisionTree::Leaf {
+            span,
+            patterns,
+            bindings,
+            body,
+        }
     }
 
     fn into_selected_state(mut self) -> MatrixState<'db> {
@@ -172,10 +231,10 @@ impl<'db> MatchMatrix<'db> {
 }
 
 impl<'db> MatrixState<'db> {
-    fn first_col(&self) -> Vec<&MatrixPat> {
+    fn first_col(&self) -> Vec<&MatrixPat<'db>> {
         self.rows
             .iter()
-            .filter_map(|row| row.pats.first())
+            .filter_map(|row| row.pats.first().map(|pat| &pat.pat))
             .collect()
     }
 
@@ -209,11 +268,15 @@ impl<'db> Emitter<'db> {
         let mut materialized_scrutinees = Vec::new();
         let mut scrutinee_exprs = Vec::with_capacity(scrutinees.len());
         for scrutinee in scrutinees {
-            let expr = self.emit_expr(scrutinee);
+            let mut expr = self.emit_expr(scrutinee);
             if matches!(
                 &expr.kind,
                 ExprKind::Word(_) | ExprKind::Bool(_) | ExprKind::Unit | ExprKind::Var(_)
             ) {
+                // The expression of a variable has the span of its declaration,
+                // and a folded literal that of the request that produced it. The
+                // code that reads the scrutinee is located at the scrutinee.
+                expr.span = scrutinee.span;
                 scrutinee_exprs.push(expr);
                 continue;
             }
@@ -258,9 +321,30 @@ impl<'db> Emitter<'db> {
                     );
                     return None;
                 }
+                let pats: Vec<SpannedPat<'db>> =
+                    arm.pats.iter().map(|pat| matrix_pat(self, pat)).collect();
+                let mut variables = Vec::new();
+                for pat in &pats {
+                    pat.collect_variables(&mut variables);
+                }
+                // Patterns of one arm are in one body, so they share an anchor.
+                let patterns = arm
+                    .pats
+                    .iter()
+                    .map(|pat| pat.span)
+                    .reduce(|first, last| {
+                        if first.anchor() == last.anchor() {
+                            first + last
+                        } else {
+                            first
+                        }
+                    })
+                    .unwrap_or(arm.span);
                 Some(MatchRow {
                     span: arm.span,
-                    pats: arm.pats.iter().map(|pat| matrix_pat(self, pat)).collect(),
+                    patterns,
+                    variables,
+                    pats,
                     bindings: Vec::new(),
                     body: arm.body.clone(),
                 })
@@ -341,9 +425,9 @@ impl<'db> Emitter<'db> {
         drop(first_col);
         for row in &state.rows {
             if let Some(pat) = row.pats.first()
-                && !pat.is_var_like()
+                && !pat.pat.is_var_like()
             {
-                self.push_discarded_match_pattern(row.span, pat, state.test.ty);
+                self.push_discarded_match_pattern(row.span, &pat.pat, state.test.ty);
             }
         }
         let (rows, columns) = state.into_default();
@@ -353,7 +437,7 @@ impl<'db> Emitter<'db> {
     fn product_column_fields(
         &mut self,
         test: &MatchColumn<'db>,
-        first_col: &[&MatrixPat],
+        first_col: &[&MatrixPat<'db>],
     ) -> Option<Vec<SemTy<'db>>> {
         let tuple_fields = first_col
             .iter()
@@ -392,7 +476,11 @@ impl<'db> Emitter<'db> {
         for row in rows {
             let row_span = row.span;
             let (first, row_rest) = split_row(row);
-            match first {
+            let SpannedPat {
+                span: pat_span,
+                pat,
+            } = first;
+            match pat {
                 MatrixPat::Tuple { elems, .. } => {
                     next_rows.push(row_with_pats(row_rest, elems));
                 }
@@ -405,14 +493,14 @@ impl<'db> Emitter<'db> {
                         var,
                         test.occurrence.clone(),
                         fields.len(),
-                        test.span,
+                        pat_span,
                     ));
                 }
                 MatrixPat::Wildcard => {
-                    next_rows.push(row_with_wildcards(row_rest, fields.len(), test.span));
+                    next_rows.push(row_with_wildcards(row_rest, fields.len(), pat_span));
                 }
                 MatrixPat::Error => {
-                    next_rows.push(row_with_wildcards(row_rest, fields.len(), test.span));
+                    next_rows.push(row_with_wildcards(row_rest, fields.len(), pat_span));
                 }
                 unsupported @ (MatrixPat::Con { .. }
                 | MatrixPat::Lit { .. }
@@ -455,15 +543,16 @@ impl<'db> Emitter<'db> {
             let Some(pat) = row.pats.first() else {
                 continue;
             };
-            let supported = match pat {
+            let supported = match &pat.pat {
                 MatrixPat::Con { ctor, .. } => constructor_index(&layout, ctor).is_some(),
                 MatrixPat::Var { .. } | MatrixPat::Wildcard | MatrixPat::Error => true,
                 MatrixPat::Tuple { .. } | MatrixPat::Lit { .. } | MatrixPat::ComptimeLabel => false,
             };
             if !supported {
-                self.push_discarded_match_pattern(row.span, pat, test.ty);
+                self.push_discarded_match_pattern(row.span, &pat.pat, test.ty);
             }
         }
+        let spans = constructor_spans(&layout, &rows, test.span);
         let include_default = head_ctors.len() != layout.ctors.len();
         let (projected_branches, default_rows) =
             project_constructor_rows(&test, &layout, &head_ctors, rows, include_default);
@@ -492,12 +581,13 @@ impl<'db> Emitter<'db> {
             )))
         };
 
-        DecisionTree::Switch {
+        DecisionTree::Switch(CtorSwitch {
             occurrence: test.occurrence,
             layout,
+            spans,
             branches,
             default,
-        }
+        })
     }
 
     fn compile_atomic_switch(
@@ -511,7 +601,7 @@ impl<'db> Emitter<'db> {
             let Some(pat) = row.pats.first() else {
                 continue;
             };
-            let supported = match pat {
+            let supported = match &pat.pat {
                 MatrixPat::Lit { lit } => {
                     matches!(lit, LitKind::Number(_) | LitKind::Hex(_)) && head_lits.contains(lit)
                 }
@@ -519,15 +609,29 @@ impl<'db> Emitter<'db> {
                 MatrixPat::Con { .. } | MatrixPat::Tuple { .. } | MatrixPat::ComptimeLabel => false,
             };
             if !supported {
-                self.push_discarded_match_pattern(row.span, pat, test.ty);
+                self.push_discarded_match_pattern(row.span, &pat.pat, test.ty);
             }
         }
+        let lit_spans = head_lits
+            .iter()
+            .map(|lit| {
+                first_serving_span(
+                    &rows,
+                    test.span,
+                    |pat| matches!(pat, MatrixPat::Lit { lit: candidate } if candidate == lit),
+                )
+            })
+            .collect::<Vec<_>>();
+        let default_span = first_serving_span(&rows, test.span, |_| false);
         let (projected_branches, default_rows) = project_atomic_rows(&test, &head_lits, rows);
 
         let mut branches = Vec::new();
-        for (lit, next_rows) in head_lits.into_iter().zip(projected_branches) {
+        for ((lit, lit_span), next_rows) in
+            head_lits.into_iter().zip(lit_spans).zip(projected_branches)
+        {
             branches.push(AtomicDecision {
                 lit,
+                span: lit_span,
                 tree: self.compile_match_matrix(span, MatchMatrix::new(rest.clone(), next_rows)),
             });
         }
@@ -542,12 +646,13 @@ impl<'db> Emitter<'db> {
             )))
         };
 
-        DecisionTree::AtomicSwitch {
+        DecisionTree::AtomicSwitch(LitSwitch {
             occurrence: test.occurrence,
             target: self.hull_ty(test.ty, test.span),
             branches,
+            default_span,
             default,
-        }
+        })
     }
 
     fn single_ctor_matches(&mut self, ty: SemTy<'db>, ctor: &str) -> bool {
@@ -561,7 +666,7 @@ impl<'db> Emitter<'db> {
     fn push_discarded_match_pattern(
         &mut self,
         span: Span<'db>,
-        pat: &MatrixPat,
+        pat: &MatrixPat<'db>,
         scrutinee_ty: SemTy<'db>,
     ) {
         let construct = match pat {
@@ -591,6 +696,12 @@ impl<'db> Emitter<'db> {
         );
     }
 
+    /// Turns a decision tree into statements. `span` is the text of the statements
+    /// that join the parts of the tree (a switch, and the revert of a product
+    /// whose value is missing): the whole `match` at the root, and in the body of
+    /// an alternative the pattern that its test is located at. A leaf, whose
+    /// bindings and block have texts of their own, and a failure, which has the
+    /// span of its own, do not use it.
     fn tree_to_body(
         &mut self,
         span: Span<'db>,
@@ -598,12 +709,34 @@ impl<'db> Emitter<'db> {
         tree: &DecisionTree<'db>,
     ) -> Vec<Stmt<'db>> {
         match tree {
-            DecisionTree::Leaf { bindings, body } => self.with_scope(|this| {
+            DecisionTree::Leaf {
+                span: arm,
+                patterns,
+                bindings,
+                body,
+            } => self.with_scope(|this| {
                 let mut materialized = Vec::new();
                 let mut captured = Vec::new();
                 // Pattern bindings are simultaneous: every initializer must
-                // read the scrutinees before any source name is shadowed.
+                // read the scrutinees before any source name is shadowed. The
+                // reads happen before any variable of the arm is bound, so they
+                // are located at the patterns of the arm, which start before
+                // every variable.
+                //
+                // A variable is bound in its turn. Where the bindings are made in
+                // the order of the text, each is located at its variable: the
+                // variables before it are bound, and are the ones that the text
+                // before it makes visible. Otherwise no order of the text matches
+                // the bindings, and they have no location. Variables that have
+                // no text of their own, as in the patterns that the compiler
+                // builds, are located at the patterns.
+                let own_text = bindings.iter().any(|(var, _)| var.span != *patterns);
+                let in_text_order = bindings.windows(2).all(|pair| {
+                    let (before, after) = (pair[0].0.span, pair[1].0.span);
+                    before.anchor() == after.anchor() && before.end() <= after.begin()
+                });
                 for (var, occurrence) in bindings {
+                    let span = *patterns;
                     if let Some(expr) = occurrences.get(occurrence).cloned() {
                         let temp = this.fresh_temp("match_bind");
                         materialized.push(Stmt {
@@ -626,6 +759,13 @@ impl<'db> Emitter<'db> {
                     }
                 }
                 for (var, rhs) in captured {
+                    let span = if !own_text {
+                        *patterns
+                    } else if in_text_order {
+                        var.span
+                    } else {
+                        no_text(*patterns)
+                    };
                     let name = var.name.clone();
                     materialized.push(Stmt {
                         span,
@@ -636,21 +776,24 @@ impl<'db> Emitter<'db> {
                         },
                     });
                     let lhs = Expr::var(span, name.clone(), rhs.ty.clone());
+                    // The reads of the variable in the arm are at the text of the
+                    // variable, whether or not its binding has a location.
+                    let read = Expr::var(var.span, name.clone(), rhs.ty.clone());
                     materialized.push(Stmt {
                         span,
                         kind: StmtKind::Assign {
-                            lhs: lhs.clone(),
+                            lhs,
                             rhs,
                             binds: var.binder,
                         },
                     });
-                    this.bind_expr(name, lhs);
+                    this.bind_expr(name, read);
                 }
                 materialized.extend(this.emit_stmts(body));
                 // The arm's binders and locals belong to this lexical scope,
                 // including when a product match needs no runtime switch.
                 vec![Stmt {
-                    span,
+                    span: *arm,
                     kind: StmtKind::Block(materialized),
                 }]
             }),
@@ -677,51 +820,52 @@ impl<'db> Emitter<'db> {
                 }
                 self.tree_to_body(span, &mut next, subtree)
             }
-            DecisionTree::Switch {
-                occurrence,
-                layout,
-                branches,
-                default,
-            } => {
-                let stmt = self.switch_tree_to_stmt(
-                    span,
-                    occurrences,
-                    occurrence,
-                    layout,
-                    branches,
-                    default.as_deref(),
-                );
-                vec![stmt]
+            DecisionTree::Switch(switch) => {
+                vec![self.switch_tree_to_stmt(span, occurrences, switch)]
             }
-            DecisionTree::AtomicSwitch {
-                occurrence,
-                target,
-                branches,
-                default,
-            } => {
-                let stmt = self.atomic_tree_to_stmt(
-                    span,
-                    occurrences,
-                    occurrence,
-                    target.clone(),
-                    branches,
-                    default.as_deref(),
-                );
-                vec![stmt]
+            DecisionTree::AtomicSwitch(switch) => {
+                vec![self.atomic_tree_to_stmt(span, occurrences, switch)]
             }
         }
+    }
+
+    /// The expression a switch tests. The scrutinee of the `match` is located at
+    /// its source text (see `emit_match`). The value of a field of a pattern is
+    /// read for the test of that pattern, so it is located at the pattern that
+    /// the first test is located at. When no arm names the first constructor,
+    /// that is the wildcard or variable that serves it, as in `inside` of the
+    /// fixture `match_positions`.
+    fn tested_occurrence(
+        occurrences: &BTreeMap<Occurrence, Expr<'db>>,
+        occurrence: &Occurrence,
+        first_test: Option<Span<'db>>,
+    ) -> Option<Expr<'db>> {
+        let mut scrutinee = occurrences.get(occurrence).cloned()?;
+        if occurrence.0.len() > 1
+            && let Some(first_test) = first_test
+        {
+            scrutinee.span = first_test;
+        }
+        Some(scrutinee)
     }
 
     fn switch_tree_to_stmt(
         &mut self,
         span: Span<'db>,
         occurrences: &BTreeMap<Occurrence, Expr<'db>>,
-        occurrence: &Occurrence,
-        layout: &AdtLayout<'db>,
-        decisions: &[CtorDecision<'db>],
-        default: Option<&DecisionTree<'db>>,
+        switch: &CtorSwitch<'db>,
     ) -> Stmt<'db> {
-        let Some(scrutinee) = occurrences.get(occurrence).cloned() else {
+        let CtorSwitch {
+            occurrence,
+            layout,
+            spans,
+            branches: decisions,
+            default,
+        } = switch;
+        let default = default.as_deref();
+        let Some(scrutinee) =
+            Self::tested_occurrence(occurrences, occurrence, spans.first().copied())
+        else {
             return Stmt {
                 span,
                 kind: StmtKind::Revert("missing switch occurrence".to_owned()),
@@ -729,8 +873,11 @@ impl<'db> Emitter<'db> {
         };
         let mut branches = Vec::new();
         for (index, ctor) in layout.ctors.iter().enumerate() {
+            // The pattern that the test of this constructor is located at, and
+            // that the payload read and the bindings of the alternative belong to.
+            let ctor_span = spans[index];
             let binder = self.fresh_alt();
-            let payload = Expr::var(span, binder.clone(), ctor.payload.clone());
+            let payload = Expr::var(ctor_span, binder.clone(), ctor.payload.clone());
             let body_tree = decisions
                 .iter()
                 .find(|decision| decision.index == index)
@@ -753,12 +900,12 @@ impl<'db> Emitter<'db> {
                     child.push(field_index);
                     next.insert(Occurrence(child), expr);
                 }
-                let mut body = self.tree_to_body(span, &mut next, tree);
+                let mut body = self.tree_to_body(ctor_span, &mut next, tree);
                 if decisions.iter().any(|decision| decision.index == index) {
                     body.insert(
                         0,
                         Stmt {
-                            span,
+                            span: ctor_span,
                             kind: StmtKind::Comment(source_constructor_comment(&ctor.name)),
                         },
                     );
@@ -766,11 +913,15 @@ impl<'db> Emitter<'db> {
                 body
             } else {
                 vec![Stmt {
-                    span,
+                    span: ctor_span,
                     kind: StmtKind::Revert(format!("unreachable constructor: {}", ctor.name)),
                 }]
             };
-            branches.push(Branch { binder, body });
+            branches.push(Branch {
+                binder,
+                body,
+                span: ctor_span,
+            });
         }
         build_nested_sum_match(span, scrutinee, layout.target.clone(), branches)
     }
@@ -779,12 +930,20 @@ impl<'db> Emitter<'db> {
         &mut self,
         span: Span<'db>,
         occurrences: &mut BTreeMap<Occurrence, Expr<'db>>,
-        occurrence: &Occurrence,
-        target: Ty<'db>,
-        branches: &[AtomicDecision<'db>],
-        default: Option<&DecisionTree<'db>>,
+        switch: &LitSwitch<'db>,
     ) -> Stmt<'db> {
-        let Some(scrutinee) = occurrences.get(occurrence).cloned() else {
+        let LitSwitch {
+            occurrence,
+            target,
+            branches,
+            default_span,
+            default,
+        } = switch;
+        let default_span = *default_span;
+        let default = default.as_deref();
+        let first_test = branches.first().map_or(default_span, |branch| branch.span);
+        let Some(scrutinee) = Self::tested_occurrence(occurrences, occurrence, Some(first_test))
+        else {
             return Stmt {
                 span,
                 kind: StmtKind::Revert("missing atomic occurrence".to_owned()),
@@ -793,30 +952,30 @@ impl<'db> Emitter<'db> {
         let mut alts = branches
             .iter()
             .map(|branch| Alt {
-                span,
+                span: branch.span,
                 pat: Pat {
-                    span,
+                    span: branch.span,
                     kind: hull_lit_pat(&branch.lit),
                 },
                 binder: self.fresh_alt().into(),
-                body: self.tree_to_body(span, occurrences, &branch.tree),
+                body: self.tree_to_body(branch.span, occurrences, &branch.tree),
             })
             .collect::<Vec<_>>();
         if let Some(default) = default {
             alts.push(Alt {
-                span,
+                span: default_span,
                 pat: Pat {
-                    span,
+                    span: default_span,
                     kind: PatKind::Wildcard,
                 },
                 binder: self.fresh_alt().into(),
-                body: self.tree_to_body(span, occurrences, default),
+                body: self.tree_to_body(default_span, occurrences, default),
             });
         }
         Stmt {
             span,
             kind: StmtKind::Match {
-                target,
+                target: target.clone(),
                 scrutinee,
                 alts,
                 condition: Default::default(),
@@ -825,7 +984,7 @@ impl<'db> Emitter<'db> {
     }
 }
 
-impl MatrixPat {
+impl MatrixPat<'_> {
     fn is_var_like(&self) -> bool {
         matches!(
             self,
@@ -834,13 +993,43 @@ impl MatrixPat {
     }
 }
 
-fn matrix_pat<'db>(emitter: &mut Emitter<'db>, pat: &MonoPat<'db>) -> MatrixPat {
+impl<'db> SpannedPat<'db> {
+    fn is_var_like(&self) -> bool {
+        self.pat.is_var_like()
+    }
+
+    /// Adds the text of each variable of the pattern to `found`.
+    fn collect_variables(&self, found: &mut Vec<Span<'db>>) {
+        match &self.pat {
+            MatrixPat::Var { var } => found.push(var.span),
+            MatrixPat::Con { args, .. } => {
+                args.iter().for_each(|arg| arg.collect_variables(found));
+            }
+            MatrixPat::Tuple { elems } => {
+                elems.iter().for_each(|elem| elem.collect_variables(found));
+            }
+            MatrixPat::Wildcard
+            | MatrixPat::Lit { .. }
+            | MatrixPat::ComptimeLabel
+            | MatrixPat::Error => {}
+        }
+    }
+}
+
+/// A span of no text at the start of `span`: the code that it locates has no
+/// location.
+fn no_text<'db>(span: Span<'db>) -> Span<'db> {
+    Span::new(span.anchor(), span.begin(), span.begin())
+}
+
+fn matrix_pat<'db>(emitter: &mut Emitter<'db>, pat: &MonoPat<'db>) -> SpannedPat<'db> {
     let db = emitter.db;
-    match &pat.kind {
+    let matrix = match &pat.kind {
         MonoPatKind::Wildcard => MatrixPat::Wildcard,
         MonoPatKind::Var(id) => MatrixPat::Var {
             var: PatVar {
                 name: id.name.clone(),
+                span: pat.span,
                 binder: emitter.source_binder(&id.name, id.span, id.ty.ty()),
             },
         },
@@ -868,6 +1057,10 @@ fn matrix_pat<'db>(emitter: &mut Emitter<'db>, pat: &MonoPat<'db>) -> MatrixPat 
         },
         MonoPatKind::ComptimeLabel(_) => MatrixPat::ComptimeLabel,
         MonoPatKind::Error => MatrixPat::Error,
+    };
+    SpannedPat {
+        span: pat.span,
+        pat: matrix,
     }
 }
 
@@ -921,35 +1114,110 @@ fn move_selected_pat_to_front<'db>(rows: &mut [MatchRow<'db>], selected: usize) 
     }
 }
 
-fn split_row<'db>(mut row: MatchRow<'db>) -> (MatrixPat, MatchRow<'db>) {
+fn split_row<'db>(mut row: MatchRow<'db>) -> (SpannedPat<'db>, MatchRow<'db>) {
     let first = if row.pats.is_empty() {
-        MatrixPat::Wildcard
+        SpannedPat {
+            span: row.span,
+            pat: MatrixPat::Wildcard,
+        }
     } else {
         row.pats.remove(0)
     };
     (first, row)
 }
 
-fn row_with_pats<'db>(mut row: MatchRow<'db>, mut prefix: Vec<MatrixPat>) -> MatchRow<'db> {
+fn row_with_pats<'db>(mut row: MatchRow<'db>, mut prefix: Vec<SpannedPat<'db>>) -> MatchRow<'db> {
     prefix.extend(row.pats);
     row.pats = prefix;
     row
 }
 
-fn row_with_wildcards<'db>(row: MatchRow<'db>, count: usize, _span: Span<'db>) -> MatchRow<'db> {
-    let wildcards = (0..count).map(|_| MatrixPat::Wildcard).collect::<Vec<_>>();
+/// Replaces the first column by `count` wildcards. They stand in for the
+/// pattern at `span`, which they keep as their text.
+fn row_with_wildcards<'db>(row: MatchRow<'db>, count: usize, span: Span<'db>) -> MatchRow<'db> {
+    let wildcards = (0..count)
+        .map(|_| SpannedPat {
+            span,
+            pat: MatrixPat::Wildcard,
+        })
+        .collect::<Vec<_>>();
     row_with_pats(row, wildcards)
 }
 
 fn row_with_binding_and_wildcards<'db>(
     mut row: MatchRow<'db>,
-    var: PatVar,
+    var: PatVar<'db>,
     occurrence: Occurrence,
     count: usize,
     span: Span<'db>,
 ) -> MatchRow<'db> {
     row.bindings.push((var, occurrence));
     row_with_wildcards(row, count, span)
+}
+
+/// The text that a test is located at. A test serves the arms whose pattern in
+/// its column is the constructor or literal that it tests, and, when no arm
+/// names it, the arms whose pattern is a wildcard or a variable: the test sends
+/// execution to the first of the arms that name it. It is located at the pattern
+/// of that arm, as [`located`] says. An arm that follows an arm that matches
+/// everything that is left is never reached, so it names nothing. `fallback` is
+/// used when no arm is served, as in a `match` that is not exhaustive.
+fn first_serving_span<'db>(
+    rows: &[MatchRow<'db>],
+    fallback: Span<'db>,
+    names: impl Fn(&MatrixPat<'db>) -> bool,
+) -> Span<'db> {
+    // The arms before the first that matches everything that is left.
+    let reached = rows
+        .iter()
+        .take_while(|row| !row.pats.iter().all(SpannedPat::is_var_like))
+        .count();
+    let serving = |rows: &[MatchRow<'db>], wanted: &dyn Fn(&SpannedPat<'db>) -> bool| {
+        rows.iter().find_map(|row| {
+            row.pats
+                .first()
+                .filter(|pat| wanted(pat))
+                .map(|pat| located(row, pat))
+        })
+    };
+    serving(&rows[..reached], &|pat| names(&pat.pat))
+        .or_else(|| serving(rows, &|pat| pat.is_var_like()))
+        .unwrap_or(fallback)
+}
+
+/// The text that the test of `pat`, a pattern of `row`, is located at: the
+/// pattern. The variables of an arm are bound after all its patterns have been
+/// tested, but the source makes a variable visible to the text that follows it. A
+/// test at a pattern that follows a variable of the arm would be at a text where
+/// the variable is visible and not yet bound, so it is located at the patterns of
+/// the arm instead, which start before every variable.
+fn located<'db>(row: &MatchRow<'db>, pat: &SpannedPat<'db>) -> Span<'db> {
+    let follows_a_variable = row
+        .variables
+        .iter()
+        .any(|var| var.anchor() == pat.span.anchor() && var.end() <= pat.span.begin());
+    if follows_a_variable {
+        row.patterns
+    } else {
+        pat.span
+    }
+}
+
+/// For each constructor of `layout`, the pattern its test is located at, as
+/// [`first_serving_span`] defines it.
+fn constructor_spans<'db>(
+    layout: &AdtLayout<'db>,
+    rows: &[MatchRow<'db>],
+    fallback: Span<'db>,
+) -> Vec<Span<'db>> {
+    (0..layout.ctors.len())
+        .map(|index| {
+            first_serving_span(rows, fallback, |pat| {
+                matches!(pat, MatrixPat::Con { ctor, .. }
+                    if constructor_index(layout, ctor) == Some(index))
+            })
+        })
+        .collect()
 }
 
 fn project_constructor_rows<'db>(
@@ -966,7 +1234,8 @@ fn project_constructor_rows<'db>(
 
     for row in rows {
         let (first, row_rest) = split_row(row);
-        match first {
+        let SpannedPat { span, pat } = first;
+        match pat {
             MatrixPat::Con {
                 ctor: name, args, ..
             } => {
@@ -992,12 +1261,12 @@ fn project_constructor_rows<'db>(
             }
             MatrixPat::Wildcard | MatrixPat::Error => {
                 push_constructor_wildcard_rows(
-                    test,
                     layout,
                     head_ctors,
                     &mut branch_rows,
                     include_default.then_some(&mut default_rows),
                     row_rest,
+                    span,
                 );
             }
             MatrixPat::Tuple { .. } | MatrixPat::Lit { .. } | MatrixPat::ComptimeLabel => {}
@@ -1014,7 +1283,7 @@ fn push_constructor_var_rows<'db>(
     branch_rows: &mut [Vec<MatchRow<'db>>],
     default_rows: Option<&mut Vec<MatchRow<'db>>>,
     row_rest: MatchRow<'db>,
-    var: PatVar,
+    var: PatVar<'db>,
 ) {
     for (branch, index) in head_ctors.iter().copied().enumerate() {
         let count = layout.ctors[index].fields.len();
@@ -1023,7 +1292,7 @@ fn push_constructor_var_rows<'db>(
             var.clone(),
             test.occurrence.clone(),
             count,
-            test.span,
+            var.span,
         ));
     }
     if let Some(default_rows) = default_rows {
@@ -1034,16 +1303,16 @@ fn push_constructor_var_rows<'db>(
 }
 
 fn push_constructor_wildcard_rows<'db>(
-    test: &MatchColumn<'db>,
     layout: &AdtLayout<'db>,
     head_ctors: &[usize],
     branch_rows: &mut [Vec<MatchRow<'db>>],
     default_rows: Option<&mut Vec<MatchRow<'db>>>,
     row_rest: MatchRow<'db>,
+    span: Span<'db>,
 ) {
     for (branch, index) in head_ctors.iter().copied().enumerate() {
         let count = layout.ctors[index].fields.len();
-        branch_rows[branch].push(row_with_wildcards(row_rest.clone(), count, test.span));
+        branch_rows[branch].push(row_with_wildcards(row_rest.clone(), count, span));
     }
     if let Some(default_rows) = default_rows {
         default_rows.push(row_rest);
@@ -1060,7 +1329,7 @@ fn project_atomic_rows<'db>(
 
     for row in rows {
         let (first, row_rest) = split_row(row);
-        match first {
+        match first.pat {
             MatrixPat::Lit { lit: candidate, .. } => {
                 if let Some(branch) = head_lits.iter().position(|lit| lit == &candidate) {
                     branch_rows[branch].push(row_rest);
@@ -1112,7 +1381,7 @@ fn default_rows<'db>(
         .into_iter()
         .filter_map(|row| {
             let (first, mut row) = split_row(row);
-            match first {
+            match first.pat {
                 MatrixPat::Var { var, .. } => {
                     row.bindings.push((var, occurrence.clone()));
                     Some(row)
@@ -1130,7 +1399,7 @@ fn default_rows<'db>(
 
 fn head_constructor_indices<'db>(
     layout: Option<&AdtLayout<'db>>,
-    first_col: &[&MatrixPat],
+    first_col: &[&MatrixPat<'db>],
 ) -> Vec<usize> {
     let Some(layout) = layout else {
         return Vec::new();
@@ -1150,7 +1419,7 @@ fn head_constructor_indices<'db>(
     out
 }
 
-fn head_literals(first_col: &[&MatrixPat]) -> Vec<LitKind> {
+fn head_literals(first_col: &[&MatrixPat<'_>]) -> Vec<LitKind> {
     let mut out = Vec::new();
     for pat in first_col {
         let MatrixPat::Lit { lit, .. } = pat else {
@@ -1271,8 +1540,19 @@ fn build_nested_sum_match_from_slice<'db>(
                 .first()
                 .map(|branch| branch.binder.clone())
                 .unwrap_or_else(|| "$alt".to_owned());
-            let right_expr = Expr::var(span, right_binder.clone(), right_ty.clone());
-            let rest_stmt = build_nested_sum_match_from_slice(span, right_expr, right_ty, rest);
+            // The test for the left constructor is located at its pattern. The
+            // alternative for the rest is entered when that test fails. When the
+            // rest is one constructor, its test decides for that constructor and
+            // is located at its pattern. When it is several, the test decides
+            // for none of them (the tests inside the rest tell them apart, each
+            // at its own pattern), so it stays at the pattern whose test failed.
+            let rest_span = match rest {
+                [only] => only.span,
+                _ => left.span,
+            };
+            let right_expr = Expr::var(rest_span, right_binder.clone(), right_ty.clone());
+            let rest_stmt =
+                build_nested_sum_match_from_slice(rest_span, right_expr, right_ty, rest);
             Stmt {
                 span,
                 kind: StmtKind::Match {
@@ -1280,18 +1560,18 @@ fn build_nested_sum_match_from_slice<'db>(
                     scrutinee,
                     alts: vec![
                         Alt {
-                            span,
+                            span: left.span,
                             pat: Pat {
-                                span,
+                                span: left.span,
                                 kind: PatKind::Con(Con::Inl),
                             },
                             binder: left.binder.clone().into(),
                             body: left.body.clone(),
                         },
                         Alt {
-                            span,
+                            span: rest_span,
                             pat: Pat {
-                                span,
+                                span: rest_span,
                                 kind: PatKind::Con(Con::Inr),
                             },
                             binder: right_binder.into(),

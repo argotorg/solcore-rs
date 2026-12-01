@@ -343,7 +343,7 @@ impl<'a> SourceCatalog<'a> {
 /// it, for the statements nested in it. `depth` is 0 for `stmts` and grows by
 /// one per level of nesting. `function` is the Hull function the statements
 /// belong to, or `None` for object-level code.
-pub(crate) fn walk_stmts<'db>(
+fn walk_stmts<'db>(
     function: Option<&Function<'db>>,
     stmts: &[Stmt<'db>],
     depth: usize,
@@ -425,7 +425,28 @@ fn stmt_origins<'db>(
         }
         StmtKind::Expr(expr) | StmtKind::Return(expr) => call_origins(function, expr, visit),
         StmtKind::For { cond, .. } => call_origins(function, cond, visit),
-        StmtKind::Match { scrutinee, .. } => call_origins(function, scrutinee, visit),
+        // Lowering locates the scrutinee, each test, and the payload read and
+        // bindings of each alternative of a source `match` at texts of their
+        // own, and those of a source `if` at its condition. The `match` of a
+        // generated function is left to its statement. The calls in the
+        // scrutinee have the spans of their call expressions.
+        StmtKind::Match {
+            scrutinee,
+            alts,
+            condition,
+            ..
+        } => {
+            call_origins(function, scrutinee, visit);
+            if let Some(condition) = condition.0 {
+                visit(stmt_origin(function, condition));
+            } else if matches!(stmt_origin(function, stmt.span), Origin::Source(_)) {
+                visit(stmt_origin(function, scrutinee.span));
+                for alt in alts {
+                    visit(stmt_origin(function, alt.pat.span));
+                    visit(stmt_origin(function, alt.span));
+                }
+            }
+        }
         StmtKind::Let { .. }
         | StmtKind::Block(_)
         | StmtKind::Break
@@ -520,7 +541,7 @@ mod tests {
     use solcore_test_utils::define_frontend_test_db;
 
     use super::*;
-    use crate::ir::{Arg, Expr, Ty};
+    use crate::ir::{Alt, Arg, DebugCondition, Expr, Pat, PatKind, Ty};
 
     define_frontend_test_db!(TestDb, hir_ty);
 
@@ -692,6 +713,134 @@ mod tests {
             .resolve(&db)
             .map(|resolved| resolved.encode()),
             Some("g derived 1 2 memory:///main.sol".to_owned())
+        );
+    }
+
+    /// A program of `function` whose first statement is a `match` with its
+    /// scrutinee, pattern and arm in the three `files`, and `condition` when it
+    /// stands for a source `if`.
+    fn match_program<'db>(
+        db: &'db TestDb,
+        main: SourceFile,
+        files: [SourceFile; 3],
+        condition: Option<Span<'db>>,
+        mut function: Function<'db>,
+    ) -> Program<'db> {
+        let [scrutinee, pattern, arm] = files;
+        let word = Ty::word(span(db, main, 0, 1));
+        function.body[0].kind = StmtKind::Match {
+            target: word.clone(),
+            scrutinee: Expr::var(span(db, scrutinee, 1, 2), "x", word),
+            alts: vec![Alt {
+                span: span(db, arm, 3, 4),
+                pat: Pat {
+                    span: span(db, pattern, 5, 6),
+                    kind: PatKind::Wildcard,
+                },
+                binder: "a".into(),
+                body: Vec::new(),
+            }],
+            condition: DebugCondition(condition),
+        };
+        program(vec![function], span(db, main, 0, 1))
+    }
+
+    /// A `match` that lowering locates at the texts of its scrutinee and
+    /// alternatives has their files in the table, even where no statement or
+    /// function names them; a `match` of a generated function does not.
+    #[test]
+    fn origin_source_table_has_the_files_of_the_parts_of_a_source_match() {
+        let db = TestDb::default();
+        let main = file(&db, "memory:///main.sol");
+        let scrutinee_file = file(&db, "memory:///scrutinee.sol");
+        let pattern_file = file(&db, "memory:///pattern.sol");
+        let arm_file = file(&db, "memory:///arm.sol");
+        let files = [scrutinee_file, pattern_file, arm_file];
+        let make = |function| match_program(&db, main, files, None, function);
+        let source = function("f", span(&db, main, 0, 30), None, &[span(&db, main, 2, 8)]);
+        let table = SourceTable::from_program(&db, &make(source));
+        for url in [
+            "memory:///main.sol",
+            "memory:///scrutinee.sol",
+            "memory:///pattern.sol",
+            "memory:///arm.sol",
+        ] {
+            assert!(table.id(url).is_some(), "{url}");
+        }
+        // In a generated function, a statement at the function's own span is
+        // generated and lowering leaves its parts to it.
+        let generated = function(
+            "g",
+            span(&db, main, 0, 30),
+            Some(GeneratedReason::Derived),
+            &[span(&db, main, 0, 30)],
+        );
+        let table = SourceTable::from_program(&db, &make(generated));
+        assert!(table.id("memory:///main.sol").is_some());
+        for url in ["scrutinee", "pattern", "arm"] {
+            assert!(table.id(&format!("memory:///{url}.sol")).is_none(), "{url}");
+        }
+    }
+
+    /// A `match` that stands for a source `if` is located at its condition, not
+    /// at its scrutinee and alternatives, so only the file of the condition is in
+    /// the table, whatever spans the scrutinee and alternatives have.
+    #[test]
+    fn origin_source_table_has_the_file_of_the_condition_of_an_if_and_no_other() {
+        let db = TestDb::default();
+        let main = file(&db, "memory:///main.sol");
+        let condition = file(&db, "memory:///condition.sol");
+        let files = [
+            file(&db, "memory:///scrutinee.sol"),
+            file(&db, "memory:///pattern.sol"),
+            file(&db, "memory:///arm.sol"),
+        ];
+        let source = function("f", span(&db, main, 0, 30), None, &[span(&db, main, 2, 8)]);
+        let program = match_program(&db, main, files, Some(span(&db, condition, 7, 9)), source);
+        let table = SourceTable::from_program(&db, &program);
+        assert!(table.id("memory:///main.sol").is_some());
+        assert!(table.id("memory:///condition.sol").is_some());
+        for url in ["scrutinee", "pattern", "arm"] {
+            assert!(table.id(&format!("memory:///{url}.sol")).is_none(), "{url}");
+        }
+    }
+
+    /// The `A` line of an alternative says what its test and bindings are
+    /// attributed to: the condition for an `if`, the pattern for a `match` of
+    /// source text and the origin of the statement in a generated function.
+    #[test]
+    fn origin_listing_gives_an_alternative_what_lowering_attributes_it_to() {
+        let db = TestDb::default();
+        let main = file(&db, "memory:///main.sol");
+        let condition = file(&db, "memory:///condition.sol");
+        let files = [
+            file(&db, "memory:///scrutinee.sol"),
+            file(&db, "memory:///pattern.sol"),
+            file(&db, "memory:///arm.sol"),
+        ];
+        let alternatives = |condition, function| {
+            let program = match_program(&db, main, files, condition, function);
+            crate::origin_listing::origin_listing(&db, &program)
+                .lines()
+                .filter(|line| line.trim_start().starts_with("A "))
+                .map(|line| line.trim_start().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let source = || function("f", span(&db, main, 0, 30), None, &[span(&db, main, 2, 8)]);
+        assert_eq!(alternatives(None, source()), ["A wild src 5-6 pattern.sol"]);
+        assert_eq!(
+            alternatives(Some(span(&db, condition, 7, 9)), source()),
+            ["A wild src 7-9 condition.sol"]
+        );
+        let generated = function(
+            "g",
+            span(&db, main, 0, 30),
+            Some(GeneratedReason::Derived),
+            &[span(&db, main, 0, 30)],
+        );
+        assert_eq!(
+            alternatives(None, generated),
+            ["A wild gen derived 0-30 main.sol"]
         );
     }
 

@@ -174,13 +174,29 @@ What the programs describe:
   Code that the compiler generated (entry code, storage helpers, derived
   methods, literal helpers) carries a remark `generated: <reason>` and no range.
   The condition of an `if` is located at the condition, and the jumps that leave
-  its arms have no location. A `match` statement is not treated this way: its
-  scrutinee and the jumps that leave its arms carry the range of the whole
-  statement. The instructions that make a call (the return address, the jump and the
+  its arms have no location. A `match` is located at its parts: the scrutinee at
+  the scrutinee, the test of a constructor or literal at the pattern of the
+  first arm that names it (at the first arm with a wildcard or a variable there
+  when none does; an arm after an arm that matches everything is never reached
+  and has no test), and the read of a payload at that pattern. The variables of
+  an arm are bound after all its patterns have been tested, so a test at a
+  pattern that follows a variable of its arm, and the reads that bind the
+  variables, are located at the patterns of the arm together, which start before
+  every variable; each variable is bound at its own text when the bindings are
+  made in the order of the text. For a type of three or more constructors the
+  test that enters the remaining constructors is at the pattern of the test
+  that failed before it, and the tests inside it are at their own patterns. The
+  jumps that leave an arm, and the end of a `match` whose arms all leave, have
+  no location. The tests are made in the order of the declaration of the type,
+  so the arms of a `match` that names the constructors in another order are
+  visited in that order.
+  The instructions that make a call (the return address, the jump and the
   point where the callee returns to) carry the range of the call expression,
   such as `a + b` or `f(x)`; the other instructions of the statement, those
-  that compute the arguments included, keep the range of the statement. A call
-  inside an `assembly` block keeps the range of its statement of the block.
+  that compute the arguments included, keep the range of the statement, or of
+  the part of it that they were made for, such as the scrutinee of a `match` or
+  the condition of an `if`. A call inside an `assembly` block keeps the range of
+  its statement of the block.
 - Calls. The first instruction of a function that an internal call enters, a
   `JUMPDEST`, has an `invoke` context of kind `jump`; each `JUMP` that returns
   from the function has a `return` context; and each `REVERT` inside a function
