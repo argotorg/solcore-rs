@@ -32,7 +32,8 @@ contract AfterUnit {
     }
 }
 
-// Three constructors have no description; two constructors do.
+// Types of three and two constructors, alone and held by a struct: all are
+// described, and none has a pointer.
 contract Tagged {
     a: word;
     s: Shape;

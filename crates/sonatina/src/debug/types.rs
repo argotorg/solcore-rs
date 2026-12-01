@@ -1,8 +1,12 @@
 //! The description of an instantiated source type in the draft type format.
 //!
 //! One structural rule covers user data types: one constructor makes a struct,
-//! two make a variant, none makes a variant without cases, and three or more
-//! have no description (see `build_user_adt`). A short, closed list of std
+//! two or more make a variant with one case for each constructor, numbered in
+//! the order of the declaration, and none makes a variant without cases (see
+//! `build_user_adt`). The draft's `variant` gives each case a discriminant and a
+//! payload type and leaves where the bytes of either are to the location of a
+//! value, so the case numbers are true of the type whatever the compiler stores
+//! for a constructor. A short, closed list of std
 //! types has a fixed meaning instead, because std defines them as one word and
 //! the source language gives that word a meaning (a number, an address). A
 //! type that the rules cannot describe has no description, and so has every
@@ -255,10 +259,12 @@ impl<'db> TypeTable<'db> {
                 definition,
                 members: self.members(env, &ctor.fields, ctor.field_names.as_deref())?,
             }),
-            // The compiler lowers constructor `n >= 2` as a tag of 1 around a
-            // nested sum (`lower_injection`), so no stored value reads as the
-            // declaration index. A case number is true only for two constructors.
-            ctors if ctors.len() > 2 => None,
+            // The compiler stores constructor `n >= 2` as a tag of 1 around a
+            // nested sum (`lower_injection`), so no word of a stored value need
+            // read as the declaration index. The case number belongs to the
+            // type and not to a location, which `variant` leaves open, and a
+            // value of such a type is given no pointer (see `storage::fields`
+            // and `locals`).
             ctors => {
                 let cases = ctors
                     .iter()
@@ -589,6 +595,8 @@ fn split_product<'db>(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use hir_ty::UserTyCtor;
     use serde_json::{Value, json};
     use solcore_test_utils::run_in_large_stack;
@@ -680,15 +688,12 @@ mod tests {
                 Some(json!({"kind": "bytes", "label": "word"}))
             );
 
-            // Three constructors have no description, nor has a type that holds one:
-            // the compiler stores the third as a tag of 1 around a nested sum, so
-            // no stored value reads as the declaration index 2. Nothing is left in
-            // the table.
+            // Three constructors are a variant of three cases, and so is a type
+            // that holds one (the cases are checked in the next test).
             let shape = adt("Shape", vec![]);
-            assert!(json_of(&mut table, &env, shape).is_none());
-            assert!(json_of(&mut table, &env, adt("Pair", vec![shape, word])).is_none());
-            assert!(json_of(&mut table, &env, Ty::tuple(db, vec![word, shape])).is_none());
-            assert!(table.descriptions().is_empty());
+            assert!(json_of(&mut table, &env, shape).is_some());
+            assert!(json_of(&mut table, &env, adt("Pair", vec![shape, word])).is_some());
+            assert!(json_of(&mut table, &env, Ty::tuple(db, vec![word, shape])).is_some());
 
             // Everything else is an entry of the table. The entries are looked up
             // by their labels: the identifiers follow the order of the walk, which is
@@ -797,6 +802,209 @@ mod tests {
         });
     }
 
+    /// The data type `name` declared in the fixture module, at `args`.
+    fn declared(
+        db: &'static dyn hir_ty::Db,
+        module: Module<'static>,
+        name: &str,
+        args: Vec<Ty<'static>>,
+    ) -> Ty<'static> {
+        let def = module
+            .items(db)
+            .iter()
+            .find_map(|item| match item {
+                Item::AdtDef(adt) if ident_text(db, &adt.name_elem(db)) == name => {
+                    Some(adt.def_id_value(db))
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no data type `{name}`"));
+        let user = UserTyCtor {
+            def,
+            kind: UserTyCtorKind::Adt,
+        };
+        Ty::named(db, TyCtor::User(user), args)
+    }
+
+    #[test]
+    fn a_type_of_three_or_more_constructors_is_a_variant_numbered_in_declaration_order() {
+        run_in_large_stack(|| {
+            let (db, module, program) = lower();
+            let sources = SourceTable::from_program(db, &program);
+            let env = Env {
+                db,
+                sources: &sources,
+            };
+            let ty = |name: &str| declared(db, module, name, vec![]);
+            let word = Ty::word(db);
+            let mut table = TypeTable::default();
+            let resolve = |table: &mut TypeTable<'static>, ty| {
+                let described = json_of(table, &env, ty).expect("a description");
+                resolved(table, &described)
+            };
+            let number = |label: &str| json!({"kind": "number", "label": label});
+            let case =
+                |name: &str, discriminant: u64| json!({"name": name, "discriminant": discriminant});
+
+            // No payload: three and five cases, with the source's names and order.
+            let dir = resolve(&mut table, ty("Dir"));
+            assert_eq!(dir["kind"], "variant");
+            assert_eq!(dir["label"], "Dir");
+            assert_eq!(dir["definition"]["name"], "Dir");
+            assert_eq!(
+                dir["cases"],
+                json!([case("North", 0), case("East", 1), case("South", 2)])
+            );
+            let day = resolve(&mut table, ty("Day"));
+            assert_eq!(
+                day["cases"],
+                json!([
+                    case("Mon", 0),
+                    case("Tue", 1),
+                    case("Wed", 2),
+                    case("Thu", 3),
+                    case("Fri", 4)
+                ])
+            );
+
+            // One field is the payload itself, several fields are a struct of their
+            // own, and a constructor without fields has no payload.
+            let shape = resolve(&mut table, ty("Shape"));
+            assert_eq!(
+                shape["cases"],
+                json!([
+                    {"name": "Dot", "discriminant": 0, "payload": {"type": number("uint256")}},
+                    {"name": "Seg", "discriminant": 1, "payload": {"type": {
+                        "kind": "struct",
+                        "contains": [{"type": number("uint256")}, {"type": number("uint256")}],
+                    }}},
+                    case("Nothing", 2),
+                ])
+            );
+            // Four cases with every kind of payload, one of them holding variants.
+            let quad = resolve(&mut table, ty("Quad"));
+            let cases = quad["cases"].as_array().unwrap();
+            assert_eq!(cases.len(), 4);
+            assert_eq!(cases[0], case("Empty", 0));
+            assert_eq!(
+                cases[1],
+                json!({"name": "One", "discriminant": 1, "payload": {"type": number("uint256")}})
+            );
+            assert_eq!(
+                cases[2],
+                json!({"name": "Two", "discriminant": 2, "payload": {"type": {
+                    "kind": "struct",
+                    "contains": [
+                        {"type": number("uint256")},
+                        {"type": {"kind": "bool", "label": "bool"}},
+                    ],
+                }}})
+            );
+            let held = &cases[3]["payload"]["type"];
+            assert_eq!(cases[3]["name"], "Held");
+            assert_eq!(cases[3]["discriminant"], 3);
+            assert_eq!(held["kind"], "struct");
+            assert_eq!(held["contains"][0]["type"], dir);
+            assert_eq!(held["contains"][1]["type"], day);
+            assert_eq!(held["contains"][2]["type"], number("uint256"));
+
+            // Inside a struct (members with their names), a tuple, a type argument,
+            // a function type and a mapping value.
+            let holder = resolve(&mut table, ty("Holder"));
+            assert_eq!(holder["kind"], "struct");
+            assert_eq!(
+                holder["contains"],
+                json!([
+                    {"name": "d", "type": dir},
+                    {"name": "n", "type": number("uint256")},
+                ])
+            );
+            let tuple = resolve(&mut table, Ty::tuple(db, vec![word, ty("Dir")]));
+            assert_eq!(tuple["contains"][1]["type"], dir);
+            let argument = resolve(
+                &mut table,
+                declared(db, module, "Pair", vec![ty("Dir"), word]),
+            );
+            assert_eq!(argument["contains"][0]["type"], dir);
+            let function = resolve(&mut table, Ty::function(db, vec![ty("Dir")], ty("Day")));
+            assert_eq!(function["kind"], "function");
+            assert_eq!(function["parameters"], json!([{"type": dir}]));
+            assert_eq!(function["returns"], json!([{"type": day}]));
+            let fields = &program.debug.contracts["Wide"];
+            let field = |name: &str| fields.iter().find(|field| field.name == name).unwrap().ty;
+            let mapping = resolve(&mut table, field("table"));
+            assert_eq!(mapping["contains"]["value"]["type"], dir);
+            let direct = resolve(&mut table, field("dir"));
+            assert_eq!(direct, dir);
+
+            // A type that holds itself names itself by id.
+            let tree = ty("Tree");
+            let id = json_of(&mut table, &env, tree).unwrap();
+            let id = id["id"].as_str().unwrap().to_owned();
+            let entry = table.descs[id[1..].parse::<usize>().unwrap()].to_json();
+            assert_eq!(entry["kind"], "variant");
+            let names: Vec<&str> = entry["cases"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|case| case["name"].as_str().unwrap())
+                .collect();
+            assert_eq!(names, ["Leaf", "Node", "Pending"]);
+            assert_eq!(entry["cases"][2]["discriminant"], 2);
+            let pending = &entry["cases"][2]["payload"]["type"];
+            assert_eq!(pending, &json!({"id": id}));
+            // `Node` has two fields, so its payload is a struct that names the
+            // type twice.
+            let node = entry["cases"][1]["payload"]["type"]["id"].as_str().unwrap();
+            assert_eq!(
+                table.descs[node[1..].parse::<usize>().unwrap()].to_json(),
+                json!({"kind": "struct", "contains": [
+                    {"type": {"id": id}},
+                    {"type": {"id": id}},
+                ]})
+            );
+        });
+    }
+
+    #[test]
+    fn a_type_of_three_constructors_with_an_undescribable_part_leaves_no_trace() {
+        run_in_large_stack(|| {
+            let (db, module, program) = lower();
+            let sources = SourceTable::from_program(db, &program);
+            let env = Env {
+                db,
+                sources: &sources,
+            };
+            let mut table = TypeTable::default();
+            let comptime = Ty::comptime(db, Ty::word(db));
+            let dir = declared(db, module, "Dir", vec![]);
+            // The first case of `Choice` holds `Dir` in a payload of two fields,
+            // so `Dir` and the payload are in the table when the last case, which
+            // has no description, fails.
+            let choice = declared(db, module, "Choice", vec![Ty::word(db), comptime]);
+            assert!(table.describe(&env, choice).is_none());
+            assert!(table.descriptions().is_empty());
+            // A type that holds it fails the same way, after `Dir` was met.
+            assert!(
+                table
+                    .describe(&env, Ty::tuple(db, vec![dir, choice]))
+                    .is_none()
+            );
+            assert!(table.descriptions().is_empty());
+            // `Pair<Dir, comptime>` has one constructor and fails after `Dir` was
+            // met, and so does a tuple holding it.
+            let pair = declared(db, module, "Pair", vec![dir, comptime]);
+            assert!(table.describe(&env, pair).is_none());
+            assert!(table.describe(&env, Ty::tuple(db, vec![pair])).is_none());
+            assert!(table.descriptions().is_empty());
+            // `Dir` alone is still described, with the first id.
+            assert_eq!(
+                table.describe(&env, dir).map(|ty| ty.to_json()),
+                Some(json!({"id": "t0"}))
+            );
+        });
+    }
+
     #[test]
     fn a_type_with_an_undescribable_part_has_no_description_and_leaves_no_trace() {
         run_in_large_stack(|| {
@@ -853,5 +1061,228 @@ mod tests {
                 Some(json!({"id": "t0"}))
             );
         });
+    }
+    /// What describing the types of one program's fields and locals comes to.
+    #[derive(Default)]
+    struct Measured {
+        /// The user data types met, by label and definition, each with whether
+        /// it has three or more constructors and whether it would have had a
+        /// description under the old rule (no variant of three or more cases
+        /// anywhere in it).
+        types: BTreeMap<String, (bool, bool)>,
+        fields: usize,
+        fields_described: usize,
+        fields_new: usize,
+        locals: usize,
+        locals_described: usize,
+        locals_new: usize,
+    }
+
+    /// Whether the description `ty` is, or reaches through the table, a variant
+    /// of three or more cases.
+    fn reaches_wide_variant(table: &TypeTable<'_>, ty: &Value) -> bool {
+        let mut seen = HashSet::new();
+        let mut pending = vec![ty.clone()];
+        while let Some(value) = pending.pop() {
+            match &value {
+                Value::Object(object) => {
+                    if let (1, Some(Value::String(id))) = (object.len(), object.get("id")) {
+                        if seen.insert(id.clone()) {
+                            pending.push(table.descs[id[1..].parse::<usize>().unwrap()].to_json());
+                        }
+                        continue;
+                    }
+                    if object.get("kind") == Some(&json!("variant"))
+                        && object["cases"]
+                            .as_array()
+                            .is_some_and(|cases| cases.len() >= 3)
+                    {
+                        return true;
+                    }
+                    pending.extend(object.values().cloned());
+                }
+                Value::Array(items) => pending.extend(items.iter().cloned()),
+                _ => {}
+            }
+        }
+        false
+    }
+
+    fn measure_program<'db>(db: &'db dyn hir_ty::Db, program: &hull::Program<'db>) -> Measured {
+        let sources = SourceTable::from_program(db, program);
+        let env = Env {
+            db,
+            sources: &sources,
+        };
+        let mut table = TypeTable::default();
+        let mut measured = Measured::default();
+        let fields = program
+            .debug
+            .contracts
+            .values()
+            .flatten()
+            .map(|f| (true, f.ty));
+        let locals = program
+            .debug
+            .binders
+            .iter()
+            .map(|binder| (false, binder.ty));
+        for (is_field, ty) in fields.chain(locals) {
+            let described = table.describe(&env, ty).map(|ty| ty.to_json());
+            let (total, now, new) = if is_field {
+                (
+                    &mut measured.fields,
+                    &mut measured.fields_described,
+                    &mut measured.fields_new,
+                )
+            } else {
+                (
+                    &mut measured.locals,
+                    &mut measured.locals_described,
+                    &mut measured.locals_new,
+                )
+            };
+            *total += 1;
+            if let Some(described) = described {
+                *now += 1;
+                if reaches_wide_variant(&table, &described) {
+                    *new += 1;
+                }
+            }
+        }
+        for entry in table.descs.iter().map(TypeDesc::to_json) {
+            let Some(definition) = entry.get("definition") else {
+                continue;
+            };
+            let range = &definition["location"]["range"];
+            let key = format!("{} {} {range}", entry["label"], definition["name"]);
+            let wide = entry["cases"]
+                .as_array()
+                .is_some_and(|cases| cases.len() >= 3);
+            let described_before = !reaches_wide_variant(&table, &entry);
+            measured.types.insert(key, (wide, described_before));
+        }
+        measured
+    }
+
+    /// Prints how many user data types, fields and locals of `tests/ethdebug`
+    /// and `tests/e2e` have a description now, and how many had one under the
+    /// old rule, which described no type that holds a data type of three or more
+    /// constructors. It lowers about two hundred programs, so it runs on request:
+    /// `cargo test -p solcore-sonatina --lib debug::types::tests::measure -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "lowers every program of tests/ethdebug and tests/e2e"]
+    fn measure_the_descriptions_of_the_test_corpus() {
+        use std::sync::{Arc, Mutex};
+
+        let repo = solcore_test_utils::repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
+        let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+        for corpus in ["tests/ethdebug", "tests/e2e"] {
+            let Ok(entries) = std::fs::read_dir(repo.join(corpus)) else {
+                continue;
+            };
+            dirs.extend(
+                entries
+                    .map(|entry| entry.unwrap().path())
+                    .filter(|path| path.join("main.sol").is_file()),
+            );
+        }
+        dirs.sort();
+        let queue = Arc::new(Mutex::new(dirs.clone()));
+        type Results = Vec<(std::path::PathBuf, Option<Measured>)>;
+        let results: Arc<Mutex<Results>> = Arc::default();
+        let workers: Vec<_> = (0..6)
+            .map(|_| {
+                let (queue, results) = (queue.clone(), results.clone());
+                std::thread::Builder::new()
+                    .stack_size(256 * 1024 * 1024)
+                    .spawn(move || {
+                        loop {
+                            let next = queue.lock().unwrap().pop();
+                            let Some(dir) = next else { break };
+                            let measured =
+                                super::super::test_support::with_lowered(&dir, |db, program| {
+                                    measure_program(db, program)
+                                });
+                            results.lock().unwrap().push((dir, measured));
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for worker in workers {
+            worker.join().unwrap();
+        }
+        let mut results = results.lock().unwrap();
+        results.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut total = Measured::default();
+        let mut distinct: BTreeMap<String, (bool, bool)> = BTreeMap::new();
+        let (mut programs, mut skipped, mut per_program_types) = (0, Vec::new(), 0);
+        let mut per_program_wide = 0;
+        for (dir, measured) in results.iter() {
+            let Some(m) = measured else {
+                skipped.push(dir.file_name().unwrap().to_string_lossy().into_owned());
+                continue;
+            };
+            programs += 1;
+            per_program_types += m.types.len();
+            per_program_wide += m.types.values().filter(|(wide, _)| *wide).count();
+            for (key, flags) in &m.types {
+                distinct.insert(key.clone(), *flags);
+            }
+            total.fields += m.fields;
+            total.fields_described += m.fields_described;
+            total.fields_new += m.fields_new;
+            total.locals += m.locals;
+            total.locals_described += m.locals_described;
+            total.locals_new += m.locals_new;
+            if m.fields_new + m.locals_new > 0 {
+                println!(
+                    "{}: {} fields and {} locals newly described",
+                    dir.strip_prefix(&repo).unwrap().display(),
+                    m.fields_new,
+                    m.locals_new
+                );
+            }
+        }
+        let before = |types: &BTreeMap<String, (bool, bool)>| {
+            types.values().filter(|(_, described)| *described).count()
+        };
+        println!(
+            "{programs} programs lowered ({} skipped: {})",
+            skipped.len(),
+            skipped.join(" ")
+        );
+        println!(
+            "user data types, summed over programs: {per_program_types} met; {per_program_wide} of three or more constructors"
+        );
+        for (key, (wide, _)) in &distinct {
+            if *wide {
+                println!("three or more constructors: {key}");
+            }
+        }
+        println!(
+            "user data types, distinct by label and definition: {} met; {} of three or more constructors; {} had a description under the old rule, {} have one now",
+            distinct.len(),
+            distinct.values().filter(|(wide, _)| *wide).count(),
+            before(&distinct),
+            distinct.len()
+        );
+        println!(
+            "contract fields: {} in all; {} described under the old rule; {} described now ({} of them newly)",
+            total.fields,
+            total.fields_described - total.fields_new,
+            total.fields_described,
+            total.fields_new
+        );
+        println!(
+            "locals and parameters (one entry per specialized binding): {} in all; {} described under the old rule; {} described now ({} of them newly)",
+            total.locals,
+            total.locals_described - total.locals_new,
+            total.locals_described,
+            total.locals_new
+        );
+        assert!(total.fields_new <= total.fields_described);
+        assert!(total.locals_new <= total.locals_described);
     }
 }

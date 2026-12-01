@@ -1,9 +1,12 @@
 pragma solcore;
 import * from std;
 import * from std.dispatch;
+import * from std.Generic;
+import * from std.StorageGeneric;
 import { uint8 } from std.unsigned;
 
-// Data types without a storage instance: the test describes them as types.
+// Data types for the test of the type descriptions. The tests describe some of
+// them by name, and the contract `Wide` below holds the others as fields.
 enum Shape {
     Dot(uint256),
     Seg(uint256, uint256),
@@ -59,7 +62,8 @@ contract Early {
     }
 }
 
-// A bool has no explicit size in std, so no later field has a known slot.
+// A bool is one slot, like the integer types, so the fields after it have a known
+// slot.
 contract AfterBool {
     a: word;
     b: bool;
@@ -73,8 +77,8 @@ contract AfterBool {
     }
 }
 
-// A `()` field is one slot in Hull and none in std, so no later field has a
-// known slot.
+// A `()` field is one slot in Hull and none in std, so the slot of a later field
+// depends on which of the two places it.
 contract AfterUnit {
     v: word;
     u: ();
@@ -83,6 +87,65 @@ contract AfterUnit {
     function main() public returns (uint256) {
         v = 3;
         w = 7;
+        return uint256(0);
+    }
+}
+
+// Data types of three or more constructors: without a payload, with one field,
+// with several, and holding another such type.
+enum Dir {
+    North,
+    East,
+    South
+}
+
+enum Day {
+    Mon,
+    Tue,
+    Wed,
+    Thu,
+    Fri
+}
+
+enum Quad {
+    Empty,
+    One(uint256),
+    Two(uint256, bool),
+    Held(Dir, Day, uint256)
+}
+
+// A type of three constructors that holds itself.
+enum Tree {
+    Leaf,
+    Node(Tree, Tree),
+    Pending(Tree)
+}
+
+// A type of three constructors whose first case needs an entry of its own in the
+// type table (two fields) and whose last two take a type argument each.
+enum Choice<a, b> {
+    First(Dir, uint256),
+    Second(a),
+    Third(b)
+}
+
+struct Holder {
+    d: Dir;
+    n: uint256;
+}
+
+// Fields of those types, and types that contain them: a struct, a tuple, a
+// mapping value.
+contract Wide {
+    dir: Dir;
+    day: Day;
+    quad: Quad;
+    holder: Holder;
+    pair: (Dir, uint256);
+    table: mapping(address => Dir);
+
+    function main() public returns (uint256) {
+        dir = Dir.South;
         return uint256(0);
     }
 }

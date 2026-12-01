@@ -1452,12 +1452,8 @@ fn cli_ethdebug_lists_the_parameters_and_locals_in_scope() {
             copy("Pair<bool, uint256>", "bool"),
         ])
     );
-    // A type with three constructors has no description, so `s` has no type.
-    let shape: Local = (
-        "s".to_owned(),
-        Some(text.find("(s: Shape)").unwrap() as u64 + 1),
-        None,
-    );
+    // A type with three constructors is described as a variant, so `s` has a type.
+    let shape = local("s", "(s: Shape)", 1, "Shape");
     let lo = local("lo", "Seg(lo, hi)", 4, "uint256");
     let hi = local("hi", "Seg(lo, hi)", 8, "uint256");
     every_opcode("return hi - lo;", &[&shape, &lo, &hi], None);

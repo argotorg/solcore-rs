@@ -22,6 +22,12 @@
 //! with the list it takes. A binding without a label, or whose labelled value is
 //! not found on the stack exactly once and alive, is listed with its type and no
 //! pointer, as before.
+//!
+//! Only the std types that `holds_one_word` names count as one word. A binding of
+//! any other type, such as a data type that the program declares, has no pointer,
+//! whatever its constructors. For a type of two or more constructors the writer
+//! does not state which word of the stack holds the discriminant, and the case
+//! numbers of its description are no claim about one.
 
 use std::collections::{HashMap, HashSet};
 

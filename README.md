@@ -225,9 +225,16 @@ What the programs describe:
   revert reasons are not written.
 - Types. Types are written in the draft type schema: numbers, booleans,
   addresses, bytes, strings, arrays, mappings and functions, and user data types
-  (one constructor is a struct, two are a variant). A type that has no
-  description, such as a data type with three or more constructors, is left
-  out, and a variable of that type is listed with its name only.
+  (one constructor is a struct, two or more are a variant with one case for each
+  constructor, numbered in the order of the declaration). The draft leaves where
+  the bytes of a variant's discriminant and payload are to the location of a
+  value, so the case numbers hold whatever the compiler stores. A type that has
+  no description, such as a contract type or a type with a compile-time part, is
+  left out, and so is a type that contains one; a variable of that type is
+  listed with its name only. A variable of a data type of two or more
+  constructors has a type and no location: std stores such a value as nested
+  tags, and for three or more constructors the first stored word is 0 or 1
+  and not the declaration index.
 - Storage fields. Each runtime instruction lists the contract's storage fields
   with their types, except a field that a local of the same name hides at an
   instruction that lists locals (a jump lists none, so it lists every field).
@@ -274,7 +281,8 @@ What the programs describe:
   reads true. A mapping from a one-word key to a one-word value has a pointer
   template that locates an entry from a key; for an `address` value the entry
   has the same `offset` 12 and `length` 20 as a field of that type. Other fields
-  (structs, tuples, enums, strings, arrays) have a type and no location.
+  (structs, enums, strings, arrays) have a type and no location. A tuple field has
+  neither a type nor a location.
 - Parameters and locals. Each runtime instruction of user and library code lists
   the parameters and local variables in scope, with name, declaration range and
   type. Generated code and the opcodes that jump list none. Bindings that exist
@@ -290,7 +298,8 @@ What the programs describe:
   backend merges because they are equal. The tests check `uint256` and `word`
   locals. A variable has no pointer, and is listed with its type only, in these
   cases:
-  - its value is not one word (pairs, data types with payload, strings);
+  - its type is not one of those (pairs, data types of any number of
+    constructors, strings, signed integers);
   - the value is a constant, or the backend folded it into one or removed it, or
     nothing from that instruction on reads it;
   - the instruction is in a block that is entered from more than one place, such

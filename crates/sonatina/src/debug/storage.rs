@@ -23,13 +23,26 @@
 //! the region of an entry names the bytes of its slot that a field of the value
 //! type would, so the entry of a `mapping(k => address)` is 20 bytes.
 //!
-//! Limitation: a user data type, a tuple, a `string`, a `bytes` or an array has a
-//! type, and a slot when its place is known, and no pointer. Which slots a user
+//! Limitation: a user data type, a `string`, a `bytes` or an array has a type, and
+//! a slot when its place is known, and no pointer. A tuple has a slot when its
+//! place is known and neither a type description nor a pointer. Which slots a user
 //! data type takes, and how it fills them, is decided by its `StorageSize` and
 //! `CanStore` instances, which the compiler may derive or the program may write.
 //! A tuple's layout is fixed by std, but the writer is given the slot where it
 //! starts and not the slots of its members, and a pointer is one range of one
 //! slot.
+//!
+//! A user data type of two or more constructors is a `variant` with one case for
+//! each constructor, and has no pointer even where it has a slot and fills one
+//! word. Std stores such a value as nested tags, a word of 0 or 1 at the slot and
+//! the tag of the next level, or the payload, from the following slot on (the
+//! `sum` instances of `std/StorageGeneric.sol`), so a type of `n` constructors
+//! takes at least `n - 1` slots with no payload. The first word is 0 for the first
+//! constructor and 1 for every other one: it is the declaration index only for two
+//! constructors. A pointer to the first word, or to the whole slot, would be
+//! read by the draft's standard interpretation of a `variant` as the
+//! discriminant, and would name the wrong case. The writer states no location
+//! for such a value, and the description of the type does not depend on one.
 //!
 //! The debug writer does not guess a size anywhere: a slot is a fact it is given.
 //! The specializer gives one only for a contract whose sizes it has seen add up
@@ -322,13 +335,12 @@ mod tests {
     }
 
     #[test]
-    fn a_field_of_a_type_with_three_constructors_is_listed_without_a_type() {
+    fn a_field_of_a_type_with_three_constructors_has_a_type_and_no_pointer() {
         run_in_large_stack(|| {
             let (slots, _, fields) = listed_in("no-std", "Tagged");
-            // `Shape` (three constructors) and `Holder` (a struct that holds it)
-            // have no type; `Flip` (two constructors) has one. A field with no
-            // type is still listed, and the fields around it have the pointers
-            // of the slots Hull gave them.
+            // `Shape` (three constructors), `Holder` (a struct that holds it) and
+            // `Flip` (two constructors) all have a type, and none has a pointer.
+            // The fields around them have the pointers of the slots Hull gave them.
             assert_eq!(
                 slots,
                 named(&[
@@ -339,12 +351,56 @@ mod tests {
                     ("w", Some(4))
                 ])
             );
-            let has_type: Vec<bool> = fields
+            assert!(
+                fields
+                    .per_instruction
+                    .iter()
+                    .all(|field| field.ty.is_some())
+            );
+        });
+    }
+
+    /// The slots that the specializer recorded for the fields of `Wide`, whose
+    /// types hold a data type of three or more constructors, and the pointers
+    /// they have. The sizes follow `std/StorageGeneric.sol`: a sum takes one slot
+    /// for its tag and the larger of its sides, so `Dir` (`North | East | South`)
+    /// takes 2, `Day` (five constructors) 4, `Quad` 10, a struct or a tuple the
+    /// sum of its fields, and a mapping 1.
+    #[test]
+    fn fields_that_hold_a_type_of_several_constructors_have_slots_and_no_pointer() {
+        run_in_large_stack(|| {
+            let (slots, resources, fields) = listed("Wide");
+            assert_eq!(
+                recorded("types", "Wide"),
+                named(&[
+                    ("dir", Some(0)),
+                    ("day", Some(2)),
+                    ("quad", Some(6)),
+                    ("holder", Some(16)),
+                    ("pair", Some(19)),
+                    ("table", Some(22)),
+                ])
+            );
+            // No field has a pointer. Every field has a type but `pair`: a tuple
+            // field has no description, whatever it holds (the tuple field `t` of
+            // `storage-layout` has none either). A tuple that holds such a type is
+            // described as a type in the tests of the type table.
+            assert!(slots.iter().all(|(_, slot)| slot.is_none()), "{slots:?}");
+            let untyped: Vec<&str> = fields
                 .per_instruction
                 .iter()
-                .map(|field| field.ty.is_some())
+                .filter(|field| field.ty.is_none())
+                .map(|field| field.identifier.as_str())
                 .collect();
-            assert_eq!(has_type, [true, false, false, true, true]);
+            assert_eq!(untyped, ["pair"]);
+            assert!(
+                fields
+                    .per_instruction
+                    .iter()
+                    .all(|field| field.pointer.is_none())
+            );
+            // The mapping has a value that is no word, so it has no template.
+            assert!(resources.templates().is_empty());
         });
     }
 
