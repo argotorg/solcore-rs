@@ -1755,6 +1755,9 @@ fn collect_uninitialized_let_type_refs_from_stmt<'db>(
                 collect_uninitialized_let_type_refs_from_expr(db, body, *scrutinee, out);
             }
             for arm in arms {
+                if let Some(guard) = arm.guard {
+                    collect_uninitialized_let_type_refs_from_expr(db, body, guard, out);
+                }
                 for stmt in &arm.body {
                     collect_uninitialized_let_type_refs_from_stmt(db, body, *stmt, out);
                 }

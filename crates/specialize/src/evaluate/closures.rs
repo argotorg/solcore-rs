@@ -1171,6 +1171,9 @@ impl<'db> Visitor<'db> for CaptureCollector<'_, 'db> {
                     for pat in &arm.pats {
                         collect_pat_binders(pat, &mut self.locals);
                     }
+                    if let Some(guard) = &arm.guard {
+                        self.visit_expr(guard);
+                    }
                     self.stmts(&arm.body);
                     self.locals = saved;
                 }

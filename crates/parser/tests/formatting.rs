@@ -135,6 +135,16 @@ fn formats_new_array_allocations_and_keeps_new_as_an_identifier() {
 }
 
 #[test]
+fn formats_match_guards_and_keeps_when_calls_tight() {
+    let source = "pragma solcore;\nfunction f(x:word)returns(word){match(x){case y when(y>1){return when(y);}default{return 0;}}}";
+    assert_eq!(
+        format(source),
+        "pragma solcore;\nfunction f(x: word) returns (word) {\n    match (x) {\n        case y when (y > 1) {\n            return when(y);\n        }\n        default {\n            return 0;\n        }\n    }\n}\n"
+    );
+    assert_stable(source);
+}
+
+#[test]
 fn formats_slices_without_spaces_around_the_colon() {
     let source = "pragma solcore;\nfunction f(a:uint256[],c:bool)returns(uint256){return a[1 : 3][ : 2].length+a[c?1:2 :][i+1: ].length;}";
     assert_eq!(

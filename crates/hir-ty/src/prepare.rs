@@ -653,6 +653,7 @@ fn generated_deployment_main<'db>(
                 arms: vec![MatchArm {
                     span: constructor.span,
                     pats: vec![pat],
+                    guard: None,
                     body: vec![invoke],
                 }],
             }));

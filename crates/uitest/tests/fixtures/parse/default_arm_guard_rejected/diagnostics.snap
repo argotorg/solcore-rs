@@ -1,0 +1,13 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/parse/default_arm_guard_rejected/main.sol
+---
+error[SC0001]: a `default` arm cannot have a guard; use `case _ when (...)` instead
+ --> /main/main.sol:8:17
+  |
+7 |         }
+8 |         default when (x > 1) {
+  |                 ^^^^
+9 |             return 2;
+  |

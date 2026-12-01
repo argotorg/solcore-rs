@@ -263,7 +263,8 @@ impl<'db> PurityChecker<'_, 'db> {
                         for pat in &arm.pats {
                             collect_pat_binders(pat, &mut arm_locals);
                         }
-                        self.stmts(&arm.body, &mut arm_locals)
+                        arm.guard.as_ref().is_none_or(|guard| self.expr(guard))
+                            && self.stmts(&arm.body, &mut arm_locals)
                     })
             }
             MonoStmtKind::For {
@@ -467,6 +468,9 @@ fn collect_write_effects_in_stmts<'db>(
                     ));
                 }
                 for arm in arms {
+                    if let Some(guard) = &arm.guard {
+                        effects.merge(expr_write_effects_from_call_summaries(guard, call_effects));
+                    }
                     let mut arm_locals = locals.clone();
                     for pat in &arm.pats {
                         collect_pat_binders(pat, &mut arm_locals);

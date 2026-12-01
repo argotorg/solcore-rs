@@ -42,6 +42,9 @@ where
                 for pat in &arm.pats {
                     visitor.visit_pat(pat);
                 }
+                if let Some(guard) = &arm.guard {
+                    visitor.visit_expr(guard);
+                }
                 for stmt in &arm.body {
                     visitor.visit_stmt(stmt);
                 }

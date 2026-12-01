@@ -487,6 +487,10 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
                     .iter()
                     .map(|pat| this.pat(*pat))
                     .collect::<Option<Vec<_>>>()?,
+                guard: match arm.guard {
+                    Some(guard) => Some(this.expr(guard)?),
+                    None => None,
+                },
                 body: this.stmts(&arm.body)?,
             })
         })
@@ -2050,6 +2054,7 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
                         arms: vec![MonoArm {
                             span,
                             pats: vec![pat],
+                            guard: None,
                             body: vec![MonoStmt {
                                 span,
                                 kind: MonoStmtKind::Return(Some(result)),

@@ -326,19 +326,25 @@ impl<'db> ComptimeChecker<'db> {
                 rhs_value
             }
             StmtKind::Match { scrutinees, arms } => {
-                let scrutinee_values = scrutinees
+                let mut decision_values = scrutinees
                     .iter()
                     .map(|expr| self.classify_expr(body, *expr))
                     .collect::<Vec<_>>();
+                let scrutinee_count = decision_values.len();
                 for arm in arms {
                     self.push_scope();
-                    for (pat, value) in arm.pats.iter().zip(scrutinee_values.iter().copied()) {
+                    for (pat, index) in arm.pats.iter().zip(0..scrutinee_count) {
+                        let value = decision_values[index];
                         self.bind_pattern(body, *pat, value);
+                    }
+                    if let Some(guard) = arm.guard {
+                        let value = self.classify_expr(body, guard);
+                        decision_values.push(value);
                     }
                     self.check_stmt_sequence(body, &arm.body);
                     self.pop_scope();
                 }
-                ComptimeValue::from_any_runtime(&scrutinee_values)
+                ComptimeValue::from_any_runtime(&decision_values)
             }
             StmtKind::For {
                 init,

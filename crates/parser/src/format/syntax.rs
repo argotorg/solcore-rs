@@ -22,6 +22,8 @@ pub(super) struct Layout {
     pub ternary_colons: BTreeSet<usize>,
     /// Offsets of `:` separators in array slices, which take no spaces.
     pub slice_colons: BTreeSet<usize>,
+    /// Offsets of `when` keywords that start a match guard.
+    pub guard_keywords: BTreeSet<usize>,
     /// Leading constructor dots, as distinct from field/path separators.
     pub leading_dots: BTreeSet<usize>,
     /// Both braces of blocks; import and export selectors are excluded.
@@ -401,6 +403,10 @@ impl<'src> Collector<'src> {
                 for arm in arms {
                     self.start(arm.span);
                     self.pending.extend(arm.pats.into_iter().map(Node::Pat));
+                    if let Some(guard) = arm.guard {
+                        self.layout.guard_keywords.insert(guard.kw.start);
+                        self.pending.push(Node::Expr(guard.expr));
+                    }
                     self.statements(arm.body, true);
                 }
             }

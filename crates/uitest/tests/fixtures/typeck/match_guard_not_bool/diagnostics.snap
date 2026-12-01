@@ -1,0 +1,15 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/match_guard_not_bool/main.sol
+---
+error[SC0201]: type mismatch: expected bool, found uint256
+ --> /main/main.sol:8:22
+  |
+7 |     match (x) {
+8 |         case y when (y) {
+  |                      ^ expression has mismatched type
+9 |             return y;
+  |
+  = note: expected type: bool
+  = note: found type: uint256

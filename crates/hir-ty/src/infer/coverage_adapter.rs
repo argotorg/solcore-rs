@@ -108,7 +108,11 @@ impl<'db> InferCtx<'db> {
                 };
                 row.push(coverage_pat);
             }
-            coverage_arms.push(CoverageArm::new(row));
+            coverage_arms.push(if arm.guard.is_some() {
+                CoverageArm::with_guard(row, matchcov::Guard::MayFail)
+            } else {
+                CoverageArm::new(row)
+            });
         }
 
         let Ok(analysis) = matchcov::analyze(self, &tys, &coverage_arms) else {

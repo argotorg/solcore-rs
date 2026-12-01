@@ -1098,6 +1098,49 @@ function f() {
     }
 
     #[test]
+    fn case_arms_accept_an_optional_guard() {
+        let source = "\
+{ match (a, b) {
+  case (x, y) when (x > y) { return x; }
+  case (x, _) { return x; }
+} }";
+        let body = parse_body_statements(source, (0..source.len()).into());
+        assert!(body.errors.is_empty(), "body errors: {:?}", body.errors);
+        let ParsedStmtKind::Match { arms, .. } = &body.output[0].kind else {
+            panic!("expected match statement");
+        };
+        let guard = arms[0].guard.as_ref().expect("first arm has a guard");
+        assert_eq!(&source[guard.kw.into_range()], "when");
+        assert_eq!(&source[guard.expr.span.into_range()], "x > y");
+        assert_eq!(arms[0].pats.len(), 2);
+        assert!(arms[1].guard.is_none());
+    }
+
+    #[test]
+    fn when_remains_an_identifier_outside_case_arms() {
+        let source = "{ let when = when(1); return when; }";
+        let body = parse_body_statements(source, (0..source.len()).into());
+        assert!(body.errors.is_empty(), "body errors: {:?}", body.errors);
+    }
+
+    #[test]
+    fn guards_need_parentheses_and_reject_default_arms() {
+        let source = "{ match (x) { case y when y > 0 { return y; } default { return 0; } } }";
+        let body = parse_body_statements(source, (0..source.len()).into());
+        assert!(!body.errors.is_empty());
+
+        let source = "{ match (x) { case y { return y; } default when (x > 0) { return 0; } } }";
+        let body = parse_body_statements(source, (0..source.len()).into());
+        assert!(
+            body.errors.iter().any(|error| error
+                .message
+                .contains("a `default` arm cannot have a guard")),
+            "{:?}",
+            body.errors
+        );
+    }
+
+    #[test]
     fn qualified_constructor_patterns_parse() {
         let source = "\
 { match (mmx) {
