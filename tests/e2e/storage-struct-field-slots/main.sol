@@ -46,11 +46,36 @@ impl CanStore<storage<Reversed>, Reversed> {
     }
 }
 
+// Fields of more than one slot come before the fields that are read and
+// written: `inner` and `pair` take two slots each, and `status` three, one for
+// each of its two tags and one for the value of `Done`.
+struct Inner {
+    a: uint256;
+    b: uint256;
+}
+
+enum Status {
+    Idle,
+    Active,
+    Done(uint256)
+}
+
+struct Wide {
+    inner: Inner;
+    pair: (uint256, uint256);
+    status: Status;
+    name: memory<string>;
+    last: uint256;
+}
+
 contract C {
     // Slot 0, so `owned` occupies slots 1 to 3 and `reversed` slots 4 and 5.
+    // `wide` occupies slots 6 to 14: `inner` 6 and 7, `pair` 8 and 9, `status`
+    // 10 to 12, `name` 13 and `last` 14.
     counter: uint256;
     owned: Owned;
     reversed: Reversed;
+    wide: Wide;
 
     function setSince(v: uint256) returns (address) {
         owned.since = v;
@@ -100,5 +125,73 @@ contract C {
     function readReversedB(v: uint256) public returns (uint256) {
         sstore(4, Typedef.rep(v));
         return reversed.b;
+    }
+
+    function second(p: (uint256, uint256)) returns (uint256) {
+        match (p) {
+            case (_, b) {
+                return b;
+            }
+        }
+    }
+
+    function doneValue(s: Status) returns (uint256) {
+        match (s) {
+            case Status.Idle {
+                return 0;
+            }
+            case Status.Active {
+                return 1;
+            }
+            case Status.Done(v) {
+                return v;
+            }
+        }
+    }
+
+    // #[(5) -> 5]
+    function writeWideLast(v: uint256) public returns (uint256) {
+        wide.last = v;
+        return uint256(sload(14));
+    }
+
+    // #[(9) -> 9]
+    function readWideLast(v: uint256) public returns (uint256) {
+        sstore(14, Typedef.rep(v));
+        return wide.last;
+    }
+
+    // #[(4) -> 4]
+    function writeWideStatus(v: uint256) public returns (uint256) {
+        wide.status = Status.Done(v);
+        return uint256(sload(12));
+    }
+
+    // #[(6) -> 6]
+    function readWidePair(v: uint256) public returns (uint256) {
+        sstore(9, Typedef.rep(v));
+        return second(wide.pair);
+    }
+
+    // A read of a field finds what a store of the whole struct wrote.
+    // #[(7) -> (2, 4, 5, 7)]
+    function readsAfterWholeStore(v: uint256) public returns (uint256, uint256, uint256, uint256) {
+        wide = Wide(Inner(1, 2), (3, 4), Status.Done(5), "wide", v);
+        return (wide.inner.b, second(wide.pair), doneValue(wide.status), wide.last);
+    }
+
+    // A load of the whole struct finds what the writes of the fields stored,
+    // and each write leaves the fields next to it as they were.
+    // #[(7) -> (2, 40, 50, 7)]
+    function wholeLoadAfterWrites(v: uint256) public returns (uint256, uint256, uint256, uint256) {
+        wide = Wide(Inner(1, 2), (3, 4), Status.Idle, "wide", 6);
+        wide.pair = (30, 40);
+        wide.status = Status.Done(50);
+        wide.last = v;
+        match (wide) {
+            case Wide(inner, pair, status, _, last) {
+                return (inner.b, second(pair), doneValue(status), last);
+            }
+        }
     }
 }
