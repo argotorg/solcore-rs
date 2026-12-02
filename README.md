@@ -285,23 +285,50 @@ What the programs describe:
   neither a type nor a location.
 - Parameters and locals. Each runtime instruction of user and library code lists
   the parameters and local variables in scope, with name, declaration range and
-  type. Generated code and the opcodes that jump list none. Bindings that exist
-  only at compile time and bindings that hold a function are not listed.
-- Stack locations. A parameter or local of one word (`word`, `bool`, `uint8` to
-  `uint128`, `uint256`, `address`, `bytes32`) has a pointer
-  `{"location": "stack", "slot": n}` after an opcode when the compiler can
-  verify, from its stack plan, which word of the stack holds its value after that
-  opcode. Slot 0 is the top of the stack. The pointer is for the value the
-  variable holds at that point, so a variable that is assigned again has a
-  different word afterwards, and possibly a different slot. Variables that hold
-  the same value are located at the same word, and so are the values that the
-  backend merges because they are equal. The tests check `uint256` and `word`
-  locals. A variable has no pointer, and is listed with its type only, in these
-  cases:
+  type. Generated code, opcodes that jump, and the last opcode before
+  straight-line inlined code from another function or lambda list none for the
+  leaving scope. An outer local shadowed by an inline-assembly `let` of the same
+  name is omitted inside that assembly block. Bindings that exist only at
+  compile time and bindings that hold a function are not listed.
+- Local locations. A parameter or local of one word (`word`, `bool`, `uint8` to
+  `uint256`, `int8` to `int256`, `address`, `bytes32`) has a pointer after an
+  opcode when the compiler knows its value and where it lives:
+  - A runtime value on the stack gets `{"location": "stack", "slot": n}` (slot 0
+    is the top of the stack) when the compiler can verify, from its stack plan,
+    which word of the stack holds the value after that opcode, including a
+    block-head `JUMPDEST` immediately followed by a verified instruction in the
+    same block. When the same backend value appears in more than one stack slot,
+    the deepest matching slot is chosen; if distinct backend values share a
+    label, no pointer is emitted. A dead value remains located while it is still
+    physically on the stack, until popped or consumed.
+  - A compile-time constant or immediate value that is definitely initialized on
+    every path reaching the instruction gets a virtual region
+    `{"location": "virtual", "expression": "0x..."}` with an even-digit
+    big-endian hex literal of the type's width. A virtual pointer does not
+    require a verified stack plan (it is emitted at non-jump block-ending
+    instructions as well), except that instructions whose opcodes were split
+    across multiple runs by a peephole rewrite emit none.
+  - Narrow and signed one-word locals follow the same byte-width rule as storage
+    fields: a 32-byte type (`word`, `uint256`, `int256`, `bytes32`) names the
+    whole stack slot or 32-byte virtual literal, while a narrower type (`n`
+    bytes) names the low `n` bytes (`offset` `32 - n` and `length` `n` on a
+    stack slot, or a `2 * n`-hex-digit virtual literal). The same unchecked
+    constructors that can leave upper bits set in storage (`Typedef.abs`, raw
+    constructors, default `Num` conversions, inline assembly) apply on the
+    stack.
+  The pointer is for the value the variable holds at that point, so a variable
+  that is assigned again has a different word afterwards, and possibly a
+  different slot. Variables that hold the same value are located at the same
+  word, and so are values that the backend merges because they are equal. The
+  tests check `uint256`, `word`, `bool`, `uint8`, `uint128`, `address`, `int8`
+  and `int256` locals (including negative signed values). A variable has no
+  pointer, and is listed with its type only, in these cases:
   - its type is not one of those (pairs, data types of any number of
-    constructors, strings, signed integers);
-  - the value is a constant, or the backend folded it into one or removed it, or
-    nothing from that instruction on reads it;
+    constructors, strings, bytes, arrays);
+  - it has not been explicitly initialized on every path reaching the
+    instruction (an uninitialized `let x: T;`, or a variable copied from one);
+  - it is a runtime value that the backend popped, consumed, spilled, or folded
+    away after lowering;
   - the instruction is in a block that is entered from more than one place, such
     as the head of a loop or the code after an `if`, and nothing before it in
     that block has read or assigned the variable. A variable has the value that
@@ -309,20 +336,20 @@ What the programs describe:
     block with a single predecessor, the value at the end of that predecessor.
     The values that several predecessors give are not joined. This is the cause
     of many of the missing locations inside loops;
-  - the value is on the stack more than once, for example while a copy is a
-    call's argument;
-  - the opcode is a jump, which includes the jump of a call, or its instruction
-    ends its block;
-  - the stack plan of the instruction cannot be verified: its opcodes are not
-    one contiguous run, the plan does not agree with the plan of the next
-    instruction, or an opcode has a stack effect that is not known. A call is
-    verified only if every word below the address that it pushes for its return
-    is the same value at the bottom of the next instruction's plan, so a call
-    with no word below that address has no location, at any of its opcodes.
+  - distinct backend values on the stack carry the same label;
+  - the opcode is a jump, which includes the jump of a call, or (for a stack
+    value) its instruction ends its block;
+  - (for a stack value) the stack plan of the instruction cannot be verified:
+    its opcodes are not one contiguous run, the plan does not agree with the
+    plan of the next instruction, or an opcode has a stack effect that is not
+    known. A call is verified only if every word below the address that it
+    pushes for its return is the same value at the bottom of the next
+    instruction's plan, so a call with no word below that address has no stack
+    location, at any of its opcodes.
 
-Not described: values of variables that have no stack pointer, variables in
-creation code, arguments, return values and revert reasons of calls, and
-optimized code.
+Not described: values of non-one-word variables or runtime values not on the
+stack, variables in creation code, arguments, return values and revert reasons
+of calls, and optimized code.
 
 The tests validate the emitted documents against the ethdebug/format schemas.
 The schemas are fetched with `git` from the ethdebug/format repository at the

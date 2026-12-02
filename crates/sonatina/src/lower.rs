@@ -660,6 +660,14 @@ struct YulFunctionDecl {
     returns: usize,
 }
 
+/// One entry in a lowering scope's binder frame: either a visible source
+/// binding or a name hidden by an inner inline-assembly `let`.
+#[derive(Debug, Clone)]
+enum FrameBinder {
+    Source(u32, String),
+    Hidden(String),
+}
+
 struct FunctionLowerer<'a, 'db> {
     module: &'a mut Translator<'db>,
     scope: String,
@@ -680,24 +688,15 @@ struct FunctionLowerer<'a, 'db> {
     /// left them unmapped.
     claimed: HashSet<InstId>,
     func_ref: FuncRef,
-    /// The source bindings declared in each open scope, as binder ids in the
-    /// order they became visible, plus inline-assembly names that hide outer
-    /// bindings until their scope ends. Frames follow [`Self::scopes`], and the
-    /// body and the step of a loop have frames of their own.
+    /// The source bindings declared in each open scope, and names hidden by
+    /// inner inline-assembly `let` declarations, in the order they became
+    /// active. Frames follow [`Self::scopes`], and the body and the step of a
+    /// loop have frames of their own.
     binder_frames: Vec<Vec<FrameBinder>>,
     /// The set of all bindings in `binder_frames`.
     visible: SetId,
     /// Which value held each binding, as lowering saw it (see `values`).
     trace: ValueTrace,
-}
-
-/// One entry in a function lowerer's `binder_frames` stack.
-enum FrameBinder {
-    /// A source-level binding (binder id, name).
-    Source(u32, String),
-    /// An inline-assembly `let` name that shadows any outer source binding of
-    /// the same name until its enclosing scope ends.
-    Hidden(String),
 }
 
 impl<'a, 'db> FunctionLowerer<'a, 'db> {
@@ -845,6 +844,9 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         value
     }
 
+    /// Clears any earlier debug value for `var` at the current instruction
+    /// index without changing the IR. Used for uninitialized declarations so
+    /// their synthetic default zero is not advertised as a constant value.
     fn note_unknown(&mut self, var: Variable) {
         if self.module.stamp_origins
             && let Some(block) = self.fb.current_block()
@@ -854,12 +856,14 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         }
     }
 
+    /// Records an assignment `var = src` whose definite initialization depends
+    /// on whether `src` is definitely initialized on every path reaching here.
     fn note_copy(&mut self, var: Variable, src: Variable, value: ValueId) {
         if self.module.stamp_origins
             && let Some(block) = self.fb.current_block()
         {
             self.trace
-                .note_copy(block, var, src, self.fb.func.dfg.num_insts(), value);
+                .note_copy(block, var, self.fb.func.dfg.num_insts(), src, value);
         }
     }
 
@@ -1141,8 +1145,8 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                         before: visible,
                         after: visible,
                         frame,
-                        before_labels: Vec::new(),
-                        after_labels: Vec::new(),
+                        before_values: Vec::new(),
+                        after_values: Vec::new(),
                     },
                 );
             }

@@ -5,7 +5,7 @@ use hir::keccak::keccak256;
 use hull::origin::SourceCatalog;
 use sonatina::{
     CompiledObject, OptLevel,
-    debug::{self, Resources},
+    debug::{self, Missing, Resources},
 };
 
 use crate::{
@@ -35,6 +35,10 @@ pub(crate) fn ethdebug_files(
     // The programs name their types by id, so they are written first and the
     // resources document last, from the table they filled.
     let mut resources = Resources::new();
+    let explain = std::env::var_os(EXPLAIN_VARIABLE).is_some();
+    if explain {
+        resources.explain();
+    }
     let mut programs = Vec::new();
     for object in objects {
         let environments = [
@@ -68,7 +72,58 @@ pub(crate) fn ethdebug_files(
         )?,
     ];
     out.extend(programs);
+    if explain {
+        out.push(json_file(
+            MISSING_FILENAME.to_owned(),
+            &missing_json(resources.missing()),
+        )?);
+    }
     Ok(out)
+}
+
+/// When this environment variable is set, `--ethdebug` also writes
+/// [`MISSING_FILENAME`]. It is an aid for the tests that measure where the
+/// stack pointers of parameters and locals are missing, and not part of the
+/// debug output.
+const EXPLAIN_VARIABLE: &str = "SOLCORE_ETHDEBUG_EXPLAIN_MISSING";
+const MISSING_FILENAME: &str = "ethdebug_missing_pointers.json";
+
+/// The records of `missing` as a table of reasons and a list of
+/// `[contract, pc, binding, reason]` rows, with the binding and the reason as
+/// indexes into their tables (`-1` when the opcode lists no binding).
+fn missing_json(missing: &[Missing]) -> serde_json::Value {
+    let mut reasons: Vec<&str> = Vec::new();
+    let mut bindings: Vec<serde_json::Value> = Vec::new();
+    let mut rows = Vec::new();
+    for record in missing {
+        let reason = reasons
+            .iter()
+            .position(|reason| *reason == record.reason)
+            .unwrap_or_else(|| {
+                reasons.push(record.reason);
+                reasons.len() - 1
+            });
+        let binding = record.binding.as_ref().map_or(-1, |binding| {
+            let value = serde_json::json!({
+                "identifier": binding.identifier,
+                "declaration": binding.declaration,
+            });
+            bindings
+                .iter()
+                .position(|seen| *seen == value)
+                .unwrap_or_else(|| {
+                    bindings.push(value);
+                    bindings.len() - 1
+                }) as i64
+        });
+        rows.push(serde_json::json!([
+            record.contract,
+            record.pc,
+            binding,
+            reason
+        ]));
+    }
+    serde_json::json!({ "reasons": reasons, "bindings": bindings, "rows": rows })
 }
 
 pub(crate) fn program_filename(contract: &str, environment: Environment) -> String {

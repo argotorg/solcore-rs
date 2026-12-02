@@ -9,25 +9,36 @@
 //!
 //! An IR instruction becomes several opcodes, a run of consecutive opcodes with
 //! the same tag. Every opcode of a run but the last gets the bindings visible
-//! before the instruction, the last gets those visible after it. The
-//! difference is the instruction that completes a `let`.
+//! before the instruction, the last gets those visible after it (further
+//! narrowed to the bindings that remain in scope at the next mapped opcode in
+//! the same block, so straight-line transitions into inlined code do not leak
+//! the caller's locals). The difference is the instruction that completes a
+//! `let`. A block-head `JUMPDEST` immediately before a verified tagged
+//! instruction in the same block takes that instruction's `before` bindings and
+//! values.
 //!
 //! A list is left out rather than guessed: an opcode whose bindings are not
 //! known gets the fields of the contract and no locals.
 //!
-//! A parameter or local of one word also gets a stack pointer where `stack`
-//! can say which word of the stack holds it after the opcode. Lowering names, in
-//! the tag of each instruction, the label of the value that holds each binding
-//! before the instruction and after it, and the opcode uses the one that goes
-//! with the list it takes. A binding without a label, or whose labelled value is
-//! not found on the stack exactly once and alive, is listed with its type and no
-//! pointer, as before.
+//! A parameter or local whose type has a [`stored_width`] gets a stack pointer
+//! where `stack` can say which word of the stack holds it after the opcode
+//! (including dead values while they remain on the stack, and the deepest copy
+//! when multiple stack slots hold the same backend value), or a `virtual`
+//! pointer when lowering knows it is a compile-time constant (and the
+//! instruction's opcodes were not split across runs by a peephole rewrite).
+//! Both stack and virtual pointers name the same low `n` bytes that storage
+//! pointers name: `offset = 32 - n` and `length = n` on a stack slot when
+//! `n < 32` (whole slot for `n == 32`), and an `n`-byte big-endian hex literal
+//! for a `virtual` region. A binding without a known value, or whose labelled
+//! value is not found on the stack as one backend value, is listed with its
+//! type and no pointer.
 //!
-//! Only the std types that `holds_one_word` names count as one word. A binding of
-//! any other type, such as a data type that the program declares, has no pointer,
-//! whatever its constructors. For a type of two or more constructors the writer
-//! does not state which word of the stack holds the discriminant, and the case
-//! numbers of its description are no claim about one.
+//! Only the std types that `stored_width` names count as one word (`word`,
+//! `bool`, `uint8`..`uint256`, `int8`..`int256`, `address`, `bytes32`). A
+//! binding of any other type, such as a data type that the program declares,
+//! has no pointer, whatever its constructors. For a type of two or more
+//! constructors the writer does not state which word of the stack holds the
+//! discriminant, and the case numbers of its description are no claim about one.
 
 use std::collections::{HashMap, HashSet};
 
@@ -37,16 +48,16 @@ use hull::{SourceBinder, origin::ResolvedOrigin};
 use parser::parse_file_to_hir;
 
 use super::{
-    Resources, stack,
-    types::{Env, locate, stored_width},
+    Binding, Missing, Resources, stack,
+    types::{Env, ValueRepr, locate, stored_repr},
 };
-use crate::{CompiledSection, LocalsTag, PcRange};
+use crate::{BindingValue, CompiledSection, LocalsTag, PcRange};
 
 const WORD_BYTES: u8 = 32;
-
 const STOP: u8 = 0x00;
 const JUMP: u8 = 0x56;
 const JUMPI: u8 = 0x57;
+const JUMPDEST: u8 = 0x5b;
 const RETURN: u8 = 0xf3;
 const REVERT: u8 = 0xfd;
 const INVALID: u8 = 0xfe;
@@ -189,9 +200,48 @@ fn opcodes<'a>(code: &[u8], section: &'a CompiledSection) -> Vec<Op<'a>> {
     ops
 }
 
-/// A binding of a list, as its binder id and the label of the value that holds
-/// it, when lowering knows one.
-type Bound = (u32, Option<u32>);
+/// Why an opcode lists no parameter or local at all.
+fn unlisted(op: &Op<'_>) -> &'static str {
+    match (op.tag(), op.byte) {
+        (Some(_), JUMP | JUMPI) => "a jump, whose target is not known",
+        (Some(tag), _) if tag.before.is_empty() && tag.after.is_empty() => {
+            "no binding is visible in the tag"
+        }
+        (Some(_), _) => "the code is generated or lies outside the function of the bindings",
+        (None, _) if op.transfers_control() => "a jump or halt that belongs to no instruction",
+        (None, JUMPDEST) => "a JUMPDEST with no user neighbour to take a list from",
+        (None, _) => "code between instructions with no user neighbour to take a list from",
+    }
+}
+
+/// A binding of a list, as its binder id and the value (stack label or constant
+/// word) that holds it, when lowering knows one.
+type Bound = (u32, Option<BindingValue>);
+
+/// Where a one-word binding lives after an opcode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Loc {
+    Stack(u64),
+    Virtual([u8; 32]),
+}
+
+/// Resolves a compile-time constant binding to a virtual location, refusing
+/// opcodes split by a peephole rewrite or words with non-canonical upper bytes
+/// for the variable's type.
+fn resolve_constant_loc(
+    repr: ValueRepr,
+    word: [u8; 32],
+    cells_none: bool,
+    missing: stack::StackMiss,
+) -> Result<Loc, &'static str> {
+    if cells_none && missing == stack::StackMiss::SplitRuns {
+        Err(missing.as_str())
+    } else if !repr.is_canonical(word) {
+        Err("the constant has non-canonical upper bytes")
+    } else {
+        Ok(Loc::Virtual(word))
+    }
+}
 
 /// The bindings, as binder ids in the order they were bound, that hold after
 /// each opcode of `code`, or `None` where they are not known. `keep` says whether
@@ -200,14 +250,15 @@ type Bound = (u32, Option<u32>);
 /// is visible in the source at that range.
 fn bindings_after(
     ops: &[Op<'_>],
+    verified_jumpdest: &[bool],
     keep: &dyn Fn(&PcRange, u32) -> bool,
 ) -> Vec<(u32, Option<Vec<Bound>>)> {
-    // The bindings of `set` that `keep` allows, each with its label.
-    let kept = |range: &PcRange, set: &[u32], labels: &[Option<u32>]| -> Vec<Bound> {
+    // The bindings of `set` that `keep` allows, each with its recorded value.
+    let kept = |range: &PcRange, set: &[u32], values: &[Option<BindingValue>]| -> Vec<Bound> {
         set.iter()
             .enumerate()
             .filter(|&(_, &id)| keep(range, id))
-            .map(|(at, &id)| (id, labels.get(at).copied().flatten()))
+            .map(|(at, &id)| (id, values.get(at).copied().flatten()))
             .collect()
     };
 
@@ -254,7 +305,7 @@ fn bindings_after(
             .get(i + 1)
             .is_none_or(|next| !same_instruction(op, next));
         after[i] = Some(if last {
-            let mut bound = kept(op.range, &tag.after, &tag.after_labels);
+            let mut bound = kept(op.range, &tag.after, &tag.after_values);
             if !op.transfers_control()
                 && let Some(next) = next_mapped[i]
             {
@@ -262,7 +313,7 @@ fn bindings_after(
             }
             bound
         } else {
-            kept(op.range, &tag.before, &tag.before_labels)
+            kept(op.range, &tag.before, &tag.before_values)
         });
     }
 
@@ -284,6 +335,21 @@ fn bindings_after(
 
     for i in 0..ops.len() {
         if ops[i].tag().is_some() {
+            continue;
+        }
+        // A block-head JUMPDEST whose immediately following opcode starts a
+        // verified tagged instruction of the same function and block leaves the
+        // stack and bindings unchanged, so its post-state is that instruction's
+        // before list with its recorded values.
+        let first_in_block = i == 0 || ops[i - 1].place() != ops[i].place();
+        if ops[i].byte == JUMPDEST
+            && verified_jumpdest[i]
+            && first_in_block
+            && let Some(next) = ops.get(i + 1)
+            && next.place() == ops[i].place()
+            && let Some(tag) = next.tag()
+        {
+            after[i] = Some(kept(next.range, &tag.before, &tag.before_values));
             continue;
         }
         // Code the compiler placed between instructions: it runs in the state
@@ -340,14 +406,15 @@ pub(super) fn per_opcode<'db>(
         .map(|binder| FunctionText::of(env, binder))
         .collect();
     let lambdas = lambda_spans(env, binders);
-    // The byte width of each binding that fits in one word on the stack, or
-    // `None` when the type is not a one-word elementary type.
-    let widths: Vec<Option<u8>> = binders
+    // The value representation of each binding that fits in one word (in
+    // storage or on the stack), or `None` when the type is not a one-word
+    // elementary type.
+    let reprs: Vec<Option<ValueRepr>> = binders
         .iter()
-        .map(|binder| stored_width(env, binder.ty))
+        .map(|binder| stored_repr(env, binder.ty))
         .collect();
-    let mut variables: HashMap<(u32, Option<u64>), Variable> = HashMap::new();
-    let mut by_set: HashMap<Vec<(u32, Option<u64>)>, u32> = HashMap::new();
+    let mut variables: HashMap<(u32, Option<Loc>), Variable> = HashMap::new();
+    let mut by_set: HashMap<Vec<(u32, Option<Loc>)>, u32> = HashMap::new();
     // A binding is listed only where the statement was written inside the
     // function that declares it (and not inside a nested lambda or before the
     // declaration): the code of a function or lambda that specialization
@@ -372,25 +439,103 @@ pub(super) fn per_opcode<'db>(
             .collect::<Vec<_>>(),
         section,
     );
-    bindings_after(&ops, &contained)
+    // Only to tell, in the record of what is missing, a value that no plan ever
+    // listed from one that the plan lists elsewhere.
+    let planned = resources
+        .missing
+        .is_some()
+        .then(|| stack::planned_labels(section));
+    let verified_jumpdest: Vec<bool> = ops
+        .iter()
+        .zip(&stacks.after)
+        .map(|(op, cells)| op.byte == JUMPDEST && cells.is_some())
+        .collect();
+    bindings_after(&ops, &verified_jumpdest, &contained)
         .into_iter()
         .zip(&stacks.after)
-        .map(|((pc, set), cells)| {
+        .enumerate()
+        .map(|(at, ((pc, set), cells))| {
             let Some(set) = set.filter(|set| !set.is_empty()) else {
+                if let Some(missing) = &mut resources.missing {
+                    missing.push(Missing {
+                        contract: String::new(),
+                        pc,
+                        binding: None,
+                        reason: unlisted(&ops[at]),
+                    });
+                }
                 return (pc, fields_list);
             };
-            // The slot of each binding of one word whose labelled value is on
-            // the stack after the opcode exactly once and alive.
-            let slots: Vec<(u32, Option<u64>)> = set
+            // The location of each binding of one word whose value is on the
+            // stack as one backend value or is a compile-time constant after
+            // the opcode, or why there is none.
+            let located: Vec<(u32, Result<Loc, &'static str>)> = set
                 .iter()
-                .map(|&(id, label)| {
-                    let slot = label
-                        .zip(cells.as_deref())
-                        .filter(|_| widths[id as usize].is_some())
-                        .and_then(|(label, cells)| stack::slot_of(cells, label));
-                    (id, slot)
+                .map(|&(id, value)| {
+                    let loc = if let Some(repr) = reprs[id as usize] {
+                        if let Some(value) = value {
+                            match value {
+                                BindingValue::Label(label) => match cells.as_deref() {
+                                    Some(cells) => stack::slot_of(cells, label)
+                                        .map(Loc::Stack)
+                                        .map_err(|reason| {
+                                            if planned
+                                                .as_ref()
+                                                .is_some_and(|set| !set.contains(&label))
+                                            {
+                                                "the value is on no planned stack"
+                                            } else {
+                                                reason
+                                            }
+                                        }),
+                                    None => Err(stacks.missing[at].as_str()),
+                                },
+                                BindingValue::Constant(word) => resolve_constant_loc(
+                                    repr,
+                                    word,
+                                    cells.is_none(),
+                                    stacks.missing[at],
+                                ),
+                            }
+                        } else if ops[at].tag().is_none() {
+                            if ops[at].byte == JUMPDEST {
+                                Err("a JUMPDEST between instructions, which has no label")
+                            } else {
+                                Err("code between instructions, which has no label")
+                            }
+                        } else {
+                            Err("the value has no label")
+                        }
+                    } else {
+                        Err("the type is not one word")
+                    };
+                    (id, loc)
                 })
                 .collect();
+            let slots: Vec<(u32, Option<Loc>)> = located
+                .iter()
+                .map(|(id, loc)| (*id, loc.as_ref().ok().copied()))
+                .collect();
+            if let Some(missing) = &mut resources.missing {
+                let ids: Vec<u32> = slots.iter().map(|&(id, _)| id).collect();
+                for id in visible(&ids, |id| binders[id as usize].name.as_str()) {
+                    let Some((_, Err(reason))) = located.iter().find(|(other, _)| *other == id)
+                    else {
+                        continue;
+                    };
+                    let binder = &binders[id as usize];
+                    let binding = Binding {
+                        identifier: binder.name.clone(),
+                        declaration: locate(env, binder.declaration),
+                    };
+                    missing.push(Missing {
+                        contract: String::new(),
+                        pc,
+                        binding: Some(binding),
+                        reason,
+                    });
+                }
+            }
             let index = *by_set.entry(slots.clone()).or_insert_with(|| {
                 let ids: Vec<u32> = slots.iter().map(|&(id, _)| id).collect();
                 let in_scope = visible(&ids, |id| binders[id as usize].name.as_str());
@@ -410,17 +555,22 @@ pub(super) fn per_opcode<'db>(
                         .and_then(|&(_, slot)| slot);
                     let variable = variables.entry((id, slot)).or_insert_with(|| {
                         let binder = &binders[id as usize];
-                        let width = widths[id as usize].unwrap_or(WORD_BYTES);
+                        let width = reprs[id as usize].map_or(WORD_BYTES, ValueRepr::width);
                         Variable {
                             identifier: binder.name.clone(),
                             declaration: locate(env, binder.declaration),
                             ty: resources.types.describe(env, binder.ty),
-                            pointer: slot.map(|slot| Pointer::Stack {
-                                slot,
-                                bytes: (width < WORD_BYTES).then_some(ByteRange {
-                                    offset: WORD_BYTES - width,
-                                    length: width,
-                                }),
+                            pointer: slot.map(|loc| match loc {
+                                Loc::Stack(slot) => Pointer::Stack {
+                                    slot,
+                                    bytes: (width < WORD_BYTES).then_some(ByteRange {
+                                        offset: WORD_BYTES - width,
+                                        length: width,
+                                    }),
+                                },
+                                Loc::Virtual(word) => Pointer::Virtual {
+                                    bytes: word[usize::from(WORD_BYTES - width)..].to_vec(),
+                                },
                             }),
                         }
                     });
@@ -463,8 +613,8 @@ mod tests {
                     inst,
                     before: before.to_vec(),
                     after: after.to_vec(),
-                    before_labels: vec![None; before.len()],
-                    after_labels: vec![None; after.len()],
+                    before_values: vec![None; before.len()],
+                    after_values: vec![None; after.len()],
                     frame,
                 }),
                 is_return: false,
@@ -505,7 +655,8 @@ mod tests {
     fn after(code: &[u8], map: Vec<PcRange>) -> Vec<(u32, Option<Vec<u32>>)> {
         let section = section(code, map);
         let ops = opcodes(code, &section);
-        bindings_after(&ops, &|_, _| true)
+        let verified = vec![false; ops.len()];
+        bindings_after(&ops, &verified, &|_, _| true)
             .into_iter()
             .map(|(pc, set)| {
                 (
@@ -518,29 +669,41 @@ mod tests {
 
     #[test]
     fn a_tag_survives_encoding() {
+        let mut five = [0u8; 32];
+        five[31] = 5;
+        let max = [0xff; 32];
         for tag in [
             LocalsTag {
                 inst: 12,
                 before: vec![],
                 after: vec![3],
-                before_labels: vec![],
-                after_labels: vec![Some(41)],
+                before_values: vec![],
+                after_values: vec![Some(BindingValue::Label(41))],
                 frame: Frame::Plain,
             },
             LocalsTag {
                 inst: 0,
                 before: vec![0, 4, 9],
                 after: vec![0, 4, 9, 10],
-                before_labels: vec![None, Some(7), None],
-                after_labels: vec![None, Some(7), None, Some(8)],
+                before_values: vec![
+                    None,
+                    Some(BindingValue::Label(7)),
+                    Some(BindingValue::Constant([0u8; 32])),
+                ],
+                after_values: vec![
+                    Some(BindingValue::Constant(five)),
+                    Some(BindingValue::Label(7)),
+                    Some(BindingValue::Constant(max)),
+                    Some(BindingValue::Label(8)),
+                ],
                 frame: Frame::Call,
             },
             LocalsTag {
                 inst: 7,
                 before: vec![1],
                 after: vec![],
-                before_labels: vec![None],
-                after_labels: vec![],
+                before_values: vec![None],
+                after_values: vec![],
                 frame: Frame::Jump,
             },
         ] {
@@ -550,6 +713,8 @@ mod tests {
         assert!(LocalsTag::parse("1:2:3:x").is_err());
         assert!(LocalsTag::parse("1:a:3:p").is_err());
         assert!(LocalsTag::parse("1:2:3:p:4").is_err());
+        assert!(LocalsTag::parse("1:2=:3:p").is_err());
+        assert!(LocalsTag::parse("1:2=zz:3:p").is_err());
     }
 
     #[test]
@@ -654,6 +819,179 @@ mod tests {
         // Glue with no tagged opcode in its block has nothing to take.
         let map = vec![glue((0, 2), 0), glue((2, 3), 1)];
         assert_eq!(after(&code[..3], map), [(0, None), (2, None)]);
+    }
+
+    #[test]
+    fn a_verified_block_head_jumpdest_keeps_the_next_instruction_before_labels() {
+        // Block 1: JUMPDEST at 0, then PUSH0 at 1 (tagged with before=[1@42]).
+        let code = [0x5b, 0x5f];
+        let mut next = tagged((1, 2), 1, (2, &[1], &[1], Frame::Plain));
+        next.debug.tag.as_mut().unwrap().before_values = vec![Some(BindingValue::Label(42))];
+        let map = vec![glue((0, 1), 1), next];
+        let section = section(&code, map);
+        let ops = opcodes(&code, &section);
+        // When verified, the block-head JUMPDEST keeps label 42.
+        assert_eq!(
+            bindings_after(&ops, &[true, false], &|_, _| true)[0],
+            (0, Some(vec![(1, Some(BindingValue::Label(42)))]))
+        );
+        // When not verified, labels are stripped.
+        assert_eq!(
+            bindings_after(&ops, &[false, false], &|_, _| true)[0],
+            (0, Some(vec![(1, None)]))
+        );
+    }
+
+    #[test]
+    fn last_opcode_before_inlined_code_drops_caller_bindings() {
+        // Instruction 1 (PUSH1 1, ADD) belongs to caller (`x.sol`), followed
+        // directly in the same block by instruction 2 (PUSH0) belonging to an
+        // inlined callee (`other.sol`).
+        let code = [0x60, 0x01, 0x01, 0x5f];
+        let mut callee = tagged((3, 4), 0, (2, &[1], &[1], Frame::Plain));
+        callee.origin = Ok("s 0 1 memory:///other.sol".to_owned());
+        let map = vec![
+            tagged((0, 2), 0, (1, &[1], &[1], Frame::Plain)),
+            tagged((2, 3), 0, (1, &[1], &[1], Frame::Plain)),
+            callee,
+        ];
+        let section = section(&code, map);
+        let ops = opcodes(&code, &section);
+        let verified = vec![false; ops.len()];
+        let keep =
+            |range: &PcRange, _id: u32| range.origin.as_deref() == Ok("s 0 1 memory:///x.sol");
+        let res: Vec<_> = bindings_after(&ops, &verified, &keep)
+            .into_iter()
+            .map(|(pc, set)| {
+                (
+                    pc,
+                    set.map(|s| s.into_iter().map(|(id, _)| id).collect::<Vec<_>>()),
+                )
+            })
+            .collect();
+        // Opcode 0 (non-last in caller) keeps binding 1; opcode 2 (last in
+        // caller before entering callee) drops binding 1; opcode 3 (in callee)
+        // drops binding 1.
+        assert_eq!(
+            res,
+            [(0, Some(vec![1])), (2, Some(vec![])), (3, Some(vec![]))]
+        );
+    }
+
+    #[test]
+    fn last_opcode_before_cross_block_inlined_code_drops_caller_bindings() {
+        // Block 0: caller instruction 1 (PUSH1 1, ADD) falls straight through
+        // (elided JUMP) into Block 1: inlined callee instruction 2 (PUSH0).
+        let code = [0x60, 0x01, 0x01, 0x5f];
+        let mut callee = tagged((3, 4), 1, (2, &[1], &[1], Frame::Plain));
+        callee.origin = Ok("s 0 1 memory:///other.sol".to_owned());
+        let map = vec![
+            tagged((0, 2), 0, (1, &[1], &[1], Frame::Plain)),
+            tagged((2, 3), 0, (1, &[1], &[1], Frame::Plain)),
+            callee,
+        ];
+        let section = section(&code, map);
+        let ops = opcodes(&code, &section);
+        let verified = vec![false; ops.len()];
+        let keep =
+            |range: &PcRange, _id: u32| range.origin.as_deref() == Ok("s 0 1 memory:///x.sol");
+        let res: Vec<_> = bindings_after(&ops, &verified, &keep)
+            .into_iter()
+            .map(|(pc, set)| {
+                (
+                    pc,
+                    set.map(|s| s.into_iter().map(|(id, _)| id).collect::<Vec<_>>()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            res,
+            [(0, Some(vec![1])), (2, Some(vec![])), (3, Some(vec![]))]
+        );
+    }
+
+    #[test]
+    fn virtual_constant_refuses_split_runs_and_non_canonical_words() {
+        let mut five = [0u8; 32];
+        five[31] = 5;
+        assert_eq!(
+            resolve_constant_loc(
+                ValueRepr::Unsigned(1),
+                five,
+                true,
+                stack::StackMiss::SplitRuns
+            ),
+            Err(stack::StackMiss::SplitRuns.as_str())
+        );
+        assert_eq!(
+            resolve_constant_loc(
+                ValueRepr::Unsigned(1),
+                five,
+                true,
+                stack::StackMiss::NoPlanRecord,
+            ),
+            Ok(Loc::Virtual(five))
+        );
+
+        let mut dirty_u8 = [0u8; 32];
+        dirty_u8[30] = 1;
+        dirty_u8[31] = 5;
+        assert!(
+            resolve_constant_loc(
+                ValueRepr::Unsigned(1),
+                dirty_u8,
+                false,
+                stack::StackMiss::NoPlanRecord,
+            )
+            .is_err()
+        );
+
+        let mut neg_five = [0xffu8; 32];
+        neg_five[31] = 0xfb;
+        assert_eq!(
+            resolve_constant_loc(
+                ValueRepr::Signed(1),
+                neg_five,
+                false,
+                stack::StackMiss::NoPlanRecord,
+            ),
+            Ok(Loc::Virtual(neg_five))
+        );
+
+        let mut unextended_ff = [0u8; 32];
+        unextended_ff[31] = 0xff;
+        assert!(
+            resolve_constant_loc(
+                ValueRepr::Signed(1),
+                unextended_ff,
+                false,
+                stack::StackMiss::NoPlanRecord,
+            )
+            .is_err()
+        );
+
+        let mut bad_bool = [0u8; 32];
+        bad_bool[31] = 2;
+        assert!(
+            resolve_constant_loc(
+                ValueRepr::Bool,
+                bad_bool,
+                false,
+                stack::StackMiss::NoPlanRecord,
+            )
+            .is_err()
+        );
+        let mut true_bool = [0u8; 32];
+        true_bool[31] = 1;
+        assert_eq!(
+            resolve_constant_loc(
+                ValueRepr::Bool,
+                true_bool,
+                false,
+                stack::StackMiss::NoPlanRecord,
+            ),
+            Ok(Loc::Virtual(true_bool))
+        );
     }
 
     /// One opcode of the runtime of a compiled fixture: what it is, the range of

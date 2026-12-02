@@ -179,6 +179,27 @@ pub fn try_compile_with_std(
     flags: &[&str],
     std_root: &Path,
 ) -> Result<Output, String> {
+    try_compile_with_env(source_dir, flags, std_root, &[])
+}
+
+/// Like [`compile`], with the environment variables `env` set for the driver.
+pub fn compile_with_env(source_dir: &Path, flags: &[&str], env: &[(&str, &str)]) -> Output {
+    try_compile_with_env(source_dir, flags, &std_root(), env).unwrap_or_else(|stderr| {
+        panic!(
+            "driver failed on {}\nstderr:\n{stderr}",
+            source_dir.display()
+        )
+    })
+}
+
+/// Like [`try_compile_with_std`], with the environment variables `env` set for
+/// the driver.
+pub fn try_compile_with_env(
+    source_dir: &Path,
+    flags: &[&str],
+    std_root: &Path,
+    env: &[(&str, &str)],
+) -> Result<Output, String> {
     let dir = temp_dir("out");
     let result = Command::new(env!("CARGO_BIN_EXE_solcore-driver"))
         .current_dir(source_dir)
@@ -188,6 +209,7 @@ pub fn try_compile_with_std(
         .arg("--std-root")
         .arg(std_root)
         .arg("main.sol")
+        .envs(env.iter().copied())
         .output()
         .expect("run driver");
     let output = Output { dir };

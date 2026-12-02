@@ -68,17 +68,6 @@ pub struct Range {
     pub context: Context,
 }
 
-/// Bytes of a 32-byte big-endian word, numbered from the most significant byte:
-/// byte 0 is the first byte of the word and byte 31 the last, so a value that
-/// is right-aligned in the word and `n` bytes wide has `offset` `32 - n` and
-/// `length` `n`. This is the numbering of the `offset` of the pointer schema's
-/// segment scheme.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ByteRange {
-    pub offset: u8,
-    pub length: u8,
-}
-
 /// Where a variable's value is, as far as the compiler can state it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pointer {
@@ -90,11 +79,27 @@ pub enum Pointer {
         slot: u64,
         bytes: Option<ByteRange>,
     },
-    /// A stack slot, counted from the top of the stack at the time the context
-    /// holds: slot 0 is the top. When `bytes` is `None`, the region is the
-    /// whole 32-byte slot; when `Some`, it names the low `length` bytes at
-    /// `offset` from the most significant byte.
+    /// A stack slot, or the bytes `bytes` of it, counted from the top of the
+    /// stack at the time the context holds: slot 0 is the top. Without `bytes`
+    /// it is the whole word. The schema extends `pointer/scheme/segment`, so
+    /// `offset` counts from the most significant byte of the 32-byte word.
     Stack { slot: u64, bytes: Option<ByteRange> },
+    /// A compile-time constant with no place in EVM machine state, written as a
+    /// `virtual` region whose `expression` is a big-endian hex literal (`0x`
+    /// followed by two lowercase hex digits per byte, width-bearing bytes as
+    /// required by `pointer/scheme/fragment`). `bytes` must be non-empty.
+    Virtual { bytes: Vec<u8> },
+}
+
+/// Bytes of a word-sized slot (storage or stack), numbered from the most
+/// significant byte of the slot's 32-byte big-endian word: byte 0 is the first
+/// byte of the word and byte 31 the last, so a value that is right-aligned in
+/// the word and `n` bytes wide has `offset` `32 - n` and `length` `n`. This is
+/// the numbering of the `offset` of the pointer schema's segment scheme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ByteRange {
+    pub offset: u8,
+    pub length: u8,
 }
 
 /// A pointer defined in terms of variables that the reader supplies, stored in
@@ -308,6 +313,15 @@ fn pointer_json(pointer: &Pointer) -> Value {
             }
             Value::Object(out)
         }
+        Pointer::Virtual { bytes } => {
+            use fmt::Write;
+            let mut expression = String::with_capacity(2 + 2 * bytes.len());
+            expression.push_str("0x");
+            for byte in bytes {
+                let _ = write!(&mut expression, "{byte:02x}");
+            }
+            json!({"location": "virtual", "expression": expression})
+        }
     }
 }
 
@@ -519,6 +533,14 @@ fn check_variables(program: &Program<'_>, sources: &[Source<'_>]) -> Result<(), 
                     variable.identifier
                 ))
             })?;
+        }
+        if let Some(Pointer::Virtual { bytes }) = &variable.pointer
+            && bytes.is_empty()
+        {
+            return Err(Error::new(format!(
+                "virtual pointer of `{}` has no bytes",
+                variable.identifier
+            )));
         }
     }
     Ok(())
@@ -1263,7 +1285,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stack_pointer_names_a_slot_counted_from_the_top() {
+    fn a_stack_pointer_names_a_slot_and_optional_byte_range() {
         assert_eq!(
             pointer_json(&Pointer::Stack {
                 slot: 0,
@@ -1280,6 +1302,56 @@ mod tests {
                 }),
             }),
             json!({"location": "stack", "slot": 7, "offset": 31, "length": 1})
+        );
+        assert_eq!(
+            pointer_json(&Pointer::Stack {
+                slot: 2,
+                bytes: Some(ByteRange {
+                    offset: 12,
+                    length: 20,
+                }),
+            }),
+            json!({"location": "stack", "slot": 2, "offset": 12, "length": 20})
+        );
+    }
+
+    #[test]
+    fn a_virtual_pointer_writes_a_width_bearing_hex_literal() {
+        let mut five = [0u8; 32];
+        five[31] = 5;
+        assert_eq!(
+            pointer_json(&Pointer::Virtual {
+                bytes: vec![0u8; 32],
+            }),
+            json!({
+                "location": "virtual",
+                "expression": "0x0000000000000000000000000000000000000000000000000000000000000000"
+            })
+        );
+        assert_eq!(
+            pointer_json(&Pointer::Virtual {
+                bytes: five.to_vec(),
+            }),
+            json!({
+                "location": "virtual",
+                "expression": "0x0000000000000000000000000000000000000000000000000000000000000005"
+            })
+        );
+        assert_eq!(
+            pointer_json(&Pointer::Virtual { bytes: vec![0xfb] }),
+            json!({
+                "location": "virtual",
+                "expression": "0xfb"
+            })
+        );
+        assert_eq!(
+            pointer_json(&Pointer::Virtual {
+                bytes: vec![0x00, 0x00, 0x12, 0x34],
+            }),
+            json!({
+                "location": "virtual",
+                "expression": "0x00001234"
+            })
         );
     }
 

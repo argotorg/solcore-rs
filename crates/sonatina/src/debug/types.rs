@@ -371,26 +371,67 @@ fn std_leaf<'db>(
     }
 }
 
-/// The number of bytes at the low-order end of the stored word that a value of
-/// `ty` occupies, for the types that std stores as one `rep` word in a slot of
-/// its own: 1 for `bool`, `uint8` and `int8`, 2 for `uint16` and `int16`, up to
-/// 16 for `uint128` and `int128`, 20 for `address` and 32 for `word`, `uint256`,
-/// `int256` and `bytes32`. `None` for every other type.
+/// The number of bytes at the low-order end of a 32-byte word (in storage or on
+/// the stack) that a value of `ty` occupies, for the types that std represents
+/// as one `rep` word: 1 for `bool`, `uint8` and `int8`, 2 for `uint16` and
+/// `int16`, up to 16 for `uint128` and `int128`, 20 for `address` and 32 for
+/// `word`, `uint256`, `int256` and `bytes32`. `None` for every other type.
 ///
-/// Std stores the whole `rep` word (`StorageType<word>` is `sstore` and `sload`
-/// of it, with no mask) and keeps the value in the low bytes of it: a `bool` is
-/// 0 or 1, an `address` has its 20 bytes at the low end, an unsigned integer is
-/// at most its width, and a signed integer is its two's complement value
-/// sign-extended to the word. Range-checked `fromInteger`, checked arithmetic and
-/// the bit operations produce only such words, `frombool` gives 0 or 1, and ABI
-/// decoding rejects any other. These build a word without a check:
-/// `Typedef.abs`, the constructor of the type, `Num.fromWord` and
-/// `Num.fromInteger` of the default `Num` instance (both call `Typedef.abs`), and
-/// inline assembly that stores to the slot. The word may then have bits set above
-/// the width, or a negative signed value that is not sign-extended. The range
-/// names only the low bytes, so a debugger shows those and not the rest: an
-/// `int8` slot that holds `0xff` is shown as -1 where the contract compares 255.
-pub(super) fn stored_width<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> Option<u8> {
+/// Std stores and passes the whole `rep` word (`StorageType<word>` is `sstore`
+/// and `sload` of it, with no mask) and keeps the value in the low bytes of it:
+/// a `bool` is 0 or 1, an `address` has its 20 bytes at the low end, an unsigned
+/// integer is at most its width, and a signed integer is its two's complement
+/// value sign-extended to the word. Range-checked `fromInteger`, checked
+/// arithmetic and the bit operations produce only such words, `frombool` gives
+/// 0 or 1, and ABI decoding rejects any other. These build a word without a
+/// check: `Typedef.abs`, the constructor of the type, `Num.fromWord` and
+/// `Num.fromInteger` of the default `Num` instance (both call `Typedef.abs`),
+/// and inline assembly that writes to the variable or slot. The word may then
+/// have bits set above the width, or a negative signed value that is not
+/// sign-extended. The range names only the low bytes, so a debugger shows those
+/// and not the rest: an `int8` word that holds `0xff` is shown as -1 where the
+/// contract compares 255.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ValueRepr {
+    Unsigned(u8),
+    Signed(u8),
+    Bool,
+}
+
+impl ValueRepr {
+    pub(super) fn width(self) -> u8 {
+        match self {
+            Self::Unsigned(width) | Self::Signed(width) => width,
+            Self::Bool => 1,
+        }
+    }
+
+    /// Whether `word` has canonical upper bytes (and for `bool`, low byte 0 or
+    /// 1) so slicing its low `width()` bytes preserves the 256-bit value.
+    pub(super) fn is_canonical(self, word: [u8; 32]) -> bool {
+        match self {
+            Self::Bool => word[..31].iter().all(|&b| b == 0) && word[31] <= 1,
+            Self::Unsigned(width) => {
+                let pad_len = 32 - usize::from(width);
+                word[..pad_len].iter().all(|&b| b == 0)
+            }
+            Self::Signed(width) => {
+                let pad_len = 32 - usize::from(width);
+                if pad_len == 0 {
+                    return true;
+                }
+                let pad = if word[pad_len] & 0x80 != 0 {
+                    0xff
+                } else {
+                    0x00
+                };
+                word[..pad_len].iter().all(|&b| b == pad)
+            }
+        }
+    }
+}
+
+pub(super) fn stored_repr<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> Option<ValueRepr> {
     let db = env.db;
     let TyKind::Named { ctor, args } = ty.kind(db) else {
         return None;
@@ -399,30 +440,34 @@ pub(super) fn stored_width<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> Option<u8> {
         return None;
     }
     match ctor {
-        TyCtor::Builtin(BuiltinTyCtor::Word) => Some(32),
-        TyCtor::Builtin(BuiltinTyCtor::Bool) => Some(1),
+        TyCtor::Builtin(BuiltinTyCtor::Word) => Some(ValueRepr::Unsigned(32)),
+        TyCtor::Builtin(BuiltinTyCtor::Bool) => Some(ValueRepr::Bool),
         TyCtor::User(user) if user.kind == UserTyCtorKind::Adt => {
             let def = user.def;
             if is_canonical_std_def_named(db, def, "uint256")
                 || is_canonical_std_def_named(db, def, "bytes32")
             {
-                Some(32)
+                Some(ValueRepr::Unsigned(32))
             } else if is_canonical_std_def_named(db, def, "address") {
-                Some(20)
+                Some(ValueRepr::Unsigned(20))
             } else if let Some(at) = UNSIGNED
                 .iter()
                 .position(|name| is_canonical_std_module_def_named(db, def, "unsigned", name))
             {
-                Some(1 << at)
+                Some(ValueRepr::Unsigned(1 << at))
             } else {
                 SIGNED
                     .iter()
                     .position(|name| is_canonical_std_module_def_named(db, def, "signed", name))
-                    .map(|at| 1 << at)
+                    .map(|at| ValueRepr::Signed(1 << at))
             }
         }
         _ => None,
     }
+}
+
+pub(super) fn stored_width<'db>(env: &Env<'_, 'db>, ty: Ty<'db>) -> Option<u8> {
+    stored_repr(env, ty).map(ValueRepr::width)
 }
 
 fn is_unit<'db>(db: &'db dyn hir_ty::Db, ty: Ty<'db>) -> bool {

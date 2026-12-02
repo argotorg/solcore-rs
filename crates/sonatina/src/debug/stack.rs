@@ -51,7 +51,7 @@ use sonatina_codegen::{
     isa::evm::stack_plan::{InstStack, StackEntry, StackPlan},
     object::MachineInstId,
 };
-use sonatina_ir::{InstId, ValueLabel};
+use sonatina_ir::{InstId, ValueId, ValueLabel};
 
 use crate::{CompiledSection, PcRange};
 
@@ -80,27 +80,53 @@ pub(super) struct Opcode<'a> {
 /// One word of the stack after an opcode.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Cell<'a> {
+    /// The machine value that the word holds, or `None` for a word that is not
+    /// a planned value.
+    value: Option<ValueId>,
     /// The labels of the value that the word holds. Empty for a word that is
     /// not a planned value.
     labels: &'a [ValueLabel],
-    /// Nothing from the instruction on reads the value, though the word is still
-    /// on the stack.
-    dead: bool,
 }
 
 impl<'a> Cell<'a> {
     const OTHER: Cell<'static> = Cell {
+        value: None,
         labels: &[],
-        dead: false,
     };
 
     fn of(entry: &'a StackEntry) -> Self {
         match entry {
             StackEntry::Value(value) => Cell {
+                value: Some(value.value),
                 labels: &value.labels,
-                dead: value.dead,
             },
             StackEntry::ReturnAddress | StackEntry::CallContinuation => Cell::OTHER,
+        }
+    }
+}
+
+/// Why no verified stack is available after an opcode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StackMiss {
+    NoMachineInst,
+    SplitRuns,
+    NoNextInst,
+    NextSplitRuns,
+    NoPlanRecord,
+    ReplayDisagrees,
+    CallJump,
+}
+
+impl StackMiss {
+    pub(super) const fn as_str(self) -> &'static str {
+        match self {
+            Self::NoMachineInst => "code that belongs to no machine instruction",
+            Self::SplitRuns => "its opcodes are in several runs",
+            Self::NoNextInst => "no instruction follows in the block",
+            Self::NextSplitRuns => "the next instruction has its opcodes in several runs",
+            Self::NoPlanRecord => "no plan record",
+            Self::ReplayDisagrees => "the replay does not agree with the next record",
+            Self::CallJump => "the jump of a call, which says nothing about the stack",
         }
     }
 }
@@ -109,6 +135,8 @@ impl<'a> Cell<'a> {
 pub(super) struct Stacks<'a> {
     /// `None` where no stack is known, which is also where it is refused.
     pub after: Vec<Option<Vec<Cell<'a>>>>,
+    /// Why there is no stack after the opcode, where `after` has none.
+    pub missing: Vec<StackMiss>,
     /// Runs of opcodes of one machine instruction in a function.
     pub instructions: usize,
     /// The ones whose opcodes have a stack.
@@ -182,6 +210,23 @@ fn effect(byte: u8) -> Option<(usize, usize)> {
     })
 }
 
+/// The labels of every value that any plan of the section lists on a stack. A
+/// label that is on no stack of any plan belongs to a value that the allocator
+/// never put on the stack, which no replay can find.
+pub(super) fn planned_labels(section: &CompiledSection) -> std::collections::HashSet<u32> {
+    section
+        .stack_plans
+        .iter()
+        .flat_map(|function| &function.plan.insts)
+        .flat_map(|record| &record.stack)
+        .filter_map(|entry| match entry {
+            StackEntry::Value(value) => Some(value),
+            _ => None,
+        })
+        .flat_map(|value| value.labels.iter().map(|label| label.0))
+        .collect()
+}
+
 /// The stack after each of `ops`, which are the opcodes of the code region in
 /// order.
 pub(super) fn stacks_after<'a>(ops: &[Opcode<'_>], section: &'a CompiledSection) -> Stacks<'a> {
@@ -231,43 +276,82 @@ pub(super) fn stacks_after<'a>(ops: &[Opcode<'_>], section: &'a CompiledSection)
 
     let mut stacks = Stacks {
         after: vec![None; ops.len()],
+        missing: vec![StackMiss::NoMachineInst; ops.len()],
         instructions: 0,
         usable: 0,
         refused: BTreeMap::new(),
     };
+    let mut verified_first: Vec<Option<&'a InstStack>> = vec![None; runs.len()];
     for (at, run) in runs.iter().enumerate() {
         let Some(key) = run.key else { continue };
         stacks.instructions += 1;
-        let refused = &mut stacks.refused;
-        let mut refuse = |reason: &'static str| *refused.entry(reason).or_default() += 1;
-        if count[&key] != 1 {
-            refuse("its opcodes are in several runs");
-            continue;
-        }
-        let next = runs.get(at + 1).and_then(|next| {
-            let next_key = next.key?;
-            (next.block == run.block && next_key.0 == key.0).then_some(next_key)
-        });
-        let Some(next_key) = next else {
-            refuse("no instruction follows in the block");
-            continue;
-        };
-        if count[&next_key] != 1 {
-            refuse("the next instruction has its opcodes in several runs");
-            continue;
-        }
-        let (Some(first), Some(second)) = (record(key), record(next_key)) else {
-            refuse("no plan record");
-            continue;
-        };
-        let bytes: Vec<u8> = ops[run.start..run.end].iter().map(|op| op.byte).collect();
-        if let Some(after) = replay(&bytes, first, second) {
-            stacks.usable += 1;
-            for (slot, cells) in stacks.after[run.start..run.end].iter_mut().zip(after) {
-                *slot = cells;
+        let verdict = (|| {
+            if count[&key] != 1 {
+                return Err(StackMiss::SplitRuns);
             }
-        } else {
-            refuse("the replay does not agree with the next record");
+            let next = runs.get(at + 1).and_then(|next| {
+                let next_key = next.key?;
+                (next.block == run.block && next_key.0 == key.0).then_some(next_key)
+            });
+            let Some(next_key) = next else {
+                return Err(StackMiss::NoNextInst);
+            };
+            if count[&next_key] != 1 {
+                return Err(StackMiss::NextSplitRuns);
+            }
+            let (Some(first), Some(second)) = (record(key), record(next_key)) else {
+                return Err(StackMiss::NoPlanRecord);
+            };
+            let bytes: Vec<u8> = ops[run.start..run.end].iter().map(|op| op.byte).collect();
+            let after = replay(&bytes, first, second).ok_or(StackMiss::ReplayDisagrees)?;
+            Ok((first, after))
+        })();
+        match verdict {
+            Ok((first, after)) => {
+                stacks.usable += 1;
+                verified_first[at] = Some(first);
+                for (slot, cells) in stacks.after[run.start..run.end].iter_mut().zip(after) {
+                    *slot = cells;
+                }
+                stacks.missing[run.start..run.end].fill(StackMiss::CallJump);
+            }
+            Err(reason) => {
+                *stacks.refused.entry(reason.as_str()).or_default() += 1;
+                stacks.missing[run.start..run.end].fill(reason);
+            }
+        }
+    }
+    // A block-head JUMPDEST belongs to no machine instruction and leaves the
+    // stack unchanged. When the immediately following opcode starts a verified
+    // instruction of the same function and block, that instruction's record is
+    // the stack after the JUMPDEST.
+    for (at, run) in runs.iter().enumerate() {
+        if run.key.is_some() || ops[run.start].byte != JUMPDEST {
+            continue;
+        }
+        let op = &ops[run.start];
+        let first_in_block = run.start == 0
+            || ops[run.start - 1].range.debug.func != op.range.debug.func
+            || ops[run.start - 1].range.debug.block != op.range.debug.block;
+        if !first_in_block {
+            continue;
+        }
+        let Some(next) = runs.get(at + 1) else {
+            continue;
+        };
+        let Some(next_key) = next.key else {
+            continue;
+        };
+        let next_op = &ops[next.start];
+        if next.start != run.end
+            || next.block != run.block
+            || op.range.debug.unit != Some(next_key.0)
+            || op.range.debug.func != next_op.range.debug.func
+        {
+            continue;
+        }
+        if let Some(first) = verified_first[at + 1] {
+            stacks.after[run.start] = Some(first.stack.iter().map(Cell::of).collect());
         }
     }
     stacks
@@ -394,19 +478,28 @@ fn continuation_depth(before_jump: &[u8]) -> Option<usize> {
     }
 }
 
-/// The slot, counted from the top, of the one word that holds the value labelled
-/// `label`; `None` when no word does, or when more than one does, or when the
-/// value is dead.
-pub(super) fn slot_of(stack: &[Cell<'_>], label: u32) -> Option<u64> {
+/// The slot, counted from the top, of the deepest word that holds the value
+/// labelled `label`. When several words carry `label`, every one of them must
+/// hold the same machine value; otherwise no slot is returned. A word marked
+/// dead in the stack plan is still accepted while it remains on the stack,
+/// because it holds its value until popped. Returns the reason when no word
+/// carries `label`, or when matching words hold different machine values.
+pub(super) fn slot_of(stack: &[Cell<'_>], label: u32) -> Result<u64, &'static str> {
     let mut found = stack
         .iter()
         .enumerate()
         .filter(|(_, cell)| cell.labels.iter().any(|candidate| candidate.0 == label));
-    let (slot, cell) = found.next()?;
-    if found.next().is_some() || cell.dead {
-        return None;
+    let (mut slot, first) = found.next().ok_or("the value is not on the stack")?;
+    let Some(value) = first.value else {
+        return Err("the value has no backend identity");
+    };
+    for (other_slot, other) in found {
+        if other.value != Some(value) {
+            return Err("words with this label hold different values");
+        }
+        slot = other_slot;
     }
-    Some(slot as u64)
+    Ok(slot as u64)
 }
 
 #[cfg(test)]
@@ -438,7 +531,7 @@ mod tests {
     const DUP_1: u8 = 0x80;
 
     fn slots(after: &[Option<Vec<Cell<'_>>>], at: usize, label: u32) -> Option<u64> {
-        slot_of(after[at].as_ref()?, label)
+        slot_of(after[at].as_ref()?, label).ok()
     }
 
     #[test]
@@ -484,7 +577,8 @@ mod tests {
     }
 
     #[test]
-    fn a_word_with_two_copies_or_a_dead_value_has_no_slot() {
+    fn duplicate_copies_pick_the_deepest_dead_words_are_located_until_popped_and_collisions_refused()
+     {
         let first = record(vec![
             value(1, &[1], false, false),
             value(2, &[2], false, true),
@@ -497,9 +591,31 @@ mod tests {
             StackEntry::ReturnAddress,
         ]);
         let after = replay(&[DUP_1], &first, &second).expect("agrees");
-        // Two copies of the value labelled 1, and a dead value 2.
-        assert_eq!(slots(&after, 0, 1), None);
-        assert_eq!(slots(&after, 0, 2), None);
+        // Two copies of value 1 at slots 0 and 1: choose the deepest copy (1).
+        assert_eq!(slots(&after, 0, 1), Some(1));
+        // A dead value still physically on the stack is located at its slot.
+        assert_eq!(slots(&after, 0, 2), Some(2));
+        // Once POP removes the dead word, it is no longer located.
+        let pop_first = record(vec![
+            value(2, &[2], false, true),
+            value(1, &[1], false, false),
+            StackEntry::ReturnAddress,
+        ]);
+        let pop_second = record(vec![
+            value(1, &[1], false, false),
+            StackEntry::ReturnAddress,
+        ]);
+        let popped = replay(&[POP], &pop_first, &pop_second).expect("agrees");
+        assert_eq!(slots(&popped, 0, 2), None);
+        assert_eq!(slots(&popped, 0, 1), Some(0));
+        // Two distinct backend values carrying the same label must be refused.
+        let one = value(1, &[7], false, false);
+        let other = value(3, &[7], false, false);
+        let collision = [Cell::of(&one), Cell::of(&other)];
+        assert_eq!(
+            slot_of(&collision, 7),
+            Err("words with this label hold different values")
+        );
     }
 
     #[test]
@@ -653,5 +769,159 @@ mod tests {
         let after = record(vec![value(9, &[9], false, false)]);
         let bytes = [PUSH1, SWAP_1, PUSH1, JUMP, JUMPDEST];
         assert!(replay(&bytes, &alone, &after).is_none());
+    }
+
+    #[test]
+    fn a_block_head_jumpdest_takes_the_next_verified_instruction_stack() {
+        use sonatina_codegen::object::FunctionStackPlan;
+        use sonatina_ir::module::FuncRef;
+
+        use crate::PcDebug;
+
+        let range = |func: &str, block: u32, unit: Option<u32>, inst: Option<u32>| PcRange {
+            start: 0,
+            end: 1,
+            origin: Ok(String::new()),
+            debug: PcDebug {
+                func: func.to_owned(),
+                block,
+                unit,
+                machine_inst: inst,
+                tag: None,
+                is_return: false,
+                is_revert: false,
+            },
+        };
+        let inst_record = |inst: u32, stack: Vec<StackEntry>| InstStack {
+            inst: MachineInstId(InstId(inst)),
+            stack,
+        };
+        let plan = FunctionStackPlan {
+            func: FuncRef::from_u32(0),
+            func_name: "f".to_owned(),
+            plan: StackPlan {
+                insts: vec![
+                    inst_record(
+                        0,
+                        vec![value(1, &[1], false, false), StackEntry::ReturnAddress],
+                    ),
+                    inst_record(
+                        1,
+                        vec![
+                            value(1, &[1], false, false),
+                            value(1, &[1], false, false),
+                            StackEntry::ReturnAddress,
+                        ],
+                    ),
+                ],
+            },
+        };
+        let section = CompiledSection {
+            bytes: Vec::new(),
+            code_len: Some(0),
+            map: Vec::new(),
+            stack_plans: vec![plan],
+            functions: Vec::new(),
+        };
+
+        // Block 0: JUMPDEST immediately followed by verified inst 0 (DUP1) and inst 1 (POP).
+        let r_jd = range("f", 0, Some(0), None);
+        let r_i0 = range("f", 0, Some(0), Some(0));
+        let r_i1 = range("f", 0, Some(0), Some(1));
+        let ops = [
+            Opcode {
+                byte: JUMPDEST,
+                range: &r_jd,
+            },
+            Opcode {
+                byte: DUP_1,
+                range: &r_i0,
+            },
+            Opcode {
+                byte: POP,
+                range: &r_i1,
+            },
+        ];
+        let stacks = stacks_after(&ops, &section);
+        assert_eq!(slots(&stacks.after, 0, 1), Some(0));
+
+        // Frame-setup opcode between JUMPDEST and inst 0: JUMPDEST must stay None.
+        let r_setup = range("f", 0, Some(0), None);
+        let ops_setup = [
+            Opcode {
+                byte: JUMPDEST,
+                range: &r_jd,
+            },
+            Opcode {
+                byte: PUSH0,
+                range: &r_setup,
+            },
+            Opcode {
+                byte: DUP_1,
+                range: &r_i0,
+            },
+            Opcode {
+                byte: POP,
+                range: &r_i1,
+            },
+        ];
+        let stacks = stacks_after(&ops_setup, &section);
+        assert!(stacks.after[0].is_none());
+
+        // JUMPDEST in block 0 followed by verified inst 0 in block 1: must stay None.
+        let r_b1_i0 = range("f", 1, Some(0), Some(0));
+        let r_b1_i1 = range("f", 1, Some(0), Some(1));
+        let ops_cross_block = [
+            Opcode {
+                byte: JUMPDEST,
+                range: &r_jd,
+            },
+            Opcode {
+                byte: DUP_1,
+                range: &r_b1_i0,
+            },
+            Opcode {
+                byte: POP,
+                range: &r_b1_i1,
+            },
+        ];
+        let stacks = stacks_after(&ops_cross_block, &section);
+        assert!(stacks.after[0].is_none());
+
+        // JUMPDEST followed by unverified inst 0 (last instruction in block): must stay None.
+        let ops_unverified = [
+            Opcode {
+                byte: JUMPDEST,
+                range: &r_jd,
+            },
+            Opcode {
+                byte: DUP_1,
+                range: &r_i0,
+            },
+        ];
+        let stacks = stacks_after(&ops_unverified, &section);
+        assert!(stacks.after[0].is_none());
+
+        // JUMPDEST not at block head (preceded by an opcode in same block): must stay None.
+        let ops_mid_block = [
+            Opcode {
+                byte: PUSH0,
+                range: &r_setup,
+            },
+            Opcode {
+                byte: JUMPDEST,
+                range: &r_jd,
+            },
+            Opcode {
+                byte: DUP_1,
+                range: &r_i0,
+            },
+            Opcode {
+                byte: POP,
+                range: &r_i1,
+            },
+        ];
+        let stacks = stacks_after(&ops_mid_block, &section);
+        assert!(stacks.after[1].is_none());
     }
 }

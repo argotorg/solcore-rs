@@ -8,9 +8,12 @@ use std::{
 };
 
 use hir::{
-    ast::function::{ExprKind as HirExprKind, FuncBody, StmtKind as HirStmtKind},
+    ast::function::{
+        ExprKind as HirExprKind, FuncBody, StmtKind as HirStmtKind, YulStmt, YulStmtKind,
+    },
     diag::{DiagnosticLevel, Offset},
     input::SourceFile,
+    nameres::ident_text,
     span::{AnchorId, Span},
 };
 use hull::{
@@ -42,6 +45,7 @@ const FIXTURES: [&str; 5] = [
 /// The fixture of the debug information of contract storage fields. It is not
 /// under `tests/e2e`, which the attribution tests measure as a corpus.
 const STORAGE_FIELDS: &str = "tests/ethdebug/storage-fields";
+const STACK_VALUES: &str = "tests/ethdebug/stack-values";
 /// The fewest locals that each fixture of `tests/ethdebug` must list over all its
 /// statements (see `origin_listed_locals_follow_name_resolution`). Each minimum is
 /// about half of what the fixture lists today. A fixture without a line here
@@ -143,7 +147,10 @@ fn origin_debug_info_does_not_change_the_bytes() {
         let cases = FIXTURES
             .into_iter()
             .map(|name| (name, lower_fixture(name)))
-            .chain([STORAGE_FIELDS, MATCH_POSITIONS].map(|name| (name, lower_case(name))));
+            .chain(
+                [STORAGE_FIELDS, STACK_VALUES, MATCH_POSITIONS]
+                    .map(|name| (name, lower_case(name))),
+            );
         for (name, (db, program)) in cases {
             for opt_level in LEVELS {
                 let plain = compile(db, &program, opt_level, false);
@@ -200,7 +207,10 @@ fn value_labels_do_not_change_the_ir() {
         let cases = FIXTURES
             .into_iter()
             .map(|name| (name, lower_fixture(name)))
-            .chain([STORAGE_FIELDS, MATCH_POSITIONS].map(|name| (name, lower_case(name))));
+            .chain(
+                [STORAGE_FIELDS, STACK_VALUES, MATCH_POSITIONS]
+                    .map(|name| (name, lower_case(name))),
+            );
         let mut labelled = 0;
         for (name, (db, program)) in cases {
             let plain = translate_hull_program(db, &program).expect("lowering succeeds");
@@ -388,22 +398,105 @@ fn contains(outer: (u32, u32), inner: (u32, u32)) -> bool {
 }
 
 /// The bindings of every function body of every file of the program, by the
-/// file's url, as the language server obtains them.
+/// file's url, as the language server obtains them, plus inline-assembly `let`
+/// declarations (which shadow outer Solcore bindings for the rest of their Yul
+/// block).
 fn scoped_bindings(db: &'static TestDb, table: &SourceTable) -> BTreeMap<String, Vec<Scoped>> {
+    fn range(db: &TestDb, span: Span<'_>) -> (u32, u32) {
+        let absolute = span.resolve_to_absolute(db);
+        (absolute.start.as_u32(), absolute.end.as_u32())
+    }
+    fn walk_yul<'db>(
+        db: &'db TestDb,
+        stmts: &[YulStmt<'db>],
+        block_scope: (u32, u32),
+        out: &mut Vec<Scoped>,
+    ) {
+        for stmt in stmts {
+            match &stmt.kind {
+                YulStmtKind::Let { names, .. } => {
+                    let introduced_after = range(db, stmt.span);
+                    for name in names {
+                        out.push(Scoped {
+                            name: ident_text(db, name),
+                            scope: block_scope,
+                            introduced_after,
+                        });
+                    }
+                }
+                YulStmtKind::Block(inner) => walk_yul(db, inner, range(db, stmt.span), out),
+                YulStmtKind::If { body, .. } => walk_yul(db, body, range(db, stmt.span), out),
+                YulStmtKind::For {
+                    init, post, body, ..
+                } => {
+                    let loop_scope = range(db, stmt.span);
+                    walk_yul(db, init, loop_scope, out);
+                    let post_scope = post.first().zip(post.last()).map_or(loop_scope, |(a, b)| {
+                        (range(db, a.span).0, range(db, b.span).1)
+                    });
+                    walk_yul(db, post, post_scope, out);
+                    let body_scope = body.first().zip(body.last()).map_or(loop_scope, |(a, b)| {
+                        (range(db, a.span).0, range(db, b.span).1)
+                    });
+                    walk_yul(db, body, body_scope, out);
+                }
+                YulStmtKind::Switch { cases, default, .. } => {
+                    for case in cases {
+                        let case_scope = case
+                            .body
+                            .first()
+                            .zip(case.body.last())
+                            .map_or(block_scope, |(a, b)| {
+                                (range(db, a.span).0, range(db, b.span).1)
+                            });
+                        walk_yul(db, &case.body, case_scope, out);
+                    }
+                    if let Some(default) = default {
+                        let default_scope = default
+                            .first()
+                            .zip(default.last())
+                            .map_or(block_scope, |(a, b)| {
+                                (range(db, a.span).0, range(db, b.span).1)
+                            });
+                        walk_yul(db, default, default_scope, out);
+                    }
+                }
+                YulStmtKind::FunctionDef { .. }
+                | YulStmtKind::Assign { .. }
+                | YulStmtKind::Expr(_)
+                | YulStmtKind::Leave
+                | YulStmtKind::Break
+                | YulStmtKind::Continue
+                | YulStmtKind::Error => {}
+            }
+        }
+    }
+    fn walk_body<'db>(db: &'db TestDb, body: FuncBody<'db>, out: &mut Vec<Scoped>) {
+        for (_, stmt) in body.stmts(db).iter() {
+            if let HirStmtKind::Assembly { body: yul } = &stmt.kind {
+                walk_yul(db, yul, range(db, stmt.span), out);
+            }
+        }
+        for (_, expr) in body.exprs(db).iter() {
+            if let HirExprKind::Lambda { body, .. } = &expr.kind {
+                walk_body(db, *body, out);
+            }
+        }
+    }
     let mut by_url = BTreeMap::<String, Vec<Scoped>>::new();
     for (_, url, file) in table.entries() {
         let module = parse_file_to_hir(db, file).module(db);
+        let entry = by_url.entry(url.to_owned()).or_default();
         for body in hir::nameres::resolve_module(db, module).bodies {
             for binding in body.scoped_bindings {
-                let range = |span: Span<'_>| {
-                    let absolute = span.resolve_to_absolute(db);
-                    (absolute.start.as_u32(), absolute.end.as_u32())
-                };
-                by_url.entry(url.to_owned()).or_default().push(Scoped {
+                entry.push(Scoped {
                     name: binding.name,
-                    scope: range(binding.scope),
-                    introduced_after: range(binding.introduced_after),
+                    scope: range(db, binding.scope),
+                    introduced_after: range(db, binding.introduced_after),
                 });
+            }
+            for expr in body.exprs {
+                walk_body(db, expr.body, entry);
             }
         }
     }
@@ -520,6 +613,18 @@ fn origin_listed_locals_follow_name_resolution() {
                                 continue;
                             }
                             if *function_url != origin.url || !contains(*function, statement) {
+                                continue;
+                            }
+                            let in_nested_lambda = lambdas
+                                .get(&origin.url)
+                                .into_iter()
+                                .flatten()
+                                .any(|&lambda| {
+                                    contains(*function, lambda)
+                                        && lambda != *function
+                                        && contains(lambda, statement)
+                                });
+                            if in_nested_lambda {
                                 continue;
                             }
                             assert_eq!(*url, origin.url, "{name}: `{binding}`");

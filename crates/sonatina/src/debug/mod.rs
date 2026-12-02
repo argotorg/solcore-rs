@@ -29,11 +29,47 @@ const LANGUAGE: &str = "Core Solidity";
 pub struct Resources<'db> {
     types: TypeTable<'db>,
     templates: BTreeMap<String, Template>,
+    missing: Option<Vec<Missing>>,
+}
+
+/// A parameter or local that is in scope at an opcode of a runtime program and
+/// has no pointer (neither stack nor virtual) there, or an opcode at which no
+/// parameter or local is listed, with the reason. Recorded only after
+/// [`Resources::explain`], for the tests that measure how much is missing; it
+/// does not change the output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Missing {
+    pub contract: String,
+    /// The offset of the opcode in the runtime code.
+    pub pc: u32,
+    /// The binding that has no pointer; `None` when the opcode lists no
+    /// binding at all.
+    pub binding: Option<Binding>,
+    pub reason: &'static str,
+}
+
+/// A parameter or local that a [`Missing`] record names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Binding {
+    pub identifier: String,
+    /// Source id, offset and length of the declaring identifier.
+    pub declaration: Option<(u32, u32, u32)>,
 }
 
 impl<'db> Resources<'db> {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Starts recording [`Missing`] facts for the runtime programs written from
+    /// now on.
+    pub fn explain(&mut self) {
+        self.missing.get_or_insert_with(Vec::new);
+    }
+
+    /// What was recorded since [`Self::explain`].
+    pub fn missing(&self) -> &[Missing] {
+        self.missing.as_deref().unwrap_or(&[])
     }
 
     /// The complex type descriptions; entry `n` is the type `t<n>`.
@@ -101,6 +137,7 @@ pub fn program_json<'db>(
         if !lists[1].is_empty() {
             program_variables = Some(1);
         }
+        let recorded = resources.missing().len();
         variables_at = locals::per_opcode(
             &env,
             resources,
@@ -110,6 +147,11 @@ pub fn program_json<'db>(
             &mut lists,
             0,
         );
+        if let Some(missing) = &mut resources.missing {
+            for record in &mut missing[recorded..] {
+                record.contract = object.contract.clone();
+            }
+        }
     }
     let program = Program {
         contract: &object.contract,

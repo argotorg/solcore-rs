@@ -44,6 +44,16 @@ impl Frame {
     }
 }
 
+/// What lowering knows about a visible binding's value at an instruction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BindingValue {
+    /// A runtime SSA value (instruction result or argument) carrying this
+    /// backend value label.
+    Label(u32),
+    /// A compile-time constant or immediate 32-byte big-endian word.
+    Constant([u8; 32]),
+}
+
 /// The visible bindings before and after one IR instruction, in the order they
 /// were bound (outermost first), and the instruction's frame effect.
 ///
@@ -57,25 +67,27 @@ pub struct LocalsTag {
     pub inst: u32,
     pub before: Vec<u32>,
     pub after: Vec<u32>,
-    /// For each binding of `before`, the value label that lowering put on the
-    /// IR value that holds the binding while the instruction runs, or `None`
+    /// For each binding of `before`, the value label or constant word that
+    /// lowering recorded for the binding while the instruction runs, or `None`
     /// when no such value is known. As long as `before`.
-    pub before_labels: Vec<Option<u32>>,
+    pub before_values: Vec<Option<BindingValue>>,
     /// The same for `after`: the value that holds the binding once the
     /// instruction has completed.
-    pub after_labels: Vec<Option<u32>>,
+    pub after_values: Vec<Option<BindingValue>>,
     pub frame: Frame,
 }
 
 impl LocalsTag {
     /// `<inst>:<before ids>:<after ids>:<frame>`, with the ids comma-separated.
-    /// An id that has a label is written `<id>@<label>`.
+    /// An id with a label is written `<id>@<label>`, and one with a constant
+    /// word is written `<id>=<hex>` (trimmed lowercase big-endian hex).
     pub(crate) fn encode(&self) -> String {
-        let ids = |ids: &[u32], labels: &[Option<u32>]| {
+        let ids = |ids: &[u32], values: &[Option<BindingValue>]| {
             ids.iter()
                 .enumerate()
-                .map(|(at, id)| match labels.get(at).copied().flatten() {
-                    Some(label) => format!("{id}@{label}"),
+                .map(|(at, id)| match values.get(at).copied().flatten() {
+                    Some(BindingValue::Label(label)) => format!("{id}@{label}"),
+                    Some(BindingValue::Constant(word)) => format!("{id}={}", encode_word(&word)),
                     None => id.to_string(),
                 })
                 .collect::<Vec<_>>()
@@ -84,8 +96,8 @@ impl LocalsTag {
         format!(
             "{}:{}:{}:{}",
             self.inst,
-            ids(&self.before, &self.before_labels),
-            ids(&self.after, &self.after_labels),
+            ids(&self.before, &self.before_values),
+            ids(&self.after, &self.after_values),
             self.frame.letter()
         )
     }
@@ -100,8 +112,8 @@ impl LocalsTag {
         let inst = next("instruction")?
             .parse()
             .map_err(|_| format!("locals tag `{text}` has an unreadable instruction"))?;
-        let (before, before_labels) = parse_ids(text, next("before list")?)?;
-        let (after, after_labels) = parse_ids(text, next("after list")?)?;
+        let (before, before_values) = parse_ids(text, next("before list")?)?;
+        let (after, after_values) = parse_ids(text, next("after list")?)?;
         let frame = Frame::from_letter(next("frame")?)
             .ok_or_else(|| format!("locals tag `{text}` has an unknown frame"))?;
         if parts.next().is_some() {
@@ -111,15 +123,51 @@ impl LocalsTag {
             inst,
             before,
             after,
-            before_labels,
-            after_labels,
+            before_values,
+            after_values,
             frame,
         })
     }
 }
 
-/// Binder ids and their labels, as two lists of one length.
-type Ids = (Vec<u32>, Vec<Option<u32>>);
+fn encode_word(word: &[u8; 32]) -> String {
+    let Some(first) = word.iter().position(|&byte| byte != 0) else {
+        return "0".to_owned();
+    };
+    let mut out = format!("{:x}", word[first]);
+    for &byte in &word[first + 1..] {
+        use fmt::Write;
+        let _ = write!(&mut out, "{byte:02x}");
+    }
+    out
+}
+
+fn decode_word(text: &str, hex: &str) -> Result<[u8; 32], String> {
+    if hex.is_empty() || hex.len() > 64 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(format!("locals tag `{text}` has an unreadable constant"));
+    }
+    let nibble = |byte: u8| match byte {
+        b'0'..=b'9' => byte - b'0',
+        b'a'..=b'f' => byte - b'a' + 10,
+        b'A'..=b'F' => byte - b'A' + 10,
+        _ => unreachable!(),
+    };
+    let mut word = [0u8; 32];
+    let bytes = hex.as_bytes();
+    let mut dest = 32usize;
+    let mut i = bytes.len();
+    while i > 0 {
+        dest -= 1;
+        let lo = nibble(bytes[i - 1]);
+        let hi = if i >= 2 { nibble(bytes[i - 2]) } else { 0 };
+        word[dest] = (hi << 4) | lo;
+        i = i.saturating_sub(2);
+    }
+    Ok(word)
+}
+
+/// Binder ids and their values, as two lists of one length.
+type Ids = (Vec<u32>, Vec<Option<BindingValue>>);
 
 fn parse_ids(text: &str, ids: &str) -> Result<Ids, String> {
     if ids.is_empty() {
@@ -132,9 +180,20 @@ fn parse_ids(text: &str, ids: &str) -> Result<Ids, String> {
     };
     let entries = ids
         .split(',')
-        .map(|entry| match entry.split_once('@') {
-            Some((id, label)) => Ok((number(id, "binder id")?, Some(number(label, "label")?))),
-            None => Ok((number(entry, "binder id")?, None)),
+        .map(|entry| {
+            if let Some((id, label)) = entry.split_once('@') {
+                Ok((
+                    number(id, "binder id")?,
+                    Some(BindingValue::Label(number(label, "label")?)),
+                ))
+            } else if let Some((id, hex)) = entry.split_once('=') {
+                Ok((
+                    number(id, "binder id")?,
+                    Some(BindingValue::Constant(decode_word(text, hex)?)),
+                ))
+            } else {
+                Ok((number(entry, "binder id")?, None))
+            }
         })
         .collect::<Result<Vec<_>, String>>()?;
     Ok(entries.into_iter().unzip())

@@ -18,7 +18,7 @@ pub use compile::{
     compile_hull_program,
 };
 pub use functions::{FunctionInfo, FunctionKind};
-pub use locals::{Frame, LocalsTag};
+pub use locals::{BindingValue, Frame, LocalsTag};
 
 /// A failure while translating typed Hull into Sonatina IR.
 #[derive(Debug, Clone, PartialEq, Eq)]

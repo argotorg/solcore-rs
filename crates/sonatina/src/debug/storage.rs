@@ -197,7 +197,9 @@ mod tests {
             .map(|field| {
                 let slot = field.pointer.as_ref().map(|pointer| match pointer {
                     Pointer::Storage { slot, .. } => *slot,
-                    Pointer::Stack { .. } => unreachable!("fields are in storage"),
+                    Pointer::Stack { .. } | Pointer::Virtual { .. } => {
+                        unreachable!("fields are in storage")
+                    }
                 });
                 (field.identifier.clone(), slot)
             })

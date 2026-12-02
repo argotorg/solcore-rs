@@ -1489,16 +1489,27 @@ fn cli_ethdebug_locates_one_word_locals_on_the_stack() {
     let runtime = output.json("StorageFields_ethdebug-runtime.json");
     let instructions = runtime["instructions"].as_array().unwrap();
     // A parameter or local of one word has a stack pointer where the value is
-    // known to be on the stack: a slot counted from the top and nothing else,
-    // which the schema validation of the conformance test accepts. A local of
-    // several words (`s` is a three-constructor type, `p` a pair) has none.
+    // known to be on the stack: a slot counted from the top, plus `offset` and
+    // `length` for narrow types (naming the low bytes, matching storage), which
+    // the schema validation of the conformance test accepts. A local of several
+    // words (`s` is a three-constructor type, `p` a pair) has none.
     let mut located = BTreeSet::new();
     for instruction in instructions {
         for variable in instruction["context"]["variables"].as_array().unwrap() {
             let pointer = &variable["pointer"];
             if pointer["location"] == "stack" {
-                assert_eq!(pointer.as_object().unwrap().len(), 2, "{variable}");
+                let object = pointer.as_object().unwrap();
                 assert!(pointer["slot"].is_u64(), "{variable}");
+                match object.len() {
+                    2 => {}
+                    4 => {
+                        let offset = pointer["offset"].as_u64().expect("offset");
+                        let length = pointer["length"].as_u64().expect("length");
+                        assert_eq!(offset + length, 32, "{variable}");
+                        assert!(length > 0 && length < 32, "{variable}");
+                    }
+                    _ => panic!("unexpected stack pointer shape: {variable}"),
+                }
                 assert!(variable.get("declaration").is_some(), "{variable}");
                 located.insert(variable["identifier"].as_str().unwrap().to_owned());
             }
