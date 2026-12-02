@@ -72,40 +72,56 @@ fn the_yul_output_carries_no_debug_information() {
     }
 }
 
-/// "Code that the compiler generated carries a remark `generated: <reason>` and
-/// no range." In the emitted documents, a remark gives one of the reasons the
-/// compiler has, and the instruction has no code range; the entry code and the
-/// storage helpers occur.
+/// "Code that the compiler generated carries a `code` context pointing to a
+/// synthetic compiler-generated source (`solcore:generated/<reason>`)." In the
+/// emitted documents, no instruction carries a `remark`, every generated source
+/// names one of the reasons the compiler has, and the entry code and storage
+/// helpers occur.
 #[test]
-fn generated_code_carries_a_remark_and_no_range() {
+fn generated_code_points_to_a_synthetic_source() {
     let reasons = ["entry", "storage-helper", "derived", "literal"];
     let mut seen = BTreeSet::new();
     let mut programs = Vec::new();
     for case in cases() {
         programs.push(case.name.clone());
         let output = compile(&case.dir, &["--ethdebug"]);
+        let compilation = output.compilation();
+        let generated_by_id: std::collections::BTreeMap<u64, String> = compilation["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|source| {
+                let path = source["path"].as_str()?;
+                let reason = path.strip_prefix("solcore:generated/")?;
+                assert!(
+                    reasons.contains(&reason),
+                    "{}: the reason `{reason}` is not one the compiler has",
+                    case.name
+                );
+                assert_eq!(
+                    source["contents"].as_str().unwrap(),
+                    format!("generated: {reason}"),
+                    "{}: contents of `{path}`",
+                    case.name
+                );
+                Some((source["id"].as_u64().unwrap(), reason.to_owned()))
+            })
+            .collect();
         for contract in output.contracts() {
             for (program, _) in output.programs(&contract) {
                 for instruction in program["instructions"].as_array().unwrap() {
                     let context = &instruction["context"];
-                    let Some(remark) = context.get("remark") else {
+                    assert!(
+                        context.get("remark").is_none(),
+                        "{}: unexpected remark: {instruction}",
+                        case.name
+                    );
+                    let Some(source_id) = context["code"]["source"]["id"].as_u64() else {
                         continue;
                     };
-                    let reason = remark
-                        .as_str()
-                        .and_then(|remark| remark.strip_prefix("generated: "))
-                        .unwrap_or_else(|| panic!("{}: remark {remark}", case.name));
-                    assert!(
-                        reasons.contains(&reason),
-                        "{}: the reason `{reason}` is not one the compiler has",
-                        case.name
-                    );
-                    assert!(
-                        context.get("code").is_none(),
-                        "{}: a remark and a range: {instruction}",
-                        case.name
-                    );
-                    seen.insert(reason.to_owned());
+                    if let Some(reason) = generated_by_id.get(&source_id) {
+                        seen.insert(reason.clone());
+                    }
                 }
             }
         }
@@ -121,7 +137,7 @@ fn generated_code_carries_a_remark_and_no_range() {
     for reason in required {
         assert!(
             seen.contains(reason),
-            "no instruction is `generated: {reason}`: {seen:?}"
+            "no instruction is `solcore:generated/{reason}`: {seen:?}"
         );
     }
 }
@@ -135,6 +151,7 @@ fn a_field_that_a_local_of_the_same_name_hides_is_not_listed() {
     let dir = repo_root().join("tests/ethdebug/scopes");
     let text = std::fs::read_to_string(dir.join("main.sol")).unwrap();
     let output = compile(&dir, &["--ethdebug"]);
+    let resources = output.resources();
     let main = output.source_id("main.sol");
     let [_, (runtime, _)] = output.programs("Hiding");
 
@@ -165,7 +182,13 @@ fn a_field_that_a_local_of_the_same_name_hides_is_not_listed() {
         // with one); a local has the declaration of its `let`.
         let is_local = match count.get("declaration") {
             None => {
-                assert_eq!(count["pointer"]["location"], "storage", "{instruction}");
+                let template = count["pointer"]["template"]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("expected template pointer: {instruction}"));
+                assert_eq!(
+                    resources["pointers"][template]["for"]["location"], "storage",
+                    "{instruction}"
+                );
                 false
             }
             Some(declaration) => {

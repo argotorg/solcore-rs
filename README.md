@@ -172,7 +172,8 @@ What the programs describe:
 - Source locations. Each instruction carries the range of source text it was
   compiled from, as byte offsets into the contents in `ethdebug_compilation.json`.
   Code that the compiler generated (entry code, storage helpers, derived
-  methods, literal helpers) carries a remark `generated: <reason>` and no range.
+  methods, literal helpers) carries a `code` context pointing to a synthetic
+  compiler-generated source (`solcore:generated/<reason>`) in `compilation.sources`.
   The condition of an `if` is located at the condition, and the jumps that leave
   its arms have no location. A `match` is located at its parts: the scrutinee at
   the scrutinee, the test of a constructor or literal at the pattern of the
@@ -231,7 +232,9 @@ What the programs describe:
   value, so the case numbers hold whatever the compiler stores. A type that has
   no description, such as a contract type or a type with a compile-time part, is
   left out, and so is a type that contains one; a variable of that type is
-  listed with its name only. A variable of a data type of two or more
+  listed with its name only. Every type that is written, numbers and booleans
+  included, is an entry of `types` in `ethdebug_resources.json`, and a variable
+  names it as `{"id": "t<N>"}`. A variable of a data type of two or more
   constructors has a type and no location: std stores such a value as nested
   tags, and for three or more constructors the first stored word is 0 or 1
   and not the declaration index.

@@ -38,7 +38,7 @@ pub enum GeneratedReason {
 }
 
 impl GeneratedReason {
-    const ALL: [Self; 4] = [
+    pub const ALL: [Self; 4] = [
         Self::Entry,
         Self::StorageHelper,
         Self::Derived,

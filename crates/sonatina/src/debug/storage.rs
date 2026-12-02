@@ -23,6 +23,11 @@
 //! the region of an entry names the bytes of its slot that a field of the value
 //! type would, so the entry of a `mapping(k => address)` is 20 bytes.
 //!
+//! The pointer of a field is a template of the resources document (`slot-<n>`
+//! for a whole word, or `slot-<n>-<offset>-<length>` for a narrow value), which
+//! states the slot once so that the listing of a field at each instruction does
+//! not repeat it.
+//!
 //! Limitation: a user data type, a `string`, a `bytes` or an array has a type, and
 //! a slot when its place is known, and no pointer. A tuple has a slot when its
 //! place is known and neither a type description nor a pointer. Which slots a user
@@ -94,14 +99,12 @@ pub(super) fn fields<'db>(
                 resources.add_template(name, Template::MappingEntry { slot, bytes });
             }
         }
-        let pointer = field
-            .slot
-            .zip(stored_width(env, ty))
-            .map(|(slot, width)| Pointer::Storage {
-                name: field.name.clone(),
-                slot,
-                bytes: byte_range(width),
-            });
+        let pointer = field.slot.zip(stored_width(env, ty)).map(|(slot, width)| {
+            let bytes = byte_range(width);
+            let name = slot_template_name(slot, bytes);
+            resources.add_template(name.clone(), Template::StorageSlot { slot, bytes });
+            Pointer::Template(name)
+        });
         let variable = Variable {
             identifier: field.name.clone(),
             declaration: None,
@@ -124,6 +127,14 @@ fn byte_range(width: u8) -> Option<ByteRange> {
         offset: WORD_BYTES - width,
         length: width,
     })
+}
+
+/// The pointer template name for a constant storage slot, or a byte slice of it.
+fn slot_template_name(slot: u64, bytes: Option<ByteRange>) -> String {
+    match bytes {
+        None => format!("slot-{slot}"),
+        Some(ByteRange { offset, length }) => format!("slot-{slot}-{offset}-{length}"),
+    }
 }
 
 fn is_std<'db>(env: &Env<'_, 'db>, ty: Ty<'db>, name: &str, arity: usize) -> bool {
@@ -195,11 +206,18 @@ mod tests {
             .per_instruction
             .iter()
             .map(|field| {
-                let slot = field.pointer.as_ref().map(|pointer| match pointer {
-                    Pointer::Storage { slot, .. } => *slot,
-                    Pointer::Stack { .. } | Pointer::Virtual { .. } => {
-                        unreachable!("fields are in storage")
-                    }
+                let slot = field.pointer.as_ref().map(|pointer| {
+                    let Pointer::Template(name) = pointer else {
+                        unreachable!("a field's pointer is a template: {pointer:?}")
+                    };
+                    resources
+                        .templates()
+                        .into_iter()
+                        .find_map(|(found, template)| match template {
+                            Template::StorageSlot { slot, .. } if found == *name => Some(slot),
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| panic!("no slot template `{name}`"))
                 });
                 (field.identifier.clone(), slot)
             })
@@ -254,21 +272,48 @@ mod tests {
                     .all(|field| field.declaration.is_some())
             );
             assert_eq!(fields.program.len(), fields.per_instruction.len());
-            // Only a mapping from one-word keys to one-word values has a template,
-            // named for the contract and the field, at the field's own slot. `e`
-            // maps to `address`, so its entry is the 20 bytes of an address.
+            // Only a mapping from one-word keys to one-word values has an entry
+            // template, named for the contract and the field, at the field's own
+            // slot. `e` maps to `address`, so its entry is the 20 bytes of an
+            // address. Each constant storage field slot has a template of its own.
             assert_eq!(
                 resources.templates(),
-                [(
-                    "solcore$Early$e$entry".to_owned(),
-                    Template::MappingEntry {
-                        slot: 4,
-                        bytes: Some(ByteRange {
-                            offset: 12,
-                            length: 20
-                        })
-                    }
-                )]
+                [
+                    (
+                        "slot-0".to_owned(),
+                        Template::StorageSlot {
+                            slot: 0,
+                            bytes: None
+                        }
+                    ),
+                    (
+                        "slot-2".to_owned(),
+                        Template::StorageSlot {
+                            slot: 2,
+                            bytes: None
+                        }
+                    ),
+                    (
+                        "slot-7-12-20".to_owned(),
+                        Template::StorageSlot {
+                            slot: 7,
+                            bytes: Some(ByteRange {
+                                offset: 12,
+                                length: 20
+                            })
+                        }
+                    ),
+                    (
+                        "solcore$Early$e$entry".to_owned(),
+                        Template::MappingEntry {
+                            slot: 4,
+                            bytes: Some(ByteRange {
+                                offset: 12,
+                                length: 20
+                            })
+                        }
+                    )
+                ]
             );
         });
     }
@@ -285,16 +330,42 @@ mod tests {
                 named(&[("a", Some(0)), ("b", Some(1)), ("c", Some(2)), ("d", None)])
             );
             // `d` is a mapping of one-word keys and values, and has a template
-            // that starts at its slot.
+            // that starts at its slot; `a`, `b`, and `c` each have slot templates.
             assert_eq!(
                 resources.templates(),
-                [(
-                    "solcore$AfterBool$d$entry".to_owned(),
-                    Template::MappingEntry {
-                        slot: 3,
-                        bytes: None
-                    }
-                )]
+                [
+                    (
+                        "slot-0".to_owned(),
+                        Template::StorageSlot {
+                            slot: 0,
+                            bytes: None
+                        }
+                    ),
+                    (
+                        "slot-1-31-1".to_owned(),
+                        Template::StorageSlot {
+                            slot: 1,
+                            bytes: Some(ByteRange {
+                                offset: 31,
+                                length: 1
+                            })
+                        }
+                    ),
+                    (
+                        "slot-2".to_owned(),
+                        Template::StorageSlot {
+                            slot: 2,
+                            bytes: None
+                        }
+                    ),
+                    (
+                        "solcore$AfterBool$d$entry".to_owned(),
+                        Template::MappingEntry {
+                            slot: 3,
+                            bytes: None
+                        }
+                    )
+                ]
             );
             // `Types` begins with a `uint8`, a `bool`, an `address` and a
             // `bytes32`, which have a pointer each; `text` is a reference to a
@@ -312,7 +383,48 @@ mod tests {
                     ("words", None),
                 ])
             );
-            assert!(resources.templates().is_empty());
+            assert_eq!(
+                resources.templates(),
+                [
+                    (
+                        "slot-0-31-1".to_owned(),
+                        Template::StorageSlot {
+                            slot: 0,
+                            bytes: Some(ByteRange {
+                                offset: 31,
+                                length: 1
+                            })
+                        }
+                    ),
+                    (
+                        "slot-1-31-1".to_owned(),
+                        Template::StorageSlot {
+                            slot: 1,
+                            bytes: Some(ByteRange {
+                                offset: 31,
+                                length: 1
+                            })
+                        }
+                    ),
+                    (
+                        "slot-2-12-20".to_owned(),
+                        Template::StorageSlot {
+                            slot: 2,
+                            bytes: Some(ByteRange {
+                                offset: 12,
+                                length: 20
+                            })
+                        }
+                    ),
+                    (
+                        "slot-3".to_owned(),
+                        Template::StorageSlot {
+                            slot: 3,
+                            bytes: None
+                        }
+                    ),
+                ]
+            );
             assert_eq!(fields.per_instruction.len(), 7);
         });
     }
@@ -409,17 +521,29 @@ mod tests {
     #[test]
     fn a_pointer_names_the_bytes_at_the_low_end_of_the_slot_that_hold_the_value() {
         run_in_large_stack(|| {
-            let (_, _, fields) = listed_in("storage-layout", "Narrow");
+            let (_, resources, fields) = listed_in("storage-layout", "Narrow");
+            let templates = resources.templates();
             // Offsets count from the most significant byte of the 32-byte word.
             let ranges: Vec<_> = fields
                 .per_instruction
                 .iter()
                 .map(|field| match &field.pointer {
-                    Some(Pointer::Storage { slot, bytes, .. }) => (
-                        field.identifier.as_str(),
-                        *slot,
-                        bytes.map(|bytes| (bytes.offset, bytes.length)),
-                    ),
+                    Some(Pointer::Template(name)) => {
+                        let (slot, bytes) = templates
+                            .iter()
+                            .find_map(|(found, template)| match template {
+                                Template::StorageSlot { slot, bytes } if found == name => {
+                                    Some((*slot, *bytes))
+                                }
+                                _ => None,
+                            })
+                            .unwrap_or_else(|| panic!("no slot template `{name}`"));
+                        (
+                            field.identifier.as_str(),
+                            slot,
+                            bytes.map(|bytes| (bytes.offset, bytes.length)),
+                        )
+                    }
                     other => panic!("{}: {other:?}", field.identifier),
                 })
                 .collect();
@@ -445,12 +569,15 @@ mod tests {
             );
             // A signed integer is a signed number, and not a struct of a word.
             let described = |name: &str| {
-                fields
+                let ty = fields
                     .per_instruction
                     .iter()
                     .find(|field| field.identifier == name)
-                    .and_then(|field| field.ty.as_ref())
-                    .map(|ty| ty.to_json())
+                    .and_then(|field| field.ty.as_ref())?;
+                match ty {
+                    ethdebug::TypeRef::Id(id) => Some(resources.types()[*id as usize].to_json()),
+                    ethdebug::TypeRef::Inline(desc) => Some(desc.to_json()),
+                }
             };
             assert_eq!(
                 described("i8"),

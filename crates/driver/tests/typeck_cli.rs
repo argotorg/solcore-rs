@@ -1178,27 +1178,40 @@ fn cli_ethdebug_names_the_draft_of_the_type_objects() {
 fn cli_ethdebug_writes_a_mapping_as_a_table_entry_that_the_fields_name() {
     let (output, _) = storage_fields();
     let resources = output.resources();
-    // Elementary types are written in place; a mapping is a table entry that the
-    // fields name by id, and every id resolves.
+    // Every type (elementary and complex) is a table entry named by id, and
+    // every id resolves.
     let types = resources["types"].as_object().unwrap();
-    let entry = |label: &str| -> &serde_json::Value {
-        let mut found = types.values().filter(|ty| ty["label"] == label);
-        let ty = found.next().unwrap_or_else(|| panic!("no type `{label}`"));
+    let id_of = |label: &str| -> String {
+        let mut found = types
+            .iter()
+            .filter(|(_, ty)| ty["label"] == label)
+            .map(|(id, _)| id.clone());
+        let id = found.next().unwrap_or_else(|| panic!("no type `{label}`"));
         assert!(found.next().is_none(), "two types `{label}`");
-        ty
+        id
     };
+    let address_id = id_of("address");
+    let uint256_id = id_of("uint256");
+    let mapping_id = mapping_id(&resources);
     assert_eq!(
-        *entry("mapping(address => uint256)"),
+        types[&address_id],
+        serde_json::json!({ "kind": "address", "label": "address" })
+    );
+    assert_eq!(
+        types[&uint256_id],
+        serde_json::json!({ "kind": "number", "label": "uint256" })
+    );
+    assert_eq!(
+        types[&mapping_id],
         serde_json::json!({
             "kind": "mapping",
             "label": "mapping(address => uint256)",
             "contains": {
-                "key": { "type": { "kind": "address", "label": "address" } },
-                "value": { "type": { "kind": "number", "label": "uint256" } },
+                "key": { "type": { "id": address_id } },
+                "value": { "type": { "id": uint256_id } },
             },
         })
     );
-    let mapping_id = mapping_id(&resources);
     let create = output.json("StorageFields_ethdebug.json");
     let runtime = output.json("StorageFields_ethdebug-runtime.json");
     let mut referenced = Vec::new();
@@ -1220,6 +1233,15 @@ fn cli_ethdebug_lists_the_storage_fields_at_every_instruction() {
     let resources = output.resources();
     let create = output.json("StorageFields_ethdebug.json");
     let runtime = output.json("StorageFields_ethdebug-runtime.json");
+    let types = resources["types"].as_object().unwrap();
+    let type_id = |label: &str| {
+        types
+            .iter()
+            .find_map(|(id, desc)| (desc["label"] == label).then(|| id.clone()))
+            .unwrap_or_else(|| panic!("no type `{label}` in {types:?}"))
+    };
+    let uint256_id = type_id("uint256");
+    let string_id = type_id("string");
     let mapping_id = mapping_id(&resources);
     // The runtime program's context lists the four fields with their
     // declarations, and every instruction lists them first, without. The slots
@@ -1234,17 +1256,17 @@ fn cli_ethdebug_lists_the_storage_fields_at_every_instruction() {
     };
     let count = serde_json::json!({
         "identifier": "count",
-        "type": { "kind": "number", "label": "uint256" },
-        "pointer": { "name": "count", "location": "storage", "slot": 0 },
+        "type": { "id": uint256_id },
+        "pointer": { "template": "slot-0" },
     });
     let untouched = serde_json::json!({
         "identifier": "untouched",
-        "type": { "kind": "number", "label": "uint256" },
-        "pointer": { "name": "untouched", "location": "storage", "slot": 1 },
+        "type": { "id": uint256_id },
+        "pointer": { "template": "slot-1" },
     });
     let label = serde_json::json!({
         "identifier": "label",
-        "type": { "kind": "string", "label": "string" },
+        "type": { "id": string_id },
     });
     let balances = serde_json::json!({
         "identifier": "balances",
@@ -1276,12 +1298,21 @@ fn cli_ethdebug_lists_the_storage_fields_at_every_instruction() {
             "{instruction}"
         );
     }
-    // The mapping's entries are reached through a template named for the
-    // contract and the field; the key is the word the mapping hashes with the
-    // slot of the field, here the fourth.
+    // Constant storage slots use zero-argument templates, and the mapping's
+    // entries are reached through a template named for the contract and the
+    // field; the key is the word the mapping hashes with the slot of the field,
+    // here the fourth.
     assert_eq!(
         resources["pointers"],
         serde_json::json!({
+            "slot-0": {
+                "expect": [],
+                "for": { "location": "storage", "slot": 0 },
+            },
+            "slot-1": {
+                "expect": [],
+                "for": { "location": "storage", "slot": 1 },
+            },
             "solcore$StorageFields$balances$entry": {
                 "expect": ["key"],
                 "for": {

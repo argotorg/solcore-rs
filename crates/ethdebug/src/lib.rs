@@ -72,13 +72,8 @@ pub struct Range {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pointer {
     /// A constant storage slot, or the bytes `bytes` of it. Without `bytes` it is
-    /// the whole word. `name` is written only when it is a valid pointer
-    /// identifier.
-    Storage {
-        name: String,
-        slot: u64,
-        bytes: Option<ByteRange>,
-    },
+    /// the whole word.
+    Storage { slot: u64, bytes: Option<ByteRange> },
     /// A stack slot, or the bytes `bytes` of it, counted from the top of the
     /// stack at the time the context holds: slot 0 is the top. Without `bytes`
     /// it is the whole word. The schema extends `pointer/scheme/segment`, so
@@ -89,6 +84,9 @@ pub enum Pointer {
     /// followed by two lowercase hex digits per byte, width-bearing bytes as
     /// required by `pointer/scheme/fragment`). `bytes` must be non-empty.
     Virtual { bytes: Vec<u8> },
+    /// A reference to a pointer template in the resources document. The name
+    /// must be a valid pointer identifier ([`is_pointer_identifier`]).
+    Template(String),
 }
 
 /// Bytes of a word-sized slot (storage or stack), numbered from the most
@@ -106,6 +104,10 @@ pub struct ByteRange {
 /// the resources document under a name chosen by the compiler.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Template {
+    /// A constant storage slot, or the bytes `bytes` of it. Takes no variables
+    /// (`expect: []`), so multiple instructions can name the template instead
+    /// of repeating the region.
+    StorageSlot { slot: u64, bytes: Option<ByteRange> },
     /// The entry of a mapping whose own slot is `slot`: the word at
     /// `keccak256(slot ++ key)`, both operands one word wide. The reader gives
     /// the variable `key`. A value narrower than a word is the `bytes` of the
@@ -273,6 +275,16 @@ pub fn is_pointer_identifier(name: &str) -> bool {
 
 fn template_json(template: &Template) -> Value {
     match template {
+        Template::StorageSlot { slot, bytes } => {
+            let mut region = Map::new();
+            region.insert("location".to_owned(), json!("storage"));
+            region.insert("slot".to_owned(), json!(slot));
+            if let Some(ByteRange { offset, length }) = bytes {
+                region.insert("offset".to_owned(), json!(offset));
+                region.insert("length".to_owned(), json!(length));
+            }
+            json!({ "expect": [], "for": Value::Object(region) })
+        }
         Template::MappingEntry { slot, bytes } => {
             let mut region = json!({
                 "name": "entry",
@@ -290,11 +302,8 @@ fn template_json(template: &Template) -> Value {
 
 fn pointer_json(pointer: &Pointer) -> Value {
     match pointer {
-        Pointer::Storage { name, slot, bytes } => {
+        Pointer::Storage { slot, bytes } => {
             let mut out = Map::new();
-            if is_pointer_identifier(name) {
-                out.insert("name".to_owned(), json!(name));
-            }
             out.insert("location".to_owned(), json!("storage"));
             out.insert("slot".to_owned(), json!(slot));
             if let Some(ByteRange { offset, length }) = bytes {
@@ -322,6 +331,7 @@ fn pointer_json(pointer: &Pointer) -> Value {
             }
             json!({"location": "virtual", "expression": expression})
         }
+        Pointer::Template(name) => json!({ "template": name }),
     }
 }
 
@@ -534,13 +544,20 @@ fn check_variables(program: &Program<'_>, sources: &[Source<'_>]) -> Result<(), 
                 ))
             })?;
         }
-        if let Some(Pointer::Virtual { bytes }) = &variable.pointer
-            && bytes.is_empty()
-        {
-            return Err(Error::new(format!(
-                "virtual pointer of `{}` has no bytes",
-                variable.identifier
-            )));
+        match &variable.pointer {
+            Some(Pointer::Virtual { bytes }) if bytes.is_empty() => {
+                return Err(Error::new(format!(
+                    "virtual pointer of `{}` has no bytes",
+                    variable.identifier
+                )));
+            }
+            Some(Pointer::Template(name)) if !is_pointer_identifier(name) => {
+                return Err(Error::new(format!(
+                    "pointer template `{name}` of `{}` is not a valid pointer identifier",
+                    variable.identifier
+                )));
+            }
+            _ => {}
         }
     }
     Ok(())
@@ -975,11 +992,7 @@ mod tests {
                 label: "uint256".to_owned(),
                 signed: false,
             }))),
-            pointer: Some(Pointer::Storage {
-                name: identifier.to_owned(),
-                slot,
-                bytes: None,
-            }),
+            pointer: Some(Pointer::Storage { slot, bytes: None }),
         }
     }
 
@@ -996,7 +1009,7 @@ mod tests {
             vec![variable("count", Some((0, 1, 5)), 0)],
             Vec::new(),
         ];
-        let pointer = json!({"name": "count", "location": "storage", "slot": 0});
+        let pointer = json!({"location": "storage", "slot": 0});
         let ty = json!({"kind": "number", "label": "uint256"});
         let with = |variables_at: &[(u32, u32)], program_variables| {
             let program = Program {
@@ -1254,24 +1267,10 @@ mod tests {
     }
 
     #[test]
-    fn a_pointer_name_that_is_not_an_identifier_is_left_out() {
-        let pointer = Pointer::Storage {
-            name: "größe".to_owned(),
-            slot: 2,
-            bytes: None,
-        };
-        assert_eq!(
-            pointer_json(&pointer),
-            json!({"location": "storage", "slot": 2})
-        );
-    }
-
-    #[test]
     fn a_storage_pointer_names_the_bytes_of_the_slot_that_hold_the_value() {
         // A value that is `n` bytes wide and right-aligned in the 32-byte word
         // starts at byte `32 - n`, counted from the most significant byte.
         let pointer = Pointer::Storage {
-            name: "owner".to_owned(),
             slot: 3,
             bytes: Some(ByteRange {
                 offset: 12,
@@ -1280,7 +1279,32 @@ mod tests {
         };
         assert_eq!(
             pointer_json(&pointer),
-            json!({"name": "owner", "location": "storage", "slot": 3, "offset": 12, "length": 20})
+            json!({"location": "storage", "slot": 3, "offset": 12, "length": 20})
+        );
+    }
+
+    #[test]
+    fn a_template_pointer_names_a_storage_slot_template() {
+        assert_eq!(
+            pointer_json(&Pointer::Template("slot-3".to_owned())),
+            json!({"template": "slot-3"})
+        );
+        assert_eq!(
+            template_json(&Template::StorageSlot {
+                slot: 3,
+                bytes: None,
+            }),
+            json!({"expect": [], "for": {"location": "storage", "slot": 3}})
+        );
+        assert_eq!(
+            template_json(&Template::StorageSlot {
+                slot: 3,
+                bytes: Some(ByteRange {
+                    offset: 12,
+                    length: 20,
+                }),
+            }),
+            json!({"expect": [], "for": {"location": "storage", "slot": 3, "offset": 12, "length": 20}})
         );
     }
 

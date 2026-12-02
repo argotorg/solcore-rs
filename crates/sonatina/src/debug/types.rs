@@ -54,29 +54,33 @@ enum Key<'db> {
     Payload(Ty<'db>, u32),
 }
 
-/// The complex type descriptions of one compilation, by deterministic id.
+/// The type descriptions of one compilation, by deterministic id.
 ///
-/// Elementary descriptions are written in place and never enter the table. A
-/// complex description is stored once and referred to by id, which also lets a
-/// type that contains itself be described without unbounded expansion. Ids
-/// follow the order in which types are first met, members depth first.
+/// Every description is stored once and referred to by id, as the released
+/// format recommends (`types` of `info/resources`, and `{"id": ...}` wherever
+/// a type is given). A variable then names its type in a few bytes instead of
+/// repeating the object, and a type that contains itself can be described
+/// without unbounded expansion. Ids follow the order in which types are first
+/// met, members depth first.
 #[derive(Default)]
 pub struct TypeTable<'db> {
     descs: Vec<TypeDesc>,
     ids: HashMap<Key<'db>, u32>,
     failed: HashSet<Key<'db>>,
+    /// The ids of the elementary descriptions, by the JSON they are written as.
+    elementary: HashMap<String, u32>,
 }
 
 enum Shape {
-    /// Described in place.
+    /// A leaf with a fixed meaning. Types that read the same share one entry.
     Elementary(TypeDesc),
-    /// Described by a table entry.
+    /// Described by a table entry of its own.
     Complex,
     Undescribable,
 }
 
 impl<'db> TypeTable<'db> {
-    /// The complex descriptions; entry `n` has the id `n`.
+    /// The type descriptions; entry `n` has the id `n`.
     pub fn descriptions(&self) -> &[TypeDesc] {
         &self.descs
     }
@@ -84,10 +88,23 @@ impl<'db> TypeTable<'db> {
     /// How `ty` is written where it is used, or `None` when it has no description.
     pub fn describe(&mut self, env: &Env<'_, 'db>, ty: Ty<'db>) -> Option<TypeRef> {
         match shape(env, ty) {
-            Shape::Elementary(desc) => Some(TypeRef::Inline(Box::new(desc))),
+            Shape::Elementary(desc) => Some(self.elementary(desc)),
             Shape::Complex => self.entry(env, Key::Ty(ty)),
             Shape::Undescribable => None,
         }
+    }
+
+    /// The entry of an elementary description, added when it is the first of its
+    /// kind.
+    fn elementary(&mut self, desc: TypeDesc) -> TypeRef {
+        let text = desc.to_json().to_string();
+        if let Some(id) = self.elementary.get(&text) {
+            return TypeRef::Id(*id);
+        }
+        let id = self.descs.len() as u32;
+        self.descs.push(desc);
+        self.elementary.insert(text, id);
+        TypeRef::Id(id)
     }
 
     /// The id of the entry for `key`, adding it first if needed. A type under
@@ -117,6 +134,7 @@ impl<'db> TypeTable<'db> {
             None => {
                 self.descs.truncate(id as usize);
                 self.ids.retain(|_, kept| *kept < id);
+                self.elementary.retain(|_, kept| *kept < id);
                 self.failed.insert(key);
                 None
             }
@@ -656,6 +674,16 @@ mod tests {
         table.describe(env, ty).map(|ty| ty.to_json())
     }
 
+    /// The description of `ty` with every id replaced by the entry it names.
+    fn leaf(
+        table: &mut TypeTable<'static>,
+        env: &Env<'_, 'static>,
+        ty: Ty<'static>,
+    ) -> Option<Value> {
+        let described = table.describe(env, ty)?.to_json();
+        Some(resolved(table, &described))
+    }
+
     /// `value` with every `{"id": ...}` replaced by the entry it names.
     fn resolved(table: &TypeTable<'_>, value: &Value) -> Value {
         match value {
@@ -711,25 +739,29 @@ mod tests {
             let mut table = TypeTable::default();
             let number = |label: &str| json!({"kind": "number", "label": label});
 
-            // Elementary types are written in place.
+            // Elementary types enter the table too, and equal descriptions share
+            // one entry.
+            let word_ref = json_of(&mut table, &env, word).unwrap();
+            assert!(word_ref.get("id").is_some(), "{word_ref}");
+            assert_eq!(json_of(&mut table, &env, word), Some(word_ref.clone()));
             assert_eq!(
-                json_of(&mut table, &env, field("small")),
+                leaf(&mut table, &env, field("small")),
                 Some(number("uint8"))
             );
             assert_eq!(
-                json_of(&mut table, &env, field("owner")),
+                leaf(&mut table, &env, field("owner")),
                 Some(json!({"kind": "address", "label": "address"}))
             );
             assert_eq!(
-                json_of(&mut table, &env, field("hash")),
+                leaf(&mut table, &env, field("hash")),
                 Some(json!({"kind": "bytes", "label": "bytes32"}))
             );
             assert_eq!(
-                json_of(&mut table, &env, field("flag")),
+                leaf(&mut table, &env, field("flag")),
                 Some(json!({"kind": "bool", "label": "bool"}))
             );
             assert_eq!(
-                json_of(&mut table, &env, word),
+                leaf(&mut table, &env, word),
                 Some(json!({"kind": "bytes", "label": "word"}))
             );
 
@@ -802,7 +834,7 @@ mod tests {
             assert_eq!(
                 table.descs[payload[1..].parse::<usize>().unwrap()].to_json(),
                 json!({"kind": "struct", "contains": [
-                    {"type": {"kind": "bytes", "label": "word"}},
+                    {"type": word_ref},
                     {"type": {"id": list_id}},
                 ]})
             );

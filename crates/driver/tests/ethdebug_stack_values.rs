@@ -140,6 +140,20 @@ fn run_calls_from(
     let init = output.bytes(&format!("{contract}.bin"));
     let runtime = output.bytes(&format!("{contract}.bin-runtime"));
     let program = output.json(&format!("{contract}_ethdebug-runtime.json"));
+    let resources = output.resources();
+    let types = &resources["types"];
+    let compilation = output.compilation();
+    let generated_sources: BTreeSet<u64> = compilation["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|source| {
+            source["path"]
+                .as_str()
+                .is_some_and(|path| path.starts_with("solcore:generated/"))
+        })
+        .map(|source| source["id"].as_u64().unwrap())
+        .collect();
     let main_id = output.source_id("main.sol");
 
     let mut instructions = HashMap::new();
@@ -148,7 +162,7 @@ fn run_calls_from(
         let context = &instruction["context"];
         let code = &context["code"];
         let source = code["source"]["id"].as_u64();
-        let generated = context.get("remark").is_some();
+        let generated = source.is_some_and(|id| generated_sources.contains(&id));
         let code = (code["source"]["id"] == main_id).then(|| {
             (
                 code["range"]["offset"].as_u64().unwrap(),
@@ -161,10 +175,16 @@ fn run_calls_from(
                 variables
                     .iter()
                     .map(|variable| {
+                        let raw_ty = &variable["type"];
+                        let resolved_ty = raw_ty
+                            .get("id")
+                            .and_then(|id| id.as_str())
+                            .map(|id| &types[id])
+                            .unwrap_or(raw_ty);
                         let ty = TypeInfo {
-                            kind: variable["type"]["kind"].as_str().map(str::to_owned),
-                            label: variable["type"]["label"].as_str().map(str::to_owned),
-                            signed: variable["type"]["signed"] == true,
+                            kind: resolved_ty["kind"].as_str().map(str::to_owned),
+                            label: resolved_ty["label"].as_str().map(str::to_owned),
+                            signed: resolved_ty["signed"] == true,
                         };
                         let pointer = &variable["pointer"];
                         let location = match pointer["location"].as_str() {

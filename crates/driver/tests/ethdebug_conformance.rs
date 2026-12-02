@@ -24,7 +24,7 @@ struct Counts {
     programs: usize,
     instructions: usize,
     with_range: usize,
-    with_remark: usize,
+    with_generated: usize,
     with_neither: usize,
     ranges: usize,
 }
@@ -37,8 +37,9 @@ struct Counts {
 ///    exactly the instruction starts of an independent decode of the bytecode,
 ///    which ends where the code ends.
 /// 3. Every mnemonic is the name of the opcode at its offset in that decode.
-/// 4. An instruction's context holds a source range, or a `generated:` remark, or
-///    neither, and never both, and nothing else but variables, an `invoke` on a
+/// 4. An instruction's context holds a source range (pointing to a source file
+///    or a compiler-generated `solcore:generated/<reason>` source) or neither,
+///    never a `remark`, and nothing else but variables, an `invoke` on a
 ///    `JUMPDEST`, a `return` on a `JUMP` and a `revert` on a `REVERT`, each with
 ///    an activation and an identifier or a declaration.
 /// 5. Every source range of every document names a source of the compilation and
@@ -61,11 +62,11 @@ fn every_emitted_document_conforms_to_the_format() {
         check_bytecode_is_unchanged(&case.name, &case.dir, &output);
     }
     println!(
-        "{} programs, {} instructions: {} with a range, {} with a remark, {} with neither; {} source ranges",
+        "{} programs, {} instructions: {} with a source range, {} with a generated source, {} with neither; {} source ranges",
         counts.programs,
         counts.instructions,
         counts.with_range,
-        counts.with_remark,
+        counts.with_generated,
         counts.with_neither,
         counts.ranges
     );
@@ -76,7 +77,7 @@ fn every_emitted_document_conforms_to_the_format() {
         "{} programs, expected {expected}",
         counts.programs
     );
-    assert!(counts.with_range > 0 && counts.with_remark > 0 && counts.with_neither > 0);
+    assert!(counts.with_range > 0 && counts.with_generated > 0 && counts.with_neither > 0);
 }
 
 /// Property 1.
@@ -122,6 +123,17 @@ fn check_programs(name: &str, output: &Output, counts: &mut Counts) -> Vec<Value
             )
         })
         .collect();
+    let generated_sources: BTreeSet<u64> = compilation["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|source| {
+            source["path"]
+                .as_str()
+                .is_some_and(|path| path.starts_with("solcore:generated/"))
+        })
+        .map(|source| source["id"].as_u64().unwrap())
+        .collect();
     let mut all = Vec::new();
     for contract in output.contracts() {
         for (program, code) in output.programs(&contract) {
@@ -163,8 +175,7 @@ fn check_programs(name: &str, output: &Output, counts: &mut Counts) -> Vec<Value
                     .unwrap_or_default();
                 for key in context.keys() {
                     assert!(
-                        ["code", "remark", "variables", "invoke", "return", "revert"]
-                            .contains(&key.as_str()),
+                        ["code", "variables", "invoke", "return", "revert"].contains(&key.as_str()),
                         "{what}: unexpected `{key}` in {instruction}"
                     );
                 }
@@ -198,25 +209,17 @@ fn check_programs(name: &str, output: &Output, counts: &mut Counts) -> Vec<Value
                 if let Some(invoke) = context.get("invoke") {
                     assert_eq!(invoke["jump"], true, "{what}: {instruction}");
                 }
-                let (code, remark) = (context.get("code"), context.get("remark"));
-                assert!(
-                    code.is_none() || remark.is_none(),
-                    "{what}: a range and a remark: {instruction}"
-                );
-                if let Some(remark) = remark {
-                    let remark = remark.as_str().unwrap();
-                    assert!(
-                        remark
-                            .strip_prefix("generated: ")
-                            .is_some_and(|reason| !reason.is_empty()),
-                        "{what}: remark `{remark}`"
-                    );
-                }
                 counts.instructions += 1;
-                match (code, remark) {
-                    (Some(_), _) => counts.with_range += 1,
-                    (_, Some(_)) => counts.with_remark += 1,
-                    _ => counts.with_neither += 1,
+                match context.get("code") {
+                    Some(code) => {
+                        let source_id = code["source"]["id"].as_u64().unwrap();
+                        if generated_sources.contains(&source_id) {
+                            counts.with_generated += 1;
+                        } else {
+                            counts.with_range += 1;
+                        }
+                    }
+                    None => counts.with_neither += 1,
                 }
             }
             let end = decoded.last().map_or(0, |last| last.end());

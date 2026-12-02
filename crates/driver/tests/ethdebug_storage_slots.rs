@@ -407,18 +407,44 @@ fn evaluate(expression: &Value, key: U256) -> Vec<u8> {
     }
 }
 
+/// Resolves a pointer template reference to its `for` region, or returns an
+/// inline pointer as-is.
+fn resolve_pointer<'a>(resources: &'a Value, pointer: &'a Value) -> &'a Value {
+    match pointer.get("template").and_then(|name| name.as_str()) {
+        Some(name) => {
+            let template = &resources["pointers"][name];
+            assert_eq!(
+                template["expect"],
+                serde_json::json!([]),
+                "slot template `{name}` takes arguments: {template}"
+            );
+            &template["for"]
+        }
+        None => pointer,
+    }
+}
+
+/// Resolves a `{"id": ...}` type reference in `resources["types"]`.
+fn resolve_type<'a>(resources: &'a Value, ty: &'a Value) -> &'a Value {
+    match ty.get("id").and_then(|id| id.as_str()) {
+        Some(id) => &resources["types"][id],
+        None => ty,
+    }
+}
+
 /// The fields of the runtime program of `contract` that have a storage pointer,
 /// with the slot of each, in declaration order.
 fn pointers_of(fixture: &str, contract: &str) -> Vec<(String, u64)> {
     let dir = repo_root().join("tests/ethdebug").join(fixture);
     let output = compile(&dir, &["--ethdebug"]);
+    let resources = output.resources();
     let [_, (runtime_program, _)] = output.programs(contract);
     runtime_program["context"]["variables"]
         .as_array()
         .unwrap()
         .iter()
         .filter_map(|variable| {
-            let pointer = variable.get("pointer")?;
+            let pointer = resolve_pointer(&resources, variable.get("pointer")?);
             Some((
                 variable["identifier"].as_str().unwrap().to_owned(),
                 pointer["slot"].as_u64().unwrap(),
@@ -465,19 +491,25 @@ struct Named {
     length: usize,
 }
 
-/// What the pointer of `variable` names, after checking that it is a pointer to
-/// storage that carries the field's name, and that the bytes it names are those
-/// at the low end of the slot that the width of the type calls for. The offset
-/// counts from the most significant byte of the slot's 32-byte word. A type of 32
-/// bytes has neither `offset` nor `length`: it is the whole slot.
-fn named(name: &str, variable: &Value) -> Option<Named> {
-    let pointer = variable.get("pointer")?;
-    assert_eq!(pointer["location"], "storage", "{name}: {variable}");
-    assert_eq!(
-        pointer["name"], variable["identifier"],
-        "{name}: {variable}"
+/// What the pointer of `variable` names, after checking that it is a pointer
+/// template to storage and that the bytes it names are those at the low end of
+/// the slot that the width of the type calls for. The offset counts from the
+/// most significant byte of the slot's 32-byte word. A type of 32 bytes has
+/// neither `offset` nor `length`: it is the whole slot.
+fn named(name: &str, resources: &Value, variable: &Value) -> Option<Named> {
+    let raw_pointer = variable.get("pointer")?;
+    assert!(
+        raw_pointer.get("template").is_some(),
+        "{name}: expected template pointer in {variable}"
     );
-    let label = variable["type"]["label"]
+    let pointer = resolve_pointer(resources, raw_pointer);
+    assert_eq!(pointer["location"], "storage", "{name}: {variable}");
+    assert!(
+        pointer.get("name").is_none(),
+        "{name}: unexpected pointer name in {pointer}"
+    );
+    let ty = resolve_type(resources, &variable["type"]);
+    let label = ty["label"]
         .as_str()
         .unwrap_or_else(|| panic!("{name}: no type label in {variable}"));
     let width = width_of(label);
@@ -548,7 +580,7 @@ fn run(case: &Case) {
     };
     // Every pointer names the bytes that the width of its type calls for.
     for variable in fields {
-        named(&name, variable);
+        named(&name, &resources, variable);
     }
 
     // 1. Which fields have a pointer, and where it points.
@@ -556,9 +588,10 @@ fn run(case: &Case) {
         .iter()
         .filter(|variable| variable.get("pointer").is_some())
         .map(|variable| {
+            let pointer = resolve_pointer(&resources, &variable["pointer"]);
             (
                 variable["identifier"].as_str().unwrap(),
-                variable["pointer"]["slot"].as_u64().unwrap(),
+                pointer["slot"].as_u64().unwrap(),
             )
         })
         .collect();
@@ -586,9 +619,13 @@ fn run(case: &Case) {
     // 2. What the advertised slots hold.
     for (field, value) in case.held {
         let variable = variable_of(field);
-        let pointer =
-            named(&name, variable).unwrap_or_else(|| panic!("{name}: `{field}` has no pointer"));
-        let (negative, magnitude) = read(&pointer, stored(pointer.slot), &variable["type"]);
+        let pointer = named(&name, &resources, variable)
+            .unwrap_or_else(|| panic!("{name}: `{field}` has no pointer"));
+        let (negative, magnitude) = read(
+            &pointer,
+            stored(pointer.slot),
+            resolve_type(&resources, &variable["type"]),
+        );
         let word = if negative {
             U256::ZERO.wrapping_sub(magnitude)
         } else {
@@ -754,6 +791,7 @@ fn abi_word((negative, magnitude): Number) -> U256 {
 fn boundary_values_are_found_in_the_bytes_that_the_pointer_names() {
     let dir = repo_root().join("tests/ethdebug/storage-layout");
     let output = compile(&dir, &["--ethdebug"]);
+    let resources = output.resources();
     let [_, (runtime_program, runtime)] = output.programs("Narrow");
     let creation = output.bytes("Narrow.bin");
     let fields = runtime_program["context"]["variables"].as_array().unwrap();
@@ -781,7 +819,8 @@ fn boundary_values_are_found_in_the_bytes_that_the_pointer_names() {
             .iter()
             .find(|variable| variable["identifier"] == *field)
             .unwrap_or_else(|| panic!("no field `{field}`"));
-        let pointer = named(field, variable).unwrap_or_else(|| panic!("`{field}` has no pointer"));
+        let pointer = named(field, &resources, variable)
+            .unwrap_or_else(|| panic!("`{field}` has no pointer"));
         for value in values.boundaries() {
             let mut calls = vec![call_data(setter, &[abi_word(value)])];
             if matches!(values, Values::Bool) && value.1.is_zero() {
@@ -796,7 +835,7 @@ fn boundary_values_are_found_in_the_bytes_that_the_pointer_names() {
                 .copied()
                 .unwrap_or_default();
             assert_eq!(
-                read(&pointer, word, &variable["type"]),
+                read(&pointer, word, resolve_type(&resources, &variable["type"])),
                 value,
                 "{field}: {} stored through `{setter}`, bytes {}..{} of slot {} = {word:#x}",
                 abi_word(value),
@@ -823,29 +862,36 @@ fn boundary_values_are_found_in_the_bytes_that_the_pointer_names() {
 /// the others.
 #[test]
 fn parameters_have_the_same_number_descriptions_as_fields() {
-    fn parameters(value: &Value, found: &mut Vec<(String, bool)>) {
+    fn parameters(resources: &Value, value: &Value, found: &mut Vec<(String, bool)>) {
         match value {
             Value::Object(object) => {
                 if object.get("identifier") == Some(&Value::from("v"))
                     && let Some(ty) = object.get("type")
-                    && ty["kind"] == "number"
                 {
-                    found.push((
-                        ty["label"].as_str().unwrap().to_owned(),
-                        ty["signed"] == true,
-                    ));
+                    let ty = resolve_type(resources, ty);
+                    if ty["kind"] == "number" {
+                        found.push((
+                            ty["label"].as_str().unwrap().to_owned(),
+                            ty["signed"] == true,
+                        ));
+                    }
                 }
-                object.values().for_each(|value| parameters(value, found));
+                object
+                    .values()
+                    .for_each(|value| parameters(resources, value, found));
             }
-            Value::Array(items) => items.iter().for_each(|value| parameters(value, found)),
+            Value::Array(items) => items
+                .iter()
+                .for_each(|value| parameters(resources, value, found)),
             _ => {}
         }
     }
     let dir = repo_root().join("tests/ethdebug/storage-layout");
     let output = compile(&dir, &["--ethdebug"]);
+    let resources = output.resources();
     let [_, (runtime_program, _)] = output.programs("Narrow");
     let mut found = Vec::new();
-    parameters(&runtime_program, &mut found);
+    parameters(&resources, &runtime_program, &mut found);
     let labels: BTreeSet<&str> = found.iter().map(|(label, _)| label.as_str()).collect();
     assert_eq!(
         labels,
@@ -955,12 +1001,13 @@ fn compile_with_edited_library(
         assert_eq!(stored(slot), U256::from(value), "{name}: slot {slot}");
     }
     // What debug output says.
+    let resources = debug.resources();
     let found: Vec<(String, u64)> = program["context"]["variables"]
         .as_array()
         .unwrap()
         .iter()
         .filter_map(|variable| {
-            let pointer = variable.get("pointer")?;
+            let pointer = resolve_pointer(&resources, variable.get("pointer")?);
             Some((
                 variable["identifier"].as_str()?.to_owned(),
                 pointer["slot"].as_u64()?,

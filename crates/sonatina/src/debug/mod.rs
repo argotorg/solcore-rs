@@ -22,9 +22,9 @@ use types::{Env, TypeTable};
 const LANGUAGE: &str = "Core Solidity";
 
 /// The types and pointer templates that the programs of one compilation refer
-/// to. Programs name a complex type by id, so the ids mean something only
-/// together with the table that [`program_json`] filled; write the resources
-/// document from it after the last program.
+/// to. Programs name every type by id, so the ids mean something only together
+/// with the table that [`program_json`] filled; write the resources document
+/// from it after the last program.
 #[derive(Default)]
 pub struct Resources<'db> {
     types: TypeTable<'db>,
@@ -72,7 +72,7 @@ impl<'db> Resources<'db> {
         self.missing.as_deref().unwrap_or(&[])
     }
 
-    /// The complex type descriptions; entry `n` is the type `t<n>`.
+    /// The type descriptions; entry `n` is the type `t<n>`.
     pub fn types(&self) -> &[TypeDesc] {
         self.types.descriptions()
     }
@@ -119,7 +119,7 @@ pub fn program_json<'db>(
         .code_len
         .and_then(|len| section.bytes.get(..len as usize))
         .ok_or_else(|| format!("`{}` has no code region", object.contract))?;
-    let ranges = ranges(table, section)?;
+    let ranges = ranges(table, section, compilation.sources)?;
     let calls = calls::calls(&|url| table.id(url), section, code)?;
 
     // The create program has no variables. The runtime program lists the
@@ -190,6 +190,61 @@ pub fn sources<'a>(
             })
         })
         .collect()
+}
+
+/// Prefix of synthetic compiler-generated source paths in `compilation.sources`.
+pub const GENERATED_SOURCE_PREFIX: &str = "solcore:generated/";
+
+fn generated_source_info(reason: GeneratedReason) -> (&'static str, &'static str) {
+    match reason {
+        GeneratedReason::Entry => ("solcore:generated/entry", "generated: entry"),
+        GeneratedReason::StorageHelper => (
+            "solcore:generated/storage-helper",
+            "generated: storage-helper",
+        ),
+        GeneratedReason::Derived => ("solcore:generated/derived", "generated: derived"),
+        GeneratedReason::Literal => ("solcore:generated/literal", "generated: literal"),
+    }
+}
+
+/// Appends one synthetic source entry to `sources` for each [`GeneratedReason`]
+/// referenced by any byte map in `objects`, in [`GeneratedReason::ALL`] order.
+pub fn append_generated_sources(
+    table: &SourceTable,
+    objects: &[CompiledObject],
+    sources: &mut Vec<Source<'_>>,
+) -> Result<(), String> {
+    let mut used = [false; GeneratedReason::ALL.len()];
+    for object in objects {
+        let sections = std::iter::once(&object.init).chain(object.runtime.iter());
+        for section in sections {
+            for range in &section.map {
+                if let Attribution::Generated(reason) = classify(table, range)?
+                    && let Some(idx) = GeneratedReason::ALL.iter().position(|r| *r == reason)
+                {
+                    used[idx] = true;
+                }
+            }
+        }
+    }
+    let mut next_id = sources
+        .iter()
+        .map(|source| source.id + 1)
+        .max()
+        .unwrap_or(0);
+    for (reason, is_used) in GeneratedReason::ALL.into_iter().zip(used) {
+        if is_used {
+            let (path, contents) = generated_source_info(reason);
+            sources.push(Source {
+                id: next_id,
+                path,
+                contents,
+                language: LANGUAGE,
+            });
+            next_id += 1;
+        }
+    }
+    Ok(())
 }
 
 /// What the byte map says about a range of code bytes.
@@ -266,7 +321,11 @@ fn definition(
 }
 
 /// The ethdebug context of every range of the section's byte map.
-fn ranges(table: &SourceTable, section: &CompiledSection) -> Result<Vec<Range>, String> {
+fn ranges(
+    table: &SourceTable,
+    section: &CompiledSection,
+    sources: &[Source<'_>],
+) -> Result<Vec<Range>, String> {
     section
         .map
         .iter()
@@ -274,7 +333,18 @@ fn ranges(table: &SourceTable, section: &CompiledSection) -> Result<Vec<Range>, 
             let context = match classify(table, range)? {
                 Attribution::Unmapped(_) => Context::None,
                 Attribution::Generated(reason) => {
-                    Context::Remark(format!("generated: {}", reason.as_str()))
+                    let (path, _) = generated_source_info(reason);
+                    let source = sources
+                        .iter()
+                        .find(|source| source.path == path)
+                        .ok_or_else(|| {
+                            format!("missing compiler-generated source `{path}` in compilation")
+                        })?;
+                    Context::Code {
+                        source: source.id,
+                        offset: 0,
+                        length: source.contents.len() as u32,
+                    }
                 }
                 Attribution::Source { file, origin } => Context::Code {
                     source: file,

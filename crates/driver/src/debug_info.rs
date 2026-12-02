@@ -18,8 +18,9 @@ const COMPILER_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The name and text of every file `--ethdebug` writes besides the bytecode.
 ///
 /// Source ranges come from the byte maps of `objects`, which must have been
-/// compiled with debug info. Generated code gets a remark and no range; bytes
-/// without an origin get no context.
+/// compiled with debug info. Compiler-generated code gets a `code` context
+/// pointing to a synthetic source under `solcore:generated/`; bytes without an
+/// origin get no context.
 pub(crate) fn ethdebug_files(
     db: &DriverDb,
     catalog: &SourceCatalog<'_>,
@@ -28,7 +29,8 @@ pub(crate) fn ethdebug_files(
     opt_level: OptLevel,
 ) -> Result<Vec<(String, String)>, String> {
     let table = catalog.table();
-    let sources = debug::sources(db, catalog)?;
+    let mut sources = debug::sources(db, catalog)?;
+    debug::append_generated_sources(table, objects, &mut sources)?;
     let id = compilation_id(opt_level, &sources);
     let compilation = compilation(&id, &sources);
 

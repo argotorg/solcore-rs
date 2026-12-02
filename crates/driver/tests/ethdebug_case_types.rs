@@ -94,9 +94,18 @@ fn an_enumeration_is_a_variant_that_takes_one_slot_fewer_than_it_has_constructor
         // No pointer for the enumeration; the words around it have theirs, and the
         // field after it is `n - 1` slots on.
         assert!(field.get("pointer").is_none(), "{name}: {field}");
-        assert_eq!(variable("head")["pointer"]["slot"], 0, "{name}");
+        let slot_of = |var: &Value| {
+            let pointer = &var["pointer"];
+            let region = pointer
+                .get("template")
+                .and_then(|name| name.as_str())
+                .map(|name| &resources["pointers"][name]["for"])
+                .unwrap_or(pointer);
+            region["slot"].as_u64().unwrap()
+        };
+        assert_eq!(slot_of(variable("head")), 0, "{name}");
         let size = constructors.len() as u64 - 1;
-        assert_eq!(variable("tail")["pointer"]["slot"], 1 + size, "{name}");
+        assert_eq!(slot_of(variable("tail")), 1 + size, "{name}");
     }
 }
 
