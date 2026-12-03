@@ -175,6 +175,32 @@ pub struct MonoContract<'db> {
     pub constructor: MonoConstructor<'db>,
     pub fallback: MonoFallback<'db>,
     pub entries: Vec<MonoEntry<'db>>,
+    /// Where the fields are in storage, for debug information only.
+    pub field_slots: MonoFieldSlots,
+}
+
+/// The storage slots of the declared fields of a contract. No generated code
+/// depends on it: the slots the code uses are literals in the specialized
+/// functions, and this is what was learned about them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MonoFieldSlots {
+    /// Recording was not requested (`SpecializeOptions::record_field_slots`).
+    Unrecorded,
+    /// The contract is in a module that sees none of the classes std uses for
+    /// field access. Its fields stay plain variables, and lowering gives each one
+    /// the slot of its declaration index.
+    ByDeclaration,
+    /// One entry for each declared field: the slot that specialization computes
+    /// for it, when that is a constant that fits 64 bits. The slot is the sum of
+    /// the sizes of the types of the fields before it, and each size is folded on
+    /// its own, with a budget of its own. A field has no slot when the size of an
+    /// earlier field's type is not a constant that the evaluator folds within
+    /// that budget (the size reads storage, loops, reverts or runs out of
+    /// budget), when its slot is 2^64 or more, when the type of an earlier field
+    /// mentions a type parameter of the contract, or when the module sees only
+    /// some of the classes. Sizes add modulo 2^256, so a field after one whose
+    /// slot is out of range can have a slot again.
+    Evaluated(Vec<Option<u64>>),
 }
 
 /// One dispatch entry and its concrete specialized function name.
@@ -267,6 +293,10 @@ pub struct MonoFunction<'db> {
     pub body: Vec<MonoStmt<'db>>,
 }
 
+/// The base of the name of a lambda that specialization lifts into a function
+/// of its own. A name made from it begins with it.
+pub const LIFTED_LAMBDA_BASE: &str = "__lambda";
+
 /// Provenance for a specialized function.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum MonoFunctionOrigin<'db> {
@@ -286,6 +316,10 @@ pub enum MonoFunctionOrigin<'db> {
         target_index: u32,
         method: String,
     },
+    /// A struct field getter or setter built for field accesses. One function
+    /// serves every access of that field of that struct type, so it belongs to
+    /// no single access.
+    StructAccessor,
     External,
 }
 

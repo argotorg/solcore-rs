@@ -32,6 +32,8 @@ use solcore_specialize::{
 mod checked_closures;
 #[path = "specialize/checked_defaults.rs"]
 mod checked_defaults;
+#[path = "specialize/field_slots.rs"]
+mod field_slots;
 #[path = "specialize/integer_literals.rs"]
 mod integer_literals;
 #[path = "specialize/resource_limits.rs"]

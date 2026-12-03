@@ -378,6 +378,16 @@ impl BigInt {
         (out, rem as u32)
     }
 
+    /// The value, when it is not negative and fits 64 bits.
+    pub(super) fn to_u64(&self) -> Option<u64> {
+        if self.sign < 0 || self.limbs.iter().skip(2).any(|limb| *limb != 0) {
+            return None;
+        }
+        let low = u64::from(self.limbs.first().copied().unwrap_or(0));
+        let high = u64::from(self.limbs.get(1).copied().unwrap_or(0));
+        Some(low | (high << 32))
+    }
+
     pub(super) fn to_decimal_string(&self) -> String {
         if self.is_zero() {
             return "0".to_owned();
@@ -612,4 +622,19 @@ fn two_pow_256() -> BigInt {
     let mut limbs = vec![0u32; 8];
     limbs.push(1);
     BigInt { sign: 1, limbs }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BigInt;
+
+    #[test]
+    fn a_number_converts_to_u64_only_when_it_fits() {
+        let number = |text| BigInt::from_decimal_str(text).unwrap();
+        assert_eq!(number("0").to_u64(), Some(0));
+        assert_eq!(number("4294967296").to_u64(), Some(1 << 32));
+        assert_eq!(number("18446744073709551615").to_u64(), Some(u64::MAX));
+        assert_eq!(number("18446744073709551616").to_u64(), None);
+        assert_eq!(number("-1").to_u64(), None);
+    }
 }

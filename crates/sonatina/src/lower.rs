@@ -1,16 +1,21 @@
-use std::collections::HashMap;
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    sync::Arc,
+};
 
 use hir::{
     Db as HirDb,
     ast::function::{YulExpr, YulExprKind, YulLitKind, YulStmt, YulStmtKind},
 };
 use hull::{
-    Con, Expr as HullExpr, ExprKind, Function as HullFunction, Object as HullObject, PatKind,
-    Program as HullProgram, Stmt as HullStmt, StmtKind, Ty as HullTy, TyKind,
+    BinderId, Con, DebugBinder, Expr as HullExpr, ExprKind, Function as HullFunction,
+    Object as HullObject, PatKind, Program as HullProgram, Stmt as HullStmt, StmtKind,
+    Ty as HullTy, TyKind,
+    origin::{GeneratedReason, Origin, function_origin, stmt_origin},
 };
 use smallvec::{SmallVec, smallvec};
 use sonatina_ir::{
-    BlockId, EmbedSymbol, I256, Immediate, Linkage, Module, Signature, Type, ValueId,
+    BlockId, EmbedSymbol, I256, Immediate, InstId, Linkage, Module, Signature, Type, ValueId,
     builder::{FunctionBuilder, ModuleBuilder, ObjectBuilder, Variable},
     func_cursor::InstInserter,
     inst::{
@@ -45,17 +50,44 @@ use sonatina_ir::{
 use sonatina_triple::{Architecture, EvmVersion, OperatingSystem, TargetTriple, Vendor};
 use sonatina_verifier::{VerificationLevel, VerifierConfig, verify_module};
 
-use crate::TranslationError;
+use crate::{
+    TranslationError,
+    functions::{FunctionInfo, FunctionKind},
+};
 
 mod reachability;
+mod tags;
+mod values;
 
 use reachability::Reachability;
+use tags::{InstTag, SetId};
+use values::ValueTrace;
 
+type FunctionBuilderOf = FunctionBuilder<InstInserter>;
+
+pub(crate) use tags::DebugTags;
+
+use crate::locals::Frame;
+
+/// With `stamp_origins`, instructions carry the origin of the Hull statement
+/// that made them (`hull::origin::stmt_origin`); without it, no instruction has
+/// an origin.
 pub(super) fn translate_hull_program<'db>(
     db: &'db dyn HirDb,
     program: &HullProgram<'db>,
+    stamp_origins: bool,
 ) -> Result<Module, TranslationError> {
-    Translator::new(db).translate(program)
+    translate_hull_program_tagged(db, program, stamp_origins).map(|(module, _)| module)
+}
+
+/// Like [`translate_hull_program`], with the visible source bindings around each
+/// instruction that has an origin.
+pub(super) fn translate_hull_program_tagged<'db>(
+    db: &'db dyn HirDb,
+    program: &HullProgram<'db>,
+    stamp_origins: bool,
+) -> Result<(Module, DebugTags), TranslationError> {
+    Translator::new(db, stamp_origins).translate(program)
 }
 
 pub(super) fn translate_hull_program_returning_runtime_entry<'db>(
@@ -75,11 +107,11 @@ pub(super) fn translate_hull_program_returning_runtime_entry<'db>(
             object.name
         )));
     }
-    let mut translator = Translator::new(db);
+    let mut translator = Translator::new(db, false);
     translator
         .returning_entries
         .insert("object0.inner0.init".to_owned(), entry.to_owned());
-    translator.translate(program)
+    translator.translate(program).map(|(module, _)| module)
 }
 
 fn evm_isa() -> Evm {
@@ -137,13 +169,28 @@ struct Translator<'db> {
     section_objects: HashMap<String, String>,
     next_type: usize,
     next_yul_function: usize,
+    /// Whether statements stamp the instructions they make with their origin.
+    stamp_origins: bool,
+    /// The visible source bindings around each stamped instruction.
+    tags: DebugTags,
+    /// The next number for a value label, which is unique in the module.
+    next_label: u32,
+    /// The name that the source gives each Hull function, by Hull name.
+    source_names: BTreeMap<String, String>,
+    /// The Hull functions that the compiler made for no source text.
+    helper_names: BTreeSet<String>,
 }
 
 impl<'db> Translator<'db> {
-    fn new(db: &'db dyn HirDb) -> Self {
+    fn new(db: &'db dyn HirDb, stamp_origins: bool) -> Self {
         let isa = evm_isa();
         let builder = ModuleBuilder::new(ModuleCtx::new(&isa));
         Self {
+            stamp_origins,
+            tags: DebugTags::default(),
+            next_label: 0,
+            source_names: BTreeMap::new(),
+            helper_names: BTreeSet::new(),
             db,
             builder,
             isa,
@@ -163,7 +210,12 @@ impl<'db> Translator<'db> {
         self.isa.inst_set()
     }
 
-    fn translate(mut self, program: &HullProgram<'db>) -> Result<Module, TranslationError> {
+    fn translate(
+        mut self,
+        program: &HullProgram<'db>,
+    ) -> Result<(Module, DebugTags), TranslationError> {
+        self.source_names = program.debug.source_names.clone();
+        self.helper_names = program.debug.helper_names.clone();
         if program.objects.is_empty() {
             let entry_function = match program.entry_points.as_slice() {
                 [] => None,
@@ -227,7 +279,7 @@ impl<'db> Translator<'db> {
                 "Sonatina verification failed:\n{report}"
             )));
         }
-        Ok(module)
+        Ok((module, self.tags))
     }
 
     fn declare_object_code(
@@ -344,7 +396,7 @@ impl<'db> Translator<'db> {
         scope: &str,
         functions: &[HullFunction<'db>],
         _stmts: &[hull::Stmt<'db>],
-        _span: hir::span::Span<'db>,
+        span: hir::span::Span<'db>,
     ) -> Result<(), TranslationError> {
         for function in functions {
             let args = function
@@ -366,6 +418,32 @@ impl<'db> Translator<'db> {
                 .insert(key(scope, function.name.as_str()), func);
             self.function_returns
                 .insert(key(scope, function.name.as_str()), function.ret.clone());
+            if self.stamp_origins {
+                // A function of the source has the name that the source gives it.
+                // A function that the compiler made has its Hull name and no
+                // declaration: the range of a generated function is the text it
+                // was made for, and a helper has no text. A lifted lambda, which
+                // the source writes but does not name, has no identifier, and its
+                // declaration is its text. So every function has one of the two.
+                let name = function.name.as_str();
+                let helper = self.helper_names.contains(name);
+                let identifier =
+                    self.source_names.get(name).cloned().or_else(|| {
+                        (helper || function.generated.is_some()).then(|| name.to_owned())
+                    });
+                let definition = if helper {
+                    None
+                } else {
+                    function_origin(function).resolve(self.db)
+                };
+                self.tags.functions.push(FunctionInfo {
+                    symbol,
+                    kind: FunctionKind::Called,
+                    identifier,
+                    definition,
+                    entry_block: None,
+                });
+            }
         }
         let entry_symbol = entry_symbol(scope);
         let entry = self
@@ -373,6 +451,19 @@ impl<'db> Translator<'db> {
             .declare_function(Signature::new_unit(&entry_symbol, Linkage::Public, &[]))
             .map_err(|err| TranslationError::new(format!("failed to declare entry: {err}")))?;
         self.entries.insert(scope.to_owned(), entry);
+        if self.stamp_origins {
+            self.tags.functions.push(FunctionInfo {
+                symbol: entry_symbol,
+                kind: FunctionKind::SectionEntry,
+                identifier: Some(scope.to_owned()),
+                definition: Origin::Generated {
+                    reason: GeneratedReason::Entry,
+                    context: span,
+                }
+                .resolve(self.db),
+                entry_block: None,
+            });
+        }
         Ok(())
     }
 
@@ -480,10 +571,12 @@ impl<'db> Translator<'db> {
                     function.name.as_str()
                 ))
             })?;
-        let mut lowerer = FunctionLowerer::new(self, scope, func_ref, function.ret.clone());
+        let mut lowerer =
+            FunctionLowerer::new(self, scope, func_ref, function.ret.clone(), Some(function));
         for (index, arg) in function.args.iter().enumerate() {
             let value = lowerer.fb.func.arg_values[index];
             lowerer.bind_parameter(arg.name.as_str(), &arg.ty, value)?;
+            lowerer.add_binder(arg.binder, arg.name.as_str());
         }
         let terminated = lowerer.lower_stmts(&function.body)?;
         lowerer.finish(terminated)
@@ -498,7 +591,7 @@ impl<'db> Translator<'db> {
     ) -> Result<(), TranslationError> {
         let func_ref = self.entry(scope)?;
         let unit = HullTy::unit(span);
-        let mut lowerer = FunctionLowerer::new(self, scope, func_ref, unit);
+        let mut lowerer = FunctionLowerer::new(self, scope, func_ref, unit, None);
         let mut terminated = lowerer.lower_stmts(stmts)?;
         if !terminated && let Some(main) = entry_function {
             let callee = lowerer
@@ -567,6 +660,14 @@ struct YulFunctionDecl {
     returns: usize,
 }
 
+/// One entry in a lowering scope's binder frame: either a visible source
+/// binding or a name hidden by an inner inline-assembly `let`.
+#[derive(Debug, Clone)]
+enum FrameBinder {
+    Source(u32, String),
+    Hidden(String),
+}
+
 struct FunctionLowerer<'a, 'db> {
     module: &'a mut Translator<'db>,
     scope: String,
@@ -578,6 +679,24 @@ struct FunctionLowerer<'a, 'db> {
     continue_targets: Vec<BlockId>,
     yul_functions: Vec<HashMap<String, YulFunctionDecl>>,
     yul_returns: Option<Vec<Variable>>,
+    /// The Hull function being lowered, or `None` for object-level code. Inline
+    /// Yul functions keep the Hull function that contains their `assembly`
+    /// block. Statements are stamped by `hull::origin::stmt_origin`, which
+    /// needs it to apply the generated-code rule.
+    function: Option<&'a HullFunction<'db>>,
+    /// Instructions a finished statement has taken, whether it stamped them or
+    /// left them unmapped.
+    claimed: HashSet<InstId>,
+    func_ref: FuncRef,
+    /// The source bindings declared in each open scope, and names hidden by
+    /// inner inline-assembly `let` declarations, in the order they became
+    /// active. Frames follow [`Self::scopes`], and the body and the step of a
+    /// loop have frames of their own.
+    binder_frames: Vec<Vec<FrameBinder>>,
+    /// The set of all bindings in `binder_frames`.
+    visible: SetId,
+    /// Which value held each binding, as lowering saw it (see `values`).
+    trace: ValueTrace,
 }
 
 impl<'a, 'db> FunctionLowerer<'a, 'db> {
@@ -586,10 +705,12 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         scope: &str,
         func_ref: FuncRef,
         ret: HullTy<'db>,
+        function: Option<&'a HullFunction<'db>>,
     ) -> Self {
         let mut fb = module.builder.func_builder::<InstInserter>(func_ref);
         let entry = fb.append_block();
         fb.switch_to_block(entry);
+        let visible = module.tags.intern(&[]);
         Self {
             module,
             scope: scope.to_owned(),
@@ -601,6 +722,12 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
             continue_targets: Vec::new(),
             yul_functions: Vec::new(),
             yul_returns: None,
+            function,
+            claimed: HashSet::new(),
+            func_ref,
+            binder_frames: vec![Vec::new()],
+            visible,
+            trace: ValueTrace::default(),
         }
     }
 
@@ -610,8 +737,9 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         func_ref: FuncRef,
         span: hir::span::Span<'db>,
         yul_functions: Vec<HashMap<String, YulFunctionDecl>>,
+        function: Option<&'a HullFunction<'db>>,
     ) -> Self {
-        let mut lowerer = Self::new(module, scope, func_ref, HullTy::unit(span));
+        let mut lowerer = Self::new(module, scope, func_ref, HullTy::unit(span), function);
         lowerer.yul_functions = yul_functions;
         lowerer.yul_returns = Some(Vec::new());
         lowerer
@@ -629,6 +757,8 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                     .insert_inst_no_result(Return::new_single(self.module.inst_set(), value));
             }
         }
+        self.mark_returns();
+        self.label_values();
         self.fb.seal_all();
         self.fb.finish();
         Ok(())
@@ -638,19 +768,113 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         if !terminated {
             self.emit_yul_return()?;
         }
+        self.mark_returns();
+        self.label_values();
         self.fb.seal_all();
         self.fb.finish();
         Ok(())
     }
 
+    /// Records which instructions return from the function. The byte map says it
+    /// of their opcodes whether or not a statement gave them an origin, because
+    /// the implicit return at the end of a function has none.
+    fn mark_returns(&mut self) {
+        if !self.module.stamp_origins {
+            return;
+        }
+        for index in 0..self.fb.func.dfg.num_insts() {
+            let inst = InstId(index as u32);
+            if self.fb.func.dfg.is_return(inst) {
+                self.module.tags.returns.insert((self.func_ref, inst));
+            }
+        }
+    }
+
+    /// Records that the instruction just inserted is a revert, so that the byte
+    /// map says it of its opcode.
+    fn mark_revert(&mut self) {
+        if !self.module.stamp_origins {
+            return;
+        }
+        if let Some(inst) = self.fb.last_inst() {
+            self.module.tags.reverts.insert((self.func_ref, inst));
+        }
+    }
+
+    /// Labels the values that hold source bindings, and records the labels in the
+    /// tags of the function's instructions. Runs before the SSA builder seals its
+    /// blocks, so that a phi it then removes as trivial hands its labels on. It
+    /// adds no instruction and changes no operand.
+    fn label_values(&mut self) {
+        if !self.module.stamp_origins {
+            return;
+        }
+        let module = &mut *self.module;
+        self.trace.label(
+            &mut self.fb,
+            &mut module.tags,
+            self.func_ref,
+            &mut module.next_label,
+        );
+    }
+
+    /// `FunctionBuilder::def_var`, which also notes the value for the debug
+    /// labels.
+    fn def_var(&mut self, var: Variable, value: ValueId) {
+        self.fb.def_var(var, value);
+        if self.module.stamp_origins
+            && let Some(block) = self.fb.current_block()
+        {
+            self.trace
+                .note_def(block, var, self.fb.func.dfg.num_insts(), value);
+        }
+    }
+
+    /// `FunctionBuilder::use_var`, which also notes the value for the debug
+    /// labels. The value is what the builder returned: nothing is read that the
+    /// program did not read.
+    fn use_var(&mut self, var: Variable) -> ValueId {
+        let value = self.fb.use_var(var);
+        if self.module.stamp_origins
+            && let Some(block) = self.fb.current_block()
+        {
+            self.trace
+                .note_use(block, var, self.fb.func.dfg.num_insts(), value);
+        }
+        value
+    }
+
+    /// Clears any earlier debug value for `var` at the current instruction
+    /// index without changing the IR. Used for uninitialized declarations so
+    /// their synthetic default zero is not advertised as a constant value.
+    fn note_unknown(&mut self, var: Variable) {
+        if self.module.stamp_origins
+            && let Some(block) = self.fb.current_block()
+        {
+            self.trace
+                .note_unknown(block, var, self.fb.func.dfg.num_insts());
+        }
+    }
+
+    /// Records an assignment `var = src` whose definite initialization depends
+    /// on whether `src` is definitely initialized on every path reaching here.
+    fn note_copy(&mut self, var: Variable, src: Variable, value: ValueId) {
+        if self.module.stamp_origins
+            && let Some(block) = self.fb.current_block()
+        {
+            self.trace
+                .note_copy(block, var, self.fb.func.dfg.num_insts(), src, value);
+        }
+    }
+
     fn emit_yul_return(&mut self) -> Result<(), TranslationError> {
         let returns = self
             .yul_returns
-            .as_ref()
+            .clone()
             .ok_or_else(|| TranslationError::new("inline Yul `leave` outside a Yul function"))?;
         let values = returns
             .iter()
-            .map(|var| self.fb.use_var(*var))
+            .map(|var| self.use_var(*var))
             .collect::<SmallVec<[ValueId; 2]>>();
         self.fb.insert_return_values(&values);
         Ok(())
@@ -664,7 +888,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
     ) -> Result<(), TranslationError> {
         let ty = self.module.lower_ty(hull_ty)?;
         let var = self.fb.declare_var(ty);
-        self.fb.def_var(var, value);
+        self.def_var(var, value);
         self.insert_binding(
             name,
             Binding {
@@ -685,6 +909,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         let var = self.fb.declare_var(ty);
         let initial = zero_for_type(&mut self.fb, self.module.inst_set(), ty);
         self.fb.def_var(var, initial);
+        self.note_unknown(var);
         let binding = Binding {
             var,
             ty,
@@ -702,7 +927,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
     ) -> Result<(), TranslationError> {
         let binding = self.declare_binding(name, hull_ty)?;
         let value = self.coerce(value, binding.ty)?;
-        self.fb.def_var(binding.var, value);
+        self.def_var(binding.var, value);
         Ok(())
     }
 
@@ -723,10 +948,110 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
 
     fn push_scope(&mut self) {
         self.scopes.push(HashMap::new());
+        self.push_frame();
     }
 
     fn pop_scope(&mut self) {
         self.scopes.pop();
+        self.pop_frame();
+    }
+
+    fn push_frame(&mut self) {
+        self.binder_frames.push(Vec::new());
+    }
+
+    /// Leaves a scope of source bindings. The bindings that were declared in it
+    /// are no longer visible after the last instruction made so far.
+    fn pop_frame(&mut self) {
+        let declared = self
+            .binder_frames
+            .pop()
+            .is_some_and(|frame| !frame.is_empty());
+        if declared {
+            self.refresh_visible();
+            self.retag_last();
+        }
+    }
+
+    fn refresh_visible(&mut self) {
+        let mut hidden = HashSet::new();
+        let mut set = Vec::new();
+        for entry in self.binder_frames.iter().flatten().rev() {
+            match entry {
+                FrameBinder::Hidden(name) => {
+                    hidden.insert(name.as_str());
+                }
+                FrameBinder::Source(id, name) => {
+                    if !hidden.contains(name.as_str()) {
+                        set.push(*id);
+                    }
+                }
+            }
+        }
+        set.reverse();
+        self.visible = self.module.tags.intern(&set);
+    }
+
+    /// Makes the source binding visible, in the innermost scope, from here on.
+    /// Returns whether there is one. Nothing is tracked unless instructions carry
+    /// origins.
+    fn add_binder(&mut self, binder: DebugBinder, name: &str) -> bool {
+        let Some(BinderId(id)) = binder.0 else {
+            return false;
+        };
+        if !self.module.stamp_origins {
+            return false;
+        }
+        // A binding of one word can have a value label; others have none.
+        if let Ok(binding) = self.lookup(name)
+            && binding.ty.is_integral()
+        {
+            self.trace.bind(id, binding.var);
+        }
+        self.binder_frames
+            .last_mut()
+            .expect("binder frames are never empty")
+            .push(FrameBinder::Source(id, name.to_owned()));
+        self.refresh_visible();
+        true
+    }
+
+    /// Hides outer source bindings with the given names while an inner
+    /// inline-assembly `let` scope is active.
+    fn hide_yul_names(&mut self, names: &[String]) -> bool {
+        if !self.module.stamp_origins || names.is_empty() {
+            return false;
+        }
+        let frame = self
+            .binder_frames
+            .last_mut()
+            .expect("binder frames are never empty");
+        for name in names {
+            frame.push(FrameBinder::Hidden(name.clone()));
+        }
+        self.refresh_visible();
+        true
+    }
+
+    /// States that the instruction made last in the current block completes with
+    /// the bindings that are visible now. The change in what is visible executes
+    /// nothing, so the state after that instruction is the state at this point.
+    /// A block with no instruction yet, or one that ends in a terminator or in
+    /// an instruction without an origin, is left alone: the change then shows from
+    /// the next instruction on.
+    fn retag_last(&mut self) {
+        if !self.module.stamp_origins {
+            return;
+        }
+        let Some(inst) = self.fb.last_inst() else {
+            return;
+        };
+        if self.fb.is_terminator(inst) {
+            return;
+        }
+        if let Some(tag) = self.module.tags.insts.get_mut(&(self.func_ref, inst)) {
+            tag.after = self.visible;
+        }
     }
 
     fn lower_stmts(&mut self, stmts: &[HullStmt<'db>]) -> Result<bool, TranslationError> {
@@ -738,15 +1063,129 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         Ok(false)
     }
 
+    /// Lowers one statement, then stamps the instructions it created with the
+    /// statement's origin. Nested statements are lowered and stamped first, so
+    /// an enclosing statement only claims what its children did not (loop
+    /// headers, branches, join code).
     fn lower_stmt(&mut self, stmt: &HullStmt<'db>) -> Result<bool, TranslationError> {
+        let start = self.visible;
+        let watermark = self.fb.func.dfg.num_insts();
+        let result = self.lower_stmt_inner(stmt);
+        let leaves_scopes = matches!(stmt.kind, StmtKind::Break | StmtKind::Continue);
+        self.stamp_insts_since(watermark, stmt.span, start, leaves_scopes);
+        if matches!(result, Ok(false)) {
+            let (binds, name) = match &stmt.kind {
+                StmtKind::Let { binds, name, .. } => (*binds, name.as_str()),
+                StmtKind::Assign { binds, lhs, .. } => {
+                    (*binds, assignment_path(lhs).map_or("", |(name, _)| name))
+                }
+                _ => (DebugBinder::default(), ""),
+            };
+            if self.add_binder(binds, name) {
+                self.retag_last();
+            }
+        }
+        result
+    }
+
+    /// Gives every instruction created since `watermark` that no nested
+    /// statement has taken the origin of a statement at `span`. A zero-width
+    /// span has no origin: it takes the instructions and leaves them unmapped,
+    /// so an enclosing statement does not claim them. Code that no statement
+    /// made (the implicit return, the fall-through stop, phis made when blocks
+    /// are sealed) is never stamped and stays unmapped.
+    fn stamp_insts_since(
+        &mut self,
+        watermark: usize,
+        span: hir::span::Span<'db>,
+        visible: SetId,
+        leaves_scopes: bool,
+    ) {
+        if !self.module.stamp_origins || self.fb.func.dfg.num_insts() == watermark {
+            return;
+        }
+        let origin = stmt_origin(self.function, span)
+            .resolve(self.module.db)
+            .map(|origin| Arc::<str>::from(origin.encode()));
+        self.stamp_insts(watermark, origin, visible, leaves_scopes);
+    }
+
+    /// Gives every instruction created since `watermark` that no nested
+    /// statement has taken `origin`, or leaves it unmapped when there is none.
+    fn stamp_insts(
+        &mut self,
+        watermark: usize,
+        origin: Option<Arc<str>>,
+        visible: SetId,
+        leaves_scopes: bool,
+    ) {
+        let end = self.fb.func.dfg.num_insts();
+        for index in watermark..end {
+            let inst = InstId(index as u32);
+            if !self.claimed.insert(inst) {
+                continue;
+            }
+            if let Some(origin) = &origin {
+                self.fb
+                    .func
+                    .set_inst_frontend_origin(inst, Arc::clone(origin));
+                let dfg = &self.fb.func.dfg;
+                let frame = if dfg.is_call(inst) {
+                    Frame::Call
+                } else if dfg.is_return(inst) {
+                    Frame::Return
+                } else if leaves_scopes {
+                    Frame::Jump
+                } else {
+                    Frame::Plain
+                };
+                self.module.tags.insts.insert(
+                    (self.func_ref, inst),
+                    InstTag {
+                        before: visible,
+                        after: visible,
+                        frame,
+                        before_values: Vec::new(),
+                        after_values: Vec::new(),
+                    },
+                );
+            }
+        }
+    }
+
+    /// Gives the instruction of a call made since `watermark` the origin of the
+    /// call expression at `span`, so that it is not left to the statement that
+    /// contains the expression. The instructions that compute the arguments were
+    /// made before the call and keep what the statement gives them; the opcodes
+    /// that place the arguments for the call belong to the call, and so to the
+    /// call expression. A call expression with no range of its own (a zero-width
+    /// span) is left to the statement.
+    fn stamp_call(&mut self, watermark: usize, span: hir::span::Span<'db>) {
+        if !self.module.stamp_origins {
+            return;
+        }
+        if let Some(origin) = stmt_origin(self.function, span).resolve(self.module.db) {
+            let origin = Arc::<str>::from(origin.encode());
+            self.stamp_insts(watermark, Some(origin), self.visible, false);
+        }
+    }
+
+    fn lower_stmt_inner(&mut self, stmt: &HullStmt<'db>) -> Result<bool, TranslationError> {
         match &stmt.kind {
-            StmtKind::Let { name, ty } => {
+            StmtKind::Let { name, ty, .. } => {
                 self.declare_binding(name.as_str(), ty)?;
                 Ok(false)
             }
-            StmtKind::Assign { lhs, rhs } => {
+            StmtKind::Assign { lhs, rhs, .. } => {
+                let rhs_src = if self.module.stamp_origins
+                    && let ExprKind::Var(name) = &rhs.kind
+                {
+                    self.lookup(name.as_str()).ok().map(|binding| binding.var)
+                } else {
+                    None
+                };
                 let value = self.lower_expr(rhs)?;
-                self.assign(lhs, value)?;
+                self.assign(lhs, value, rhs_src)?;
                 Ok(false)
             }
             StmtKind::Expr(expr) => {
@@ -793,7 +1232,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                 cond,
                 post,
                 body,
-            } => self.lower_for(init, cond, post, body),
+            } => self.lower_for(stmt.span, init, cond, post, body),
             StmtKind::Break => {
                 let target = self
                     .break_targets
@@ -816,7 +1255,8 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                 target,
                 scrutinee,
                 alts,
-            } => self.lower_match(target, scrutinee, alts),
+                condition,
+            } => self.lower_match(stmt.span, target, scrutinee, alts, condition.0),
             StmtKind::Assembly(stmts) => self.lower_yul_stmts(stmts),
             StmtKind::Revert(message) => {
                 let bytes = message.as_bytes();
@@ -837,6 +1277,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                 ));
                 self.fb
                     .insert_inst_no_result(EvmRevert::new(self.module.inst_set(), zero, size));
+                self.mark_revert();
                 Ok(true)
             }
             StmtKind::Comment(_) => Ok(false),
@@ -847,10 +1288,10 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         match &expr.kind {
             ExprKind::Word(value) => self.word_value(value),
             ExprKind::Bool(value) => Ok(self.fb.make_imm_value(*value)),
-            ExprKind::Unit => Ok(self.fb.make_undef_value(Type::Unit)),
+            ExprKind::Unit => Ok(self.fb.func.dfg.make_zero_const(Type::Unit)),
             ExprKind::Var(name) => {
                 let binding = self.lookup(name.as_str())?;
-                Ok(self.fb.use_var(binding.var))
+                Ok(self.use_var(binding.var))
             }
             ExprKind::Pair(lhs, rhs) => {
                 let ty = self.module.lower_ty(&expr.ty)?;
@@ -861,7 +1302,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                 let rhs = self.lower_expr(rhs)?;
                 let rhs_target = self.module.lower_ty(rhs_ty)?;
                 let rhs = self.coerce(rhs, rhs_target)?;
-                let mut value = self.fb.make_undef_value(ty);
+                let mut value = self.fb.func.dfg.make_zero_const(ty);
                 let zero = self.index_value(0);
                 value = self.fb.insert_inst(
                     InsertValue::new(self.module.inst_set(), value, zero, lhs),
@@ -920,12 +1361,15 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                 {
                     let ret = self.module.lower_ty(&expr.ty)?;
                     let call = Call::new(self.module.inst_set(), func, values);
-                    if ret == Type::Unit {
+                    let watermark = self.fb.func.dfg.num_insts();
+                    let result = if ret == Type::Unit {
                         self.fb.insert_inst_no_result(call);
-                        Ok(self.fb.make_undef_value(Type::Unit))
+                        self.fb.func.dfg.make_zero_const(Type::Unit)
                     } else {
-                        Ok(self.fb.insert_inst(call, ret))
-                    }
+                        self.fb.insert_inst(call, ret)
+                    };
+                    self.stamp_call(watermark, expr.span);
+                    Ok(result)
                 } else {
                     self.lower_builtin_call(callee.as_str(), &values, &expr.ty)
                 }
@@ -939,16 +1383,28 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         }
     }
 
-    fn assign(&mut self, lhs: &HullExpr<'db>, value: ValueId) -> Result<(), TranslationError> {
+    fn assign(
+        &mut self,
+        lhs: &HullExpr<'db>,
+        value: ValueId,
+        rhs_src: Option<Variable>,
+    ) -> Result<(), TranslationError> {
         let (name, path) = assignment_path(lhs)?;
         let binding = self.lookup(name)?;
         let value = if path.is_empty() {
             self.coerce(value, binding.ty)?
         } else {
-            let root = self.fb.use_var(binding.var);
+            let root = self.use_var(binding.var);
             self.insert_at_path(root, &binding.hull_ty, &path, value)?
         };
-        self.fb.def_var(binding.var, value);
+        if let Some(src) = rhs_src
+            && path.is_empty()
+        {
+            self.fb.def_var(binding.var, value);
+            self.note_copy(binding.var, src, value);
+        } else {
+            self.def_var(binding.var, value);
+        }
         Ok(())
     }
 
@@ -993,7 +1449,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         let ty = self.module.lower_ty(result_ty)?;
         let result = self.fb.declare_var(ty);
         let initial = zero_for_type(&mut self.fb, self.module.inst_set(), ty);
-        self.fb.def_var(result, initial);
+        self.def_var(result, initial);
         let then_block = self.fb.append_block();
         let else_block = self.fb.append_block();
         let done = self.fb.append_block();
@@ -1002,15 +1458,15 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         self.fb.switch_to_block(then_block);
         let then_value = self.lower_expr(then_expr)?;
         let then_value = self.coerce(then_value, ty)?;
-        self.fb.def_var(result, then_value);
+        self.def_var(result, then_value);
         self.emit_jump(done);
         self.fb.switch_to_block(else_block);
         let else_value = self.lower_expr(else_expr)?;
         let else_value = self.coerce(else_value, ty)?;
-        self.fb.def_var(result, else_value);
+        self.def_var(result, else_value);
         self.emit_jump(done);
         self.fb.switch_to_block(done);
-        Ok(self.fb.use_var(result))
+        Ok(self.use_var(result))
     }
 
     /// Record edges at their single emission point so continuation reachability
@@ -1058,6 +1514,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
 
     fn lower_for(
         &mut self,
+        span: hir::span::Span<'db>,
         init: &[HullStmt<'db>],
         cond: &HullExpr<'db>,
         post: &[HullStmt<'db>],
@@ -1068,6 +1525,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
             self.pop_scope();
             return Ok(true);
         }
+        let after_init = self.fb.func.dfg.num_insts();
         let header = self.fb.append_block();
         let body_block = self.fb.append_block();
         let post_block = self.fb.append_block();
@@ -1079,33 +1537,68 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         self.fb.switch_to_block(body_block);
         self.break_targets.push(done);
         self.continue_targets.push(post_block);
+        // The body and the step are scopes of the source, though they share the
+        // loop's scope here.
+        self.push_frame();
         let body_terminated = self.lower_stmts(body)?;
+        self.pop_frame();
         self.continue_targets.pop();
         self.break_targets.pop();
         if !body_terminated {
             self.emit_jump(post_block);
         }
-        if self.switch_to_reachable_block(post_block) && !self.lower_stmts(post)? {
-            self.emit_jump(header);
+        if self.switch_to_reachable_block(post_block) {
+            self.push_frame();
+            let post_terminated = self.lower_stmts(post)?;
+            self.pop_frame();
+            if !post_terminated {
+                self.emit_jump(header);
+            }
         }
+        self.stamp_insts_since(after_init, span, self.visible, false);
         self.fb.switch_to_block(done);
         self.pop_scope();
         Ok(false)
     }
 
+    /// Lowers a `match`, a statement at `stmt_span`. The scrutinee is located at
+    /// its own text, each test at the pattern of its alternative, and the read of
+    /// the payload and the bindings of an alternative at the pattern that they
+    /// belong to. A Hull `match` that stands for a source `if` gives the span of
+    /// its `condition`, which replaces all of these: the test, the payload read and
+    /// the bindings are located at the condition, as the `if` has no patterns.
+    ///
+    /// The jumps that leave an arm, and the unreachable end of a `match` whose
+    /// arms all leave, have no text: the range of the whole statement also covers
+    /// the arms, and code after an arm must not show it again.
+    ///
+    /// Code that the compiler generated is not source text. Everything in a
+    /// `match` of a generated function is left to the statement, which gives it
+    /// the generated origin, whatever spans the patterns of the `match` have.
     fn lower_match(
         &mut self,
+        stmt_span: hir::span::Span<'db>,
         target: &HullTy<'db>,
         scrutinee: &HullExpr<'db>,
         alts: &[hull::Alt<'db>],
+        condition: Option<hir::span::Span<'db>>,
     ) -> Result<bool, TranslationError> {
+        let start = self.visible;
+        let source = matches!(stmt_origin(self.function, stmt_span), Origin::Source(_));
+        let unmapped = condition.is_some() || source;
+        let watermark = self.fb.func.dfg.num_insts();
         let value = self.lower_expr(scrutinee)?;
+        if unmapped {
+            self.stamp_insts_since(watermark, condition.unwrap_or(scrutinee.span), start, false);
+        }
         let done = self.fb.append_block();
         let mut exhaustive = false;
         for alt in alts {
             let arm = self.fb.append_block();
             let catch_all = matches!(&alt.pat.kind, PatKind::Wildcard | PatKind::Var(_));
             let next = (!catch_all).then(|| self.fb.append_block());
+            let test = condition.unwrap_or(alt.pat.span);
+            let watermark = self.fb.func.dfg.num_insts();
             if catch_all {
                 exhaustive = true;
                 self.emit_jump(arm);
@@ -1118,17 +1611,24 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                     }
                 }
             }
+            if unmapped {
+                self.stamp_insts_since(watermark, test, start, false);
+            }
             self.fb.switch_to_block(arm);
             self.push_scope();
+            let watermark = self.fb.func.dfg.num_insts();
             let (binder_ty, binder_value) = self.pattern_payload(value, target, &alt.pat.kind)?;
             self.bind_value(alt.binder.as_str(), &binder_ty, binder_value)?;
             if let PatKind::Var(name) = &alt.pat.kind {
                 self.bind_value(name.as_str(), target, value)?;
             }
+            if unmapped {
+                self.stamp_insts_since(watermark, condition.unwrap_or(alt.span), start, false);
+            }
             let terminated = self.lower_stmts(&alt.body)?;
             self.pop_scope();
             if !terminated {
-                self.emit_jump(done);
+                self.emit_jump_to_done(done, unmapped);
             }
             if let Some(next) = next {
                 self.fb.switch_to_block(next);
@@ -1137,9 +1637,29 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
             }
         }
         if !exhaustive {
-            self.emit_jump(done);
+            self.emit_jump_to_done(done, unmapped);
         }
-        Ok(!self.switch_to_reachable_block(done))
+        let watermark = self.fb.func.dfg.num_insts();
+        let reachable = self.switch_to_reachable_block(done);
+        if unmapped {
+            // The `Unreachable` that ends a `match` whose arms all leave.
+            for index in watermark..self.fb.func.dfg.num_insts() {
+                self.claimed.insert(InstId(index as u32));
+            }
+        }
+        Ok(!reachable)
+    }
+
+    /// Emits the jump that ends an arm of a `match`. With `unmapped`, no
+    /// enclosing statement may claim it, so it stays without an origin.
+    fn emit_jump_to_done(&mut self, done: BlockId, unmapped: bool) {
+        let watermark = self.fb.func.dfg.num_insts();
+        self.emit_jump(done);
+        if unmapped {
+            for index in watermark..self.fb.func.dfg.num_insts() {
+                self.claimed.insert(InstId(index as u32));
+            }
+        }
     }
 
     fn pattern_condition(
@@ -1204,7 +1724,10 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         let (lhs, rhs) = sum_parts(target)?;
         let payload = if index == 0 { lhs } else { rhs };
         if is_bool_like(target) || is_unit_ty(payload) {
-            return Ok((payload.clone(), self.fb.make_undef_value(Type::Unit)));
+            return Ok((
+                payload.clone(),
+                self.fb.func.dfg.make_zero_const(Type::Unit),
+            ));
         }
         let variant = self.variant_ref(target, index)?;
         self.fb.insert_inst_no_result(EnumAssertVariant::new(
@@ -1251,7 +1774,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
 
         let result = self.fb.declare_var(Type::I1);
         let initial = self.fb.make_imm_value(false);
-        self.fb.def_var(result, initial);
+        self.def_var(result, initial);
         let right = self.fb.append_block();
         let not_right = self.fb.append_block();
         let done = self.fb.append_block();
@@ -1260,14 +1783,14 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         self.fb.switch_to_block(right);
         let (rhs, nested) = self.extract_variant(value, target, 1)?;
         let nested_cond = self.in_k_condition(nested, &rhs, index - 1)?;
-        self.fb.def_var(result, nested_cond);
+        self.def_var(result, nested_cond);
         self.emit_jump(done);
         self.fb.switch_to_block(not_right);
         let false_value = self.fb.make_imm_value(false);
-        self.fb.def_var(result, false_value);
+        self.def_var(result, false_value);
         self.emit_jump(done);
         self.fb.switch_to_block(done);
-        Ok(self.fb.use_var(result))
+        Ok(self.use_var(result))
     }
 
     fn extract_in_k(
@@ -1449,8 +1972,8 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         let result_ty = self.module.lower_ty(result)?;
         match self.lower_evm_builtin(name, args)? {
             BuiltinOutcome::Value(value) => self.coerce(value, result_ty),
-            BuiltinOutcome::Unit => Ok(self.fb.make_undef_value(Type::Unit)),
-            BuiltinOutcome::Terminated => Ok(self.fb.make_undef_value(Type::Unit)),
+            BuiltinOutcome::Unit => Ok(self.fb.func.dfg.make_zero_const(Type::Unit)),
+            BuiltinOutcome::Terminated => Ok(self.fb.func.dfg.make_zero_const(Type::Unit)),
         }
     }
 
@@ -1496,6 +2019,15 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                         "failed to declare inline Yul function `{source_name}`: {err}"
                     ))
                 })?;
+            if self.module.stamp_origins {
+                self.module.tags.functions.push(FunctionInfo {
+                    symbol,
+                    kind: FunctionKind::Called,
+                    identifier: Some(source_name),
+                    definition: stmt_origin(self.function, stmt.span).resolve(self.module.db),
+                    entry_block: None,
+                });
+            }
             declaration.insert(YulFunctionDecl {
                 func,
                 params: params.len(),
@@ -1551,6 +2083,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
             declaration.func,
             span,
             visible_functions,
+            self.function,
         );
         let word = HullTy::word(span);
         for (index, param) in params.iter().enumerate() {
@@ -1585,9 +2118,39 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
     }
 
     fn lower_yul_stmt(&mut self, stmt: &YulStmt<'db>) -> Result<bool, TranslationError> {
+        let start = self.visible;
+        let watermark = self.fb.func.dfg.num_insts();
+        let result = self.lower_yul_stmt_inner(stmt);
+        self.stamp_insts_since(watermark, stmt.span, start, false);
+        if matches!(result, Ok(false))
+            && let YulStmtKind::Let { names, .. } = &stmt.kind
+        {
+            let hidden = names
+                .iter()
+                .map(|name| self.yul_name(name))
+                .collect::<Vec<_>>();
+            if self.hide_yul_names(&hidden) {
+                self.retag_last();
+            }
+        }
+        result
+    }
+
+    fn lower_yul_stmt_inner(&mut self, stmt: &YulStmt<'db>) -> Result<bool, TranslationError> {
         match &stmt.kind {
             YulStmtKind::Block(stmts) => self.lower_yul_stmts(stmts),
             YulStmtKind::Let { names, init } => {
+                let rhs_src = if self.module.stamp_origins
+                    && names.len() == 1
+                    && let Some(expr) = init
+                    && let YulExprKind::Ident(src_name) = &expr.kind
+                {
+                    self.lookup(&self.yul_name(src_name))
+                        .ok()
+                        .map(|binding| binding.var)
+                } else {
+                    None
+                };
                 let values = match init {
                     Some(expr) => match self.lower_yul_expr_outcome(expr)? {
                         YulExprOutcome::Values(values) => values,
@@ -1612,12 +2175,27 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                     let binding = self.declare_binding(&name, &ty)?;
                     if let Some(value) = values.get(index).copied() {
                         let value = self.coerce(value, Type::I256)?;
-                        self.fb.def_var(binding.var, value);
+                        if let Some(src) = rhs_src {
+                            self.fb.def_var(binding.var, value);
+                            self.note_copy(binding.var, src, value);
+                        } else {
+                            self.def_var(binding.var, value);
+                        }
                     }
                 }
                 Ok(false)
             }
             YulStmtKind::Assign { names, value } => {
+                let rhs_src = if self.module.stamp_origins
+                    && names.len() == 1
+                    && let YulExprKind::Ident(src_name) = &value.kind
+                {
+                    self.lookup(&self.yul_name(src_name))
+                        .ok()
+                        .map(|binding| binding.var)
+                } else {
+                    None
+                };
                 let values = match self.lower_yul_expr_outcome(value)? {
                     YulExprOutcome::Values(values) => values,
                     YulExprOutcome::Terminated => {
@@ -1637,7 +2215,12 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                     let name = self.yul_name(name);
                     let binding = self.lookup(&name)?;
                     let value = self.coerce(value, binding.ty)?;
-                    self.fb.def_var(binding.var, value);
+                    if let Some(src) = rhs_src {
+                        self.fb.def_var(binding.var, value);
+                        self.note_copy(binding.var, src, value);
+                    } else {
+                        self.def_var(binding.var, value);
+                    }
                 }
                 Ok(false)
             }
@@ -1679,6 +2262,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                     self.pop_scope();
                     return Ok(true);
                 }
+                let after_init = self.fb.func.dfg.num_insts();
                 let header = self.fb.append_block();
                 let body_block = self.fb.append_block();
                 let post_block = self.fb.append_block();
@@ -1700,6 +2284,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                 if self.switch_to_reachable_block(post_block) && !self.lower_yul_stmts(post)? {
                     self.emit_jump(header);
                 }
+                self.stamp_insts_since(after_init, stmt.span, self.visible, false);
                 self.fb.switch_to_block(done);
                 self.yul_functions.pop();
                 self.pop_scope();
@@ -1789,7 +2374,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
             }
             YulExprKind::Ident(name) => {
                 let binding = self.lookup(&self.yul_name(name))?;
-                let value = self.fb.use_var(binding.var);
+                let value = self.use_var(binding.var);
                 Ok(YulExprOutcome::Values(smallvec![
                     self.coerce(value, Type::I256)?
                 ]))
@@ -2405,6 +2990,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                     arg(0)?,
                     arg(1)?,
                 ));
+                self.mark_revert();
                 BuiltinOutcome::Terminated
             }
             "stop" => {
@@ -2573,17 +3159,17 @@ fn zero_for_type(
     ty: Type,
 ) -> ValueId {
     if ty == Type::Unit {
-        return fb.make_undef_value(ty);
+        return fb.func.dfg.make_zero_const(ty);
     }
     let Type::Compound(compound_ref) = ty else {
         return fb.make_imm_value(Immediate::zero(ty));
     };
     let Some(compound) = ty.resolve_compound(fb.ctx()) else {
-        return fb.make_undef_value(ty);
+        return fb.func.dfg.make_zero_const(ty);
     };
     match compound {
         CompoundType::Struct(data) => {
-            let mut value = fb.make_undef_value(ty);
+            let mut value = fb.func.dfg.make_zero_const(ty);
             for (index, field_ty) in data.fields.into_iter().enumerate() {
                 let field = zero_for_type(fb, inst_set, field_ty);
                 let index = fb.make_imm_value(I256::from(index));
@@ -2592,7 +3178,7 @@ fn zero_for_type(
             value
         }
         CompoundType::Array { elem, len } => {
-            let mut value = fb.make_undef_value(ty);
+            let mut value = fb.func.dfg.make_zero_const(ty);
             for index in 0..len {
                 let field = zero_for_type(fb, inst_set, elem);
                 let index = fb.make_imm_value(I256::from(index));
@@ -2602,7 +3188,7 @@ fn zero_for_type(
         }
         CompoundType::Enum(data) => {
             let Some(variant) = data.variants.first() else {
-                return fb.make_undef_value(ty);
+                return fb.func.dfg.make_zero_const(ty);
             };
             let fields = variant
                 .fields
@@ -2618,7 +3204,7 @@ fn zero_for_type(
         CompoundType::Ptr(_)
         | CompoundType::ObjRef(_)
         | CompoundType::ConstRef(_)
-        | CompoundType::Func { .. } => fb.make_undef_value(ty),
+        | CompoundType::Func { .. } => fb.func.dfg.make_zero_const(ty),
     }
 }
 

@@ -208,7 +208,7 @@ impl<'db> Driver<'db> {
         driver
     }
 
-    pub(super) fn run(&mut self) -> SpecializeOutput<'db> {
+    pub(super) fn run(mut self) -> SpecializeOutput<'db> {
         let (contracts, roots) = self.collect_roots();
         let root_names = roots
             .iter()
@@ -228,31 +228,7 @@ impl<'db> Driver<'db> {
         for adt in self.adts.keys() {
             items.push(MonoItem::Adt(*adt));
         }
-        for key in &self.spec_order {
-            if let Some(fun) = self.mono_funs.get(key) {
-                items.push(MonoItem::Function(fun.clone()));
-            }
-        }
-        for key in &self.synthetic_order {
-            if let Some(fun) = self.synthetic_funs.get(key) {
-                items.push(MonoItem::Function(fun.clone()));
-            }
-        }
-        for key in &self.derived_storage_order {
-            if let Some(fun) = self.derived_storage_funs.get(key) {
-                items.push(MonoItem::Function(fun.clone()));
-            }
-        }
-        for key in &self.derived_abi_order {
-            if let Some(fun) = self.derived_abi_funs.get(key) {
-                items.push(MonoItem::Function(fun.clone()));
-            }
-        }
-        for key in &self.derived_class_order {
-            if let Some(fun) = self.derived_class_funs.get(key) {
-                items.push(MonoItem::Function(fun.clone()));
-            }
-        }
+        items.extend(self.function_items());
 
         let mut module = MonoModule {
             module: self.module.def_id_value(self.db),
@@ -263,19 +239,28 @@ impl<'db> Driver<'db> {
         // Install canonical ABI selectors before partial evaluation can
         // propagate the candidate into comparisons or inline the helper.
         patch_runtime_dispatch_selectors(self.db, &mut module, &self.dispatch_selector_overrides);
-        let (module, mut eval_diagnostics) = evaluate_module(
-            self.db,
-            module,
-            EvaluateOptions {
-                fuel: self.options.eval_fuel,
-                inline_depth: self.options.max_depth,
-            },
-        );
-        self.diagnostics.append(&mut eval_diagnostics);
+        let record = self.options.record_field_slots;
+        let options = EvaluateOptions {
+            fuel: self.options.eval_fuel,
+            inline_depth: self.options.max_depth,
+            // The sizes are noted for the check in `record_field_slots`.
+            track_field_offsets: record,
+        };
+        let mut evaluated = evaluate_module(self.db, module, options);
+        self.diagnostics.append(&mut evaluated.diagnostics);
+        let diagnostics = std::mem::take(&mut self.diagnostics);
+        // Recording consumes the driver, and the diagnostics are already out of
+        // it, so nothing that recording specializes or reports can reach the
+        // output.
+        let module = if record {
+            self.record_field_slots(evaluated.module, &evaluated.folded_field_offsets, options)
+        } else {
+            evaluated.module
+        };
 
         SpecializeOutput {
             module,
-            diagnostics: std::mem::take(&mut self.diagnostics),
+            diagnostics,
         }
     }
 
@@ -612,6 +597,7 @@ impl<'db> Driver<'db> {
                 constructor: constructor_meta,
                 fallback: fallback_meta,
                 entries,
+                field_slots: MonoFieldSlots::Unrecorded,
             });
         }
 
@@ -722,7 +708,7 @@ impl<'db> Driver<'db> {
         name
     }
 
-    fn specialize_pending(&mut self, pending: PendingSpec<'db>) {
+    pub(super) fn specialize_pending(&mut self, pending: PendingSpec<'db>) {
         if self.mono_funs.contains_key(&pending.key) {
             return;
         }
