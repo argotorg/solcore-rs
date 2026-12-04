@@ -29,6 +29,7 @@ evalStatements, evalFunctionStatements : Frame → List StatementId → EvalM (C
 invokeBody      : Program → BodyInstance → EvidenceEnvironment → List Value → EvalM Value
 applyFunction   : Program → DeclarationInstantiation → EvidenceEnvironment → List Value →
                     EvalM Value
+applyValue      : Program → Dynamic.Value → List Dynamic.Value → EvalM Dynamic.Value
 ```
 
 The theorems have no premise about the program. For each function there is one for a run
@@ -47,7 +48,8 @@ that returns and one for a run that faults:
 
 and likewise `StatementExecutes` and `StatementFaults`, `StatementsExecute` and
 `StatementsFault`, `FunctionStatementsExecute` and `FunctionStatementsFault`, and
-`CallableApplies` and `CallableFaults` at `.global` for `applyFunction`.
+`CallableApplies` and `CallableFaults` at `.global` for `applyFunction`, and at a function's
+value or a builtin's for `applyValue`.
 
 A fault keeps its heap, as the fault judgments do, which is why `ExceptT` is outside `StateT`.
 
@@ -65,7 +67,7 @@ writes and allocation, literal values (`numericLiteralValue?` and its soundness 
 coercions, capture copies, pattern matching, the `owned` prefix of a requirement layout, the
 context after a binder, a body's instance (the substituted source, context and result type),
 an implementation head's substitution (found by matching, then tested), evidence closure,
-and the callee's dictionary.
+the callee's dictionary, and the body that a method call selects with its dictionary.
 
 **Tested** (a `Bool`, with `test … = true → Premise`): `OrdinaryRequirementLayout` (list
 equality); membership and names in the signatures; `DeclarationInstantiation.Valid` and
@@ -94,7 +96,11 @@ the origin of each entry of a callee's dictionary (`AssembledFrom`: the caller's
 any subtree of a root with that goal), the split of a direct call's coercions
 (`DirectCallProducesEvidence`), and the substitution of a generalized local's use
 (`LocalSchemeRuntimeInstantiation`). Under typing they are presumably unique (coherence),
-but that needs `ProgramWellFormed`. The function takes the first candidate that passes.
+but that needs `ProgramWellFormed`. The function takes the first candidate that passes, and
+each such choice is a named helper: `originate?` for an entry's origin (the first subtree of
+the first root that proves the goal, else the caller's entry), `findRequirement?`,
+`lookupEvidence?` and the `find…?` lookups of a program's lists for the first item with an
+identity.
 
 ## Is soundness enough
 
@@ -127,6 +133,32 @@ by zero), and is refused otherwise (`applyBinary`); a builtin function likewise 
 `builtinFault?` (`applyBuiltin`). The other fault rules of these forms are those that pass a
 fault up, and each is proved.
 
+## Method calls
+
+`selectMethod?` gives the body instance and the dictionary that a method call runs, and
+`selectMethod?_sound` gives `MethodSelected` from its result. In order:
+
+1. the call's first owned requirement is produced against the caller's dictionary, which
+   closes it; the result must be an implementation node of a declaration;
+2. `methodEntry?` finds that implementation, its trait, the method of the call's name and
+   the method's definition;
+3. `implementationSubstitution?` matches the implementation's head against the goal and
+   tests the result (`ImplementationHeadDetermines`);
+4. the method's own requirements are produced (`produceEnvironment?`) under that
+   substitution extended by the call's type arguments, and `assemble?` builds the callee's
+   dictionary from the closed evidence and theirs (`AssembledFrom`), an entry for each
+   assumption of the method;
+5. `entryAccepted` tests what the rule asks of the entry and of the substitution, and
+   `evidenceCovers` tests the dictionary against the instance's context.
+
+The instance is `methodBodyInstance program entry substitution`: the definition's source,
+context and result type under the substitution, as for a function. A method's body runs
+through `invokeBody` like any body, so the fixpoint has no case of its own for methods.
+
+An indirect call evaluates its callee to a value and applies it with `applyValue`: a
+function's value runs its body, a builtin's is applied, and any other value, or a call with
+argument coercions, is refused.
+
 ## Fuel or `partial_fixpoint`
 
 `partial_fixpoint`. A node's children are ids looked up in a table, so even the pure
@@ -155,8 +187,9 @@ The equations of the fixpoint itself rewrite under binders without end, so a pro
 equations that fire on known data only: `evalExpression_of_lookup` and
 `evalStatement_of_lookup` at a node's lookup fact, `evalForm_*` and `evalStatementForm_*` at
 a form's constructor, `evalExpressions_*`, `evalStatements_*` and
-`evalFunctionStatements_*` at a list's constructor, `evalForm_directCall` at the facts of a
-call, and `invokeBody_of_facts` at the facts of a body. An equation that takes a fact is
+`evalFunctionStatements_*` at a list's constructor, `evalForm_directCall` and
+`evalForm_methodCall` at the facts of a call, `evalForm_indirectCall` at a call of a value,
+and `invokeBody_of_facts` at the facts of a body. An equation that takes a fact is
 stated at a frame written by its parts, so that the fact alone fixes where it fires. With
 those, the facts of the program by `rfl` and the monad laws, `simp` turns a run into its
 outcome: `EvalM.outcome_*` run an action forward from a heap that may be a variable.
@@ -173,6 +206,14 @@ An operator on values is rewritten by a law at its operand type (`binaryValue? (
 A call is rewritten by the callee's own outcome theorem, stated for every heap and for the
 argument values as variables, so a body is unfolded once however many callers it has.
 `Test/Statements.lean` is the pattern.
+
+A generic body is unfolded at an instance, whose source is the definition's under a
+substitution. The source is written as a function of the types that stand for the
+parameters, so that the instance's source is that function at the arguments, by `rfl`; where
+it is not, `lookupExpression?_applyTypedSource` and `lookupStatement?_applyTypedSource` give
+a lookup in the instance from the lookup in the definition. `Test/Methods.lean` has both: a
+method of a generic implementation that calls a method of its premise, and a function that
+calls it.
 
 ## The statement at a function, and what the loader supplies
 
@@ -198,6 +239,9 @@ instantiation`), the context after the parameters and after each `let`, and the 
 - for a direct call: `directCallee calleeNode instantiation = true`,
   `declarationInstantiationValid context instantiation = true`,
   `produceEnvironment? context evidence owned instantiation.predicates = some calleeEvidence`;
+- for a method call: `selectMethod? program context evidence method typeArguments owned =
+  some (inst, calleeEvidence)`, with `inst` a constant for `methodBodyInstance program entry
+  substitution` and the facts of a body about it;
 - for a `let`: `extendBinder? source.owner context binder = some context'`;
 - for a `match` and each shape of value it meets: `selectCase? context value cases default =
   some selection`.
@@ -209,9 +253,9 @@ instantiation`), the context after the parameters and after each `let`, and the 
    primitive steps into helpers with their own lemmas, by keeping frames as ordinary
    arguments so that few functions are mutually recursive, and by growing the block in
    stages.
-2. **Evidence is the bulk of method calls**: method selection, dictionaries, `Covers`, and the
-   negative premise of a primitive coercion (no source `coerce` is selected), which needs
-   selection to be complete for failure.
+2. **Evidence**: the negative premise of a primitive coercion (no source `coerce` is
+   selected) needs selection to be complete for failure. And an implementation with a
+   parameter that its head does not name has no substitution by matching the head.
 3. **Generic bodies.** The source and the context of a call are the definition's under the
    instantiation's substitution, so tests and unfolding facts are per instantiation; a law
    stated for every instantiation cannot evaluate them and must take them as premises.
