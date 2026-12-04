@@ -46,6 +46,10 @@ def admittedFormOK [policy : FormAdmission] (form : ExpressionForm) (ids : List 
 abbrev successFormOK := @admittedFormOK .successOnly
 abbrev faultFormOK := @admittedFormOK .withFaults
 
+theorem admittedFormOK_stringPrim [FormAdmission] (op : StringPrim) (args : List ExpressionId)
+    (ids : List RequirementId) (path : List CoercionStep) :
+    admittedFormOK (.stringPrim op args) ids path = true := rfl
+
 theorem admittedForm_success [policy : FormAdmission] (ok : admittedFormOK form ids path) : successFormOK form ids path := by
   cases form <;> try rfl
   case call res =>

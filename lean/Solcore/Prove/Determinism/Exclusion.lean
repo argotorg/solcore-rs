@@ -47,6 +47,8 @@ mutual
         | .declaration layout _ prod => by
           faultCases; cases owned_eq layout (by assumption); exact prod.excludes_list_fault f.ledger fault
         | .group _ child => by faultCases; exact (expression_determines cat laws child f hp).safe fault
+        | .stringPrim _ args applies =>
+          FaultForms.stringPrim_not_fault (expressions_determines cat laws args f hp) applies
         | .tuple _ args _ => by faultCases; exact (expressions_determines cat laws args f hp).safe fault
         | .unary layout child op =>
           let a := expression_preserves cat.bodies child f.source hp

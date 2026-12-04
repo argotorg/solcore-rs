@@ -69,6 +69,8 @@ mutual
     | .localEmptyMapping _ _ _ _ _ _ w => ⟨rfl, write_heap w hp rfl⟩
     | .declaration .. | .builtinFunction _ | .builtinBoolean _ | .proxy _ => ⟨rfl, hp⟩
     | .group _ child => expression_preserves cat child src hp
+    | .stringPrim _ children applies =>
+      ⟨applies.valueOK, heapOK_of_cells_eq (expressions_preserve cat children src hp).2 applies.cells_eq⟩
     | .tuple _ children pack =>
       let args := expressions_preserve cat children src hp
       ⟨(packed_values pack).mp args.1, args.2⟩

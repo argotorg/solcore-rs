@@ -9,6 +9,33 @@ local notation "Bad" => ExpressionFormFaults p c d s env
 local notation "One" h:arg e:arg v:arg k:arg => Compared (ExpressionEvaluates p c d s env h e) (ExpressionFaults p c d s env h e) v k
 local notation "Many" h:arg e:arg v:arg k:arg => Compared (ExpressionsEvaluate p c d s env h e) (ExpressionsFault p c d s env h e) v k
 
+theorem stringPrim_not_fault (children : Many h args vs mid) (applies : Dynamic.StringPrim.Applies op vs mid v k) :
+    NoFault (Bad h (.stringPrim op args) ids path) := by
+  intro _ _ bad
+  cases bad with
+  | stringPrimArguments _ fault => exact children.safe fault
+  | stringPrimHalts _ other halt =>
+    obtain ⟨rfl, rfl⟩ := children.agrees other
+    exact applies.not_halts halt
+
+/-- Two operand faults use the operand-list law. Two primitive halts use the same middle heap. -/
+theorem stringPrim_fault_functional
+    (successes : ∀ {vs mid}, ExpressionsEvaluate p c d s env h args vs mid → Many h args vs mid)
+    (faults : Unique (ExpressionsFault p c d s env h args)) :
+    Unique (Bad h (.stringPrim op args) ids path) := by
+  intro _ _ first _ _ second
+  cases first with
+  | stringPrimArguments _ fault =>
+    cases second with
+    | stringPrimArguments _ other => exact faults fault other
+    | stringPrimHalts _ children _ => exact ((successes children).safe fault).elim
+  | stringPrimHalts _ children halt =>
+    cases second with
+    | stringPrimArguments _ fault => exact ((successes children).safe fault).elim
+    | stringPrimHalts _ other halt' =>
+      obtain ⟨rfl, rfl⟩ := (successes children).agrees other
+      exact halt.functional halt'
+
 theorem unary (layout : OrdinaryRequirementLayout ids path owned) (arg : One h e x mid)
     (child : NoFault (UnaryOperationFaults p c d mid op owned x)) : NoFault (Bad h (.unary op e) ids path) := by
   intro _ _ bad; cases bad with

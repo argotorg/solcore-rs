@@ -7,6 +7,10 @@ open Frontend Frontend.SourceInference SourceSemantics SourceSemantics.Dynamic
 
 variable [policy : FormAdmission]
 
+theorem _root_.Solcore.SourceSemantics.Dynamic.StringPrim.Applies.valueOK
+    (applies : Dynamic.StringPrim.Applies op vs h v k) : valueOK v := by
+  rcases applies.result_cases with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+
 theorem values_cons {v vs} : valuesOK (v :: vs) ↔ valueOK v ∧ valuesOK vs :=
   Bool.and_eq_true_iff
 

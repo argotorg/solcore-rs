@@ -790,3 +790,7 @@ The assembly branch of `statement_determines` uses `FaultStatements.assembly` to
 Use `invokeBody_returns_every` or `invokeBody_faults_noSuccess` for a found evaluator outcome. For a `Returns` specification, `returns_every` gives the observed state and `returns_every_heap` identifies the whole heap for a fixed admitted input. `returns_every_entry` discharges heap admission at a cell-free entry. For `Reverts`, `reverts_at_heap` retains the witnessed bytes and excludes every success. [Evaluator bridge](Evaluator.lean) · [Proof-layer predicates](../Tactic/Outcome.lean)
 
 The loader can emit `<library>.faultCatalog` beside the final `<library>.program` with the proof `⟨by rfl, by decide, by decide⟩`. The loaded approval example obtains the frame from the prepared function instance and uses the two method laws and the five assembly call laws to prove the result, final heap and absence of faults. [Catalog proofs](Test/LoadedCatalog.lean) · [Approval example](Test/Approve.lean)
+
+## D7 as built
+
+Both policies accept `stringPrim`. Use `form_preserves` for the result and heap checks and `form_determines` for whole-heap agreement and fault exclusion. After the operands agree, the two outcomes are graphs of the same `StringPrim.run?`. For two faults, `FaultForms.stringPrim_fault_functional` lifts operand-list fault agreement when it is available. The numbered test body exercises all seven operations and the loader's per-body certificate. [Form cases](FormCases.lean) · [Fault cases](FaultForms.lean) · [String tests](Test/Strings.lean)

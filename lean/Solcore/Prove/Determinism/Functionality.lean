@@ -51,6 +51,7 @@ mutual
     | .declaration layout _ prod => ExpressionCases.declaration f.ledger layout prod
     | .builtinFunction _ | .builtinBoolean _ | .proxy _ => by intro other; cases other; exact ⟨rfl, rfl⟩
     | .group _ child => by intro other; cases other with | group _ b => exact expression_functional cat laws child f hp b
+    | .stringPrim _ args applies => ExpressionCases.stringPrim (expressions_functional cat laws args f hp) applies
     | .tuple _ args pack => by
       intro other
       cases other with

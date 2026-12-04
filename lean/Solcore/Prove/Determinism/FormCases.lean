@@ -22,6 +22,14 @@ theorem declaration (ledger : RequirementIdsUnique c) (layout : OrdinaryRequirem
   | declaration layout' _ prod' =>
     cases owned_eq layout layout'; cases (dictionary_functional ledger prod prod').2; exact ⟨rfl, rfl⟩
 
+theorem stringPrim (children : Agrees (Args h args) vs mid) (applies : Dynamic.StringPrim.Applies op vs mid v k) :
+    Agrees (Form h (.stringPrim op args) ids path) v k := by
+  intro _ _ other
+  cases other with
+  | stringPrim _ children' applies' =>
+    align children with children'
+    exact applies.functional applies'
+
 theorem unary {index : ExpressionId} (layout : OrdinaryRequirementLayout ids path owned) (operand : Agrees (Expr h index) x mid)
     (opIH : Agrees (UnaryOperationApplies p c d mid op (operandType? s index) owned x) v k) :
     Agrees (Form h (.unary op index) ids path) v k := by
