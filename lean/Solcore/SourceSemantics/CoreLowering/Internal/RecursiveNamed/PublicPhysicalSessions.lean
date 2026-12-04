@@ -235,7 +235,7 @@ theorem first_function
     ∃ entry : RecursiveNamedPublicFunctionHistory.Entry,
       entry.sourceType = header.function.resultType ∧ entry.handle = call.handle ∧
       ∃ state : State rows anchor initial support.profile recipe call.completion.session [entry],
-        SourceCall anchor header invocation ⟨[]⟩ arguments (.value entry.source) state.heap := by
+        SourceCall anchor header invocation ⟨[], default⟩ arguments (.value entry.source) state.heap := by
   have startupRegistry := start.registry rows prepared header simple
   have metadata : SourceCoreRawMetadata.Extends start.encodedValues.registry initial.result.context.registry := by
     rw [startupRegistry, support.registry]
@@ -459,7 +459,7 @@ theorem first_function
     {parameter resultType : TypeSystem.Ty}
     (functionResult : SourceCoreRawMetadata.runtimeType header.function.resultType = .function parameter resultType)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall anchor header invocation ⟨[]⟩ arguments (.value source) after) :
+    (trace : SourceCall anchor header invocation ⟨[], default⟩ arguments (.value source) after) :
     ForwardAt rows anchor header support call source after := by
   have startupRegistry := start.registry rows prepared header simple
   have metadata : SourceCoreRawMetadata.Extends start.encodedValues.registry initial.result.context.registry := by
@@ -1701,7 +1701,7 @@ theorem first_scalar
     (rawType : header.function.resultType = scalar.sourceType)
     (nativeType : header.output = scalar.nativeType)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap}
-    (trace : SourceCall anchor header invocation ⟨[]⟩ arguments (.value scalar.source) after) :
+    (trace : SourceCall anchor header invocation ⟨[], default⟩ arguments (.value scalar.source) after) :
     RecursiveNamedPublicPhysicalSessionScalarForward.ForwardAt (entries := [])
       rows anchor initial support.profile recipe scalar call after := by
   have startupRegistry := start.registry rows prepared header simple
@@ -1853,7 +1853,7 @@ theorem first_scalar
       (.named header.named.signature.key))
     (invocation : Staging.Recursive.Scope) :
     ∃ after : State rows anchor initial support.profile recipe call.completion.session [],
-      SourceCall anchor header invocation ⟨[]⟩ arguments (.value scalar.source) after.heap := by
+      SourceCall anchor header invocation ⟨[], default⟩ arguments (.value scalar.source) after.heap := by
   have startupRegistry := start.registry rows prepared header simple
   have metadata : SourceCoreRawMetadata.Extends start.encodedValues.registry initial.result.context.registry := by
     rw [startupRegistry, support.registry]
@@ -2100,7 +2100,7 @@ theorem first_failure
     {arguments : List Dynamic.Value}
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {failure : Staging.Recursive.Failure}
-    (trace : SourceCall anchor header invocation ⟨[]⟩ arguments (.fault failure) after) :
+    (trace : SourceCall anchor header invocation ⟨[], default⟩ arguments (.fault failure) after) :
     RecursiveNamedPublicPhysicalSessionFailureForward.FailureForwardAt (entries := [])
       rows anchor initial support.profile recipe failure call after := by
   have startupRegistry := start.registry rows prepared header simple
@@ -2149,7 +2149,7 @@ theorem first_failure
   obtain ⟨packed, packing⟩ := Dynamic.ValuesPack.exists_pack arguments
   have preserved := Staging.Recursive.FaultPreservation.applies support.wellFormed
     (RecursiveNamedPublicHistorySourceInputs.header_runtime support.wellFormed anchor) callerHeap
-    (RecursiveNamedPublicHistorySourceInputs.source_typed support.wellFormed sourceAt anchor ⟨[]⟩)
+    (RecursiveNamedPublicHistorySourceInputs.source_typed support.wellFormed sourceAt anchor ⟨[], default⟩)
     packing (packing.hasType callerArguments) applied
   have checkpointReady := start.started.original.initial_registry.exportsReady (start.atSession.exportsReady_iff.mp (start.ready.exportsReady start.authority))
   refine ⟨requiredExecution, token, ?_⟩
@@ -2367,7 +2367,7 @@ theorem first_failure
       (.named header.named.signature.key))
     (invocation : Staging.Recursive.Scope) :
     ∃ failure, ∃ after : State rows anchor initial support.profile recipe returned [],
-      SourceCall anchor header invocation ⟨[]⟩ arguments (.fault failure) after.heap ∧
+      SourceCall anchor header invocation ⟨[], default⟩ arguments (.fault failure) after.heap ∧
       CallableIndexedOwnedPublicDecodedStagedCallFaults.faults after.receiving.result.diagnostics failure reason := by
   have startupRegistry := start.registry rows prepared header simple
   have metadata : SourceCoreRawMetadata.Extends start.encodedValues.registry initial.result.context.registry := by
@@ -2427,7 +2427,7 @@ theorem first_failure
   obtain ⟨packed, packing⟩ := Dynamic.ValuesPack.exists_pack arguments
   have preserved := Staging.Recursive.FaultPreservation.applies support.wellFormed
     (RecursiveNamedPublicHistorySourceInputs.header_runtime support.wellFormed anchor) callerHeap
-    (RecursiveNamedPublicHistorySourceInputs.source_typed support.wellFormed sourceAt anchor ⟨[]⟩)
+    (RecursiveNamedPublicHistorySourceInputs.source_typed support.wellFormed sourceAt anchor ⟨[], default⟩)
     packing (packing.hasType callerArguments) trace
   obtain ⟨reached, related, post⟩ := result.2.2.2.2.2.2.2
   have retained := RecursiveNamedPublicFunctionHistory.History.first_failed rfl start.started start.selected
@@ -3625,7 +3625,7 @@ theorem first_function
     {parameter resultType : TypeSystem.Ty}
     (functionResult : SourceCoreRawMetadata.runtimeType header.function.resultType = .function parameter resultType)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall anchor header invocation ⟨[]⟩ arguments (.value source) after) :
+    (trace : SourceCall anchor header invocation ⟨[], default⟩ arguments (.value source) after) :
     RecursiveNamedPublicPhysicalSessionExportForward.ForwardAt rows anchor initial support.profile
       recipe [] call.checkpoint header.function.resultType source after := by
   have startupRegistry := start.registry rows prepared header simple

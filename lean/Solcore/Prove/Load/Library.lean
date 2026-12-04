@@ -1,0 +1,268 @@
+import Solcore.Prove.Load.Body
+
+/-!
+# Loading K documents: a library
+
+`readLibrary` reads a whole document into a `Library`: the catalog's entries and the bodies
+that load, each under its name in the document, and what is left out with the reason. It is
+a plain function to `Except`, so it runs outside the command too.
+
+Identities are numbered once for each library, over its adts, traits, impls, functions that
+are no impl's method, and contracts, in the document's order. A definition that is left out
+keeps its number.
+-/
+
+set_option autoImplicit false
+
+namespace Solcore.Prove.Load
+
+open Lean (Json)
+open Solcore.Frontend
+open Solcore.Frontend.SourceInference
+open Solcore.TypeSystem
+open Solcore.SourceSemantics
+
+/-- A document as read. The lists hold the library's own definitions in the document's
+order; `catalog` holds them and the ones of the library under it. -/
+structure Library where
+  name : String
+  hash : String
+  module : Workspace.ModuleId
+  /-- The name of the library under it, when it has one. -/
+  base : Option String
+  catalog : Catalog
+  /-- Every definition of the library with an identity of its own, in the order of the
+  numbering, left-out ones among them. -/
+  ids : Array (String × Kind × Resolved.DeclarationId)
+  dataTypes : Array (String × ProgramDataSignature)
+  traits : Array (String × ProgramTraitSignature)
+  implementations : Array (String × ProgramImplementationSignature)
+  /-- The methods' functions of the impls above: each function's name, its impl's name and
+  its position among that impl's methods. -/
+  methodFunctions : Array (String × String × Nat)
+  functions : Array (String × ProgramFunctionSignature)
+  /-- The loaded bodies of the functions that are no impl's method. -/
+  definitions : Array (String × FunctionDefinition)
+  /-- The loaded bodies of the impls' methods, each under its function's name. -/
+  methods : Array (String × MethodDefinition)
+  leftOut : Array LeftOut
+
+/-- The nesting a reading follows unless told otherwise; no document comes near it. -/
+def defaultFuel : Nat := 100000
+
+/-- Put the definition's name before what is wrong with it. -/
+def inDefinition {α : Type} (name : String) (result : D α) : D α :=
+  result.mapError fun
+    | .bad message => .bad s!"{name}: {message}"
+    | .form form => .form form
+
+/-- Read a document. `base` is the library it depends on, already read; a document that
+depends on nothing is read with none. -/
+def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel) :
+    D Library := do
+  let format ← stringField json "format"
+  unless format = "solcore.k/1" do
+    bad s!"the document's format is {format}, not solcore.k/1"
+  let name ← stringField json "library"
+  let hash ← stringField json "hash"
+  let module ← moduleOf name
+  let depends ← (← listField json "depends").mapM fun dependency => do
+    pure (← stringField dependency "library", ← stringField dependency "hash")
+  match base, depends with
+  | none, [] => pure ()
+  | none, (library, _) :: _ => bad s!"it depends on library {library}, which is not loaded"
+  | some base, [(library, dependencyHash)] =>
+      unless library = base.name do
+        bad s!"it depends on library {library}, and is loaded on library {base.name}"
+      unless dependencyHash = base.hash do
+        bad s!"it was written against library {library} of hash {dependencyHash}; \
+          the one loaded has hash {base.hash}"
+      if base.name = name then
+        bad s!"library {name} depends on itself"
+  | some base, depends =>
+      bad s!"it depends on {depends.length} libraries and is loaded on library \
+        {base.name}; only one dependency loads yet"
+  let adts ← arrayField json "adts"
+  let traits ← arrayField json "traits"
+  let impls ← arrayField json "impls"
+  let functions ← arrayField json "functions"
+  let contracts ← arrayField json "contracts"
+  -- The methods' functions, and every function by name.
+  let mut catalog : Catalog := (base.map (·.catalog)).getD {}
+  let mut functionJson : Std.HashMap String Json := {}
+  for function in functions do
+    functionJson := functionJson.insert (← stringField function "name") function
+  for impl in impls do
+    let implName ← stringField impl "name"
+    let mut index := 0
+    for method in ← arrayField impl "methods" do
+      catalog := { catalog with
+        methodOf := catalog.methodOf.insert (← stringField method "function") (implName, index) }
+      index := index + 1
+  -- One numbering over the definitions with an identity of their own.
+  let mut ids : Array (String × Kind × Resolved.DeclarationId) := #[]
+  for (kind, definitions) in
+      [(Kind.data, adts), (.trait, traits), (.implementation, impls), (.function, functions),
+        (.contract, contracts)] do
+    for definition in definitions do
+      let definitionName ← stringField definition "name"
+      if kind == .function && catalog.methodOf.contains definitionName then
+        continue
+      if catalog.ids.contains definitionName then
+        bad s!"two definitions are named {definitionName}"
+      let id : Resolved.DeclarationId := ⟨module, ids.size⟩
+      catalog := { catalog with ids := catalog.ids.insert definitionName (kind, id) }
+      ids := ids.push (definitionName, kind, id)
+  let mut leftOut : Array LeftOut := #[]
+  -- Adts: one left out takes with it each adt that names it.
+  let mut dataTypes : Array (String × ProgramDataSignature) := #[]
+  for _ in [0:adts.size + 1] do
+    let mut changed := false
+    dataTypes := #[]
+    for adt in adts do
+      let adtName ← stringField adt "name"
+      if catalog.leftOut.contains adtName then
+        continue
+      match inDefinition adtName (readData catalog fuel adt) with
+      | .ok signature =>
+          catalog := { catalog with dataTypes := catalog.dataTypes.insert adtName signature }
+          dataTypes := dataTypes.push (adtName, signature)
+      | .error (.form reason) =>
+          catalog := { catalog with
+            leftOut := catalog.leftOut.insert adtName reason
+            dataTypes := catalog.dataTypes.erase adtName }
+          leftOut := leftOut.push { name := adtName, what := Kind.data.word, reason }
+          changed := true
+      | .error error => throw error
+    unless changed do
+      break
+  -- Traits.
+  let mut traitSignatures : Array (String × ProgramTraitSignature) := #[]
+  for trait in traits do
+    let traitName ← stringField trait "name"
+    match inDefinition traitName (readTrait catalog fuel trait) with
+    | .ok signature =>
+        catalog := { catalog with traits := catalog.traits.insert traitName signature }
+        traitSignatures := traitSignatures.push (traitName, signature)
+    | .error (.form reason) =>
+        catalog := { catalog with leftOut := catalog.leftOut.insert traitName reason }
+        leftOut := leftOut.push { name := traitName, what := Kind.trait.word, reason }
+    | .error error => throw error
+  -- Impls, each with its methods' signatures.
+  let mut implementations : Array (String × ProgramImplementationSignature) := #[]
+  let mut methodFunctions : Array (String × String × Nat) := #[]
+  for impl in impls do
+    let implName ← stringField impl "name"
+    match inDefinition implName (readImplementation catalog functionJson fuel impl) with
+    | .ok signature =>
+        catalog := { catalog with
+          implementations := catalog.implementations.insert implName signature }
+        implementations := implementations.push (implName, signature)
+        let mut position := 0
+        for method in ← arrayField impl "methods" do
+          methodFunctions := methodFunctions.push
+            (← stringField method "function", implName, position)
+          position := position + 1
+    | .error (.form reason) =>
+        catalog := { catalog with leftOut := catalog.leftOut.insert implName reason }
+        leftOut := leftOut.push { name := implName, what := Kind.implementation.word, reason }
+        for method in ← arrayField impl "methods" do
+          leftOut := leftOut.push {
+            name := ← stringField method "function"
+            what := Kind.method.word
+            reason := "its impl is left out" }
+    | .error error => throw error
+  -- Functions that are no impl's method.
+  let mut signatures : Array (String × ProgramFunctionSignature) := #[]
+  for function in functions do
+    let functionName ← stringField function "name"
+    if catalog.methodOf.contains functionName then
+      continue
+    match inDefinition functionName (readFunctionSignature catalog fuel function) with
+    | .ok signature =>
+        catalog := { catalog with functions := catalog.functions.insert functionName signature }
+        signatures := signatures.push (functionName, signature)
+    | .error (.form reason) =>
+        catalog := { catalog with leftOut := catalog.leftOut.insert functionName reason }
+        leftOut := leftOut.push { name := functionName, what := Kind.function.word, reason }
+    | .error error => throw error
+  -- Bodies.
+  let mut definitions : Array (String × FunctionDefinition) := #[]
+  let mut methods : Array (String × MethodDefinition) := #[]
+  for function in functions do
+    let functionName ← stringField function "name"
+    let method? := catalog.methodOf[functionName]?
+    -- The owner of the body, when the function has a signature.
+    let owner? : Option Resolved.DeclarationId :=
+      match method? with
+      | some (implName, _) => (catalog.implementations[implName]?).map (·.id)
+      | none => (catalog.functions[functionName]?).map (·.id)
+    let some owner := owner? | continue
+    let body? : Option BodyDefinition ← do
+      if let some refused := field? function "refused" then
+        let form := (refused.getStr?.toOption).getD refused.compress
+        leftOut := leftOut.push {
+          name := functionName, what := "body", reason := s!"refused by the writer: {form}" }
+        pure none
+      else
+        let read : D BodyDefinition := do
+          let head ← readFunctionHead catalog owner fuel function
+          readBody catalog owner head fuel (← listField function "body")
+        match inDefinition functionName read with
+        | .ok body =>
+            match validateBody body with
+            | .ok () => pure (some body)
+            | .error reason =>
+                leftOut := leftOut.push { name := functionName, what := "body", reason }
+                pure none
+        | .error (.form reason) =>
+            leftOut := leftOut.push { name := functionName, what := "body", reason }
+            pure none
+        | .error error => throw error
+    let some body := body? | continue
+    match method? with
+    | some (_, index) => methods := methods.push (functionName, { id := ⟨owner, index⟩, body })
+    | none => definitions := definitions.push (functionName, { body })
+  pure {
+    name
+    hash
+    module
+    base := base.map (·.name)
+    catalog
+    ids
+    dataTypes
+    traits := traitSignatures
+    implementations
+    methodFunctions
+    functions := signatures
+    definitions
+    methods
+    leftOut }
+
+namespace Library
+
+/-- The library's own entries of the catalog. -/
+def ownSignatures (library : Library) : ProgramSignatures := {
+  functions := library.functions.toList.map (·.2)
+  implRules := library.implementations.toList.map (·.2.implRule)
+  traits := library.traits.toList.map (·.2)
+  implementations := library.implementations.toList.map (·.2)
+  dataTypes := library.dataTypes.toList.map (·.2) }
+
+/-- The bodies that are not loaded because they hold an assembly statement. -/
+def waitsForAssembly (library : Library) : Array LeftOut :=
+  library.leftOut.filter fun entry => entry.what == "body" && entry.reason == assemblyReason
+
+/-- The count of what is left out for each reason, in the order the reasons first occur. -/
+def leftOutSummary (library : Library) : List (String × String × Nat) :=
+  library.leftOut.foldl (init := []) fun summary entry =>
+    if summary.any (fun row => row.1 == entry.what && row.2.1 == entry.reason) then
+      summary.map fun row =>
+        if row.1 == entry.what && row.2.1 == entry.reason then (row.1, row.2.1, row.2.2 + 1)
+        else row
+    else
+      summary ++ [(entry.what, entry.reason, 1)]
+
+end Library
+
+end Solcore.Prove.Load

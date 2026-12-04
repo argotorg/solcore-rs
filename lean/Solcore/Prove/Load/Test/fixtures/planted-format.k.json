@@ -1,0 +1,13 @@
+{
+ "format": "solcore.k/2",
+ "library": "std",
+ "compiler": "planted",
+ "hash": "planted-format",
+ "sources": [],
+ "depends": [],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [],
+ "contracts": []
+}

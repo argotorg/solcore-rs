@@ -3259,17 +3259,17 @@ private theorem initial
     (registry : SourceCoreRawMetadata.Registry) :
     ∃ caller : State headers (keys compiled)
         ⟨[], [], (RecursiveNamedCatalogPreparedInitialization.store compiled).map Value.type,
-          ⟨[]⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
+          ⟨[], default⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
           SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       CallableIndexedOwnedIndirectExpressionHeads.StableRows caller ∧
       CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked registry functions []
-        ((RecursiveNamedCatalogPreparedInitialization.store compiled).map Value.type) ⟨[]⟩
+        ((RecursiveNamedCatalogPreparedInitialization.store compiled).map Value.type) ⟨[], default⟩
         (RecursiveNamedCatalogPreparedInitialization.store compiled) ∧
       (∀ header, header ∈ headers →
         (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
           some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
             ((owner compiled).key.locations header))) ∧
-      (∀ context, Dynamic.HeapWellTyped context ⟨[]⟩) := by
+      (∀ context, Dynamic.HeapWellTyped context ⟨[], default⟩) := by
   obtain ⟨world, entry, heaps, receipt⟩ :=
     RecursiveNamedCatalogPreparedInitializationReceipts.entry_with_constructor
       (values := .initial compiled.compatible.checked)
@@ -3282,14 +3282,14 @@ private theorem initial
       (prepared := compiled.indexed.ancestry) (values := .initial compiled.compatible.checked)
       (ambient := CallableIndexedAmbient.ambientDefinitions compiled.indexed)
       (program := Program.ofChecked compiled.sourceProgram) headers (key compiled) []
-      ((RecursiveNamedCatalogPreparedInitialization.store compiled).map Value.type) ⟨[]⟩
+      ((RecursiveNamedCatalogPreparedInitialization.store compiled).map Value.type) ⟨[], default⟩
       (RecursiveNamedCatalogPreparedInitialization.store compiled) := by
     refine { authority := entry.authority, frame_eq := ?_ }
     change entry.authority.frameLocation = 0
     exact receipt.frameLocation
   let caller : State headers (keys compiled)
       ⟨[], [], (RecursiveNamedCatalogPreparedInitialization.store compiled).map Value.type,
-        ⟨[]⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
+        ⟨[], default⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
         SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩ :=
     CallableIndexedAuthorityPool.Pool.singleton row
   refine ⟨caller, ?_, heaps, ?_, ?_⟩
@@ -3333,16 +3333,16 @@ theorem of_completed
     value = .inRight .word .unit ∧
       finalStore = RecursiveNamedCatalogPreparedInitialization.store compiled ∧
       ∃ caller : State (CallableIndexedOwnedPreparedFiniteNamedInventories.headers rows) (keys compiled)
-          ⟨[], [], finalStore.map Value.type, ⟨[]⟩, finalStore,
+          ⟨[], [], finalStore.map Value.type, ⟨[], default⟩, finalStore,
             SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
         CallableIndexedOwnedIndirectExpressionHeads.StableRows caller ∧
         CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked registry functions []
-          (finalStore.map Value.type) ⟨[]⟩ finalStore ∧
+          (finalStore.map Value.type) ⟨[], default⟩ finalStore ∧
         (∀ header, header ∈ CallableIndexedOwnedPreparedFiniteNamedInventories.headers rows →
           (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
             some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
               ((owner compiled).key.locations header))) ∧
-        (∀ context, Dynamic.HeapWellTyped context ⟨[]⟩) := by
+        (∀ context, Dynamic.HeapWellTyped context ⟨[], default⟩) := by
   obtain ⟨result, storeEq⟩ := RecursiveNamedCatalogPreparedInitialization.completed_store accepted completed
   refine ⟨result, storeEq, ?_⟩
   rw [storeEq]

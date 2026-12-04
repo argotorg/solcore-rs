@@ -95,8 +95,8 @@ private theorem faithful : DataEquality.IdentityFaithful (fun _ _ => False) := b
   constructor <;> intros <;> contradiction
 private theorem layouts : CatalogLayouts catalog := by constructor <;> intros <;> contradiction
 private def referenceType : Ty := OptionalCell.referenceType .bool
-private def before : Dynamic.Heap := ⟨[⟨.bool, none, none⟩]⟩
-private def after : Dynamic.Heap := ⟨[⟨.bool, some (.bool true), none⟩]⟩
+private def before : Dynamic.Heap := ⟨[⟨.bool, none, none⟩], default⟩
+private def after : Dynamic.Heap := ⟨[⟨.bool, some (.bool true), none⟩], default⟩
 private def world : StoreTyping := [OptionalCell.cellType .bool, .integer]
 private def store : Store := [.inLeft .bool .unit, .integer 900]
 private def sourceEnvironment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
@@ -106,7 +106,7 @@ private def expression : Expr := execute prepared (.var 0) (SourceCoreCalls.pack
   (LanguageResult.success .unit) .unit none false Word.zero
 
 private theorem heapRelated : GenericHeap.HeapRepresents model [0] world before store := by
-  have empty : GenericHeap.HeapRepresents model [] [] ⟨[]⟩ [] := .empty
+  have empty : GenericHeap.HeapRepresents model [] [] ⟨[], default⟩ [] := .empty
   exact (empty.allocate (.uninitialized rfl) .append).1.allocate_administrative .integer
 private theorem environments : DataHeap.EnvRepresents catalog [0] world [referenceType] scope sourceEnvironment coreEnvironment :=
   .cons ⟨rfl, rfl⟩ (.nil (.cons (.cellRef rfl) .nil))
@@ -278,13 +278,13 @@ private theorem meaning (program : SourceSemantics.Program) :
       .refl _, .refl _, .refl _ _, .refl _⟩
 
 example : SourceCoreBasic.lowerExpression 3 source scope id Word.zero = .ok code := by cbv
-private def heap : Dynamic.Heap := ⟨[⟨.bool, none, none⟩]⟩
+private def heap : Dynamic.Heap := ⟨[⟨.bool, none, none⟩], default⟩
 private def store : Store := [.inLeft .bool .unit, .integer 900]
 private def world : StoreTyping := [OptionalCell.cellType .bool, .integer]
 private def sourceEnvironment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
 private def environment : Environment := [.cellRef (OptionalCell.cellType .bool) 0]
 private theorem heapRelated : GenericHeap.HeapRepresents model [0] world heap store := by
-  have empty : GenericHeap.HeapRepresents model [] [] ⟨[]⟩ [] := .empty
+  have empty : GenericHeap.HeapRepresents model [] [] ⟨[], default⟩ [] := .empty
   exact (empty.allocate (.uninitialized rfl) .append).1.allocate_administrative .integer
 private theorem environments : DataHeap.EnvRepresents catalog [0] world [] scope sourceEnvironment environment :=
   .cons ⟨rfl, rfl⟩ (.nil .nil)
@@ -418,13 +418,13 @@ private theorem meaning (program : SourceSemantics.Program) :
 
 private theorem childLowered : SourceCoreBasic.lowerExpression 3 source scope id Word.zero = .ok code :=
   SourceCoreBasic.lowerExpression_word (node := node) (by cbv) rfl (by decide)
-private def heap : Dynamic.Heap := ⟨[⟨.word, none, none⟩]⟩
+private def heap : Dynamic.Heap := ⟨[⟨.word, none, none⟩], default⟩
 private def store : Store := [.inLeft .word .unit, .integer 900]
 private def world : StoreTyping := [OptionalCell.cellType .word, .integer]
 private def sourceEnvironment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
 private def environment : Environment := [.cellRef (OptionalCell.cellType .word) 0]
 private theorem heapRelated : GenericHeap.HeapRepresents model [0] world heap store := by
-  have empty : GenericHeap.HeapRepresents model [] [] ⟨[]⟩ [] := .empty
+  have empty : GenericHeap.HeapRepresents model [] [] ⟨[], default⟩ [] := .empty
   exact (empty.allocate (.uninitialized rfl) .append).1.allocate_administrative .integer
 private theorem environments : DataHeap.EnvRepresents catalog [0] world [] scope sourceEnvironment environment :=
   .cons ⟨rfl, rfl⟩ (.nil .nil)
@@ -562,8 +562,8 @@ private def functions : GenericHeap.PayloadModel catalog where
   extend := fun impossible _ _ => False.elim impossible
 private def model := payloadModel catalog signatures functions
 private def cell : Dynamic.Cell := ⟨.bool, some (.bool false), none⟩
-private def heap : Dynamic.Heap := ⟨[cell]⟩
-private def finalHeap : Dynamic.Heap := ⟨[{cell with value := some (.bool true)}]⟩
+private def heap : Dynamic.Heap := ⟨[cell], default⟩
+private def finalHeap : Dynamic.Heap := ⟨[{cell with value := some (.bool true)}], default⟩
 private def world : StoreTyping := [.integer, OptionalCell.cellType .bool, .integer]
 private def store : Store := [.integer 900, .inRight .unit (.bool false), .integer 901]
 private def finalStore : Store := [.integer 900, .inRight .unit (.bool true), .integer 901]
@@ -571,7 +571,7 @@ private def reference : Value := .cellRef (OptionalCell.cellType .bool) 1
 private def environment : Environment := [reference, .bool true, reference]
 private def expression : Expr := .storeCell (.var 0) (.inRight .unit (.var 1))
 private theorem heapRelated : GenericHeap.HeapRepresents model [1] world heap store := by
-  have empty : GenericHeap.HeapRepresents model [] [] ⟨[]⟩ [] := .empty
+  have empty : GenericHeap.HeapRepresents model [] [] ⟨[], default⟩ [] := .empty
   have withPrefix := empty.allocate_administrative (value := .integer 900) .integer
   exact (withPrefix.allocate (.initialized (.bool false)) .append).1.allocate_administrative .integer
 private theorem ran : runStateful 30 (.initial expression environment store) = .done .unit finalStore := by cbv
@@ -591,7 +591,7 @@ example : ∃ after,
 
 /-- Allocation metadata remains exactly the source declaration's metadata. -/
 example : Dynamic.Heap.Writes heap ⟨0⟩ (some (.bool true)) finalHeap :=
-  DataPlaceCommitReflection.source_writes (.intro .head) _
+  DataPlaceCommitReflection.source_writes (heap := heap) (.intro .head) _
 
 /-- Both aliases see the update; they are not copies of the previous payload. -/
 example : runStateful 50 (.initial
@@ -774,14 +774,14 @@ example : missing innerType ≠ missing functionType := by decide
 
 private def model := payloadModel catalog signatures functions
 private def cell : Dynamic.Cell := ⟨rootType, none, none⟩
-private def heap : Dynamic.Heap := ⟨[cell]⟩
+private def heap : Dynamic.Heap := ⟨[cell], default⟩
 private def world : StoreTyping := [OptionalCell.cellType outer.type, .integer]
 private def before : Store := [.inLeft outer.type .unit, .integer 900]
 private def environment : Environment := [.cellRef (OptionalCell.cellType outer.type) 0, .pair (.bool true) (.bool false)]
 private def expression : Expr := .apply (getter prepared (.product .bool .bool))
   (.pair (.loadCell (.var 0)) (.var 1))
 private theorem heapRelated : GenericHeap.HeapRepresents model [0] world heap before := by
-  have empty : GenericHeap.HeapRepresents model [] [] ⟨[]⟩ [] := .empty
+  have empty : GenericHeap.HeapRepresents model [] [] ⟨[], default⟩ [] := .empty
   exact (empty.allocate (.uninitialized rfl) .append).1.allocate_administrative .integer
 private theorem functionTypes : FunctionRuntimeTypes functions := fun impossible => False.elim impossible
 private theorem preparedRoute : prepared.route = route := (DataPlaceMappingPreparation.steps_of_prepare preparedBy).1
@@ -891,13 +891,13 @@ private theorem raw : RawPath checked signatures source boxType (.namedData ⟨0
   rw [← same] at raw
   exact raw
 private def cell : Dynamic.Cell := ⟨boxType, none, none⟩
-private def heap : Dynamic.Heap := ⟨[cell]⟩
+private def heap : Dynamic.Heap := ⟨[cell], default⟩
 private def world : StoreTyping := [OptionalCell.cellType (.namedData ⟨0⟩), .integer]
 private def store : Store := [.inLeft (.namedData ⟨0⟩) .unit, .integer 900]
 private def environment : Environment := [.cellRef (OptionalCell.cellType (.namedData ⟨0⟩)) 0, .unit]
 private def context : Core.Context := [OptionalCell.referenceType (.namedData ⟨0⟩), .unit]
 private theorem heapRelated : GenericHeap.HeapRepresents model [0] world heap store := by
-  have empty : GenericHeap.HeapRepresents model [] [] ⟨[]⟩ [] := .empty
+  have empty : GenericHeap.HeapRepresents model [] [] ⟨[], default⟩ [] := .empty
   exact (empty.allocate (.uninitialized rfl) .append).1.allocate_administrative .integer
 private theorem environmentTyped : RuntimeEnvironmentHasTypes world environment context catalog.definitions :=
   .cons (.cellRef rfl) (.cons .unit .nil)
@@ -1475,13 +1475,13 @@ private theorem raw : RawPath checked signatures source boxType (.namedData ⟨0
   rw [← same] at raw
   exact raw
 private def cell : Dynamic.Cell := ⟨boxType, none, none⟩
-private def heap : Dynamic.Heap := ⟨[cell]⟩
+private def heap : Dynamic.Heap := ⟨[cell], default⟩
 private def world : StoreTyping := [OptionalCell.cellType (.namedData ⟨0⟩), .integer]
 private def store : Store := [.inLeft (.namedData ⟨0⟩) .unit, .integer 900]
 private def environment : Environment := [.cellRef (OptionalCell.cellType (.namedData ⟨0⟩)) 0, .unit]
 private def context : Core.Context := [OptionalCell.referenceType (.namedData ⟨0⟩), .unit]
 private theorem heapRelated : GenericHeap.HeapRepresents model [0] world heap store := by
-  have empty : GenericHeap.HeapRepresents model [] [] ⟨[]⟩ [] := .empty
+  have empty : GenericHeap.HeapRepresents model [] [] ⟨[], default⟩ [] := .empty
   exact (empty.allocate (.uninitialized rfl) .append).1.allocate_administrative .integer
 private theorem environmentTyped : RuntimeEnvironmentHasTypes world environment context catalog.definitions :=
   .cons (.cellRef rfl) (.cons .unit .nil)
@@ -1929,12 +1929,12 @@ private def entries : Core.OrderedMapping.Entries :=
 private def root : Value := Core.OrderedMapping.encode layout entries
 private def getterArgument : Value := .pair (.inRight .unit root) (.integer 7)
 private def getterArgumentType : Core.Ty := .product (.sum .unit layout.type) .integer
-private def sentinelHeap : Dynamic.Heap := ⟨[⟨.integer, some (.integer 900), none⟩]⟩
+private def sentinelHeap : Dynamic.Heap := ⟨[⟨.integer, some (.integer 900), none⟩], default⟩
 private def sentinelStore : Store := [.inRight .unit (.integer 900)]
 private def sentinelWorld : StoreTyping := [.sum .unit .integer]
 private def model := GenericHeap.finitePayload catalog signatures
 private theorem sentinelRelated : GenericHeap.HeapRepresents model [0] sentinelWorld sentinelHeap sentinelStore := by
-  have empty : GenericHeap.HeapRepresents model [] [] ⟨[]⟩ [] := .empty
+  have empty : GenericHeap.HeapRepresents model [] [] ⟨[], default⟩ [] := .empty
   have represented : model.Represents [] [] .integer (.integer 900) (.integer 900) .integer :=
     ⟨rfl, .integer 900⟩
   exact (empty.allocate (.initialized represented) .append).1
@@ -2644,13 +2644,13 @@ private theorem meaning (program : SourceSemantics.Program) :
       .refl _, .refl _, .refl _ _, .refl _⟩
 
 example : SourceCoreBasic.lowerExpression 3 source scope id Word.zero = .ok code := by cbv
-private def heap : Dynamic.Heap := ⟨[⟨.bool, none, none⟩]⟩
+private def heap : Dynamic.Heap := ⟨[⟨.bool, none, none⟩], default⟩
 private def store : Store := [.inLeft .bool .unit, .integer 900]
 private def world : StoreTyping := [OptionalCell.cellType .bool, .integer]
 private def sourceEnvironment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
 private def environment : Environment := [.cellRef (OptionalCell.cellType .bool) 0]
 private theorem heapRelated : GenericHeap.HeapRepresents model [0] world heap store := by
-  have empty : GenericHeap.HeapRepresents model [] [] ⟨[]⟩ [] := .empty
+  have empty : GenericHeap.HeapRepresents model [] [] ⟨[], default⟩ [] := .empty
   exact (empty.allocate (.uninitialized rfl) .append).1.allocate_administrative .integer
 private theorem environments : DataHeap.EnvRepresents catalog [0] world [] scope sourceEnvironment environment :=
   .cons ⟨rfl, rfl⟩ (.nil .nil)
@@ -2777,13 +2777,13 @@ private theorem rootRelated {mapping : GeneralHeap.LocationMap} {world : StoreTy
   .constructed (metadata := metadata) (tag := ⟨⟨0⟩, 0⟩) (declaration := dataId) (arguments := [])
     rfl rfl (by cbv) rfl rfl (.cons (.bool true) (.cons (.bool false) .nil))
 private def cell : Dynamic.Cell := ⟨boxType, some sourceRoot, none⟩
-private def heap : Dynamic.Heap := ⟨[cell]⟩
+private def heap : Dynamic.Heap := ⟨[cell], default⟩
 private def world : StoreTyping := [OptionalCell.cellType (.namedData ⟨0⟩), .integer]
 private def store : Store := [.inRight .unit coreRoot, .integer 900]
 private def environment : Environment := [.cellRef (OptionalCell.cellType (.namedData ⟨0⟩)) 0, .unit, .bool false]
 private def context : Core.Context := [OptionalCell.referenceType (.namedData ⟨0⟩), .unit, .bool]
 private theorem heapRelated : GenericHeap.HeapRepresents model [0] world heap store := by
-  have empty : GenericHeap.HeapRepresents model [] [] ⟨[]⟩ [] := .empty
+  have empty : GenericHeap.HeapRepresents model [] [] ⟨[], default⟩ [] := .empty
   exact (empty.allocate (.initialized rootRelated) .append).1.allocate_administrative .integer
 private theorem environmentTyped : RuntimeEnvironmentHasTypes world environment context catalog.definitions :=
   .cons (.cellRef rfl) (.cons .unit (.cons .bool .nil))
@@ -2845,7 +2845,7 @@ private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def model := finitePayload catalog signatures
 private def prepared : Prepared := ⟨⟨.integer, .integer, .integer, [], none⟩, [], [], Word.zero⟩
 private def cell : Dynamic.Cell := ⟨.integer, some (.integer 7), none⟩
-private def heap : Dynamic.Heap := ⟨[cell]⟩
+private def heap : Dynamic.Heap := ⟨[cell], default⟩
 private def world : StoreTyping := [.sum .unit .integer, .integer]
 private def store : Store := [.inRight .unit (.integer 7), .integer 900]
 private def argument : Value := .pair (.inRight .unit (.integer 7)) (.pair .unit (.integer 55))
@@ -2853,7 +2853,7 @@ private def environment : Environment := [.cellRef (.sum .unit .integer) 0, .cel
 private def context : Core.Context := [.cell (.sum .unit .integer), .cell (.sum .unit .integer),
   .product (.sum .unit .integer) (.product .unit .integer)]
 private theorem related : HeapRepresents model [0] world heap store := by
-  have empty : HeapRepresents model [] [] ⟨[]⟩ [] := .empty
+  have empty : HeapRepresents model [] [] ⟨[], default⟩ [] := .empty
   have represented : model.Represents [] [] .integer (.integer 7) (.integer 7) .integer := ⟨rfl, .integer 7⟩
   exact (empty.allocate (.initialized represented) .append).1.allocate_administrative .integer
 private theorem environmentTyped : RuntimeEnvironmentHasTypes world environment context catalog.definitions :=

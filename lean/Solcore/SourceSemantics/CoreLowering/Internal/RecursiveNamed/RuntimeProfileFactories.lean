@@ -1481,7 +1481,7 @@ structure StoredCaptureReceipt {world : StoreTyping}
     {header : Header compiled.indexed.ancestry values ambient.definitions program}
     (capture : Capture headers
       (fun target => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals target.slot)
-      0 0 header [] world ⟨[]⟩
+      0 0 header [] world ⟨[], default⟩
       (initialStore compiled.indexed.base.globals rows compiled.indexed.ancestry.layout.frame)) : Prop where
   canonical : capture.canonical =
     initialEnvironment compiled.indexed.base.globals compiled.indexed.ancestry.layout.frame
@@ -1507,7 +1507,7 @@ theorem stored_capture {world : StoreTyping}
     (header : Header compiled.indexed.ancestry values ambient.definitions program) (member : header ∈ headers) :
     ∃ capture : Capture headers
         (fun target => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals target.slot)
-        0 0 header [] world ⟨[]⟩
+        0 0 header [] world ⟨[], default⟩
         (initialStore compiled.indexed.base.globals rows compiled.indexed.ancestry.layout.frame),
       StoredCaptureReceipt compiled headers rows capture := by
   have rowFound := RecursiveNamedCatalogInitialization.row_of_cached
@@ -1546,7 +1546,7 @@ with the same initial store and genuine positive captures. -/
 structure ConstructorReceipt (world : StoreTyping)
     (entry : Entry headers
       (fun header => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals header.slot)
-      0 0 [] [] world ⟨[]⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled)
+      0 0 [] [] world ⟨[], default⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled)
       (RecursiveNamedCatalogPreparedInitialization.environment compiled)) : Prop where
   frameLocation : entry.authority.frameLocation = 0
   current : entry.authority.current = .empty
@@ -1555,7 +1555,7 @@ structure ConstructorReceipt (world : StoreTyping)
   captures : ∀ header, header ∈ headers →
     ∃ capture : Capture headers
         (fun target => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals target.slot)
-        0 0 header [] world ⟨[]⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled),
+        0 0 header [] world ⟨[], default⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled),
       StoredCaptureReceipt compiled headers (RecursiveNamedCachedRows.rows compiled) capture
 
 include ledger sizes locals in
@@ -1568,9 +1568,9 @@ theorem entry_with_constructor {recipe : SourceCoreIndexedSession.Recipe}
     (functions : FunctionModel values.checked.catalog ambient) (registry : SourceCoreRawMetadata.Registry) :
     ∃ world, ∃ entry : Entry headers
         (fun header => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals header.slot)
-        0 0 [] [] world ⟨[]⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled)
+        0 0 [] [] world ⟨[], default⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled)
         (RecursiveNamedCatalogPreparedInitialization.environment compiled),
-      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[]⟩
+      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[], default⟩
         (RecursiveNamedCatalogPreparedInitialization.store compiled) ∧
       ConstructorReceipt compiled headers world entry := by
   obtain ⟨world, typed⟩ := RecursiveNamedCatalogPreparedInitialization.typed accepted
@@ -1583,7 +1583,7 @@ theorem entry_with_constructor {recipe : SourceCoreIndexedSession.Recipe}
     (RecursiveNamedCachedRows.ordered compiled) ledger actualGlobals sizes locals typed
   let entry : Entry headers
       (fun header => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals header.slot)
-      0 0 [] [] world ⟨[]⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled)
+      0 0 [] [] world ⟨[], default⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled)
       (RecursiveNamedCatalogPreparedInitialization.environment compiled) :=
     ⟨authority, by
       intro header member

@@ -138,7 +138,7 @@ def returned? (source : TypedSource) : Option ExpressionId :=
     | .expression _ => none
 
 /-- The heap that the runs start from. -/
-def start : Heap := {}
+def start : Heap := ⟨[], default⟩
 
 /-- The program, and the instance of the body of the function of this name, which has no
 type parameter. -/

@@ -171,7 +171,7 @@ theorem pick_selected :
   selectMethod?_sound pick_selects
 
 /-- The heap that the run starts from. -/
-def start : Heap := {}
+def start : Heap := ⟨[], default⟩
 
 -- The selected body runs: `pick((1, 2), 7)` returns `7`.
 #guard match invoke? program pickInstance pickDictionary

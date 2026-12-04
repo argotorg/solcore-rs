@@ -43,8 +43,8 @@ def copies (source : TypedSource) : Dynamic.Environment → Dynamic.Heap → Dyn
   | (id, location) :: rest, heap =>
     match copiedCell? source id heap location with
     | some cell =>
-      ((id, ⟨heap.cells.length⟩) :: (copies source rest ⟨heap.cells ++ [cell]⟩).1,
-        (copies source rest ⟨heap.cells ++ [cell]⟩).2)
+      ((id, ⟨heap.cells.length⟩) :: (copies source rest { heap with cells := heap.cells ++ [cell] }).1,
+        (copies source rest { heap with cells := heap.cells ++ [cell] }).2)
     | none => ((id, location) :: (copies source rest heap).1, (copies source rest heap).2)
 
 theorem cellAt_iff : ∀ {cells : List Dynamic.Cell} {index : Nat} {cell : Dynamic.Cell},
@@ -163,8 +163,8 @@ theorem copies_some {source : TypedSource} {id : Resolved.LocalId} {location : D
     {rest : Dynamic.Environment} {heap : Dynamic.Heap} {cell : Dynamic.Cell}
     (found : copiedCell? source id heap location = some cell) :
     copies source ((id, location) :: rest) heap =
-      ((id, ⟨heap.cells.length⟩) :: (copies source rest ⟨heap.cells ++ [cell]⟩).1,
-        (copies source rest ⟨heap.cells ++ [cell]⟩).2) := by
+      ((id, ⟨heap.cells.length⟩) :: (copies source rest { heap with cells := heap.cells ++ [cell] }).1,
+        (copies source rest { heap with cells := heap.cells ++ [cell] }).2) := by
   rw [copies, found]
 
 theorem copies_none {source : TypedSource} {id : Resolved.LocalId} {location : Dynamic.Location}
@@ -192,7 +192,7 @@ theorem copies_spec (source : TypedSource) : ∀ {environment : Dynamic.Environm
       have found : copiedCell? source id heap location = some cell := by
         simpa [copiedCell?, decision] using reads_iff.mp read
       rw [copies_some found]
-      have allocate : Dynamic.Heap.AllocatesCopy heap cell ⟨heap.cells.length⟩ ⟨heap.cells ++ [cell]⟩ := .append
+      have allocate : Dynamic.Heap.AllocatesCopy heap cell ⟨heap.cells.length⟩ { heap with cells := heap.cells ++ [cell] } := .append
       exact .copied decision read allocate
         (copies_spec source (readable.tail.mono (Dynamic.HeapMetadataExtend.of_copy allocate)))
 
@@ -207,7 +207,7 @@ theorem copies_appends (source : TypedSource) : ∀ (environment : Dynamic.Envir
       exact copies_appends source rest heap
     | some cell =>
       rw [copies_some found]
-      obtain ⟨added, same⟩ := copies_appends source rest ⟨heap.cells ++ [cell]⟩
+      obtain ⟨added, same⟩ := copies_appends source rest { heap with cells := heap.cells ++ [cell] }
       exact ⟨cell :: added, by simp [same]⟩
 
 /-- A substitution instance of a source copies the same bindings. -/
@@ -344,10 +344,12 @@ theorem productMaterializationHasUniqueFrontend :
 
 private def mutationBefore : SourceSemantics.Dynamic.Heap := {
   cells := [{ type := .bool, value := some (.bool false) }]
+  evm := default
 }
 
 private def mutationAfter : SourceSemantics.Dynamic.Heap := {
   cells := [{ type := .bool, value := some (.bool true) }]
+  evm := default
 }
 
 private def mutationPlace : SourceSemantics.Dynamic.ResolvedPlace := {
@@ -480,7 +482,7 @@ example (program : Program) (context : SourceSemantics.Context)
   exact .localUnbound (owned := [owned]) rfl (.nil binder)
 
 /-- A location past the empty heap is dangling without negating heap reads. -/
-example (location : Location) : Heap.Dangling ⟨[]⟩ location := by
+example (location : Location) : Heap.Dangling ⟨[], default⟩ location := by
   exact .nil location.index
 
 /-- A nonempty generalized requirement segment does not hide a dangling
@@ -489,9 +491,9 @@ example (program : Program) (context : SourceSemantics.Context)
     (evidence : EvidenceEnvironment) (source : TypedSource)
     (binder : Resolved.LocalId) (name : String) (owned : RequirementId) :
     ExpressionFormFaults program context evidence source
-      [(binder, ⟨0⟩)] ⟨[]⟩
+      [(binder, ⟨0⟩)] ⟨[], default⟩
       (.reference name (.local binder)) [owned] []
-      (.danglingLocation ⟨0⟩) ⟨[]⟩ := by
+      (.danglingLocation ⟨0⟩) ⟨[], default⟩ := by
   exact .localDangling (owned := [owned]) rfl .head (.nil 0)
 
 /-- A generalized local reports the first failed owned requirement after its
@@ -974,11 +976,11 @@ example (signatures : ProgramSignatures) (owner : Resolved.DeclarationId)
 ordinary value at the unique fresh location. -/
 example (heap : Heap) (function : GeneralizedClosure) :
     let location : Location := ⟨heap.cells.length⟩
-    let updated : Heap := ⟨heap.cells ++ [{
+    let updated : Heap := { heap with cells := heap.cells ++ [{
       type := function.binder.scheme.body
       value := none
       generalized := some function
-    }]⟩
+    }] }
     Heap.AllocatesGeneralized heap function location updated ∧
       Heap.Reads updated location {
         type := function.binder.scheme.body
@@ -1021,6 +1023,7 @@ private def arrayHeap : Heap := {
     type := Ty.arrayObject .word
     value := some (.arrayObject .word [.word one, .word two])
   }]
+  evm := default
 }
 
 /-- The object's cell is well typed: each element has the element type. -/
@@ -1037,7 +1040,7 @@ example (context : Context) :
 
 /-- An element of another type leaves the object untyped. -/
 example (context : Context) :
-    ¬ ValueHasType context ⟨[]⟩ (.arrayObject .word [.bool true])
+    ¬ ValueHasType context ⟨[], default⟩ (.arrayObject .word [.bool true])
       (Ty.arrayObject .word) := by
   intro typed
   rcases typed.arrayObject_inv with ⟨_, elements⟩ | ⟨_, equal, _⟩
@@ -1048,7 +1051,7 @@ example (context : Context) :
 /-- A reference to a cell of another type is not typed, so a reference
 always names an array object. -/
 example (context : Context) :
-    ¬ ValueHasType context ⟨[{ type := .bool, value := some (.bool false) }]⟩
+    ¬ ValueHasType context ⟨[{ type := .bool, value := some (.bool false) }], default⟩
       (.arrayRef .bool ⟨0⟩) (Ty.array .bool) := by
   intro typed
   rcases typed.arrayRef_inv with ⟨_, cell, read, cellType⟩ | ⟨_, equal, _⟩
@@ -1188,7 +1191,7 @@ length. -/
 example : ViewLength arrayHeap (.arrayRef .word ⟨0⟩) 2 :=
   .array (elements := [.word one, .word two]) (.intro .head) rfl
 
-example (base : Value) : ViewLength ⟨[]⟩ (.arraySlice base 1 3) 3 := .slice
+example (base : Value) : ViewLength ⟨[], default⟩ (.arraySlice base 1 3) 3 := .slice
 
 /-- A read through a slice reads its base at the slice's start plus the
 position, below the slice's length. -/
@@ -1285,6 +1288,7 @@ open TypeSystem
 
 private def ordinaryHeap : Heap := {
   cells := [{ type := .bool, value := some (.bool false) }]
+  evm := default
 }
 
 /-- Descriptor-free storage is the ordinary monomorphic branch. -/
@@ -2123,12 +2127,12 @@ theorem unitEvidenceCovers :
       at member
 
 theorem emptyHeapWellTyped :
-    HeapWellTyped unitBodyInstance.context ⟨[]⟩ := by
+    HeapWellTyped unitBodyInstance.context ⟨[], default⟩ := by
   intro cell member
   simp at member
 
 theorem unitEntryValid :
-    ProgramEntryValid unitProgram unitEntry ⟨[]⟩ unitBodyInstance := {
+    ProgramEntryValid unitProgram unitEntry ⟨[], default⟩ unitBodyInstance := {
   instantiates := unitFunctionInstantiates
   evidence_covers := unitEvidenceCovers
   heap_typed := emptyHeapWellTyped
@@ -2136,33 +2140,33 @@ theorem unitEntryValid :
 }
 
 theorem unitBodyInvokes :
-    BodyInvokes unitProgram unitBodyInstance [] ⟨[]⟩ [] .unit ⟨[]⟩ := by
+    BodyInvokes unitProgram unitBodyInstance [] ⟨[], default⟩ [] .unit ⟨[], default⟩ := by
   apply BodyInvokes.unit
       (inputTypes := [])
       (lexicalContext := unitBodyInstance.context)
       (finalContext := unitBodyInstance.context)
-      (environment := []) (bound := ⟨[]⟩) (roots := [])
+      (environment := []) (bound := ⟨[], default⟩) (roots := [])
       (outcome := .fallthrough [])
   · exact unitEvidenceCovers
   · rfl
   · exact .nil
   · exact .nil _
-  · exact .nil [] ⟨[]⟩
+  · exact .nil [] ⟨[], default⟩
   · exact .nil
   · exact ⟨[], rfl⟩
 
 /-- A nonempty semantic program can be admitted and run without consulting the
 executable frontend or any backend evaluator. -/
 theorem unitProgramEvaluates :
-    ProgramEvaluates unitProgram unitEntry ⟨[]⟩ .unit ⟨[]⟩ := by
+    ProgramEvaluates unitProgram unitEntry ⟨[], default⟩ .unit ⟨[], default⟩ := by
   exact .run unitProgramHasStages unitEntryValid unitBodyInvokes
 
 /-- The public whole-program theorem closes a concrete nonempty semantic
 program without accepting a preservation package as an extra premise. -/
 theorem unitProgramEvaluationPreserved :
     ∃ bodyInstance,
-      ProgramEntryValid unitProgram unitEntry ⟨[]⟩ bodyInstance ∧
-        BodyInvocationPreserved bodyInstance ⟨[]⟩ ⟨[]⟩ .unit :=
+      ProgramEntryValid unitProgram unitEntry ⟨[], default⟩ bodyInstance ∧
+        BodyInvocationPreserved bodyInstance ⟨[], default⟩ ⟨[], default⟩ .unit :=
   unitProgramEvaluates.preserves
 
 end Solcore.Test.SourceSemanticsProgram

@@ -1871,7 +1871,7 @@ theorem first_meaning_typed_handle {fixture : CompiledFixture} {observed : Obser
       ∃ state : RetainedState inventory receiver first.completion.session [entry],
         SourceCall inventory inventory.wordHeader.header
           (RecursiveStageRegistry.scope stages.sidecar [] inventory.wordHeader.header.function)
-          ⟨[]⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value entry.source) state.heap := by
   obtain ⟨start⟩ := first.initial_start inventory
   have inputTypes : RecursiveNamedPublicDataArgumentReceipts.PublicDataTypes
       inventory.wordHeader.header.function.context [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] inventory.wordHeader.header.types := by
@@ -1927,7 +1927,7 @@ theorem forward_initial {fixture : CompiledFixture} {observed : ObservedProgram 
     (program : CallableIndexedOwnedPreparedPhysicalProgramSupport.Support fixture.recipe.compiled
       (headers inventory.rows) (CallableIndexedOwnedPreparedBootstrapRootState.keys fixture.recipe.compiled) receiver.completion)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall inventory inventory.wordHeader.header invocation ⟨[]⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value source) after) :
+    (trace : SourceCall inventory inventory.wordHeader.header invocation ⟨[], default⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value source) after) :
     InitialForwardAt inventory receiver first source after := by
   obtain ⟨start⟩ := first.initial_start inventory
   have inputTypes : RecursiveNamedPublicDataArgumentReceipts.PublicDataTypes
@@ -2857,7 +2857,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   initial : RetainedState support.toOrdinaryInventory receiver sequence.first.completion.session [firstEntry]
   firstTrace : SourceCall support.toOrdinaryInventory support.wordHeader.header
     (RecursiveStageRegistry.scope wordStages.sidecar [] support.wordHeader.header.function)
-    ⟨[]⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value firstEntry.source) initial.heap
+    ⟨[], default⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value firstEntry.source) initial.heap
   secondMeaning : FactoryMeaning initial support.boolHeader.header sequence.second .bool [.bool false, .bool true, .bool true]
     (RecursiveStageRegistry.scope boolStages.sidecar [] support.boolHeader.header.function)
   firstReadMeaning : CallMeaning secondMeaning.after support.useWordHeader.header (.word (Core.Word.ofNatModulo 33)) sequence.firstRead [firstEntry.source]
@@ -3090,7 +3090,7 @@ structure FirstMeaning (issued : Issued fixture.recipe)
   after : issued.State initial.header first.completion.session [entry]
   trace : RecursiveNamedPublicPhysicalSessionState.SourceCall initial.header initial.header
     (RecursiveStageRegistry.scope stages.sidecar [] initial.header.function)
-    ⟨[]⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value entry.source) after.heap
+    ⟨[], default⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value entry.source) after.heap
 
 structure FunctionMeaning
     (issued : Issued fixture.recipe)
@@ -3660,7 +3660,7 @@ structure FirstMeaning (issued : Issued fixture.recipe)
   after : issued.State initial.header first.completion.session [entry]
   trace : RecursiveNamedPublicPhysicalSessionState.SourceCall initial.header initial.header
     (RecursiveStageRegistry.scope stages.sidecar [] initial.header.function)
-    ⟨[]⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value entry.source) after.heap
+    ⟨[], default⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value entry.source) after.heap
 
 structure FunctionMeaning
     (issued : Issued fixture.recipe)
@@ -4349,7 +4349,7 @@ structure DynamicMeaning
     (meaning : SequenceMeaning issued wordStages boolStages useWordStages useBoolStages sequence) : Prop where
   first : PlainValue meaning.first.initial.header meaning.first.initial.header
     (RecursiveStageRegistry.scope wordStages.sidecar [] meaning.first.initial.header.function)
-    ⟨[]⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] meaning.first.entry.source meaning.first.after.heap
+    ⟨[], default⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] meaning.first.entry.source meaning.first.after.heap
   second : PlainValue meaning.first.initial.header meaning.second.request.header
     (RecursiveStageRegistry.scope boolStages.sidecar [] meaning.second.request.header.function)
     meaning.first.after.heap [.bool false, .bool true, .bool true] meaning.second.entry.source meaning.second.after.heap
@@ -4448,7 +4448,7 @@ structure DynamicMeaning
     (meaning : SequenceMeaning issued wordStages boolStages useWordStages useBoolStages sequence) : Prop where
   first : PlainValue meaning.first.initial.header meaning.first.initial.header
     (RecursiveStageRegistry.scope wordStages.sidecar [] meaning.first.initial.header.function)
-    ⟨[]⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] meaning.first.entry.source meaning.first.after.heap
+    ⟨[], default⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] meaning.first.entry.source meaning.first.after.heap
   second : PlainValue meaning.first.initial.header meaning.second.request.header
     (RecursiveStageRegistry.scope boolStages.sidecar [] meaning.second.request.header.function)
     meaning.first.after.heap [.bool false, .bool true, .bool true] meaning.second.entry.source meaning.second.after.heap

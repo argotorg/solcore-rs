@@ -2489,3 +2489,430 @@ end
 
 end Solcore.SourceSemantics.Dynamic
 end
+
+section
+/-! ## The EVM state under the success judgments
+
+No rule of the success judgments changes the EVM state a heap carries: every rule changes a
+heap through allocation and writes alone. The statement is `after.evm = before.evm` on each
+judgment, under the name `evm_eq`. -/
+set_option autoImplicit false
+namespace Solcore.SourceSemantics.Dynamic
+open Frontend Frontend.SourceInference TypeSystem
+
+theorem NewArrayDefault.evm_eq
+    {before after : Heap} {element : Ty} {value : Value}
+    (default : NewArrayDefault before element value after) :
+    after.evm = before.evm := by
+  cases default with
+  | word | fixed => rfl
+  | array allocates => exact allocates.evm_eq
+
+theorem BindersAllocate.evm_eq
+    {environment finalEnvironment : Environment} {before after : Heap}
+    {binders : List TypedBinder} {values : List Value}
+    (trace : BindersAllocate environment before binders values finalEnvironment after) :
+    after.evm = before.evm := by
+  induction trace with
+  | nil => rfl
+  | cons allocation _ ih => exact ih.trans allocation.evm_eq
+
+theorem ResolvedPlaceWrites.evm_eq
+    {modify : Option Value → Value → Prop} {before after : Heap}
+    {place : ResolvedPlace} {value : Value}
+    (trace : ResolvedPlaceWrites modify before place value after) :
+    after.evm = before.evm := by
+  cases trace with
+  | intro _ _ _ _ write => exact write.evm_eq
+
+set_option maxHeartbeats 1000000 in
+mutual
+
+  theorem ExpressionEvaluates.evm_eq {program : Program}
+      {context : Context}
+      {evidence : EvidenceEnvironment}
+      {source : TypedSource}
+      {environment : Environment}
+      {id : ExpressionId}
+      {value : Value}
+      {before after : Heap}
+      (trace : ExpressionEvaluates program
+        context evidence source environment before id value after) :
+      after.evm = before.evm :=
+    match trace with
+    | .intro _ form coercions => coercions.evm_eq.trans form.evm_eq
+    | .generalizedLocal _ _ _ _ _ _ _ _ coercions => coercions.evm_eq
+
+  theorem ExpressionFormEvaluates.evm_eq {program : Program}
+      {context : Context}
+      {evidence : EvidenceEnvironment}
+      {source : TypedSource}
+      {environment : Environment}
+      {form : ExpressionForm}
+      {requirements : List RequirementId}
+      {coercions : List CoercionStep}
+      {value : Value}
+      {before after : Heap}
+      (trace : ExpressionFormEvaluates program
+        context evidence source environment before form requirements coercions value after) :
+      after.evm = before.evm :=
+    match trace with
+    | .literal _ _ => rfl
+    | .integerLiteral _ _ => rfl
+    | .«local» _ _ _ _ _ => rfl
+    | .localEmptyMapping _ _ _ _ _ _ write => write.evm_eq
+    | .declaration _ _ _ => rfl
+    | .builtinFunction _ => rfl
+    | .builtinBoolean _ => rfl
+    | .group _ inner_evaluates => inner_evaluates.evm_eq
+    | .tuple _ elements_evaluate _ => elements_evaluate.evm_eq
+    | .unary _ operand_evaluates applies => applies.evm_eq.trans operand_evaluates.evm_eq
+    | .binaryShortCircuit _ left_evaluates _ _ => left_evaluates.evm_eq
+    | .binaryEvaluateRight _ left_evaluates _ right_evaluates applies =>
+        applies.evm_eq.trans (right_evaluates.evm_eq.trans left_evaluates.evm_eq)
+    | .conditionalTrue _ condition_evaluates branch_evaluates =>
+        branch_evaluates.evm_eq.trans condition_evaluates.evm_eq
+    | .conditionalFalse _ condition_evaluates branch_evaluates =>
+        branch_evaluates.evm_eq.trans condition_evaluates.evm_eq
+    | .lambda _ snapshot => snapshot.evm_eq
+    | .directCall _ _ _ _ _ arguments_evaluate _ applies =>
+        applies.evm_eq.trans arguments_evaluate.evm_eq
+    | .builtinCall _ arguments_evaluate applies => applies.evm_eq.trans arguments_evaluate.evm_eq
+    | .indirectCall _ callee_evaluates arguments_evaluate _ argument_coercions _ _ _ applies =>
+        applies.evm_eq.trans (argument_coercions.evm_eq.trans (arguments_evaluate.evm_eq.trans callee_evaluates.evm_eq))
+    | .constructor _ _ arguments_evaluate => arguments_evaluate.evm_eq
+    | .member _ base_evaluates _ => base_evaluates.evm_eq
+    | .proxy _ => rfl
+    | .indexFound _ base_evaluates index_evaluates _ =>
+        index_evaluates.evm_eq.trans base_evaluates.evm_eq
+    | .indexDefault _ base_evaluates index_evaluates _ _ =>
+        index_evaluates.evm_eq.trans base_evaluates.evm_eq
+    | .newArray _ length_evaluates _ default allocates =>
+        allocates.evm_eq.trans (default.evm_eq.trans length_evaluates.evm_eq)
+    | .arrayLength _ base_evaluates _ => base_evaluates.evm_eq
+    | .arrayIndex _ base_evaluates index_evaluates _ =>
+        index_evaluates.evm_eq.trans base_evaluates.evm_eq
+    | .arrayLiteral _ elements_evaluate allocates => allocates.evm_eq.trans elements_evaluate.evm_eq
+    | .arraySlice _ base_evaluates bounds_evaluate _ _ _ _ =>
+        bounds_evaluate.evm_eq.trans base_evaluates.evm_eq
+    | .toArray _ slice_evaluates _ allocates => allocates.evm_eq.trans slice_evaluates.evm_eq
+    | .elementRef _ base_evaluates index_evaluates _ _ =>
+        index_evaluates.evm_eq.trans base_evaluates.evm_eq
+    | .memrefLoad _ reference_evaluates _ => reference_evaluates.evm_eq
+    | .memrefStore _ reference_evaluates value_evaluates _ _ _ write =>
+        write.evm_eq.trans (value_evaluates.evm_eq.trans reference_evaluates.evm_eq)
+    | .methodCall _ arguments_evaluate _ invokes => invokes.evm_eq.trans arguments_evaluate.evm_eq
+    | .fromIntegerLiteralBuiltin _ _ => rfl
+    | .fromIntegerLiteralMethod _ _ _ _ invokes => invokes.evm_eq
+
+  theorem ExpressionsEvaluate.evm_eq {program : Program}
+      {context : Context}
+      {evidence : EvidenceEnvironment}
+      {source : TypedSource}
+      {environment : Environment}
+      {ids : List ExpressionId}
+      {values : List Value}
+      {before after : Heap}
+      (trace : ExpressionsEvaluate program
+        context evidence source environment before ids values after) :
+      after.evm = before.evm :=
+    match trace with
+    | .nil => rfl
+    | .cons head tail => tail.evm_eq.trans head.evm_eq
+
+  theorem SourceProjectionsEvaluate.evm_eq {program : Program}
+      {context : Context}
+      {evidence : EvidenceEnvironment}
+      {source : TypedSource}
+      {environment : Environment}
+      {projections : List PlaceProjection}
+      {evaluated : List EvaluatedProjection}
+      {before after : Heap}
+      (trace : SourceProjectionsEvaluate program
+        context evidence source environment before projections evaluated after) :
+      after.evm = before.evm :=
+    match trace with
+    | .nil => rfl
+    | .member tail => tail.evm_eq
+    | .index head tail => tail.evm_eq.trans head.evm_eq
+
+  theorem SourcePlaceResolves.evm_eq {program : Program}
+      {context : Context}
+      {evidence : EvidenceEnvironment}
+      {source : TypedSource}
+      {environment : Environment}
+      {place : PlaceResolution}
+      {target : ResolvedPlace}
+      {before after : Heap}
+      (trace : SourcePlaceResolves program
+        context evidence source environment before place target after) :
+      after.evm = before.evm :=
+    match trace with
+    | .intro _ _ evaluate _ _ _ => evaluate.evm_eq
+    | .element _ leadingResolves _ indexEvaluates _ _ _ =>
+        indexEvaluates.evm_eq.trans leadingResolves.evm_eq
+
+  theorem SourcePlaceAssignment.evm_eq {program : Program}
+      {context : Context}
+      {evidence : EvidenceEnvironment}
+      {source : TypedSource}
+      {environment : Environment}
+      {combine : Option Value → Value → Value → Prop}
+      {place : PlaceResolution}
+      {id : ExpressionId}
+      {value : Value}
+      {before after : Heap}
+      (trace : SourcePlaceAssignment program
+        context evidence source combine environment before place id value after) :
+      after.evm = before.evm :=
+    match trace with
+    | .intro resolve evaluate_right write =>
+        write.evm_eq.trans (evaluate_right.evm_eq.trans resolve.evm_eq)
+
+  theorem SourcePlaceSnapshotUpdate.evm_eq {program : Program}
+      {context : Context}
+      {evidence : EvidenceEnvironment}
+      {source : TypedSource}
+      {environment : Environment}
+      {modify : Option Value → Value → Prop}
+      {place : PlaceResolution}
+      {value : Value}
+      {before after : Heap}
+      (trace : SourcePlaceSnapshotUpdate program
+        context evidence source modify environment before place value after) :
+      after.evm = before.evm :=
+    match trace with
+    | .intro resolve write => write.evm_eq.trans resolve.evm_eq
+
+  theorem UnaryOperationApplies.evm_eq {program : Program}
+      {context : Context}
+      {evidence : EvidenceEnvironment}
+      {operator : Syntax.UnaryOp} {operandType : Option TypeSystem.Ty}
+      {requirements : List RequirementId}
+      {input output : Value}
+      {before after : Heap}
+      (trace : UnaryOperationApplies program
+        context evidence before operator operandType requirements input output after) :
+      after.evm = before.evm :=
+    match trace with
+    | .primitive _ => rfl
+    | .method _ _ invokes => invokes.evm_eq
+
+  theorem BinaryOperationApplies.evm_eq {program : Program}
+      {context : Context}
+      {evidence : EvidenceEnvironment}
+      {operator : Syntax.BinaryOp} {operandType : Option TypeSystem.Ty}
+      {requirements : List RequirementId}
+      {left right output : Value}
+      {before after : Heap}
+      (trace : BinaryOperationApplies program
+        context evidence before operator operandType requirements left right output after) :
+      after.evm = before.evm :=
+    match trace with
+    | .primitive _ => rfl
+    | .method _ _ invokes => invokes.evm_eq
+
+  theorem CoercionStepExecutes.evm_eq {program : Program}
+      {context : Context} {evidence : EvidenceEnvironment} {step : CoercionStep} {input output : Value}
+      {before after : Heap}
+      (trace : CoercionStepExecutes program
+        context evidence before step input output after) :
+      after.evm = before.evm :=
+    match trace with
+    | .primitive _ _ => rfl
+    | .method _ invokes => invokes.evm_eq
+
+  theorem CoercionPathExecutes.evm_eq {program : Program}
+      {context : Context} {evidence : EvidenceEnvironment} {steps : List CoercionStep} {input output : Value}
+      {before after : Heap}
+      (trace : CoercionPathExecutes program
+        context evidence before steps input output after) :
+      after.evm = before.evm :=
+    match trace with
+    | .nil => rfl
+    | .cons head tail => tail.evm_eq.trans head.evm_eq
+
+  theorem CallableApplies.evm_eq {program : Program}
+      {context : Context}
+      {callerEvidence invocationEvidence : EvidenceEnvironment}
+      {callable : Value}
+      {arguments : List Value}
+      {value : Value}
+      {before after : Heap}
+      (trace : CallableApplies program
+        context callerEvidence invocationEvidence before callable arguments value after) :
+      after.evm = before.evm :=
+    match trace with
+    | .builtin _ => rfl
+    | .global _ _ _ invokes => invokes.evm_eq
+    | .closure _ _ _ copy allocate execute _ =>
+        execute.evm_eq.trans (allocate.evm_eq.trans copy.evm_eq)
+    | .closureUnit _ _ _ _ copy allocate execute _ =>
+        execute.evm_eq.trans (allocate.evm_eq.trans copy.evm_eq)
+
+  theorem BodyInvokes.evm_eq {program : Program}
+      {bodyInstance : BodyInstance} {evidence : EvidenceEnvironment} {arguments : List Value} {value : Value}
+      {before after : Heap}
+      (trace : BodyInvokes program
+        bodyInstance evidence before arguments value after) :
+      after.evm = before.evm :=
+    match trace with
+    | .returned _ _ _ allocate execute _ => execute.evm_eq.trans allocate.evm_eq
+    | .unit _ _ _ _ allocate execute _ => execute.evm_eq.trans allocate.evm_eq
+
+  theorem StatementExecutes.evm_eq {program : Program}
+      {context finalContext : Context}
+      {evidence : EvidenceEnvironment}
+      {source : TypedSource}
+      {environment : Environment}
+      {id : StatementId}
+      {outcome : ControlOutcome}
+      {before after : Heap}
+      (trace : StatementExecutes program
+        context evidence source environment before id finalContext outcome after) :
+      after.evm = before.evm :=
+    match trace with
+    | .letUninitialized _ _ _ _ allocate => allocate.evm_eq
+    | .letInitialized _ _ evaluate _ _ allocate => allocate.evm_eq.trans evaluate.evm_eq
+    | .letInitializedGeneralized _ _ snapshot _ _ _ allocate =>
+        allocate.evm_eq.trans snapshot.evm_eq
+    | .returnUnit _ _ => rfl
+    | .returnValue _ _ evaluate => evaluate.evm_eq
+    | .expression _ _ evaluate => evaluate.evm_eq
+    | .assignValue _ _ assignment_executes => assignment_executes.evm_eq
+    | .assignBitNot _ _ assignment_executes => assignment_executes.evm_eq
+    | .ifTrue _ _ condition_evaluates body_executes =>
+        body_executes.evm_eq.trans condition_evaluates.evm_eq
+    | .ifFalseWithoutElse _ _ condition_evaluates => condition_evaluates.evm_eq
+    | .ifFalseWithElse _ _ condition_evaluates body_executes =>
+        body_executes.evm_eq.trans condition_evaluates.evm_eq
+    | .block _ _ body_executes => body_executes.evm_eq
+    | .matchArm _ _ _ scrutinee_evaluates allocate_hidden _ _ _ _ allocate_bindings execute =>
+        execute.evm_eq.trans (allocate_bindings.evm_eq.trans (allocate_hidden.evm_eq.trans scrutinee_evaluates.evm_eq))
+    | .matchDefault _ _ _ scrutinee_evaluates allocate_hidden _ execute =>
+        execute.evm_eq.trans (allocate_hidden.evm_eq.trans scrutinee_evaluates.evm_eq)
+    | .matchNoBranch _ _ _ scrutinee_evaluates allocate_hidden _ =>
+        allocate_hidden.evm_eq.trans scrutinee_evaluates.evm_eq
+    | .forLoop _ _ initializer_executes iterate => iterate.evm_eq.trans initializer_executes.evm_eq
+    | .whileLoop _ _ iterate => iterate.evm_eq
+    | .breakStmt _ _ => rfl
+    | .continueStmt _ _ => rfl
+
+  theorem StatementsExecute.evm_eq {program : Program}
+      {context finalContext : Context}
+      {evidence : EvidenceEnvironment}
+      {source : TypedSource}
+      {environment : Environment}
+      {ids : List StatementId}
+      {outcome : ControlOutcome}
+      {before after : Heap}
+      (trace : StatementsExecute program
+        context evidence source environment before ids finalContext outcome after) :
+      after.evm = before.evm :=
+    match trace with
+    | .nil => rfl
+    | .cons head tail => tail.evm_eq.trans head.evm_eq
+    | .terminal head _ => head.evm_eq
+
+  theorem FunctionStatementsExecute.evm_eq {program : Program}
+      {context finalContext : Context}
+      {evidence : EvidenceEnvironment}
+      {source : TypedSource}
+      {environment : Environment}
+      {ids : List StatementId}
+      {outcome : ControlOutcome}
+      {before after : Heap}
+      (trace : FunctionStatementsExecute program
+        context evidence source environment before ids finalContext outcome after) :
+      after.evm = before.evm :=
+    match trace with
+    | .nil => rfl
+    | .tailExpression _ _ evaluate => evaluate.evm_eq
+    | .singleton _ _ execute => execute.evm_eq
+    | .cons head tail => tail.evm_eq.trans head.evm_eq
+    | .terminal head _ => head.evm_eq
+
+  theorem ForItemExecutes.evm_eq {program : Program}
+      {context finalContext : Context}
+      {evidence : EvidenceEnvironment}
+      {source : TypedSource}
+      {environment finalEnvironment : Environment}
+      {item : ForItemForm}
+      {before after : Heap}
+      (trace : ForItemExecutes program
+        context evidence source environment before item finalContext finalEnvironment after) :
+      after.evm = before.evm :=
+    match trace with
+    | .letUninitialized _ _ allocate => allocate.evm_eq
+    | .letInitialized evaluate _ _ allocate => allocate.evm_eq.trans evaluate.evm_eq
+    | .letInitializedGeneralized snapshot _ _ _ allocate => allocate.evm_eq.trans snapshot.evm_eq
+    | .expression evaluate => evaluate.evm_eq
+    | .assignValue execute => execute.evm_eq
+    | .assignBitNot execute => execute.evm_eq
+
+  theorem ForItemsExecute.evm_eq {program : Program}
+      {context finalContext : Context}
+      {evidence : EvidenceEnvironment}
+      {source : TypedSource}
+      {environment finalEnvironment : Environment}
+      {items : List ForItemForm}
+      {before after : Heap}
+      (trace : ForItemsExecute program
+        context evidence source environment before items finalContext finalEnvironment after) :
+      after.evm = before.evm :=
+    match trace with
+    | .nil => rfl
+    | .cons head tail => tail.evm_eq.trans head.evm_eq
+
+  theorem WhileExecutes.evm_eq {program : Program}
+      {context finalContext : Context}
+      {evidence : EvidenceEnvironment}
+      {source : TypedSource}
+      {environment : Environment}
+      {condition : ExpressionId}
+      {body : List StatementId}
+      {outcome : ControlOutcome}
+      {before after : Heap}
+      (trace : WhileExecutes program
+        context evidence source environment before condition body finalContext outcome after) :
+      after.evm = before.evm :=
+    match trace with
+    | .done condition_evaluates => condition_evaluates.evm_eq
+    | .nextFallthrough condition_evaluates body_executes next =>
+        next.evm_eq.trans (body_executes.evm_eq.trans condition_evaluates.evm_eq)
+    | .nextContinue condition_evaluates body_executes next =>
+        next.evm_eq.trans (body_executes.evm_eq.trans condition_evaluates.evm_eq)
+    | .breaks condition_evaluates body_executes =>
+        body_executes.evm_eq.trans condition_evaluates.evm_eq
+    | .returns condition_evaluates body_executes =>
+        body_executes.evm_eq.trans condition_evaluates.evm_eq
+
+  theorem ForLoopExecutes.evm_eq {program : Program}
+      {context finalContext : Context}
+      {evidence : EvidenceEnvironment}
+      {source : TypedSource}
+      {environment : Environment}
+      {condition : ExpressionId}
+      {post : List ForItemForm}
+      {body : List StatementId}
+      {outcome : ControlOutcome}
+      {before after : Heap}
+      (trace : ForLoopExecutes program
+        context evidence source environment before condition post body finalContext outcome after) :
+      after.evm = before.evm :=
+    match trace with
+    | .done condition_evaluates => condition_evaluates.evm_eq
+    | .nextFallthrough condition_evaluates body_executes post_executes next =>
+        next.evm_eq.trans (post_executes.evm_eq.trans (body_executes.evm_eq.trans condition_evaluates.evm_eq))
+    | .nextContinue condition_evaluates body_executes post_executes next =>
+        next.evm_eq.trans (post_executes.evm_eq.trans (body_executes.evm_eq.trans condition_evaluates.evm_eq))
+    | .breaks condition_evaluates body_executes =>
+        body_executes.evm_eq.trans condition_evaluates.evm_eq
+    | .returns condition_evaluates body_executes =>
+        body_executes.evm_eq.trans condition_evaluates.evm_eq
+
+
+end
+
+end Solcore.SourceSemantics.Dynamic
+end

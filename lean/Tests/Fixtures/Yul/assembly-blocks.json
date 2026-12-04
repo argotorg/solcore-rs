@@ -1,0 +1,3203 @@
+[
+ {
+  "document": "std",
+  "function": "std:dispatch.impl#ExecMethod<Fallback($0,(),(),$1)>.exec",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "stop"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:dispatch.impl#RunContract<Contract($0,$1)>.exec",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "mstore"
+     },
+     "args": [
+      {
+       "k": "lit",
+       "int": "64"
+      },
+      {
+       "k": "call",
+       "name": {
+        "opcode": "memoryguard"
+       },
+       "args": [
+        {
+         "k": "lit",
+         "int": "128"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.stop",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "stop"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.add",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "add"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.mul",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "mul"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.sub",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "sub"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.div",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "div"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.sdiv",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "sdiv"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.mod",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "mod"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.smod",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "smod"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.addmod",
+  "block": 0,
+  "params": 3,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "addmod"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.mulmod",
+  "block": 0,
+  "params": 3,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "mulmod"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.exp",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "exp"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.signextend",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "signextend"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.lt",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "lt"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.gt",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "gt"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.slt",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "slt"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.sgt",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "sgt"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.eq",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "eq"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.iszero",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "iszero"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.and",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "and"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.or",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "or"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.xor",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "xor"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.not",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "not"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.byte",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "byte"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.shl",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "shl"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.shr",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "shr"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.sar",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "sar"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.clz",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "clz"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.keccak256",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "keccak256"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.address",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "address"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.balance",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "balance"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.origin",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "origin"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.caller",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "caller"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.callvalue",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "callvalue"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.calldataload",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "calldataload"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.calldatasize",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "calldatasize"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.calldatacopy",
+  "block": 0,
+  "params": 3,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "calldatacopy"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.codesize",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "codesize"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.codecopy",
+  "block": 0,
+  "params": 3,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "codecopy"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.gasprice",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "gasprice"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.extcodesize",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "extcodesize"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.extcodecopy",
+  "block": 0,
+  "params": 4,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "extcodecopy"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      },
+      {
+       "k": "param",
+       "index": 3,
+       "name": "d"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.returndatasize",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "returndatasize"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.returndatacopy",
+  "block": 0,
+  "params": 3,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "returndatacopy"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.extcodehash",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "extcodehash"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.blockhash",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "blockhash"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.coinbase",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "coinbase"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.timestamp",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "timestamp"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.number",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "number"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.prevrandao",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "prevrandao"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.gaslimit",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "gaslimit"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.chainid",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "chainid"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.selfbalance",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "selfbalance"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.basefee",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "basefee"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.blobhash",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "blobhash"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.blobbasefee",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "blobbasefee"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.pop",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "pop"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.mload",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "mload"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.mstore",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "mstore"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.mstore8",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "mstore8"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.sload",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "sload"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.sstore",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "sstore"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.msize",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "msize"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.gas",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "gas"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.tload",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "tload"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.tstore",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "tstore"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.mcopy",
+  "block": 0,
+  "params": 3,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "mcopy"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.log0",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "log0"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.log1",
+  "block": 0,
+  "params": 3,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "log1"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.log2",
+  "block": 0,
+  "params": 4,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "log2"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      },
+      {
+       "k": "param",
+       "index": 3,
+       "name": "d"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.log3",
+  "block": 0,
+  "params": 5,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "log3"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      },
+      {
+       "k": "param",
+       "index": 3,
+       "name": "d"
+      },
+      {
+       "k": "param",
+       "index": 4,
+       "name": "e"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.log4",
+  "block": 0,
+  "params": 6,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "log4"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      },
+      {
+       "k": "param",
+       "index": 3,
+       "name": "d"
+      },
+      {
+       "k": "param",
+       "index": 4,
+       "name": "e"
+      },
+      {
+       "k": "param",
+       "index": 5,
+       "name": "f"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.create",
+  "block": 0,
+  "params": 3,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "create"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.call",
+  "block": 0,
+  "params": 7,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "call"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      },
+      {
+       "k": "param",
+       "index": 3,
+       "name": "d"
+      },
+      {
+       "k": "param",
+       "index": 4,
+       "name": "e"
+      },
+      {
+       "k": "param",
+       "index": 5,
+       "name": "f"
+      },
+      {
+       "k": "param",
+       "index": 6,
+       "name": "g"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.callcode",
+  "block": 0,
+  "params": 7,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "callcode"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      },
+      {
+       "k": "param",
+       "index": 3,
+       "name": "d"
+      },
+      {
+       "k": "param",
+       "index": 4,
+       "name": "e"
+      },
+      {
+       "k": "param",
+       "index": 5,
+       "name": "f"
+      },
+      {
+       "k": "param",
+       "index": 6,
+       "name": "g"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.return_",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "return"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.delegatecall",
+  "block": 0,
+  "params": 6,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "delegatecall"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      },
+      {
+       "k": "param",
+       "index": 3,
+       "name": "d"
+      },
+      {
+       "k": "param",
+       "index": 4,
+       "name": "e"
+      },
+      {
+       "k": "param",
+       "index": 5,
+       "name": "f"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.create2",
+  "block": 0,
+  "params": 4,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "create2"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      },
+      {
+       "k": "param",
+       "index": 3,
+       "name": "d"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.staticcall",
+  "block": 0,
+  "params": 6,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "staticcall"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      },
+      {
+       "k": "param",
+       "index": 2,
+       "name": "c"
+      },
+      {
+       "k": "param",
+       "index": 3,
+       "name": "d"
+      },
+      {
+       "k": "param",
+       "index": 4,
+       "name": "e"
+      },
+      {
+       "k": "param",
+       "index": 5,
+       "name": "f"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.revert_",
+  "block": 0,
+  "params": 2,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "revert"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "k": "param",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.invalid",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "invalid"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "std",
+  "function": "std:opcodes.selfdestruct",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "selfdestruct"
+     },
+     "args": [
+      {
+       "k": "param",
+       "index": 0,
+       "name": "a"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "128minierc20",
+  "function": "main:main.caller",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "caller"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "128minierc20",
+  "function": "main:main.myrevert",
+  "block": 0,
+  "params": 1,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "mstore"
+     },
+     "args": [
+      {
+       "k": "lit",
+       "int": "0"
+      },
+      {
+       "k": "param",
+       "index": 0,
+       "name": "msg"
+      }
+     ]
+    }
+   },
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "revert"
+     },
+     "args": [
+      {
+       "k": "lit",
+       "int": "0"
+      },
+      {
+       "k": "lit",
+       "int": "32"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "128minierc20",
+  "function": "main:main.MiniERC20.$solcore$constructor$start",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "mstore"
+     },
+     "args": [
+      {
+       "k": "lit",
+       "int": "64"
+      },
+      {
+       "k": "call",
+       "name": {
+        "opcode": "memoryguard"
+       },
+       "args": [
+        {
+         "k": "lit",
+         "int": "128"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "k": "if",
+    "cond": {
+     "k": "call",
+     "name": {
+      "opcode": "lt"
+     },
+     "args": [
+      {
+       "k": "call",
+       "name": {
+        "opcode": "codesize"
+       },
+       "args": []
+      },
+      {
+       "k": "call",
+       "name": {
+        "opcode": "datasize"
+       },
+       "args": [
+        {
+         "k": "str",
+         "value": "MiniERC20Deploy"
+        }
+       ]
+      }
+     ]
+    },
+    "body": [
+     {
+      "k": "expr",
+      "e": {
+       "k": "call",
+       "name": {
+        "opcode": "revert"
+       },
+       "args": [
+        {
+         "k": "lit",
+         "int": "0"
+        },
+        {
+         "k": "lit",
+         "int": "0"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "document": "128minierc20",
+  "function": "main:main.MiniERC20.$solcore$constructor$start",
+  "block": 1,
+  "params": 0,
+  "body": [
+   {
+    "k": "if",
+    "cond": {
+     "k": "call",
+     "name": {
+      "opcode": "callvalue"
+     },
+     "args": []
+    },
+    "body": [
+     {
+      "k": "expr",
+      "e": {
+       "k": "call",
+       "name": {
+        "opcode": "mstore"
+       },
+       "args": [
+        {
+         "k": "lit",
+         "int": "0"
+        },
+        {
+         "k": "lit",
+         "int": "3046674083"
+        }
+       ]
+      }
+     },
+     {
+      "k": "expr",
+      "e": {
+       "k": "call",
+       "name": {
+        "opcode": "revert"
+       },
+       "args": [
+        {
+         "k": "lit",
+         "int": "28"
+        },
+        {
+         "k": "lit",
+         "int": "4"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "document": "128minierc20",
+  "function": "main:main.MiniERC20.$solcore$constructor$start",
+  "block": 2,
+  "params": 0,
+  "body": [
+   {
+    "k": "let",
+    "names": [
+     {
+      "yul": "size"
+     }
+    ],
+    "init": {
+     "k": "call",
+     "name": {
+      "opcode": "datasize"
+     },
+     "args": [
+      {
+       "k": "str",
+       "value": "MiniERC20"
+      }
+     ]
+    }
+   },
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "codecopy"
+     },
+     "args": [
+      {
+       "k": "lit",
+       "int": "0"
+      },
+      {
+       "k": "call",
+       "name": {
+        "opcode": "dataoffset"
+       },
+       "args": [
+        {
+         "k": "str",
+         "value": "MiniERC20"
+        }
+       ]
+      },
+      {
+       "k": "yul",
+       "yul": "size"
+      }
+     ]
+    }
+   },
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "return"
+     },
+     "args": [
+      {
+       "k": "lit",
+       "int": "0"
+      },
+      {
+       "k": "yul",
+       "yul": "size"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "document": "ownable",
+  "function": "main:main.caller",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "assign",
+    "names": [
+     {
+      "local": 0,
+      "name": "res"
+     }
+    ],
+    "value": {
+     "k": "call",
+     "name": {
+      "opcode": "caller"
+     },
+     "args": []
+    }
+   }
+  ]
+ },
+ {
+  "document": "ownable",
+  "function": "main:main.Ownable.$solcore$constructor$start",
+  "block": 0,
+  "params": 0,
+  "body": [
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "mstore"
+     },
+     "args": [
+      {
+       "k": "lit",
+       "int": "64"
+      },
+      {
+       "k": "call",
+       "name": {
+        "opcode": "memoryguard"
+       },
+       "args": [
+        {
+         "k": "lit",
+         "int": "128"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "k": "if",
+    "cond": {
+     "k": "call",
+     "name": {
+      "opcode": "lt"
+     },
+     "args": [
+      {
+       "k": "call",
+       "name": {
+        "opcode": "codesize"
+       },
+       "args": []
+      },
+      {
+       "k": "call",
+       "name": {
+        "opcode": "datasize"
+       },
+       "args": [
+        {
+         "k": "str",
+         "value": "OwnableDeploy"
+        }
+       ]
+      }
+     ]
+    },
+    "body": [
+     {
+      "k": "expr",
+      "e": {
+       "k": "call",
+       "name": {
+        "opcode": "revert"
+       },
+       "args": [
+        {
+         "k": "lit",
+         "int": "0"
+        },
+        {
+         "k": "lit",
+         "int": "0"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "document": "ownable",
+  "function": "main:main.Ownable.$solcore$constructor$start",
+  "block": 1,
+  "params": 0,
+  "body": [
+   {
+    "k": "if",
+    "cond": {
+     "k": "call",
+     "name": {
+      "opcode": "callvalue"
+     },
+     "args": []
+    },
+    "body": [
+     {
+      "k": "expr",
+      "e": {
+       "k": "call",
+       "name": {
+        "opcode": "mstore"
+       },
+       "args": [
+        {
+         "k": "lit",
+         "int": "0"
+        },
+        {
+         "k": "lit",
+         "int": "3046674083"
+        }
+       ]
+      }
+     },
+     {
+      "k": "expr",
+      "e": {
+       "k": "call",
+       "name": {
+        "opcode": "revert"
+       },
+       "args": [
+        {
+         "k": "lit",
+         "int": "28"
+        },
+        {
+         "k": "lit",
+         "int": "4"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "document": "ownable",
+  "function": "main:main.Ownable.$solcore$constructor$start",
+  "block": 2,
+  "params": 0,
+  "body": [
+   {
+    "k": "let",
+    "names": [
+     {
+      "yul": "size"
+     }
+    ],
+    "init": {
+     "k": "call",
+     "name": {
+      "opcode": "datasize"
+     },
+     "args": [
+      {
+       "k": "str",
+       "value": "Ownable"
+      }
+     ]
+    }
+   },
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "codecopy"
+     },
+     "args": [
+      {
+       "k": "lit",
+       "int": "0"
+      },
+      {
+       "k": "call",
+       "name": {
+        "opcode": "dataoffset"
+       },
+       "args": [
+        {
+         "k": "str",
+         "value": "Ownable"
+        }
+       ]
+      },
+      {
+       "k": "yul",
+       "yul": "size"
+      }
+     ]
+    }
+   },
+   {
+    "k": "expr",
+    "e": {
+     "k": "call",
+     "name": {
+      "opcode": "return"
+     },
+     "args": [
+      {
+       "k": "lit",
+       "int": "0"
+      },
+      {
+       "k": "yul",
+       "yul": "size"
+      }
+     ]
+    }
+   }
+  ]
+ }
+]

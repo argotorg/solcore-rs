@@ -697,7 +697,7 @@ theorem equal_assignment
     exact stagedTypes value
   let replacement : Dynamic.Cell :=
     { currentCell with value := some (StagedValue.toSource value) }
-  let after : Dynamic.Heap := ⟨rhsHeap.cells.set location.index replacement⟩
+  let after : Dynamic.Heap := { rhsHeap with cells := rhsHeap.cells.set location.index replacement }
   have sourceWrite : Dynamic.Heap.Writes rhsHeap location
       (some (StagedValue.toSource value)) after :=
     .intro currentRead (cellsWrite_set currentAt replacement)
@@ -868,7 +868,7 @@ structure HeapRepresents (mapping : LocationMap) (world : Core.StoreTyping)
       world[target]? = some (Core.OptionalCell.cellType payload) ∧
       store.read? target = some value ∧ LocalCell.CellRepresents cell value payload
 
-theorem HeapRepresents.empty : HeapRepresents [] [] ⟨[]⟩ [] := by
+theorem HeapRepresents.empty : HeapRepresents [] [] ⟨[], default⟩ [] := by
   refine ⟨rfl, ?_, .nil, ?_⟩
   · intro left right target impossible; simp at impossible
   · intro source target impossible; simp at impossible

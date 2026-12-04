@@ -2162,7 +2162,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedProgram fi
     ∃ state : RetainedState support first.completion.session [],
       SourceCall support support.wordHeader.header
         (RecursiveStageRegistry.scope stages.sidecar [] support.wordHeader.header.function)
-        ⟨[]⟩ [.word seed, .bool true] (.value (.word seed)) state.heap := by
+        ⟨[], default⟩ [.word seed, .bool true] (.value (.word seed)) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -2373,7 +2373,7 @@ theorem forward_initial {fixture : CompiledFixture} {observed : ObservedProgram 
     {receiver : ObservedReceiver fixture observed} (support : PublicSupports receiver)
     (first : ObservedPublicRun fixture observed.wordRow.toObservedRow)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap}
-    (trace : SourceCall support support.wordHeader.header invocation ⟨[]⟩ [.word seed, .bool true] (.value (.word seed)) after) :
+    (trace : SourceCall support support.wordHeader.header invocation ⟨[], default⟩ [.word seed, .bool true] (.value (.word seed)) after) :
     InitialForwardAt support first after := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
@@ -2554,7 +2554,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   initial : RetainedState support sequence.first.completion.session []
   firstTrace : SourceCall support support.wordHeader.header
     (RecursiveStageRegistry.scope wordStages.sidecar [] support.wordHeader.header.function)
-    ⟨[]⟩ [.word seed, .bool true] (.value (.word seed)) initial.heap
+    ⟨[], default⟩ [.word seed, .bool true] (.value (.word seed)) initial.heap
   secondMeaning : CallMeaning initial support.boolHeader.header (.bool false) sequence.second
     [.bool false, .word (Core.Word.ofNatModulo 22)]
     (RecursiveStageRegistry.scope boolStages.sidecar [] support.boolHeader.header.function)
