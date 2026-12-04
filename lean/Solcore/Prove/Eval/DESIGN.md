@@ -26,6 +26,8 @@ evalExpression  : Frame → ExpressionId → EvalM Dynamic.Value
 evalExpressions : Frame → List ExpressionId → EvalM (List Dynamic.Value)
 evalStatement   : Frame → StatementId → EvalM (Context × Dynamic.ControlOutcome)
 evalStatements, evalFunctionStatements : Frame → List StatementId → EvalM (Context × …)
+evalLoop        : Frame → ExpressionId → List ForItemForm → List StatementId →
+                    EvalM (Context × Dynamic.ControlOutcome)
 invokeBody      : Program → BodyInstance → EvidenceEnvironment → List Value → EvalM Value
 applyFunction   : Program → DeclarationInstantiation → EvidenceEnvironment → List Value →
                     EvalM Value
@@ -47,7 +49,8 @@ that returns and one for a run that faults:
 ```
 
 and likewise `StatementExecutes` and `StatementFaults`, `StatementsExecute` and
-`StatementsFault`, `FunctionStatementsExecute` and `FunctionStatementsFault`, and
+`StatementsFault`, `FunctionStatementsExecute` and `FunctionStatementsFault`,
+`ForLoopExecutes` and `ForLoopFaults` for `evalLoop`, and
 `CallableApplies` and `CallableFaults` at `.global` for `applyFunction`, and at a function's
 value or a builtin's for `applyValue`.
 
@@ -98,9 +101,10 @@ any subtree of a root with that goal), the split of a direct call's coercions
 (`LocalSchemeRuntimeInstantiation`). Under typing they are presumably unique (coherence),
 but that needs `ProgramWellFormed`. The function takes the first candidate that passes, and
 each such choice is a named helper: `originate?` for an entry's origin (the first subtree of
-the first root that proves the goal, else the caller's entry), `findRequirement?`,
-`lookupEvidence?` and the `find…?` lookups of a program's lists for the first item with an
-identity.
+the first root that proves the goal, else the caller's entry), `matchPremises` for the
+replacement of an implementation's parameter that its head does not name (the first premise
+whose predicate names it), `findRequirement?`, `lookupEvidence?` and the `find…?` lookups of
+a program's lists for the first item with an identity.
 
 ## Is soundness enough
 
@@ -125,13 +129,14 @@ enclosing rule's own premises are already tested at that point.
 
 Both theorems are one induction: `EvalM.Sound action success failure` says that a run of
 `action` that returns satisfies `success` and one that faults satisfies `failure`, and
-`fixpoint_induct` is applied to the conjunction over the seven functions.
+`fixpoint_induct` is applied to the conjunction over the eight functions.
 
 The forms covered so far fault of their own in two places. A binary operator on values that
 has no result faults with `Panic(code)` where `binaryPanic?` gives a code (overflow, division
 by zero), and is refused otherwise (`applyBinary`); a builtin function likewise through
 `builtinFault?` (`applyBuiltin`). The other fault rules of these forms are those that pass a
-fault up, and each is proved.
+fault up, and each is proved. A condition that is not a Boolean is refused, in an `if` and in
+a loop, where the semantics has a fault.
 
 ## Method calls
 
@@ -142,8 +147,9 @@ fault up, and each is proved.
    closes it; the result must be an implementation node of a declaration;
 2. `methodEntry?` finds that implementation, its trait, the method of the call's name and
    the method's definition;
-3. `implementationSubstitution?` matches the implementation's head against the goal and
-   tests the result (`ImplementationHeadDetermines`);
+3. `implementationSubstitution?` matches the implementation's head against the goal, and
+   its `where` predicates against the goals of the evidence's premises for a parameter that
+   the head does not name, and tests the result (`ImplementationHeadDetermines`);
 4. the method's own requirements are produced (`produceEnvironment?`) under that
    substitution extended by the call's type arguments, and `assemble?` builds the callee's
    dictionary from the closed evidence and theirs (`AssembledFrom`), an entry for each
@@ -158,6 +164,16 @@ through `invokeBody` like any body, so the fixpoint has no case of its own for m
 An indirect call evaluates its callee to a value and applies it with `applyValue`: a
 function's value runs its body, a builtin's is applied, and any other value, or a call with
 argument coercions, is refused.
+
+## Loops
+
+`evalLoop` is a loop after the initializer of its header: a round is the condition, the
+body, the post items, and the loop again, under one frame; what the post items bind is
+dropped, as in `ForLoopExecutes`. The items of a header (`forItemsStep`) are a `let`, an
+expression and `=` to a local, and are not part of the fixpoint: they recurse on the list.
+`while` is the same loop without post items, and its two judgments follow from the
+`for` loop's (`whileExecutes_of_forLoop`, `whileFaults_of_forLoop`). `break` and `continue`
+are the outcomes that the loop reads from its body.
 
 ## Fuel or `partial_fixpoint`
 
@@ -177,11 +193,11 @@ equations by `simp`, as a user's proof does; `#eval` and `native_decide` run it 
 
 ## How a proof unfolds the evaluator
 
-The seven recursive functions are each one line: a step function (`expressionStep`,
+The eight recursive functions are each one line: a step function (`expressionStep`,
 `formStep`, `expressionsStep`, `statementStep`, `statementsStep`, `functionStatementsStep`,
-`bodyStep`) applied to the others. The step functions are ordinary definitions with a
-monotonicity lemma each, so `fixpoint_induct` states its cases over them and the soundness
-of a step is one lemma.
+`loopStep`, `bodyStep`) applied to the others. The step functions are ordinary definitions
+with a monotonicity lemma each, so `fixpoint_induct` states its cases over them and the
+soundness of a step is one lemma.
 
 The equations of the fixpoint itself rewrite under binders without end, so a proof uses
 equations that fire on known data only: `evalExpression_of_lookup` and
@@ -206,6 +222,14 @@ An operator on values is rewritten by a law at its operand type (`binaryValue? (
 A call is rewritten by the callee's own outcome theorem, stated for every heap and for the
 argument values as variables, so a body is unfolded once however many callers it has.
 `Test/Statements.lean` is the pattern.
+
+A loop is proved by induction on the rounds that are left, for any values in the cells it
+writes. `evalLoop_round` is one round, and a proof rewrites with it once (`rw`); as a `simp`
+lemma it would unfold the loop in its own right side without end. `simp` then runs the round
+to the loop at its end, which the induction hypothesis rewrites. Writes to a cell that the
+run allocated go through `writeValue?_fresh`. A round of a body without `let` and `match`
+allocates nothing, so the heap keeps its shape; with them it grows by their cells every
+round, and the statement has to say so. `Test/Loops.lean` is the pattern.
 
 A generic body is unfolded at an instance, whose source is the definition's under a
 substitution. The source is written as a function of the types that stand for the
@@ -254,16 +278,16 @@ instantiation`), the context after the parameters and after each `let`, and the 
    arguments so that few functions are mutually recursive, and by growing the block in
    stages.
 2. **Evidence**: the negative premise of a primitive coercion (no source `coerce` is
-   selected) needs selection to be complete for failure. And an implementation with a
-   parameter that its head does not name has no substitution by matching the head.
+   selected) needs selection to be complete for failure.
 3. **Generic bodies.** The source and the context of a call are the definition's under the
    instantiation's substitution, so tests and unfolding facts are per instantiation; a law
    stated for every instantiation cannot evaluate them and must take them as premises.
 4. **Term size in `simp`.** Program, context and source occur in every call; they must be
    the loader's constants with lookup and test facts by `rfl` (L3a, L5).
 5. **The heap only grows**: every binder is a cell that is never freed, at a location that
-   is the heap's length. Users' statements should speak of the result and the EVM state; the
-   cells that a run leaves are in the statement that `simp` proves, and L5 has to hide them.
+   is the heap's length, and a loop's body allocates its binders again every round. Users'
+   statements should speak of the result and the EVM state; the cells that a run leaves are
+   in the statement that `simp` proves, and L5 has to hide them.
 6. **No decidable equality on `Context` and `Value`**: a closure's frame (`ClosureFrame`)
    and a generalized local's context fields need field-wise tests.
 7. **`mvcgen` warns that it is experimental**, and warnings are errors here; L5 has to
