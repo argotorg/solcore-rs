@@ -159,6 +159,11 @@ def sumName : String := "prelude:sum"
 /-- The trait of what can be called with one packed argument: the builtin `invokable`. -/
 def invokableName : String := "prelude:invokable"
 
+def strName : String := "prelude:Str"
+
+def stdStringName : String := "std:std.string"
+def stdMemoryName : String := "std:std.memory"
+
 /-- The greatest number of parameters of a function type with an impl of `invokable`. -/
 def invokableBound : Nat := 8
 

@@ -10,8 +10,7 @@ position through the numbering facts, std's entries found in every program that 
 std's, and the forms that all of std adds. Each fact is checked by the kernel on the loaded
 constants.
 
-std's document changes once more, so a position is taken with `solcore_position%` and the
-only numbers stated of std are those of what is left out.
+Catalog positions are read with `solcore_position%` so the examples survive changes to std.
 -/
 
 namespace Solcore.Prove.Load.Test
@@ -25,7 +24,8 @@ open Solcore.SourceSemantics
 
 example : Sol.Prelude.module = externalModule "prelude" rfl := rfl
 example : Sol.Prelude.program.signatures.dataTypes = [Sol.Prelude.sum.signature] := rfl
-example : Sol.Prelude.program.signatures.traits = [Sol.Prelude.invokable.signature] := rfl
+example : Sol.Prelude.program.signatures.traits =
+    [Sol.Prelude.invokable.signature, Sol.Prelude.Str.signature] := rfl
 example : Sol.Prelude.program.signatures.implementations.length = invokableBound + 1 := rfl
 example : Sol.Prelude.program.signatures.implRules.length = invokableBound + 1 := rfl
 example : Sol.Prelude.program.signatures.functions = [] := rfl
@@ -38,7 +38,7 @@ example : Sol.Prelude.leftOut = [] := rfl
 #solcore_left_out Sol.Prelude
 
 example : Sol.Prelude.names.map (·.1) =
-    ["prelude:sum", "prelude:invokable", "prelude:invokable0", "prelude:invokable1",
+    ["prelude:sum", "prelude:invokable", "prelude:Str", "prelude:invokable0", "prelude:invokable1",
       "prelude:invokable2", "prelude:invokable3", "prelude:invokable4", "prelude:invokable5",
       "prelude:invokable6", "prelude:invokable7", "prelude:invokable8"] := rfl
 
@@ -113,25 +113,78 @@ example : (Sol.Main.program.signatures.functions.map (·.id)).Nodup :=
 
 example : Sol.Std.own.signatures.contracts = [] := rfl
 example : Sol.Main.own.signatures.traits = [] := rfl
-example : Sol.Main.own.methods = [] := rfl
+example : Sol.Main.own.methods =
+    [Sol.Main.main.«impl#SigString<DispatchNameTy_MiniERC20_run>».sigStr.definition] := rfl
 
 /-! ## What is left out -/
 
-/--
-info: 1 impl: the builtin trait Str
-1 method: its impl is left out
-26 body: a string literal
-4 body: a use of an intrinsic of the compiler that has no body
-5 body: an intrinsic of the compiler, without a body
--/
+/-- info: nothing is left out -/
 #guard_msgs in
-#solcore_left_out Sol.Std summary
+#solcore_left_out Sol.Std
 
-/--
-info: body main:main.impl#SigString<DispatchNameTy_MiniERC20_run>.sigStr: a string literal
--/
+/-- info: nothing is left out -/
 #guard_msgs in
 #solcore_left_out Sol.Main
+
+/-! ## Std's string definitions -/
+
+open Solcore.Prove.Determinism in
+example : FaultCatalog Sol.Std.program ∧ FaultCatalog Sol.Main.program :=
+  ⟨Sol.Std.faultCatalog, Sol.Main.faultCatalog⟩
+
+example : Sol.Prelude.Str.signature.methods.map
+    (fun m => (m.name, m.parameters.map (·.type), m.returnTypes)) =
+    [("fromString", [Ty.string], [.parameter ⟨Sol.Prelude.Str.id, 0⟩])] := rfl
+
+open Sol.Std.std in
+example : «impl#Str<Error>».signature.head =
+    ⟨.declaration Sol.Prelude.Str.id, Ty.nominal Error.id [], []⟩ ∧
+    «impl#Str<Error>».fromString.signature.traitMethod = ⟨Sol.Prelude.Str.id, 0⟩ := ⟨rfl, rfl⟩
+
+private def wrapsParameters (op : StringPrim) (body : BodyDefinition) : Bool := Id.run do
+  let .statement ret :: .expression prim :: refs := body.source.nodes | return false
+  let inputs := body.source.inputs
+  let args := refs.filterMap fun | .expression e => some e.id | _ => none
+  return body.source.roots == [.statement ret.id] && ret.form == .returnStmt (some prim.id) &&
+    prim.form == .stringPrim op args && prim.type == op.result && body.resultType == op.result &&
+    body.solvedRequirements.isEmpty && inputs.map (·.scheme.body) == op.inputs &&
+    refs.length == inputs.length && (refs.zip inputs).all fun
+      | (.expression e, b) =>
+          e.form == .reference b.name (.local b.id) && e.type == b.scheme.body && b.comptime
+      | _ => false
+
+open Sol.Std.std in
+example : [(.concat, concatLit.definition), (.length, strlenLit.definition),
+    (.keccak, keccakLit.definition), (.keccakWord, keccakWordLit.definition),
+    (.revert, revertLit.definition)].all (fun (op, f) => wrapsParameters op f.body) = true := rfl
+
+open Sol.Std.std in
+/-- The loaded addition method calls the ordinary concatenation declaration. -/
+example : (do
+    let .expression call ← «impl#Add<string>».add.source.nodes[1]? | none
+    let .call callee [_, _] (.declaration inst) := call.form | none
+    let .expression ref ← «impl#Add<string>».add.source.nodes[callee.occurrence.index]? | none
+    let .reference _ (.declaration target) := ref.form | none
+    return (inst.declaration, target.declaration)) = some (concatLit.id, concatLit.id) := rfl
+
+open Sol.Std.std Sol.Std.dispatch in
+example : («impl#ABITypeString<($0,$1)>».typeStr.requirements.filter fun row =>
+    row.evidence == .implementation (.byImpl ⟨.declaration Add.id, Ty.string, []⟩
+      (.declaration «impl#Add<string>».id) [])).length = 2 := rfl
+
+open Sol.Std.std in
+/-- The explicit conversion inside Error.Msg consumes the actual string parameter once. -/
+example : (do
+    let [.statement _, .expression msg, .expression mem, .expression alloc, .expression s] :=
+      «impl#Str<Error>».fromString.source.nodes | none
+    let .constructor msgCtor [memId] := msg.form | none
+    let .constructor memCtor [allocId] := mem.form | none
+    let .stringPrim .allocWord [sId] := alloc.form | none
+    let .reference "s" (.local binder) := s.form | none
+    return msgCtor.constructor == ⟨Error.id, 2⟩ && memCtor.constructor == ⟨memory.id, 0⟩ &&
+      memCtor.resultType == Ty.nominal memory.id [Ty.string] && memCtor.payloadTypes == [Ty.word] &&
+      (memId, allocId, sId) == (mem.id, alloc.id, s.id) && s.type == Ty.string &&
+      binder == ⟨«impl#Str<Error>».id, 0⟩) = some true := rfl
 
 /-! ## The ERC20 contract -/
 

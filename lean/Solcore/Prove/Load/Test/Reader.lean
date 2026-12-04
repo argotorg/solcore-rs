@@ -112,10 +112,10 @@ def counts (name : String) (library : Library) : String :=
     {library.methods.size}; {assemblyCount library} assembly statements; {library.leftOut.size} left out"
 
 /--
-info: prelude: 1 adts, 1 traits, 9 impls, 0 functions, 9 methods; bodies of 0 and 9; 0 assembly statements; 0 left out
-std: 45 adts, 58 traits, 550 impls, 202 functions, 670 methods; bodies of 195 and 642; 83 assembly statements; 37 left out
-128minierc20: 1 adts, 0 traits, 1 impls, 18 functions, 1 methods; bodies of 18 and 0; 5 assembly statements; 1 left out
-ownable: 2 adts, 0 traits, 2 impls, 8 functions, 2 methods; bodies of 8 and 0; 4 assembly statements; 2 left out
+info: prelude: 1 adts, 2 traits, 9 impls, 0 functions, 9 methods; bodies of 0 and 9; 0 assembly statements; 0 left out
+std: 45 adts, 58 traits, 554 impls, 202 functions, 677 methods; bodies of 202 and 677; 83 assembly statements; 0 left out
+128minierc20: 1 adts, 0 traits, 1 impls, 18 functions, 1 methods; bodies of 18 and 1; 5 assembly statements; 0 left out
+ownable: 2 adts, 0 traits, 2 impls, 8 functions, 2 methods; bodies of 8 and 2; 4 assembly statements; 0 left out
 -/
 #guard_msgs in
 #eval show IO Unit from do
@@ -185,6 +185,26 @@ ownable: [(prelude:invokable0, 2), (prelude:invokable1, 1)]
   let fixtures ← readFixtures
   IO.println s!"128minierc20: {invokableUses fixtures.prelude fixtures.erc20}"
   IO.println s!"ownable: {invokableUses fixtures.prelude fixtures.ownable}"
+
+/-! ## Generated signature methods -/
+
+/-- The generated dispatch-name methods return their selector's name as raw bytes. -/
+private def signatureStrings (library : Library) : List (String × String) :=
+  library.methods.toList.filterMap fun (name, m) => do
+    let [.statement ret, .expression e] := m.body.source.nodes | none
+    guard (ret.form == .returnStmt (some e.id) && e.type == TypeSystem.Ty.string)
+    let .stringPrim (.literal bytes) [] := e.form | none
+    return (name, ← String.fromUTF8? bytes.toByteArray)
+
+/--
+info: [(main:main.impl#SigString<DispatchNameTy_MiniERC20_run>.sigStr, run)]
+[(main:main.impl#SigString<DispatchNameTy_Ownable_getOwner>.sigStr, getOwner), (main:main.impl#SigString<DispatchNameTy_Ownable_changeOwner>.sigStr, changeOwner)]
+-/
+#guard_msgs in
+#eval show IO Unit from do
+  let f ← readFixtures
+  IO.println (signatureStrings f.erc20)
+  IO.println (signatureStrings f.ownable)
 
 /-! ## What the three methods reach -/
 

@@ -36,13 +36,21 @@ contains an unavailable binder, each reference becomes its position in the
 ordered list of captured cells. A refused block, an out-of-scope reference or a
 reference at a non-word type leaves out its enclosing body with the diagnostic.
 
-The prelude supplies the sum type and arity-indexed implementations of
-`invokable`. The catalog closes written predicates under superclasses and expands
-their evidence at uses. Types erase the comptime marker and retain the frontend's
-parameter, result and binder flags. The body reader follows the `means` of
-source sugar, packs multiple scrutinees into a tuple and represents struct
-projections by field position. An uninitialized binder of a single nullary
-constructor type receives its one value.
+The prelude supplies the sum type, the `Str<Self>.fromString` method and
+arity-indexed implementations of `invokable`. The catalog closes written
+predicates under superclasses and expands their evidence at uses. Types erase
+the comptime marker and retain the parameter, result and binder flags. The body
+reader follows the `means` of source sugar, packs multiple scrutinees into a
+tuple and represents struct projections by field position. An uninitialized
+binder of a single nullary constructor type receives its one value.
+
+Std's opaque `string` is `Ty.string`. A literal supplies UTF-8 bytes to the
+conversion selected by its evidence. Raw strings use identity, std's
+`memory<string>` wraps `allocWord` with its real constructor, and a dictionary
+calls `fromString` with its evidence row. Explicit conversions use the same
+rules. The five bodyless std string intrinsics become ordinary definitions
+after the reader checks the marker, owner, types and parameter flags. Direct
+calls and function values refer to the same numbered body.
 
 ## What proofs can name
 
@@ -93,10 +101,10 @@ document, the diagnostic uses the parsed source to locate the form.
 
 ## Remaining limits
 
-Source string literals, the builtin `Str` trait and bodyless compiler string
-intrinsics await string semantics. The reader reports uses of a bodyless
-intrinsic as well. Other unsupported input includes lambdas, unapplied methods,
-constructor values with fields, and calls beyond the prelude's invokable arity
-bound. The reader compares the supplied document hash and supports a single
-dependency chain. The loader tests cover the real documents and individual
-refusals. Execution and typing judgments belong to the semantics.
+The reader reports unrecognized bodyless intrinsics and their uses. Unsupported
+input includes builtin `Str` dictionaries passed outside conversions, lambdas,
+unapplied methods, constructor values with fields, and calls beyond the
+prelude's invokable arity bound. The reader compares the supplied document
+hash and supports a single dependency chain. The loader tests cover the real
+documents and individual refusals. Execution and typing judgments belong to
+the semantics.

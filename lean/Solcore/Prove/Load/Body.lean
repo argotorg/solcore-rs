@@ -394,6 +394,54 @@ def readPattern (context : BodyContext) : Nat → Json → B PatternParts
 
 /-! ## Expressions and statements -/
 
+/-- Materialize a string through std's actual one-word memory constructor. -/
+def placeMemoryString (context : BodyContext) (target : Ty) (operand : B ExpressionId) :
+    B ExpressionId := do
+  let some memory := context.catalog.dataTypes[stdMemoryName]?
+    | bad "builtin Str needs std's memory<string> constructor at this result type"
+  unless memory.id.moduleId.library = .standard ∧ target = Ty.nominal memory.id [Ty.string] do
+    bad "builtin Str requires a string or std memory<string> result"
+  let (ctor, inst) ← instantiateConstructor memory 0 target
+  unless memory.constructors.length = 1 ∧ ctor.name = "memory" ∧ inst.payloadTypes = [Ty.word] do
+    bad s!"builtin Str requires {stdMemoryName} to have one constructor memory(word)"
+  let outer ← reserve context
+  let alloc ← reserve context
+  let pointer ← placeExpression context alloc Ty.word (.stringPrim .allocWord [← operand])
+  placeExpression context outer target (.constructor inst [pointer])
+
+/-- The conversion selected by a literal's `via` or an explicit `Str.fromString`.
+Read its operand once, after reserving any enclosing nodes. -/
+def readStringConversion (context : BodyContext) (target : Ty) (via : Option Json)
+    (operand : B ExpressionId) : B ExpressionId := do
+  let some via := via
+    | if target = Ty.string then operand else bad "a string conversion without Str evidence"
+  let trait ← context.catalog.preludeTraitId "Str"
+  let expected : ProgramPredicate := { trait := .declaration trait, subject := target, arguments := [] }
+  let tags := ["builtin", "impl", "given", "super", "derived"]
+  unless (tags.countP fun tag => (field? via tag).isSome) = 1 do
+    bad "a string conversion must select one piece of Str evidence"
+  if let some builtin := field? via "builtin" then
+    let statedTrait ← field builtin "trait"
+    unless statedTrait == .str strName || field? statedTrait "builtin" == some (.str "Str") do
+      bad "builtin string conversion evidence must name Str"
+    let goal ← readPredicate context.catalog context.variables context.fuel builtin
+    unless goal = expected do
+      bad "builtin string conversion evidence must prove Str at its result type"
+    if target = Ty.string then return ← operand
+    return ← placeMemoryString context target operand
+  let (goal, evidence) ← readRowEvidence context.catalog context.variables context.assumptions
+    context.fuel via
+  unless goal = expected do bad "string conversion evidence must prove Str at its result type"
+  let index ← reserve context
+  let row ← addRow goal evidence
+  placeExpression context index target (.methodCall trait "fromString" [] [← operand]) [row]
+
+/-- Decode the writer's JSON string as UTF-8 bytes before applying its conversion. -/
+def readStringLiteral (context : BodyContext) (json : Json) : B ExpressionId := do
+  let value ← stringField json "value"
+  readStringConversion context (← context.nodeType json) (field? json "via") do
+    placeExpression context (← reserve context) Ty.string (.stringPrim (.literal value.toUTF8.toList) [])
+
 mutual
 
 def readExpression (context : BodyContext) : Nat → Json → B ExpressionId
@@ -458,7 +506,7 @@ def readExpression (context : BodyContext) : Nat → Json → B ExpressionId
           let elseBranch ← readExpression context fuel (← field json "else")
           placeExpression context index (← context.nodeType json)
             (.conditional condition thenBranch elseBranch)
-      | "str" => refuse "a string literal"
+      | "str" => readStringLiteral context json
       | "method" => refuse "a method that is not called"
       | "builtin" => refuse "a builtin function that is not called"
       | "lambda" => refuse "a lambda"
@@ -491,6 +539,23 @@ def readCall (context : BodyContext) : Nat → Json → B ExpressionId
       let callee ← field json "callee"
       let type ← context.nodeType json
       let arguments ← listField json "args"
+      let calleeKind ← kind callee
+      if calleeKind == "builtin" && field? callee "name" == some (.str "Str.fromString") then
+        let [arg] := arguments | bad "Str.fromString expects one string operand"
+        unless (field? json "invoke").isNone ∧
+            (← context.nodeType callee) = Ty.function Ty.string type do
+          bad "Str.fromString must have type string → the conversion's result type"
+        unless (← context.nodeType arg) = Ty.string do bad "Str.fromString expects a string operand"
+        let evidence ← field callee "evidence"
+        return ← readStringConversion context type (some evidence) do
+          let id ← readExpression context fuel arg
+          let some (.expression node) := (← get).nodes[id.occurrence.index]?
+            | bad "missing string operand"
+          unless node.type = Ty.string do bad "Str.fromString expects a string operand"
+          if let .reference _ (.local binder) := node.form then
+            unless (← get).types[binder.binderIndex]? = some Ty.string do
+              bad "Str.fromString's operand binder must be declared at string"
+          pure id
       let index ← reserve context
       if let some invoke := field? json "invoke" then
         -- The method `invoke` of the prelude's `invokable`: the callee is its receiver, at
@@ -527,7 +592,7 @@ def readCall (context : BodyContext) : Nat → Json → B ExpressionId
         let argumentId ← readExpression context fuel argument
         return ← placeExpression context index type
           (.methodCall trait "invoke" [] [receiver, argumentId]) [row]
-      match ← kind callee with
+      match calleeKind with
       | "fn" =>
           let name ← stringField callee "name"
           let signature ← context.catalog.function name
@@ -752,10 +817,8 @@ def numberHiddenScrutinees (first : Nat) : Node → Node
       | _ => .statement node
   | node => node
 
-/-- The body of a function with the head `head`, owned by `owner`: the function itself, or
-its impl for a method. `fuel` bounds the nesting of the body and of each type in it. -/
-def readBodyWithPositions (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
-    (fuel : Nat) (statements : List Json) : D (BodyDefinition × Array Nat) := do
+private def buildBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
+    (fuel : Nat) (roots : BodyContext → B (List StatementId)) : D (BodyDefinition × Array Nat) := do
   let context : BodyContext := {
     catalog
     owner
@@ -772,7 +835,7 @@ def readBodyWithPositions (catalog : Catalog) (owner : Resolved.DeclarationId) (
   let initial : BodyState := {
     types := inputs.foldl (fun types binder =>
       types.insert binder.id.binderIndex binder.scheme.body) {} }
-  let (roots, state) ← (readStatements context fuel statements true).run initial
+  let (roots, state) ← (roots context).run initial
   let first := head.parameters.length + state.locals
   pure ({
     owner
@@ -785,6 +848,23 @@ def readBodyWithPositions (catalog : Catalog) (owner : Resolved.DeclarationId) (
       inputs
       roots := roots.map .statement
       nodes := state.nodes.toList.map (numberHiddenScrutinees first) } }, state.statementEnds)
+
+/-- The body of a function with the head `head`, owned by the function itself or its impl. -/
+def readBodyWithPositions (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
+    (fuel : Nat) (statements : List Json) : D (BodyDefinition × Array Nat) :=
+  buildBody catalog owner head fuel fun context => readStatements context fuel statements true
+
+/-- An ordinary definition for a checked bodyless std marker, using its declared binders. -/
+def stringIntrinsicBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
+    (fuel : Nat) (op : StringPrim) : D (BodyDefinition × Array Nat) :=
+  buildBody catalog owner head fuel fun context => do
+    let root ← reserve context
+    let prim ← reserve context
+    let arguments ← head.parameters.zipIdx.mapM fun (parameter, index) => do
+      placeExpression context (← reserve context) parameter.type
+        (.reference parameter.name (.local ⟨owner, index⟩))
+    let value ← placeExpression context prim op.result (.stringPrim op arguments)
+    placeStatement context root (.returnStmt (some value))
 
 def readBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
     (fuel : Nat) (statements : List Json) : D BodyDefinition :=
