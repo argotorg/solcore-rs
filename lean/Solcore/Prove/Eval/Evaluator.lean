@@ -243,6 +243,24 @@ theorem evalForm_builtinCall (frame : Frame) (owned : List RequirementId)
   rw [evalForm.eq_1]
   rfl
 
+/-- Rewrite a direct call at its declaration boundary, before selecting a body. -/
+theorem evalForm_directApply {program : SourceSemantics.Program}
+    {context : SourceSemantics.Context} {evidence : EvidenceEnvironment} {source : TypedSource}
+    {environment : Environment} {owned : List RequirementId} {callee : ExpressionId}
+    {arguments : List ExpressionId} {instantiation : DeclarationInstantiation}
+    {calleeNode : ExpressionNode} {calleeEvidence : EvidenceEnvironment}
+    (found : source.lookupExpression? callee = some calleeNode)
+    (direct : directCallee calleeNode instantiation = true)
+    (valid : declarationInstantiationValid context instantiation = true)
+    (produces : produceEnvironment? context evidence owned instantiation.predicates =
+      some calleeEvidence) :
+    evalForm ⟨program, context, evidence, source, environment⟩ owned
+        (.call callee arguments (.declaration instantiation)) = (do
+      let values ← evalExpressions ⟨program, context, evidence, source, environment⟩ arguments
+      applyFunction program instantiation calleeEvidence values) := by
+  rw [evalForm.eq_1, formStep]
+  simp only [found, direct, valid, produces, require_some, test_true, pure_bind, applyFunction]
+
 /-- A direct call whose callee node, dictionary and instance are known: its arguments, then
 the body of the instance. -/
 theorem evalForm_directCall {program : SourceSemantics.Program}
@@ -261,8 +279,8 @@ theorem evalForm_directCall {program : SourceSemantics.Program}
         (.call callee arguments (.declaration instantiation)) = (do
       let values ← evalExpressions ⟨program, context, evidence, source, environment⟩ arguments
       invokeBody program bodyInstance calleeEvidence values) := by
-  rw [evalForm.eq_1, formStep]
-  simp only [found, require_some, test_true, pure_bind, direct, valid, produces, instantiates]
+  rw [evalForm_directApply found direct valid produces]
+  simp only [applyFunction, instantiates, require_some, pure_bind]
 
 theorem evalForm_indirectCall (frame : Frame) {callee : ExpressionId}
     {arguments : List ExpressionId} {metadata : IndirectCallResolution}
@@ -315,6 +333,29 @@ theorem evalStatement_of_lookup {program : SourceSemantics.Program}
   rw [evalStatement.eq_1, statementStep, evalStatementForm]
   simp only [found, require_some, pure_bind]
   rfl
+
+/-- Rewrite a completed assembly statement using a block equation at any witness fuel. -/
+theorem evalStatementForm_assembly_done (frame : Frame) {locals block before locations words
+    fuel source state}
+    (resolved : assemblyLocals? frame.environment locals = some locations)
+    (reads : assemblyReads? before locations = some words)
+    (run : block.run fuel (assemblySource words) before.evm = Evm.Yul.Outcome.done source state) :
+    (evalStatementForm frame (.assembly locals block)).outcome before =
+      some (.ok (frame.context, .fallthrough frame.environment), assemblyAfter reads source state) := by
+  rw [evalStatementForm, statementFormStep, EvalM.outcome_bind,
+    evalAssembly_done resolved reads run]
+  rfl
+
+/-- On a frame-ending block the statement keeps the initial cells and the halted EVM state. -/
+theorem evalStatementForm_assembly_halt (frame : Frame) {locals block before locations words
+    fuel reason state}
+    (resolved : assemblyLocals? frame.environment locals = some locations)
+    (reads : assemblyReads? before locations = some words)
+    (run : block.run fuel (assemblySource words) before.evm = Evm.Yul.Outcome.halt reason state) :
+    (evalStatementForm frame (.assembly locals block)).outcome before =
+      some (.error (.fault (.halted reason)), { before with evm := state }) := by
+  rw [evalStatementForm, statementFormStep, EvalM.outcome_bind,
+    evalAssembly_halt resolved reads run]
 
 /-- A `let` without an initializer, whose extended context is known. -/
 theorem evalStatementForm_letUninitialized {program : SourceSemantics.Program}

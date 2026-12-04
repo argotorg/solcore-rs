@@ -180,6 +180,17 @@ def methodBodyInstance (program : SourceSemantics.Program) (entry : MethodEntry)
   source := StructuralSubstitution.applyTypedSource substitution entry.definition.body.source
   resultType := substitution.apply entry.definition.body.resultType
 
+/-- The method dictionary has an entry for each of these assumptions, in order,
+including repeated predicates. The trait's parameters are instantiated at the impl head. -/
+theorem methodBodyInstance_assumptions (program : SourceSemantics.Program) (entry : MethodEntry)
+    (substitution : TypeSystem.ParameterSubstitution) :
+    (methodBodyInstance program entry substitution).context.assumptions =
+      ((entry.trait.wherePredicates.map (ProgramPredicate.applyParameters
+          (entry.trait.parameters.zip
+            (entry.implementation.head.subject :: entry.implementation.head.arguments)))) ++
+        entry.implementation.wherePredicates ++ entry.method.wherePredicates).map
+          (ProgramPredicate.applyParameters substitution) := rfl
+
 /-- Whether an entry's parts belong together and the substitution is one of its method. -/
 def entryAccepted (program : SourceSemantics.Program) (goal : ProgramPredicate)
     (entry : MethodEntry) (substitution : TypeSystem.ParameterSubstitution) : Bool :=
@@ -351,6 +362,41 @@ def selectMethod? (program : SourceSemantics.Program) (context : SourceSemantics
                     (premises.map TraitEvidence.goal) entry
               | none => none
           | _ => none
+
+/-- Discharge the catalog lookup once per entry. Each call site then rewrites selection
+using its primary ledger row and the closed evidence that points to that entry. -/
+theorem selectMethod?_of_entry {program context caller methodName methodArguments primary
+    methodRequirements requirement goal implementationId premises entry}
+    (row : findRequirement? context primary = some requirement)
+    (produced : produceEvidence? context caller primary requirement.predicate =
+      some (.implementation goal (.declaration implementationId) premises))
+    (indexed : methodEntry? program goal implementationId methodName = some entry) :
+    selectMethod? program context caller methodName methodArguments
+        (primary :: methodRequirements) =
+      selectEntry? program context caller methodArguments methodRequirements goal
+        (.implementation goal (.declaration implementationId) premises)
+        (premises.map TraitEvidence.goal) entry := by
+  simp only [selectMethod?, row, produced, indexed]
+
+/-- Rewrite the remaining entry-local selection with the substitution, dictionary and tests
+of that specialization. The instance may still be parameterized by the program. -/
+theorem selectEntry?_of_facts {program context caller args requirements goal closed premises
+    entry head methodEvidence calleeEvidence}
+    (matched : implementationSubstitution? entry.implementation goal premises = some head)
+    (produced : produceEnvironment? context caller requirements
+       ((dispatchPredicates entry.trait entry.implementation entry.method).map
+         (ProgramPredicate.applyParameters (methodInstantiation head entry.method args))) = some methodEvidence)
+    (assembled : assemble? caller (closed :: methodEvidence.map Prod.snd)
+       ((methodAssumptions entry.trait entry.implementation entry.method).map
+         (ProgramPredicate.applyParameters (methodInstantiation head entry.method args))) = some calleeEvidence)
+    (accepted : entryAccepted program goal entry (methodInstantiation head entry.method args) = true)
+    (covered : evidenceCovers
+      (methodBodyInstance program entry (methodInstantiation head entry.method args)).context
+      calleeEvidence = true) :
+    selectEntry? program context caller args requirements goal closed premises entry =
+      some (methodBodyInstance program entry (methodInstantiation head entry.method args),
+        calleeEvidence) := by
+  simp only [selectEntry?, matched, produced, assembled, accepted, covered, and_self, if_true]
 
 theorem selectMethod?_sound {program : SourceSemantics.Program}
     {context : SourceSemantics.Context} {callerEvidence calleeEvidence : EvidenceEnvironment}

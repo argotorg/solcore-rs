@@ -1024,6 +1024,10 @@ theorem statementFormStep_returns {frame : Frame}
     simp only [statementFormStep] at returns
     obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
     exact .continueStmt contains formEq
+  case assembly =>
+    obtain ⟨_, _, assembly, next⟩ := EvalM.returns_bind.mp returns
+    obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp next
+    exact .assembly contains formEq (evalAssembly_executes assembly)
   all_goals
     simp only [statementFormStep] at returns
     exact (EvalM.returns_refuse returns).elim
@@ -1148,6 +1152,11 @@ theorem statementFormStep_faults {frame : Frame}
       (whileFaults_of_forLoop ((loopSound frame condition [] body).2 _ _ _ faults) rfl)
   case breakStmt => simp only [statementFormStep, EvalM.faults_pure] at faults
   case continueStmt => simp only [statementFormStep, EvalM.faults_pure] at faults
+  case assembly =>
+    simp only [statementFormStep, EvalM.faults_bind, EvalM.faults_pure, and_false,
+      exists_false, or_false] at faults
+    obtain ⟨halt, rfl, halts⟩ := evalAssembly_halts faults
+    exact .assemblyHalts contains formEq halts
   all_goals
     simp only [statementFormStep, EvalM.faults_refuse] at faults
 

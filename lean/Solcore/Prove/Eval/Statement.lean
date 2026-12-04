@@ -1,3 +1,4 @@
+import Solcore.Prove.Eval.Assembly
 import Solcore.Prove.Eval.Expression
 import Solcore.Prove.Eval.Pattern
 
@@ -13,12 +14,12 @@ functions, which `Evaluator` ties into a fixed point. Main declarations: `statem
 Covered: `let` of a monomorphic binder with and without an initializer, `return`, an
 expression statement, `=` to a local, `if`, a block, `match` of one scrutinee over
 constructor, tuple, Boolean, integer, binder and wildcard patterns, `for` with header items
-that are a `let`, an expression or `=` to a local, `while`, `break` and `continue`. Refused
+that are a `let`, an expression or `=` to a local, `while`, `break`, `continue` and `assembly`. Refused
 with `Refusal.notCovered`: a generalized binder, a compound assignment, an assignment to a
-projection, `~=` and `assembly`.
+projection and `~=`.
 
-A statement's result is the context after it and the control outcome of the semantics. No
-step here starts a fault: a fault of a run comes from an expression below.
+A statement's result is the context after it and the control outcome of the semantics.
+A frame-ending assembly block raises the source fault `halted`.
 -/
 
 set_option autoImplicit false
@@ -217,7 +218,9 @@ def statementFormStep (frame : Frame) (evalExpression : ExpressionId → EvalM V
       pure (leave frame result)
   | .breakStmt => pure (frame.context, .breaking frame.environment)
   | .continueStmt => pure (frame.context, .continuing frame.environment)
-  | .assembly _ _ => refuse (.notCovered "assembly")
+  | .assembly locals block => do
+      evalAssembly frame.environment locals block
+      pure (frame.context, .fallthrough frame.environment)
 
 /-- One statement occurrence: its node, then its form. -/
 def statementStep (frame : Frame) (evalExpression : ExpressionId → EvalM Value)
