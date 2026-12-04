@@ -1831,9 +1831,9 @@ open SourceCoreChosenOrdinaryAcceptedFixture SourceCoreChosenOrdinaryAcceptedHea
 theorem empty_parameters (fixture : AcceptedFixture) {header : ActualHeader fixture}
     (atHeader : HeaderAt fixture header)
     {before heap : Dynamic.Heap} {arguments : List Dynamic.Value} {environment : Dynamic.Environment}
-    (beforeEmpty : before = ⟨[]⟩)
+    (beforeEmpty : before = ⟨[], default⟩)
     (allocated : Dynamic.BindersAllocate [] before header.function.parameters arguments environment heap) :
-    arguments = [] ∧ environment = [] ∧ heap = ⟨[]⟩ ∧
+    arguments = [] ∧ environment = [] ∧ heap = ⟨[], default⟩ ∧
       Dynamic.HeapWellTyped (runtimeContext fixture.packet) heap := by
   rw [atHeader.parameters] at allocated
   cases allocated
@@ -1930,7 +1930,7 @@ variable (fixture : AcceptedFixture) {header : ActualHeader fixture}
 
 include atHeader first in
 /-- The actual principal packet accompanies the same deeply typed, all-row pool. -/
-theorem nested_admission (beforeEmpty : index.heap = ⟨[]⟩)
+theorem nested_admission (beforeEmpty : index.heap = ⟨[], default⟩)
     (prefixZero : owner.key.capturePrefix = 0)
     (globals : header.globals = fixture.packet.compiled.indexed.base.globals.length)
     (allowed : CallableIndexedOwnedNamedCanonicalEntries.condition functions owner header entry) :

@@ -1318,7 +1318,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedFactory fi
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.actual.header
           (RecursiveStageRegistry.scope stages.sidecar [] support.actual.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -1444,7 +1444,7 @@ def SequenceMeaning {fixture : CompiledFixture} {observed : ObservedFactory fixt
       ∃ initial : RetainedState support sequence.factory.completion.session [entry],
       ∃ first : RetainedState support sequence.first.completion.session [entry],
       ∃ final : RetainedState support sequence.second.completion.session [entry],
-        SourceCall support support.actual.header scope ⟨[]⟩ [.word seed] (.value entry.source) initial.heap ∧
+        SourceCall support support.actual.header scope ⟨[], default⟩ [.word seed] (.value entry.source) initial.heap ∧
         SourceInvocation support scope initial.heap entry.source firstArgument (.value (.word seed)) first.heap ∧
         SourceInvocation support scope first.heap entry.source secondArgument (.value (.word seed)) final.heap
 
@@ -1600,7 +1600,7 @@ theorem closed_export_sequence_meaning (fixture : CompiledFixture) (observed : O
       ∃ initial : RetainedState support sequence.factory.completion.session [entry],
       ∃ noOutput : RetainedState support sequence.noOutput.returned [entry],
       ∃ final : RetainedState support sequence.continued.completion.session [entry],
-        SourceCall support support.actual.header scope ⟨[]⟩ [.word seed] (.value entry.source) initial.heap ∧
+        SourceCall support support.actual.header scope ⟨[], default⟩ [.word seed] (.value entry.source) initial.heap ∧
         SourceInvocation support scope initial.heap entry.source firstArgument (.value source) noOutput.heap ∧
         sequence.noOutput.returned.ExportsReady ∧
         SourceInvocation support scope noOutput.heap entry.source secondArgument (.value (.word seed)) final.heap := by
@@ -1746,7 +1746,7 @@ theorem closed_sequence_forward_meaning (fixture : CompiledFixture) (observed : 
       ∃ initial : RetainedState support sequence.factory.completion.session [entry],
       ∃ first : RetainedState support sequence.first.completion.session [entry],
       ∃ final : RetainedState support sequence.second.completion.session [entry],
-        SourceCall support support.actual.header scope ⟨[]⟩ [.word seed] (.value entry.source) initial.heap ∧
+        SourceCall support support.actual.header scope ⟨[], default⟩ [.word seed] (.value entry.source) initial.heap ∧
         SourceInvocation support scope initial.heap entry.source firstArgument (.value (.word seed)) first.heap ∧
         SourceInvocation support scope first.heap entry.source secondArgument (.value (.word seed)) final.heap ∧
         ForwardWordAt support sequence.factory.completion.session [entry] sequence.factory.handle
@@ -1810,7 +1810,7 @@ private theorem forward_initial {fixture : CompiledFixture} {observed : Observed
     {receiver : ObservedReceiver fixture observed} (support : PublicSupports receiver)
     (first : ObservedPublicRun fixture observed)
     {invocation : Staging.Recursive.Scope} {sourceResult : Dynamic.Value} {after : Dynamic.Heap}
-    (trace : SourceCall support support.actual.header invocation ⟨[]⟩ [.word seed] (.value sourceResult) after) :
+    (trace : SourceCall support support.actual.header invocation ⟨[], default⟩ [.word seed] (.value sourceResult) after) :
     InitialForwardAt support first after := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
@@ -1883,7 +1883,7 @@ theorem closed_sequence_initial_forward_meaning (fixture : CompiledFixture) (obs
       (sourceResult : Dynamic.Value) (after : Dynamic.Heap),
       SourceCall support support.actual.header
         (RecursiveStageRegistry.scope stages.sidecar [] support.actual.header.function)
-        ⟨[]⟩ [.word seed] (.value sourceResult) after ∧
+        ⟨[], default⟩ [.word seed] (.value sourceResult) after ∧
       InitialForwardAt support sequence.factory after := by
   obtain ⟨receiver⟩ := initial_receiver fixture observed
   obtain ⟨support⟩ := static_supports fixture observed stages receiver.completion.result.context.registry receiver.issued
@@ -1974,7 +1974,7 @@ theorem initial_named_export_meaning {fixture : CompiledFixture} {observed : Obs
     ∃ source : Dynamic.Value, ∃ state : RetainedState support first.call.returned [],
       SourceCall support support.actual.header
         (RecursiveStageRegistry.scope stages.sidecar [] support.actual.header.function)
-        ⟨[]⟩ [.word seed] (.value source) state.heap ∧ first.call.returned.ExportsReady := by
+        ⟨[], default⟩ [.word seed] (.value source) state.heap ∧ first.call.returned.ExportsReady := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨recipe, artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -2244,7 +2244,7 @@ theorem closed_named_export_sequence_meaning (fixture : CompiledFixture) (observ
       ∃ factory : RetainedState support sequence.factory.completion.session [entry],
       ∃ noOutput : RetainedState support sequence.noOutput.returned [entry],
       ∃ reused : RetainedState support sequence.reused.completion.session [entry],
-        SourceCall support support.actual.header scope ⟨[]⟩ [.word seed] (.value firstSource) first.heap ∧
+        SourceCall support support.actual.header scope ⟨[], default⟩ [.word seed] (.value firstSource) first.heap ∧
         SourceCall support support.actual.header scope first.heap [.word seed] (.value entry.source) factory.heap ∧
         SourceCall support support.actual.header scope factory.heap [.word seed] (.value followingSource) noOutput.heap ∧
         sequence.first.call.returned.ExportsReady ∧ sequence.noOutput.returned.ExportsReady ∧
@@ -2422,7 +2422,7 @@ theorem closed_sequence_meaning (fixture : CompiledFixture) (observed : Observed
       ∃ initial : RetainedState support sequence.factory.completion.session [entry],
       ∃ first : RetainedState support sequence.first.completion.session [entry],
       ∃ final : RetainedState support sequence.second.completion.session [entry],
-        SourceCall support support.actual.header scope ⟨[]⟩ [.word seed] (.value entry.source) initial.heap ∧
+        SourceCall support support.actual.header scope ⟨[], default⟩ [.word seed] (.value entry.source) initial.heap ∧
         SourceInvocation support scope initial.heap entry.source firstArgument (.value (.word seed)) first.heap ∧
         SourceInvocation support scope first.heap entry.source secondArgument (.value (.word seed)) final.heap ∧
         ForwardChainWordAt support sequence.first.checkpoint [entry] seed first.heap ∧

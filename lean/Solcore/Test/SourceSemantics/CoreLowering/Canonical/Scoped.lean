@@ -2294,7 +2294,7 @@ structure FirstMeaning (issued : Issued fixture.recipe)
   after : issued.State initial.header first.completion.session [entry]
   trace : SourceCall initial.header initial.header
     (RecursiveStageRegistry.scope stages.sidecar [] initial.header.function)
-    ⟨[]⟩ [.word seed] (.value entry.source) after.heap
+    ⟨[], default⟩ [.word seed] (.value entry.source) after.heap
 
 variable {issued : Issued fixture.recipe}
   {anchor : Header fixture.recipe.compiled (Program.ofChecked fixture.recipe.compiled.sourceProgram)}
@@ -3165,7 +3165,7 @@ theorem direct_value
 structure DynamicMeaning (meaning : SequenceMeaning issued stages sequence) : Prop where
   first : PlainValue meaning.first.initial.header meaning.first.initial.header
     (RecursiveStageRegistry.scope stages.sidecar [] meaning.first.initial.header.function)
-    ⟨[]⟩ [.word seed] meaning.first.entry.source meaning.first.after.heap
+    ⟨[], default⟩ [.word seed] meaning.first.entry.source meaning.first.after.heap
   second : PlainValue meaning.first.initial.header meaning.second.request.header
     (RecursiveStageRegistry.scope stages.sidecar [] meaning.second.request.header.function)
     meaning.first.after.heap [.word secondSeed] meaning.second.entry.source meaning.second.after.heap
@@ -3797,7 +3797,7 @@ theorem first_meaning_typed_handle {fixture : CompiledFixture} {observed : Obser
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.makeHeader.header
           (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -3893,7 +3893,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedProgram fi
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.makeHeader.header
           (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   obtain ⟨entry, sourceType, handle, _handleType, state, trace⟩ :=
     first_meaning_typed_handle support makeStages first
   exact ⟨entry, sourceType, handle, state, trace⟩
@@ -3936,7 +3936,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   finalState : RetainedState support sequence.repeatedRead.completion.session [first, second, intervening]
   firstTrace : SourceCall support support.makeHeader.header
     (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-    ⟨[]⟩ [.word seed] (.value first.source) initial.heap
+    ⟨[], default⟩ [.word seed] (.value first.source) initial.heap
   secondTrace : SourceCall support support.makeHeader.header
     (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
     initial.heap [.word secondSeed] (.value second.source) secondState.heap
@@ -4055,7 +4055,7 @@ theorem forward_initial {fixture : CompiledFixture} {observed : ObservedProgram 
     {receiver : ObservedReceiver fixture observed} (support : PublicSupports receiver)
     (first : ObservedPublicRun fixture observed.makeRow)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall support support.makeHeader.header invocation ⟨[]⟩ [.word seed] (.value source) after) :
+    (trace : SourceCall support support.makeHeader.header invocation ⟨[], default⟩ [.word seed] (.value source) after) :
     InitialForwardAt support first source after := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)

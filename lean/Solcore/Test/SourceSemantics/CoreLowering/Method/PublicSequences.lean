@@ -206,7 +206,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   initial : RetainedState support.toOrdinaryInventory receiver sequence.first.completion.session []
   firstTrace : SourceCall support.toOrdinaryInventory support.wordHeader.header
     (RecursiveStageRegistry.scope wordStages.sidecar [] support.wordHeader.header.function)
-    ⟨[]⟩ [.word seed] (.value (.word seed)) initial.heap
+    ⟨[], default⟩ [.word seed] (.value (.word seed)) initial.heap
   secondMeaning : CallMeaning initial support.boolHeader.header (.bool false) sequence.second
     [.bool false]
     (RecursiveStageRegistry.scope boolStages.sidecar [] support.boolHeader.header.function)
@@ -682,7 +682,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   initial : RetainedState support.toOrdinaryInventory receiver sequence.first.completion.session [firstEntry]
   firstTrace : SourceCall support.toOrdinaryInventory support.wordHeader.header
     (RecursiveStageRegistry.scope wordStages.sidecar [] support.wordHeader.header.function)
-    ⟨[]⟩ [.word seed] (.value firstEntry.source) initial.heap
+    ⟨[], default⟩ [.word seed] (.value firstEntry.source) initial.heap
   secondMeaning : FactoryMeaning initial support.boolHeader.header sequence.second .bool [.bool false]
     (RecursiveStageRegistry.scope boolStages.sidecar [] support.boolHeader.header.function)
   firstReadMeaning : CallMeaning secondMeaning.after support.useWordHeader.header (.word seed) sequence.firstRead [firstEntry.source]
@@ -1241,7 +1241,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   initial : RetainedState support.toOrdinaryInventory receiver sequence.first.completion.session [firstEntry]
   firstTrace : SourceCall support.toOrdinaryInventory support.wordHeader.header
     (RecursiveStageRegistry.scope wordStages.sidecar [] support.wordHeader.header.function)
-    ⟨[]⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value firstEntry.source) initial.heap
+    ⟨[], default⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value firstEntry.source) initial.heap
   secondMeaning : FactoryMeaning initial support.boolHeader.header sequence.second .bool [.bool false, .bool true, .bool true]
     (RecursiveStageRegistry.scope boolStages.sidecar [] support.boolHeader.header.function)
   firstReadMeaning : CallMeaning secondMeaning.after support.useWordHeader.header (.word (Core.Word.ofNatModulo 33)) sequence.firstRead [firstEntry.source]
@@ -1800,7 +1800,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   initial : RetainedState support.toOrdinaryInventory receiver sequence.first.completion.session [firstEntry]
   firstTrace : SourceCall support.toOrdinaryInventory support.wordHeader.header
     (RecursiveStageRegistry.scope wordStages.sidecar [] support.wordHeader.header.function)
-    ⟨[]⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value firstEntry.source) initial.heap
+    ⟨[], default⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value firstEntry.source) initial.heap
   secondMeaning : FactoryMeaning initial support.boolHeader.header sequence.second .bool [.bool false, .bool true, .bool true]
     (RecursiveStageRegistry.scope boolStages.sidecar [] support.boolHeader.header.function)
   firstReadMeaning : CallMeaning secondMeaning.after support.useWordHeader.header (.word (Core.Word.ofNatModulo 33)) sequence.firstRead [firstEntry.source]
@@ -2359,7 +2359,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   initial : RetainedState support.toOrdinaryInventory receiver sequence.first.completion.session [firstEntry]
   firstTrace : SourceCall support.toOrdinaryInventory support.wordHeader.header
     (RecursiveStageRegistry.scope wordStages.sidecar [] support.wordHeader.header.function)
-    ⟨[]⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value firstEntry.source) initial.heap
+    ⟨[], default⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value firstEntry.source) initial.heap
   secondMeaning : FactoryMeaning initial support.boolHeader.header sequence.second .bool [.bool false, .bool true, .bool true]
     (RecursiveStageRegistry.scope boolStages.sidecar [] support.boolHeader.header.function)
   firstReadMeaning : CallMeaning secondMeaning.after support.useWordHeader.header (.word (Core.Word.ofNatModulo 33)) sequence.firstRead [firstEntry.source]
@@ -2918,7 +2918,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   initial : RetainedState support.toOrdinaryInventory receiver sequence.first.completion.session [firstEntry]
   firstTrace : SourceCall support.toOrdinaryInventory support.wordHeader.header
     (RecursiveStageRegistry.scope wordStages.sidecar [] support.wordHeader.header.function)
-    ⟨[]⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value firstEntry.source) initial.heap
+    ⟨[], default⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value firstEntry.source) initial.heap
   secondMeaning : FactoryMeaning initial support.boolHeader.header sequence.second .bool [.bool false, .bool true, .bool true]
     (RecursiveStageRegistry.scope boolStages.sidecar [] support.boolHeader.header.function)
   firstReadMeaning : CallMeaning secondMeaning.after support.useWordHeader.header (.word (Core.Word.ofNatModulo 33)) sequence.firstRead [firstEntry.source]
@@ -3477,7 +3477,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   initial : RetainedState support.toOrdinaryInventory receiver sequence.first.completion.session [firstEntry]
   firstTrace : SourceCall support.toOrdinaryInventory support.wordHeader.header
     (RecursiveStageRegistry.scope wordStages.sidecar [] support.wordHeader.header.function)
-    ⟨[]⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value firstEntry.source) initial.heap
+    ⟨[], default⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value firstEntry.source) initial.heap
   secondMeaning : FactoryMeaning initial support.boolHeader.header sequence.second .bool [.bool false, .bool true, .bool true]
     (RecursiveStageRegistry.scope boolStages.sidecar [] support.boolHeader.header.function)
   firstReadMeaning : CallMeaning secondMeaning.after support.useWordHeader.header (.word (Core.Word.ofNatModulo 33)) sequence.firstRead [firstEntry.source]
@@ -4036,7 +4036,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   initial : RetainedState support.toOrdinaryInventory receiver sequence.first.completion.session [firstEntry]
   firstTrace : SourceCall support.toOrdinaryInventory support.wordHeader.header
     (RecursiveStageRegistry.scope wordStages.sidecar [] support.wordHeader.header.function)
-    ⟨[]⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value firstEntry.source) initial.heap
+    ⟨[], default⟩ [.word seed, .word (Core.Word.ofNatModulo 33), .bool true] (.value firstEntry.source) initial.heap
   secondMeaning : FactoryMeaning initial support.boolHeader.header sequence.second .bool [.bool false, .bool true, .bool true]
     (RecursiveStageRegistry.scope boolStages.sidecar [] support.boolHeader.header.function)
   firstReadMeaning : CallMeaning secondMeaning.after support.useWordHeader.header (.word seed) sequence.firstRead [firstEntry.source]

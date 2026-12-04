@@ -25,7 +25,7 @@ open CallableIndexedOwnedFunctionValues (Header NamedSourceAt)
 open RecursiveNamedPublicPhysicalSessionState (PlainValue PlainFault)
 
 def appendWord (before : Dynamic.Heap) (value : Option Dynamic.Value) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .word, value := value}]⟩
+  { before with cells := before.cells ++ [{type := .word, value := value}] }
 def location (before : Dynamic.Heap) : Dynamic.Location := ⟨before.cells.length⟩
 def inputHeap (before : Dynamic.Heap) (value : Word) : Dynamic.Heap := appendWord before (some (.word value))
 def resultHeap (before : Dynamic.Heap) (value : Word) : Dynamic.Heap := appendWord before (some (.word value.bitNot))
@@ -496,16 +496,16 @@ structure InitialMeaning (fixture : CompiledFixture) (observed : ObservedProgram
   issued : Profiled fixture.recipe
   initial : Initial issued.toIssued started.call
   sourceEq : initial.header.function.source = observed.invertRow.original.function.typedBody
-  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[]⟩
+  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[], default⟩
     [.word (Word.ofNatModulo 7)] (.word (Word.ofNatModulo 7).bitNot)
-    (resultHeap ⟨[]⟩ (Word.ofNatModulo 7))
+    (resultHeap ⟨[], default⟩ (Word.ofNatModulo 7))
   forward : ∀ invocation,
-    (SourceCall initial.header initial.header invocation ⟨[]⟩
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩
         [.word (Word.ofNatModulo 7)] (.value (.word (Word.ofNatModulo 7).bitNot))
-        (resultHeap ⟨[]⟩ (Word.ofNatModulo 7)) ∧
+        (resultHeap ⟨[], default⟩ (Word.ofNatModulo 7)) ∧
       SelectedCompilationPublicSessionScalarForward.ForwardAt (entries := []) issued.catalog.rows
         initial.header issued.initial issued.support.profile fixture.recipe (.word (Word.ofNatModulo 7).bitNot)
-        started.call (resultHeap ⟨[]⟩ (Word.ofNatModulo 7))) ∨
+        started.call (resultHeap ⟨[], default⟩ (Word.ofNatModulo 7))) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued started.call initial invocation
       [.word (Word.ofNatModulo 7)]
 
@@ -532,11 +532,11 @@ theorem initial_from_source (fixture : CompiledFixture) (observed : ObservedProg
   obtain ⟨rawD, global, sourceAt⟩ :=
     (CallableIndexedOwnedPreparedFiniteNamedInventories.source_receipts issued.catalog.rows).receipts
       initial.header initial.start.selected.member
-  have plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[]⟩
+  have plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[], default⟩
       [.word (Word.ofNatModulo 7)] (.word (Word.ofNatModulo 7).bitNot)
-      (resultHeap ⟨[]⟩ (Word.ofNatModulo 7)) := by
+      (resultHeap ⟨[], default⟩ (Word.ofNatModulo 7)) := by
     intro invocation
-    exact unary_call initial.header shape sourceAt initial.header invocation ⟨[]⟩ (Word.ofNatModulo 7)
+    exact unary_call initial.header shape sourceAt initial.header invocation ⟨[], default⟩ (Word.ofNatModulo 7)
   have simple : ∀ value ∈ [.word (Word.ofNatModulo 7)],
       SourceCoreIndexedSession.SimplePublic value := by
     intro value member
@@ -802,7 +802,7 @@ structure Shape (source : TypedSource) where
   returnedFound : source.lookupStatement? returned.id = some returned
   returnedForm : returned.form = .returnStmt (some second.id)
 
-def sourceHeap (word : Word) : Dynamic.Heap := ⟨[{type := .word, value := some (.word word)}]⟩
+def sourceHeap (word : Word) : Dynamic.Heap := ⟨[{type := .word, value := some (.word word)}], default⟩
 
 private theorem roots_injective {left right : List StatementId}
     (same : left.map NodeId.statement = right.map NodeId.statement) : left = right := by
@@ -832,15 +832,15 @@ include shape in
 The proof uses original Source occurrences before the public checkpoint runs. -/
 theorem ordinary_call {rawD : SourceTypedRuntime.RuntimeEvidenceEnvironment} {global : Dynamic.GlobalFunction}
     (sourceAt : NamedSourceAt header rawD global) (invocation : Staging.Recursive.Scope) (word : Word) :
-    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[]⟩ [.word word]
+    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[], default⟩ [.word word]
       (.word word) (sourceHeap word) := by
   have params : header.function.parameters = [shape.binder] :=
     header.parameters.trans (header.inputs.symm.trans shape.inputs)
-  have allocated : Dynamic.Heap.Allocates ⟨[]⟩ shape.binder.scheme.body
+  have allocated : Dynamic.Heap.Allocates ⟨[], default⟩ shape.binder.scheme.body
       (some (.word word)) ⟨0⟩ (sourceHeap word) := by
     rw [shape.binderType]
     exact .append
-  have bound : Dynamic.BindersAllocate [] ⟨[]⟩ header.function.parameters [.word word]
+  have bound : Dynamic.BindersAllocate [] ⟨[], default⟩ header.function.parameters [.word word]
       [(shape.binder.id, ⟨0⟩)] (sourceHeap word) := by
     rw [params]
     exact .cons allocated (.nil _ _)
@@ -855,7 +855,7 @@ theorem ordinary_call {rawD : SourceTypedRuntime.RuntimeEvidenceEnvironment} {gl
     apply Dynamic.ExpressionEvaluates.intro (lookupExpression?_sound found)
     · rw [form]
       exact .local (by rw [requirements, coercions]; rfl) .head
-        (Dynamic.Heap.Allocates.reads_new (Dynamic.Heap.Allocates.append (heap := ⟨[]⟩)
+        (Dynamic.Heap.Allocates.reads_new (Dynamic.Heap.Allocates.append (heap := ⟨[], default⟩)
           (type := .word) (value := some (.word word)))) rfl rfl
     · rw [coercions]; exact .nil
   have body : Dynamic.FunctionStatementsExecute (Program.ofChecked compiled.sourceProgram)
@@ -1082,10 +1082,10 @@ structure InitialMeaning (fixture : Fixture) (started : Started fixture) where
   issued : Profiled fixture.recipe
   initial : Initial issued.toIssued started.call
   shape : Shape initial.header.function.source
-  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[]⟩ [.word seed]
+  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[], default⟩ [.word seed]
     (.word seed) (sourceHeap seed)
   forward : ∀ invocation,
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ [.word seed]
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ [.word seed]
       (.value (.word seed)) (sourceHeap seed) ∧
       SelectedCompilationStageClosedDirectForward.Output.ForwardAt issued.catalog.rows initial.header
         issued.initial issued.support.profile fixture.recipe [] initial.header.function.resultType
@@ -1160,7 +1160,7 @@ structure Shape (source : TypedSource) where
   statementForm : statement.form = .returnStmt (some construct.id)
 
 def appendWord (before : Dynamic.Heap) (word : Word) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .word, value := some (.word word)}]⟩
+  { before with cells := before.cells ++ [{type := .word, value := some (.word word)}] }
 
 def result (instantiation : DataConstructorInstantiation) (word : Word) : Dynamic.Value :=
   .constructed instantiation [.word word]
@@ -1538,14 +1538,14 @@ structure InitialMeaning (fixture : Fixture) (started : Started fixture) where
   issued : Profiled fixture.recipe
   initial : Initial issued.toIssued started.call
   shape : Shape initial.header.function.source
-  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[]⟩ [.word seed]
-    (result shape.instantiation seed) (appendWord ⟨[]⟩ seed)
+  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[], default⟩ [.word seed]
+    (result shape.instantiation seed) (appendWord ⟨[], default⟩ seed)
   forward : ∀ invocation,
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ [.word seed]
-      (.value (result shape.instantiation seed)) (appendWord ⟨[]⟩ seed) ∧
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ [.word seed]
+      (.value (result shape.instantiation seed)) (appendWord ⟨[], default⟩ seed) ∧
       ForwardAt issued.catalog.rows initial.header issued.initial issued.support.profile fixture.recipe []
         initial.header.function.resultType started.call.checkpoint (result shape.instantiation seed)
-        (appendWord ⟨[]⟩ seed)) ∨
+        (appendWord ⟨[], default⟩ seed)) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued started.call initial invocation [.word seed]
 
 theorem initial_from_source (fixture : Fixture) (started : Started fixture) :
@@ -1560,7 +1560,7 @@ theorem initial_from_source (fixture : Fixture) (started : Started fixture) :
       initial.header initial.start.selected.member
   have certified := issued.support.certificates initial.header initial.start.selected.member
   have plain := fun invocation => ordinary_call initial.header shape certified sourceAt
-    initial.header invocation ⟨[]⟩ seed
+    initial.header invocation ⟨[], default⟩ seed
   have simple : ∀ value ∈ ([.word seed] : List SourceCorePublicValues.Value),
       SourceCoreIndexedSession.SimplePublic value := by
     intro value member
@@ -1587,7 +1587,7 @@ def InitialMeaning.Followed
       started.call.checkpoint.ResumeAt executionFuel outputFuel outcome →
       ∃ completion, outcome = .succeeded completion ∧
       ∃ after : meaning.issued.toIssued.State meaning.initial.header completion.session [],
-        after.heap = appendWord ⟨[]⟩ seed ∧
+        after.heap = appendWord ⟨[], default⟩ seed ∧
         ReturnedValue completion after meaning.initial.header.function.resultType
           (result meaning.shape.instantiation seed) outputFuel ∧
         ∀ word (call : StartedCall completion.session fixture.named.signature.key [.word word] runOptions),
@@ -1704,9 +1704,9 @@ open Solcore Core Frontend SourceInference SourceSemantics CoreLowering
 open CallableIndexedOwnedFunctionValues (Header NamedSourceAt)
 
 def inputHeap (flag : Bool) (word : Word) : Dynamic.Heap :=
-  ⟨[{type := .bool, value := some (.bool flag)}, {type := .word, value := some (.word word)}]⟩
+  ⟨[{type := .bool, value := some (.bool flag)}, {type := .word, value := some (.word word)}], default⟩
 def thenHeap (word : Word) : Dynamic.Heap :=
-  ⟨(inputHeap true word).cells ++ [{type := .word, value := some (.word word)}]⟩
+  { (inputHeap true word) with cells := (inputHeap true word).cells ++ [{type := .word, value := some (.word word)}] }
 def branchHeap (flag : Bool) (word : Word) : Dynamic.Heap :=
   if flag then thenHeap word else inputHeap false word
 
@@ -1766,13 +1766,13 @@ theorem branch_call (certified : SelectedCompilationNamedSourceTyping.Certified 
     {rawD : SourceTypedRuntime.RuntimeEvidenceEnvironment} {global : Dynamic.GlobalFunction}
     (sourceAt : NamedSourceAt header rawD global) (invocation : Staging.Recursive.Scope)
     (flag : Bool) (word : Word) :
-    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[]⟩
+    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[], default⟩
       [.bool flag, .word word] (.word word) (branchHeap flag word) := by
   let environment : Dynamic.Environment := [(shape.argument.id, ⟨1⟩), (shape.flag.id, ⟨0⟩)]
   let localEnvironment : Dynamic.Environment := (shape.copyBinder.id, ⟨2⟩) :: environment
   have params : header.function.parameters = [shape.flag, shape.argument] :=
     header.parameters.trans (header.inputs.symm.trans (sourceEq ▸ shape.inputs))
-  have bound : Dynamic.BindersAllocate [] ⟨[]⟩ header.function.parameters [.bool flag, .word word]
+  have bound : Dynamic.BindersAllocate [] ⟨[], default⟩ header.function.parameters [.bool flag, .word word]
       environment (inputHeap flag word) := by
     rw [params]
     exact .cons (by rw [shape.flagScheme]; exact .append)
@@ -1834,7 +1834,7 @@ structure TailShape (source : TypedSource) where
   found : source.lookupStatement? statement.id = some statement
   form : statement.form = .expression read.node.id false
 
-def tailHeap (word : Word) : Dynamic.Heap := ⟨[{type := .word, value := some (.word word)}]⟩
+def tailHeap (word : Word) : Dynamic.Heap := ⟨[{type := .word, value := some (.word word)}], default⟩
 
 theorem tail_input_types (shape : TailShape header.function.source) : header.types = [.word] := by
   have params : header.function.parameters = [shape.binder] :=
@@ -1847,11 +1847,11 @@ theorem tail_input_types (shape : TailShape header.function.source) : header.typ
 theorem tail_call (shape : TailShape header.function.source)
     {rawD : SourceTypedRuntime.RuntimeEvidenceEnvironment} {global : Dynamic.GlobalFunction}
     (sourceAt : NamedSourceAt header rawD global) (invocation : Staging.Recursive.Scope) (word : Word) :
-    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[]⟩
+    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[], default⟩
       [.word word] (.word word) (tailHeap word) := by
   have params : header.function.parameters = [shape.binder] :=
     header.parameters.trans (header.inputs.symm.trans shape.inputs)
-  have bound : Dynamic.BindersAllocate [] ⟨[]⟩ header.function.parameters [.word word]
+  have bound : Dynamic.BindersAllocate [] ⟨[], default⟩ header.function.parameters [.word word]
       [(shape.binder.id, ⟨0⟩)] (tailHeap word) := by
     rw [params]
     exact .cons (by rw [shape.binderScheme]; exact .append) (.nil _ _)
@@ -1887,17 +1887,17 @@ theorem unit_call (shape : UnitShape header.function.source)
     (unitResult : header.function.resultType = .unit)
     {rawD : SourceTypedRuntime.RuntimeEvidenceEnvironment} {global : Dynamic.GlobalFunction}
     (sourceAt : NamedSourceAt header rawD global) (invocation : Staging.Recursive.Scope) :
-    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[]⟩
-      [] .unit ⟨[]⟩ := by
+    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[], default⟩
+      [] .unit ⟨[], default⟩ := by
   have params : header.function.parameters = [] :=
     header.parameters.trans (header.inputs.symm.trans shape.inputs)
-  have bound : Dynamic.BindersAllocate [] ⟨[]⟩ header.function.parameters [] [] ⟨[]⟩ := by
+  have bound : Dynamic.BindersAllocate [] ⟨[], default⟩ header.function.parameters [] [] ⟨[], default⟩ := by
     rw [params]; exact .nil _ _
   have roots : header.function.body = [] :=
     roots_injective (header.agreement.roots.symm.trans shape.roots)
   have body : Dynamic.FunctionStatementsExecute (Program.ofChecked compiled.sourceProgram)
-      header.context header.function.evidence header.function.source [] ⟨[]⟩
-      header.function.body header.context (.fallthrough []) ⟨[]⟩ := by
+      header.context header.function.evidence header.function.source [] ⟨[], default⟩
+      header.function.body header.context (.fallthrough []) ⟨[], default⟩ := by
     rw [roots]; exact .nil
   have invoked := sourceAt.frame.body_of_trace header.extended bound (FunctionCallBody.Trace.unit unitResult body)
   cases invoked with
@@ -1919,7 +1919,7 @@ structure LetUnitShape (source : TypedSource) where
   form : statement.form = .letDecl binder (some read.node.id)
 
 def letUnitHeap (word : Word) : Dynamic.Heap :=
-  ⟨[{type := .word, value := some (.word word)}, {type := .word, value := some (.word word)}]⟩
+  ⟨[{type := .word, value := some (.word word)}, {type := .word, value := some (.word word)}], default⟩
 
 theorem let_unit_input_types (shape : LetUnitShape header.function.source) : header.types = [.word] := by
   have params : header.function.parameters = [shape.argument] :=
@@ -1934,7 +1934,7 @@ theorem let_unit_call (shape : LetUnitShape header.function.source)
     (certified : SelectedCompilationNamedSourceTyping.Certified header)
     {rawD : SourceTypedRuntime.RuntimeEvidenceEnvironment} {global : Dynamic.GlobalFunction}
     (sourceAt : NamedSourceAt header rawD global) (invocation : Staging.Recursive.Scope) (word : Word) :
-    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[]⟩
+    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[], default⟩
       [.word word] .unit (letUnitHeap word) := by
   have roots : header.function.body = [shape.statement.id] :=
     roots_injective (header.agreement.roots.symm.trans shape.roots)
@@ -1952,7 +1952,7 @@ theorem let_unit_call (shape : LetUnitShape header.function.source)
   obtain ⟨localContext, extension⟩ := localExtension
   have params : header.function.parameters = [shape.argument] :=
     header.parameters.trans (header.inputs.symm.trans shape.inputs)
-  have bound : Dynamic.BindersAllocate [] ⟨[]⟩ header.function.parameters [.word word]
+  have bound : Dynamic.BindersAllocate [] ⟨[], default⟩ header.function.parameters [.word word]
       [(shape.argument.id, ⟨0⟩)] (tailHeap word) := by
     rw [params]
     exact .cons (by rw [shape.argumentScheme]; exact .append) (.nil _ _)
@@ -2034,7 +2034,7 @@ def Example.result : Example → Dynamic.Value
 def Example.heap : Example → Dynamic.Heap
   | .branch flag => branchHeap flag (Word.ofNatModulo 37)
   | .tail => tailHeap (Word.ofNatModulo 37)
-  | .unit => ⟨[]⟩
+  | .unit => ⟨[], default⟩
   | .letUnit => letUnitHeap (Word.ofNatModulo 37)
 
 def options : SourceCompiler.Options := {checkingFuel := 1000, compilationFuel := 1000, specializationBudget := 128}
@@ -2263,7 +2263,7 @@ theorem Fixture.ordinary_call {spec : Example} (fixture : Fixture spec)
     (certified : SelectedCompilationNamedSourceTyping.Certified header)
     {rawD : SourceTypedRuntime.RuntimeEvidenceEnvironment} {global : Dynamic.GlobalFunction}
     (sourceAt : NamedSourceAt header rawD global) (invocation : Staging.Recursive.Scope) :
-    PlainValue header header invocation ⟨[]⟩ spec.values spec.result spec.heap := by
+    PlainValue header header invocation ⟨[], default⟩ spec.values spec.result spec.heap := by
   cases spec with
   | branch flag => exact branch_call header fixture.shape sourceEq certified sourceAt invocation flag (Word.ofNatModulo 37)
   | tail =>
@@ -2282,9 +2282,9 @@ structure InitialMeaning {spec : Example} (fixture : Fixture spec) (started : St
   issued : Profiled fixture.recipe
   initial : Initial issued.toIssued started.call
   sourceEq : initial.header.function.source = fixture.named.specialized.function.typedBody
-  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[]⟩ spec.values spec.result spec.heap
+  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[], default⟩ spec.values spec.result spec.heap
   forward : ∀ invocation,
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ spec.values (.value spec.result) spec.heap ∧
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ spec.values (.value spec.result) spec.heap ∧
       SelectedCompilationStageClosedDirectForward.Output.ForwardAt issued.catalog.rows initial.header
         issued.initial issued.support.profile fixture.recipe [] initial.header.function.resultType
         started.call.checkpoint spec.result spec.heap) ∨
@@ -2974,7 +2974,7 @@ theorem Operation.applies (operation : Operation) (left right : Word) :
   | divide => exact .divide (.wordDivide left right)
 
 def appendWord (before : Dynamic.Heap) (value : Option Dynamic.Value) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .word, value := value}]⟩
+  { before with cells := before.cells ++ [{type := .word, value := value}] }
 def location (before : Dynamic.Heap) : Dynamic.Location := ⟨before.cells.length⟩
 def inputHeap (before : Dynamic.Heap) (left right : Word) : Dynamic.Heap :=
   appendWord (appendWord before (some (.word left))) (some (.word right))
@@ -3491,16 +3491,16 @@ structure InitialMeaning (fixture : CompiledFixture) (observed : ObservedProgram
   issued : Profiled fixture.recipe
   initial : Initial issued.toIssued started.call
   sourceEq : initial.header.function.source = observed.addRow.original.function.typedBody
-  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[]⟩
+  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[], default⟩
     [.word (Word.ofNatModulo 37), .word (Word.ofNatModulo 5)] (.word (Word.ofNatModulo 42))
-    (resultHeap ⟨[]⟩ (Word.ofNatModulo 5) (Word.ofNatModulo 42))
+    (resultHeap ⟨[], default⟩ (Word.ofNatModulo 5) (Word.ofNatModulo 42))
   forward : ∀ invocation,
-    (SourceCall initial.header initial.header invocation ⟨[]⟩
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩
         [.word (Word.ofNatModulo 37), .word (Word.ofNatModulo 5)] (.value (.word (Word.ofNatModulo 42)))
-        (resultHeap ⟨[]⟩ (Word.ofNatModulo 5) (Word.ofNatModulo 42)) ∧
+        (resultHeap ⟨[], default⟩ (Word.ofNatModulo 5) (Word.ofNatModulo 42)) ∧
       SelectedCompilationPublicSessionScalarForward.ForwardAt (entries := []) issued.catalog.rows
         initial.header issued.initial issued.support.profile fixture.recipe (.word (Word.ofNatModulo 42))
-        started.call (resultHeap ⟨[]⟩ (Word.ofNatModulo 5) (Word.ofNatModulo 42))) ∨
+        started.call (resultHeap ⟨[], default⟩ (Word.ofNatModulo 5) (Word.ofNatModulo 42))) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued started.call initial invocation
       [.word (Word.ofNatModulo 37), .word (Word.ofNatModulo 5)]
 
@@ -3527,11 +3527,11 @@ theorem initial_from_source (fixture : CompiledFixture) (observed : ObservedProg
   obtain ⟨rawD, global, sourceAt⟩ :=
     (CallableIndexedOwnedPreparedFiniteNamedInventories.source_receipts issued.catalog.rows).receipts
       initial.header initial.start.selected.member
-  have plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[]⟩
+  have plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[], default⟩
       [.word (Word.ofNatModulo 37), .word (Word.ofNatModulo 5)] (.word (Word.ofNatModulo 42))
-      (resultHeap ⟨[]⟩ (Word.ofNatModulo 5) (Word.ofNatModulo 42)) := by
+      (resultHeap ⟨[], default⟩ (Word.ofNatModulo 5) (Word.ofNatModulo 42)) := by
     intro invocation
-    exact compound_call initial.header shape sourceAt initial.header invocation ⟨[]⟩ (Word.ofNatModulo 37) (Word.ofNatModulo 5)
+    exact compound_call initial.header shape sourceAt initial.header invocation ⟨[], default⟩ (Word.ofNatModulo 37) (Word.ofNatModulo 5)
   have simple : ∀ value ∈ [.word (Word.ofNatModulo 37), .word (Word.ofNatModulo 5)],
       SourceCoreIndexedSession.SimplePublic value := by
     intro value member

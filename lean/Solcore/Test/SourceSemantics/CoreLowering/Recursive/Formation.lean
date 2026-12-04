@@ -2736,7 +2736,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedProgram fi
       ∃ state : RetainedState support first.completion.session [firstEntry, secondEntry],
         SourceCall support support.makeHeader.header
           (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value (.product firstEntry.source secondEntry.source)) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value (.product firstEntry.source secondEntry.source)) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -2875,7 +2875,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   finalState : RetainedState support sequence.repeatedRead.completion.session [first, second, third, fourth]
   firstTrace : SourceCall support support.makeHeader.header
     (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-    ⟨[]⟩ [.word seed] (.value (.product first.source second.source)) initial.heap
+    ⟨[], default⟩ [.word seed] (.value (.product first.source second.source)) initial.heap
   firstArguments : List Dynamic.Value
   firstPacking : Dynamic.ValuesPack firstArguments .unit
   firstReadTrace : SourceInvocation support
@@ -3006,7 +3006,7 @@ theorem forward_initial {fixture : CompiledFixture} {observed : ObservedProgram 
     {receiver : ObservedReceiver fixture observed} (support : PublicSupports receiver)
     (first : ObservedPublicRun fixture observed.makeRow)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall support support.makeHeader.header invocation ⟨[]⟩ [.word seed] (.value source) after) :
+    (trace : SourceCall support support.makeHeader.header invocation ⟨[], default⟩ [.word seed] (.value source) after) :
     InitialForwardAt support first source after := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)

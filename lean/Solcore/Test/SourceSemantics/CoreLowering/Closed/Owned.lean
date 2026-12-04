@@ -1583,7 +1583,7 @@ private theorem boolean_arguments (boolean : Bool)
 /-- This real Source cell is appended after the call's copies of the captured
 cells. -/
 def parameterHeap (before : Dynamic.Heap) (binder : TypedBinder) (boolean : Bool) : Dynamic.Heap :=
-  ⟨before.cells ++ [⟨binder.scheme.body, some (.bool boolean), none⟩]⟩
+  { before with cells := before.cells ++ [⟨binder.scheme.body, some (.bool boolean), none⟩] }
 
 /-- The call's copies of the captured cells, a nonempty parameter allocation and
 an actual nil Unit body construct the original closure application. No body
@@ -1847,7 +1847,7 @@ structure TypedCapture where
   world : StoreTyping
   typed : RuntimeStoreHasTypes world (RecursiveNamedCatalogPreparedInitialization.store compiled) compiled.indexed.layouts.definitions
   heaps : CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked registry
-    (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag) [] world ⟨[]⟩
+    (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag) [] world ⟨[], default⟩
     (RecursiveNamedCatalogPreparedInitialization.store compiled)
   capture : BootstrapCapture cached dictionary (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag) world
 
@@ -1875,7 +1875,7 @@ variable (bootstrap : TypedCapture (headers := headers) (keys := keys) (registry
       (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag))
     [] bootstrap.world cached.named.inputs arguments payloads)
   (owner : CallableIndexedOwnedFunctionValues.OwnedKey keys) (physical : owner.key.frameLocation = 0)
-  (initial : State headers keys ⟨[], [], bootstrap.world, ⟨[]⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
+  (initial : State headers keys ⟨[], [], bootstrap.world, ⟨[], default⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
     RecursiveNamedCatalogPreparedInitialization.environment compiled⟩)
   {callerContext : SourceSemantics.Context} {callerEvidence : Dynamic.EvidenceEnvironment}
   {traitName methodName : String} {requirements : List RequirementId}
@@ -1887,9 +1887,9 @@ include profile represented physical selected wellFormed in
 /-- The real marked parameter producer's own allocation drives original full
 Source admission. The reached heap, environments and pool are the same witness. -/
 theorem selected_parameter_admission
-    (rawTyped : Dynamic.ValuesHaveTypes (sourceBody (compiled := compiled) (method := method)).context ⟨[]⟩ arguments profile.types) :
+    (rawTyped : Dynamic.ValuesHaveTypes (sourceBody (compiled := compiled) (method := method)).context ⟨[], default⟩ arguments profile.types) :
     ∃ environment heap canonical store mapping world,
-      Dynamic.BindersAllocate [] ⟨[]⟩ (methodFunction cached.compilation (sourceBody (compiled := compiled) (method := method)) dictionary).parameters
+      Dynamic.BindersAllocate [] ⟨[], default⟩ (methodFunction cached.compilation (sourceBody (compiled := compiled) (method := method)) dictionary).parameters
         arguments environment heap ∧
       Dynamic.SourceRuntimeValid (Program.ofChecked compiled.sourceProgram) profile.context
         (sourceBody (compiled := compiled) (method := method)).source ∧ dictionary.Covers profile.context ∧
@@ -1910,7 +1910,7 @@ theorem selected_parameter_admission
       (CallablePreparedMethodCatalogHookMeaning.of_builtin cached.compilation profile)
       (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag) bootstrap.capture.installed
       represented owner initial sameFrame bootstrap.heaps
-  have emptyTyped : Dynamic.HeapWellTyped (sourceBody (compiled := compiled) (method := method)).context ⟨[]⟩ := by
+  have emptyTyped : Dynamic.HeapWellTyped (sourceBody (compiled := compiled) (method := method)).context ⟨[], default⟩ := by
     intro cell impossible; simp at impossible
   obtain ⟨runtime, covers, typed, locals, facts, finalContext, bodyTyped, completes⟩ :=
     CallableIndexedOwnedBodySourceAdmission.admission_at_selected_method_parameters profile.extended entry.allocation
@@ -1928,9 +1928,9 @@ theorem boolean_parameter_admission {binder : TypedBinder} (boolean : Bool)
     ∃ canonical store mapping world,
       Dynamic.SourceRuntimeValid (Program.ofChecked compiled.sourceProgram) profile.context
         (sourceBody (compiled := compiled) (method := method)).source ∧ dictionary.Covers profile.context ∧
-      Dynamic.HeapWellTyped profile.context ⟨[⟨.bool, some (.bool boolean), none⟩]⟩ ∧
+      Dynamic.HeapWellTyped profile.context ⟨[⟨.bool, some (.bool boolean), none⟩], default⟩ ∧
       ∃ reached : State headers keys ⟨cached.named.inputs.reverse.map (fun binding => (binding.1.id, binding.2)),
-        mapping, world, ⟨[⟨.bool, some (.bool boolean), none⟩]⟩, store, canonical⟩,
+        mapping, world, ⟨[⟨.bool, some (.bool boolean), none⟩], default⟩, store, canonical⟩,
         Relates initial reached ∧
         (∀ row record, record ∈ records reached row → CallableIndexedSnapshots.Holds compiled.indexed.ancestry.graph.inputs
           compiled.indexed.ancestry.graph.table compiled.indexed.ancestry.layout.frame mapping store record) := by
@@ -1951,13 +1951,13 @@ theorem boolean_parameter_admission {binder : TypedBinder} (boolean : Bool)
   have rawTypes : profile.types = [.bool] := by
     rw [← Dynamic.MonoBindersExtend.bodyTypes_eq profile.extended, profile.parameters, bindings]
     simp only [List.map_cons, List.map_nil, binderType]
-  have rawTyped : Dynamic.ValuesHaveTypes (sourceBody (compiled := compiled) (method := method)).context ⟨[]⟩
+  have rawTyped : Dynamic.ValuesHaveTypes (sourceBody (compiled := compiled) (method := method)).context ⟨[], default⟩
       [.bool boolean] profile.types := by
     rw [rawTypes]
     exact .cons (.bool boolean) .nil
   obtain ⟨environment, heap, canonical, store, mapping, world, allocated, runtime, covers, typed, _locals, _body, reached, related, snapshots⟩ :=
     selected_parameter_admission cached dictionary profileFlag bootstrap profile arguments owner physical initial selected wellFormed rawTyped
-  have actualHeap : heap = ⟨[⟨.bool, some (.bool boolean), none⟩]⟩ := by
+  have actualHeap : heap = ⟨[⟨.bool, some (.bool boolean), none⟩], default⟩ := by
     rw [parameters] at allocated
     cases allocated with
     | cons head tail =>
@@ -1984,7 +1984,7 @@ include profile represented physical extension faithful observations functionTyp
 closed builtin body family; its actual reached pool supplies restoration. -/
 theorem selected_source_post [FunctionCalls.FaultTokens faults] {size : Nat} {outcome : Dynamic.ExpressionOutcome} {after : Dynamic.Heap}
     (trace : RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked compiled.sourceProgram) size
-      (sourceBody (compiled := compiled) (method := method)) dictionary ⟨[]⟩ arguments outcome after) :
+      (sourceBody (compiled := compiled) (method := method)) dictionary ⟨[], default⟩ arguments outcome after) :
     ∃ value finalStore finalMap finalWorld,
       Evaluates (DataPatternValues.packValues payloads :: bootstrap.capture.installed.captured)
         (RecursiveNamedCatalogPreparedInitialization.store compiled)
@@ -1996,7 +1996,7 @@ theorem selected_source_post [FunctionCalls.FaultTokens faults] {size : Nat} {ou
         (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag) finalMap finalWorld after finalStore ∧
       LocationMap.Extends [] finalMap ∧ WorldExtends bootstrap.world finalWorld ∧
       AdministrativePreserved [] (RecursiveNamedCatalogPreparedInitialization.store compiled) finalMap finalStore ∧
-      Dynamic.HeapMetadataExtend ⟨[]⟩ after ∧
+      Dynamic.HeapMetadataExtend ⟨[], default⟩ after ∧
       ∃ reached : State headers keys ⟨[], finalMap, finalWorld, after, finalStore, RecursiveNamedCatalogPreparedInitialization.environment compiled⟩,
         Relates initial reached ∧
         (∀ row record, record ∈ records reached row → CallableIndexedSnapshots.Holds compiled.indexed.ancestry.graph.inputs
@@ -2018,7 +2018,7 @@ theorem selected_native_post [FunctionCalls.FaultTokens faults] {size : Nat} {va
       (cached.compilation.output.rename bootstrap.capture.installed.embedding.lift) value finalStore) :
     ∃ sourceSize outcome after finalMap finalWorld,
       RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked compiled.sourceProgram) sourceSize
-        (sourceBody (compiled := compiled) (method := method)) dictionary ⟨[]⟩ arguments outcome after ∧
+        (sourceBody (compiled := compiled) (method := method)) dictionary ⟨[], default⟩ arguments outcome after ∧
       FunctionCalls.ResultRepresents (CompatibleAmbientHeap.payloadModel compiled.compatible.checked registry
           (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag))
         finalMap finalWorld (sourceBody (compiled := compiled) (method := method)).resultType cached.named.signature.resultType faults outcome value ∧
@@ -2026,7 +2026,7 @@ theorem selected_native_post [FunctionCalls.FaultTokens faults] {size : Nat} {va
         (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag) finalMap finalWorld after finalStore ∧
       LocationMap.Extends [] finalMap ∧ WorldExtends bootstrap.world finalWorld ∧
       AdministrativePreserved [] (RecursiveNamedCatalogPreparedInitialization.store compiled) finalMap finalStore ∧
-      Dynamic.HeapMetadataExtend ⟨[]⟩ after ∧
+      Dynamic.HeapMetadataExtend ⟨[], default⟩ after ∧
       ∃ reached : State headers keys ⟨[], finalMap, finalWorld, after, finalStore, RecursiveNamedCatalogPreparedInitialization.environment compiled⟩,
         Relates initial reached ∧
         (∀ row record, record ∈ records reached row → CallableIndexedSnapshots.Holds compiled.indexed.ancestry.graph.inputs
@@ -2114,14 +2114,14 @@ private theorem singleton_arguments {input : Dynamic.Value} {native : Value}
 def StepOutcome (sourceSize : Nat) (input : Dynamic.Value) (outcome : Dynamic.ExpressionOutcome) (after : Dynamic.Heap) : Prop :=
   match outcome with
   | .value output => SourceExecutionSize.CoercionStepExecutes (Program.ofChecked compiled.sourceProgram)
-      (SourceExecutionSize.stepSize [sourceSize]) context evidence ⟨[]⟩ step input output after
+      (SourceExecutionSize.stepSize [sourceSize]) context evidence ⟨[], default⟩ step input output after
   | .fault reason => SourceExecutionSize.CoercionStepFaults (Program.ofChecked compiled.sourceProgram)
-      (SourceExecutionSize.stepSize [sourceSize]) context evidence ⟨[]⟩ step input reason after
+      (SourceExecutionSize.stepSize [sourceSize]) context evidence ⟨[], default⟩ step input reason after
 
 include selected in
 private theorem step_of_body {sourceSize : Nat} {input : Dynamic.Value} {outcome : Dynamic.ExpressionOutcome} {after : Dynamic.Heap}
     (trace : RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked compiled.sourceProgram) sourceSize
-      (sourceBody (compiled := compiled) (method := method)) dictionary ⟨[]⟩ [input] outcome after) :
+      (sourceBody (compiled := compiled) (method := method)) dictionary ⟨[], default⟩ [input] outcome after) :
     StepOutcome (compiled := compiled) (context := context) (evidence := evidence) (step := step) sourceSize input outcome after := by
   cases trace with
   | value trace => exact .method selected.selector trace
@@ -2137,7 +2137,7 @@ variable (extension : SourceCoreRawMetadata.Extends (SourceCoreCompatibleValues.
   (missing : ∀ id key value tag, MetadataRep registry (.mapping key value) tag →
     faults (.missingMappingDefault value) ((cached.diagnostics.reasonAt cached.named.signature.key id).add tag))
   (owner : CallableIndexedOwnedFunctionValues.OwnedKey keys) (physical : owner.key.frameLocation = 0)
-  (initial : State headers keys ⟨[], [], bootstrap.world, ⟨[]⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
+  (initial : State headers keys ⟨[], [], bootstrap.world, ⟨[], default⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
     RecursiveNamedCatalogPreparedInitialization.environment compiled⟩)
 
 section Emitted
@@ -2156,11 +2156,11 @@ theorem source_invoke [FunctionCalls.FaultTokens faults] {input : Dynamic.Value}
       (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag)
       [] bootstrap.world step.source input native call.signature.parameterType)
     (trace : NamedCalls.BodyOutcome (Program.ofChecked compiled.sourceProgram)
-      (sourceBody (compiled := compiled) (method := method)) dictionary ⟨[]⟩ [input] outcome after) (reason : Word) :
+      (sourceBody (compiled := compiled) (method := method)) dictionary ⟨[], default⟩ [input] outcome after) (reason : Word) :
     ∃ sourceSize value finalStore finalMap finalWorld,
       SourceCompilationPlan.checkedCoercionMethod compiled.sourceProgram caller node available step = .ok method ∧
       RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked compiled.sourceProgram) sourceSize
-        (sourceBody (compiled := compiled) (method := method)) dictionary ⟨[]⟩ [input] outcome after ∧
+        (sourceBody (compiled := compiled) (method := method)) dictionary ⟨[], default⟩ [input] outcome after ∧
       StepOutcome (compiled := compiled) (context := context) (evidence := evidence) (step := step) sourceSize input outcome after ∧
       CallableCoercionSpine.Invoke (RecursiveNamedCatalogPreparedInitialization.environment compiled) reason call
         (RecursiveNamedCatalogPreparedInitialization.store compiled) (.inRight .word native) value finalStore ∧
@@ -2171,7 +2171,7 @@ theorem source_invoke [FunctionCalls.FaultTokens faults] {input : Dynamic.Value}
         (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag) finalMap finalWorld after finalStore ∧
       LocationMap.Extends [] finalMap ∧ WorldExtends bootstrap.world finalWorld ∧
       AdministrativePreserved [] (RecursiveNamedCatalogPreparedInitialization.store compiled) finalMap finalStore ∧
-      Dynamic.HeapMetadataExtend ⟨[]⟩ after ∧
+      Dynamic.HeapMetadataExtend ⟨[], default⟩ after ∧
       ∃ reached : State headers keys ⟨[], finalMap, finalWorld, after, finalStore, RecursiveNamedCatalogPreparedInitialization.environment compiled⟩,
         Relates initial reached ∧ (∀ row, RecordPrefix (records initial row) (records reached row)) ∧
         (∀ row record, record ∈ records reached row → CallableIndexedSnapshots.Holds compiled.indexed.ancestry.graph.inputs
@@ -2211,7 +2211,7 @@ theorem native_invoke [FunctionCalls.FaultTokens faults] {input : Dynamic.Value}
         (RecursiveNamedCatalogPreparedInitialization.store compiled)
         (cached.compilation.output.rename bootstrap.capture.installed.embedding.lift) value finalStore ∧
       RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked compiled.sourceProgram) sourceSize
-        (sourceBody (compiled := compiled) (method := method)) dictionary ⟨[]⟩ [input] outcome after ∧
+        (sourceBody (compiled := compiled) (method := method)) dictionary ⟨[], default⟩ [input] outcome after ∧
       StepOutcome (compiled := compiled) (context := context) (evidence := evidence) (step := step) sourceSize input outcome after ∧
       FunctionCalls.ResultRepresents (CompatibleAmbientHeap.payloadModel compiled.compatible.checked registry
         (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag)) finalMap finalWorld
@@ -2220,7 +2220,7 @@ theorem native_invoke [FunctionCalls.FaultTokens faults] {input : Dynamic.Value}
         (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag) finalMap finalWorld after finalStore ∧
       LocationMap.Extends [] finalMap ∧ WorldExtends bootstrap.world finalWorld ∧
       AdministrativePreserved [] (RecursiveNamedCatalogPreparedInitialization.store compiled) finalMap finalStore ∧
-      Dynamic.HeapMetadataExtend ⟨[]⟩ after ∧
+      Dynamic.HeapMetadataExtend ⟨[], default⟩ after ∧
       ∃ reached : State headers keys ⟨[], finalMap, finalWorld, after, finalStore, RecursiveNamedCatalogPreparedInitialization.environment compiled⟩,
         Relates initial reached ∧ (∀ row, RecordPrefix (records initial row) (records reached row)) ∧
         (∀ row record, record ∈ records reached row → CallableIndexedSnapshots.Holds compiled.indexed.ancestry.graph.inputs
@@ -2229,7 +2229,7 @@ theorem native_invoke [FunctionCalls.FaultTokens faults] {input : Dynamic.Value}
   let saved : CallablePreparedOperatorSuffixMeaning.Capture
       (method_row cached dictionary profileFlag bootstrap profile selected)
       (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag)
-      (RecursiveNamedCatalogPreparedInitialization.environment compiled) [] bootstrap.world ⟨[]⟩
+      (RecursiveNamedCatalogPreparedInitialization.environment compiled) [] bootstrap.world ⟨[], default⟩
       (RecursiveNamedCatalogPreparedInitialization.store compiled) :=
     ⟨bootstrap.capture.installed, selected.index⟩
   obtain ⟨bodySize, strict, evaluated⟩ := CallablePreparedOperatorSuffixMeaning.Capture.completed_sized
@@ -2464,9 +2464,9 @@ variable (first second : CheckedRow (headers := headers) (keys := keys) (registr
 /-- Both true bootstrap receipts have the same entire store, so their actual
 worlds agree. The pool and the two ordered capture rows are retained directly. -/
 def initial_pair
-    (pool : State headers keys ⟨[], [], first.bootstrap.world, ⟨[]⟩, (RecursiveNamedCatalogPreparedInitialization.store compiled), (RecursiveNamedCatalogPreparedInitialization.environment compiled)⟩) :
+    (pool : State headers keys ⟨[], [], first.bootstrap.world, ⟨[], default⟩, (RecursiveNamedCatalogPreparedInitialization.store compiled), (RecursiveNamedCatalogPreparedInitialization.environment compiled)⟩) :
     (pathProtocol profileFlag [first, second]).State
-      ⟨[], [], first.bootstrap.world, ⟨[]⟩, (RecursiveNamedCatalogPreparedInitialization.store compiled), (RecursiveNamedCatalogPreparedInitialization.environment compiled)⟩ :=
+      ⟨[], [], first.bootstrap.world, ⟨[], default⟩, (RecursiveNamedCatalogPreparedInitialization.store compiled), (RecursiveNamedCatalogPreparedInitialization.environment compiled)⟩ :=
   ⟨pool, by
     intro current member
     rcases List.mem_cons.mp member with same | member
@@ -2476,7 +2476,7 @@ def initial_pair
     · have same := List.mem_singleton.mp member
       subst current
       have saved : Saved profileFlag second
-          ⟨[], [], second.bootstrap.world, ⟨[]⟩, (RecursiveNamedCatalogPreparedInitialization.store compiled), (RecursiveNamedCatalogPreparedInitialization.environment compiled)⟩ :=
+          ⟨[], [], second.bootstrap.world, ⟨[], default⟩, (RecursiveNamedCatalogPreparedInitialization.store compiled), (RecursiveNamedCatalogPreparedInitialization.environment compiled)⟩ :=
         ⟨second.bootstrap.capture.installed,
           second.bootstrap.capture.frame_eq.trans second.physical.symm, second.selected.index⟩
       have same : second.bootstrap.world = first.bootstrap.world :=
@@ -2536,7 +2536,7 @@ theorem graded_pair {before after : Dynamic.Heap} {input : Dynamic.Value}
 variable (sourceJoin : first.step.target = second.step.source)
   (nativeJoin : first.call.signature.resultType = second.call.signature.parameterType)
   (codeJoin : first.outputCode = second.inputCode)
-  (pool : State headers keys ⟨[], [], first.bootstrap.world, ⟨[]⟩, (RecursiveNamedCatalogPreparedInitialization.store compiled), (RecursiveNamedCatalogPreparedInitialization.environment compiled)⟩)
+  (pool : State headers keys ⟨[], [], first.bootstrap.world, ⟨[], default⟩, (RecursiveNamedCatalogPreparedInitialization.store compiled), (RecursiveNamedCatalogPreparedInitialization.environment compiled)⟩)
   (pairEscaped : ∀ row, row ∈ [first, second] → faults .controlEscapedFunction row.cached.compilation.own.table.escapedReason)
   (pairUninitialized : ∀ row, row ∈ [first, second] → ∀ id location,
     faults (.uninitializedLocation location) (row.cached.diagnostics.reasonAt row.cached.named.signature.key id))
@@ -2552,11 +2552,11 @@ theorem pair_preserves [FunctionCalls.FaultTokens faults] {input : Dynamic.Value
       (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag)
       [] first.bootstrap.world first.step.source input native first.call.signature.parameterType)
     (trace : CallableCoercionPathMeaning.SelectedTraceFor (CheckedRow.coercion_row profileFlag)
-      (SourceSemantics.Program.ofChecked compiled.sourceProgram) [first, second] ⟨[]⟩ input outcome after) (reason : Word) :
+      (SourceSemantics.Program.ofChecked compiled.sourceProgram) [first, second] ⟨[], default⟩ input outcome after) (reason : Word) :
     ∃ sourceSize value finalStore finalMap finalWorld,
       CallableCoercionSpine.Spine compiled.sourceProgram project compilation caller available scope node policy
         first.inputCode [first.step, second.step] second.outputCode [first.call, second.call] ∧
-      CallablePreparedOperatorSourceBounds.PathAt (SourceSemantics.Program.ofChecked compiled.sourceProgram) sourceSize context evidence ⟨[]⟩ [first.step, second.step] input outcome after ∧
+      CallablePreparedOperatorSourceBounds.PathAt (SourceSemantics.Program.ofChecked compiled.sourceProgram) sourceSize context evidence ⟨[], default⟩ [first.step, second.step] input outcome after ∧
       CallableCoercionSpine.Runs (RecursiveNamedCatalogPreparedInitialization.environment compiled) reason (RecursiveNamedCatalogPreparedInitialization.store compiled) (.inRight .word native) [first.call, second.call] value finalStore ∧
       FunctionCalls.ResultRepresents (CompatibleAmbientHeap.payloadModel compiled.compatible.checked registry
         (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag)) finalMap finalWorld
@@ -2564,7 +2564,7 @@ theorem pair_preserves [FunctionCalls.FaultTokens faults] {input : Dynamic.Value
       CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked registry
         (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag) finalMap finalWorld after finalStore ∧
       LocationMap.Extends [] finalMap ∧ WorldExtends first.bootstrap.world finalWorld ∧
-      AdministrativePreserved [] (RecursiveNamedCatalogPreparedInitialization.store compiled) finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ after ∧
+      AdministrativePreserved [] (RecursiveNamedCatalogPreparedInitialization.store compiled) finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ after ∧
       ∃ reached : State headers keys ⟨[], finalMap, finalWorld, after, finalStore, (RecursiveNamedCatalogPreparedInitialization.environment compiled)⟩,
         Relates pool reached ∧ (∀ row, RecordPrefix (records pool row) (records reached row)) ∧
         (∀ row record, record ∈ records reached row → CallableIndexedSnapshots.Holds compiled.indexed.ancestry.graph.inputs
@@ -2603,15 +2603,15 @@ theorem pair_reflects [FunctionCalls.FaultTokens faults] {input : Dynamic.Value}
       CallableCoercionSpine.Spine compiled.sourceProgram project compilation caller available scope node policy
         first.inputCode [first.step, second.step] second.outputCode [first.call, second.call] ∧
       CallableCoercionPathMeaning.SelectedTraceFor (CheckedRow.coercion_row profileFlag)
-        (SourceSemantics.Program.ofChecked compiled.sourceProgram) [first, second] ⟨[]⟩ input outcome after ∧
-      CallablePreparedOperatorSourceBounds.PathAt (SourceSemantics.Program.ofChecked compiled.sourceProgram) sourceSize context evidence ⟨[]⟩ [first.step, second.step] input outcome after ∧
+        (SourceSemantics.Program.ofChecked compiled.sourceProgram) [first, second] ⟨[], default⟩ input outcome after ∧
+      CallablePreparedOperatorSourceBounds.PathAt (SourceSemantics.Program.ofChecked compiled.sourceProgram) sourceSize context evidence ⟨[], default⟩ [first.step, second.step] input outcome after ∧
       FunctionCalls.ResultRepresents (CompatibleAmbientHeap.payloadModel compiled.compatible.checked registry
         (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag)) finalMap finalWorld
         second.step.target second.call.signature.resultType faults outcome value ∧
       CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked registry
         (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag) finalMap finalWorld after finalStore ∧
       LocationMap.Extends [] finalMap ∧ WorldExtends first.bootstrap.world finalWorld ∧
-      AdministrativePreserved [] (RecursiveNamedCatalogPreparedInitialization.store compiled) finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ after ∧
+      AdministrativePreserved [] (RecursiveNamedCatalogPreparedInitialization.store compiled) finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ after ∧
       ∃ reached : State headers keys ⟨[], finalMap, finalWorld, after, finalStore, (RecursiveNamedCatalogPreparedInitialization.environment compiled)⟩,
         Relates pool reached ∧ (∀ row, RecordPrefix (records pool row) (records reached row)) ∧
         (∀ row record, record ∈ records reached row → CallableIndexedSnapshots.Holds compiled.indexed.ancestry.graph.inputs
@@ -2681,7 +2681,7 @@ variable
   (physical : owner.key.frameLocation = 0)
   (locations : ∀ header, header ∈ headers → owner.key.locations header =
     RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals header.slot)
-  (initial : State headers keys ⟨[], [], bootstrap.world, ⟨[]⟩,
+  (initial : State headers keys ⟨[], [], bootstrap.world, ⟨[], default⟩,
     RecursiveNamedCatalogPreparedInitialization.store compiled,
     RecursiveNamedCatalogPreparedInitialization.environment compiled⟩)
   {binder : TypedBinder}
@@ -2719,7 +2719,7 @@ include profile physical locations bindings binderType extension faithful observ
 closed principal packet family. It restores the same reached body pool. -/
 theorem boolean_source_post [FunctionCalls.FaultTokens faults] {size : Nat} {outcome : Dynamic.ExpressionOutcome} {after : Dynamic.Heap}
     (trace : RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked compiled.sourceProgram) size
-      principal.sourceBody principal.dictionary ⟨[]⟩ [.bool boolean] outcome after) :
+      principal.sourceBody principal.dictionary ⟨[], default⟩ [.bool boolean] outcome after) :
     ∃ value finalStore finalMap finalWorld,
       Evaluates (DataPatternValues.packValues [Value.bool boolean] :: bootstrap.capture.installed.captured)
         (RecursiveNamedCatalogPreparedInitialization.store compiled)
@@ -2731,7 +2731,7 @@ theorem boolean_source_post [FunctionCalls.FaultTokens faults] {size : Nat} {out
         (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag) finalMap finalWorld after finalStore ∧
       LocationMap.Extends [] finalMap ∧ WorldExtends bootstrap.world finalWorld ∧
       AdministrativePreserved [] (RecursiveNamedCatalogPreparedInitialization.store compiled) finalMap finalStore ∧
-      Dynamic.HeapMetadataExtend ⟨[]⟩ after ∧
+      Dynamic.HeapMetadataExtend ⟨[], default⟩ after ∧
       ∃ reached : State headers keys ⟨[], finalMap, finalWorld, after, finalStore,
         RecursiveNamedCatalogPreparedInitialization.environment compiled⟩,
         Relates initial reached ∧
@@ -2760,7 +2760,7 @@ theorem boolean_native_post [FunctionCalls.FaultTokens faults] {size : Nat} {val
       (principal.cached.compilation.output.rename bootstrap.capture.installed.embedding.lift) value finalStore) :
     ∃ sourceSize outcome after finalMap finalWorld,
       RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked compiled.sourceProgram) sourceSize
-        principal.sourceBody principal.dictionary ⟨[]⟩ [.bool boolean] outcome after ∧
+        principal.sourceBody principal.dictionary ⟨[], default⟩ [.bool boolean] outcome after ∧
       FunctionCalls.ResultRepresents (CompatibleAmbientHeap.payloadModel compiled.compatible.checked registry
           (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag))
         finalMap finalWorld principal.sourceBody.resultType principal.named.signature.resultType faults outcome value ∧
@@ -2768,7 +2768,7 @@ theorem boolean_native_post [FunctionCalls.FaultTokens faults] {size : Nat} {val
         (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag) finalMap finalWorld after finalStore ∧
       LocationMap.Extends [] finalMap ∧ WorldExtends bootstrap.world finalWorld ∧
       AdministrativePreserved [] (RecursiveNamedCatalogPreparedInitialization.store compiled) finalMap finalStore ∧
-      Dynamic.HeapMetadataExtend ⟨[]⟩ after ∧
+      Dynamic.HeapMetadataExtend ⟨[], default⟩ after ∧
       ∃ reached : State headers keys ⟨[], finalMap, finalWorld, after, finalStore,
         RecursiveNamedCatalogPreparedInitialization.environment compiled⟩,
         Relates initial reached ∧

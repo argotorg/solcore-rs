@@ -132,17 +132,17 @@ private theorem valid : CompatibleExpressionLiterals.ContextValid [] context [] 
   · constructor
     · intro goal evidence found; cases found
     · intro predicate member; cases member
-private theorem innerTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[]⟩ (id 2) (.value (.integer 7)) ⟨[]⟩ :=
+private theorem innerTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[], default⟩ (id 2) (.value (.integer 7)) ⟨[], default⟩ :=
   BuiltinCalls.source_intro (checked := checked) (type := .integer) ⟨by cbv, rfl, rfl, rfl, rfl⟩ rfl
     (.apply (.cons (.intro (lookupExpression?_sound (node := literalNode) (by rfl))
       (.literal rfl (.word (numericLiteralValue?_sound (value := 7) (by rfl)))) .nil) .nil)
       (.value (.builtin (.wordToInteger (Word.ofNatModulo 7)))))
-private theorem outerTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[]⟩ (id 4) (.value (.word (Word.ofNatModulo 7))) ⟨[]⟩ := by
+private theorem outerTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[], default⟩ (id 4) (.value (.word (Word.ofNatModulo 7))) ⟨[], default⟩ := by
   cases innerTrace with
   | value evaluated =>
     exact BuiltinCalls.source_intro (checked := checked) (type := .word)
       ⟨by cbv, rfl, rfl, rfl, rfl⟩ rfl (.apply (.cons evaluated .nil) (.value (.builtin (.wordFromInteger 7))))
-private theorem sourceTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[]⟩ (id 5) (.value (.word (Word.ofNatModulo 7))) ⟨[]⟩ := by
+private theorem sourceTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[], default⟩ (id 5) (.value (.word (Word.ofNatModulo 7))) ⟨[], default⟩ := by
   cases outerTrace with
   | value evaluated => exact .value (.intro (lookupExpression?_sound (node := groupNode) (by cbv)) (.group rfl evaluated) .nil)
 
@@ -151,8 +151,8 @@ theorem accepted_preserves (native : SourceCoreGeneralFunctions.CallableContext)
     {actual : Environment} {actualContext : Core.Context} (typed : RuntimeEnvironmentHasTypes [] actual actualContext ambient.definitions) :
     ∃ value finalStore finalMap finalWorld, Evaluates actual [] (code.expression.rename Renaming.id) value finalStore ∧
       FunctionCalls.ResultRepresents model finalMap finalWorld .word code.type faults (.value (.word (Word.ofNatModulo 7))) value ∧
-      GenericHeap.HeapRepresents model finalMap finalWorld ⟨[]⟩ finalStore ∧ LocationMap.Extends [] finalMap ∧ WorldExtends [] finalWorld ∧
-      AdministrativePreserved [] [] finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ ⟨[]⟩ :=
+      GenericHeap.HeapRepresents model finalMap finalWorld ⟨[], default⟩ finalStore ∧ LocationMap.Extends [] finalMap ∧ WorldExtends [] finalWorld ∧
+      AdministrativePreserved [] [] finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ ⟨[], default⟩ :=
   preserves (values := values) (faults := faults) (node := groupNode) functions (.refl _) faithful functionLeaves functionTypes program [] valid unique
     (by intros; trivial) (by intros; trivial) (certified native accepted) (by cbv) (.nil .nil) .empty .nil (by intro _ _ absent; cases absent) typed sourceTrace
 
@@ -161,9 +161,9 @@ theorem accepted_reflects (native : SourceCoreGeneralFunctions.CallableContext) 
     {actual : Environment} {actualContext : Core.Context} {value : Value} {finalStore : Store}
     (typed : RuntimeEnvironmentHasTypes [] actual actualContext ambient.definitions)
     (completed : Evaluates actual [] (code.expression.rename Renaming.id) value finalStore) :
-    ∃ outcome after finalMap finalWorld, Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[]⟩ (id 5) outcome after ∧
+    ∃ outcome after finalMap finalWorld, Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[], default⟩ (id 5) outcome after ∧
       FunctionCalls.ResultRepresents model finalMap finalWorld .word code.type faults outcome value ∧ GenericHeap.HeapRepresents model finalMap finalWorld after finalStore ∧
-      LocationMap.Extends [] finalMap ∧ WorldExtends [] finalWorld ∧ AdministrativePreserved [] [] finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ after :=
+      LocationMap.Extends [] finalMap ∧ WorldExtends [] finalWorld ∧ AdministrativePreserved [] [] finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ after :=
   reflects (values := values) (faults := faults) (node := groupNode) functions (.refl _) faithful functionLeaves functionTypes program [] valid
     (by intros; trivial) (by intros; trivial) (certified native accepted) (by cbv) (.nil .nil) .empty .nil (by intro _ _ absent; cases absent) typed completed
 

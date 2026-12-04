@@ -2081,7 +2081,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedFactory fi
     ∃ state : RetainedState support first.call.completion.session [],
       SourceCall support support.actual.header
         (RecursiveStageRegistry.scope stages.sidecar [] support.actual.header.function)
-        ⟨[]⟩ [.word firstInput, .word firstValue, .bool true, .bool false] (.value (.word firstValue)) state.heap := by
+        ⟨[], default⟩ [.word firstInput, .word firstValue, .bool true, .bool false] (.value (.word firstValue)) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -2294,7 +2294,7 @@ theorem forward_initial {fixture : CompiledFixture} {observed : ObservedFactory 
     {receiver : ObservedReceiver fixture observed} (support : PublicSupports receiver)
     (first : ObservedInitial fixture observed)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap}
-    (trace : SourceCall support support.actual.header invocation ⟨[]⟩ [.word firstInput, .word firstValue, .bool true, .bool false] (.value (.word firstValue)) after) :
+    (trace : SourceCall support support.actual.header invocation ⟨[], default⟩ [.word firstInput, .word firstValue, .bool true, .bool false] (.value (.word firstValue)) after) :
     InitialForwardAt support first after := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
@@ -2510,7 +2510,7 @@ theorem closed_sequence_meaning (fixture : CompiledFixture) (observed : Observed
       (second : RetainedState support sequence.next.completion.session []),
       SourceCall support support.actual.header
         (RecursiveStageRegistry.scope stages.sidecar [] support.actual.header.function)
-        ⟨[]⟩ [.word firstInput, .word firstValue, .bool true, .bool false] (.value (.word firstValue)) first.heap ∧
+        ⟨[], default⟩ [.word firstInput, .word firstValue, .bool true, .bool false] (.value (.word firstValue)) first.heap ∧
       SourceCall support support.actual.header
         (RecursiveStageRegistry.scope stages.sidecar [] support.actual.header.function)
         first.heap [.word secondInput, .word secondValue, .bool false, .bool false] (.value (.word secondInput)) second.heap ∧
@@ -3471,7 +3471,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedFactory fi
     ∃ state : RetainedState support first.call.completion.session [],
       SourceCall support support.actual.header
         (RecursiveStageRegistry.scope stages.sidecar [] support.actual.header.function)
-        ⟨[]⟩ [.bool true, .word firstValue, .bool false] (.value (.word firstValue)) state.heap := by
+        ⟨[], default⟩ [.bool true, .word firstValue, .bool false] (.value (.word firstValue)) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -3688,7 +3688,7 @@ theorem forward_initial {fixture : CompiledFixture} {observed : ObservedFactory 
     {receiver : ObservedReceiver fixture observed} (support : PublicSupports receiver)
     (first : ObservedInitial fixture observed)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap}
-    (trace : SourceCall support support.actual.header invocation ⟨[]⟩ [.bool true, .word firstValue, .bool false] (.value (.word firstValue)) after) :
+    (trace : SourceCall support support.actual.header invocation ⟨[], default⟩ [.bool true, .word firstValue, .bool false] (.value (.word firstValue)) after) :
     InitialForwardAt support first after := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
@@ -3909,7 +3909,7 @@ theorem closed_sequence_meaning (fixture : CompiledFixture) (observed : Observed
       (second : RetainedState support sequence.next.completion.session []),
       SourceCall support support.actual.header
         (RecursiveStageRegistry.scope stages.sidecar [] support.actual.header.function)
-        ⟨[]⟩ [.bool true, .word firstValue, .bool false] (.value (.word firstValue)) first.heap ∧
+        ⟨[], default⟩ [.bool true, .word firstValue, .bool false] (.value (.word firstValue)) first.heap ∧
       SourceCall support support.actual.header
         (RecursiveStageRegistry.scope stages.sidecar [] support.actual.header.function)
         first.heap [.bool false, .word secondValue, .bool false] (.value (.word secondValue)) second.heap ∧

@@ -53,8 +53,8 @@ structure Shape (source : TypedSource) where
   returnedFound : source.lookupStatement? returned.id = some returned
   returnedForm : returned.form = .returnStmt (some second.id)
 
-def inputHeap (word : Word) : Dynamic.Heap := ⟨[{type := .word, value := some (.word word)}]⟩
-def sourceHeap (word : Word) : Dynamic.Heap := ⟨[{type := .word, value := some (.word word)}, {type := .word, value := some (.word word)}]⟩
+def inputHeap (word : Word) : Dynamic.Heap := ⟨[{type := .word, value := some (.word word)}], default⟩
+def sourceHeap (word : Word) : Dynamic.Heap := ⟨[{type := .word, value := some (.word word)}, {type := .word, value := some (.word word)}], default⟩
 
 private theorem roots_injective {left right : List StatementId}
     (same : left.map NodeId.statement = right.map NodeId.statement) : left = right := by
@@ -105,15 +105,15 @@ scope and return its original parameter. No public execution is a premise. -/
 theorem ordinary_call (certified : SelectedCompilationNamedSourceTyping.Certified header)
     {rawD : SourceTypedRuntime.RuntimeEvidenceEnvironment} {global : Dynamic.GlobalFunction}
     (sourceAt : NamedSourceAt header rawD global) (invocation : Staging.Recursive.Scope) (word : Word) :
-    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[]⟩ [.word word]
+    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[], default⟩ [.word word]
       (.word word) (sourceHeap word) := by
   have params : header.function.parameters = [shape.binder] :=
     header.parameters.trans (header.inputs.symm.trans shape.inputs)
-  have allocated : Dynamic.Heap.Allocates ⟨[]⟩ shape.binder.scheme.body
+  have allocated : Dynamic.Heap.Allocates ⟨[], default⟩ shape.binder.scheme.body
       (some (.word word)) ⟨0⟩ (inputHeap word) := by
     rw [shape.binderType]
     exact .append
-  have bound : Dynamic.BindersAllocate [] ⟨[]⟩ header.function.parameters [.word word]
+  have bound : Dynamic.BindersAllocate [] ⟨[], default⟩ header.function.parameters [.word word]
       [(shape.binder.id, ⟨0⟩)] (inputHeap word) := by
     rw [params]
     exact .cons allocated (.nil _ _)
@@ -391,10 +391,10 @@ structure InitialMeaning (fixture : Fixture) (started : Started fixture) where
   issued : Profiled fixture.recipe
   initial : Initial issued.toIssued started.call
   shape : Shape initial.header.function.source
-  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[]⟩ [.word seed]
+  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[], default⟩ [.word seed]
     (.word seed) (sourceHeap seed)
   forward : ∀ invocation,
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ [.word seed]
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ [.word seed]
       (.value (.word seed)) (sourceHeap seed) ∧
       SelectedCompilationStageClosedDirectForward.Output.ForwardAt issued.catalog.rows initial.header
         issued.initial issued.support.profile fixture.recipe [] initial.header.function.resultType
@@ -643,11 +643,11 @@ open Solcore Core Frontend SourceInference SourceSemantics CoreLowering
 open CallableIndexedOwnedFunctionValues (Header NamedSourceAt)
 
 def inputHeap (previous next : Word) : Dynamic.Heap :=
-  ⟨[{type := .word, value := some (.word previous)}, {type := .word, value := some (.word next)}]⟩
+  ⟨[{type := .word, value := some (.word previous)}, {type := .word, value := some (.word next)}], default⟩
 def hiddenHeap (previous next : Word) : Dynamic.Heap :=
-  ⟨(inputHeap previous next).cells ++ [{type := .word, value := some (.word next)}]⟩
+  { (inputHeap previous next) with cells := (inputHeap previous next).cells ++ [{type := .word, value := some (.word next)}] }
 def boundHeap (previous next : Word) : Dynamic.Heap :=
-  ⟨(hiddenHeap previous next).cells ++ [{type := .word, value := some (.word next)}]⟩
+  { (hiddenHeap previous next) with cells := (hiddenHeap previous next).cells ++ [{type := .word, value := some (.word next)}] }
 def sourceHeap (next : Word) : Dynamic.Heap := boundHeap next next
 
 private theorem roots_injective {left right : List StatementId}
@@ -704,13 +704,13 @@ theorem ordinary_call (certified : SelectedCompilationNamedSourceTyping.Certifie
     {rawD : SourceTypedRuntime.RuntimeEvidenceEnvironment} {global : Dynamic.GlobalFunction}
     (sourceAt : NamedSourceAt header rawD global) (invocation : Staging.Recursive.Scope)
     (previous next : Word) :
-    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[]⟩
+    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[], default⟩
       [.word previous, .word next] (.word next) (sourceHeap next) := by
   let environment : Dynamic.Environment := [(shape.argument.id, ⟨1⟩), (shape.value.id, ⟨0⟩)]
   let armEnvironment : Dynamic.Environment := (shape.copyBinder.id, ⟨3⟩) :: environment
   have params : header.function.parameters = [shape.value, shape.argument] :=
     header.parameters.trans (header.inputs.symm.trans (sourceEq ▸ shape.inputs))
-  have bound : Dynamic.BindersAllocate [] ⟨[]⟩ header.function.parameters [.word previous, .word next]
+  have bound : Dynamic.BindersAllocate [] ⟨[], default⟩ header.function.parameters [.word previous, .word next]
       environment (inputHeap previous next) := by
     rw [params]
     exact .cons (by rw [shape.valueScheme]; exact .append)
@@ -963,10 +963,10 @@ structure InitialMeaning (fixture : Fixture) (started : Started fixture) where
   issued : Profiled fixture.recipe
   initial : Initial issued.toIssued started.call
   sourceEq : initial.header.function.source = fixture.named.specialized.function.typedBody
-  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[]⟩ [.word previous, .word seed]
+  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[], default⟩ [.word previous, .word seed]
     (.word seed) (sourceHeap seed)
   forward : ∀ invocation,
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ [.word previous, .word seed]
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ [.word previous, .word seed]
       (.value (.word seed)) (sourceHeap seed) ∧
       SelectedCompilationStageClosedDirectForward.Output.ForwardAt issued.catalog.rows initial.header
         issued.initial issued.support.profile fixture.recipe [] initial.header.function.resultType
@@ -1437,7 +1437,7 @@ def observeComplement {fixture : Fixture} (row : Row fixture) : IO (ComplementSh
   | _, _ => throw (IO.userError "primitive input/body shape changed")
 
 def appendWord (before : Dynamic.Heap) (value : Word) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .word, value := some (.word value)}]⟩
+  { before with cells := before.cells ++ [{type := .word, value := some (.word value)}] }
 
 private theorem roots_injective {left right : List StatementId}
     (same : left.map NodeId.statement = right.map NodeId.statement) : left = right := by
@@ -1510,14 +1510,14 @@ structure Conclusion (issued : Profiled fixture.recipe)
     {value : Word} (started : Started fixture row.row.key [.word value])
     (invocation : Staging.Recursive.Scope) where
   initial : Initial issued.toIssued started.call
-  plain : PlainValue initial.header initial.header invocation ⟨[]⟩ [.word value]
-    (.word value.bitNot) (appendWord ⟨[]⟩ value)
+  plain : PlainValue initial.header initial.header invocation ⟨[], default⟩ [.word value]
+    (.word value.bitNot) (appendWord ⟨[], default⟩ value)
   forward :
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ [.word value] (.value (.word value.bitNot))
-      (appendWord ⟨[]⟩ value) ∧
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ [.word value] (.value (.word value.bitNot))
+      (appendWord ⟨[], default⟩ value) ∧
       SelectedCompilationPublicSessionScalarForward.ForwardAt (entries := []) issued.catalog.rows
         initial.header issued.initial issued.support.profile fixture.recipe (.word value.bitNot) started.call
-        (appendWord ⟨[]⟩ value)) ∨
+        (appendWord ⟨[], default⟩ value)) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued started.call initial invocation [.word value]
 
 include shape in
@@ -1531,7 +1531,7 @@ theorem from_source (profile : CompilerProgramStaticProfile.StaticProfile fixtur
   obtain ⟨rawD, function, sourceAt⟩ :=
     (CallableIndexedOwnedPreparedFiniteNamedInventories.source_receipts issued.catalog.rows).receipts
       initial.header initial.start.selected.member
-  have plain := complement_plain shape initial.header same sourceAt invocation ⟨[]⟩ value
+  have plain := complement_plain shape initial.header same sourceAt invocation ⟨[], default⟩ value
   have simple : ∀ v ∈ ([.word value] : List SourceCorePublicValues.Value), SourceCoreIndexedSession.SimplePublic v := by
     intro v member; cases List.mem_singleton.mp member; exact .word value
   have types : initial.header.types = [.word] := by

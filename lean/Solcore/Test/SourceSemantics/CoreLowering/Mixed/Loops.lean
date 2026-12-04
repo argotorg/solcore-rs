@@ -533,10 +533,10 @@ open Solcore Core Frontend SourceInference SourceSemantics
 open Tests.SourceCoreMixedImperative
 
 def outerHeap (base : Dynamic.Heap) (first : Bool) (counter : Word) : Dynamic.Heap :=
-  ⟨base.cells ++ [⟨.bool,some (.bool first),none⟩,⟨.word,some (.word counter),none⟩]⟩
+  { base with cells := base.cells ++ [⟨.bool,some (.bool first),none⟩,⟨.word,some (.word counter),none⟩] }
 def phaseHeap (base : Dynamic.Heap) (active first : Bool) (counter : Word) : Dynamic.Heap :=
-  ⟨base.cells ++ [⟨.bool,some (.bool first),none⟩,
-    ⟨.word,some (.word counter),none⟩,⟨.bool,some (.bool active),none⟩]⟩
+  { base with cells := base.cells ++ [⟨.bool,some (.bool first),none⟩,
+    ⟨.word,some (.word counter),none⟩,⟨.bool,some (.bool active),none⟩] }
 def outerEnvironment {source : TypedSource} (shape : Shape source)
     (base : Dynamic.Heap) (environment : Dynamic.Environment) : Dynamic.Environment :=
   (shape.counter.id,⟨base.cells.length + 1⟩) :: (shape.first.id,⟨base.cells.length⟩) :: environment
@@ -894,7 +894,7 @@ theorem SelectedInventory.statements (selected : SelectedInventory fixture row)
   roots_injective (selected.packet.header.agreement.roots.symm.trans shape.roots)
 
 def flagHeap (before : Dynamic.Heap) (flag : Bool) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .bool, value := some (.bool flag)}]⟩
+  { before with cells := before.cells ++ [{type := .bool, value := some (.bool flag)}] }
 
 def flagEnvironment (binder : TypedBinder) (before : Dynamic.Heap) : Dynamic.Environment :=
   [(binder.id, ⟨before.cells.length⟩)]
@@ -1131,7 +1131,7 @@ structure InitialForward (selected : SelectedInventory fixture row)
   origin : CallableIndexedOwnedPublicFaultReceivers.Receiver fixture.original.recipe.compiled.indexed
   initial : CellAwarePublicInitialStart.Ready callableProfile origin.result.context.registry
     (CallableIndexedOwnedPublicDecodedCallFaults.faults origin.result.diagnostics) start [.bool flag]
-  source : SourceTrace selected shape ⟨[]⟩ flag
+  source : SourceTrace selected shape ⟨[], default⟩ flag
   forward : CellAwarePublicNamedForward.ValueForward callableProfile
     (completion := initial.receiving) (header := selected.packet.header)
     (bodyRegistry := origin.result.context.registry)
@@ -1170,7 +1170,7 @@ theorem initial_from_source (selected : SelectedInventory fixture row)
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[]⟩ flag initial.heapTyped
+  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[], default⟩ flag initial.heapTyped
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   have forward := CellAwarePublicImperativeNamedForward.first_value callableProfile initial.issued initial.extension
     prepared selected.packet.aligned fixture.ready diagnostic typing.wellFormed
@@ -2033,8 +2033,8 @@ open Solcore Core Frontend SourceInference SourceSemantics
 open Tests.SourceCoreMixedImperative
 
 def phaseHeap (base : Dynamic.Heap) (active first : Bool) (counter : Word) : Dynamic.Heap :=
-  ⟨base.cells ++ [⟨.bool,some (.bool active),none⟩,
-    ⟨.bool,some (.bool first),none⟩,⟨.word,some (.word counter),none⟩]⟩
+  { base with cells := base.cells ++ [⟨.bool,some (.bool active),none⟩,
+    ⟨.bool,some (.bool first),none⟩,⟨.word,some (.word counter),none⟩] }
 def phaseEnvironment {source : TypedSource} (shape : Shape source)
     (base : Dynamic.Heap) (environment : Dynamic.Environment) : Dynamic.Environment :=
   (shape.counter.id,⟨base.cells.length + 2⟩) :: (shape.first.id,⟨base.cells.length + 1⟩) ::
@@ -2383,7 +2383,7 @@ theorem SelectedInventory.statements (selected : SelectedInventory fixture row)
   roots_injective (selected.packet.header.agreement.roots.symm.trans shape.roots)
 
 def flagHeap (before : Dynamic.Heap) (flag : Bool) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .bool, value := some (.bool flag)}]⟩
+  { before with cells := before.cells ++ [{type := .bool, value := some (.bool flag)}] }
 
 def flagEnvironment (binder : TypedBinder) (before : Dynamic.Heap) : Dynamic.Environment :=
   [(binder.id, ⟨before.cells.length⟩)]
@@ -2620,7 +2620,7 @@ structure InitialForward (selected : SelectedInventory fixture row)
   origin : CallableIndexedOwnedPublicFaultReceivers.Receiver fixture.original.recipe.compiled.indexed
   initial : CellAwarePublicInitialStart.Ready callableProfile origin.result.context.registry
     (CallableIndexedOwnedPublicDecodedCallFaults.faults origin.result.diagnostics) start [.bool flag]
-  source : SourceTrace selected shape ⟨[]⟩ flag
+  source : SourceTrace selected shape ⟨[], default⟩ flag
   forward : CellAwarePublicNamedForward.ValueForward callableProfile
     (completion := initial.receiving) (header := selected.packet.header)
     (bodyRegistry := origin.result.context.registry)
@@ -2659,7 +2659,7 @@ theorem initial_from_source (selected : SelectedInventory fixture row)
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[]⟩ flag initial.heapTyped
+  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[], default⟩ flag initial.heapTyped
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   have forward := CellAwarePublicImperativeNamedForward.first_value callableProfile initial.issued initial.extension
     prepared selected.packet.aligned fixture.ready diagnostic typing.wellFormed

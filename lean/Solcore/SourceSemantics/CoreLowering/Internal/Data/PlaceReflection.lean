@@ -1124,7 +1124,7 @@ metadata or any other source cell. -/
 theorem source_writes {heap : Dynamic.Heap} {location : Dynamic.Location} {cell : Dynamic.Cell}
     (read : Dynamic.Heap.Reads heap location cell) (value : Dynamic.Value) :
     Dynamic.Heap.Writes heap location (some value)
-      ⟨heap.cells.set location.index {cell with value := some value}⟩ := by
+      { heap with cells := heap.cells.set location.index {cell with value := some value} } := by
   have replace : ∀ {cells : List Dynamic.Cell} {index : Nat} {old : Dynamic.Cell},
       Dynamic.Heap.CellAt cells index old →
       Dynamic.Heap.CellsWrite cells index {old with value := some value}

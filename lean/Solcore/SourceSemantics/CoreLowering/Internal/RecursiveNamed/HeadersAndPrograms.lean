@@ -828,7 +828,7 @@ theorem authority {recipe : SourceCoreIndexedSession.Recipe}
     (definitions : compiled.indexed.layouts.definitions = ambient.definitions) :
     ∃ world, Nonempty (Authority headers
       (fun header => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals header.slot)
-      0 [] world ⟨[]⟩ (store compiled)) :=
+      0 [] world ⟨[], default⟩ (store compiled)) :=
   RecursiveNamedCatalogInitialization.of_recipe compiled headers
     (RecursiveNamedCachedRows.rows compiled) (RecursiveNamedCachedRows.exact_cache compiled)
     (RecursiveNamedCachedRows.ordered compiled) ledger
@@ -841,10 +841,10 @@ theorem entry {recipe : SourceCoreIndexedSession.Recipe}
     (definitions : compiled.indexed.layouts.definitions = ambient.definitions)
     (functions : FunctionModel values.checked.catalog ambient) (registry : SourceCoreRawMetadata.Registry) :
     ∃ world,
-      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[]⟩ (store compiled) ∧
+      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[], default⟩ (store compiled) ∧
       Nonempty (Entry headers
         (fun header => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals header.slot)
-        0 0 [] [] world ⟨[]⟩ (store compiled) (environment compiled)) :=
+        0 0 [] [] world ⟨[], default⟩ (store compiled) (environment compiled)) :=
   RecursiveNamedCatalogInitialization.initial_entry compiled headers
     (RecursiveNamedCachedRows.rows compiled) (RecursiveNamedCachedRows.exact_cache compiled)
     (RecursiveNamedCachedRows.ordered compiled) ledger
@@ -859,10 +859,10 @@ theorem completed_entry {recipe : SourceCoreIndexedSession.Recipe}
     {fuel : Nat} {value : Value} {finalStore : Store}
     (completed : runStateful fuel (.initial recipe.bootstrap [] []) = .done value finalStore) :
     value = .inRight .word .unit ∧ ∃ world,
-      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[]⟩ finalStore ∧
+      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[], default⟩ finalStore ∧
       Nonempty (Entry headers
         (fun header => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals header.slot)
-        0 0 [] [] world ⟨[]⟩ finalStore (environment compiled)) := by
+        0 0 [] [] world ⟨[], default⟩ finalStore (environment compiled)) := by
   obtain ⟨result, storeEq⟩ := completed_store accepted completed
   rw [storeEq]
   exact ⟨result, entry compiled headers ledger sizes locals accepted definitions functions registry⟩

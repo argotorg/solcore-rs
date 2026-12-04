@@ -53,8 +53,8 @@ private def context : SourceSemantics.Context := (SourceSemantics.Context.ofSign
 private def assignment : AssignmentResolution := ⟨⟨binder.id, [], .word⟩, []⟩
 private def scope : SourceCoreLocalCell.Scope := [(binder.id, .word)]
 private def environment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def before : Dynamic.Heap := ⟨[{type := .word, value := none}]⟩
-private def after : Dynamic.Heap := ⟨[{type := .word, value := some (.word (Word.ofNatModulo 7))}]⟩
+private def before : Dynamic.Heap := ⟨[{type := .word, value := none}], default⟩
+private def after : Dynamic.Heap := ⟨[{type := .word, value := some (.word (Word.ofNatModulo 7))}], default⟩
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
 private def literalNode : ExpressionNode := {
   id := id 0, span, type := .word, form := .literal (.decimal "7")}
@@ -2896,7 +2896,7 @@ theorem first_meaning_typed_handle {fixture : CompiledFixture} {observed : Obser
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.relayHeader.header
           (RecursiveStageRegistry.scope relayStages.sidecar [] support.relayHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -2993,7 +2993,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedProgram fi
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.relayHeader.header
           (RecursiveStageRegistry.scope relayStages.sidecar [] support.relayHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   obtain ⟨entry, sourceType, handle, _handleType, state, trace⟩ :=
     first_meaning_typed_handle support relayStages first
   exact ⟨entry, sourceType, handle, state, trace⟩
@@ -3034,7 +3034,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   finalState : RetainedState support sequence.repeatedRead.completion.session [first, second, intervening]
   firstTrace : SourceCall support support.relayHeader.header
     (RecursiveStageRegistry.scope relayStages.sidecar [] support.relayHeader.header.function)
-    ⟨[]⟩ [.word seed] (.value first.source) initial.heap
+    ⟨[], default⟩ [.word seed] (.value first.source) initial.heap
   secondTrace : SourceCall support support.relayHeader.header
     (RecursiveStageRegistry.scope relayStages.sidecar [] support.relayHeader.header.function)
     initial.heap [.word secondSeed] (.value second.source) secondState.heap
@@ -3145,7 +3145,7 @@ theorem forward_initial {fixture : CompiledFixture} {observed : ObservedProgram 
     {receiver : ObservedReceiver fixture observed} (support : PublicSupports receiver)
     (first : ObservedPublicRun fixture observed.relayRow)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall support support.relayHeader.header invocation ⟨[]⟩ [.word seed] (.value source) after) :
+    (trace : SourceCall support support.relayHeader.header invocation ⟨[], default⟩ [.word seed] (.value source) after) :
     InitialForwardAt support first source after := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
@@ -3424,8 +3424,8 @@ private def context : SourceSemantics.Context := (SourceSemantics.Context.ofSign
 private def assignment : AssignmentResolution := ⟨⟨binder.id, [], .word⟩, []⟩
 private def scope : SourceCoreLocalCell.Scope := [(binder.id, .word)]
 private def environment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def before : Dynamic.Heap := ⟨[{type := .word, value := none}]⟩
-private def after : Dynamic.Heap := ⟨[{type := .word, value := some (.word (Word.ofNatModulo 7))}]⟩
+private def before : Dynamic.Heap := ⟨[{type := .word, value := none}], default⟩
+private def after : Dynamic.Heap := ⟨[{type := .word, value := some (.word (Word.ofNatModulo 7))}], default⟩
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
 private def literalNode : ExpressionNode := {
   id := id 0, span, type := .word, form := .literal (.decimal "7")}
@@ -3783,8 +3783,8 @@ private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def context : SourceSemantics.Context := (SourceSemantics.Context.ofSignatures signatures).withLocal binder.id binder.scheme
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
 private def environment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def before : Dynamic.Heap := ⟨[{type := .bool, value := none}]⟩
-private def after : Dynamic.Heap := ⟨[{type := .bool, value := some (.bool true)}]⟩
+private def before : Dynamic.Heap := ⟨[{type := .bool, value := none}], default⟩
+private def after : Dynamic.Heap := ⟨[{type := .bool, value := some (.bool true)}], default⟩
 private theorem checkExists : (SourceCoreCompatibleCatalog.prepare signatures 10 [.word, .integer, .bool]).toOption.isSome = true := by cbv
 private def checked := (SourceCoreCompatibleCatalog.prepare signatures 10 [.word, .integer, .bool]).toOption.get checkExists
 private def values := SourceCoreCompatibleValues.Context.initial checked
@@ -4201,8 +4201,8 @@ private theorem syntaxTree (mode : Bool) : GenericImperativeMatch.Syntax source 
 
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
 private def environment : Dynamic.Environment := []
-private def before : Dynamic.Heap := ⟨[]⟩
-private def after : Dynamic.Heap := ⟨[{type := .unit, value := some .unit}]⟩
+private def before : Dynamic.Heap := ⟨[], default⟩
+private def after : Dynamic.Heap := ⟨[{type := .unit, value := some .unit}], default⟩
 private def functionCompilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def expressionPolicy (native : SourceCoreGeneralFunctions.CallableContext) : SourceCoreFunctions.Policy :=
@@ -4699,17 +4699,17 @@ private theorem valid : CompatibleExpressionLiterals.ContextValid [] context [] 
   · constructor
     · intro goal evidence found; cases found
     · intro predicate member; cases member
-private theorem innerTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[]⟩ (id 2) (.value (.integer 7)) ⟨[]⟩ :=
+private theorem innerTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[], default⟩ (id 2) (.value (.integer 7)) ⟨[], default⟩ :=
   BuiltinCalls.source_intro (checked := checked) (type := .integer) ⟨by cbv, rfl, rfl, rfl, rfl⟩ rfl
     (.apply (.cons (.intro (lookupExpression?_sound (node := literalNode) (by rfl))
       (.literal rfl (.word (numericLiteralValue?_sound (value := 7) (by rfl)))) .nil) .nil)
       (.value (.builtin (.wordToInteger (Word.ofNatModulo 7)))))
-private theorem outerTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[]⟩ (id 4) (.value (.word (Word.ofNatModulo 7))) ⟨[]⟩ := by
+private theorem outerTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[], default⟩ (id 4) (.value (.word (Word.ofNatModulo 7))) ⟨[], default⟩ := by
   cases innerTrace with
   | value evaluated =>
     exact BuiltinCalls.source_intro (checked := checked) (type := .word)
       ⟨by cbv, rfl, rfl, rfl, rfl⟩ rfl (.apply (.cons evaluated .nil) (.value (.builtin (.wordFromInteger 7))))
-private theorem sourceTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[]⟩ (id 5) (.value (.word (Word.ofNatModulo 7))) ⟨[]⟩ := by
+private theorem sourceTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[], default⟩ (id 5) (.value (.word (Word.ofNatModulo 7))) ⟨[], default⟩ := by
   cases outerTrace with
   | value evaluated => exact .value (.intro (lookupExpression?_sound (node := groupNode) (by cbv)) (.group rfl evaluated) .nil)
 
@@ -4736,8 +4736,8 @@ private theorem certified (native : SourceCoreGeneralFunctions.CallableContext)
     ⟨by intros; rfl, by intros; rfl, rfl, rfl⟩ native [] rfl
     (fun _ _ _ found => noCoercions _ _ found) syntaxValue found typed generated
 
-private theorem statementTrace : TypedScopedStatements.Executes true program context [] source [] ⟨[]⟩
-    statements context (.returned (.word (Word.ofNatModulo 7))) ⟨[]⟩ := by
+private theorem statementTrace : TypedScopedStatements.Executes true program context [] source [] ⟨[], default⟩
+    statements context (.returned (.word (Word.ofNatModulo 7))) ⟨[], default⟩ := by
   cases sourceTrace with
   | value child =>
     exact TypedScopedStatements.terminal_intro true [] (lookupStatement?_sound (node := returned) (by cbv))
@@ -4753,7 +4753,7 @@ theorem compiled_preserves (native : SourceCoreGeneralFunctions.CallableContext)
       statements .word reasonAt true Word.zero = .ok code)
     {mapping world administrative actualContext canonical actual store ξ contextLocation current}
     (environments : DataHeap.EnvRepresents (CompatibleEquality.storageCatalog checked.catalog) mapping world administrative [] [] canonical ambient.definitions)
-    (heaps : CompatibleAmbientHeap.HeapRepresents checked values.registry (functions ambient) mapping world ⟨[]⟩ store)
+    (heaps : CompatibleAmbientHeap.HeapRepresents checked values.registry (functions ambient) mapping world ⟨[], default⟩ store)
     (agrees : EnvironmentsAgree ξ canonical actual)
     (typed : RuntimeEnvironmentHasTypes world actual actualContext ambient.definitions)
     (reference : canonical[1 + globals]? = some (.cellRef frame.type contextLocation))
@@ -4762,10 +4762,10 @@ theorem compiled_preserves (native : SourceCoreGeneralFunctions.CallableContext)
     ∃ value finalStore finalMap finalWorld,
       Evaluates actual store (code.rename ξ) value finalStore ∧
       TypedScopedStatements.FlowRep (values := values) (registry := values.registry) (functions ambient) finalMap finalWorld faults .word .word (.returned (.word (Word.ofNatModulo 7))) value ∧
-      CompatibleAmbientHeap.HeapRepresents checked values.registry (functions ambient) finalMap finalWorld ⟨[]⟩ finalStore ∧
+      CompatibleAmbientHeap.HeapRepresents checked values.registry (functions ambient) finalMap finalWorld ⟨[], default⟩ finalStore ∧
       LocationMap.Extends mapping finalMap ∧ WorldExtends world finalWorld ∧
-      AdministrativePreserved mapping store finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ ⟨[]⟩ ∧
-      TypedLexicalControl.LexicalResult checked ambient.definitions finalMap finalWorld administrative source.owner context [] [] context ⟨[]⟩ :=
+      AdministrativePreserved mapping store finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ ⟨[], default⟩ ∧
+      TypedLexicalControl.LexicalResult checked ambient.definitions finalMap finalWorld administrative source.owner context [] [] context ⟨[], default⟩ :=
   BuiltinLexicalStatements.Tree.preserves (values := values) (ambient := ambient) (faults := faults)
     (functions ambient) definitions registered (.refl _) faithful (functionLeaves ambient) (functionTypes ambient) program [] uninitialized missing
     (certified native accepted) unique valid environments heaps .nil agrees typed reference read unmapped statementTrace
@@ -4780,7 +4780,7 @@ theorem compiled_reflects (native : SourceCoreGeneralFunctions.CallableContext)
       statements .word reasonAt true Word.zero = .ok code)
     {mapping world administrative actualContext canonical actual store ξ contextLocation current value finalStore}
     (environments : DataHeap.EnvRepresents (CompatibleEquality.storageCatalog checked.catalog) mapping world administrative [] [] canonical ambient.definitions)
-    (heaps : CompatibleAmbientHeap.HeapRepresents checked values.registry (functions ambient) mapping world ⟨[]⟩ store)
+    (heaps : CompatibleAmbientHeap.HeapRepresents checked values.registry (functions ambient) mapping world ⟨[], default⟩ store)
     (agrees : EnvironmentsAgree ξ canonical actual)
     (typed : RuntimeEnvironmentHasTypes world actual actualContext ambient.definitions)
     (reference : canonical[1 + globals]? = some (.cellRef frame.type contextLocation))
@@ -4788,11 +4788,11 @@ theorem compiled_reflects (native : SourceCoreGeneralFunctions.CallableContext)
     (unmapped : contextLocation ∉ mapping)
     (completed : Evaluates actual store (code.rename ξ) value finalStore) :
     ∃ resultContext outcome after finalMap finalWorld,
-      TypedScopedStatements.Executes true program context [] source [] ⟨[]⟩ statements resultContext outcome after ∧
+      TypedScopedStatements.Executes true program context [] source [] ⟨[], default⟩ statements resultContext outcome after ∧
       TypedScopedStatements.FlowRep (values := values) (registry := values.registry) (functions ambient) finalMap finalWorld faults .word .word outcome value ∧
       CompatibleAmbientHeap.HeapRepresents checked values.registry (functions ambient) finalMap finalWorld after finalStore ∧
       LocationMap.Extends mapping finalMap ∧ WorldExtends world finalWorld ∧
-      AdministrativePreserved mapping store finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ after ∧
+      AdministrativePreserved mapping store finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ after ∧
       TypedLexicalControl.LexicalResult checked ambient.definitions finalMap finalWorld administrative source.owner context [] [] resultContext after :=
   BuiltinLexicalStatements.Tree.reflects (values := values) (ambient := ambient) (faults := faults)
     (functions ambient) definitions registered (.refl _) faithful (functionLeaves ambient) (functionTypes ambient) program [] uninitialized missing
@@ -4993,17 +4993,17 @@ private theorem valid : CompatibleExpressionLiterals.ContextValid [] context [] 
   · constructor
     · intro goal evidence found; cases found
     · intro predicate member; cases member
-private theorem innerTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[]⟩ (id 2) (.value (.integer 7)) ⟨[]⟩ :=
+private theorem innerTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[], default⟩ (id 2) (.value (.integer 7)) ⟨[], default⟩ :=
   BuiltinCalls.source_intro (checked := checked) (type := .integer) ⟨by cbv, rfl, rfl, rfl, rfl⟩ rfl
     (.apply (.cons (.intro (lookupExpression?_sound (node := literalNode) (by rfl))
       (.literal rfl (.word (numericLiteralValue?_sound (value := 7) (by rfl)))) .nil) .nil)
       (.value (.builtin (.wordToInteger (Word.ofNatModulo 7)))))
-private theorem outerTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[]⟩ (id 4) (.value (.word (Word.ofNatModulo 7))) ⟨[]⟩ := by
+private theorem outerTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[], default⟩ (id 4) (.value (.word (Word.ofNatModulo 7))) ⟨[], default⟩ := by
   cases innerTrace with
   | value evaluated =>
     exact BuiltinCalls.source_intro (checked := checked) (type := .word)
       ⟨by cbv, rfl, rfl, rfl, rfl⟩ rfl (.apply (.cons evaluated .nil) (.value (.builtin (.wordFromInteger 7))))
-private theorem sourceTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[]⟩ (id 5) (.value (.word (Word.ofNatModulo 7))) ⟨[]⟩ := by
+private theorem sourceTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[], default⟩ (id 5) (.value (.word (Word.ofNatModulo 7))) ⟨[], default⟩ := by
   cases outerTrace with
   | value evaluated => exact .value (.intro (lookupExpression?_sound (node := groupNode) (by cbv)) (.group rfl evaluated) .nil)
 
@@ -5030,16 +5030,16 @@ private theorem certified (native : SourceCoreGeneralFunctions.CallableContext)
     ⟨by intros; rfl, by intros; rfl, rfl, rfl⟩ native [] rfl
     (fun _ _ _ found => noCoercions _ _ found) syntaxValue found typed generated
 
-private theorem statementTrace : TypedScopedStatements.Executes true program context [] source [] ⟨[]⟩
-    statements context (.returned (.word (Word.ofNatModulo 7))) ⟨[]⟩ := by
+private theorem statementTrace : TypedScopedStatements.Executes true program context [] source [] ⟨[], default⟩
+    statements context (.returned (.word (Word.ofNatModulo 7))) ⟨[], default⟩ := by
   cases sourceTrace with
   | value child =>
     exact TypedScopedStatements.terminal_intro true [] (lookupStatement?_sound (node := returned) (by cbv))
       (by intro expression; simp [returned]) (.returnValue (lookupStatement?_sound (by cbv)) rfl child) (.returned _)
 
 private def closure : Dynamic.Closure := ⟨[], .word, statements, source, [], context, []⟩
-private theorem bodyTrace : FunctionCallBody.Trace program closure context [] ⟨[]⟩
-    (.value (.word (Word.ofNatModulo 7))) ⟨[]⟩ := by
+private theorem bodyTrace : FunctionCallBody.Trace program closure context [] ⟨[], default⟩
+    (.value (.word (Word.ofNatModulo 7))) ⟨[], default⟩ := by
   cases statementTrace with
   | control executed => exact .returned executed
 
@@ -5073,7 +5073,7 @@ theorem accepted_body_preserves (native : SourceCoreGeneralFunctions.CallableCon
       source [] statements .word reasonAt Word.zero Word.zero = .ok code)
     {mapping world administrative actualContext canonical actual store ξ contextLocation current}
     (environments : DataHeap.EnvRepresents (CompatibleEquality.storageCatalog checked.catalog) mapping world administrative [] [] canonical ambient.definitions)
-    (heaps : CompatibleAmbientHeap.HeapRepresents checked values.registry (functions ambient) mapping world ⟨[]⟩ store)
+    (heaps : CompatibleAmbientHeap.HeapRepresents checked values.registry (functions ambient) mapping world ⟨[], default⟩ store)
     (agrees : EnvironmentsAgree ξ canonical actual)
     (typed : RuntimeEnvironmentHasTypes world actual actualContext ambient.definitions)
     (reference : canonical[1 + globals]? = some (.cellRef frame.type contextLocation))
@@ -5083,7 +5083,7 @@ theorem accepted_body_preserves (native : SourceCoreGeneralFunctions.CallableCon
       Evaluates actual store (code.rename ξ) value finalStore ∧
       FunctionCalls.ResultRepresents (CompatibleAmbientHeap.payloadModel checked values.registry (functions ambient))
         finalMap finalWorld .word .word faults (.value (.word (Word.ofNatModulo 7))) value ∧
-      CompatibleAmbientHeap.HeapRepresents checked values.registry (functions ambient) finalMap finalWorld ⟨[]⟩ finalStore ∧
+      CompatibleAmbientHeap.HeapRepresents checked values.registry (functions ambient) finalMap finalWorld ⟨[], default⟩ finalStore ∧
       AdministrativePreserved mapping store finalMap finalStore := by
   obtain ⟨certificate⟩ := accepted_body_certificate native accepted
   obtain ⟨value, finalStore, finalMap, finalWorld, evaluated, represented, finalHeaps,
@@ -5102,7 +5102,7 @@ theorem accepted_body_reflects (native : SourceCoreGeneralFunctions.CallableCont
       source [] statements .word reasonAt Word.zero Word.zero = .ok code)
     {mapping world administrative actualContext canonical actual store ξ contextLocation current value finalStore}
     (environments : DataHeap.EnvRepresents (CompatibleEquality.storageCatalog checked.catalog) mapping world administrative [] [] canonical ambient.definitions)
-    (heaps : CompatibleAmbientHeap.HeapRepresents checked values.registry (functions ambient) mapping world ⟨[]⟩ store)
+    (heaps : CompatibleAmbientHeap.HeapRepresents checked values.registry (functions ambient) mapping world ⟨[], default⟩ store)
     (agrees : EnvironmentsAgree ξ canonical actual)
     (typed : RuntimeEnvironmentHasTypes world actual actualContext ambient.definitions)
     (reference : canonical[1 + globals]? = some (.cellRef frame.type contextLocation))
@@ -5110,7 +5110,7 @@ theorem accepted_body_reflects (native : SourceCoreGeneralFunctions.CallableCont
     (unmapped : contextLocation ∉ mapping)
     (completed : Evaluates actual store (code.rename ξ) value finalStore) :
     ∃ outcome after finalMap finalWorld,
-      FunctionCallBody.Trace program closure context [] ⟨[]⟩ outcome after ∧
+      FunctionCallBody.Trace program closure context [] ⟨[], default⟩ outcome after ∧
       FunctionCalls.ResultRepresents (CompatibleAmbientHeap.payloadModel checked values.registry (functions ambient))
         finalMap finalWorld .word .word faults outcome value ∧
       CompatibleAmbientHeap.HeapRepresents checked values.registry (functions ambient) finalMap finalWorld after finalStore ∧

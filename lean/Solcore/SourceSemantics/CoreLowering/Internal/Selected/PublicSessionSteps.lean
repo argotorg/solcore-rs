@@ -403,7 +403,7 @@ theorem first_function
     {parameter resultType : TypeSystem.Ty}
     (functionResult : SourceCoreRawMetadata.runtimeType header.function.resultType = .function parameter resultType)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall anchor header invocation ⟨[]⟩ arguments (.value source) after) :
+    (trace : SourceCall anchor header invocation ⟨[], default⟩ arguments (.value source) after) :
     ForwardAt rows anchor header support call source after := by
   obtain ⟨receiving, contextAt, receiverIssued, receiverExtension⟩ :=
     SelectedCompilationPublicInitialReceiver.of_started support start
@@ -556,7 +556,7 @@ theorem first_scalar
     (rawType : header.function.resultType = scalar.sourceType)
     (nativeType : header.output = scalar.nativeType)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap}
-    (trace : SourceCall anchor header invocation ⟨[]⟩ arguments (.value scalar.source) after) :
+    (trace : SourceCall anchor header invocation ⟨[], default⟩ arguments (.value scalar.source) after) :
     SelectedCompilationPublicSessionScalarForward.ForwardAt (entries := [])
       rows anchor initial support.profile recipe scalar call after := by
   obtain ⟨receiving, contextAt, receiverIssued, receiverExtension⟩ :=
@@ -855,7 +855,7 @@ theorem first_failure
     {arguments : List Dynamic.Value}
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {failure : Staging.Recursive.Failure}
-    (trace : SourceCall anchor header invocation ⟨[]⟩ arguments (.fault failure) after) :
+    (trace : SourceCall anchor header invocation ⟨[], default⟩ arguments (.fault failure) after) :
     SelectedCompilationPublicSessionFailureForward.FailureForwardAt (entries := [])
       rows anchor initial support.profile recipe failure call after := by
   obtain ⟨receiving, contextAt, receiverIssued, receiverExtension⟩ :=
@@ -906,7 +906,7 @@ theorem first_failure
   obtain ⟨packed, packing⟩ := Dynamic.ValuesPack.exists_pack arguments
   have preserved := Staging.Recursive.SelectedPreservation.applies_fault selectedBodies
     (SelectedCompilationPublicHistorySourceInputs.header_runtime support.bodyTyping anchor) callerHeap
-    (SelectedCompilationPublicHistorySourceInputs.source_typed support.bodyTyping sourceAt anchor ⟨[]⟩)
+    (SelectedCompilationPublicHistorySourceInputs.source_typed support.bodyTyping sourceAt anchor ⟨[], default⟩)
     packing (packing.hasType callerArguments) applied
   have checkpointReady := start.started.original.initial_registry.exportsReady (start.atSession.exportsReady_iff.mp (start.ready.exportsReady start.authority))
   refine ⟨requiredExecution, token, ?_⟩
@@ -1461,7 +1461,7 @@ theorem first_scalar
       (.named header.named.signature.key))
     (invocation : Staging.Recursive.Scope) :
     ∃ after : State rows anchor initial support.profile recipe call.completion.session [],
-      SourceCall anchor header invocation ⟨[]⟩ arguments (.value scalar.source) after.heap := by
+      SourceCall anchor header invocation ⟨[], default⟩ arguments (.value scalar.source) after.heap := by
   obtain ⟨receiving, contextAt, receiverIssued, receiverExtension⟩ :=
     SelectedCompilationPublicInitialReceiver.of_started support start
   have receiverRegistry := congrArg SourceCoreCompatibleValues.Context.registry contextAt
@@ -1710,7 +1710,7 @@ theorem first_failure
       (.named header.named.signature.key))
     (invocation : Staging.Recursive.Scope) :
     ∃ failure, ∃ after : State rows anchor initial support.profile recipe returned [],
-      SourceCall anchor header invocation ⟨[]⟩ arguments (.fault failure) after.heap ∧
+      SourceCall anchor header invocation ⟨[], default⟩ arguments (.fault failure) after.heap ∧
       CallableIndexedOwnedPublicDecodedStagedCallFaults.faults after.receiving.result.diagnostics failure reason := by
   obtain ⟨receiving, contextAt, receiverIssued, receiverExtension⟩ :=
     SelectedCompilationPublicInitialReceiver.of_started support start
@@ -1772,7 +1772,7 @@ theorem first_failure
   obtain ⟨packed, packing⟩ := Dynamic.ValuesPack.exists_pack arguments
   have preserved := Staging.Recursive.SelectedPreservation.applies_fault selectedBodies
     (SelectedCompilationPublicHistorySourceInputs.header_runtime support.bodyTyping anchor) callerHeap
-    (SelectedCompilationPublicHistorySourceInputs.source_typed support.bodyTyping sourceAt anchor ⟨[]⟩)
+    (SelectedCompilationPublicHistorySourceInputs.source_typed support.bodyTyping sourceAt anchor ⟨[], default⟩)
     packing (packing.hasType callerArguments) trace
   obtain ⟨reached, related, post⟩ := result.2.2.2.2.2.2.2
   have retained := RecursiveNamedPublicFunctionHistory.History.first_failed rfl start.started start.selected
@@ -1841,7 +1841,7 @@ theorem first_scalar
     (rawType : header.function.resultType = scalar.sourceType)
     (nativeType : header.output = scalar.nativeType)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap}
-    (trace : SourceCall anchor header invocation ⟨[]⟩ arguments (.value scalar.source) after) :
+    (trace : SourceCall anchor header invocation ⟨[], default⟩ arguments (.value scalar.source) after) :
     SelectedCompilationPublicSessionScalarForward.ForwardAt (entries := [])
       rows anchor initial support.profile recipe scalar call after := by
   have _ := simple
@@ -2396,7 +2396,7 @@ theorem first_scalar
       (.named header.named.signature.key))
     (invocation : Staging.Recursive.Scope) :
     ∃ after : State rows anchor initial support.profile recipe call.completion.session [],
-      SourceCall anchor header invocation ⟨[]⟩ arguments (.value scalar.source) after.heap := by
+      SourceCall anchor header invocation ⟨[], default⟩ arguments (.value scalar.source) after.heap := by
   have _ := simple
   exact SelectedCompilationPublicSessionInitialDataScalarStep.first_scalar
     rows prepared anchor header support distinct scalar call returned start inputTypes inputMeanings rawType nativeType descriptor invocation
@@ -2446,7 +2446,7 @@ theorem first_failure
     {arguments : List Dynamic.Value}
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {failure : Staging.Recursive.Failure}
-    (trace : SourceCall anchor header invocation ⟨[]⟩ arguments (.fault failure) after) :
+    (trace : SourceCall anchor header invocation ⟨[], default⟩ arguments (.fault failure) after) :
     SelectedCompilationPublicSessionFailureForward.FailureForwardAt (entries := [])
       rows anchor initial support.profile recipe failure call after := by
   have _ := simple
@@ -2503,7 +2503,7 @@ theorem first_failure
       (.named header.named.signature.key))
     (invocation : Staging.Recursive.Scope) :
     ∃ failure, ∃ after : State rows anchor initial support.profile recipe returned [],
-      SourceCall anchor header invocation ⟨[]⟩ arguments (.fault failure) after.heap ∧
+      SourceCall anchor header invocation ⟨[], default⟩ arguments (.fault failure) after.heap ∧
       CallableIndexedOwnedPublicDecodedStagedCallFaults.faults after.receiving.result.diagnostics failure reason := by
   have _ := simple
   exact SelectedCompilationPublicSessionInitialDataFailureStep.first_failure
@@ -2814,7 +2814,7 @@ theorem first_function
     {parameter resultType : TypeSystem.Ty}
     (functionResult : SourceCoreRawMetadata.runtimeType header.function.resultType = .function parameter resultType)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall anchor header invocation ⟨[]⟩ arguments (.value source) after) :
+    (trace : SourceCall anchor header invocation ⟨[], default⟩ arguments (.value source) after) :
     SelectedCompilationPublicSessionExportForward.ForwardAt rows anchor initial support.profile
       recipe [] call.checkpoint header.function.resultType source after := by
   have startupRegistry := start.registry rows prepared header simple

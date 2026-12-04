@@ -2069,7 +2069,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedFactory fi
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.actual.header
           (RecursiveStageRegistry.scope stages.sidecar [] support.actual.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -2176,7 +2176,7 @@ def SequenceMeaning {fixture : CompiledFixture} {observed : ObservedFactory fixt
       ∃ third : RetainedState support sequence.third.completion.session [firstEntry, secondEntry, thirdEntry],
       ∃ other : RetainedState support sequence.secondCall.completion.session [firstEntry, secondEntry, thirdEntry],
       ∃ final : RetainedState support sequence.firstAgain.completion.session [firstEntry, secondEntry, thirdEntry],
-        SourceCall support support.actual.header scope ⟨[]⟩ [.word seed]
+        SourceCall support support.actual.header scope ⟨[], default⟩ [.word seed]
           (.value firstEntry.source) first.heap ∧
         SourceCall support support.actual.header scope first.heap [.word (Core.Word.ofNatModulo 20)]
           (.value secondEntry.source) second.heap ∧
@@ -2350,7 +2350,7 @@ def ForwardMeaning {fixture : CompiledFixture} {observed : ObservedFactory fixtu
       ∃ third : RetainedState support sequence.third.completion.session [firstEntry, secondEntry, thirdEntry],
       ∃ other : RetainedState support sequence.secondCall.completion.session [firstEntry, secondEntry, thirdEntry],
       ∃ final : RetainedState support sequence.firstAgain.completion.session [firstEntry, secondEntry, thirdEntry],
-        SourceCall support support.actual.header scope ⟨[]⟩ [.word seed]
+        SourceCall support support.actual.header scope ⟨[], default⟩ [.word seed]
           (.value firstEntry.source) first.heap ∧
         SourceCall support support.actual.header scope first.heap [.word (Core.Word.ofNatModulo 20)]
           (.value secondEntry.source) second.heap ∧
@@ -4256,7 +4256,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedFactory fi
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.actual.header
           (RecursiveStageRegistry.scope stages.sidecar [] support.actual.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -4363,7 +4363,7 @@ def SequenceMeaning {fixture : CompiledFixture} {observed : ObservedFactory fixt
       ∃ third : RetainedState support sequence.third.completion.session [firstEntry, secondEntry, thirdEntry],
       ∃ other : RetainedState support sequence.secondCall.completion.session [firstEntry, secondEntry, thirdEntry],
       ∃ final : RetainedState support sequence.firstAgain.completion.session [firstEntry, secondEntry, thirdEntry],
-        SourceCall support support.actual.header scope ⟨[]⟩ [.word seed]
+        SourceCall support support.actual.header scope ⟨[], default⟩ [.word seed]
           (.value firstEntry.source) first.heap ∧
         SourceCall support support.actual.header scope first.heap [.word (Core.Word.ofNatModulo 20)]
           (.value secondEntry.source) second.heap ∧
@@ -4536,7 +4536,7 @@ def ForwardMeaning {fixture : CompiledFixture} {observed : ObservedFactory fixtu
       ∃ third : RetainedState support sequence.third.completion.session [firstEntry, secondEntry, thirdEntry],
       ∃ other : RetainedState support sequence.secondCall.completion.session [firstEntry, secondEntry, thirdEntry],
       ∃ final : RetainedState support sequence.firstAgain.completion.session [firstEntry, secondEntry, thirdEntry],
-        SourceCall support support.actual.header scope ⟨[]⟩ [.word seed]
+        SourceCall support support.actual.header scope ⟨[], default⟩ [.word seed]
           (.value firstEntry.source) first.heap ∧
         SourceCall support support.actual.header scope first.heap [.word (Core.Word.ofNatModulo 20)]
           (.value secondEntry.source) second.heap ∧
