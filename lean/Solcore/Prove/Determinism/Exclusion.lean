@@ -327,7 +327,8 @@ mutual
         | .whileLoop mem form loop => FaultStatements.whileStmt (FaultStatements.site f.source mem form)
             (while_determines cat laws loop f hp).safe
         | .breakStmt mem form => FaultStatements.breakStmt (FaultStatements.site f.source mem form)
-        | .continueStmt mem form => FaultStatements.continueStmt (FaultStatements.site f.source mem form) }
+        | .continueStmt mem form => FaultStatements.continueStmt (FaultStatements.site f.source mem form)
+        | .assembly mem form exec => FaultStatements.assembly (FaultStatements.site f.source mem form) exec }
   termination_by structural run
 
   theorem statements_determines (cat : FaultCatalog p) (laws : ExclusionLaws p)

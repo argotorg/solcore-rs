@@ -40,6 +40,12 @@ theorem returnUnit (at' : Site s i (.returnStmt none)) : NoFault (Bad h i) := by
 theorem breakStmt (at' : Site s i .breakStmt) : NoFault (Bad h i) := by intro _ _ bad; atSite bad using at'
 theorem continueStmt (at' : Site s i .continueStmt) : NoFault (Bad h i) := by intro _ _ bad; atSite bad using at'
 
+theorem assembly (at' : Site s i (.assembly locals block)) (run : AssemblyExecutes env h locals block k) :
+    NoFault (Bad h i) := by
+  intro _ _ bad
+  atSite bad using at'
+  exact run.not_halts halts
+
 theorem returnValue (at' : Site s i (.returnStmt (some e))) (child : NoFault (ExpressionFaults p c d s env h e)) :
     NoFault (Bad h i) := by intro _ _ bad; atSite bad using at'; exact child fault
 
