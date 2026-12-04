@@ -1,3 +1,4 @@
+import Solcore.Test.Evm.Opcode
 import Solcore.Test.Frontend.Source.Inference
 import Solcore.Test.SourceSemantics.CompiledOrigins
 import Solcore.Test.SourceSemantics.CoreLowering.Generalized.Export
@@ -2381,5 +2382,6 @@ def main : IO UInt32 := do
   Tests.SourceNestedArrayEmitter.testSourceNestedArrayEmitter
   Tests.SourceNestedArrayCases.testSourceNestedArrayCases
   Tests.SourceNestedArrayCorpus.testSourceNestedArrayCorpus
+  Tests.EvmOpcodes.run
   IO.println "solcore-lean tests passed"
   return 0
