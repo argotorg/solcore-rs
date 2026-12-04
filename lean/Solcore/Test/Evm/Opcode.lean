@@ -1,4 +1,4 @@
-import Solcore.Evm.Opcode
+import Solcore.Test.Evm.Outside
 
 /-! End-to-end opcode tests, from the Yul spelling to the observable frame outcome. -/
 
@@ -189,15 +189,10 @@ private def logsAndHalts : IO Unit := do
     require (t.memorySize == 64) s!"empty {name} expanded memory"
 
 private def refusals : IO Unit := do
-  for (name, arity, reason) in [
-      ("gas", 0, Refusal.gasUnavailable), ("call", 7, .childCallUnavailable),
-      ("callcode", 7, .childCallUnavailable), ("delegatecall", 6, .childCallUnavailable),
-      ("staticcall", 6, .childCallUnavailable), ("create", 3, .creationUnavailable),
-      ("create2", 4, .creationUnavailable), ("selfdestruct", 1, .accountLifecycleUnavailable),
-      ("dataoffset", 1, .objectLayoutUnavailable), ("datasize", 1, .objectLayoutUnavailable)] do
-    match ← invoke name (List.replicate arity 0) (name != "selfdestruct") frame with
-    | .refused which why =>
-      require (some which == Opcode.ofName? name && why == reason) s!"wrong refusal for {name}"
+  for name in ["dataoffset", "datasize"] do
+    match ← invoke name [0] true frame with
+    | .refused which .objectLayoutUnavailable =>
+      require (some which == Opcode.ofName? name) s!"wrong refusal for {name}"
     | result => throw (IO.userError s!"{name} returned {repr result}")
   match Opcode.run .mstore [] frame with
   | .refused .mstore (.wrongArity 2 0) => pure ()
@@ -212,5 +207,6 @@ def run : IO Unit := do
   boundaries
   logsAndHalts
   refusals
+  Tests.EvmOutside.run
 
 end Tests.EvmOpcodes

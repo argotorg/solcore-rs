@@ -200,7 +200,7 @@ def Opcode.arity : Opcode → Nat
   | .log4 | .delegatecall | .staticcall => 6
   | .call | .callcode => 7
 
-/-- Yul result arity, including the signatures of operations refused in this frame model. -/
+/-- Yul result arity, including the object-layout builtins. -/
 def Opcode.returnsWord : Opcode → Bool
   | .pop | .mstore | .mstore8 | .mcopy | .calldatacopy | .codecopy | .extcodecopy
   | .returndatacopy | .sstore | .tstore | .log0 | .log1 | .log2 | .log3 | .log4 | .stop
@@ -209,10 +209,10 @@ def Opcode.returnsWord : Opcode → Bool
 
 inductive Refusal where
   | wrongArity (expected actual : Nat)
+  -- Retained for clients matching results from the earlier frame model.
   | gasUnavailable
   | childCallUnavailable
   | creationUnavailable
-  /-- The frame lacks transaction creation history and account finalization. -/
   | accountLifecycleUnavailable
   | objectLayoutUnavailable
   deriving DecidableEq, BEq, Repr
