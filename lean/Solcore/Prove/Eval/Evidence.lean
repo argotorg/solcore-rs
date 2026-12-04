@@ -9,8 +9,9 @@ goal and testing what the match gives), `requirementProves`, `closeEvidence?`, a
 `produceEnvironment?` (a reference's dictionary). Every function recurses structurally, so the
 kernel evaluates a test of a closed program.
 
-A rule whose `where` predicates name a variable or a parameter that its head does not name is
-not matched: the head gives no replacement for it, and `headSubstitution?` is `none`.
+A rule whose `where` predicates name a variable or a parameter that its head does not name
+gets the replacement from the goals of the evidence's premises (`matchPremises`): the first
+premise whose predicate names the binder gives it.
 -/
 
 set_option autoImplicit false
@@ -122,21 +123,38 @@ instance (substitution : ImplSubstitution) (rule : ProgramImplRule) :
         ⟨⟨exact.parameters.parameters_nodup, exact.parameters.domain_permutation⟩,
           exact.variables.variables_nodup, exact.variables.domain_permutation⟩⟩
 
-/-- The substitution at which a rule's head is the goal: the one that matching the head
-proposes, when it covers the rule's binders exactly and gives the goal. -/
-def headSubstitution? (rule : ProgramImplRule) (goal : ProgramPredicate) :
+/-- `matchType` on the subject and the arguments of a rule's predicate against a goal's. -/
+def matchPredicate (pattern goal : ProgramPredicate) (bound : ImplSubstitution) :
     Option ImplSubstitution :=
-  match (matchType rule.head.subject goal.subject ⟨[], []⟩).bind
-      (matchTypes rule.head.arguments goal.arguments) with
+  (matchType pattern.subject goal.subject bound).bind
+    (matchTypes pattern.arguments goal.arguments)
+
+/-- The binders that a rule's head does not name: each `where` predicate is matched against
+the goal of the premise at its position, which adds a replacement for each binder met for
+the first time. A predicate that does not match adds none. The result is a proposal. -/
+def matchPremises :
+    List ProgramPredicate → List ProgramPredicate → ImplSubstitution → ImplSubstitution
+  | pattern :: patterns, goal :: goals, bound =>
+      matchPremises patterns goals ((matchPredicate pattern goal bound).getD bound)
+  | _, _, bound => bound
+
+/-- The substitution at which a rule's head is the goal: the one that matching the head, and
+then the `where` predicates against the goals of the premises, proposes, when it covers the
+rule's binders exactly and gives the goal. -/
+def headSubstitution? (rule : ProgramImplRule) (goal : ProgramPredicate)
+    (premiseGoals : List ProgramPredicate) : Option ImplSubstitution :=
+  match matchPredicate rule.head goal ⟨[], []⟩ with
   | none => none
-  | some substitution =>
-      if substitution.ExactFor rule ∧ substitution.applyPredicate rule.head = goal then
-        some substitution
+  | some bound =>
+      if (matchPremises rule.wherePredicates premiseGoals bound).ExactFor rule ∧
+          (matchPremises rule.wherePredicates premiseGoals bound).applyPredicate rule.head =
+            goal then
+        some (matchPremises rule.wherePredicates premiseGoals bound)
       else none
 
 theorem headSubstitution?_sound {rule : ProgramImplRule} {goal : ProgramPredicate}
-    {substitution : ImplSubstitution}
-    (found : headSubstitution? rule goal = some substitution) :
+    {premiseGoals : List ProgramPredicate} {substitution : ImplSubstitution}
+    (found : headSubstitution? rule goal premiseGoals = some substitution) :
     ImplHeadInstantiates rule goal
       (rule.wherePredicates.map substitution.applyPredicate) := by
   unfold headSubstitution? at found
@@ -163,7 +181,7 @@ def evidenceValid (assumptions : List ProgramPredicate) (rules : List ProgramImp
         match rules.find? (fun rule => rule.id = implId) with
         | none => false
         | some rule =>
-            match headSubstitution? rule goal with
+            match headSubstitution? rule goal (premises.map TraitEvidence.goal) with
             | none => false
             | some substitution =>
                 evidencesValid assumptions rules
@@ -238,7 +256,8 @@ end
 /-! ## Requirements -/
 
 /-- The first solved requirement of the context with this identity. -/
-def findRequirement? (context : SourceSemantics.Context) (id : RequirementId) : Option SolvedRequirement :=
+def findRequirement? (context : SourceSemantics.Context) (id : RequirementId) :
+    Option SolvedRequirement :=
   context.solvedRequirements.find? (fun requirement => requirement.id = id)
 
 theorem findRequirement?_sound {context : SourceSemantics.Context} {id : RequirementId}
@@ -381,8 +400,9 @@ def produceEvidence? (context : SourceSemantics.Context) (environment : Evidence
             else none
       else none
 
-theorem produceEvidence?_sound {context : SourceSemantics.Context} {environment : EvidenceEnvironment}
-    {id : RequirementId} {predicate : ProgramPredicate} {closed : TraitEvidence}
+theorem produceEvidence?_sound {context : SourceSemantics.Context}
+    {environment : EvidenceEnvironment} {id : RequirementId} {predicate : ProgramPredicate}
+    {closed : TraitEvidence}
     (produced : produceEvidence? context environment id predicate = some closed) :
     RequirementProducesEvidence context environment id predicate closed := by
   unfold produceEvidence? at produced
@@ -448,5 +468,35 @@ theorem produceEnvironment?_sound {context : SourceSemantics.Context}
               · next produced tail =>
                   cases found
                   exact .cons (produceEvidence?_sound head) (produceEnvironment?_sound tail)
+
+/-! ## Dictionaries -/
+
+theorem looksUp_mem {environment : EvidenceEnvironment} {goal : ProgramPredicate}
+    {evidence : TraitEvidence} (found : environment.LooksUp goal evidence) :
+    (goal, evidence) ∈ environment := by
+  induction found with
+  | head => exact List.mem_cons_self
+  | tail _ _ induction => exact List.mem_cons_of_mem _ induction
+
+/-- Whether a dictionary can be the dictionary of a body in this context: each of its entries
+is valid without assumptions, and it has an entry for every assumption of the context. -/
+def evidenceCovers (context : SourceSemantics.Context) (environment : EvidenceEnvironment) :
+    Bool :=
+  environment.all (fun entry =>
+      evidenceValid [] context.signatures.resolutionRules entry.1 entry.2) &&
+    context.assumptions.all (fun predicate => (lookupEvidence? environment predicate).isSome)
+
+theorem evidenceCovers_sound {context : SourceSemantics.Context}
+    {environment : EvidenceEnvironment}
+    (accepted : evidenceCovers context environment = true) : environment.Covers context := by
+  unfold evidenceCovers at accepted
+  simp only [Bool.and_eq_true, List.all_eq_true] at accepted
+  obtain ⟨valid, supplied⟩ := accepted
+  refine ⟨?_, ?_⟩
+  · intro goal evidence found
+    exact evidenceValid_sound evidence (valid _ (looksUp_mem found))
+  · intro predicate member
+    obtain ⟨evidence, found⟩ := Option.isSome_iff_exists.mp (supplied predicate member)
+    exact ⟨evidence, lookupEvidence?_sound found⟩
 
 end Solcore.Prove.Eval

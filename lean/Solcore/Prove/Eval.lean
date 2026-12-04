@@ -2,7 +2,12 @@ import Solcore.Prove.Eval.Monad
 import Solcore.Prove.Eval.Evidence
 import Solcore.Prove.Eval.Static
 import Solcore.Prove.Eval.Primitive
+import Solcore.Prove.Eval.Pattern
+import Solcore.Prove.Eval.Method
 import Solcore.Prove.Eval.Expression
+import Solcore.Prove.Eval.Statement
+import Solcore.Prove.Eval.Evaluator
+import Solcore.Prove.Eval.Soundness
 
 /-!
 # The evaluator of the source semantics

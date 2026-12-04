@@ -24,17 +24,35 @@ structure Frame where  -- the indices of the judgments, apart from the heap
 
 evalExpression  : Frame → ExpressionId → EvalM Dynamic.Value
 evalExpressions : Frame → List ExpressionId → EvalM (List Dynamic.Value)
--- L4b: statements (returning the final context and the control outcome), callables, bodies
+evalStatement   : Frame → StatementId → EvalM (Context × Dynamic.ControlOutcome)
+evalStatements, evalFunctionStatements : Frame → List StatementId → EvalM (Context × …)
+evalLoop        : Frame → ExpressionId → List ForItemForm → List StatementId →
+                    EvalM (Context × Dynamic.ControlOutcome)
+invokeBody      : Program → BodyInstance → EvidenceEnvironment → List Value → EvalM Value
+applyFunction   : Program → DeclarationInstantiation → EvidenceEnvironment → List Value →
+                    EvalM Value
+applyValue      : Program → Dynamic.Value → List Dynamic.Value → EvalM Dynamic.Value
 ```
 
-The theorems have no premise about the program:
+The theorems have no premise about the program. For each function there is one for a run
+that returns and one for a run that faults:
 
 ```lean
-evalExpression f id heap = some (.ok value, after) →
+(evalExpression f id).Returns heap value after →
   ExpressionEvaluates f.program f.context f.evidence f.source f.environment heap id value after
-evalExpression f id heap = some (.error (.fault reason), after) →   -- L4b
+(evalExpression f id).Faults heap reason after →
   ExpressionFaults f.program f.context f.evidence f.source f.environment heap id reason after
+(invokeBody program inst evidence arguments).Returns heap result after →
+  BodyInvokes program inst evidence heap arguments result after
+(invokeBody program inst evidence arguments).Faults heap reason after →
+  BodyFaults program inst evidence heap arguments reason after
 ```
+
+and likewise `StatementExecutes` and `StatementFaults`, `StatementsExecute` and
+`StatementsFault`, `FunctionStatementsExecute` and `FunctionStatementsFault`,
+`ForLoopExecutes` and `ForLoopFaults` for `evalLoop`, and
+`CallableApplies` and `CallableFaults` at `.global` for `applyFunction`, and at a function's
+value or a builtin's for `applyValue`.
 
 A fault keeps its heap, as the fault judgments do, which is why `ExceptT` is outside `StateT`.
 
@@ -52,7 +70,7 @@ writes and allocation, literal values (`numericLiteralValue?` and its soundness 
 coercions, capture copies, pattern matching, the `owned` prefix of a requirement layout, the
 context after a binder, a body's instance (the substituted source, context and result type),
 an implementation head's substitution (found by matching, then tested), evidence closure,
-and the callee's dictionary.
+the callee's dictionary, and the body that a method call selects with its dictionary.
 
 **Tested** (a `Bool`, with `test … = true → Premise`): `OrdinaryRequirementLayout` (list
 equality); membership and names in the signatures; `DeclarationInstantiation.Valid` and
@@ -81,7 +99,12 @@ the origin of each entry of a callee's dictionary (`AssembledFrom`: the caller's
 any subtree of a root with that goal), the split of a direct call's coercions
 (`DirectCallProducesEvidence`), and the substitution of a generalized local's use
 (`LocalSchemeRuntimeInstantiation`). Under typing they are presumably unique (coherence),
-but that needs `ProgramWellFormed`. The function takes the first candidate that passes.
+but that needs `ProgramWellFormed`. The function takes the first candidate that passes, and
+each such choice is a named helper: `originate?` for an entry's origin (the first subtree of
+the first root that proves the goal, else the caller's entry), `matchPremises` for the
+replacement of an implementation's parameter that its head does not name (the first premise
+whose predicate names it), `findRequirement?`, `lookupEvidence?` and the `find…?` lookups of
+a program's lists for the first item with an identity.
 
 ## Is soundness enough
 
@@ -102,8 +125,55 @@ A fault is positive evidence in the semantics (184 rules), so the function retur
 theorem turns it into the fault judgment. Everything else that stops a run is
 `Stop.refused` with a reason, about which nothing is claimed: a failed test, a form not
 covered yet. A fault of a callee or of a subexpression travels through the monad; each
-enclosing rule's own premises are already tested at that point. L4a proves the success
-theorem; the fault theorem is L4b, over the same function.
+enclosing rule's own premises are already tested at that point.
+
+Both theorems are one induction: `EvalM.Sound action success failure` says that a run of
+`action` that returns satisfies `success` and one that faults satisfies `failure`, and
+`fixpoint_induct` is applied to the conjunction over the eight functions.
+
+The forms covered so far fault of their own in two places. A binary operator on values that
+has no result faults with `Panic(code)` where `binaryPanic?` gives a code (overflow, division
+by zero), and is refused otherwise (`applyBinary`); a builtin function likewise through
+`builtinFault?` (`applyBuiltin`). The other fault rules of these forms are those that pass a
+fault up, and each is proved. A condition that is not a Boolean is refused, in an `if` and in
+a loop, where the semantics has a fault.
+
+## Method calls
+
+`selectMethod?` gives the body instance and the dictionary that a method call runs, and
+`selectMethod?_sound` gives `MethodSelected` from its result. In order:
+
+1. the call's first owned requirement is produced against the caller's dictionary, which
+   closes it; the result must be an implementation node of a declaration;
+2. `methodEntry?` finds that implementation, its trait, the method of the call's name and
+   the method's definition;
+3. `implementationSubstitution?` matches the implementation's head against the goal, and
+   its `where` predicates against the goals of the evidence's premises for a parameter that
+   the head does not name, and tests the result (`ImplementationHeadDetermines`);
+4. the method's own requirements are produced (`produceEnvironment?`) under that
+   substitution extended by the call's type arguments, and `assemble?` builds the callee's
+   dictionary from the closed evidence and theirs (`AssembledFrom`), an entry for each
+   assumption of the method;
+5. `entryAccepted` tests what the rule asks of the entry and of the substitution, and
+   `evidenceCovers` tests the dictionary against the instance's context.
+
+The instance is `methodBodyInstance program entry substitution`: the definition's source,
+context and result type under the substitution, as for a function. A method's body runs
+through `invokeBody` like any body, so the fixpoint has no case of its own for methods.
+
+An indirect call evaluates its callee to a value and applies it with `applyValue`: a
+function's value runs its body, a builtin's is applied, and any other value, or a call with
+argument coercions, is refused.
+
+## Loops
+
+`evalLoop` is a loop after the initializer of its header: a round is the condition, the
+body, the post items, and the loop again, under one frame; what the post items bind is
+dropped, as in `ForLoopExecutes`. The items of a header (`forItemsStep`) are a `let`, an
+expression and `=` to a local, and are not part of the fixpoint: they recurse on the list.
+`while` is the same loop without post items, and its two judgments follow from the
+`for` loop's (`whileExecutes_of_forLoop`, `whileFaults_of_forLoop`). `break` and `continue`
+are the outcomes that the loop reads from its body.
 
 ## Fuel or `partial_fixpoint`
 
@@ -123,39 +193,101 @@ equations by `simp`, as a user's proof does; `#eval` and `native_decide` run it 
 
 ## How a proof unfolds the evaluator
 
-The three recursive functions are each one line: a step function (`expressionStep`,
-`formStep`, `expressionsStep`) applied to the others. The step functions are ordinary
-definitions with a monotonicity lemma each, so `fixpoint_induct` states its cases over them
-and the soundness of a step is one lemma.
+The eight recursive functions are each one line: a step function (`expressionStep`,
+`formStep`, `expressionsStep`, `statementStep`, `statementsStep`, `functionStatementsStep`,
+`loopStep`, `bodyStep`) applied to the others. The step functions are ordinary definitions
+with a monotonicity lemma each, so `fixpoint_induct` states its cases over them and the
+soundness of a step is one lemma.
 
 The equations of the fixpoint itself rewrite under binders without end, so a proof uses
-equations that fire on known data only: `evalExpression_of_lookup` at a node's lookup fact,
-`evalForm_*` at a form's constructor, `evalExpressions_nil` and `_cons`. With those, the
-facts of the program by `rfl` and the monad laws, `simp` turns a run into its result.
-Where a step reads the heap, `EvalM.outcome_*` run the action forward from a heap that may
-be a variable, and a hypothesis about a cell rewrites the read.
+equations that fire on known data only: `evalExpression_of_lookup` and
+`evalStatement_of_lookup` at a node's lookup fact, `evalForm_*` and `evalStatementForm_*` at
+a form's constructor, `evalExpressions_*`, `evalStatements_*` and
+`evalFunctionStatements_*` at a list's constructor, `evalForm_directCall` and
+`evalForm_methodCall` at the facts of a call, `evalForm_indirectCall` at a call of a value,
+and `invokeBody_of_facts` at the facts of a body. An equation that takes a fact is
+stated at a frame written by its parts, so that the fact alone fixes where it fires. With
+those, the facts of the program by `rfl` and the monad laws, `simp` turns a run into its
+outcome: `EvalM.outcome_*` run an action forward from a heap that may be a variable.
+
+A run allocates a cell for every binder, so the heap of a goal is
+`{ heap with cells := heap.cells ++ fresh }` and a local's location is
+`⟨heap.cells.length + offset⟩`; `readCell?_fresh` reads it. The source of a body is never
+unfolded in `simp` (the equations would stop matching): what a proof needs of it is a fact.
 
 An operator on values is rewritten by a law at its operand type (`binaryValue? (some .word)
 .add (.word a) (.word b) = some (.word (a.add b))`, by `rfl`) and not by unfolding
 `binaryValue?`, whose matches are large.
 
+A call is rewritten by the callee's own outcome theorem, stated for every heap and for the
+argument values as variables, so a body is unfolded once however many callers it has.
+`Test/Statements.lean` is the pattern.
+
+A loop is proved by induction on the rounds that are left, for any values in the cells it
+writes. `evalLoop_round` is one round, and a proof rewrites with it once (`rw`); as a `simp`
+lemma it would unfold the loop in its own right side without end. `simp` then runs the round
+to the loop at its end, which the induction hypothesis rewrites. Writes to a cell that the
+run allocated go through `writeValue?_fresh`. A round of a body without `let` and `match`
+allocates nothing, so the heap keeps its shape; with them it grows by their cells every
+round, and the statement has to say so. `Test/Loops.lean` is the pattern.
+
+A generic body is unfolded at an instance, whose source is the definition's under a
+substitution. The source is written as a function of the types that stand for the
+parameters, so that the instance's source is that function at the arguments, by `rfl`; where
+it is not, `lookupExpression?_applyTypedSource` and `lookupStatement?_applyTypedSource` give
+a lookup in the instance from the lookup in the definition. `Test/Methods.lean` has both: a
+method of a generic implementation that calls a method of its premise, and a function that
+calls it.
+
+## The statement at a function, and what the loader supplies
+
+A user's theorem at a function is `BodyInvokes program inst evidence before arguments result
+after`, or `BodyFaults` with a reason, where `inst` is the body's instance. It is proved as
+`(invokeBody program inst evidence arguments).outcome before = some (.ok result, after)` by
+unfolding, and `invokeBody_invokes` or `invokeBody_faults` gives the judgment.
+`applyFunction` starts from the instantiation and gives `CallableApplies` at `.global`, the
+form that a caller's rule asks. `invoke?` runs a body on closed arguments and keeps the
+derivation of its result or of its fault.
+
+The loader gives constants, so that no large term is repeated: the program, each body's
+source, each instantiation, each instance (`functionBodyInstance program definition
+instantiation`), the context after the parameters and after each `let`, and the cases of each
+`match`. And these facts, each by `rfl`:
+
+- `functionInstance? program instantiation = some inst`, `inst.source = source`,
+  `inst.resultType = …`, `evidenceCovers inst.context evidence = true`;
+- `statementRoots? source.roots = some […]`, `source.inputs = […]`,
+  `extendBinders? source.owner inst.context source.inputs = some context`;
+- `source.lookupExpression? id = some node` and `source.lookupStatement? id = some node` for
+  every node;
+- for a direct call: `directCallee calleeNode instantiation = true`,
+  `declarationInstantiationValid context instantiation = true`,
+  `produceEnvironment? context evidence owned instantiation.predicates = some calleeEvidence`;
+- for a method call: `selectMethod? program context evidence method typeArguments owned =
+  some (inst, calleeEvidence)`, with `inst` a constant for `methodBodyInstance program entry
+  substitution` and the facts of a body about it;
+- for a `let`: `extendBinder? source.owner context binder = some context'`;
+- for a `match` and each shape of value it meets: `selectCase? context value cases default =
+  some selection`.
+
 ## Risks
 
-1. **Size of the recursion.** About 25 mutually recursive functions for 120 success and 184
-   fault rules; the repository's own inductions over these judgments need a million
-   heartbeats. Kept thin by moving tests and primitive steps into helpers with their own
-   lemmas, and by growing the block in stages.
-2. **Evidence is the bulk of L4b**: method selection, dictionaries, `Covers`, and the
-   negative premise of a primitive coercion (no source `coerce` is selected), which needs
-   selection to be complete for failure.
+1. **Size of the recursion.** 120 success and 184 fault rules; the repository's own
+   inductions over these judgments need a million heartbeats. Kept thin by moving tests and
+   primitive steps into helpers with their own lemmas, by keeping frames as ordinary
+   arguments so that few functions are mutually recursive, and by growing the block in
+   stages.
+2. **Evidence**: the negative premise of a primitive coercion (no source `coerce` is
+   selected) needs selection to be complete for failure.
 3. **Generic bodies.** The source and the context of a call are the definition's under the
    instantiation's substitution, so tests and unfolding facts are per instantiation; a law
    stated for every instantiation cannot evaluate them and must take them as premises.
 4. **Term size in `simp`.** Program, context and source occur in every call; they must be
    the loader's constants with lookup and test facts by `rfl` (L3a, L5).
 5. **The heap only grows**: every binder is a cell that is never freed, at a location that
-   is the heap's length. Users' statements should speak of the result and the EVM state, and
-   L5 needs `simp` lemmas for reads after appends at a symbolic length.
+   is the heap's length, and a loop's body allocates its binders again every round. Users'
+   statements should speak of the result and the EVM state; the cells that a run leaves are
+   in the statement that `simp` proves, and L5 has to hide them.
 6. **No decidable equality on `Context` and `Value`**: a closure's frame (`ClosureFrame`)
    and a generalized local's context fields need field-wise tests.
 7. **`mvcgen` warns that it is experimental**, and warnings are errors here; L5 has to
