@@ -1,6 +1,7 @@
 import Solcore.Prove.Tactic.ERC20.Model
 
 namespace Solcore.Prove.Tactic.ERC20
+open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
 def balanceSlot (account : Word) := mapSlot balancesSlot account
@@ -9,33 +10,6 @@ def owner (s : Evm.State) := s.storage ownerSlot
 def totalSupply (s : Evm.State) := s.storage supplySlot
 def balanceOf (s : Evm.State) (account : Word) := s.storage (balanceSlot account)
 def allowanceOf (s : Evm.State) (src caller : Word) := s.storage (allowanceSlot src caller)
-
-/-- The last mapping hash overwrites the same 64 bytes as all its predecessors. -/
-@[solcore_eval] theorem hashMemory_last (a b c d : Word) (s : Evm.State) :
-    hashMemory a b (hashMemory c d s) = hashMemory a b s := by
-  have mem : Evm.writeWord (Evm.writeWord (hashMemory c d s).memory 0 a) 32 b =
-      Evm.writeWord (Evm.writeWord s.memory 0 a) 32 b := by
-    funext i
-    by_cases lo : i < 32 <;> by_cases hi : i < 64 <;>
-      simp [hashMemory, Evm.writeWord, Evm.writeBytes, Nat.le_of_not_gt, *]
-  unfold hashMemory at mem ⊢
-  simp only [mem, Nat.max_assoc, Nat.max_self]
-
-@[solcore_eval] theorem hashMemory_sstore (a b k v : Word) (s : Evm.State) :
-    hashMemory a b (Evm.sstore k v s) = Evm.sstore k v (hashMemory a b s) := rfl
-
-@[solcore_eval] theorem storage_hashMemory (a b : Word) (s : Evm.State) :
-    (hashMemory a b s).storage = s.storage := rfl
-
-@[solcore_eval] theorem caller_hashMemory (a b : Word) (s : Evm.State) :
-    Evm.caller (hashMemory a b s) = Evm.caller s := rfl
-
-@[solcore_eval] theorem storage_same (k v : Word) (s : Evm.State) :
-    (Evm.sstore k v s).storage k = v := Evm.sload_sstore_same k v s
-
-@[solcore_eval] theorem storage_other (k other v : Word) (s : Evm.State) (diff : other ≠ k) :
-    (Evm.sstore k v s).storage other = s.storage other :=
-  Evm.sload_sstore_other k other v s diff
 
 def afterMint (s : Evm.State) (amount : Word) : Evm.State :=
   Evm.sstore supplySlot ((totalSupply s).add amount)

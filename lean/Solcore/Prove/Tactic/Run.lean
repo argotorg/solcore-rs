@@ -18,21 +18,48 @@ private structure AtProgram where
   program : Term
   extension : Term
 
-private def atGoal (alias : Ident) : TacticM AtProgram := withMainContext do
+/-- Compose the loader's checked prefix certificates, including intermediate libraries. -/
+private def extensionProof (base p : Expr) : TacticM Expr := do
+  if ← isDefEq base p then return mkApp (mkConst ``Program.Extends.refl) p
+  if let some d ← findLocalDeclWithType? (mkApp2 (mkConst ``Program.Extends) base p) then return mkFVar d
+  let libs := Load.libraries.getState (← getEnv)
+  let some ancestor := libs.find? (·.program == base.constName?.getD .anonymous)
+    | throwError "expected a hypothesis {base}.Extends {p}"
+  -- At a closed program the identity certificate starts the same walk as a local extension.
+  let mut candidates := #[(p, mkApp (mkConst ``Program.Extends.refl) p)]
+  for d in ← getLCtx do
+    let_expr Program.Extends prefixProgram dest := d.type | continue
+    if ← isDefEq dest p then candidates := candidates.push (prefixProgram, d.toExpr)
+  for (prefixProgram, evidence) in candidates do
+    let some lib := libs.find? (·.program == prefixProgram.constName?.getD .anonymous) | continue
+    let chain := lib.under.push lib.namespaceName
+    let some i := chain.idxOf? ancestor.namespaceName | continue
+    let mut proof := evidence
+    for ns in (chain.extract (i + 1) chain.size).reverse do
+      proof ← mkAppM ``Program.Extends.trans #[mkConst (ns ++ `extends), proof]
+    return proof
+  throwError "expected a hypothesis extending {base} to {p}"
+
+/-- Close a prefix premise using the parent chain of the loaded program in scope. -/
+elab "solcore_extension" : tactic => withMainContext do
+  let_expr Program.Extends base p := ← getMainTarget | throwError "expected a program extension"
+  closeMainGoalUsing `solcore_extension fun _ _ => extensionProof base p
+
+private def atProgram (alias : Ident) (p : Expr) : TacticM AtProgram := do
   let body ← realizeGlobalConstNoOverloadWithInfo (mkIdentFrom alias (alias.getId ++ `body))
   let some entry := (prepared.getState (← getEnv)).find? body.getPrefix
     | throwErrorAt alias "no prepared body {body.getPrefix}"
+  let base := mkConst entry.base
+  let ext ← extensionProof base p
+  return ⟨entry, ← Term.exprToSyntax p, ← Term.exprToSyntax ext⟩
+
+private def atGoal (alias : Ident) : TacticM AtProgram := withMainContext do
   let some call := (← getMainTarget).find? fun e =>
     [``invokeBody, ``applyFunction, ``Returns, ``Reverts].contains (e.getAppFn.constName?.getD .anonymous) &&
       e.getAppNumArgs >= 4
     | throwError "expected a body or function outcome, Returns, or Reverts"
   let p := call.getAppArgs[0]!
-  let base := mkConst entry.base
-  let ext ← if ← isDefEq base p then pure (mkApp (mkConst ``Program.Extends.refl) base)
-    else if let some h ← findLocalDeclWithType? (mkApp2 (mkConst ``Program.Extends) base p)
-      then pure (mkFVar h)
-    else throwError "expected a hypothesis {base}.Extends {p}"
-  return ⟨entry, ← Term.exprToSyntax p, ← Term.exprToSyntax ext⟩
+  atProgram alias p
 
 private def argument (atP : AtProgram) (n : Name) : TacticM Term := do
   let id := mkCIdent n
@@ -70,10 +97,10 @@ private def localLaws : TacticM (Array (TSyntax ``Parser.Tactic.simpLemma)) := w
   return laws
 
 /-- Open the requested body once and run its nodes with the registered callee laws. -/
-syntax "solcore_run " ident (" [" Parser.Tactic.simpLemma,* "]")? : tactic
+syntax "solcore_run " Parser.Tactic.optConfig ident (" [" Parser.Tactic.simpLemma,* "]")? : tactic
 
 elab_rules : tactic
-  | `(tactic| solcore_run $alias:ident $[[$extra,*]]?) => do
+  | `(tactic| solcore_run $cfg:optConfig $alias:ident $[[$extra,*]]?) => do
     let atP ← atGoal alias
     let target := (← getMainTarget).consumeMData
     let observed := target.isAppOf ``Returns || target.isAppOf ``Reverts
@@ -93,9 +120,21 @@ elab_rules : tactic
       let inst ← token `instance_eq
       evalTactic (← `(tactic| try rw [applyFunction_of_instance $inst]))
     evalTactic (← `(tactic| rw [invokeBody_of_facts $covers $roots $params]))
-    evalTactic (← `(tactic| simp (disch := first | assumption | exact $(atP.extension):term | decide)
+    evalTactic (← `(tactic| simp $cfg:optConfig (disch := first | assumption | exact $(atP.extension):term | solcore_extension | decide)
       [solcore_eval, solcore_law, $facts,*, $more,*] <;> try rfl))
     if observed then evalTactic (← `(tactic| all_goals try simp [$hs:ident]))
+
+/-- Simplify a loop round or an intermediate evaluator equation using a prepared body's facts. -/
+syntax "solcore_step " ident " at " term:arg (" [" Parser.Tactic.simpLemma,* "]")? : tactic
+
+elab_rules : tactic
+  | `(tactic| solcore_step $alias:ident at $program $[[$extra,*]]?) => withMainContext do
+    let p ← Term.elabTerm program (some (mkConst ``SourceSemantics.Program))
+    let atP ← atProgram alias p
+    let facts ← atP.entry.rules.mapM (simpRule atP)
+    let more := (← localLaws) ++ (extra.map (·.getElems) |>.getD #[])
+    evalTactic (← `(tactic| simp (disch := first | assumption | exact $(atP.extension):term | solcore_extension | decide)
+      [solcore_eval, solcore_law, $facts,*, $more,*] <;> try rfl))
 
 /-- Project a registered outcome law to a public result without opening the body again. -/
 syntax "solcore_result " ident (" [" Parser.Tactic.simpLemma,* "]")? : tactic
@@ -111,7 +150,7 @@ elab_rules : tactic
       let inst ← argument atP (atP.entry.body ++ `instance_eq)
       evalTactic (← `(tactic| rw [← applyFunction_of_instance $inst]))
     let more := (← localLaws) ++ (extra.map (·.getElems) |>.getD #[])
-    evalTactic (← `(tactic| simp (disch := first | assumption | exact $(atP.extension):term | decide)
+    evalTactic (← `(tactic| simp (disch := first | assumption | exact $(atP.extension):term | solcore_extension | decide)
       [solcore_law, revertData?, $hs:ident, $more,*]))
 
 end Solcore.Prove.Tactic

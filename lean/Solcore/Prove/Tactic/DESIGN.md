@@ -1,56 +1,52 @@
 # Proofs over loaded code
 
-Import `Solcore.Prove.Tactic`. Use `solcore_prepare F.definition as A` for one loaded
-function or impl method. Supply `at [types]` and `with dictionary` for a specialization,
-and optionally `in Sol.Main.program` for its base. A signature alone prepares the call
-identity. `solcore_prepare C.contract["approve"] as A` reads the source-function table
-and provides `A.sourceFunction` beside the usual instance and body facts.
+Import `Solcore.Prove.Std.Laws` for the laws of the shipped std and the proof commands.
+The root depends on `Sol.Std.program`. A program loaded on std inherits those laws
+through its checked chain of prefix extensions. Import `Solcore.Prove.Tactic` for
+the evaluator tactics alone.
 
-Preparation uses the loader's node terms and numbering, shares contexts after binders,
-and checks direct calls, dictionary dispatch and match selection. At a method call,
-the loader's positional certificate identifies the entry in every extension. The evaluator's
-selection equations check the ledger row, substitution and dictionary at that entry.
-An explicit base without a loaded index can use a kernel-checked lookup in its prefix.
+## A function or method
 
-## Writing a law
+`solcore_prepare F.definition as A` prepares one loaded body. For a contract method,
+use `solcore_prepare C.contract["method"] as A`. A specialization takes `at [types]`
+and `with dictionary`. The bridge checks the numbered nodes, binder contexts, direct
+calls, method dispatch and match decisions in that body.
 
-State `CallOutcome (applyFunction p A.instantiation dict args) h result state` for a
-function, or use `invokeBody p (A.body p) dict args` for an impl method. Register it
-with `@[solcore_law]`. The initial cells remain a prefix. The suffix `freshCells call h`
-belongs to that run, so adding a local in a callee leaves its callers' proofs intact.
-A function that writes to a location supplied by its caller needs a law describing that write.
+Register a `CallOutcome` with `@[solcore_law]`. Use `applyFunction p A.instantiation`
+for a function and `invokeBody p (A.body p)` for an impl. `solcore_run A [facts]`
+unfolds the body and applies the registered callee laws. Its heap retains the caller's
+cells followed by the opaque suffix `freshCells`. `solcore_result A` projects the law to
+`Returns` or `Reverts` for every heap with the given EVM state. Direct proofs of these
+predicates can also use `solcore_run`. For a loop invariant use `rw [evalLoop_round]`
+and `solcore_step A at p [facts]`. For a straight-line Yul block use
+`solcore_opcode A at 0 [step]`. A Yul loop can supply its fuel and run.
 
-`solcore_run A [facts]` opens the prepared body once. The `solcore_eval` simp set runs
-the evaluator forward through binds with registered laws or local hypotheses. Use
-`by_cases` for a value-dependent branch. For a source loop, rewrite `evalLoop_round`
-and apply the invariant to the remaining rounds. `solcore_result A` projects a proved law
-to `Returns` or `Reverts`. Outcome equations compose directly with evaluator soundness.
-The WP instance is available to Hoare proofs.
+## Types and field layouts
 
-`solcore_opcode A at 0 [step]` also runs the loaded Yul block. Straight-line wrappers
-use zero fuel. Supply an EVM transition when the result depends on a memory range.
-A completed block writes its word locals back. A halt preserves the cells and carries
-the halt's EVM state. A Yul loop or function call needs enough fuel and a proof of its
-symbolic run when simplification cannot determine it.
+`solcore_field C.contract["name"] as A, slotName` reads the field's type and accessor,
+prepares its prefix size, and proves `A.law` at the computed slot. `A.field` certifies
+the table entry. Prefixes reuse already prepared sublayouts. The standard leaves are
+unit, word, address and uint256. Use `solcore_size_leaf I : n as S` to register another
+leaf. An explicit `using S` on the field selects a previously prepared prefix.
 
-## Contract theorems
+`solcore_size_pair A B as C` and `solcore_size_sum A B as C` compose child layout
+packages. `solcore_size_mapping K V as C` instantiates the one-slot theorem.
+`mapSize_law`, `identityRep_law` and `storageRep_law` quantify over the admitted input
+types. A preparation's `extendsInputs` proves admission. `solcore_storage_rep at T as R`
+registers the storage theorem at a type. `solcore_word_rep I as R using encode` prepares
+a unary word representation and proves its projection.
+`solcore_mapping K V using R.member R.encode as M` proves the lookup and lvalue index
+laws using that key dictionary. `solcore_pair_order A B as O` derives lexicographic
+comparison from the two components' registered Eq and Ord laws. For nominal types
+declared by a user library, add `in Your.program` after the alias. `solcore_derive`
+prepares another forwarding function or method and proves the supplied outcome from
+its callee laws.
 
-Import `Solcore.Prove.Tactic.ERC20.Every` for the five MiniERC20 theorems and their
-external-entry forms. The twelve std laws in `ERC20.StdAssembly` require only a std
-extension. `AssemblyLaws.of_extends` supplies them and the loaded contract's `caller`
-and `myrevert`. The five `AssumingAssembly` lemmas accept the same interfaces explicitly.
+## Contract results
 
-`Returns` and `Reverts` quantify over every entering heap with the specified EVM state.
-`Returns.atEntry` and `Reverts.atEntry` use determinism at external entry. For MiniERC20
-the checked catalog, frame and argument admissions are supplied once. `EntryReturns`
-provides `exists_run`, `every` and `noFault`. `EntryReverts` provides `exists_run` and
-`noSuccess`. Both use the method exclusion laws of the program. The `Tactic.Every`
-façade also exports the eliminators for an arbitrary admitted heap and for complete
-final-heap equality.
-
-`afterApprove`, `afterMint`, `afterTransfer` and `afterAllowed` describe storage and
-scratch memory. Field positions come from the loaded contract. Its accessor laws prove
-the offsets computed by the actual size methods. `AddFits` and `SubFits` capture checked
-arithmetic. The std opcode, representation, size, comparison, arithmetic, panic, storage
-and mapping laws can move to `Solcore/Prove/Std`. The field layout, state functions and
-method bodies belong to this contract.
+`Solcore.Prove.Tactic.ERC20.Every` exports the five MiniERC20 results. The contract
+defines its state updates, fields and method specifications. `Returns.atEntry` supplies
+existence, agreement of every successful run and exclusion of faults. `Reverts.atEntry`
+supplies the revert and exclusion of success, under the program's method exclusion laws.
+See `Tactic/Test/SecondContract.lean` for a complete field-read proof over Ownable.
+The builtin Int method entry awaits evaluator support.

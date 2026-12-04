@@ -1,9 +1,9 @@
 import Solcore.Prove.Std
 import Solcore.Prove.Tactic.Opcode
 
-/-! Call laws of the loaded std assembly wrappers used by MiniERC20. -/
-namespace Solcore.Prove.Tactic.ERC20
-open Frontend SourceInference SourceSemantics Dynamic Eval
+/-! Call laws of the loaded std assembly wrappers. -/
+namespace Solcore.Prove.StdLaws
+open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
 solcore_prepare Sol.Std.opcodes.add.definition as Add
@@ -115,6 +115,8 @@ theorem revertOp : RevertLaw p := by
   intro o n h bytes final step
   solcore_opcode RevertOp at 0 [step]
 
+attribute [solcore_law] add sload sstore
+
 end OpcodeLaw
 
 theorem StdAssemblyLaws.of_extends {p} (ext : Sol.Std.program.Extends p) : StdAssemblyLaws p :=
@@ -122,4 +124,4 @@ theorem StdAssemblyLaws.of_extends {p} (ext : Sol.Std.program.Extends p) : StdAs
     OpcodeLaw.sub ext, OpcodeLaw.bitNot ext⟩, OpcodeLaw.add ext, OpcodeLaw.mstore ext,
     OpcodeLaw.keccak256 ext, OpcodeLaw.sstore ext, OpcodeLaw.sload ext, OpcodeLaw.revertOp ext⟩
 
-end Solcore.Prove.Tactic.ERC20
+end Solcore.Prove.StdLaws
