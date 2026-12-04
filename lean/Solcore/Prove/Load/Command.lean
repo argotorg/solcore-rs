@@ -232,6 +232,10 @@ structure Loaded where
   namespaceName : Name
   /-- The library as read, without its bodies. -/
   library : Library
+  /-- The names of the functions whose bodies are loaded, in the order of the library's own
+  `Program.functions`, and of the methods, in the order of its `Program.methods`. -/
+  definitions : Array String
+  methods : Array String
   /-- The constant of its program. -/
   program : Name
   /-- Each identity's placeholder with its constant: the library's and those of the library
@@ -398,6 +402,8 @@ def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded)
   return {
     namespaceName
     library := { library with definitions := #[], methods := #[] }
+    definitions := library.definitions.map (·.1)
+    methods := library.methods.map (·.1)
     program
     ids }
 
