@@ -893,6 +893,28 @@ def allocateCell (heap : Heap) (type : TypeSystem.Ty) (value : Option Value) : L
   (⟨heap.cells.length⟩,
     { heap with cells := heap.cells ++ [({ type := type, value := value } : Cell)] })
 
+/-- A write at a location after a heap's own cells: the cells that a run has allocated, with
+the value of the one at the offset replaced. -/
+theorem writeValue?_fresh (heap : Heap) (fresh : List Cell) (offset : Nat)
+    (value : Option Value) :
+    writeValue? { heap with cells := heap.cells ++ fresh } ⟨heap.cells.length + offset⟩ value =
+      fresh[offset]?.map fun previous =>
+        { heap with
+          cells := heap.cells ++ fresh.set offset { previous with value := value } } := by
+  unfold writeValue?
+  simp only [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+  cases fresh[offset]? with
+  | none => rfl
+  | some previous =>
+      simp only [Option.map_some, List.set_append_right _ _ (Nat.le_add_right _ _),
+        Nat.add_sub_cancel_left]
+
+theorem writeValue?_fresh_zero (heap : Heap) (fresh : List Cell) (value : Option Value) :
+    writeValue? { heap with cells := heap.cells ++ fresh } ⟨heap.cells.length⟩ value =
+      fresh[0]?.map fun previous =>
+        { heap with cells := heap.cells ++ fresh.set 0 { previous with value := value } } :=
+  writeValue?_fresh heap fresh 0 value
+
 theorem allocateCell_allocates (heap : Heap) (type : TypeSystem.Ty) (value : Option Value) :
     Heap.Allocates heap type value (allocateCell heap type value).1
       (allocateCell heap type value).2 :=

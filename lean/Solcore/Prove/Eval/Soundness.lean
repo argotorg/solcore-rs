@@ -7,13 +7,13 @@ import Solcore.SourceSemantics.Dynamic.Fault
 A run of the evaluator that returns is a derivation of the judgment of the semantics, and a
 run that stops with `Stop.fault` is a derivation of the fault judgment. There is no premise
 about the program. Main declarations: `evalExpression_evaluates`, `evalStatement_executes`,
-`evalStatements_execute`, `evalFunctionStatements_execute`, `invokeBody_invokes`,
-`applyFunction_applies`, and their fault counterparts `evalExpression_faults`,
-`evalStatement_faults`, `evalStatements_fault`, `evalFunctionStatements_fault`,
-`invokeBody_faults`, `applyFunction_faults`; `evaluate?` and `invoke?` run the evaluator and
-keep the derivation.
+`evalStatements_execute`, `evalFunctionStatements_execute`, `evalLoop_executes`,
+`invokeBody_invokes`, `applyFunction_applies`, and their fault counterparts
+`evalExpression_faults`, `evalStatement_faults`, `evalStatements_fault`,
+`evalFunctionStatements_fault`, `evalLoop_faults`, `invokeBody_faults`,
+`applyFunction_faults`; `evaluate?` and `invoke?` run the evaluator and keep the derivation.
 
-Each of the evaluator's seven functions has one statement, `EvalM.Sound` of its two
+Each of the evaluator's eight functions has one statement, `EvalM.Sound` of its two
 judgments, since a fault rule asks for the derivations of what ran before the fault. The
 statements are proved together by `fixpoint_induct`, each step function from the statements of
 the functions it calls.
@@ -108,6 +108,47 @@ abbrev BodySoundAt (program : SourceSemantics.Program) (bodyInstance : BodyInsta
       BodyInvokes program bodyInstance evidence before arguments result after)
     (fun before reason after =>
       BodyFaults program bodyInstance evidence before arguments reason after)
+
+/-- What a run of an item of a loop's header shows. -/
+abbrev ForItemSoundAt (frame : Frame) (item : ForItemForm) (action : EvalM ItemResult) :
+    Prop :=
+  action.Sound
+    (fun before result after =>
+      ForItemExecutes frame.program frame.context frame.evidence frame.source
+        frame.environment before item result.1 result.2 after)
+    (fun before reason after =>
+      ForItemFaults frame.program frame.context frame.evidence frame.source
+        frame.environment before item reason after)
+
+/-- What a run of the items of a loop's header shows. -/
+abbrev ForItemsSoundAt (frame : Frame) (items : List ForItemForm)
+    (action : EvalM ItemResult) : Prop :=
+  action.Sound
+    (fun before result after =>
+      ForItemsExecute frame.program frame.context frame.evidence frame.source
+        frame.environment before items result.1 result.2 after)
+    (fun before reason after =>
+      ∃ finalContext,
+        ForItemsFault frame.program frame.context frame.evidence frame.source
+          frame.environment before items finalContext reason after)
+
+/-- What a run of a loop after its header's initializer shows. -/
+abbrev LoopSoundAt (frame : Frame) (condition : ExpressionId) (post : List ForItemForm)
+    (body : List StatementId) (action : EvalM StatementResult) : Prop :=
+  action.Sound
+    (fun before result after =>
+      result.1 = frame.context ∧
+        ForLoopExecutes frame.program frame.context frame.evidence frame.source
+          frame.environment before condition post body frame.context result.2 after)
+    (fun before reason after =>
+      ForLoopFaults frame.program frame.context frame.evidence frame.source
+        frame.environment before condition post body reason after)
+
+def LoopSound
+    (eval : Frame → ExpressionId → List ForItemForm → List StatementId →
+      EvalM StatementResult) : Prop :=
+  ∀ frame condition post body, LoopSoundAt frame condition post body
+    (eval frame condition post body)
 
 def ExpressionSound (eval : Frame → ExpressionId → EvalM Value) : Prop :=
   ∀ frame id, ExpressionSoundAt frame id (eval frame id)
@@ -573,18 +614,288 @@ theorem formStep_sound
         formStep_faults (expressionSound frame) (expressionsSound frame)
           (invokeSound frame.program) faults layout⟩
 
+/-! ## Loops -/
+
+theorem forItemStep_sound {frame : Frame} {evalExpression : ExpressionId → EvalM Value}
+    (expressionSound : ∀ id, ExpressionSoundAt frame id (evalExpression id))
+    (item : ForItemForm) :
+    ForItemSoundAt frame item (forItemStep frame evalExpression item) := by
+  constructor
+  · intro before result after returns
+    cases item
+    case letDecl binder initializer =>
+      cases initializer with
+      | none =>
+          simp only [forItemStep, EvalM.returns_bind, EvalM.returns_require] at returns
+          obtain ⟨extended, _, ⟨extends_, rfl⟩, location, _, allocates, returns⟩ := returns
+          obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+          exact .letUninitialized (extendBinder?_sound extends_).1
+            (extendBinder?_sound extends_).2 (allocate_sound allocates)
+      | some initializer =>
+          simp only [forItemStep, EvalM.returns_bind, EvalM.returns_require] at returns
+          obtain ⟨extended, _, ⟨extends_, rfl⟩, value, middle, initializerReturns, location,
+            _, allocates, returns⟩ := returns
+          obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+          exact .letInitialized ((expressionSound initializer).1 _ _ _ initializerReturns)
+            (extendBinder?_sound extends_).1 (extendBinder?_sound extends_).2
+            (allocate_sound allocates)
+    case expression expression =>
+      simp only [forItemStep, EvalM.returns_bind] at returns
+      obtain ⟨value, _, expressionReturns, returns⟩ := returns
+      obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+      exact .expression ((expressionSound expression).1 _ _ _ expressionReturns)
+    case assignValue assignment operator rhs =>
+      simp only [forItemStep, EvalM.returns_bind, EvalM.returns_test,
+        decide_eq_true_eq] at returns
+      obtain ⟨_, _, ⟨rfl, rfl⟩, target, targetHeap, resolves, value, rhsHeap, rhsReturns, _,
+        written, writes, returns⟩ := returns
+      obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+      obtain ⟨rfl, initial, resolved⟩ := resolveLocal_sound resolves
+      exact .assignValue
+        (.intro resolved ((expressionSound rhs).1 _ _ _ rhsReturns)
+          (writeLocal_sound writes
+            (fun _ => CompoundAssignmentApplies.primitive
+              (CompoundAssignmentApplies.plain_of_profile (.inl rfl))
+              (AssignmentValueApplies.equal _ _))
+            _ _))
+    case assignBitNot assignment =>
+      simp only [forItemStep] at returns
+      exact (EvalM.returns_refuse returns).elim
+  · intro before reason after faults
+    cases item
+    case letDecl binder initializer =>
+      cases initializer with
+      | none =>
+          simp only [forItemStep, EvalM.faults_bind, EvalM.faults_require,
+            allocate_faults, EvalM.faults_pure, false_or, and_false, exists_false] at faults
+      | some initializer =>
+          simp only [forItemStep, EvalM.faults_bind, EvalM.faults_require,
+            EvalM.returns_require, allocate_faults, EvalM.faults_pure, false_or, and_false,
+            exists_false, or_false] at faults
+          obtain ⟨extended, _, ⟨extends_, rfl⟩, faults⟩ := faults
+          exact .letInitializer (extendBinder?_sound extends_).1
+            ((expressionSound initializer).2 _ _ _ faults)
+    case expression expression =>
+      simp only [forItemStep, EvalM.faults_bind, EvalM.faults_pure, and_false,
+        exists_false, or_false] at faults
+      exact .expression ((expressionSound expression).2 _ _ _ faults)
+    case assignValue assignment operator rhs =>
+      simp only [forItemStep, EvalM.faults_bind, EvalM.faults_test, EvalM.returns_test,
+        resolveLocal_faults, writeLocal_faults, EvalM.faults_pure, false_or, and_false,
+        exists_false, or_false] at faults
+      obtain ⟨_, _, ⟨_, rfl⟩, target, targetHeap, resolves, faults⟩ := faults
+      obtain ⟨rfl, initial, resolved⟩ := resolveLocal_sound resolves
+      exact .assignValue (.rhs resolved ((expressionSound rhs).2 _ _ _ faults))
+    case assignBitNot assignment =>
+      simp only [forItemStep, EvalM.faults_refuse] at faults
+
+theorem forItemsStep_sound {evalExpression : Frame → ExpressionId → EvalM Value}
+    (expressionSound : ExpressionSound evalExpression) (items : List ForItemForm) :
+    ∀ frame : Frame, ForItemsSoundAt frame items (forItemsStep evalExpression frame items) := by
+  induction items with
+  | nil =>
+      intro frame
+      constructor
+      · intro before result after returns
+        simp only [forItemsStep] at returns
+        obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+        exact .nil
+      · intro before reason after faults
+        simp only [forItemsStep] at faults
+        exact (EvalM.faults_pure.mp faults).elim
+  | cons item items ih =>
+      intro frame
+      constructor
+      · intro before result after returns
+        simp only [forItemsStep, EvalM.returns_bind] at returns
+        obtain ⟨headResult, middle, headReturns, returns⟩ := returns
+        exact .cons ((forItemStep_sound (expressionSound frame) item).1 _ _ _ headReturns)
+          ((ih ⟨frame.program, headResult.1, frame.evidence, frame.source, headResult.2⟩).1
+            _ _ _ returns)
+      · intro before reason after faults
+        simp only [forItemsStep, EvalM.faults_bind] at faults
+        rcases faults with headFaults | ⟨headResult, middle, headReturns, faults⟩
+        · exact ⟨_, .head ((forItemStep_sound (expressionSound frame) item).2 _ _ _ headFaults)⟩
+        · obtain ⟨finalContext, tailFault⟩ :=
+            (ih ⟨frame.program, headResult.1, frame.evidence, frame.source, headResult.2⟩).2
+              _ _ _ faults
+          exact ⟨finalContext,
+            .tail ((forItemStep_sound (expressionSound frame) item).1 _ _ _ headReturns)
+              tailFault⟩
+
+theorem loopStep_sound {frame : Frame} {evalExpression : ExpressionId → EvalM Value}
+    {evalStatements : List StatementId → EvalM StatementResult}
+    {evalItems : List ForItemForm → EvalM ItemResult} {again : EvalM StatementResult}
+    {condition : ExpressionId} {post : List ForItemForm} {body : List StatementId}
+    (expressionSound : ∀ id, ExpressionSoundAt frame id (evalExpression id))
+    (statementsSound : ∀ ids, StatementsSoundAt frame ids (evalStatements ids))
+    (itemsSound : ∀ items, ForItemsSoundAt frame items (evalItems items))
+    (againSound : LoopSoundAt frame condition post body again) :
+    LoopSoundAt frame condition post body
+      (loopStep frame evalExpression evalStatements evalItems again condition post body) := by
+  constructor
+  · intro before result after returns
+    simp only [loopStep, EvalM.returns_bind] at returns
+    obtain ⟨chosen, conditionHeap, conditionReturns, returns⟩ := returns
+    have conditionEvaluates := (expressionSound condition).1 _ _ _ conditionReturns
+    split at returns
+    · obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+      exact ⟨rfl, .done conditionEvaluates⟩
+    · simp only [EvalM.returns_bind] at returns
+      obtain ⟨bodyResult, bodyHeap, bodyReturns, returns⟩ := returns
+      have bodyExecutes := (statementsSound body).1 _ _ _ bodyReturns
+      split at returns
+      · next bodyEnvironment outcomeEq =>
+          simp only [EvalM.returns_bind] at returns
+          obtain ⟨postResult, postHeap, postReturns, returns⟩ := returns
+          simp only [outcomeEq] at bodyExecutes
+          obtain ⟨same, next⟩ := againSound.1 _ _ _ returns
+          exact ⟨same, .nextFallthrough conditionEvaluates bodyExecutes
+            ((itemsSound post).1 _ _ _ postReturns) next⟩
+      · next bodyEnvironment outcomeEq =>
+          simp only [EvalM.returns_bind] at returns
+          obtain ⟨postResult, postHeap, postReturns, returns⟩ := returns
+          simp only [outcomeEq] at bodyExecutes
+          obtain ⟨same, next⟩ := againSound.1 _ _ _ returns
+          exact ⟨same, .nextContinue conditionEvaluates bodyExecutes
+            ((itemsSound post).1 _ _ _ postReturns) next⟩
+      · next bodyEnvironment outcomeEq =>
+          obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+          simp only [outcomeEq] at bodyExecutes
+          exact ⟨rfl, .breaks conditionEvaluates bodyExecutes⟩
+      · next value outcomeEq =>
+          obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+          simp only [outcomeEq] at bodyExecutes
+          exact ⟨rfl, .returns conditionEvaluates bodyExecutes⟩
+      · exact (EvalM.returns_refuse returns).elim
+    · exact (EvalM.returns_refuse returns).elim
+  · intro before reason after faults
+    simp only [loopStep, EvalM.faults_bind] at faults
+    rcases faults with conditionFaults | ⟨chosen, conditionHeap, conditionReturns, faults⟩
+    · exact .condition ((expressionSound condition).2 _ _ _ conditionFaults)
+    · have conditionEvaluates := (expressionSound condition).1 _ _ _ conditionReturns
+      split at faults
+      · exact (EvalM.faults_pure.mp faults).elim
+      · simp only [EvalM.faults_bind] at faults
+        rcases faults with bodyFaults | ⟨bodyResult, bodyHeap, bodyReturns, faults⟩
+        · obtain ⟨finalContext, bodyFault⟩ := (statementsSound body).2 _ _ _ bodyFaults
+          exact .body conditionEvaluates bodyFault
+        · have bodyExecutes := (statementsSound body).1 _ _ _ bodyReturns
+          split at faults
+          · next bodyEnvironment outcomeEq =>
+              simp only [EvalM.faults_bind] at faults
+              simp only [outcomeEq] at bodyExecutes
+              rcases faults with postFaults | ⟨postResult, postHeap, postReturns, faults⟩
+              · obtain ⟨finalContext, postFault⟩ := (itemsSound post).2 _ _ _ postFaults
+                exact .postFallthrough conditionEvaluates bodyExecutes postFault
+              · exact .nextFallthrough conditionEvaluates bodyExecutes
+                  ((itemsSound post).1 _ _ _ postReturns) (againSound.2 _ _ _ faults)
+          · next bodyEnvironment outcomeEq =>
+              simp only [EvalM.faults_bind] at faults
+              simp only [outcomeEq] at bodyExecutes
+              rcases faults with postFaults | ⟨postResult, postHeap, postReturns, faults⟩
+              · obtain ⟨finalContext, postFault⟩ := (itemsSound post).2 _ _ _ postFaults
+                exact .postContinue conditionEvaluates bodyExecutes postFault
+              · exact .nextContinue conditionEvaluates bodyExecutes
+                  ((itemsSound post).1 _ _ _ postReturns) (againSound.2 _ _ _ faults)
+          · exact (EvalM.faults_pure.mp faults).elim
+          · exact (EvalM.faults_pure.mp faults).elim
+          · exact (EvalM.faults_refuse.mp faults).elim
+      · exact (EvalM.faults_refuse.mp faults).elim
+
+/-! ## A `while` loop is a `for` loop without post items -/
+
+theorem whileExecutes_of_forLoop {program : SourceSemantics.Program}
+    {context finalContext : SourceSemantics.Context} {evidence : EvidenceEnvironment}
+    {source : TypedSource} {environment : Environment} {condition : ExpressionId}
+    {post : List ForItemForm} {body : List StatementId} {outcome : ControlOutcome}
+    {before after : Heap}
+    (trace : ForLoopExecutes program context evidence source environment before condition
+      post body finalContext outcome after) (noPost : post = []) :
+    WhileExecutes program context evidence source environment before condition body
+      finalContext outcome after :=
+  match trace with
+  | .done conditionEvaluates => .done conditionEvaluates
+  | .nextFallthrough conditionEvaluates bodyExecutes postExecutes next =>
+      have rest := whileExecutes_of_forLoop next noPost
+      by
+        subst noPost
+        cases postExecutes
+        exact .nextFallthrough conditionEvaluates bodyExecutes rest
+  | .nextContinue conditionEvaluates bodyExecutes postExecutes next =>
+      have rest := whileExecutes_of_forLoop next noPost
+      by
+        subst noPost
+        cases postExecutes
+        exact .nextContinue conditionEvaluates bodyExecutes rest
+  | .breaks conditionEvaluates bodyExecutes => .breaks conditionEvaluates bodyExecutes
+  | .returns conditionEvaluates bodyExecutes => .returns conditionEvaluates bodyExecutes
+
+theorem whileFaults_of_forLoop {program : SourceSemantics.Program}
+    {context : SourceSemantics.Context} {evidence : EvidenceEnvironment}
+    {source : TypedSource} {environment : Environment} {condition : ExpressionId}
+    {post : List ForItemForm} {body : List StatementId} {reason : SemanticFault}
+    {before after : Heap}
+    (trace : ForLoopFaults program context evidence source environment before condition post
+      body reason after) (noPost : post = []) :
+    WhileFaults program context evidence source environment before condition body reason
+      after :=
+  match trace with
+  | .condition fault => .condition fault
+  | .conditionType evaluate notBoolean actualType =>
+      .conditionType evaluate notBoolean actualType
+  | .body conditionEvaluates fault => .body conditionEvaluates fault
+  | .postFallthrough _ _ fault => by
+      subst noPost
+      cases fault
+  | .postContinue _ _ fault => by
+      subst noPost
+      cases fault
+  | .nextFallthrough conditionEvaluates bodyExecutes postExecutes next =>
+      have rest := whileFaults_of_forLoop next noPost
+      by
+        subst noPost
+        cases postExecutes
+        exact .nextFallthrough conditionEvaluates bodyExecutes rest
+  | .nextContinue conditionEvaluates bodyExecutes postExecutes next =>
+      have rest := whileFaults_of_forLoop next noPost
+      by
+        subst noPost
+        cases postExecutes
+        exact .nextContinue conditionEvaluates bodyExecutes rest
+
+theorem loopStep_sound_all {evalExpression : Frame → ExpressionId → EvalM Value}
+    {evalStatements : Frame → List StatementId → EvalM StatementResult}
+    {evalLoop : Frame → ExpressionId → List ForItemForm → List StatementId →
+      EvalM StatementResult}
+    (expressionSound : ExpressionSound evalExpression)
+    (statementsSound : StatementsSound evalStatements) (loopSound : LoopSound evalLoop) :
+    LoopSound (fun frame condition post body =>
+      loopStep frame (evalExpression frame) (evalStatements frame)
+        (forItemsStep evalExpression frame) (evalLoop frame condition post body) condition
+        post body) :=
+  fun frame condition post body =>
+    loopStep_sound (expressionSound frame) (statementsSound frame)
+      (fun items => forItemsStep_sound expressionSound items frame)
+      (loopSound frame condition post body)
+
 /-! ## Statements -/
 
 theorem statementFormStep_returns {frame : Frame}
     {evalExpression : ExpressionId → EvalM Value}
     {evalStatements : Frame → List StatementId → EvalM StatementResult}
+    {evalItems : List ForItemForm → EvalM ItemResult}
+    {evalLoop : Frame → ExpressionId → List ForItemForm → List StatementId →
+      EvalM StatementResult}
     (expressionSound : ∀ id, ExpressionSoundAt frame id (evalExpression id))
     (statementsSound : StatementsSound evalStatements)
+    (itemsSound : ∀ items, ForItemsSoundAt frame items (evalItems items))
+    (loopSound : LoopSound evalLoop)
     {id : StatementId} {node : StatementNode} (contains : ContainsStatement frame.source id node)
     {form : StatementForm} (formEq : node.form = form) {before after : Heap}
     {result : StatementResult}
-    (returns : (statementFormStep frame evalExpression evalStatements form).Returns before
-      result after) :
+    (returns : (statementFormStep frame evalExpression evalStatements evalItems evalLoop
+      form).Returns before result after) :
     StatementExecutes frame.program frame.context frame.evidence frame.source
       frame.environment before id result.1 result.2 after := by
   cases form
@@ -689,6 +1000,30 @@ theorem statementFormStep_returns {frame : Frame}
         exact .matchNoBranch contains formEq (lookupExpression?_sound scrutineeFound)
           scrutineeEvaluates (allocate_sound hiddenAllocates) (selectCase?_sound selected)
     · exact (EvalM.returns_refuse returns).elim
+  case forLoop initializer condition post body =>
+    simp only [statementFormStep, EvalM.returns_bind] at returns
+    obtain ⟨loop, initialized, initializerReturns, loopResult, _, loopReturns, returns⟩ :=
+      returns
+    obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+    obtain ⟨_, iterate⟩ :=
+      (loopSound ⟨frame.program, loop.1, frame.evidence, frame.source, loop.2⟩ condition post
+        body).1 _ _ _ loopReturns
+    exact .forLoop contains formEq ((itemsSound initializer).1 _ _ _ initializerReturns)
+      iterate
+  case whileLoop condition body =>
+    simp only [statementFormStep, EvalM.returns_bind] at returns
+    obtain ⟨loopResult, _, loopReturns, returns⟩ := returns
+    obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+    obtain ⟨_, iterate⟩ := (loopSound frame condition [] body).1 _ _ _ loopReturns
+    exact .whileLoop contains formEq (whileExecutes_of_forLoop iterate rfl)
+  case breakStmt =>
+    simp only [statementFormStep] at returns
+    obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+    exact .breakStmt contains formEq
+  case continueStmt =>
+    simp only [statementFormStep] at returns
+    obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+    exact .continueStmt contains formEq
   all_goals
     simp only [statementFormStep] at returns
     exact (EvalM.returns_refuse returns).elim
@@ -696,13 +1031,18 @@ theorem statementFormStep_returns {frame : Frame}
 theorem statementFormStep_faults {frame : Frame}
     {evalExpression : ExpressionId → EvalM Value}
     {evalStatements : Frame → List StatementId → EvalM StatementResult}
+    {evalItems : List ForItemForm → EvalM ItemResult}
+    {evalLoop : Frame → ExpressionId → List ForItemForm → List StatementId →
+      EvalM StatementResult}
     (expressionSound : ∀ id, ExpressionSoundAt frame id (evalExpression id))
     (statementsSound : StatementsSound evalStatements)
+    (itemsSound : ∀ items, ForItemsSoundAt frame items (evalItems items))
+    (loopSound : LoopSound evalLoop)
     {id : StatementId} {node : StatementNode} (contains : ContainsStatement frame.source id node)
     {form : StatementForm} (formEq : node.form = form) {before after : Heap}
     {reason : SemanticFault}
-    (faults : (statementFormStep frame evalExpression evalStatements form).Faults before
-      reason after) :
+    (faults : (statementFormStep frame evalExpression evalStatements evalItems evalLoop
+      form).Faults before reason after) :
     StatementFaults frame.program frame.context frame.evidence frame.source
       frame.environment before id reason after := by
   cases form
@@ -792,28 +1132,48 @@ theorem statementFormStep_faults {frame : Frame}
             bodyFault
       · exact (EvalM.faults_pure.mp faults).elim
       · exact (EvalM.faults_refuse.mp faults).elim
+  case forLoop initializer condition post body =>
+    simp only [statementFormStep, EvalM.faults_bind, EvalM.faults_pure, and_false,
+      exists_false, or_false] at faults
+    rcases faults with initializerFaults | ⟨loop, initialized, initializerReturns, loopFaults⟩
+    · obtain ⟨finalContext, fault⟩ := (itemsSound initializer).2 _ _ _ initializerFaults
+      exact .forInitializer contains formEq fault
+    · exact .forIteration contains formEq ((itemsSound initializer).1 _ _ _ initializerReturns)
+        ((loopSound ⟨frame.program, loop.1, frame.evidence, frame.source, loop.2⟩ condition
+          post body).2 _ _ _ loopFaults)
+  case whileLoop condition body =>
+    simp only [statementFormStep, EvalM.faults_bind, EvalM.faults_pure, and_false,
+      exists_false, or_false] at faults
+    exact .whileIteration contains formEq
+      (whileFaults_of_forLoop ((loopSound frame condition [] body).2 _ _ _ faults) rfl)
+  case breakStmt => simp only [statementFormStep, EvalM.faults_pure] at faults
+  case continueStmt => simp only [statementFormStep, EvalM.faults_pure] at faults
   all_goals
     simp only [statementFormStep, EvalM.faults_refuse] at faults
 
 theorem statementStep_sound {evalExpression : Frame → ExpressionId → EvalM Value}
     {evalStatements : Frame → List StatementId → EvalM StatementResult}
+    {evalLoop : Frame → ExpressionId → List ForItemForm → List StatementId →
+      EvalM StatementResult}
     (expressionSound : ExpressionSound evalExpression)
-    (statementsSound : StatementsSound evalStatements) :
+    (statementsSound : StatementsSound evalStatements) (loopSound : LoopSound evalLoop) :
     StatementSound (fun frame id =>
-      statementStep frame (evalExpression frame) evalStatements id) := by
+      statementStep frame (evalExpression frame) evalStatements
+        (forItemsStep evalExpression frame) evalLoop id) := by
   intro frame id
+  have itemsSound := fun items => forItemsStep_sound expressionSound items frame
   constructor
   · intro before result after returns
     simp only [statementStep, EvalM.returns_bind, EvalM.returns_require] at returns
     obtain ⟨node, _, ⟨found, rfl⟩, returns⟩ := returns
-    exact statementFormStep_returns (expressionSound frame) statementsSound
-      (lookupStatement?_sound found) rfl returns
+    exact statementFormStep_returns (expressionSound frame) statementsSound itemsSound
+      loopSound (lookupStatement?_sound found) rfl returns
   · intro before reason after faults
     simp only [statementStep, EvalM.faults_bind, EvalM.faults_require, EvalM.returns_require,
       false_or] at faults
     obtain ⟨node, _, ⟨found, rfl⟩, faults⟩ := faults
-    exact statementFormStep_faults (expressionSound frame) statementsSound
-      (lookupStatement?_sound found) rfl faults
+    exact statementFormStep_faults (expressionSound frame) statementsSound itemsSound
+      loopSound (lookupStatement?_sound found) rfl faults
 
 theorem statementsStep_sound {evalStatement : Frame → StatementId → EvalM StatementResult}
     {evalStatements : Frame → List StatementId → EvalM StatementResult}
@@ -996,21 +1356,23 @@ theorem bodyStep_sound
 
 /-! ## The fixed point -/
 
-/-- `fixpoint_induct` of one of the evaluator's functions at the seven statements. -/
+/-- `fixpoint_induct` of one of the evaluator's functions at the eight statements. -/
 local macro "evaluator_sound" principle:ident : term =>
   `($principle ExpressionSound FormSound BodySound FunctionStatementsSound StatementSound
-      StatementsSound ExpressionsSound
+      LoopSound StatementsSound ExpressionsSound
       (admissible_sound₂ _ _) (admissible_sound₃ _ _) (admissible_sound₄ _ _)
-      (admissible_sound₂ _ _) (admissible_sound₂ _ _) (admissible_sound₂ _ _)
-      (admissible_sound₂ _ _)
+      (admissible_sound₂ _ _) (admissible_sound₂ _ _) (admissible_sound₄ _ _)
+      (admissible_sound₂ _ _) (admissible_sound₂ _ _)
       (fun _ formSound => expressionStep_sound formSound)
       (fun _ _ _ expressionSound invokeSound expressionsSound =>
         formStep_sound expressionSound expressionsSound invokeSound)
       (fun _ functionStatementsSound => bodyStep_sound functionStatementsSound)
       (fun _ _ _ expressionSound functionStatementsSound statementSound =>
         functionStatementsStep_sound expressionSound functionStatementsSound statementSound)
-      (fun _ _ expressionSound statementsSound =>
-        statementStep_sound expressionSound statementsSound)
+      (fun _ _ _ expressionSound loopSound statementsSound =>
+        statementStep_sound expressionSound statementsSound loopSound)
+      (fun _ _ _ expressionSound loopSound statementsSound =>
+        loopStep_sound_all expressionSound statementsSound loopSound)
       (fun _ _ statementSound statementsSound =>
         statementsStep_sound statementSound statementsSound)
       (fun _ _ expressionSound expressionsSound frame ids =>
@@ -1027,6 +1389,9 @@ theorem evalStatement_sound : StatementSound evalStatement :=
 
 theorem evalStatements_sound : StatementsSound evalStatements :=
   evaluator_sound evalStatements.fixpoint_induct
+
+theorem evalLoop_sound : LoopSound evalLoop :=
+  evaluator_sound evalLoop.fixpoint_induct
 
 theorem evalFunctionStatements_sound : FunctionStatementsSound evalFunctionStatements :=
   evaluator_sound evalFunctionStatements.fixpoint_induct
@@ -1113,6 +1478,25 @@ theorem evalFunctionStatements_fault {frame : Frame} {ids : List StatementId}
       FunctionStatementsFault frame.program frame.context frame.evidence frame.source
         frame.environment before ids finalContext reason after :=
   (evalFunctionStatements_sound frame ids).2 before reason after faults
+
+/-- A run of a loop after its header's initializer that returns is a derivation of
+`ForLoopExecutes` at the loop's own context, which the result keeps. -/
+theorem evalLoop_executes {frame : Frame} {condition : ExpressionId}
+    {post : List ForItemForm} {body : List StatementId} {before after : Heap}
+    {result : StatementResult}
+    (returns : (evalLoop frame condition post body).Returns before result after) :
+    result.1 = frame.context ∧
+      ForLoopExecutes frame.program frame.context frame.evidence frame.source
+        frame.environment before condition post body frame.context result.2 after :=
+  (evalLoop_sound frame condition post body).1 before result after returns
+
+theorem evalLoop_faults {frame : Frame} {condition : ExpressionId}
+    {post : List ForItemForm} {body : List StatementId} {before after : Heap}
+    {reason : SemanticFault}
+    (faults : (evalLoop frame condition post body).Faults before reason after) :
+    ForLoopFaults frame.program frame.context frame.evidence frame.source
+      frame.environment before condition post body reason after :=
+  (evalLoop_sound frame condition post body).2 before reason after faults
 
 /-- A run of a body's instance under a dictionary on argument values that returns `result`
 is a derivation of `BodyInvokes`. -/

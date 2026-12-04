@@ -4,8 +4,9 @@ import Solcore.Prove.Eval.Statement
 # The evaluator
 
 `evalExpression`, `evalForm`, `evalExpressions`, `evalStatement`, `evalStatements`,
-`evalFunctionStatements` and `invokeBody` are one `partial_fixpoint`, each the step function
-of `Expression` or `Statement` applied to the others. A run that does not end has no outcome.
+`evalLoop`, `evalFunctionStatements` and `invokeBody` are one `partial_fixpoint`, each the
+step function of `Expression` or `Statement` applied to the others. A run that does not end
+has no outcome.
 
 The equations below are what a proof about a program rewrites with. Each fires on a known
 node, a known form or a known list only, so `simp` with them stops; the equations that
@@ -45,7 +46,17 @@ partial_fixpoint
 
 /-- The context after a statement occurrence, its control outcome and the heap after it. -/
 def evalStatement (frame : Frame) (id : StatementId) : EvalM StatementResult :=
-  statementStep frame (evalExpression frame) evalStatements id
+  statementStep frame (evalExpression frame) evalStatements
+    (forItemsStep evalExpression frame) evalLoop id
+partial_fixpoint
+
+/-- A loop after the initializer of its header: rounds of the condition, the body and the
+post items, until the condition is false or the body leaves. -/
+def evalLoop (frame : Frame) (condition : ExpressionId) (post : List ForItemForm)
+    (body : List StatementId) : EvalM StatementResult :=
+  loopStep frame (evalExpression frame) (evalStatements frame)
+    (forItemsStep evalExpression frame) (evalLoop frame condition post body) condition post
+    body
 partial_fixpoint
 
 /-- A list of statements, up to the first that does not fall through. -/
@@ -67,9 +78,18 @@ partial_fixpoint
 
 end
 
+/-- The items of a `for` header under a frame. -/
+def evalForItems (frame : Frame) (items : List ForItemForm) : EvalM ItemResult :=
+  forItemsStep evalExpression frame items
+
+/-- One item of a `for` header under a frame. -/
+def evalForItem (frame : Frame) (item : ForItemForm) : EvalM ItemResult :=
+  forItemStep frame (evalExpression frame) item
+
 /-- A statement form under a frame. -/
 def evalStatementForm (frame : Frame) (form : StatementForm) : EvalM StatementResult :=
-  statementFormStep frame (evalExpression frame) evalStatements form
+  statementFormStep frame (evalExpression frame) evalStatements (evalForItems frame) evalLoop
+    form
 
 /-- The function that an instantiation names, under a dictionary on argument values. -/
 def applyFunction (program : SourceSemantics.Program)
@@ -294,6 +314,7 @@ theorem evalStatement_of_lookup {program : SourceSemantics.Program}
       evalStatementForm ⟨program, context, evidence, source, environment⟩ node.form := by
   rw [evalStatement.eq_1, statementStep, evalStatementForm]
   simp only [found, require_some, pure_bind]
+  rfl
 
 /-- A `let` without an initializer, whose extended context is known. -/
 theorem evalStatementForm_letUninitialized {program : SourceSemantics.Program}
@@ -402,6 +423,31 @@ theorem evalStatementForm_match {program : SourceSemantics.Program}
   simp only [found, require_some, pure_bind]
   rfl
 
+theorem evalStatementForm_forLoop (frame : Frame) (initializer : List ForItemForm)
+    (condition : ExpressionId) (post : List ForItemForm) (body : List StatementId) :
+    evalStatementForm frame (.forLoop initializer condition post body) = (do
+      let loop ← evalForItems frame initializer
+      let result ← evalLoop
+        ⟨frame.program, loop.1, frame.evidence, frame.source, loop.2⟩ condition post body
+      pure (leave frame result)) := by
+  rw [evalStatementForm, statementFormStep]
+
+theorem evalStatementForm_whileLoop (frame : Frame) (condition : ExpressionId)
+    (body : List StatementId) :
+    evalStatementForm frame (.whileLoop condition body) = (do
+      let result ← evalLoop frame condition [] body
+      pure (leave frame result)) := by
+  rw [evalStatementForm, statementFormStep]
+
+theorem evalStatementForm_break (frame : Frame) :
+    evalStatementForm frame .breakStmt = pure (frame.context, .breaking frame.environment) := by
+  rw [evalStatementForm, statementFormStep]
+
+theorem evalStatementForm_continue (frame : Frame) :
+    evalStatementForm frame .continueStmt =
+      pure (frame.context, .continuing frame.environment) := by
+  rw [evalStatementForm, statementFormStep]
+
 theorem evalStatements_nil (frame : Frame) :
     evalStatements frame [] = pure (frame.context, .fallthrough frame.environment) := by
   rw [evalStatements.eq_1, statementsStep]
@@ -448,6 +494,86 @@ theorem evalFunctionStatements_cons (frame : Frame) (id following : StatementId)
             ⟨frame.program, result.1, frame.evidence, frame.source, next⟩ (following :: rest)
       | _ => pure result) := by
   rw [evalFunctionStatements.eq_1]
+  rfl
+
+/-! ## Unfolding: loops -/
+
+theorem evalForItems_nil (frame : Frame) :
+    evalForItems frame [] = pure (frame.context, frame.environment) := by
+  rw [evalForItems, forItemsStep]
+
+theorem evalForItems_cons (frame : Frame) (item : ForItemForm) (items : List ForItemForm) :
+    evalForItems frame (item :: items) = (do
+      let result ← evalForItem frame item
+      evalForItems ⟨frame.program, result.1, frame.evidence, frame.source, result.2⟩ items) := by
+  rw [evalForItems, forItemsStep]
+  rfl
+
+/-- A `let` without an initializer among a header's items, whose extended context is known. -/
+theorem evalForItem_letUninitialized {program : SourceSemantics.Program}
+    {context : SourceSemantics.Context} {evidence : EvidenceEnvironment} {source : TypedSource}
+    {environment : Environment}
+    {binder : TypedBinder} {extended : SourceSemantics.Context}
+    (extends_ : extendBinder? source.owner context binder = some extended) :
+    evalForItem ⟨program, context, evidence, source, environment⟩ (.letDecl binder none) = (do
+      let location ← allocate binder.scheme.body none
+      pure (extended, (binder.id, location) :: environment)) := by
+  rw [evalForItem, forItemStep]
+  simp only [extends_, require_some, pure_bind]
+
+/-- A `let` with an initializer among a header's items, whose extended context is known. -/
+theorem evalForItem_letInitialized {program : SourceSemantics.Program}
+    {context : SourceSemantics.Context} {evidence : EvidenceEnvironment} {source : TypedSource}
+    {environment : Environment}
+    {binder : TypedBinder} {initializer : ExpressionId} {extended : SourceSemantics.Context}
+    (extends_ : extendBinder? source.owner context binder = some extended) :
+    evalForItem ⟨program, context, evidence, source, environment⟩
+        (.letDecl binder (some initializer)) = (do
+      let value ← evalExpression ⟨program, context, evidence, source, environment⟩ initializer
+      let location ← allocate binder.scheme.body (some value)
+      pure (extended, (binder.id, location) :: environment)) := by
+  rw [evalForItem, forItemStep]
+  simp only [extends_, require_some, pure_bind]
+
+theorem evalForItem_expression (frame : Frame) (expression : ExpressionId) :
+    evalForItem frame (.expression expression) = (do
+      let _ ← evalExpression frame expression
+      pure (frame.context, frame.environment)) := by
+  rw [evalForItem, forItemStep]
+
+theorem evalForItem_assign (frame : Frame) (assignment : AssignmentResolution)
+    (rhs : ExpressionId) :
+    evalForItem frame (.assignValue assignment .equal rhs) = (do
+      let target ← resolveLocal frame assignment.target
+      let value ← evalExpression frame rhs
+      writeLocal target.1 target.2.type value
+      pure (frame.context, frame.environment)) := by
+  rw [evalForItem, forItemStep]
+  simp only [decide_true, test_true, pure_bind]
+
+/-- One round of a loop: the condition, the body, the post items and the loop again. A proof
+rewrites with it once for each round it reasons about; as a `simp` lemma it would unfold the
+loop inside its own right side without end. -/
+theorem evalLoop_round (frame : Frame) (condition : ExpressionId) (post : List ForItemForm)
+    (body : List StatementId) :
+    evalLoop frame condition post body = (do
+      let chosen ← evalExpression frame condition
+      match chosen with
+      | .bool false => pure (frame.context, .fallthrough frame.environment)
+      | .bool true => do
+          let result ← evalStatements frame body
+          match result.2 with
+          | .fallthrough _ => do
+              let _ ← evalForItems frame post
+              evalLoop frame condition post body
+          | .continuing _ => do
+              let _ ← evalForItems frame post
+              evalLoop frame condition post body
+          | .breaking _ => pure (frame.context, .fallthrough frame.environment)
+          | .returned value => pure (frame.context, .returned value)
+          | .fault _ => refuse (.failed "outcome of a body")
+      | _ => refuse (.failed "condition")) := by
+  conv => lhs; rw [evalLoop.eq_1]
   rfl
 
 /-! ## Unfolding: bodies -/

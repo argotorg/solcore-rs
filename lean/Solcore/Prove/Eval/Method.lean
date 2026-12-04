@@ -11,16 +11,19 @@ under, and `selectMethod?_sound`: the result satisfies `MethodSelected`.
 The steps are the premises of `MethodSelected.intro`. The primary requirement's evidence is
 closed with the caller's dictionary and names an implementation; the catalog gives that
 implementation, the goal's trait, the implementation's method of the call's name and its
-definition (`methodEntry?`); matching the implementation's head against the goal gives the
-substitution of its parameters (`implementationSubstitution?`); the call's other requirements
+definition (`methodEntry?`); matching the implementation's head against the goal, and its
+`where` predicates against the goals of the evidence's premises for a parameter that the
+head does not name, gives the substitution of its parameters
+(`implementationSubstitution?`); the call's other requirements
 produce the evidence of the method's own predicates; and each assumption of the body gets
 its entry from that evidence, from the premises of the primary's, or from the caller
 (`assemble?`).
 
 First candidates, each in a function of its own: `findImplementation?`, `findTrait?`,
-`findMethod?`, `findMethodDefinition?` (the first of a list with an identity or a name), and
+`findMethod?`, `findMethodDefinition?` (the first of a list with an identity or a name),
 `originate?` (the first subtree of the first root that proves an assumption, and the
-caller's entry where no root has one).
+caller's entry where no root has one), and `matchPremises` of `Evidence` (the first premise
+that gives a replacement for a parameter outside the head).
 -/
 
 set_option autoImplicit false
@@ -127,13 +130,15 @@ theorem methodEntry?_sound {program : SourceSemantics.Program} {goal : ProgramPr
 /-! ## The substitution of an implementation's parameters -/
 
 /-- The substitution of an implementation's parameters at which its head is the goal, in the
-order of the parameters: matching the head against the goal proposes it, and it is tested. -/
+order of the parameters: matching the head against the goal, and then the `where` predicates
+against the goals of the evidence's premises, proposes it, and it is tested. -/
 def implementationSubstitution? (implementation : ProgramImplementationSignature)
-    (goal : ProgramPredicate) : Option TypeSystem.ParameterSubstitution :=
-  match (matchType implementation.head.subject goal.subject ⟨[], []⟩).bind
-      (matchTypes implementation.head.arguments goal.arguments) with
+    (goal : ProgramPredicate) (premiseGoals : List ProgramPredicate) :
+    Option TypeSystem.ParameterSubstitution :=
+  match matchPredicate implementation.head goal ⟨[], []⟩ with
   | none => none
-  | some bound =>
+  | some headBound =>
+      let bound := matchPremises implementation.wherePredicates premiseGoals headBound
       let substitution := implementation.parameters.filterMap fun parameter =>
         (TypeSystem.ParameterSubstitution.lookup? bound.parameters parameter).map
           fun replacement => (parameter, replacement)
@@ -144,8 +149,10 @@ def implementationSubstitution? (implementation : ProgramImplementationSignature
       else none
 
 theorem implementationSubstitution?_sound {implementation : ProgramImplementationSignature}
-    {goal : ProgramPredicate} {substitution : TypeSystem.ParameterSubstitution}
-    (found : implementationSubstitution? implementation goal = some substitution) :
+    {goal : ProgramPredicate} {premiseGoals : List ProgramPredicate}
+    {substitution : TypeSystem.ParameterSubstitution}
+    (found : implementationSubstitution? implementation goal premiseGoals =
+      some substitution) :
     ImplementationHeadDetermines implementation goal substitution := by
   unfold implementationSubstitution? at found
   split at found
@@ -300,9 +307,9 @@ evidence of a call's primary requirement proves and the call's other requirement
 def selectEntry? (program : SourceSemantics.Program) (context : SourceSemantics.Context)
     (callerEvidence : EvidenceEnvironment) (methodArguments : List TypeSystem.Ty)
     (methodRequirements : List RequirementId) (goal : ProgramPredicate)
-    (closedEvidence : TraitEvidence) (entry : MethodEntry) :
-    Option (BodyInstance × EvidenceEnvironment) :=
-  match implementationSubstitution? entry.implementation goal with
+    (closedEvidence : TraitEvidence) (premiseGoals : List ProgramPredicate)
+    (entry : MethodEntry) : Option (BodyInstance × EvidenceEnvironment) :=
+  match implementationSubstitution? entry.implementation goal premiseGoals with
   | none => none
   | some headSubstitution =>
       let substitution := methodInstantiation headSubstitution entry.method methodArguments
@@ -340,7 +347,8 @@ def selectMethod? (program : SourceSemantics.Program) (context : SourceSemantics
               | some entry =>
                   selectEntry? program context callerEvidence methodArguments
                     methodRequirements goal
-                    (.implementation goal (.declaration implementationId) premises) entry
+                    (.implementation goal (.declaration implementationId) premises)
+                    (premises.map TraitEvidence.goal) entry
               | none => none
           | _ => none
 

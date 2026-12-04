@@ -7,14 +7,15 @@ import Solcore.Prove.Eval.Pattern
 One step of the evaluator at a statement occurrence, at a list of statements, at the
 statements of a function and at a body's instance, each a function of the evaluator's own
 functions, which `Evaluator` ties into a fixed point. Main declarations: `statementStep`,
-`statementFormStep`, `statementsStep`, `functionStatementsStep`, `bodyStep`, and the steps
-without recursion with what their runs show.
+`statementFormStep`, `statementsStep`, `functionStatementsStep`, `loopStep`, `forItemsStep`,
+`bodyStep`, and the steps without recursion with what their runs show.
 
 Covered: `let` of a monomorphic binder with and without an initializer, `return`, an
-expression statement, `=` to a local, `if`, a block, and `match` of one scrutinee over
-constructor, tuple, Boolean, integer, binder and wildcard patterns. Refused with
-`Refusal.notCovered`: a generalized binder, a compound assignment, an assignment to a
-projection, `~=`, loops, `break` and `continue`.
+expression statement, `=` to a local, `if`, a block, `match` of one scrutinee over
+constructor, tuple, Boolean, integer, binder and wildcard patterns, `for` with header items
+that are a `let`, an expression or `=` to a local, `while`, `break` and `continue`. Refused
+with `Refusal.notCovered`: a generalized binder, a compound assignment, an assignment to a
+projection and `~=`.
 
 A statement's result is the context after it and the control outcome of the semantics. No
 step here starts a fault: a fault of a run comes from an expression below.
@@ -31,6 +32,9 @@ open Solcore.SourceSemantics.Dynamic
 
 /-- The context after a statement, and its control outcome. -/
 abbrev StatementResult := SourceSemantics.Context × ControlOutcome
+
+/-- The context and the environment after an item of a loop's header. -/
+abbrev ItemResult := SourceSemantics.Context × Environment
 
 /-! ## Steps without recursion -/
 
@@ -76,10 +80,73 @@ def leave (frame : Frame) (result : StatementResult) : StatementResult :=
 
 /-! ## The step functions -/
 
+/-- One item of a `for` header. -/
+def forItemStep (frame : Frame) (evalExpression : ExpressionId → EvalM Value) :
+    ForItemForm → EvalM ItemResult
+  | .letDecl binder none => do
+      let extended ← require (extendBinder? frame.source.owner frame.context binder)
+        (.notCovered "binder of a let")
+      let location ← allocate binder.scheme.body none
+      pure (extended, (binder.id, location) :: frame.environment)
+  | .letDecl binder (some initializer) => do
+      let extended ← require (extendBinder? frame.source.owner frame.context binder)
+        (.notCovered "binder of a let")
+      let value ← evalExpression initializer
+      let location ← allocate binder.scheme.body (some value)
+      pure (extended, (binder.id, location) :: frame.environment)
+  | .expression expression => do
+      let _ ← evalExpression expression
+      pure (frame.context, frame.environment)
+  | .assignValue assignment operator rhs => do
+      test (decide (operator = .equal)) (.notCovered "compound assignment")
+      let target ← resolveLocal frame assignment.target
+      let value ← evalExpression rhs
+      writeLocal target.1 target.2.type value
+      pure (frame.context, frame.environment)
+  | .assignBitNot _ => refuse (.notCovered "bitwise-not assignment")
+
+/-- The items of a `for` header, left to right, each under the context and the environment
+that the one before leaves. -/
+def forItemsStep (evalExpression : Frame → ExpressionId → EvalM Value) :
+    Frame → List ForItemForm → EvalM ItemResult
+  | frame, [] => pure (frame.context, frame.environment)
+  | frame, item :: items => do
+      let result ← forItemStep frame (evalExpression frame) item
+      forItemsStep evalExpression
+        ⟨frame.program, result.1, frame.evidence, frame.source, result.2⟩ items
+
+/-- One round of a loop: the condition, the body, the post items of the header, and the loop
+again. The post items run under the loop's own frame, and what they bind is dropped. -/
+def loopStep (frame : Frame) (evalExpression : ExpressionId → EvalM Value)
+    (evalStatements : List StatementId → EvalM StatementResult)
+    (evalItems : List ForItemForm → EvalM ItemResult) (again : EvalM StatementResult)
+    (condition : ExpressionId) (post : List ForItemForm) (body : List StatementId) :
+    EvalM StatementResult := do
+  let chosen ← evalExpression condition
+  match chosen with
+  | .bool false => pure (frame.context, .fallthrough frame.environment)
+  | .bool true => do
+      let result ← evalStatements body
+      match result.2 with
+      | .fallthrough _ => do
+          let _ ← evalItems post
+          again
+      | .continuing _ => do
+          let _ ← evalItems post
+          again
+      | .breaking _ => pure (frame.context, .fallthrough frame.environment)
+      | .returned value => pure (frame.context, .returned value)
+      | .fault _ => refuse (.failed "outcome of a body")
+  | _ => refuse (.failed "condition")
+
 /-- One statement form. A nested list of statements runs at the frame it is given, which for
-the arm of a `match` holds the pattern's binders. -/
+the arm of a `match` holds the pattern's binders, and a `for` loop at the frame that the
+initializer of its header leaves. A `while` loop is the loop without post items. -/
 def statementFormStep (frame : Frame) (evalExpression : ExpressionId → EvalM Value)
-    (evalStatements : Frame → List StatementId → EvalM StatementResult) :
+    (evalStatements : Frame → List StatementId → EvalM StatementResult)
+    (evalItems : List ForItemForm → EvalM ItemResult)
+    (evalLoop : Frame → ExpressionId → List ForItemForm → List StatementId →
+      EvalM StatementResult) :
     StatementForm → EvalM StatementResult
   | .letDecl binder none => do
       let extended ← require (extendBinder? frame.source.owner frame.context binder)
@@ -140,17 +207,26 @@ def statementFormStep (frame : Frame) (evalExpression : ExpressionId → EvalM V
       | some .noBranch => pure (frame.context, .fallthrough frame.environment)
       | none => refuse (.notCovered "pattern")
   | .assignBitNot _ => refuse (.notCovered "bitwise-not assignment")
-  | .forLoop _ _ _ _ => refuse (.notCovered "loop")
-  | .whileLoop _ _ => refuse (.notCovered "loop")
-  | .breakStmt => refuse (.notCovered "break")
-  | .continueStmt => refuse (.notCovered "continue")
+  | .forLoop initializer condition post body => do
+      let loop ← evalItems initializer
+      let result ← evalLoop
+        ⟨frame.program, loop.1, frame.evidence, frame.source, loop.2⟩ condition post body
+      pure (leave frame result)
+  | .whileLoop condition body => do
+      let result ← evalLoop frame condition [] body
+      pure (leave frame result)
+  | .breakStmt => pure (frame.context, .breaking frame.environment)
+  | .continueStmt => pure (frame.context, .continuing frame.environment)
 
 /-- One statement occurrence: its node, then its form. -/
 def statementStep (frame : Frame) (evalExpression : ExpressionId → EvalM Value)
-    (evalStatements : Frame → List StatementId → EvalM StatementResult) (id : StatementId) :
+    (evalStatements : Frame → List StatementId → EvalM StatementResult)
+    (evalItems : List ForItemForm → EvalM ItemResult)
+    (evalLoop : Frame → ExpressionId → List ForItemForm → List StatementId →
+      EvalM StatementResult) (id : StatementId) :
     EvalM StatementResult := do
   let node ← require (frame.source.lookupStatement? id) (.failed "statement occurrence")
-  statementFormStep frame evalExpression evalStatements node.form
+  statementFormStep frame evalExpression evalStatements evalItems evalLoop node.form
 
 /-- A list of statements: the rest runs under the context and the environment that the first
 leaves, and only if the first falls through. -/
@@ -212,17 +288,85 @@ def bodyStep
 
 open Lean.Order in
 @[partial_fixpoint_monotone]
+theorem monotone_forItemStep {γ : Type} [PartialOrder γ] (frame : Frame) (item : ForItemForm)
+    (evalExpression : γ → ExpressionId → EvalM Value)
+    (expressionMonotone : monotone evalExpression) :
+    monotone (fun recursion => forItemStep frame (evalExpression recursion) item) := by
+  unfold forItemStep
+  repeat' first
+    | exact monotone_apply _ _ expressionMonotone
+    | monotonicity
+
+open Lean.Order in
+theorem monotone_forItemsStep_at {γ : Type} [PartialOrder γ]
+    (evalExpression : γ → Frame → ExpressionId → EvalM Value)
+    (expressionMonotone : monotone evalExpression) (items : List ForItemForm) :
+    ∀ frame : Frame,
+      monotone (fun recursion => forItemsStep (evalExpression recursion) frame items) := by
+  induction items with
+  | nil =>
+      intro frame
+      unfold forItemsStep
+      monotonicity
+  | cons item items ih =>
+      intro frame
+      unfold forItemsStep
+      repeat' first
+        | exact ih _
+        | exact monotone_forItemStep _ _ _ (monotone_apply _ _ expressionMonotone)
+        | monotonicity
+
+open Lean.Order in
+@[partial_fixpoint_monotone]
+theorem monotone_forItemsStep {γ : Type} [PartialOrder γ]
+    (evalExpression : γ → Frame → ExpressionId → EvalM Value)
+    (expressionMonotone : monotone evalExpression) (frame : Frame) :
+    monotone (fun recursion => forItemsStep (evalExpression recursion) frame) :=
+  monotone_of_monotone_apply _ fun items =>
+    monotone_forItemsStep_at evalExpression expressionMonotone items frame
+
+open Lean.Order in
+@[partial_fixpoint_monotone]
+theorem monotone_loopStep {γ : Type} [PartialOrder γ] (frame : Frame)
+    (condition : ExpressionId) (post : List ForItemForm) (body : List StatementId)
+    (evalExpression : γ → ExpressionId → EvalM Value)
+    (evalStatements : γ → List StatementId → EvalM StatementResult)
+    (evalItems : γ → List ForItemForm → EvalM ItemResult) (again : γ → EvalM StatementResult)
+    (expressionMonotone : monotone evalExpression)
+    (statementsMonotone : monotone evalStatements) (itemsMonotone : monotone evalItems)
+    (againMonotone : monotone again) :
+    monotone (fun recursion =>
+      loopStep frame (evalExpression recursion) (evalStatements recursion)
+        (evalItems recursion) (again recursion) condition post body) := by
+  unfold loopStep
+  repeat' first
+    | exact monotone_apply _ _ expressionMonotone
+    | exact monotone_apply _ _ statementsMonotone
+    | exact monotone_apply _ _ itemsMonotone
+    | exact againMonotone
+    | monotonicity
+
+open Lean.Order in
+@[partial_fixpoint_monotone]
 theorem monotone_statementFormStep {γ : Type} [PartialOrder γ] (frame : Frame)
     (form : StatementForm) (evalExpression : γ → ExpressionId → EvalM Value)
     (evalStatements : γ → Frame → List StatementId → EvalM StatementResult)
+    (evalItems : γ → List ForItemForm → EvalM ItemResult)
+    (evalLoop : γ → Frame → ExpressionId → List ForItemForm → List StatementId →
+      EvalM StatementResult)
     (expressionMonotone : monotone evalExpression)
-    (statementsMonotone : monotone evalStatements) :
+    (statementsMonotone : monotone evalStatements) (itemsMonotone : monotone evalItems)
+    (loopMonotone : monotone evalLoop) :
     monotone (fun recursion =>
-      statementFormStep frame (evalExpression recursion) (evalStatements recursion) form) := by
+      statementFormStep frame (evalExpression recursion) (evalStatements recursion)
+        (evalItems recursion) (evalLoop recursion) form) := by
   unfold statementFormStep
   repeat' first
     | exact monotone_apply _ _ expressionMonotone
     | exact monotone_apply _ _ (monotone_apply _ _ statementsMonotone)
+    | exact monotone_apply _ _ itemsMonotone
+    | exact monotone_apply _ _
+        (monotone_apply _ _ (monotone_apply _ _ (monotone_apply _ _ loopMonotone)))
     | monotonicity
 
 open Lean.Order in
@@ -230,13 +374,19 @@ open Lean.Order in
 theorem monotone_statementStep {γ : Type} [PartialOrder γ] (frame : Frame) (id : StatementId)
     (evalExpression : γ → ExpressionId → EvalM Value)
     (evalStatements : γ → Frame → List StatementId → EvalM StatementResult)
+    (evalItems : γ → List ForItemForm → EvalM ItemResult)
+    (evalLoop : γ → Frame → ExpressionId → List ForItemForm → List StatementId →
+      EvalM StatementResult)
     (expressionMonotone : monotone evalExpression)
-    (statementsMonotone : monotone evalStatements) :
+    (statementsMonotone : monotone evalStatements) (itemsMonotone : monotone evalItems)
+    (loopMonotone : monotone evalLoop) :
     monotone (fun recursion =>
-      statementStep frame (evalExpression recursion) (evalStatements recursion) id) := by
+      statementStep frame (evalExpression recursion) (evalStatements recursion)
+        (evalItems recursion) (evalLoop recursion) id) := by
   unfold statementStep
   repeat' first
-    | exact monotone_statementFormStep _ _ _ _ expressionMonotone statementsMonotone
+    | exact monotone_statementFormStep _ _ _ _ _ _ expressionMonotone statementsMonotone
+        itemsMonotone loopMonotone
     | monotonicity
 
 open Lean.Order in

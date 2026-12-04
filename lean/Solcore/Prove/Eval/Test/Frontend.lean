@@ -9,8 +9,8 @@ A source text is checked by the frontend and the evaluator runs it from the empt
 `evaluate?` gives the value of the expression that a function returns together with its
 derivation of `ExpressionEvaluates`, and `invoke?` gives what a body does on argument values
 together with its derivation of `BodyInvokes` or of `BodyFaults`. The `#guard`s compare the
-values and the faults, through direct calls and method calls, and say which stop a body with
-a loop gets.
+values and the faults, through direct calls, method calls and loops, and say which stop a
+body with a compound assignment gets.
 -/
 
 set_option autoImplicit false
@@ -80,10 +80,42 @@ def workspace : Workspace.RawWorkspace := {
       "}",
       "function divided(n: word, d: word) returns (word) { return Ratio.ratio(Box.B(n), d); }",
       "function throughValue(n: word, d: word) returns (word) { let f = ratio; return f(n, d); }",
-      "function looping(n: word) returns (word) {",
-      "  for (let i = 0; i < n; i = i + 1) { }",
+      "function summed(n: word) returns (word) {",
+      "  let acc = 0;",
+      "  for (let i = 0; i < n; i = i + 1) { acc = acc + i; }",
+      "  return acc;",
+      "}",
+      "function counted(n: word) returns (word) {",
+      "  let i = 0;",
+      "  while (i < n) { i = i + 1; }",
+      "  return i;",
+      "}",
+      "function skipping(n: word) returns (word) {",
+      "  let acc = 0;",
+      "  for (let i = 0; i < n; i = i + 1) {",
+      "    if (i == 3) { break; }",
+      "    if (i == 1) { continue; }",
+      "    acc = acc + i;",
+      "  }",
+      "  return acc;",
+      "}",
+      "function found(n: word) returns (word) {",
+      "  for (let i = 0; i < n; i = i + 1) { if (i == 2) { return i; } }",
       "  return n;",
-      "}"
+      "}",
+      "function dividing(n: word, d: word) returns (word) {",
+      "  let acc = 0;",
+      "  for (let i = 0; i < n; i = i + 1) { unchecked { acc = acc + n / (d - i); } }",
+      "  return acc;",
+      "}",
+      "function bumped(x: word) returns (word) { x = x + 1; return x; }",
+      "function both(a: bool, b: bool) returns (word) {",
+      "  match (a, b) { case (true, true) { return 1; } case (_, _) { return 0; } }",
+      "}",
+      "struct Pair { first: word; second: word; }",
+      "function second(p: Pair) returns (word) { return p.second; }",
+      "function viaMember(n: word) returns (word) { return second(Pair(1, n)); }",
+      "function compound(n: word) returns (word) { n += 1; return n; }"
     ]
   }]
   externalLibraries := []
@@ -226,8 +258,30 @@ def refusal? (name : String) (arguments : List Value) : Option Refusal := do
   | some (.error (.refused why), _) => some why
   | _ => none
 
-#guard match refusal? "looping" [word 2] with
-  | some (.notCovered what) => what == "loop"
+-- A `for` loop with a `let` and an assignment in its header, and a `while` loop.
+#guard isWord 10 (result? "summed" [word 5])
+#guard isWord 0 (result? "summed" [word 0])
+#guard isWord 5 (result? "counted" [word 5])
+
+-- `continue` skips the round of `1` and `break` leaves at `3`; a `return` leaves the loop
+-- and the function.
+#guard isWord 2 (result? "skipping" [word 9])
+#guard isWord 2 (result? "found" [word 9])
+#guard isWord 1 (result? "found" [word 1])
+
+-- A panic in the second round of a loop reaches the top.
+#guard match fault? "dividing" [word 3, word 1] with
+  | some (.panic code) => code == 0x12
+  | _ => false
+
+-- An assignment to a parameter, a `match` on a tuple with tuple patterns, and a field.
+#guard isWord 6 (result? "bumped" [word 5])
+#guard isWord 1 (result? "both" [.bool true, .bool true])
+#guard isWord 0 (result? "both" [.bool true, .bool false])
+#guard isWord 5 (result? "viaMember" [word 5])
+
+#guard match refusal? "compound" [word 2] with
+  | some (.notCovered what) => what == "compound assignment"
   | _ => false
 
 end Solcore.Prove.Eval.Test.Frontend
