@@ -44,9 +44,12 @@ its callee laws.
 
 ## Contract results
 
-`Solcore.Prove.Tactic.ERC20.Every` exports the five MiniERC20 results. The contract
-defines its state updates, fields and method specifications. `Returns.atEntry` supplies
-existence, agreement of every successful run and exclusion of faults. `Reverts.atEntry`
-supplies the revert and exclusion of success, under the program's method exclusion laws.
-See `Tactic/Test/SecondContract.lean` for a complete field-read proof over Ownable.
-The builtin Int method entry awaits evaluator support.
+The user project in `examples/erc20` imports its generated `Sol.Main` and supplies
+its fields, state updates and method specifications. `Returns.atEntry` and
+`Reverts.atEntry` give the every-run forms using the load's `faultCatalog` and
+the program's method exclusion laws. `Tactic/Test/SecondContract.lean` gives a
+field-read proof over Ownable.
+
+`solcore_prepare` also prepares a builtin Int implementation's `fromInteger`
+body directly, with the context specified by `FromIntegerMethodSelected`.
+Literal dispatch to that body still awaits evaluator support.

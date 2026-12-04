@@ -1,8 +1,9 @@
-import Solcore.Prove.Tactic.ERC20.Every
+import Main.Every
 
-namespace Solcore.Prove.Tactic.Test.ERC20
-open Solcore.Prove.Tactic.ERC20
-open SourceSemantics Dynamic Eval
+open Solcore Solcore.Prove
+
+namespace MiniERC20
+open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
 
 -- A further method on the same contract, using its existing owner field.
@@ -75,7 +76,6 @@ example (src dst amount : Word) (h : Heap) (low : balanceOf h.evm src < amount) 
   rw [eq] at ok
   simp at ok
 
-open StdLaws
 
 /-- The source-balance require can pass while the destination addition panics with Panic(0x11). -/
 example (dst amount : Word) (s : Evm.State) (slots : balanceSlot (Evm.caller s) ≠ balanceSlot dst)
@@ -85,29 +85,28 @@ example (dst amount : Word) (s : Evm.State) (slots : balanceSlot (Evm.caller s) 
   apply reverts_of_found_fault
   intro h start
   subst s
-  have caller := (AssemblyLaws.of_extends ext).caller
   have distinct := Ne.symm slots
   simp only [balanceOf, balanceSlot] at distinct bal overflow
   solcore_run Transfer [StdLaws.checkedResult, checkedState, bal, overflow]
 
-#print axioms StdAssemblyLaws.of_extends
-#print axioms AssemblyLaws.of_extends
-#print axioms approve_every
-#print axioms mint_every
-#print axioms transferFrom_holder_every
-#print axioms transferFrom_allowed_every
-#print axioms transferFrom_insufficient_every
-#print axioms mint_returns
-#print axioms transferFrom_holder
-#print axioms transferFrom_allowed
-#print axioms transferFrom_insufficient
-#print axioms myrequire_reverts
-#print axioms checkedAdd_law
-#print axioms checkedSub_law
+omit ext
+section
+open Determinism
+local instance : FormAdmission := .withFaults
 
-#print axioms approve_law
-#print axioms init_returns
-#print axioms approve_returns
-#print axioms Reverts.noSuccess
+/-- All successes from the same admitted heap agree even on the final private cells. -/
+example (laws : ExclusionLaws Sol.Main.program) (h : Heap) (hp : heapOK h) (spender amount : Word) :
+    let body := Approve.body Sol.Main.program
+    let args := [addressValue spender, uintValue amount]
+    ∃ k, BodyInvokes Sol.Main.program body [] h args (.bool true) k ∧
+      k.evm = afterApprove h.evm (Evm.caller h.evm) spender amount ∧
+      (∀ v k', BodyInvokes Sol.Main.program body [] h args v k' → v = .bool true ∧ k' = k) ∧
+      (∀ reason k', ¬ BodyFaults Sol.Main.program body [] h args reason k') := by
+  have frame := function_frame Sol.Main.faultCatalog.bodies
+    (functionInstance?_sound (Approve.instance_eq _ (.refl _)))
+  obtain ⟨k, found, state, every, safe⟩ := returns_every_heap Sol.Main.faultCatalog laws frame rfl
+    (approve_returns (.refl _) _ spender amount h.evm rfl) rfl hp
+  exact ⟨k, invokeBody_invokes found, state, every, safe⟩
+end
 
-end Solcore.Prove.Tactic.Test.ERC20
+end MiniERC20

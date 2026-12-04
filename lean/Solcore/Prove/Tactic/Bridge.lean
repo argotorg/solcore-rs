@@ -433,6 +433,17 @@ private def prepareBody (name : Name) (p body dict specialized : Expr) (isFuncti
   for site in ← elements (← small (field ``sites src)) do b ← prepareSite b site
   return ⟨name, b.rules, isFunction, (← read).base.constName!⟩
 
+/-- The body in `FromIntegerMethodSelected`. Builtin Int contributes no trait
+assumptions. The implementation and method contribute their own predicates. -/
+def fromIntegerBodyInstance (p : SourceSemantics.Program) (impl : ProgramImplementationSignature)
+    (method : ProgramImplMethodSignature) (definition : MethodDefinition)
+    (subst : TypeSystem.ParameterSubstitution) : BodyInstance where
+  context := declarationContext p.signatures definition.body.owner []
+    ((impl.wherePredicates ++ method.wherePredicates).map (ProgramPredicate.applyParameters subst))
+    (definition.body.solvedRequirements.map (StructuralSubstitution.applySolvedRequirement subst))
+  source := StructuralSubstitution.applyTypedSource subst definition.body.source
+  resultType := subst.apply definition.body.resultType
+
 private def prepare (name owner : Name) (p types evidence : Expr) (library : Load.Loaded)
     (signatureOnly : Bool) : GenM (Option Prepared) := do
   let sig := mkConst (owner ++ `signature)
@@ -455,17 +466,20 @@ private def prepare (name owner : Name) (p types evidence : Expr) (library : Loa
       Load.leanName library.namespaceName fn == owner | throwError "no loaded method {owner}"
     let some (_, implSig) := library.library.implementations.find? (·.1 == impl)
       | throwError "missing implementation {impl}"
-    let .declaration trait := implSig.head.trait | throwError "method of a builtin trait"
-    let some (_, traitId) := library.ids.find? (·.1 == Load.idPlaceholder trait)
-      | throwError "missing trait of {impl}"
     let impl := mkConst (Load.leanName library.namespaceName impl ++ `signature)
-    let entry := mkApp4 (mkConst ``MethodEntry.mk) impl (mkConst (traitId.getPrefix ++ `signature)) sig defn
     let params ← elements (← small (field ``ProgramImplementationSignature.parameters impl))
     let own ← elements (← small (field ``ProgramImplMethodSignature.typeParameters sig))
     unless params.size + own.size == count do throwError "wrong number of method type arguments"
     let subst ← mkAppM ``List.zip #[Load.listExpr (mkConst ``TypeSystem.TypeParameterId) (params ++ own), types]
     let subst ← small subst
-    pure (← dataDef (name ++ `body) (mkApp3 (mkConst ``methodBodyInstance) p entry subst) true, subst)
+    let body ← match implSig.head.trait with
+      | .builtin .int => pure (mkApp5 (mkConst ``fromIntegerBodyInstance) p impl sig defn subst)
+      | .declaration trait => do
+        let some (_, traitId) := library.ids.find? (·.1 == Load.idPlaceholder trait)
+          | throwError "missing trait for {owner}"
+        let entry := mkApp4 (mkConst ``MethodEntry.mk) impl (mkConst (traitId.getPrefix ++ `signature)) sig defn
+        pure (mkApp3 (mkConst ``methodBodyInstance) p entry subst)
+    pure (← dataDef (name ++ `body) body true, subst)
   let src := mkApp2 (mkConst ``StructuralSubstitution.applyTypedSource) subst (mkConst (owner ++ `source))
   return some (← prepareBody name p body dict src function)
 

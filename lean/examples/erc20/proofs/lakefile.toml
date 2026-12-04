@@ -1,0 +1,16 @@
+name = "MiniERC20Proofs"
+defaultTargets = ["Main", "Sol"]
+leanOptions = { warningAsError = true }
+
+[[require]]
+name = "solcore-lean"
+path = "../../.."
+
+[[lean_lib]]
+name = "Main"
+globs = ["Main", "Main.+"]
+
+[[lean_lib]]
+name = "Sol"
+srcDir = ".solcore"
+globs = ["Sol.+"]
