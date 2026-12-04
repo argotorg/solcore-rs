@@ -172,7 +172,8 @@ private theorem statementFinalContext_eq
     | forLoop contains form_eq initializer_executes iterate
     | whileLoop contains form_eq iterate
     | breakStmt contains form_eq
-    | continueStmt contains form_eq =>
+    | continueStmt contains form_eq
+    | assembly contains form_eq _ =>
       have node_eq := containsStatement_unique
         graph.nodeOccurrencesUnique typed_contains contains
       subst typedNode
@@ -324,6 +325,11 @@ private theorem tailExpressionTyping
       subst_vars
       simp_all
   | continueStmt static_contains static_form allowed type_eq =>
+      have node_eq := containsStatement_unique graph.nodeOccurrencesUnique
+        static_contains contains
+      subst_vars
+      simp_all
+  | assembly static_contains static_form locals_word type_eq =>
       have node_eq := containsStatement_unique graph.nodeOccurrencesUnique
         static_contains contains
       subst_vars
@@ -2737,6 +2743,23 @@ mutual
               heap_extends := .refl before
               outcome_typed := .continuing
             }
+    | .assembly contains form_eq executes => by
+        have graph : OccurrenceGraphWellFormed source := runtime.graph
+        rcases
+            Solcore.SourceSemantics.Dynamic.StatementHasType.formTyping typing with
+          ⟨typedNode, typed_contains, form_typing⟩
+        have node_eq := containsStatement_unique graph.nodeOccurrencesUnique
+          typed_contains contains
+        subst typedNode
+        rw [form_eq] at form_typing
+        cases form_typing with
+        | assembly locals_word =>
+            have extension := executes.metadata_extends
+            exact {
+              heap_typed := executes.wellTyped environment_agrees before_typed locals_word
+              heap_extends := extension
+              outcome_typed := .fallthrough (environment_agrees.mono extension)
+            }
     termination_by structural evaluation
 
   private theorem preserveStatementsRec
@@ -3208,6 +3231,11 @@ mutual
         cases control_typing
         rfl
     | .continueStmt contains form_eq => by
+        have control_typing := statementControlFormTyping
+          runtime.graph.nodeOccurrencesUnique typing contains form_eq
+        cases control_typing
+        rfl
+    | .assembly contains form_eq _ => by
         have control_typing := statementControlFormTyping
           runtime.graph.nodeOccurrencesUnique typing contains form_eq
         cases control_typing

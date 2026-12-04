@@ -325,6 +325,7 @@ mutual
         (while_functional cat laws loop f hp)
     | .breakStmt mem form => StatementCases.breakStmt (StatementCases.atForm f.source mem form)
     | .continueStmt mem form => StatementCases.continueStmt (StatementCases.atForm f.source mem form)
+    | .assembly mem form exec => StatementCases.assembly (StatementCases.atForm f.source mem form) exec
   termination_by structural run
 
   theorem statements_functional (cat : ComparisonCatalog p) (laws : SelectionLaws p)

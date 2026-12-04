@@ -161,6 +161,15 @@ deriving instance ToExpr for Syntax.UnaryOp
 deriving instance ToExpr for Syntax.BinaryOp
 deriving instance ToExpr for ExpressionForm
 deriving instance ToExpr for ExpressionNode
+deriving instance ToExpr for Solcore.Evm.Opcode
+deriving instance ToExpr for Solcore.Evm.Yul.Var
+deriving instance ToExpr for Solcore.Evm.Yul.Callee
+deriving instance ToExpr for Solcore.Evm.Yul.Literal
+deriving instance ToExpr for Solcore.Evm.Yul.Expr
+deriving instance ToExpr for Solcore.Evm.Yul.Args
+deriving instance ToExpr for Solcore.Evm.Yul.Stmt
+deriving instance ToExpr for Solcore.Evm.Yul.Cases
+deriving instance ToExpr for Solcore.Evm.Yul.Block
 deriving instance ToExpr for StatementForm
 deriving instance ToExpr for StatementNode
 deriving instance ToExpr for Node

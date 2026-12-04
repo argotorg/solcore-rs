@@ -20,6 +20,7 @@ def Returns (p : SourceSemantics.Program) (body : BodyInstance) (dict : Evidence
 def revertData? : SemanticFault → Option Evm.Bytes
   | .panic code => some (SourceCorePanics.revertData code).data.toList
   | .dirtyHigherBitsForInteger => some SourceCorePanics.dirtyRevertData.data.toList
+  | .halted (.revert bytes) => some bytes
   | _ => none
 
 /-- A fault derivation with these revert bytes, for every initial heap at the given state. -/

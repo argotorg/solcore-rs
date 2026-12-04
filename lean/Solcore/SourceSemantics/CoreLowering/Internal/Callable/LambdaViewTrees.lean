@@ -1623,6 +1623,7 @@ local macro "transport_static" "(" recursor:term "," before:term "," after:term 
       exact .whileLoop (statement_contains $edited $unique contains) form (condition reached.1) (body reached.2) type)
     (fun contains form allowed type _ => .breakStmt (statement_contains $edited $unique contains) form allowed type)
     (fun contains form allowed type _ => .continueStmt (statement_contains $edited $unique contains) form allowed type)
+    (fun contains form localsWord type _ => .assembly (statement_contains $edited $unique contains) form localsWord type)
     (fun _ _ _ => .nil _ _)
     (fun _ ih h => .singleton (ih (by simpa using h)))
     (fun _ _ head tail h => by

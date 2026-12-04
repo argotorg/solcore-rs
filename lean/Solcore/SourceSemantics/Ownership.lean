@@ -161,7 +161,7 @@ def statementInitializedLetBindings : StatementForm → List InitializedLetBindi
         post.flatMap forItemInitializedLetBindings
   | .letDecl _ none | .returnStmt _ | .expression .. | .assignValue .. |
       .assignBitNot _ | .ifThen .. | .block _ | .matchWith _ | .whileLoop .. |
-      .breakStmt | .continueStmt => []
+      .breakStmt | .continueStmt | .assembly .. => []
 
 /-- Every initialized lexical let in node-table order. -/
 def initializedLetBindings (source : TypedSource) : List InitializedLetBinding :=
@@ -241,6 +241,7 @@ statement form. -/
   | whileLoop condition body => rfl
   | breakStmt => rfl
   | continueStmt => rfl
+  | assembly => rfl
 
 @[simp] theorem nodeLocalSchemeTemplateSites_eq_carrier (node : Node) :
     node.localSchemeTemplateSites =
@@ -321,6 +322,7 @@ statement form. -/
   | whileLoop condition body => rfl
   | breakStmt => rfl
   | continueStmt => rfl
+  | assembly => rfl
 
 @[simp] theorem nodeLocalSchemeTemplateIds_eq_carrier (node : Node) :
     node.localSchemeTemplateIds =
