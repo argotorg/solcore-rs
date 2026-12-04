@@ -1,5 +1,5 @@
 import Lean
-import Solcore.Prove.Load.Library
+import Solcore.Prove.Load.PreludeDocument
 import Solcore.Prove.Load.Lookup
 
 /-!
@@ -8,9 +8,11 @@ import Solcore.Prove.Load.Lookup
 `solcore_load <Namespace> from "<file>" hash "<hash>"` reads a K document while the file that
 holds the command is elaborated and adds, under the namespace, a constant for each
 definition's identity, signature, ledger, source and body, the library's program, and the
-facts that its numbering holds (`Numbered`, `ProgramSorted`, and over the library it depends
-on `Program.Extends` and that the two modules differ). `#solcore_left_out <Namespace>` lists
-what the library leaves out.
+facts that its numbering holds (`Numbered`, `ProgramSorted`, and over the libraries under it
+`Program.Extends`, `ProgramApart` and `ProgramDistinct`). A library is loaded on the one it
+depends on, and a library that depends on none on the prelude, which `solcore_load_prelude`
+adds from the loader's own document. `#solcore_left_out <Namespace>` lists what the library
+leaves out, and `solcore_position% <constant>` is a loaded entry's position in its list.
 
 The data is added as definitions the kernel checks and no code is compiled for it, so a
 loaded constant is a term for proofs and not a value to run; `readLibrary` gives the values.
@@ -31,7 +33,7 @@ open Solcore.SourceSemantics
 def libraryKey : Workspace.LibraryId → String
   | .standard => "std"
   | .main => "main"
-  | .external _ => "external"
+  | .external name => "external." ++ name.segment.text
 
 /-- The name that stands for an identity in a term until the identity's constant takes its
 place (`resolveIds`): no identity is written out as a module and a number. -/
@@ -236,8 +238,12 @@ structure Loaded where
   `Program.functions`, and of the methods, in the order of its `Program.methods`. -/
   definitions : Array String
   methods : Array String
-  /-- The constant of its program. -/
+  /-- The constant of its program, and of its own program: the same for a library on no
+  other. -/
   program : Name
+  own : Name
+  /-- The namespaces of the libraries under it, the lowest first. -/
+  under : Array Name
   /-- Each identity's placeholder with its constant: the library's and those of the library
   under it. -/
   ids : Array (Name × Name)
@@ -275,11 +281,28 @@ def proveByReflexivity (constructor : Name) (parameters : Array Lean.Expr) (fiel
 
 /-- The module of a loaded library, as a term. -/
 def moduleExpr (library : Library) : Lean.Expr :=
-  let kind := match library.module.library with
-    | .standard => mkConst ``Workspace.LibraryId.standard
-    | _ => mkConst ``Workspace.LibraryId.main
-  mkApp3 (mkConst ``libraryModule) kind (mkStrLit library.name)
-    (mkApp2 (mkConst ``Eq.refl [Level.one]) (mkConst ``Bool) (mkConst ``Bool.true))
+  let valid := mkApp2 (mkConst ``Eq.refl [Level.one]) (mkConst ``Bool) (mkConst ``Bool.true)
+  let name := mkStrLit library.name
+  match library.module.library with
+  | .standard =>
+      mkApp3 (mkConst ``libraryModule) (mkConst ``Workspace.LibraryId.standard) name valid
+  | .main => mkApp3 (mkConst ``libraryModule) (mkConst ``Workspace.LibraryId.main) name valid
+  | .external _ => mkApp2 (mkConst ``externalModule) name valid
+
+/-- A proof that the program of the libraries in `under` (the lowest first) holds no
+identity of `module`: each library's own program is sorted in a module that differs. -/
+def apartProof (module : Lean.Expr) (under : Array Name) : MetaM Lean.Expr := do
+  let mut lower : Option Lean.Expr := none
+  for ancestor in under do
+    let differ ← mkAppM ``Ne #[module, mkConst (ancestor ++ `module)]
+    let step ← mkAppM ``ProgramSorted.apart
+      #[mkConst (ancestor ++ `sorted), ← mkDecideProof differ]
+    lower := some (← match lower with
+      | none => pure step
+      | some proof => mkAppM ``ProgramApart.extend #[proof, step])
+  match lower with
+  | some proof => pure proof
+  | none => throwError "a library on no other has no library under it"
 
 /-- Add every constant of a library that was read. `base` is the library it is loaded on. -/
 def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded) :
@@ -372,24 +395,35 @@ def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded)
     (listExpr (mkConst ``MethodDefinition)
       (constants (library.methods.map (·.1)) `definition))
   let program := namespaceName ++ `program
-  let ownName ← match base with
-    | none =>
-        addData program (mkConst ``Program) own
-        pure program
-    | some base =>
-        let ownName := namespaceName ++ `own
-        addData ownName (mkConst ``Program) own
-        addData program (mkConst ``Program)
-          (mkApp2 (mkConst ``Program.extend) (mkConst base.program) (mkConst ownName))
-        addFact (namespaceName ++ `extends)
-          (mkApp2 (mkConst ``Program.Extends) (mkConst base.program) (mkConst program))
-          (mkApp2 (mkConst ``Program.extends_extend) (mkConst base.program) (mkConst ownName))
-        let differ ← mkAppM ``Ne #[mkConst moduleName, mkConst (base.namespaceName ++ `module)]
-        addFact (namespaceName ++ `module_ne) differ (← mkDecideProof differ)
-        pure ownName
+  let ownName := if base.isSome then namespaceName ++ `own else program
+  let under := match base with
+    | some base => base.under.push base.namespaceName
+    | none => #[]
+  addData ownName (mkConst ``Program) own
   addFact (namespaceName ++ `sorted)
     (mkApp2 (mkConst ``ProgramSorted) (mkConst moduleName) (mkConst ownName))
     (← proveByReflexivity ``ProgramSorted.mk #[mkConst moduleName, mkConst ownName] 10)
+  let distinct := mkApp (mkConst ``ProgramDistinct) (mkConst program)
+  match base with
+  | none =>
+      addFact (namespaceName ++ `distinct) distinct
+        (← mkAppM ``ProgramSorted.distinct #[mkConst (namespaceName ++ `sorted)])
+  | some base =>
+      -- The library's lists after those of the libraries under it, which hold no identity
+      -- of its module, so that no identity occurs twice.
+      addData program (mkConst ``Program)
+        (mkApp2 (mkConst ``Program.extend) (mkConst base.program) (mkConst ownName))
+      addFact (namespaceName ++ `extends)
+        (mkApp2 (mkConst ``Program.Extends) (mkConst base.program) (mkConst program))
+        (mkApp2 (mkConst ``Program.extends_extend) (mkConst base.program) (mkConst ownName))
+      let differ ← mkAppM ``Ne #[mkConst moduleName, mkConst (base.namespaceName ++ `module)]
+      addFact (namespaceName ++ `module_ne) differ (← mkDecideProof differ)
+      addFact (namespaceName ++ `apart)
+        (mkApp2 (mkConst ``ProgramApart) (mkConst moduleName) (mkConst base.program))
+        (← apartProof (mkConst moduleName) under)
+      addFact (namespaceName ++ `distinct) distinct
+        (← mkAppM ``ProgramDistinct.extend #[mkConst (base.namespaceName ++ `distinct),
+          mkConst (namespaceName ++ `apart), mkConst (namespaceName ++ `sorted)])
   -- The name table and what is left out.
   let string := mkConst ``String
   let named := mkApp2 (mkConst ``Prod [0, 0]) string (mkConst ``Resolved.DeclarationId)
@@ -405,7 +439,15 @@ def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded)
     definitions := library.definitions.map (·.1)
     methods := library.methods.map (·.1)
     program
+    own := ownName
+    under
     ids }
+
+/-- Add a library that was read under the identifier's name and keep its entry. -/
+def register (id : Ident) (library : Library) (base : Option Loaded) : CommandElabM Unit := do
+  let namespaceName := (← getCurrNamespace) ++ id.getId
+  let entry ← liftTermElabM (addLibrary namespaceName library base)
+  modifyEnv (libraries.addEntry · entry)
 
 /-- `solcore_load`: read the document, check what the line states of it, add the
 constants. -/
@@ -431,21 +473,24 @@ def load (id : Ident) (path hash : TSyntax `str) : CommandElabM Unit := do
   unless hash.getString = documentHash do
     throwErrorAt hash "the document's hash is {documentHash}"
   let name ← ofD (stringField json "library")
+  if name = preludeName then
+    fail s!"library {name} is the loader's own and is not loaded from a document"
   let loaded := libraries.getState (← getEnv)
   if loaded.any (·.library.name == name) then
     fail s!"library {name} is already loaded"
   let depends ← ofD do (← listField json "depends").mapM (stringField · "library")
+  -- A library is on the one it depends on, and on the prelude when it depends on none.
   let base ← match depends with
-    | [] => pure none
+    | [] =>
+        match loaded.find? (·.library.name == preludeName) with
+        | some base => pure base
+        | none => fail "the prelude is not loaded (import Solcore.Prove.Load)"
     | [dependency] =>
         match loaded.find? (·.library.name == dependency) with
-        | some base => pure (some base)
+        | some base => pure base
         | none => fail s!"it depends on library {dependency}, which is not loaded"
     | _ => fail s!"it depends on {depends.length} libraries; only one dependency loads yet"
-  let library ← ofD (readLibrary (base.map (·.library)) json)
-  let namespaceName := (← getCurrNamespace) ++ id.getId
-  let entry ← liftTermElabM (addLibrary namespaceName library base)
-  modifyEnv (libraries.addEntry · entry)
+  register id (← ofD (readLibrary (some base.library) json)) (some base)
 
 /--
 `solcore_load L from "doc.k.json" hash "…"` adds the K document as a program under `L`. The
@@ -454,6 +499,19 @@ on must be loaded, at the hash the document was written against.
 -/
 elab "solcore_load " id:ident " from " path:str &" hash " stated:str : command =>
   load id path stated
+
+/--
+`solcore_load_prelude L` adds the prelude under `L`: the loader's own library, which every
+loaded program extends. It holds `sum` and `invokable` with its impls, read from
+`preludeDocument`.
+-/
+elab "solcore_load_prelude " id:ident : command => do
+  if (libraries.getState (← getEnv)).any (·.library.name == preludeName) then
+    throwErrorAt id "the prelude is already loaded"
+  match readPrelude with
+  | .ok library => register id library none
+  | .error (.bad message) => throwErrorAt id "the prelude's document: {message}"
+  | .error (.form form) => throwErrorAt id "the prelude's document has a refused form: {form}"
 
 /-- The names an identifier may stand for in a namespace: under it, then under each namespace
 around it. -/
@@ -480,5 +538,27 @@ elab "#solcore_left_out " id:ident summary:(&" summary")? : command => do
       entry.library.leftOut.toList.map fun entry =>
         s!"{entry.what} {entry.name}: {entry.reason}"
   logInfo (if lines.isEmpty then "nothing is left out" else "\n".intercalate lines)
+
+/--
+`solcore_position% C` is the position of a loaded constant in its library's own list: of
+`X.signature` among the library's functions, traits, impls or data types, and of
+`X.definition` among its loaded bodies of functions or of methods. It is the index a fact
+by position takes, so that no test or proof writes the number.
+-/
+elab "solcore_position% " id:ident : term => do
+  let constant ← realizeGlobalConstNoOverloadWithInfo id
+  let .str owner kind := constant
+    | throwErrorAt id "{constant} is no signature or definition of a loaded library"
+  for entry in libraries.getState (← getEnv) do
+    let lists :=
+      if kind == "signature" then
+        [entry.library.functions.map (·.1), entry.library.traits.map (·.1),
+          entry.library.implementations.map (·.1), entry.library.dataTypes.map (·.1)]
+      else if kind == "definition" then [entry.definitions, entry.methods]
+      else []
+    for names in lists do
+      if let some index := names.findIdx? (leanName entry.namespaceName · == owner) then
+        return mkNatLit index
+  throwErrorAt id "{constant} is in no list of a loaded library"
 
 end Solcore.Prove.Load

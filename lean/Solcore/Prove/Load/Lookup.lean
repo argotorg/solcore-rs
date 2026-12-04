@@ -11,10 +11,14 @@ A loaded program is numbered so that a lookup is a position instead:
   requirement `k`. `Numbered.lookupExpression?`, `Numbered.lookupStatement?` and
   `Numbered.findRequirement` turn `list[k]? = some x` into the lookup's result.
 * `Sorted`: a catalog list's identities are of one module, at increasing indices.
-  `Sorted.find?` does the same for a catalog list, and `Sorted.find?_append` skips the list
-  of another module.
+  `Sorted.find?` does the same for a catalog list.
 * `Program.extend` puts a library's definitions after the ones of the library under it, and
   `Program.Extends` is what relates the two: each list of the base is a prefix.
+* `Apart`: a list holds no identity of a module, as the lists of the libraries under the
+  module's library do. A search by an identity of the module passes over such a list
+  (`Apart.find?_append`), so a library's own entry is found at its position in the program
+  that has the libraries under it first (`ProgramSorted.function?_extend` and the like), and
+  no identity occurs twice in that program (`ProgramDistinct`).
 -/
 
 set_option autoImplicit false
@@ -135,6 +139,33 @@ theorem pairwise_of_increasing : ∀ {numbers : List Nat},
       · exact equal ▸ parts.1
       · exact Nat.lt_trans parts.1 ((List.pairwise_cons.mp tail).1 later member)
 
+/-- No identity of the list is of the module: a list of the libraries under the module's. -/
+def Apart (module : Workspace.ModuleId) (ids : List Resolved.DeclarationId) : Prop :=
+  ∀ id ∈ ids, id.moduleId ≠ module
+
+namespace Apart
+
+variable {module : Workspace.ModuleId}
+
+theorem append {base own : List Resolved.DeclarationId} (lower : Apart module base)
+    (upper : Apart module own) : Apart module (base ++ own) :=
+  fun id member => (List.mem_append.mp member).elim (lower id) (upper id)
+
+/-- A search by an identity of the module passes over the whole list. -/
+theorem find?_append {α : Type} {key : α → Resolved.DeclarationId} {base own : List α}
+    (apart : Apart module (base.map key)) {id : Resolved.DeclarationId}
+    (same : id.moduleId = module) :
+    (base ++ own).find? (fun candidate => decide (key candidate = id)) =
+      own.find? (fun candidate => decide (key candidate = id)) := by
+  have none : base.find? (fun candidate => decide (key candidate = id)) = none := by
+    refine List.find?_eq_none.mpr fun candidate member => ?_
+    simp only [decide_eq_true_eq]
+    intro equal
+    exact apart _ (List.mem_map_of_mem (f := key) member) (equal ▸ same)
+  simp [List.find?_append, none]
+
+end Apart
+
 /-- Identities of one module at increasing indices: a catalog list's, as loaded. -/
 structure Sorted (module : Workspace.ModuleId) (ids : List Resolved.DeclarationId) : Prop where
   modules : ids.map (·.moduleId) = List.replicate ids.length module
@@ -162,39 +193,28 @@ theorem find? {α : Type} {key : α → Resolved.DeclarationId} {list : List α}
     list.find? (fun candidate => decide (key candidate = key element)) = some element :=
   find?_key_of_getElem? sorted.nodup at_index
 
-/-- A search by an identity of another module passes over the whole list. -/
-theorem find?_append {α : Type} {key : α → Resolved.DeclarationId} {base own : List α}
-    (sorted : Sorted module (base.map key)) {id : Resolved.DeclarationId}
-    (other : id.moduleId ≠ module) :
-    (base ++ own).find? (fun candidate => decide (key candidate = id)) =
-      own.find? (fun candidate => decide (key candidate = id)) := by
-  have none : base.find? (fun candidate => decide (key candidate = id)) = none := by
-    refine List.find?_eq_none.mpr fun candidate member => ?_
-    have same := sorted.moduleId (List.mem_map_of_mem (f := key) member)
-    simp only [decide_eq_true_eq]
-    intro equal
-    exact other (equal ▸ same)
-  simp [List.find?_append, none]
+/-- A list sorted in one module holds no identity of another. -/
+theorem apart (sorted : Sorted module ids) {other : Workspace.ModuleId}
+    (differ : other ≠ module) : Apart other ids :=
+  fun _ member same => differ (same.symm.trans (sorted.moduleId member))
 
 /-- The entry at a position of a library's own list is the one a search by its identity
-finds in the list that has the entries of the library under it first. -/
+finds in the list that has the entries of the libraries under it first. -/
 theorem find?_append_own {α : Type} {key : α → Resolved.DeclarationId} {base own : List α}
-    {baseModule : Workspace.ModuleId} (baseSorted : Sorted baseModule (base.map key))
-    (sorted : Sorted module (own.map key)) (differ : module ≠ baseModule)
+    (apart : Apart module (base.map key)) (sorted : Sorted module (own.map key))
     {index : Nat} {element : α} (at_index : own[index]? = some element) :
     (base ++ own).find? (fun candidate => decide (key candidate = key element)) =
       some element := by
   have member : key element ∈ own.map key :=
     List.mem_map_of_mem (List.mem_of_getElem? at_index)
-  rw [baseSorted.find?_append (fun same => differ ((sorted.moduleId member).symm.trans same))]
+  rw [apart.find?_append (sorted.moduleId member)]
   exact sorted.find? at_index
 
-/-- No identity occurs twice in the lists of two libraries put together. -/
-theorem nodup_append {baseModule : Workspace.ModuleId} {baseIds : List Resolved.DeclarationId}
-    (baseSorted : Sorted baseModule baseIds) (sorted : Sorted module ids)
-    (differ : module ≠ baseModule) : (baseIds ++ ids).Nodup :=
-  List.nodup_append.mpr ⟨baseSorted.nodup, sorted.nodup, fun _ inBase _ inOwn same =>
-    differ ((sorted.moduleId inOwn).symm.trans (same ▸ baseSorted.moduleId inBase))⟩
+/-- No identity occurs twice in a library's list put after the lists under it. -/
+theorem nodup_append {baseIds : List Resolved.DeclarationId} (baseNodup : baseIds.Nodup)
+    (apart : Apart module baseIds) (sorted : Sorted module ids) : (baseIds ++ ids).Nodup :=
+  List.nodup_append.mpr ⟨baseNodup, sorted.nodup, fun id inBase other inOwn same =>
+    apart id inBase (by rw [same]; exact sorted.moduleId inOwn)⟩
 
 end Sorted
 
@@ -221,6 +241,23 @@ structure ProgramSorted (module : Workspace.ModuleId) (program : Program) : Prop
     List.replicate program.functions.length module
   definitionIndices :
     increasing (program.functions.map (·.body.owner.declarationIndex)) = true
+
+/-- No identity in a program's catalog lists is of the module: the program of the libraries
+under the module's library. -/
+structure ProgramApart (module : Workspace.ModuleId) (program : Program) : Prop where
+  functions : Apart module (program.signatures.functions.map (·.id))
+  traits : Apart module (program.signatures.traits.map (·.id))
+  implementations : Apart module (program.signatures.implementations.map (·.id))
+  dataTypes : Apart module (program.signatures.dataTypes.map (·.id))
+  definitions : Apart module (program.functions.map (·.body.owner))
+
+/-- No identity occurs twice in a catalog list of the program. -/
+structure ProgramDistinct (program : Program) : Prop where
+  functions : (program.signatures.functions.map (·.id)).Nodup
+  traits : (program.signatures.traits.map (·.id)).Nodup
+  implementations : (program.signatures.implementations.map (·.id)).Nodup
+  dataTypes : (program.signatures.dataTypes.map (·.id)).Nodup
+  definitions : (program.functions.map (·.body.owner)).Nodup
 
 namespace ProgramSorted
 
@@ -285,6 +322,17 @@ theorem definition? (sorted : ProgramSorted module program) {index : Nat}
         (fun candidate => decide (candidate.body.owner = definition.body.owner)) =
       some definition :=
   sorted.definitions.find? at_index
+
+/-- A library's own program holds no identity of another module. -/
+theorem apart (sorted : ProgramSorted module program) {other : Workspace.ModuleId}
+    (differ : other ≠ module) : ProgramApart other program :=
+  ⟨sorted.functions.apart differ, sorted.traits.apart differ,
+    sorted.implementations.apart differ, sorted.dataTypes.apart differ,
+    sorted.definitions.apart differ⟩
+
+theorem distinct (sorted : ProgramSorted module program) : ProgramDistinct program :=
+  ⟨sorted.functions.nodup, sorted.traits.nodup, sorted.implementations.nodup,
+    sorted.dataTypes.nodup, sorted.definitions.nodup⟩
 
 end ProgramSorted
 
@@ -383,4 +431,100 @@ theorem extends_extend (base own : Program) : base.Extends (base.extend own) :=
     List.prefix_append _ _, List.prefix_append _ _, List.prefix_append _ _,
     List.prefix_append _ _, List.prefix_append _ _⟩
 
+/-! What `own` holds, `base.extend own` holds. -/
+
+variable {base own : Program}
+
+theorem function_mem_extend {signature : ProgramFunctionSignature}
+    (member : signature ∈ own.signatures.functions) :
+    signature ∈ (base.extend own).signatures.functions :=
+  List.mem_append_right _ member
+
+theorem definition_mem_extend {definition : FunctionDefinition}
+    (member : definition ∈ own.functions) : definition ∈ (base.extend own).functions :=
+  List.mem_append_right _ member
+
+theorem method_mem_extend {definition : MethodDefinition}
+    (member : definition ∈ own.methods) : definition ∈ (base.extend own).methods :=
+  List.mem_append_right _ member
+
 end Solcore.SourceSemantics.Program
+
+/-! ## A library's own entries in its program
+
+A library's program is `base.extend own`: `own` is sorted in the library's module, and
+`base`, the program of the libraries under it, holds no identity of that module. -/
+
+namespace Solcore.Prove.Load
+
+open Solcore.Frontend
+open Solcore.SourceSemantics
+
+variable {module : Workspace.ModuleId} {base own : Program}
+
+theorem ProgramApart.extend (lower : ProgramApart module base)
+    (upper : ProgramApart module own) : ProgramApart module (base.extend own) :=
+  ⟨by simpa only [Program.extend, List.map_append] using lower.functions.append upper.functions,
+    by simpa only [Program.extend, List.map_append] using lower.traits.append upper.traits,
+    by simpa only [Program.extend, List.map_append] using
+      lower.implementations.append upper.implementations,
+    by simpa only [Program.extend, List.map_append] using lower.dataTypes.append upper.dataTypes,
+    by simpa only [Program.extend, List.map_append] using
+      lower.definitions.append upper.definitions⟩
+
+theorem ProgramDistinct.extend (lower : ProgramDistinct base) (apart : ProgramApart module base)
+    (sorted : ProgramSorted module own) : ProgramDistinct (base.extend own) :=
+  ⟨by simpa only [Program.extend, List.map_append] using
+      sorted.functions.nodup_append lower.functions apart.functions,
+    by simpa only [Program.extend, List.map_append] using
+      sorted.traits.nodup_append lower.traits apart.traits,
+    by simpa only [Program.extend, List.map_append] using
+      sorted.implementations.nodup_append lower.implementations apart.implementations,
+    by simpa only [Program.extend, List.map_append] using
+      sorted.dataTypes.nodup_append lower.dataTypes apart.dataTypes,
+    by simpa only [Program.extend, List.map_append] using
+      sorted.definitions.nodup_append lower.definitions apart.definitions⟩
+
+namespace ProgramSorted
+
+/-- The function's entry at a position of the library's own list is the one a search of
+the library's program by its identity finds. -/
+theorem function?_extend (sorted : ProgramSorted module own) (apart : ProgramApart module base)
+    {index : Nat} {signature : ProgramFunctionSignature}
+    (at_index : own.signatures.functions[index]? = some signature) :
+    (base.extend own).signatures.functions.find?
+        (fun candidate => decide (candidate.id = signature.id)) = some signature :=
+  sorted.functions.find?_append_own apart.functions at_index
+
+theorem trait?_extend (sorted : ProgramSorted module own) (apart : ProgramApart module base)
+    {index : Nat} {signature : ProgramTraitSignature}
+    (at_index : own.signatures.traits[index]? = some signature) :
+    (base.extend own).signatures.trait? signature.id = some signature :=
+  sorted.traits.find?_append_own apart.traits at_index
+
+theorem implementation?_extend (sorted : ProgramSorted module own)
+    (apart : ProgramApart module base) {index : Nat}
+    {signature : ProgramImplementationSignature}
+    (at_index : own.signatures.implementations[index]? = some signature) :
+    (base.extend own).signatures.implementation? signature.id = some signature :=
+  sorted.implementations.find?_append_own apart.implementations at_index
+
+theorem dataType?_extend (sorted : ProgramSorted module own) (apart : ProgramApart module base)
+    {index : Nat} {signature : ProgramDataSignature}
+    (at_index : own.signatures.dataTypes[index]? = some signature) :
+    (base.extend own).signatures.dataType? signature.id = some signature :=
+  sorted.dataTypes.find?_append_own apart.dataTypes at_index
+
+/-- The loaded body at a position of the library's own list is the one a search of the
+library's program by its owner finds. -/
+theorem definition?_extend (sorted : ProgramSorted module own)
+    (apart : ProgramApart module base) {index : Nat} {definition : FunctionDefinition}
+    (at_index : own.functions[index]? = some definition) :
+    (base.extend own).functions.find?
+        (fun candidate => decide (candidate.body.owner = definition.body.owner)) =
+      some definition :=
+  sorted.definitions.find?_append_own apart.definitions at_index
+
+end ProgramSorted
+
+end Solcore.Prove.Load

@@ -1,12 +1,13 @@
 import Solcore.Prove.Load
 
 /-!
-# The reader, run on the two documents
+# The reader, run on the documents
 
-`readLibrary` is a plain function, so these checks run it by `#eval` on the fixtures: the
-three structural checks of the inference pass on every loaded body, each one alone, and the
-functions that ERC20's `mint`, `transferFrom` and `approve` reach all have signatures, with
-the bodies that load counted.
+`readLibrary` is a plain function, so these checks run it by `#eval`, on the prelude's
+document and the fixtures: the three structural checks of the inference pass on every loaded
+body, each one alone; the prelude's impls that the two contracts' evidence names; and the
+functions that ERC20's `mint`, `transferFrom` and `approve` reach, which all have
+signatures, with the bodies that load counted.
 
 A function reaches the functions its body names, and every method of each impl its evidence
 names (a callee that is given the impl may call any of them).
@@ -15,6 +16,7 @@ names (a callee that is given the impl may call any of them).
 namespace Solcore.Prove.Load.Test
 
 open Lean (Json)
+open Solcore.Frontend
 open Solcore.Frontend.SourceInference
 open Solcore.SourceSemantics
 
@@ -27,17 +29,32 @@ elab "fixtures%" : term => do
 def fixture (name : String) : IO Json := do
   IO.ofExcept (Json.parse (← IO.FS.readFile (System.FilePath.mk fixtures% / name)))
 
-def readFixtures : IO (Json × Library × Json × Library) := do
-  let stdJson ← fixture "std.k.json"
-  let mainJson ← fixture "erc20.k.json"
-  let read (base : Option Library) (json : Json) : IO Library :=
-    match readLibrary base json with
-    | .ok library => pure library
+/-- The prelude, std on it, and the two contracts, each on std. -/
+structure Fixtures where
+  prelude : Library
+  stdJson : Json
+  std : Library
+  erc20Json : Json
+  erc20 : Library
+  ownable : Library
+
+def readFixtures : IO Fixtures := do
+  let ofD {α : Type} (result : D α) : IO α :=
+    match result with
+    | .ok value => pure value
     | .error (.bad message) => throw (.userError message)
     | .error (.form form) => throw (.userError form)
-  let std ← read none stdJson
-  let main ← read (some std) mainJson
-  pure (stdJson, std, mainJson, main)
+  let prelude ← ofD readPrelude
+  let stdJson ← fixture "std.k.json"
+  let std ← ofD (readLibrary (some prelude) stdJson)
+  let erc20Json ← fixture "128minierc20.k.json"
+  let erc20 ← ofD (readLibrary (some std) erc20Json)
+  let ownable ← ofD (readLibrary (some std) (← fixture "ownable.k.json"))
+  pure { prelude, stdJson, std, erc20Json, erc20, ownable }
+
+def Fixtures.libraries (fixtures : Fixtures) : List (String × Library) :=
+  [("prelude", fixtures.prelude), ("std", fixtures.std), ("128minierc20", fixtures.erc20),
+    ("ownable", fixtures.ownable)]
 
 /-! ## The structural checks -/
 
@@ -54,19 +71,68 @@ def passes (library : Library) : Nat × Nat × Nat × Nat :=
       (Detail.validateSourceRequirementOwnership body.source
         (body.solvedRequirements.map fun row => { id := row.id, predicate := row.predicate })).isOk)
 
+/-- Every loaded body passes each check. The numbers of bodies are not stated: std's
+document changes once more. -/
+def checked (name : String) (library : Library) : String :=
+  let (all, graph, identities, ownership) := passes library
+  let failing (passed : Nat) : String :=
+    if passed = all then "all pass" else s!"{all - passed} fail"
+  if all = 0 then s!"{name}: no body is loaded"
+  else s!"{name}: validateSourceGraph {failing graph}, validateSourceLocalIdentities \
+    {failing identities}, validateSourceRequirementOwnership {failing ownership}"
+
 /--
-info: std: 363 bodies; validateSourceGraph 363, validateSourceLocalIdentities 363,
-validateSourceRequirementOwnership 363
-main: 14 bodies; validateSourceGraph 14, validateSourceLocalIdentities 14,
-validateSourceRequirementOwnership 14
+info: prelude: validateSourceGraph all pass, validateSourceLocalIdentities all pass,
+validateSourceRequirementOwnership all pass
+std: validateSourceGraph all pass, validateSourceLocalIdentities all pass,
+validateSourceRequirementOwnership all pass
+128minierc20: validateSourceGraph all pass, validateSourceLocalIdentities all pass,
+validateSourceRequirementOwnership all pass
+ownable: validateSourceGraph all pass, validateSourceLocalIdentities all pass,
+validateSourceRequirementOwnership all pass
 -/
 #guard_msgs in
 #eval show IO Unit from do
-  let (_, std, _, main) ← readFixtures
-  for (name, library) in [("std", std), ("main", main)] do
-    let (all, graph, identities, ownership) := passes library
-    IO.println s!"{name}: {all} bodies; validateSourceGraph {graph}, \
-      validateSourceLocalIdentities {identities}, validateSourceRequirementOwnership {ownership}"
+  for (name, library) in (← readFixtures).libraries do
+    IO.println (checked name library)
+
+/-! ## Evidence of `invokable` -/
+
+/-- The impls of the prelude that evidence in a library's bodies names. -/
+def preludeImpls : Nat → TypedTraitResolution.Evidence → Array Nat → Array Nat
+  | 0, _, found => found
+  | fuel + 1, .byImpl _ implementation premises, found =>
+      let found := match implementation with
+        | .declaration id =>
+            if id.moduleId.library = .external ⟨⟨preludeName, rfl⟩⟩ then
+              found.push id.declarationIndex
+            else found
+        | _ => found
+      premises.foldl (fun found premise => preludeImpls fuel premise found) found
+  | _, .byAssumption _, found => found
+
+/-- For each impl of `invokable` that a contract's evidence names, the impl and the number
+of times: a contract's methods are given to std's dispatch as functions, and builtin
+evidence at a function type is the impl of its parameter count. -/
+def invokableUses (prelude library : Library) : List (String × Nat) :=
+  let used := (bodies library).foldl (init := #[]) fun found body =>
+    body.solvedRequirements.foldl (init := found) fun found row =>
+      match row.evidence with
+      | .implementation evidence => preludeImpls 1000 evidence found
+      | _ => found
+  prelude.implementations.toList.filterMap fun (name, signature) =>
+    let count := (used.filter (· == signature.id.declarationIndex)).size
+    if count = 0 then none else some (name, count)
+
+/--
+info: 128minierc20: [(prelude:invokable0, 2)]
+ownable: [(prelude:invokable0, 2), (prelude:invokable1, 1)]
+-/
+#guard_msgs in
+#eval show IO Unit from do
+  let fixtures ← readFixtures
+  IO.println s!"128minierc20: {invokableUses fixtures.prelude fixtures.erc20}"
+  IO.println s!"ownable: {invokableUses fixtures.prelude fixtures.ownable}"
 
 /-! ## What the three methods reach -/
 
@@ -137,8 +203,9 @@ bodies left out for another reason: 0
 -/
 #guard_msgs in
 #eval show IO Unit from do
-  let (stdJson, std, mainJson, main) ← readFixtures
-  let (functions, methodsOf) := tables [stdJson, mainJson]
+  let fixtures ← readFixtures
+  let (std, main) := (fixtures.std, fixtures.erc20)
+  let (functions, methodsOf) := tables [fixtures.stdJson, fixtures.erc20Json]
   let roots := ["main:main.MiniERC20.mint", "main:main.MiniERC20.transferFrom",
     "main:main.MiniERC20.approve"]
   let reached := (reach functions methodsOf 100000 roots {}).toArray

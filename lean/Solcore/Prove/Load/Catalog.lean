@@ -65,6 +65,8 @@ structure Catalog where
   functions : Std.HashMap String ProgramFunctionSignature := {}
   /-- The definitions without a signature, each with the reason. -/
   leftOut : Std.HashMap String String := {}
+  /-- The modules of the library being read, each as its path with dots. -/
+  modules : List String := []
   deriving Inhabited
 
 namespace Catalog
@@ -112,14 +114,21 @@ def function (catalog : Catalog) (name : String) : D ProgramFunctionSignature :=
 
 end Catalog
 
-/-- A definition's name without its library and its module: `std:std.lidx` is `lidx`. -/
-def itemName (name : String) : String :=
+/-- A definition's name without its library and its module: `std:std.lidx` is `lidx`, and
+`std:unchecked.signed.f` is `f` when `unchecked.signed` is one of the `modules`. The longest
+module that begins the name is the definition's; when none does, the module is the name's
+first part. -/
+def itemName (modules : List String) (name : String) : String :=
   let path := match name.splitOn ":" with
     | _ :: rest@(_ :: _) => ":".intercalate rest
     | _ => name
-  match path.splitOn "." with
-  | _ :: rest@(_ :: _) => ".".intercalate rest
-  | _ => path
+  let within := modules.filter fun module => path.startsWith (module ++ ".")
+  match within.foldl (fun longest module => max longest module.length) 0 with
+  | 0 =>
+      match path.splitOn "." with
+      | _ :: rest@(_ :: _) => ".".intercalate rest
+      | _ => path
+  | length => (path.drop (length + 1)).toString
 
 /-! ## Types and predicates -/
 
@@ -160,8 +169,14 @@ def readType (catalog : Catalog) (variables : Variables) : Nat → Json → D Ty
             return .product (← readType catalog variables fuel left)
               (← readType catalog variables fuel right)
         | _ => bad "a pair type has two types"
-      else if (field? json "sum").isSome then
-        refuse "a sum type"
+      else if let some sum := field? json "sum" then
+        let some (_, id) := catalog.ids[sumName]?
+          | refuse "a sum type, with no prelude under the library"
+        match ← ofJson sum.getArr? with
+        | #[left, right] =>
+            return Ty.nominal id [← readType catalog variables fuel left,
+              ← readType catalog variables fuel right]
+        | _ => bad "a sum type has two types"
       else if let some name := field? json "adt" then
         let id ← catalog.id .data (← ofJson name.getStr?)
         let arguments ← (← listField json "args").mapM fun argument =>
@@ -187,6 +202,10 @@ def readPredicate (catalog : Catalog) (variables : Variables) (fuel : Nat) (json
     | .error _ =>
         match ← stringField traitJson "builtin" with
         | "Int" => pure (.builtin .int)
+        | "invokable" =>
+            match catalog.ids[invokableName]? with
+            | some (_, id) => pure (.declaration id)
+            | none => refuse "the builtin trait invokable, with no prelude under the library"
         | other => refuse s!"the builtin trait {other}"
   let subject ← readType catalog variables fuel (← field json "main")
   let arguments ← (← listField json "args").mapM fun argument =>
@@ -227,14 +246,29 @@ def readEvidence (catalog : Catalog) (variables : Variables)
         unless premises.map (·.1) = expected do
           bad s!"evidence by {name} does not prove that impl's assumptions in order"
         pure (goal, .byImpl goal (.declaration implementation.id) (premises.map (·.2)))
-      else if let some predicate := field? json "builtin" then
-        let predicate ← readPredicate catalog variables fuel predicate
+      else if let some stated := field? json "builtin" then
+        let predicate ← readPredicate catalog variables fuel stated
         if predicate = ProgramSignatures.builtinIntPredicate Ty.word then
           pure (predicate, .byImpl predicate (.builtin .intWord) [])
         else if predicate = ProgramSignatures.builtinIntPredicate Ty.integer then
           pure (predicate, .byImpl predicate (.builtin .intInteger) [])
+        else if predicate.trait = .builtin .int then
+          refuse "builtin evidence of Int at a type that is neither word nor integer"
         else
-          refuse "builtin evidence at a type that is neither word nor integer"
+          -- `invokable` at a function type: the prelude's impl of its number of parameters.
+          let some function := field? (← field stated "main") "fn"
+            | refuse "builtin evidence of invokable at a type that is no function type"
+          let parameters ← listField function "params"
+          if parameters.length > invokableBound then
+            refuse s!"invokable at a function of more than {invokableBound} parameters"
+          let implementation ← catalog.implementation (invokableImplName parameters.length)
+          let arguments ← (parameters ++ [← field function "ret"]).mapM fun argument =>
+            readType catalog variables fuel argument
+          let goal := ProgramPredicate.applyParameters
+            (implementation.parameters.zip arguments) implementation.head
+          unless goal = predicate do
+            bad "builtin evidence of invokable whose arguments are not the function type's"
+          pure (goal, .byImpl goal (.declaration implementation.id) [])
       else if (field? json "super").isSome then
         refuse "evidence taken from a superclass"
       else if (field? json "derived").isSome then
@@ -304,7 +338,7 @@ def readData (catalog : Catalog) (fuel : Nat) (json : Json) : D ProgramDataSigna
       source := emptyEnumConstructor }
   pure {
     id
-    name := itemName name
+    name := itemName catalog.modules name
     parameters := parametersOf id count
     constructors := constructors.toList
     source := emptyEnumDecl }
@@ -347,7 +381,7 @@ def readTrait (catalog : Catalog) (fuel : Nat) (json : Json) : D ProgramTraitSig
       source := emptyTraitMethod }
   pure {
     id
-    name := itemName name
+    name := itemName catalog.modules name
     parameters := parametersOf id count
     wherePredicates := []
     methods := methods.toList
@@ -411,7 +445,7 @@ def readFunctionSignature (catalog : Catalog) (fuel : Nat) (json : Json) :
   let head ← readFunctionHead catalog id fuel json
   pure {
     id
-    name := itemName name
+    name := itemName catalog.modules name
     parameters := head.parameters
     returnTypes := [head.returnType]
     returnComptime := head.returnComptime
