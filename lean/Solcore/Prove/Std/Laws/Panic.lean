@@ -1,8 +1,10 @@
-import Solcore.Prove.Tactic.ERC20.Comparison
+import Solcore.Prove.Std.Laws.Comparison
 
-namespace Solcore.Prove.Tactic.ERC20
-open SourceSemantics Dynamic Eval
+namespace Solcore.Prove.StdLaws
+open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+
+solcore_prepare Sol.Std.std.panic.definition as Panic
 
 def panicSelector : Word := (Word.ofNatModulo 0x4e487b71).shiftLeft (Word.ofNatModulo 224)
 def panicBytes (code : Word) : Evm.Bytes := [0x4e, 0x48, 0x7b, 0x71] ++ Evm.wordBytes code
@@ -26,23 +28,22 @@ private theorem panic_read (mem : Nat → Evm.Byte) (code : Word) :
     · rw [List.getElem_append_right (by simpa using Nat.le_of_not_gt firstFour)]
       simp [Evm.readBytes, Evm.writeWord, Evm.writeBytes, Nat.le_of_not_gt firstFour, inside]
 
-@[solcore_law] theorem mstore_four {p} (mem : MStoreLaw p) (v : Word) (h : Heap) :
+@[solcore_law] theorem mstore_four {p} (ext : Sol.Std.program.Extends p) (v : Word) (h : Heap) :
     CallOutcome (applyFunction p Mstore.instantiation [] [.word (Word.ofNatModulo 4), .word v]) h
       (.ok .unit) { h.evm with memory := Evm.writeWord h.evm.memory 4 v, memorySize := max h.evm.memorySize 64 } := by
-  apply mem
+  apply OpcodeLaw.mstore ext
   rfl
 
-@[solcore_law] theorem revert_36 {p} (rev : RevertLaw p) (h : Heap) :
+@[solcore_law] theorem revert_36 {p} (ext : Sol.Std.program.Extends p) (h : Heap) :
     CallOutcome (applyFunction p RevertOp.instantiation [] [.word Word.zero, .word (Word.ofNatModulo 36)]) h
       (.error (.fault (.halted (.revert (Evm.readBytes h.evm.memory 0 36)))))
       {h.evm with memorySize := max h.evm.memorySize 64} := by
-  apply rev
+  apply OpcodeLaw.revertOp ext
   rfl
 
-@[solcore_law] theorem panic_law {p} (ext : Sol.Std.program.Extends p) (ops : WordOps p)
-    (mem : MStoreLaw p) (rev : RevertLaw p) (code : Word) (h : Heap) :
+@[solcore_law] theorem panic_law {p} (ext : Sol.Std.program.Extends p) (code : Word) (h : Heap) :
     CallOutcome (applyFunction p Panic.instantiation [] [.word code]) h
       (.error (.fault (.halted (.revert (panicBytes code))))) (panicState code h.evm) := by
   solcore_run Panic [← panicSelector.eq_def, panic_read, panicState, Nat.max_assoc]
 
-end Solcore.Prove.Tactic.ERC20
+end Solcore.Prove.StdLaws

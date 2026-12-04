@@ -2,7 +2,7 @@ import Solcore.Prove.Tactic.ERC20.Model
 
 /-! The assembly laws of the three ERC20 methods. -/
 namespace Solcore.Prove.Tactic.ERC20
-open Frontend SourceInference SourceSemantics Dynamic Eval
+open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
 solcore_prepare Sol.Main.main.myrevert.definition as Myrevert

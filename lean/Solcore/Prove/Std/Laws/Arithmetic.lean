@@ -1,8 +1,30 @@
-import Solcore.Prove.Tactic.ERC20.Panic
+import Solcore.Prove.Std.Laws.Panic
 
-namespace Solcore.Prove.Tactic.ERC20
-open SourceSemantics Dynamic Eval
+namespace Solcore.Prove.StdLaws
+open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+
+set_option quotPrecheck false
+local notation "Uint" => TypeSystem.Ty.nominal Sol.Std.std.uint256.id []
+local notation "addUint" => discharge Sol.Std.std.«impl#Add<uint256>».signature [] []
+local notation "subUint" => discharge Sol.Std.std.«impl#Sub<uint256>».signature [] []
+local notation "boundedUint" => discharge Sol.Std.std.«impl#Bounded<uint256>».signature [] []
+local notation "eqUint" => discharge Sol.Std.std.«impl#Eq<uint256>».signature [] []
+local notation "ordUint" => discharge Sol.Std.std.«impl#Ord<uint256>».signature [] [eqUint]
+local notation "typedefUint" => discharge Sol.Std.std.«impl#Typedef<uint256,word>».signature [] []
+-- Dispatch supplies the trait superclasses, the written impl premises and their superclass evidence.
+local notation "numSupers" => [addUint, subUint, boundedUint, eqUint, ordUint, typedefUint]
+
+solcore_prepare Sol.Std.std.«impl#Num<$0>».add.definition as NumAdd at [Uint]
+  with evidenceDictionary (numSupers ++ numSupers ++ numSupers)
+solcore_prepare Sol.Std.std.«impl#Add<uint256>».add.definition as UintAdd
+solcore_prepare Sol.Std.std.«impl#Typedef<uint256,word>».abs.definition as UintAbs
+solcore_prepare Sol.Std.std.uAddChecked.definition as CheckedAdd
+solcore_prepare Sol.Std.std.«impl#Num<$0>».maxVal.definition as NumMax at [Uint]
+  with evidenceDictionary (numSupers ++ numSupers ++ numSupers)
+solcore_prepare Sol.Std.std.«impl#Bounded<uint256>».maxVal.definition as UintMax
+solcore_prepare Sol.Std.std.«impl#Sub<uint256>».sub.definition as UintSub
+solcore_prepare Sol.Std.std.uSubChecked.definition as CheckedSub
 
 /-- The unsigned wrapped sum is at least its first addend exactly when addition fits. -/
 abbrev AddFits (a b : Word) : Prop := a ≤ a.add b
@@ -46,10 +68,7 @@ include ext
     CallOutcome (invokeBody p (NumMax.body p) NumMax.evidence []) h (.ok (uintValue Word.maximum)) h.evm := by
   solcore_run NumMax
 
-variable (ops : WordOps p) (mem : MStoreLaw p) (rev : RevertLaw p)
-include ops mem rev
-
-@[solcore_law] theorem checkedAdd_law (add : AddLaw p) (a b m : Word) (h : Heap) :
+@[solcore_law] theorem checkedAdd_law (a b m : Word) (h : Heap) :
     let fits := decide (AddFits a b ∧ a.add b ≤ m)
     CallOutcome (applyFunction p CheckedAdd.instantiation [] [.word a, .word b, .word m]) h
       (checkedResult fits (.word (a.add b))) (checkedState fits h.evm) := by
@@ -67,13 +86,13 @@ include ops mem rev
     solcore_run CheckedSub [low, SubFits, checkedResult, checkedState, arithmeticCode,
       show (b ≤ a) ↔ ¬ (a < b) from Iff.symm Fin.not_lt]
 
-@[solcore_law] theorem uintAdd_law (add : AddLaw p) (a b : Word) (h : Heap) :
+@[solcore_law] theorem uintAdd_law (a b : Word) (h : Heap) :
     CallOutcome (invokeBody p (UintAdd.body p) [] [uintValue a, uintValue b]) h
       (checkedResult (decide (AddFits a b)) (uintValue (a.add b))) (checkedState (decide (AddFits a b)) h.evm) := by
   by_cases ok : AddFits a b <;>
     solcore_run UintAdd [checkedResult, checkedState, ok]
 
-@[solcore_law] theorem numAdd_law (add : AddLaw p) (a b : Word) (h : Heap) :
+@[solcore_law] theorem numAdd_law (a b : Word) (h : Heap) :
     CallOutcome (invokeBody p (NumAdd.body p) NumAdd.evidence [uintValue a, uintValue b]) h
       (checkedResult (decide (AddFits a b)) (uintValue (a.add b))) (checkedState (decide (AddFits a b)) h.evm) := by
   by_cases ok : AddFits a b <;> solcore_run NumAdd [checkedResult, checkedState, ok]
@@ -83,4 +102,4 @@ include ops mem rev
       (checkedResult (decide (SubFits a b)) (uintValue (a.sub b))) (checkedState (decide (SubFits a b)) h.evm) := by
   by_cases ok : SubFits a b <;> solcore_run UintSub [checkedResult, checkedState, ok]
 
-end Solcore.Prove.Tactic.ERC20
+end Solcore.Prove.StdLaws

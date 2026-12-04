@@ -5,7 +5,7 @@ import Solcore.Prove.Tactic.ERC20.Transfer
 
 /-! The five external-entry theorems at the loaded MiniERC20 program. -/
 namespace Solcore.Prove.Tactic.ERC20
-open SourceSemantics Dynamic Eval Determinism
+open StdLaws SourceSemantics Dynamic Eval Determinism
 open Core (Word)
 local instance : FormAdmission := .withFaults
 

@@ -5,6 +5,15 @@ open Solcore.Prove.Tactic.ERC20
 open SourceSemantics Dynamic Eval
 open Core (Word)
 
+-- A further method on the same contract, using its existing owner field.
+solcore_field Sol.Main.main.MiniERC20.contract["decimals"] as Decimals, decimalsSlot
+solcore_prepare Sol.Main.main.MiniERC20.contract["init"] as Init
+
+theorem init_returns {p : Program} (ext : Sol.Main.program.Extends p) (s : Evm.State) :
+    Returns p (Init.body p) [] [] s .unit (Evm.sstore decimalsSlot (Word.ofNatModulo 18)
+      (Evm.sstore ownerSlot (Word.ofNatModulo 0x0123456789abcdef) s)) := by
+  solcore_run Init [StdLaws.address_constructed, StdLaws.uint_constructed]
+
 example : Sol.Main.main.MiniERC20.contract.sourceFunction? "approve" = some Approve.instantiation.declaration :=
   Approve.sourceFunction
 
@@ -66,6 +75,8 @@ example (src dst amount : Word) (h : Heap) (low : balanceOf h.evm src < amount) 
   rw [eq] at ok
   simp at ok
 
+open StdLaws
+
 /-- The source-balance require can pass while the destination addition panics with Panic(0x11). -/
 example (dst amount : Word) (s : Evm.State) (slots : balanceSlot (Evm.caller s) ≠ balanceSlot dst)
     (bal : SubFits (balanceOf s (Evm.caller s)) amount) (overflow : ¬ AddFits (balanceOf s dst) amount) :
@@ -74,12 +85,10 @@ example (dst amount : Word) (s : Evm.State) (slots : balanceSlot (Evm.caller s) 
   apply reverts_of_found_fault
   intro h start
   subst s
-  have std := Sol.Main.extends.trans ext
-  obtain ⟨base, word, read, rev, msg⟩ := AssemblyLaws.of_extends ext
-  obtain ⟨caller, add, mem, hash, store⟩ := base
+  have caller := (AssemblyLaws.of_extends ext).caller
   have distinct := Ne.symm slots
   simp only [balanceOf, balanceSlot] at distinct bal overflow
-  solcore_run Transfer [Solcore.Prove.Tactic.ERC20.checkedResult, checkedState, bal, overflow]
+  solcore_run Transfer [StdLaws.checkedResult, checkedState, bal, overflow]
 
 #print axioms StdAssemblyLaws.of_extends
 #print axioms AssemblyLaws.of_extends
@@ -97,6 +106,7 @@ example (dst amount : Word) (s : Evm.State) (slots : balanceSlot (Evm.caller s) 
 #print axioms checkedSub_law
 
 #print axioms approve_law
+#print axioms init_returns
 #print axioms approve_returns
 #print axioms Reverts.noSuccess
 

@@ -48,6 +48,9 @@ private def small (e : Expr) : MetaM Expr :=
       if let some n ← getNatValue? v then return .done (mkNatLit n)
     return .continue (some v)) (skipConstInApp := true)
 
+/-- Constructor form of closed loader data, retaining the loader's named identities. -/
+def loadedTerm (e : Expr) : MetaM Expr := small e
+
 private def elements (e : Expr) : MetaM (Array Expr) := do
   let some xs ← getListLit? e | throwError "expected a list of loaded data, got {e}"
   return xs

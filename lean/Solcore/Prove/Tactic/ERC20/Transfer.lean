@@ -2,7 +2,7 @@ import Solcore.Prove.Tactic.ERC20.Mint
 import Solcore.Prove.Tactic.ERC20.Require
 
 namespace Solcore.Prove.Tactic.ERC20
-open SourceSemantics Dynamic Eval
+open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
 
 /-- The source literal for "token/insufficient-balance" as one big-endian word. -/
@@ -20,12 +20,10 @@ include ext ops
     CallOutcome (applyFunction p Transfer.instantiation []
       [addressValue (Evm.caller h.evm), addressValue dst, uintValue amount]) h
       (.ok (.bool true)) (afterTransfer h.evm (Evm.caller h.evm) dst amount) := by
-  have std := Sol.Main.extends.trans ext
-  obtain ⟨base, word, read, rev, msg⟩ := ops
-  obtain ⟨caller, add, mem, hash, store⟩ := base
+  have caller := ops.caller
   have distinct := Ne.symm slots
   simp only [balanceOf, balanceSlot] at distinct bal room
-  solcore_run Transfer [afterTransfer, balanceOf, balanceSlot, checkedResult, checkedState, bal, room]
+  solcore_run Transfer [afterTransfer, balanceOf, balanceSlot, StdLaws.checkedResult, checkedState, bal, room]
 
 @[solcore_law] theorem allowed_law (src dst amount : Word) (h : Heap)
     (other : src ≠ Evm.caller h.evm) (slots : balanceSlot src ≠ balanceSlot dst)
@@ -36,23 +34,20 @@ include ext ops
     (bal : SubFits (balanceOf h.evm src) amount) (room : AddFits (balanceOf h.evm dst) amount) :
     CallOutcome (applyFunction p Transfer.instantiation [] [addressValue src, addressValue dst, uintValue amount]) h
       (.ok (.bool true)) (afterAllowed h.evm src dst (Evm.caller h.evm) amount) := by
-  have std := Sol.Main.extends.trans ext
-  obtain ⟨base, word, read, rev, msg⟩ := ops
-  obtain ⟨caller, add, mem, hash, store⟩ := base
+  have caller := ops.caller
   have sd := Ne.symm slots
   have sa := Ne.symm sourceKey
   have da := Ne.symm destKey
   simp only [balanceOf, balanceSlot, allowanceOf, allowanceSlot] at sd sa da bal room finite allowed
   solcore_run Transfer [afterAllowed, balanceOf, balanceSlot, allowanceOf, allowanceSlot,
-    checkedResult, checkedState, other, finite, allowed, bal, room]
+    StdLaws.checkedResult, checkedState, other, finite, allowed, bal, room]
 
 @[solcore_law] theorem insufficient_law (src dst amount : Word) (h : Heap) (low : balanceOf h.evm src < amount) :
     CallOutcome (applyFunction p Transfer.instantiation [] [addressValue src, addressValue dst, uintValue amount]) h
       (.error (.fault (.halted (.revert (Evm.wordBytes insufficientBalance)))))
       (messageState insufficientBalance (hashMemory balancesSlot src h.evm)) := by
-  have std := Sol.Main.extends.trans ext
-  obtain ⟨base, word, read, rev, msg⟩ := ops
-  obtain ⟨caller, add, mem, hash, store⟩ := base
+  have caller := ops.caller
+  have msg := ops.myrevert
   have lacks := Fin.not_le.mpr low
   simp only [balanceOf, balanceSlot] at lacks
   solcore_run Transfer [insufficientBalance, lacks]

@@ -1,10 +1,35 @@
-import Solcore.Prove.Tactic.ERC20.Path
-import Solcore.Prove.Tactic.ERC20.Scalar
-import Solcore.Prove.Tactic.Test.Pure
+import Solcore.Prove.Std.Laws.Scalar
+import Solcore.Prove.Std.Laws.Pure
 
-namespace Solcore.Prove.Tactic.ERC20
-open SourceSemantics Dynamic Eval
+namespace Solcore.Prove.StdLaws
+open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+
+set_option quotPrecheck false
+local notation "Uint" => TypeSystem.Ty.nominal Sol.Std.std.uint256.id []
+local notation "Addr" => TypeSystem.Ty.nominal Sol.Std.std.address.id []
+local notation "eqUint" => discharge Sol.Std.std.«impl#Eq<uint256>».signature [] []
+local notation "ordUint" => discharge Sol.Std.std.«impl#Ord<uint256>».signature [] [eqUint]
+local notation "eqWord" => discharge Sol.Std.std.«impl#Eq<word>».signature [] []
+local notation "eqAddress" => discharge Sol.Std.std.«impl#Eq<address>».signature [] []
+
+solcore_prepare Sol.Std.std.ge.definition as Ge at [Uint]
+  with evidenceDictionary [ordUint, eqUint]
+solcore_prepare Sol.Std.std.le.definition as Le at [Uint]
+  with evidenceDictionary [ordUint, eqUint]
+solcore_prepare Sol.Std.std.«impl#Ord<uint256>».gt.definition as UintGt
+  with evidenceDictionary [eqUint, eqUint]
+solcore_prepare Sol.Std.std.«impl#Ord<word>».gt.definition as WordGt
+  with evidenceDictionary [eqWord, eqWord]
+solcore_prepare Sol.Std.std.gtWord.definition as GtWord
+solcore_prepare Sol.Std.std.ne.definition as NeAddress at [Addr]
+  with evidenceDictionary [eqAddress]
+solcore_prepare Sol.Std.std.«impl#Eq<address>».eq.definition as AddressEq
+solcore_prepare Sol.Std.std.«impl#Eq<word>».eq.definition as WordEq
+solcore_prepare Sol.Std.std.eqWord.definition as EqWord
+solcore_prepare Sol.Std.std.ne.definition as NeUint at [Uint]
+  with evidenceDictionary [eqUint]
+solcore_prepare Sol.Std.std.«impl#Eq<uint256>».eq.definition as UintEq
 
 def flagWord (b : Bool) : Word := if b then Word.ofNatModulo 1 else Word.zero
 
@@ -19,38 +44,35 @@ def flagWord (b : Bool) : Word := if b then Word.ofNatModulo 1 else Word.zero
 
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 
-variable (ops : WordOps p)
-include ops
+include ext
 
 @[solcore_law] theorem eq_op (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p Eq.instantiation [] [.word a, .word b]) h
       (.ok (.word (flagWord (decide (a = b))))) h.evm := by
-  have run := ops.eq a b h
+  have run := OpcodeLaw.eq ext a b h
   change CallOutcome (applyFunction p Eq.instantiation [] [.word a, .word b]) h
     (.ok (.word (flagWord (a == b)))) h.evm at run
   simpa only [Bool.beq_eq_decide_eq] using run
 
 @[solcore_law] theorem gt_op (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p Gt.instantiation [] [.word a, .word b]) h
-      (.ok (.word (flagWord (decide (a > b))))) h.evm := ops.gt a b h
+      (.ok (.word (flagWord (decide (a > b))))) h.evm := OpcodeLaw.gt ext a b h
 
 @[solcore_law] theorem or_op (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p Or.instantiation [] [.word a, .word b]) h
-      (.ok (.word (a.bitOr b))) h.evm := ops.bitOr a b h
+      (.ok (.word (a.bitOr b))) h.evm := OpcodeLaw.bitOr ext a b h
 
 @[solcore_law] theorem not_op (a : Word) (h : Heap) :
     CallOutcome (applyFunction p Not.instantiation [] [.word a]) h
-      (.ok (.word a.bitNot)) h.evm := ops.bitNot a h
+      (.ok (.word a.bitNot)) h.evm := OpcodeLaw.bitNot ext a h
 
 @[solcore_law] theorem shl_op (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p Shl.instantiation [] [.word a, .word b]) h
-      (.ok (.word (b.shiftLeft a))) h.evm := ops.shl a b h
+      (.ok (.word (b.shiftLeft a))) h.evm := OpcodeLaw.shl ext a b h
 
 @[solcore_law] theorem sub_op (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p Sub.instantiation [] [.word a, .word b]) h
-      (.ok (.word (a.sub b))) h.evm := ops.sub a b h
-
-include ext
+      (.ok (.word (a.sub b))) h.evm := OpcodeLaw.sub ext a b h
 
 @[solcore_law] theorem eqWord_law (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p EqWord.instantiation [] [.word a, .word b]) h
@@ -107,4 +129,4 @@ include ext
       (.ok (.bool (decide (a ≠ b)))) h.evm := by
   solcore_run NeAddress
 
-end Solcore.Prove.Tactic.ERC20
+end Solcore.Prove.StdLaws

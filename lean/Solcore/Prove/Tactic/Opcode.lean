@@ -47,7 +47,7 @@ theorem assembly_atFuel (fuel : Nat) (frame : Frame) (locals : List Resolved.Loc
       | halt _ _ => exact evalStatementForm_assembly_halt frame locs reads run
       | refused _ | outOfFuel => exact fallback
 
-private theorem write_append (cells fresh : List Cell) (s : Evm.State) (i : Nat) (v : Option Value) :
+theorem write_append (cells fresh : List Cell) (s : Evm.State) (i : Nat) (v : Option Value) :
     writeValue? ⟨cells ++ fresh, s⟩ ⟨cells.length + i⟩ v =
       fresh[i]?.map (fun prev => ⟨cells ++ fresh.set i {prev with value := v}, s⟩) :=
   writeValue?_fresh ⟨cells, s⟩ fresh i v
@@ -68,13 +68,13 @@ dsimproc [solcore_eval] opcodeDispatch (Evm.Opcode.run _ _ _) := fun e => do
 
 /-- Open one loaded wrapper and run its assembly blocks at the given fuel. Extra facts
 can specify a symbolic opcode transition, including its resulting memory or revert. -/
-syntax "solcore_opcode " ident " at " term:arg
+syntax "solcore_opcode " Lean.Parser.Tactic.optConfig ident " at " term:arg
     (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
 
 macro_rules
-  | `(tactic| solcore_opcode $name:ident at $n:term $[[$facts,*]]?) => do
+  | `(tactic| solcore_opcode $cfg:optConfig $name:ident at $n:term $[[$facts,*]]?) => do
     let extra := facts.map (·.getElems) |>.getD #[]
-    `(tactic| solcore_run $name [assembly_atFuel $n, assemblyLocals?, assemblyReads?, assemblyCellWord?,
+    `(tactic| solcore_run $cfg:optConfig $name [assembly_atFuel $n, assemblyLocals?, assemblyReads?, assemblyCellWord?,
       assemblyStores?, Resolved.LocalId.mk.injEq, List.mapM_cons, ↓Option.bind_eq_bind, ↓Option.pure_def,
       assemblySource, Evm.Yul.Frame.read, Evm.Yul.writeValues, Evm.Yul.Frame.writeMany,
       Evm.Yul.Frame.writeMany.go, Evm.Yul.Frame.write, Except.bind, Evm.update,
