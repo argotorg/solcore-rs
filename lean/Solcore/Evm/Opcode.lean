@@ -1,4 +1,5 @@
 import Solcore.Evm.Operations
+import Solcore.Evm.OutsideLaws
 
 /-! Dispatcher for already evaluated Yul operands in source argument order. -/
 
@@ -95,5 +96,31 @@ def Opcode.run (op : Opcode) (args : List Word) (s : State) : Result :=
   | .dataoffset, [a] => Evm.dataoffset a s
   | .datasize, [a] => Evm.datasize a s
   | _, _ => .refused op (.wrongArity op.arity args.length)
+
+@[simp] theorem Opcode.run_gas (s : State) : Opcode.gas.run [] s =
+    .next (some (s.outside.gasAt s.outside.cursor)) { s with outside := s.outside.advance } := rfl
+
+@[simp] theorem Opcode.run_call (g a v i n o k : Word) (s : State) :
+    Opcode.call.run [g,a,v,i,n,o,k] s = (CallArgs.mk .call g a v i n o k).run s := rfl
+
+@[simp] theorem Opcode.run_callcode (g a v i n o k : Word) (s : State) :
+    Opcode.callcode.run [g,a,v,i,n,o,k] s = (CallArgs.mk .callcode g a v i n o k).run s := rfl
+
+@[simp] theorem Opcode.run_delegatecall (g a i n o k : Word) (s : State) :
+    Opcode.delegatecall.run [g,a,i,n,o,k] s =
+      (CallArgs.mk .delegatecall g a Word.zero i n o k).run s := rfl
+
+@[simp] theorem Opcode.run_staticcall (g a i n o k : Word) (s : State) :
+    Opcode.staticcall.run [g,a,i,n,o,k] s =
+      (CallArgs.mk .staticcall g a Word.zero i n o k).run s := rfl
+
+@[simp] theorem Opcode.run_create (v i n : Word) (s : State) :
+    Opcode.create.run [v,i,n] s = (CreateArgs.mk v i n none).run s := rfl
+
+@[simp] theorem Opcode.run_create2 (v i n salt : Word) (s : State) :
+    Opcode.create2.run [v,i,n,salt] s = (CreateArgs.mk v i n (some salt)).run s := rfl
+
+@[simp] theorem Opcode.run_selfdestruct (a : Word) (s : State) :
+    Opcode.selfdestruct.run [a] s = Evm.selfdestruct a s := rfl
 
 end Solcore.Evm

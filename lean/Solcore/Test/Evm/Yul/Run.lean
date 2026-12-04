@@ -1,5 +1,6 @@
 import Solcore.Evm.Yul
 import Solcore.Test.Evm.Yul.Symbolic
+import Solcore.Test.Evm.Yul.Outside
 
 /-! Compiler fixtures, scope and control flow, fuel boundaries, and decoder errors. -/
 
@@ -30,14 +31,7 @@ private def expected (fn : String) (index : Nat) : Expected :=
   | "std:opcodes.revert_" => .halt (.revert [])
   | "std:opcodes.invalid" => .halt .invalid
   | "main:main.myrevert" => .halt (.revert (List.replicate 32 0))
-  | "std:opcodes.gas" => .refused .gas
-  | "std:opcodes.create" => .refused .create
-  | "std:opcodes.create2" => .refused .create2
-  | "std:opcodes.delegatecall" => .refused .delegatecall
-  | "std:opcodes.call" => .refused .call
-  | "std:opcodes.callcode" => .refused .callcode
-  | "std:opcodes.staticcall" => .refused .staticcall
-  | "std:opcodes.selfdestruct" => .refused .selfdestruct
+  | "std:opcodes.selfdestruct" => .halt (.selfdestruct Word.zero)
   | "main:main.MiniERC20.$solcore$constructor$start" | "main:main.Ownable.$solcore$constructor$start" =>
     if index == 1 then .done else .refused .datasize
   | _ => .done

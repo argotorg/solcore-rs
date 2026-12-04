@@ -1,4 +1,5 @@
-import Solcore.Evm.State
+import Solcore.Evm.Basic
+import Solcore.Abi.Keccak256
 import Solcore.ContractRuntime.Internal.ScalarLaws
 
 /-! Byte-addressed EVM memory. These helpers describe the contents. The opcodes
@@ -8,7 +9,7 @@ set_option autoImplicit false
 
 namespace Solcore.Evm
 
-open Solcore.Core (Word)
+open Solcore.Core (Word wordModulus)
 open Solcore.ContractRuntime (encodeWordBytesBE decodeWordBytesBE?)
 
 def wordBytes (value : Word) : Bytes :=
@@ -86,5 +87,21 @@ theorem readWord_writeWord_disjoint (memory : Nat → Byte) (src dst : Nat) (val
     (disjoint : src + 32 ≤ dst ∨ dst + 32 ≤ src) :
     readWord (writeWord memory dst value) src = readWord memory src :=
   readWord_writeBytes_disjoint _ _ _ _ (by simpa using disjoint)
+
+def hashBytes (bytes : Bytes) : Word :=
+  wordOfBytes (Abi.V1.Keccak256.hash ⟨bytes.toArray⟩).data.toList
+
+/-- Empty ranges have no memory cost, even at the largest offset. -/
+def rangeEnd (offset size : Nat) : Nat := if size = 0 then 0 else offset + size
+
+@[simp] def expandedSize (old extent : Nat) : Nat := max old ((extent + 31) / 32 * 32)
+
+/-- Check the exclusive end in Nat before using the memory or committing any
+state change. A zero-length slice is valid at any offset. -/
+def withMemory (offset size : Nat) (s : State) (k : State → Result) : Result :=
+  if size = 0 then k s
+  else if offset + size ≤ wordModulus then
+    k { s with memorySize := expandedSize s.memorySize (offset + size) }
+  else .halt .invalid s
 
 end Solcore.Evm

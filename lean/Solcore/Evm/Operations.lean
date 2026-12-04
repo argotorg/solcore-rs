@@ -1,6 +1,4 @@
-import Solcore.Evm.Basic
-import Solcore.Evm.Memory
-import Solcore.Abi.Keccak256
+import Solcore.Evm.Outside
 
 /-! Named opcode meanings. Total reads return a word and total writes return the
 updated state. Operations that can halt or be refused return a `Result`. -/
@@ -9,7 +7,7 @@ set_option autoImplicit false
 
 namespace Solcore.Evm
 
-open Solcore.Core (Word wordModulus)
+open Solcore.Core (Word)
 
 private def flag (b : Bool) : Word := if b then Word.ofNatModulo 1 else Word.zero
 
@@ -69,12 +67,9 @@ def pop (_ : Word) (s : State) : State := s
 
 def memoryguard (value : Word) (_ : State) : Word := value
 
-/-- Addresses used both as account keys and as opcode results are 160 bits. -/
-def address160 (value : Word) : Word := Word.ofNatModulo (value.val % 2 ^ 160)
-
 def balance (target : Word) (s : State) : Word := (s.accounts (address160 target)).balance
 
-def address (s : State) : Word := address160 s.call.address
+def address (s : State) : Word := s.self
 
 def caller (s : State) : Word := address160 s.call.caller
 
@@ -119,9 +114,6 @@ def blockhash (index : Word) (s : State) : Word :=
 def extcodesize (target : Word) (s : State) : Word :=
   Word.ofNatModulo (s.accounts (address160 target)).code.length
 
-def hashBytes (bytes : Bytes) : Word :=
-  wordOfBytes (Abi.V1.Keccak256.hash ⟨bytes.toArray⟩).data.toList
-
 def extcodehash (target : Word) (s : State) : Word :=
   let account := s.accounts (address160 target)
   if account.balance = Word.zero ∧ account.nonce = Word.zero ∧ account.code = [] then Word.zero
@@ -154,14 +146,6 @@ def tstore (key value : Word) (s : State) : State :=
 
 @[simp] theorem tload_tstore_other (key other value : Word) (s : State) (h : other ≠ key) :
     tload other (tstore key value s) = tload other s := update_other _ _ h
-
-/-- Check the exclusive end in Nat before using the memory or committing any
-state change. A zero-length slice is valid at any offset. -/
-def withMemory (offset size : Nat) (s : State) (k : State → Result) : Result :=
-  if size = 0 then k s
-  else if offset + size ≤ wordModulus then
-    k { s with memorySize := max s.memorySize ((offset + size + 31) / 32 * 32) }
-  else .halt .invalid s
 
 def mload (offset : Word) (s : State) : Result :=
   withMemory offset.val 32 s fun t => .next (some (readWord t.memory offset.val)) t
@@ -232,30 +216,6 @@ def revert (offset size : Word) (s : State) : Result :=
   withMemory offset.val size.val s fun t => .halt (.revert (readBytes t.memory offset.val size.val)) t
 
 def invalid (s : State) : Result := .halt .invalid s
-
-def gas (_ : State) : Result :=
-  .refused .gas .gasUnavailable
-
-def call (_gas _target _value _in _inSize _out _outSize : Word) (_ : State) : Result :=
-  .refused .call .childCallUnavailable
-
-def callcode (_gas _target _value _in _inSize _out _outSize : Word) (_ : State) : Result :=
-  .refused .callcode .childCallUnavailable
-
-def delegatecall (_gas _target _in _inSize _out _outSize : Word) (_ : State) : Result :=
-  .refused .delegatecall .childCallUnavailable
-
-def staticcall (_gas _target _in _inSize _out _outSize : Word) (_ : State) : Result :=
-  .refused .staticcall .childCallUnavailable
-
-def create (_value _offset _size : Word) (_ : State) : Result :=
-  .refused .create .creationUnavailable
-
-def create2 (_value _offset _size _salt : Word) (_ : State) : Result :=
-  .refused .create2 .creationUnavailable
-
-def selfdestruct (_beneficiary : Word) (_ : State) : Result :=
-  .refused .selfdestruct .accountLifecycleUnavailable
 
 def dataoffset (_object : Word) (_ : State) : Result :=
   .refused .dataoffset .objectLayoutUnavailable
