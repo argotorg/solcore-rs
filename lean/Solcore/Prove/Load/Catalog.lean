@@ -117,6 +117,15 @@ def trait (catalog : Catalog) (name : String) : D ProgramTraitSignature := do
   | some signature => pure signature
   | none => bad s!"the trait {name} is used before it is read"
 
+/-- The ordinary prelude declaration used for a trait that K names as a builtin. -/
+def preludeTraitId (catalog : Catalog) (builtin : String) : D Resolved.DeclarationId := do
+  let name := preludeName ++ ":" ++ builtin
+  unless catalog.ids.contains name do
+    refuse s!"the builtin trait {builtin}, with no prelude under the library"
+  let id ← catalog.id .trait name
+  unless id.moduleId = externalModule preludeName rfl do bad s!"{name} must belong to the prelude"
+  return id
+
 def implementation (catalog : Catalog) (name : String) :
     D ProgramImplementationSignature := do
   let _ ← catalog.id .implementation name
@@ -221,6 +230,15 @@ def variablesOf (owner : Resolved.DeclarationId) (count : Nat) : Variables := fu
 /-- Whether a type is written under the `comptime` marker. -/
 def isComptime (json : Json) : Bool := (field? json "comptime").isSome
 
+/-- Std keeps a declaration number for its opaque string ADT. Its uses have the
+builtin source type, including inside nominal applications and function signatures. -/
+def stringType? (name : String) (id : Resolved.DeclarationId) (arguments : List Ty) :
+    D (Option Ty) := do
+  if name = stdStringName ∧ id.moduleId.library = .standard then
+    unless arguments.isEmpty do bad s!"{name} takes no type arguments"
+    return some Ty.string
+  return none
+
 /-- A type. The marker `comptime` is erased. -/
 def readType (catalog : Catalog) (variables : Variables) : Nat → Json → D Ty
   | 0, _ => bad "a type is nested too deep"
@@ -233,7 +251,7 @@ def readType (catalog : Catalog) (variables : Variables) : Nat → Json → D Ty
         | "unit" => pure Ty.unit
         | "bool" => pure Ty.bool
         | "integer" => pure Ty.integer
-        | "string" => refuse "the builtin string type"
+        | "string" => pure Ty.string
         | other => bad s!"no builtin type is named {other}"
       else if let some pair := field? json "pair" then
         match ← ofJson pair.getArr? with
@@ -250,10 +268,11 @@ def readType (catalog : Catalog) (variables : Variables) : Nat → Json → D Ty
               ← readType catalog variables fuel right]
         | _ => bad "a sum type has two types"
       else if let some name := field? json "adt" then
-        let id ← catalog.id .data (← ofJson name.getStr?)
+        let name ← ofJson name.getStr?
+        let id ← catalog.id .data name
         let arguments ← (← listField json "args").mapM fun argument =>
           readType catalog variables fuel argument
-        pure (Ty.nominal id arguments)
+        pure ((← stringType? name id arguments).getD (Ty.nominal id arguments))
       else if let some function := field? json "fn" then
         let parameters ← (← listField function "params").mapM fun parameter =>
           readType catalog variables fuel parameter
@@ -274,14 +293,15 @@ def readPredicate (catalog : Catalog) (variables : Variables) (fuel : Nat) (json
     | .error _ =>
         match ← stringField traitJson "builtin" with
         | "Int" => pure (.builtin .int)
-        | "invokable" =>
-            match catalog.ids[invokableName]? with
-            | some (_, id) => pure (.declaration id)
-            | none => refuse "the builtin trait invokable, with no prelude under the library"
+        | "Str" => pure (.declaration (← catalog.preludeTraitId "Str"))
+        | "invokable" => pure (.declaration (← catalog.preludeTraitId "invokable"))
         | other => refuse s!"the builtin trait {other}"
   let subject ← readType catalog variables fuel (← field json "main")
   let arguments ← (← listField json "args").mapM fun argument =>
     readType catalog variables fuel argument
+  if let some (_, id) := catalog.ids[strName]? then
+    if trait == .declaration id && !arguments.isEmpty then
+      bad "a Str predicate takes no arguments after its subject"
   pure { trait, subject, arguments }
 
 def readPredicates (catalog : Catalog) (variables : Variables) (fuel : Nat)
@@ -368,7 +388,7 @@ def readEvidence (catalog : Catalog) (variables : Variables)
           pure (predicate, .byImpl predicate (.builtin .intInteger) [])
         else if predicate.trait = .builtin .int then
           refuse "builtin evidence of Int at a type that is neither word nor integer"
-        else
+        else if catalog.ids[invokableName]?.any (fun (_, id) => predicate.trait == .declaration id) then
           -- `invokable` at a function type: the prelude's impl of its number of parameters.
           let some function := field? (← field stated "main") "fn"
             | refuse "builtin evidence of invokable at a type that is no function type"
@@ -383,6 +403,10 @@ def readEvidence (catalog : Catalog) (variables : Variables)
           unless goal = predicate do
             bad "builtin evidence of invokable whose arguments are not the function type's"
           pure (goal, .byImpl goal (.declaration implementation.id) [])
+        else if catalog.ids[strName]?.any (fun (_, id) => predicate.trait == .declaration id) then
+          refuse "builtin Str evidence outside a string conversion"
+        else
+          bad "builtin evidence for a trait with no builtin implementation"
       else if let some taken := field? json "super" then
         let (_, evidence) ← readEvidence catalog variables assumptions fuel (← field taken "of")
         catalog.superEvidence evidence (← natField taken "index")
@@ -443,9 +467,13 @@ def readData (catalog : Catalog) (fuel : Nat) (json : Json) : D ProgramDataSigna
   let name ← stringField json "name"
   let id ← catalog.id .data name
   let count := (← arrayField json "typeParams").size
+  let ctors ← arrayField json "ctors"
+  if name = stdStringName ∧ id.moduleId.library = .standard then
+    unless count = 0 ∧ ctors.isEmpty do
+      bad s!"{name} must have no type parameters or constructors"
   let variables := variablesOf id count
   let mut constructors : Array ProgramDataConstructorSignature := #[]
-  for constructor in ← arrayField json "ctors" do
+  for constructor in ctors do
     let fields ← (← listField constructor "fields").mapM fun type =>
       readType catalog variables fuel type
     constructors := constructors.push {
@@ -531,16 +559,28 @@ def readImplementation (catalog : Catalog) (functions : Std.HashMap String Json)
   let predicates ← readAssumptions catalog variables fuel (← listField json "preds")
   let headJson ← field json "head"
   let head ← readPredicate catalog variables fuel headJson
-  let trait? ← match (← field headJson "trait").getStr? with
-    | .ok traitName => do pure (some (← catalog.trait traitName))
-    | .error _ => pure none
+  let trait? ← match head.trait with
+    | .builtin _ => pure none
+    | .declaration _ => do
+        let traitJson ← field headJson "trait"
+        let traitName ← match traitJson.getStr? with
+          | .ok name => pure name
+          | .error _ => pure (preludeName ++ ":" ++ (← stringField traitJson "builtin"))
+        pure (some (← catalog.trait traitName))
+  let isStr := catalog.ids[strName]?.any fun (_, id) => head.trait == .declaration id
+  let declaredMethods ← arrayField json "methods"
+  if isStr && declaredMethods.size != 1 then bad s!"{name} must implement Str.fromString"
   let mut methods : Array ProgramImplMethodSignature := #[]
-  for method in ← arrayField json "methods" do
+  for method in declaredMethods do
     let methodName ← stringField method "method"
     let functionName ← stringField method "function"
     let some function := functions[functionName]?
       | bad s!"the impl {name} lists {functionName}, which is no function of the document"
     let functionHead ← readFunctionHead catalog id fuel function
+    if isStr then
+      unless functionHead.parameters.map (·.type) = [Ty.string] ∧
+          functionHead.returnType = head.subject ∧ functionHead.predicates = predicates do
+        bad s!"{functionName} must implement Str.fromString(string) at its impl's subject"
     unless functionHead.typeParameters = count do
       refuse "an impl method with type parameters of its own"
     unless functionHead.predicates.take predicates.length = predicates do

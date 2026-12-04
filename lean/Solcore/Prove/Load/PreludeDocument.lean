@@ -7,6 +7,7 @@ The prelude is a library of the loader's own, which every loaded program extends
 what solcore-rs has as builtins and the semantics does not need as builtins:
 
 * `sum<a, b>` with the constructors `inl(a)` and `inr(b)`, an ordinary data type;
+* `Str<self>` with the conversion method `fromString(string) -> self`;
 * `invokable<self; args, ret>` with the one method `invoke(self, args) -> ret`, and one impl
   for each number of parameters from 0 to `invokableBound`. The impl at `n` has the head
   `invokable<fn(a1, …, an) -> r; A, r>`, where `A` is the argument type as solcore-rs packs
@@ -74,6 +75,13 @@ def invokable : Json :=
           object [("name", "args"), ("ty", typeVariable 1)]]),
         ("ret", typeVariable 2)]])]
 
+/-- The dictionary method for the writer's builtin `Str<Self>`. -/
+def strTrait : Json :=
+  json% {name: $(strName), typeParams: ["self"],
+    head: {trait: $(strName), main: {var: 0}, args: []}, supers: [],
+    methods: [{name: "fromString", typeParams: [], preds: [],
+      params: [{name: "s", ty: {builtin: "string"}}], ret: {var: 0}}]}
+
 /-- The type parameters of the impl at `count` parameters: one for each, then the result. -/
 def typeParameters (count : Nat) : Json :=
   array ((List.range count).map (fun index => Json.str s!"a{index + 1}") ++ [Json.str "r"])
@@ -131,7 +139,7 @@ def preludeDocument : Json :=
     ("compiler", "solcore-lean"), ("hash", preludeHash),
     ("sources", PreludeDocument.array []), ("depends", PreludeDocument.array []),
     ("adts", PreludeDocument.array [PreludeDocument.sum]),
-    ("traits", PreludeDocument.array [PreludeDocument.invokable]),
+    ("traits", PreludeDocument.array [PreludeDocument.invokable, PreludeDocument.strTrait]),
     ("impls", PreludeDocument.array (counts.map PreludeDocument.implementation)),
     ("functions", PreludeDocument.array (counts.map PreludeDocument.invoke)),
     ("contracts", PreludeDocument.array [])]

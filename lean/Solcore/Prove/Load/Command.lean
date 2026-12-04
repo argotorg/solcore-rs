@@ -542,9 +542,8 @@ elab "solcore_load " id:ident " from " path:str &" hash " stated:str : command =
   load id path stated
 
 /--
-`solcore_load_prelude L` adds the prelude under `L`: the loader's own library, which every
-loaded program extends. It holds `sum` and `invokable` with its impls, read from
-`preludeDocument`.
+`solcore_load_prelude L` loads `preludeDocument` under `L`. Every loaded program extends
+this library, which supplies `sum`, `Str` and the arity-indexed implementations of `invokable`.
 -/
 elab "solcore_load_prelude " id:ident : command => do
   if (libraries.getState (← getEnv)).any (·.library.name == preludeName) then

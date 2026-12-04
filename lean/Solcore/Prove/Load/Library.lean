@@ -87,6 +87,42 @@ def inDefinition {α : Type} (name : String) (result : D α) : D α :=
     | .bad message => .bad s!"{name}: {message}"
     | .form form => .form form
 
+private def stringMarker? : String → Option StringPrim
+  | "concatLit" => some .concat
+  | "strlenLit" => some .length
+  | "keccakLit" => some .keccak
+  | "keccakWordLit" => some .keccakWord
+  | "revertLit" => some .revert
+  | _ => none
+
+/-- A compiler string marker belongs to exactly one declaration in the standard library. -/
+def recognizedStringIntrinsic? (library name : String) (function : Json) : D (Option StringPrim) := do
+  let canonical := library == "std" &&
+    (name.dropPrefix? "std:std.").any (fun leaf => (stringMarker? leaf.toString).isSome)
+  let some marker := field? function "intrinsic" | do
+    if canonical && (field? function "body").isNone && (field? function "refused").isNone then
+      bad s!"{name} has no body or intrinsic marker"
+    return none
+  let marker ← ofJson marker.getStr?
+  if let some op := stringMarker? marker then
+    unless library = "std" ∧ name = "std:std." ++ marker do
+      bad s!"intrinsic {marker} belongs to std:std.{marker} in library std"
+    return some op
+  if canonical then
+    bad s!"intrinsic {marker} does not match {name}"
+  return none
+
+/-- Check the written parameter flags as well as the signature after type erasure. -/
+def validateStringIntrinsicHead (op : StringPrim) (signature : ProgramFunctionSignature)
+    (function : Json) : D Unit := do
+  unless signature.scheme.parameters.isEmpty ∧ signature.declaredPredicates.isEmpty do
+    bad "expected no type parameters or predicates"
+  unless signature.parameters.map (·.type) = op.inputs ∧ signature.returnTypes = [op.result] do
+    bad s!"expected parameter types {repr op.inputs} and result {repr op.result}"
+  let flags ← (← listField function "params").mapM (boolField · "comptime")
+  unless flags.all id && !signature.returnComptime do
+    bad "expected comptime parameters and an unmarked result"
+
 /-- Read a document. `base` is the library it is loaded on, already read: the one it depends
 on, or the prelude for a document that depends on nothing. With none, a document that
 depends on nothing is read alone, and what the prelude would give it is left out. -/
@@ -129,11 +165,15 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
   -- The methods' functions, and every function by name.
   let mut catalog : Catalog := { (base.map (·.catalog)).getD {} with modules }
   let mut functionJson : Std.HashMap String Json := {}
+  let mut stringIntrinsics : Std.HashMap String StringPrim := {}
   for function in functions do
     let functionName ← stringField function "name"
     functionJson := functionJson.insert functionName function
-    if (field? function "body").isNone && (field? function "intrinsic").isSome then
-      catalog := { catalog with intrinsics := catalog.intrinsics ++ [functionName] }
+    match ← inDefinition functionName (recognizedStringIntrinsic? name functionName function) with
+    | some op => stringIntrinsics := stringIntrinsics.insert functionName op
+    | none =>
+        if (field? function "body").isNone && (field? function "intrinsic").isSome then
+          catalog := { catalog with intrinsics := catalog.intrinsics ++ [functionName] }
   for impl in impls do
     let implName ← stringField impl "name"
     let mut index := 0
@@ -258,8 +298,18 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
   for function in functions do
     let functionName ← stringField function "name"
     if catalog.methodOf.contains functionName then
+      if stringIntrinsics.contains functionName then
+        bad s!"{functionName}: a string intrinsic must be a standalone function"
       continue
-    match inDefinition functionName (readFunctionSignature catalog fuel function) with
+    let read := readFunctionSignature catalog fuel function
+    let checked : D ProgramFunctionSignature := match stringIntrinsics[functionName]? with
+      | none => read
+      | some op => (do
+          let signature ← read
+          validateStringIntrinsicHead op signature function
+          pure signature).mapError fun
+            | Err.form reason | Err.bad reason => .bad s!"invalid string intrinsic: {reason}"
+    match inDefinition functionName checked with
     | .ok signature =>
         catalog := { catalog with functions := catalog.functions.insert functionName signature }
         signatures := signatures.push (functionName, signature)
@@ -301,6 +351,9 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
       else
         let read := do
           let head ← readFunctionHead catalog owner fuel function
+          if let some op := stringIntrinsics[functionName]? then
+            if (field? function "body").isNone then
+              return ← stringIntrinsicBody catalog owner head fuel op
           readBodyWithPositions catalog owner head fuel (← listField function "body")
         match inDefinition functionName read with
         | .ok (body, ends) =>
