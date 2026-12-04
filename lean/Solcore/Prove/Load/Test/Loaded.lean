@@ -119,11 +119,10 @@ example : Sol.Main.own.methods = [] := rfl
 /--
 info: 1 impl: the builtin trait Str
 1 method: its impl is left out
-29 body: a string literal
+26 body: a string literal
+4 body: a use of an intrinsic of the compiler that has no body
 83 body: an assembly statement
-11 body: refused by the writer: a field of a value
-1 body: evidence taken from a superclass
-1 body: refused by the writer: a string made by a call and then converted
+5 body: an intrinsic of the compiler, without a body
 -/
 #guard_msgs in
 #solcore_left_out Sol.Std summary
@@ -146,7 +145,7 @@ example : Sol.Std.std.ge.id.moduleId = Sol.Std.module := rfl
 example : Sol.Main.main.MiniERC20.mint.id.moduleId = Sol.Main.module := rfl
 
 example : Sol.Std.std.ge.signature.id = Sol.Std.std.ge.id := rfl
-example : Sol.Std.std.ge.signature.scheme.predicates =
+example : Sol.Std.std.ge.signature.declaredPredicates =
     [⟨.declaration Sol.Std.std.Ord.id, .parameter ⟨Sol.Std.std.ge.id, 0⟩, []⟩] := rfl
 example : Sol.Std.std.ge.definition.body.owner = Sol.Std.std.ge.id := rfl
 example : Sol.Std.std.ge.definition.body.source = Sol.Std.std.ge.source := rfl
@@ -236,9 +235,9 @@ example : ∃ node, Sol.Std.std.ge.source.lookupStatement? ⟨⟨Sol.Std.std.ge.
     node.form = .returnStmt (some ⟨⟨Sol.Std.std.ge.id, 1⟩⟩) :=
   ⟨_, Sol.Std.std.ge.numbered.lookupStatement? (index := 0) rfl, rfl⟩
 
-/-- Node 1 is the call of `le` on nodes 3 and 4, and owns row 0 of the ledger. -/
+/-- Node 1 is the call of `le` on nodes 3 and 4, and owns rows 0 and 1 of the ledger. -/
 example : ∃ node, Sol.Std.std.ge.source.lookupExpression? ⟨⟨Sol.Std.std.ge.id, 1⟩⟩ = some node ∧
-    node.requirements = [⟨0⟩] ∧
+    node.requirements = [⟨0⟩, ⟨1⟩] ∧
     ∃ resolution, node.form =
       .call ⟨⟨Sol.Std.std.ge.id, 2⟩⟩ [⟨⟨Sol.Std.std.ge.id, 3⟩⟩, ⟨⟨Sol.Std.std.ge.id, 4⟩⟩]
         (.declaration resolution) ∧
@@ -260,6 +259,76 @@ example : ∃ row, Sol.Std.std.«impl#Eq<uint256>».eq.requirements.find?
       ⟨.declaration Sol.Std.std.Eq.id, .constructor (.builtin .word), []⟩
       (.declaration Sol.Std.std.«impl#Eq<word>».id) []) :=
   ⟨_, Sol.Std.std.«impl#Eq<uint256>».eq.numbered.findRequirement (index := 0) rfl, rfl⟩
+
+/-! ## Superclasses
+
+A list of assumptions is closed: the written ones, then the superclasses they imply. An
+impl assumes its closed list and then its head's superclasses, and evidence by it has a
+premise for each. -/
+
+/-- A trait's superclasses are its `where` predicates. -/
+example : Sol.Std.std.Ord.signature.wherePredicates =
+    [⟨.declaration Sol.Std.std.Eq.id, .parameter ⟨Sol.Std.std.Ord.id, 0⟩, []⟩] := rfl
+
+/-- `ge` is written with `Ord`; its callers prove `Eq` too. -/
+example : Sol.Std.std.ge.signature.scheme.predicates =
+    [⟨.declaration Sol.Std.std.Ord.id, .parameter ⟨Sol.Std.std.ge.id, 0⟩, []⟩,
+      ⟨.declaration Sol.Std.std.Eq.id, .parameter ⟨Sol.Std.std.ge.id, 0⟩, []⟩] := rfl
+
+/-- So its call of `le` has a second row: `Eq`, the superclass of `ge`'s assumption, by the
+assumption of it. -/
+example : ∃ row, Sol.Std.std.ge.requirements.find? (fun candidate => decide (candidate.id = ⟨1⟩)) =
+      some row ∧
+    row.predicate = ⟨.declaration Sol.Std.std.Eq.id, .parameter ⟨Sol.Std.std.ge.id, 0⟩, []⟩ ∧
+    row.evidence = .assumption row.predicate :=
+  ⟨_, Sol.Std.std.ge.numbered.findRequirement (index := 1) rfl, rfl, rfl⟩
+
+/-- An impl of `Ord` written without assumptions assumes its head's superclass. -/
+example : Sol.Std.std.«impl#Ord<word>».signature.declaredWherePredicates = [] ∧
+    Sol.Std.std.«impl#Ord<word>».signature.wherePredicates =
+      [⟨.declaration Sol.Std.std.Eq.id, .constructor (.builtin .word), []⟩] := ⟨rfl, rfl⟩
+
+/-- Evidence by it has the premise the impl's `supers` give, and a use that asks for `Ord`
+and so for `Eq` gets that premise as the second row: `do_exec` compares two words by `lt`. -/
+example : ∃ first second,
+    Sol.Std.dispatch.do_exec.requirements.find?
+      (fun candidate => decide (candidate.id = ⟨0⟩)) = some first ∧
+    Sol.Std.dispatch.do_exec.requirements.find?
+      (fun candidate => decide (candidate.id = ⟨1⟩)) = some second ∧
+    second.evidence = .implementation (.byImpl
+      ⟨.declaration Sol.Std.std.Eq.id, .constructor (.builtin .word), []⟩
+      (.declaration Sol.Std.std.«impl#Eq<word>».id) []) ∧
+    first.evidence = .implementation (.byImpl
+      ⟨.declaration Sol.Std.std.Ord.id, .constructor (.builtin .word), []⟩
+      (.declaration Sol.Std.std.«impl#Ord<word>».id)
+      [.byImpl ⟨.declaration Sol.Std.std.Eq.id, .constructor (.builtin .word), []⟩
+        (.declaration Sol.Std.std.«impl#Eq<word>».id) []]) :=
+  ⟨_, _, Sol.Std.dispatch.do_exec.numbered.findRequirement (index := 0) rfl,
+    Sol.Std.dispatch.do_exec.numbered.findRequirement (index := 1) rfl, rfl, rfl⟩
+
+/-- `Ord` of a pair: the two written assumptions, their superclasses, the head's. -/
+example : Sol.Std.std.«impl#Ord<($0,$1)>».signature.wherePredicates =
+    let first : Ty := .parameter ⟨Sol.Std.std.«impl#Ord<($0,$1)>».id, 0⟩
+    let second : Ty := .parameter ⟨Sol.Std.std.«impl#Ord<($0,$1)>».id, 1⟩
+    [⟨.declaration Sol.Std.std.Ord.id, first, []⟩, ⟨.declaration Sol.Std.std.Ord.id, second, []⟩,
+      ⟨.declaration Sol.Std.std.Eq.id, first, []⟩, ⟨.declaration Sol.Std.std.Eq.id, second, []⟩,
+      ⟨.declaration Sol.Std.std.Eq.id, .product first second, []⟩] := rfl
+
+/-- Its `gt` compares the first parts by `Eq`, which the document writes as the superclass
+of the impl's first assumption: the assumption of `Eq`. -/
+example : ∃ row, Sol.Std.std.«impl#Ord<($0,$1)>».gt.requirements.find?
+        (fun candidate => decide (candidate.id = ⟨1⟩)) = some row ∧
+    row.predicate = ⟨.declaration Sol.Std.std.Eq.id,
+      .parameter ⟨Sol.Std.std.«impl#Ord<($0,$1)>».id, 0⟩, []⟩ ∧
+    row.evidence = .assumption row.predicate :=
+  ⟨_, Sol.Std.std.«impl#Ord<($0,$1)>».gt.numbered.findRequirement (index := 1) rfl, rfl, rfl⟩
+
+/-- `Num`'s impl is written with the six predicates that are `Num`'s superclasses, so each
+is assumed twice: as written, and as the head's superclass. -/
+example : Sol.Std.std.«impl#Num<$0>».signature.declaredWherePredicates.length = 6 ∧
+    Sol.Std.std.«impl#Num<$0>».signature.wherePredicates =
+      Sol.Std.std.«impl#Num<$0>».signature.declaredWherePredicates ++
+        Sol.Std.std.«impl#Num<$0>».signature.declaredWherePredicates := ⟨rfl, rfl⟩
 
 /-! ## A library on std -/
 
@@ -339,19 +408,19 @@ def invocations (source : TypedSource) :
     | _ => none
 
 /-- `do_exec` calls its parameter `fn` through `invokable`: the method `invoke` of the
-prelude's trait on the callee and the one argument, by row 8 of the ledger. -/
+prelude's trait on the callee and the one argument, by row 9 of the ledger. -/
 example : invocations Sol.Std.dispatch.do_exec.source =
-    [(Sol.Prelude.invokable.id, 2, [⟨8⟩])] := rfl
+    [(Sol.Prelude.invokable.id, 2, [⟨9⟩])] := rfl
 
-/-- Row 8 is the function's own assumption `fn : invokable<args, rets>`. -/
+/-- Row 9 is the function's own assumption `fn : invokable<args, rets>`. -/
 example : ∃ row, Sol.Std.dispatch.do_exec.requirements.find?
-        (fun candidate => decide (candidate.id = ⟨8⟩)) = some row ∧
+        (fun candidate => decide (candidate.id = ⟨9⟩)) = some row ∧
     row.predicate = ⟨.declaration Sol.Prelude.invokable.id,
       .parameter ⟨Sol.Std.dispatch.do_exec.id, 2⟩,
       [.parameter ⟨Sol.Std.dispatch.do_exec.id, 0⟩, .parameter ⟨Sol.Std.dispatch.do_exec.id, 1⟩]⟩ ∧
     row.evidence = .assumption row.predicate ∧
     Sol.Std.dispatch.do_exec.signature.scheme.predicates[0]? = some row.predicate :=
-  ⟨_, Sol.Std.dispatch.do_exec.numbered.findRequirement (index := 8) rfl, rfl, rfl, rfl⟩
+  ⟨_, Sol.Std.dispatch.do_exec.numbered.findRequirement (index := 9) rfl, rfl, rfl, rfl⟩
 
 /-- A local of a type with one value, declared without an initializer, has that value:
 `let prx : Proxy<…>;` in `newArray` is `Proxy`'s constructor. -/
@@ -365,6 +434,13 @@ example : ∃ statement binder value instantiation,
     instantiation.constructor = ⟨Sol.Std.std.Proxy.id, 0⟩ :=
   ⟨_, _, _, _, Sol.Std.std.newArray.numbered.lookupStatement? (index := 0) rfl, rfl, rfl,
     Sol.Std.std.newArray.numbered.lookupExpression? (index := 1) rfl, rfl, rfl⟩
+
+/-- A struct's field read is the member at the field's position: `x.value` in `rep`. -/
+example : ∃ node, Sol.Std.signed.«impl#Typedef<int8,word>».rep.source.lookupExpression?
+      ⟨⟨Sol.Std.signed.«impl#Typedef<int8,word>».id, 1⟩⟩ = some node ∧
+    node.form = .member ⟨⟨Sol.Std.signed.«impl#Typedef<int8,word>».id, 2⟩⟩ "value" 0 :=
+  ⟨_, Sol.Std.signed.«impl#Typedef<int8,word>».rep.numbered.lookupExpression? (index := 1) rfl,
+    rfl⟩
 
 /-- A match over two scrutinees is a match on their tuple, which keeps its parts. -/
 example : ∃ statement resolution scrutinee,

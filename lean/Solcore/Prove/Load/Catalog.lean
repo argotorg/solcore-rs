@@ -5,7 +5,12 @@ import Solcore.Prove.Load.Basic
 
 The names of a document and what each stands for (`Catalog`), the reading of types, predicates
 and evidence, and the reading of each definition's signature: `readData`, `readTrait`,
-`readImplementation`, `readFunctionSignature`.
+`readImplementation`, `readSupers`, `readFunctionSignature`.
+
+The semantics takes nothing out of evidence, so a list of assumptions is closed: the written
+list, then the superclasses it implies and does not hold (`Catalog.close`). An impl's
+assumptions are its closed list and then its head's superclasses, and evidence by an impl has
+a premise for each (`readEvidence`).
 
 A recursive reader takes fuel, the greatest nesting it follows, in place of a termination
 argument over `Lean.Json`; the caller gives more than any document nests.
@@ -52,6 +57,13 @@ structure LeftOut where
   reason : String
   deriving Repr, Inhabited
 
+/-- The reason a function that the compiler gives its meaning by name, and that has no body
+in the document, is left out. -/
+def intrinsicReason : String := "an intrinsic of the compiler, without a body"
+
+/-- The reason a body that uses such a function is left out. -/
+def intrinsicUseReason : String := "a use of an intrinsic of the compiler that has no body"
+
 /-- What the names of a library and of the library under it stand for. -/
 structure Catalog where
   /-- Every definition with an identity of its own: adts, traits, impls, functions that are
@@ -63,6 +75,15 @@ structure Catalog where
   traits : Std.HashMap String ProgramTraitSignature := {}
   implementations : Std.HashMap String ProgramImplementationSignature := {}
   functions : Std.HashMap String ProgramFunctionSignature := {}
+  /-- The traits with a superclass: enough to close a list of assumptions. -/
+  superTraits : List ProgramTraitSignature := []
+  /-- For each impl whose `supers` are read: the evidence of its trait's superclasses at its
+  head, under the impl's own assumptions. -/
+  supers : Std.HashMap String (List TypedTraitResolution.Evidence) := {}
+  /-- The names of the fields of an adt's first constructor, where the document has them. -/
+  fieldNames : Std.HashMap String (List String) := {}
+  /-- The functions without a body that the compiler gives their meaning by name. -/
+  intrinsics : List String := []
   /-- The definitions without a signature, each with the reason. -/
   leftOut : Std.HashMap String String := {}
   /-- The modules of the library being read, each as its path with dots. -/
@@ -103,14 +124,65 @@ def implementation (catalog : Catalog) (name : String) :
   | some signature => pure signature
   | none => bad s!"the impl {name} is used before it is read"
 
-/-- The signature of a function that is no impl's method. -/
+/-- The signature of a function that is no impl's method, for a use of it. -/
 def function (catalog : Catalog) (name : String) : D ProgramFunctionSignature := do
   if catalog.methodOf.contains name then
     refuse "an impl's method named as a function"
+  if catalog.intrinsics.contains name then
+    refuse intrinsicUseReason
   let _ ← catalog.id .function name
   match catalog.functions[name]? with
   | some signature => pure signature
   | none => bad s!"the function {name} is used before it is read"
+
+/-- The superclasses of a predicate: its trait's, at the predicate's types. -/
+def superclasses (catalog : Catalog) (predicate : ProgramPredicate) : List ProgramPredicate :=
+  superclassPredicatesIn catalog.superTraits predicate
+
+/-- A list of assumptions closed: the list, then the superclasses it implies and does not
+hold, in the order they are first reached. -/
+def close (catalog : Catalog) (predicates : List ProgramPredicate) : List ProgramPredicate :=
+  superclassClosure catalog.superTraits predicates
+
+/-- Evidence of superclass `index` of what `evidence` proves: the assumption of it when
+`evidence` is an assumption, and for an impl the premise at that place among its last ones,
+which prove its head's superclasses. -/
+def superEvidence (catalog : Catalog) (evidence : TypedTraitResolution.Evidence) (index : Nat) :
+    D (ProgramPredicate × TypedTraitResolution.Evidence) := do
+  let supers := catalog.superclasses evidence.goal
+  let some predicate := supers[index]?
+    | bad s!"superclass {index} is taken of evidence whose trait has {supers.length}"
+  match evidence with
+  | .byAssumption _ => pure (predicate, .byAssumption predicate)
+  | .byImpl _ _ premises =>
+      match premises[premises.length - supers.length + index]? with
+      | some premise =>
+          unless premise.goal = predicate do
+            bad "evidence by an impl does not end with its head's superclasses"
+          pure (predicate, premise)
+      | none => bad "evidence by an impl does not end with its head's superclasses"
+
+/-- Evidence of each predicate of the closed list `closed`, from the evidence of the written
+ones, which come first: an added predicate is a superclass of an earlier one, and its
+evidence is taken from that one's. `closed` may be at type parameters that the evidence has
+replaced: a superclass has the same place in both. -/
+def closeEvidence (catalog : Catalog) (closed : List ProgramPredicate)
+    (written : List TypedTraitResolution.Evidence) :
+    D (List TypedTraitResolution.Evidence) := do
+  let mut evidence := written.toArray
+  for added in closed.drop written.length do
+    let mut found : Option TypedTraitResolution.Evidence := none
+    for position in [0:evidence.size] do
+      if found.isSome then
+        break
+      let some earlier := closed[position]? | continue
+      let some index := (catalog.superclasses earlier).idxOf? added | continue
+      let some source := evidence[position]? | continue
+      found := some (← catalog.superEvidence source index).2
+    match found with
+    | some one => evidence := evidence.push one
+    | none => bad "a closed list of assumptions has one that is no superclass of an earlier one"
+  pure evidence.toList
 
 end Catalog
 
@@ -216,10 +288,43 @@ def readPredicates (catalog : Catalog) (variables : Variables) (fuel : Nat)
     (jsons : List Json) : D (List ProgramPredicate) :=
   jsons.mapM fun json => readPredicate catalog variables fuel json
 
+/-- A written list of assumptions. An assumption is found by its predicate, so a list that
+has one predicate twice is refused. -/
+def readAssumptions (catalog : Catalog) (variables : Variables) (fuel : Nat)
+    (jsons : List Json) : D (List ProgramPredicate) := do
+  let predicates ← readPredicates catalog variables fuel jsons
+  unless predicates.Nodup do
+    refuse "an assumption written twice"
+  pure predicates
+
 /-! ## Evidence -/
 
+/-- The reason evidence by an impl is not read while that impl's `supers` are not. -/
+def supersPending : String := "evidence by an impl whose superclass evidence is not read yet"
+
+/-- Evidence written under an impl's own assumptions, at one use of the impl: the impl's type
+parameters replaced by `substitution`, and each assumption by the use's evidence of it.
+`closed` are the impl's assumptions and `supplied` the use's evidence of each. -/
+def instantiateEvidence (substitution : ParameterSubstitution) (closed : List ProgramPredicate)
+    (supplied : List TypedTraitResolution.Evidence) :
+    Nat → TypedTraitResolution.Evidence → D TypedTraitResolution.Evidence
+  | 0, _ => bad "evidence is nested too deep"
+  | _ + 1, .byAssumption goal =>
+      match (closed.idxOf? goal).bind (supplied[·]?) with
+      | some evidence => pure evidence
+      | none => bad "an impl's superclass evidence names an assumption the impl does not have"
+  | fuel + 1, .byImpl goal implementation premises => do
+      pure (.byImpl (ProgramPredicate.applyParameters substitution goal) implementation
+        (← premises.mapM (instantiateEvidence substitution closed supplied fuel)))
+
 /-- Evidence for an impl's assumption or for a goal: the goal it proves and the proof.
-`assumptions` are the assumptions in scope, which `{given: i}` names by position. -/
+`assumptions` are the written assumptions in scope, which `{given: i}` names by position.
+
+Evidence by an impl has a premise for each of the impl's assumptions: the written ones from
+`sub`, the superclasses the closed list adds from the evidence of the ones they are
+superclasses of, and the head's superclasses from the impl's `supers` at this use. `super`
+is the assumption itself when it is taken of an assumption, and the impl's premise at that
+place when it is taken of evidence by an impl. -/
 def readEvidence (catalog : Catalog) (variables : Variables)
     (assumptions : Array ProgramPredicate) :
     Nat → Json → D (ProgramPredicate × TypedTraitResolution.Evidence)
@@ -233,19 +338,28 @@ def readEvidence (catalog : Catalog) (variables : Variables)
       else if let some name := field? json "impl" then
         let name ← ofJson name.getStr?
         let implementation ← catalog.implementation name
+        let some supers := catalog.supers[name]?
+          | refuse supersPending
         let arguments ← (← listField json "tyArgs").mapM fun argument =>
           readType catalog variables fuel argument
         unless arguments.length = implementation.parameters.length do
           bad s!"evidence by {name} has {arguments.length} type arguments"
         let substitution : ParameterSubstitution := implementation.parameters.zip arguments
         let goal := ProgramPredicate.applyParameters substitution implementation.head
-        let premises ← (← listField json "sub").mapM fun premise =>
+        let written ← (← listField json "sub").mapM fun premise =>
           readEvidence catalog variables assumptions fuel premise
-        let expected := implementation.wherePredicates.map
+        let expected := implementation.declaredWherePredicates.map
           (ProgramPredicate.applyParameters substitution)
-        unless premises.map (·.1) = expected do
+        unless written.map (·.1) = expected do
           bad s!"evidence by {name} does not prove that impl's assumptions in order"
-        pure (goal, .byImpl goal (.declaration implementation.id) (premises.map (·.2)))
+        let closed := implementation.wherePredicates.take
+          (implementation.wherePredicates.length - supers.length)
+        let premises ← catalog.closeEvidence closed (written.map (·.2))
+        let ofHead ← supers.mapM (instantiateEvidence substitution closed premises fuel)
+        unless (premises ++ ofHead).map (·.goal) = implementation.wherePredicates.map
+            (ProgramPredicate.applyParameters substitution) do
+          bad s!"evidence by {name} does not get a premise for each assumption of that impl"
+        pure (goal, .byImpl goal (.declaration implementation.id) (premises ++ ofHead))
       else if let some stated := field? json "builtin" then
         let predicate ← readPredicate catalog variables fuel stated
         if predicate = ProgramSignatures.builtinIntPredicate Ty.word then
@@ -269,21 +383,24 @@ def readEvidence (catalog : Catalog) (variables : Variables)
           unless goal = predicate do
             bad "builtin evidence of invokable whose arguments are not the function type's"
           pure (goal, .byImpl goal (.declaration implementation.id) [])
-      else if (field? json "super").isSome then
-        refuse "evidence taken from a superclass"
+      else if let some taken := field? json "super" then
+        let (_, evidence) ← readEvidence catalog variables assumptions fuel (← field taken "of")
+        catalog.superEvidence evidence (← natField taken "index")
       else if (field? json "derived").isSome then
         refuse "evidence of a derived impl"
       else
         bad s!"not evidence: {json.compress}"
 
 /-- Evidence as a row of a body's ledger holds it: an assumption is named as one. -/
+def rowEvidence : TypedTraitResolution.Evidence → PredicateEvidence
+  | .byAssumption predicate => .assumption predicate
+  | evidence => .implementation evidence
+
 def readRowEvidence (catalog : Catalog) (variables : Variables)
     (assumptions : Array ProgramPredicate) (fuel : Nat) (json : Json) :
     D (ProgramPredicate × PredicateEvidence) := do
   let (goal, evidence) ← readEvidence catalog variables assumptions fuel json
-  match evidence with
-  | .byAssumption predicate => pure (goal, .assumption predicate)
-  | evidence => pure (goal, .implementation evidence)
+  pure (goal, rowEvidence evidence)
 
 /-! ## Signatures -/
 
@@ -316,7 +433,7 @@ def readFunctionHead (catalog : Catalog) (owner : Resolved.DeclarationId) (fuel 
     parameters
     returnType := ← readType catalog variables fuel result
     returnComptime := isComptime result
-    predicates := ← readPredicates catalog variables fuel (← listField json "preds") }
+    predicates := ← readAssumptions catalog variables fuel (← listField json "preds") }
 
 /-- The type of a function with these parameters and this result. -/
 def functionType (parameters : List ProgramFunctionParameter) (result : Ty) : Ty :=
@@ -343,8 +460,17 @@ def readData (catalog : Catalog) (fuel : Nat) (json : Json) : D ProgramDataSigna
     constructors := constructors.toList
     source := emptyEnumDecl }
 
+/-- The names of the fields of an adt's first constructor, when the document has them. -/
+def readFieldNames (json : Json) : D (Option (List String)) := do
+  match (← listField json "ctors").head? with
+  | none => pure none
+  | some constructor =>
+      match field? constructor "fieldNames" with
+      | some (.arr names) => some <$> names.toList.mapM fun name => ofJson name.getStr?
+      | _ => pure none
+
 /-- A trait. Its parameters are the head's subject, then the head's arguments, whatever
-order the document's `typeParams` has; its superclasses are not loaded. -/
+order the document's `typeParams` has; its superclasses are its `where` predicates. -/
 def readTrait (catalog : Catalog) (fuel : Nat) (json : Json) : D ProgramTraitSignature := do
   let name ← stringField json "name"
   let id ← catalog.id .trait name
@@ -379,23 +505,30 @@ def readTrait (catalog : Catalog) (fuel : Nat) (json : Json) : D ProgramTraitSig
       returnComptime := isComptime result
       wherePredicates := []
       source := emptyTraitMethod }
+  let supers := match field? json "supers" with
+    | some (.arr supers) => supers.toList
+    | _ => []
   pure {
     id
     name := itemName catalog.modules name
     parameters := parametersOf id count
-    wherePredicates := []
+    wherePredicates := ← readPredicates catalog variables fuel supers
     methods := methods.toList
     source := emptyTraitDecl }
 
 /-- An impl, with the signature of each method from the method's function. `functions` are
-the document's functions by name. -/
+the document's functions by name. Its assumptions are its written list closed, then its
+head's superclasses; a method's own are the method's written list closed. -/
 def readImplementation (catalog : Catalog) (functions : Std.HashMap String Json) (fuel : Nat)
     (json : Json) : D ProgramImplementationSignature := do
   let name ← stringField json "name"
   let id ← catalog.id .implementation name
   let count := (← arrayField json "typeParams").size
   let variables := variablesOf id count
-  let predicates ← readPredicates catalog variables fuel (← listField json "preds")
+  if let some refused := field? json "refused" then
+    let form := (refused.getStr?.toOption).getD refused.compress
+    refuse s!"superclass evidence refused by the writer: {form}"
+  let predicates ← readAssumptions catalog variables fuel (← listField json "preds")
   let headJson ← field json "head"
   let head ← readPredicate catalog variables fuel headJson
   let trait? ← match (← field headJson "trait").getStr? with
@@ -426,18 +559,42 @@ def readImplementation (catalog : Catalog) (functions : Std.HashMap String Json)
       parameters := functionHead.parameters
       returnTypes := [functionHead.returnType]
       returnComptime := functionHead.returnComptime
-      wherePredicates := functionHead.predicates.drop predicates.length
-      source := emptyImplMethod }
+      wherePredicates := catalog.close (functionHead.predicates.drop predicates.length)
+      source := emptyImplMethod
+      declaredWherePredicates := functionHead.predicates.drop predicates.length }
   pure {
     id
     isDefault := ← boolField json "default"
     parameters := parametersOf id count
     head
-    wherePredicates := predicates
+    wherePredicates := catalog.close predicates ++ catalog.superclasses head
+    declaredWherePredicates := predicates
     methods := methods.toList
     source := emptyImplDecl }
 
-/-- The signature of a function that is no impl's method. -/
+/-- An impl's `supers`: evidence of each of its trait's superclasses at its head, under the
+impl's written assumptions. A document without the field has none. -/
+def readSupers (catalog : Catalog) (fuel : Nat) (json : Json) :
+    D (List TypedTraitResolution.Evidence) := do
+  let name ← stringField json "name"
+  let implementation ← catalog.implementation name
+  let expected := catalog.superclasses implementation.head
+  let stated := match field? json "supers" with
+    | some (.arr supers) => supers.toList
+    | _ => []
+  unless stated.length = expected.length do
+    bad s!"the impl {name} has {stated.length} pieces of superclass evidence, and its trait \
+      {expected.length} superclasses"
+  let variables := variablesOf implementation.id implementation.parameters.length
+  let assumptions := implementation.declaredWherePredicates.toArray
+  (stated.zip expected).mapM fun (evidence, predicate) => do
+    let (goal, evidence) ← readEvidence catalog variables assumptions fuel evidence
+    unless goal = predicate do
+      bad s!"the impl {name} has superclass evidence that is not of its trait's superclass"
+    pure evidence
+
+/-- The signature of a function that is no impl's method; its assumptions are its written
+list closed. -/
 def readFunctionSignature (catalog : Catalog) (fuel : Nat) (json : Json) :
     D ProgramFunctionSignature := do
   let name ← stringField json "name"
@@ -451,8 +608,9 @@ def readFunctionSignature (catalog : Catalog) (fuel : Nat) (json : Json) :
     returnComptime := head.returnComptime
     scheme := {
       parameters := parametersOf id head.typeParameters
-      predicates := head.predicates
+      predicates := catalog.close head.predicates
       body := functionType head.parameters head.returnType }
+    declaredPredicates := head.predicates
     source := emptyFunctionDecl }
 
 end Solcore.Prove.Load

@@ -16,11 +16,11 @@ open Solcore.SourceSemantics
 solcore_load Planted from "fixtures/planted-format.k.json" hash "planted-format"
 
 /--
-error: the document's hash is 7d3c19062b23ba80f9b1e8572a6883d78c2bd719592609108f5f3aab135007bb
+error: the document's hash is cace2bc8913dd7f2192549cd1f656987347e9acba551463d421f322c790ac0f0
 -/
 #guard_msgs in
 solcore_load Planted from "fixtures/std.k.json"
-  hash "7d3c19062b23ba80f9b1e8572a6883d78c2bd719592609108f5f3aab135007bc"
+  hash "cace2bc8913dd7f2192549cd1f656987347e9acba551463d421f322c790ac0f1"
 
 /-- error: fixtures/planted-dangling.k.json: std:t.f: no definition is named std:t.missing -/
 #guard_msgs in
@@ -29,7 +29,7 @@ solcore_load Planted from "fixtures/planted-dangling.k.json" hash "planted-dangl
 /-- error: fixtures/128minierc20.k.json: it depends on library std, which is not loaded -/
 #guard_msgs in
 solcore_load Planted from "fixtures/128minierc20.k.json"
-  hash "f1bffed86c9050636cc384064b359a11d08779876d9135b58da0774cb6fca3d2"
+  hash "1a8fe76be806f3e7fd93ca02e6a713a6ec7d0554314ab76b4ba4e5f2245c3dbe"
 
 /-- error: no library is loaded as Planted -/
 #guard_msgs in
@@ -128,3 +128,49 @@ example : Planted.Lib.program.signatures.implementation? Sol.Prelude.invokable2.
   Planted.Lib.extends.implementation?
     (Sol.Prelude.sorted.implementation?
       (index := solcore_position% Sol.Prelude.invokable2.signature) rfl)
+
+/-! Superclasses, a struct's field and intrinsics, on a planted library. The traits are
+`Top` over `Mid` over `Base`; `Top`'s impl at `word` comes first in the document, before the
+impl its `supers` name. -/
+
+solcore_load Planted.Sup from "fixtures/planted-supers.k.json" hash "planted-supers"
+
+/--
+info: impl sup:t.impl#Top<S>: superclass evidence refused by the writer: it depends on the use
+body sup:t.fieldOfTwo: a field of a data type that does not have exactly one constructor
+body sup:t.lit: an intrinsic of the compiler, without a body
+body sup:t.useLit: a use of an intrinsic of the compiler that has no body
+body sup:t.useRefused: a use of sup:t.impl#Top<S>, which is left out
+-/
+#guard_msgs in
+#solcore_left_out Planted.Sup
+
+/-- The closed list follows a superclass's superclass. -/
+example : Planted.Sup.t.useTop.signature.scheme.predicates.map (·.trait) =
+    [.declaration Planted.Sup.t.Top.id, .declaration Planted.Sup.t.Mid.id,
+      .declaration Planted.Sup.t.Base.id] := rfl
+
+/-- `super` of `super` of an assumption is the assumption of that superclass. -/
+example : Planted.Sup.t.useTop.requirements.map (·.evidence) =
+    [.assumption
+      ⟨.declaration Planted.Sup.t.Base.id, .parameter ⟨Planted.Sup.t.useTop.id, 0⟩, []⟩] := rfl
+
+/-- A use at `word` states evidence of `Top` alone. The evidence by `Top`'s impl holds
+`Mid`'s, which holds `Base`'s, and the rows of the two added assumptions are its parts. -/
+example : Planted.Sup.t.callTop.requirements.map (·.evidence) =
+    let word : Solcore.TypeSystem.Ty := .constructor (.builtin .word)
+    let base : TypedTraitResolution.Evidence :=
+      .byImpl ⟨.declaration Planted.Sup.t.Base.id, word, []⟩
+        (.declaration Planted.Sup.t.«impl#Base<word>».id) []
+    let mid : TypedTraitResolution.Evidence :=
+      .byImpl ⟨.declaration Planted.Sup.t.Mid.id, word, []⟩
+        (.declaration Planted.Sup.t.«impl#Mid<word>».id) [base]
+    [.implementation (.byImpl ⟨.declaration Planted.Sup.t.Top.id, word, []⟩
+        (.declaration Planted.Sup.t.«impl#Top<word>».id) [mid]),
+      .implementation mid, .implementation base] := rfl
+
+/-- The field `b` of the struct `S` is its member 1. -/
+example : ∃ node, Planted.Sup.t.field.source.lookupExpression?
+      ⟨⟨Planted.Sup.t.field.id, 1⟩⟩ = some node ∧
+    node.form = .member ⟨⟨Planted.Sup.t.field.id, 2⟩⟩ "b" 1 :=
+  ⟨_, Planted.Sup.t.field.numbered.lookupExpression? (index := 1) rfl, rfl⟩

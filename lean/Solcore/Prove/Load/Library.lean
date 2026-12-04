@@ -98,7 +98,10 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
   let mut catalog : Catalog := { (base.map (·.catalog)).getD {} with modules }
   let mut functionJson : Std.HashMap String Json := {}
   for function in functions do
-    functionJson := functionJson.insert (← stringField function "name") function
+    let functionName ← stringField function "name"
+    functionJson := functionJson.insert functionName function
+    if (field? function "body").isNone && (field? function "intrinsic").isSome then
+      catalog := { catalog with intrinsics := catalog.intrinsics ++ [functionName] }
   for impl in impls do
     let implName ← stringField impl "name"
     let mut index := 0
@@ -133,6 +136,8 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
       match inDefinition adtName (readData catalog fuel adt) with
       | .ok signature =>
           catalog := { catalog with dataTypes := catalog.dataTypes.insert adtName signature }
+          if let some names ← readFieldNames adt then
+            catalog := { catalog with fieldNames := catalog.fieldNames.insert adtName names }
           dataTypes := dataTypes.push (adtName, signature)
       | .error (.form reason) =>
           catalog := { catalog with
@@ -149,36 +154,73 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
     let traitName ← stringField trait "name"
     match inDefinition traitName (readTrait catalog fuel trait) with
     | .ok signature =>
-        catalog := { catalog with traits := catalog.traits.insert traitName signature }
+        catalog := { catalog with
+          traits := catalog.traits.insert traitName signature
+          superTraits :=
+            if signature.wherePredicates.isEmpty then catalog.superTraits
+            else catalog.superTraits ++ [signature] }
         traitSignatures := traitSignatures.push (traitName, signature)
     | .error (.form reason) =>
         catalog := { catalog with leftOut := catalog.leftOut.insert traitName reason }
         leftOut := leftOut.push { name := traitName, what := Kind.trait.word, reason }
     | .error error => throw error
-  -- Impls, each with its methods' signatures.
-  let mut implementations : Array (String × ProgramImplementationSignature) := #[]
-  let mut methodFunctions : Array (String × String × Nat) := #[]
+  -- Impls, each with its methods' signatures. An impl whose trait has a superclass waits
+  -- for its `supers`.
+  let mut pending : Array (String × Json) := #[]
+  let mut implsLeftOut : Array (String × String) := #[]
   for impl in impls do
     let implName ← stringField impl "name"
     match inDefinition implName (readImplementation catalog functionJson fuel impl) with
     | .ok signature =>
         catalog := { catalog with
           implementations := catalog.implementations.insert implName signature }
-        implementations := implementations.push (implName, signature)
-        let mut position := 0
-        for method in ← arrayField impl "methods" do
-          methodFunctions := methodFunctions.push
-            (← stringField method "function", implName, position)
-          position := position + 1
+        if (catalog.superclasses signature.head).isEmpty then
+          catalog := { catalog with supers := catalog.supers.insert implName [] }
+        else
+          pending := pending.push (implName, impl)
     | .error (.form reason) =>
         catalog := { catalog with leftOut := catalog.leftOut.insert implName reason }
-        leftOut := leftOut.push { name := implName, what := Kind.implementation.word, reason }
-        for method in ← arrayField impl "methods" do
-          leftOut := leftOut.push {
-            name := ← stringField method "function"
-            what := Kind.method.word
-            reason := "its impl is left out" }
+        implsLeftOut := implsLeftOut.push (implName, reason)
     | .error error => throw error
+  -- An impl's `supers` are read after those of each impl they name.
+  for _ in [0:pending.size + 1] do
+    let mut waiting : Array (String × Json) := #[]
+    for (implName, impl) in pending do
+      match inDefinition implName (readSupers catalog fuel impl) with
+      | .ok evidence =>
+          catalog := { catalog with supers := catalog.supers.insert implName evidence }
+      | .error (.form reason) =>
+          if reason = supersPending then
+            waiting := waiting.push (implName, impl)
+          else
+            catalog := { catalog with leftOut := catalog.leftOut.insert implName reason }
+            implsLeftOut := implsLeftOut.push (implName, reason)
+      | .error error => throw error
+    if waiting.size = pending.size then
+      break
+    pending := waiting
+  for (implName, _) in pending do
+    let reason := "superclass evidence that waits for its own"
+    catalog := { catalog with leftOut := catalog.leftOut.insert implName reason }
+    implsLeftOut := implsLeftOut.push (implName, reason)
+  let mut implementations : Array (String × ProgramImplementationSignature) := #[]
+  let mut methodFunctions : Array (String × String × Nat) := #[]
+  for impl in impls do
+    let implName ← stringField impl "name"
+    let methodNames ← (← listField impl "methods").mapM fun method =>
+      stringField method "function"
+    match implsLeftOut.find? (·.1 = implName), catalog.implementations[implName]? with
+    | none, some signature =>
+        implementations := implementations.push (implName, signature)
+        for (function, position) in methodNames.zip (List.range methodNames.length) do
+          methodFunctions := methodFunctions.push (function, implName, position)
+    | found, _ =>
+        let reason := (found.map (·.2)).getD "it has no signature"
+        catalog := { catalog with implementations := catalog.implementations.erase implName }
+        leftOut := leftOut.push { name := implName, what := Kind.implementation.word, reason }
+        for function in methodNames do
+          leftOut := leftOut.push {
+            name := function, what := Kind.method.word, reason := "its impl is left out" }
   -- Functions that are no impl's method.
   let mut signatures : Array (String × ProgramFunctionSignature) := #[]
   for function in functions do
@@ -210,6 +252,10 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
         let form := (refused.getStr?.toOption).getD refused.compress
         leftOut := leftOut.push {
           name := functionName, what := "body", reason := s!"refused by the writer: {form}" }
+        pure none
+      else if catalog.intrinsics.contains functionName then
+        leftOut := leftOut.push {
+          name := functionName, what := "body", reason := intrinsicReason }
         pure none
       else
         let read : D BodyDefinition := do

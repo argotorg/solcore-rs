@@ -2,19 +2,19 @@
  "format": "solcore.k/1",
  "library": "main",
  "compiler": "solcore-rs 0.1.0-alpha",
- "hash": "f1bffed86c9050636cc384064b359a11d08779876d9135b58da0774cb6fca3d2",
+ "hash": "1a8fe76be806f3e7fd93ca02e6a713a6ec7d0554314ab76b4ba4e5f2245c3dbe",
  "sources": [
   {"module":["main"],"path":"main.sol","hash":"12434a240a744c905a3eea8ed6d003d086fd0966f25a87df9526416fb30a727f"}
  ],
  "depends": [
-  {"library":"std","hash":"7d3c19062b23ba80f9b1e8572a6883d78c2bd719592609108f5f3aab135007bb"}
+  {"library":"std","hash":"cace2bc8913dd7f2192549cd1f656987347e9acba551463d421f322c790ac0f0"}
  ],
  "adts": [
   {"name":"main:main.DispatchNameTy_MiniERC20_run","typeParams":[],"derives":[],"ctors":[]}
  ],
  "traits": [],
  "impls": [
-  {"name":"main:main.impl#SigString<DispatchNameTy_MiniERC20_run>","typeParams":[],"preds":[],"head":{"trait":"std:dispatch.SigString","main":{"adt":"main:main.DispatchNameTy_MiniERC20_run","args":[]},"args":[]},"default":false,"methods":[{"method":"sigStr","function":"main:main.impl#SigString<DispatchNameTy_MiniERC20_run>.sigStr"}],"origin":{"generated":{"kind":"ContractDispatchSigStringInstance","from":"main:main.MiniERC20"}}}
+  {"name":"main:main.impl#SigString<DispatchNameTy_MiniERC20_run>","typeParams":[],"preds":[],"head":{"trait":"std:dispatch.SigString","main":{"adt":"main:main.DispatchNameTy_MiniERC20_run","args":[]},"args":[]},"supers":[],"default":false,"methods":[{"method":"sigStr","function":"main:main.impl#SigString<DispatchNameTy_MiniERC20_run>.sigStr"}],"origin":{"generated":{"kind":"ContractDispatchSigStringInstance","from":"main:main.MiniERC20"}}}
  ],
  "functions": [
   {"name":"main:main.impl#SigString<DispatchNameTy_MiniERC20_run>.sigStr","origin":{"generated":{"kind":"ContractDispatchSigStringMethod","from":"main:main.MiniERC20"}},"typeParams":[],"preds":[],"params":[{"name":"p","ty":{"adt":"std:std.Proxy","args":[{"adt":"main:main.DispatchNameTy_MiniERC20_run","args":[]}]},"comptime":false}],"ret":{"adt":"std:std.string","args":[]},"body":[{"k":"return","value":{"k":"str","value":"run","via":{"builtin":{"trait":{"builtin":"Str"},"main":{"adt":"std:std.string","args":[]},"args":[]}},"ty":{"adt":"std:std.string","args":[]}}}]},

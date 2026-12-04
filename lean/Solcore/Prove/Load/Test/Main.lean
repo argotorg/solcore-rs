@@ -8,4 +8,4 @@ as `Sol.Main`, on `Sol.Std`.
 -/
 
 solcore_load Sol.Main from "fixtures/128minierc20.k.json"
-  hash "f1bffed86c9050636cc384064b359a11d08779876d9135b58da0774cb6fca3d2"
+  hash "1a8fe76be806f3e7fd93ca02e6a713a6ec7d0554314ab76b4ba4e5f2245c3dbe"
