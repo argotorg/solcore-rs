@@ -9,8 +9,8 @@ A source text is checked by the frontend and the evaluator runs it from the empt
 `evaluate?` gives the value of the expression that a function returns together with its
 derivation of `ExpressionEvaluates`, and `invoke?` gives what a body does on argument values
 together with its derivation of `BodyInvokes` or of `BodyFaults`. The `#guard`s compare the
-values and the faults, through direct calls, method calls and loops, and say which stop a
-body with a compound assignment gets.
+values and the faults, through direct calls, method calls, calls of a function's value and
+loops, and say which stop a body with a compound assignment gets.
 -/
 
 set_option autoImplicit false
@@ -115,7 +115,18 @@ def workspace : Workspace.RawWorkspace := {
       "struct Pair { first: word; second: word; }",
       "function second(p: Pair) returns (word) { return p.second; }",
       "function viaMember(n: word) returns (word) { return second(Pair(1, n)); }",
-      "function compound(n: word) returns (word) { n += 1; return n; }"
+      "function compound(n: word) returns (word) { n += 1; return n; }",
+      "function seven() returns (word) { return 7; }",
+      "function throughNone() returns (word) { let f = seven; return f(); }",
+      "trait Invoke<self, args, ret> { function invoke(s: self, x: args) returns (ret); }",
+      "impl<a, b, r> Invoke<function(a, b) returns (r), (a, b), r> {",
+      "  function invoke(s: function(a, b) returns (r), x: (a, b)) returns (r) {",
+      "    match (x) { case (p, q) { return s(p, q); } }",
+      "  }",
+      "}",
+      "function invoked(n: word, d: word) returns (word) {",
+      "  return Invoke.invoke(ratio, (n, d));",
+      "}"
     ]
   }]
   externalLibraries := []
@@ -279,6 +290,14 @@ def refusal? (name : String) (arguments : List Value) : Option Refusal := do
 #guard isWord 1 (result? "both" [.bool true, .bool true])
 #guard isWord 0 (result? "both" [.bool true, .bool false])
 #guard isWord 5 (result? "viaMember" [word 5])
+
+-- A function's value called with no argument; and a method at a function type that takes
+-- the arguments as a pair and calls the value with them, through a `match` on the pair.
+#guard isWord 7 (result? "throughNone" [])
+#guard isWord 3 (result? "invoked" [word 12, word 4])
+#guard match fault? "invoked" [word 12, word 0] with
+  | some (.panic code) => code == 0x12
+  | _ => false
 
 #guard match refusal? "compound" [word 2] with
   | some (.notCovered what) => what == "compound assignment"
