@@ -263,13 +263,12 @@ def matchHead (context : SourceSemantics.Context)
   | .constructor expected argumentCount :: rest =>
       match value with
       | .constructed actual arguments =>
-          if arguments.length = argumentCount then
-            if instantiationsAgree actual expected = true then matchList arguments rest
-            else
-              match skip argumentCount rest with
-              | some afterChildren => .mismatch afterChildren
-              | none => .stuck
-          else .stuck
+          if arguments.length = argumentCount ∧ instantiationsAgree actual expected = true then
+            matchList arguments rest
+          else
+            match skip argumentCount rest with
+            | some afterChildren => .mismatch afterChildren
+            | none => .stuck
       | _ => .stuck
   | .tuple elementCount :: rest =>
       match unpackValues elementCount value with
@@ -390,36 +389,34 @@ theorem matchHead_sound {context : SourceSemantics.Context}
       split
       · next actual arguments =>
           split
-          · next arity =>
+          · next accepts =>
+              obtain ⟨arity, agree⟩ := accepts
+              have children := listSound arguments rest
+              generalize matchList arguments rest = result at children ⊢
+              cases result with
+              | matched bindings afterChildren =>
+                  obtain ⟨matched, skips, unique⟩ := children
+                  refine ⟨.constructor (instantiationsAgree_iff.mp agree) arity matched,
+                    .constructor (arity ▸ skips), ?_⟩
+                  intro _ _ other
+                  cases other with
+                  | constructor _ _ otherChildren => exact unique _ _ otherChildren
+              | mismatch afterChildren =>
+                  obtain ⟨skips, none⟩ := children
+                  refine ⟨.constructor (arity ▸ skips), ?_⟩
+                  intro _ _ other
+                  cases other with
+                  | constructor _ _ otherChildren => exact none _ _ otherChildren
+              | stuck => trivial
+          · next different =>
               split
-              · next agree =>
-                  have children := listSound arguments rest
-                  generalize matchList arguments rest = result at children ⊢
-                  cases result with
-                  | matched bindings afterChildren =>
-                      obtain ⟨matched, skips, unique⟩ := children
-                      refine ⟨.constructor (instantiationsAgree_iff.mp agree) arity matched,
-                        .constructor (arity ▸ skips), ?_⟩
-                      intro _ _ other
-                      cases other with
-                      | constructor _ _ otherChildren => exact unique _ _ otherChildren
-                  | mismatch afterChildren =>
-                      obtain ⟨skips, none⟩ := children
-                      refine ⟨.constructor (arity ▸ skips), ?_⟩
-                      intro _ _ other
-                      cases other with
-                      | constructor _ _ otherChildren => exact none _ _ otherChildren
-                  | stuck => trivial
-              · next disagree =>
-                  split
-                  · next afterChildren skipped =>
-                      refine ⟨.constructor (skipSound _ _ _ skipped), ?_⟩
-                      intro _ _ other
-                      cases other with
-                      | constructor otherAgree _ _ =>
-                          exact disagree (instantiationsAgree_iff.mpr otherAgree)
-                  · trivial
-          · trivial
+              · next afterChildren skipped =>
+                  refine ⟨.constructor (skipSound _ _ _ skipped), ?_⟩
+                  intro _ _ other
+                  cases other with
+                  | constructor agree arity _ =>
+                      exact different ⟨arity, instantiationsAgree_iff.mpr agree⟩
+              · trivial
       · trivial
   · next elementCount rest =>
       split

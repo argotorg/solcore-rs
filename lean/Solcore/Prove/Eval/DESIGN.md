@@ -87,11 +87,22 @@ loaded prefix. Its lookup holds in every extension. Rewrite a call with
 the specialization. `selectMethod?_sound` gives the method-selection judgment.
 [Method.lean](Method.lean) · [Indexed lookup](MethodIndex.lean) · [Generic method example](Test/Methods.lean)
 
+## Surveying loaded bodies
+
+Run `lake env lean Solcore/Prove/Eval/Test/StdSurvey.lean` for the body-local survey of
+`Sol.Std.program` and `Sol.Main.program`. It checks the typed nodes and ledger, follows
+definite initialization across statements, and checks method candidates against the catalog.
+It reports dispatch that needs a concrete dictionary separately from an unavailable method.
+`Test/StdRuns.lean` exercises the loaded functions, including indirect calls and an EVM
+outside answer. Both use the loader's reader and compare each source and ledger with its
+imported constant. [Survey](Survey.lean) · [Runs](Test/StdRuns.lean)
+
 ## Scope
 
 The evaluator covers the expression and control forms in its step functions. Generalized
 local binders, closure application, assignments through projections, compound assignments
 and bitwise-not assignments still have refusal paths. A non-Boolean condition is refused.
+Constructor matching skips the whole pattern when the constructor or its arity differs.
 Assembly propagates a Yul refusal and a block can exhaust every fuel.
 
 Soundness proves the existence of the particular derivation a run finds. A theorem about
