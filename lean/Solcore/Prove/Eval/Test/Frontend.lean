@@ -72,9 +72,9 @@ def subject? (name : String) : Option (Frame × ExpressionId) := do
 /-- A frame, an occurrence and an evaluation of it from the empty heap: the value comes with
 the derivation that `evalExpression_evaluates` gives for the run. -/
 def derivation? (name : String) :
-    Option ((frame : Frame) × (id : ExpressionId) × Evaluation frame id {}) := do
+    Option ((frame : Frame) × (id : ExpressionId) × Evaluation frame id ⟨[], default⟩) := do
   let (frame, id) ← subject? name
-  let evaluation ← evaluate? frame id {}
+  let evaluation ← evaluate? frame id ⟨[], default⟩
   pure ⟨frame, id, evaluation⟩
 
 /-- `7 < 5 ? (1, 2) : (7 + 5, 0x01)` evaluates to `(12, 1)`. -/
@@ -92,7 +92,7 @@ def chosenIsTwelveAndOne : Bool :=
 /-- The stop of the expression that the function of this name returns, if its run stops. -/
 def refusal? (name : String) : Option Refusal := do
   let (frame, id) ← subject? name
-  match (evalExpression frame id).outcome {} with
+  match (evalExpression frame id).outcome ⟨[], default⟩ with
   | some (.error (.refused why), _) => some why
   | _ => none
 

@@ -1679,7 +1679,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedProgram fi
     ∃ state : RetainedState support first.call.completion.session [],
       SourceCall support support.identityHeader.header
         (RecursiveStageRegistry.scope stages.sidecar [] support.identityHeader.header.function)
-        ⟨[]⟩ [.word seed] (.value (.word seed)) state.heap := by
+        ⟨[], default⟩ [.word seed] (.value (.word seed)) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -2013,7 +2013,7 @@ theorem closed_sequence_meaning (fixture : CompiledFixture) (observed : Observed
       issued.heap = initial.heap ∧
       SourceCall support support.identityHeader.header
         (RecursiveStageRegistry.scope identityStages.sidecar [] support.identityHeader.header.function)
-        ⟨[]⟩ [.word seed] (.value (.word seed)) initial.heap ∧
+        ⟨[], default⟩ [.word seed] (.value (.word seed)) initial.heap ∧
       SourceCall support support.selectHeader.header
         (RecursiveStageRegistry.scope selectStages.sidecar [] support.selectHeader.header.function)
         issued.heap [entry.source, .bool false, .word firstValue] (.value (.word secondValue)) first.heap ∧

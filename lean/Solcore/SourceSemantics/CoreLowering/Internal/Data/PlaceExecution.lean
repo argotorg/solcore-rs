@@ -776,7 +776,7 @@ def commit (prepared : Prepared) (keyType : Ty) (reference argument : Expr) : Ex
 
 private theorem source_write {heap : Dynamic.Heap} {location : Dynamic.Location} {cell : Dynamic.Cell}
     (read : Dynamic.Heap.Reads heap location cell) (value : Dynamic.Value) :
-    Dynamic.Heap.Writes heap location (some value) ⟨heap.cells.set location.index {cell with value := some value}⟩ := by
+    Dynamic.Heap.Writes heap location (some value) { heap with cells := heap.cells.set location.index {cell with value := some value} } := by
   have replace : ∀ {cells : List Dynamic.Cell} {index : Nat} {old : Dynamic.Cell},
       Dynamic.Heap.CellAt cells index old →
       Dynamic.Heap.CellsWrite cells index {old with value := some value} (cells.set index {old with value := some value}) := by
@@ -902,7 +902,7 @@ theorem setter_evaluates {checked : SourceCoreDataCatalog.Checked} {signatures :
 
 private theorem source_write {heap : Dynamic.Heap} {location : Dynamic.Location} {cell : Dynamic.Cell}
     (read : Dynamic.Heap.Reads heap location cell) (value : Dynamic.Value) :
-    Dynamic.Heap.Writes heap location (some value) ⟨heap.cells.set location.index {cell with value := some value}⟩ := by
+    Dynamic.Heap.Writes heap location (some value) { heap with cells := heap.cells.set location.index {cell with value := some value} } := by
   have replace : ∀ {cells : List Dynamic.Cell} {index : Nat} {old : Dynamic.Cell},
       Dynamic.Heap.CellAt cells index old →
       Dynamic.Heap.CellsWrite cells index {old with value := some value} (cells.set index {old with value := some value}) := by

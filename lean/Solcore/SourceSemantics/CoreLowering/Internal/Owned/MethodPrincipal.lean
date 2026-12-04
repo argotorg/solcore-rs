@@ -40,7 +40,7 @@ structure BootstrapCapture (world : StoreTyping) where
   installed : Installed cached.compilation (values := .initial compiled.compatible.checked)
     (ambient := CallableIndexedAmbient.ambientDefinitions compiled.indexed)
     (sourceBody := sourceBody (compiled := compiled) (method := method))
-    (administrative := administrative) functions [] world ⟨[]⟩
+    (administrative := administrative) functions [] world ⟨[], default⟩
     (RecursiveNamedCatalogPreparedInitialization.store compiled)
     (RecursiveNamedCatalogPreparedInitialization.environment compiled)
   sourceFrame : CallableCoercionMethodFrame.Frame (sourceBody (compiled := compiled) (method := method))
@@ -60,7 +60,7 @@ private theorem installed_of_typed {world : StoreTyping}
     ∃ administrative, ∃ installed : Installed cached.compilation (values := .initial compiled.compatible.checked)
       (ambient := CallableIndexedAmbient.ambientDefinitions compiled.indexed)
       (sourceBody := sourceBody (compiled := compiled) (method := method))
-      (administrative := administrative) functions [] world ⟨[]⟩
+      (administrative := administrative) functions [] world ⟨[], default⟩
       (RecursiveNamedCatalogPreparedInitialization.store compiled)
       (RecursiveNamedCatalogPreparedInitialization.environment compiled),
       installed.canonical = RecursiveNamedCatalogPreparedInitialization.environment compiled ∧
@@ -96,7 +96,7 @@ private theorem installed_of_typed {world : StoreTyping}
   let installed : Installed cached.compilation (values := .initial compiled.compatible.checked)
       (ambient := CallableIndexedAmbient.ambientDefinitions compiled.indexed)
       (sourceBody := sourceBody (compiled := compiled) (method := method))
-      (administrative := administrative) functions [] world ⟨[]⟩
+      (administrative := administrative) functions [] world ⟨[], default⟩
       (RecursiveNamedCatalogPreparedInitialization.store compiled)
       (RecursiveNamedCatalogPreparedInitialization.environment compiled) := {
     canonical := RecursiveNamedCatalogPreparedInitialization.environment compiled
@@ -125,14 +125,14 @@ theorem of_selected_with_heap {registry : SourceCoreRawMetadata.Registry} {recip
     (wellFormed : ProgramWellFormed (Program.ofChecked compiled.sourceProgram)) :
     ∃ world,
       RuntimeStoreHasTypes world (RecursiveNamedCatalogPreparedInitialization.store compiled) compiled.indexed.layouts.definitions ∧
-      CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked registry functions [] world ⟨[]⟩
+      CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked registry functions [] world ⟨[], default⟩
         (RecursiveNamedCatalogPreparedInitialization.store compiled) ∧
       Nonempty (BootstrapCapture cached dictionary functions world) := by
   obtain ⟨world, typed⟩ := RecursiveNamedCatalogPreparedInitialization.typed accepted
   obtain ⟨_types, _context, _facts, certified, _valid⟩ := CallablePreparedMethodSelection.selected_typed selected wellFormed
   obtain ⟨administrative, installed, canonical, captured, embedding, frame⟩ :=
     installed_of_typed cached functions typed certified.locals_empty
-  have heaps : CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked registry functions [] world ⟨[]⟩
+  have heaps : CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked registry functions [] world ⟨[], default⟩
       (RecursiveNamedCatalogPreparedInitialization.store compiled) := by
     refine ⟨rfl, ?_, typed, ?_⟩
     · intro left right target impossible; simp at impossible

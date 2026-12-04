@@ -2974,4 +2974,65 @@ theorem SourcePlaceResolves.excludes_projection_fault
       intro fault
       cases fault
 
+/-! ## The EVM state under the outcome closures
+
+A closure's successful side leaves the EVM state as it is, by the success judgments' `evm_eq`.
+Its faulting side is not stated here. -/
+
+theorem ExpressionEvaluatesOutcome.evm_eq_of_value
+    {program : Program} {context : Context} {evidence : EvidenceEnvironment}
+    {source : TypedSource} {environment : Environment} {before after : Heap}
+    {id : ExpressionId} {result : Value}
+    (evaluation : ExpressionEvaluatesOutcome program context evidence source
+      environment before id (.value result) after) :
+    after.evm = before.evm := by
+  cases evaluation with
+  | value evaluates => exact evaluates.evm_eq
+
+theorem RuntimeExpressionEvaluatesOutcome.evm_eq_of_value
+    {program : Program} {context : Context} {evidence : EvidenceEnvironment}
+    {source : TypedSource} {environment : Environment} {before after : Heap}
+    {id : ExpressionId} {result : Value}
+    (evaluation : RuntimeExpressionEvaluatesOutcome program context evidence source
+      environment before id (.value result) after) :
+    after.evm = before.evm := by
+  cases evaluation with
+  | value evaluates _ => exact evaluates.evm_eq
+
+theorem StatementExecutesOutcome.evm_eq_of_control
+    {program : Program} {context finalContext : Context} {evidence : EvidenceEnvironment}
+    {source : TypedSource} {environment : Environment} {before after : Heap}
+    {id : StatementId} {outcome : ControlOutcome}
+    (execution : StatementExecutesOutcome program context evidence source
+      environment before id finalContext outcome after)
+    (ordinary : ∀ reason, outcome ≠ .fault reason) :
+    after.evm = before.evm := by
+  cases execution with
+  | control executes => exact executes.evm_eq
+  | fault _ => exact (ordinary _ rfl).elim
+
+theorem StatementsExecuteOutcome.evm_eq_of_control
+    {program : Program} {context finalContext : Context} {evidence : EvidenceEnvironment}
+    {source : TypedSource} {environment : Environment} {before after : Heap}
+    {statements : List StatementId} {outcome : ControlOutcome}
+    (execution : StatementsExecuteOutcome program context evidence source
+      environment before statements finalContext outcome after)
+    (ordinary : ∀ reason, outcome ≠ .fault reason) :
+    after.evm = before.evm := by
+  cases execution with
+  | control executes => exact executes.evm_eq
+  | fault _ => exact (ordinary _ rfl).elim
+
+theorem FunctionStatementsExecuteOutcome.evm_eq_of_control
+    {program : Program} {context finalContext : Context} {evidence : EvidenceEnvironment}
+    {source : TypedSource} {environment : Environment} {before after : Heap}
+    {statements : List StatementId} {outcome : ControlOutcome}
+    (execution : FunctionStatementsExecuteOutcome program context evidence source
+      environment before statements finalContext outcome after)
+    (ordinary : ∀ reason, outcome ≠ .fault reason) :
+    after.evm = before.evm := by
+  cases execution with
+  | control executes => exact executes.evm_eq
+  | fault _ => exact (ordinary _ rfl).elim
+
 end Solcore.SourceSemantics.Dynamic

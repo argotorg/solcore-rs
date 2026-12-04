@@ -155,7 +155,7 @@ structure HeapRepresents {catalog : SourceCoreDataCatalog.Catalog} {projects : P
 variable {catalog : SourceCoreDataCatalog.Catalog} {projects : Projection} {definitions : Core.DataEnvironment}
   {model : PayloadModel catalog projects definitions}
 
-theorem HeapRepresents.empty : HeapRepresents model [] [] ⟨[]⟩ [] := by
+theorem HeapRepresents.empty : HeapRepresents model [] [] ⟨[], default⟩ [] := by
   refine ⟨rfl, ?_, Core.RuntimeStoreHasTypes.nil definitions, ?_⟩
   · intro left right target impossible; simp at impossible
   · intro source target impossible; simp at impossible
@@ -353,7 +353,8 @@ theorem HeapRepresents.write_initialized
       simp only at ordinary projection represented ⊢
       subst_vars
       exact .initialized represented
-    obtain ⟨updated, coreWritten, finalRelated⟩ := related.replace reference written replacement
+    obtain ⟨updated, coreWritten, finalRelated⟩ :=
+      related.replace (after := { heap with cells := cells }) reference written replacement
     exact ⟨updated, coreWritten, finalRelated,
       AdministrativePreserved.write (List.mem_of_getElem? reference.mapped) coreWritten⟩
 /-- The finite specialization is exactly the existing representation. No old
@@ -629,7 +630,7 @@ private theorem cell_append_lookup {mapping : LocationMap} {fresh index target :
     subst index
     exact ⟨rfl, by simpa using found.symm⟩
 
-theorem CellHeapRepresents.empty : CellHeapRepresents model [] [] ⟨[]⟩ [] := by
+theorem CellHeapRepresents.empty : CellHeapRepresents model [] [] ⟨[], default⟩ [] := by
   refine ⟨rfl, ?_, Core.RuntimeStoreHasTypes.nil definitions, ?_⟩
   · intro left right target impossible; simp at impossible
   · intro source target impossible; simp at impossible
@@ -680,7 +681,7 @@ theorem CellHeapRepresents.append
     (related : CellHeapRepresents model mapping world heap store)
     (represented : model.Represents mapping world cell value payload) :
     CellHeapRepresents model (mapping ++ [store.length]) (world ++ [Core.OptionalCell.cellType payload])
-      ⟨heap.cells ++ [cell]⟩ (store.allocate value).1 ∧
+      { heap with cells := heap.cells ++ [cell] } (store.allocate value).1 ∧
     ReferenceRepresents (mapping ++ [store.length]) (world ++ [Core.OptionalCell.cellType payload])
       ⟨heap.cells.length⟩ store.length payload := by
   have extension : Core.WorldExtends world (world ++ [Core.OptionalCell.cellType payload]) := ⟨_, rfl⟩
@@ -1059,7 +1060,7 @@ theorem CellHeapRepresents.append_array
     (related : CellHeapRepresents model mapping world heap store)
     (represented : model.Array mapping world cell value type) :
     CellHeapRepresents model (mapping ++ [store.length]) (world ++ [type])
-      ⟨heap.cells ++ [cell]⟩ (store.allocate value).1 ∧
+      { heap with cells := heap.cells ++ [cell] } (store.allocate value).1 ∧
     (mapping ++ [store.length])[heap.cells.length]? = some store.length ∧
       (world ++ [type])[store.length]? = some type := by
   have extension : Core.WorldExtends world (world ++ [type]) := ⟨_, rfl⟩
@@ -1205,7 +1206,8 @@ theorem CellHeapRepresents.write_initialized (ordinary : OrdinaryCells payloads 
         simp only at absent represented ⊢
         subst_vars
         exact .initialized represented
-      obtain ⟨updated, coreWritten, final⟩ := heaps.replace reference written replacement
+      obtain ⟨updated, coreWritten, final⟩ :=
+        heaps.replace (after := { heap with cells := sourceCells }) reference written replacement
       exact ⟨updated, coreWritten, final,
         AdministrativePreserved.write (List.mem_of_getElem? reference.mapped) coreWritten⟩
 

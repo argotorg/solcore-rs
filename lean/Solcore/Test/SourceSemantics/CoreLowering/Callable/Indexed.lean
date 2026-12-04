@@ -355,7 +355,7 @@ def snapshotAt (location : Location) : CallableIndexedSnapshots.Record := ⟨loc
 snapshot is the other authority's mutable frame. The cross invariant is real. -/
 def firstAuthority : Authority ([] : Inventory prepared values ambient.definitions program)
     (keyAt (prepared := prepared) (values := values) (ambient := ambient) (program := program) 0).locations
-    0 [] (twoWorld (prepared := prepared)) ⟨[]⟩ (twoStore (prepared := prepared)) where
+    0 [] (twoWorld (prepared := prepared)) ⟨[], default⟩ (twoStore (prepared := prepared)) where
   frameLocation := 0
   unmapped := by simp
   typed := rfl
@@ -375,7 +375,7 @@ def firstAuthority : Authority ([] : Inventory prepared values ambient.definitio
 
 def secondAuthority : Authority ([] : Inventory prepared values ambient.definitions program)
     (keyAt (prepared := prepared) (values := values) (ambient := ambient) (program := program) 1).locations
-    0 [] (twoWorld (prepared := prepared)) ⟨[]⟩ (twoStore (prepared := prepared)) where
+    0 [] (twoWorld (prepared := prepared)) ⟨[], default⟩ (twoStore (prepared := prepared)) where
   frameLocation := 1
   unmapped := by simp
   typed := rfl
@@ -395,7 +395,7 @@ def secondAuthority : Authority ([] : Inventory prepared values ambient.definiti
 
 theorem self_distinct_does_not_supply_cross :
     ¬ ∃ pool : Pool ([] : Inventory prepared values ambient.definitions program)
-        [keyAt 0, keyAt 1] [] (twoWorld (prepared := prepared)) ⟨[]⟩ (twoStore (prepared := prepared)),
+        [keyAt 0, keyAt 1] [] (twoWorld (prepared := prepared)) ⟨[], default⟩ (twoStore (prepared := prepared)),
       (pool.rows 0).authority.records = [snapshotAt 1] := by
   rintro ⟨pool, records⟩
   have member : snapshotAt 1 ∈ (pool.rows 0).authority.records := by rw [records]; exact List.mem_singleton_self _
@@ -406,7 +406,7 @@ theorem self_distinct_does_not_supply_cross :
 and the retained snapshot at 1 remains separated from both rows. -/
 def concrete_duplicate :
     Pool ([] : Inventory prepared values ambient.definitions program)
-      [keyAt 0, keyAt 0] [] (twoWorld (prepared := prepared)) ⟨[]⟩ (twoStore (prepared := prepared)) :=
+      [keyAt 0, keyAt 0] [] (twoWorld (prepared := prepared)) ⟨[], default⟩ (twoStore (prepared := prepared)) :=
   (Pool.singleton (EntryValid.of_authority (firstAuthority (prepared := prepared) (values := values)
     (ambient := ambient) (program := program)))).duplicate 0
 
@@ -1165,7 +1165,7 @@ example {catalog : SourceCoreDataCatalog.Catalog} {projects : GenericHeap.Projec
         (store ++ [SourceCoreCallableIndexedFrames.encode layout native, marker, .inLeft request.payloadType .unit]) ∧
       GenericHeap.HeapRepresents model (mapping ++ [store.length + 2])
         (world ++ [layout.type, markerType, OptionalCell.cellType request.payloadType])
-        ⟨heap.cells ++ [⟨request.binder.scheme.body, none, none⟩]⟩
+        { heap with cells := heap.cells ++ [⟨request.binder.scheme.body, none, none⟩] }
         (store ++ [SourceCoreCallableIndexedFrames.encode layout native, marker, .inLeft request.payloadType .unit]) ∧
       DataHeap.EnvRepresents catalog (mapping ++ [store.length + 2])
         (world ++ [layout.type, markerType, OptionalCell.cellType request.payloadType]) administrative

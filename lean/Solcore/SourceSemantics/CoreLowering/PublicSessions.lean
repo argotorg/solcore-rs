@@ -302,7 +302,7 @@ theorem first_function
     ∃ entry : RecursiveNamedPublicFunctionHistory.Entry,
       entry.sourceType = header.function.resultType ∧ entry.handle = call.handle ∧
       ∃ state : State rows anchor initial support.profile recipe call.completion.session [entry],
-        SourceCall anchor header invocation ⟨[]⟩ arguments (.value entry.source) state.heap := by
+        SourceCall anchor header invocation ⟨[], default⟩ arguments (.value entry.source) state.heap := by
   have startupRegistry := start.registry rows prepared header simple
   have metadata : SourceCoreRawMetadata.Extends start.encodedValues.registry initial.result.context.registry := by
     rw [startupRegistry, support.registry]
@@ -419,7 +419,7 @@ theorem first_function
     {parameter resultType : TypeSystem.Ty}
     (functionResult : SourceCoreRawMetadata.runtimeType header.function.resultType = .function parameter resultType)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall anchor header invocation ⟨[]⟩ arguments (.value source) after) :
+    (trace : SourceCall anchor header invocation ⟨[], default⟩ arguments (.value source) after) :
     ForwardAt rows anchor header support call source after := by
   have startupRegistry := start.registry rows prepared header simple
   have metadata : SourceCoreRawMetadata.Extends start.encodedValues.registry initial.result.context.registry := by
@@ -579,7 +579,7 @@ theorem from_initial_start
     (ready : bootstrap.ReadyAt bootstrapFuel session)
     {entry : Dynamic.ProgramEntry} {body : Dynamic.BodyInstance}
     (target : SourceCompilationPlan.exactInstantiationKey recipe.compiled.indexed.base.plan entry.instantiation = .ok key)
-    (valid : Dynamic.ProgramEntryValid (Program.ofChecked recipe.compiled.sourceProgram) entry ⟨[]⟩ body)
+    (valid : Dynamic.ProgramEntryValid (Program.ofChecked recipe.compiled.sourceProgram) entry ⟨[], default⟩ body)
     (ordinaryReturn : entry.instantiation.returnComptime = false)
     (ordinaryParameters : ∀ flag ∈ entry.instantiation.parameterComptime, flag = false) :
     ∃ issued : Issued recipe, ∃ initial : Initial issued call,
@@ -680,7 +680,7 @@ theorem Initial.forward_function
     {parameter resultType : TypeSystem.Ty}
     (functionResult : SourceCoreRawMetadata.runtimeType initial.header.function.resultType = .function parameter resultType)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall initial.header initial.header invocation ⟨[]⟩ arguments (.value source) after) :
+    (trace : SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments (.value source) after) :
     SelectedCompilationPublicSessionInitialForward.ForwardAt issued.catalog.rows initial.header
       initial.header issued.support call source after :=
   SelectedCompilationPublicSessionInitialForward.first_function issued.catalog.rows issued.prepared
@@ -699,7 +699,7 @@ theorem Initial.reflect_function
     ∃ retained : RecursiveNamedPublicFunctionHistory.Entry,
       retained.sourceType = initial.header.function.resultType ∧ retained.handle = call.handle ∧
       ∃ state : issued.State initial.header call.completion.session [retained],
-        SourceCall initial.header initial.header invocation ⟨[]⟩ arguments (.value retained.source) state.heap := by
+        SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments (.value retained.source) state.heap := by
   obtain ⟨descriptor⟩ := header_descriptor initial.header
   exact SelectedCompilationPublicSessionInitial.first_function issued.catalog.rows issued.prepared
     initial.header initial.header issued.support issued.catalog.distinct call initial.start simple
@@ -756,7 +756,7 @@ theorem from_profile_initial_start
     (ready : bootstrap.ReadyAt bootstrapFuel session)
     {entry : Dynamic.ProgramEntry} {body : Dynamic.BodyInstance}
     (target : SourceCompilationPlan.exactInstantiationKey recipe.compiled.indexed.base.plan entry.instantiation = .ok key)
-    (valid : Dynamic.ProgramEntryValid (Program.ofChecked recipe.compiled.sourceProgram) entry ⟨[]⟩ body)
+    (valid : Dynamic.ProgramEntryValid (Program.ofChecked recipe.compiled.sourceProgram) entry ⟨[], default⟩ body)
     (ordinaryReturn : entry.instantiation.returnComptime = false)
     (ordinaryParameters : ∀ flag ∈ entry.instantiation.parameterComptime, flag = false) :
     ∃ issued : Issued recipe, ∃ initial : Initial issued call,
@@ -854,7 +854,7 @@ theorem from_profiled_initial_start
     (ready : bootstrap.ReadyAt bootstrapFuel session)
     {entry : Dynamic.ProgramEntry} {body : Dynamic.BodyInstance}
     (target : SourceCompilationPlan.exactInstantiationKey recipe.compiled.indexed.base.plan entry.instantiation = .ok key)
-    (valid : Dynamic.ProgramEntryValid (Program.ofChecked recipe.compiled.sourceProgram) entry ⟨[]⟩ body)
+    (valid : Dynamic.ProgramEntryValid (Program.ofChecked recipe.compiled.sourceProgram) entry ⟨[], default⟩ body)
     (ordinaryReturn : entry.instantiation.returnComptime = false)
     (ordinaryParameters : ∀ flag ∈ entry.instantiation.parameterComptime, flag = false) :
     ∃ issued : Profiled recipe, ∃ initial : Initial issued.toIssued call,
@@ -1088,7 +1088,7 @@ theorem from_checked_profile_initial_start
     (ready : bootstrap.ReadyAt bootstrapFuel session)
     {entry : Dynamic.ProgramEntry} {body : Dynamic.BodyInstance}
     (target : SourceCompilationPlan.exactInstantiationKey recipe.compiled.indexed.base.plan entry.instantiation = .ok key)
-    (valid : Dynamic.ProgramEntryValid (Program.ofChecked recipe.compiled.sourceProgram) entry ⟨[]⟩ body)
+    (valid : Dynamic.ProgramEntryValid (Program.ofChecked recipe.compiled.sourceProgram) entry ⟨[], default⟩ body)
     (ordinaryReturn : entry.instantiation.returnComptime = false)
     (ordinaryParameters : ∀ flag ∈ entry.instantiation.parameterComptime, flag = false) :
     ∃ issued : Issued recipe, ∃ initial : Initial issued call,
@@ -1149,7 +1149,7 @@ theorem from_checked_profiled_initial_start
     (ready : bootstrap.ReadyAt bootstrapFuel session)
     {entry : Dynamic.ProgramEntry} {body : Dynamic.BodyInstance}
     (target : SourceCompilationPlan.exactInstantiationKey recipe.compiled.indexed.base.plan entry.instantiation = .ok key)
-    (valid : Dynamic.ProgramEntryValid (Program.ofChecked recipe.compiled.sourceProgram) entry ⟨[]⟩ body)
+    (valid : Dynamic.ProgramEntryValid (Program.ofChecked recipe.compiled.sourceProgram) entry ⟨[], default⟩ body)
     (ordinaryReturn : entry.instantiation.returnComptime = false)
     (ordinaryParameters : ∀ flag ∈ entry.instantiation.parameterComptime, flag = false) :
     ∃ issued : Profiled recipe, ∃ initial : Initial issued.toIssued call,
@@ -1317,7 +1317,7 @@ theorem from_profile_initial_start
     (ready : bootstrap.ReadyAt bootstrapFuel session)
     {entry : Dynamic.ProgramEntry} {body : Dynamic.BodyInstance}
     (target : SourceCompilationPlan.exactInstantiationKey recipe.compiled.indexed.base.plan entry.instantiation = .ok key)
-    (valid : Dynamic.ProgramEntryValid (Program.ofChecked recipe.compiled.sourceProgram) entry ⟨[]⟩ body)
+    (valid : Dynamic.ProgramEntryValid (Program.ofChecked recipe.compiled.sourceProgram) entry ⟨[], default⟩ body)
     (ordinaryReturn : entry.instantiation.returnComptime = false)
     (ordinaryParameters : ∀ flag ∈ entry.instantiation.parameterComptime, flag = false) :
     ∃ issued : SelectedCompilationCertifiedPublicSession.Profiled recipe,

@@ -885,7 +885,7 @@ private theorem writes_functional {heap left right : Dynamic.Heap} {location : D
     | intro secondRead secondWrite =>
       have same := firstRead.functional secondRead
       cases same
-      exact congrArg Dynamic.Heap.mk (cells firstWrite secondWrite)
+      rw [cells firstWrite secondWrite]
 
 namespace Stateful
 variable {Records : Type v} (protocol : ProtectedStateTransition.Protocol.{u, v} Records)

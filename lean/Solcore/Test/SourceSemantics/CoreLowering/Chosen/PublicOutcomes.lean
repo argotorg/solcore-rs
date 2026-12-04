@@ -61,7 +61,7 @@ def capture_at_initial : Capture
     (SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.headers fixture caller)
     (SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.owner fixture).key.locations 0
     (initial.state.rows (SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.owner fixture).position).authority.frameLocation
-    caller [] world ⟨[]⟩ store := by
+    caller [] world ⟨[], default⟩ store := by
   have frameZero : (initial.state.rows (SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.owner fixture).position).authority.frameLocation = 0 :=
     (initial.state.rows (SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.owner fixture).position).frame_eq
   exact {
@@ -94,7 +94,7 @@ def ResultAt (outcome : Dynamic.ExpressionOutcome) (after : Dynamic.Heap)
   CompatibleAmbientHeap.HeapRepresents fixture.packet.compiled.compatible.checked registry
     (functions fixture root inventory registry faults) finalMap finalWorld after finalStore ∧
   LocationMap.Extends [] finalMap ∧ WorldExtends world finalWorld ∧
-  AdministrativePreserved [] store finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ after ∧
+  AdministrativePreserved [] store finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ after ∧
   ProtectedStateTransition.Transition
     (protocol (SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.headers fixture caller)
       (SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.keys fixture)) initial.state
@@ -123,10 +123,10 @@ theorem source_continuation_at_initial (budget : Nat) :
         (SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.owner fixture) caller) budget := by
   intro origin index metadata administrative actualContext actual ξ frameLocation
     physical selected history emitted entry _agreement reached related _allowed child _strict
-  have heapTyped : Dynamic.HeapWellTyped caller.function.context ⟨[]⟩ := by
+  have heapTyped : Dynamic.HeapWellTyped caller.function.context ⟨[], default⟩ := by
     intro cell member
     cases member
-  have argumentsTyped : Dynamic.ValuesHaveTypes caller.function.context ⟨[]⟩ [] caller.types := by
+  have argumentsTyped : Dynamic.ValuesHaveTypes caller.function.context ⟨[], default⟩ [] caller.types := by
     rw [SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.types_empty fixture bootstrap.toHeaderAt]
     exact .nil
   let receipt : CallableIndexedOwnedPreparedNamedParameterReceipts.Receipt (registry := registry)
@@ -157,10 +157,10 @@ theorem native_continuation_at_initial (budget : Nat) :
         (SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.owner fixture) caller) budget := by
   intro origin index metadata administrative actualContext actual ξ frameLocation prefixSize bodyStore value finalStore
     physical selected history emitted _prefix _prefixWithin _restored entry reached related _allowed child _strict
-  have heapTyped : Dynamic.HeapWellTyped caller.function.context ⟨[]⟩ := by
+  have heapTyped : Dynamic.HeapWellTyped caller.function.context ⟨[], default⟩ := by
     intro cell member
     cases member
-  have argumentsTyped : Dynamic.ValuesHaveTypes caller.function.context ⟨[]⟩ [] caller.types := by
+  have argumentsTyped : Dynamic.ValuesHaveTypes caller.function.context ⟨[], default⟩ [] caller.types := by
     rw [SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.types_empty fixture bootstrap.toHeaderAt]
     exact .nil
   let receipt : CallableIndexedOwnedPreparedNamedParameterReceipts.Receipt (registry := registry)
@@ -183,7 +183,7 @@ include prepared bootstrap shape typing checked chosen outer extension in
 physical caller restoration once. All returned effects concern this state. -/
 theorem preserves_at_initial (budget : Nat) {size : Nat} {outcome : Dynamic.ExpressionOutcome} {after : Dynamic.Heap}
     (trace : RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked fixture.packet.compiled.sourceProgram)
-      size caller.sourceBody caller.function.evidence ⟨[]⟩ [] outcome after) (within : size ≤ budget) :
+      size caller.sourceBody caller.function.evidence ⟨[], default⟩ [] outcome after) (within : size ≤ budget) :
     ∃ value finalStore finalMap finalWorld,
       Evaluates (DataPatternValues.packValues ([] : List Value) :: initial.capture.captured) store
         (caller.code.rename initial.capture.embedding.lift) value finalStore ∧
@@ -212,7 +212,7 @@ theorem reflects_at_initial (budget : Nat) {size : Nat} {value : Value} {finalSt
       store (caller.code.rename initial.capture.embedding.lift) value finalStore) (within : size ≤ budget) :
     ∃ sourceSize outcome after finalMap finalWorld,
       RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked fixture.packet.compiled.sourceProgram)
-        sourceSize caller.sourceBody caller.function.evidence ⟨[]⟩ [] outcome after ∧
+        sourceSize caller.sourceBody caller.function.evidence ⟨[], default⟩ [] outcome after ∧
       ResultAt fixture root inventory initial outcome after value finalStore finalMap finalWorld := by
   have represented : CallableIndexedParameterMeaning.Arguments
       (CompatibleAmbientHeap.payloadModel fixture.packet.compiled.compatible.checked registry
@@ -235,7 +235,7 @@ It retains the original invocation result, without a Session equivalence. -/
 structure InvocationAtInitial : Prop where
   preserves : ∀ (budget : Nat) {size : Nat} {outcome : Dynamic.ExpressionOutcome} {after : Dynamic.Heap},
     RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked fixture.packet.compiled.sourceProgram)
-      size caller.sourceBody caller.function.evidence ⟨[]⟩ [] outcome after → size ≤ budget →
+      size caller.sourceBody caller.function.evidence ⟨[], default⟩ [] outcome after → size ≤ budget →
     ∃ value finalStore finalMap finalWorld,
       Evaluates (DataPatternValues.packValues ([] : List Value) :: initial.capture.captured) store
         (caller.code.rename initial.capture.embedding.lift) value finalStore ∧
@@ -245,7 +245,7 @@ structure InvocationAtInitial : Prop where
       store (caller.code.rename initial.capture.embedding.lift) value finalStore → size ≤ budget →
     ∃ sourceSize outcome after finalMap finalWorld,
       RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked fixture.packet.compiled.sourceProgram)
-        sourceSize caller.sourceBody caller.function.evidence ⟨[]⟩ [] outcome after ∧
+        sourceSize caller.sourceBody caller.function.evidence ⟨[], default⟩ [] outcome after ∧
       ResultAt fixture root inventory initial outcome after value finalStore finalMap finalWorld
 
 include bootstrap shape typing checked chosen outer extension in
@@ -628,7 +628,7 @@ call. The original invocation and caller restoration are executed once. -/
 theorem preserves_root (atRoot : RootAtInitial (boundaryFuel := boundaryFuel) actual root inventory initial checkpoint)
     {size : Nat} {outcome : Dynamic.ExpressionOutcome} {after : Dynamic.Heap}
     (trace : RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-      size caller.sourceBody caller.function.evidence ⟨[]⟩ [] outcome after) :
+      size caller.sourceBody caller.function.evidence ⟨[], default⟩ [] outcome after) :
     ∃ value finalStore finalMap finalWorld required,
       (∀ fuel, required ≤ fuel → checkpoint.NativeDone fuel value finalStore) ∧
       SourceCoreChosenOrdinaryAcceptedPublicInvocation.ResultAt actual.fixture root inventory initial
@@ -649,7 +649,7 @@ theorem reflects_root (atRoot : RootAtInitial (boundaryFuel := boundaryFuel) act
     (done : checkpoint.NativeDone fuel value finalStore) :
     ∃ sourceSize outcome after finalMap finalWorld,
       RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-        sourceSize caller.sourceBody caller.function.evidence ⟨[]⟩ [] outcome after ∧
+        sourceSize caller.sourceBody caller.function.evidence ⟨[], default⟩ [] outcome after ∧
       SourceCoreChosenOrdinaryAcceptedPublicInvocation.ResultAt actual.fixture root inventory initial
         outcome after value finalStore finalMap finalWorld := by
   obtain ⟨size, evaluated⟩ := evaluation_has_size (runStateful_evaluation_sound (atRoot.machine.native_done_iff.mp done))
@@ -822,13 +822,13 @@ theorem native_completed_reflects_program
     (done : checkpoint.NativeDone fuel value finalStore) :
     ∃ outcome after finalMap finalWorld,
       Dynamic.ProgramOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-        (RecursiveNamedProgramEntrySource.entry caller []) ⟨[]⟩ outcome after ∧
+        (RecursiveNamedProgramEntrySource.entry caller []) ⟨[], default⟩ outcome after ∧
       SourceCoreChosenOrdinaryAcceptedPublicInvocation.ResultAt actual.fixture root inventory initial
         outcome after value finalStore finalMap finalWorld := by
   obtain ⟨size, outcome, after, finalMap, finalWorld, body, result⟩ :=
     SourceCoreChosenOrdinaryAcceptedPublicRootStart.reflects_root actual root inventory initial checkpoint atProgram.root done
-  have heapTyped : Dynamic.HeapWellTyped caller.function.context ⟨[]⟩ := by intro cell member; cases member
-  have argumentsTyped : Dynamic.ValuesHaveTypes caller.function.context ⟨[]⟩ [] caller.types := by
+  have heapTyped : Dynamic.HeapWellTyped caller.function.context ⟨[], default⟩ := by intro cell member; cases member
+  have argumentsTyped : Dynamic.ValuesHaveTypes caller.function.context ⟨[], default⟩ [] caller.types := by
     rw [SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.types_empty actual.fixture atProgram.bootstrap.toHeaderAt]
     exact .nil
   exact ⟨outcome, after, finalMap, finalWorld,
@@ -840,7 +840,7 @@ theorem program_has_sufficient_native_fuel
     (atProgram : ProgramAt (boundaryFuel := boundaryFuel) actual root inventory initial checkpoint)
     {outcome : Dynamic.ExpressionOutcome} {after : Dynamic.Heap}
     (executed : Dynamic.ProgramOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-      (RecursiveNamedProgramEntrySource.entry caller []) ⟨[]⟩ outcome after) :
+      (RecursiveNamedProgramEntrySource.entry caller []) ⟨[], default⟩ outcome after) :
     ∃ value finalStore finalMap finalWorld required,
       (∀ fuel, required ≤ fuel → checkpoint.NativeDone fuel value finalStore) ∧
       SourceCoreChosenOrdinaryAcceptedPublicInvocation.ResultAt actual.fixture root inventory initial
@@ -861,7 +861,7 @@ theorem public_succeeded_reflects_program
       completion.value = .word word ∧ completion.sourceType = .word ∧
       completion.session.NativeAt (finalStore.map Core.Value.type) finalStore ∧
       Dynamic.ProgramOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-        (RecursiveNamedProgramEntrySource.entry caller []) ⟨[]⟩ (.value (.word word)) after ∧
+        (RecursiveNamedProgramEntrySource.entry caller []) ⟨[], default⟩ (.value (.word word)) after ∧
       SourceCoreChosenOrdinaryAcceptedPublicInvocation.ResultAt actual.fixture root inventory initial
         (.value (.word word)) after (.inRight .word (.word word)) finalStore finalMap finalWorld := by
   obtain ⟨generation, native, finalStore, done, succeeded⟩ := resumed.succeeded
@@ -889,7 +889,7 @@ theorem program_word_preserved
     (atProgram : ProgramAt (boundaryFuel := boundaryFuel) actual root inventory initial checkpoint)
     (positive : 0 < boundaryFuel) {word : Word} {after : Dynamic.Heap}
     (executed : Dynamic.ProgramOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-      (RecursiveNamedProgramEntrySource.entry caller []) ⟨[]⟩ (.value (.word word)) after) :
+      (RecursiveNamedProgramEntrySource.entry caller []) ⟨[], default⟩ (.value (.word word)) after) :
     ∃ finalStore finalMap finalWorld required,
       (∀ fuel, required ≤ fuel → ∀ outcome, checkpoint.ResumeAt fuel boundaryFuel outcome →
         ∃ completion, outcome = .succeeded completion ∧ completion.value = .word word) ∧
@@ -951,7 +951,7 @@ theorem PublicRun.succeeded_reflects_program (given : PublicRun)
         completion.value = .word word ∧ completion.sourceType = .word ∧
         completion.session.NativeAt (finalStore.map Core.Value.type) finalStore ∧
         Dynamic.ProgramOutcome (Program.ofChecked given.actual.fixture.packet.compiled.sourceProgram)
-          (RecursiveNamedProgramEntrySource.entry header []) ⟨[]⟩ (.value (.word word)) after ∧
+          (RecursiveNamedProgramEntrySource.entry header []) ⟨[], default⟩ (.value (.word word)) after ∧
         SourceCoreChosenOrdinaryAcceptedPublicInvocation.ResultAt given.actual.fixture selectedRoot
           given.static.inventory first (.value (.word word)) after (.inRight .word (.word word))
           finalStore finalMap finalWorld := by
@@ -1031,7 +1031,7 @@ def ResultAt (outcome : Dynamic.ExpressionOutcome) (after : Dynamic.Heap)
     (SourceCoreChosenOrdinaryAcceptedPublicInvocation.functions fixture root inventory registry faults)
     finalMap finalWorld after finalStore ∧
   LocationMap.Extends [] finalMap ∧ WorldExtends world finalWorld ∧
-  AdministrativePreserved [] store finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ after ∧
+  AdministrativePreserved [] store finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ after ∧
   ∃ returned : State
       (SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.headers fixture caller)
       (SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.keys fixture)
@@ -1055,7 +1055,7 @@ successful typing and every stable row at the original transition witness. -/
 theorem post_at_initial {outcome : Dynamic.ExpressionOutcome} {after : Dynamic.Heap}
     {value : Core.Value} {finalStore : Store} {finalMap : LocationMap} {finalWorld : StoreTyping}
     (executed : Dynamic.ProgramOutcome (Program.ofChecked fixture.packet.compiled.sourceProgram)
-      (RecursiveNamedProgramEntrySource.entry caller []) ⟨[]⟩ outcome after)
+      (RecursiveNamedProgramEntrySource.entry caller []) ⟨[], default⟩ outcome after)
     (result : SourceCoreChosenOrdinaryAcceptedPublicInvocation.ResultAt fixture root inventory initial
       outcome after value finalStore finalMap finalWorld) :
     ResultAt fixture root inventory initial outcome after value finalStore finalMap finalWorld := by
@@ -1113,7 +1113,7 @@ theorem native_completed_reflects_program {fuel : Nat} {value : Core.Value} {fin
     (done : checkpoint.NativeDone fuel value finalStore) :
     ∃ outcome after finalMap finalWorld,
       Dynamic.ProgramOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-        (RecursiveNamedProgramEntrySource.entry caller []) ⟨[]⟩ outcome after ∧
+        (RecursiveNamedProgramEntrySource.entry caller []) ⟨[], default⟩ outcome after ∧
       ResultAt actual.fixture root inventory initial outcome after value finalStore finalMap finalWorld := by
   obtain ⟨outcome, after, finalMap, finalWorld, executed, result⟩ :=
     SourceCoreChosenOrdinaryAcceptedPublicProgramOutcome.native_completed_reflects_program
@@ -1125,7 +1125,7 @@ theorem native_completed_reflects_program {fuel : Nat} {value : Core.Value} {fin
 at the same restored caller; the two execution budgets stay independent. -/
 theorem program_has_sufficient_native_fuel {outcome : Dynamic.ExpressionOutcome} {after : Dynamic.Heap}
     (executed : Dynamic.ProgramOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-      (RecursiveNamedProgramEntrySource.entry caller []) ⟨[]⟩ outcome after) :
+      (RecursiveNamedProgramEntrySource.entry caller []) ⟨[], default⟩ outcome after) :
     ∃ value finalStore finalMap finalWorld required,
       (∀ fuel, required ≤ fuel → checkpoint.NativeDone fuel value finalStore) ∧
       ResultAt actual.fixture root inventory initial outcome after value finalStore finalMap finalWorld := by
@@ -1143,7 +1143,7 @@ theorem public_succeeded_reflects_program {fuel : Nat} {completion : Completion 
       completion.value = .word word ∧ completion.sourceType = .word ∧
       completion.session.NativeAt (finalStore.map Core.Value.type) finalStore ∧
       Dynamic.ProgramOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-        (RecursiveNamedProgramEntrySource.entry caller []) ⟨[]⟩ (.value (.word word)) after ∧
+        (RecursiveNamedProgramEntrySource.entry caller []) ⟨[], default⟩ (.value (.word word)) after ∧
       ResultAt actual.fixture root inventory initial (.value (.word word)) after
         (.inRight .word (.word word)) finalStore finalMap finalWorld := by
   obtain ⟨word, after, finalStore, finalMap, finalWorld, exported, typed, native, executed, result⟩ :=
@@ -1156,7 +1156,7 @@ theorem public_succeeded_reflects_program {fuel : Nat} {completion : Completion 
 export budget and final returned-state admission. -/
 theorem program_word_preserved (positive : 0 < boundaryFuel) {word : Word} {after : Dynamic.Heap}
     (executed : Dynamic.ProgramOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-      (RecursiveNamedProgramEntrySource.entry caller []) ⟨[]⟩ (.value (.word word)) after) :
+      (RecursiveNamedProgramEntrySource.entry caller []) ⟨[], default⟩ (.value (.word word)) after) :
     ∃ finalStore finalMap finalWorld required,
       (∀ fuel, required ≤ fuel → ∀ outcome, checkpoint.ResumeAt fuel boundaryFuel outcome →
         ∃ completion, outcome = .succeeded completion ∧ completion.value = .word word) ∧
@@ -1193,7 +1193,7 @@ theorem public_run_succeeded_reflects_program
         completion.value = .word word ∧ completion.sourceType = .word ∧
         completion.session.NativeAt (finalStore.map Core.Value.type) finalStore ∧
         Dynamic.ProgramOutcome (Program.ofChecked given.actual.fixture.packet.compiled.sourceProgram)
-          (RecursiveNamedProgramEntrySource.entry header []) ⟨[]⟩ (.value (.word word)) after ∧
+          (RecursiveNamedProgramEntrySource.entry header []) ⟨[], default⟩ (.value (.word word)) after ∧
         ResultAt given.actual.fixture selectedRoot
           given.static.inventory first (.value (.word word)) after (.inRight .word (.word word))
           finalStore finalMap finalWorld := by
@@ -1259,7 +1259,7 @@ def ResultAtWithExit (sourceParent : Nat) (nativeBudget : Option Nat)
     (SourceCoreChosenOrdinaryAcceptedPublicInvocation.functions fixture root inventory registry faults)
     finalMap finalWorld after finalStore ∧
   LocationMap.Extends [] finalMap ∧ WorldExtends world finalWorld ∧
-  AdministrativePreserved [] store finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ after ∧
+  AdministrativePreserved [] store finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ after ∧
   NamedInvocationFaultPostContracts.ReturnedAtWithExtra
     (functions := SourceCoreChosenOrdinaryAcceptedPublicInvocation.functions fixture root inventory registry faults)
     (registry := registry) (header := caller)
@@ -1322,7 +1322,7 @@ body family once. The original invocation restores its saved caller once. -/
 theorem preserves_at_initial (budget : Nat) {size : Nat}
     {outcome : Dynamic.ExpressionOutcome} {after : Dynamic.Heap}
     (trace : RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked fixture.packet.compiled.sourceProgram)
-      size caller.sourceBody caller.function.evidence ⟨[]⟩ [] outcome after) (within : size ≤ budget) :
+      size caller.sourceBody caller.function.evidence ⟨[], default⟩ [] outcome after) (within : size ≤ budget) :
     ∃ value finalStore finalMap finalWorld,
       Evaluates (DataPatternValues.packValues ([] : List Value) :: initial.capture.captured) store
         (caller.code.rename initial.capture.embedding.lift) value finalStore ∧
@@ -1334,10 +1334,10 @@ theorem preserves_at_initial (budget : Nat) {size : Nat}
       [] world caller.bindings [] [] := by
     rw [SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.bindings_empty fixture bootstrap.toHeaderAt]
     exact .nil
-  have heapTyped : Dynamic.HeapWellTyped caller.function.context ⟨[]⟩ := by
+  have heapTyped : Dynamic.HeapWellTyped caller.function.context ⟨[], default⟩ := by
     intro cell member
     cases member
-  have argumentsTyped : Dynamic.ValuesHaveTypes caller.function.context ⟨[]⟩ [] caller.types := by
+  have argumentsTyped : Dynamic.ValuesHaveTypes caller.function.context ⟨[], default⟩ [] caller.types := by
     rw [SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.types_empty fixture bootstrap.toHeaderAt]
     exact .nil
   have bodies : CallableIndexedOwnedPreparedNamedParameterReceipts.SourceBodiesFor
@@ -1374,7 +1374,7 @@ theorem reflects_at_initial (budget : Nat) {size : Nat} {value : Value} {finalSt
       store (caller.code.rename initial.capture.embedding.lift) value finalStore) (within : size ≤ budget) :
     ∃ sourceSize outcome after finalMap finalWorld,
       RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked fixture.packet.compiled.sourceProgram)
-        sourceSize caller.sourceBody caller.function.evidence ⟨[]⟩ [] outcome after ∧
+        sourceSize caller.sourceBody caller.function.evidence ⟨[], default⟩ [] outcome after ∧
       ResultAtWithExit fixture root inventory initial sourceSize (some size)
         outcome after value finalStore finalMap finalWorld := by
   have represented : CallableIndexedParameterMeaning.Arguments
@@ -1383,10 +1383,10 @@ theorem reflects_at_initial (budget : Nat) {size : Nat} {value : Value} {finalSt
       [] world caller.bindings [] [] := by
     rw [SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.bindings_empty fixture bootstrap.toHeaderAt]
     exact .nil
-  have heapTyped : Dynamic.HeapWellTyped caller.function.context ⟨[]⟩ := by
+  have heapTyped : Dynamic.HeapWellTyped caller.function.context ⟨[], default⟩ := by
     intro cell member
     cases member
-  have argumentsTyped : Dynamic.ValuesHaveTypes caller.function.context ⟨[]⟩ [] caller.types := by
+  have argumentsTyped : Dynamic.ValuesHaveTypes caller.function.context ⟨[], default⟩ [] caller.types := by
     rw [SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.types_empty fixture bootstrap.toHeaderAt]
     exact .nil
   have bodies : CallableIndexedOwnedPreparedNamedParameterReceipts.NativeBodiesFor
@@ -1420,7 +1420,7 @@ parameter/body/restoration witnesses retained by each invocation. -/
 structure InvocationAtInitialWithExit : Prop where
   preserves : ∀ (budget : Nat) {size : Nat} {outcome : Dynamic.ExpressionOutcome} {after : Dynamic.Heap},
     RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked fixture.packet.compiled.sourceProgram)
-      size caller.sourceBody caller.function.evidence ⟨[]⟩ [] outcome after → size ≤ budget →
+      size caller.sourceBody caller.function.evidence ⟨[], default⟩ [] outcome after → size ≤ budget →
     ∃ value finalStore finalMap finalWorld,
       Evaluates (DataPatternValues.packValues ([] : List Value) :: initial.capture.captured) store
         (caller.code.rename initial.capture.embedding.lift) value finalStore ∧
@@ -1431,7 +1431,7 @@ structure InvocationAtInitialWithExit : Prop where
       store (caller.code.rename initial.capture.embedding.lift) value finalStore → size ≤ budget →
     ∃ sourceSize outcome after finalMap finalWorld,
       RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked fixture.packet.compiled.sourceProgram)
-        sourceSize caller.sourceBody caller.function.evidence ⟨[]⟩ [] outcome after ∧
+        sourceSize caller.sourceBody caller.function.evidence ⟨[], default⟩ [] outcome after ∧
       ResultAtWithExit fixture root inventory initial sourceSize (some size)
         outcome after value finalStore finalMap finalWorld
 
@@ -1531,7 +1531,7 @@ theorem preserves_root
     (atRoot : RootAtInitialWithExit (boundaryFuel := boundaryFuel) actual root inventory initial checkpoint)
     {size : Nat} {outcome : Dynamic.ExpressionOutcome} {after : Dynamic.Heap}
     (trace : RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-      size caller.sourceBody caller.function.evidence ⟨[]⟩ [] outcome after) :
+      size caller.sourceBody caller.function.evidence ⟨[], default⟩ [] outcome after) :
     ∃ value finalStore finalMap finalWorld required,
       (∀ fuel, required ≤ fuel → checkpoint.NativeDone fuel value finalStore) ∧
       SourceCoreChosenOrdinaryAcceptedPublicInvocationExitAdmission.ResultAtWithExit
@@ -1557,7 +1557,7 @@ theorem reflects_root
       EvaluationSize nativeChildSize (DataPatternValues.packValues ([] : List Core.Value) :: initial.capture.captured)
         store (caller.code.rename initial.capture.embedding.lift) value finalStore ∧
       RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-        sourceSize caller.sourceBody caller.function.evidence ⟨[]⟩ [] outcome after ∧
+        sourceSize caller.sourceBody caller.function.evidence ⟨[], default⟩ [] outcome after ∧
       SourceCoreChosenOrdinaryAcceptedPublicInvocationExitAdmission.ResultAtWithExit
         actual.fixture root inventory initial sourceSize (some nativeChildSize)
         outcome after value finalStore finalMap finalWorld := by
@@ -1732,19 +1732,19 @@ theorem native_completed_reflects_program_with_exit
       EvaluationSize nativeChildSize (DataPatternValues.packValues ([] : List Core.Value) :: initial.capture.captured)
         store (caller.code.rename initial.capture.embedding.lift) value finalStore ∧
       RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-        sourceSize caller.sourceBody caller.function.evidence ⟨[]⟩ [] outcome after ∧
+        sourceSize caller.sourceBody caller.function.evidence ⟨[], default⟩ [] outcome after ∧
       Dynamic.ProgramOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-        (RecursiveNamedProgramEntrySource.entry caller []) ⟨[]⟩ outcome after ∧
+        (RecursiveNamedProgramEntrySource.entry caller []) ⟨[], default⟩ outcome after ∧
       SourceCoreChosenOrdinaryAcceptedPublicInvocationExitAdmission.ResultAtWithExit
         actual.fixture root inventory initial sourceSize (some nativeChildSize)
         outcome after value finalStore finalMap finalWorld := by
   obtain ⟨sourceSize, nativeChildSize, outcome, after, finalMap, finalWorld, child, body, result⟩ :=
     SourceCoreChosenOrdinaryAcceptedPublicRootExitAdmission.reflects_root
       actual root inventory initial checkpoint atProgram.root done
-  have heapTyped : Dynamic.HeapWellTyped caller.function.context ⟨[]⟩ := by
+  have heapTyped : Dynamic.HeapWellTyped caller.function.context ⟨[], default⟩ := by
     intro cell member
     cases member
-  have argumentsTyped : Dynamic.ValuesHaveTypes caller.function.context ⟨[]⟩ [] caller.types := by
+  have argumentsTyped : Dynamic.ValuesHaveTypes caller.function.context ⟨[], default⟩ [] caller.types := by
     rw [SourceCoreChosenOrdinaryAcceptedPublicParameterEntry.types_empty actual.fixture atProgram.bootstrap.toHeaderAt]
     exact .nil
   exact ⟨sourceSize, nativeChildSize, outcome, after, finalMap, finalWorld, child, body,
@@ -1757,10 +1757,10 @@ theorem program_has_sufficient_native_fuel_with_exit
     (atProgram : ProgramAtWithExit (boundaryFuel := boundaryFuel) actual root inventory initial checkpoint)
     {outcome : Dynamic.ExpressionOutcome} {after : Dynamic.Heap}
     (executed : Dynamic.ProgramOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-      (RecursiveNamedProgramEntrySource.entry caller []) ⟨[]⟩ outcome after) :
+      (RecursiveNamedProgramEntrySource.entry caller []) ⟨[], default⟩ outcome after) :
     ∃ sourceSize value finalStore finalMap finalWorld required,
       RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-        sourceSize caller.sourceBody caller.function.evidence ⟨[]⟩ [] outcome after ∧
+        sourceSize caller.sourceBody caller.function.evidence ⟨[], default⟩ [] outcome after ∧
       (∀ fuel, required ≤ fuel → checkpoint.NativeDone fuel value finalStore) ∧
       SourceCoreChosenOrdinaryAcceptedPublicInvocationExitAdmission.ResultAtWithExit
         actual.fixture root inventory initial sourceSize none
@@ -1784,9 +1784,9 @@ theorem public_succeeded_reflects_program_with_exit
       EvaluationSize nativeChildSize (DataPatternValues.packValues ([] : List Core.Value) :: initial.capture.captured)
         store (caller.code.rename initial.capture.embedding.lift) (.inRight .word (.word word)) finalStore ∧
       RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-        sourceSize caller.sourceBody caller.function.evidence ⟨[]⟩ [] (.value (.word word)) after ∧
+        sourceSize caller.sourceBody caller.function.evidence ⟨[], default⟩ [] (.value (.word word)) after ∧
       Dynamic.ProgramOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-        (RecursiveNamedProgramEntrySource.entry caller []) ⟨[]⟩ (.value (.word word)) after ∧
+        (RecursiveNamedProgramEntrySource.entry caller []) ⟨[], default⟩ (.value (.word word)) after ∧
       SourceCoreChosenOrdinaryAcceptedPublicInvocationExitAdmission.ResultAtWithExit
         actual.fixture root inventory initial sourceSize (some nativeChildSize)
         (.value (.word word)) after (.inRight .word (.word word)) finalStore finalMap finalWorld := by
@@ -1819,10 +1819,10 @@ theorem program_word_preserved_with_exit
     (atProgram : ProgramAtWithExit (boundaryFuel := boundaryFuel) actual root inventory initial checkpoint)
     (positive : 0 < boundaryFuel) {word : Word} {after : Dynamic.Heap}
     (executed : Dynamic.ProgramOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-      (RecursiveNamedProgramEntrySource.entry caller []) ⟨[]⟩ (.value (.word word)) after) :
+      (RecursiveNamedProgramEntrySource.entry caller []) ⟨[], default⟩ (.value (.word word)) after) :
     ∃ sourceSize finalStore finalMap finalWorld required,
       RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked actual.fixture.packet.compiled.sourceProgram)
-        sourceSize caller.sourceBody caller.function.evidence ⟨[]⟩ [] (.value (.word word)) after ∧
+        sourceSize caller.sourceBody caller.function.evidence ⟨[], default⟩ [] (.value (.word word)) after ∧
       (∀ fuel, required ≤ fuel → ∀ outcome, checkpoint.ResumeAt fuel boundaryFuel outcome →
         ∃ completion, outcome = .succeeded completion ∧ completion.value = .word word) ∧
       SourceCoreChosenOrdinaryAcceptedPublicInvocationExitAdmission.ResultAtWithExit
@@ -1866,9 +1866,9 @@ theorem public_run_succeeded_reflects_program_with_exit
         EvaluationSize nativeChildSize (DataPatternValues.packValues ([] : List Core.Value) :: first.capture.captured)
           firstStore (header.code.rename first.capture.embedding.lift) (.inRight .word (.word word)) finalStore ∧
         RecursiveNamedCallBounds.BodyOutcome (Program.ofChecked given.actual.fixture.packet.compiled.sourceProgram)
-          sourceSize header.sourceBody header.function.evidence ⟨[]⟩ [] (.value (.word word)) after ∧
+          sourceSize header.sourceBody header.function.evidence ⟨[], default⟩ [] (.value (.word word)) after ∧
         Dynamic.ProgramOutcome (Program.ofChecked given.actual.fixture.packet.compiled.sourceProgram)
-          (RecursiveNamedProgramEntrySource.entry header []) ⟨[]⟩ (.value (.word word)) after ∧
+          (RecursiveNamedProgramEntrySource.entry header []) ⟨[], default⟩ (.value (.word word)) after ∧
         SourceCoreChosenOrdinaryAcceptedPublicInvocationExitAdmission.ResultAtWithExit
           given.actual.fixture selectedRoot given.static.inventory first sourceSize (some nativeChildSize)
           (.value (.word word)) after (.inRight .word (.word word)) finalStore finalMap finalWorld := by

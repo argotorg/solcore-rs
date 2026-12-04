@@ -1058,7 +1058,7 @@ structure AcceptedNested (selected : SelectedInventory whole row) (word : Word)
   sidecar : SourceCoreStageContracts.Sidecar
   output : ∀ (size : Nat) (environment : Dynamic.Environment) (bound : Dynamic.Heap)
       (finalContext : SourceSemantics.Context) (source : Dynamic.Value) (after : Dynamic.Heap),
-    Dynamic.BindersAllocate [] ⟨[]⟩ selected.packet.header.function.parameters [.word word] environment bound →
+    Dynamic.BindersAllocate [] ⟨[], default⟩ selected.packet.header.function.parameters [.word word] environment bound →
     Staging.Recursive.Size.Statements (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       (SelectedCompilationPhysicalProgramSupport.stages fixture.recipe.compiled) size
       (RecursiveStageRegistry.scope sidecar [] selected.packet.header.function) selected.packet.header.context
@@ -1075,7 +1075,7 @@ structure AcceptedNested (selected : SelectedInventory whole row) (word : Word)
         returned.IndexedAt actual
   native : ∀ (size : Nat) (environment : Dynamic.Environment) (bound : Dynamic.Heap)
       (finalContext : SourceSemantics.Context) (outcome : Staging.Recursive.BodyOutcome) (after : Dynamic.Heap),
-    Dynamic.BindersAllocate [] ⟨[]⟩ selected.packet.header.function.parameters [.word word] environment bound →
+    Dynamic.BindersAllocate [] ⟨[], default⟩ selected.packet.header.function.parameters [.word word] environment bound →
     Staging.Recursive.Size.Statements (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       (SelectedCompilationPhysicalProgramSupport.stages fixture.recipe.compiled) size
       (RecursiveStageRegistry.scope sidecar [] selected.packet.header.function) selected.packet.header.context
@@ -1085,7 +1085,7 @@ structure AcceptedNested (selected : SelectedInventory whole row) (word : Word)
   reflects : ∀ fuel (value : Value) (finalStore : Store), start.checkpoint.NativeDone fuel value finalStore →
     ∃ (size : Nat) (environment : Dynamic.Environment) (bound : Dynamic.Heap)
       (finalContext : SourceSemantics.Context) (outcome : Staging.Recursive.BodyOutcome) (after : Dynamic.Heap),
-      Dynamic.BindersAllocate [] ⟨[]⟩ selected.packet.header.function.parameters [.word word] environment bound ∧
+      Dynamic.BindersAllocate [] ⟨[], default⟩ selected.packet.header.function.parameters [.word word] environment bound ∧
       Staging.Recursive.Size.Statements (Program.ofChecked fixture.recipe.compiled.sourceProgram)
         (SelectedCompilationPhysicalProgramSupport.stages fixture.recipe.compiled) size
         (RecursiveStageRegistry.scope sidecar [] selected.packet.header.function) selected.packet.header.context

@@ -2042,7 +2042,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedProgram fi
     ∃ state : RetainedState inventory receiver first.completion.session [],
       SourceCall inventory inventory.wordHeader.header
         (RecursiveStageRegistry.scope stages.sidecar [] inventory.wordHeader.header.function)
-        ⟨[]⟩ [.word seed] (.value (.word seed)) state.heap := by
+        ⟨[], default⟩ [.word seed] (.value (.word seed)) state.heap := by
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
       opened, prepared, sessionAt, checkpointAt, started⟩ := fixture.actual_start first.opened first.started
   have ready : first.bootstrap.ReadyAt 102400 first.session := .single first.ready
@@ -2436,7 +2436,7 @@ theorem forward_initial {fixture : CompiledFixture} {observed : ObservedProgram 
         (RecursiveNamedPreparedStageScopes.registry (actualStagePrepared fixture)) child
         (CallableIndexedOwnedPublicDecodedStagedCallFaults.faults receiver.completion.result.diagnostics) budget)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap}
-    (trace : SourceCall inventory inventory.wordHeader.header invocation ⟨[]⟩ [.word seed] (.value (.word seed)) after) :
+    (trace : SourceCall inventory inventory.wordHeader.header invocation ⟨[], default⟩ [.word seed] (.value (.word seed)) after) :
     InitialForwardAt inventory receiver first after := by
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
       opened, prepared, sessionAt, checkpointAt, started⟩ := fixture.actual_start first.opened first.started

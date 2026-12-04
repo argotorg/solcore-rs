@@ -172,8 +172,8 @@ theorem lift_call
     {arguments : List Dynamic.Value}
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     {invocation : Staging.Recursive.Scope} {plain : Dynamic.ExpressionOutcome} {after : Dynamic.Heap}
-    (trace : PlainCall anchor header invocation ⟨[]⟩ arguments plain after) :
-    ∃ staged reached, SourceCall anchor header invocation ⟨[]⟩ arguments staged reached ∧
+    (trace : PlainCall anchor header invocation ⟨[], default⟩ arguments plain after) :
+    ∃ staged reached, SourceCall anchor header invocation ⟨[], default⟩ arguments staged reached ∧
       Staging.Recursive.Lifting.Adapted plain after staged reached := by
   obtain ⟨receiving, contextAt, receiverIssued, receiverExtension⟩ :=
     SelectedCompilationPublicInitialReceiver.of_started support start
@@ -257,8 +257,8 @@ theorem lift_call
     {arguments : List Dynamic.Value}
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     {invocation : Staging.Recursive.Scope} {plain : Dynamic.ExpressionOutcome} {after : Dynamic.Heap}
-    (trace : PlainCall anchor header invocation ⟨[]⟩ arguments plain after) :
-    ∃ staged reached, SourceCall anchor header invocation ⟨[]⟩ arguments staged reached ∧
+    (trace : PlainCall anchor header invocation ⟨[], default⟩ arguments plain after) :
+    ∃ staged reached, SourceCall anchor header invocation ⟨[], default⟩ arguments staged reached ∧
       Staging.Recursive.Lifting.Adapted plain after staged reached := by
   have _ := simple
   exact SelectedCompilationStageInitialDataInputLifting.lift_call

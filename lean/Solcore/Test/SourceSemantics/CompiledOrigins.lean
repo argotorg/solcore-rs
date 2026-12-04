@@ -1178,13 +1178,13 @@ example {program : Program} {context : SourceSemantics.Context} {evidence : Evid
 private def initialized : Cell := ⟨.bool, some (.bool false), none⟩
 private def cleared : Cell := ⟨.bool, none, none⟩
 
-example : Heap.Writes ⟨[initialized]⟩ ⟨0⟩ none ⟨[cleared]⟩ :=
+example : Heap.Writes ⟨[initialized], default⟩ ⟨0⟩ none ⟨[cleared], default⟩ :=
   .intro (.intro .head) .head
 
-example : ¬ HeapInitializationExtend ⟨[initialized]⟩ ⟨[cleared]⟩ := by
+example : ¬ HeapInitializationExtend ⟨[initialized], default⟩ ⟨[cleared], default⟩ := by
   intro extension
   obtain ⟨current, read, nonempty⟩ := extension ⟨0⟩ initialized (.intro .head) (by decide)
-  have same := read.functional (show Heap.Reads ⟨[cleared]⟩ ⟨0⟩ cleared from .intro .head)
+  have same := read.functional (show Heap.Reads ⟨[cleared], default⟩ ⟨0⟩ cleared from .intro .head)
   subst current
   exact nonempty rfl
 
@@ -1490,12 +1490,12 @@ private theorem run : runStateful 100 (.initial packed.expression [.integer 900]
 /-- The Core execution constructs the source vector trace even with an extra
 raw administrative environment slot. No source trace is supplied here. -/
 example (program : SourceSemantics.Program) : ∃ outcome after finalMap finalWorld,
-    Staging.Recursive.Expressions program registry frame context [] ⟨[]⟩ [id 0, id 1, id 2] outcome after ∧
+    Staging.Recursive.Expressions program registry frame context [] ⟨[], default⟩ [id 0, id 1, id 2] outcome after ∧
     Result model finalMap finalWorld [.bool, .bool, .bool] [code true, code false, code true]
       (fun _ _ => False) outcome output ∧
     GenericHeap.HeapRepresents model finalMap finalWorld after [] ∧
     LocationMap.Extends [] finalMap ∧ WorldExtends [] finalWorld ∧
-    AdministrativePreserved [] [] finalMap [] ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ after := by
+    AdministrativePreserved [] [] finalMap [] ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ after := by
   apply RecursiveStageArguments.reflects tree (leaf_reflects program) (canonical := []) (ξ := Renaming.insertion 0)
     (.nil .nil) .empty .nil (by intro index value impossible; simp at impossible)
   simpa [packed, code, SourceCoreCalls.packArguments, LocalSequence.pair, LanguageResult.bind,

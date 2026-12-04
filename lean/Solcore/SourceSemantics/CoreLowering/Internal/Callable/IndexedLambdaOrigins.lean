@@ -617,14 +617,14 @@ theorem initial_entry (compiled : SourceCoreUnifiedCompilation.Compiled)
     (definitions : compiled.indexed.layouts.definitions = ambient.definitions)
     (functions : FunctionModel values.checked.catalog ambient) (registry : SourceCoreRawMetadata.Registry) :
     ∃ world,
-      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[]⟩
+      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[], default⟩
         (RecursiveNamedCatalogPreparedInitialization.store compiled) ∧
       ∃ entry : Entry headers
         (fun header => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals header.slot)
-        0 0 [] [] world ⟨[]⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled)
+        0 0 [] [] world ⟨[], default⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled)
         (RecursiveNamedCatalogPreparedInitialization.environment compiled),
         Nonempty (Pool headers [⟨(fun header => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals header.slot),
-          0, entry.authority.frameLocation⟩] [] world ⟨[]⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled)) := by
+          0, entry.authority.frameLocation⟩] [] world ⟨[], default⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled)) := by
   obtain ⟨world, heaps, ⟨entry⟩⟩ := RecursiveNamedCatalogPreparedInitialization.entry compiled headers ledger sizes locals
     accepted definitions functions registry
   exact ⟨world, heaps, entry, ⟨Pool.singleton (EntryValid.of_authority entry.authority)⟩⟩

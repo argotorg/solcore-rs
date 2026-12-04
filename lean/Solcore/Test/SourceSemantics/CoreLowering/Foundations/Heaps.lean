@@ -1887,26 +1887,26 @@ private def absentCell : SourceSemantics.Dynamic.Cell := {
 
 example (program : SourceSemantics.Program) (context : SourceSemantics.Context)
     (evidence : SourceSemantics.Dynamic.EvidenceEnvironment) :
-    ReadCorrespondence program context evidence ⟨[initializedCell]⟩
+    ReadCorrespondence program context evidence ⟨[initializedCell], default⟩
       [.inRight .unit (scalar 42)] := by
   have heaps : SourceSemantics.CoreLowering.LocalCell.HeapRepresents [initializedCell]
       [.inRight .unit (scalar 42)] [Core.OptionalCell.cellType .word] :=
     .cons (.initialized (.word (word 42))) .nil
   exact ⟨heaps.runtime_hasTypes [],
     wordReadSite.lower_run_preserves wordSource_unique program context evidence
-      [(binder, ⟨0⟩)] ⟨[initializedCell]⟩ [.cellRef (Core.OptionalCell.cellType .word) 0]
+      [(binder, ⟨0⟩)] ⟨[initializedCell], default⟩ [.cellRef (Core.OptionalCell.cellType .word) 0]
       [.inRight .unit (scalar 42)] [Core.OptionalCell.cellType .word] ⟨0⟩ initializedCell
       heaps .head (.intro .head) rfl rfl reason⟩
 
 example (program : SourceSemantics.Program) (context : SourceSemantics.Context)
     (evidence : SourceSemantics.Dynamic.EvidenceEnvironment) :
-    ReadCorrespondence program context evidence ⟨[absentCell]⟩ [.inLeft .word .unit] := by
+    ReadCorrespondence program context evidence ⟨[absentCell], default⟩ [.inLeft .word .unit] := by
   have heaps : SourceSemantics.CoreLowering.LocalCell.HeapRepresents [absentCell]
       [.inLeft .word .unit] [Core.OptionalCell.cellType .word] :=
     .cons (.uninitialized .word) .nil
   exact ⟨heaps.runtime_hasTypes [],
     wordReadSite.lower_run_preserves wordSource_unique program context evidence
-      [(binder, ⟨0⟩)] ⟨[absentCell]⟩ [.cellRef (Core.OptionalCell.cellType .word) 0]
+      [(binder, ⟨0⟩)] ⟨[absentCell], default⟩ [.cellRef (Core.OptionalCell.cellType .word) 0]
       [.inLeft .word .unit] [Core.OptionalCell.cellType .word] ⟨0⟩ absentCell
       heaps .head (.intro .head) rfl rfl reason⟩
 
@@ -2521,7 +2521,7 @@ variable
   (physical : owner.key.frameLocation = 0)
   (locations : ∀ header, header ∈ headers → owner.key.locations header =
     RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals header.slot)
-  (initial : State headers keys ⟨[], [], bootstrap.world, ⟨[]⟩,
+  (initial : State headers keys ⟨[], [], bootstrap.world, ⟨[], default⟩,
     RecursiveNamedCatalogPreparedInitialization.store compiled,
     RecursiveNamedCatalogPreparedInitialization.environment compiled⟩)
   {binder : TypedBinder}
@@ -2544,7 +2544,7 @@ private theorem boolean_arguments : CallableIndexedParameterMeaning.Arguments
 
 include profile bindings binderType in
 private theorem boolean_source_types :
-    Dynamic.ValuesHaveTypes principal.sourceBody.context ⟨[]⟩ [.bool boolean] profile.types := by
+    Dynamic.ValuesHaveTypes principal.sourceBody.context ⟨[], default⟩ [.bool boolean] profile.types := by
   have rawTypes : profile.types = [.bool] := by
     rw [← Dynamic.MonoBindersExtend.bodyTypes_eq profile.extended, profile.parameters, bindings]
     simp only [List.map_cons, List.map_nil, binderType]
@@ -2557,7 +2557,7 @@ the selected row's own authenticated method seed at the same reached pool. -/
 theorem boolean_source_packet
     (wellFormed : ProgramWellFormed (Program.ofChecked compiled.sourceProgram)) :
     ∃ environment heap canonical store mapping world,
-      Dynamic.BindersAllocate [] ⟨[]⟩ principal.sourceFunction.parameters
+      Dynamic.BindersAllocate [] ⟨[], default⟩ principal.sourceFunction.parameters
         [.bool boolean] environment heap ∧
       Dynamic.SourceRuntimeValid (Program.ofChecked compiled.sourceProgram) profile.context principal.sourceBody.source ∧
       principal.dictionary.Covers profile.context ∧ Dynamic.HeapWellTyped profile.context heap ∧
@@ -2584,7 +2584,7 @@ theorem boolean_source_packet
     (CallablePreparedMethodCatalogHookMeaning.of_builtin principal.cached.compilation profile)
     (CallableIndexedOwnedFunctionValues.model headers keys registry faults profileFlag)
     bootstrap.capture.installed owner observed selected history entry added length spine reached
-  have emptyTyped : Dynamic.HeapWellTyped principal.sourceBody.context ⟨[]⟩ := by
+  have emptyTyped : Dynamic.HeapWellTyped principal.sourceBody.context ⟨[], default⟩ := by
     intro cell impossible; simp at impossible
   obtain ⟨runtime, covers, typed, locals, _facts, _finalContext, _bodyTyped, _completes⟩ :=
     CallableIndexedOwnedBodySourceAdmission.admission_at_selected_method_parameters profile.extended entry.allocation
@@ -2604,7 +2604,7 @@ theorem boolean_native_packet {size : Nat} {value : Value} {finalStore : Store}
     ∃ prefixSize childSize environment heap canonical store mapping world actualBody embedding bodyStore,
       prefixSize < size ∧ childSize < prefixSize ∧
       EvaluationSize childSize actualBody store (principal.cached.compilation.body.rename embedding) value bodyStore ∧
-      Dynamic.BindersAllocate [] ⟨[]⟩ principal.sourceFunction.parameters [.bool boolean] environment heap ∧
+      Dynamic.BindersAllocate [] ⟨[], default⟩ principal.sourceFunction.parameters [.bool boolean] environment heap ∧
       finalStore = bodyStore.set owner.key.frameLocation
         (SourceCoreCallableIndexedFrames.encode compiled.indexed.ancestry.layout.frame
           (initial.rows owner.position).authority.current) ∧
@@ -3186,7 +3186,7 @@ theorem full_initial_heap {context : Context} {heap : Heap}
 theorem selected_integer_suffix {context : Context} {before : Heap}
     (typed : HeapWellTyped context before) (first second : Int) :
     HeapRel (identityMap before.cells.length ++ [none, none])
-      ⟨before.cells ++ [integerCell first, integerCell second]⟩ before := by
+      { before with cells := before.cells ++ [integerCell first, integerCell second] } before := by
   simpa using (HeapRel.identity typed).erase_suffix [first, second]
 
 theorem full_initial_read {before after : Heap} {values : List Int}
@@ -3281,9 +3281,9 @@ def boolCell (value : Bool) : Cell := {type := .bool, value := some (.bool value
 
 theorem retain_drop_retain (erased : Int) :
     HeapRel [some ⟨0⟩, none, some ⟨1⟩]
-      ⟨[boolCell false, integerCell erased, boolCell true]⟩
-      ⟨[boolCell false, boolCell true]⟩ := by
-  have empty : HeapRel [] ⟨[]⟩ ⟨[]⟩ := by
+      ⟨[boolCell false, integerCell erased, boolCell true], default⟩
+      ⟨[boolCell false, boolCell true], default⟩ := by
+  have empty : HeapRel [] ⟨[], default⟩ ⟨[], default⟩ := by
     refine ⟨rfl, .nil, ?_, ?_⟩
     · intro index target cell mapped
       simp at mapped

@@ -3432,7 +3432,7 @@ open Tests.SourceCoreAcceptedFixture (observed CompiledFixture)
 
 /-- A heap with one more initialized `Word` cell. -/
 def wordHeap (before : Dynamic.Heap) (word : Core.Word) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .word, value := some (.word word)}]⟩
+  { before with cells := before.cells ++ [{type := .word, value := some (.word word)}] }
 
 /-- A binder at the next cell of a heap. -/
 def wordEnvironment (binder : TypedBinder) (before : Dynamic.Heap) : Dynamic.Environment :=
@@ -3440,15 +3440,15 @@ def wordEnvironment (binder : TypedBinder) (before : Dynamic.Heap) : Dynamic.Env
 
 /-- A heap with one more initialized `uint8` cell. -/
 def byteHeap (before : Dynamic.Heap) (word : Core.Word) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .fixed ⟨false, .w8⟩, value := some (.word word)}]⟩
+  { before with cells := before.cells ++ [{type := .fixed ⟨false, .w8⟩, value := some (.word word)}] }
 
 /-- A heap with one more `mapping(Word => Word)` cell. -/
 def mappingHeap (before : Dynamic.Heap) (value : Option Dynamic.Value) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .mapping .word .word, value := value}]⟩
+  { before with cells := before.cells ++ [{type := .mapping .word .word, value := value}] }
 
 /-- A heap with one more initialized `bool` cell. -/
 def boolHeap (before : Dynamic.Heap) (value : Bool) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .bool, value := some (.bool value)}]⟩
+  { before with cells := before.cells ++ [{type := .bool, value := some (.bool value)}] }
 
 /-- `identity`'s cache row: its `Word` parameter, the read of it and the return
 of the read. -/
@@ -4600,16 +4600,16 @@ theorem relay_source (selected : SelectedInventory whole row) {identity : Row fi
     (word : Core.Word) :
     Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment relayBody.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
-      selected.packet.header.context (.returned (.word word)) (wordHeap (wordHeap ⟨[]⟩ word) word) := by
+      (wordEnvironment relayBody.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
+      selected.packet.header.context (.returned (.word word)) (wordHeap (wordHeap ⟨[], default⟩ word) word) := by
   have member : relayBody.identity ∈ selected.packet.header.context.signatures.functions := by
     rw [header_signatures selected.packet.header]
     exact relayBody.member
   rw [single_body selected relayBody.roots, selected.source_eq]
-  exact relayBody.trace selected.packet.header.function.evidence ⟨[]⟩ word
+  exact relayBody.trace selected.packet.header.function.evidence ⟨[], default⟩ word
     (call_valid relayBody.call member)
     (identity_applies identitySelected calls identityBody relayBody.selects selected.packet.header.context
-      selected.packet.header.function.evidence (wordHeap ⟨[]⟩ word) word)
+      selected.packet.header.function.evidence (wordHeap ⟨[], default⟩ word) word)
 
 /-- The original Source execution of `twice`'s body at its header: the inner
 call's result is the outer call's argument, and each call's global application
@@ -4623,18 +4623,18 @@ theorem twice_source (selected : SelectedInventory whole row) {identity : Row fi
     (word : Core.Word) :
     Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment twiceBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
-      selected.packet.header.context (.returned (.word word)) (wordHeap (wordHeap (wordHeap ⟨[]⟩ word) word) word) := by
+      (wordEnvironment twiceBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
+      selected.packet.header.context (.returned (.word word)) (wordHeap (wordHeap (wordHeap ⟨[], default⟩ word) word) word) := by
   have member : twiceBody.identity ∈ selected.packet.header.context.signatures.functions := by
     rw [header_signatures selected.packet.header]
     exact twiceBody.member
   rw [single_body selected twiceBody.parts.roots, selected.source_eq]
-  exact twiceBody.trace selected.packet.header.function.evidence ⟨[]⟩ word
+  exact twiceBody.trace selected.packet.header.function.evidence ⟨[], default⟩ word
     (call_valid twiceBody.parts.inner member) (call_valid twiceBody.parts.outer member)
     (identity_applies identitySelected calls identityBody twiceBody.innerSelects selected.packet.header.context
-      selected.packet.header.function.evidence (wordHeap ⟨[]⟩ word) word)
+      selected.packet.header.function.evidence (wordHeap ⟨[], default⟩ word) word)
     (identity_applies identitySelected calls identityBody twiceBody.outerSelects selected.packet.header.context
-      selected.packet.header.function.evidence (wordHeap (wordHeap ⟨[]⟩ word) word) word)
+      selected.packet.header.function.evidence (wordHeap (wordHeap ⟨[], default⟩ word) word) word)
 
 /-- The original Source execution of `tailed`'s body at its header: its final
 value is the direct call's, whose global application runs `identity`'s body
@@ -4648,16 +4648,16 @@ theorem tailed_source (selected : SelectedInventory whole row) {identity : Row f
     (word : Core.Word) :
     Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment tailedBody.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
-      selected.packet.header.context (.returned (.word word)) (wordHeap (wordHeap ⟨[]⟩ word) word) := by
+      (wordEnvironment tailedBody.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
+      selected.packet.header.context (.returned (.word word)) (wordHeap (wordHeap ⟨[], default⟩ word) word) := by
   have member : tailedBody.identity ∈ selected.packet.header.context.signatures.functions := by
     rw [header_signatures selected.packet.header]
     exact tailedBody.member
   rw [single_body selected tailedBody.roots, selected.source_eq]
-  exact tailedBody.trace selected.packet.header.function.evidence ⟨[]⟩ word
+  exact tailedBody.trace selected.packet.header.function.evidence ⟨[], default⟩ word
     (call_valid tailedBody.call member)
     (identity_applies identitySelected calls identityBody tailedBody.selects selected.packet.header.context
-      selected.packet.header.function.evidence (wordHeap ⟨[]⟩ word) word)
+      selected.packet.header.function.evidence (wordHeap ⟨[], default⟩ word) word)
 
 /-- The original Source execution of `narrow`'s body at its header, at a word
 canonical for `uint8`. -/
@@ -4665,10 +4665,10 @@ theorem narrow_source (selected : SelectedInventory whole row) (narrowBody : Nar
     (word : Core.Word) (canonical : TypeSystem.FixedInteger.canonical ⟨false, .w8⟩ word.val = true) :
     Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment narrowBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
-      selected.packet.header.context (.returned (.word word)) (wordHeap ⟨[]⟩ word) := by
+      (wordEnvironment narrowBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
+      selected.packet.header.context (.returned (.word word)) (wordHeap ⟨[], default⟩ word) := by
   rw [single_body selected narrowBody.parts.roots, selected.source_eq]
-  exact narrowBody.trace selected.packet.header.function.evidence ⟨[]⟩ word canonical
+  exact narrowBody.trace selected.packet.header.function.evidence ⟨[], default⟩ word canonical
 
 /-- The original Source execution of `roundTrip`'s body at its header, at a
 word canonical for `uint8`. -/
@@ -4677,10 +4677,10 @@ theorem roundTrip_source (selected : SelectedInventory whole row)
     (word : Core.Word) (canonical : TypeSystem.FixedInteger.canonical ⟨false, .w8⟩ word.val = true) :
     Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment roundTripBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
-      selected.packet.header.context (.returned (.word word)) (wordHeap ⟨[]⟩ word) := by
+      (wordEnvironment roundTripBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
+      selected.packet.header.context (.returned (.word word)) (wordHeap ⟨[], default⟩ word) := by
   rw [single_body selected roundTripBody.parts.roots, selected.source_eq]
-  exact roundTripBody.trace selected.packet.header.function.evidence ⟨[]⟩ word canonical
+  exact roundTripBody.trace selected.packet.header.function.evidence ⟨[], default⟩ word canonical
 
 /-- The original Source execution of `narrow`'s body at its header faults with
 the dirty-integer reason at a word not canonical for `uint8`. -/
@@ -4688,10 +4688,10 @@ theorem narrow_fault (selected : SelectedInventory whole row) (narrowBody : Narr
     (word : Core.Word) (dirty : TypeSystem.FixedInteger.canonical ⟨false, .w8⟩ word.val = false) :
     Dynamic.FunctionStatementsFault (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment narrowBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
-      selected.packet.header.context .dirtyHigherBitsForInteger (wordHeap ⟨[]⟩ word) := by
+      (wordEnvironment narrowBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
+      selected.packet.header.context .dirtyHigherBitsForInteger (wordHeap ⟨[], default⟩ word) := by
   rw [single_body selected narrowBody.parts.roots, selected.source_eq]
-  exact narrowBody.fault selected.packet.header.function.evidence ⟨[]⟩ word dirty
+  exact narrowBody.fault selected.packet.header.function.evidence ⟨[], default⟩ word dirty
 
 /-- The original Source execution at its header of a three-statement body that
 first initializes a `uint8` local with the conversion of its `Word` parameter,
@@ -4710,10 +4710,10 @@ theorem initializer_fault (selected : SelectedInventory whole row) {binder targe
     (word : Core.Word) (dirty : TypeSystem.FixedInteger.canonical ⟨false, .w8⟩ word.val = false) :
     Dynamic.FunctionStatementsFault (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
-      selected.packet.header.context .dirtyHigherBitsForInteger (wordHeap ⟨[]⟩ word) := by
+      (wordEnvironment binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
+      selected.packet.header.context .dirtyHigherBitsForInteger (wordHeap ⟨[], default⟩ word) := by
   rw [three_body selected roots, selected.source_eq]
-  exact dirty_initializer read converted found form scheme selected.packet.header.function.evidence ⟨[]⟩ word dirty
+  exact dirty_initializer read converted found form scheme selected.packet.header.function.evidence ⟨[], default⟩ word dirty
     assignment.id [returned.id]
 
 /-- The original Source execution of `doubled`'s body at its header panics
@@ -4727,8 +4727,8 @@ theorem doubled_panic (selected : SelectedInventory whole row)
       (Dynamic.checkedResult .add (Dynamic.fixedValue ⟨false, .w8⟩ word) (Dynamic.fixedValue ⟨false, .w8⟩ word))) :
     ∃ finalContext, Dynamic.FunctionStatementsFault (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment doubledBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
-      finalContext (.panic 0x11) (byteHeap (wordHeap ⟨[]⟩ word) word) := by
+      (wordEnvironment doubledBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
+      finalContext (.panic 0x11) (byteHeap (wordHeap ⟨[], default⟩ word) word) := by
   have body := three_body selected doubledBody.parts.roots
   have unique : NodeOccurrencesUnique row.original.function.typedBody :=
     selected.source_eq ▸ selected.packet.header.unique
@@ -4742,7 +4742,7 @@ theorem doubled_panic (selected : SelectedInventory whole row)
     cases formTyped with
     | letInitialized _ _ extension =>
       rw [body, selected.source_eq]
-      exact ⟨_, doubledBody.panic selected.packet.header.function.evidence ⟨[]⟩ extension word canonical outside⟩
+      exact ⟨_, doubledBody.panic selected.packet.header.function.evidence ⟨[], default⟩ extension word canonical outside⟩
     | letInitializedGeneralized polymorphic =>
       rw [doubledBody.targetScheme] at polymorphic
       exact absurd rfl polymorphic
@@ -4755,9 +4755,9 @@ theorem stored_source (selected : SelectedInventory whole row) (storedBody : Sto
     (certified : SelectedCompilationNamedSourceTyping.Certified selected.packet.header) (word : Core.Word) :
     ∃ finalContext, Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment storedBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
+      (wordEnvironment storedBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
       finalContext (.returned (.word word))
-      (mappingHeap (wordHeap ⟨[]⟩ word) (some (.mapping .word .word [(.word word, .word word)]))) := by
+      (mappingHeap (wordHeap ⟨[], default⟩ word) (some (.mapping .word .word [(.word word, .word word)]))) := by
   have body := three_body selected storedBody.parts.roots
   have unique : NodeOccurrencesUnique row.original.function.typedBody :=
     selected.source_eq ▸ selected.packet.header.unique
@@ -4771,7 +4771,7 @@ theorem stored_source (selected : SelectedInventory whole row) (storedBody : Sto
     cases formTyped with
     | letUninitialized _ extension =>
       rw [body, selected.source_eq]
-      exact ⟨_, storedBody.trace selected.packet.header.function.evidence ⟨[]⟩ extension word⟩
+      exact ⟨_, storedBody.trace selected.packet.header.function.evidence ⟨[], default⟩ extension word⟩
 
 /-- The original Source execution of `summed`'s body at its header returns the
 integer sum of its parameter's word with itself. -/
@@ -4779,11 +4779,11 @@ theorem summed_source (selected : SelectedInventory whole row) (summedBody : Sum
     (word : Core.Word) :
     Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment summedBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
+      (wordEnvironment summedBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
       selected.packet.header.context (.returned (.integer (Int.ofNat word.val + Int.ofNat word.val)))
-      (wordHeap ⟨[]⟩ word) := by
+      (wordHeap ⟨[], default⟩ word) := by
   rw [single_body selected summedBody.parts.roots, selected.source_eq]
-  exact summedBody.trace selected.packet.header.function.evidence ⟨[]⟩ word
+  exact summedBody.trace selected.packet.header.function.evidence ⟨[], default⟩ word
 
 /-- The original Source execution of `zeroed`'s body at its header returns the
 opcode `iszero` on its parameter's word. -/
@@ -4791,11 +4791,11 @@ theorem zeroed_source (selected : SelectedInventory whole row) (zeroedBody : Zer
     (word : Core.Word) :
     Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment zeroedBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
+      (wordEnvironment zeroedBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
       selected.packet.header.context (.returned (.word (Dynamic.opcodeFlag (word == Core.Word.zero))))
-      (wordHeap ⟨[]⟩ word) := by
+      (wordHeap ⟨[], default⟩ word) := by
   rw [single_body selected zeroedBody.parts.roots, selected.source_eq]
-  exact zeroedBody.trace selected.packet.header.function.evidence ⟨[]⟩ word
+  exact zeroedBody.trace selected.packet.header.function.evidence ⟨[], default⟩ word
 
 /-- The original Source execution of `inverted`'s body at its header returns
 the complement of the default word, which its index read finds where the
@@ -4806,9 +4806,9 @@ theorem inverted_source (selected : SelectedInventory whole row)
     (certified : SelectedCompilationNamedSourceTyping.Certified selected.packet.header) (word : Core.Word) :
     ∃ finalContext, Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment invertedBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
+      (wordEnvironment invertedBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
       finalContext (.returned (.word Core.Word.zero.bitNot))
-      (mappingHeap (wordHeap ⟨[]⟩ word) (some (.mapping .word .word [(.word word, .word Core.Word.zero.bitNot)]))) := by
+      (mappingHeap (wordHeap ⟨[], default⟩ word) (some (.mapping .word .word [(.word word, .word Core.Word.zero.bitNot)]))) := by
   have body := three_body selected invertedBody.parts.roots
   have unique : NodeOccurrencesUnique row.original.function.typedBody :=
     selected.source_eq ▸ selected.packet.header.unique
@@ -4822,7 +4822,7 @@ theorem inverted_source (selected : SelectedInventory whole row)
     cases formTyped with
     | letUninitialized _ extension =>
       rw [body, selected.source_eq]
-      exact ⟨_, invertedBody.trace selected.packet.header.function.evidence ⟨[]⟩ extension word⟩
+      exact ⟨_, invertedBody.trace selected.packet.header.function.evidence ⟨[], default⟩ extension word⟩
 
 /-- The original Source execution of `broken`'s body at its header returns its
 parameter after its `while (true)` loop breaks at once. -/
@@ -4830,10 +4830,10 @@ theorem broken_source (selected : SelectedInventory whole row) (brokenBody : Bro
     (word : Core.Word) :
     Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment brokenBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
-      selected.packet.header.context (.returned (.word word)) (wordHeap ⟨[]⟩ word) := by
+      (wordEnvironment brokenBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
+      selected.packet.header.context (.returned (.word word)) (wordHeap ⟨[], default⟩ word) := by
   rw [two_body selected brokenBody.parts.roots, selected.source_eq]
-  exact brokenBody.trace selected.packet.header.function.evidence ⟨[]⟩ word
+  exact brokenBody.trace selected.packet.header.function.evidence ⟨[], default⟩ word
 
 /-- The original Source execution of `counted`'s body at its header returns
 its parameter after its `for` loop runs once and stops at its post header's
@@ -4844,8 +4844,8 @@ theorem counted_source (selected : SelectedInventory whole row)
     (certified : SelectedCompilationNamedSourceTyping.Certified selected.packet.header) (word : Core.Word) :
     Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment countedBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
-      selected.packet.header.context (.returned (.word word)) (boolHeap (wordHeap ⟨[]⟩ word) false) := by
+      (wordEnvironment countedBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
+      selected.packet.header.context (.returned (.word word)) (boolHeap (wordHeap ⟨[], default⟩ word) false) := by
   have body := two_body selected countedBody.parts.roots
   have unique : NodeOccurrencesUnique row.original.function.typedBody :=
     selected.source_eq ▸ selected.packet.header.unique
@@ -4863,7 +4863,7 @@ theorem counted_source (selected : SelectedInventory whole row)
         cases item with
         | letInitialized _ _ _ extension =>
           rw [body, selected.source_eq]
-          exact countedBody.trace selected.packet.header.function.evidence ⟨[]⟩ extension word
+          exact countedBody.trace selected.packet.header.function.evidence ⟨[], default⟩ extension word
         | letInitializedGeneralized polymorphic =>
           exact absurd (by rw [countedBody.goScheme]; rfl) polymorphic
 
@@ -4873,11 +4873,11 @@ theorem tripled_source (selected : SelectedInventory whole row)
     (tripledBody : TripledBody row.original.function.typedBody) (word : Core.Word) :
     Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment tripledBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
+      (wordEnvironment tripledBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
       selected.packet.header.context (.returned (.product (.word word) (.product (.word word) (.word word))))
-      (wordHeap ⟨[]⟩ word) := by
+      (wordHeap ⟨[], default⟩ word) := by
   rw [single_body selected tripledBody.parts.roots, selected.source_eq]
-  exact tripledBody.trace selected.packet.header.function.evidence ⟨[]⟩ word
+  exact tripledBody.trace selected.packet.header.function.evidence ⟨[], default⟩ word
 
 /-- A typed constructor application has an admissible instantiation. -/
 private theorem constructor_admissible {source : TypedSource} {context : SourceSemantics.Context}
@@ -4903,9 +4903,9 @@ theorem boxed_source (selected : SelectedInventory whole row)
     (certified : SelectedCompilationNamedSourceTyping.Certified selected.packet.header) (word : Core.Word) :
     Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment boxedBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
+      (wordEnvironment boxedBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
       selected.packet.header.context (.returned (.constructed boxedBody.parts.instantiation [.word word]))
-      (wordHeap ⟨[]⟩ word) := by
+      (wordHeap ⟨[], default⟩ word) := by
   have body := single_body selected boxedBody.parts.roots
   have unique : NodeOccurrencesUnique row.original.function.typedBody :=
     selected.source_eq ▸ selected.packet.header.unique
@@ -4927,7 +4927,7 @@ theorem boxed_source (selected : SelectedInventory whole row)
             (by rw [boxedBody.parts.substitution]; intro parameter replacement impossible; cases impossible)
             payload result
       rw [body, selected.source_eq]
-      exact boxedBody.trace selected.packet.header.function.evidence ⟨[]⟩ valid word
+      exact boxedBody.trace selected.packet.header.function.evidence ⟨[], default⟩ valid word
 
 /-- The callee premise of the fault lifting for the family that admits
 `identity`'s retained instantiation: its body instance is its header's, whose
@@ -4969,7 +4969,7 @@ structure AcceptedCall (selected : SelectedInventory whole row) (word : Word)
     ∃ (sidecar : SourceCoreStageContracts.Sidecar) (size : Nat) (environment : Dynamic.Environment)
       (bound : Dynamic.Heap) (finalContext : SourceSemantics.Context) (outcome : Staging.Recursive.BodyOutcome)
       (after : Dynamic.Heap),
-      Dynamic.BindersAllocate [] ⟨[]⟩ selected.packet.header.function.parameters [.word word] environment bound ∧
+      Dynamic.BindersAllocate [] ⟨[], default⟩ selected.packet.header.function.parameters [.word word] environment bound ∧
       Staging.Recursive.Size.Statements (Program.ofChecked fixture.recipe.compiled.sourceProgram)
         (SelectedCompilationPhysicalProgramSupport.stages fixture.recipe.compiled) size
         (RecursiveStageRegistry.scope sidecar [] selected.packet.header.function) selected.packet.header.context
@@ -4992,10 +4992,10 @@ theorem accepted_call_returning (selected : SelectedInventory whole row) {called
     {after : Dynamic.Heap}
     (sourceTrace : Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
+      (wordEnvironment binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
       finalContext (.returned result) after) :
     Nonempty (AcceptedCall selected word started) := by
-  obtain ⟨types, allocated⟩ := word_parameter selected inputs scheme ⟨[]⟩ word
+  obtain ⟨types, allocated⟩ := word_parameter selected inputs scheme ⟨[], default⟩ word
   have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicInitialSelectedStart.from_selected_call
     (rows := whole.rows) (prepared := fixture.ready) (header := selected.packet.header) (call := started.call)
@@ -5085,7 +5085,7 @@ theorem accepted_call_with_locals (selected : SelectedInventory whole row) {call
     {after : Dynamic.Heap}
     (sourceTrace : Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
+      (wordEnvironment binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
       finalContext (.returned (.word result)) after) :
     Nonempty (AcceptedCall selected word started) :=
   accepted_call_returning selected calls admitted word wellFormed started callableProfile inputs scheme sourceTrace
@@ -5108,7 +5108,7 @@ theorem accepted_call (selected : SelectedInventory whole row) {called : Declara
     (scheme : binder.scheme = .mono .word) {result : Word} {after : Dynamic.Heap}
     (sourceTrace : Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
+      (wordEnvironment binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
       selected.packet.header.context (.returned (.word result)) after) :
     Nonempty (AcceptedCall selected word started) :=
   accepted_call_with_locals selected calls admitted word wellFormed started callableProfile inputs scheme sourceTrace
@@ -5122,7 +5122,7 @@ structure AcceptedReflection (selected : SelectedInventory whole row) (word : Wo
     ∃ (sidecar : SourceCoreStageContracts.Sidecar) (size : Nat) (environment : Dynamic.Environment)
       (bound : Dynamic.Heap) (finalContext : SourceSemantics.Context) (outcome : Staging.Recursive.BodyOutcome)
       (after : Dynamic.Heap),
-      Dynamic.BindersAllocate [] ⟨[]⟩ selected.packet.header.function.parameters [.word word] environment bound ∧
+      Dynamic.BindersAllocate [] ⟨[], default⟩ selected.packet.header.function.parameters [.word word] environment bound ∧
       Staging.Recursive.Size.Statements (Program.ofChecked fixture.recipe.compiled.sourceProgram)
         (SelectedCompilationPhysicalProgramSupport.stages fixture.recipe.compiled) size
         (RecursiveStageRegistry.scope sidecar [] selected.packet.header.function) selected.packet.header.context
@@ -5140,7 +5140,7 @@ theorem accepted_reflection (selected : SelectedInventory whole row) {called : D
     {binder : TypedBinder} (inputs : row.original.function.typedBody.inputs = [binder])
     (scheme : binder.scheme = .mono .word) :
     Nonempty (AcceptedReflection selected word started) := by
-  obtain ⟨types, _allocated⟩ := word_parameter selected inputs scheme ⟨[]⟩ word
+  obtain ⟨types, _allocated⟩ := word_parameter selected inputs scheme ⟨[], default⟩ word
   have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicInitialSelectedStart.from_selected_call
     (rows := whole.rows) (prepared := fixture.ready) (header := selected.packet.header) (call := started.call)
@@ -5219,10 +5219,10 @@ theorem accepted_failure (selected : SelectedInventory whole row) {called : Decl
     {finalContext : SourceSemantics.Context} {after : Dynamic.Heap}
     (sourceFault : Dynamic.FunctionStatementsFault (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
+      (wordEnvironment binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
       finalContext reason after) :
     Nonempty (AcceptedFailure selected word started reason) := by
-  obtain ⟨types, allocated⟩ := word_parameter selected inputs scheme ⟨[]⟩ word
+  obtain ⟨types, allocated⟩ := word_parameter selected inputs scheme ⟨[], default⟩ word
   have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicInitialSelectedStart.from_selected_call
     (rows := whole.rows) (prepared := fixture.ready) (header := selected.packet.header) (call := started.call)
