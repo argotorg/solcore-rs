@@ -136,6 +136,10 @@ def BodySound
 
 /-! ## Two rules of the semantics, as the steps use them -/
 
+theorem appliedCallable_sound {value : Value} (applied : appliedCallable value = true) :
+    CallableValue value := by
+  cases value <;> first | trivial | cases applied
+
 /-- A direct call whose node's form owns the function's requirements, with no coercion that
 selects its result. -/
 theorem directCallEvidence {context : SourceSemantics.Context}
@@ -317,8 +321,38 @@ theorem formStep_returns {frame : Frame} {evalExpression : ExpressionId → Eval
   case call callee arguments resolution =>
     cases resolution with
     | indirect metadata =>
-        simp only [formStep] at returns
-        exact (EvalM.returns_refuse returns).elim
+        simp only [formStep, EvalM.returns_bind, EvalM.returns_test] at returns
+        obtain ⟨_, _, ⟨empty, rfl⟩, _, _, ⟨noCoercions, rfl⟩, _, _, ⟨arity, rfl⟩, callable,
+          calleeHeap, calleeReturns, _, _, ⟨covered, rfl⟩, values, argumentsHeap,
+          argumentsReturn, _, _, ⟨applied, rfl⟩, applies⟩ := returns
+        cases List.isEmpty_iff.mp empty
+        have requirementsEq : requirements =
+            coercionRequirementIds metadata.argumentCoercions ++
+              coercionRequirementIds coercions := by
+          rw [List.isEmpty_iff.mp noCoercions]
+          exact layout
+        simp only [decide_eq_true_eq] at arity applied
+        have calleeEvaluates := (expressionSound callee).1 _ _ _ calleeReturns
+        have argumentsEvaluate := (expressionsSound arguments).1 _ _ _ argumentsReturn
+        split at applies
+        · next function =>
+            simp only [EvalM.returns_bind, EvalM.returns_require] at applies
+            obtain ⟨bodyInstance, _, ⟨instantiates, rfl⟩, invokes⟩ := applies
+            have bodyInvokes :=
+              (invokeSound bodyInstance function.evidence values).1 _ _ _ invokes
+            exact .indirectCall requirementsEq calleeEvaluates argumentsEvaluate
+              (packValues_packs values)
+              (by rw [List.isEmpty_iff.mp noCoercions]; exact .nil)
+              (packValues_packs values) arity applied
+              (.global (functionInstance?_sound instantiates) rfl
+                (bodyInvokes_covers bodyInvokes) bodyInvokes)
+        · next function =>
+            obtain ⟨found, rfl⟩ := applyBuiltin_returns applies
+            exact .indirectCall (invocationEvidence := []) requirementsEq calleeEvaluates
+              argumentsEvaluate (packValues_packs values)
+              (by rw [List.isEmpty_iff.mp noCoercions]; exact .nil)
+              (packValues_packs values) arity applied (.builtin (builtinValue?_sound found))
+        · exact (EvalM.returns_refuse applies).elim
     | builtinFunction function =>
         simp only [formStep, EvalM.returns_bind, EvalM.returns_test] at returns
         obtain ⟨_, _, ⟨empty, rfl⟩, values, argumentsHeap, argumentsReturn, applies⟩ := returns
@@ -341,6 +375,13 @@ theorem formStep_returns {frame : Frame} {evalExpression : ExpressionId → Eval
           (directCallEvidence layout (produceEnvironment?_sound produces))
           (.global (functionInstance?_sound instantiates) rfl (bodyInvokes_covers bodyInvokes)
             bodyInvokes)
+  case methodCall trait method typeArguments arguments =>
+    simp only [formStep, EvalM.returns_bind, EvalM.returns_require] at returns
+    obtain ⟨values, argumentsHeap, argumentsReturn, selected, _, ⟨selects, rfl⟩, invokes⟩ :=
+      returns
+    obtain ⟨traitName, methodSelected⟩ := selectMethod?_sound selects
+    exact .methodCall layout ((expressionsSound arguments).1 _ _ _ argumentsReturn)
+      methodSelected ((invokeSound selected.1 selected.2 values).1 _ _ _ invokes)
   all_goals
     simp only [formStep] at returns
     exact (EvalM.returns_refuse returns).elim
@@ -444,7 +485,39 @@ theorem formStep_faults {frame : Frame} {evalExpression : ExpressionId → EvalM
   case call callee arguments resolution =>
     cases resolution with
     | indirect metadata =>
-        simp only [formStep, EvalM.faults_refuse] at faults
+        simp only [formStep, EvalM.faults_bind, EvalM.faults_test, EvalM.returns_test,
+          false_or] at faults
+        obtain ⟨_, _, ⟨empty, rfl⟩, _, _, ⟨noCoercions, rfl⟩, _, _, ⟨arity, rfl⟩, faults⟩ :=
+          faults
+        simp only [decide_eq_true_eq] at arity
+        rcases faults with calleeFault | ⟨callable, calleeHeap, calleeReturns, _, _,
+          ⟨covered, rfl⟩, faults⟩
+        · exact .indirectCallee ((expressionSound callee).2 _ _ _ calleeFault)
+        · have calleeEvaluates := (expressionSound callee).1 _ _ _ calleeReturns
+          rcases faults with argumentsFault | ⟨values, argumentsHeap, argumentsReturn, _, _,
+            ⟨applied, rfl⟩, applyFaults⟩
+          · exact .indirectArguments calleeEvaluates (appliedCallable_sound covered)
+              ((expressionsSound arguments).2 _ _ _ argumentsFault)
+          · simp only [decide_eq_true_eq] at applied
+            have argumentsEvaluate := (expressionsSound arguments).1 _ _ _ argumentsReturn
+            split at applyFaults
+            · next function =>
+                simp only [EvalM.faults_bind, EvalM.faults_require, EvalM.returns_require,
+                  false_or] at applyFaults
+                obtain ⟨bodyInstance, _, ⟨instantiates, rfl⟩, invokeFaults⟩ := applyFaults
+                exact .indirectApply calleeEvaluates argumentsEvaluate (packValues_packs values)
+                  (by rw [List.isEmpty_iff.mp noCoercions]; exact .nil)
+                  (packValues_packs values) arity applied
+                  (.globalBody (functionInstance?_sound instantiates) rfl
+                    ((invokeSound bodyInstance function.evidence values).2 _ _ _ invokeFaults))
+            · next function =>
+                obtain ⟨found, rfl⟩ := applyBuiltin_faults applyFaults
+                exact .indirectApply (invocationEvidence := []) calleeEvaluates
+                  argumentsEvaluate (packValues_packs values)
+                  (by rw [List.isEmpty_iff.mp noCoercions]; exact .nil)
+                  (packValues_packs values) arity applied
+                  (.builtinFaults (builtinFault?_sound found))
+            · exact (EvalM.faults_refuse.mp applyFaults).elim
     | builtinFunction function =>
         simp only [formStep, EvalM.faults_bind, EvalM.faults_test, EvalM.returns_test,
           false_or] at faults
@@ -470,6 +543,15 @@ theorem formStep_faults {frame : Frame} {evalExpression : ExpressionId → EvalM
             (directCallEvidence layout (produceEnvironment?_sound produces))
             (.globalBody (functionInstance?_sound instantiates) rfl
               ((invokeSound bodyInstance calleeEvidence values).2 _ _ _ invokeFaults))
+  case methodCall trait method typeArguments arguments =>
+    simp only [formStep, EvalM.faults_bind, EvalM.faults_require, EvalM.returns_require,
+      false_or] at faults
+    rcases faults with argumentsFault | ⟨values, argumentsHeap, argumentsReturn, selected, _,
+      ⟨selects, rfl⟩, invokeFaults⟩
+    · exact .methodCallArguments layout ((expressionsSound arguments).2 _ _ _ argumentsFault)
+    · obtain ⟨traitName, methodSelected⟩ := selectMethod?_sound selects
+      exact .methodCallBody layout ((expressionsSound arguments).1 _ _ _ argumentsReturn)
+        methodSelected ((invokeSound selected.1 selected.2 values).2 _ _ _ invokeFaults)
   all_goals
     simp only [formStep, EvalM.faults_refuse] at faults
 
@@ -1081,6 +1163,39 @@ theorem applyFunction_faults {program : SourceSemantics.Program}
     false_or] at faults
   obtain ⟨bodyInstance, _, ⟨instantiates, rfl⟩, bodyFaults⟩ := faults
   exact .globalBody (functionInstance?_sound instantiates) rfl (invokeBody_faults bodyFaults)
+
+/-- A run of a callable value on argument values that returns: the value applies, at every
+caller, under the dictionary that the value carries. -/
+theorem applyValue_applies {program : SourceSemantics.Program} {callable : Value}
+    {arguments : List Value} {before after : Heap} {result : Value}
+    (returns : (applyValue program callable arguments).Returns before result after)
+    (context : SourceSemantics.Context) (callerEvidence : EvidenceEnvironment) :
+    ∃ invocationEvidence, CallableApplies program context callerEvidence invocationEvidence
+      before callable arguments result after := by
+  unfold applyValue at returns
+  split at returns
+  · next function =>
+      exact ⟨function.evidence, applyFunction_applies returns context callerEvidence⟩
+  · next function =>
+      obtain ⟨found, rfl⟩ := applyBuiltin_returns returns
+      exact ⟨[], .builtin (builtinValue?_sound found)⟩
+  · exact (EvalM.returns_refuse returns).elim
+
+/-- A run of a callable value that stops with a fault: the application faults. -/
+theorem applyValue_faults {program : SourceSemantics.Program} {callable : Value}
+    {arguments : List Value} {before after : Heap} {reason : SemanticFault}
+    (faults : (applyValue program callable arguments).Faults before reason after)
+    (context : SourceSemantics.Context) (callerEvidence : EvidenceEnvironment) :
+    ∃ invocationEvidence, CallableFaults program context callerEvidence invocationEvidence
+      before callable arguments reason after := by
+  unfold applyValue at faults
+  split at faults
+  · next function =>
+      exact ⟨function.evidence, applyFunction_faults faults context callerEvidence⟩
+  · next function =>
+      obtain ⟨found, rfl⟩ := applyBuiltin_faults faults
+      exact ⟨[], .builtinFaults (builtinFault?_sound found)⟩
+  · exact (EvalM.faults_refuse.mp faults).elim
 
 /-! ## Running with the derivation kept -/
 

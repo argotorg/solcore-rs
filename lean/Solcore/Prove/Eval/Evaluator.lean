@@ -79,6 +79,16 @@ def applyFunction (program : SourceSemantics.Program)
     (.failed "function instance")
   invokeBody program bodyInstance evidence arguments
 
+/-- A callable value on argument values: a function of the program at its instantiation
+under its dictionary, or a builtin function. A closure is refused. -/
+def applyValue (program : SourceSemantics.Program) (callable : Value)
+    (arguments : List Value) : EvalM Value :=
+  match callable with
+  | .global function =>
+      applyFunction program function.instantiation function.evidence arguments
+  | .builtin function => applyBuiltin function.id arguments
+  | _ => refuse (.notCovered "callable value")
+
 /-! ## Unfolding: expressions -/
 
 theorem evalExpression_of_lookup {program : SourceSemantics.Program}
@@ -233,6 +243,35 @@ theorem evalForm_directCall {program : SourceSemantics.Program}
       invokeBody program bodyInstance calleeEvidence values) := by
   rw [evalForm.eq_1, formStep]
   simp only [found, require_some, test_true, pure_bind, direct, valid, produces, instantiates]
+
+theorem evalForm_indirectCall (frame : Frame) {callee : ExpressionId}
+    {arguments : List ExpressionId} {metadata : IndirectCallResolution}
+    (noCoercions : metadata.argumentCoercions = [])
+    (arity : arguments.length = metadata.argumentCount) :
+    evalForm frame [] (.call callee arguments (.indirect metadata)) = (do
+      let callable ← evalExpression frame callee
+      test (appliedCallable callable) (.notCovered "callable value")
+      let values ← evalExpressions frame arguments
+      test (decide (values.length = metadata.argumentCount)) (.failed "argument count")
+      applyValue frame.program callable values) := by
+  rw [evalForm.eq_1, formStep]
+  simp only [noCoercions, arity, List.isEmpty_nil, decide_true, test_true, pure_bind]
+  rfl
+
+theorem evalForm_methodCall {program : SourceSemantics.Program}
+    {context : SourceSemantics.Context} {evidence : EvidenceEnvironment} {source : TypedSource}
+    {environment : Environment}
+    {owned : List RequirementId} {trait : Resolved.DeclarationId} {method : String}
+    {typeArguments : List TypeSystem.Ty} {arguments : List ExpressionId}
+    {calleeEvidence : EvidenceEnvironment} {bodyInstance : BodyInstance}
+    (selected : selectMethod? program context evidence method typeArguments owned =
+      some (bodyInstance, calleeEvidence)) :
+    evalForm ⟨program, context, evidence, source, environment⟩ owned
+        (.methodCall trait method typeArguments arguments) = (do
+      let values ← evalExpressions ⟨program, context, evidence, source, environment⟩ arguments
+      invokeBody program bodyInstance calleeEvidence values) := by
+  rw [evalForm.eq_1, formStep]
+  simp only [selected, require_some, pure_bind]
 
 theorem evalExpressions_nil (frame : Frame) : evalExpressions frame [] = pure [] := by
   rw [evalExpressions.eq_1, expressionsStep]

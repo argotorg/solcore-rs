@@ -238,7 +238,8 @@ end
 /-! ## Requirements -/
 
 /-- The first solved requirement of the context with this identity. -/
-def findRequirement? (context : SourceSemantics.Context) (id : RequirementId) : Option SolvedRequirement :=
+def findRequirement? (context : SourceSemantics.Context) (id : RequirementId) :
+    Option SolvedRequirement :=
   context.solvedRequirements.find? (fun requirement => requirement.id = id)
 
 theorem findRequirement?_sound {context : SourceSemantics.Context} {id : RequirementId}
@@ -381,8 +382,8 @@ def produceEvidence? (context : SourceSemantics.Context) (environment : Evidence
             else none
       else none
 
-theorem produceEvidence?_sound {context : SourceSemantics.Context} {environment : EvidenceEnvironment}
-    {id : RequirementId} {predicate : ProgramPredicate} {closed : TraitEvidence}
+theorem produceEvidence?_sound {context : SourceSemantics.Context}
+    {environment : EvidenceEnvironment} {id : RequirementId} {predicate : ProgramPredicate} {closed : TraitEvidence}
     (produced : produceEvidence? context environment id predicate = some closed) :
     RequirementProducesEvidence context environment id predicate closed := by
   unfold produceEvidence? at produced

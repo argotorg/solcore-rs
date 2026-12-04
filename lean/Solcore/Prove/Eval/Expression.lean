@@ -2,6 +2,7 @@ import Solcore.Prove.Eval.Monad
 import Solcore.Prove.Eval.Evidence
 import Solcore.Prove.Eval.Static
 import Solcore.Prove.Eval.Primitive
+import Solcore.Prove.Eval.Method
 
 /-!
 # The steps of expressions
@@ -14,9 +15,11 @@ the steps without recursion with what their runs show.
 Covered: literals, resolved integer literals at the builtin integer types, references to
 locals, declarations and builtins, groups, tuples, unary and binary operators with their
 primitive and fixed-width meanings, conditionals, constructors, members, proxies, calls of a
-builtin function and direct calls of a function. Refused with `Refusal.notCovered`: coercions,
-operator methods, generalized locals, lambdas, indirect calls, indexing, memory arrays, method
-calls and literals at a program's type.
+builtin function, direct calls of a function, calls of a trait's method by its name and
+indirect calls of a function's value or a builtin's without argument coercions. Refused with
+`Refusal.notCovered`: coercions, operator methods, generalized locals, lambdas, closures,
+indexing, memory arrays, a method call whose selection `selectMethod?` does not find, and
+literals at a program's type.
 
 A fault starts at two steps: a binary operator that panics (`applyBinary`) and a builtin
 function that faults (`applyBuiltin`). Every other fault of a run comes from a step below.
@@ -127,6 +130,13 @@ def directCallee (node : ExpressionNode) (instantiation : DeclarationInstantiati
       decide (found = instantiation) && node.requirements.isEmpty && node.coercions.isEmpty
   | _ => false
 
+/-- Whether a value is one that an indirect call applies here: a function of the program or
+a builtin function. A closure is not covered. -/
+def appliedCallable (value : Value) : Bool :=
+  match value with
+  | .global _ | .builtin _ => true
+  | _ => false
+
 /-! ## The step functions -/
 
 /-- One occurrence: its node, the requirements its form owns, its form, then its coercions. -/
@@ -212,7 +222,21 @@ def formStep (frame : Frame) (evalExpression : ExpressionId → EvalM Value)
       let bodyInstance ← require (functionInstance? frame.program instantiation)
         (.failed "function instance")
       invoke bodyInstance calleeEvidence values
-  | .call _ _ (.indirect _) => refuse (.notCovered "indirect call")
+  | .call callee arguments (.indirect metadata) => do
+      test owned.isEmpty (.failed "requirement layout")
+      test metadata.argumentCoercions.isEmpty (.notCovered "coercion")
+      test (decide (arguments.length = metadata.argumentCount)) (.failed "argument count")
+      let callable ← evalExpression callee
+      test (appliedCallable callable) (.notCovered "callable value")
+      let values ← evalExpressions arguments
+      test (decide (values.length = metadata.argumentCount)) (.failed "argument count")
+      match callable with
+      | .global function => do
+          let bodyInstance ← require (functionInstance? frame.program function.instantiation)
+            (.failed "function instance")
+          invoke bodyInstance function.evidence values
+      | .builtin function => applyBuiltin function.id values
+      | _ => refuse (.notCovered "callable value")
   | .lambda _ _ _ => refuse (.notCovered "lambda")
   | .index _ _ => refuse (.notCovered "index")
   | .newArray _ _ => refuse (.notCovered "memory array")
@@ -224,7 +248,12 @@ def formStep (frame : Frame) (evalExpression : ExpressionId → EvalM Value)
   | .elementRef _ _ => refuse (.notCovered "memory array")
   | .memrefLoad _ => refuse (.notCovered "memory array")
   | .memrefStore _ _ => refuse (.notCovered "memory array")
-  | .methodCall _ _ _ _ => refuse (.notCovered "method call")
+  | .methodCall _ method typeArguments arguments => do
+      let values ← evalExpressions arguments
+      let selected ← require
+        (selectMethod? frame.program frame.context frame.evidence method typeArguments owned)
+        (.notCovered "method selection")
+      invoke selected.1 selected.2 values
 
 /-- A list of occurrences, left to right. -/
 def expressionsStep (evalExpression : ExpressionId → EvalM Value)

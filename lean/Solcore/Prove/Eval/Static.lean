@@ -381,4 +381,51 @@ theorem functionInstance?_sound {program : SourceSemantics.Program}
       · cases definitionFound
   · cases found
 
+/-! ## Lookups in the source of an instance -/
+
+/-- A node of a source under a substitution is the source's node under it: the substitution
+changes types and keeps identities. -/
+theorem lookupNode?_applyTypedSource (substitution : TypeSystem.ParameterSubstitution)
+    (source : TypedSource) (id : OccurrenceId) :
+    (StructuralSubstitution.applyTypedSource substitution source).lookupNode? id =
+      (source.lookupNode? id).map (StructuralSubstitution.applyNode substitution) := by
+  have same : ((fun node : Node => decide (node.occurrenceId = id)) ∘
+      StructuralSubstitution.applyNode substitution) =
+      fun node : Node => decide (node.occurrenceId = id) := by
+    funext node
+    cases node <;> rfl
+  simp only [TypedSource.lookupNode?, StructuralSubstitution.applyTypedSource, List.find?_map,
+    same]
+
+/-- The expression node of an occurrence in the source of an instance, from the node of the
+definition's source. -/
+theorem lookupExpression?_applyTypedSource {source : TypedSource} {id : ExpressionId}
+    {node : ExpressionNode} (found : source.lookupExpression? id = some node)
+    (substitution : TypeSystem.ParameterSubstitution) :
+    (StructuralSubstitution.applyTypedSource substitution source).lookupExpression? id =
+      some (StructuralSubstitution.applyExpressionNode substitution node) := by
+  unfold TypedSource.lookupExpression? at found ⊢
+  rw [lookupNode?_applyTypedSource]
+  split at found
+  · next kept nodeFound =>
+      cases found
+      rw [nodeFound]
+      rfl
+  · cases found
+
+/-- The statement node of an occurrence in the source of an instance. -/
+theorem lookupStatement?_applyTypedSource {source : TypedSource} {id : StatementId}
+    {node : StatementNode} (found : source.lookupStatement? id = some node)
+    (substitution : TypeSystem.ParameterSubstitution) :
+    (StructuralSubstitution.applyTypedSource substitution source).lookupStatement? id =
+      some (StructuralSubstitution.applyStatementNode substitution node) := by
+  unfold TypedSource.lookupStatement? at found ⊢
+  rw [lookupNode?_applyTypedSource]
+  split at found
+  · next kept nodeFound =>
+      cases found
+      rw [nodeFound]
+      rfl
+  · cases found
+
 end Solcore.Prove.Eval
