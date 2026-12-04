@@ -256,18 +256,21 @@ def literalRow (context : BodyContext) (type : Ty) (via : Option Json) : B Requi
       else
         refuse "a literal without evidence at a type that is neither word nor integer"
 
-/-- The rows of a use of a function: one for each of its predicates, in order. -/
-def functionRows (context : BodyContext) (name : String)
+/-- The rows of a use of a function: one for each predicate of its closed list, in order.
+The use states evidence of the written ones; an added one's is taken from the evidence of
+the one it is a superclass of. -/
+def functionRows (context : BodyContext) (name : String) (signature : ProgramFunctionSignature)
     (instantiation : DeclarationInstantiation) (evidence : List Json) :
     B (List RequirementId) := do
-  unless evidence.length = instantiation.predicates.length do
+  unless evidence.length = signature.declaredPredicates.length do
     bad s!"a use of {name} has {evidence.length} pieces of evidence"
-  (instantiation.predicates.zip evidence).mapM fun (predicate, json) => do
-    let (goal, evidence) ← readRowEvidence context.catalog context.variables
-      context.assumptions context.fuel json
-    unless goal = predicate do
-      bad s!"a use of {name} has evidence that does not prove its assumption"
-    addRow predicate evidence
+  let written ← (evidence.mapM fun json => do
+    pure (← readEvidence context.catalog context.variables context.assumptions
+      context.fuel json).2 : D (List TypedTraitResolution.Evidence))
+  let closed ← context.catalog.closeEvidence signature.scheme.predicates written
+  unless closed.map (·.goal) = instantiation.predicates do
+    bad s!"a use of {name} has evidence that does not prove its assumptions in order"
+  closed.mapM fun evidence => addRow evidence.goal (rowEvidence evidence)
 
 /-- The type arguments a `fn` node states, when it states them. -/
 def statedTypeArguments (context : BodyContext) (json : Json) : D (Option (List Ty)) :=
@@ -421,7 +424,8 @@ def readExpression (context : BodyContext) : Nat → Json → B ExpressionId
           let type ← context.nodeType json
           let instantiation ← instantiateFunction signature type
             (← statedTypeArguments context json)
-          let rows ← functionRows context name instantiation (← listField json "evidence")
+          let rows ← functionRows context name signature instantiation
+            (← listField json "evidence")
           placeExpression context (← reserve context) type
             (.reference signature.name (.declaration instantiation)) rows
       | "ctor" =>
@@ -454,7 +458,26 @@ def readExpression (context : BodyContext) : Nat → Json → B ExpressionId
       | "method" => refuse "a method that is not called"
       | "builtin" => refuse "a builtin function that is not called"
       | "lambda" => refuse "a lambda"
-      | "project" => refuse "a field of one constructor"
+      | "project" =>
+          -- A struct's field read: the member at the field's position.
+          let index ← reserve context
+          let type ← context.nodeType json
+          let baseJson ← field json "base"
+          let adtName ← stringField json "adt"
+          let dataType ← context.catalog.dataType adtName
+          unless dataType.constructors.length = 1 do
+            refuse "a field of a data type that does not have exactly one constructor"
+          unless (← natField json "ctor") = 0 do
+            bad s!"a field of a constructor of {adtName} that is not its only one"
+          let position ← natField json "field"
+          let (_, instantiation) ←
+            instantiateConstructor dataType 0 (← context.nodeType baseJson)
+          unless instantiation.payloadTypes[position]? = some type do
+            bad s!"field {position} of {adtName} is read at a type that is not the field's"
+          let base ← readExpression context fuel baseJson
+          let name := ((context.catalog.fieldNames[adtName]?).bind (·[position]?)).getD
+            (toString position)
+          placeExpression context index type (.member base name position)
       | other => bad s!"no expression is of kind {other}"
 
 /-- A call, by what its callee is. -/
@@ -507,7 +530,8 @@ def readCall (context : BodyContext) : Nat → Json → B ExpressionId
           let calleeType ← context.nodeType callee
           let instantiation ← instantiateFunction signature calleeType
             (← statedTypeArguments context callee)
-          let rows ← functionRows context name instantiation (← listField callee "evidence")
+          let rows ← functionRows context name signature instantiation
+            (← listField callee "evidence")
           let calleeId ← placeExpression context (← reserve context) calleeType
             (.reference signature.name (.declaration instantiation))
           let argumentIds ← arguments.mapM fun argument =>

@@ -71,8 +71,7 @@ def passes (library : Library) : Nat × Nat × Nat × Nat :=
       (Detail.validateSourceRequirementOwnership body.source
         (body.solvedRequirements.map fun row => { id := row.id, predicate := row.predicate })).isOk)
 
-/-- Every loaded body passes each check. The numbers of bodies are not stated: std's
-document changes once more. -/
+/-- Every loaded body passes each check. -/
 def checked (name : String) (library : Library) : String :=
   let (all, graph, identities, ownership) := passes library
   let failing (passed : Nat) : String :=
@@ -95,6 +94,27 @@ validateSourceRequirementOwnership all pass
 #eval show IO Unit from do
   for (name, library) in (← readFixtures).libraries do
     IO.println (checked name library)
+
+/-! ## What loads -/
+
+/-- The entries of the catalog and the bodies that load: functions that are no impl's
+method, then methods. -/
+def counts (name : String) (library : Library) : String :=
+  s!"{name}: {library.dataTypes.size} adts, {library.traits.size} traits, \
+    {library.implementations.size} impls, {library.functions.size} functions, \
+    {library.methodFunctions.size} methods; bodies of {library.definitions.size} and \
+    {library.methods.size}; {library.leftOut.size} left out"
+
+/--
+info: prelude: 1 adts, 1 traits, 9 impls, 0 functions, 9 methods; bodies of 0 and 9; 0 left out
+std: 45 adts, 58 traits, 550 impls, 202 functions, 670 methods; bodies of 114 and 640; 120 left out
+128minierc20: 1 adts, 0 traits, 1 impls, 18 functions, 1 methods; bodies of 15 and 0; 4 left out
+ownable: 2 adts, 0 traits, 2 impls, 8 functions, 2 methods; bodies of 6 and 0; 4 left out
+-/
+#guard_msgs in
+#eval show IO Unit from do
+  for (name, library) in (← readFixtures).libraries do
+    IO.println (counts name library)
 
 /-! ## Evidence of `invokable` -/
 

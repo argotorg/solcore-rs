@@ -9,4 +9,4 @@ library imports no test.
 -/
 
 solcore_load Sol.Std from "fixtures/std.k.json"
-  hash "7d3c19062b23ba80f9b1e8572a6883d78c2bd719592609108f5f3aab135007bb"
+  hash "cace2bc8913dd7f2192549cd1f656987347e9acba551463d421f322c790ac0f0"

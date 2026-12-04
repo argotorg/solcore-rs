@@ -182,10 +182,40 @@ as ordinary definitions:
   `sources` that begins it (`std:unchecked.signed.f` is `f`); Lean names keep the path.
 - **A library's name** other than `std` and `main` gives an external library of that name.
 
-Waiting for other lanes: superclass evidence and closed assumption lists (R5's `supers` on
-impl entries; closing the lists before the evidence is there would leave out every use of an
-impl of `Ord` or `Num`), a struct's field read (R5's `project` node), strings (L9, R5),
-assembly bodies and contracts (L3b).
+- **A struct's field read** (`project`) is `member` at the field's position, named by the
+  constructor's `fieldNames`, when the data type has exactly one constructor; a field of any
+  other data type is left out.
+- **Intrinsics.** A function with `intrinsic` and a body loads as any other. One without a
+  body (the five string operations) has its signature and no definition, and a body that
+  uses it is left out too, until the semantics has the operation.
+
+Waiting for other lanes: strings (L9) and assembly bodies and contracts (L3b).
+
+### Superclasses
+
+The semantics takes nothing out of evidence, so a list of assumptions is closed
+(`Catalog.close`, the frontend's `superclassClosure`): the written list, then the
+superclasses it implies and does not hold, in the order they are first reached.
+
+- A trait's `supers` are its `where` predicates, as the frontend has them.
+- A function's `scheme.predicates` is its closed list; `declaredPredicates` is the written
+  one. A method's own assumptions likewise.
+- An impl's `wherePredicates` (its rule's) is its closed list, then its trait's superclasses
+  at its head; `declaredWherePredicates` is the written list. A superclass that is also
+  written is there twice, with equal evidence at every use (`impl#Num<$0>`: the frontend
+  would state it once).
+- Evidence. `given i` is the `i`-th written assumption. `impl N` with `sub` has a premise for
+  each of N's `where` predicates: `sub`'s for the written ones; for each one the closure
+  adds, the evidence of the earlier one it is a superclass of, taken as `super` below; and
+  N's `supers`, with N's type arguments put in and each assumption replaced by the premise
+  of it. `super` of ε at `k` is the assumption of that superclass when ε is an assumption,
+  and when ε is by an impl, its premise at place `k` among the last ones.
+- A use of a function has a row for each predicate of the callee's closed list: the document
+  states evidence of the written ones, the rest is taken from theirs in the same way.
+- An impl's `supers` are read after those of each impl they name (in rounds, since the
+  document's order is free). An impl with `refused` in their place is left out with that
+  reason. A document without the field has no superclass evidence (the prelude's, and any
+  whose traits have no superclass).
 
 ## 5. Section 11 of the spec
 
@@ -235,13 +265,14 @@ Found against S1's spec on the prototype's documents (L3a); the numbers are thos
 5. **Default impls.** std has 12 (the PoC reaches `impl#Num<$0>`, with six assumptions). The
    semantics never reads `isDefault` and evidence names an impl by id, so they load as rules.
 6. **`given i`** becomes `.assumption predicate`, found by the first equal predicate, so two
-   equal assumptions would be one. No definition has two today; one that has is left out.
+   equal assumptions would be one. No written list has two today; a definition whose list
+   has is left out.
 7. **`validateSourceRequirementOwnership`** takes `List Requirement` (id and predicate), not
    the solved rows; the three validators are in `Solcore.Frontend.SourceInference.Detail`.
 8. **Modules.** std's names span 12 modules, two of them under `unchecked`; the one module of
    the spec collapses them in ids, and the Lean names keep them.
-9. Confirmed as the spec says: with `wherePredicates := []`, `methodAssumptions` is the impl's
-   predicates then the method's, K's order for `given`; selection is by name (seven impls list
+9. Confirmed as the spec says: `given i` counts the impl's written predicates, then the
+   method's; selection is by name (seven impls list
    methods in another order than their trait); no trait or impl method has type parameters or
    assumptions of its own; every function ending in an expression statement returns `unit`;
    all 1,360 calls have the callee's argument and result types.
@@ -255,13 +286,12 @@ waits for another lane:
 
 | Reason | Waits for |
 | --- | --- |
-| an impl of the builtin trait `Str`, and its method | strings: L9, R5 |
-| a string literal; a string made by a call and then converted | strings: L9, R5 |
+| an impl of the builtin trait `Str`, and its method | strings: L9 |
+| a string literal | strings: L9 |
+| an intrinsic without a body, and a use of one | strings: L9 |
 | an assembly statement | L3b (the EVM model's decoder) |
-| a field of a value, refused by the writer | R5's `project` node |
-| evidence taken from a superclass | R5's `supers` |
 
-The counts are pinned in `Test/Loaded.lean` and change with the document.
+The counts are pinned in `Test/Loaded.lean` and `Test/Reader.lean`.
 
 Tests are Lean files under `Solcore/Prove/Load/Test/`, built by the library's glob as the
 evaluator's are, so no shared file changes:
@@ -275,11 +305,15 @@ evaluator's are, so no shared file changes:
   program that extends std's, and each form of sections 3 and 4 in a body of std.
 - `Refused.lean`: planted documents with `#guard_msgs` on the refusal (wrong format, wrong
   stated hash, dangling name, a dependency that is not loaded or is loaded at another hash, a
-  library loaded twice, the prelude's name), a planted pair of libraries that loads, and a
-  library of another name with `invokable` evidence at and past the bound.
-- `Reader.lean`: `readLibrary` run by `#eval` on the prelude, std and two contracts: each of
-  the three validators passes on every loaded body, the impls of `invokable` the contracts'
-  evidence names, and the functions that `mint`, `transferFrom` and `approve` reach.
+  library loaded twice, the prelude's name), a planted pair of libraries that loads, a
+  library of another name with `invokable` evidence at and past the bound, and one with a
+  chain of three traits: `super` of `super`, impls in an order that makes one wait for
+  another, `refused` superclass evidence, a field of a struct and of another data type, an
+  intrinsic without a body and a use of it.
+- `Reader.lean`: `readLibrary` run by `#eval` on the prelude, std and two contracts: what
+  loads of each, each of the three validators on every loaded body, the impls of `invokable`
+  the contracts' evidence names, and the functions that `mint`, `transferFrom` and `approve`
+  reach.
 
 ## 8. Limits
 
@@ -308,5 +342,5 @@ evaluator's are, so no shared file changes:
 4. Lookups go by position with facts made on demand. Laws are stated for every `p` with
    `Sol.Std.program.Extends p` and proved through the transfer lemmas; there is no
    monotonicity theorem of the judgments in the PoC. How a law is stated and used is L5's.
-5. The Lean names and the fixtures under `Solcore/Prove/Load/Test/` stand; std's fixture is
-   the document of all of std, replaced once more when the writer's final one is there.
+5. The Lean names and the fixtures under `Solcore/Prove/Load/Test/` stand; the fixtures are
+   the writer's final documents of all of std and of the two contracts.

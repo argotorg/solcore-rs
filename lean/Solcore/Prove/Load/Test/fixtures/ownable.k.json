@@ -2,12 +2,12 @@
  "format": "solcore.k/1",
  "library": "main",
  "compiler": "solcore-rs 0.1.0-alpha",
- "hash": "96afd4b275c7177fcbcbf2d8170cdd06cfa1726fdcd978c1403b382ebcf343de",
+ "hash": "dc66cd438913e7f04dda7c004dce8cd2d04fd0428a148deb06e91b1194917774",
  "sources": [
   {"module":["main"],"path":"main.sol","hash":"293744b766bc55a4334d5de7ac85fd52fba1e6120b1e81d55413e6a08b12e499"}
  ],
  "depends": [
-  {"library":"std","hash":"7d3c19062b23ba80f9b1e8572a6883d78c2bd719592609108f5f3aab135007bb"}
+  {"library":"std","hash":"cace2bc8913dd7f2192549cd1f656987347e9acba551463d421f322c790ac0f0"}
  ],
  "adts": [
   {"name":"main:main.DispatchNameTy_Ownable_getOwner","typeParams":[],"derives":[],"ctors":[]},
@@ -15,8 +15,8 @@
  ],
  "traits": [],
  "impls": [
-  {"name":"main:main.impl#SigString<DispatchNameTy_Ownable_getOwner>","typeParams":[],"preds":[],"head":{"trait":"std:dispatch.SigString","main":{"adt":"main:main.DispatchNameTy_Ownable_getOwner","args":[]},"args":[]},"default":false,"methods":[{"method":"sigStr","function":"main:main.impl#SigString<DispatchNameTy_Ownable_getOwner>.sigStr"}],"origin":{"generated":{"kind":"ContractDispatchSigStringInstance","from":"main:main.Ownable"}}},
-  {"name":"main:main.impl#SigString<DispatchNameTy_Ownable_changeOwner>","typeParams":[],"preds":[],"head":{"trait":"std:dispatch.SigString","main":{"adt":"main:main.DispatchNameTy_Ownable_changeOwner","args":[]},"args":[]},"default":false,"methods":[{"method":"sigStr","function":"main:main.impl#SigString<DispatchNameTy_Ownable_changeOwner>.sigStr"}],"origin":{"generated":{"kind":"ContractDispatchSigStringInstance","from":"main:main.Ownable"}}}
+  {"name":"main:main.impl#SigString<DispatchNameTy_Ownable_getOwner>","typeParams":[],"preds":[],"head":{"trait":"std:dispatch.SigString","main":{"adt":"main:main.DispatchNameTy_Ownable_getOwner","args":[]},"args":[]},"supers":[],"default":false,"methods":[{"method":"sigStr","function":"main:main.impl#SigString<DispatchNameTy_Ownable_getOwner>.sigStr"}],"origin":{"generated":{"kind":"ContractDispatchSigStringInstance","from":"main:main.Ownable"}}},
+  {"name":"main:main.impl#SigString<DispatchNameTy_Ownable_changeOwner>","typeParams":[],"preds":[],"head":{"trait":"std:dispatch.SigString","main":{"adt":"main:main.DispatchNameTy_Ownable_changeOwner","args":[]},"args":[]},"supers":[],"default":false,"methods":[{"method":"sigStr","function":"main:main.impl#SigString<DispatchNameTy_Ownable_changeOwner>.sigStr"}],"origin":{"generated":{"kind":"ContractDispatchSigStringInstance","from":"main:main.Ownable"}}}
  ],
  "functions": [
   {"name":"main:main.impl#SigString<DispatchNameTy_Ownable_getOwner>.sigStr","origin":{"generated":{"kind":"ContractDispatchSigStringMethod","from":"main:main.Ownable"}},"typeParams":[],"preds":[],"params":[{"name":"p","ty":{"adt":"std:std.Proxy","args":[{"adt":"main:main.DispatchNameTy_Ownable_getOwner","args":[]}]},"comptime":false}],"ret":{"adt":"std:std.string","args":[]},"body":[{"k":"return","value":{"k":"str","value":"getOwner","via":{"builtin":{"trait":{"builtin":"Str"},"main":{"adt":"std:std.string","args":[]},"args":[]}},"ty":{"adt":"std:std.string","args":[]}}}]},
