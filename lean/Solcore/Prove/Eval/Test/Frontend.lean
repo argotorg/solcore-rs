@@ -124,6 +124,10 @@ def workspace : Workspace.RawWorkspace := {
       "    match (x) { case (p, q) { return s(p, q); } }",
       "  }",
       "}",
+      "impl<r> Invoke<function() returns (r), (), r> {",
+      "  function invoke(s: function() returns (r), x: ()) returns (r) { return s(); }",
+      "}",
+      "function invokedNone() returns (word) { return Invoke.invoke(seven, ()); }",
       "function invoked(n: word, d: word) returns (word) {",
       "  return Invoke.invoke(ratio, (n, d));",
       "}"
@@ -291,9 +295,10 @@ def refusal? (name : String) (arguments : List Value) : Option Refusal := do
 #guard isWord 0 (result? "both" [.bool true, .bool false])
 #guard isWord 5 (result? "viaMember" [word 5])
 
--- A function's value called with no argument; and a method at a function type that takes
--- the arguments as a pair and calls the value with them, through a `match` on the pair.
+-- A function's value called with no argument; and methods at a function type that call the
+-- value: with no argument, and with the parts of a pair through a `match` on it.
 #guard isWord 7 (result? "throughNone" [])
+#guard isWord 7 (result? "invokedNone" [])
 #guard isWord 3 (result? "invoked" [word 12, word 4])
 #guard match fault? "invoked" [word 12, word 0] with
   | some (.panic code) => code == 0x12
