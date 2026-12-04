@@ -143,6 +143,55 @@ theorem returns_set {heap before after : Heap} {value : PUnit} :
   simp only [Option.some.injEq, Prod.mk.injEq, true_and]
   exact eq_comm
 
+/-! ### The outcome of a run, computed
+
+`simp` with these equations runs an action forward from a heap, which may be a variable: each
+step's outcome is the next step's heap. A proof about a program uses them with
+`returns_iff_outcome`; the `returns_*` lemmas above take a run apart instead, which is what
+the soundness proofs need. -/
+
+/-- What a run of `action` from `heap` gives: `none` if it does not end. -/
+def outcome {α : Type} (action : EvalM α) (heap : Heap) : Option (Except Stop α × Heap) :=
+  action.run.run heap
+
+theorem returns_iff_outcome {α : Type} {action : EvalM α} {before after : Heap} {value : α} :
+    action.Returns before value after ↔ action.outcome before = some (.ok value, after) :=
+  Iff.rfl
+
+theorem outcome_pure {α : Type} (value : α) (heap : Heap) :
+    (pure value : EvalM α).outcome heap = some (.ok value, heap) := rfl
+
+theorem outcome_bind {α β : Type} (action : EvalM α) (next : α → EvalM β) (heap : Heap) :
+    (action >>= next).outcome heap =
+      match action.outcome heap with
+      | some (.ok value, middle) => (next value).outcome middle
+      | some (.error stop, middle) => some (.error stop, middle)
+      | none => none := by
+  simp only [outcome, ExceptT.run_bind, StateT.run_bind, Option.bind_eq_bind]
+  cases action.run.run heap with
+  | none => rfl
+  | some result =>
+      obtain ⟨result, middle⟩ := result
+      cases result <;> rfl
+
+theorem outcome_map {α β : Type} (function : α → β) (action : EvalM α) (heap : Heap) :
+    (function <$> action).outcome heap =
+      match action.outcome heap with
+      | some (.ok value, middle) => some (.ok (function value), middle)
+      | some (.error stop, middle) => some (.error stop, middle)
+      | none => none := by
+  rw [← bind_pure_comp, outcome_bind]
+  rfl
+
+theorem outcome_refuse {α : Type} (why : Refusal) (heap : Heap) :
+    (refuse why : EvalM α).outcome heap = some (.error (.refused why), heap) := rfl
+
+theorem outcome_get (heap : Heap) :
+    (get : EvalM Heap).outcome heap = some (.ok heap, heap) := rfl
+
+theorem outcome_set (written heap : Heap) :
+    (set written : EvalM PUnit).outcome heap = some (.ok PUnit.unit, written) := rfl
+
 end EvalM
 
 open Lean.Order in

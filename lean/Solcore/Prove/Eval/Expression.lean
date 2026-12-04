@@ -258,6 +258,131 @@ partial_fixpoint
 
 end
 
+/-! ## Unfolding
+
+The equations a proof about a program rewrites with. Each fires on a known node or a known
+form only, so `simp` with them stops; `evalExpression.eq_1` and `evalForm.eq_1` themselves
+rewrite under binders without end. -/
+
+theorem evalExpression_of_lookup {frame : Frame} {id : ExpressionId} {node : ExpressionNode}
+    (found : frame.source.lookupExpression? id = some node) :
+    evalExpression frame id = (do
+      let owned ← require (ownedRequirements? node.requirements node.coercions)
+        (.failed "requirement layout")
+      let raw ← evalForm frame owned node.form
+      evalCoercions node.coercions raw) := by
+  rw [evalExpression.eq_1, expressionStep, found, require_some, pure_bind]
+
+theorem evalForm_literal (frame : Frame) (owned : List RequirementId)
+    (literal : Syntax.CoreLiteralValue) :
+    evalForm frame owned (.literal literal) = (do
+      test owned.isEmpty (.failed "requirement layout")
+      require (literalValue? literal) (.failed "literal")) := by
+  rw [evalForm.eq_1, formStep]
+
+theorem evalForm_integerLiteral (frame : Frame) (owned : List RequirementId)
+    (literal : Syntax.CoreLiteralValue) (resolution : IntegerLiteralResolution) :
+    evalForm frame owned (.integerLiteral literal resolution) =
+      evalIntegerLiteral frame owned literal resolution := by
+  rw [evalForm.eq_1, formStep]
+
+theorem evalForm_fromIntegerLiteral (frame : Frame) (owned : List RequirementId)
+    (literal : Syntax.CoreLiteralValue) (resolution : IntegerLiteralResolution) :
+    evalForm frame owned (.fromIntegerLiteral literal resolution) =
+      evalIntegerLiteral frame owned literal resolution := by
+  rw [evalForm.eq_1, formStep]
+
+theorem evalForm_reference (frame : Frame) (owned : List RequirementId) (name : String)
+    (resolution : ReferenceResolution) :
+    evalForm frame owned (.reference name resolution) =
+      evalReference frame owned resolution := by
+  rw [evalForm.eq_1, formStep]
+
+theorem evalForm_group (frame : Frame) (owned : List RequirementId) (inner : ExpressionId) :
+    evalForm frame owned (.group inner) = (do
+      test owned.isEmpty (.failed "requirement layout")
+      evalExpression frame inner) := by
+  rw [evalForm.eq_1, formStep]
+
+theorem evalForm_tuple (frame : Frame) (owned : List RequirementId)
+    (elements : List ExpressionId) :
+    evalForm frame owned (.tuple elements) = (do
+      test owned.isEmpty (.failed "requirement layout")
+      let values ← evalExpressions frame elements
+      pure (packValues values)) := by
+  rw [evalForm.eq_1, formStep]
+
+theorem evalForm_unary (frame : Frame) (owned : List RequirementId)
+    (operator : Syntax.UnaryOp) (operand : ExpressionId) :
+    evalForm frame owned (.unary operator operand) = (do
+      test owned.isEmpty (.notCovered "operator method")
+      let input ← evalExpression frame operand
+      require (unaryValue? (operandType? frame.source operand) operator input)
+        (.notCovered "unary operator on this value")) := by
+  rw [evalForm.eq_1, formStep]
+
+theorem evalForm_binary (frame : Frame) (owned : List RequirementId)
+    (left : ExpressionId) (operator : Syntax.BinaryOp) (right : ExpressionId) :
+    evalForm frame owned (.binary left operator right) = (do
+      test owned.isEmpty (.notCovered "operator method")
+      let leftValue ← evalExpression frame left
+      match shortCircuit? operator leftValue with
+      | some result => pure result
+      | none => do
+          test (evaluatesRight operator leftValue) (.failed "left operand of a lazy operator")
+          let rightValue ← evalExpression frame right
+          require
+            (binaryValue? (operandType? frame.source left) operator leftValue rightValue)
+            (.notCovered "binary operator on these values")) := by
+  rw [evalForm.eq_1, formStep]
+
+theorem evalForm_conditional (frame : Frame) (owned : List RequirementId)
+    (condition thenBranch elseBranch : ExpressionId) :
+    evalForm frame owned (.conditional condition thenBranch elseBranch) = (do
+      test owned.isEmpty (.failed "requirement layout")
+      let chosen ← evalExpression frame condition
+      match chosen with
+      | .bool true => evalExpression frame thenBranch
+      | .bool false => evalExpression frame elseBranch
+      | _ => refuse (.failed "condition")) := by
+  rw [evalForm.eq_1, formStep]
+
+theorem evalForm_constructor (frame : Frame) (owned : List RequirementId)
+    (instantiation : DataConstructorInstantiation) (arguments : List ExpressionId) :
+    evalForm frame owned (.constructor instantiation arguments) = (do
+      test owned.isEmpty (.failed "requirement layout")
+      test (constructorInstantiationValid frame.context instantiation)
+        (.failed "constructor instantiation")
+      let values ← evalExpressions frame arguments
+      pure (.constructed instantiation values)) := by
+  rw [evalForm.eq_1, formStep]
+
+theorem evalForm_member (frame : Frame) (owned : List RequirementId) (base : ExpressionId)
+    (name : String) (index : Nat) :
+    evalForm frame owned (.member base name index) = (do
+      test owned.isEmpty (.failed "requirement layout")
+      let value ← evalExpression frame base
+      match value with
+      | .constructed _ arguments => require arguments[index]? (.failed "member index")
+      | _ => refuse (.failed "member base")) := by
+  rw [evalForm.eq_1, formStep]
+
+theorem evalForm_proxy (frame : Frame) (owned : List RequirementId) (inner : TypeSystem.Ty) :
+    evalForm frame owned (.proxy inner) = (do
+      test owned.isEmpty (.failed "requirement layout")
+      pure (.proxy inner)) := by
+  rw [evalForm.eq_1, formStep]
+
+theorem evalExpressions_nil (frame : Frame) : evalExpressions frame [] = pure [] := by
+  rw [evalExpressions.eq_1, expressionsStep]
+
+theorem evalExpressions_cons (frame : Frame) (id : ExpressionId) (rest : List ExpressionId) :
+    evalExpressions frame (id :: rest) = (do
+      let value ← evalExpression frame id
+      let values ← evalExpressions frame rest
+      pure (value :: values)) := by
+  rw [evalExpressions.eq_1, expressionsStep]
+
 /-! ## Soundness of the steps without recursion -/
 
 theorem evalCoercions_sound {frame : Frame} {coercions : List CoercionStep}
@@ -545,5 +670,57 @@ theorem evalExpressions_evaluate {frame : Frame} {ids : List ExpressionId}
     ExpressionsEvaluate frame.program frame.context frame.evidence frame.source
       frame.environment before ids values after :=
   evalExpressions_sound frame ids before values after returns
+
+/-! ## Running with the derivation kept -/
+
+/-- A value and a final heap of an expression occurrence from `before`, with the derivation
+that gives them. -/
+structure Evaluation (frame : Frame) (id : ExpressionId) (before : Heap) where
+  value : Value
+  after : Heap
+  evaluates : ExpressionEvaluates frame.program frame.context frame.evidence frame.source
+    frame.environment before id value after
+
+/-- Run the evaluator, and keep the derivation of what it returns. `none` is a run that
+stops or does not end. -/
+def evaluate? (frame : Frame) (id : ExpressionId) (before : Heap) :
+    Option (Evaluation frame id before) :=
+  match run : (evalExpression frame id).outcome before with
+  | some (.ok value, after) => some ⟨value, after, evalExpression_evaluates run⟩
+  | _ => none
+
+/-! ## The frame of a function's body -/
+
+/-- The instance of a top-level function's body at an instantiation: the definition's
+context, source and result type under the instantiation's substitution, as
+`FunctionInstantiates` has them. A proof about one instantiation names this once. -/
+def functionBodyInstance (program : SourceSemantics.Program) (definition : FunctionDefinition)
+    (instantiation : DeclarationInstantiation) : BodyInstance where
+  context :=
+    declarationContext program.signatures definition.body.owner [] instantiation.predicates
+      (definition.body.solvedRequirements.map
+        (StructuralSubstitution.applySolvedRequirement instantiation.parameterSubstitution))
+  source :=
+    StructuralSubstitution.applyTypedSource instantiation.parameterSubstitution
+      definition.body.source
+  resultType := instantiation.parameterSubstitution.apply definition.body.resultType
+
+theorem functionBodyInstance_instantiates {program : SourceSemantics.Program}
+    {definition : FunctionDefinition} {instantiation : DeclarationInstantiation}
+    {signature : ProgramFunctionSignature}
+    (signatureMember : signature ∈ program.signatures.functions)
+    (definitionMember : definition ∈ program.functions)
+    (declaration : instantiation.declaration = signature.id)
+    (owner : definition.body.owner = signature.id)
+    (valid : SourceSemantics.DeclarationInstantiation.Valid
+      (Context.ofSignatures program.signatures) instantiation) :
+    FunctionInstantiates program instantiation
+      (functionBodyInstance program definition instantiation) :=
+  .intro signatureMember definitionMember declaration owner valid rfl rfl rfl
+
+/-- The frame of a body's instance under a dictionary and an environment. -/
+def bodyFrame (program : SourceSemantics.Program) (bodyInstance : BodyInstance)
+    (evidence : EvidenceEnvironment) (environment : Environment) : Frame :=
+  ⟨program, bodyInstance.context, evidence, bodyInstance.source, environment⟩
 
 end Solcore.Prove.Eval
