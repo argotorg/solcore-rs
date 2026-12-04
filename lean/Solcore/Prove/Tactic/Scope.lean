@@ -40,6 +40,8 @@ private def children (src : TypedSource) (locals : List TypedBinder) : Node → 
         statements src locals (m.defaultBody.getD []))
     | form => form.references.map (·, locals)
   | .expression e => match e.form with
+    -- A direct call checks its callee at the call site, using that site's evidence.
+    | .call _ args (.declaration _) => args.map (fun id => (.expression id, locals))
     | .lambda params _ body => statements src (locals ++ params) body
     | form => form.references.map (·, locals)
 

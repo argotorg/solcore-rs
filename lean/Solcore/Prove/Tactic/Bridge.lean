@@ -190,11 +190,16 @@ private def indexedEntry? (goal id name : Expr) : GenM (Option (Expr × Expr)) :
   let some impl := id.constName? | return none
   let some method := getStringValue? name | return none
   let definition := impl.getPrefix.str method ++ `definition
-  let some idx := libraries.findSome? (·.methodIndex? libraries definition) | return none
+  let chain := base.under.push base.namespaceName
+  let some idx := libraries.findSome? (fun lib =>
+    if chain.contains lib.namespaceName then lib.methodIndex? libraries definition else none) | return none
   let index := toExpr idx
-  let found ← whnf (mkApp5 (mkConst ``Load.MethodIndex.lookup?) index family.base goal id name)
-  unless found.isAppOf ``Option.some do return none
-  let entry ← small found.appArg!
+  let_expr TraitResolution.Predicate.mk _ _ trait _ _ := goal | return none
+  let_expr ProgramTraitId.declaration traitId := trait | return none
+  let some tr := traitId.constName? | return none
+  -- Use the named rows as the candidate. The indexed certificate below checks all four.
+  let entry := mkApp4 (mkConst ``MethodEntry.mk) (mkConst (impl.getPrefix ++ `signature))
+    (mkConst (tr.getPrefix ++ `signature)) (mkConst (definition.getPrefix ++ `signature)) (mkConst definition)
   let ext := mkApp2 (mkConst ``Program.extends_extend) family.base family.tail
   let certificate := mkAppN (mkConst ``Load.MethodIndex.methodEntry?_of_extends)
     #[index, family.base, family.program, ext, mkConst (base.namespaceName ++ `distinct),
@@ -216,11 +221,17 @@ private def entrySelection (application : Expr) : MetaM (Expr × Expr) := do
       arg.mvarId!.assign (← mkEqRefl (← instantiateMVars rhs))
   return (← instantiateMVars conclusion, ← instantiateMVars (mkAppN application args))
 
+/-- Read the candidate from the row and its dictionary. The generated reflexivity proof
+checks the full evidence validation against the program prefix. -/
+private def closedRow (b : Build) (ctx requirement : Expr) : GenM (Expr × Expr) := do
+  let row ← small (← valueOfSome (mkApp2 (mkConst ``findRequirement?) ctx requirement))
+  let evidence := field ``SolvedRequirement.evidence row
+  let closed ← valueOfSome (mkApp2 (mkConst ``closeEvidence?) b.dict (mkApp (mkConst ``predicateTraitEvidence) evidence))
+  return (row, ← small closed)
+
 private def prepareMethod (b : Build) (i : Nat) (ctx name types owned : Expr) : GenM Name := do
   let_expr List.cons _ primary rest := owned | throwError "method call lacks a primary requirement"
-  let row ← small (← valueOfSome (mkApp2 (mkConst ``findRequirement?) ctx primary))
-  let closed ← small (← valueOfSome (mkApp4 (mkConst ``produceEvidence?) ctx b.dict primary
-    (field ``SolvedRequirement.predicate row)))
+  let (row, closed) ← closedRow b ctx primary
   let_expr TraitEvidence.implementation goal implementation premises := closed
     | throwError "method evidence does not select an implementation"
   let_expr ProgramImplId.declaration id := implementation | throwError "method of a builtin implementation"
@@ -245,6 +256,16 @@ private def prepareMethod (b : Build) (i : Nat) (ctx name types owned : Expr) : 
   fact (suffix b.name "selectMethod" i) lhs (← mkSome (← inferType result) result)
     (witness := ← mkEqTrans dispatch proof)
 
+private def declarationFacts (b : Build) (i : Nat) (ctx inst owned : Expr) : GenM (Name × Name) := do
+  let valid ← boolFact (suffix b.name "valid" i) (mkApp2 (mkConst ``declarationInstantiationValid) ctx inst)
+  let op := mkApp4 (mkConst ``produceEnvironment?) ctx b.dict owned (field ``DeclarationInstantiation.predicates inst)
+  let entries ← (← elements owned).mapM fun requirement => do
+    let (row, closed) ← closedRow b ctx requirement
+    mkAppM ``Prod.mk #[← small (field ``SolvedRequirement.predicate row), closed]
+  let entryType ← mkAppM ``Prod #[mkConst ``ProgramPredicate, mkConst ``TraitEvidence]
+  let produced ← someFact (suffix b.name "produces" i) op (Load.listExpr entryType entries)
+  return (valid, produced)
+
 private def expression (b : Build) (i : Nat) (ctx node : Expr) : GenM Build := do
   let form := node.getAppArgs[3]!
   let args := form.getAppArgs
@@ -253,6 +274,10 @@ private def expression (b : Build) (i : Nat) (ctx node : Expr) : GenM Build := d
     node.getAppArgs[4]! node.getAppArgs[5]!))
   let mut rules := b.rules
   match form.getAppFn.constName! with
+  | ``ExpressionForm.reference =>
+    if args[1]!.isAppOf ``ReferenceResolution.declaration then
+      let (valid, produced) ← declarationFacts b i ctx args[1]!.appArg! owned
+      rules := (rules.push #[valid]).push #[produced]
   | ``ExpressionForm.call =>
     let callee := args[0]!
     let resolution := args[2]!
@@ -261,10 +286,7 @@ private def expression (b : Build) (i : Nat) (ctx node : Expr) : GenM Build := d
       let inst ← dataDef (n "instantiation" i) resolved true
       let j ← indexOfId callee
       let direct ← boolFact (n "direct" i) (mkApp2 (mkConst ``directCallee) b.nodes[j]!.appArg! inst)
-      let valid ← boolFact (n "valid" i) (mkApp2 (mkConst ``declarationInstantiationValid) ctx inst)
-      let op := mkApp4 (mkConst ``produceEnvironment?) ctx b.dict owned
-        (field ``DeclarationInstantiation.predicates inst)
-      let produced ← someFact (n "produces" i) op (← small (← valueOfSome op))
+      let (valid, produced) ← declarationFacts b i ctx inst owned
       let decl := resolved.getAppArgs[0]!
       if let some id := decl.constName? then
         let defn := id.getPrefix ++ `definition

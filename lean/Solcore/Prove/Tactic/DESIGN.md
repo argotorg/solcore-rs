@@ -42,6 +42,23 @@ declared by a user library, add `in Your.program` after the alias. `solcore_deri
 prepares another forwarding function or method and proves the supplied outcome from
 its callee laws.
 
+## Strings and dispatch
+
+String values contain bytes. The evaluator tactics append them, take their length,
+and reduce Keccak on literal bytes and concrete encoded words. A hash on variable
+bytes stays symbolic. `stringAllocation` gives the complete state after allocation.
+`stringAllocation_reads` reads back the header, padded payload and next free pointer.
+`solcore_run A` uses a local successful allocator step, and `solcore_result A`
+uses bounds stated on the initial state.
+`revertLit_reverts` takes the 32-byte length bound.
+
+`solcore_sig_leaf I as A := "name"` proves a loaded signature and its forwarding
+function. `solcore_sig_pair A B as AB` joins them with a comma.
+`solcore_selector A AB as S at [payability, result, callback]` proves the four-byte
+selector. Each command also accepts `in Your.program` after the alias.
+`dispatch_return` follows a unit callback through ABI encoding to the frame halt.
+`dispatch_unit_output` gives the empty return for a separated, in-range free pointer.
+
 ## Contract results
 
 The user project in `examples/erc20` imports its generated `Sol.Main` and supplies

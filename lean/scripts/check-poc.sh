@@ -29,7 +29,7 @@ for module in Sol/Std Sol/Main Main Main/Every Main/Regression; do
     test -s "$proofs/.lake/build/lib/lean/$module.olean"
 done
 # Search authored and generated inputs, including hidden files, independently of Lean warnings.
-if rg --no-ignore --hidden --glob '!.lake' -n -w sorry "$project"; then
+if grep -rnw --exclude-dir=.lake -- sorry "$project"; then
     echo 'unfinished proof in the project' >&2; exit 1
 else
     status=$?; [[ $status == 1 ]] || exit "$status"

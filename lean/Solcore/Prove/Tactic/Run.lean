@@ -84,11 +84,16 @@ private def simpRule (atP : AtProgram) (names : Array Name) :
   else
     `(Parser.Tactic.simpLemma| $head:term $args:term*)
 
-/-- A local opcode law and its future registered theorem have identical left sides. -/
+/-- Use local callee laws and known allocator transitions when running a body. -/
 private def localLaws : TacticM (Array (TSyntax ``Parser.Tactic.simpLemma)) := withMainContext do
   let mut laws := #[]
   for d in ← getLCtx do
     if d.isImplementationDetail || !(← isProp d.type) then continue
+    if let some (_, lhs, rhs) := d.type.eq? then
+      if lhs.isAppOf ``Evm.StringMemory.allocWord && rhs.isAppOf ``Evm.Result.next &&
+          rhs.getAppArgs[0]!.isAppOf ``Option.some then
+        let step ← Term.exprToSyntax d.toExpr
+        laws := laws.push (← `(Parser.Tactic.simpLemma| ↓stringAlloc_of_step $step:term))
     let isLaw ← forallTelescopeReducing d.type fun _ result =>
       pure (result.isAppOf ``CallOutcome || result.eq?.any fun (_, lhs, _) => lhs.isAppOf ``EvalM.outcome)
     if isLaw then
@@ -150,7 +155,12 @@ elab_rules : tactic
       let inst ← argument atP (atP.entry.body ++ `instance_eq)
       evalTactic (← `(tactic| rw [← applyFunction_of_instance $inst]))
     let more := (← localLaws) ++ (extra.map (·.getElems) |>.getD #[])
-    evalTactic (← `(tactic| simp (disch := first | assumption | exact $(atP.extension):term | solcore_extension | decide)
-      [solcore_law, revertData?, $hs:ident, $more,*]))
+    evalTactic (← `(tactic|
+      simp (disch := first
+        | assumption
+        | (rw [$hs:ident] <;> assumption)
+        | exact $(atP.extension):term
+        | solcore_extension
+        | decide) [solcore_law, revertData?, $hs:ident, $more,*]))
 
 end Solcore.Prove.Tactic

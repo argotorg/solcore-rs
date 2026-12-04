@@ -8,5 +8,7 @@ import Solcore.Prove.Std.Laws.Layout
 import Solcore.Prove.Std.Laws.Mapping
 import Solcore.Prove.Std.Laws.Outside
 import Solcore.Prove.Std.Laws.PairOrder
+import Solcore.Prove.Std.Laws.Signatures
 import Solcore.Prove.Std.Laws.Storage
+import Solcore.Prove.Std.Laws.UnitDispatch
 import Solcore.Prove.Tactic.Field

@@ -20,4 +20,13 @@ theorem getOwner_returns {p : Program} (ext : Sol.Ownable.program.Extends p) (s 
 solcore_size_mapping (.nominal Sol.Ownable.main.DispatchNameTy_Ownable_getOwner.id []) .word
   as LocalKeyMap in Sol.Ownable.program
 #print axioms LocalKeyMap.law
+
+-- The name dictionary comes from this contract and composes with std's empty argument signature.
+solcore_sig_leaf Sol.Ownable.main.«impl#SigString<DispatchNameTy_Ownable_getOwner>» as OwnerName
+  in Sol.Ownable.program := "getOwner"
+solcore_selector OwnerName SigUnit as OwnerSelector in Sol.Ownable.program at
+  [TypeSystem.Ty.nominal Sol.Std.dispatch.NonPayable.id [], addressTy, .function .unit addressTy]
+
+#guard (methodSelector OwnerName.bytes SigUnit.bytes).val == 0x893d20e8
+#print axioms OwnerSelector.law
 end Solcore.Prove.Tactic.Test.SecondContract
