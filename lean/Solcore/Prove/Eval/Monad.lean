@@ -52,6 +52,16 @@ def require {α : Type} (value : Option α) (why : Refusal) : EvalM α :=
 def test (condition : Bool) (why : Refusal) : EvalM Unit :=
   if condition then pure () else refuse why
 
+theorem require_some {α : Type} (value : α) (why : Refusal) :
+    require (some value) why = pure value := rfl
+
+theorem require_none {α : Type} (why : Refusal) :
+    require (none : Option α) why = refuse why := rfl
+
+theorem test_true (why : Refusal) : test true why = pure () := rfl
+
+theorem test_false (why : Refusal) : test false why = refuse why := rfl
+
 namespace EvalM
 
 /-- The run of `action` from `before` ends with `value` in `after`. -/
@@ -166,5 +176,21 @@ theorem admissible_returns {α β : Type} (property : α → Heap → β → Hea
     (fun _ (action : EvalM β) => action.Returns before value after →
       property argument before value after) argument
     (admissible_returns_at _ before value after)
+
+open Lean.Order in
+/-- `admissible_returns` for a function of two arguments. -/
+theorem admissible_returns₂ {α β γ : Type} (property : α → β → Heap → γ → Heap → Prop) :
+    admissible (fun (function : α → β → EvalM γ) =>
+      ∀ first second before value after,
+        (function first second).Returns before value after →
+          property first second before value after) := by
+  apply admissible_pi
+  intro first
+  exact admissible_apply
+    (fun _ (applied : β → EvalM γ) =>
+      ∀ second before value after,
+        (applied second).Returns before value after →
+          property first second before value after) first
+    (admissible_returns (property first))
 
 end Solcore.Prove.Eval
