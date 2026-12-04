@@ -788,6 +788,10 @@ mutual
           (.fromIntegerLiteral literal resolution) resolution.targetType
           (.ordinary [resolution.requirement])
 
+    | stringPrim {context : Context} {op : StringPrim} {arguments : List ExpressionId}
+        (typed : ExpressionsHaveTypes source context arguments op.inputs) :
+        ExpressionFormHasRawType source context (.stringPrim op arguments) op.result (.ordinary [])
+
   /-- Pointwise expression typing in source order. -/
   inductive ExpressionsHaveTypes (source : TypedSource) :
       Context → List ExpressionId → List TypeSystem.Ty → Prop where
@@ -1471,6 +1475,7 @@ local macro "weaken_source_static" "(" recursor:term "," before:term ","
     (fun profile evidence _ argumentsInduction =>
       .methodCall profile evidence argumentsInduction)
     (fun valid => .fromIntegerLiteral valid)
+    (fun _ arguments => .stringPrim arguments)
     (fun _ => .nil _)
     (fun head tail headInduction tailInduction =>
       .cons headInduction tailInduction)

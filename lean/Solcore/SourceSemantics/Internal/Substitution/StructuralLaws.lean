@@ -5843,6 +5843,9 @@ theorem StatementsHaveType.applyParameters
     exact .fromIntegerLiteral
       (StructuralSubstitution.FromIntegerLiteralValid.applyParameters contextValid
         valid)
+  · intro context op args typed ih catalog contextValid
+    have argsTyped := ih catalog contextValid
+    cases op <;> exact .stringPrim argsTyped
   · intro context catalog contextValid
     exact .nil _
   · intro context expression expressions type types head tail headInduction
@@ -13641,6 +13644,9 @@ theorem StatementsHaveType.applySubstitution
   · intro context literal resolution valid targetContext catalog contextValid
     exact .fromIntegerLiteral
       (FromIntegerLiteralValid.applySubstitution contextValid valid)
+  · intro context op args typed ih targetContext catalog contextValid
+    have argsTyped := ih targetContext catalog contextValid
+    cases op <;> exact .stringPrim argsTyped
   · intro context targetContext catalog contextValid
     exact .nil _
   · intro context expression expressions type types head tail headInduction

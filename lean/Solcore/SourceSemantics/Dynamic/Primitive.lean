@@ -35,6 +35,7 @@ inductive ValueComparable : Value → Prop where
   | bool (value : Bool) : ValueComparable (.bool value)
   | word (value : Core.Word) : ValueComparable (.word value)
   | integer (value : Int) : ValueComparable (.integer value)
+  | string (bytes : Evm.Bytes) : ValueComparable (.string bytes)
   | product {left right : Value}
       (leftComparable : ValueComparable left)
       (rightComparable : ValueComparable right) :

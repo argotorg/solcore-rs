@@ -145,6 +145,7 @@ inductive BuiltinType where
   | bool
   | word
   | integer
+  | string
   /-- `uint8` … `uint256` and `int8` … `int256`. -/
   | fixed (type : FixedInteger)
   /-- `T[]`, a memory array, applied to its element type. -/
@@ -211,6 +212,9 @@ def word : Ty := .constructor (.builtin .word)
 /-- The arbitrary-precision source integer type.  It is staged and therefore
 does not by itself acquire a `Core.Ty` projection. -/
 def integer : Ty := .constructor (.builtin .integer)
+
+/-- A source string is a finite sequence of bytes. -/
+def string : Ty := .constructor (.builtin .string)
 
 /-- One of the twelve fixed-width integer types. Its runtime type is `word`. -/
 def fixed (type : FixedInteger) : Ty := .constructor (.builtin (.fixed type))

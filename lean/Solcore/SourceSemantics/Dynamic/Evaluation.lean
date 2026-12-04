@@ -6,6 +6,7 @@ import Solcore.SourceSemantics.Dynamic.GeneralizedClosure
 import Solcore.SourceSemantics.Dynamic.Primitive
 import Solcore.SourceSemantics.Dynamic.Place
 import Solcore.SourceSemantics.Dynamic.Assembly
+import Solcore.SourceSemantics.Dynamic.String
 
 /-!
 # Big-step evaluation
@@ -803,6 +804,13 @@ mutual
           environment before inner value after) :
         ExpressionFormEvaluates program context evidence source environment before
           (.group inner) requirements coercions value after
+    | stringPrim
+        {context evidence source environment before middle after op arguments requirements coercions values result}
+        (layout : OrdinaryRequirementLayout requirements coercions [])
+        (children : ExpressionsEvaluate program context evidence source environment before arguments values middle)
+        (applies : StringPrim.Applies op values middle result after) :
+        ExpressionFormEvaluates program context evidence source environment before
+          (.stringPrim op arguments) requirements coercions result after
     | tuple
         {context evidence source environment before after elements requirements
           coercions values packed}
@@ -2058,6 +2066,20 @@ theorem of_write {before after : Heap} {written : Location} {value : Value}
 
 end HeapInitializationExtend
 
+theorem StringPrim.Applies.initialization_extends {op args h v k} (a : StringPrim.Applies op args h v k) :
+    HeapInitializationExtend h k := by
+  intro location cell read initialized
+  cases read with
+  | intro selected => exact ⟨cell, .intro (a.cells_eq ▸ selected), initialized⟩
+
+theorem StringPrim.Applies.preserves {op args h v k context} (a : StringPrim.Applies op args h v k)
+    (_ : ValuesHaveTypes context h args op.inputs) (heap_typed : HeapWellTyped context h) :
+    ValueHasType context k v op.result ∧ HeapWellTyped context k ∧ HeapMetadataExtend h k ∧
+      HeapInitializationExtend h k ∧ k.cells = h.cells := by
+  refine ⟨a.typed context, ?_, a.metadata_extends, a.initialization_extends, a.cells_eq⟩
+  rw [a.heap_eq]
+  exact heap_typed.with_evm _
+
 theorem EnvironmentCopies.initialization_extends
     {source : TypedSource} {environment copies : Environment} {before after : Heap}
     (copy : EnvironmentCopies source environment before copies after) :
@@ -2152,6 +2174,7 @@ mutual
     | .builtinBoolean _ => .refl _
     | .group _ inner_evaluates => inner_evaluates.initialization_extends
     | .tuple _ elements_evaluate _ => elements_evaluate.initialization_extends
+    | .stringPrim _ children applies => children.initialization_extends.trans applies.initialization_extends
     | .unary _ operand_evaluates applies =>
         (operand_evaluates.initialization_extends).trans applies.initialization_extends
     | .binaryShortCircuit _ left_evaluates _ _ => left_evaluates.initialization_extends
