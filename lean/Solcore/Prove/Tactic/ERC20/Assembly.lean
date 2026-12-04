@@ -15,16 +15,25 @@ solcore_prepare Sol.Std.opcodes.shl.signature as Shl
 solcore_prepare Sol.Std.opcodes.sload.signature as Sload
 solcore_prepare Sol.Std.opcodes.sub.signature as Sub
 
-/-- The source fault carries the bytes observed by a caller. Its heap is private. -/
-def RevertOutcome (action : EvalM Value) (h : Heap) (bytes : Evm.Bytes) : Prop :=
-  ∃ reason state, revertData? reason = some bytes ∧ CallOutcome action h (.error (.fault reason)) state
+/-- The contract writes the message at offset zero before reverting with those 32 bytes. -/
+def messageState (msg : Word) (s : Evm.State) : Evm.State :=
+  { s with memory := Evm.writeWord s.memory 0 msg, memorySize := max s.memorySize 32 }
+
+abbrev RevertLaw (p : SourceSemantics.Program) := ∀ (o n : Word) (h : Heap) bytes final,
+  Evm.revert o n h.evm = .halt (.revert bytes) final →
+    CallOutcome (applyFunction p RevertOp.instantiation [] [.word o, .word n]) h
+      (.error (.fault (.halted (.revert bytes)))) final
+
+abbrev MessageRevertLaw (p : SourceSemantics.Program) := ∀ (msg : Word) (h : Heap),
+  CallOutcome (applyFunction p Myrevert.instantiation [] [.word msg]) h
+    (.error (.fault (.halted (.revert (Evm.wordBytes msg))))) (messageState msg h.evm)
 
 abbrev WordBinaryLaw (p : SourceSemantics.Program) (inst : DeclarationInstantiation)
     (op : Word → Word → Evm.State → Word) := ∀ (a b : Word) (h : Heap),
   CallOutcome (applyFunction p inst [] [.word a, .word b]) h (.ok (.word (op a b h.evm))) h.evm
 
-/-- One record for the whole path. The approve theorem uses its five-field projection. -/
-structure AssemblyLaws (p : SourceSemantics.Program) : Prop extends ApproveAssembly p where
+/-- Word operations shared by the loaded comparison and checked arithmetic laws. -/
+structure WordOps (p : SourceSemantics.Program) : Prop where
   eq : WordBinaryLaw p Eq.instantiation Evm.eq
   gt : WordBinaryLaw p Gt.instantiation Evm.gt
   bitOr : WordBinaryLaw p Or.instantiation Evm.or
@@ -32,12 +41,12 @@ structure AssemblyLaws (p : SourceSemantics.Program) : Prop extends ApproveAssem
   sub : WordBinaryLaw p Sub.instantiation Evm.sub
   bitNot : ∀ (v : Word) (h : Heap), CallOutcome (applyFunction p Not.instantiation [] [.word v]) h
     (.ok (.word (Evm.not v h.evm))) h.evm
+
+/-- The assembly hypotheses for all three contract methods. -/
+structure AssemblyLaws (p : SourceSemantics.Program) : Prop extends ApproveAssembly p, WordOps p where
   sload : ∀ (k : Word) (h : Heap), CallOutcome (applyFunction p Sload.instantiation [] [.word k]) h
     (.ok (.word (h.evm.storage k))) h.evm
-  revertOp : ∀ (o n : Word) (h : Heap) bytes final,
-    Evm.revert o n h.evm = .halt (.revert bytes) final →
-    RevertOutcome (applyFunction p RevertOp.instantiation [] [.word o, .word n]) h bytes
-  myrevert : ∀ (msg : Word) (h : Heap),
-    RevertOutcome (applyFunction p Myrevert.instantiation [] [.word msg]) h (Evm.wordBytes msg)
+  revertOp : RevertLaw p
+  myrevert : MessageRevertLaw p
 
 end Solcore.Prove.Tactic.ERC20

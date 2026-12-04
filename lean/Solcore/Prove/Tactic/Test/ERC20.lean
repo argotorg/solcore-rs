@@ -1,9 +1,9 @@
 import Solcore.Prove.Tactic.ERC20.Approve
-import Solcore.Prove.Tactic.ERC20.Assembly
+import Solcore.Prove.Tactic.ERC20.Transfer
 
 namespace Solcore.Prove.Tactic.Test.ERC20
 open Solcore.Prove.Tactic.ERC20
-open SourceSemantics Dynamic
+open SourceSemantics Dynamic Eval
 open Core (Word)
 
 /-- Project the prototype's allowance observation from the exact state at the loaded program. -/
@@ -14,6 +14,78 @@ example (ops : AssemblyLaws Sol.Main.program) (spender amount : Word) (h : Heap)
   obtain ⟨after, ran, final, _⟩ :=
     approve_returns (Program.Extends.refl _) ops.toApproveAssembly _ spender amount h.evm rfl h rfl
   exact ⟨after, ran, by simp [final]⟩
+
+variable {p : SourceSemantics.Program} (ext : Sol.Main.program.Extends p) (ops : AssemblyLaws p)
+include ext ops
+
+example (amount : Word) (h : Heap) (slots : balanceSlot (owner h.evm) ≠ supplySlot)
+    (bal : AddFits (balanceOf h.evm (owner h.evm)) amount) (supply : AddFits (totalSupply h.evm) amount) :
+    ∃ after, BodyInvokes p (Mint.body p) [] h [uintValue amount] .unit after ∧
+      balanceOf after.evm (owner h.evm) = (balanceOf h.evm (owner h.evm)).add amount ∧
+      totalSupply after.evm = (totalSupply h.evm).add amount := by
+  obtain ⟨after, ran, final, _⟩ := mint_returns ext ops amount h.evm slots bal supply h rfl
+  exact ⟨after, ran, final ▸ balanceOf_mint h.evm amount slots, final ▸ supply_mint h.evm amount⟩
+
+example (c dst amount : Word) (h : Heap) (caller : Evm.caller h.evm = c) (slots : balanceSlot c ≠ balanceSlot dst)
+    (bal : SubFits (balanceOf h.evm c) amount) (room : AddFits (balanceOf h.evm dst) amount) :
+    ∃ after, BodyInvokes p (Transfer.body p) [] h
+      [addressValue c, addressValue dst, uintValue amount] (.bool true) after ∧
+      balanceOf after.evm c = (balanceOf h.evm c).sub amount ∧
+      balanceOf after.evm dst = (balanceOf h.evm dst).add amount := by
+  obtain ⟨after, ran, final, _⟩ := transferFrom_holder ext ops c dst amount h.evm caller slots bal room h rfl
+  exact ⟨after, ran, final ▸ balances_transfer h.evm c dst amount slots⟩
+
+example (src dst c amount : Word) (h : Heap) (caller : Evm.caller h.evm = c) (other : src ≠ c)
+    (slots : balanceSlot src ≠ balanceSlot dst)
+    (srcKey : allowanceSlot src c ≠ balanceSlot src) (dstKey : allowanceSlot src c ≠ balanceSlot dst)
+    (finite : allowanceOf h.evm src c ≠ Word.maximum) (limit : SubFits (allowanceOf h.evm src c) amount)
+    (bal : SubFits (balanceOf h.evm src) amount) (room : AddFits (balanceOf h.evm dst) amount) :
+    ∃ after, BodyInvokes p (Transfer.body p) [] h
+      [addressValue src, addressValue dst, uintValue amount] (.bool true) after ∧
+      balanceOf after.evm src = (balanceOf h.evm src).sub amount ∧
+      balanceOf after.evm dst = (balanceOf h.evm dst).add amount ∧
+      allowanceOf after.evm src c = (allowanceOf h.evm src c).sub amount := by
+  obtain ⟨after, ran, final, _⟩ := transferFrom_allowed ext ops src dst c amount h.evm caller
+    other slots srcKey dstKey finite limit bal room h rfl
+  obtain ⟨left, right⟩ := balances_allowed h.evm src dst c amount slots
+  exact ⟨after, ran, final ▸ left, final ▸ right, final ▸ allowance_allowed h.evm src dst c amount srcKey dstKey⟩
+
+example (src dst amount : Word) (h : Heap) (low : balanceOf h.evm src < amount) :
+    let args := [addressValue src, addressValue dst, uintValue amount]
+    let call := invokeBody p (Transfer.body p) [] args
+    (∃ why after, BodyFaults p (Transfer.body p) [] h args why after ∧
+      revertData? why = some (Evm.wordBytes insufficientBalance) ∧
+      call.outcome h = some (.error (.fault why), after)) ∧ (∀ v after, ¬ call.Returns h v after) := by
+  obtain ⟨why, after, fault, bytes, found⟩ := transferFrom_insufficient ext ops src dst amount h.evm low h rfl
+  have eq := EvalM.faults_iff_outcome.mp found
+  refine ⟨⟨why, after, fault, bytes, eq⟩, ?_⟩
+  intro _ _ success
+  have ok := EvalM.returns_iff_outcome.mp success
+  rw [eq] at ok
+  simp at ok
+
+/-- The source-balance require can pass while the destination addition panics with Panic(0x11). -/
+example (dst amount : Word) (s : Evm.State) (slots : balanceSlot (Evm.caller s) ≠ balanceSlot dst)
+    (bal : SubFits (balanceOf s (Evm.caller s)) amount) (overflow : ¬ AddFits (balanceOf s dst) amount) :
+    Reverts p (Transfer.body p) [] [addressValue (Evm.caller s), addressValue dst, uintValue amount] s
+      (panicBytes arithmeticCode) := by
+  apply reverts_of_found_fault
+  intro h start
+  subst s
+  have std := Sol.Main.extends.trans ext
+  obtain ⟨base, word, read, rev, msg⟩ := ops
+  obtain ⟨caller, add, mem, hash, store⟩ := base
+  have distinct := Ne.symm slots
+  simp only [balanceOf, balanceSlot] at distinct bal overflow
+  solcore_run Transfer [Solcore.Prove.Tactic.ERC20.checkedResult, checkedState, bal, overflow]
+
+#print axioms mint_returns
+#print axioms transferFrom_holder
+#print axioms transferFrom_allowed
+#print axioms transferFrom_insufficient
+#print axioms myrequire_reverts
+#print axioms checkedAdd_law
+#print axioms checkedSub_law
 
 #print axioms approve_law
 #print axioms approve_returns
