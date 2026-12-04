@@ -2016,7 +2016,7 @@ theorem leaf_meaning {compiled : SourceCoreUnifiedCompilation.Compiled} {recipe 
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
     (caller : State (headers rows) (keys compiled)
       ⟨[], [], (RecursiveNamedCatalogPreparedInitialization.store compiled).map Core.Value.type,
-        ⟨[]⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
+        ⟨[], default⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
         SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩)
     (callerHeader : Header compiled (Program.ofChecked compiled.sourceProgram))
     (atRecipe : ArtifactRecipe artifact recipe)
@@ -2029,7 +2029,7 @@ theorem leaf_meaning {compiled : SourceCoreUnifiedCompilation.Compiled} {recipe 
         bodyRegistry faults profile) registry []
       ((RecursiveNamedCatalogPreparedInitialization.store compiled).map Core.Value.type)
       sourceType publicValue source ∧
-    Dynamic.ValueHasType callerHeader.function.context ⟨[]⟩ source sourceType := by
+    Dynamic.ValueHasType callerHeader.function.context ⟨[], default⟩ source sourceType := by
   have sameCompiled := Recipe.prepare_compiled prepared
   cases sameCompiled
   cases artifact
@@ -2068,7 +2068,7 @@ theorem leaf_meaning {compiled : SourceCoreUnifiedCompilation.Compiled} {recipe 
       obtain ⟨callable, _same, _sourceType, imported, represented, sourceTyped⟩ :=
         RecursiveNamedPublicBuiltinArgumentReceipts.Session.builtin_value_represents_after
           prepared (headers rows) (keys recipe.compiled) bodyRegistry registry faults profile
-          [] callerHeader.function.context ⟨[]⟩ issuance continued rfl handleValue
+          [] callerHeader.function.context ⟨[], default⟩ issuance continued rfl handleValue
           (world := (RecursiveNamedCatalogPreparedInitialization.store recipe.compiled).map Core.Value.type)
       refine ⟨?_, sourceTyped⟩
       intro fuel before expected encoded type owner compatible accepted projected typed metadata
@@ -2105,7 +2105,7 @@ theorem StartAt.nested_argument_represents
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
     (caller : State (headers rows) (keys compiled)
       ⟨[], [], (RecursiveNamedCatalogPreparedInitialization.store compiled).map Core.Value.type,
-        ⟨[]⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
+        ⟨[], default⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
         SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩)
     (callerHeader : Header compiled (Program.ofChecked compiled.sourceProgram))
     {artifact : Artifact} {session : Session artifact}
@@ -2128,7 +2128,7 @@ theorem StartAt.nested_argument_represents
           bodyRegistry faults profile)
         [] ((RecursiveNamedCatalogPreparedInitialization.store compiled).map Core.Value.type)
         sourceType source value type ∧
-      Dynamic.ValueHasType callerHeader.function.context ⟨[]⟩ source sourceType := by
+      Dynamic.ValueHasType callerHeader.function.context ⟨[], default⟩ source sourceType := by
   have sameCompiled := Recipe.prepare_compiled prepared
   cases sameCompiled
   obtain ⟨before, encoded, type, valueAt, typeAt, projected, owner, accepted, extended⟩ :=
@@ -2243,7 +2243,7 @@ theorem StartAt.nested_arguments_receiving
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
     (caller : State (headers rows) (keys compiled)
       ⟨[], [], (RecursiveNamedCatalogPreparedInitialization.store compiled).map Core.Value.type,
-        ⟨[]⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
+        ⟨[], default⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
         SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩)
     {artifact : Artifact} {session : Session artifact}
     {key : SourceCoreIndexedSession.Key} {publicArguments : List SourceCorePublicValues.Value} {fuel : Nat}
@@ -2269,7 +2269,7 @@ theorem StartAt.nested_arguments_receiving
           bodyRegistry faults profile))
       [] ((RecursiveNamedCatalogPreparedInitialization.store compiled).map Core.Value.type)
       header.bindings arguments native ∧
-    Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ arguments header.types := by
+    Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ arguments header.types := by
   have sameCompiled := Recipe.prepare_compiled prepared
   cases sameCompiled
   have arity := congrArg List.length (header.parameters.symm.trans header.agreement.parameters)
@@ -2288,7 +2288,7 @@ theorem StartAt.nested_arguments_receiving
       CallableIndexedOwnedContextualCellOrigins.functions (headers rows) (keys recipe.compiled)
         bodyRegistry faults profile) (registry := registry) (mapping := [])
       (world := (RecursiveNamedCatalogPreparedInitialization.store recipe.compiled).map Core.Value.type)
-      (context := header.function.context) (heap := ⟨[]⟩)
+      (context := header.function.context) (heap := ⟨[], default⟩)
       sourceCount nativeCount (by
         intro index binding bindingAt
         have rawAt : (header.bindings.map (fun binding => binding.1.scheme.body))[index]? =

@@ -1663,7 +1663,7 @@ def PublicFactoryMeaning (fixture : CompiledFixture) (observed : ObservedFactory
     ∃ (sourceSize : Nat) (source : Dynamic.Value) (after : Dynamic.Heap),
     Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram) stages.registry sourceSize
       (RecursiveStageRegistry.scope stages.sidecar [] actual.header.function)
-      actual.header.function.context ⟨[]⟩ (.global function) [] (.value source) after ∧
+      actual.header.function.context ⟨[], default⟩ (.global function) [] (.value source) after ∧
     ∃ (artifact : SourceCoreIndexedSession.Artifact) (session : SourceCoreIndexedSession.Session artifact)
       (mapping : GeneralHeap.LocationMap) (world : Core.StoreTyping) (store : Core.Store) (payload : Core.Value),
     ∃ caller : RecursiveNamedPublicFunctionHistory.Caller headers keys mapping world after store,

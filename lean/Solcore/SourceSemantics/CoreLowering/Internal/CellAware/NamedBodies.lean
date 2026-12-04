@@ -395,7 +395,7 @@ theorem reflects {budget : Nat}
       .directLambda (lookupExpression?_sound initializerFound) initializerForm
         (by simpa only [ExpressionNode.rawType, coercions] using valueType) valueType requirements coercions
     let location : Dynamic.Location := ⟨snapshotHeap.cells.length⟩
-    let bound : Dynamic.Heap := ⟨snapshotHeap.cells ++ [⟨function.binder.scheme.body, none, some function⟩]⟩
+    let bound : Dynamic.Heap := ⟨snapshotHeap.cells ++ [⟨function.binder.scheme.body, none, some function⟩], snapshotHeap.evm⟩
     have allocated : Dynamic.Heap.AllocatesGeneralized snapshotHeap function location bound := .append
     have unique := runtime.graph.nodeOccurrencesUnique
     obtain ⟨control, next, facts, headTyped⟩ := head_typed sourceTyped

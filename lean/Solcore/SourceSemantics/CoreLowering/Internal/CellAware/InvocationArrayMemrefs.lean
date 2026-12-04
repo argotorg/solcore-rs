@@ -193,7 +193,8 @@ theorem store_preserve_at (heaps : GenericHeap.CellHeapRepresents cells mapping 
           (.product .word (.product payload (.namedData identity))) :=
         ⟨element, updated, payload, identity, default, _, rfl, by rw [replace.length_eq], rfl, contents'⟩
       obtain ⟨final, nativeWritten, finalHeaps⟩ :=
-        futureHeaps.replace_array mapped (worlds.lookup typed) cellsWritten newCell
+        futureHeaps.replace_array (after := ⟨updatedCells, heap.evm⟩) mapped (worlds.lookup typed)
+          cellsWritten newCell
       have finalEq : final = (store ++ suffix).set target (.pair (.word (Word.ofNatModulo elements.length))
           (.pair default (OrderedMapping.encode ⟨.word, payload, identity⟩ (OrderedMapping.insertEntries
             GenericHeap.arrayKeyEqual (.word position) coreStored entries)))) := by

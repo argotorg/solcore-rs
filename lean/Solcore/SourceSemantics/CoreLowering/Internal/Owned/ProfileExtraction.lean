@@ -821,14 +821,14 @@ structure Bootstrap
   ledger : Ledger headers compiled.indexed.secondPass.closures
   sizes : ∀ header, header ∈ headers → header.globals = compiled.indexed.base.globals.length
   locals : ∀ header, header ∈ headers → header.function.context.locals = []
-  heaps : CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked registry functions [] world ⟨[]⟩
+  heaps : CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked registry functions [] world ⟨[], default⟩
     (RecursiveNamedCatalogPreparedInitialization.store compiled)
   entry : Entry (prepared := compiled.indexed.ancestry)
     (values := .initial compiled.compatible.checked)
     (ambient := CallableIndexedAmbient.ambientDefinitions compiled.indexed)
     headers
     (fun header => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals header.slot)
-    0 0 [] [] world ⟨[]⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled)
+    0 0 [] [] world ⟨[], default⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled)
     (RecursiveNamedCatalogPreparedInitialization.environment compiled)
 
 namespace Bootstrap
@@ -857,7 +857,7 @@ theorem capture_zero (packet : Bootstrap (headers := headers) functions registry
 
 /-- The original singleton producer retains the same complete authority. -/
 def pool (packet : Bootstrap (headers := headers) functions registry world) :
-    OwnedPool headers packet.keys [] world ⟨[]⟩
+    OwnedPool headers packet.keys [] world ⟨[], default⟩
       (RecursiveNamedCatalogPreparedInitialization.store compiled) :=
   CallableIndexedAuthorityPool.Pool.singleton
     (CallableIndexedAuthorityPool.EntryValid.of_authority packet.entry.authority)

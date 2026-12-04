@@ -1840,7 +1840,7 @@ runtime-preservation receipt fixes the initial store/world; the argument produce
 the caller's receiving metadata without identifying two registries. -/
 theorem initial_data_arguments :
     ∃ caller : (CallableIndexedOwnedPhysicalCanonicalState.protocol rootHeaders rootKeys 0).State
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       CallableIndexedOwnedIndirectExpressionHeads.StableRows caller.base.val ∧
       (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
         some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
@@ -1848,10 +1848,10 @@ theorem initial_data_arguments :
       GenericHeap.CellHeapRepresents
         (CellAwarePublicCells.generalized rootFunctions
           (GeneralizedLocalInstanceValues.model compiled.indexed) completion.result.context.registry)
-        [] world ⟨[]⟩ store ∧
-      Dynamic.HeapWellTyped header.function.context ⟨[]⟩ ∧
+        [] world ⟨[], default⟩ store ∧
+      Dynamic.HeapWellTyped header.function.context ⟨[], default⟩ ∧
       CallableIndexedParameterMeaning.Arguments rootModel [] world header.bindings arguments payloads ∧
-      Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ arguments header.types := by
+      Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ arguments header.types := by
   have sameCompiled := SourceCoreIndexedSession.Recipe.prepare_compiled prepared
   cases sameCompiled
   obtain ⟨_value, booted, worldEq, storeEq, _nativeAt, _registryAt, _initializedStart⟩ :=
@@ -1867,7 +1867,7 @@ theorem initial_data_arguments :
   obtain ⟨represented, argumentsTyped⟩ :=
     SelectedCompilationPublicDataArgumentReceipts.data_arguments_at_receiving
       (CellAwarePhysicalFunctionOrigins.functions (headers rows) (keys recipe.compiled) bodyRegistry semanticFaults
-        profile) completion.result.context.registry [] ⟨[]⟩
+        profile) completion.result.context.registry [] ⟨[], default⟩
       started selected rfl (SelectedCompilationHeaderCertificates.certified bodyTyping header) metadata inputTypes
       inputMeanings
   exact ⟨caller, stable, globals header selected.member,
@@ -1959,7 +1959,7 @@ structure Ready
     receiving.result.context.registry
   exportsReady : start.nativeSession.ExportsReady
   caller : (CallableIndexedOwnedPhysicalCanonicalState.protocol (headers rows) (keys recipe.compiled) 0).State
-    ⟨[], [], start.world, ⟨[]⟩, start.store,
+    ⟨[], [], start.world, ⟨[], default⟩, start.store,
       SourceCoreCallableIndexedTemplates.globalEnvironment recipe.compiled.indexed⟩
   stable : CallableIndexedOwnedIndirectExpressionHeads.StableRows caller.base.val
   globalReference : (SourceCoreCallableIndexedTemplates.globalEnvironment recipe.compiled.indexed)[header.slot]? =
@@ -1970,13 +1970,13 @@ structure Ready
     (CellAwarePublicCells.generalized
       (CellAwarePhysicalFunctionOrigins.functions (headers rows) (keys recipe.compiled) bodyRegistry semanticFaults profile)
       (GeneralizedLocalInstanceValues.model recipe.compiled.indexed) receiving.result.context.registry)
-    [] start.world ⟨[]⟩ start.store
-  heapTyped : Dynamic.HeapWellTyped header.function.context ⟨[]⟩
+    [] start.world ⟨[], default⟩ start.store
+  heapTyped : Dynamic.HeapWellTyped header.function.context ⟨[], default⟩
   represented : CallableIndexedParameterMeaning.Arguments
     (CompatibleAmbientHeap.payloadModel recipe.compiled.compatible.checked receiving.result.context.registry
       (CellAwarePhysicalFunctionOrigins.functions (headers rows) (keys recipe.compiled) bodyRegistry semanticFaults profile))
     [] start.world header.bindings arguments start.native
-  argumentsTyped : Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ arguments header.types
+  argumentsTyped : Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ arguments header.types
 
 /-- These are consequences of the public bootstrap/start receipts and independent
 input meanings. The selected-body typing interface remains narrower than a whole

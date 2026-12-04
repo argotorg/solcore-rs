@@ -441,7 +441,7 @@ private theorem unique : NodeOccurrencesUnique source := by
 private def reason : Core.Word := Core.Word.ofNatModulo 41
 private def expression : Core.Expr :=
   Core.LocalSequence.letUninitialized .word (Core.OptionalCell.read .word (.var 0) reason)
-private def finalHeap : Dynamic.Heap := ⟨[{ type := .word, value := none }]⟩
+private def finalHeap : Dynamic.Heap := ⟨[{ type := .word, value := none }], default⟩
 private def finalStore : Core.Store := [.inLeft .word .unit]
 
 /-- This witness comes from the executable lowerer and independent source
@@ -449,7 +449,7 @@ rules together; typed completion is a language failure, never a machine fault. -
 example (program : Program) (trailing : List StatementId) :
     Frontend.SourceCoreBasic.lowerStatements 3 source [] (letId :: returnId :: trailing) .word reason =
         .ok expression ∧
-      Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[]⟩
+      Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[], default⟩
         (letId :: returnId :: trailing) localContext
         (.fault (.uninitializedLocation ⟨0⟩)) finalHeap ∧
       Core.HasType [] expression (Core.LanguageResult.resultType .word) ∧
@@ -464,7 +464,7 @@ example (program : Program) (trailing : List StatementId) :
     CoreLowering.BasicStatements.uninitialized_then_return
       (program := program) (context := context) (localContext := localContext) (evidence := [])
       (scope := []) (environment := []) (coreEnvironment := [])
-      (heap := ⟨[]⟩) (store := []) (world := []) trailing reason unique
+      (heap := ⟨[], default⟩) (store := []) (world := []) trailing reason unique
       letContains (by rfl) (by rfl) (by rfl) (by rfl) extension .word
       returnContains (by rfl) (by rfl) site (by rfl) (by rfl) .nil
   exact ⟨lowered, faults, typed [], required, completes, reflects⟩
@@ -545,11 +545,11 @@ private def world : Core.StoreTyping := [Core.OptionalCell.cellType .word]
 private theorem environments : LocalCell.EnvRepresents world scope environment coreEnvironment :=
   .cons rfl .nil
 
-private def initializedHeap : Dynamic.Heap := ⟨[{ type := .word, value := some (.word (word 13)) }]⟩
+private def initializedHeap : Dynamic.Heap := ⟨[{ type := .word, value := some (.word (word 13)) }], default⟩
 private def initializedStore : Core.Store := [.inRight .unit (.word (word 13))]
 private theorem initialized : LocalCell.HeapRepresents initializedHeap.cells initializedStore world :=
   .cons (.initialized (.word (word 13))) .nil
-private def absentHeap : Dynamic.Heap := ⟨[{ type := .word, value := none }]⟩
+private def absentHeap : Dynamic.Heap := ⟨[{ type := .word, value := none }], default⟩
 private def absentStore : Core.Store := [.inLeft .word .unit]
 private theorem absent : LocalCell.HeapRepresents absentHeap.cells absentStore world :=
   .cons (.uninitialized .word) .nil
@@ -743,9 +743,9 @@ private def presentWord : Dynamic.Cell := { type := .word, value := some (.word 
 private def absentWord : Dynamic.Cell := { type := .word, value := none }
 private def presentBool : Dynamic.Cell := { type := .bool, value := some (.bool true) }
 private def absentBool : Dynamic.Cell := { type := .bool, value := none }
-private def successHeap : Dynamic.Heap := ⟨[presentWord, presentBool]⟩
-private def leftFailureHeap : Dynamic.Heap := ⟨[absentWord, absentBool]⟩
-private def rightFailureHeap : Dynamic.Heap := ⟨[presentWord, absentBool]⟩
+private def successHeap : Dynamic.Heap := ⟨[presentWord, presentBool], default⟩
+private def leftFailureHeap : Dynamic.Heap := ⟨[absentWord, absentBool], default⟩
+private def rightFailureHeap : Dynamic.Heap := ⟨[presentWord, absentBool], default⟩
 private def successStore : Core.Store := [.inRight .unit (.word (word 5)), .inRight .unit (.bool true)]
 private def leftFailureStore : Core.Store := [.inLeft .word .unit, .inLeft .bool .unit]
 private def rightFailureStore : Core.Store := [.inRight .unit (.word (word 5)), .inLeft .bool .unit]
@@ -784,16 +784,16 @@ example (program : SourceSemantics.Program) (context : SourceSemantics.Context)
 
 private theorem leftRead (program : SourceSemantics.Program) (context : SourceSemantics.Context)
     (evidence : Dynamic.EvidenceEnvironment) (tail : List Dynamic.Cell) :
-    Dynamic.ExpressionEvaluates program context evidence source environment ⟨presentWord :: tail⟩
-      (id 0) (.word (word 5)) ⟨presentWord :: tail⟩ := by
+    Dynamic.ExpressionEvaluates program context evidence source environment ⟨presentWord :: tail, default⟩
+      (id 0) (.word (word 5)) ⟨presentWord :: tail, default⟩ := by
   apply Dynamic.ExpressionEvaluates.intro leftMetadata.contains
   · exact .local rfl (.tail (by decide) .head) (.intro .head) rfl rfl
   · exact .nil
 
 private theorem groupedLeftRead (program : SourceSemantics.Program) (context : SourceSemantics.Context)
     (evidence : Dynamic.EvidenceEnvironment) (tail : List Dynamic.Cell) :
-    Dynamic.ExpressionEvaluates program context evidence source environment ⟨presentWord :: tail⟩
-      (id 2) (.word (word 5)) ⟨presentWord :: tail⟩ := by
+    Dynamic.ExpressionEvaluates program context evidence source environment ⟨presentWord :: tail, default⟩
+      (id 2) (.word (word 5)) ⟨presentWord :: tail, default⟩ := by
   apply Dynamic.ExpressionEvaluates.intro groupMetadata.contains
   · exact .group rfl (leftRead program context evidence tail)
   · exact .nil
@@ -1142,7 +1142,7 @@ private theorem unique : NodeOccurrencesUnique source := by
 including allocation, assignment and the inserted initializer payload. -/
 example (program : Program) :
     ∃ finalContext outcome after result finalStore finalWorld,
-      Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[]⟩
+      Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[], default⟩
         statements finalContext outcome after ∧
       BasicStatements.OutcomeRepresents finalWorld reason resultType outcome result ∧
       Core.Evaluates [] [] code result finalStore ∧
@@ -1153,7 +1153,7 @@ example (program : Program) :
 example (program : Program) :
     ∃ compilationFuel finalContext outcome after result finalStore finalWorld required,
       SourceCoreBasic.lowerStatements compilationFuel source [] statements resultType reason = .ok code ∧
-      Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[]⟩
+      Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[], default⟩
         statements finalContext outcome after ∧
       BasicStatements.OutcomeRepresents finalWorld reason resultType outcome result ∧
       LocalCell.HeapRepresents after.cells finalStore finalWorld ∧
@@ -1163,7 +1163,7 @@ example (program : Program) :
   obtain ⟨depth, tree⟩ := certificate
   obtain ⟨lowered, _, finalContext, outcome, after, result, finalStore, finalWorld, required,
     sourceExecution, related, heaps, _, _, completes, reflects⟩ :=
-    tree.lower_run_preserves unique depth (Nat.le_refl _) program [] .nil .nil
+    tree.lower_run_preserves (heap := ⟨[], default⟩) unique depth (Nat.le_refl _) program [] .nil .nil
   exact ⟨_, _, _, _, _, _, _, _, lowered, sourceExecution, related, heaps, completes, reflects⟩
 
 /-- A concrete kernel run fixes both mutable cells to the assigned value. -/
@@ -1209,7 +1209,7 @@ private theorem failedCertificate : ∃ depth, BasicStatements.Tree failedSource
 
 example (program : Program) :
     ∃ finalContext outcome after result finalStore finalWorld,
-      Dynamic.FunctionStatementsExecuteOutcome program context [] failedSource [] ⟨[]⟩
+      Dynamic.FunctionStatementsExecuteOutcome program context [] failedSource [] ⟨[], default⟩
         [stmtId 0, stmtId 1, stmtId 2] finalContext outcome after ∧
       BasicStatements.OutcomeRepresents finalWorld reason .unit outcome result ∧
       Core.Evaluates [] [] failedCode result finalStore ∧
@@ -1323,7 +1323,7 @@ private def initialEnvironment : Core.Environment := [.cellRef functionType 0]
 private def administrativeContext : Core.Context := [.cell functionType]
 private theorem administrativeTyped : Core.RuntimeValueHasType initialWorld administrativeValue functionType :=
   .closure (.cons (.cellRef rfl) .nil) (.apply (.loadCell (.var rfl)) (.var rfl))
-private theorem initialHeaps : GeneralHeap.HeapRepresents [] initialWorld ⟨[]⟩ initialStore := by
+private theorem initialHeaps : GeneralHeap.HeapRepresents [] initialWorld ⟨[], default⟩ initialStore := by
   refine ⟨rfl, ?_, ⟨rfl, ?_⟩, ?_⟩
   · intro left right target impossible; simp at impossible
   · intro index type found
@@ -1342,7 +1342,7 @@ private theorem initialEnvironments : GeneralHeap.EnvRepresents [] initialWorld 
 Core runner correspondence with a cyclic administrative function installed. -/
 example (program : Program) :
     ∃ finalContext outcome after result finalStore finalMapping finalWorld required,
-      Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[]⟩
+      Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[], default⟩
         statements finalContext outcome after ∧
       GeneralStatements.OutcomeRepresents finalMapping finalWorld administrativeContext reason resultType outcome result ∧
       GeneralHeap.HeapRepresents finalMapping finalWorld after finalStore ∧
@@ -1519,16 +1519,16 @@ private theorem trueContains : ContainsExpression source (expression 3) trueNode
 private theorem readContains : ContainsExpression source (expression 4) readNode :=
   ⟨.tail _ (.tail _ (.tail _ (.tail _ (.head _)))), rfl⟩
 
-private def absentHeap : Dynamic.Heap := ⟨[{ type := .bool, value := none }]⟩
-private def presentHeap : Dynamic.Heap := ⟨[{ type := .bool, value := some (.bool true) }]⟩
+private def absentHeap : Dynamic.Heap := ⟨[{ type := .bool, value := none }], default⟩
+private def presentHeap : Dynamic.Heap := ⟨[{ type := .bool, value := some (.bool true) }], default⟩
 private def environment : Dynamic.Environment := [(binderId, ⟨0⟩)]
 
 private theorem source_evaluates (program : SourceSemantics.Program)
     (context localContext : SourceSemantics.Context) (evidence : Dynamic.EvidenceEnvironment)
     (extension : BinderExtends owner context binder localContext) :
-    Dynamic.FunctionStatementsExecute program context evidence source [] ⟨[]⟩ statements localContext
+    Dynamic.FunctionStatementsExecute program context evidence source [] ⟨[], default⟩ statements localContext
       (.returned (.bool true)) presentHeap := by
-  have allocated : Dynamic.StatementExecutes program context evidence source [] ⟨[]⟩ (statement 0)
+  have allocated : Dynamic.StatementExecutes program context evidence source [] ⟨[], default⟩ (statement 0)
       localContext (.fallthrough environment) absentHeap :=
     .letUninitialized letContains rfl rfl extension .append
   have rhs : Dynamic.ExpressionEvaluates program localContext evidence source environment absentHeap
@@ -1557,7 +1557,7 @@ example (program : SourceSemantics.Program) (context localContext : SourceSemant
     (evidence : Dynamic.EvidenceEnvironment)
     (extension : BinderExtends owner context binder localContext) :
     SourceCoreBasic.lowerStatements 6 source [] statements .bool reason = .ok coreProgram.body ∧
-    Dynamic.FunctionStatementsExecute program context evidence source [] ⟨[]⟩ statements localContext
+    Dynamic.FunctionStatementsExecute program context evidence source [] ⟨[], default⟩ statements localContext
       (.returned (.bool true)) presentHeap ∧
     Core.Evaluates [] [] coreProgram.body (.inRight .word (.bool true)) [.inRight .unit (.bool true)] ∧
     CoreLowering.LocalCell.HeapRepresents presentHeap.cells [.inRight .unit (.bool true)]
@@ -1735,7 +1735,7 @@ private theorem formed : Core.Evaluates actual [] ((emitted descriptor).expressi
 
 /-- Formation over the empty capture copies nothing: the source closure keeps
 its empty capture and the heap, and the emitted wrapper is `formed`. -/
-example : Dynamic.ExpressionEvaluates program context [] source [] ⟨[]⟩ id (.closure function) ⟨[]⟩ ∧
+example : Dynamic.ExpressionEvaluates program context [] source [] ⟨[], default⟩ id (.closure function) ⟨[], default⟩ ∧
     Core.Evaluates actual [] ((emitted descriptor).expression.rename layout.embedding)
       (.inRight .word (generated descriptor)) [] := by
   refine ⟨?_, formed descriptor⟩
@@ -1847,7 +1847,7 @@ private def wordStored : Option Nat → Core.Value
   | none => .inLeft .word .unit
   | some value => .inRight .unit (.word (word value))
 private def heap (flag : Option Bool) (left right : Option Nat) : Dynamic.Heap :=
-  ⟨[boolCell flag, wordCell left, wordCell right]⟩
+  ⟨[boolCell flag, wordCell left, wordCell right], default⟩
 private def store (flag : Option Bool) (left right : Option Nat) : Core.Store :=
   [boolStored flag, wordStored left, wordStored right]
 private def world : Core.StoreTyping :=
@@ -2200,7 +2200,7 @@ private def initialEnvironment : Core.Environment := [.cellRef functionType 0]
 private def administrativeContext : Core.Context := [.cell functionType]
 private theorem administrativeTyped : Core.RuntimeValueHasType initialWorld administrativeValue functionType :=
   .closure (.cons (.cellRef rfl) .nil) (.apply (.loadCell (.var rfl)) (.var rfl))
-private theorem initialHeaps : GeneralHeap.HeapRepresents [] initialWorld ⟨[]⟩ initialStore := by
+private theorem initialHeaps : GeneralHeap.HeapRepresents [] initialWorld ⟨[], default⟩ initialStore := by
   refine ⟨rfl, ?_, ⟨rfl, ?_⟩, ?_⟩
   · intro left right target impossible; simp at impossible
   · intro index type found
@@ -2220,7 +2220,7 @@ independent source execution and enough runtime fuel, preserving installed
 code and the captured outer environment across both scoped bodies. -/
 example (program : Program) :
     ∃ finalContext outcome after result finalStore finalMapping finalWorld required,
-      Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[]⟩ statements finalContext outcome after ∧
+      Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[], default⟩ statements finalContext outcome after ∧
       ControlStatements.FinishedOutcomeRepresents program [] source finalMapping finalWorld administrativeContext reasonAt fellThroughReason
         .word outcome result ∧
       GeneralHeap.HeapRepresents finalMapping finalWorld after finalStore ∧
@@ -2233,7 +2233,7 @@ example (program : Program) :
   (ControlStatements.lowerStatements_run_preserves aligned unique accepted .word program [] initialEnvironments initialHeaps).2
 
 example (program : Program) : ∃ finalContext outcome after finalMapping finalWorld finalStore,
-    Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[]⟩ statements finalContext outcome after ∧
+    Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[], default⟩ statements finalContext outcome after ∧
     GeneralHeap.HeapRepresents finalMapping finalWorld after finalStore ∧
     0 ∉ finalMapping ∧ finalStore.read? 0 = some administrativeValue := by
   obtain ⟨_, finalContext, outcome, after, result, finalStore, finalMapping, finalWorld, required,
@@ -2257,7 +2257,7 @@ private def failedStatements : List StatementId := [stmtId 0, stmtId 1, stmtId 4
 private def failedCode : Core.Expr := compile failedSource failedStatements .word
 
 example (program : Program) : ∃ finalContext outcome after result finalStore finalMapping finalWorld,
-    Dynamic.FunctionStatementsExecuteOutcome program context [] failedSource [] ⟨[]⟩ failedStatements finalContext outcome after ∧
+    Dynamic.FunctionStatementsExecuteOutcome program context [] failedSource [] ⟨[], default⟩ failedStatements finalContext outcome after ∧
     ControlStatements.FinishedOutcomeRepresents program [] failedSource finalMapping finalWorld administrativeContext reasonAt fellThroughReason
       .word outcome result ∧
     GeneralHeap.HeapRepresents finalMapping finalWorld after finalStore := by
@@ -2362,7 +2362,7 @@ private theorem valid : PrimitiveExpressions.ContextValid compilation context :=
 /-- Header source execution and Core completion are constructed from static
 compiler evidence and an empty represented initial state. -/
 example (program : Program) :
-    ForHeaders.PostResult program context [] source (fun _ => reason) [] ⟨[]⟩ items .unit [] [] [] [] code := by
+    ForHeaders.PostResult program context [] source (fun _ => reason) [] ⟨[], default⟩ items .unit [] [] [] [] code := by
   have layout : LoopStatements.Layout [] [] [] [] [] Core.Renaming.id :=
     ⟨Core.Renaming.respects_id [], fun found => found, .nil⟩
   simpa only [Core.Expr.rename_id] using certificate.construct_post program [] valid
@@ -2852,7 +2852,7 @@ private theorem valid : PrimitiveExpressions.ContextValid compilation context :=
 example (program : Program) {fuel : Nat} {result : Core.Value} {finalStore : Core.Store}
     (completed : Core.runStateful fuel (.initial code [] []) = .done result finalStore) :
     LoopStatements.Reflection.FinishedResult program context [] source (fun _ => reason) reason reason
-      [] ⟨[]⟩ [stmtId 3] .unit [] [] [] result finalStore :=
+      [] ⟨[], default⟩ [stmtId 3] .unit [] [] [] result finalStore :=
   LoopStatements.WithFor.lowerStatements_run_reflects
     (BasicStatements.ScopeContextAligned.empty signatures) unique accepted .unit valid
     (GeneralHeap.EnvRepresents.nil Core.RuntimeEnvironmentHasTypes.nil)
@@ -2861,7 +2861,7 @@ example (program : Program) {fuel : Nat} {result : Core.Value} {finalStore : Cor
 /-- Both finite directions are available at the same actual compiler boundary. -/
 example (program : Program) :
     (∃ fuel result finalStore, Core.runStateful fuel (.initial code [] []) = .done result finalStore) ↔
-    (∃ finalContext outcome after, Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[]⟩
+    (∃ finalContext outcome after, Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[], default⟩
       [stmtId 3] finalContext outcome after) := by
   have covers : Dynamic.EvidenceEnvironment.Covers context [] := by
     constructor
@@ -2874,7 +2874,7 @@ example (program : Program) :
     GeneralHeap.HeapRepresents.empty
 
 private def administrative : Core.Value := .closure .unit .unit .unit []
-private theorem administrativeHeap : GeneralHeap.HeapRepresents [] [.function .unit .unit] ⟨[]⟩ [administrative] :=
+private theorem administrativeHeap : GeneralHeap.HeapRepresents [] [.function .unit .unit] ⟨[], default⟩ [administrative] :=
   GeneralHeap.HeapRepresents.empty.allocate_administrative (Core.RuntimeValueHasType.closure .nil .unit)
 
 /-- The first source allocation maps to Core location 1 when an unrelated
@@ -2882,7 +2882,7 @@ administrative closure already occupies location 0. -/
 example (program : Program) {fuel : Nat} {result : Core.Value} {finalStore : Core.Store}
     (completed : Core.runStateful fuel (.initial code [] [administrative]) = .done result finalStore) :
     LoopStatements.Reflection.FinishedResult program context [] source (fun _ => reason) reason reason
-      [] ⟨[]⟩ [stmtId 3] .unit [] [.function .unit .unit] [administrative] result finalStore :=
+      [] ⟨[], default⟩ [stmtId 3] .unit [] [.function .unit .unit] [administrative] result finalStore :=
   LoopStatements.WithFor.lowerStatements_run_reflects
     (BasicStatements.ScopeContextAligned.empty signatures) unique accepted .unit valid
     (GeneralHeap.EnvRepresents.nil Core.RuntimeEnvironmentHasTypes.nil) administrativeHeap completed
@@ -2976,7 +2976,7 @@ private def body : Expr := LanguageResult.success (.lambda .unit .unit .unit)
 private theorem represented : Arguments model [] world bindings sources values :=
   .cons ⟨rfl, .word _⟩ (.cons ⟨rfl, .bool _⟩ .nil)
 
-private theorem heaps : GenericHeap.HeapRepresents model [] world ⟨[]⟩ store :=
+private theorem heaps : GenericHeap.HeapRepresents model [] world ⟨[], default⟩ store :=
   GenericHeap.HeapRepresents.empty.allocate_administrative (.closure .nil (.var rfl))
 
 private theorem environments : DataHeap.EnvRepresents catalog [] world [functionType] [] [] canonical :=
@@ -2990,7 +2990,7 @@ private theorem actualLayout : ReadOnly.EnvironmentsAgree embedding
 capture its real Core environment. Removing the prefix recovers exactly the
 same continuation evaluation and store, even for that newly created closure. -/
 example : ∃ sourceEnvironment heap finalCanonical captured finalStore mapping finalWorld finalEmbedding,
-    Dynamic.BindersAllocate [] ⟨[]⟩ (bindings.map Prod.fst) sources sourceEnvironment heap ∧
+    Dynamic.BindersAllocate [] ⟨[], default⟩ (bindings.map Prod.fst) sources sourceEnvironment heap ∧
     DataHeap.EnvRepresents catalog mapping finalWorld [functionType]
       (bindings.foldl (fun scope binding => (binding.1.id, binding.2) :: scope) [])
       sourceEnvironment finalCanonical ∧
@@ -3249,7 +3249,7 @@ private theorem frame : Dynamic.ClosureFrame program function := by
 private def world : Core.StoreTyping := [.word, .unit, cellType]
 private def canonical : Core.Environment := [.cellRef cellType 2, .bool false]
 private def actual : Core.Environment := [.integer 11, .cellRef cellType 2, .bool false]
-private def sourceHeap : Dynamic.Heap := ⟨[⟨sourceType, none, none⟩]⟩
+private def sourceHeap : Dynamic.Heap := ⟨[⟨sourceType, none, none⟩], default⟩
 private def store : Core.Store := [.word Core.Word.zero, .unit, .inLeft functionType .unit]
 private def layout : Layout catalog [2] world scope function.captured actual where
   administrativeContext := [.bool]
@@ -3309,7 +3309,7 @@ example : ∃ captured finalHeap finalStore,
     FunctionValues.formation_corresponds layout code initialHeap rfl rfl
   exact ⟨captured, finalHeap, finalStore, formed, embedding, closureActual, evaluated⟩
 
-private def installedHeap : Dynamic.Heap := ⟨[⟨sourceType, some (.closure function), none⟩]⟩
+private def installedHeap : Dynamic.Heap := ⟨[⟨sourceType, some (.closure function), none⟩], default⟩
 private noncomputable def installedStore : Core.Store := [.word Core.Word.zero, .unit, .inRight .unit generated]
 
 /-- The generated closure can be installed in the cell it captures. The
@@ -3602,7 +3602,7 @@ private def wordStored : Option Nat → Core.Value
   | none => .inLeft .word .unit
   | some value => .inRight .unit (.word (word value))
 private def heap (flag : Option Bool) (number : Option Nat) (right : Option Bool) : Dynamic.Heap :=
-  ⟨[boolCell flag, wordCell number, boolCell right]⟩
+  ⟨[boolCell flag, wordCell number, boolCell right], default⟩
 private def functionType : Core.Ty := .function .unit .unit
 private def optionalFunction : Core.Ty := Core.OptionalCell.cellType functionType
 private def identityFunction : Core.Value := .closure .unit .unit (.var 0) []
@@ -3636,7 +3636,7 @@ private theorem recursiveTyped : Core.RuntimeValueHasType world recursiveFunctio
     (.caseE (.loadCell (.var rfl)) .unit (.apply (.var rfl) (.var rfl)))
 private theorem heaps (flag : Option Bool) (number : Option Nat) (right : Option Bool) :
     GeneralHeap.HeapRepresents mapping world (heap flag number right) (store flag number right) := by
-  have admin : GeneralHeap.HeapRepresents [] [optionalFunction] ⟨[]⟩ [.inLeft functionType .unit] :=
+  have admin : GeneralHeap.HeapRepresents [] [optionalFunction] ⟨[], default⟩ [.inLeft functionType .unit] :=
     GeneralHeap.HeapRepresents.empty.allocate_administrative (.inLeft .unit)
   have flagRelated := (admin.allocate (boolRelated flag) .append).1
   have extra := flagRelated.allocate_administrative
@@ -3915,11 +3915,11 @@ private def optionalFunction : Core.Ty := Core.OptionalCell.cellType functionTyp
 private def optionalWord : Core.Ty := Core.OptionalCell.cellType .word
 private def world : Core.StoreTyping := [optionalFunction, optionalWord]
 private def sourceCell (value : Nat) : Dynamic.Cell := { type := .word, value := some (.word (word value)) }
-private def sourceHeap (value : Nat) : Dynamic.Heap := ⟨[sourceCell value]⟩
+private def sourceHeap (value : Nat) : Dynamic.Heap := ⟨[sourceCell value], default⟩
 private def presentWord (value : Nat) : Core.Value := .inRight .unit (.word (word value))
 private def before : Core.Store := [.inLeft functionType .unit, presentWord 7]
 private theorem beforeRelated : GeneralHeap.HeapRepresents [1] world (sourceHeap 7) before := by
-  have admin : GeneralHeap.HeapRepresents [] [optionalFunction] ⟨[]⟩ [.inLeft functionType .unit] :=
+  have admin : GeneralHeap.HeapRepresents [] [optionalFunction] ⟨[], default⟩ [.inLeft functionType .unit] :=
     GeneralHeap.HeapRepresents.empty.allocate_administrative (.inLeft .unit)
   exact (admin.allocate (.initialized (.word (word 7))) .append).1
 
@@ -3989,7 +3989,7 @@ private theorem administrativeRelated : GeneralHeap.HeapRepresents [1]
 
 /-- Adding a second administrative function cell does not allocate any source
 location. The next source cell consequently maps to Core index three. -/
-private def finalHeap : Dynamic.Heap := ⟨(sourceHeap 9).cells ++ [{ type := .bool, value := none }]⟩
+private def finalHeap : Dynamic.Heap := { sourceHeap 9 with cells := (sourceHeap 9).cells ++ [{ type := .bool, value := none }] }
 private def finalWorld : Core.StoreTyping := administrativeWorld ++ [Core.OptionalCell.cellType .bool]
 private def finalStore : Core.Store := administrativeStore ++ [.inLeft .bool .unit]
 private theorem finalRelated : GeneralHeap.HeapRepresents [1, 3] finalWorld finalHeap finalStore :=
@@ -4004,7 +4004,7 @@ example : finalStore.read? 3 = some (.inLeft .bool .unit) := rfl
 
 /-- The identity-map embedding reuses every existing exact-index heap proof. -/
 example : GeneralHeap.HeapRepresents [0] [optionalWord] (sourceHeap 9) [presentWord 9] :=
-  GeneralHeap.HeapRepresents.of_exact (.cons (.initialized (.word (word 9))) .nil)
+  GeneralHeap.HeapRepresents.of_exact (heap := sourceHeap 9) (.cons (.initialized (.word (word 9))) .nil)
 
 /-- Distinct source cells cannot map to one Core location. -/
 example : ¬ GeneralHeap.LocationMap.Injective [1, 1] := by
@@ -4199,7 +4199,7 @@ private def initialEnvironment : Core.Environment := [.cellRef functionType 0]
 private def administrativeContext : Core.Context := [.cell functionType]
 private theorem administrativeTyped : Core.RuntimeValueHasType initialWorld administrativeValue functionType :=
   .closure (.cons (.cellRef rfl) .nil) (.apply (.loadCell (.var rfl)) (.var rfl))
-private theorem initialHeaps : GeneralHeap.HeapRepresents [] initialWorld ⟨[]⟩ initialStore := by
+private theorem initialHeaps : GeneralHeap.HeapRepresents [] initialWorld ⟨[], default⟩ initialStore := by
   refine ⟨rfl, ?_, ⟨rfl, ?_⟩, ?_⟩
   · intro left right target impossible; simp at impossible
   · intro index type found
@@ -4218,7 +4218,7 @@ world, heap, original captures and administrative cells all remain related. -/
 example (program : Program) :
     ∃ compilationFuel finalContext outcome after result finalStore finalMapping finalWorld required,
       SourceCoreBasic.lowerStatements compilationFuel source [] statements resultType reason = .ok code ∧
-      Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[]⟩
+      Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[], default⟩
         statements finalContext outcome after ∧
       GeneralStatements.OutcomeRepresents finalMapping finalWorld administrativeContext reason resultType outcome result ∧
       GeneralHeap.HeapRepresents finalMapping finalWorld after finalStore ∧
@@ -4257,7 +4257,7 @@ example (cutoff : Nat) : Core.Evaluates
 /-- The frame theorem exposes the unchanged installed function cell even
 without knowing the concrete final mapping or final heap in advance. -/
 example (program : Program) : ∃ outcome after finalMapping finalWorld finalContext finalStore,
-    Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[]⟩ statements finalContext outcome after ∧
+    Dynamic.FunctionStatementsExecuteOutcome program context [] source [] ⟨[], default⟩ statements finalContext outcome after ∧
     GeneralHeap.HeapRepresents finalMapping finalWorld after finalStore ∧
     0 ∉ finalMapping ∧ finalStore.read? 0 = some administrativeValue := by
   obtain ⟨depth, tree⟩ := certificate
@@ -4314,7 +4314,7 @@ private theorem failedCertificate : ∃ depth, BasicStatements.Tree failedSource
 source allocation; the second allocation and return remain unexecuted. -/
 example (program : Program) :
     ∃ finalContext outcome after result finalStore finalMapping finalWorld,
-      Dynamic.FunctionStatementsExecuteOutcome program context [] failedSource [] ⟨[]⟩
+      Dynamic.FunctionStatementsExecuteOutcome program context [] failedSource [] ⟨[], default⟩
         [stmtId 0, stmtId 1, stmtId 2] finalContext outcome after ∧
       GeneralStatements.OutcomeRepresents finalMapping finalWorld administrativeContext reason .unit outcome result ∧
       Core.Evaluates initialEnvironment initialStore failedCode result finalStore ∧
@@ -4440,7 +4440,7 @@ private theorem layout : Layout [] [] [] [] [] Core.Renaming.id := by
 private theorem reconstruct (flag withElse : Bool) (program : Program)
     (evidence : Dynamic.EvidenceEnvironment) {result : Core.Value}
     (evaluated : Core.Evaluates [] [] (code flag withElse) result []) :
-    ScopedResult program context evidence (source flag withElse) reasonAt [] ⟨[]⟩ (stmtId 0)
+    ScopedResult program context evidence (source flag withElse) reasonAt [] ⟨[], default⟩ (stmtId 0)
       .unit [] [] [] result [] := by
   apply if_reflects flag withElse program evidence Core.Ty.WellFormed.unit valid
     (GeneralHeap.EnvRepresents.nil Core.RuntimeEnvironmentHasTypes.nil)
@@ -4449,7 +4449,7 @@ private theorem reconstruct (flag withElse : Bool) (program : Program)
 
 /-- True chooses break even when an else branch exists. -/
 example (withElse : Bool) (program : Program) (evidence : Dynamic.EvidenceEnvironment) :
-    ScopedResult program context evidence (source true withElse) reasonAt [] ⟨[]⟩ (stmtId 0)
+    ScopedResult program context evidence (source true withElse) reasonAt [] ⟨[], default⟩ (stmtId 0)
       .unit [] [] [] (Core.LocalLoop.breakingValue .unit) [] := by
   apply reconstruct true withElse program evidence
   exact Core.LocalControl.choose_true (Core.LocalLoop.controlType .unit)
@@ -4457,7 +4457,7 @@ example (withElse : Bool) (program : Program) (evidence : Dynamic.EvidenceEnviro
 
 /-- An absent else reconstructs the source's false-without-else rule. -/
 example (program : Program) (evidence : Dynamic.EvidenceEnvironment) :
-    ScopedResult program context evidence (source false false) reasonAt [] ⟨[]⟩ (stmtId 0)
+    ScopedResult program context evidence (source false false) reasonAt [] ⟨[], default⟩ (stmtId 0)
       .unit [] [] [] (Core.LocalLoop.fallthroughValue .unit) [] := by
   apply reconstruct false false program evidence
   exact Core.LocalControl.choose_false (Core.LocalLoop.controlType .unit)
@@ -4465,7 +4465,7 @@ example (program : Program) (evidence : Dynamic.EvidenceEnvironment) :
 
 /-- A present else reconstructs continue and restores the enclosing scope. -/
 example (program : Program) (evidence : Dynamic.EvidenceEnvironment) :
-    ScopedResult program context evidence (source false true) reasonAt [] ⟨[]⟩ (stmtId 0)
+    ScopedResult program context evidence (source false true) reasonAt [] ⟨[], default⟩ (stmtId 0)
       .unit [] [] [] (Core.LocalLoop.continuingValue .unit) [] := by
   apply reconstruct false true program evidence
   exact Core.LocalControl.choose_false (Core.LocalLoop.controlType .unit)
@@ -4512,7 +4512,7 @@ private def source : TypedSource := {
 }
 private def scope : SourceCoreBasic.Scope := [(binder, .bool)]
 private def sourceEnvironment : Dynamic.Environment := [(binder, ⟨0⟩)]
-private def sourceHeap (value : Bool) : Dynamic.Heap := ⟨[{ type := .bool, value := some (.bool value) }]⟩
+private def sourceHeap (value : Bool) : Dynamic.Heap := ⟨[{ type := .bool, value := some (.bool value) }], default⟩
 private def coreEnvironment : Core.Environment := [.cellRef (Core.OptionalCell.cellType .bool) 0]
 private def conditionCode : Core.Expr := Core.OptionalCell.read .bool (.var 0) readReason
 private def bodyCode : Core.Expr := Core.LocalSequence.assign (Core.LocalLoop.controlType .unit) (.var 0)
@@ -4914,7 +4914,7 @@ private def source : TypedSource := {
   nodes := [.expression guardNode, .expression falseNode, .statement outerNode,
     .statement innerNode, .statement assignNode, .statement continueNode] }
 private def sourceEnvironment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def sourceHeap (value : Option Bool) : Dynamic.Heap := ⟨[{ type := .bool, value := value.map Dynamic.Value.bool }]⟩
+private def sourceHeap (value : Option Bool) : Dynamic.Heap := ⟨[{ type := .bool, value := value.map Dynamic.Value.bool }], default⟩
 private def coreEnvironment : Core.Environment := [.cellRef (Core.OptionalCell.cellType .bool) 1]
 private def adminType : Core.Ty := .sum .unit (.function .unit .unit)
 private def admin : Core.Value := .inRight .unit (.closure .unit .unit .unit [])
@@ -5096,7 +5096,7 @@ private def source : TypedSource := {
   nodes := [.expression guardNode, .expression falseNode, .statement outerNode,
     .statement innerNode, .statement assignNode, .statement continueNode] }
 private def sourceEnvironment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def sourceHeap (value : Option Bool) : Dynamic.Heap := ⟨[{ type := .bool, value := value.map Dynamic.Value.bool }]⟩
+private def sourceHeap (value : Option Bool) : Dynamic.Heap := ⟨[{ type := .bool, value := value.map Dynamic.Value.bool }], default⟩
 private def coreEnvironment : Core.Environment := [.cellRef (Core.OptionalCell.cellType .bool) 1]
 private def adminType : Core.Ty := .sum .unit (.function .unit .unit)
 private def admin : Core.Value := .inRight .unit (.closure .unit .unit .unit [])
@@ -5733,7 +5733,7 @@ private def wordStored : Option Nat → Core.Value
   | none => .inLeft .word .unit
   | some value => .inRight .unit (.word (word value))
 private def heap (flag : Option Bool) (number : Option Nat) (right : Option Bool) : Dynamic.Heap :=
-  ⟨[boolCell flag, wordCell number, boolCell right]⟩
+  ⟨[boolCell flag, wordCell number, boolCell right], default⟩
 private def store (flag : Option Bool) (number : Option Nat) (right : Option Bool) : Core.Store :=
   [boolStored flag, wordStored number, boolStored right]
 private def world : Core.StoreTyping :=
@@ -5848,9 +5848,9 @@ same independently proved semantic bridge, including swapped comparisons. -/
 example (operator : Syntax.BinaryOp) (strict : Dynamic.StrictBinaryOperator operator)
     (program : Program) (evidence : Dynamic.EvidenceEnvironment) :
     ∃ sourceOutcome coreValue,
-      Dynamic.ExpressionEvaluatesOutcome program context evidence (operatorSource operator) [] ⟨[]⟩
-        (id 0) sourceOutcome ⟨[]⟩ ∧
-      PrimitiveExpressions.OutcomeRepresents program context evidence (operatorSource operator) [] ⟨[]⟩ reasonAt
+      Dynamic.ExpressionEvaluatesOutcome program context evidence (operatorSource operator) [] ⟨[], default⟩
+        (id 0) sourceOutcome ⟨[], default⟩ ∧
+      PrimitiveExpressions.OutcomeRepresents program context evidence (operatorSource operator) [] ⟨[], default⟩ reasonAt
         (id 0) (SourceCorePrimitive.binaryResultType operator) sourceOutcome coreValue ∧
       Core.Evaluates [] [] (operatorCode operator) coreValue [] :=
   PrimitiveExpressions.lowerExpression_preserves (operatorUnique operator) (operatorAccepted operator strict)
@@ -6165,7 +6165,7 @@ private def cell (value : Option Core.Word) : Dynamic.Cell := { type := .word, v
 private def stored : Option Core.Word → Core.Value
   | none => .inLeft .word .unit
   | some value => .inRight .unit (.word value)
-private def heap (value : Option Core.Word) : Dynamic.Heap := ⟨[cell value]⟩
+private def heap (value : Option Core.Word) : Dynamic.Heap := ⟨[cell value], default⟩
 private def functionType : Core.Ty := .function .unit .unit
 private def optionalFunction : Core.Ty := Core.OptionalCell.cellType functionType
 private def recursiveFunction : Core.Value := .closure .unit .unit
@@ -6187,7 +6187,7 @@ private theorem recursiveTyped : Core.RuntimeValueHasType world recursiveFunctio
   exact .closure (.cons (.cellRef rfl) .nil)
     (.caseE (.loadCell (.var rfl)) .unit (.apply (.var rfl) (.var rfl)))
 private theorem heaps (value : Option Core.Word) : GeneralHeap.HeapRepresents mapping world (heap value) (store value) := by
-  have admin : GeneralHeap.HeapRepresents [] [optionalFunction] ⟨[]⟩ [.inLeft functionType .unit] :=
+  have admin : GeneralHeap.HeapRepresents [] [optionalFunction] ⟨[], default⟩ [.inLeft functionType .unit] :=
     GeneralHeap.HeapRepresents.empty.allocate_administrative (.inLeft .unit)
   have allocated := (admin.allocate (cellRelated value) .append).1
   apply allocated.write_administrative (location := 0) (type := optionalFunction)

@@ -48,7 +48,7 @@ private theorem forward_initial {fixture : CompiledFixture} {observed : Observed
     (first : ObservedPublicRun fixture observed.makeRow)
     (authority : first.bootstrap.ExportAuthorityAt)
     {invocation : Staging.Recursive.Scope} {source : Dynamic.Value} {after : Dynamic.Heap}
-    (trace : SourceCall support support.makeHeader.header invocation ⟨[]⟩ [.word seed] (.value source) after) :
+    (trace : SourceCall support support.makeHeader.header invocation ⟨[], default⟩ [.word seed] (.value source) after) :
     ForwardFunctionAt support first source after := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled
@@ -176,14 +176,14 @@ structure ScalarConclusion (issued : Profiled fixture.recipe)
   actual : ActualHeader fixture observed.identityRow.row
   headerEq : actual.header = initial.header
   invocation : Staging.Recursive.Scope
-  plain : PlainValue initial.header initial.header invocation ⟨[]⟩ [.word seed] (.word seed)
-    (appendWord ⟨[]⟩ (some (.word seed)))
+  plain : PlainValue initial.header initial.header invocation ⟨[], default⟩ [.word seed] (.word seed)
+    (appendWord ⟨[], default⟩ (some (.word seed)))
   forward :
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ [.word seed] (.value (.word seed))
-      (appendWord ⟨[]⟩ (some (.word seed))) ∧
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ [.word seed] (.value (.word seed))
+      (appendWord ⟨[], default⟩ (some (.word seed))) ∧
       SelectedCompilationPublicSessionScalarForward.ForwardAt (entries := []) issued.catalog.rows
         initial.header issued.initial issued.support.profile fixture.recipe (.word seed) started.call
-        (appendWord ⟨[]⟩ (some (.word seed)))) ∨
+        (appendWord ⟨[], default⟩ (some (.word seed)))) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued started.call initial invocation [.word seed]
 
 structure FaultConclusion (issued : Profiled fixture.recipe)
@@ -192,14 +192,14 @@ structure FaultConclusion (issued : Profiled fixture.recipe)
   actual : ActualHeader fixture observed.failedRow.row
   headerEq : actual.header = initial.header
   invocation : Staging.Recursive.Scope
-  plain : PlainFault initial.header initial.header invocation ⟨[]⟩ []
-    (.uninitializedLocation (nextLocation ⟨[]⟩)) (appendWord ⟨[]⟩ none)
+  plain : PlainFault initial.header initial.header invocation ⟨[], default⟩ []
+    (.uninitializedLocation (nextLocation ⟨[], default⟩)) (appendWord ⟨[], default⟩ none)
   forward :
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ []
-      (.fault (.semantic (.uninitializedLocation (nextLocation ⟨[]⟩)))) (appendWord ⟨[]⟩ none) ∧
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ []
+      (.fault (.semantic (.uninitializedLocation (nextLocation ⟨[], default⟩)))) (appendWord ⟨[], default⟩ none) ∧
       SelectedCompilationPublicSessionFailureForward.FailureForwardAt (entries := []) issued.catalog.rows
         initial.header issued.initial issued.support.profile fixture.recipe
-        (.semantic (.uninitializedLocation (nextLocation ⟨[]⟩))) started.call (appendWord ⟨[]⟩ none)) ∨
+        (.semantic (.uninitializedLocation (nextLocation ⟨[], default⟩))) started.call (appendWord ⟨[], default⟩ none)) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued started.call initial invocation []
 
 theorem scalar_from_source
@@ -212,9 +212,9 @@ theorem scalar_from_source
   obtain ⟨rawD, function, sourceAt⟩ :=
     (CallableIndexedOwnedPreparedFiniteNamedInventories.source_receipts issued.catalog.rows).receipts
       initial.header initial.start.selected.member
-  have plain : PlainValue initial.header initial.header invocation ⟨[]⟩ [.word seed] (.word seed)
-      (appendWord ⟨[]⟩ (some (.word seed))) := by
-    have trace := Tests.SourceCoreSelectedLexicalOrdinaryTraces.ActualHeader.identity_plain actual (actualEq.symm ▸ sourceAt) initial.header invocation ⟨[]⟩ seed
+  have plain : PlainValue initial.header initial.header invocation ⟨[], default⟩ [.word seed] (.word seed)
+      (appendWord ⟨[], default⟩ (some (.word seed))) := by
+    have trace := Tests.SourceCoreSelectedLexicalOrdinaryTraces.ActualHeader.identity_plain actual (actualEq.symm ▸ sourceAt) initial.header invocation ⟨[], default⟩ seed
     simpa only [actualEq] using trace
   have simple : ∀ value ∈ ([.word seed] : List SourceCorePublicValues.Value),
       SourceCoreIndexedSession.SimplePublic value := by
@@ -242,9 +242,9 @@ theorem fault_from_source
   obtain ⟨rawD, function, sourceAt⟩ :=
     (CallableIndexedOwnedPreparedFiniteNamedInventories.source_receipts issued.catalog.rows).receipts
       initial.header initial.start.selected.member
-  have plain : PlainFault initial.header initial.header invocation ⟨[]⟩ []
-      (.uninitializedLocation (nextLocation ⟨[]⟩)) (appendWord ⟨[]⟩ none) := by
-    have trace := Tests.SourceCoreSelectedLexicalOrdinaryTraces.ActualHeader.failed_plain actual (actualEq.symm ▸ sourceAt) initial.header invocation ⟨[]⟩
+  have plain : PlainFault initial.header initial.header invocation ⟨[], default⟩ []
+      (.uninitializedLocation (nextLocation ⟨[], default⟩)) (appendWord ⟨[], default⟩ none) := by
+    have trace := Tests.SourceCoreSelectedLexicalOrdinaryTraces.ActualHeader.failed_plain actual (actualEq.symm ▸ sourceAt) initial.header invocation ⟨[], default⟩
     simpa only [actualEq] using trace
   have simple : ∀ value ∈ ([] : List SourceCorePublicValues.Value),
       SourceCoreIndexedSession.SimplePublic value := by intro value member; cases member
@@ -254,7 +254,7 @@ theorem fault_from_source
     exact .nil
   exact ⟨issued, ⟨⟨initial, actual, actualEq, invocation, plain,
     SelectedCompilationStageClosedInitialForward.fault issued started.call initial simple inputTypes .nil
-      (.uninitializedLocation (nextLocation ⟨[]⟩)) plain⟩⟩⟩
+      (.uninitializedLocation (nextLocation ⟨[], default⟩)) plain⟩⟩⟩
 
 end Tests.SourceCoreSelectedLexicalSourceFirst
 end
@@ -343,7 +343,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedProgram fi
       ∃ failure : Staging.Recursive.Failure,
         SourceCall support support.failedHeader.header
           (RecursiveStageRegistry.scope stages.sidecar [] support.failedHeader.header.function)
-          ⟨[]⟩ [] (.fault failure) state.heap := by
+          ⟨[], default⟩ [] (.fault failure) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled
       (CallableIndexedOwnedPublicFaultReceiverTables.issued_of_runSource receiver.executed))
@@ -518,11 +518,11 @@ def SequenceMeaning {fixture : CompiledFixture} {observed : ObservedProgram fixt
     ∃ initial : RetainedState support sequence.first.returned [],
     ∃ final : RetainedState support sequence.next.completion.session [],
     ∃ location parameterLocation,
-      Dynamic.Heap.Allocates ⟨[]⟩ .word none location initial.heap ∧
+      Dynamic.Heap.Allocates ⟨[], default⟩ .word none location initial.heap ∧
       Dynamic.Heap.Reads initial.heap location {type := .word, value := none} ∧
       Dynamic.Heap.Allocates initial.heap .word (some (.word seed)) parameterLocation final.heap ∧
       Dynamic.Heap.Reads final.heap location {type := .word, value := none} ∧
-      SourceCall support support.failedHeader.header failedScope ⟨[]⟩ []
+      SourceCall support support.failedHeader.header failedScope ⟨[], default⟩ []
         (.fault (.semantic (.uninitializedLocation location))) initial.heap ∧
       SourceCall support support.identityHeader.header identityScope initial.heap [.word seed]
         (.value (.word seed)) final.heap
@@ -594,7 +594,7 @@ private theorem forward_failure {fixture : CompiledFixture} {observed : Observed
     {receiver : ObservedReceiver fixture observed} {support : PublicSupports receiver}
     (first : ObservedPublicRun fixture observed)
     {invocation : Staging.Recursive.Scope} {failure : Staging.Recursive.Failure} {after : Dynamic.Heap}
-    (trace : SourceCall support support.failedHeader.header invocation ⟨[]⟩ [] (.fault failure) after) :
+    (trace : SourceCall support support.failedHeader.header invocation ⟨[], default⟩ [] (.fault failure) after) :
     ForwardFailureAt support first failure after := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled
@@ -655,11 +655,11 @@ theorem sequence_forward_meaning (fixture : CompiledFixture) (observed : Observe
       ∃ initial : RetainedState support sequence.first.returned [],
       ∃ final : RetainedState support sequence.next.completion.session [],
       ∃ location parameterLocation,
-        Dynamic.Heap.Allocates ⟨[]⟩ .word none location initial.heap ∧
+        Dynamic.Heap.Allocates ⟨[], default⟩ .word none location initial.heap ∧
         Dynamic.Heap.Reads initial.heap location {type := .word, value := none} ∧
         Dynamic.Heap.Allocates initial.heap .word (some (.word seed)) parameterLocation final.heap ∧
         Dynamic.Heap.Reads final.heap location {type := .word, value := none} ∧
-        SourceCall support support.failedHeader.header failedScope ⟨[]⟩ []
+        SourceCall support support.failedHeader.header failedScope ⟨[], default⟩ []
           (.fault (.semantic (.uninitializedLocation location))) initial.heap ∧
         SourceCall support support.identityHeader.header identityScope initial.heap [.word seed]
           (.value (.word seed)) final.heap ∧

@@ -848,38 +848,38 @@ example : ∃ types, Tree source Child [] [id 0, id 1] types [code true, code fa
 private theorem run : runStateful 100 (.initial packed.expression [.integer 900] []) = .done output [] := by cbv
 
 private theorem source_trace (program : SourceSemantics.Program) :
-    Trace program context [] source [] ⟨[]⟩ [id 0, id 1, id 2]
-      (.ok [.bool true, .bool false, .bool true]) ⟨[]⟩ := by
+    Trace program context [] source [] ⟨[], default⟩ [id 0, id 1, id 2]
+      (.ok [.bool true, .bool false, .bool true]) ⟨[], default⟩ := by
   have first : Literals.Tree source (id 0) (.bool true) 1 :=
     .bool (lookupExpression?_sound (show source.lookupExpression? (id 0) = some (node 0 true) by cbv)) rfl rfl rfl rfl
   have second : Literals.Tree source (id 1) (.bool false) 1 :=
     .bool (lookupExpression?_sound (show source.lookupExpression? (id 1) = some (node 1 false) by cbv)) rfl rfl rfl rfl
   have third : Literals.Tree source (id 2) (.bool true) 1 :=
     .bool (lookupExpression?_sound (show source.lookupExpression? (id 2) = some (node 2 true) by cbv)) rfl rfl rfl rfl
-  exact .values (.cons (first.source_evaluates program context [] [] ⟨[]⟩)
-    (.cons (second.source_evaluates program context [] [] ⟨[]⟩)
-      (.cons (third.source_evaluates program context [] [] ⟨[]⟩) .nil)))
+  exact .values (.cons (first.source_evaluates program context [] [] ⟨[], default⟩)
+    (.cons (second.source_evaluates program context [] [] ⟨[], default⟩)
+      (.cons (third.source_evaluates program context [] [] ⟨[], default⟩) .nil)))
 
 example (program : SourceSemantics.Program) : ∃ value finalStore finalMap finalWorld required,
     (∀ fuel, required ≤ fuel → runStateful fuel
       (.initial (packed.expression.rename (Renaming.insertion 0)) [.integer 900] []) = .done value finalStore) ∧
     Result model finalMap finalWorld [.bool, .bool, .bool] [code true, code false, code true]
       (fun _ _ => False) (.ok [.bool true, .bool false, .bool true]) value ∧
-    GenericHeap.HeapRepresents model finalMap finalWorld ⟨[]⟩ finalStore ∧
+    GenericHeap.HeapRepresents model finalMap finalWorld ⟨[], default⟩ finalStore ∧
     LocationMap.Extends [] finalMap ∧ WorldExtends [] finalWorld ∧
-    AdministrativePreserved [] [] finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ ⟨[]⟩ :=
+    AdministrativePreserved [] [] finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ ⟨[], default⟩ :=
   tree.preserves_sufficient_fuel (leaf_preserves program) (.nil .nil) .empty .nil
     (by intro index value impossible; simp at impossible) (source_trace program)
 
 /-- The Core execution constructs the source vector trace even with an extra
 raw administrative environment slot. No source trace is supplied here. -/
 example (program : SourceSemantics.Program) : ∃ outcome after finalMap finalWorld,
-    Trace program context [] source [] ⟨[]⟩ [id 0, id 1, id 2] outcome after ∧
+    Trace program context [] source [] ⟨[], default⟩ [id 0, id 1, id 2] outcome after ∧
     Result model finalMap finalWorld [.bool, .bool, .bool] [code true, code false, code true]
       (fun _ _ => False) outcome output ∧
     GenericHeap.HeapRepresents model finalMap finalWorld after [] ∧
     LocationMap.Extends [] finalMap ∧ WorldExtends [] finalWorld ∧
-    AdministrativePreserved [] [] finalMap [] ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ after := by
+    AdministrativePreserved [] [] finalMap [] ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ after := by
   apply tree.reflects (leaf_reflects program) (canonical := []) (ξ := Renaming.insertion 0)
     (.nil .nil) .empty .nil (by intro index value impossible; simp at impossible)
   simpa [packed, code, SourceCoreCalls.packArguments, LocalSequence.pair, LanguageResult.bind,
@@ -1302,12 +1302,12 @@ private def admin : Core.Value := .closure .unit .unit .unit []
 private def adminType : Core.Ty := .function .unit .unit
 private def initialWorld : Core.StoreTyping := [adminType]
 private def initialStore : Core.Store := [admin]
-private theorem initialHeap : DataHeap.HeapRepresents catalog signatures [] initialWorld ⟨[]⟩ initialStore :=
+private theorem initialHeap : DataHeap.HeapRepresents catalog signatures [] initialWorld ⟨[], default⟩ initialStore :=
   DataHeap.HeapRepresents.empty.allocate_administrative (.closure .nil .unit)
 private theorem initialEnv : DataHeap.EnvRepresents catalog [] initialWorld [] [] [] [] := .nil .nil
 private def finalWorld : Core.StoreTyping := [adminType, Core.OptionalCell.cellType (.namedData ⟨0⟩)]
 private def finalStore : Core.Store := [admin, .inRight .unit (coreBox 7)]
-private def finalHeap : Dynamic.Heap := ⟨[⟨nominal, some (sourceBox 7), none⟩]⟩
+private def finalHeap : Dynamic.Heap := ⟨[⟨nominal, some (sourceBox 7), none⟩], default⟩
 
 /-- Source location zero maps to Core location one. The hidden Core slot does
 not add an entry to the source environment. -/
@@ -1321,7 +1321,7 @@ example : Core.RuntimeStoreHasTypes finalWorld finalStore catalog.definitions :=
 example : GeneralHeap.AdministrativePreserved [] initialStore [1] finalStore :=
   GeneralHeap.AdministrativePreserved.allocate [] initialStore (.inRight .unit (coreBox 7))
 
-private def updatedHeap : Dynamic.Heap := ⟨[⟨nominal, some (sourceBox 9), none⟩]⟩
+private def updatedHeap : Dynamic.Heap := ⟨[⟨nominal, some (sourceBox 9), none⟩], default⟩
 example : ∃ updated, finalStore.write? 1 (.inRight .unit (coreBox 9)) = some updated ∧
     DataHeap.HeapRepresents catalog signatures [1] finalWorld updatedHeap updated ∧
     GeneralHeap.AdministrativePreserved [1] finalStore [1] updated :=
@@ -2163,7 +2163,7 @@ example : ValueRep catalog signatures emptyFunctions [4, 8] [.word, .integer]
 
 /-- The full payload model uses the same source/Core location map API. -/
 example : GenericHeap.HeapRepresents model [0] [OptionalCell.cellType (.namedData ⟨0⟩)]
-    ⟨[⟨boxType, some sourceValue, none⟩]⟩ [.inRight .unit coreValue] := by
+    ⟨[⟨boxType, some sourceValue, none⟩], default⟩ [.inRight .unit coreValue] := by
   exact (GenericHeap.HeapRepresents.empty.allocate (.initialized represented) .append).1
 
 /-- A missing mapping default is still authenticated through the actual raw
@@ -2547,7 +2547,7 @@ private theorem layouts : CatalogLayouts catalog := by
   constructor <;> intros <;> contradiction
 private def prepared : Prepared := ⟨⟨.integer, .integer, .integer, [], none⟩, [], [], Word.zero⟩
 private def cell : Dynamic.Cell := ⟨.integer, some (.integer 7), none⟩
-private def heap : Dynamic.Heap := ⟨[cell]⟩
+private def heap : Dynamic.Heap := ⟨[cell], default⟩
 private def world : StoreTyping := [.sum .unit .integer, .integer]
 private def store : Store := [.inRight .unit (.integer 7), .integer 900]
 private def argument : Value := .pair (.inRight .unit (.integer 7)) (.pair .unit (.integer 55))
@@ -2555,7 +2555,7 @@ private def environment : Environment := [.cellRef (.sum .unit .integer) 0, .cel
 private def context : Core.Context := [.cell (.sum .unit .integer), .cell (.sum .unit .integer),
   .product (.sum .unit .integer) (.product .unit .integer)]
 private theorem related : HeapRepresents model [0] world heap store := by
-  have empty : HeapRepresents model [] [] ⟨[]⟩ [] := .empty
+  have empty : HeapRepresents model [] [] ⟨[], default⟩ [] := .empty
   have represented : model.Represents [] [] .integer (.integer 7) (.integer 7) .integer := .integer 7
   exact (empty.allocate (.initialized represented) .append).1.allocate_administrative .integer
 private theorem environmentTyped : RuntimeEnvironmentHasTypes world environment context catalog.definitions :=

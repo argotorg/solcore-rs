@@ -551,10 +551,10 @@ theorem LambdaShape.body_applies {source : TypedSource} (shape : LambdaShape sou
     Dynamic.CallableApplies program context callerEvidence evidence before
       (.closure ((shape.descriptor definitionContext captured).instantiate substitution evidence))
       [argument] (resultValue argument flag)
-      ⟨copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}]⟩ := by
+      { copied with cells := copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}] } := by
   let function := (shape.descriptor definitionContext captured).instantiate substitution evidence
   let parameter := shape.parameter.applySubstitution substitution
-  let after : Dynamic.Heap := ⟨copied.cells ++ [{type := parameter.scheme.body, value := some argument}]⟩
+  let after : Dynamic.Heap := { copied with cells := copied.cells ++ [{type := parameter.scheme.body, value := some argument}] }
   have allocation : Dynamic.Heap.Allocates copied parameter.scheme.body (some argument) ⟨copied.cells.length⟩ after := .append
   have parameters : ∃ types callContext,
       MonoBindersExtend function.source.owner function.context function.parameters types callContext := by
@@ -636,7 +636,7 @@ theorem LambdaShape.invoke {source : TypedSource} (shape : LambdaShape source)
     {entry : Dynamic.Environment} {copied : Dynamic.Heap}
     (copy : Dynamic.EnvironmentCopies (source.applySubstitution substitution) captured argumentsHeap entry copied) :
     Dynamic.ExpressionEvaluates program context evidence source environment before call.node.id
-      (resultValue argument flag) ⟨copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}]⟩ := by
+      (resultValue argument flag) { copied with cells := copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}] } := by
   have callee : Dynamic.ExpressionEvaluates program context evidence source environment before
       call.callee.node.id
       (.closure ((shape.descriptor definitionContext captured).instantiate substitution
@@ -751,7 +751,7 @@ theorem LambdaShape.invoke_from_typed {source : TypedSource} (shape : LambdaShap
     (copy : Dynamic.EnvironmentCopies (source.applySubstitution [(shape.typeVariable, type)]) captured
       argumentsHeap entry copied) :
     Dynamic.ExpressionEvaluates program context evidence source environment before call.node.id
-      (resultValue argument flag) ⟨copied.cells ++ [{type := (shape.parameter.applySubstitution [(shape.typeVariable, type)]).scheme.body, value := some argument}]⟩ := by
+      (resultValue argument flag) { copied with cells := copied.cells ++ [{type := (shape.parameter.applySubstitution [(shape.typeVariable, type)]).scheme.body, value := some argument}] } := by
   have wellformed := descriptor_scheme_of_typed runtime.graph.nodeOccurrencesUnique
     call.callee.found call.callee.form typed locals lookup read descriptor
   have descriptorTyped := ((heapTyped cell read.member).generalized_inv descriptor).2
@@ -835,9 +835,9 @@ theorem StoredLambda.invoke {program : SourceSemantics.Program} {source : TypedS
 descriptor over the copies. -/
 def closureHeap {source : TypedSource} (shape : LambdaShape source) (context : SourceSemantics.Context)
     (environment : Dynamic.Environment) (before : Dynamic.Heap) : Dynamic.Heap :=
-  ⟨(copies source environment before).2.cells ++
+  { (copies source environment before).2 with cells := (copies source environment before).2.cells ++
     [{type := shape.binder.scheme.body, value := none,
-      generalized := some (shape.descriptor context (copies source environment before).1)}]⟩
+      generalized := some (shape.descriptor context (copies source environment before).1)}] }
 
 theorem closureHeap_appends {source : TypedSource} (shape : LambdaShape source) (context : SourceSemantics.Context)
     (environment : Dynamic.Environment) (before : Dynamic.Heap) :
@@ -971,7 +971,7 @@ theorem SelectedInventory.statements (selected : SelectedInventory fixture row)
   roots_injective (selected.packet.header.agreement.roots.symm.trans shape.roots)
 
 def flagHeap (before : Dynamic.Heap) (flag : Bool) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .bool, value := some (.bool flag)}]⟩
+  { before with cells := before.cells ++ [{type := .bool, value := some (.bool flag)}] }
 
 def flagEnvironment (binder : TypedBinder) (before : Dynamic.Heap) : Dynamic.Environment :=
   [(binder.id, ⟨before.cells.length⟩)]
@@ -1208,7 +1208,7 @@ structure InitialForward (selected : SelectedInventory fixture row)
   origin : CallableIndexedOwnedPublicFaultReceivers.Receiver fixture.original.recipe.compiled.indexed
   initial : CellAwarePublicInitialStart.Ready callableProfile origin.result.context.registry
     (CallableIndexedOwnedPublicDecodedCallFaults.faults origin.result.diagnostics) start [.bool flag]
-  source : SourceTrace selected shape ⟨[]⟩ flag
+  source : SourceTrace selected shape ⟨[], default⟩ flag
   forward : CellAwarePublicNamedForward.ValueForward callableProfile
     (completion := initial.receiving) (header := selected.packet.header)
     (bodyRegistry := origin.result.context.registry)
@@ -1247,7 +1247,7 @@ theorem initial_from_source (selected : SelectedInventory fixture row)
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[]⟩ flag initial.heapTyped
+  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[], default⟩ flag initial.heapTyped
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   have forward := CellAwarePublicNamedForward.first_value callableProfile initial.issued initial.extension
     prepared selected.packet.aligned fixture.ready diagnostic typing.wellFormed
@@ -2172,9 +2172,9 @@ theorem LambdaShape.body_applies {source : TypedSource} (shape : LambdaShape sou
   let parameter := shape.parameter.applySubstitution substitution
   let unused := shape.unused.applySubstitution substitution
   let copied := shape.copied.applySubstitution substitution
-  let bound : Dynamic.Heap := ⟨copiedHeap.cells ++ [{type := parameter.scheme.body, value := some argument}]⟩
-  let middle : Dynamic.Heap := ⟨bound.cells ++ [{type := unused.scheme.body, value := none}]⟩
-  let after : Dynamic.Heap := ⟨middle.cells ++ [{type := copied.scheme.body, value := some argument}]⟩
+  let bound : Dynamic.Heap := { copiedHeap with cells := copiedHeap.cells ++ [{type := parameter.scheme.body, value := some argument}] }
+  let middle : Dynamic.Heap := { bound with cells := bound.cells ++ [{type := unused.scheme.body, value := none}] }
+  let after : Dynamic.Heap := { middle with cells := middle.cells ++ [{type := copied.scheme.body, value := some argument}] }
   let parameterEnv := (parameter.id,⟨copiedHeap.cells.length⟩)::entry
   let unusedEnv := (unused.id,⟨bound.cells.length⟩)::parameterEnv
   let localEnv := (copied.id,⟨middle.cells.length⟩)::unusedEnv
@@ -2549,9 +2549,9 @@ theorem StoredLambda.invoke {program : SourceSemantics.Program} {source : TypedS
 descriptor over the copies. -/
 def closureHeap {source : TypedSource} (shape : LambdaShape source) (context : SourceSemantics.Context)
     (environment : Dynamic.Environment) (before : Dynamic.Heap) : Dynamic.Heap :=
-  ⟨(copies source environment before).2.cells ++
+  { (copies source environment before).2 with cells := (copies source environment before).2.cells ++
     [{type := shape.binder.scheme.body, value := none,
-      generalized := some (shape.descriptor context (copies source environment before).1)}]⟩
+      generalized := some (shape.descriptor context (copies source environment before).1)}] }
 
 theorem closureHeap_appends {source : TypedSource} (shape : LambdaShape source) (context : SourceSemantics.Context)
     (environment : Dynamic.Environment) (before : Dynamic.Heap) :
@@ -2685,7 +2685,7 @@ theorem SelectedInventory.statements (selected : SelectedInventory fixture row)
   roots_injective (selected.packet.header.agreement.roots.symm.trans shape.roots)
 
 def flagHeap (before : Dynamic.Heap) (flag : Bool) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .bool, value := some (.bool flag)}]⟩
+  { before with cells := before.cells ++ [{type := .bool, value := some (.bool flag)}] }
 
 def flagEnvironment (binder : TypedBinder) (before : Dynamic.Heap) : Dynamic.Environment :=
   [(binder.id, ⟨before.cells.length⟩)]
@@ -2922,7 +2922,7 @@ structure InitialForward (selected : SelectedInventory fixture row)
   origin : CallableIndexedOwnedPublicFaultReceivers.Receiver fixture.original.recipe.compiled.indexed
   initial : CellAwarePublicInitialStart.Ready callableProfile origin.result.context.registry
     (CallableIndexedOwnedPublicDecodedCallFaults.faults origin.result.diagnostics) start [.bool flag]
-  source : SourceTrace selected shape ⟨[]⟩ flag
+  source : SourceTrace selected shape ⟨[], default⟩ flag
   forward : CellAwarePublicNamedForward.ValueForward callableProfile
     (completion := initial.receiving) (header := selected.packet.header)
     (bodyRegistry := origin.result.context.registry)
@@ -2961,7 +2961,7 @@ theorem initial_from_source (selected : SelectedInventory fixture row)
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[]⟩ flag initial.heapTyped
+  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[], default⟩ flag initial.heapTyped
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   have forward := CellAwarePublicNamedForward.first_value callableProfile initial.issued initial.extension
     prepared selected.packet.aligned fixture.ready diagnostic typing.wellFormed

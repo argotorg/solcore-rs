@@ -63,14 +63,14 @@ structure Shape (source : TypedSource) where
 def capturedCell (word : Word) : Dynamic.Cell := {type := .word, value := some (.word word)}
 
 /-- The factory's parameter cell. -/
-def parameterHeap (word : Word) : Dynamic.Heap := ⟨[capturedCell word]⟩
+def parameterHeap (word : Word) : Dynamic.Heap := ⟨[capturedCell word], default⟩
 
 /-- The parameter cell and the closure's snapshot of it. -/
-def capturedHeap (word : Word) : Dynamic.Heap := ⟨[capturedCell word, capturedCell word]⟩
+def capturedHeap (word : Word) : Dynamic.Heap := ⟨[capturedCell word, capturedCell word], default⟩
 
 /-- A call appends its own copy of the snapshot. -/
 def calledHeap (word : Word) : Dynamic.Heap :=
-  ⟨[capturedCell word, capturedCell word, capturedCell word]⟩
+  ⟨[capturedCell word, capturedCell word, capturedCell word], default⟩
 
 def capturedFunction {compiled : SourceCoreUnifiedCompilation.Compiled}
     (header : Header compiled (Program.ofChecked compiled.sourceProgram))
@@ -106,19 +106,19 @@ theorem input_types : header.types = [.word] := by
 lambda, which copies the parameter cell into the closure's snapshot. -/
 theorem factory_plain {rawD : SourceTypedRuntime.RuntimeEvidenceEnvironment} {global : Dynamic.GlobalFunction}
     (sourceAt : NamedSourceAt header rawD global) (invocation : Staging.Recursive.Scope) (word : Word) :
-    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[]⟩ [.word word]
+    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[], default⟩ [.word word]
       (.closure (capturedFunction header shape)) (capturedHeap word) := by
   have params : header.function.parameters = [shape.binder] :=
     header.parameters.trans (header.inputs.symm.trans shape.inputs)
-  have allocated : Dynamic.Heap.Allocates ⟨[]⟩ shape.binder.scheme.body
+  have allocated : Dynamic.Heap.Allocates ⟨[], default⟩ shape.binder.scheme.body
       (some (.word word)) ⟨0⟩ (parameterHeap word) := by
     rw [shape.binderType]
     exact .append
-  have bound : Dynamic.BindersAllocate [] ⟨[]⟩ header.function.parameters [.word word]
+  have bound : Dynamic.BindersAllocate [] ⟨[], default⟩ header.function.parameters [.word word]
       [(shape.binder.id, ⟨0⟩)] (parameterHeap word) := by
     rw [params]
     exact .cons allocated (.nil _ _)
-  have stored : Dynamic.Heap.Allocates ⟨[]⟩ .word (some (.word word)) ⟨0⟩ (parameterHeap word) := .append
+  have stored : Dynamic.Heap.Allocates ⟨[], default⟩ .word (some (.word word)) ⟨0⟩ (parameterHeap word) := .append
   have snapshot : Dynamic.EnvironmentCopies header.function.source [(shape.binder.id, ⟨0⟩)]
       (parameterHeap word) [(shape.binder.id, ⟨1⟩)] (capturedHeap word) :=
     .copied shape.binderCopied stored.reads_new .append (.nil _)
@@ -259,7 +259,7 @@ ordinary read of a call's copy drives the closed direct public theorem. -/
 theorem initial_source_first (shape : Shape initial.header.function.source)
     (resultType : initial.header.function.resultType = .function .unit .word)
     (invocation : Staging.Recursive.Scope) :
-    PlainValue initial.header initial.header invocation ⟨[]⟩ [.word word]
+    PlainValue initial.header initial.header invocation ⟨[], default⟩ [.word word]
       (.closure (capturedFunction initial.header shape)) (capturedHeap word) ∧
     (ForwardChain issued word call initial shape invocation ∨
       SelectedCompilationStageClosedInitialForward.StageStopped issued call initial invocation [.word word]) := by
@@ -297,7 +297,7 @@ theorem initial_source_first (shape : Shape initial.header.function.source)
 and its ordered collection of callable leaves. -/
 theorem initial_whole_output (shape : Shape initial.header.function.source)
     (invocation : Staging.Recursive.Scope) :
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ [.word word]
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ [.word word]
         (.value (.closure (capturedFunction initial.header shape))) (capturedHeap word) ∧
       SelectedCompilationStageClosedDirectForward.Output.ForwardAt issued.catalog.rows initial.header
         issued.initial issued.support.profile recipe [] initial.header.function.resultType call.checkpoint
@@ -514,11 +514,11 @@ def observeStarted (fixture : Fixture) : IO (Started fixture) := do
 theorem from_source (fixture : Fixture) (started : Started fixture) :
     ∃ (issued : Profiled fixture.recipe) (initial : Initial issued.toIssued started.call)
       (shape : Shape initial.header.function.source),
-      ∀ invocation, PlainValue initial.header initial.header invocation ⟨[]⟩ [.word seed]
+      ∀ invocation, PlainValue initial.header initial.header invocation ⟨[], default⟩ [.word seed]
         (.closure (capturedFunction initial.header shape)) (capturedHeap seed) ∧
         (ForwardChain issued seed started.call initial shape invocation ∨
           SelectedCompilationStageClosedInitialForward.StageStopped issued started.call initial invocation [.word seed]) ∧
-        ((SourceCall initial.header initial.header invocation ⟨[]⟩ [.word seed]
+        ((SourceCall initial.header initial.header invocation ⟨[], default⟩ [.word seed]
             (.value (.closure (capturedFunction initial.header shape))) (capturedHeap seed) ∧
           SelectedCompilationStageClosedDirectForward.Output.ForwardAt issued.catalog.rows initial.header
             issued.initial issued.support.profile fixture.recipe [] initial.header.function.resultType started.call.checkpoint
@@ -623,14 +623,14 @@ structure Shape (source : TypedSource) where
 def capturedCell (flag : Bool) : Dynamic.Cell := {type := .bool, value := some (.bool flag)}
 
 /-- The factory's parameter cell. -/
-def parameterHeap (flag : Bool) : Dynamic.Heap := ⟨[capturedCell flag]⟩
+def parameterHeap (flag : Bool) : Dynamic.Heap := ⟨[capturedCell flag], default⟩
 
 /-- The parameter cell and the closure's snapshot of it. -/
-def capturedHeap (flag : Bool) : Dynamic.Heap := ⟨[capturedCell flag, capturedCell flag]⟩
+def capturedHeap (flag : Bool) : Dynamic.Heap := ⟨[capturedCell flag, capturedCell flag], default⟩
 
 /-- A call appends its own copy of the snapshot. -/
 def calledHeap (flag : Bool) : Dynamic.Heap :=
-  ⟨[capturedCell flag, capturedCell flag, capturedCell flag]⟩
+  ⟨[capturedCell flag, capturedCell flag, capturedCell flag], default⟩
 
 def capturedFunction {compiled : SourceCoreUnifiedCompilation.Compiled}
     (header : Header compiled (Program.ofChecked compiled.sourceProgram))
@@ -666,19 +666,19 @@ theorem input_types : header.types = [.bool] := by
 lambda, which copies the parameter cell into the closure's snapshot. -/
 theorem factory_plain {rawD : SourceTypedRuntime.RuntimeEvidenceEnvironment} {global : Dynamic.GlobalFunction}
     (sourceAt : NamedSourceAt header rawD global) (invocation : Staging.Recursive.Scope) (flag : Bool) :
-    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[]⟩ [.bool flag]
+    RecursiveNamedPublicPhysicalSessionState.PlainValue header header invocation ⟨[], default⟩ [.bool flag]
       (.closure (capturedFunction header shape)) (capturedHeap flag) := by
   have params : header.function.parameters = [shape.binder] :=
     header.parameters.trans (header.inputs.symm.trans shape.inputs)
-  have allocated : Dynamic.Heap.Allocates ⟨[]⟩ shape.binder.scheme.body
+  have allocated : Dynamic.Heap.Allocates ⟨[], default⟩ shape.binder.scheme.body
       (some (.bool flag)) ⟨0⟩ (parameterHeap flag) := by
     rw [shape.binderType]
     exact .append
-  have bound : Dynamic.BindersAllocate [] ⟨[]⟩ header.function.parameters [.bool flag]
+  have bound : Dynamic.BindersAllocate [] ⟨[], default⟩ header.function.parameters [.bool flag]
       [(shape.binder.id, ⟨0⟩)] (parameterHeap flag) := by
     rw [params]
     exact .cons allocated (.nil _ _)
-  have stored : Dynamic.Heap.Allocates ⟨[]⟩ .bool (some (.bool flag)) ⟨0⟩ (parameterHeap flag) := .append
+  have stored : Dynamic.Heap.Allocates ⟨[], default⟩ .bool (some (.bool flag)) ⟨0⟩ (parameterHeap flag) := .append
   have snapshot : Dynamic.EnvironmentCopies header.function.source [(shape.binder.id, ⟨0⟩)]
       (parameterHeap flag) [(shape.binder.id, ⟨1⟩)] (capturedHeap flag) :=
     .copied shape.binderCopied stored.reads_new .append (.nil _)
@@ -705,7 +705,7 @@ theorem factory_plain {rawD : SourceTypedRuntime.RuntimeEvidenceEnvironment} {gl
       (sourceAt.dictionary ▸ sourceAt.frame.covers) (sourceAt.dictionary ▸ invoked)⟩
 
 def appendBool (before : Dynamic.Heap) (flag : Bool) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .bool, value := some (.bool flag)}]⟩
+  { before with cells := before.cells ++ [{type := .bool, value := some (.bool flag)}] }
 
 /-- The numeric literal uses its original requirement and complete solved ledger. -/
 theorem word_plain {program : SourceSemantics.Program} {function : CheckedFunction}
@@ -1279,7 +1279,7 @@ ordinary read drives the closed direct public theorem. -/
 theorem initial_source_first (keepFacts : HeaderFacts fixture.keep.named.specialized fixture.dictionary keepHeader) (makeFacts : HeaderFacts fixture.make.named.specialized fixture.available initial.header)
     (resultType : initial.header.function.resultType = .function .unit .word)
     (invocation : Staging.Recursive.Scope) :
-    PlainValue initial.header initial.header invocation ⟨[]⟩ [.bool flag]
+    PlainValue initial.header initial.header invocation ⟨[], default⟩ [.bool flag]
       (.closure (capturedFunction initial.header (fixture.shapeAt makeFacts))) (capturedHeap flag) ∧
     (ForwardChain fixture issued flag call initial makeFacts invocation ∨
       SelectedCompilationStageClosedInitialForward.StageStopped issued call initial invocation [.bool flag]) := by
@@ -1317,7 +1317,7 @@ theorem initial_source_first (keepFacts : HeaderFacts fixture.keep.named.special
 and its ordered collection of callable leaves. -/
 theorem initial_whole_output (makeFacts : HeaderFacts fixture.make.named.specialized fixture.available initial.header)
     (invocation : Staging.Recursive.Scope) :
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ [.bool flag]
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ [.bool flag]
         (.value (.closure (capturedFunction initial.header (fixture.shapeAt makeFacts)))) (capturedHeap flag) ∧
       SelectedCompilationStageClosedDirectForward.Output.ForwardAt issued.catalog.rows initial.header
         issued.initial issued.support.profile fixture.recipe [] initial.header.function.resultType call.checkpoint
@@ -1382,11 +1382,11 @@ Both ordinary traces are constructed before either target call is resumed. -/
 theorem from_source (fixture : Fixture) (flag : Bool) (started : Started fixture flag) :
     ∃ (issued : Profiled fixture.recipe) (initial : Initial issued.toIssued started.call)
       (makeFacts : HeaderFacts fixture.make.named.specialized fixture.available initial.header),
-      ∀ invocation, PlainValue initial.header initial.header invocation ⟨[]⟩ [.bool flag]
+      ∀ invocation, PlainValue initial.header initial.header invocation ⟨[], default⟩ [.bool flag]
         (.closure (capturedFunction initial.header (fixture.shapeAt makeFacts))) (capturedHeap flag) ∧
         (ForwardChain fixture issued flag started.call initial makeFacts invocation ∨
           SelectedCompilationStageClosedInitialForward.StageStopped issued started.call initial invocation [.bool flag]) ∧
-        ((SourceCall initial.header initial.header invocation ⟨[]⟩ [.bool flag]
+        ((SourceCall initial.header initial.header invocation ⟨[], default⟩ [.bool flag]
             (.value (.closure (capturedFunction initial.header (fixture.shapeAt makeFacts)))) (capturedHeap flag) ∧
           SelectedCompilationStageClosedDirectForward.Output.ForwardAt issued.catalog.rows initial.header
             issued.initial issued.support.profile fixture.recipe [] initial.header.function.resultType started.call.checkpoint
@@ -1826,10 +1826,10 @@ theorem Shape.identity_applies {source : TypedSource} (shape : Shape source)
     Dynamic.CallableApplies program context callerEvidence evidence before
       (.closure ((shape.descriptor definitionContext captured).instantiate substitution evidence))
       [argument] argument
-      ⟨copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}]⟩ := by
+      { copied with cells := copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}] } := by
   let function := (shape.descriptor definitionContext captured).instantiate substitution evidence
   let parameter := shape.parameter.applySubstitution substitution
-  let after : Dynamic.Heap := ⟨copied.cells ++ [{type := parameter.scheme.body, value := some argument}]⟩
+  let after : Dynamic.Heap := { copied with cells := copied.cells ++ [{type := parameter.scheme.body, value := some argument}] }
   have allocation : Dynamic.Heap.Allocates copied parameter.scheme.body (some argument)
       ⟨copied.cells.length⟩ after := .append
   have read : Dynamic.ExpressionEvaluates program
@@ -1910,7 +1910,7 @@ theorem Shape.invoke {source : TypedSource} (shape : Shape source)
     {entry : Dynamic.Environment} {copied : Dynamic.Heap}
     (copy : Dynamic.EnvironmentCopies (source.applySubstitution substitution) captured argumentsHeap entry copied) :
     Dynamic.ExpressionEvaluates program context evidence source environment before call.node.id
-      argument ⟨copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}]⟩ := by
+      argument { copied with cells := copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}] } := by
   have callee : Dynamic.ExpressionEvaluates program context evidence source environment before
       call.callee.node.id
       (.closure ((shape.descriptor definitionContext captured).instantiate substitution
@@ -1984,16 +1984,18 @@ parameter. -/
 def Shape.wordHeap {source : TypedSource} (shape : Shape source)
     (context : SourceSemantics.Context) (environment : Dynamic.Environment)
     (before : Dynamic.Heap) : Dynamic.Heap :=
-  ⟨(copies source (copies source environment before).1 (shape.declaredHeap context environment before)).2.cells ++
-    [{type := (shape.parameter.applySubstitution [(shape.typeVariable, .word)]).scheme.body, value := some (.word (Core.Word.ofNatModulo 11))}]⟩
+  { (copies source (copies source environment before).1 (shape.declaredHeap context environment before)).2
+      with cells := (copies source (copies source environment before).1 (shape.declaredHeap context environment before)).2.cells ++
+    [{type := (shape.parameter.applySubstitution [(shape.typeVariable, .word)]).scheme.body, value := some (.word (Core.Word.ofNatModulo 11))}] }
 
 /-- The Bool call copies the same captures again, then allocates its
 parameter. -/
 def Shape.finalHeap {source : TypedSource} (shape : Shape source)
     (context : SourceSemantics.Context) (environment : Dynamic.Environment)
     (before : Dynamic.Heap) (flag : Bool) : Dynamic.Heap :=
-  ⟨(copies source (copies source environment before).1 (shape.wordHeap context environment before)).2.cells ++
-    [{type := (shape.parameter.applySubstitution [(shape.typeVariable, .bool)]).scheme.body, value := some (.bool flag)}]⟩
+  { (copies source (copies source environment before).1 (shape.wordHeap context environment before)).2
+      with cells := (copies source (copies source environment before).1 (shape.wordHeap context environment before)).2.cells ++
+    [{type := (shape.parameter.applySubstitution [(shape.typeVariable, .bool)]).scheme.body, value := some (.bool flag)}] }
 
 /-- Full independent body trace: the environment copies and principal
 descriptor allocation, Word read, copies and call, Bool read, copies and call,
@@ -2267,7 +2269,7 @@ theorem SelectedInventory.statements (selected : SelectedInventory fixture row)
   roots_injective (selected.packet.header.agreement.roots.symm.trans shape.roots)
 
 def flagHeap (before : Dynamic.Heap) (flag : Bool) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .bool, value := some (.bool flag)}]⟩
+  { before with cells := before.cells ++ [{type := .bool, value := some (.bool flag)}] }
 
 def flagEnvironment (binder : TypedBinder) (before : Dynamic.Heap) : Dynamic.Environment :=
   [(binder.id, ⟨before.cells.length⟩)]
@@ -2614,7 +2616,7 @@ structure InitialForward (selected : SelectedInventory fixture row)
     (publicCheckpoint := started.call.checkpoint)
     (.product (.word (Word.ofNatModulo 11)) (.bool flag))
     ((selected.shape shape).finalHeap selected.packet.header.context
-      (flagEnvironment (selected.shape shape).flag ⟨[]⟩) (flagHeap ⟨[]⟩ flag) flag)
+      (flagEnvironment (selected.shape shape).flag ⟨[], default⟩) (flagHeap ⟨[], default⟩ flag) flag)
 
 /-- Every premise is an original checked/static observation or an actual public
 start. Source execution is constructed inside, before the target is resumed. -/
@@ -2644,7 +2646,7 @@ theorem initial_from_source (selected : SelectedInventory fixture row)
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[]⟩ flag
+  obtain ⟨allocated, final, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[], default⟩ flag
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   have forward := CellAwarePublicNamedForward.first_value callableProfile initial.issued initial.extension
     prepared selected.packet.aligned fixture.ready diagnostic typing.wellFormed
@@ -2715,7 +2717,7 @@ theorem InitialForward.retained (first : InitialForward selected shape firstFlag
           (retained : first.Retained returned.session []),
           outcome = .succeeded returned ∧
           retained.state.heap = (selected.shape shape).finalHeap selected.packet.header.context
-            (flagEnvironment (selected.shape shape).flag ⟨[]⟩) (flagHeap ⟨[]⟩ firstFlag) firstFlag) ∨
+            (flagEnvironment (selected.shape shape).flag ⟨[], default⟩) (flagHeap ⟨[], default⟩ firstFlag) firstFlag) ∨
     first.Stopped := by
   rcases first.forward with success | stopped
   · obtain ⟨capture, value, finalStore, finalMap, finalWorld, requiredExecution, requiredOutput,
@@ -2728,7 +2730,7 @@ theorem InitialForward.retained (first : InitialForward selected shape firstFlag
       artifact := first.start.artifact, session := actual.session,
       mapping := finalMap, world := finalWorld,
       heap := (selected.shape shape).finalHeap selected.packet.header.context
-        (flagEnvironment (selected.shape shape).flag ⟨[]⟩) (flagHeap ⟨[]⟩ firstFlag) firstFlag,
+        (flagEnvironment (selected.shape shape).flag ⟨[], default⟩) (flagHeap ⟨[], default⟩ firstFlag) firstFlag,
       store := finalStore, caller := caller, atSession := atReturned.2.2.2,
       atRecipe := first.start.started.recipe_eq, receiving := first.initial.receiving,
       issued := first.initial.issued, extension := .refl _, registry := registry, history := history
@@ -2881,7 +2883,7 @@ theorem InitialForward.observed_retained
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, sourceTrace⟩ := selected.source_body (selected.shape shape) typing.wellFormed ⟨[]⟩ firstFlag
+  obtain ⟨allocated, final, sourceTrace⟩ := selected.source_body (selected.shape shape) typing.wellFormed ⟨[], default⟩ firstFlag
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   obtain ⟨stagedContext, stagedOutcome, heap, capture, native, store, mapping, world, required, adapted, run, result⟩ :=
     CellAwarePublicNamedSource.checkpoint_has_sufficient_fuel callableProfile first.initial.issued first.initial.extension
@@ -2905,7 +2907,7 @@ theorem InitialForward.observed_retained
       artifact := first.start.artifact, session := actual.session,
       mapping := mapping, world := world,
       heap := (selected.shape shape).finalHeap selected.packet.header.context
-        (flagEnvironment (selected.shape shape).flag ⟨[]⟩) (flagHeap ⟨[]⟩ firstFlag) firstFlag,
+        (flagEnvironment (selected.shape shape).flag ⟨[], default⟩) (flagHeap ⟨[], default⟩ firstFlag) firstFlag,
       store := store, caller := caller, atSession := atReturned.2.2.2,
       atRecipe := first.start.started.recipe_eq, receiving := first.initial.receiving,
       issued := first.initial.issued, extension := .refl _, registry := registry, history := history
@@ -3219,7 +3221,7 @@ open RecursiveNamedPublicPhysicalSessionState (PlainValue PlainFault)
 variable {fixture : CompiledFixture} {observed : ObservedProgram fixture}
 
 def appendWord (before : Dynamic.Heap) (value : Option Dynamic.Value) : Dynamic.Heap :=
-  ⟨before.cells ++ [{ type := .word, value := value }]⟩
+  { before with cells := before.cells ++ [{ type := .word, value := value }] }
 
 def nextLocation (before : Dynamic.Heap) : Dynamic.Location := ⟨before.cells.length⟩
 

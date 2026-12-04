@@ -79,7 +79,7 @@ structure HeapRepresents (catalog : SourceCoreDataCatalog.Catalog) (signatures :
 
 variable {catalog : SourceCoreDataCatalog.Catalog} {signatures : ProgramSignatures}
 
-theorem HeapRepresents.empty : HeapRepresents catalog signatures [] [] ⟨[]⟩ [] := by
+theorem HeapRepresents.empty : HeapRepresents catalog signatures [] [] ⟨[], default⟩ [] := by
   refine ⟨rfl, ?_, Core.RuntimeStoreHasTypes.nil catalog.definitions, ?_⟩
   · intro left right target impossible; simp at impossible
   · intro source target impossible; simp at impossible
@@ -237,7 +237,8 @@ theorem HeapRepresents.write_initialized
       simp only at ordinary projection represented ⊢
       subst_vars
       exact .initialized projection represented
-    obtain ⟨updated, coreWritten, finalRelated⟩ := related.replace reference written replacement
+    obtain ⟨updated, coreWritten, finalRelated⟩ :=
+      related.replace (after := { heap with cells := cells }) reference written replacement
     exact ⟨updated, coreWritten, finalRelated,
       AdministrativePreserved.write (List.mem_of_getElem? reference.mapped) coreWritten⟩
 

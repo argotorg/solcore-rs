@@ -63,7 +63,7 @@ structure AcceptedFirst (selected : SelectedInventory whole row) (word : Word)
     selected.packet.header.function (RecursiveStageRegistry.scope sidecar [] selected.packet.header.function)
   output : ∀ (size : Nat) (environment : Dynamic.Environment) (bound : Dynamic.Heap)
       (finalContext : SourceSemantics.Context) (source : Dynamic.Value) (after : Dynamic.Heap),
-    Dynamic.BindersAllocate [] ⟨[]⟩ selected.packet.header.function.parameters [.word word] environment bound →
+    Dynamic.BindersAllocate [] ⟨[], default⟩ selected.packet.header.function.parameters [.word word] environment bound →
     Staging.Recursive.Size.Statements (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       (SelectedCompilationPhysicalProgramSupport.stages fixture.recipe.compiled) size
       (RecursiveStageRegistry.scope sidecar [] selected.packet.header.function) selected.packet.header.context
@@ -81,7 +81,7 @@ structure AcceptedFirst (selected : SelectedInventory whole row) (word : Word)
   reflects : ∀ fuel (value : Value) (finalStore : Store), start.checkpoint.NativeDone fuel value finalStore →
     ∃ (size : Nat) (environment : Dynamic.Environment) (bound : Dynamic.Heap)
       (finalContext : SourceSemantics.Context) (outcome : Staging.Recursive.BodyOutcome) (after : Dynamic.Heap),
-      Dynamic.BindersAllocate [] ⟨[]⟩ selected.packet.header.function.parameters [.word word] environment bound ∧
+      Dynamic.BindersAllocate [] ⟨[], default⟩ selected.packet.header.function.parameters [.word word] environment bound ∧
       Staging.Recursive.Size.Statements (Program.ofChecked fixture.recipe.compiled.sourceProgram)
         (SelectedCompilationPhysicalProgramSupport.stages fixture.recipe.compiled) size
         (RecursiveStageRegistry.scope sidecar [] selected.packet.header.function) selected.packet.header.context
@@ -99,7 +99,7 @@ theorem accepted_first (selected : SelectedInventory whole row) {called : Declar
     {binder : TypedBinder} (inputs : row.original.function.typedBody.inputs = [binder])
     (scheme : binder.scheme = .mono .word) :
     Nonempty (AcceptedFirst selected word started callableProfile) := by
-  obtain ⟨types, _allocated⟩ := word_parameter selected inputs scheme ⟨[]⟩ word
+  obtain ⟨types, _allocated⟩ := word_parameter selected inputs scheme ⟨[], default⟩ word
   have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicInitialSelectedStart.from_selected_call
     (rows := whole.rows) (prepared := fixture.ready) (header := selected.packet.header) (call := started.call)
@@ -323,7 +323,7 @@ theorem accepted_next (retained : first.Retained session entries) (next : Select
     {binder : TypedBinder} (inputs : nextRow.original.function.typedBody.inputs = [binder])
     (scheme : binder.scheme = .mono .word) :
     Nonempty (AcceptedNext retained next nextWord call) := by
-  obtain ⟨types, _allocated⟩ := word_parameter next inputs scheme ⟨[]⟩ nextWord
+  obtain ⟨types, _allocated⟩ := word_parameter next inputs scheme ⟨[], default⟩ nextWord
   have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicNextStart.from_call (prepared := fixture.ready) (header := next.packet.header)
     retained.state call

@@ -790,7 +790,7 @@ theorem uninitialized_then_return
     let body := Core.OptionalCell.read payloadType (.var site.index) reason
     let expression := Core.LocalSequence.letUninitialized payloadType body
     let allocatedHeap : Dynamic.Heap :=
-      ⟨heap.cells ++ [{ type := binder.scheme.body, value := none }]⟩
+      { heap with cells := heap.cells ++ [{ type := binder.scheme.body, value := none }] }
     let allocatedStore := store ++ [Core.Value.inLeft payloadType .unit]
     SourceCoreBasic.lowerStatements 3 source scope (letId :: returnId :: trailing)
         payloadType reason = .ok expression ∧
@@ -813,7 +813,7 @@ theorem uninitialized_then_return
   dsimp only
   let location : Dynamic.Location := ⟨heap.cells.length⟩
   let allocatedHeap : Dynamic.Heap :=
-    ⟨heap.cells ++ [{ type := binder.scheme.body, value := none }]⟩
+    { heap with cells := heap.cells ++ [{ type := binder.scheme.body, value := none }] }
   have allocation : Dynamic.Heap.Allocates heap binder.scheme.body none location allocatedHeap := .append
   have indexZero : site.index = 0 := by
     have slot := site.slot
@@ -1152,7 +1152,7 @@ theorem Tree.preserves
   | @letUninitialized scope context middleContext id rest node binder payloadType resultType body bodyDepth
       metadata form binding extension tail ih =>
       have allocated : Dynamic.Heap.Allocates heap binder.scheme.body none
-          ⟨heap.cells.length⟩ ⟨heap.cells ++ [{ type := binder.scheme.body, value := none }]⟩ := .append
+          ⟨heap.cells.length⟩ { heap with cells := heap.cells ++ [{ type := binder.scheme.body, value := none }] } := .append
       obtain ⟨nextEnvironments, nextHeaps⟩ := environments.bind heaps (.uninitialized binding.types) allocated
       obtain ⟨finalContext, outcome, after, result, finalStore, finalWorld,
         tailSource, tailRelated, tailCore, finalHeaps, extended⟩ := ih nextEnvironments nextHeaps
@@ -1176,7 +1176,7 @@ theorem Tree.preserves
                 binding.types.source_unique (typed ▸ stagedTypes staged)
               have allocated : Dynamic.Heap.Allocates heap binder.scheme.body (some (StagedValue.toSource staged))
                   ⟨heap.cells.length⟩
-                  ⟨heap.cells ++ [{ type := binder.scheme.body, value := some (StagedValue.toSource staged) }]⟩ := .append
+                  { heap with cells := heap.cells ++ [{ type := binder.scheme.body, value := some (StagedValue.toSource staged) }] } := .append
               have cell : CellRepresents
                   { type := binder.scheme.body, value := some (StagedValue.toSource staged) }
                   (.inRight .unit (SourceStagedValue.toCore staged)) payloadType := by
@@ -1419,7 +1419,7 @@ private theorem equal_assignment
   obtain ⟨location, coreLocation, cell, stored, lookup, coreLookup, reference, read, coreRead, represented⟩ :=
     environments.lookup_heap heaps slot
   let replacement : Dynamic.Cell := { cell with value := some (StagedValue.toSource value) }
-  let after : Dynamic.Heap := ⟨heap.cells.set location.index replacement⟩
+  let after : Dynamic.Heap := { heap with cells := heap.cells.set location.index replacement }
   have sourceWrite : Dynamic.Heap.Writes heap location (some (StagedValue.toSource value)) after := by
     cases read with
     | intro selected => exact .intro (.intro selected) (cellsWrite_set selected replacement)
@@ -1530,7 +1530,7 @@ theorem preserves
   | @letUninitialized scope context middleContext id rest node binder payloadType resultType body bodyDepth
       metadata form binding extension tail ih =>
       have allocated : Dynamic.Heap.Allocates heap binder.scheme.body none
-          ⟨heap.cells.length⟩ ⟨heap.cells ++ [{ type := binder.scheme.body, value := none }]⟩ := .append
+          ⟨heap.cells.length⟩ { heap with cells := heap.cells ++ [{ type := binder.scheme.body, value := none }] } := .append
       obtain ⟨nextEnvironments, nextHeaps⟩ := environments.bind heaps (.uninitialized binding.types) allocated
       obtain ⟨finalContext, outcome, after, result, finalStore, finalMapping, finalWorld,
         tailSource, tailRelated, tailCore, finalHeaps, mapsExtended, extended, tailFrame⟩ := ih nextEnvironments nextHeaps
@@ -1557,7 +1557,7 @@ theorem preserves
                 binding.types.source_unique (typed ▸ stagedTypes staged)
               have allocated : Dynamic.Heap.Allocates heap binder.scheme.body (some (StagedValue.toSource staged))
                   ⟨heap.cells.length⟩
-                  ⟨heap.cells ++ [{ type := binder.scheme.body, value := some (StagedValue.toSource staged) }]⟩ := .append
+                  { heap with cells := heap.cells ++ [{ type := binder.scheme.body, value := some (StagedValue.toSource staged) }] } := .append
               have cell : CellRepresents
                   { type := binder.scheme.body, value := some (StagedValue.toSource staged) }
                   (.inRight .unit (SourceStagedValue.toCore staged)) payloadType := by

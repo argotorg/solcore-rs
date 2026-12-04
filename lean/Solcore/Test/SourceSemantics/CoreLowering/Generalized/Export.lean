@@ -642,7 +642,7 @@ def LambdaShape.descriptor {source : TypedSource} (shape : LambdaShape source)
 def LambdaShape.allocatedHeap {source : TypedSource} (shape : LambdaShape source)
     (context : SourceSemantics.Context) (environment : Dynamic.Environment)
     (before : Dynamic.Heap) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := shape.binder.scheme.body, value := none, generalized := some (shape.descriptor context environment)}]⟩
+  { before with cells := before.cells ++ [{type := shape.binder.scheme.body, value := none, generalized := some (shape.descriptor context environment)}] }
 
 theorem LambdaShape.captures {source : TypedSource} (shape : LambdaShape source)
     (context : SourceSemantics.Context) (environment : Dynamic.Environment) :
@@ -875,10 +875,10 @@ theorem MakeShape.identity_applies {source : TypedSource} (shape : MakeShape sou
     Dynamic.CallableApplies program context callerEvidence evidence before
       (.closure ((shape.principal.descriptor definitionContext captured).instantiate substitution evidence))
       [argument] argument
-      ⟨copied.cells ++ [{type := (shape.principal.parameter.applySubstitution substitution).scheme.body, value := some argument}]⟩ := by
+      { copied with cells := copied.cells ++ [{type := (shape.principal.parameter.applySubstitution substitution).scheme.body, value := some argument}] } := by
   let function := (shape.principal.descriptor definitionContext captured).instantiate substitution evidence
   let parameter := shape.principal.parameter.applySubstitution substitution
-  let after : Dynamic.Heap := ⟨copied.cells ++ [{type := parameter.scheme.body, value := some argument}]⟩
+  let after : Dynamic.Heap := { copied with cells := copied.cells ++ [{type := parameter.scheme.body, value := some argument}] }
   have allocation : Dynamic.Heap.Allocates copied parameter.scheme.body (some argument)
       ⟨copied.cells.length⟩ after := .append
   have read : Dynamic.ExpressionEvaluates program
@@ -951,10 +951,10 @@ theorem CaptureShape.captured_applies {source : TypedSource} (shape : CaptureSha
     Dynamic.CallableApplies program context callerEvidence evidence before
       (.closure ((shape.principal.descriptor definitionContext captured).instantiate substitution evidence))
       [argument] saved
-      ⟨copied.cells ++ [{type := (shape.principal.parameter.applySubstitution substitution).scheme.body, value := some argument}]⟩ := by
+      { copied with cells := copied.cells ++ [{type := (shape.principal.parameter.applySubstitution substitution).scheme.body, value := some argument}] } := by
   let function := (shape.principal.descriptor definitionContext captured).instantiate substitution evidence
   let parameter := shape.principal.parameter.applySubstitution substitution
-  let after : Dynamic.Heap := ⟨copied.cells ++ [{type := parameter.scheme.body, value := some argument}]⟩
+  let after : Dynamic.Heap := { copied with cells := copied.cells ++ [{type := parameter.scheme.body, value := some argument}] }
   have allocation : Dynamic.Heap.Allocates copied parameter.scheme.body (some argument)
       ⟨copied.cells.length⟩ after := .append
   obtain ⟨found, foundLookup, foundRead⟩ := copies_lookup copy capturedLookup capturedRead
@@ -1191,7 +1191,7 @@ theorem SelectedInventory.tick_statements (selected : SelectedInventory whole ro
   roots_injective (selected.packet.header.agreement.roots.symm.trans shape.roots)
 
 def inputHeap (before : Dynamic.Heap) (type : TypeSystem.Ty) (value : Dynamic.Value) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := type, value := some value}]⟩
+  { before with cells := before.cells ++ [{type := type, value := some value}] }
 
 def inputEnvironment (binder : TypedBinder) (before : Dynamic.Heap) : Dynamic.Environment :=
   [(binder.id, ⟨before.cells.length⟩)]
@@ -1721,9 +1721,9 @@ structure InitialForward (selected : SelectedInventory whole row)
     (payloads := start.native) (nativeCheckpoint := start.checkpoint)
     (publicCheckpoint := started.call.checkpoint)
     ((selected.make_shape shape).value selected.packet.header.context
-      (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[]⟩ .bool (.bool flag)) selected.packet.header.function.evidence)
+      (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[], default⟩ .bool (.bool flag)) selected.packet.header.function.evidence)
     ((selected.make_shape shape).principal.allocatedHeap selected.packet.header.context
-      (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[]⟩ .bool (.bool flag)) (snapshotHeap ⟨[]⟩ .bool (.bool flag)))
+      (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[], default⟩ .bool (.bool flag)) (snapshotHeap ⟨[], default⟩ .bool (.bool flag)))
 
 /-- Every premise is an original checked/static observation or an actual public
 start. Source execution is constructed inside, before the target is resumed. -/
@@ -1753,7 +1753,7 @@ theorem initial_from_source (selected : SelectedInventory whole row)
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, sourceTrace⟩ := selected.make_source_body actualShape typing.wellFormed ⟨[]⟩ flag
+  obtain ⟨allocated, final, sourceTrace⟩ := selected.make_source_body actualShape typing.wellFormed ⟨[], default⟩ flag
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   have forward := CellAwarePublicNamedForward.first_value callableProfile initial.issued initial.extension
     prepared selected.packet.aligned fixture.ready diagnostic typing.wellFormed
@@ -1857,7 +1857,7 @@ structure AcceptedTick (selected : SelectedInventory whole row) (flag : Bool)
     ∃ (sidecar : SourceCoreStageContracts.Sidecar) (size : Nat) (environment : Dynamic.Environment)
       (bound : Dynamic.Heap) (finalContext : SourceSemantics.Context) (outcome : Staging.Recursive.BodyOutcome)
       (after : Dynamic.Heap),
-      Dynamic.BindersAllocate [] ⟨[]⟩ selected.packet.header.function.parameters [.bool flag] environment bound ∧
+      Dynamic.BindersAllocate [] ⟨[], default⟩ selected.packet.header.function.parameters [.bool flag] environment bound ∧
       Staging.Recursive.Size.Statements (Program.ofChecked fixture.original.recipe.compiled.sourceProgram)
         (SelectedCompilationPhysicalProgramSupport.stages fixture.original.recipe.compiled) size
         (RecursiveStageRegistry.scope sidecar [] selected.packet.header.function) selected.packet.header.context
@@ -1928,7 +1928,7 @@ theorem accepted_tick (selected : SelectedInventory whole row) (shape : TickShap
   obtain ⟨body, ready, contexts⟩ := CellAwarePublicAcceptedNamedRoot.refined_body prepared selected.packet.aligned
   obtain ⟨sourceCompiled, artifact, checked⟩ := CellAwarePublicAcceptedNamedRoot.compilation_receipts
     fixture.original.checked fixture.original.accepted fixture.original.selected
-  obtain ⟨allocated, sourceTrace⟩ := selected.tick_source_body actualShape ⟨[]⟩ flag
+  obtain ⟨allocated, sourceTrace⟩ := selected.tick_source_body actualShape ⟨[], default⟩ flag
   obtain ⟨_stagedSize, trace⟩ := CellAwareInvocationAcceptedStatementLifting.body
     (registry := SelectedCompilationPhysicalProgramSupport.stages fixture.original.recipe.compiled)
     ((SelectedCompilationPhysicalProgramSupport.stages fixture.original.recipe.compiled).source bodySelected)
@@ -2048,16 +2048,16 @@ theorem InitialForward.observed_collected
       entries.map Entry.handle = selection.handles ∧
       RecursiveNamedPublicOutputSelections.Selected selection
         ((selected.make_shape shape).value selected.packet.header.context
-          (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[]⟩ .bool (.bool flag)) selected.packet.header.function.evidence)
+          (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[], default⟩ .bool (.bool flag)) selected.packet.header.function.evidence)
         payload selected.packet.header.output outputFuel entries ∧
       retained.state.heap = (selected.make_shape shape).principal.allocatedHeap selected.packet.header.context
-        (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[]⟩ .bool (.bool flag)) (snapshotHeap ⟨[]⟩ .bool (.bool flag)) := by
+        (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[], default⟩ .bool (.bool flag)) (snapshotHeap ⟨[], default⟩ .bool (.bool flag)) := by
   let prepared := CallableIndexedOwnedSelectedNamedHeaderReceipts.reissued selected.input.prepared selected.packet.selected
   have diagnostic : CallableIndexedOwnedPublicDiagnosticReceipts.Receipt prepared :=
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, sourceTrace⟩ := selected.make_source_body (selected.make_shape shape) typing.wellFormed ⟨[]⟩ flag
+  obtain ⟨allocated, final, sourceTrace⟩ := selected.make_source_body (selected.make_shape shape) typing.wellFormed ⟨[], default⟩ flag
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   obtain ⟨stagedContext, stagedOutcome, heap, capture, native, store, mapping, world, required, adapted, run, result⟩ :=
     CellAwarePublicNamedSource.checkpoint_has_sufficient_fuel callableProfile first.initial.issued first.initial.extension
@@ -2082,13 +2082,13 @@ theorem InitialForward.observed_collected
     obtain ⟨reached,payload,entries,_native,selectedLeaves,handles,_related,history⟩ := collect actualSelection
     have selectedPublic : RecursiveNamedPublicOutputSelections.Selected selection
         ((selected.make_shape shape).value selected.packet.header.context
-          (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[]⟩ .bool (.bool flag)) selected.packet.header.function.evidence)
+          (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[], default⟩ .bool (.bool flag)) selected.packet.header.function.evidence)
         payload selected.packet.header.output outputFuel entries := selected_original atReturned.1 selectedLeaves
     refine ⟨entries, ⟨{
       artifact := first.start.artifact, session := actual.session,
       mapping := mapping, world := world,
       heap := (selected.make_shape shape).principal.allocatedHeap selected.packet.header.context
-        (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[]⟩ .bool (.bool flag)) (snapshotHeap ⟨[]⟩ .bool (.bool flag)),
+        (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[], default⟩ .bool (.bool flag)) (snapshotHeap ⟨[], default⟩ .bool (.bool flag)),
       store := store, caller := reached, atSession := atReturned.2.2.2,
       atRecipe := first.start.started.recipe_eq, receiving := first.initial.receiving,
       issued := first.initial.issued, extension := .refl _, registry := registry, history := history
@@ -2297,10 +2297,10 @@ theorem InitialForward.observed_materialized
       entries.map Entry.handle = selection.handles ∧
       RecursiveNamedPublicOutputSelections.Selected selection
         ((selected.make_shape shape).value selected.packet.header.context
-          (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[]⟩ .bool (.bool flag)) selected.packet.header.function.evidence)
+          (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[], default⟩ .bool (.bool flag)) selected.packet.header.function.evidence)
         payload selected.packet.header.output outputFuel entries ∧
       retained.state.heap = (selected.make_shape shape).principal.allocatedHeap selected.packet.header.context
-        (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[]⟩ .bool (.bool flag)) (snapshotHeap ⟨[]⟩ .bool (.bool flag)) ∧
+        (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[], default⟩ .bool (.bool flag)) (snapshotHeap ⟨[], default⟩ .bool (.bool flag)) ∧
       CellAwareMaterializedOutput.EntriesAt fixture.original.recipe.compiled retained.state.mapping retained.state.world
         (owner fixture.original.recipe.compiled).key.frameLocation entries := by
   let prepared := CallableIndexedOwnedSelectedNamedHeaderReceipts.reissued selected.input.prepared selected.packet.selected
@@ -2308,7 +2308,7 @@ theorem InitialForward.observed_materialized
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   let profile := materialized.for_selected selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, sourceTrace⟩ := selected.make_source_body (selected.make_shape shape) typing.wellFormed ⟨[]⟩ flag
+  obtain ⟨allocated, final, sourceTrace⟩ := selected.make_source_body (selected.make_shape shape) typing.wellFormed ⟨[], default⟩ flag
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   obtain ⟨capture, stagedContext, stagedOutcome, heap, native, store, mapping, world, required, adapted, run, result,output⟩ :=
     CellAwarePublicMaterializedSourceRoot.checkpoint_has_sufficient_fuel callableProfile first.initial.issued first.initial.extension
@@ -2333,7 +2333,7 @@ theorem InitialForward.observed_materialized
     obtain ⟨reached,payload,entries,nativeEq,selectedLeaves,handles,_related,history⟩ := collect actualSelection
     have selectedPublic : RecursiveNamedPublicOutputSelections.Selected selection
         ((selected.make_shape shape).value selected.packet.header.context
-          (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[]⟩ .bool (.bool flag)) selected.packet.header.function.evidence)
+          (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[], default⟩ .bool (.bool flag)) selected.packet.header.function.evidence)
         payload selected.packet.header.output outputFuel entries := selected_original atReturned.1 selectedLeaves
     obtain ⟨strongPayload,strongEq,strongValue⟩ := output _ rfl
     have payloadEq : strongPayload = payload := (Core.Value.inRight.inj (strongEq.symm.trans nativeEq)).2
@@ -2342,7 +2342,7 @@ theorem InitialForward.observed_materialized
       artifact := first.start.artifact, session := actual.session,
       mapping := mapping, world := world,
       heap := (selected.make_shape shape).principal.allocatedHeap selected.packet.header.context
-        (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[]⟩ .bool (.bool flag)) (snapshotHeap ⟨[]⟩ .bool (.bool flag)),
+        (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[], default⟩ .bool (.bool flag)) (snapshotHeap ⟨[], default⟩ .bool (.bool flag)),
       store := store, caller := reached, atSession := atReturned.2.2.2,
       atRecipe := first.start.started.recipe_eq, receiving := first.initial.receiving,
       issued := first.initial.issued, extension := .refl _, registry := registry, history := history
@@ -2567,10 +2567,10 @@ theorem IdentityShape.identity_applies {source : TypedSource} (shape : IdentityS
     Dynamic.CallableApplies program context callerEvidence evidence before
       (.closure ((shape.descriptor definitionContext captured).instantiate substitution evidence))
       [argument] argument
-      ⟨copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}]⟩ := by
+      { copied with cells := copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}] } := by
   let function := (shape.descriptor definitionContext captured).instantiate substitution evidence
   let parameter := shape.parameter.applySubstitution substitution
-  let after : Dynamic.Heap := ⟨copied.cells ++ [{type := parameter.scheme.body, value := some argument}]⟩
+  let after : Dynamic.Heap := { copied with cells := copied.cells ++ [{type := parameter.scheme.body, value := some argument}] }
   have allocation : Dynamic.Heap.Allocates copied parameter.scheme.body (some argument)
       ⟨copied.cells.length⟩ after := .append
   have read : Dynamic.ExpressionEvaluates program
@@ -2651,7 +2651,7 @@ theorem IdentityShape.invoke {source : TypedSource} (shape : IdentityShape sourc
     {entry : Dynamic.Environment} {copied : Dynamic.Heap}
     (copy : Dynamic.EnvironmentCopies (source.applySubstitution substitution) captured argumentsHeap entry copied) :
     Dynamic.ExpressionEvaluates program context evidence source environment before call.node.id
-      argument ⟨copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}]⟩ := by
+      argument { copied with cells := copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}] } := by
   have callee : Dynamic.ExpressionEvaluates program context evidence source environment before
       call.callee.node.id
       (.closure ((shape.descriptor definitionContext captured).instantiate substitution
@@ -2769,8 +2769,9 @@ theorem IdentityShape.invoke_from_typed {source : TypedSource} (shape : Identity
     (copy : Dynamic.EnvironmentCopies (source.applySubstitution [(shape.typeVariable, type)]) captured
       argumentsHeap entry copied) :
     Dynamic.ExpressionEvaluates program context evidence source environment before call.node.id
-      argument ⟨copied.cells ++ [{type := (shape.parameter.applySubstitution
-        [(shape.typeVariable, type)]).scheme.body, value := some argument}]⟩ := by
+      argument { copied with cells := copied.cells ++ [{
+        type := (shape.parameter.applySubstitution [(shape.typeVariable, type)]).scheme.body,
+        value := some argument}] } := by
   have wellformed := descriptor_scheme_of_typed runtime.graph.nodeOccurrencesUnique
     call.callee.found call.callee.form typed locals lookup read descriptor
   have descriptorTyped := ((heapTyped cell read.member).generalized_inv descriptor).2
@@ -2905,7 +2906,7 @@ theorem identity_plan (member : entry ∈ entries) (entryType : entry.sourceType
     ∃ (environment : Dynamic.Environment) (copied : Dynamic.Heap),
       Dynamic.EnvironmentCopies (source.applySubstitution substitution) captured retained.state.heap environment copied ∧
       Nonempty (HandleSourcePlan first retained entry call parameter result sourceArgument sourceArgument
-        ⟨copied.cells ++ [{type := (identity.principal.parameter.applySubstitution substitution).scheme.body, value := some sourceArgument}]⟩) := by
+        { copied with cells := copied.cells ++ [{type := (identity.principal.parameter.applySubstitution substitution).scheme.body, value := some sourceArgument}] }) := by
   obtain ⟨start⟩ := CellAwarePublicHandleStart.from_call retained.state entry call member entryType
   obtain ⟨ready⟩ := CellAwarePublicHandleStart.of_started retained.state entry call
     (CellAwarePublicCells.generalized_extends_registry _ _) member entryType input start
@@ -2935,7 +2936,7 @@ theorem captured_plan (member : entry ∈ entries) (entryType : entry.sourceType
     ∃ (environment : Dynamic.Environment) (copied : Dynamic.Heap),
       Dynamic.EnvironmentCopies (source.applySubstitution substitution) captured retained.state.heap environment copied ∧
       Nonempty (HandleSourcePlan first retained entry call parameter result sourceArgument saved
-        ⟨copied.cells ++ [{type := (capture.principal.parameter.applySubstitution substitution).scheme.body, value := some sourceArgument}]⟩) := by
+        { copied with cells := copied.cells ++ [{type := (capture.principal.parameter.applySubstitution substitution).scheme.body, value := some sourceArgument}] }) := by
   obtain ⟨start⟩ := CellAwarePublicHandleStart.from_call retained.state entry call member entryType
   obtain ⟨ready⟩ := CellAwarePublicHandleStart.of_started retained.state entry call
     (CellAwarePublicCells.generalized_extends_registry _ _) member entryType input start
@@ -3161,7 +3162,7 @@ theorem initial_from_source_selected (selected : SelectedInventory whole row)
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, sourceTrace⟩ := selected.make_source_body_selected actualShape support.bodyTyping ⟨[]⟩ flag
+  obtain ⟨allocated, final, sourceTrace⟩ := selected.make_source_body_selected actualShape support.bodyTyping ⟨[], default⟩ flag
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   have forward := CellAwarePublicNamedForward.first_value_selected callableProfile initial.issued initial.extension
     prepared selected.packet.aligned fixture.ready diagnostic support
@@ -3340,10 +3341,10 @@ theorem InitialForward.observed_materialized_selected
       entries.map Entry.handle = selection.handles ∧
       RecursiveNamedPublicOutputSelections.Selected selection
         ((selected.make_shape shape).value selected.packet.header.context
-          (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[]⟩ .bool (.bool flag)) selected.packet.header.function.evidence)
+          (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[], default⟩ .bool (.bool flag)) selected.packet.header.function.evidence)
         payload selected.packet.header.output outputFuel entries ∧
       retained.state.heap = (selected.make_shape shape).principal.allocatedHeap selected.packet.header.context
-        (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[]⟩ .bool (.bool flag)) (snapshotHeap ⟨[]⟩ .bool (.bool flag)) ∧
+        (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[], default⟩ .bool (.bool flag)) (snapshotHeap ⟨[], default⟩ .bool (.bool flag)) ∧
       CellAwareMaterializedOutput.EntriesAt fixture.original.recipe.compiled retained.state.mapping retained.state.world
         (owner fixture.original.recipe.compiled).key.frameLocation entries := by
   let prepared := CallableIndexedOwnedSelectedNamedHeaderReceipts.reissued selected.input.prepared selected.packet.selected
@@ -3351,7 +3352,7 @@ theorem InitialForward.observed_materialized_selected
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   let profile := materialized.for_selected selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, sourceTrace⟩ := selected.make_source_body_selected (selected.make_shape shape) support.bodyTyping ⟨[]⟩ flag
+  obtain ⟨allocated, final, sourceTrace⟩ := selected.make_source_body_selected (selected.make_shape shape) support.bodyTyping ⟨[], default⟩ flag
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   obtain ⟨capture, stagedContext, stagedOutcome, heap, native, store, mapping, world, required, adapted, run, result,output⟩ :=
     CellAwarePublicMaterializedSourceRoot.checkpoint_has_sufficient_fuel_selected callableProfile first.initial.issued first.initial.extension
@@ -3376,7 +3377,7 @@ theorem InitialForward.observed_materialized_selected
     obtain ⟨reached,payload,entries,nativeEq,selectedLeaves,handles,_related,history⟩ := collect actualSelection
     have selectedPublic : RecursiveNamedPublicOutputSelections.Selected selection
         ((selected.make_shape shape).value selected.packet.header.context
-          (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[]⟩ .bool (.bool flag)) selected.packet.header.function.evidence)
+          (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[], default⟩ .bool (.bool flag)) selected.packet.header.function.evidence)
         payload selected.packet.header.output outputFuel entries := selected_original atReturned.1 selectedLeaves
     obtain ⟨strongPayload,strongEq,strongValue⟩ := output _ rfl
     have payloadEq : strongPayload = payload := (Core.Value.inRight.inj (strongEq.symm.trans nativeEq)).2
@@ -3385,7 +3386,7 @@ theorem InitialForward.observed_materialized_selected
       artifact := first.start.artifact, session := actual.session,
       mapping := mapping, world := world,
       heap := (selected.make_shape shape).principal.allocatedHeap selected.packet.header.context
-        (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[]⟩ .bool (.bool flag)) (snapshotHeap ⟨[]⟩ .bool (.bool flag)),
+        (snapshotEnvironment (selected.make_shape shape).principal.input ⟨[], default⟩ .bool (.bool flag)) (snapshotHeap ⟨[], default⟩ .bool (.bool flag)),
       store := store, caller := reached, atSession := atReturned.2.2.2,
       atRecipe := first.start.started.recipe_eq, receiving := first.initial.receiving,
       issued := first.initial.issued, extension := .refl _, registry := registry, history := history
@@ -3569,7 +3570,7 @@ theorem Context.collected {executionFuel outputFuel : Nat}
     pair_selected typeEq valueEq selectedLeaves
   subst entries
   let shape := context.selected.make_shape observed.makeShape
-  let captured := snapshotEnvironment shape.principal.input ⟨[]⟩ .bool (.bool true)
+  let captured := snapshotEnvironment shape.principal.input ⟨[], default⟩ .bool (.bool true)
   refine ⟨⟨_,retained,CellAwareMaterializedRetainedEntries.Retained.of_selected
     (owner observed.fixture.original.recipe.compiled) materialized,?_,?_⟩⟩
   · exact ⟨⟨.function .word .word,
@@ -3793,8 +3794,8 @@ structure IdentityPlan (history : FullHistory context session wordHandle boolHan
     history.pair.retained.state.heap environment copied
   plan : HandleSourcePlan context.first history.pair.retained identity.entry (atEntry identity.handleEq call)
     parameter result sourceArgument sourceArgument
-    ⟨copied.cells ++
-      [{type := (identity.shape.principal.parameter.applySubstitution identity.substitution).scheme.body, value := some sourceArgument}]⟩
+    { copied with cells := copied.cells ++
+      [{type := (identity.shape.principal.parameter.applySubstitution identity.substitution).scheme.body, value := some sourceArgument}] }
 
 theorem FullHistory.plan_identity (history : FullHistory context session wordHandle boolHandle captureHandle seed)
     {parameter result : TypeSystem.Ty} (identity : IdentityEntry history.pair.entries handle parameter result)
@@ -3821,8 +3822,8 @@ theorem IdentityPlan.retained {history : FullHistory context session wordHandle 
   have allocated : Dynamic.Heap.Allocates planned.copied
       (identity.shape.principal.parameter.applySubstitution identity.substitution).scheme.body (some sourceArgument)
       ⟨planned.copied.cells.length⟩
-      ⟨planned.copied.cells ++
-        [{type := (identity.shape.principal.parameter.applySubstitution identity.substitution).scheme.body, value := some sourceArgument}]⟩ := .append
+      { planned.copied with cells := planned.copied.cells ++
+        [{type := (identity.shape.principal.parameter.applySubstitution identity.substitution).scheme.body, value := some sourceArgument}] } := .append
   exact ⟨⟨⟨_,continued,origins,history.pair.wordEntry,history.pair.boolEntry⟩,
     {history.captured with
       read := heapEq.symm ▸ allocated.preserves_read (planned.copy.preserves_read history.captured.read)}⟩⟩
@@ -3835,8 +3836,8 @@ structure CapturedPlan (history : FullHistory context session wordHandle boolHan
     history.captured.captured history.pair.retained.state.heap environment copied
   plan : HandleSourcePlan context.first history.pair.retained history.captured.entry (atEntry history.captured.handleEq call)
     .bool .word (.bool flag) (.word seed)
-    ⟨copied.cells ++
-      [{type := (history.captured.shape.principal.parameter.applySubstitution history.captured.substitution).scheme.body, value := some (.bool flag)}]⟩
+    { copied with cells := copied.cells ++
+      [{type := (history.captured.shape.principal.parameter.applySubstitution history.captured.substitution).scheme.body, value := some (.bool flag)}] }
 
 theorem FullHistory.plan_captured (history : FullHistory context session wordHandle boolHandle captureHandle seed)
     (flag : Bool) (call : StartedCall session captureHandle (.bool flag) runOptions.inputValidationFuel) :
@@ -3861,8 +3862,8 @@ theorem CapturedPlan.retained {history : FullHistory context session wordHandle 
   have allocated : Dynamic.Heap.Allocates planned.copied
       (history.captured.shape.principal.parameter.applySubstitution history.captured.substitution).scheme.body (some (.bool flag))
       ⟨planned.copied.cells.length⟩
-      ⟨planned.copied.cells ++
-        [{type := (history.captured.shape.principal.parameter.applySubstitution history.captured.substitution).scheme.body, value := some (.bool flag)}]⟩ := .append
+      { planned.copied with cells := planned.copied.cells ++
+        [{type := (history.captured.shape.principal.parameter.applySubstitution history.captured.substitution).scheme.body, value := some (.bool flag)}] } := .append
   exact ⟨⟨⟨_,continued,origins,history.pair.wordEntry,history.pair.boolEntry⟩,
     {history.captured with
       read := heapEq.symm ▸ allocated.preserves_read (planned.copy.preserves_read history.captured.read)}⟩⟩

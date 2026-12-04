@@ -1193,7 +1193,7 @@ private theorem writes_exists {heap : Dynamic.Heap} {location : Dynamic.Location
   cases read with
   | intro selected =>
     obtain ⟨updated, written⟩ := cells_write_exists selected value
-    exact ⟨⟨updated⟩, .intro (.intro selected) written⟩
+    exact ⟨{ heap with cells := updated }, .intro (.intro selected) written⟩
 
 private theorem ordinary_rename (type : Ty) (index : Nat) (reason : Word) (ξ : Renaming) :
     (OptionalCell.read type (.var index) reason).rename ξ = OptionalCell.read type (.var (ξ index)) reason := rfl
@@ -1460,7 +1460,7 @@ theorem writes_exists {heap : Dynamic.Heap} {location : Dynamic.Location} {cell 
   cases read with
   | intro selected =>
     obtain ⟨updated, written⟩ := cells_write_exists selected value
-    exact ⟨⟨updated⟩, .intro (.intro selected) written⟩
+    exact ⟨{ heap with cells := updated }, .intro (.intro selected) written⟩
 
 theorem ordinary_completed {environment : Environment} {store finalStore : Store}
     {index target : Nat} {type : Ty} {reason : Word} {value optional : Value}

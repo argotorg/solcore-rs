@@ -561,7 +561,7 @@ def mappingValue (value : Word) : Dynamic.Value :=
   .mapping .word .word [(.word (Word.ofNatModulo 3),.word value)]
 def phaseHeap (base : Dynamic.Heap) (value : Option Word) (active : Bool)
     (suffix : List Dynamic.Cell) : Dynamic.Heap :=
-  ⟨base.cells ++ [⟨mappingType,value.map mappingValue,none⟩,⟨.bool,some (.bool active),none⟩] ++ suffix⟩
+  { base with cells := base.cells ++ [⟨mappingType,value.map mappingValue,none⟩,⟨.bool,some (.bool active),none⟩] ++ suffix }
 def phaseEnvironment {source : TypedSource} (shape : Shape source)
     (base : Dynamic.Heap) (environment : Dynamic.Environment) : Dynamic.Environment :=
   (shape.active.id,⟨base.cells.length+1⟩) :: (shape.table.id,⟨base.cells.length⟩) :: environment
@@ -792,7 +792,7 @@ open Solcore Core Frontend SourceInference SourceSemantics
 open Tests.SourceCoreMixedImperative
 
 def absentHeap (before : Dynamic.Heap) (binder : TypedBinder) : Dynamic.Heap :=
-  ⟨before.cells ++ [⟨binder.scheme.body,none,none⟩]⟩
+  { before with cells := before.cells ++ [⟨binder.scheme.body,none,none⟩] }
 
 private theorem absent_step {program : SourceSemantics.Program} {source : TypedSource}
     {binder : TypedBinder} (site : StatementAt source (.letDecl binder none))
@@ -899,9 +899,12 @@ theorem Shape.body_from_source {program : SourceSemantics.Program} {source : Typ
         (.inl rfl) wordTyped tenTrace
       obtain ⟨suffix,appendEq⟩ := wordAppend
       have wordHeapEq : wordHeap = phaseHeap base none flag suffix := by
+        have state := wordTrace.evm_eq
         cases wordHeap
-        simp only [phaseHeap,List.append_nil] at appendEq ⊢
-        exact congrArg Dynamic.Heap.mk appendEq
+        simp only [phaseHeap,List.append_nil] at appendEq state ⊢
+        cases appendEq
+        cases state
+        rfl
       rw [wordHeapEq] at wordTrace
       have keyTrace := shape.key.evaluates (program := program) evidence (phaseEnvironment shape base outer)
         (phaseHeap base none flag []) state.runtime.graph.nodeOccurrencesUnique keyTyped
@@ -1026,7 +1029,7 @@ theorem SelectedInventory.statements (selected : SelectedInventory fixture row)
   roots_injective (selected.packet.header.agreement.roots.symm.trans shape.roots)
 
 def flagHeap (before : Dynamic.Heap) (flag : Bool) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .bool, value := some (.bool flag)}]⟩
+  { before with cells := before.cells ++ [{type := .bool, value := some (.bool flag)}] }
 
 def flagEnvironment (binder : TypedBinder) (before : Dynamic.Heap) : Dynamic.Environment :=
   [(binder.id, ⟨before.cells.length⟩)]
@@ -1263,7 +1266,7 @@ structure InitialForward (selected : SelectedInventory fixture row)
   origin : CallableIndexedOwnedPublicFaultReceivers.Receiver fixture.original.recipe.compiled.indexed
   initial : CellAwarePublicInitialStart.Ready callableProfile origin.result.context.registry
     (CallableIndexedOwnedPublicDecodedCallFaults.faults origin.result.diagnostics) start [.bool flag]
-  source : SourceTrace selected shape ⟨[]⟩ flag
+  source : SourceTrace selected shape ⟨[], default⟩ flag
   forward : CellAwarePublicNamedForward.ValueForward callableProfile
     (completion := initial.receiving) (header := selected.packet.header)
     (bodyRegistry := origin.result.context.registry)
@@ -1302,7 +1305,7 @@ theorem initial_from_source (selected : SelectedInventory fixture row)
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[]⟩ flag initial.heapTyped
+  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[], default⟩ flag initial.heapTyped
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   have forward := CellAwarePublicImperativeNamedForward.first_value callableProfile initial.issued initial.extension
     prepared selected.packet.aligned fixture.ready diagnostic typing.wellFormed
@@ -2164,7 +2167,7 @@ def mappingValue (value : Word) : Dynamic.Value :=
   .mapping .word .word [(.word (Word.ofNatModulo 3),.word value)]
 def phaseHeap (base : Dynamic.Heap) (value : Option Word) (active : Bool)
     (suffix : List Dynamic.Cell) : Dynamic.Heap :=
-  ⟨base.cells ++ [⟨mappingType,value.map mappingValue,none⟩,⟨.bool,some (.bool active),none⟩] ++ suffix⟩
+  { base with cells := base.cells ++ [⟨mappingType,value.map mappingValue,none⟩,⟨.bool,some (.bool active),none⟩] ++ suffix }
 def phaseEnvironment {source : TypedSource} (shape : Shape source)
     (base : Dynamic.Heap) (environment : Dynamic.Environment) : Dynamic.Environment :=
   (shape.active.id,⟨base.cells.length+1⟩) :: (shape.table.id,⟨base.cells.length⟩) :: environment
@@ -2395,7 +2398,7 @@ open Solcore Core Frontend SourceInference SourceSemantics
 open Tests.SourceCoreMixedImperative
 
 def absentHeap (before : Dynamic.Heap) (binder : TypedBinder) : Dynamic.Heap :=
-  ⟨before.cells ++ [⟨binder.scheme.body,none,none⟩]⟩
+  { before with cells := before.cells ++ [⟨binder.scheme.body,none,none⟩] }
 
 private theorem absent_step {program : SourceSemantics.Program} {source : TypedSource}
     {binder : TypedBinder} (site : StatementAt source (.letDecl binder none))
@@ -2492,9 +2495,12 @@ theorem Shape.body_from_source {program : SourceSemantics.Program} {source : Typ
         (.inl rfl) wordTyped tenTrace
       obtain ⟨suffix,appendEq⟩ := wordAppend
       have wordHeapEq : wordHeap = phaseHeap base none flag suffix := by
+        have state := wordTrace.evm_eq
         cases wordHeap
-        simp only [phaseHeap,List.append_nil] at appendEq ⊢
-        exact congrArg Dynamic.Heap.mk appendEq
+        simp only [phaseHeap,List.append_nil] at appendEq state ⊢
+        cases appendEq
+        cases state
+        rfl
       rw [wordHeapEq] at wordTrace
       have keyTrace := shape.key.evaluates (program := program) evidence (phaseEnvironment shape base outer)
         (phaseHeap base none flag []) state.runtime.graph.nodeOccurrencesUnique keyTyped
@@ -2603,7 +2609,7 @@ theorem SelectedInventory.statements (selected : SelectedInventory fixture row)
   roots_injective (selected.packet.header.agreement.roots.symm.trans shape.roots)
 
 def flagHeap (before : Dynamic.Heap) (flag : Bool) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .bool, value := some (.bool flag)}]⟩
+  { before with cells := before.cells ++ [{type := .bool, value := some (.bool flag)}] }
 
 def flagEnvironment (binder : TypedBinder) (before : Dynamic.Heap) : Dynamic.Environment :=
   [(binder.id, ⟨before.cells.length⟩)]
@@ -2840,7 +2846,7 @@ structure InitialForward (selected : SelectedInventory fixture row)
   origin : CallableIndexedOwnedPublicFaultReceivers.Receiver fixture.original.recipe.compiled.indexed
   initial : CellAwarePublicInitialStart.Ready callableProfile origin.result.context.registry
     (CallableIndexedOwnedPublicDecodedCallFaults.faults origin.result.diagnostics) start [.bool flag]
-  source : SourceTrace selected shape ⟨[]⟩ flag
+  source : SourceTrace selected shape ⟨[], default⟩ flag
   forward : CellAwarePublicNamedForward.ValueForward callableProfile
     (completion := initial.receiving) (header := selected.packet.header)
     (bodyRegistry := origin.result.context.registry)
@@ -2879,7 +2885,7 @@ theorem initial_from_source (selected : SelectedInventory fixture row)
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[]⟩ flag initial.heapTyped
+  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[], default⟩ flag initial.heapTyped
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   have forward := CellAwarePublicImperativeNamedForward.first_value callableProfile initial.issued initial.extension
     prepared selected.packet.aligned fixture.ready diagnostic typing.wellFormed

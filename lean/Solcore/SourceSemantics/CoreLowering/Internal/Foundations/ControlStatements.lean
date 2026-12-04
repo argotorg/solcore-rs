@@ -1010,7 +1010,7 @@ private theorem equal_assignment
   obtain ⟨location, coreLocation, cell, stored, lookup, coreLookup, reference, read, coreRead, represented⟩ :=
     environments.lookup_heap heaps slot
   let replacement : Dynamic.Cell := { cell with value := some (StagedValue.toSource value) }
-  let after : Dynamic.Heap := ⟨heap.cells.set location.index replacement⟩
+  let after : Dynamic.Heap := { heap with cells := heap.cells.set location.index replacement }
   have sourceWrite : Dynamic.Heap.Writes heap location (some (StagedValue.toSource value)) after := by
     cases read with
     | intro selected => exact .intro (.intro selected) (cellsWrite_set selected replacement)
@@ -1161,7 +1161,7 @@ theorem Tree.preserves
   | @letUninitialized scope context middleContext tailReturns id rest node binder payloadType resultType body
       metadata form binding extension tail ih =>
       have allocated : Dynamic.Heap.Allocates heap binder.scheme.body none
-          ⟨heap.cells.length⟩ ⟨heap.cells ++ [{ type := binder.scheme.body, value := none }]⟩ := .append
+          ⟨heap.cells.length⟩ { heap with cells := heap.cells ++ [{ type := binder.scheme.body, value := none }] } := .append
       obtain ⟨nextEnvironments, nextHeaps⟩ := environments.bind heaps (.uninitialized binding.types) allocated
       obtain ⟨finalContext, outcome, after, result, finalStore, finalMapping, finalWorld,
         tailSource, tailRelated, tailCore, finalHeaps, mapsExtended, extended, tailFrame⟩ := ih nextEnvironments nextHeaps
@@ -1185,7 +1185,7 @@ theorem Tree.preserves
                 binding.types.source_unique (typed ▸ stagedTypes staged)
               have allocated : Dynamic.Heap.Allocates heap binder.scheme.body (some (StagedValue.toSource staged))
                   ⟨heap.cells.length⟩
-                  ⟨heap.cells ++ [{ type := binder.scheme.body, value := some (StagedValue.toSource staged) }]⟩ := .append
+                  { heap with cells := heap.cells ++ [{ type := binder.scheme.body, value := some (StagedValue.toSource staged) }] } := .append
               have cell : CellRepresents
                   { type := binder.scheme.body, value := some (StagedValue.toSource staged) }
                   (.inRight .unit (SourceStagedValue.toCore staged)) payloadType := by
@@ -1794,7 +1794,7 @@ theorem formed_meaning {solved : List SolvedRequirement} {source : TypedSource}
         intro id member; exact List.mem_append_left _ member)
       have initialEval := (SourceStagedClosedEvaluationMeaning.checked_meaning (program := program) (evidence := evidence) ledger environments fuel).1 initialChecked initialValid
       let location : Dynamic.Location := ⟨before.cells.length⟩
-      let middle : Dynamic.Heap := ⟨before.cells ++ [integerCell initial.value]⟩
+      let middle : Dynamic.Heap := { before with cells := before.cells ++ [integerCell initial.value] }
       let nextEnvironment : Dynamic.Environment := (binder.id, location) :: environment
       have allocation : Dynamic.Heap.Allocates before .integer (some (.integer initial.value)) location middle := .append
       have binding : Dynamic.Binds environment before (bindingId (Staged.Statements.bind binder initial.value)) .integer
@@ -1878,7 +1878,7 @@ theorem allocate_seen {source : SourceInference.TypedSource} {seen : List Resolv
     · intro id member location found; exact found
   | @cons seen binder rest value values actual owned fresh mono typed tail ih =>
     let location : Dynamic.Location := ⟨before.cells.length⟩
-    let middle : Dynamic.Heap := ⟨before.cells ++ [integerCell value]⟩
+    let middle : Dynamic.Heap := { before with cells := before.cells ++ [integerCell value] }
     have allocate : Dynamic.Heap.Allocates before .integer (some (.integer value)) location middle := .append
     have allocate' : Dynamic.Heap.Allocates before binder.scheme.body (some (.integer value)) location middle := by
       rw [typed]; exact allocate

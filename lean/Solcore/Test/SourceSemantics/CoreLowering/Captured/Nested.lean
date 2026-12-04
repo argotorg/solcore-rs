@@ -843,7 +843,7 @@ def PublicFactoryMeaning (fixture : CompiledFixture) (observed : ObservedFactory
     ∃ (sourceSize : Nat) (source : Dynamic.Value) (after : Dynamic.Heap),
     Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram) stages.registry sourceSize
       (RecursiveStageRegistry.scope stages.sidecar [] actual.header.function)
-      actual.header.function.context ⟨[]⟩ (.global function) [.word seed] (.value source) after ∧
+      actual.header.function.context ⟨[], default⟩ (.global function) [.word seed] (.value source) after ∧
     ∃ (artifact : SourceCoreIndexedSession.Artifact) (session : SourceCoreIndexedSession.Session artifact)
       (mapping : GeneralHeap.LocationMap) (world : Core.StoreTyping) (store : Core.Store) (payload : Core.Value),
     ∃ caller : RecursiveNamedPublicFunctionHistory.Caller headers keys mapping world after store,
@@ -3286,7 +3286,7 @@ theorem first_meaning_typed_handle {fixture : CompiledFixture} {observed : Obser
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.makeHeader.header
           (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -3383,7 +3383,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedProgram fi
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.makeHeader.header
           (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   obtain ⟨entry, sourceType, handle, _handleType, state, trace⟩ :=
     first_meaning_typed_handle extra support makeStages first
   exact ⟨entry, sourceType, handle, state, trace⟩
@@ -3630,7 +3630,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
     (([first, second, named] ++ added) ++ [intervening])
   firstTrace : SourceCall support support.makeHeader.header
     (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-    ⟨[]⟩ [.word seed] (.value first.source) initial.heap
+    ⟨[], default⟩ [.word seed] (.value first.source) initial.heap
   secondTrace : SourceCall support support.makeHeader.header
     (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
     initial.heap [.word secondSeed] (.value second.source) secondState.heap

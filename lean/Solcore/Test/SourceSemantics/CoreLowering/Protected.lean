@@ -2759,7 +2759,7 @@ private structure Stage where
 private def heapAt (stage : Stage) : Dynamic.Heap := ⟨[
   ⟨mapType, if stage.first then some emptyMap else none, none⟩,
   ⟨mapType, if stage.second then some emptyMap else none, none⟩,
-  ⟨.word, none, none⟩]⟩
+  ⟨.word, none, none⟩], default⟩
 private def storeAt (stage : Stage) : Store := [
   if stage.first then .inRight .unit payload else .inLeft .word .unit,
   if stage.second then .inRight .unit payload else .inLeft .word .unit,

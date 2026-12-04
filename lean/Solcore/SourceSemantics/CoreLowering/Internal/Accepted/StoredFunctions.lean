@@ -340,13 +340,13 @@ theorem read {heap : Dynamic.Heap} {location : Dynamic.Location} {cell : Dynamic
   | intro selected => exact kept cell (cell_mem selected)
 
 /-- The empty heap is stored. -/
-theorem empty : Heap plan closures ⟨[]⟩ := fun _ member => nomatch member
+theorem empty : Heap plan closures ⟨[], default⟩ := fun _ member => nomatch member
 
 /-- A stored heap with one more ordinary cell, holding a stored value or none,
 is stored. -/
 theorem push {heap : Dynamic.Heap} {type : TypeSystem.Ty} {initial : Option Dynamic.Value}
     (kept : Heap plan closures heap) (stored : ∀ value, initial = some value → Value plan closures value) :
-    Heap plan closures ⟨heap.cells ++ [{ type := type, value := initial }]⟩ := by
+    Heap plan closures { heap with cells := heap.cells ++ [{ type := type, value := initial }] } := by
   intro cell member
   rcases List.mem_append.mp member with old | new
   · exact kept cell old
