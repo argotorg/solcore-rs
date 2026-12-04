@@ -1540,6 +1540,7 @@ local macro "transport_static" "(" recursor:term "," before:term "," after:term 
       exact .memrefStore (first h.1) (second h.2))
     (fun profile evidence _ ih h => .methodCall profile evidence (ih h))
     (fun valid _ => .fromIntegerLiteral valid)
+    (fun _ arguments refs => .stringPrim (arguments refs))
     (fun _ _ => .nil _)
     (fun _ _ head tail h => by
       simp only [List.map_cons, within_cons] at h
@@ -1882,6 +1883,7 @@ private def BodyFree : ExpressionForm → Prop
   | _ => True
 
 private def typingChildren : ExpressionForm → List ExpressionId
+  | .stringPrim _ ids => ids
   | .group inner => [inner]
   | .tuple ids => ids
   | .unary _ operand => [operand]
@@ -2018,6 +2020,9 @@ private theorem step {id : ExpressionId} {node : ExpressionNode}
       intro children _
       exact .methodCall profile evidence
         (types (by simpa only [typingChildren] using children) typed)
+    | stringPrim typed =>
+      intro children _
+      exact .stringPrim (types children typed)
     | fromIntegerLiteral valid => intros; exact .fromIntegerLiteral valid
 
 

@@ -3387,6 +3387,13 @@ theorem preservesWith
               environment_agrees before_typed inner_type inner_evaluates with
             ⟨value_typed, after_typed, extension⟩
           exact ⟨value_typed, after_typed, extension⟩
+  | stringPrim arguments_type =>
+      cases evaluation with
+      | stringPrim _ children applies =>
+        obtain ⟨values_typed, middle_typed, extension⟩ := children.preserves expression_preserves
+          evidence_covers environment_agrees before_typed arguments_type
+        obtain ⟨value_typed, after_typed, metadata, _⟩ := applies.preserves values_typed middle_typed
+        exact ⟨value_typed, after_typed, extension.trans metadata.toTypes⟩
   | tuple elements_type =>
       cases evaluation with
       | tuple layout elements_evaluate pack =>
@@ -4854,14 +4861,6 @@ def ForLoopExecutionPreserves
 The cells an assembly block may write are the cells of its listed locals. Static typing puts each
 of them at `word`, and the block writes words, so the heap stays well typed. The EVM state is no
 part of heap typing. -/
-
-/-- Changing only the EVM state keeps the heap well typed. -/
-theorem HeapWellTyped.with_evm
-    {context : Context} {heap : Heap}
-    (heap_typed : HeapWellTyped context heap) (state : Solcore.Evm.State) :
-    HeapWellTyped context { heap with evm := state } := by
-  intro cell member
-  exact (heap_typed cell member).mono (HeapMetadataExtend.with_evm heap state)
 
 /-- Every listed local of an assembly statement has a cell at `word`. -/
 theorem AssemblyLocals.word_cells

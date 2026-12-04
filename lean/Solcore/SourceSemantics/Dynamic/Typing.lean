@@ -189,6 +189,7 @@ mutual
     | bool (value : Bool) : ValueHasType context heap (.bool value) .bool
     | word (value : Core.Word) : ValueHasType context heap (.word value) .word
     | integer (value : Int) : ValueHasType context heap (.integer value) .integer
+    | string (bytes : Evm.Bytes) : ValueHasType context heap (.string bytes) .string
     /-- A value of a fixed-width integer type is the word that is canonical for
     the type: below `2^N` for `uintN`, sign-extended from bit `N - 1` for
     `intN`. -/
@@ -332,7 +333,7 @@ mutual
   /-- Structural weight which counts every recursively contained value and
   the type metadata that a value-typing derivation may traverse. -/
   def valueWeight : Value → Nat
-    | .unit | .bool _ | .word _ | .integer _ | .proxy _
+    | .unit | .bool _ | .word _ | .integer _ | .string _ | .proxy _
     | .closure _ | .global _ | .builtin _ | .arrayRef _ _ | .memref _ _ _ => 1
     | .product left right => valueWeight left + valueWeight right + 1
     | .constructed instantiation arguments =>
@@ -867,6 +868,7 @@ mutual
     | bool value => exact .bool value
     | word value => exact .word value
     | integer value => exact .integer value
+    | string bytes => exact .string bytes
     | fixed value canonical => exact .fixed value canonical
     | product left_typed right_typed =>
         exact .product (ValueHasType.mono extension left_typed)
@@ -948,6 +950,7 @@ mutual
     | bool value => exact .bool value
     | word value => exact .word value
     | integer value => exact .integer value
+    | string bytes => exact .string bytes
     | fixed value canonical => exact .fixed value canonical
     | product left_typed right_typed =>
         exact .product
@@ -1478,6 +1481,14 @@ theorem member_updated
         · exact .inr (.inr old)
 
 end Heap.CellsWrite
+
+/-- Changing only the EVM state keeps the heap well typed. -/
+theorem HeapWellTyped.with_evm
+    {context : Context} {heap : Heap}
+    (heap_typed : HeapWellTyped context heap) (state : Solcore.Evm.State) :
+    HeapWellTyped context { heap with evm := state } := by
+  intro cell member
+  exact (heap_typed cell member).mono (HeapMetadataExtend.with_evm heap state)
 
 namespace HeapWellTyped
 

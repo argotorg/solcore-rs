@@ -416,6 +416,7 @@ private theorem recover_expression_form (original : ExpressionForm)
       exact congrArg (fun selected => ExpressionForm.methodCall trait method selected arguments)
         (recover_types leftClosed rightClosed typeArguments leftLocal rightLocal
           (ExpressionForm.methodCall.inj same).2.2.1)
+  | stringPrim _ _ => rfl
   | fromIntegerLiteral value resolution =>
       exact congrArg (ExpressionForm.fromIntegerLiteral value)
         (recover_integer leftClosed rightClosed resolution leftLocal rightLocal

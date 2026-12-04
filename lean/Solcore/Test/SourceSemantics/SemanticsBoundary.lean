@@ -1,6 +1,7 @@
 import Solcore.SourceSemantics
 import Solcore.SourceSemantics.Internal.Inference.Soundness
 import Solcore.SourceSemantics.StaticValidation
+import Solcore.Test.SourceSemantics.Strings
 
 /-!
 # Source semantics boundary tests
@@ -1586,6 +1587,9 @@ example := @Solcore.SourceSemantics.Dynamic.AssemblyHalts.functional
 example := @Solcore.SourceSemantics.Dynamic.AssemblyHalts.cells_eq
 example := @Solcore.SourceSemantics.Dynamic.AssemblyExecutes.wellTyped
 example := @Solcore.SourceSemantics.Dynamic.StatementExecutes.assembly
+example := @Solcore.SourceSemantics.Dynamic.StringPrim.Applies.preserves
+example := @Solcore.SourceSemantics.Dynamic.ExpressionFormFaults.stringPrimArguments
+example := @Solcore.SourceSemantics.Dynamic.ExpressionFormFaults.stringPrimHalts
 example := @Solcore.SourceSemantics.Dynamic.StatementFaults.assemblyHalts
 example := @Solcore.SourceSemantics.StatementHasType.assembly
 example := @Solcore.SourceSemantics.Dynamic.HeapMetadataExtend

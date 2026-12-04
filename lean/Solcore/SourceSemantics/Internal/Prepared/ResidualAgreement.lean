@@ -286,6 +286,7 @@ private def callTypes : CallResolution → List Ty
   | .builtinFunction _ => []
 
 private def expressionTypes : ExpressionForm → List Ty
+  | .stringPrim _ _ => []
   | .reference _ resolution => referenceTypes resolution
   | .integerLiteral _ resolution => [resolution.targetType]
   | .fromIntegerLiteral _ resolution => [resolution.targetType]
@@ -501,6 +502,7 @@ private theorem expression_congr {left right : Substitution} {form : ExpressionF
     have closesEq : resolution.closesAtFromInteger left = resolution.closesAtFromInteger right := by
       simp only [IntegerLiteralResolution.closesAtFromInteger, resolved]
     simp only [ExpressionForm.applySubstitution, closesEq, resolved]
+  | stringPrim _ _ => rfl
   | fromIntegerLiteral _ resolution => exact congrArg _ (integer_congr same.head)
   | reference _ resolution => exact congrArg _ (reference_congr same)
   | lambda parameters returnType body =>

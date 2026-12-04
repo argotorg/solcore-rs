@@ -1297,6 +1297,7 @@ theorem analyzeExpressionFormWith_sound
       simp only [analyzeExpressionFormWith, form] at success
       cases success
       exact ⟨valid, .integerLiteral contains form⟩
+  | stringPrim _ _ => simp [analyzeExpressionFormWith, form, throw, throwThe, MonadExceptOf.throw] at success
   | fromIntegerLiteral literal resolution =>
       simp only [analyzeExpressionFormWith, form] at success
       cases success

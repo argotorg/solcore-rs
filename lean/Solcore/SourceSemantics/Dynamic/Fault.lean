@@ -947,6 +947,7 @@ residualization boundary. Nominal, mapping, and function values remain valid
 source-runtime values even though they cannot cross this narrower boundary. -/
 inductive RuntimeBoundaryRejects : Value → Prop where
   | integer (value : Int) : RuntimeBoundaryRejects (.integer value)
+  | string (bytes : Evm.Bytes) : RuntimeBoundaryRejects (.string bytes)
   | proxy (inner : Ty) : RuntimeBoundaryRejects (.proxy inner)
   | constructed (instantiation : DataConstructorInstantiation)
       (arguments : List Value) :
@@ -1229,6 +1230,19 @@ mutual
           before inner reason after) :
         ExpressionFormFaults program context evidence source environment before
           (.group inner) requirements coercions reason after
+    | stringPrimArguments
+        {context evidence source environment before after op arguments requirements coercions reason}
+        (layout : OrdinaryRequirementLayout requirements coercions [])
+        (children : ExpressionsFault program context evidence source environment before arguments reason after) :
+        ExpressionFormFaults program context evidence source environment before
+          (.stringPrim op arguments) requirements coercions reason after
+    | stringPrimHalts
+        {context evidence source environment before middle after op arguments requirements coercions values reason}
+        (layout : OrdinaryRequirementLayout requirements coercions [])
+        (children : ExpressionsEvaluate program context evidence source environment before arguments values middle)
+        (halt : StringPrim.Halts op values middle reason after) :
+        ExpressionFormFaults program context evidence source environment before
+          (.stringPrim op arguments) requirements coercions reason after
     | tuple
         {context evidence source environment before after elements requirements
           coercions reason}

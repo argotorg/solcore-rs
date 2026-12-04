@@ -373,6 +373,24 @@ def occurrenceId : NodeId → OccurrenceId
 
 end NodeId
 
+/-- Operations on byte-valued source strings. Materialization returns the
+pointer used by the ordinary one-word memory constructor. -/
+inductive StringPrim where
+  | literal (bytes : Evm.Bytes)
+  | concat | length | keccak | keccakWord | allocWord | revert
+  deriving Repr, BEq, DecidableEq
+
+def StringPrim.inputs : StringPrim → List Ty
+  | .literal _ => []
+  | .concat => [.string, .string]
+  | .keccakWord => [.word]
+  | .length | .keccak | .allocWord | .revert => [.string]
+
+def StringPrim.result : StringPrim → Ty
+  | .literal _ | .concat => .string
+  | .length | .keccak | .keccakWord | .allocWord => .word
+  | .revert => .unit
+
 /-- Typed expression shape.  Recursive children are occurrence identities, so
 the carrier is compact and does not duplicate subtrees.  Source inference uses
 `integerLiteral` for integer syntax; `literal` remains only as the strict Word
@@ -445,6 +463,7 @@ inductive ExpressionForm where
   | fromIntegerLiteral
       (source : Syntax.CoreLiteralValue)
       (resolution : IntegerLiteralResolution)
+  | stringPrim (op : StringPrim) (arguments : List ExpressionId)
   deriving Repr, BEq, DecidableEq
 
 /-- One typed expression occurrence.  `requirements` contains every obligation
@@ -554,6 +573,7 @@ namespace ExpressionForm
 
 /-- Direct occurrence edges retained by one expression form. -/
 def references : ExpressionForm → List NodeId
+  | .stringPrim _ args => args.map NodeId.expression
   | .literal _ => []
   | .integerLiteral _ _ => []
   | .reference _ _ => []
@@ -792,6 +812,7 @@ open target the substitution closes at a type that no builtin literal takes
 becomes the literal its type's `fromInteger` makes (`closesAtFromInteger`). -/
 def applySubstitution (substitution : Substitution) : ExpressionForm → ExpressionForm :=
   fun form => match form with
+    | .stringPrim op args => .stringPrim op args
     | .literal value => .literal value
     | .integerLiteral source resolution =>
         if resolution.closesAtFromInteger substitution then
@@ -1129,7 +1150,7 @@ namespace ExpressionForm
 /-- Local definitions retained directly by one expression form. -/
 def definedLocalIds : ExpressionForm → List Resolved.LocalId
   | .lambda parameters _ _ => parameters.map (fun binder => binder.id)
-  | .literal _ | .integerLiteral .. | .reference .. | .group _ | .tuple _ |
+  | .literal _ | .integerLiteral .. | .stringPrim .. | .reference .. | .group _ | .tuple _ |
       .unary .. | .binary .. | .conditional .. | .call .. | .constructor .. |
       .member .. | .proxy _ | .index .. | .newArray .. | .arrayLength _ | .arrayIndex .. |
       .arrayLiteral .. | .arraySlice .. | .toArray .. | .elementRef .. | .memrefLoad _ |

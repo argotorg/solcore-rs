@@ -97,8 +97,9 @@ theorem value_bounded {context : SourceSemantics.Context} {heap : Heap} {value :
     (motive_1 := fun value _ _ => ValueBounded heap.cells.length value)
     (motive_2 := fun values _ _ => ValuesBounded heap.cells.length values)
     (motive_3 := fun entries _ _ _ => EntriesBounded heap.cells.length entries)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ typed
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ typed
   · intro location captured; cases captured
+  · intro _ location captured; cases captured
   · intro _ location captured; cases captured
   · intro _ location captured; cases captured
   · intro _ location captured; cases captured
@@ -308,6 +309,7 @@ mutual
   | bool (v : Bool) : ValueRel mapping (.bool v) (.bool v)
   | word (v : Core.Word) : ValueRel mapping (.word v) (.word v)
   | integer (v : Int) : ValueRel mapping (.integer v) (.integer v)
+  | string (bs : Evm.Bytes) : ValueRel mapping (.string bs) (.string bs)
   | proxy (type : TypeSystem.Ty) : ValueRel mapping (.proxy type) (.proxy type)
   | product {a b c d : Dynamic.Value} (left : ValueRel mapping a c) (right : ValueRel mapping b d) :
       ValueRel mapping (.product a b) (.product c d)
@@ -349,11 +351,12 @@ theorem ValueRel.mono {a b : LocationMap} (extension : Extends a b) {left right 
     (motive_1 := fun left right _ => ValueRel b left right)
     (motive_2 := fun left right _ => ValuesRel b left right)
     (motive_3 := fun left right _ => EntriesRel b left right)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ related
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ related
   · exact .unit
   · exact fun v => .bool v
   · exact fun v => .word v
   · exact fun v => .integer v
+  · exact fun bs => .string bs
   · exact fun t => .proxy t
   · intros; exact .product ‹ValueRel b _ _› ‹ValueRel b _ _›
   · intros; exact .constructed ‹ValuesRel b _ _›
@@ -380,11 +383,12 @@ theorem value_identity {length : Nat} (value : Dynamic.Value)
     (motive_3 := fun entries => Capture.EntriesBounded length entries → EntriesRel (identityMap length) entries entries)
     (motive_4 := fun pair => Capture.ValueBounded length pair.1 ∧ Capture.ValueBounded length pair.2 →
       ValueRel (identityMap length) pair.1 pair.1 ∧ ValueRel (identityMap length) pair.2 pair.2)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ value bounded
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ value bounded
   · intro _; exact .unit
   · intro v _; exact .bool v
   · intro v _; exact .word v
   · intro v _; exact .integer v
+  · intro bs _; exact .string bs
   · intro left right li ri bound
     exact .product (li (fun location found => bound location (.productLeft found)))
       (ri (fun location found => bound location (.productRight found)))

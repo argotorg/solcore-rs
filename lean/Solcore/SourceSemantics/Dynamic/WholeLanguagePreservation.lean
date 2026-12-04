@@ -553,6 +553,13 @@ mutual
                 inner_evaluates with
               ⟨value_typed, after_typed, extension⟩
             exact ⟨value_typed, after_typed, extension⟩
+    | .stringPrim _ children applies => by
+        cases typing with
+        | stringPrim arguments_type =>
+          obtain ⟨values_typed, middle_typed, extension⟩ := preserveExpressionsRec program_well_formed
+            runtime evidence_covers environment_agrees before_typed arguments_type children
+          obtain ⟨value_typed, after_typed, metadata, _⟩ := applies.preserves values_typed middle_typed
+          exact ⟨value_typed, after_typed, extension.trans metadata.toTypes⟩
     | .tuple layout elements_evaluate pack => by
         cases typing with
         | tuple elements_type =>

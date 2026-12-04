@@ -729,6 +729,7 @@ def applyMatchResolution (substitution : ParameterSubstitution)
 
 def applyExpressionForm (substitution : ParameterSubstitution) :
     ExpressionForm → ExpressionForm
+  | .stringPrim op arguments => .stringPrim op arguments
   | .literal literal => .literal literal
   | .integerLiteral source resolution =>
       .integerLiteral source

@@ -246,6 +246,7 @@ deriving instance ReflBEq, LawfulBEq for PlaceResolution
 deriving instance ReflBEq, LawfulBEq for AssignmentResolution
 deriving instance ReflBEq, LawfulBEq for ForItemForm
 deriving instance ReflBEq, LawfulBEq for NodeId
+deriving instance ReflBEq, LawfulBEq for StringPrim
 deriving instance ReflBEq, LawfulBEq for ExpressionForm
 deriving instance ReflBEq, LawfulBEq for ExpressionNode
 deriving instance ReflBEq, LawfulBEq for StatementForm

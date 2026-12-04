@@ -59,6 +59,7 @@ def Catalog.project (catalog : Catalog) : Ty → Except Error Core.Ty
   | .constructor (.builtin .word) => pure .word
   | .constructor (.builtin (.fixed _)) => pure .word
   | .constructor (.builtin .integer) => pure .integer
+  | type@(.constructor (.builtin .string)) => throw (.catalog (.missingRepresentation type))
   -- A memory array is a Core cell of its length, its default element and the mapping of
   -- its present elements from index to element, which `registerType` registers. A slice is
   -- the product of its base, its start and its length, and a memref the product of its

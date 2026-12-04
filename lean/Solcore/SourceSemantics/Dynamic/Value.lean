@@ -89,6 +89,7 @@ inductive Value where
   | bool (value : Bool)
   | word (value : Core.Word)
   | integer (value : Int)
+  | string (bytes : Evm.Bytes)
   | product (left right : Value)
   | proxy (inner : Ty)
   | constructed
@@ -147,9 +148,8 @@ inductive SemanticFault where
   such as `uint8(256)`: upstream's ABI decoders revert with
   `DirtyHigherBitsForInteger()`, `Error(0x6cc54a63)`, on such a word. -/
   | dirtyHigherBitsForInteger
-  /-- An assembly block ended the running call frame with `stop`, `return` (`Halt.output`),
-  `revert`, `invalid` or `selfdestruct`. The fault heap holds the EVM state at that point.
-  The caller handles rollback of a reverted frame's writes. -/
+  /-- An EVM halt from assembly or a string memory operation. The fault heap carries the
+  state at the halting opcode. The caller handles rollback of a reverted frame's writes. -/
   | halted (halt : Solcore.Evm.Halt)
   deriving Repr, DecidableEq
 
@@ -247,6 +247,7 @@ inductive ValueRuntimeType : Value → Ty → Prop where
   | bool (value : Bool) : ValueRuntimeType (.bool value) .bool
   | word (value : Core.Word) : ValueRuntimeType (.word value) .word
   | integer (value : Int) : ValueRuntimeType (.integer value) .integer
+  | string (bytes : Evm.Bytes) : ValueRuntimeType (.string bytes) .string
   | product
       {left right : Value} {leftType rightType : Ty}
       (left_type : ValueRuntimeType left leftType)
@@ -284,7 +285,7 @@ inductive ValueRuntimeType : Value → Ty → Prop where
 theorem ValueRuntimeType.functional {value : Value} {first second : Ty}
     (typed : ValueRuntimeType value first) (other : ValueRuntimeType value second) : first = second := by
   induction typed generalizing second with
-  | unit | bool | word | integer | proxy | constructed | mapping | closure | global | builtin
+  | unit | bool | word | integer | string | proxy | constructed | mapping | closure | global | builtin
   | arrayRef | arrayObject | memref => cases other; rfl
   | product left right first second =>
     cases other with

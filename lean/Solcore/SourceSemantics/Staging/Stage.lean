@@ -45,6 +45,7 @@ inductive StagesJoin : List Stage → Stage → Prop where
 /-- Types whose values exist only while staged source evaluation is active. -/
 inductive ComptimeOnlyType : TypeSystem.Ty → Prop where
   | integer : ComptimeOnlyType .integer
+  | string : ComptimeOnlyType .string
   | marked (inner : TypeSystem.Ty) : ComptimeOnlyType (.comptime inner)
 
 namespace StagesJoin

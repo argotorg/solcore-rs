@@ -223,6 +223,7 @@ def applyMatchResolution (substitution : ParameterSubstitution)
 
 def applyExpressionForm (substitution : ParameterSubstitution) :
     ExpressionForm → ExpressionForm
+  | .stringPrim op arguments => .stringPrim op arguments
   | .literal literal => .literal literal
   | .integerLiteral source resolution =>
       .integerLiteral source
@@ -478,6 +479,7 @@ private def matchResolutionTypes : MatchPatternResolution → List Ty
   | .tuple elements | .uint256Word elements => elements.flatMap matchInstructionTypes
 
 private def expressionFormTypes : ExpressionForm → List Ty
+  | .stringPrim _ _ => []
   | .reference _ resolution => referenceTypes resolution
   | .integerLiteral _ resolution => [resolution.targetType]
   | .fromIntegerLiteral _ resolution => [resolution.targetType]
@@ -917,6 +919,7 @@ private def expressionChildTasks (variables : List TypeVarId)
   | .arrayLength inner
   | .toArray _ inner
   | .memrefLoad inner => expressionTasks variables [inner]
+  | .stringPrim _ elements
   | .tuple elements => expressionTasks variables elements
   | .methodCall _ _ _ arguments => expressionTasks variables arguments
   | .arrayLiteral _ elements => expressionTasks variables elements

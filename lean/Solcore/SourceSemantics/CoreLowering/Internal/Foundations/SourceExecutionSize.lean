@@ -169,6 +169,14 @@ mutual
           environment before inner value after) :
         ExpressionFormEvaluates program (stepSize [size_inner_evaluates]) context evidence source environment before
           (.group inner) requirements coercions value after
+    | stringPrim
+        {size_children : Nat}
+        {context evidence source environment before middle after op arguments requirements coercions values result}
+        (layout : OrdinaryRequirementLayout requirements coercions [])
+        (children : ExpressionsEvaluate program size_children context evidence source environment before arguments values middle)
+        (applies : StringPrim.Applies op values middle result after) :
+        ExpressionFormEvaluates program (stepSize [size_children]) context evidence source environment before
+          (.stringPrim op arguments) requirements coercions result after
     | tuple
         {size_elements_evaluate : Nat}
         {context evidence source environment before after elements requirements
@@ -1348,6 +1356,8 @@ theorem ExpressionFormEvaluates.sound {program : Program} {size : Nat} {a0 : Con
     exact .builtinBoolean layout
   | .group layout inner_evaluates =>
     exact .group layout (ExpressionEvaluates.sound inner_evaluates)
+  | .stringPrim layout children applies =>
+    exact .stringPrim layout (ExpressionsEvaluate.sound children) applies
   | .tuple layout elements_evaluate pack =>
     exact .tuple layout (ExpressionsEvaluate.sound elements_evaluate) pack
   | .unary layout operand_evaluates applies =>
@@ -1674,6 +1684,9 @@ theorem ExpressionFormEvaluates.has_size {program : Program} {a0 : Context} {a1 
   | .group layout inner_evaluates =>
     obtain ⟨size_inner_evaluates, inner_evaluates⟩ := ExpressionEvaluates.has_size inner_evaluates
     exact ⟨_, .group layout inner_evaluates⟩
+  | .stringPrim layout children applies =>
+    obtain ⟨_, children⟩ := ExpressionsEvaluate.has_size children
+    exact ⟨_, .stringPrim layout children applies⟩
   | .tuple layout elements_evaluate pack =>
     obtain ⟨size_elements_evaluate, elements_evaluate⟩ := ExpressionsEvaluate.has_size elements_evaluate
     exact ⟨_, .tuple layout elements_evaluate pack⟩
@@ -2130,6 +2143,7 @@ theorem ExpressionFormEvaluates.children_below {program : Program} {size : Nat} 
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
   | @group size_inner_evaluates _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_inner_evaluates], rfl, fun _ member => child_lt_stepSize member⟩
+  | @stringPrim n _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => exact ⟨[n], rfl, fun _ member => child_lt_stepSize member⟩
   | @tuple size_elements_evaluate _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_elements_evaluate], rfl, fun _ member => child_lt_stepSize member⟩
   | @unary size_operand_evaluates size_applies _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
@@ -2687,6 +2701,21 @@ mutual
           before inner reason after) :
         ExpressionFormFaults program (stepSize [size_fault]) context evidence source environment before
           (.group inner) requirements coercions reason after
+    | stringPrimArguments
+        {size_children : Nat}
+        {context evidence source environment before after op arguments requirements coercions reason}
+        (layout : OrdinaryRequirementLayout requirements coercions [])
+        (children : ExpressionsFault program size_children context evidence source environment before arguments reason after) :
+        ExpressionFormFaults program (stepSize [size_children]) context evidence source environment before
+          (.stringPrim op arguments) requirements coercions reason after
+    | stringPrimHalts
+        {size_children : Nat}
+        {context evidence source environment before middle after op arguments requirements coercions values reason}
+        (layout : OrdinaryRequirementLayout requirements coercions [])
+        (children : ExpressionsEvaluate program size_children context evidence source environment before arguments values middle)
+        (halt : StringPrim.Halts op values middle reason after) :
+        ExpressionFormFaults program (stepSize [size_children]) context evidence source environment before
+          (.stringPrim op arguments) requirements coercions reason after
     | tuple
         {size_fault : Nat}
         {context evidence source environment before after elements requirements
@@ -4393,6 +4422,8 @@ theorem ExpressionFormFaults.sound {program : Program} {size : Nat} {a0 : Contex
     exact .declarationRequirement layout fault
   | .group layout fault =>
     exact .group layout (ExpressionFaults.sound fault)
+  | .stringPrimArguments layout children => exact .stringPrimArguments layout (ExpressionsFault.sound children)
+  | .stringPrimHalts layout children halt => exact .stringPrimHalts layout (ExpressionsEvaluate.sound children) halt
   | .tuple layout fault =>
     exact .tuple layout (ExpressionsFault.sound fault)
   | .unaryOperand layout fault =>
@@ -4847,6 +4878,12 @@ theorem ExpressionFormFaults.has_size {program : Program} {a0 : Context} {a1 : E
   | .group layout fault =>
     obtain ⟨size_fault, fault⟩ := ExpressionFaults.has_size fault
     exact ⟨_, .group layout fault⟩
+  | .stringPrimArguments layout children =>
+    obtain ⟨_, children⟩ := ExpressionsFault.has_size children
+    exact ⟨_, .stringPrimArguments layout children⟩
+  | .stringPrimHalts layout children halt =>
+    obtain ⟨_, children⟩ := ExpressionsEvaluate.has_size children
+    exact ⟨_, .stringPrimHalts layout children halt⟩
   | .tuple layout fault =>
     obtain ⟨size_fault, fault⟩ := ExpressionsFault.has_size fault
     exact ⟨_, .tuple layout fault⟩
@@ -5499,6 +5536,10 @@ theorem ExpressionFormFaults.children_below {program : Program} {size : Nat} {a0
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
   | @group size_fault _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_fault], rfl, fun _ member => child_lt_stepSize member⟩
+  | @stringPrimArguments n _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+    exact ⟨[n], rfl, fun _ member => child_lt_stepSize member⟩
+  | @stringPrimHalts n _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+    exact ⟨[n], rfl, fun _ member => child_lt_stepSize member⟩
   | @tuple size_fault _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_fault], rfl, fun _ member => child_lt_stepSize member⟩
   | @unaryOperand size_fault _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>

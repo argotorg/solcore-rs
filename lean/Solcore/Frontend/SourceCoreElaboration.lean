@@ -74,6 +74,7 @@ inductive UnsupportedExpression where
   /-- A literal that its type's `fromInteger` makes, which has no Core
   representation yet. -/
   | fromIntegerLiteral
+  | stringPrim
   deriving Repr, BEq, DecidableEq
 
 /-- Statement forms outside the tail-normal executable profile. -/
@@ -527,6 +528,7 @@ def lowerType (site : ErrorSite) : Ty → Except Error Core.Ty
   | .constructor (.builtin .unit) => .ok .unit
   | .constructor (.builtin .bool) => .ok .bool
   | .constructor (.builtin .word) => .ok .word
+  | type@(.constructor (.builtin .string))
   | type@(.constructor (.builtin .integer)) =>
       fail site (.unsupportedType type)
   -- The fixed-width integer types are lowered by the catalog projections only.
@@ -1989,6 +1991,8 @@ private def lowerExpressionNodeWith {error : Type} (lift : Error → error)
               (.unsupportedExpression .memrefStore)
           | .methodCall _ _ _ _ => failWith lift (.occurrence id.occurrence)
               (.unsupportedExpression .methodCall)
+          | .stringPrim _ _ => failWith lift (.occurrence id.occurrence)
+              (.unsupportedExpression .stringPrim)
           | .fromIntegerLiteral _ _ => failWith lift (.occurrence id.occurrence)
               (.unsupportedExpression .fromIntegerLiteral)
 
@@ -3226,6 +3230,7 @@ private def evaluateStagedValueNodeWith {error : Type}
           | .memrefLoad _ => failWith lift site (.unsupportedExpression .memrefLoad)
           | .memrefStore _ _ => failWith lift site (.unsupportedExpression .memrefStore)
           | .methodCall _ _ _ _ => failWith lift site (.unsupportedExpression .methodCall)
+          | .stringPrim _ _ => failWith lift site (.unsupportedExpression .stringPrim)
           | .fromIntegerLiteral _ _ =>
               failWith lift site (.unsupportedExpression .fromIntegerLiteral)
           | .integerLiteral _ _ =>
