@@ -113,7 +113,7 @@ def counts (name : String) (library : Library) : String :=
 
 /--
 info: prelude: 1 adts, 1 traits, 9 impls, 0 functions, 9 methods; bodies of 0 and 9; 0 assembly statements; 0 left out
-std: 45 adts, 58 traits, 550 impls, 202 functions, 670 methods; bodies of 195 and 642; 83 assembly statements; 37 left out
+std: 45 adts, 58 traits, 553 impls, 202 functions, 676 methods; bodies of 195 and 648; 83 assembly statements; 37 left out
 128minierc20: 1 adts, 0 traits, 1 impls, 18 functions, 1 methods; bodies of 18 and 0; 5 assembly statements; 1 left out
 ownable: 2 adts, 0 traits, 2 impls, 8 functions, 2 methods; bodies of 8 and 0; 4 assembly statements; 2 left out
 -/
