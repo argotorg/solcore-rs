@@ -20,8 +20,21 @@ def statementBindersOK : StatementForm → Bool
   | .forLoop init _ post _ => init.all itemOK && post.all itemOK
   | _ => true
 
+/-- Empty predicates or an empty output path fix the signature part immediately.
+Distinct requirement IDs let D2 recover it by removing the path's IDs. -/
+def directLayoutOK (predicates : List ProgramPredicate) (ids : List RequirementId) (path : List CoercionStep) : Bool :=
+  predicates.isEmpty || path.isEmpty || decide ids.Nodup
+
+theorem directLayoutOK_iff : directLayoutOK predicates ids path = true ↔ predicates = [] ∨ path = [] ∨ ids.Nodup := by
+  simp [directLayoutOK, or_assoc]
+
+def successFormOK (form : ExpressionForm) (ids : List RequirementId) (path : List CoercionStep) : Bool :=
+  match form with
+  | .call _ _ (.declaration i) => directLayoutOK i.predicates ids path
+  | _ => true
+
 def nodeOK : Node → Bool
-  | .expression _ => true
+  | .expression n => successFormOK n.form n.requirements n.coercions
   | .statement n => statementBindersOK n.form
 
 def sourceOK (s : TypedSource) : Bool :=
@@ -39,6 +52,9 @@ theorem expression_eq {id : ExpressionId} (good : sourceOK s = true)
     (ha : ContainsExpression s id a) (hb : ContainsExpression s id b) : a = b :=
   let unique := (sourceOK_iff.mp good).1
   Option.some.inj ((lookupExpression?_complete unique ha).symm.trans (lookupExpression?_complete unique hb))
+
+theorem successForm_of_contains {id : ExpressionId} (good : sourceOK s) (mem : ContainsExpression s id n) :
+    successFormOK n.form n.requirements n.coercions := (sourceOK_iff.mp good).2 _ mem.1
 
 theorem statement_eq {id : StatementId} (good : sourceOK s = true)
     (ha : ContainsStatement s id a) (hb : ContainsStatement s id b) : a = b :=
