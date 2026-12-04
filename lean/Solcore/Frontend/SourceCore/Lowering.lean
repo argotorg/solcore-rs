@@ -3622,6 +3622,7 @@ def lowerFlowStatementsWithPolicy (policy : Policy) : Nat → TypedSource → Sc
       | .continueStmt =>
           SourceCoreBasic.ensureType site .unit type
           pure (Core.LocalLoop.continuing resultType)
+      | .assembly _ _ => .error (.unsupportedStatement id node.form)
 
 /-- Compatibility wrapper for the ordinary scalar/product profile. -/
 def lowerFlowStatementsWithExpression (lowerExpression : ExpressionLowerer)

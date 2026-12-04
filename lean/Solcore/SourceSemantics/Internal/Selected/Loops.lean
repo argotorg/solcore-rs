@@ -665,7 +665,7 @@ private theorem statement_reference {form : StatementForm} {binding : Initialize
     · exact .inl (.inl (.inl (List.mem_flatMap.mpr ⟨item, present, reference⟩)))
     · exact .inl (.inr (List.mem_flatMap.mpr ⟨item, present, reference⟩))
   | returnStmt _ | expression _ _ | assignValue _ _ _ | assignBitNot _
-    | ifThen _ _ _ | block _ | matchWith _ | whileLoop _ _ | breakStmt | continueStmt =>
+    | ifThen _ _ _ | block _ | matchWith _ | whileLoop _ _ | breakStmt | continueStmt | assembly =>
     simp [statementInitializedLetBindings] at member
 
 /-- Membership in the original statement's binder list yields the literal

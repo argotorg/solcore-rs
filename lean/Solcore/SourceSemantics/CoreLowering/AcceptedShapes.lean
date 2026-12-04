@@ -568,6 +568,7 @@ def shapeWith? (source : TypedSource) (expected : TypeSystem.Ty) (child : Expres
             let ⟨stops⟩ ← matchReturns? source resolution
             pure ⟨.matched found form scrutinee arms fallback tail (.inr ⟨rfl, stops⟩)⟩
           else none
+      | .assembly _ _ => none
 
 /-- Proof-producing recognition of a supported statement list whose expressions
 are subset sites of the row. The fuel bounds the nesting of statement lists. -/

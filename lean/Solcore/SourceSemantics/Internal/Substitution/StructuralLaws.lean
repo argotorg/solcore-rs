@@ -600,6 +600,7 @@ def applyLocalSchemeTemplateOwner (substitution : ParameterSubstitution)
   | whileLoop condition body => rfl
   | breakStmt => rfl
   | continueStmt => rfl
+  | assembly => rfl
 
 @[simp] theorem nodeInitializedLetBindings_applyNode
     (substitution : ParameterSubstitution) (node : Node) :
@@ -5314,7 +5315,7 @@ theorem StatementHasType.signatures_eq
   | returnUnit | returnValue | expressionValue | expressionDiscard |
       assignValue | assignBitNot | ifWithoutElse | ifWithElse | block |
       matchWithoutDefault | matchWithDefault | forLoop | whileLoop |
-      breakStmt | continueStmt => rfl
+      breakStmt | continueStmt | assembly => rfl
 
 theorem StatementHasType.contextSubstitutionValid
     {substitution : ParameterSubstitution} {source : TypedSource}
@@ -5333,7 +5334,7 @@ theorem StatementHasType.contextSubstitutionValid
   | returnUnit | returnValue | expressionValue | expressionDiscard |
       assignValue | assignBitNot | ifWithoutElse | ifWithElse | block |
       matchWithoutDefault | matchWithDefault | forLoop | whileLoop |
-      breakStmt | continueStmt => exact contextValid
+      breakStmt | continueStmt | assembly => exact contextValid
 
 theorem ForItemHasType.signatures_eq
     {source : TypedSource} {control : ControlContext}
@@ -6264,6 +6265,24 @@ theorem StatementsHaveType.applyParameters
           rw [formEq]
           rfl)
         (by simpa [applyControlContext, ControlContext.loopAllowed] using allowed)
+        (by simpa [applyStatementNode] using
+          (congrArg substitution.apply typeEq)))
+  · intro control context id node locals block contains formEq localsWord typeEq
+      catalog contextValid
+    simpa [applyStatementFacts] using
+      (StatementHasType.assembly
+        (control := applyControlContext substitution control)
+        (context := applyContext substitution context)
+        (StructuralSubstitution.ContainsStatement.applyParameters substitution
+          contains)
+        (by
+          change applyStatementForm substitution node.form =
+            .assembly locals block
+          rw [formEq]
+          rfl)
+        (fun listed member =>
+          StructuralSubstitution.LocalLookup.applyParameters substitution
+            (localsWord listed member))
         (by simpa [applyStatementNode] using
           (congrArg substitution.apply typeEq)))
   · intro control context catalog contextValid
@@ -9343,6 +9362,7 @@ def applyLocalSchemeTemplateRow (substitution : Substitution)
   | whileLoop condition body => rfl
   | breakStmt => rfl
   | continueStmt => rfl
+  | assembly => rfl
 
 @[simp] theorem nodeInitializedLetBindings_applySubstitution
     (substitution : Substitution) (node : Node) :
@@ -11483,7 +11503,7 @@ theorem StatementHasType.contextCloses
   | returnUnit | returnValue | expressionValue | expressionDiscard |
       assignValue | assignBitNot | ifWithoutElse | ifWithElse | block |
       matchWithoutDefault | matchWithDefault | forLoop | whileLoop |
-      breakStmt | continueStmt =>
+      breakStmt | continueStmt | assembly =>
       rw [closes.target_eq]
       exact closes
 
@@ -11871,7 +11891,7 @@ theorem StatementHasType.contextSubstitutionValid
   | returnUnit | returnValue | expressionValue | expressionDiscard |
       assignValue | assignBitNot | ifWithoutElse | ifWithElse | block |
       matchWithoutDefault | matchWithDefault | forLoop | whileLoop |
-      breakStmt | continueStmt =>
+      breakStmt | continueStmt | assembly =>
       rw [valid.closes.target_eq]
       exact valid
 
@@ -14057,6 +14077,23 @@ theorem StatementsHaveType.applySubstitution
           rfl)
         (by simpa [applyControlContext, ControlContext.loopAllowed] using
           allowed)
+        (by simpa [StatementNode.applySubstitution] using
+          (congrArg substitution.apply typeEq)))
+  · intro control context id node locals block contains formEq localsWord typeEq
+      targetContext catalog contextValid
+    simpa [applyStatementFacts, contextValid.closes.target_eq] using
+      (StatementHasType.assembly
+        (control := applyControlContext substitution control)
+        (context := targetContext)
+        (ContainsStatement.applySubstitution substitution contains)
+        (by
+          change node.form.applySubstitution substitution =
+            .assembly locals block
+          rw [formEq]
+          rfl)
+        (fun listed member =>
+          LocalLookup.applySubstitution contextValid.closes
+            (localsWord listed member))
         (by simpa [StatementNode.applySubstitution] using
           (congrArg substitution.apply typeEq)))
   · intro control context targetContext catalog contextValid

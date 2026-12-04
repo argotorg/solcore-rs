@@ -238,6 +238,17 @@ theorem preserves_other
             simp [equal]
           · exact rest
 
+/-- Replacing one index by one cell has one result. -/
+theorem functional {cells left right : List Cell} {index : Nat} {replacement : Cell}
+    (leftWrite : CellsWrite cells index replacement left)
+    (rightWrite : CellsWrite cells index replacement right) :
+    left = right := by
+  induction leftWrite generalizing right with
+  | head => cases rightWrite; rfl
+  | tail _ inductionHypothesis =>
+      cases rightWrite with
+      | tail rightRest => rw [inductionHypothesis rightRest]
+
 end CellsWrite
 
 namespace Allocates
@@ -440,6 +451,20 @@ theorem evm_eq
     updated.evm = heap.evm := by
   cases write
   rfl
+
+/-- A write of one value at one location has one result. -/
+theorem functional
+    {heap left right : Heap} {location : Location} {value : Option Value}
+    (leftWrite : Writes heap location value left)
+    (rightWrite : Writes heap location value right) :
+    left = right := by
+  cases leftWrite with
+  | intro leftRead leftCells =>
+      cases rightWrite with
+      | intro rightRead rightCells =>
+          have same := leftRead.functional rightRead
+          subst same
+          rw [leftCells.functional rightCells]
 
 end Writes
 

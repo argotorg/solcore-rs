@@ -87,15 +87,6 @@ theorem program_well_formed
     ProgramWellFormed program :=
   evaluates.program_has_stages.staticallyValid
 
-/-- A successful run leaves the EVM state as it is. -/
-theorem evm_eq
-    {program : Program} {entry : ProgramEntry}
-    {initial final : Heap} {result : Value}
-    (evaluates : ProgramEvaluates program entry initial result final) :
-    final.evm = initial.evm := by
-  cases evaluates with
-  | run _ _ invokes => exact invokes.evm_eq
-
 end ProgramEvaluates
 
 end Solcore.SourceSemantics.Dynamic
@@ -224,15 +215,6 @@ theorem program_well_formed {program : Program} {entry : ProgramEntry}
     (execution : ProgramOutcome program entry initial outcome final) :
     ProgramWellFormed program :=
   execution.program_has_stages.staticallyValid
-
-/-- A run that ends with a value leaves the EVM state as it is. The faulting side is not
-stated here. -/
-theorem evm_eq_of_value {program : Program} {entry : ProgramEntry}
-    {initial final : Heap} {result : Value}
-    (execution : ProgramOutcome program entry initial (.value result) final) :
-    final.evm = initial.evm := by
-  cases execution with
-  | value evaluated => exact evaluated.evm_eq
 
 end ProgramOutcome
 end Solcore.SourceSemantics.Dynamic

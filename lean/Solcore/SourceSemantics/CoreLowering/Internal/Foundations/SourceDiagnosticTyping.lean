@@ -299,6 +299,7 @@ private theorem statement_form_references {control : ControlContext} {context fi
     · exact statements_references body member
   | breakStmt => simp [StatementForm.references] at member
   | continueStmt => simp [StatementForm.references] at member
+  | assembly => simp [StatementForm.references] at member
 
 private theorem same_node (unique : NodeOccurrencesUnique source) {id : NodeId} {left right : Node}
     (first : ContainsNode source id left) (second : ContainsNode source id right) : left = right := by

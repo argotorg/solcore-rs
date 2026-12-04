@@ -2,6 +2,7 @@ import Solcore.Resolved.Identity
 import Solcore.Frontend.ProgramSignatures
 import Solcore.Frontend.TraitResolution
 import Solcore.Syntax.Term
+import Solcore.Evm.Yul.Syntax
 
 /-!
 # Typed source
@@ -489,6 +490,10 @@ inductive StatementForm where
   | whileLoop (condition : ExpressionId) (body : List StatementId)
   | breakStmt
   | continueStmt
+  /-- An assembly block. `locals` are the source locals the block may name: the block's
+  `Var.source i` is the `i`-th of them. No source text produces this form: inference refuses
+  `assembly`, and a loaded program is where it comes from. -/
+  | assembly (locals : List Resolved.LocalId) (block : Solcore.Evm.Yul.Block)
   deriving Repr, BEq, DecidableEq
 
 /-- One typed statement occurrence and its inferred result type. -/
@@ -623,6 +628,7 @@ def references : StatementForm → List NodeId
       NodeId.expression condition :: body.map NodeId.statement
   | .breakStmt => []
   | .continueStmt => []
+  | .assembly _ _ => []
 
 end StatementForm
 
@@ -978,6 +984,7 @@ def applySubstitution (substitution : Substitution) : StatementForm → Statemen
     | .whileLoop condition body => .whileLoop condition body
     | .breakStmt => .breakStmt
     | .continueStmt => .continueStmt
+    | .assembly locals yul => .assembly locals yul
 
 end StatementForm
 
@@ -1142,7 +1149,7 @@ def definedLocalIds : StatementForm → List Resolved.LocalId
       initializer.flatMap ForItemForm.definedLocalIds ++
         post.flatMap ForItemForm.definedLocalIds
   | .returnStmt _ | .expression .. | .assignValue .. | .assignBitNot _ |
-      .ifThen .. | .block _ | .whileLoop .. | .breakStmt | .continueStmt => []
+      .ifThen .. | .block _ | .whileLoop .. | .breakStmt | .continueStmt | .assembly .. => []
 
 /-- Initialized lexical binders materialized directly by one statement node,
 including initialized lets in `for` initializer and post clauses. -/
@@ -1153,7 +1160,7 @@ def initializedLetBinders : StatementForm → List TypedBinder
         post.flatMap ForItemForm.initializedLetBinders
   | .letDecl _ none | .returnStmt _ | .expression .. | .assignValue .. |
       .assignBitNot _ | .ifThen .. | .block _ | .matchWith _ | .whileLoop .. |
-      .breakStmt | .continueStmt => []
+      .breakStmt | .continueStmt | .assembly .. => []
 
 /-- Qualified-local template identities materialized directly by initialized
 statement lets, including initialized lets in `for` initializer and post
@@ -1170,7 +1177,7 @@ def localSchemeTemplateSites : StatementForm → List LocalSchemeTemplateSite
         post.flatMap ForItemForm.localSchemeTemplateSites
   | .letDecl _ none | .returnStmt _ | .expression .. | .assignValue .. |
       .assignBitNot _ | .ifThen .. | .block _ | .matchWith _ | .whileLoop .. |
-      .breakStmt | .continueStmt => []
+      .breakStmt | .continueStmt | .assembly .. => []
 
 /-- Stable qualified-template identities in predicate order. -/
 def localSchemeTemplateIds : StatementForm → List RequirementId
@@ -1182,7 +1189,7 @@ def localSchemeTemplateIds : StatementForm → List RequirementId
         post.flatMap ForItemForm.localSchemeTemplateIds
   | .letDecl _ none | .returnStmt _ | .expression .. | .assignValue .. |
       .assignBitNot _ | .ifThen .. | .block _ | .matchWith _ | .whileLoop .. |
-      .breakStmt | .continueStmt => []
+      .breakStmt | .continueStmt | .assembly .. => []
 
 end StatementForm
 
@@ -1211,7 +1218,7 @@ def primaryRequirementIds : StatementForm → List RequirementId
       initializer.flatMap ForItemForm.primaryRequirementIds ++
         post.flatMap ForItemForm.primaryRequirementIds
   | .letDecl .. | .returnStmt _ | .expression .. | .ifThen .. | .block _ |
-      .whileLoop .. | .breakStmt | .continueStmt => []
+      .whileLoop .. | .breakStmt | .continueStmt | .assembly .. => []
 
 end StatementForm
 

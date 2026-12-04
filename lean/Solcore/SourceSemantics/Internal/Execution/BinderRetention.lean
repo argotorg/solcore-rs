@@ -2211,7 +2211,7 @@ private theorem statement_collector (form : StatementForm) :
     simp only [StatementForm.initializedLetBinders, statementInitializedLetBindings,
       List.map_append, List.map_flatMap, ← item_collector]
   | returnStmt | expression | assignValue | assignBitNot | ifThen | block
-  | matchWith | whileLoop | breakStmt | continueStmt => rfl
+  | matchWith | whileLoop | breakStmt | continueStmt | assembly => rfl
 
 /-- The operational inventory bound applies to the semantic initialized binding
 collector without changing either collector's identities. -/

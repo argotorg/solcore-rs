@@ -170,6 +170,7 @@ theorem statementAssigns_iff (form : StatementForm)
   | whileLoop _ _ => simp [statementAssignedBinders]; intro h; cases h
   | breakStmt => simp [statementAssignedBinders]; intro h; cases h
   | continueStmt => simp [statementAssignedBinders]; intro h; cases h
+  | assembly _ _ => simp [statementAssignedBinders]; intro h; cases h
 
 /-- The executable mutation inventory is exactly declarative `AssignedIn`. -/
 theorem assignedIn_iff (source : TypedSource) (binder : Resolved.LocalId) :
@@ -2188,6 +2189,8 @@ theorem analyzeStatementFormWith_sound
       simp [analyzeStatementFormWith, form] at success
       obtain ⟨rfl, rfl⟩ := success
       exact ⟨valid, .continueStmt contains form⟩
+  | assembly locals yul =>
+      simp [analyzeStatementFormWith, form] at success
 
 /-- Mutual fuel induction: every successful recursive classification follows
 the corresponding independent expression or statement staging derivation. -/

@@ -1038,6 +1038,13 @@ mutual
         (form_eq : node.form = .continueStmt) :
         StatementExecutes program (stepSize []) context evidence source environment heap id
           context (.continuing environment) heap
+    | assembly
+        {context evidence source environment before after id node locals block}
+        (contains : ContainsStatement source id node)
+        (form_eq : node.form = .assembly locals block)
+        (executes : AssemblyExecutes environment before locals block after) :
+        StatementExecutes program (stepSize []) context evidence source environment before id
+          context (.fallthrough environment) after
 
   inductive StatementsExecute (program : Program) : Nat →
       Context → EvidenceEnvironment → TypedSource → Dynamic.Environment →
@@ -1546,6 +1553,8 @@ theorem StatementExecutes.sound {program : Program} {size : Nat} {a0 : Context} 
     exact .breakStmt contains form_eq
   | .continueStmt contains form_eq =>
     exact .continueStmt contains form_eq
+  | .assembly contains form_eq executes =>
+    exact .assembly contains form_eq executes
 termination_by structural trace
 
 theorem StatementsExecute.sound {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List StatementId} {a6 : Context} {a7 : ControlOutcome} {a8 : Heap}
@@ -1950,6 +1959,8 @@ theorem StatementExecutes.has_size {program : Program} {a0 : Context} {a1 : Evid
     exact ⟨_, .breakStmt contains form_eq⟩
   | .continueStmt contains form_eq =>
     exact ⟨_, .continueStmt contains form_eq⟩
+  | .assembly contains form_eq executes =>
+    exact ⟨_, .assembly contains form_eq executes⟩
 termination_by structural trace
 
 theorem StatementsExecute.has_size {program : Program} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List StatementId} {a6 : Context} {a7 : ControlOutcome} {a8 : Heap}
@@ -2414,6 +2425,8 @@ theorem StatementExecutes.children_below {program : Program} {size : Nat} {a0 : 
   | @breakStmt _ _ _ _ _ _ _ _ _ =>
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
   | @continueStmt _ _ _ _ _ _ _ _ _ =>
+    exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
+  | @assembly _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
 
 theorem StatementsExecute.positive {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List StatementId} {a6 : Context} {a7 : ControlOutcome} {a8 : Heap}
@@ -3828,6 +3841,13 @@ mutual
           condition body reason after) :
         StatementFaults program (stepSize [size_fault]) context evidence source environment before id
           reason after
+    | assemblyHalts
+        {context evidence source environment before after id node locals block reason}
+        (contains : ContainsStatement source id node)
+        (form_eq : node.form = .assembly locals block)
+        (halts : AssemblyHalts environment before locals block reason after) :
+        StatementFaults program (stepSize []) context evidence source environment before id
+          (.halted reason) after
 
   inductive StatementsFault (program : Program) : Nat →
       Context → EvidenceEnvironment → TypedSource → Dynamic.Environment →
@@ -4636,6 +4656,8 @@ theorem StatementFaults.sound {program : Program} {size : Nat} {a0 : Context} {a
     exact .forIteration contains form_eq (ForItemsExecute.sound initializer_executes) (ForLoopFaults.sound fault)
   | .whileIteration contains form_eq fault =>
     exact .whileIteration contains form_eq (WhileFaults.sound fault)
+  | .assemblyHalts contains form_eq halts =>
+    exact .assemblyHalts contains form_eq halts
 termination_by structural trace
 
 theorem StatementsFault.sound {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List StatementId} {a6 : Context} {a7 : SemanticFault} {a8 : Heap}
@@ -5206,6 +5228,8 @@ theorem StatementFaults.has_size {program : Program} {a0 : Context} {a1 : Eviden
   | .whileIteration contains form_eq fault =>
     obtain ⟨size_fault, fault⟩ := WhileFaults.has_size fault
     exact ⟨_, .whileIteration contains form_eq fault⟩
+  | .assemblyHalts contains form_eq halts =>
+    exact ⟨_, .assemblyHalts contains form_eq halts⟩
 termination_by structural trace
 
 theorem StatementsFault.has_size {program : Program} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List StatementId} {a6 : Context} {a7 : SemanticFault} {a8 : Heap}
@@ -5791,6 +5815,8 @@ theorem StatementFaults.children_below {program : Program} {size : Nat} {a0 : Co
     exact ⟨[size_initializer_executes, size_fault], rfl, fun _ member => child_lt_stepSize member⟩
   | @whileIteration size_fault _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_fault], rfl, fun _ member => child_lt_stepSize member⟩
+  | @assemblyHalts _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+    exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
 
 theorem StatementsFault.positive {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List StatementId} {a6 : Context} {a7 : SemanticFault} {a8 : Heap}
     (trace : StatementsFault program size a0 a1 a2 a3 a4 a5 a6 a7 a8) : 0 < size := by

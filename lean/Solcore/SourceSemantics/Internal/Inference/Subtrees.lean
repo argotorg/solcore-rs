@@ -412,6 +412,8 @@ local macro "transport_rooted" "(" recursor:term "," before:term ","
       have refs := ($transport).statement_children contains live
       rw [form] at refs
       exact .continueStmt (($transport).containsStatement contains live) form allowed type)
+    (fun contains form localsWord type live =>
+      .assembly (($transport).containsStatement contains live) form localsWord type)
     (fun control context _ => .nil control context)
     (fun _ head refs => .singleton (head (by rooted_live(refs))))
     (fun _ _ head tail refs => .cons (head (by rooted_live(refs))) (tail (by rooted_live(refs))))
