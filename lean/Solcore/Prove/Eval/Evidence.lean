@@ -449,4 +449,34 @@ theorem produceEnvironment?_sound {context : SourceSemantics.Context}
                   cases found
                   exact .cons (produceEvidence?_sound head) (produceEnvironment?_sound tail)
 
+/-! ## Dictionaries -/
+
+theorem looksUp_mem {environment : EvidenceEnvironment} {goal : ProgramPredicate}
+    {evidence : TraitEvidence} (found : environment.LooksUp goal evidence) :
+    (goal, evidence) ∈ environment := by
+  induction found with
+  | head => exact List.mem_cons_self
+  | tail _ _ induction => exact List.mem_cons_of_mem _ induction
+
+/-- Whether a dictionary can be the dictionary of a body in this context: each of its entries
+is valid without assumptions, and it has an entry for every assumption of the context. -/
+def evidenceCovers (context : SourceSemantics.Context) (environment : EvidenceEnvironment) :
+    Bool :=
+  environment.all (fun entry =>
+      evidenceValid [] context.signatures.resolutionRules entry.1 entry.2) &&
+    context.assumptions.all (fun predicate => (lookupEvidence? environment predicate).isSome)
+
+theorem evidenceCovers_sound {context : SourceSemantics.Context}
+    {environment : EvidenceEnvironment}
+    (accepted : evidenceCovers context environment = true) : environment.Covers context := by
+  unfold evidenceCovers at accepted
+  simp only [Bool.and_eq_true, List.all_eq_true] at accepted
+  obtain ⟨valid, supplied⟩ := accepted
+  refine ⟨?_, ?_⟩
+  · intro goal evidence found
+    exact evidenceValid_sound evidence (valid _ (looksUp_mem found))
+  · intro predicate member
+    obtain ⟨evidence, found⟩ := Option.isSome_iff_exists.mp (supplied predicate member)
+    exact ⟨evidence, lookupEvidence?_sound found⟩
+
 end Solcore.Prove.Eval

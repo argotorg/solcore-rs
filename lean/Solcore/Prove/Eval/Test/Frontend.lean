@@ -5,10 +5,11 @@ import Solcore.SourceSemantics.ProgramCheckingSoundness
 /-!
 # Test: the evaluator on a program checked by the frontend
 
-A source text is checked by the frontend, the evaluator runs the expression that a function
-returns, and `evaluate?` gives the run's value together with its derivation of
-`ExpressionEvaluates`. The `#guard`s compare the value, and say which stop a function that
-calls another one gets.
+A source text is checked by the frontend and the evaluator runs it from the empty heap.
+`evaluate?` gives the value of the expression that a function returns together with its
+derivation of `ExpressionEvaluates`, and `invoke?` gives what a body does on argument values
+together with its derivation of `BodyInvokes` or of `BodyFaults`. The `#guard`s compare the
+values and the fault, and say which stop a body with a loop gets.
 -/
 
 set_option autoImplicit false
@@ -28,7 +29,27 @@ def workspace : Workspace.RawWorkspace := {
       "function chosen() returns ((word, word)) {",
       "  return 7 < 5 ? (1, 2) : (7 + 5, 0x01);",
       "}",
-      "function caller() returns ((word, word)) { return chosen(); }"
+      "function caller() returns ((word, word)) { return chosen(); }",
+      "function ratio(x: word, d: word) returns (word) { unchecked { return x / d; } }",
+      "function subject(flag: bool, n: word, d: word) returns (word) {",
+      "  let y = ratio(n, d);",
+      "  match (flag) {",
+      "    case true { if (y < n) { return y; } }",
+      "    case false { }",
+      "  }",
+      "  return n;",
+      "}",
+      "function assigned(n: word) returns (word) {",
+      "  let m : word;",
+      "  m = n + 1;",
+      "  let k = m;",
+      "  k = k + m;",
+      "  return k;",
+      "}",
+      "function looping(n: word) returns (word) {",
+      "  for (let i = 0; i < n; i = i + 1) { }",
+      "  return n;",
+      "}"
     ]
   }]
   externalLibraries := []
@@ -50,13 +71,14 @@ def returned? (source : TypedSource) : Option ExpressionId :=
         | _ => none
     | .expression _ => none
 
-/-- The frame of the body of the function of this name, which has no type parameter, and
-the expression that it returns. -/
-def subject? (name : String) : Option (Frame × ExpressionId) := do
+/-- The heap that the runs start from. -/
+def start : Heap := {}
+
+/-- The program, and the instance of the body of the function of this name, which has no
+type parameter. -/
+def instance? (name : String) : Option (SourceSemantics.Program × BodyInstance) := do
   let program ← program?
   let signature ← program.signatures.functions.find? (fun signature => signature.name = name)
-  let definition ← program.functions.find? (fun definition =>
-    definition.body.owner = signature.id)
   let instantiation : DeclarationInstantiation := {
     declaration := signature.id
     parameterSubstitution := []
@@ -65,39 +87,93 @@ def subject? (name : String) : Option (Frame × ExpressionId) := do
     parameterComptime := signature.parameterComptime
     returnComptime := signature.returnComptime
   }
-  let bodyInstance := functionBodyInstance program definition instantiation
+  let bodyInstance ← functionInstance? program instantiation
+  pure (program, bodyInstance)
+
+/-! ## An expression -/
+
+/-- The frame of the body of the function of this name, and the expression that it
+returns. -/
+def returned (name : String) : Option (Frame × ExpressionId) := do
+  let (program, bodyInstance) ← instance? name
   let id ← returned? bodyInstance.source
   pure (bodyFrame program bodyInstance [] [], id)
 
 /-- A frame, an occurrence and an evaluation of it from the empty heap: the value comes with
 the derivation that `evalExpression_evaluates` gives for the run. -/
 def derivation? (name : String) :
-    Option ((frame : Frame) × (id : ExpressionId) × Evaluation frame id {}) := do
-  let (frame, id) ← subject? name
-  let evaluation ← evaluate? frame id {}
+    Option ((frame : Frame) × (id : ExpressionId) × Evaluation frame id start) := do
+  let (frame, id) ← returned name
+  let evaluation ← evaluate? frame id start
   pure ⟨frame, id, evaluation⟩
 
-/-- `7 < 5 ? (1, 2) : (7 + 5, 0x01)` evaluates to `(12, 1)`. -/
-def chosenIsTwelveAndOne : Bool :=
-  match derivation? "chosen" with
-  | some ⟨_, _, evaluation⟩ =>
-      match evaluation.value with
-      | .product (.word left) (.word right) =>
-          left == Core.Word.ofNatModulo 12 && right == Core.Word.ofNatModulo 1
-      | _ => false
+def twelveAndOne (value : Value) : Bool :=
+  match value with
+  | .product (.word left) (.word right) =>
+      left == Core.Word.ofNatModulo 12 && right == Core.Word.ofNatModulo 1
+  | _ => false
+
+-- `7 < 5 ? (1, 2) : (7 + 5, 0x01)` evaluates to `(12, 1)`.
+#guard match derivation? "chosen" with
+  | some ⟨_, _, evaluation⟩ => twelveAndOne evaluation.value
   | none => false
 
-#guard chosenIsTwelveAndOne
+/-! ## A body -/
 
-/-- The stop of the expression that the function of this name returns, if its run stops. -/
-def refusal? (name : String) : Option Refusal := do
-  let (frame, id) ← subject? name
-  match (evalExpression frame id).outcome {} with
+/-- What the body of the function of this name does on these arguments from the empty heap:
+the result or the fault comes with the derivation that `invoke?` keeps. -/
+def invocation? (name : String) (arguments : List Value) :
+    Option ((program : SourceSemantics.Program) × (bodyInstance : BodyInstance) ×
+      Invocation program bodyInstance [] arguments start) := do
+  let (program, bodyInstance) ← instance? name
+  let invocation ← invoke? program bodyInstance [] arguments start
+  pure ⟨program, bodyInstance, invocation⟩
+
+def result? (name : String) (arguments : List Value) : Option Value :=
+  match invocation? name arguments with
+  | some ⟨_, _, .returned result _ _⟩ => some result
+  | _ => none
+
+def fault? (name : String) (arguments : List Value) : Option SemanticFault :=
+  match invocation? name arguments with
+  | some ⟨_, _, .faulted reason _ _⟩ => some reason
+  | _ => none
+
+def word (value : Nat) : Value := .word (Core.Word.ofNatModulo value)
+
+def isWord (expected : Nat) (result : Option Value) : Bool :=
+  match result with
+  | some (.word value) => value == Core.Word.ofNatModulo expected
+  | _ => false
+
+-- A direct call: `caller` returns what `chosen` returns.
+#guard match result? "caller" [] with
+  | some value => twelveAndOne value
+  | none => false
+
+-- `subject` through its `let`, its `match` and its `if`: the quotient when `flag` holds
+-- and the quotient is below `n`, and `n` otherwise.
+#guard isWord 3 (result? "subject" [.bool true, word 12, word 4])
+#guard isWord 12 (result? "subject" [.bool true, word 12, word 1])
+#guard isWord 12 (result? "subject" [.bool false, word 12, word 4])
+
+-- A `let` without an initializer and two assignments to a local.
+#guard isWord 26 (result? "assigned" [word 12])
+
+-- The panic of `/` in `ratio` reaches the top of `subject`.
+#guard match fault? "subject" [.bool true, word 12, word 0] with
+  | some (.panic code) => code == 0x12
+  | _ => false
+
+/-- The stop of the body of the function of this name, if the evaluator refuses its run. -/
+def refusal? (name : String) (arguments : List Value) : Option Refusal := do
+  let (program, bodyInstance) ← instance? name
+  match (invokeBody program bodyInstance [] arguments).outcome start with
   | some (.error (.refused why), _) => some why
   | _ => none
 
-#guard match refusal? "caller" with
-  | some (.notCovered what) => what == "call"
+#guard match refusal? "looping" [word 2] with
+  | some (.notCovered what) => what == "loop"
   | _ => false
 
 end Solcore.Prove.Eval.Test.Frontend

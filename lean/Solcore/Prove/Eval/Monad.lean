@@ -5,9 +5,10 @@ import Solcore.SourceSemantics.Dynamic.Heap
 # The evaluator's monad
 
 `EvalM` threads the heap, stops with a `Stop`, and is `none` on a run that does not end. Main
-declarations: `Stop`, `Refusal`, `EvalM`, `EvalM.Returns`, `refuse`, `require`, `test`, and the
-admissibility of "every run that ends satisfies P" (`admissible_returns`), which the soundness
-proofs of the recursive evaluator use. [DESIGN](DESIGN.md) says why the monad has this shape.
+declarations: `Stop`, `Refusal`, `EvalM`, `EvalM.Returns`, `EvalM.Faults`, `refuse`, `fault`,
+`require`, `test`, and the admissibility of "a run with this outcome satisfies P"
+(`admissible_outcome₁` to `admissible_outcome₄`), which the soundness proofs of the recursive
+evaluator use. [DESIGN](DESIGN.md) says why the monad has this shape.
 -/
 
 set_option autoImplicit false
@@ -41,6 +42,10 @@ abbrev EvalM := ExceptT Stop (StateT Heap Option)
 /-- Stop without a claim. -/
 def refuse {α : Type} (why : Refusal) : EvalM α :=
   throw (.refused why)
+
+/-- Stop with a fault of the semantics. -/
+def fault {α : Type} (reason : SemanticFault) : EvalM α :=
+  throw (.fault reason)
 
 /-- The value of an option, or a refusal. -/
 def require {α : Type} (value : Option α) (why : Refusal) : EvalM α :=
@@ -143,6 +148,100 @@ theorem returns_set {heap before after : Heap} {value : PUnit} :
   simp only [Option.some.injEq, Prod.mk.injEq, true_and]
   exact eq_comm
 
+/-- The run of `action` from `before` stops with the fault `reason` in `after`. -/
+def Faults {α : Type} (action : EvalM α) (before : Heap) (reason : SemanticFault)
+    (after : Heap) : Prop :=
+  action.run.run before = some (.error (.fault reason), after)
+
+theorem faults_pure {α : Type} {result : α} {before after : Heap} {reason : SemanticFault} :
+    (pure result : EvalM α).Faults before reason after ↔ False := by
+  simp [Faults, ExceptT.run_pure, StateT.run_pure]
+
+theorem faults_bind {α β : Type} {action : EvalM α} {next : α → EvalM β}
+    {before after : Heap} {reason : SemanticFault} :
+    (action >>= next).Faults before reason after ↔
+      action.Faults before reason after ∨
+        ∃ intermediate middle, action.Returns before intermediate middle ∧
+          (next intermediate).Faults middle reason after := by
+  simp only [Faults, Returns, ExceptT.run_bind, StateT.run_bind, Option.bind_eq_bind]
+  cases first : action.run.run before with
+  | none => simp
+  | some outcome =>
+      obtain ⟨result, middle⟩ := outcome
+      cases result with
+      | error stop =>
+          simp only [Option.bind_some, Option.some.injEq, Prod.mk.injEq, reduceCtorEq, false_and,
+            exists_false, or_false]
+          show (some (Except.error stop, middle) : Option (Except Stop β × Heap)) =
+            some (Except.error (.fault reason), after) ↔ _
+          rw [Option.some.injEq, Prod.mk.injEq]
+          constructor
+          · rintro ⟨stopEq, rfl⟩
+            cases stopEq
+            exact ⟨rfl, rfl⟩
+          · rintro ⟨stopEq, rfl⟩
+            cases stopEq
+            exact ⟨rfl, rfl⟩
+      | ok intermediate =>
+          simp only [Option.bind_some, Option.some.injEq, Prod.mk.injEq, reduceCtorEq, false_and,
+            Except.ok.injEq, false_or]
+          constructor
+          · intro next
+            exact ⟨intermediate, middle, ⟨rfl, rfl⟩, next⟩
+          · rintro ⟨_, _, ⟨rfl, rfl⟩, next⟩
+            exact next
+
+theorem faults_throw {α : Type} {stop : Stop} {before after : Heap} {reason : SemanticFault} :
+    (throw stop : EvalM α).Faults before reason after ↔ stop = .fault reason ∧ after = before := by
+  simp only [Faults, ExceptT.run_throw]
+  show (some (Except.error stop, before) : Option (Except Stop α × Heap)) =
+    some (Except.error (.fault reason), after) ↔ _
+  simp only [Option.some.injEq, Prod.mk.injEq, Except.error.injEq]
+  constructor
+  · rintro ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+  · rintro ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+theorem faults_fault {α : Type} {raised reason : SemanticFault} {before after : Heap} :
+    (fault raised : EvalM α).Faults before reason after ↔ reason = raised ∧ after = before := by
+  simp only [fault, faults_throw, Stop.fault.injEq]
+  constructor
+  · rintro ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+  · rintro ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
+
+theorem returns_fault {α : Type} {raised : SemanticFault} {before after : Heap} {value : α} :
+    (fault raised : EvalM α).Returns before value after ↔ False :=
+  iff_false_intro returns_throw
+
+theorem faults_refuse {α : Type} {why : Refusal} {before after : Heap}
+    {reason : SemanticFault} : (refuse why : EvalM α).Faults before reason after ↔ False := by
+  simp [refuse, faults_throw]
+
+theorem faults_require {α : Type} {option : Option α} {why : Refusal} {before after : Heap}
+    {reason : SemanticFault} : (require option why).Faults before reason after ↔ False := by
+  cases option <;> simp [require, faults_refuse, faults_pure]
+
+theorem faults_test {condition : Bool} {why : Refusal} {before after : Heap}
+    {reason : SemanticFault} : (test condition why).Faults before reason after ↔ False := by
+  cases condition <;> simp [test, faults_refuse, faults_pure]
+
+theorem faults_get {before after : Heap} {reason : SemanticFault} :
+    (get : EvalM Heap).Faults before reason after ↔ False := by
+  simp only [Faults]
+  show (some (Except.ok before, before) : Option (Except Stop Heap × Heap)) =
+    some (Except.error (.fault reason), after) ↔ _
+  simp
+
+theorem faults_set {heap before after : Heap} {reason : SemanticFault} :
+    (set heap : EvalM PUnit).Faults before reason after ↔ False := by
+  simp only [Faults]
+  show (some (Except.ok PUnit.unit, heap) : Option (Except Stop PUnit × Heap)) =
+    some (Except.error (.fault reason), after) ↔ _
+  simp
+
 /-! ### The outcome of a run, computed
 
 `simp` with these equations runs an action forward from a heap, which may be a variable: each
@@ -156,6 +255,12 @@ def outcome {α : Type} (action : EvalM α) (heap : Heap) : Option (Except Stop 
 
 theorem returns_iff_outcome {α : Type} {action : EvalM α} {before after : Heap} {value : α} :
     action.Returns before value after ↔ action.outcome before = some (.ok value, after) :=
+  Iff.rfl
+
+theorem faults_iff_outcome {α : Type} {action : EvalM α} {before after : Heap}
+    {reason : SemanticFault} :
+    action.Faults before reason after ↔
+      action.outcome before = some (.error (.fault reason), after) :=
   Iff.rfl
 
 theorem outcome_pure {α : Type} (value : α) (heap : Heap) :
@@ -186,6 +291,9 @@ theorem outcome_map {α β : Type} (function : α → β) (action : EvalM α) (h
 theorem outcome_refuse {α : Type} (why : Refusal) (heap : Heap) :
     (refuse why : EvalM α).outcome heap = some (.error (.refused why), heap) := rfl
 
+theorem outcome_fault {α : Type} (reason : SemanticFault) (heap : Heap) :
+    (fault reason : EvalM α).outcome heap = some (.error (.fault reason), heap) := rfl
+
 theorem outcome_get (heap : Heap) :
     (get : EvalM Heap).outcome heap = some (.ok heap, heap) := rfl
 
@@ -194,52 +302,82 @@ theorem outcome_set (written heap : Heap) :
 
 end EvalM
 
+/-! ### Soundness statements and their admissibility
+
+`fixpoint_induct` asks that a soundness statement holds of a chain's least upper bound when it
+holds of every element. `Sound` is the form of the evaluator's soundness statements, and it is
+admissible at the arguments of a function of two to four arguments. -/
+
+namespace EvalM
+
+/-- A run that returns satisfies `success`, and a run that faults satisfies `failure`. -/
+def Sound {α : Type} (action : EvalM α) (success : Heap → α → Heap → Prop)
+    (failure : Heap → SemanticFault → Heap → Prop) : Prop :=
+  (∀ before value after, action.Returns before value after → success before value after) ∧
+    ∀ before reason after, action.Faults before reason after → failure before reason after
+
+end EvalM
+
 open Lean.Order in
-/-- "This run, if it ends with this value, satisfies `property`" is admissible: it holds of a
-chain's least upper bound when it holds of every element. -/
-theorem admissible_returns_at {β : Type} (property : Prop) (before : Heap) (value : β)
-    (after : Heap) :
-    admissible (fun (action : EvalM β) => action.Returns before value after → property) :=
+theorem admissible_outcome_at {β : Type} (property : Prop) (before : Heap)
+    (result : Except Stop β) (after : Heap) :
+    admissible (fun (action : EvalM β) =>
+      action.outcome before = some (result, after) → property) :=
   admissible_apply (β := fun _ => Option (Except Stop β × Heap))
     (fun _ (outcome : Option (Except Stop β × Heap)) =>
-      outcome = some (Except.ok value, after) → property) before
-    (Option.admissible_eq_some _ (Except.ok value, after))
+      outcome = some (result, after) → property) before
+    (Option.admissible_eq_some _ (result, after))
 
 open Lean.Order in
-/-- "Every run of the function that ends satisfies `property`" is admissible, which is what
-`fixpoint_induct` asks of a soundness statement. -/
-theorem admissible_returns {α β : Type} (property : α → Heap → β → Heap → Prop) :
-    admissible (fun (function : α → EvalM β) =>
-      ∀ argument before value after,
-        (function argument).Returns before value after →
-          property argument before value after) := by
-  apply admissible_pi
-  intro argument
-  apply admissible_pi
-  intro before
-  apply admissible_pi
-  intro value
-  apply admissible_pi
-  intro after
-  exact admissible_apply
-    (fun _ (action : EvalM β) => action.Returns before value after →
-      property argument before value after) argument
-    (admissible_returns_at _ before value after)
+theorem admissible_sound {α : Type} (success : Heap → α → Heap → Prop)
+    (failure : Heap → SemanticFault → Heap → Prop) :
+    admissible (fun (action : EvalM α) => action.Sound success failure) :=
+  admissible_and _ _
+    (admissible_pi _ fun before => admissible_pi _ fun value => admissible_pi _ fun after =>
+      admissible_outcome_at (success before value after) before (.ok value) after)
+    (admissible_pi _ fun before => admissible_pi _ fun reason => admissible_pi _ fun after =>
+      admissible_outcome_at (failure before reason after) before (.error (.fault reason)) after)
 
 open Lean.Order in
-/-- `admissible_returns` for a function of two arguments. -/
-theorem admissible_returns₂ {α β γ : Type} (property : α → β → Heap → γ → Heap → Prop) :
+theorem admissible_sound₂ {α β γ : Type} (success : α → β → Heap → γ → Heap → Prop)
+    (failure : α → β → Heap → SemanticFault → Heap → Prop) :
     admissible (fun (function : α → β → EvalM γ) =>
-      ∀ first second before value after,
-        (function first second).Returns before value after →
-          property first second before value after) := by
-  apply admissible_pi
-  intro first
-  exact admissible_apply
-    (fun _ (applied : β → EvalM γ) =>
-      ∀ second before value after,
-        (applied second).Returns before value after →
-          property first second before value after) first
-    (admissible_returns (property first))
+      ∀ first second, (function first second).Sound (success first second)
+        (failure first second)) :=
+  admissible_pi _ fun first => admissible_pi _ fun second =>
+    admissible_apply
+      (fun _ (applied : β → EvalM γ) =>
+        (applied second).Sound (success first second) (failure first second))
+      first
+      (admissible_apply
+        (fun _ (action : EvalM γ) => action.Sound (success first second) (failure first second))
+        second (admissible_sound _ _))
+
+open Lean.Order in
+theorem admissible_sound₃ {α β γ δ : Type} (success : α → β → γ → Heap → δ → Heap → Prop)
+    (failure : α → β → γ → Heap → SemanticFault → Heap → Prop) :
+    admissible (fun (function : α → β → γ → EvalM δ) =>
+      ∀ first second third, (function first second third).Sound (success first second third)
+        (failure first second third)) :=
+  admissible_pi _ fun first =>
+    admissible_apply
+      (fun _ (applied : β → γ → EvalM δ) =>
+        ∀ second third, (applied second third).Sound (success first second third)
+          (failure first second third))
+      first (admissible_sound₂ (success first) (failure first))
+
+open Lean.Order in
+theorem admissible_sound₄ {α β γ δ ε : Type}
+    (success : α → β → γ → δ → Heap → ε → Heap → Prop)
+    (failure : α → β → γ → δ → Heap → SemanticFault → Heap → Prop) :
+    admissible (fun (function : α → β → γ → δ → EvalM ε) =>
+      ∀ first second third fourth, (function first second third fourth).Sound
+        (success first second third fourth) (failure first second third fourth)) :=
+  admissible_pi _ fun first =>
+    admissible_apply
+      (fun _ (applied : β → γ → δ → EvalM ε) =>
+        ∀ second third fourth, (applied second third fourth).Sound
+          (success first second third fourth) (failure first second third fourth))
+      first (admissible_sound₃ (success first) (failure first))
 
 end Solcore.Prove.Eval

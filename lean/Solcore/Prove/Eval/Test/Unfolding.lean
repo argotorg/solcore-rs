@@ -136,15 +136,16 @@ theorem choice_evaluates (environment : Environment) (heap : Heap) :
     ExpressionEvaluates program context [] source environment heap (expression 5)
       (.product (.word (Core.Word.ofNatModulo 7)) (.word (Core.Word.ofNatModulo 1))) heap := by
   apply evalExpression_evaluates (frame := frame environment)
-  simp [evalExpression_of_lookup (frame := frame environment) lookup_seven,
-    evalExpression_of_lookup (frame := frame environment) lookup_five,
-    evalExpression_of_lookup (frame := frame environment) lookup_less,
-    evalExpression_of_lookup (frame := frame environment) lookup_one,
-    evalExpression_of_lookup (frame := frame environment) lookup_pair,
-    evalExpression_of_lookup (frame := frame environment) lookup_choice,
+  simp [evalExpression_of_lookup lookup_seven,
+    evalExpression_of_lookup lookup_five,
+    evalExpression_of_lookup lookup_less,
+    evalExpression_of_lookup lookup_one,
+    evalExpression_of_lookup lookup_pair,
+    evalExpression_of_lookup lookup_choice,
     evalForm_literal, evalForm_integerLiteral, evalForm_tuple, evalForm_binary,
     evalForm_conditional, evalExpressions_nil, evalExpressions_cons, evalIntegerLiteral,
-    evalCoercions, shortCircuit?, evaluatesRight, packValues, operandType?, lookup_seven,
+    evalCoercions, shortCircuit?, evaluatesRight, applyBinary, packValues, operandType?,
+    lookup_seven,
     seven, five, less, one, pair, choice, ownedRequirements?, coercionRequirementIds,
     proves_zero, proves_one, seven_value, five_value, one_value, less_value, require_some,
     test_true, EvalM.returns_pure]
@@ -156,13 +157,13 @@ theorem successor_evaluates (heap : Heap) (value : Core.Word)
     ExpressionEvaluates program context [] source [(x, ⟨0⟩)] heap (expression 7)
       (.word (value.add (Core.Word.ofNatModulo 1))) heap := by
   apply evalExpression_evaluates (frame := frame [(x, ⟨0⟩)])
-  simp [evalExpression_of_lookup (frame := frame [(x, ⟨0⟩)]) lookup_one,
-    evalExpression_of_lookup (frame := frame [(x, ⟨0⟩)]) lookup_reference,
-    evalExpression_of_lookup (frame := frame [(x, ⟨0⟩)]) lookup_successor,
+  simp [evalExpression_of_lookup lookup_one,
+    evalExpression_of_lookup lookup_reference,
+    evalExpression_of_lookup lookup_successor,
     evalForm_literal, evalForm_reference, evalForm_binary, evalReference, evalLocal,
-    evalCoercions, shortCircuit?, evaluatesRight, lookupLocal?, operandType?,
+    evalCoercions, shortCircuit?, evaluatesRight, applyBinary, lookupLocal?, operandType?,
     lookup_reference, reference, successor, one, ownedRequirements?, coercionRequirementIds,
-    one_value, cell, word_add, require_some, test_true, EvalM.returns_iff_outcome, EvalM.outcome_bind,
-    EvalM.outcome_pure, EvalM.outcome_get]
+    one_value, cell, word_add, require_some, test_true, EvalM.returns_iff_outcome,
+    EvalM.outcome_bind, EvalM.outcome_pure, EvalM.outcome_get]
 
 end Solcore.Prove.Eval.Test.Unfolding

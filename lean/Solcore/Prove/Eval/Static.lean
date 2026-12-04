@@ -4,10 +4,12 @@ import Solcore.SourceSemantics.Dynamic.Evaluation
 /-!
 # Static premises, tested
 
-The premises of an expression rule that depend on the context and the node alone. Main
+The premises of a rule that depend on the program, the context and the node alone. Main
 declarations: `ownedRequirements?` (the requirement layout of a node),
-`declarationInstantiationValid` and `constructorInstantiationValid`. Each is a function of
-closed data once a program is fixed, so a proof about a program evaluates it once.
+`declarationInstantiationValid`, `constructorInstantiationValid`, `extendBinder?` and
+`extendBinders?` (the context with new binders), `statementRoots?`, `functionBodyInstance` and
+`functionInstance?` (the instance of a function's body). Each is a function of closed data
+once a program is fixed, so a proof about a program evaluates it once.
 -/
 
 set_option autoImplicit false
@@ -176,5 +178,207 @@ theorem constructorInstantiationValid_sound {context : SourceSemantics.Context}
           exact .intro dataType signature (List.mem_of_find?_eq_some dataFound)
             (List.mem_of_find?_eq_some found) owner identity.symm exact
             (rangeWellFormed_sound range) payloadTypes resultType
+
+/-! ## Binders -/
+
+/-- Whether a scheme's body is meaningful in the context, by the validators of the
+semantics. -/
+def schemeWellScoped (context : SourceSemantics.Context) (scheme : TypeSystem.Scheme) : Bool :=
+  (match validateTypeParameterBinders context with
+    | .ok _ => true
+    | .error _ => false) &&
+  (match validateTypeWellScoped context
+      (admissibleTypeVariables context scheme.body ++ scheme.quantified) scheme.body with
+    | .ok _ => true
+    | .error _ => false)
+
+theorem schemeWellScoped_sound {context : SourceSemantics.Context} {scheme : TypeSystem.Scheme}
+    (monomorphic : scheme.quantified = [])
+    (accepted : schemeWellScoped context scheme = true) : SchemeWellFormed context scheme := by
+  unfold schemeWellScoped at accepted
+  simp only [Bool.and_eq_true] at accepted
+  obtain ⟨binders, wellScoped⟩ := accepted
+  refine ⟨?_, ?_, ?_⟩
+  · split at binders
+    · next success => exact validateTypeParameterBinders_success success
+    · cases binders
+  · rw [monomorphic]
+    exact List.nodup_nil
+  · split at wellScoped
+    · next success => exact validateTypeWellScoped_success success
+    · cases wellScoped
+
+theorem scheme_eq_mono {scheme : TypeSystem.Scheme} (monomorphic : scheme.quantified = []) :
+    scheme = .mono scheme.body := by
+  obtain ⟨quantified, body⟩ := scheme
+  cases monomorphic
+  rfl
+
+/-- The context with one more binder: a monomorphic binder of `owner` whose type is meaningful
+in the context and whose identity is new there. Generalized binders are not covered. -/
+def extendBinder? (owner : Resolved.DeclarationId) (context : SourceSemantics.Context)
+    (binder : TypedBinder) : Option SourceSemantics.Context :=
+  if binder.id.owner = owner ∧ binder.scheme.quantified = [] ∧
+      binder.schemeRequirements.isEmpty = true ∧ schemeWellScoped context binder.scheme = true ∧
+      binder.id ∉ context.locals.map Prod.fst ∧
+      binder.id ∉ context.localSchemeRequirements.map Prod.fst
+  then some (context.withLocal binder.id binder.scheme binder.schemeRequirements)
+  else none
+
+theorem extendBinder?_sound {owner : Resolved.DeclarationId}
+    {context extended : SourceSemantics.Context} {binder : TypedBinder}
+    (found : extendBinder? owner context binder = some extended) :
+    binder.scheme.quantified = [] ∧ BinderExtends owner context binder extended := by
+  unfold extendBinder? at found
+  split at found
+  · next accepted =>
+      cases found
+      obtain ⟨owned, monomorphic, noRequirements, wellScoped, freshLocal, freshRequirements⟩ :=
+        accepted
+      refine ⟨monomorphic, .intro ⟨owned, schemeWellScoped_sound monomorphic wellScoped, ?_, ?_⟩
+        (And.intro freshLocal freshRequirements)⟩
+      · intro metavariable member
+        rw [monomorphic] at member
+        cases member
+      · intro _
+        exact List.isEmpty_iff.mp noRequirements
+  · cases found
+
+/-- The context with a list of binders, in order. -/
+def extendBinders? (owner : Resolved.DeclarationId) :
+    SourceSemantics.Context → List TypedBinder → Option SourceSemantics.Context
+  | context, [] => some context
+  | context, binder :: binders =>
+      match extendBinder? owner context binder with
+      | some extended => extendBinders? owner extended binders
+      | none => none
+
+theorem extendBinders?_sound {owner : Resolved.DeclarationId} :
+    ∀ {context final : SourceSemantics.Context} {binders : List TypedBinder},
+      extendBinders? owner context binders = some final →
+        BindersExtend owner context binders final
+  | context, _, [], found => by
+      cases found
+      exact .nil context
+  | _, _, binder :: binders, found => by
+      rw [extendBinders?] at found
+      split at found
+      · next extended head => exact .cons (extendBinder?_sound head).2 (extendBinders?_sound found)
+      · cases found
+
+/-- `extendBinders?` for parameters: each binder is monomorphic at its scheme's body. -/
+theorem extendBinders?_mono {owner : Resolved.DeclarationId} :
+    ∀ {context final : SourceSemantics.Context} {binders : List TypedBinder},
+      extendBinders? owner context binders = some final →
+        MonoBindersExtend owner context binders
+          (binders.map fun binder => binder.scheme.body) final
+  | context, _, [], found => by
+      cases found
+      exact .nil context
+  | _, _, binder :: binders, found => by
+      rw [extendBinders?] at found
+      split at found
+      · next extended head =>
+          exact .cons (scheme_eq_mono (extendBinder?_sound head).1) (extendBinder?_sound head).2
+            (extendBinders?_mono found)
+      · cases found
+
+/-! ## Bodies -/
+
+/-- The statements that a body's roots name. An expression root is not covered. -/
+def statementRoots? : List NodeId → Option (List StatementId)
+  | [] => some []
+  | .statement id :: rest =>
+      match statementRoots? rest with
+      | some statements => some (id :: statements)
+      | none => none
+  | .expression _ :: _ => none
+
+theorem statementRoots?_sound :
+    ∀ {roots : List NodeId} {statements : List StatementId},
+      statementRoots? roots = some statements → StatementRoots roots statements
+  | [], _, found => by
+      cases found
+      exact .nil
+  | .statement id :: rest, _, found => by
+      rw [statementRoots?] at found
+      split at found
+      · next tail =>
+          cases found
+          exact .cons (statementRoots?_sound tail)
+      · cases found
+  | .expression _ :: _, _, found => by cases found
+
+/-- The instance of a top-level function's body at an instantiation: the definition's
+context, source and result type under the instantiation's substitution, as
+`FunctionInstantiates` has them. A proof about one instantiation names this once. -/
+def functionBodyInstance (program : SourceSemantics.Program) (definition : FunctionDefinition)
+    (instantiation : DeclarationInstantiation) : BodyInstance where
+  context :=
+    declarationContext program.signatures definition.body.owner [] instantiation.predicates
+      (definition.body.solvedRequirements.map
+        (StructuralSubstitution.applySolvedRequirement instantiation.parameterSubstitution))
+  source :=
+    StructuralSubstitution.applyTypedSource instantiation.parameterSubstitution
+      definition.body.source
+  resultType := instantiation.parameterSubstitution.apply definition.body.resultType
+
+theorem functionBodyInstance_instantiates {program : SourceSemantics.Program}
+    {definition : FunctionDefinition} {instantiation : DeclarationInstantiation}
+    {signature : ProgramFunctionSignature}
+    (signatureMember : signature ∈ program.signatures.functions)
+    (definitionMember : definition ∈ program.functions)
+    (declaration : instantiation.declaration = signature.id)
+    (owner : definition.body.owner = signature.id)
+    (valid : SourceSemantics.DeclarationInstantiation.Valid
+      (Context.ofSignatures program.signatures) instantiation) :
+    FunctionInstantiates program instantiation
+      (functionBodyInstance program definition instantiation) :=
+  .intro signatureMember definitionMember declaration owner valid rfl rfl rfl
+
+/-- The definition of the function that an instantiation names: the first signature of the
+declaration's identity, and the first definition whose body that signature owns. -/
+def functionDefinition? (program : SourceSemantics.Program)
+    (instantiation : DeclarationInstantiation) : Option FunctionDefinition :=
+  match program.signatures.functions.find?
+      (fun signature => signature.id = instantiation.declaration) with
+  | some signature =>
+      program.functions.find? (fun definition => definition.body.owner = signature.id)
+  | none => none
+
+/-- The instance of the body of the function that an instantiation names, where the
+instantiation is valid for the program's catalog. -/
+def functionInstance? (program : SourceSemantics.Program)
+    (instantiation : DeclarationInstantiation) : Option BodyInstance :=
+  match functionDefinition? program instantiation with
+  | some definition =>
+      if declarationInstantiationValid (Context.ofSignatures program.signatures) instantiation
+        = true
+      then some (functionBodyInstance program definition instantiation)
+      else none
+  | none => none
+
+theorem functionInstance?_sound {program : SourceSemantics.Program}
+    {instantiation : DeclarationInstantiation} {bodyInstance : BodyInstance}
+    (found : functionInstance? program instantiation = some bodyInstance) :
+    FunctionInstantiates program instantiation bodyInstance := by
+  unfold functionInstance? functionDefinition? at found
+  split at found
+  · next definition definitionFound =>
+      split at definitionFound
+      · next signature signatureFound =>
+          split at found
+          · next valid =>
+              cases found
+              have identity := List.find?_some signatureFound
+              have owner := List.find?_some definitionFound
+              simp only [decide_eq_true_eq] at identity owner
+              exact functionBodyInstance_instantiates
+                (List.mem_of_find?_eq_some signatureFound)
+                (List.mem_of_find?_eq_some definitionFound) identity.symm owner
+                (declarationInstantiationValid_sound valid)
+          · cases found
+      · cases definitionFound
+  · cases found
 
 end Solcore.Prove.Eval

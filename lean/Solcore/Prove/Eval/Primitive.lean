@@ -5,12 +5,13 @@ import Solcore.SourceSemantics.Dynamic.Evaluation
 
 The premises of the expression rules that are relations on values, as functions. Main
 declarations: `literalValue?`, `integerLiteralValue?`, `unaryValue?`, `binaryValue?`,
-`shortCircuit?`, `packValues`, `lookupLocal?`, `readCell?` and `writeValue?`, each with a
+`binaryPanic?`, `shortCircuit?`, `packValues`, `builtinValue?`, `builtinFault?`,
+`lookupLocal?`, `readCell?`, `writeValue?`, `allocateCell` and `rootInitial?`, each with a
 lemma that its result satisfies the relation.
 
-`binaryValue?` is `none` both where an operator panics and where its operands have no
-primitive meaning; the fault rules are not covered yet. Equality is computed on unit,
-Booleans, words and integers of the same kind only.
+Where `binaryValue?` is `none`, `binaryPanic?` gives the code of the operator's panic, and is
+`none` on operands that have no primitive meaning. Equality is computed on unit, Booleans,
+words and integers of the same kind only.
 -/
 
 set_option autoImplicit false
@@ -608,6 +609,187 @@ theorem binaryValue?_sound {operandType : Option TypeSystem.Ty} {operator : Synt
       rw [fixedType?_eq_some.mpr otherOperand] at notFixed
       cases notFixed
 
+/-! ## Panics of binary operators -/
+
+/-- The panic of a primitive operator: an unchecked division of a word by zero. -/
+def primitivePanic? : Syntax.BinaryOp → Value → Value → Option UInt8
+  | .uncheckedDivide, .word _, .word right => if right = Core.Word.zero then some 0x12 else none
+  | .uncheckedModulo, .word _, .word right => if right = Core.Word.zero then some 0x12 else none
+  | _, _, _ => none
+
+theorem primitivePanic?_sound {operator : Syntax.BinaryOp} {left right : Value} {code : UInt8}
+    (found : primitivePanic? operator left right = some code) :
+    BinaryPrimitivePanics operator left right code := by
+  unfold primitivePanic? at found
+  split at found
+  · split at found
+    · next zero =>
+        cases found
+        subst zero
+        exact .wordUncheckedDivide _
+    · cases found
+  · split at found
+    · next zero =>
+        cases found
+        subst zero
+        exact .wordUncheckedModulo _
+    · cases found
+  · cases found
+
+/-- The panic of checked `+`, `-` or `*` at a fixed-width type: a result out of range. -/
+def fixedCheckedPanic? (type : TypeSystem.FixedInteger) (operator : Syntax.BinaryOp)
+    (left right : Core.Word) : Option UInt8 :=
+  if FixedInRange type (checkedResult operator (fixedValue type left) (fixedValue type right))
+  then none else some 0x11
+
+/-- The panic of checked `/` or `%` at a fixed-width type: a zero divisor, or a result out of
+range. -/
+def fixedDivisionPanic? (type : TypeSystem.FixedInteger) (operator : Syntax.BinaryOp)
+    (left right : Core.Word) : Option UInt8 :=
+  if right = Core.Word.zero then some 0x12
+  else if
+    FixedInRange type (divisionResult operator (fixedValue type left) (fixedValue type right))
+  then none
+  else some 0x11
+
+/-- The panic of an operator that is a fixed-width type's own, on two words. -/
+def fixedPanic? (type : TypeSystem.FixedInteger) :
+    Syntax.BinaryOp → Core.Word → Core.Word → Option UInt8
+  | .add, left, right => fixedCheckedPanic? type .add left right
+  | .subtract, left, right => fixedCheckedPanic? type .subtract left right
+  | .multiply, left, right => fixedCheckedPanic? type .multiply left right
+  | .divide, left, right => fixedDivisionPanic? type .divide left right
+  | .modulo, left, right => fixedDivisionPanic? type .modulo left right
+  | _, _, _ => none
+
+theorem fixedCheckedPanic?_sound {type : TypeSystem.FixedInteger} {operator : Syntax.BinaryOp}
+    {left right : Core.Word} {code : UInt8} (kind : FixedCheckedArithmetic operator)
+    (found : fixedCheckedPanic? type operator left right = some code) :
+    FixedBinaryPanics type operator (.word left) (.word right) code := by
+  unfold fixedCheckedPanic? at found
+  split at found
+  · cases found
+  · next outside =>
+      cases found
+      exact .overflow kind _ _ outside
+
+theorem fixedDivisionPanic?_sound {type : TypeSystem.FixedInteger} {operator : Syntax.BinaryOp}
+    {left right : Core.Word} {code : UInt8} (kind : FixedCheckedDivision operator)
+    (found : fixedDivisionPanic? type operator left right = some code) :
+    FixedBinaryPanics type operator (.word left) (.word right) code := by
+  unfold fixedDivisionPanic? at found
+  split at found
+  · next zero =>
+      cases found
+      subst zero
+      exact .divisionByZero kind _
+  · next nonzero =>
+      split at found
+      · cases found
+      · next outside =>
+          cases found
+          exact .divisionOverflow kind _ _ nonzero outside
+
+theorem fixedPanic?_sound {type : TypeSystem.FixedInteger} {operator : Syntax.BinaryOp}
+    {left right : Core.Word} {code : UInt8}
+    (found : fixedPanic? type operator left right = some code) :
+    FixedBinaryPanics type operator (.word left) (.word right) code := by
+  unfold fixedPanic? at found
+  split at found
+  all_goals first
+    | exact fixedCheckedPanic?_sound (by constructor) found
+    | exact fixedDivisionPanic?_sound (by constructor) found
+    | cases found
+
+/-- The code of the panic of a binary operator on two values whose static type is
+`operandType`: the primitive operator's, or the fixed-width type's own. `none` where the
+operator has a value, and where its operands have no primitive meaning. -/
+def binaryPanic? (operandType : Option TypeSystem.Ty) (operator : Syntax.BinaryOp)
+    (left right : Value) : Option UInt8 :=
+  match primitivePanic? operator left right with
+  | some code => some code
+  | none =>
+      match fixedType? operandType, left, right with
+      | some type, .word left, .word right => fixedPanic? type operator left right
+      | _, _, _ => none
+
+theorem binaryPanic?_sound {operandType : Option TypeSystem.Ty} {operator : Syntax.BinaryOp}
+    {left right : Value} {code : UInt8}
+    (found : binaryPanic? operandType operator left right = some code) :
+    BinaryValuePanics operandType operator left right code := by
+  unfold binaryPanic? at found
+  split at found
+  · next primitive =>
+      cases found
+      exact .primitive (primitivePanic?_sound primitive)
+  · next noPrimitive =>
+      split at found
+      · next fixed =>
+          exact .fixed (fixedType?_eq_some.mp fixed) (fixedPanic?_sound found)
+      · cases found
+
+/-! ## Builtin functions -/
+
+/-- The result of a builtin function on its arguments. -/
+def builtinValue? : BuiltinFunctionId → List Value → Option Value
+  | .integerSub, [.integer left, .integer right] => some (.integer (left - right))
+  | .wordFromInteger, [.integer value] => some (.word (Core.Word.ofIntModulo value))
+  | .integerAdd, [.integer left, .integer right] => some (.integer (left + right))
+  | .integerEq, [.integer left, .integer right] => some (.bool (decide (left = right)))
+  | .integerLt, [.integer left, .integer right] => some (.bool (decide (left < right)))
+  | .integerMul, [.integer left, .integer right] => some (.integer (left * right))
+  | .wordToInteger, [.word value] => some (.integer (Int.ofNat value.val))
+  | .fixedFromWord type, [.word value] =>
+      if type.canonical value.val = true then some (.word value) else none
+  | .fixedToWord type, [.word value] =>
+      if type.canonical value.val = true then some (.word value) else none
+  | .wordIdentity, [.word value] => some (.word value)
+  | .wordOpcode op, arguments => wordOpcodeValue op arguments
+  | _, _ => none
+
+theorem builtinValue?_sound {function : BuiltinFunctionId} {arguments : List Value}
+    {result : Value} (found : builtinValue? function arguments = some result) :
+    BuiltinApplies function arguments result := by
+  unfold builtinValue? at found
+  split at found
+  all_goals first
+    | exact .wordOpcode found
+    | (cases found; constructor; done)
+    | (split at found
+       · next canonical =>
+           cases found
+           first
+             | exact .fixedFromWord canonical
+             | exact .fixedToWord canonical
+       · cases found)
+    | cases found
+
+/-- The fault of a builtin function on its arguments: a conversion of a word that is not
+canonical for its type, and `panic` at a code below 256. -/
+def builtinFault? : BuiltinFunctionId → List Value → Option SemanticFault
+  | .fixedFromWord type, [.word value] =>
+      if type.canonical value.val = false then some .dirtyHigherBitsForInteger else none
+  | .panic, [.word code] =>
+      if code.val < 256 then some (.panic (UInt8.ofNat code.val)) else none
+  | _, _ => none
+
+theorem builtinFault?_sound {function : BuiltinFunctionId} {arguments : List Value}
+    {reason : SemanticFault} (found : builtinFault? function arguments = some reason) :
+    BuiltinFaults function arguments reason := by
+  unfold builtinFault? at found
+  split at found
+  · split at found
+    · next dirty =>
+        cases found
+        exact .fixedFromWord dirty
+    · cases found
+  · split at found
+    · next small =>
+        cases found
+        exact .panic small
+    · cases found
+  · cases found
+
 /-! ## Tuples and members -/
 
 /-- The value of a tuple of these values. -/
@@ -668,6 +850,17 @@ theorem readCell?_sound {heap : Heap} {location : Location} {cell : Cell}
     (found : readCell? heap location = some cell) : Heap.Reads heap location cell :=
   .intro (cellAt_of_getElem? found)
 
+/-- The cell at a location after a heap's own cells: a proof by unfolding reads the cells
+that a run has allocated with this law, from a heap that is a variable. -/
+theorem readCell?_fresh (heap : Heap) (fresh : List Cell) (offset : Nat) :
+    readCell? { heap with cells := heap.cells ++ fresh } ⟨heap.cells.length + offset⟩ =
+      fresh[offset]? := by
+  rw [readCell?, List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+
+theorem readCell?_fresh_zero (heap : Heap) (fresh : List Cell) :
+    readCell? { heap with cells := heap.cells ++ fresh } ⟨heap.cells.length⟩ = fresh[0]? :=
+  readCell?_fresh heap fresh 0
+
 theorem cellsWrite_set :
     ∀ {cells : List Cell} {index : Nat} {previous : Cell} (replacement : Cell),
       cells[index]? = some previous →
@@ -693,6 +886,51 @@ theorem writeValue?_sound {heap after : Heap} {location : Location} {value : Opt
   · next previous read =>
       cases found
       exact .intro (.intro (cellAt_of_getElem? read)) (cellsWrite_set _ read)
+  · cases found
+
+/-- The location of a new cell and the heap that holds it. -/
+def allocateCell (heap : Heap) (type : TypeSystem.Ty) (value : Option Value) : Location × Heap :=
+  (⟨heap.cells.length⟩,
+    { heap with cells := heap.cells ++ [({ type := type, value := value } : Cell)] })
+
+theorem allocateCell_allocates (heap : Heap) (type : TypeSystem.Ty) (value : Option Value) :
+    Heap.Allocates heap type value (allocateCell heap type value).1
+      (allocateCell heap type value).2 :=
+  .append
+
+/-- The value that the root of a place has in its cell: the cell's value, or the empty mapping
+of a mapping's cell without one. `none` for a cell that holds a generalized closure. -/
+def rootInitial? (cell : Cell) : Option (Option Value) :=
+  if cell.generalized.isNone then
+    match cell.value, cell.type with
+    | some value, _ => some (some value)
+    | none, .mapping keyType valueType => some (some (.mapping keyType valueType []))
+    | none, _ => some none
+  else none
+
+theorem rootInitial?_sound {cell : Cell} {initial : Option Value}
+    (found : rootInitial? cell = some initial) : RootInitialValue cell initial := by
+  obtain ⟨type, value, generalized⟩ := cell
+  unfold rootInitial? at found
+  split at found
+  · next plain =>
+      cases Option.isNone_iff_eq_none.mp plain
+      split at found
+      · next valueEq =>
+          cases found
+          cases valueEq
+          exact .initialized
+      · next valueEq typeEq =>
+          cases found
+          cases valueEq
+          cases typeEq
+          exact .emptyMapping _ _
+      · next valueEq notMapping =>
+          cases found
+          cases valueEq
+          refine .uninitialized ?_
+          rintro ⟨keyType, valueType, typeEq⟩
+          exact notMapping keyType valueType typeEq
   · cases found
 
 end Solcore.Prove.Eval
