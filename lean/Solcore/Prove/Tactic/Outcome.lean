@@ -20,6 +20,7 @@ def Returns (p : SourceSemantics.Program) (body : BodyInstance) (dict : Evidence
 def revertData? : SemanticFault → Option Evm.Bytes
   | .panic code => some (SourceCorePanics.revertData code).data.toList
   | .dirtyHigherBitsForInteger => some SourceCorePanics.dirtyRevertData.data.toList
+  | .halted (.revert bytes) => some bytes
   | _ => none
 
 /-- A fault derivation with these revert bytes, for every initial heap at the given state. -/
@@ -72,6 +73,15 @@ theorem Returns.every {p body dict args initial result final}
   intro v h' run
   obtain ⟨rfl, rfl⟩ := same v h' run
   exact ⟨rfl, state⟩
+
+/-- Success–fault exclusion suffices even when competing faults can have different reasons. -/
+theorem Reverts.noSuccess {p body dict args initial data}
+    (spec : Reverts p body dict args initial data) {h : Heap} (start : h.evm = initial)
+    (excludes : ∀ {v after}, BodyInvokes p body dict h args v after →
+      ∀ reason h', ¬ BodyFaults p body dict h args reason h') :
+    ∀ v after, ¬ BodyInvokes p body dict h args v after := by
+  obtain ⟨reason, after, fault, _, _⟩ := spec h start
+  exact fun _ _ success => excludes success reason after fault
 
 theorem Reverts.every {p body dict args initial data}
     (spec : Reverts p body dict args initial data) {h : Heap} (start : h.evm = initial)

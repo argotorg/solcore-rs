@@ -13,10 +13,8 @@ variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 @[solcore_law] theorem invoke_fault_law (code : Core.Word) (small : code.val < 256) (h : Heap) :
-    (invokeBody p (Invoke.body p) [] [.builtin ⟨.panic⟩, .word code]).outcome h =
-      some (.error (.fault (.panic (UInt8.ofNat code.val))), { h with cells := h.cells ++
-        [⟨.function .word .unit, some (.builtin ⟨.panic⟩), none⟩,
-         ⟨.word, some (.word code), none⟩] }) := by
+    CallOutcome (invokeBody p (Invoke.body p) [] [.builtin ⟨.panic⟩, .word code]) h
+      (.error (.fault (.panic (UInt8.ofNat code.val)))) h.evm := by
   solcore_run Invoke [small]
 
 theorem invoke_reverts (f : Value) (isPanic : f = .builtin ⟨.panic⟩)

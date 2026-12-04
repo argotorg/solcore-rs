@@ -17,9 +17,7 @@ variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 @[solcore_law] theorem bool_static_law (arg : Value) (h : Heap) :
-    (invokeBody p (BoolStatic.body p) [] [arg]).outcome h =
-      some (.ok (.bool true), {h with cells := h.cells ++
-        [⟨TypeSystem.Ty.nominal Sol.Std.std.Proxy.id [.bool], some arg, none⟩]}) := by
+    CallOutcome (invokeBody p (BoolStatic.body p) [] [arg]) h (.ok (.bool true)) h.evm := by
   solcore_run BoolStatic
 
 theorem bool_static_returns (arg : Value) (s : Evm.State) :
