@@ -1,12 +1,16 @@
 import Solcore.Prove.Load.Test.Main
 
 /-!
-# The two loaded libraries
+# The loaded libraries
 
-What `Sol.Std` and `Sol.Main` hold, pinned: the counts of what loads and of what is left
-out, named definitions at their positions, lookups from a position through the library's
-numbering facts, and std's entries found in every program that extends std's. Each fact is
-checked by the kernel on the loaded constants.
+What `Sol.Prelude`, `Sol.Std` and `Sol.Main` hold: the prelude's entries, the chain of the
+three programs, what is left out, named definitions at their positions, lookups from a
+position through the numbering facts, std's entries found in every program that extends
+std's, and the forms that all of std adds. Each fact is checked by the kernel on the loaded
+constants.
+
+std's document changes once more, so a position is taken with `solcore_position%` and the
+only numbers stated of std are those of what is left out.
 -/
 
 namespace Solcore.Prove.Load.Test
@@ -16,43 +20,108 @@ open Solcore.Frontend.SourceInference
 open Solcore.TypeSystem
 open Solcore.SourceSemantics
 
-/-! ## Counts -/
+/-! ## The prelude -/
 
-example : Sol.Std.program.signatures.dataTypes.length = 34 := rfl
-example : Sol.Std.program.signatures.traits.length = 53 := rfl
-example : Sol.Std.program.signatures.implementations.length = 203 := rfl
-example : Sol.Std.program.signatures.implRules.length = 203 := rfl
-example : Sol.Std.program.signatures.functions.length = 197 := rfl
-example : Sol.Std.program.signatures.contracts = [] := rfl
-example : Sol.Std.program.functions.length = 115 := rfl
-example : Sol.Std.program.methods.length = 248 := rfl
-example : Sol.Std.leftOut.length = 131 := rfl
+example : Sol.Prelude.module = externalModule "prelude" rfl := rfl
+example : Sol.Prelude.program.signatures.dataTypes = [Sol.Prelude.sum.signature] := rfl
+example : Sol.Prelude.program.signatures.traits = [Sol.Prelude.invokable.signature] := rfl
+example : Sol.Prelude.program.signatures.implementations.length = invokableBound + 1 := rfl
+example : Sol.Prelude.program.signatures.implRules.length = invokableBound + 1 := rfl
+example : Sol.Prelude.program.signatures.functions = [] := rfl
+example : Sol.Prelude.program.functions = [] := rfl
+example : Sol.Prelude.program.methods.length = invokableBound + 1 := rfl
+example : Sol.Prelude.leftOut = [] := rfl
 
-set_option maxRecDepth 4096 in
-example : Sol.Std.names.length = 502 := rfl
+/-- info: nothing is left out -/
+#guard_msgs in
+#solcore_left_out Sol.Prelude
 
-example : Sol.Main.own.signatures.dataTypes.length = 1 := rfl
+example : Sol.Prelude.names.map (·.1) =
+    ["prelude:sum", "prelude:invokable", "prelude:invokable0", "prelude:invokable1",
+      "prelude:invokable2", "prelude:invokable3", "prelude:invokable4", "prelude:invokable5",
+      "prelude:invokable6", "prelude:invokable7", "prelude:invokable8"] := rfl
+
+/-- `sum<a, b>` with `inl(a)` and `inr(b)`. -/
+example : Sol.Prelude.sum.signature.constructors.map
+      (fun entry => (entry.name, entry.payloadTypes)) =
+    [("inl", [.parameter ⟨Sol.Prelude.sum.id, 0⟩]),
+      ("inr", [.parameter ⟨Sol.Prelude.sum.id, 1⟩])] := rfl
+
+/-- `invokable<self; args, ret>` with `invoke(self, args) -> ret`. -/
+example : Sol.Prelude.invokable.signature.methods.map
+      (fun method => (method.name, method.parameters.map (·.type), method.returnTypes)) =
+    [("invoke",
+      [.parameter ⟨Sol.Prelude.invokable.id, 0⟩, .parameter ⟨Sol.Prelude.invokable.id, 1⟩],
+      [.parameter ⟨Sol.Prelude.invokable.id, 2⟩])] := rfl
+
+/-- The impl at no parameter: `invokable<fn() -> r; (), r>`. -/
+example : Sol.Prelude.invokable0.signature.head =
+    ⟨.declaration Sol.Prelude.invokable.id,
+      .function (.constructor (.builtin .unit)) (.parameter ⟨Sol.Prelude.invokable0.id, 0⟩),
+      [.constructor (.builtin .unit), .parameter ⟨Sol.Prelude.invokable0.id, 0⟩]⟩ := rfl
+
+/-- The impl at three parameters: `invokable<fn(a, b, c) -> r; (a, (b, c)), r>`. -/
+example : Sol.Prelude.invokable3.signature.head =
+    ⟨.declaration Sol.Prelude.invokable.id,
+      .function
+        (.product (.parameter ⟨Sol.Prelude.invokable3.id, 0⟩)
+          (.product (.parameter ⟨Sol.Prelude.invokable3.id, 1⟩)
+            (.parameter ⟨Sol.Prelude.invokable3.id, 2⟩)))
+        (.parameter ⟨Sol.Prelude.invokable3.id, 3⟩),
+      [.product (.parameter ⟨Sol.Prelude.invokable3.id, 0⟩)
+          (.product (.parameter ⟨Sol.Prelude.invokable3.id, 1⟩)
+            (.parameter ⟨Sol.Prelude.invokable3.id, 2⟩)),
+        .parameter ⟨Sol.Prelude.invokable3.id, 3⟩]⟩ := rfl
+
+example : Sol.Prelude.invokable3.signature.methods = [Sol.Prelude.invokable3.invoke.signature] :=
+  rfl
+
+/-- The calls in a body: the number of arguments of each, with `true` for an indirect one. -/
+def calls (source : TypedSource) : List (Nat × Bool) :=
+  source.nodes.filterMap fun
+    | .expression { form := .call _ arguments (.indirect _), .. } => some (arguments.length, true)
+    | .expression { form := .call _ arguments _, .. } => some (arguments.length, false)
+    | _ => none
+
+/-- An impl's `invoke` calls `self` at its arguments, an indirect call. -/
+example : calls Sol.Prelude.invokable0.invoke.source = [(0, true)] := rfl
+example : calls Sol.Prelude.invokable1.invoke.source = [(1, true)] := rfl
+example : calls Sol.Prelude.invokable3.invoke.source = [(3, true)] := rfl
+
+/-! ## The chain of programs -/
+
+example : Sol.Std.program = Sol.Prelude.program.extend Sol.Std.own := rfl
+example : Sol.Main.program = Sol.Std.program.extend Sol.Main.own := rfl
+example : Sol.Prelude.program.Extends Sol.Std.program := Sol.Std.extends
+example : Sol.Std.program.Extends Sol.Main.program := Sol.Main.extends
+example : Sol.Prelude.program.Extends Sol.Main.program :=
+  Sol.Std.extends.trans Sol.Main.extends
+
+example : Sol.Std.module ≠ Sol.Prelude.module := Sol.Std.module_ne
+example : Sol.Main.module ≠ Sol.Std.module := Sol.Main.module_ne
+example : ProgramSorted Sol.Prelude.module Sol.Prelude.program := Sol.Prelude.sorted
+example : ProgramSorted Sol.Std.module Sol.Std.own := Sol.Std.sorted
+example : ProgramSorted Sol.Main.module Sol.Main.own := Sol.Main.sorted
+example : ProgramApart Sol.Std.module Sol.Prelude.program := Sol.Std.apart
+example : ProgramApart Sol.Main.module Sol.Std.program := Sol.Main.apart
+example : ProgramDistinct Sol.Std.program := Sol.Std.distinct
+
+/-- No identity names two functions of main's program. -/
+example : (Sol.Main.program.signatures.functions.map (·.id)).Nodup :=
+  Sol.Main.distinct.functions
+
+example : Sol.Std.own.signatures.contracts = [] := rfl
 example : Sol.Main.own.signatures.traits = [] := rfl
-example : Sol.Main.own.signatures.implementations.length = 1 := rfl
-example : Sol.Main.own.signatures.functions.length = 18 := rfl
-example : Sol.Main.own.functions.length = 14 := rfl
 example : Sol.Main.own.methods = [] := rfl
-example : Sol.Main.leftOut.length = 5 := rfl
-example : Sol.Main.names.length = 21 := rfl
-
-example : Sol.Main.program.signatures.functions.length = 197 + 18 := rfl
-example : Sol.Main.program.functions.length = 115 + 14 := rfl
 
 /-! ## What is left out -/
 
 /--
-info: 9 impl: a sum type
-17 method: its impl is left out
-4 impl: the builtin trait invokable
-1 impl: the builtin trait Str
-1 function: the builtin trait invokable
-15 body: a string literal
-82 body: an assembly statement
+info: 1 impl: the builtin trait Str
+1 method: its impl is left out
+29 body: a string literal
+83 body: an assembly statement
+11 body: refused by the writer: a field of a value
 1 body: evidence taken from a superclass
 1 body: refused by the writer: a string made by a call and then converted
 -/
@@ -64,8 +133,6 @@ info: body main:main.impl#SigString<DispatchNameTy_MiniERC20_run>.sigStr: a stri
 body main:main.caller: an assembly statement
 body main:main.myrevert: an assembly statement
 body main:main.MiniERC20.$solcore$constructor$start: an assembly statement
-body main:main.MiniERC20.$solcore$dispatch$main: a use of
-std:dispatch.impl#ExecMethod<Method($0,NonPayable,$1,$2,$3)>, which is left out
 -/
 #guard_msgs in
 #solcore_left_out Sol.Main
@@ -75,11 +142,8 @@ example : Sol.Main.leftOut[1]? =
 
 /-! ## Named definitions -/
 
-example : Sol.Std.std.ge.id = ⟨Sol.Std.module, 414⟩ := rfl
+example : Sol.Std.std.ge.id.moduleId = Sol.Std.module := rfl
 example : Sol.Main.main.MiniERC20.mint.id.moduleId = Sol.Main.module := rfl
-
-set_option maxRecDepth 4096 in
-example : Sol.Std.names[414]? = some ("std:std.ge", Sol.Std.std.ge.id) := rfl
 
 example : Sol.Std.std.ge.signature.id = Sol.Std.std.ge.id := rfl
 example : Sol.Std.std.ge.signature.scheme.predicates =
@@ -96,50 +160,74 @@ example : Sol.Std.std.«impl#Eq<word>».eq.definition.id = Sol.Std.std.«impl#Eq
 example : Sol.Std.std.«impl#Eq<word>».eq.definition.body.owner =
     Sol.Std.std.«impl#Eq<word>».id := rfl
 
+/-- A definition of a module under another is named by the module's path, its entry by the
+name alone, and its identity is of the library's one module. -/
+example : Sol.Std.unchecked.unsigned.nonZeroDivisor.signature.name = "nonZeroDivisor" := rfl
+example : Sol.Std.unchecked.unsigned.nonZeroDivisor.id.moduleId = Sol.Std.module := rfl
+example : Sol.Std.unchecked.signed.«impl#UncheckedAdd<int8>».add.definition.id =
+    Sol.Std.unchecked.signed.«impl#UncheckedAdd<int8>».add.id := rfl
+
 /-! ### At their positions -/
 
-example : Sol.Std.program.signatures.dataTypes[7]? = some Sol.Std.std.uint256.signature := rfl
-example : Sol.Std.program.signatures.traits[12]? = some Sol.Std.std.Eq.signature := rfl
-example : Sol.Std.program.signatures.implementations[36]? =
+example : Sol.Std.own.signatures.dataTypes[solcore_position% Sol.Std.std.uint256.signature]? =
+    some Sol.Std.std.uint256.signature := rfl
+example : Sol.Std.own.signatures.traits[solcore_position% Sol.Std.std.Eq.signature]? =
+    some Sol.Std.std.Eq.signature := rfl
+example : Sol.Std.own.signatures.implementations[
+      solcore_position% Sol.Std.std.«impl#Eq<word>».signature]? =
     some Sol.Std.std.«impl#Eq<word>».signature := rfl
-example : Sol.Std.program.signatures.implRules[36]? =
+example : Sol.Std.own.signatures.implRules[
+      solcore_position% Sol.Std.std.«impl#Eq<word>».signature]? =
     some Sol.Std.std.«impl#Eq<word>».signature.implRule := rfl
-example : Sol.Std.program.signatures.functions[109]? = some Sol.Std.std.ge.signature := rfl
-example : Sol.Std.program.functions[28]? = some Sol.Std.std.ge.definition := rfl
-example : Sol.Std.program.methods[34]? = some Sol.Std.std.«impl#Eq<word>».eq.definition := rfl
-example : Sol.Main.own.signatures.functions[9]? = some Sol.Main.main.MiniERC20.mint.signature :=
-  rfl
-example : Sol.Main.own.functions[7]? = some Sol.Main.main.MiniERC20.mint.definition := rfl
+example : Sol.Std.own.signatures.functions[solcore_position% Sol.Std.std.ge.signature]? =
+    some Sol.Std.std.ge.signature := rfl
+example : Sol.Std.own.functions[solcore_position% Sol.Std.std.ge.definition]? =
+    some Sol.Std.std.ge.definition := rfl
+example : Sol.Std.own.methods[solcore_position% Sol.Std.std.«impl#Eq<word>».eq.definition]? =
+    some Sol.Std.std.«impl#Eq<word>».eq.definition := rfl
+example : Sol.Main.own.functions[solcore_position% Sol.Main.main.MiniERC20.mint.definition]? =
+    some Sol.Main.main.MiniERC20.mint.definition := rfl
 
 /-! ## Lookups from a position -/
 
 example : Sol.Std.std.ge.signature ∈ Sol.Std.program.signatures.functions :=
-  List.mem_of_getElem? (i := 109) rfl
+  Program.function_mem_extend
+    (List.mem_of_getElem? (i := solcore_position% Sol.Std.std.ge.signature) rfl)
 
 example : Sol.Std.program.signatures.functions.find?
       (fun candidate => decide (candidate.id = Sol.Std.std.ge.id)) =
     some Sol.Std.std.ge.signature :=
-  Sol.Std.sorted.function? (index := 109) rfl
+  Sol.Std.sorted.function?_extend Sol.Std.apart
+    (index := solcore_position% Sol.Std.std.ge.signature) rfl
 
 example : Sol.Std.program.functions.find?
       (fun candidate => decide (candidate.body.owner = Sol.Std.std.ge.id)) =
     some Sol.Std.std.ge.definition :=
-  Sol.Std.sorted.definition? (index := 28) rfl
+  Sol.Std.sorted.definition?_extend Sol.Std.apart
+    (index := solcore_position% Sol.Std.std.ge.definition) rfl
 
 example : Sol.Std.program.signatures.trait? Sol.Std.std.Eq.id = some Sol.Std.std.Eq.signature :=
-  Sol.Std.sorted.trait? (index := 12) rfl
+  Sol.Std.sorted.trait?_extend Sol.Std.apart
+    (index := solcore_position% Sol.Std.std.Eq.signature) rfl
 
 example : Sol.Std.program.signatures.implementation? Sol.Std.std.«impl#Eq<word>».id =
     some Sol.Std.std.«impl#Eq<word>».signature :=
-  Sol.Std.sorted.implementation? (index := 36) rfl
+  Sol.Std.sorted.implementation?_extend Sol.Std.apart
+    (index := solcore_position% Sol.Std.std.«impl#Eq<word>».signature) rfl
 
 example : Sol.Std.program.signatures.dataType? Sol.Std.std.uint256.id =
     some Sol.Std.std.uint256.signature :=
-  Sol.Std.sorted.dataType? (index := 7) rfl
+  Sol.Std.sorted.dataType?_extend Sol.Std.apart
+    (index := solcore_position% Sol.Std.std.uint256.signature) rfl
 
-/-- The same by evaluation: the kernel compares the identity with each entry before it. -/
-example : Sol.Std.program.signatures.implMethod? Sol.Std.std.«impl#Eq<word>».eq.id =
-    some Sol.Std.std.«impl#Eq<word>».eq.signature := rfl
+/-- The prelude's entries are the first of std's program. -/
+example : Sol.Std.program.signatures.dataType? Sol.Prelude.sum.id =
+    some Sol.Prelude.sum.signature :=
+  Sol.Std.extends.dataType? (Sol.Prelude.sorted.dataType? (index := 0) rfl)
+
+example : Sol.Std.program.signatures.trait? Sol.Prelude.invokable.id =
+    some Sol.Prelude.invokable.signature :=
+  Sol.Std.extends.trait? (Sol.Prelude.sorted.trait? (index := 0) rfl)
 
 /-! ### In a body -/
 
@@ -175,22 +263,28 @@ example : ∃ row, Sol.Std.std.«impl#Eq<uint256>».eq.requirements.find?
 
 /-! ## A library on std -/
 
-example : Sol.Std.program.Extends Sol.Main.program := Sol.Main.extends
-example : Sol.Main.program = Sol.Std.program.extend Sol.Main.own := rfl
-example : Sol.Main.module ≠ Sol.Std.module := Sol.Main.module_ne
-
 /-- What std's program finds, every program that extends it finds. -/
 example (program : Program) (extend : Sol.Std.program.Extends program) :
     program.signatures.trait? Sol.Std.std.Eq.id = some Sol.Std.std.Eq.signature :=
-  extend.trait? (Sol.Std.sorted.trait? (index := 12) rfl)
+  extend.trait? (Sol.Std.sorted.trait?_extend Sol.Std.apart
+    (index := solcore_position% Sol.Std.std.Eq.signature) rfl)
+
+/-- And what the prelude's finds. -/
+example (program : Program) (extend : Sol.Std.program.Extends program) :
+    program.signatures.trait? Sol.Prelude.invokable.id = some Sol.Prelude.invokable.signature :=
+  (Sol.Std.extends.trans extend).trait? (Sol.Prelude.sorted.trait? (index := 0) rfl)
 
 example (program : Program) (extend : Sol.Std.program.Extends program) :
     Sol.Std.std.ge.signature ∈ program.signatures.functions ∧
       Sol.Std.std.ge.definition ∈ program.functions ∧
       Sol.Std.std.«impl#Eq<word>».eq.definition ∈ program.methods :=
-  ⟨extend.function_mem (List.mem_of_getElem? (i := 109) rfl),
-    extend.definition_mem (List.mem_of_getElem? (i := 28) rfl),
-    extend.method_mem (List.mem_of_getElem? (i := 34) rfl)⟩
+  ⟨extend.function_mem (Program.function_mem_extend
+      (List.mem_of_getElem? (i := solcore_position% Sol.Std.std.ge.signature) rfl)),
+    extend.definition_mem (Program.definition_mem_extend
+      (List.mem_of_getElem? (i := solcore_position% Sol.Std.std.ge.definition) rfl)),
+    extend.method_mem (Program.method_mem_extend
+      (List.mem_of_getElem?
+        (i := solcore_position% Sol.Std.std.«impl#Eq<word>».eq.definition) rfl))⟩
 
 example (program : Program) (extend : Sol.Std.program.Extends program) :
     Sol.Std.program.signatures.resolutionRules <+: program.signatures.resolutionRules :=
@@ -198,19 +292,107 @@ example (program : Program) (extend : Sol.Std.program.Extends program) :
 
 example : Sol.Main.program.signatures.implementation? Sol.Std.std.«impl#Eq<word>».id =
     some Sol.Std.std.«impl#Eq<word>».signature :=
-  Sol.Main.extends.implementation? (Sol.Std.sorted.implementation? (index := 36) rfl)
+  Sol.Main.extends.implementation? (Sol.Std.sorted.implementation?_extend Sol.Std.apart
+    (index := solcore_position% Sol.Std.std.«impl#Eq<word>».signature) rfl)
 
-/-- One of main's own: the search passes over std's list by the modules' difference. -/
+/-- One of main's own: the search passes over the lists of the two libraries under it. -/
 example : Sol.Main.program.signatures.functions.find?
       (fun candidate => decide (candidate.id = Sol.Main.main.MiniERC20.mint.id)) =
     some Sol.Main.main.MiniERC20.mint.signature :=
-  Sorted.find?_append_own (key := ProgramFunctionSignature.id) Sol.Std.sorted.functions
-    Sol.Main.sorted.functions Sol.Main.module_ne (index := 9) rfl
+  Sol.Main.sorted.function?_extend Sol.Main.apart
+    (index := solcore_position% Sol.Main.main.MiniERC20.mint.signature) rfl
 
-/-- No identity names two functions of main's program. -/
-example : (Sol.Main.program.signatures.functions.map (·.id)).Nodup := by
-  have nodup := Sorted.nodup_append Sol.Std.sorted.functions Sol.Main.sorted.functions
-    Sol.Main.module_ne
-  rwa [← List.map_append] at nodup
+/-- The contract's dispatch loads: it uses std's impls that assume `invokable`. -/
+example : Sol.Main.main.MiniERC20.«$solcore$dispatch$main».definition ∈
+    Sol.Main.program.functions :=
+  Program.definition_mem_extend (List.mem_of_getElem?
+    (i := solcore_position% Sol.Main.main.MiniERC20.«$solcore$dispatch$main».definition) rfl)
+
+/-! ## The forms all of std adds -/
+
+/-- A sum type is the prelude's data type at its two arguments. -/
+example : Sol.Std.std.«impl#Eq<sum($0,$1)>».signature.head =
+    ⟨.declaration Sol.Std.std.Eq.id,
+      .application
+        (.application (.constructor (.declaration Sol.Prelude.sum.id))
+          (.parameter ⟨Sol.Std.std.«impl#Eq<sum($0,$1)>».id, 0⟩))
+        (.parameter ⟨Sol.Std.std.«impl#Eq<sum($0,$1)>».id, 1⟩),
+      []⟩ := rfl
+
+/-- The constructors a body builds values with, and the number of arguments of each. -/
+def constructions (source : TypedSource) : List (ProgramDataConstructorId × Nat) :=
+  source.nodes.filterMap fun
+    | .expression { form := .constructor instantiation arguments, .. } =>
+        some (instantiation.constructor, arguments.length)
+    | _ => none
+
+/-- `inl` and `inr` are the constructors of `sum`. -/
+example : constructions Sol.Std.StorageGeneric.«impl#StorageType<sum($0,$1)>».load.source =
+    [(⟨Sol.Prelude.sum.id, 0⟩, 1), (⟨Sol.Prelude.sum.id, 1⟩, 1)] := rfl
+
+/-- The method calls of `invoke` in a body: the trait, the number of arguments, the rows. -/
+def invocations (source : TypedSource) :
+    List (Resolved.DeclarationId × Nat × List RequirementId) :=
+  source.nodes.filterMap fun
+    | .expression { form := .methodCall trait "invoke" _ arguments, requirements, .. } =>
+        some (trait, arguments.length, requirements)
+    | _ => none
+
+/-- `do_exec` calls its parameter `fn` through `invokable`: the method `invoke` of the
+prelude's trait on the callee and the one argument, by row 8 of the ledger. -/
+example : invocations Sol.Std.dispatch.do_exec.source =
+    [(Sol.Prelude.invokable.id, 2, [⟨8⟩])] := rfl
+
+/-- Row 8 is the function's own assumption `fn : invokable<args, rets>`. -/
+example : ∃ row, Sol.Std.dispatch.do_exec.requirements.find?
+        (fun candidate => decide (candidate.id = ⟨8⟩)) = some row ∧
+    row.predicate = ⟨.declaration Sol.Prelude.invokable.id,
+      .parameter ⟨Sol.Std.dispatch.do_exec.id, 2⟩,
+      [.parameter ⟨Sol.Std.dispatch.do_exec.id, 0⟩, .parameter ⟨Sol.Std.dispatch.do_exec.id, 1⟩]⟩ ∧
+    row.evidence = .assumption row.predicate ∧
+    Sol.Std.dispatch.do_exec.signature.scheme.predicates[0]? = some row.predicate :=
+  ⟨_, Sol.Std.dispatch.do_exec.numbered.findRequirement (index := 8) rfl, rfl, rfl, rfl⟩
+
+/-- A local of a type with one value, declared without an initializer, has that value:
+`let prx : Proxy<…>;` in `newArray` is `Proxy`'s constructor. -/
+example : ∃ statement binder value instantiation,
+    Sol.Std.std.newArray.source.lookupStatement? ⟨⟨Sol.Std.std.newArray.id, 0⟩⟩ =
+      some statement ∧
+    statement.form = .letDecl binder (some ⟨⟨Sol.Std.std.newArray.id, 1⟩⟩) ∧
+    binder.name = "prx" ∧
+    Sol.Std.std.newArray.source.lookupExpression? ⟨⟨Sol.Std.std.newArray.id, 1⟩⟩ = some value ∧
+    value.form = .constructor instantiation [] ∧
+    instantiation.constructor = ⟨Sol.Std.std.Proxy.id, 0⟩ :=
+  ⟨_, _, _, _, Sol.Std.std.newArray.numbered.lookupStatement? (index := 0) rfl, rfl, rfl,
+    Sol.Std.std.newArray.numbered.lookupExpression? (index := 1) rfl, rfl, rfl⟩
+
+/-- A match over two scrutinees is a match on their tuple, which keeps its parts. -/
+example : ∃ statement resolution scrutinee,
+    Sol.Std.std.and.source.lookupStatement? ⟨⟨Sol.Std.std.and.id, 0⟩⟩ = some statement ∧
+    statement.form = .matchWith resolution ∧
+    resolution.scrutinee = ⟨⟨Sol.Std.std.and.id, 1⟩⟩ ∧
+    resolution.parts = [⟨⟨Sol.Std.std.and.id, 2⟩⟩, ⟨⟨Sol.Std.std.and.id, 3⟩⟩] ∧
+    Sol.Std.std.and.source.lookupExpression? ⟨⟨Sol.Std.std.and.id, 1⟩⟩ = some scrutinee ∧
+    scrutinee.form = .tuple [⟨⟨Sol.Std.std.and.id, 2⟩⟩, ⟨⟨Sol.Std.std.and.id, 3⟩⟩] :=
+  ⟨_, _, _, Sol.Std.std.and.numbered.lookupStatement? (index := 0) rfl, rfl, rfl, rfl,
+    Sol.Std.std.and.numbered.lookupExpression? (index := 1) rfl, rfl⟩
+
+/-- The number of `for` loops in a body. -/
+def loops (source : TypedSource) : Nat :=
+  (source.nodes.filter fun
+    | .statement { form := .forLoop .., .. } => true
+    | _ => false).length
+
+example : loops Sol.Std.std.clearStorageSlots.source = 1 := rfl
+
+/-- The builtin functions a body calls. -/
+def builtinCalls (source : TypedSource) : List BuiltinFunctionId :=
+  source.nodes.filterMap fun
+    | .expression { form := .call _ _ (.builtinFunction function), .. } => some function
+    | _ => none
+
+/-- The comptime integers' operations are the semantics' builtin functions. -/
+example : builtinCalls Sol.Std.std.«impl#Add<integer>».add.source = [.integerAdd] := rfl
+example : builtinCalls Sol.Std.std.«impl#Eq<integer>».eq.source = [.integerEq] := rfl
 
 end Solcore.Prove.Load.Test

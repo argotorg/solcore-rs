@@ -7,7 +7,8 @@ import Solcore.Frontend.SourceInference.Program
 
 A K document (`solcore.k/1`) is read into values of the types the source semantics already
 has. This file holds the reader's errors and its JSON accessors, the empty syntax nodes that
-fill every `source` field (no dynamic rule reads one), and the module of a library.
+fill every `source` field (no dynamic rule reads one), the module of a library and the names
+of the prelude's definitions.
 -/
 
 set_option autoImplicit false
@@ -126,13 +127,42 @@ def libraryModule (library : Workspace.LibraryId) (name : String)
     (valid : Workspace.pathSegmentTextValid name = true) : Workspace.ModuleId :=
   ⟨library, ⟨[⟨name, valid⟩], List.cons_ne_nil _ _⟩⟩
 
-/-- The module of the library a document names: `std` and `main` load. -/
+/-- The one module of a library that is neither std nor main: an external library of its
+name. -/
+def externalModule (name : String) (valid : Workspace.pathSegmentTextValid name = true) :
+    Workspace.ModuleId :=
+  libraryModule (.external ⟨⟨name, valid⟩⟩) name valid
+
+/-- The module of the library a document names: the standard library for `std`, the main one
+for `main`, and an external library of that name for any other. -/
 def moduleOf (library : String) : D Workspace.ModuleId :=
   if library = "std" then
     pure (libraryModule .standard "std" (by decide))
   else if library = "main" then
     pure (libraryModule .main "main" (by decide))
+  else if valid : Workspace.pathSegmentTextValid library = true then
+    pure (externalModule library valid)
   else
-    bad s!"library {library}: only the libraries std and main load yet"
+    bad s!"library {library}: the name is no path segment"
+
+/-! ## The prelude's names
+
+The prelude is the loader's own library, under every other (`PreludeDocument.lean`). It holds
+what solcore-rs has as builtins and the semantics has as ordinary definitions. -/
+
+def preludeName : String := "prelude"
+
+/-- The sum type: `{sum: [t, u]}` is this data type at `t` and `u`, and the builtin
+constructors `inl` and `inr` are its two constructors. -/
+def sumName : String := "prelude:sum"
+
+/-- The trait of what can be called with one packed argument: the builtin `invokable`. -/
+def invokableName : String := "prelude:invokable"
+
+/-- The greatest number of parameters of a function type with an impl of `invokable`. -/
+def invokableBound : Nat := 8
+
+/-- The impl of `invokable` at the function types of `count` parameters. -/
+def invokableImplName (count : Nat) : String := s!"prelude:invokable{count}"
 
 end Solcore.Prove.Load

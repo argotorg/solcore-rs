@@ -56,8 +56,9 @@ def inDefinition {α : Type} (name : String) (result : D α) : D α :=
     | .bad message => .bad s!"{name}: {message}"
     | .form form => .form form
 
-/-- Read a document. `base` is the library it depends on, already read; a document that
-depends on nothing is read with none. -/
+/-- Read a document. `base` is the library it is loaded on, already read: the one it depends
+on, or the prelude for a document that depends on nothing. With none, a document that
+depends on nothing is read alone, and what the prelude would give it is left out. -/
 def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel) :
     D Library := do
   let format ← stringField json "format"
@@ -71,6 +72,9 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
   match base, depends with
   | none, [] => pure ()
   | none, (library, _) :: _ => bad s!"it depends on library {library}, which is not loaded"
+  | some base, [] =>
+      unless base.name = preludeName ∧ name ≠ preludeName do
+        bad s!"it depends on no library and is loaded on library {base.name}"
   | some base, [(library, dependencyHash)] =>
       unless library = base.name do
         bad s!"it depends on library {library}, and is loaded on library {base.name}"
@@ -87,8 +91,11 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
   let impls ← arrayField json "impls"
   let functions ← arrayField json "functions"
   let contracts ← arrayField json "contracts"
+  let modules ← (← listField json "sources").mapM fun source => do
+    let segments ← (← listField source "module").mapM fun segment => ofJson segment.getStr?
+    pure (".".intercalate segments)
   -- The methods' functions, and every function by name.
-  let mut catalog : Catalog := (base.map (·.catalog)).getD {}
+  let mut catalog : Catalog := { (base.map (·.catalog)).getD {} with modules }
   let mut functionJson : Std.HashMap String Json := {}
   for function in functions do
     functionJson := functionJson.insert (← stringField function "name") function

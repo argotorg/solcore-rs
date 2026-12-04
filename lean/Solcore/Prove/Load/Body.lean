@@ -94,6 +94,12 @@ def instantiateConstructor (dataType : ProgramDataSignature) (index : Nat) (resu
     payloadTypes := constructor.payloadTypes.map (ParameterSubstitution.apply substitution)
     resultType := result })
 
+/-- The builtin constructor `inl` or `inr` at the sum type `result`: a constructor of the
+prelude's sum. -/
+def sumConstructor (catalog : Catalog) (name : String) (result : Ty) :
+    D (ProgramDataConstructorSignature × DataConstructorInstantiation) := do
+  instantiateConstructor (← catalog.dataType sumName) (if name = "inl" then 0 else 1) result
+
 /-- The Lean side's builtin function of a document's name. -/
 def builtinFunction : String → Option BuiltinFunctionId
   | "integerAdd" => some .integerAdd
@@ -214,6 +220,23 @@ def readPlace (context : BodyContext) (json : Json) : B AssignmentResolution := 
     | bad "an assignment to a binder that is not declared"
   pure { target := { root, projections := [], type } }
 
+/-- The initializer of a local declared without one: when its type is a data type with one
+constructor that has no field, that constructor, the only value a read of it can give. Any
+other local stays without an initializer. -/
+def onlyValue (context : BodyContext) (typeJson : Json) (type : Ty) :
+    B (Option ExpressionId) := do
+  let some name := field? ((field? typeJson "comptime").getD typeJson) "adt"
+    | pure none
+  let dataType ← context.catalog.dataType (← ofJson name.getStr?)
+  match dataType.constructors with
+  | [constructor] =>
+      if constructor.payloadTypes.isEmpty then
+        let (_, instantiation) ← instantiateConstructor dataType 0 type
+        some <$> placeExpression context (← reserve context) type (.constructor instantiation [])
+      else
+        pure none
+  | _ => pure none
+
 /-- The row of a literal at `type`: the builtin `Int` there, proved by the builtin at `word`
 and `integer` and by `via` elsewhere. -/
 def literalRow (context : BodyContext) (type : Ty) (via : Option Json) : B RequirementId := do
@@ -279,6 +302,20 @@ def tuplePattern (elements : List PatternParts) (type : Ty) : PatternParts :=
     instructions := .tuple elements.length :: instructions
     requirements := elements.flatMap (·.requirements) }
 
+/-- A constructor's pattern over the patterns of its fields. -/
+def constructorPattern (constructor : ProgramDataConstructorSignature)
+    (instantiation : DataConstructorInstantiation) (arguments : List PatternParts) (type : Ty) :
+    D PatternParts := do
+  unless arguments.length = constructor.payloadTypes.length do
+    bad s!"a pattern of {constructor.name} has {arguments.length} arguments"
+  let instructions := arguments.flatMap (·.instructions)
+  pure {
+    source := .constructor emptySpan none [] constructor.name arguments.length
+    type
+    resolution := .constructor instantiation instructions
+    instructions := .constructor instantiation arguments.length :: instructions
+    requirements := arguments.flatMap (·.requirements) }
+
 def readPattern (context : BodyContext) : Nat → Json → B PatternParts
   | 0, _ => bad "a pattern is nested too deep"
   | fuel + 1, json => do
@@ -319,15 +356,7 @@ def readPattern (context : BodyContext) : Nat → Json → B PatternParts
             instantiateConstructor dataType (← natField json "index") type
           let arguments ← (← listField json "args").mapM fun argument =>
             readPattern context fuel argument
-          unless arguments.length = constructor.payloadTypes.length do
-            bad s!"a pattern of {constructor.name} has {arguments.length} arguments"
-          let instructions := arguments.flatMap (·.instructions)
-          pure {
-            source := .constructor emptySpan none [] constructor.name arguments.length
-            type
-            resolution := .constructor instantiation instructions
-            instructions := .constructor instantiation arguments.length :: instructions
-            requirements := arguments.flatMap (·.requirements) }
+          constructorPattern constructor instantiation arguments type
       | "builtinCtor" =>
           let arguments ← (← listField json "args").mapM fun argument =>
             readPattern context fuel argument
@@ -348,8 +377,12 @@ def readPattern (context : BodyContext) : Nat → Json → B PatternParts
                 resolution := .boolLiteral false
                 instructions := [.boolLiteral false]
                 requirements := [] }
-          | "inl", _ | "inr", _ => refuse "a pattern of a sum"
-          | name, _ => bad s!"no builtin constructor pattern is {name} of {arguments.length}"
+          | name, _ =>
+              if name = "inl" ∨ name = "inr" then
+                let (constructor, instantiation) ← sumConstructor context.catalog name type
+                constructorPattern constructor instantiation arguments type
+              else
+                bad s!"no builtin constructor pattern is {name} of {arguments.length}"
       | other => bad s!"no pattern is of kind {other}"
 
 /-! ## Expressions and statements -/
@@ -409,7 +442,6 @@ def readExpression (context : BodyContext) : Nat → Json → B ExpressionId
           | "false" =>
               placeExpression context (← reserve context) type
                 (.reference (boolPatternSpelling false) (.builtinBoolean false))
-          | "inl" | "inr" => refuse "a value of a sum"
           | name => refuse s!"the builtin constructor {name} as a value"
       | "if" =>
           let index ← reserve context
@@ -429,12 +461,45 @@ def readExpression (context : BodyContext) : Nat → Json → B ExpressionId
 def readCall (context : BodyContext) : Nat → Json → B ExpressionId
   | 0, _ => bad "a body is nested too deep"
   | fuel + 1, json => do
-      if (field? json "invoke").isSome then
-        refuse "a call through invokable"
       let callee ← field json "callee"
       let type ← context.nodeType json
       let arguments ← listField json "args"
       let index ← reserve context
+      if let some invoke := field? json "invoke" then
+        -- The method `invoke` of the prelude's `invokable`: the callee is its receiver, at
+        -- the type the evidence is of, and the one argument is the packed one.
+        let some (_, trait) := context.catalog.ids[invokableName]?
+          | refuse "a call through invokable, with no prelude under the library"
+        let (goal, evidence) ← readRowEvidence context.catalog context.variables
+          context.assumptions context.fuel invoke
+        unless goal.trait = .declaration trait do
+          bad "a call through invokable has evidence of another trait"
+        unless goal.arguments[1]? = some type do
+          bad "a call through invokable at a type that is not the evidence's result"
+        let [argument] := arguments
+          | bad s!"a call through invokable has {arguments.length} arguments"
+        let row ← addRow goal evidence
+        let declared (binder : Nat) : B Unit := do
+          unless (← get).types[binder]? = some goal.subject do
+            bad "a call through invokable whose callee is not declared at the evidence's type"
+        let receiver ← match ← kind callee with
+          | "local" => do
+              let binder ← localBinder context (← natField callee "local")
+              declared binder.binderIndex
+              placeExpression context (← reserve context) goal.subject
+                (.reference (← stringField callee "name") (.local binder))
+          | "param" => do
+              let binder ← natField callee "index"
+              declared binder
+              placeExpression context (← reserve context) goal.subject
+                (.reference (← stringField callee "name") (.local ⟨context.owner, binder⟩))
+          | _ => do
+              unless (← context.nodeType callee) = goal.subject do
+                refuse "a call through invokable of a callee that is no local or parameter"
+              readExpression context fuel callee
+        let argumentId ← readExpression context fuel argument
+        return ← placeExpression context index type
+          (.methodCall trait "invoke" [] [receiver, argumentId]) [row]
       match ← kind callee with
       | "fn" =>
           let name ← stringField callee "name"
@@ -483,8 +548,14 @@ def readCall (context : BodyContext) : Nat → Json → B ExpressionId
               let argumentIds ← arguments.mapM fun argument =>
                 readExpression context fuel argument
               placeExpression context index type (.tuple argumentIds)
-          | "inl", _ | "inr", _ => refuse "a value of a sum"
-          | name, _ => refuse s!"the builtin constructor {name} applied"
+          | name, _ =>
+              if (name = "inl" ∨ name = "inr") ∧ arguments.length = 1 then
+                let (_, instantiation) ← sumConstructor context.catalog name type
+                let argumentIds ← arguments.mapM fun argument =>
+                  readExpression context fuel argument
+                placeExpression context index type (.constructor instantiation argumentIds)
+              else
+                refuse s!"the builtin constructor {name} applied"
       | "builtin" =>
           let name ← stringField callee "name"
           let some function := builtinFunction name
@@ -517,7 +588,7 @@ def readStatement (context : BodyContext) : Nat → Json → B (List StatementId
           let index ← reserve context
           let initializer ← match field? json "init" with
             | some initializer => do pure (some (← readExpression context fuel initializer))
-            | none => pure none
+            | none => onlyValue context (← field json "ty") (← context.nodeType json)
           let comptimeLocal := match field? json "comptime" with
             | some (.bool true) => true
             | _ => false
@@ -620,7 +691,7 @@ def readItems (context : BodyContext) : Nat → List Json → B (List ForItemFor
         | "let" =>
             let initializer ← match field? json "init" with
               | some initializer => do pure (some (← readExpression context fuel initializer))
-              | none => pure none
+              | none => onlyValue context (← field json "ty") (← context.nodeType json)
             let binder ← declareLocal context (← natField json "local")
               (← stringField json "name") (← context.nodeType json)
             items := items ++ [.letDecl binder initializer]
