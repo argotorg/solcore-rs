@@ -12,8 +12,8 @@ occurrences, each a function of the evaluator's own functions, which `Evaluator`
 fixed point. Main declarations: `Frame`, `expressionStep`, `formStep`, `expressionsStep`, and
 the steps without recursion with what their runs show.
 
-Covered: literals, resolved integer literals at the builtin integer types, references to
-locals, declarations and builtins, groups, tuples, unary and binary operators with their
+Covered: literals, string primitives, resolved integer literals at the builtin integer types,
+references to locals, declarations and builtins, groups, tuples, unary and binary operators with their
 primitive and fixed-width meanings, conditionals, constructors, members, proxies, calls of a
 builtin function, direct calls of a function, calls of a trait's method by its name and
 indirect calls of a function's value or a builtin's without argument coercions. Refused with
@@ -21,8 +21,8 @@ indirect calls of a function's value or a builtin's without argument coercions. 
 indexing, memory arrays, a method call whose selection `selectMethod?` does not find, and
 literals at a program's type.
 
-A fault starts at two steps: a binary operator that panics (`applyBinary`) and a builtin
-function that faults (`applyBuiltin`). Every other fault of a run comes from a step below.
+A binary operator can panic, a builtin function can fault, and a string memory operation
+can halt with the EVM state it reached.
 -/
 
 set_option autoImplicit false
@@ -122,6 +122,18 @@ def applyBuiltin (function : BuiltinFunctionId) (arguments : List Value) : EvalM
       | some reason => fault reason
       | none => refuse (.notCovered "builtin function on these values")
 
+/-- Run the source primitive at the operand heap. Both kinds of result carry the next heap. -/
+def applyStringPrim (op : StringPrim) (values : List Value) : EvalM Value := do
+  let heap ← get
+  match Dynamic.StringPrim.run? op values heap with
+  | some (.value value after) =>
+      set after
+      pure value
+  | some (.fault reason after) =>
+      set after
+      fault reason
+  | none => refuse (.failed "string primitive domain")
+
 /-- The callee of a direct call: a reference to the declaration at the call's instantiation,
 with no requirement and no coercion of its own. -/
 def directCallee (node : ExpressionNode) (instantiation : DeclarationInstantiation) : Bool :=
@@ -159,6 +171,10 @@ def formStep (frame : Frame) (evalExpression : ExpressionId → EvalM Value)
       test owned.isEmpty (.failed "requirement layout")
       require (literalValue? literal) (.failed "literal")
   | .integerLiteral literal resolution => evalIntegerLiteral frame owned literal resolution
+  | .stringPrim op arguments => do
+      test owned.isEmpty (.failed "requirement layout")
+      let values ← evalExpressions arguments
+      applyStringPrim op values
   | .reference _ resolution => evalReference frame owned resolution
   | .group inner => do
       test owned.isEmpty (.failed "requirement layout")

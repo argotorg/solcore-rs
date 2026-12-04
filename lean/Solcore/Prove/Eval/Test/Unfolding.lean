@@ -166,4 +166,19 @@ theorem successor_evaluates (heap : Heap) (value : Core.Word)
     one_value, cell, word_add, require_some, test_true, EvalM.returns_iff_outcome,
     EvalM.outcome_bind, EvalM.outcome_pure, EvalM.outcome_get]
 
+/-- Concatenate symbolic operands at the heap left by the second operand. -/
+example (f : Frame) (left right : ExpressionId) (a b : Evm.Bytes) (h m k : Heap)
+    (first : (evalExpression f left).outcome h = some (.ok (.string a), m))
+    (second : (evalExpression f right).outcome m = some (.ok (.string b), k)) :
+    (evalForm f [] (.stringPrim .concat [left, right])).outcome h =
+      some (.ok (.string (a ++ b)), k) := by
+  simp [evalForm_stringPrim, evalExpressions_nil, evalExpressions_cons, test_true,
+    EvalM.outcome_bind, EvalM.outcome_pure, first, second, applyStringPrim_concat]
+
+/-- No operand runs when the primitive owns a requirement. -/
+example (f : Frame) (req : RequirementId) (op : StringPrim) (args : List ExpressionId) (h : Heap) :
+    (evalForm f [req] (.stringPrim op args)).outcome h =
+      some (.error (.refused (.failed "requirement layout")), h) := by
+  simp [evalForm_stringPrim, test_false, EvalM.outcome_bind, EvalM.outcome_refuse]
+
 end Solcore.Prove.Eval.Test.Unfolding

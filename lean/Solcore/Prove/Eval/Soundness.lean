@@ -259,6 +259,20 @@ theorem expressionsStep_sound {frame : Frame} {evalExpression : ExpressionId →
         · exact .tail ((expressionSound id).1 _ _ _ headReturns)
             ((expressionsSound rest).2 _ _ _ tailFaults)
 
+theorem applyStringPrim_returns {op values before value after}
+    (returns : (applyStringPrim op values).Returns before value after) :
+    Dynamic.StringPrim.Applies op values before value after := by
+  rw [EvalM.returns_iff_outcome, applyStringPrim_outcome] at returns
+  split at returns <;> cases returns
+  assumption
+
+theorem applyStringPrim_faults {op values before reason after}
+    (faults : (applyStringPrim op values).Faults before reason after) :
+    Dynamic.StringPrim.Halts op values before reason after := by
+  rw [EvalM.faults_iff_outcome, applyStringPrim_outcome] at faults
+  split at faults <;> cases faults
+  assumption
+
 theorem formStep_returns {frame : Frame} {evalExpression : ExpressionId → EvalM Value}
     {evalExpressions : List ExpressionId → EvalM (List Value)}
     {invoke : BodyInstance → EvidenceEnvironment → List Value → EvalM Value}
@@ -281,6 +295,12 @@ theorem formStep_returns {frame : Frame} {evalExpression : ExpressionId → Eval
     obtain ⟨_, _, ⟨empty, rfl⟩, found, rfl⟩ := returns
     cases List.isEmpty_iff.mp empty
     exact .literal layout (literalValue?_sound found)
+  case stringPrim op arguments =>
+    simp only [formStep, EvalM.returns_bind, EvalM.returns_test] at returns
+    obtain ⟨_, _, ⟨empty, rfl⟩, values, middle, children, applies⟩ := returns
+    cases List.isEmpty_iff.mp empty
+    exact .stringPrim layout ((expressionsSound arguments).1 _ _ _ children)
+      (applyStringPrim_returns applies)
   case integerLiteral literal resolution =>
     simp only [formStep] at returns
     obtain ⟨rfl, rfl, constructs⟩ := evalIntegerLiteral_sound returns
@@ -447,6 +467,15 @@ theorem formStep_faults {frame : Frame} {evalExpression : ExpressionId → EvalM
   case literal literal =>
     simp only [formStep, EvalM.faults_bind, EvalM.faults_test, EvalM.faults_require,
       false_or, and_false, exists_false] at faults
+  case stringPrim op arguments =>
+    simp only [formStep, EvalM.faults_bind, EvalM.faults_test, EvalM.returns_test,
+      false_or] at faults
+    obtain ⟨_, _, ⟨empty, rfl⟩, faults⟩ := faults
+    cases List.isEmpty_iff.mp empty
+    rcases faults with children | ⟨values, middle, children, halts⟩
+    · exact .stringPrimArguments layout ((expressionsSound arguments).2 _ _ _ children)
+    · exact .stringPrimHalts layout ((expressionsSound arguments).1 _ _ _ children)
+        (applyStringPrim_faults halts)
   case integerLiteral literal resolution =>
     simp only [formStep, evalIntegerLiteral_faults] at faults
   case fromIntegerLiteral literal resolution =>

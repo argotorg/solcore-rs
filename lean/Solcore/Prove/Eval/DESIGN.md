@@ -53,6 +53,15 @@ fault in `EvalM.Sound`. The functions run with `#eval`. Kernel proofs use their 
 
 [Evaluator equations](Evaluator.lean) · [Statements and calls](Test/Statements.lean) · [Loops](Test/Loops.lean)
 
+## Strings
+
+Use `evalForm_stringPrim` to expose the operand list and the corresponding
+`applyStringPrim_*` equation to rewrite the primitive. The five pure equations work on
+symbolic bytes and words. For allocation, supply the EVM result from a run or from
+`Evm.StringMemory.allocationLayout`. The revert equation gives the padded scratch word,
+active memory size and fault data through 32 bytes. Longer data gives a domain refusal.
+Both allocation and revert keep the heap reached on a halt. [String bodies](Test/Strings.lean)
+
 ## Assembly
 
 `evalAssembly` resolves the listed locals and reads each word or uninitialized cell in

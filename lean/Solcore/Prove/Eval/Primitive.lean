@@ -11,7 +11,7 @@ lemma that its result satisfies the relation.
 
 Where `binaryValue?` is `none`, `binaryPanic?` gives the code of the operator's panic, and is
 `none` on operands that have no primitive meaning. Equality is computed on unit, Booleans,
-words and integers of the same kind only.
+words, integers and byte strings of the same kind.
 -/
 
 set_option autoImplicit false
@@ -262,6 +262,7 @@ def scalarEqual? : Value → Value → Option Bool
   | .bool left, .bool right => some (decide (left = right))
   | .word left, .word right => some (decide (left = right))
   | .integer left, .integer right => some (decide (left = right))
+  | .string left, .string right => some (decide (left = right))
   | _, _ => none
 
 theorem scalarEqual?_true {left right : Value} (found : scalarEqual? left right = some true) :
@@ -275,6 +276,8 @@ theorem scalarEqual?_true {left right : Value} (found : scalarEqual? left right 
     exact ⟨by rw [found], .word _⟩
   · simp only [Option.some.injEq, decide_eq_true_eq] at found
     exact ⟨by rw [found], .integer _⟩
+  · simp only [Option.some.injEq, decide_eq_true_eq] at found
+    exact ⟨by rw [found], .string _⟩
   · cases found
 
 theorem scalarEqual?_false {left right : Value} (found : scalarEqual? left right = some false) :

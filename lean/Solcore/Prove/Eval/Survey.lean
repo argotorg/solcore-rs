@@ -131,20 +131,38 @@ private def method (p : Program) (ctx : SourceSemantics.Context) (name : String)
     let sites := entryChecks p i name types.length rest.length
     if sites.isEmpty || possibleCaller p ctx row.predicate i.head then sites else []
 
-/-- Use a scalar of the node's runtime type for the primitive dispatch checks. All four
-scalar kinds have uniform dispatch; division, overflow and checked conversions can fault. -/
+/-- Use a scalar of the node's runtime type for the primitive dispatch checks. -/
 private def scalarAt (source : TypedSource) (id : ExpressionId) : Option Value := do
   let node ← source.lookupExpression? id
   match node.form with
   | .integerLiteral lit res | .fromIntegerLiteral lit res => return ← integerLiteralValue? lit res
   | .literal lit => return ← literalValue? lit
+  | .stringPrim (.literal bytes) [] => return .string bytes
   | _ => pure ()
   match runtimeType node.type with
   | .constructor (.builtin .word) => some (.word (.ofNatModulo 1))
   | .constructor (.builtin .integer) => some (.integer 1)
   | .constructor (.builtin .bool) => some (.bool true)
   | .constructor (.builtin .unit) => some .unit
+  | .constructor (.builtin .string) => some (.string [])
   | _ => none
+
+/-- The argument shapes come from the primitive signature. Only revert also restricts
+the byte count. A literal supplies it here, a parameter gets its length at invocation. -/
+private def stringPrim (source : TypedSource) (op : StringPrim) (args : List ExpressionId) :
+    List Finding := Id.run do
+  let why := "string primitive domain"
+  if args.length != op.inputs.length then return [.failed why]
+  for (id, expected) in args.zip op.inputs do
+    let some node := source.lookupExpression? id | return [.failed "expression occurrence"]
+    match runtimeType node.type with
+    | .parameter _ | .variable _ => return [.conditional why]
+    | actual => if actual != expected then return [.failed why]
+  if let (.revert, [id]) := (op, args) then
+    match (source.lookupExpression? id).map ExpressionNode.form with
+    | some (.stringPrim (.literal bytes) []) => return whenTrue (bytes.length > 32) (.failed why)
+    | _ => return [.conditional why]
+  return []
 
 private def binary (source : TypedSource) (left : ExpressionId) (op : Syntax.BinaryOp)
     (right : ExpressionId) : List Finding := Id.run do
@@ -193,6 +211,7 @@ private def expression (p : Program) (ctx : SourceSemantics.Context) (source : T
         whenTrue (!declarationInstantiationValid ctx i) (.failed "declaration instantiation") ++
         (if directRefs.contains n.id then [] else declarationEvidence ctx owned i)
     | .literal lit => whenTrue ((literalValue? lit).isNone) (.failed "literal")
+    | .stringPrim op args => stringPrim source op args
     | .integerLiteral lit res | .fromIntegerLiteral lit res =>
         whenTrue ((integerLiteralValue? lit res).isNone) (.refused "literal outside a builtin integer type") ++
         whenTrue (!requirementProves ctx res.requirement (ProgramSignatures.builtinIntPredicate res.targetType))
@@ -224,7 +243,7 @@ private def expression (p : Program) (ctx : SourceSemantics.Context) (source : T
       .proxy _ => []
   let badLayout := match n.form with
     | .integerLiteral _ r | .fromIntegerLiteral _ r => owned != [r.requirement]
-    | .literal _ | .reference _ (.local _) | .reference _ (.builtinFunction _) |
+    | .literal _ | .stringPrim .. | .reference _ (.local _) | .reference _ (.builtinFunction _) |
       .reference _ (.builtinBoolean _) | .group _ | .tuple _ | .conditional .. |
       .constructor .. | .member .. | .proxy _ | .call _ _ (.builtinFunction _) |
       .call _ _ (.indirect _) => !owned.isEmpty
