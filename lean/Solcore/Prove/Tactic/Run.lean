@@ -7,6 +7,12 @@ open Eval SourceSemantics
 attribute [solcore_eval] selectArms matchCode matchValues matchHead skipPatterns unpackValues
   instantiationsAgree revertData?
 
+-- A continuation runs only after its input has a value and a heap. The outcome
+-- equations will open these actions at that point.
+dsimproc ↓ [solcore_eval] waitBind (@Bind.bind EvalM _ _ _ _ _) := fun e => return .done e
+dsimproc ↓ [solcore_eval] waitMap (@Functor.map EvalM _ _ _ _ _) := fun e => return .done e
+dsimproc ↓ [solcore_eval] privateCells (@freshCells _ _ _) := fun e => return .done e
+
 private structure AtProgram where
   entry : Prepared
   program : Term

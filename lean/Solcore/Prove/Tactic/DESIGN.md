@@ -41,12 +41,21 @@ success–fault exclusion. DET can supply those premises once, leaving user theo
 
 ## ERC20 and the remaining interfaces
 
-Import `Solcore.Prove.Tactic.ERC20.Approve` for `approve_returns`. It gives the entire
-final EVM state, including the two mapping hashes' memory writes. Its five assembly
-premises are the fields of `ApproveAssembly p`. `ERC20.Assembly` extends that record to
-`AssemblyLaws p` for the remaining methods. Proving those fields for the loaded assembly
-will instantiate the same method theorem. `revertData?` needs the halted-revert case when
-SEM adds it. The remaining contract proofs need arithmetic, branching and storage laws.
+Import `ERC20.Approve` or `ERC20.Transfer` under `Solcore.Prove.Tactic`.
+`mint_returns`, `transferFrom_holder`, `transferFrom_allowed` and `transferFrom_insufficient`
+use `AssemblyLaws p` at every extension of the loaded contract. `afterMint`, `afterTransfer`
+and `afterAllowed` give exact storage updates and the last hash's scratch memory.
+`AddFits` and `SubFits` name the checked arithmetic premises. `addFits_iff` gives the natural-number
+bound on the sum. A failed checked operation
+halts with `panicBytes arithmeticCode`. A failed source requirement halts with its message word.
+Callee laws preserve the entering cells in both cases.
+
+The word operations, representations, size, comparison, arithmetic, panic, storage and
+mapping laws quantify over extensions of std. They can move with their std-only preparations
+to `Solcore/Prove/Std`. The field layouts, field accessors, contract caller and require,
+state functions and three method bodies belong to the contract. For impl methods with
+superclasses, pass the actual dispatch dictionary in semantic order, including repeated
+goals. Covering the same goals with a shorter list changes the call the law rewrites.
 
 LOAD's node-term accessor and indexed method lookup can replace the local traversal and
 prefix reduction. EVAL's direct-call and indexed dispatch equations can replace the local
