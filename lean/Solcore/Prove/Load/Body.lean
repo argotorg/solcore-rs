@@ -1,0 +1,700 @@
+import Solcore.Prove.Load.Catalog
+
+/-!
+# Loading K documents: bodies
+
+A function's body as a `BodyDefinition`: the table of typed nodes, numbered in the order they
+are met (a node before its children, so node `k` of the table has occurrence `k`), and the
+ledger of evidence, one row for each requirement a node owns. Main declaration: `readBody`.
+
+Locals are numbered after the parameters: parameter `i` is binder `i`, the document's local
+`l` is binder `parameters + l`, and each `match` has one more binder after all of them, its
+hidden scrutinee.
+-/
+
+set_option autoImplicit false
+
+namespace Solcore.Prove.Load
+
+open Lean (Json)
+open Solcore.Frontend
+open Solcore.Frontend.SourceInference
+open Solcore.TypeSystem
+open Solcore.SourceSemantics
+
+/-- The reason a body with an assembly statement is left out. -/
+def assemblyReason : String := "an assembly statement"
+
+/-! ## Instantiations -/
+
+/-- The replacements that make the declared type `declared` the type `actual`, added to
+`substitution`; none when no replacement does. -/
+def matchType : Ty → Ty → ParameterSubstitution → Option ParameterSubstitution
+  | .parameter id, actual, substitution =>
+      match substitution.lookup? id with
+      | some bound => if bound = actual then some substitution else none
+      | none => some (substitution ++ [(id, actual)])
+  | .application function argument, .application function' argument', substitution =>
+      (matchType function function' substitution).bind (matchType argument argument')
+  | .function parameter result, .function parameter' result', substitution =>
+      (matchType parameter parameter' substitution).bind (matchType result result')
+  | .product left right, .product left' right', substitution =>
+      (matchType left left' substitution).bind (matchType right right')
+  | .mapping key value, .mapping key' value', substitution =>
+      (matchType key key' substitution).bind (matchType value value')
+  | .proxy inner, .proxy inner', substitution => matchType inner inner' substitution
+  | .comptime inner, .comptime inner', substitution => matchType inner inner' substitution
+  | declared, actual, substitution => if declared = actual then some substitution else none
+
+/-- A function of the catalog at the type `type` of one use. Its type arguments are the
+ones `stated` at the use when the document states them, and otherwise the ones that make
+the declared type `type`. -/
+def instantiateFunction (signature : ProgramFunctionSignature) (type : Ty)
+    (stated : Option (List Ty)) : D DeclarationInstantiation := do
+  let found := (matchType signature.scheme.body type []).getD []
+  let parameters := signature.scheme.parameters
+  let substitution ← (parameters.zip (List.range parameters.length)).mapM
+    fun (parameter, index) =>
+      match stated.bind (·[index]?), found.lookup? parameter with
+      | some stated, some found =>
+          if stated = found then pure (parameter, found)
+          else bad s!"a use of {signature.name} states a type argument its type does not have"
+      | some stated, none => pure (parameter, stated)
+      | none, some found => pure (parameter, found)
+      | none, none => refuse "a type argument that the use's type does not determine"
+  let instantiation : DeclarationInstantiation := {
+    declaration := signature.id
+    parameterSubstitution := substitution
+    type := ParameterSubstitution.apply substitution signature.scheme.body
+    predicates := signature.scheme.predicates.map (ProgramPredicate.applyParameters substitution)
+    parameterComptime := signature.parameterComptime
+    returnComptime := signature.returnComptime }
+  unless instantiation.type = type do
+    bad s!"a use of {signature.name} at a type that is no instance of its declared type"
+  pure instantiation
+
+/-- The arguments of an applied type constructor, in order. -/
+def typeArguments : Ty → List Ty
+  | .application function argument => typeArguments function ++ [argument]
+  | _ => []
+
+/-- A constructor of the catalog at the type `result` of one use. -/
+def instantiateConstructor (dataType : ProgramDataSignature) (index : Nat) (result : Ty) :
+    D (ProgramDataConstructorSignature × DataConstructorInstantiation) := do
+  let arguments := typeArguments result
+  unless result = Ty.nominal dataType.id arguments ∧
+      arguments.length = dataType.parameters.length do
+    bad s!"a constructor of {dataType.name} at a type that is not that adt's"
+  let some constructor := dataType.constructors[index]?
+    | bad s!"{dataType.name} has no constructor {index}"
+  let substitution : ParameterSubstitution := dataType.parameters.zip arguments
+  pure (constructor, {
+    constructor := constructor.id
+    parameterSubstitution := substitution
+    payloadTypes := constructor.payloadTypes.map (ParameterSubstitution.apply substitution)
+    resultType := result })
+
+/-- The Lean side's builtin function of a document's name. -/
+def builtinFunction : String → Option BuiltinFunctionId
+  | "integerAdd" => some .integerAdd
+  | "integerSub" => some .integerSub
+  | "integerMul" => some .integerMul
+  | "integerLt" => some .integerLt
+  | "integerEq" => some .integerEq
+  | "wordFromInteger" => some .wordFromInteger
+  | "wordToInteger" => some .wordToInteger
+  | _ => none
+
+/-- The value of a literal's spelling, which is decimal. -/
+def literalValue (spelling : String) : D Nat :=
+  match spelling.toNat? with
+  | some value => pure value
+  | none => refuse "a literal that is not written in decimal"
+
+/-! ## The state of a body's reading -/
+
+/-- What a body's reading knows of its function. -/
+structure BodyContext where
+  catalog : Catalog
+  /-- The body's owner: the function, or the impl for a method. -/
+  owner : Resolved.DeclarationId
+  /-- The number of the function's parameters. -/
+  parameters : Nat
+  variables : Variables
+  /-- The assumptions in scope, which `{given: i}` names by position. -/
+  assumptions : Array ProgramPredicate
+  /-- The fuel of a type's or of evidence's reading. -/
+  fuel : Nat
+
+structure BodyState where
+  nodes : Array Node := #[]
+  ledger : Array SolvedRequirement := #[]
+  /-- The type each binder was declared at. -/
+  types : Std.HashMap Nat Ty := {}
+  /-- One more than the greatest local the document names. -/
+  locals : Nat := 0
+  /-- The number of `match` statements met. -/
+  matchCount : Nat := 0
+  /-- Whether an assembly statement was met. The reading goes on past it, so that a body is
+  said to wait for assembly only when nothing else keeps it out. -/
+  assembly : Bool := false
+
+abbrev B := StateT BodyState D
+
+namespace BodyContext
+
+def type (context : BodyContext) (json : Json) : D Ty :=
+  readType context.catalog context.variables context.fuel json
+
+/-- The type a node states. -/
+def nodeType (context : BodyContext) (json : Json) : D Ty := do
+  context.type (← field json "ty")
+
+def expressionId (context : BodyContext) (index : Nat) : ExpressionId :=
+  ⟨⟨context.owner, index⟩⟩
+
+def statementId (context : BodyContext) (index : Nat) : StatementId :=
+  ⟨⟨context.owner, index⟩⟩
+
+end BodyContext
+
+/-- Take the next place of the node table, to be filled once the node's children are
+read. -/
+def reserve (context : BodyContext) : B Nat :=
+  modifyGet fun state =>
+    (state.nodes.size, { state with
+      nodes := state.nodes.push (.statement {
+        id := context.statementId state.nodes.size
+        span := emptySpan
+        type := Ty.unit
+        form := .breakStmt }) })
+
+def placeExpression (context : BodyContext) (index : Nat) (type : Ty) (form : ExpressionForm)
+    (requirements : List RequirementId := []) : B ExpressionId := do
+  let id := context.expressionId index
+  modify fun state => { state with
+    nodes := state.nodes.setIfInBounds index
+      (.expression { id, span := emptySpan, type, form, requirements }) }
+  pure id
+
+def placeStatement (context : BodyContext) (index : Nat) (form : StatementForm) :
+    B (List StatementId) := do
+  let id := context.statementId index
+  modify fun state => { state with
+    nodes := state.nodes.setIfInBounds index
+      (.statement { id, span := emptySpan, type := Ty.unit, form }) }
+  pure [id]
+
+/-- Add a row to the ledger. -/
+def addRow (predicate : ProgramPredicate) (evidence : PredicateEvidence) : B RequirementId :=
+  modifyGet fun state =>
+    let id : RequirementId := ⟨state.ledger.size⟩
+    (id, { state with ledger := state.ledger.push { id, predicate, evidence } })
+
+/-- The binder of the document's local `index`. -/
+def localBinder (context : BodyContext) (index : Nat) : B Resolved.LocalId := do
+  modify fun state => { state with locals := max state.locals (index + 1) }
+  pure ⟨context.owner, context.parameters + index⟩
+
+/-- Declare the document's local `index` at `type`. -/
+def declareLocal (context : BodyContext) (index : Nat) (name : String) (type : Ty)
+    (comptimeLocal : Bool := false) : B TypedBinder := do
+  let id ← localBinder context index
+  modify fun state => { state with types := state.types.insert id.binderIndex type }
+  pure { id, name, scheme := .mono type, comptimeLocal }
+
+/-- The place an assignment writes: a local or a parameter, at its declared type. -/
+def readPlace (context : BodyContext) (json : Json) : B AssignmentResolution := do
+  let root : Resolved.LocalId ←
+    match field? json "local", field? json "param" with
+    | some index, _ => do localBinder context (← ofJson index.getNat?)
+    | none, some index => do pure ⟨context.owner, ← ofJson index.getNat?⟩
+    | none, none => bad "an assignment names neither a local nor a parameter"
+  let some type := (← get).types[root.binderIndex]?
+    | bad "an assignment to a binder that is not declared"
+  pure { target := { root, projections := [], type } }
+
+/-- The row of a literal at `type`: the builtin `Int` there, proved by the builtin at `word`
+and `integer` and by `via` elsewhere. -/
+def literalRow (context : BodyContext) (type : Ty) (via : Option Json) : B RequirementId := do
+  let predicate := ProgramSignatures.builtinIntPredicate type
+  match via with
+  | some via =>
+      let (goal, evidence) ← readRowEvidence context.catalog context.variables
+        context.assumptions context.fuel via
+      unless goal = predicate do
+        bad "a literal's evidence does not prove the builtin Int at the literal's type"
+      addRow predicate evidence
+  | none =>
+      if type = Ty.word then
+        addRow predicate (.implementation (.byImpl predicate (.builtin .intWord) []))
+      else if type = Ty.integer then
+        addRow predicate (.implementation (.byImpl predicate (.builtin .intInteger) []))
+      else
+        refuse "a literal without evidence at a type that is neither word nor integer"
+
+/-- The rows of a use of a function: one for each of its predicates, in order. -/
+def functionRows (context : BodyContext) (name : String)
+    (instantiation : DeclarationInstantiation) (evidence : List Json) :
+    B (List RequirementId) := do
+  unless evidence.length = instantiation.predicates.length do
+    bad s!"a use of {name} has {evidence.length} pieces of evidence"
+  (instantiation.predicates.zip evidence).mapM fun (predicate, json) => do
+    let (goal, evidence) ← readRowEvidence context.catalog context.variables
+      context.assumptions context.fuel json
+    unless goal = predicate do
+      bad s!"a use of {name} has evidence that does not prove its assumption"
+    addRow predicate evidence
+
+/-- The type arguments a `fn` node states, when it states them. -/
+def statedTypeArguments (context : BodyContext) (json : Json) : D (Option (List Ty)) :=
+  match field? json "tyArgs" with
+  | none => pure none
+  | some arguments => do
+      return some (← (← ofJson arguments.getArr?).toList.mapM context.type)
+
+/-! ## Patterns -/
+
+/-- A pattern read: as a match arm's root, and as the instructions it adds to an enclosing
+pattern's. -/
+structure PatternParts where
+  source : MatchPatternSource
+  type : Ty
+  resolution : MatchPatternResolution
+  instructions : List MatchPatternInstruction
+  requirements : List RequirementId
+
+def PatternParts.typed (parts : PatternParts) : TypedMatchPattern := {
+  source := parts.source
+  type := parts.type
+  resolution := parts.resolution
+  requirements := parts.requirements }
+
+/-- Several patterns as the pattern of the tuple of what they match. -/
+def tuplePattern (elements : List PatternParts) (type : Ty) : PatternParts :=
+  let instructions := elements.flatMap (·.instructions)
+  { source := .tuple emptySpan elements.length
+    type
+    resolution := .tuple instructions
+    instructions := .tuple elements.length :: instructions
+    requirements := elements.flatMap (·.requirements) }
+
+def readPattern (context : BodyContext) : Nat → Json → B PatternParts
+  | 0, _ => bad "a pattern is nested too deep"
+  | fuel + 1, json => do
+      let type ← context.nodeType json
+      match ← kind json with
+      | "wild" =>
+          pure {
+            source := .wildcard emptySpan emptySpan
+            type
+            resolution := .wildcard
+            instructions := [.wildcard]
+            requirements := [] }
+      | "var" =>
+          let name ← stringField json "name"
+          let binder ← declareLocal context (← natField json "local") name type
+          pure {
+            source := .binder emptySpan name
+            type
+            resolution := .binder binder
+            instructions := [.binder binder]
+            requirements := [] }
+      | "lit" =>
+          if (field? json "via").isSome then
+            refuse "a literal pattern at a type that is not builtin"
+          let spelling ← stringField json "int"
+          let rawValue ← literalValue spelling
+          let requirement ← literalRow context type none
+          let resolution : IntegerLiteralResolution := { rawValue, targetType := type, requirement }
+          pure {
+            source := .integerLiteral emptySpan ⟨emptySpan, .decimal spelling⟩
+            type
+            resolution := .integerLiteral (.decimal spelling) resolution
+            instructions := [.integerLiteral (.decimal spelling) resolution]
+            requirements := [requirement] }
+      | "ctor" =>
+          let dataType ← context.catalog.dataType (← stringField json "adt")
+          let (constructor, instantiation) ←
+            instantiateConstructor dataType (← natField json "index") type
+          let arguments ← (← listField json "args").mapM fun argument =>
+            readPattern context fuel argument
+          unless arguments.length = constructor.payloadTypes.length do
+            bad s!"a pattern of {constructor.name} has {arguments.length} arguments"
+          let instructions := arguments.flatMap (·.instructions)
+          pure {
+            source := .constructor emptySpan none [] constructor.name arguments.length
+            type
+            resolution := .constructor instantiation instructions
+            instructions := .constructor instantiation arguments.length :: instructions
+            requirements := arguments.flatMap (·.requirements) }
+      | "builtinCtor" =>
+          let arguments ← (← listField json "args").mapM fun argument =>
+            readPattern context fuel argument
+          match ← stringField json "name", arguments with
+          | "pair", [_, _] => pure (tuplePattern arguments type)
+          | "unit", [] => pure (tuplePattern [] type)
+          | "true", [] =>
+              pure {
+                source := .binder emptySpan (boolPatternSpelling true)
+                type
+                resolution := .boolLiteral true
+                instructions := [.boolLiteral true]
+                requirements := [] }
+          | "false", [] =>
+              pure {
+                source := .binder emptySpan (boolPatternSpelling false)
+                type
+                resolution := .boolLiteral false
+                instructions := [.boolLiteral false]
+                requirements := [] }
+          | "inl", _ | "inr", _ => refuse "a pattern of a sum"
+          | name, _ => bad s!"no builtin constructor pattern is {name} of {arguments.length}"
+      | other => bad s!"no pattern is of kind {other}"
+
+/-! ## Expressions and statements -/
+
+mutual
+
+def readExpression (context : BodyContext) : Nat → Json → B ExpressionId
+  | 0, _ => bad "a body is nested too deep"
+  | fuel + 1, json => do
+      match ← kind json with
+      | "sugar" => readExpression context fuel (← field json "means")
+      | "annot" => readExpression context fuel (← field json "e")
+      | "call" => readCall context fuel json
+      | "local" =>
+          let binder ← localBinder context (← natField json "local")
+          placeExpression context (← reserve context) (← context.nodeType json)
+            (.reference (← stringField json "name") (.local binder))
+      | "param" =>
+          placeExpression context (← reserve context) (← context.nodeType json)
+            (.reference (← stringField json "name")
+              (.local ⟨context.owner, ← natField json "index"⟩))
+      | "lit" =>
+          let type ← context.nodeType json
+          let spelling ← stringField json "int"
+          let rawValue ← literalValue spelling
+          let via := field? json "via"
+          let requirement ← literalRow context type via
+          let resolution : IntegerLiteralResolution := { rawValue, targetType := type, requirement }
+          placeExpression context (← reserve context) type
+            (if via.isSome then .fromIntegerLiteral (.decimal spelling) resolution
+              else .integerLiteral (.decimal spelling) resolution)
+            [requirement]
+      | "fn" =>
+          let name ← stringField json "name"
+          let signature ← context.catalog.function name
+          let type ← context.nodeType json
+          let instantiation ← instantiateFunction signature type
+            (← statedTypeArguments context json)
+          let rows ← functionRows context name instantiation (← listField json "evidence")
+          placeExpression context (← reserve context) type
+            (.reference signature.name (.declaration instantiation)) rows
+      | "ctor" =>
+          let type ← context.nodeType json
+          let dataType ← context.catalog.dataType (← stringField json "adt")
+          let (constructor, instantiation) ←
+            instantiateConstructor dataType (← natField json "index") type
+          unless constructor.payloadTypes.isEmpty do
+            refuse "a constructor with fields as a value"
+          placeExpression context (← reserve context) type (.constructor instantiation [])
+      | "builtinCtor" =>
+          let type ← context.nodeType json
+          match ← stringField json "name" with
+          | "unit" => placeExpression context (← reserve context) type (.tuple [])
+          | "true" =>
+              placeExpression context (← reserve context) type
+                (.reference (boolPatternSpelling true) (.builtinBoolean true))
+          | "false" =>
+              placeExpression context (← reserve context) type
+                (.reference (boolPatternSpelling false) (.builtinBoolean false))
+          | "inl" | "inr" => refuse "a value of a sum"
+          | name => refuse s!"the builtin constructor {name} as a value"
+      | "if" =>
+          let index ← reserve context
+          let condition ← readExpression context fuel (← field json "cond")
+          let thenBranch ← readExpression context fuel (← field json "then")
+          let elseBranch ← readExpression context fuel (← field json "else")
+          placeExpression context index (← context.nodeType json)
+            (.conditional condition thenBranch elseBranch)
+      | "str" => refuse "a string literal"
+      | "method" => refuse "a method that is not called"
+      | "builtin" => refuse "a builtin function that is not called"
+      | "lambda" => refuse "a lambda"
+      | "project" => refuse "a field of one constructor"
+      | other => bad s!"no expression is of kind {other}"
+
+/-- A call, by what its callee is. -/
+def readCall (context : BodyContext) : Nat → Json → B ExpressionId
+  | 0, _ => bad "a body is nested too deep"
+  | fuel + 1, json => do
+      if (field? json "invoke").isSome then
+        refuse "a call through invokable"
+      let callee ← field json "callee"
+      let type ← context.nodeType json
+      let arguments ← listField json "args"
+      let index ← reserve context
+      match ← kind callee with
+      | "fn" =>
+          let name ← stringField callee "name"
+          let signature ← context.catalog.function name
+          let calleeType ← context.nodeType callee
+          let instantiation ← instantiateFunction signature calleeType
+            (← statedTypeArguments context callee)
+          let rows ← functionRows context name instantiation (← listField callee "evidence")
+          let calleeId ← placeExpression context (← reserve context) calleeType
+            (.reference signature.name (.declaration instantiation))
+          let argumentIds ← arguments.mapM fun argument =>
+            readExpression context fuel argument
+          placeExpression context index type
+            (.call calleeId argumentIds (.declaration instantiation)) rows
+      | "method" =>
+          let traitJson ← field callee "trait"
+          let .ok traitName := traitJson.getStr?
+            | refuse "a method of a builtin trait"
+          let trait ← context.catalog.trait traitName
+          let methodName ← stringField callee "method"
+          unless trait.methods.any (·.name = methodName) do
+            bad s!"the trait {traitName} has no method {methodName}"
+          unless (← listField callee "own").isEmpty do
+            refuse "a method with assumptions of its own"
+          let (goal, evidence) ← readRowEvidence context.catalog context.variables
+            context.assumptions context.fuel (← field callee "evidence")
+          unless goal.trait = .declaration trait.id do
+            bad s!"a call of {traitName}.{methodName} has evidence of another trait"
+          let row ← addRow goal evidence
+          let argumentIds ← arguments.mapM fun argument =>
+            readExpression context fuel argument
+          placeExpression context index type
+            (.methodCall trait.id methodName [] argumentIds) [row]
+      | "ctor" =>
+          let dataType ← context.catalog.dataType (← stringField callee "adt")
+          let (constructor, instantiation) ←
+            instantiateConstructor dataType (← natField callee "index") type
+          unless arguments.length = constructor.payloadTypes.length do
+            bad s!"the constructor {constructor.name} is given {arguments.length} arguments"
+          let argumentIds ← arguments.mapM fun argument =>
+            readExpression context fuel argument
+          placeExpression context index type (.constructor instantiation argumentIds)
+      | "builtinCtor" =>
+          match ← stringField callee "name", arguments with
+          | "pair", [_, _] =>
+              let argumentIds ← arguments.mapM fun argument =>
+                readExpression context fuel argument
+              placeExpression context index type (.tuple argumentIds)
+          | "inl", _ | "inr", _ => refuse "a value of a sum"
+          | name, _ => refuse s!"the builtin constructor {name} applied"
+      | "builtin" =>
+          let name ← stringField callee "name"
+          let some function := builtinFunction name
+            | refuse s!"the builtin function {name}"
+          let calleeId ← placeExpression context (← reserve context)
+            (← context.nodeType callee) (.reference name (.builtinFunction function))
+          let argumentIds ← arguments.mapM fun argument =>
+            readExpression context fuel argument
+          placeExpression context index type
+            (.call calleeId argumentIds (.builtinFunction function))
+      | _ =>
+          let .function parameter _ ← context.nodeType callee
+            | refuse "a call of a value whose type is no function type"
+          let calleeId ← readExpression context fuel callee
+          let argumentIds ← arguments.mapM fun argument =>
+            readExpression context fuel argument
+          placeExpression context index type
+            (.call calleeId argumentIds (.indirect {
+              argumentCount := arguments.length
+              argumentTypeBeforeCoercion := parameter
+              argumentTypeAfterCoercion := parameter }))
+
+/-- A statement. A `sugar` is the statements it means, so the result is a list. -/
+def readStatement (context : BodyContext) : Nat → Json → B (List StatementId)
+  | 0, _ => bad "a body is nested too deep"
+  | fuel + 1, json => do
+      match ← kind json with
+      | "sugar" => readStatements context fuel (← listField json "means")
+      | "let" =>
+          let index ← reserve context
+          let initializer ← match field? json "init" with
+            | some initializer => do pure (some (← readExpression context fuel initializer))
+            | none => pure none
+          let comptimeLocal := match field? json "comptime" with
+            | some (.bool true) => true
+            | _ => false
+          let binder ← declareLocal context (← natField json "local")
+            (← stringField json "name") (← context.nodeType json) comptimeLocal
+          placeStatement context index (.letDecl binder initializer)
+      | "assign" =>
+          let index ← reserve context
+          let value ← readExpression context fuel (← field json "value")
+          placeStatement context index (.assignValue (← readPlace context json) .equal value)
+      | "return" =>
+          let index ← reserve context
+          let value ← match field? json "value" with
+            | some value => do pure (some (← readExpression context fuel value))
+            | none => pure none
+          placeStatement context index (.returnStmt value)
+      | "expr" =>
+          let index ← reserve context
+          let expression ← readExpression context fuel (← field json "e")
+          placeStatement context index (.expression expression true)
+      | "if" =>
+          let index ← reserve context
+          let condition ← readExpression context fuel (← field json "cond")
+          let thenBody ← readStatements context fuel (← listField json "then")
+          let elseBody ← match field? json "else" with
+            | some body => do
+                pure (some (← readStatements context fuel (← ofJson body.getArr?).toList))
+            | none => pure none
+          placeStatement context index (.ifThen condition thenBody elseBody)
+      | "block" =>
+          let index ← reserve context
+          let body ← readStatements context fuel (← listField json "body")
+          placeStatement context index (.block body)
+      | "match" =>
+          let index ← reserve context
+          let scrutinees ← listField json "scrutinees"
+          let (scrutinee, parts) ← match scrutinees with
+            | [] => bad "a match without a scrutinee"
+            | [scrutinee] => do pure (← readExpression context fuel scrutinee, [])
+            | scrutinees => do
+                let tuple ← reserve context
+                let types ← (scrutinees.mapM context.nodeType : D (List Ty))
+                let parts ← scrutinees.mapM fun scrutinee =>
+                  readExpression context fuel scrutinee
+                pure (← placeExpression context tuple (Ty.productMany types) (.tuple parts), parts)
+          let ordinal ← modifyGet fun state =>
+            (state.matchCount, { state with matchCount := state.matchCount + 1 })
+          let mut cases : Array TypedMatchCase := #[]
+          for arm in ← listField json "arms" do
+            let patterns ← (← listField arm "pats").mapM fun pattern =>
+              readPattern context context.fuel pattern
+            let pattern ← match patterns with
+              | [pattern] => pure pattern
+              | patterns =>
+                  if patterns.length = scrutinees.length then
+                    pure (tuplePattern patterns (Ty.productMany (patterns.map (·.type))))
+                  else
+                    bad "a match arm does not have one pattern for each scrutinee"
+            let body ← readStatements context fuel (← listField arm "body")
+            cases := cases.push { span := emptySpan, pattern := pattern.typed, body }
+          placeStatement context index (.matchWith {
+            scrutinee
+            hiddenScrutinee := ⟨context.owner, ordinal⟩
+            cases := cases.toList
+            defaultBody := none
+            requirements := cases.toList.flatMap (·.pattern.requirements)
+            parts })
+      | "for" =>
+          let index ← reserve context
+          let initializer ← readItems context fuel (← listField json "init")
+          let condition ← readExpression context fuel (← field json "cond")
+          let post ← readItems context fuel (← listField json "post")
+          let body ← readStatements context fuel (← listField json "body")
+          placeStatement context index (.forLoop initializer condition post body)
+      | "break" => placeStatement context (← reserve context) .breakStmt
+      | "continue" => placeStatement context (← reserve context) .continueStmt
+      | "assembly" =>
+          modify fun state => { state with assembly := true }
+          pure []
+      | other => bad s!"no statement is of kind {other}"
+
+def readStatements (context : BodyContext) : Nat → List Json → B (List StatementId)
+  | 0, _ => bad "a body is nested too deep"
+  | fuel + 1, jsons => do
+      let mut ids : List StatementId := []
+      for json in jsons do
+        ids := ids ++ (← readStatement context fuel json)
+      pure ids
+
+/-- The clauses of a loop's initializer or post step: each a `let`, an expression or an
+assignment, a block standing for its statements. -/
+def readItems (context : BodyContext) : Nat → List Json → B (List ForItemForm)
+  | 0, _ => bad "a body is nested too deep"
+  | fuel + 1, jsons => do
+      let mut items : List ForItemForm := []
+      for json in jsons do
+        match ← kind json with
+        | "sugar" => items := items ++ (← readItems context fuel (← listField json "means"))
+        | "block" => items := items ++ (← readItems context fuel (← listField json "body"))
+        | "let" =>
+            let initializer ← match field? json "init" with
+              | some initializer => do pure (some (← readExpression context fuel initializer))
+              | none => pure none
+            let binder ← declareLocal context (← natField json "local")
+              (← stringField json "name") (← context.nodeType json)
+            items := items ++ [.letDecl binder initializer]
+        | "expr" =>
+            items := items ++ [.expression (← readExpression context fuel (← field json "e"))]
+        | "assign" =>
+            let value ← readExpression context fuel (← field json "value")
+            items := items ++ [.assignValue (← readPlace context json) .equal value]
+        | other => refuse s!"a loop clause of kind {other}"
+      pure items
+
+end
+
+/-! ## A body -/
+
+/-- Give each `match` its hidden scrutinee: the binders after the parameters and the
+locals, in the order the matches are met. -/
+def numberHiddenScrutinees (first : Nat) : Node → Node
+  | .statement node =>
+      match node.form with
+      | .matchWith resolution =>
+          .statement { node with
+            form := .matchWith { resolution with
+              hiddenScrutinee := { resolution.hiddenScrutinee with
+                binderIndex := first + resolution.hiddenScrutinee.binderIndex } } }
+      | _ => .statement node
+  | node => node
+
+/-- The body of a function with the head `head`, owned by `owner`: the function itself, or
+its impl for a method. `fuel` bounds the nesting of the body and of each type in it. -/
+def readBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
+    (fuel : Nat) (statements : List Json) : D BodyDefinition := do
+  let context : BodyContext := {
+    catalog
+    owner
+    parameters := head.parameters.length
+    variables := variablesOf owner head.typeParameters
+    assumptions := head.predicates.toArray
+    fuel }
+  let inputs : List TypedBinder :=
+    (head.parameters.zip (List.range head.parameters.length)).map fun (parameter, index) => {
+      id := ⟨owner, index⟩
+      name := parameter.name
+      scheme := .mono parameter.type
+      comptime := parameter.comptime }
+  let initial : BodyState := {
+    types := inputs.foldl (fun types binder =>
+      types.insert binder.id.binderIndex binder.scheme.body) {} }
+  let (roots, state) ← (readStatements context fuel statements).run initial
+  if state.assembly then
+    refuse assemblyReason
+  let first := head.parameters.length + state.locals
+  pure {
+    owner
+    type := functionType head.parameters head.returnType
+    resultType := head.returnType
+    returnComptime := head.returnComptime
+    solvedRequirements := state.ledger.toList
+    source := {
+      owner
+      inputs
+      roots := roots.map .statement
+      nodes := state.nodes.toList.map (numberHiddenScrutinees first) } }
+
+/-- The structural checks the inference makes of a source it produced, on a loaded body:
+the reason of the first that fails. -/
+def validateBody (body : BodyDefinition) : Except String Unit := do
+  let describe {α : Type} (name : String) (result : Except SourceInference.Error α) :
+      Except String α :=
+    result.mapError fun error => s!"{name} fails: {reprStr error}"
+  describe "validateSourceGraph" (Detail.validateSourceGraph body.source)
+  describe "validateSourceLocalIdentities" (Detail.validateSourceLocalIdentities body.source)
+  describe "validateSourceRequirementOwnership"
+    (Detail.validateSourceRequirementOwnership body.source
+      (body.solvedRequirements.map fun row => { id := row.id, predicate := row.predicate }))
+
+end Solcore.Prove.Load
