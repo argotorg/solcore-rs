@@ -121,6 +121,24 @@ the proof style of the prototype. What is lost: the kernel cannot run the functi
 (`decide` and `rfl` do not unfold it), so a ground run inside a proof goes through the
 equations by `simp`, as a user's proof does; `#eval` and `native_decide` run it compiled.
 
+## How a proof unfolds the evaluator
+
+The three recursive functions are each one line: a step function (`expressionStep`,
+`formStep`, `expressionsStep`) applied to the others. The step functions are ordinary
+definitions with a monotonicity lemma each, so `fixpoint_induct` states its cases over them
+and the soundness of a step is one lemma.
+
+The equations of the fixpoint itself rewrite under binders without end, so a proof uses
+equations that fire on known data only: `evalExpression_of_lookup` at a node's lookup fact,
+`evalForm_*` at a form's constructor, `evalExpressions_nil` and `_cons`. With those, the
+facts of the program by `rfl` and the monad laws, `simp` turns a run into its result.
+Where a step reads the heap, `EvalM.outcome_*` run the action forward from a heap that may
+be a variable, and a hypothesis about a cell rewrites the read.
+
+An operator on values is rewritten by a law at its operand type (`binaryValue? (some .word)
+.add (.word a) (.word b) = some (.word (a.add b))`, by `rfl`) and not by unfolding
+`binaryValue?`, whose matches are large.
+
 ## Risks
 
 1. **Size of the recursion.** About 25 mutually recursive functions for 120 success and 184
