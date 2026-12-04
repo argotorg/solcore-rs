@@ -86,9 +86,9 @@ inductive AssemblyExecutes (environment : Environment) (before : Heap)
       (stores : AssemblyStores source 0 { before with evm := state } locations after) :
       AssemblyExecutes environment before locals block after
 
-/-- An assembly block ends the call frame from `before`, by `stop`, `return`, `revert` or
-`invalid`. The heap it leaves has the EVM state at that point, with what the block wrote
-before, and the cells as they were when the statement began. -/
+/-- An assembly block ends the call frame from `before` by `stop`, `return`, `revert`,
+`invalid` or `selfdestruct`. The heap contains the EVM state at that point, including the
+block's writes, and the cells as they were when the statement began. -/
 inductive AssemblyHalts (environment : Environment) (before : Heap)
     (locals : List Resolved.LocalId) (block : Block) : Halt → Heap → Prop where
   | intro {locations : List Location} {words : List (Option Core.Word)} {fuel : Nat}

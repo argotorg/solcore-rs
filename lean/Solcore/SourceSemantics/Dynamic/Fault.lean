@@ -2325,9 +2325,9 @@ mutual
           condition body reason after) :
         StatementFaults program context evidence source environment before id
           reason after
-    /-- An assembly block that ends the call frame, by `stop`, `return`, `revert` or
-    `invalid` (`AssemblyHalts`). The heap has the EVM state the block left and the cells the
-    statement began with. -/
+    /-- An assembly block that ends the call frame by `stop`, `return`, `revert`, `invalid`
+    or `selfdestruct` (`AssemblyHalts`). The heap has the EVM state the block left and the
+    cells the statement began with. -/
     | assemblyHalts
         {context evidence source environment before after id node locals block reason}
         (contains : ContainsStatement source id node)
