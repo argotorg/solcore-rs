@@ -3,9 +3,6 @@ import Solcore.Prove.Tactic.ERC20.Model
 namespace Solcore.Prove.Tactic.ERC20
 open Core (Word)
 
-def ownerSlot := Word.ofNatModulo 1
-def supplySlot := Word.ofNatModulo 3
-def balancesSlot := Word.ofNatModulo 4
 def balanceSlot (account : Word) := mapSlot balancesSlot account
 
 def owner (s : Evm.State) := s.storage ownerSlot

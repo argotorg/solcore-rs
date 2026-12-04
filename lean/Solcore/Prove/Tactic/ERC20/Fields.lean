@@ -40,7 +40,7 @@ include add
 omit ext in
 @[solcore_law] theorem allowance_ref_law (main : Sol.Main.program.Extends p) (h : Heap) :
     CallOutcome (applyFunction p Allowance.instantiation [] []) h
-      (.ok (storedAt mappingTy(mappingTy(uintTy)) (Word.ofNatModulo 5))) h.evm := by
+      (.ok (storedAt mappingTy(mappingTy(uintTy)) allowancesSlot)) h.evm := by
   have std := Sol.Main.extends.trans main
   solcore_run Allowance
 

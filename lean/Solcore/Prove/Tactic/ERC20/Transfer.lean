@@ -8,7 +8,7 @@ open Core (Word)
 /-- The source literal for "token/insufficient-balance" as one big-endian word. -/
 def insufficientBalance := Word.ofNatModulo 0x746f6b656e2f696e73756666696369656e742d62616c616e6365
 
-solcore_prepare Sol.Main.main.MiniERC20.transferFrom.definition as Transfer
+solcore_prepare Sol.Main.main.MiniERC20.contract["transferFrom"] as Transfer
 
 variable {p : SourceSemantics.Program} (ext : Sol.Main.program.Extends p) (ops : AssemblyLaws p)
 include ext ops
@@ -57,9 +57,7 @@ include ext ops
   simp only [balanceOf, balanceSlot] at lacks
   solcore_run Transfer [insufficientBalance, lacks]
 
-/-- The prototype postcondition is `r = true ∧ balanceOf final caller = (balanceOf s caller).sub amount
-∧ balanceOf final dst = (balanceOf s dst).add amount`. -/
-theorem transferFrom_holder (caller dst amount : Word) (s : Evm.State) (calledBy : Evm.caller s = caller)
+theorem AssumingAssembly.transferFrom_holder (caller dst amount : Word) (s : Evm.State) (calledBy : Evm.caller s = caller)
     (slots : balanceSlot caller ≠ balanceSlot dst) (bal : SubFits (balanceOf s caller) amount)
     (room : AddFits (balanceOf s dst) amount) :
     Returns p (Transfer.body p) [] [addressValue caller, addressValue dst, uintValue amount] s
@@ -72,10 +70,7 @@ theorem transferFrom_holder (caller dst amount : Word) (s : Evm.State) (calledBy
   rw [applyFunction_of_instance (Transfer.instance_eq p ext)] at run
   exact ⟨_, run, rfl⟩
 
-/-- The prototype postcondition is `r = true ∧ balanceOf final src = (balanceOf s src).sub amount
-∧ balanceOf final dst = (balanceOf s dst).add amount
-∧ allowanceOf final src caller = (allowanceOf s src caller).sub amount`. -/
-theorem transferFrom_allowed (src dst caller amount : Word) (s : Evm.State) (calledBy : Evm.caller s = caller)
+theorem AssumingAssembly.transferFrom_allowed (src dst caller amount : Word) (s : Evm.State) (calledBy : Evm.caller s = caller)
     (other : src ≠ caller) (slots : balanceSlot src ≠ balanceSlot dst)
     (sourceKey : allowanceSlot src caller ≠ balanceSlot src) (destKey : allowanceSlot src caller ≠ balanceSlot dst)
     (finite : allowanceOf s src caller ≠ Word.maximum) (allowed : SubFits (allowanceOf s src caller) amount)
@@ -90,9 +85,7 @@ theorem transferFrom_allowed (src dst caller amount : Word) (s : Evm.State) (cal
   rw [applyFunction_of_instance (Transfer.instance_eq p ext)] at run
   exact ⟨_, run, rfl⟩
 
-/-- The prototype postcondition admits only a fault with `data = wordBytes insufficientBalance`.
-The first require checks the source balance before any allowance or destination lookup. -/
-theorem transferFrom_insufficient (src dst amount : Word) (s : Evm.State) (low : balanceOf s src < amount) :
+theorem AssumingAssembly.transferFrom_insufficient (src dst amount : Word) (s : Evm.State) (low : balanceOf s src < amount) :
     Reverts p (Transfer.body p) [] [addressValue src, addressValue dst, uintValue amount] s
       (Evm.wordBytes insufficientBalance) := by
   apply reverts_of_outcome (reason := .halted (.revert (Evm.wordBytes insufficientBalance))) rfl
@@ -101,5 +94,37 @@ theorem transferFrom_insufficient (src dst amount : Word) (s : Evm.State) (low :
   have run := insufficient_law ext ops src dst amount h low
   rw [applyFunction_of_instance (Transfer.instance_eq p ext)] at run
   exact ⟨_, run⟩
+
+omit ops
+
+/-- The prototype postcondition is `r = true ∧ balanceOf final caller = (balanceOf s caller).sub amount
+∧ balanceOf final dst = (balanceOf s dst).add amount`. -/
+theorem transferFrom_holder (caller dst amount : Word) (s : Evm.State) (calledBy : Evm.caller s = caller)
+    (slots : balanceSlot caller ≠ balanceSlot dst) (bal : SubFits (balanceOf s caller) amount)
+    (room : AddFits (balanceOf s dst) amount) :
+    Returns p (Transfer.body p) [] [addressValue caller, addressValue dst, uintValue amount] s
+      (.bool true) (afterTransfer s caller dst amount) :=
+  AssumingAssembly.transferFrom_holder ext (AssemblyLaws.of_extends ext)
+    caller dst amount s calledBy slots bal room
+
+/-- The prototype postcondition is `r = true ∧ balanceOf final src = (balanceOf s src).sub amount
+∧ balanceOf final dst = (balanceOf s dst).add amount
+∧ allowanceOf final src caller = (allowanceOf s src caller).sub amount`. -/
+theorem transferFrom_allowed (src dst caller amount : Word) (s : Evm.State) (calledBy : Evm.caller s = caller)
+    (other : src ≠ caller) (slots : balanceSlot src ≠ balanceSlot dst)
+    (sourceKey : allowanceSlot src caller ≠ balanceSlot src) (destKey : allowanceSlot src caller ≠ balanceSlot dst)
+    (finite : allowanceOf s src caller ≠ Word.maximum) (allowed : SubFits (allowanceOf s src caller) amount)
+    (bal : SubFits (balanceOf s src) amount) (room : AddFits (balanceOf s dst) amount) :
+    Returns p (Transfer.body p) [] [addressValue src, addressValue dst, uintValue amount] s
+      (.bool true) (afterAllowed s src dst caller amount) :=
+  AssumingAssembly.transferFrom_allowed ext (AssemblyLaws.of_extends ext)
+    src dst caller amount s calledBy other slots sourceKey destKey finite allowed bal room
+
+/-- The prototype postcondition admits only a fault with `data = wordBytes insufficientBalance`.
+The first require checks the source balance before any allowance or destination lookup. -/
+theorem transferFrom_insufficient (src dst amount : Word) (s : Evm.State) (low : balanceOf s src < amount) :
+    Reverts p (Transfer.body p) [] [addressValue src, addressValue dst, uintValue amount] s
+      (Evm.wordBytes insufficientBalance) :=
+  AssumingAssembly.transferFrom_insufficient ext (AssemblyLaws.of_extends ext) src dst amount s low
 
 end Solcore.Prove.Tactic.ERC20

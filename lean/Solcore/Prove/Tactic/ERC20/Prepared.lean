@@ -1,5 +1,5 @@
 import Solcore.Prove.Load.Test.Main
-import Solcore.Prove.Tactic
+import Solcore.Prove.Tactic.ERC20.StdAssembly
 
 /-! The two mapping lookups and the five prefixes of the allowance field layout. -/
 namespace Solcore.Prove.Tactic.ERC20
@@ -37,11 +37,7 @@ local notation "sizePair1" => discharge Sol.Std.std.«impl#StorageSize<($0,$1)>�
 local notation "sizePair2" => discharge Sol.Std.std.«impl#StorageSize<($0,$1)>».signature [Uint, Fields1] [sizeUint, sizePair1]
 local notation "sizePair3" => discharge Sol.Std.std.«impl#StorageSize<($0,$1)>».signature [Uint, Fields2] [sizeUint, sizePair2]
 local notation "sizePair4" => discharge Sol.Std.std.«impl#StorageSize<($0,$1)>».signature [Addr, Fields3] [sizeAddress, sizePair3]
-solcore_prepare Sol.Main.main.caller.signature as Caller
-solcore_prepare Sol.Std.opcodes.add.signature as Add
-solcore_prepare Sol.Std.opcodes.mstore.signature as Mstore
-solcore_prepare Sol.Std.opcodes.keccak256.signature as Keccak
-solcore_prepare Sol.Std.opcodes.sstore.signature as Sstore
+solcore_prepare Sol.Main.main.caller.definition as Caller
 
 solcore_prepare Sol.Std.std.«impl#StorageSize<()>».size.definition as SizeUnit
 solcore_prepare Sol.Std.std.«impl#StorageSize<word>».size.definition as SizeWord
@@ -80,6 +76,6 @@ solcore_prepare Sol.Std.std.lidx.definition as IndexOuter at [Stored(Allowances)
 solcore_prepare Sol.Std.std.«impl#StorageType<word>».store.definition as StoreTypeWord
 solcore_prepare Sol.Std.std.«impl#StorageType<uint256>».store.definition as StoreTypeUint
 solcore_prepare Sol.Std.std.«impl#CanStore<storage(uint256),uint256>».store.definition as StoreUint
-solcore_prepare Sol.Main.main.MiniERC20.approve.definition as Approve
+solcore_prepare Sol.Main.main.MiniERC20.contract["approve"] as Approve
 
 end Solcore.Prove.Tactic.ERC20

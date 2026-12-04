@@ -94,16 +94,4 @@ theorem Reverts.every {p body dict args initial data}
   obtain ⟨same, excludes⟩ := compare found
   exact ⟨fun why h' run => same why h' run ▸ bytes, excludes⟩
 
-/-- The direct call boundary also applies when only the declaration's signature is loaded. -/
-theorem evalForm_applyFunction {p ctx dict src env owned callee args inst node calleeDict}
-    (found : TypedSource.lookupExpression? src callee = some node)
-    (direct : directCallee node inst = true)
-    (valid : declarationInstantiationValid ctx inst = true)
-    (produces : produceEnvironment? ctx dict owned inst.predicates = some calleeDict) :
-    evalForm ⟨p, ctx, dict, src, env⟩ owned (.call callee args (.declaration inst)) = (do
-      let values ← evalExpressions ⟨p, ctx, dict, src, env⟩ args
-      applyFunction p inst calleeDict values) := by
-  rw [evalForm.eq_1, formStep]
-  simp only [found, direct, valid, produces, require_some, test_true, pure_bind, applyFunction]
-
 end Solcore.Prove

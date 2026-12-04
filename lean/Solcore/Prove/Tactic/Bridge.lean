@@ -1,4 +1,4 @@
-import Solcore.Prove.Load.Command
+import Solcore.Prove.Load.Method
 import Solcore.Prove.Tactic.Extension
 import Solcore.Prove.Tactic.Scope
 import Solcore.Prove.Tactic.Equations
@@ -37,6 +37,13 @@ private def small (e : Expr) : MetaM Expr :=
     if e.isLit || e.isFVar || keep e || (← isType e) || (← isProof e) then return .done e
     let v ← whnfHeadPred e (fun x => return !keep x)
     if v.isLit || v.isFVar || keep v then return .done v
+    -- Quote assembly literals at the public word type, independently of the Fin
+    -- modulus expression in the loader's quotation.
+    if v.isAppOf ``Evm.Yul.Literal.word then
+      let magnitude ← whnf (← mkAppM ``Fin.val #[v.appArg!])
+      if let some n ← getNatValue? magnitude then
+        return .done (mkApp (mkConst ``Evm.Yul.Literal.word)
+          (mkApp (mkConst ``Core.Word.ofNatModulo) (mkNatLit n)))
     if v.isAppOf ``Nat.succ then
       if let some n ← getNatValue? v then return .done (mkNatLit n)
     return .continue (some v)) (skipConstInApp := true)
@@ -83,10 +90,11 @@ private def dataDef (name : Name) (value : Expr) (transparent := false) : GenM E
   if transparent then setReducibleAttribute name
   return if varies then mkApp (mkConst name) f.program else mkConst name
 
-private def fact (name : Name) (lhs rhs : Expr) (vars : Array Expr := #[]) : GenM Name := do
+private def fact (name : Name) (lhs rhs : Expr) (vars : Array Expr := #[])
+    (witness : Option Expr := none) : GenM Name := do
   let f ← read
   let prop ← mkForallFVars vars (← mkEq lhs rhs)
-  let proof ← mkLambdaFVars vars (← mkEqRefl rhs)
+  let proof ← mkLambdaFVars vars (← witness.elim (mkEqRefl rhs) pure)
   if prop.containsFVar f.tail.fvarId! then
     withLocalDeclD `p (mkConst ``SourceSemantics.Program) fun p => do
       let motive ← mkLambdaFVars #[p] (← generalizeProgram f prop p)
@@ -168,6 +176,72 @@ private def lookup (b : Build) (original subst old node : Expr) (i : Nat) : GenM
   let rules := (b.rules.push #[f]).push #[run, f]
   return { b with rules := if expr then rules else rules.push #[``evalFunctionStatements_last, f] }
 
+private def reflSome (value : Expr) : MetaM Expr := do
+  mkEqRefl (← mkSome (← inferType value) value)
+
+/-- Resolve the loaded position in the program that the user is preparing against. -/
+private def indexedEntry? (goal id name : Expr) : GenM (Option (Expr × Expr)) := do
+  let family ← read
+  let libraries := Load.libraries.getState (← getEnv)
+  let some base := libraries.find? (·.program == family.base.constName!) | return none
+  let some impl := id.constName? | return none
+  let some method := getStringValue? name | return none
+  let definition := impl.getPrefix.str method ++ `definition
+  let some idx := libraries.findSome? (·.methodIndex? libraries definition) | return none
+  let index := toExpr idx
+  let found ← whnf (mkApp5 (mkConst ``Load.MethodIndex.lookup?) index family.base goal id name)
+  unless found.isAppOf ``Option.some do return none
+  let entry ← small found.appArg!
+  let ext := mkApp2 (mkConst ``Program.extends_extend) family.base family.tail
+  let certificate := mkAppN (mkConst ``Load.MethodIndex.methodEntry?_of_extends)
+    #[index, family.base, family.program, ext, mkConst (base.namespaceName ++ `distinct),
+      goal, id, name, entry, ← reflSome entry]
+  return some (entry, certificate)
+
+/-- Instantiate the evaluator's entry-local equation. Its first three checks compute
+the head substitution and the two dictionaries. The remaining checks certify this
+specialization in the symbolic extension. -/
+private def entrySelection (application : Expr) : MetaM (Expr × Expr) := do
+  let (args, _, conclusion) ← forallMetaTelescope (← inferType application)
+  for arg in args do
+    let type ← instantiateMVars (← inferType arg)
+    if let some (_, lhs, rhs) := type.eq? then
+      if rhs.hasExprMVar then
+        let value ← small (← valueOfSome lhs)
+        unless ← isDefEq rhs (← mkSome (← inferType value) value) do
+          throwError "inconsistent method specialization at {lhs}"
+      arg.mvarId!.assign (← mkEqRefl (← instantiateMVars rhs))
+  return (← instantiateMVars conclusion, ← instantiateMVars (mkAppN application args))
+
+private def prepareMethod (b : Build) (i : Nat) (ctx name types owned : Expr) : GenM Name := do
+  let_expr List.cons _ primary rest := owned | throwError "method call lacks a primary requirement"
+  let row ← small (← valueOfSome (mkApp2 (mkConst ``findRequirement?) ctx primary))
+  let closed ← small (← valueOfSome (mkApp4 (mkConst ``produceEvidence?) ctx b.dict primary
+    (field ``SolvedRequirement.predicate row)))
+  let_expr TraitEvidence.implementation goal implementation premises := closed
+    | throwError "method evidence does not select an implementation"
+  let_expr ProgramImplId.declaration id := implementation | throwError "method of a builtin implementation"
+  let (entry, indexed) ← match ← indexedEntry? goal id name with
+    | some indexed => pure indexed
+    | none => do
+      -- An explicit base outside the loader's catalog can still contain this entry.
+      let entry ← small (← valueOfSome (mkApp4 (mkConst ``methodEntry?) b.program goal id name))
+      pure (entry, ← reflSome entry)
+  let dispatch := mkAppN (mkConst ``selectMethod?_of_entry)
+    #[b.program, ctx, b.dict, name, types, primary, rest, row, goal, id, premises, entry,
+      ← reflSome row, ← reflSome closed, indexed]
+  let dispatchEq ← inferType dispatch
+  let some (_, lhs, localCall) := dispatchEq.eq? | throwError "invalid method selection equation"
+  let (eq, proof) ← entrySelection (mkAppN (mkConst ``selectEntry?_of_facts) localCall.getAppArgs)
+  let some (_, _, rhs) := eq.eq? | throwError "invalid entry selection equation"
+  let pair := rhs.appArg!
+  let body := pair.getAppArgs[2]!
+  let instanceBody ← dataDef (suffix b.name "method" i) (mkApp3 (mkConst ``methodBodyInstance)
+    b.program entry (← small body.getAppArgs[2]!)) true
+  let result ← mkAppM ``Prod.mk #[instanceBody, pair.getAppArgs[3]!]
+  fact (suffix b.name "selectMethod" i) lhs (← mkSome (← inferType result) result)
+    (witness := ← mkEqTrans dispatch proof)
+
 private def expression (b : Build) (i : Nat) (ctx node : Expr) : GenM Build := do
   let form := node.getAppArgs[3]!
   let args := form.getAppArgs
@@ -195,7 +269,7 @@ private def expression (b : Build) (i : Nat) (ctx node : Expr) : GenM Build := d
           let body ← dataDef (n "callee" i) (mkApp3 (mkConst ``functionBodyInstance)
             b.program (mkConst defn) inst) true
           let _ ← someFact (n "instance" i) (mkApp2 (mkConst ``functionInstance?) b.program inst) body
-      rules := rules.push #[``evalForm_applyFunction, n "lookup" j, direct, valid, produced]
+      rules := rules.push #[``evalForm_directApply, n "lookup" j, direct, valid, produced]
     else if resolution.isAppOf ``CallResolution.indirect then
       let metadata := resolution.appArg!
       let empty ← fact (n "noCoercions" i) (field ``IndirectCallResolution.argumentCoercions metadata)
@@ -204,15 +278,7 @@ private def expression (b : Build) (i : Nat) (ctx node : Expr) : GenM Build := d
         (field ``IndirectCallResolution.argumentCount metadata)
       rules := rules.push #[``evalForm_indirectCall, empty, arity]
   | ``ExpressionForm.methodCall =>
-    let op := mkApp6 (mkConst ``selectMethod?) b.program ctx b.dict args[1]! args[2]! owned
-    let selected ← valueOfSome op
-    let pair ← whnf selected
-    let some method ← whnfUntil pair.getAppArgs[2]! ``methodBodyInstance
-      | throwError "expected a method body at occurrence {i}"
-    let inst ← dataDef (n "method" i) (mkApp3 (mkConst ``methodBodyInstance) b.program
-      (← small method.getAppArgs[1]!) (← small method.getAppArgs[2]!)) true
-    let dict ← small pair.getAppArgs[3]!
-    let f ← someFact (n "selectMethod" i) op (← mkAppM ``Prod.mk #[inst, dict])
+    let f ← prepareMethod b i ctx args[1]! args[2]! owned
     rules := rules.push #[``evalForm_methodCall, f]
   | ``ExpressionForm.constructor =>
     rules := rules.push #[← boolFact (n "constructor" i)
@@ -359,7 +425,7 @@ private def prepareBody (name : Name) (p body dict specialized : Expr) (isFuncti
   let mut b : Build := ⟨name, p, dict, src, parameters, nodes, rules, {}⟩
   let original := specialized.appArg!
   let subst := specialized.getAppArgs[0]!
-  let oldNodes ← elements (← getConstInfo original.constName!).value!.getAppArgs[3]!
+  let oldNodes ← Load.nodeTerms original.constName!
   for i in [:nodes.size] do b ← lookup b original subst oldNodes[i]! nodes[i]! i
   for site in ← elements (← small (field ``sites src)) do b ← prepareSite b site
   return ⟨name, b.rules, isFunction, (← read).base.constName!⟩
@@ -401,16 +467,31 @@ private def prepare (name owner : Name) (p types evidence : Expr) (library : Loa
   return some (← prepareBody name p body dict src function)
 
 /-- Prepare a loaded definition at explicit type arguments and a closed dictionary.
-A function signature alone supplies the call identity for an opcode law. The optional
-program is the common base of all extensions in which the facts hold. -/
-syntax "solcore_prepare " ident " as " ident (" in " ident)? (" at " term)?
+A signature supplies just the call identity. `C.contract["method"]` obtains the definition
+from the contract's source-function table. The optional program is the base of the extensions. -/
+syntax "solcore_prepare " ident ("[" str "]")? " as " ident (" in " ident)? (" at " term)?
   (" with " term)? : command
 
 elab_rules : command
-  | `(solcore_prepare $id:ident as $label:ident $[in $program:ident]? $[at $tys:term]?
+  | `(solcore_prepare $id:ident $[[$methodName:str]]? as $label:ident $[in $program:ident]? $[at $tys:term]?
        $[with $ev:term]?) => do
     let entry ← liftTermElabM do
       let constant ← realizeGlobalConstNoOverloadWithInfo id
+      let ns := (← getCurrNamespace) ++ label.getId
+      let constant ← match methodName with
+        | none => pure constant
+        | some name => do
+          let contract := mkConst constant
+          unless (← inferType contract).isConstOf ``Load.ContractInfo do
+            throwErrorAt id "expected a loaded contract"
+          let query := mkApp2 (mkConst ``Load.ContractInfo.sourceFunction?) contract (toExpr name.getString)
+          let found ← whnf query
+          unless found.isAppOf ``Option.some do throwErrorAt name "contract {constant} has no source function {name}"
+          let result := found.appArg!
+          let some decl := result.constName? | throwErrorAt name "expected a loaded function identity"
+          Load.addFact (ns ++ `sourceFunction) (← mkEq query (← mkSome (← inferType result) result))
+            (← reflSome result)
+          pure (decl.getPrefix ++ `definition)
       let owner := constant.getPrefix
       unless constant.getString! == "definition" || constant.getString! == "signature" do
         throwErrorAt id "expected a loaded definition or function signature"
@@ -420,7 +501,6 @@ elab_rules : command
       let p ← match program with
         | some p => mkConst <$> realizeGlobalConstNoOverloadWithInfo p
         | none => pure (mkConst lib.program)
-      let ns := (← getCurrNamespace) ++ label.getId
       let read (arg : Option Term) (type : Expr) : TermElabM Expr := do
         let stx ← match arg with | some arg => pure arg | none => `([])
         Term.elabTermAndSynthesize stx (some type) >>= instantiateMVars

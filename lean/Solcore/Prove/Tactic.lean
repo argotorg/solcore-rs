@@ -1,1 +1,2 @@
-import Solcore.Prove.Tactic.Run
+import Solcore.Prove.Tactic.Opcode
+import Solcore.Prove.Tactic.Every

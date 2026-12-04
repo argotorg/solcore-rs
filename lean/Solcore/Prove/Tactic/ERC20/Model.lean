@@ -30,15 +30,26 @@ def hashMemory (slot key : Word) (s : Evm.State) : Evm.State :=
   { s with memory := Evm.writeWord (Evm.writeWord s.memory 0 slot) 32 key,
            memorySize := max s.memorySize 64 }
 
+/-- Each MiniERC20 field before these mappings occupies one storage word. The
+loaded accessor laws prove that their computed offsets agree with the contract table. -/
+private def fieldSlot (name : String) {index : Nat}
+    (_ : Sol.Main.main.MiniERC20.contract.fieldIndex? name = some index) : Word :=
+  Word.ofNatModulo index
+
+def ownerSlot := fieldSlot "owner" rfl
+def supplySlot := fieldSlot "totalSupply" rfl
+def balancesSlot := fieldSlot "balances" rfl
+def allowancesSlot := fieldSlot "allowance" rfl
+
 def allowanceSlot (owner spender : Word) : Word :=
-  mapSlot (mapSlot (Word.ofNatModulo 5) owner) spender
+  mapSlot (mapSlot allowancesSlot owner) spender
 
 /-- The six field positions are determined by the loaded size methods. The allowance mapping
 starts at slot five. Both mapping lookups use the first 64 bytes of scratch memory. -/
 def afterApprove (s : Evm.State) (owner spender amount : Word) : Evm.State :=
   Evm.sstore (allowanceSlot owner spender) amount
-    (hashMemory (mapSlot (Word.ofNatModulo 5) owner) spender
-      (hashMemory (Word.ofNatModulo 5) owner s))
+    (hashMemory (mapSlot allowancesSlot owner) spender
+      (hashMemory allowancesSlot owner s))
 
 theorem hash_input (mem : Nat → Evm.Byte) (x y : Word) :
     Evm.readBytes (Evm.writeWord (Evm.writeWord mem 0 x) 32 y) 0 64 =
@@ -53,20 +64,6 @@ theorem hash_input (mem : Nat → Evm.Byte) (x y : Word) :
     · have ge := Nat.le_of_not_gt lo
       rw [List.getElem_append_right (by simpa using ge)]
       simp [Evm.readBytes, Evm.writeWord, Evm.writeBytes, ge, hi]
-
-abbrev AddLaw (p : SourceSemantics.Program) := ∀ (x y : Word) (h : Heap),
-  CallOutcome (applyFunction p Add.instantiation [] [.word x, .word y]) h (.ok (.word (x.add y))) h.evm
-
-abbrev MStoreLaw (p : SourceSemantics.Program) := ∀ (o x : Word) (h : Heap) final,
-  Evm.mstore o x h.evm = .next none final →
-  CallOutcome (applyFunction p Mstore.instantiation [] [.word o, .word x]) h (.ok .unit) final
-
-abbrev KeccakLaw (p : SourceSemantics.Program) := ∀ (o n : Word) (h : Heap) hash final,
-  Evm.keccak256 o n h.evm = .next (some hash) final →
-  CallOutcome (applyFunction p Keccak.instantiation [] [.word o, .word n]) h (.ok (.word hash)) final
-
-abbrev SStoreLaw (p : SourceSemantics.Program) := ∀ (k v : Word) (h : Heap),
-  CallOutcome (applyFunction p Sstore.instantiation [] [.word k, .word v]) h (.ok .unit) (Evm.sstore k v h.evm)
 
 /-- Only the assembly functions called by approve. Each std law below the method can use
 its own opcode premises independently. The memory laws include EVM memory expansion. -/
