@@ -504,7 +504,7 @@ variable (compiled : SourceCoreUnifiedCompilation.Compiled)
 
 include cached ordered ledger globals sizes locals accepted definitions in
 theorem actual_initial_authority :
-    ∃ world, Nonempty (Authority headers (fun header => location compiled.indexed.base.globals header.slot) 0 [] world ⟨[]⟩
+    ∃ world, Nonempty (Authority headers (fun header => location compiled.indexed.base.globals header.slot) 0 [] world ⟨[], default⟩
       (initialStore compiled.indexed.base.globals rows compiled.indexed.ancestry.layout.frame)) :=
   of_recipe compiled headers rows cached ordered ledger globals sizes locals accepted definitions
 
@@ -512,9 +512,9 @@ include cached ordered ledger globals sizes locals accepted definitions in
 theorem actual_initial_source_heap
     (functions : FunctionModel values.checked.catalog ambient) (registry : SourceCoreRawMetadata.Registry) :
     ∃ world,
-      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[]⟩
+      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[], default⟩
         (initialStore compiled.indexed.base.globals rows compiled.indexed.ancestry.layout.frame) ∧
-      Nonempty (Authority headers (fun header => location compiled.indexed.base.globals header.slot) 0 [] world ⟨[]⟩
+      Nonempty (Authority headers (fun header => location compiled.indexed.base.globals header.slot) 0 [] world ⟨[], default⟩
         (initialStore compiled.indexed.base.globals rows compiled.indexed.ancestry.layout.frame)) := by
   obtain ⟨world, heaps, ⟨entry⟩⟩ := initial_entry compiled headers rows cached ordered ledger globals sizes locals accepted definitions functions registry
   exact ⟨world, heaps, ⟨entry.authority⟩⟩
@@ -523,9 +523,9 @@ include cached ordered ledger globals sizes locals accepted definitions in
 theorem actual_initial_caller_entry
     (functions : FunctionModel values.checked.catalog ambient) (registry : SourceCoreRawMetadata.Registry) :
     ∃ world,
-      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[]⟩
+      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[], default⟩
         (initialStore compiled.indexed.base.globals rows compiled.indexed.ancestry.layout.frame) ∧
-      Nonempty (Entry headers (fun header => location compiled.indexed.base.globals header.slot) 0 0 [] [] world ⟨[]⟩
+      Nonempty (Entry headers (fun header => location compiled.indexed.base.globals header.slot) 0 0 [] [] world ⟨[], default⟩
         (initialStore compiled.indexed.base.globals rows compiled.indexed.ancestry.layout.frame)
         (initialEnvironment compiled.indexed.base.globals compiled.indexed.ancestry.layout.frame)) :=
   initial_entry compiled headers rows cached ordered ledger globals sizes locals accepted definitions functions registry
@@ -538,8 +538,8 @@ theorem any_completed_bootstrap
     {fuel : Nat} {value : Value} {finalStore : Store}
     (completed : runStateful fuel (.initial recipe.bootstrap [] []) = .done value finalStore) :
     value = .inRight .word .unit ∧ ∃ world,
-      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[]⟩ finalStore ∧
-      Nonempty (Authority headers (fun header => location compiled.indexed.base.globals header.slot) 0 [] world ⟨[]⟩ finalStore) := by
+      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[], default⟩ finalStore ∧
+      Nonempty (Authority headers (fun header => location compiled.indexed.base.globals header.slot) 0 [] world ⟨[], default⟩ finalStore) := by
   obtain ⟨_, emitted⟩ := recipe_emitted accepted
   have expected := framed_bootstrap compiled.indexed.base.globals rows compiled.indexed.ancestry.layout.frame ordered
   rw [← cached, ← emitted] at expected
@@ -2373,11 +2373,11 @@ include accepted ledger sizes locals definitions in
 theorem actual_source_entry
     (functions : FunctionModel values.checked.catalog ambient) (registry : SourceCoreRawMetadata.Registry) :
     ∃ world,
-      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[]⟩
+      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[], default⟩
         (RecursiveNamedCatalogPreparedInitialization.store compiled) ∧
       Nonempty (Entry headers
         (fun header => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals header.slot)
-        0 0 [] [] world ⟨[]⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled)
+        0 0 [] [] world ⟨[], default⟩ (RecursiveNamedCatalogPreparedInitialization.store compiled)
         (RecursiveNamedCatalogPreparedInitialization.environment compiled)) :=
   RecursiveNamedCatalogPreparedInitialization.entry compiled headers ledger sizes locals accepted definitions functions registry
 
@@ -2387,10 +2387,10 @@ theorem actual_completed_source_entry
     {fuel : Nat} {value : Value} {finalStore : Store}
     (completed : runStateful fuel (.initial recipe.bootstrap [] []) = .done value finalStore) :
     value = .inRight .word .unit ∧ ∃ world,
-      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[]⟩ finalStore ∧
+      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[], default⟩ finalStore ∧
       Nonempty (Entry headers
         (fun header => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals header.slot)
-        0 0 [] [] world ⟨[]⟩ finalStore (RecursiveNamedCatalogPreparedInitialization.environment compiled)) :=
+        0 0 [] [] world ⟨[], default⟩ finalStore (RecursiveNamedCatalogPreparedInitialization.environment compiled)) :=
   RecursiveNamedCatalogPreparedInitialization.completed_entry compiled headers ledger sizes locals accepted definitions functions registry completed
 end Formal
 

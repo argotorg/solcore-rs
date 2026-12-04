@@ -433,7 +433,7 @@ def Shape.descriptor {source : TypedSource} (shape : Shape source)
 def Shape.allocatedHeap {source : TypedSource} (shape : Shape source)
     (context : SourceSemantics.Context) (environment : Dynamic.Environment)
     (before : Dynamic.Heap) : Dynamic.Heap :=
-  ⟨before.cells ++ [{ type := shape.binder.scheme.body, value := none, generalized := some (shape.descriptor context environment) }]⟩
+  { before with cells := before.cells ++ [{ type := shape.binder.scheme.body, value := none, generalized := some (shape.descriptor context environment) }] }
 
 theorem Shape.captures {source : TypedSource} (shape : Shape source)
     (context : SourceSemantics.Context) (environment : Dynamic.Environment) :
@@ -810,10 +810,10 @@ theorem Shape.identity_applies {source : TypedSource} (shape : Shape source)
     Dynamic.CallableApplies program context callerEvidence evidence before
       (.closure ((shape.descriptor definitionContext captured).instantiate substitution evidence))
       [argument] argument
-      ⟨copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}]⟩ := by
+      { copied with cells := copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}] } := by
   let function := (shape.descriptor definitionContext captured).instantiate substitution evidence
   let parameter := shape.parameter.applySubstitution substitution
-  let after : Dynamic.Heap := ⟨copied.cells ++ [{type := parameter.scheme.body, value := some argument}]⟩
+  let after : Dynamic.Heap := { copied with cells := copied.cells ++ [{type := parameter.scheme.body, value := some argument}] }
   have allocation : Dynamic.Heap.Allocates copied parameter.scheme.body (some argument)
       ⟨copied.cells.length⟩ after := .append
   have read : Dynamic.ExpressionEvaluates program
@@ -894,7 +894,7 @@ theorem Shape.invoke {source : TypedSource} (shape : Shape source)
     {entry : Dynamic.Environment} {copied : Dynamic.Heap}
     (copy : Dynamic.EnvironmentCopies (source.applySubstitution substitution) captured argumentsHeap entry copied) :
     Dynamic.ExpressionEvaluates program context evidence source environment before call.node.id
-      argument ⟨copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}]⟩ := by
+      argument { copied with cells := copied.cells ++ [{type := (shape.parameter.applySubstitution substitution).scheme.body, value := some argument}] } := by
   have callee : Dynamic.ExpressionEvaluates program context evidence source environment before
       call.callee.node.id
       (.closure ((shape.descriptor definitionContext captured).instantiate substitution
@@ -968,20 +968,21 @@ parameter. -/
 def Shape.wordHeap {source : TypedSource} (shape : Shape source)
     (context : SourceSemantics.Context) (environment : Dynamic.Environment)
     (before : Dynamic.Heap) : Dynamic.Heap :=
-  ⟨(copies source (copies source environment before).1 (shape.declaredHeap context environment before)).2.cells ++
-    [{type := (shape.parameter.applySubstitution [(shape.typeVariable, .word)]).scheme.body, value := some (.word (Core.Word.ofNatModulo 11))}]⟩
+  { (copies source (copies source environment before).1 (shape.declaredHeap context environment before)).2
+      with cells := (copies source (copies source environment before).1 (shape.declaredHeap context environment before)).2.cells ++
+    [{type := (shape.parameter.applySubstitution [(shape.typeVariable, .word)]).scheme.body, value := some (.word (Core.Word.ofNatModulo 11))}] }
 
 def Shape.valueHeap {source : TypedSource} (shape : Shape source)
     (context : SourceSemantics.Context) (environment : Dynamic.Environment)
     (before : Dynamic.Heap) : Dynamic.Heap :=
-  ⟨(shape.wordHeap context environment before).cells ++
-    [{type := shape.valueBinder.scheme.body, value := some (.word (Core.Word.ofNatModulo 11))}]⟩
+  { (shape.wordHeap context environment before) with cells := (shape.wordHeap context environment before).cells ++
+    [{type := shape.valueBinder.scheme.body, value := some (.word (Core.Word.ofNatModulo 11))}] }
 
 def Shape.finalHeap {source : TypedSource} (shape : Shape source)
     (context : SourceSemantics.Context) (environment : Dynamic.Environment)
     (before : Dynamic.Heap) : Dynamic.Heap :=
-  ⟨(shape.valueHeap context environment before).cells ++
-    [{type := shape.absentBinder.scheme.body, value := none}]⟩
+  { (shape.valueHeap context environment before) with cells := (shape.valueHeap context environment before).cells ++
+    [{type := shape.absentBinder.scheme.body, value := none}] }
 
 def Shape.failure {source : TypedSource} (shape : Shape source)
     (context : SourceSemantics.Context) (environment : Dynamic.Environment)
@@ -1225,7 +1226,7 @@ theorem SelectedInventory.statements (selected : SelectedInventory fixture row)
   roots_injective (selected.packet.header.agreement.roots.symm.trans shape.roots)
 
 def flagHeap (before : Dynamic.Heap) (flag : Bool) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .bool, value := some (.bool flag)}]⟩
+  { before with cells := before.cells ++ [{type := .bool, value := some (.bool flag)}] }
 
 def flagEnvironment (binder : TypedBinder) (before : Dynamic.Heap) : Dynamic.Environment :=
   [(binder.id, ⟨before.cells.length⟩)]
@@ -1614,9 +1615,9 @@ structure InitialForward (selected : SelectedInventory fixture row)
     (payloads := start.native) (nativeCheckpoint := start.checkpoint)
     (publicCheckpoint := started.call.checkpoint)
     (.semantic ((selected.shape shape).failure selected.packet.header.context
-      (flagEnvironment (selected.shape shape).flag ⟨[]⟩) (flagHeap ⟨[]⟩ flag)))
+      (flagEnvironment (selected.shape shape).flag ⟨[], default⟩) (flagHeap ⟨[], default⟩ flag)))
     ((selected.shape shape).finalHeap selected.packet.header.context
-      (flagEnvironment (selected.shape shape).flag ⟨[]⟩) (flagHeap ⟨[]⟩ flag)) ∨
+      (flagEnvironment (selected.shape shape).flag ⟨[], default⟩) (flagHeap ⟨[], default⟩ flag)) ∨
     ∃ originId call reason reached, CellAwarePublicFaultingFailureForward.FailureForward callableProfile
     (completion := initial.receiving) (header := selected.packet.header)
     (bodyRegistry := origin.result.context.registry)
@@ -1654,7 +1655,7 @@ theorem initial_from_source (selected : SelectedInventory fixture row)
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[]⟩ flag
+  obtain ⟨allocated, final, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[], default⟩ flag
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.fault sourceTrace)
   have forward := CellAwarePublicFaultingFailureForward.first_fault callableProfile initial.issued initial.extension
     prepared selected.packet.aligned fixture.ready diagnostic typing.wellFormed
@@ -1886,7 +1887,7 @@ theorem initial_from_source_selected (selected : SelectedInventory fixture row)
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, sourceTrace⟩ := selected.source_body_selected actualShape typing.selected_bodies ⟨[]⟩ flag
+  obtain ⟨allocated, final, sourceTrace⟩ := selected.source_body_selected actualShape typing.selected_bodies ⟨[], default⟩ flag
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.fault sourceTrace)
   have forward := CellAwarePublicFaultingFailureForward.first_fault_selected callableProfile initial.issued initial.extension
     prepared selected.packet.aligned fixture.ready diagnostic (typing.checked_registry selected).namedSupport
@@ -2202,7 +2203,7 @@ def mappingType (key : Key) : TypeSystem.Ty := .mapping key.type .word
 def mappingValue (key : Key) (entries : List (Dynamic.Value × Dynamic.Value)) : Dynamic.Value :=
   .mapping key.type .word entries
 def mappingHeap (before : Dynamic.Heap) (key : Key) (entries : List (Dynamic.Value × Dynamic.Value)) : Dynamic.Heap :=
-  ⟨before.cells ++ [⟨mappingType key, some (mappingValue key entries), none⟩]⟩
+  { before with cells := before.cells ++ [⟨mappingType key, some (mappingValue key entries), none⟩] }
 def location (before : Dynamic.Heap) : Dynamic.Location := ⟨before.cells.length⟩
 
 structure ReadShape (source : TypedSource) (key : Key) where
@@ -2778,10 +2779,10 @@ structure InitialOutput {fixture : CompiledFixture} (row : Row fixture)
     (started : Started fixture row.original.key publicArguments)
     (arguments : List Dynamic.Value) (value : Dynamic.Value) (after : Dynamic.Heap) extends Selection row started where
   plain : ∀ invocation, RecursiveNamedPublicPhysicalSessionState.PlainValue
-    initial.header initial.header invocation ⟨[]⟩ arguments value after
+    initial.header initial.header invocation ⟨[], default⟩ arguments value after
   forward : ∀ invocation,
     (SelectedCompilationPublicSessionState.SourceCall initial.header initial.header invocation
-        ⟨[]⟩ arguments (.value value) after ∧
+        ⟨[], default⟩ arguments (.value value) after ∧
       SelectedCompilationStageClosedDirectForward.Output.ForwardAt issued.catalog.rows initial.header issued.initial
         issued.support.profile fixture.recipe [] initial.header.function.resultType started.call.checkpoint value after) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued started.call initial invocation arguments
@@ -2848,7 +2849,7 @@ theorem read_from_source {fixture : CompiledFixture} (row : Row fixture)
     {key : Key} (shape : ReadShape row.original.function.typedBody key)
     (first later : Word) (started : Started fixture row.original.key [publicMap key first later]) :
     Nonempty (InitialOutput row started [mappingValue key (entries key first later)] (.word first)
-      (mappingHeap ⟨[]⟩ key (entries key first later))) := by
+      (mappingHeap ⟨[], default⟩ key (entries key first later))) := by
   obtain ⟨chosen⟩ := selection row profile started
   have actual : ReadShape chosen.initial.header.function.source key := by rw [chosen.sourceEq]; exact shape
   have certified := chosen.issued.support.certificates chosen.initial.header chosen.initial.start.selected.member
@@ -2856,7 +2857,7 @@ theorem read_from_source {fixture : CompiledFixture} (row : Row fixture)
     (CallableIndexedOwnedPreparedFiniteNamedInventories.source_receipts chosen.issued.catalog.rows).receipts
       chosen.initial.header chosen.initial.start.selected.member
   have plain := fun invocation => read_plain chosen.initial.header actual certified sourceAt
-    chosen.initial.header invocation ⟨[]⟩ first [(key.value,.word later)]
+    chosen.initial.header invocation ⟨[], default⟩ first [(key.value,.word later)]
   have types : RecursiveNamedPublicDataArgumentReceipts.PublicDataTypes chosen.initial.header.function.context
       [publicMap key first later] chosen.initial.header.types := by
     rw [read_input_types chosen.initial.header actual]
@@ -2877,7 +2878,7 @@ theorem write_from_source {fixture : CompiledFixture} (row : Row fixture)
     (first later : Word) (started : Started fixture row.original.key [publicMap key first later]) :
     Nonempty (InitialOutput row started [mappingValue key (entries key first later)]
       (mappingValue key (entries key (first + Word.ofNatModulo shape.right.resolution.rawValue) later))
-      (mappingHeap ⟨[]⟩ key (entries key (first + Word.ofNatModulo shape.right.resolution.rawValue) later))) := by
+      (mappingHeap ⟨[], default⟩ key (entries key (first + Word.ofNatModulo shape.right.resolution.rawValue) later))) := by
   obtain ⟨chosen⟩ := selection row profile started
   let actual : WriteShape chosen.initial.header.function.source key := chosen.sourceEq.symm ▸ shape
   have certified := chosen.issued.support.certificates chosen.initial.header chosen.initial.start.selected.member
@@ -2885,7 +2886,7 @@ theorem write_from_source {fixture : CompiledFixture} (row : Row fixture)
     (CallableIndexedOwnedPreparedFiniteNamedInventories.source_receipts chosen.issued.catalog.rows).receipts
       chosen.initial.header chosen.initial.start.selected.member
   have plain := fun invocation => write_plain chosen.initial.header actual certified sourceAt
-    chosen.initial.header invocation ⟨[]⟩ first [(key.value,.word later)]
+    chosen.initial.header invocation ⟨[], default⟩ first [(key.value,.word later)]
   have types : RecursiveNamedPublicDataArgumentReceipts.PublicDataTypes chosen.initial.header.function.context
       [publicMap key first later] chosen.initial.header.types := by
     rw [write_input_types chosen.initial.header actual]

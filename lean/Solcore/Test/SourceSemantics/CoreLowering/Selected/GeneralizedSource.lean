@@ -127,7 +127,7 @@ def Shape.descriptor {source : TypedSource} (shape : Shape source)
 def Shape.allocatedHeap {source : TypedSource} (shape : Shape source)
     (context : SourceSemantics.Context) (environment : Dynamic.Environment)
     (before : Dynamic.Heap) : Dynamic.Heap :=
-  ⟨before.cells ++ [{ type := shape.binder.scheme.body, value := none, generalized := some (shape.descriptor context environment) }]⟩
+  { before with cells := before.cells ++ [{ type := shape.binder.scheme.body, value := none, generalized := some (shape.descriptor context environment) }] }
 
 theorem Shape.captures {source : TypedSource} (shape : Shape source)
     (context : SourceSemantics.Context) (environment : Dynamic.Environment) :

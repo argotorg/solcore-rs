@@ -80,12 +80,12 @@ private def model : PayloadModel catalog where
     cases represented with
     | closure captured => exact .closure (captured.extend maps worlds)
 
-private def initialHeap : Dynamic.Heap := ⟨[⟨sourceType, none, none⟩]⟩
+private def initialHeap : Dynamic.Heap := ⟨[⟨sourceType, none, none⟩], default⟩
 private def initialWorld : Core.StoreTyping := [cellType]
 private def initialStore : Core.Store := [.inLeft functionType .unit]
 private theorem initialRelated : GenericHeap.HeapRepresents model [0] initialWorld initialHeap initialStore :=
   (GenericHeap.HeapRepresents.empty.allocate (.uninitialized rfl) .append).1
-private def installedHeap : Dynamic.Heap := ⟨[⟨sourceType, some (.closure sourceClosure), none⟩]⟩
+private def installedHeap : Dynamic.Heap := ⟨[⟨sourceType, some (.closure sourceClosure), none⟩], default⟩
 private def installedStore : Core.Store := [.inRight .unit (coreClosure 0)]
 private theorem closureRelated : model.Represents [0] initialWorld sourceType (.closure sourceClosure)
     (coreClosure 0) functionType := .closure ⟨rfl, rfl⟩
@@ -406,8 +406,8 @@ private theorem syntaxTree (mode : Bool) : GenericImperativeMatch.Syntax source 
 
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
 private def environment : Dynamic.Environment := []
-private def before : Dynamic.Heap := ⟨[]⟩
-private def after : Dynamic.Heap := ⟨[{type := .unit, value := some .unit}]⟩
+private def before : Dynamic.Heap := ⟨[], default⟩
+private def after : Dynamic.Heap := ⟨[{type := .unit, value := some .unit}], default⟩
 private def functionCompilation : SourceCoreFunctions.Context := ⟨⟨[], [], [], []⟩, ⟨owner, [], none⟩, [], 0, [], Word.zero⟩
 private def noBody : SourceCoreFunctions.BodyLowerer := fun _ _ _ _ _ _ _ _ _ => .ok .unit
 private def expressionPolicy (native : SourceCoreGeneralFunctions.CallableContext) : SourceCoreFunctions.Policy :=
@@ -849,17 +849,17 @@ private def world : Core.StoreTyping := [.function .unit .unit]
 private def finalStore : Core.Store := [admin, .inRight .unit .unit]
 private def result : Core.Value := .inRight .word (.inLeft Core.LocalLoop.transferType (.inLeft .unit .unit))
 private theorem run : Core.runStateful 150 (Core.State.initial code [] initialStore) = .done result finalStore := by cbv
-private theorem heaps : GenericHeap.HeapRepresents model [] world ⟨[]⟩ initialStore :=
+private theorem heaps : GenericHeap.HeapRepresents model [] world ⟨[], default⟩ initialStore :=
   GenericHeap.HeapRepresents.empty.allocate_administrative (.closure .nil .unit)
 
 /-- The only execution premise is the kernel-checked Core run. Every child
 semantic hypothesis above was proved universally over related initial states. -/
 example : ∃ outcome after finalMap finalWorld,
-    Dynamic.StatementExecutesOutcome program context [] source [] ⟨[]⟩ site context outcome after ∧
+    Dynamic.StatementExecutesOutcome program context [] source [] ⟨[], default⟩ site context outcome after ∧
     OutcomeRepresents model finalMap finalWorld .unit .unit faults outcome result ∧
     GenericHeap.HeapRepresents model finalMap finalWorld after finalStore ∧
     GeneralHeap.LocationMap.Extends [] finalMap ∧ Core.WorldExtends world finalWorld ∧
-    GeneralHeap.AdministrativePreserved [] initialStore finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ after := by
+    GeneralHeap.AdministrativePreserved [] initialStore finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ after := by
   apply lowerWithReasons_reflects GenericMatchAllocation.finite_includes expressionExtract bodyExtract accepted
     expressionMeaning bodyMeaning valid (show source.lookupExpression? resolution.scrutinee = some node from rfl)
     casesTyped defaultTyped (DataHeap.EnvRepresents.nil Core.RuntimeEnvironmentHasTypes.nil) heaps
@@ -1017,11 +1017,11 @@ private def world : Core.StoreTyping := [.function .unit .unit]
 private def finalStore : Core.Store := [admin, .inRight .unit .unit]
 private def result : Core.Value := .inRight .word (.inLeft Core.LocalLoop.transferType (.inLeft .unit .unit))
 private theorem run : Core.runStateful 150 (Core.State.initial code [] initialStore) = .done result finalStore := by cbv
-private theorem heaps : GenericHeap.HeapRepresents model [] world ⟨[]⟩ initialStore :=
+private theorem heaps : GenericHeap.HeapRepresents model [] world ⟨[], default⟩ initialStore :=
   GenericHeap.HeapRepresents.empty.allocate_administrative (.closure .nil .unit)
 
-private theorem sourceExecution : Dynamic.StatementExecutesOutcome program context [] source [] ⟨[]⟩ site context
-    (.fallthrough []) ⟨[⟨.unit, some .unit, none⟩]⟩ := by
+private theorem sourceExecution : Dynamic.StatementExecutesOutcome program context [] source [] ⟨[], default⟩ site context
+    (.fallthrough []) ⟨[⟨.unit, some .unit, none⟩], default⟩ := by
   apply Dynamic.StatementExecutesOutcome.control
   apply Dynamic.StatementExecutes.matchArm
       (contains := show ContainsStatement source site ⟨site, span, .unit, .matchWith resolution⟩ from ⟨by simp [source], rfl⟩)
@@ -1039,10 +1039,10 @@ child preservation yield the Core evaluation with final heap/frame evidence. -/
 example : ∃ value store finalMap finalWorld,
     Core.Evaluates [] initialStore code value store ∧
     OutcomeRepresents model finalMap finalWorld .unit .unit faults (.fallthrough []) value ∧
-    GenericHeap.HeapRepresents model finalMap finalWorld ⟨[⟨.unit, some .unit, none⟩]⟩ store ∧
+    GenericHeap.HeapRepresents model finalMap finalWorld ⟨[⟨.unit, some .unit, none⟩], default⟩ store ∧
     GeneralHeap.LocationMap.Extends [] finalMap ∧ Core.WorldExtends world finalWorld ∧
     GeneralHeap.AdministrativePreserved [] initialStore finalMap store ∧
-    Dynamic.HeapMetadataExtend ⟨[]⟩ ⟨[⟨.unit, some .unit, none⟩]⟩ := by
+    Dynamic.HeapMetadataExtend ⟨[], default⟩ ⟨[⟨.unit, some .unit, none⟩], default⟩ := by
   have result := GenericMatchPreservation.lowerWithReasons_preserves GenericMatchAllocation.finite_includes
     expressionExtract bodyExtract accepted expressionMeaning bodyMeaning valid unique
     (show source.lookupExpression? resolution.scrutinee = some node from rfl)

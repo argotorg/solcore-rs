@@ -414,7 +414,7 @@ private theorem copies_chain {catalog : SourceCoreDataCatalog.Catalog} {projects
                   addedTypes, copiedTail, related, finalHeaps, maps, worlds, frame, finalAgree, addedTyped,
                   typesStep, continuation⟩ :=
                 copies_chain rest (index + 1) (done ++ [index + offset]) tailEnvironment tailCanonical
-                  (mapping ++ [store.length]) (world ++ [OptionalCell.cellType payload]) ⟨heap.cells ++ [cell]⟩
+                  (mapping ++ [store.length]) (world ++ [OptionalCell.cellType payload]) { heap with cells := heap.cells ++ [cell] }
                   (store.allocate value).1 (before ++ [.cellRef (OptionalCell.cellType payload) store.length])
                   (.cellRef (OptionalCell.cellType payload) store.length :: current) η.lift
                   (tail.extend ⟨[store.length], rfl⟩ ⟨[_], rfl⟩) copiedHeaps agreeNext (nextLayout _) copyBelow

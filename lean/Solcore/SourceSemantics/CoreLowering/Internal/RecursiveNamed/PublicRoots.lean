@@ -783,10 +783,10 @@ theorem fresh_entry (compiled : SourceCoreUnifiedCompilation.Compiled)
     {fuel : Nat} {value : Value} {finalStore : Store}
     (completed : runStateful fuel (.initial recipe.bootstrap [] []) = .done value finalStore) :
     value = .inRight .word .unit ∧ ∃ world,
-      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[]⟩ finalStore ∧
+      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[], default⟩ finalStore ∧
       Nonempty (Entry headers
         (fun header => RecursiveNamedCatalogInitialization.location compiled.indexed.base.globals header.slot)
-        0 0 [] [] world ⟨[]⟩ finalStore
+        0 0 [] [] world ⟨[], default⟩ finalStore
         (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)) := by
   simpa only [RecursiveNamedPublicBootstrapGlobals.environment_eq] using
     RecursiveNamedCatalogPreparedInitialization.completed_entry compiled headers ledger sizes locals

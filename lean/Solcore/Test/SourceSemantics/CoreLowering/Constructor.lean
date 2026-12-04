@@ -2286,7 +2286,7 @@ structure FirstMeaning (issued : Issued fixture.recipe)
   after : issued.State initial.header first.completion.session [entry]
   trace : SelectedCompilationPublicSessionState.SourceCall initial.header initial.header
     (RecursiveStageRegistry.scope stages.sidecar [] initial.header.function)
-    ⟨[]⟩ [.word seed] (.value entry.source) after.heap
+    ⟨[], default⟩ [.word seed] (.value entry.source) after.heap
 
 variable {issued : Issued fixture.recipe}
   {anchor : Header fixture.recipe.compiled (Program.ofChecked fixture.recipe.compiled.sourceProgram)}
@@ -2440,7 +2440,7 @@ theorem first_meaning_typed_handle {fixture : CompiledFixture} {observed : Obser
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.makeHeader.header
           (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   obtain ⟨start⟩ := first.initial_start support
   have inputTypes : RecursiveNamedPublicDataArgumentReceipts.PublicDataTypes
       support.makeHeader.header.function.context [.word seed] support.makeHeader.header.types := by
@@ -2488,7 +2488,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedProgram fi
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.makeHeader.header
           (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   obtain ⟨entry, sourceType, handle, _handleType, state, trace⟩ :=
     first_meaning_typed_handle extra support makeStages first
   exact ⟨entry, sourceType, handle, state, trace⟩
@@ -2953,7 +2953,7 @@ issuances retain their exact Source callable identities and unchanged heaps. -/
 structure PlainMeaning (meaning : SequenceMeaning issued stages sequence) : Prop where
   first : SelectedCompilationPublicSessionState.PlainValue meaning.first.initial.header meaning.first.initial.header
     (RecursiveStageRegistry.scope stages.sidecar [] meaning.first.initial.header.function)
-    ⟨[]⟩ [.word seed] meaning.first.entry.source meaning.first.after.heap
+    ⟨[], default⟩ [.word seed] meaning.first.entry.source meaning.first.after.heap
   construction : Dynamic.CallableApplies (Program.ofChecked fixture.recipe.compiled.sourceProgram)
     meaning.first.initial.header.function.context
     (RecursiveStageRegistry.scope stages.sidecar [] meaning.first.initial.header.function).evidence
@@ -3106,7 +3106,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   finalState : RetainedState support sequence.builtinRead.completion.session ([first, factory, builtin, named] ++ added)
   firstTrace : SourceCall support support.makeHeader.header
     (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-    ⟨[]⟩ [.word seed] (.value first.source) initial.heap
+    ⟨[], default⟩ [.word seed] (.value first.source) initial.heap
   issuedHeap : issuedState.heap = initial.heap
   constructionTrace : SourceConstruction support
     (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)

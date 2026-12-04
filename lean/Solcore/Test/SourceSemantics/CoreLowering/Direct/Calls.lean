@@ -2244,7 +2244,7 @@ theorem first_meaning_typed_handle {fixture : CompiledFixture} {observed : Obser
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.relayHeader.header
           (RecursiveStageRegistry.scope relayStages.sidecar [] support.relayHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -2341,7 +2341,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedProgram fi
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.relayHeader.header
           (RecursiveStageRegistry.scope relayStages.sidecar [] support.relayHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   obtain ⟨entry, sourceType, handle, _handleType, state, trace⟩ :=
     first_meaning_typed_handle support relayStages first
   exact ⟨entry, sourceType, handle, state, trace⟩
@@ -2382,7 +2382,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   finalState : RetainedState support sequence.repeatedRead.completion.session [first, second, intervening]
   firstTrace : SourceCall support support.relayHeader.header
     (RecursiveStageRegistry.scope relayStages.sidecar [] support.relayHeader.header.function)
-    ⟨[]⟩ [.word seed] (.value first.source) initial.heap
+    ⟨[], default⟩ [.word seed] (.value first.source) initial.heap
   secondTrace : SourceCall support support.relayHeader.header
     (RecursiveStageRegistry.scope relayStages.sidecar [] support.relayHeader.header.function)
     initial.heap [.word secondSeed] (.value second.source) secondState.heap
@@ -2493,7 +2493,7 @@ theorem forward_initial {fixture : CompiledFixture} {observed : ObservedProgram 
     {receiver : ObservedReceiver fixture observed} (support : PublicSupports receiver)
     (first : ObservedPublicRun fixture observed.relayRow)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall support support.relayHeader.header invocation ⟨[]⟩ [.word seed] (.value source) after) :
+    (trace : SourceCall support support.relayHeader.header invocation ⟨[], default⟩ [.word seed] (.value source) after) :
     InitialForwardAt support first source after := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
@@ -3267,7 +3267,7 @@ theorem first_meaning_typed_handle {fixture : CompiledFixture} {observed : Obser
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.makeHeader.header
           (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   obtain ⟨start⟩ := first.initial_start support
   have inputTypes : RecursiveNamedPublicDataArgumentReceipts.PublicDataTypes
       support.makeHeader.header.function.context [.word seed] support.makeHeader.header.types := by
@@ -3315,7 +3315,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedProgram fi
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.makeHeader.header
           (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   obtain ⟨entry, sourceType, handle, _handleType, state, trace⟩ :=
     first_meaning_typed_handle extra support makeStages first
   exact ⟨entry, sourceType, handle, state, trace⟩
@@ -3566,7 +3566,7 @@ def SequenceMeaning {fixture : CompiledFixture} {observed : ObservedProgram fixt
       ∃ builtinState : RetainedState support sequence.builtin.completion.session [first, named, builtin],
       ∃ finalState : RetainedState support sequence.converted.completion.session [first, named, builtin],
         namedState.heap = firstState.heap ∧ builtinState.heap = readState.heap ∧
-        SourceCall support support.makeHeader.header scope ⟨[]⟩ [.word seed] (.value first.source) firstState.heap ∧
+        SourceCall support support.makeHeader.header scope ⟨[], default⟩ [.word seed] (.value first.source) firstState.heap ∧
         SourceInvocation support scope namedState.heap named.source first.source seed readState.heap ∧
         SourceInvocation support scope builtinState.heap builtin.source (.integer builtinArgument)
           builtinResult finalState.heap
@@ -3701,7 +3701,7 @@ def ForwardSequenceMeaning {fixture : CompiledFixture} {observed : ObservedProgr
       ∃ builtinState : RetainedState support sequence.builtin.completion.session [first, named, builtin],
       ∃ finalState : RetainedState support sequence.converted.completion.session [first, named, builtin],
         namedState.heap = firstState.heap ∧ builtinState.heap = readState.heap ∧
-        SourceCall support support.makeHeader.header scope ⟨[]⟩ [.word seed] (.value first.source) firstState.heap ∧
+        SourceCall support support.makeHeader.header scope ⟨[], default⟩ [.word seed] (.value first.source) firstState.heap ∧
         SourceInvocation support scope namedState.heap named.source first.source seed readState.heap ∧
         SourceInvocation support scope builtinState.heap builtin.source (.integer builtinArgument)
           builtinResult finalState.heap ∧
@@ -4053,7 +4053,7 @@ def SequenceMeaning {fixture : CompiledFixture} {observed : ObservedProgram fixt
       ∃ secondInvokedState : RetainedState support sequence.invokeSecond.completion.session [first, named, second],
       ∃ finalState : RetainedState support sequence.invokeFirstAgain.completion.session [first, named, second],
         namedState.heap = firstState.heap ∧
-        SourceCall support support.makeHeader.header scope ⟨[]⟩ [.word seed] (.value first.source) firstState.heap ∧
+        SourceCall support support.makeHeader.header scope ⟨[], default⟩ [.word seed] (.value first.source) firstState.heap ∧
         SourceCall support support.makeHeader.header scope namedState.heap [.word secondSeed]
           (.value second.source) secondState.heap ∧
         Tests.SourceCoreCapturedDirect.SourceInvocation support scope secondState.heap first.source

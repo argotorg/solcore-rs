@@ -707,7 +707,7 @@ theorem reflects {budget : Nat}
       .directLambda (lookupExpression?_sound initializerFound) initializerForm
         (by simpa only [ExpressionNode.rawType, coercions] using valueType) valueType requirements coercions
     let location : Dynamic.Location := ⟨snapshotHeap.cells.length⟩
-    let bound : Dynamic.Heap := ⟨snapshotHeap.cells ++ [⟨function.binder.scheme.body, none, some function⟩]⟩
+    let bound : Dynamic.Heap := ⟨snapshotHeap.cells ++ [⟨function.binder.scheme.body, none, some function⟩], snapshotHeap.evm⟩
     have allocated : Dynamic.Heap.AllocatesGeneralized snapshotHeap function location bound := .append
     have unique := runtime.graph.nodeOccurrencesUnique
     obtain ⟨control, next, facts, headTyped⟩ := head_typed sourceTyped
@@ -754,7 +754,7 @@ theorem reflects {budget : Nat}
       environments heaps locals agrees actualTyped runtime covers sameLedger sourceTyped initial admitted authority physical owner sameLocation ready
       value finalStore completed
     let location : Dynamic.Location := ⟨before.cells.length⟩
-    let bound : Dynamic.Heap := ⟨before.cells ++ [⟨binder.scheme.body, none, none⟩]⟩
+    let bound : Dynamic.Heap := ⟨before.cells ++ [⟨binder.scheme.body, none, none⟩], before.evm⟩
     have allocated : Dynamic.Heap.Allocates before binder.scheme.body none location bound := .append
     have unique := runtime.graph.nodeOccurrencesUnique
     obtain ⟨marker, _agreement, smaller, nextEnvironments, nextHeaps, nextLocals, nextAgrees, nextTyped,
@@ -813,7 +813,7 @@ theorem reflects {budget : Nat}
         .fault matched, middleHeaps, maps, worlds, frame, metadata, effect, middleState, expressionRelated, post.at_fault_type⟩
     | @value sourceValue coreValue payload =>
       let location : Dynamic.Location := ⟨middle.cells.length⟩
-      let bound : Dynamic.Heap := ⟨middle.cells ++ [⟨binder.scheme.body, some sourceValue, none⟩]⟩
+      let bound : Dynamic.Heap := ⟨middle.cells ++ [⟨binder.scheme.body, some sourceValue, none⟩], middle.evm⟩
       have allocated : Dynamic.Heap.Allocates middle binder.scheme.body (some sourceValue) location bound := .append
       let middlePhysical := physical.transport effect frame
       obtain ⟨marker, _agreement, smaller, nextEnvironments, nextHeaps, nextLocals, nextAgrees, nextTyped,

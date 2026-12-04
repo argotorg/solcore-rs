@@ -1777,7 +1777,7 @@ private theorem writes_functional {heap left right : Dynamic.Heap} {location : D
     cases second with
     | intro secondRead secondWrite =>
       cases firstRead.functional secondRead
-      exact congrArg Dynamic.Heap.mk (cells firstWrite secondWrite)
+      rw [cells firstWrite secondWrite]
 
 include transport in
 theorem preserves_value_with_rhs

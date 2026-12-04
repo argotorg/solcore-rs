@@ -588,7 +588,7 @@ def StageStopped (call : StartedCall session key publicArguments options)
     (invocation : Staging.Recursive.Scope) (arguments : List Dynamic.Value) : Prop :=
   ∃ origin occurrence reason reached,
     Staging.Recursive.Generated origin occurrence reason ∧
-    SourceCall initial.header initial.header invocation ⟨[]⟩ arguments
+    SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments
       (.fault (.stage origin occurrence reason)) reached ∧
     SelectedCompilationPublicSessionFailureForward.FailureForwardAt (entries := [])
       issued.catalog.rows initial.header issued.initial issued.support.profile recipe
@@ -606,9 +606,9 @@ variable (call : StartedCall session key publicArguments options)
 include simple inputTypes inputMeanings in
 /-- The selected physical support supplies every internal body lifting proof. -/
 theorem lift_call {plain : Dynamic.ExpressionOutcome}
-    (trace : PlainCall initial.header initial.header invocation ⟨[]⟩ arguments plain after) :
+    (trace : PlainCall initial.header initial.header invocation ⟨[], default⟩ arguments plain after) :
     ∃ staged reached,
-      SourceCall initial.header initial.header invocation ⟨[]⟩ arguments staged reached ∧
+      SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments staged reached ∧
       Staging.Recursive.Lifting.Adapted plain after staged reached :=
   SelectedCompilationStageInitialInputLifting.lift_call
     issued.catalog.rows issued.prepared initial.header initial.header issued.support
@@ -621,8 +621,8 @@ with a separate alternative for a genuine earlier stage rejection. -/
 theorem scalar (scalar : ScalarOutput)
     (rawType : initial.header.function.resultType = scalar.sourceType)
     (nativeType : initial.header.output = scalar.nativeType)
-    (trace : PlainValue initial.header initial.header invocation ⟨[]⟩ arguments scalar.source after) :
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ arguments (.value scalar.source) after ∧
+    (trace : PlainValue initial.header initial.header invocation ⟨[], default⟩ arguments scalar.source after) :
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments (.value scalar.source) after ∧
       SelectedCompilationPublicSessionScalarForward.ForwardAt (entries := [])
         issued.catalog.rows initial.header issued.initial issued.support.profile recipe scalar call after) ∨
     StageStopped issued call initial invocation arguments := by
@@ -641,8 +641,8 @@ include simple inputTypes inputMeanings in
 /-- An ordinary initial semantic fault retains its diagnostic and heap, unless
 an actual stage check rejects before that fault is reached. -/
 theorem fault (reason : Dynamic.SemanticFault)
-    (trace : PlainFault initial.header initial.header invocation ⟨[]⟩ arguments reason after) :
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ arguments (.fault (.semantic reason)) after ∧
+    (trace : PlainFault initial.header initial.header invocation ⟨[], default⟩ arguments reason after) :
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments (.fault (.semantic reason)) after ∧
       SelectedCompilationPublicSessionFailureForward.FailureForwardAt (entries := [])
         issued.catalog.rows initial.header issued.initial issued.support.profile recipe (.semantic reason) call after) ∨
     StageStopped issued call initial invocation arguments := by
@@ -661,8 +661,8 @@ with the same Source value and heap, or stop at a genuine earlier stage check. -
 theorem function {parameter resultType : TypeSystem.Ty} {value : Dynamic.Value}
     (functionResult : SourceCoreRawMetadata.runtimeType initial.header.function.resultType =
       .function parameter resultType)
-    (trace : PlainValue initial.header initial.header invocation ⟨[]⟩ arguments value after) :
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ arguments (.value value) after ∧
+    (trace : PlainValue initial.header initial.header invocation ⟨[], default⟩ arguments value after) :
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments (.value value) after ∧
       SelectedCompilationPublicSessionInitialForward.ForwardAt issued.catalog.rows
         initial.header initial.header issued.support call value after) ∨
     StageStopped issued call initial invocation arguments := by
@@ -892,7 +892,7 @@ theorem first_output
     {arguments : List Dynamic.Value}
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall anchor header invocation ⟨[]⟩ arguments (.value source) after) :
+    (trace : SourceCall anchor header invocation ⟨[], default⟩ arguments (.value source) after) :
     ForwardAt rows anchor initial support.profile
       recipe [] header.function.resultType call.checkpoint source after := by
   obtain ⟨receiving, contextAt, receiverIssued, receiverExtension⟩ :=
@@ -1067,7 +1067,7 @@ theorem first_output
     {arguments : List Dynamic.Value}
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall anchor header invocation ⟨[]⟩ arguments (.value source) after) :
+    (trace : SourceCall anchor header invocation ⟨[], default⟩ arguments (.value source) after) :
     ForwardAt rows anchor initial support.profile
       recipe [] header.function.resultType call.checkpoint source after := by
   have _ := simple
@@ -1107,8 +1107,8 @@ theorem initial (call : StartedCall session key publicArguments options)
     {arguments : List Dynamic.Value}
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {value : Dynamic.Value}
-    (trace : PlainValue start.header start.header invocation ⟨[]⟩ arguments value after) :
-    (SourceCall start.header start.header invocation ⟨[]⟩ arguments (.value value) after ∧
+    (trace : PlainValue start.header start.header invocation ⟨[], default⟩ arguments value after) :
+    (SourceCall start.header start.header invocation ⟨[], default⟩ arguments (.value value) after ∧
       ForwardAt issued.catalog.rows start.header issued.initial issued.support.profile recipe []
         start.header.function.resultType call.checkpoint value after) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued call start invocation arguments := by
@@ -1425,8 +1425,8 @@ theorem first_output
       (.named header.named.signature.key))
     (invocation : Staging.Recursive.Scope) :
     ∃ source, ∃ after : State rows anchor initial support.profile recipe call.completion.session [],
-      SourceCall anchor header invocation ⟨[]⟩ arguments (.value source) after.heap ∧
-      PlainValue anchor header invocation ⟨[]⟩ arguments source after.heap ∧
+      SourceCall anchor header invocation ⟨[], default⟩ arguments (.value source) after.heap ∧
+      PlainValue anchor header invocation ⟨[], default⟩ arguments source after.heap ∧
       ReturnedValue call.completion after header.function.resultType source options.outputValidationFuel := by
   obtain ⟨receiving, contextAt, receiverIssued, receiverExtension⟩ :=
     SelectedCompilationPublicInitialReceiver.of_started support start
@@ -1488,7 +1488,7 @@ theorem first_output
     heap := after, store := finalStore, caller := reached, atSession := returnedAt,
     atRecipe := start.started.recipe_eq, receiving := receiving, issued := receiverIssued,
     extension := receiverExtension, registry := returnedRegistry, history := ⟨retained, physicalRetained⟩ }
-  have lifted : SourceCall anchor header invocation ⟨[]⟩ arguments (.value source) next.heap :=
+  have lifted : SourceCall anchor header invocation ⟨[], default⟩ arguments (.value source) next.heap :=
     ⟨rawD, function, sourceSize, sourceAt, sourceValue ▸ trace⟩
   have encoded := (succeeded.reimports_payload requested decoded).2
   rw [← valueEq] at encoded
@@ -1538,8 +1538,8 @@ theorem first_output
       (.named header.named.signature.key))
     (invocation : Staging.Recursive.Scope) :
     ∃ source, ∃ after : State rows anchor initial support.profile recipe call.completion.session [],
-      SourceCall anchor header invocation ⟨[]⟩ arguments (.value source) after.heap ∧
-      PlainValue anchor header invocation ⟨[]⟩ arguments source after.heap ∧
+      SourceCall anchor header invocation ⟨[], default⟩ arguments (.value source) after.heap ∧
+      PlainValue anchor header invocation ⟨[], default⟩ arguments source after.heap ∧
       ReturnedValue call.completion after header.function.resultType source options.outputValidationFuel := by
   have _ := simple
   exact SelectedCompilationPublicInitialDataOutputReflection.first_output
@@ -1578,8 +1578,8 @@ theorem Initial.reflect_output_plain
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     (invocation : Staging.Recursive.Scope) :
     ∃ source, ∃ after : issued.toIssued.State initial.header call.completion.session [],
-      SourceCall initial.header initial.header invocation ⟨[]⟩ arguments (.value source) after.heap ∧
-      PlainValue initial.header initial.header invocation ⟨[]⟩ arguments source after.heap ∧
+      SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments (.value source) after.heap ∧
+      PlainValue initial.header initial.header invocation ⟨[], default⟩ arguments source after.heap ∧
       ReturnedValue call.completion after initial.header.function.resultType source options.outputValidationFuel := by
   obtain ⟨descriptor⟩ := header_descriptor initial.header
   exact SelectedCompilationPublicInitialOutputReflection.first_output issued.catalog.rows issued.prepared
@@ -1664,9 +1664,9 @@ theorem Initial.lift_data_call
     {arguments : List Dynamic.Value}
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     {invocation : Staging.Recursive.Scope} {plain : Dynamic.ExpressionOutcome} {after : Dynamic.Heap}
-    (trace : PlainCall initial.header initial.header invocation ⟨[]⟩ arguments plain after) :
+    (trace : PlainCall initial.header initial.header invocation ⟨[], default⟩ arguments plain after) :
     ∃ staged reached,
-      SourceCall initial.header initial.header invocation ⟨[]⟩ arguments staged reached ∧
+      SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments staged reached ∧
       Staging.Recursive.Lifting.Adapted plain after staged reached :=
   SelectedCompilationStageInitialDataInputLifting.lift_call
     issued.catalog.rows issued.prepared initial.header initial.header issued.support
@@ -1680,7 +1680,7 @@ theorem Initial.forward_data_failure
     {arguments : List Dynamic.Value}
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {failure : Staging.Recursive.Failure}
-    (trace : SourceCall initial.header initial.header invocation ⟨[]⟩ arguments (.fault failure) after) :
+    (trace : SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments (.fault failure) after) :
     SelectedCompilationPublicSessionFailureForward.FailureForwardAt (entries := []) issued.catalog.rows
       initial.header issued.initial issued.support.profile recipe failure call after :=
   SelectedCompilationPublicSessionInitialDataFailureForward.first_failure issued.catalog.rows issued.prepared
@@ -1697,8 +1697,8 @@ theorem Initial.forward_data_scalar_plain
     (rawType : initial.header.function.resultType = scalar.sourceType)
     (nativeType : initial.header.output = scalar.nativeType)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap}
-    (trace : PlainValue initial.header initial.header invocation ⟨[]⟩ arguments scalar.source after) :
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ arguments (.value scalar.source) after ∧
+    (trace : PlainValue initial.header initial.header invocation ⟨[], default⟩ arguments scalar.source after) :
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments (.value scalar.source) after ∧
       SelectedCompilationPublicSessionScalarForward.ForwardAt (entries := []) issued.catalog.rows
         initial.header issued.initial issued.support.profile recipe scalar call after) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued call initial invocation arguments := by
@@ -1719,8 +1719,8 @@ theorem Initial.forward_data_fault_plain
     {arguments : List Dynamic.Value}
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {reason : Dynamic.SemanticFault}
-    (trace : PlainFault initial.header initial.header invocation ⟨[]⟩ arguments reason after) :
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ arguments (.fault (.semantic reason)) after ∧
+    (trace : PlainFault initial.header initial.header invocation ⟨[], default⟩ arguments reason after) :
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments (.fault (.semantic reason)) after ∧
       SelectedCompilationPublicSessionFailureForward.FailureForwardAt (entries := []) issued.catalog.rows
         initial.header issued.initial issued.support.profile recipe (.semantic reason) call after) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued call initial invocation arguments := by
@@ -1738,8 +1738,8 @@ theorem Initial.forward_data_output_plain
     {arguments : List Dynamic.Value}
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {value : Dynamic.Value}
-    (trace : PlainValue initial.header initial.header invocation ⟨[]⟩ arguments value after) :
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ arguments (.value value) after ∧
+    (trace : PlainValue initial.header initial.header invocation ⟨[], default⟩ arguments value after) :
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments (.value value) after ∧
       SelectedCompilationStageClosedDirectForward.Output.ForwardAt issued.catalog.rows initial.header issued.initial
         issued.support.profile recipe [] initial.header.function.resultType call.checkpoint value after) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued call initial invocation arguments := by
@@ -1763,8 +1763,8 @@ theorem Initial.forward_data_function_plain
     (functionResult : SourceCoreRawMetadata.runtimeType initial.header.function.resultType =
       .function parameter resultType)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap}
-    (trace : PlainValue initial.header initial.header invocation ⟨[]⟩ arguments value after) :
-    (SourceCall initial.header initial.header invocation ⟨[]⟩ arguments (.value value) after ∧
+    (trace : PlainValue initial.header initial.header invocation ⟨[], default⟩ arguments value after) :
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments (.value value) after ∧
       SelectedCompilationPublicSessionInitialForward.ForwardAt issued.catalog.rows initial.header
         initial.header issued.support call value after) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued call initial invocation arguments := by
@@ -1789,7 +1789,7 @@ theorem Initial.reflect_data_scalar_plain
     (nativeType : initial.header.output = scalar.nativeType)
     (invocation : Staging.Recursive.Scope) :
     ∃ after : issued.toIssued.State initial.header call.completion.session [],
-      PlainValue initial.header initial.header invocation ⟨[]⟩ arguments scalar.source after.heap := by
+      PlainValue initial.header initial.header invocation ⟨[], default⟩ arguments scalar.source after.heap := by
   obtain ⟨descriptor⟩ := header_descriptor initial.header
   obtain ⟨after, trace⟩ := SelectedCompilationPublicSessionInitialDataScalarStep.first_scalar
     issued.catalog.rows issued.prepared initial.header initial.header issued.support issued.catalog.distinct
@@ -1806,8 +1806,8 @@ theorem Initial.reflect_data_failure_plain
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     (invocation : Staging.Recursive.Scope) :
     ∃ failure, ∃ after : issued.toIssued.State initial.header returned [],
-      SourceCall initial.header initial.header invocation ⟨[]⟩ arguments (.fault failure) after.heap ∧
-      FailureProjection initial.header initial.header invocation ⟨[]⟩ arguments failure after.heap ∧
+      SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments (.fault failure) after.heap ∧
+      FailureProjection initial.header initial.header invocation ⟨[], default⟩ arguments failure after.heap ∧
       CallableIndexedOwnedPublicDecodedStagedCallFaults.faults after.receiving.result.diagnostics failure reason := by
   obtain ⟨descriptor⟩ := header_descriptor initial.header
   obtain ⟨failure, after, trace, diagnostic⟩ := SelectedCompilationPublicSessionInitialDataFailureStep.first_failure
@@ -1823,8 +1823,8 @@ theorem Initial.reflect_data_output_plain
     (inputMeanings : RecursiveNamedPublicDataInputs.Meanings publicArguments arguments)
     (invocation : Staging.Recursive.Scope) :
     ∃ source, ∃ after : issued.toIssued.State initial.header call.completion.session [],
-      SourceCall initial.header initial.header invocation ⟨[]⟩ arguments (.value source) after.heap ∧
-      PlainValue initial.header initial.header invocation ⟨[]⟩ arguments source after.heap ∧
+      SourceCall initial.header initial.header invocation ⟨[], default⟩ arguments (.value source) after.heap ∧
+      PlainValue initial.header initial.header invocation ⟨[], default⟩ arguments source after.heap ∧
       ReturnedValue call.completion after initial.header.function.resultType source options.outputValidationFuel := by
   obtain ⟨descriptor⟩ := header_descriptor initial.header
   exact SelectedCompilationPublicInitialDataOutputReflection.first_output issued.catalog.rows issued.prepared

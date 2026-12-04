@@ -352,8 +352,8 @@ private def world : StoreTyping := [administrativeType, OptionalCell.cellType na
 private def store : Store := [administrativeValue, .inLeft nativeType .unit]
 private def environment : Environment := [.cellRef (OptionalCell.cellType nativeType) 1]
 private def sourceEnvironment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def before : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩]⟩
-private def after : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping keyType .bool []), none⟩]⟩
+private def before : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩], default⟩
+private def after : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping keyType .bool []), none⟩], default⟩
 private theorem initial : GenericHeap.HeapRepresents model [1] world before store ∧
     DataHeap.EnvRepresents (CompatibleEquality.storageCatalog checked.catalog) [1] world [] scope sourceEnvironment environment ambient.definitions := by
   have empty := (GenericHeap.HeapRepresents.empty (model := model)).allocate_administrative administrativeTyped
@@ -712,8 +712,8 @@ private def world : StoreTyping := [administrativeType, OptionalCell.cellType na
 private def store : Store := [administrativeValue, .inLeft nativeType .unit]
 private def environment : Environment := [.cellRef (OptionalCell.cellType nativeType) 1]
 private def sourceEnvironment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def before : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩]⟩
-private def after : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping keyType .bool []), none⟩]⟩
+private def before : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩], default⟩
+private def after : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping keyType .bool []), none⟩], default⟩
 private theorem initial : GenericHeap.HeapRepresents model [1] world before store ∧
     DataHeap.EnvRepresents (CompatibleEquality.storageCatalog checked.catalog) [1] world [] scope sourceEnvironment environment ambient.definitions := by
   have empty := (GenericHeap.HeapRepresents.empty (model := model)).allocate_administrative administrativeTyped
@@ -1332,7 +1332,7 @@ private theorem functionViews : FunctionRuntimeViews (noFunctions checked.catalo
 private def carrier : SourceCoreDataValues.Value := .mapping (.comptime .bool) (.comptime valueType) []
 private def sourceRoot : Dynamic.Value := .mapping (.comptime .bool) (.comptime valueType) []
 private theorem carrierMeaning : CompatibleEncoding.Means carrier sourceRoot := .mapping .empty
-private def before : Dynamic.Heap := ⟨[⟨rootType, some sourceRoot, none⟩]⟩
+private def before : Dynamic.Heap := ⟨[⟨rootType, some sourceRoot, none⟩], default⟩
 private def world (prepared : Prepared) : StoreTyping := [OptionalCell.cellType prepared.route.rootType]
 private def environment (prepared : Prepared) : Environment := [.cellRef (OptionalCell.cellType prepared.route.rootType) 0, .bool true]
 private def coreContext (prepared : Prepared) : Core.Context := [OptionalCell.referenceType prepared.route.rootType, .bool]
@@ -1380,7 +1380,7 @@ theorem actual_reflection {route : Route} {prepared : Prepared}
   have represented := CompatibleEncoding.encode_represents_at (functions := noFunctions checked.catalog) accepted carrierMeaning [] []
   have same := Except.ok.inj (represented.projection.symm.trans projected)
   rw [same] at represented
-  have empty : HeapRepresents checked encoded.context.registry (noFunctions checked.catalog) [] [] ⟨[]⟩ [] := GenericHeap.HeapRepresents.empty
+  have empty : HeapRepresents checked encoded.context.registry (noFunctions checked.catalog) [] [] ⟨[], default⟩ [] := GenericHeap.HeapRepresents.empty
   obtain ⟨heaps, reference⟩ := empty.allocate (.initialized represented) Dynamic.Heap.Allocates.append
   obtain ⟨arguments, nonempty, length⟩ := pathArguments (registry := encoded.context.registry) (prepared := prepared) path
   have keyLength : prepared.keyTypes.length = ([Value.bool true] : List Value).length := by simpa [Prepared.keyTypes] using length
@@ -1549,7 +1549,7 @@ theorem whole_reflection {route : Route} {prepared : Prepared}
     intro nonmapping
     rw [routeEq]
     exact description.ordinary (fun k v same => nonmapping k v (rootEq.trans same))
-  have empty : HeapRepresents checked encoded.context.registry (noFunctions checked.catalog) [] [] ⟨[]⟩ [] := GenericHeap.HeapRepresents.empty
+  have empty : HeapRepresents checked encoded.context.registry (noFunctions checked.catalog) [] [] ⟨[], default⟩ [] := GenericHeap.HeapRepresents.empty
   have represented := CompatibleEncoding.encode_represents_at (functions := noFunctions checked.catalog) accepted carrierMeaning [] []
   have same := Except.ok.inj (represented.projection.symm.trans rootProjection)
   rw [same] at represented
@@ -1679,9 +1679,9 @@ example : checked.catalog.project rootType ≠ (Except.mapError SourceCoreCompat
 private theorem allocate_encoded {encoded : SourceCoreCompatibleValues.Encoded 100 context rootType carrier}
     (accepted : SourceCoreCompatibleValues.encode 100 context rootType carrier = .ok encoded) :
     HeapRepresents checked encoded.context.registry (noFunctions checked.catalog) [1]
-      [.integer, OptionalCell.cellType encoded.type] ⟨[⟨rootType, some sourceRoot, none⟩]⟩ [.integer (-123), .inRight .unit encoded.value] ∧
+      [.integer, OptionalCell.cellType encoded.type] ⟨[⟨rootType, some sourceRoot, none⟩], default⟩ [.integer (-123), .inRight .unit encoded.value] ∧
       ReferenceRepresents [1] [.integer, OptionalCell.cellType encoded.type] ⟨0⟩ 1 encoded.type := by
-  have empty : HeapRepresents checked encoded.context.registry (noFunctions checked.catalog) [] [] ⟨[]⟩ [] :=
+  have empty : HeapRepresents checked encoded.context.registry (noFunctions checked.catalog) [] [] ⟨[], default⟩ [] :=
     GenericHeap.HeapRepresents.empty
   have administrative := empty.allocate_administrative (RuntimeValueHasType.integer (value := -123))
   have represented := CompatibleEncoding.encode_represents_at (functions := noFunctions checked.catalog) accepted meaning [] [.integer]
@@ -1692,7 +1692,7 @@ private theorem writes_preserve_raw_header {encoded : SourceCoreCompatibleValues
     ∃ updated,
       Store.write? [.integer (-123), .inRight .unit encoded.value] 1 (.inRight .unit encoded.value) = some updated ∧
       HeapRepresents checked encoded.context.registry (noFunctions checked.catalog) [1]
-        [.integer, OptionalCell.cellType encoded.type] ⟨[⟨rootType, some sourceRoot, none⟩]⟩ updated ∧
+        [.integer, OptionalCell.cellType encoded.type] ⟨[⟨rootType, some sourceRoot, none⟩], default⟩ updated ∧
       AdministrativePreserved [1] [.integer (-123), .inRight .unit encoded.value] [1] updated := by
   obtain ⟨heaps, reference⟩ := allocate_encoded accepted
   have represented := CompatibleEncoding.encode_represents_at (functions := noFunctions checked.catalog) accepted meaning [1]
@@ -1703,7 +1703,7 @@ private theorem registry_transport {encoded : SourceCoreCompatibleValues.Encoded
     (accepted : SourceCoreCompatibleValues.encode 100 context rootType carrier = .ok encoded)
     {future : SourceCoreRawMetadata.Registry} (extension : SourceCoreRawMetadata.Extends encoded.context.registry future) :
     HeapRepresents checked future (noFunctions checked.catalog) [1]
-      [.integer, OptionalCell.cellType encoded.type] ⟨[⟨rootType, some sourceRoot, none⟩]⟩ [.integer (-123), .inRight .unit encoded.value] :=
+      [.integer, OptionalCell.cellType encoded.type] ⟨[⟨rootType, some sourceRoot, none⟩], default⟩ [.integer (-123), .inRight .unit encoded.value] :=
   (allocate_encoded accepted).1.extend_registry extension
 
 /-- A staged type view is transported at the source level before native key
@@ -2152,7 +2152,7 @@ private def rootCore := (checked.catalog.project rootType).toOption.get rootExis
 private theorem rootProjected : checked.catalog.project rootType = .ok rootCore := except_get _ rootExists
 private def scope : SourceCoreLocalCell.Scope := [(binder.id, rootCore)]
 private def coreContext : Core.Context := [OptionalCell.referenceType rootCore]
-private def before : Dynamic.Heap := ⟨[⟨rootType, none, none⟩]⟩
+private def before : Dynamic.Heap := ⟨[⟨rootType, none, none⟩], default⟩
 private def environment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
 private def store : Store := [.inLeft rootCore .unit]
 private def world : StoreTyping := [OptionalCell.cellType rootCore]
@@ -2204,7 +2204,7 @@ theorem actual_lower_reflects {code : Expr}
       HeapRepresents checked compilation.registry (noFunctions checked.catalog) finalMap finalWorld sourceAfter after ∧
       LocationMap.Extends [0] finalMap ∧ WorldExtends world finalWorld ∧
       AdministrativePreserved [0] store finalMap after ∧ Dynamic.HeapMetadataExtend before sourceAfter := by
-  have empty : HeapRepresents checked compilation.registry (noFunctions checked.catalog) [] [] ⟨[]⟩ [] := GenericHeap.HeapRepresents.empty
+  have empty : HeapRepresents checked compilation.registry (noFunctions checked.catalog) [] [] ⟨[], default⟩ [] := GenericHeap.HeapRepresents.empty
   obtain ⟨heaps, reference⟩ := empty.allocate (.uninitialized rootProjected) Dynamic.Heap.Allocates.append
   have environments : DataHeap.EnvRepresents (storageCatalog checked.catalog) [0] world [] scope environment nativeEnvironment :=
     .cons reference (.nil .nil)
