@@ -24,12 +24,12 @@ def all : List Wrapper := [.add, .sload, .sstore, .mstore, .keccak256, .revert_]
 /-- Positions in the pinned std catalog. The six equalities below check every field
 against the loader's constants, which are emitted without executable code. -/
 private def entry : Wrapper → Nat × String
-  | .add => (668, "add")
-  | .sload => (726, "sload")
-  | .sstore => (727, "sstore")
-  | .mstore => (724, "mstore")
-  | .keccak256 => (694, "keccak256")
-  | .revert_ => (745, "revert_")
+  | .add => (671, "add")
+  | .sload => (729, "sload")
+  | .sstore => (730, "sstore")
+  | .mstore => (727, "mstore")
+  | .keccak256 => (697, "keccak256")
+  | .revert_ => (748, "revert_")
 
 def returnsWord : Wrapper → Bool
   | .add | .sload | .keccak256 => true

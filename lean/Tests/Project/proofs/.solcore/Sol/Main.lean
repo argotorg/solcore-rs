@@ -1,4 +1,4 @@
 import Solcore.Prove.Project.Load
 import Sol.Std
 
-solcore_load_project Sol.Main from "main.k.json" hash "1a8fe76be806f3e7fd93ca02e6a713a6ec7d0554314ab76b4ba4e5f2245c3dbe"
+solcore_load_project Sol.Main from "main.k.json" hash "90f94b2375cc94077e48a4a5c7d4556b293f7e688dff9dbf86581e92f9b086ff"

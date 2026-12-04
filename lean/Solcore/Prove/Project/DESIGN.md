@@ -7,14 +7,14 @@
 import Solcore.Prove.Project.Load
 import Solcore.Prove.Std
 
-solcore_check_std hash "cace2bc8913dd7f2192549cd1f656987347e9acba551463d421f322c790ac0f0"
+solcore_check_std hash "4c5d09ee1c9aca71d3e71004063ec31542444b15d0016424829db1b848c9e461"
 ```
 
 ```lean
 import Solcore.Prove.Project.Load
 import Sol.Std
 
-solcore_load_project Sol.Main from "main.k.json" hash "1a8fe76be806f3e7fd93ca02e6a713a6ec7d0554314ab76b4ba4e5f2245c3dbe"
+solcore_load_project Sol.Main from "main.k.json" hash "90f94b2375cc94077e48a4a5c7d4556b293f7e688dff9dbf86581e92f9b086ff"
 ```
 
 For another library, substitute its module segment, document filename and hash,

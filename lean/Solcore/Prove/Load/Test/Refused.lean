@@ -16,11 +16,11 @@ open Solcore.SourceSemantics
 solcore_load Planted from "fixtures/planted-format.k.json" hash "planted-format"
 
 /--
-error: the document's hash is cace2bc8913dd7f2192549cd1f656987347e9acba551463d421f322c790ac0f0
+error: the document's hash is 4c5d09ee1c9aca71d3e71004063ec31542444b15d0016424829db1b848c9e461
 -/
 #guard_msgs in
 solcore_load Planted from "../../Std/std.k.json"
-  hash "cace2bc8913dd7f2192549cd1f656987347e9acba551463d421f322c790ac0f1"
+  hash "4c5d09ee1c9aca71d3e71004063ec31542444b15d0016424829db1b848c9e460"
 
 /-- error: fixtures/planted-dangling.k.json: std:t.f: no definition is named std:t.missing -/
 #guard_msgs in
@@ -29,7 +29,7 @@ solcore_load Planted from "fixtures/planted-dangling.k.json" hash "planted-dangl
 /-- error: fixtures/128minierc20.k.json: it depends on library std, which is not loaded -/
 #guard_msgs in
 solcore_load Planted from "fixtures/128minierc20.k.json"
-  hash "1a8fe76be806f3e7fd93ca02e6a713a6ec7d0554314ab76b4ba4e5f2245c3dbe"
+  hash "90f94b2375cc94077e48a4a5c7d4556b293f7e688dff9dbf86581e92f9b086ff"
 
 /-- error: no library is loaded as Planted -/
 #guard_msgs in
