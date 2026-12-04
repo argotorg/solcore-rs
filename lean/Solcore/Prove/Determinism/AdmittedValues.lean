@@ -5,6 +5,8 @@ namespace Solcore.Prove.Determinism
 
 open Frontend Frontend.SourceInference SourceSemantics SourceSemantics.Dynamic
 
+variable [policy : FormAdmission]
+
 theorem values_cons {v vs} : valuesOK (v :: vs) ↔ valueOK v ∧ valuesOK vs :=
   Bool.and_eq_true_iff
 

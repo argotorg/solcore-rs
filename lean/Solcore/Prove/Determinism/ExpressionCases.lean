@@ -13,7 +13,7 @@ local notation "Args" => ExpressionsEvaluate p c d s env
 local notation "Path" => CoercionPathExecutes p c d
 local notation "Call" => CallableApplies p c d
 
-private theorem descriptor_excludes_form (lookup : Environment.LooksUp env binder loc) (read : Heap.Reads h loc cell)
+theorem descriptor_excludes_form (lookup : Environment.LooksUp env binder loc) (read : Heap.Reads h loc cell)
     (desc : cell.generalized = some g) (raw : Form h (.reference name (.local binder)) ids path v k) : False := by
   cases raw with
   | «local» _ l r empty _ | localEmptyMapping _ l r empty _ _ _ =>
@@ -128,7 +128,7 @@ theorem methodCall (catalog : ComparisonCatalog p) (laws : SelectionLaws p) (fra
     obtain ⟨rfl, rfl⟩ := argsIH args'
     exact bodyIH body'
 
-private theorem signed_eq (a : SignedLiteralDenotes lit n z) (b : SignedLiteralDenotes lit n z') : z = z' := by
+theorem signed_eq (a : SignedLiteralDenotes lit n z) (b : SignedLiteralDenotes lit n z') : z = z' := by
   cases a <;> cases b <;> first | rfl | exact (NegativeLiteralDenotes.not_numeric (by assumption) (by assumption)).elim
 
 theorem literalBuiltin (a : ResolvedIntegerLiteralConstructs c lit res v) :

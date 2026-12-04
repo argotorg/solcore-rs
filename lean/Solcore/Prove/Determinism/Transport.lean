@@ -93,25 +93,38 @@ private theorem stmt_flexible (σ : Substitution) (f : StatementForm) (h : state
     exact Bool.and_eq_true_iff.mpr ⟨items_map (item_flexible σ) a, items_map (item_flexible σ) b⟩
   | _ => rfl
 
-theorem successFormOK_rigid (σ : TypeSystem.ParameterSubstitution) (form : ExpressionForm) :
-    successFormOK (StructuralSubstitution.applyExpressionForm σ form) ids
-      (path.map (StructuralSubstitution.applyCoercionStep σ)) = successFormOK form ids path := by
+variable [policy : FormAdmission]
+
+theorem admittedFormOK_rigid (σ : TypeSystem.ParameterSubstitution) (form : ExpressionForm) :
+    admittedFormOK (StructuralSubstitution.applyExpressionForm σ form) ids
+      (path.map (StructuralSubstitution.applyCoercionStep σ)) = admittedFormOK form ids path := by
   cases form <;> try rfl
   case call res =>
     cases res <;> try rfl
-    simp [successFormOK, directLayoutOK, StructuralSubstitution.applyExpressionForm,
+    simp [admittedFormOK, directLayoutOK, StructuralSubstitution.applyExpressionForm,
       StructuralSubstitution.applyCallResolution, StructuralSubstitution.applyDeclarationInstantiation]
 
-theorem successFormOK_flexible (σ : Substitution) (form : ExpressionForm) :
-    successFormOK (form.applySubstitution σ) ids (path.map (CoercionStep.applySubstitution σ)) =
-      successFormOK form ids path := by
+theorem admittedFormOK_flexible (σ : Substitution) (form : ExpressionForm) :
+    admittedFormOK (form.applySubstitution σ) ids (path.map (CoercionStep.applySubstitution σ)) =
+      admittedFormOK form ids path := by
   cases form <;> try rfl
   case integerLiteral resolution =>
-    cases h : resolution.closesAtFromInteger σ <;> simp [ExpressionForm.applySubstitution, h, successFormOK]
+    cases h : resolution.closesAtFromInteger σ <;> simp [ExpressionForm.applySubstitution, h, admittedFormOK]
   case call res =>
     cases res <;> try rfl
-    simp [successFormOK, directLayoutOK, ExpressionForm.applySubstitution, CallResolution.applySubstitution,
+    simp [admittedFormOK, directLayoutOK, ExpressionForm.applySubstitution, CallResolution.applySubstitution,
       Frontend.SourceInference.DeclarationInstantiation.applySubstitution]
+
+omit policy in
+theorem successFormOK_rigid (σ : TypeSystem.ParameterSubstitution) (form : ExpressionForm) :
+    successFormOK (StructuralSubstitution.applyExpressionForm σ form) ids
+      (path.map (StructuralSubstitution.applyCoercionStep σ)) = successFormOK form ids path :=
+  admittedFormOK_rigid (policy := .successOnly) σ form
+
+omit policy in
+theorem successFormOK_flexible (σ : Substitution) (form : ExpressionForm) :
+    successFormOK (form.applySubstitution σ) ids (path.map (CoercionStep.applySubstitution σ)) = successFormOK form ids path :=
+  admittedFormOK_flexible (policy := .successOnly) σ form
 
 theorem sourceOK_rigid (σ : TypeSystem.ParameterSubstitution) (h : sourceOK s) :
     sourceOK (StructuralSubstitution.applyTypedSource σ s) := by
@@ -121,7 +134,7 @@ theorem sourceOK_rigid (σ : TypeSystem.ParameterSubstitution) (h : sourceOK s) 
   intro _ mem
   obtain ⟨n, original, rfl⟩ := List.mem_map.mp mem
   cases n with
-  | expression n => exact (successFormOK_rigid σ n.form (ids := n.requirements) (path := n.coercions)).trans (nodes _ original)
+  | expression n => exact (admittedFormOK_rigid σ n.form (ids := n.requirements) (path := n.coercions)).trans (nodes _ original)
   | statement n => exact stmt_rigid σ n.form (nodes (.statement n) original)
 
 theorem sourceOK_flexible (σ : Substitution) (h : sourceOK s) : sourceOK (s.applySubstitution σ) := by
@@ -131,7 +144,7 @@ theorem sourceOK_flexible (σ : Substitution) (h : sourceOK s) : sourceOK (s.app
   intro _ mem
   obtain ⟨n, original, rfl⟩ := List.mem_map.mp mem
   cases n with
-  | expression n => exact (successFormOK_flexible σ n.form (ids := n.requirements) (path := n.coercions)).trans (nodes _ original)
+  | expression n => exact (admittedFormOK_flexible σ n.form (ids := n.requirements) (path := n.coercions)).trans (nodes _ original)
   | statement n => exact stmt_flexible σ n.form (nodes (.statement n) original)
 
 theorem sourceOK_specialize (σ : TypeSystem.ParameterSubstitution) (h : sourceOK s) :

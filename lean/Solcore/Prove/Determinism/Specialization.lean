@@ -11,6 +11,8 @@ theorem specializeFunction_shape (h : specializeFunction sig f supplied = .ok re
   rw [SourceCompiledLocalReadOrigins.specializeFunction_applied h]
   exact shape_specialize _ _
 
+variable [policy : FormAdmission]
+
 theorem specializeFunction_sourceOK (h : specializeFunction sig f supplied = .ok result)
     (src : sourceOK f.typedBody) : sourceOK result.function.typedBody := by
   rw [SourceCompiledLocalReadOrigins.specializeFunction_applied h]

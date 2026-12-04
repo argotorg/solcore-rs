@@ -5,6 +5,8 @@ namespace Solcore.Prove.Determinism
 
 open Frontend Frontend.SourceInference SourceSemantics SourceSemantics.Dynamic
 
+variable [policy : FormAdmission]
+
 /-- The part of program admission used when execution enters a catalog body. -/
 def catalogBodiesOK (p : Program) : Bool :=
   p.functions.all (fun f => definitionOK f.body) && p.methods.all (fun m => definitionOK m.body)

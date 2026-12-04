@@ -5,6 +5,8 @@ namespace Solcore.Prove.Determinism
 
 open Frontend SourceSemantics SourceSemantics.Dynamic
 
+variable [policy : FormAdmission]
+
 private def cellOK (c : Cell) : Bool :=
   c.value.all valueOK && c.generalized.all (fun g => binderOK g.binder && sourceOK g.source)
 

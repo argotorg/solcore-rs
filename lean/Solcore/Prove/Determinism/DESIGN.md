@@ -731,3 +731,55 @@ The induction is structural on the first derivation. Each case instantiates its 
 D4 proves conditional success functionality throughout. Discharging the four laws on concrete programs remains with D2. Success–fault exclusion and any public exact-fault theorem remain with D5 and the owner. The evaluator corollary belongs to D6.
 
 The targeted and full `lake build --wfail` and `node scripts/check-kernel.mjs` passed. Lean's `#print axioms` on all 104 new public theorems reported only `propext`, `Classical.choice` and `Quot.sound`. The compiled projections were also checked on pairs of program-entry, statement and higher-order assignment derivations with common inputs.
+
+## D5 as built
+
+`program_determines` starts from one successful program entry. For every other success it proves equality of the value and the whole final heap. For every fault reason and every candidate final heap it proves that a fault derivation is impossible. `exclusionFamily` gives the corresponding result for all 20 judgments and the entry. Its control judgments also fix the final context and the environment or control outcome. [Public family](ExclusionFamily.lean) · [Program entry and mutual proof](Exclusion.lean)
+
+### Selection laws
+
+`selectionLaws (method : MethodLaw p) (fromInteger : FromIntegerLaw p) : SelectionLaws p` needs only the local admission already present in the fields it constructs. It can be passed directly to D4's `successFamily`. [Field statements](Choices.lean) · [Construction](Selection.lean)
+
+| Field | Proof or remaining decision |
+|---|---|
+| `direct` | `direct_dictionary_eq` takes ledger uniqueness and `directLayoutOK`. Empty predicates give an empty dictionary. An empty path gives the entire ID list to the signature. With distinct occurrence IDs, filtering out the coercion IDs recovers the signature segment at either cut. D4's `dictionary_functional` then identifies the dictionaries in order. |
+| `generalized` | `local_selection_lookup_eq` uses exact substitution domains and D1's binder occurrence check. A quantified variable's occurrence in the common result type fixes its image. `generalized_action_eq` transports lookup equality through the closure and the substituted runtime evidence with the same produced prefix. D4 identifies that prefix from the ledger. |
+| `method` | D2 still owes equality of the selected body instance and the callee evidence. The owner decides how `MethodSelected.intro` obtains that evidence and how the validating evidence constrains where-only parameters in the body substitution. |
+| `fromInteger` | D2 owes the corresponding equality for `FromIntegerMethodSelected` at a non-builtin carrier, under the same dispatch decision. |
+
+Both loaded catalogs satisfy `ComparisonCatalog`. Their body checks under `.withFaults` also reduce to `true`, so both satisfy `FaultCatalog`. D1 checks occurrence, ledger, owner, trait and method keys and accepts repeated implementation assumptions. The dictionary proof preserves list order and repetitions of predicates. The four where-only implementations identified in D3 still fail the head-occurrence condition of `implementationOK`, so the separate full `programOK Sol.Std.program` still evaluates to `false`. The catalog used by D4 asks only for checked bodies, distinct function owners and distinct trait IDs. [Checks](Checks.lean) · [ComparisonCatalog](Choices.lean) · [Loaded catalog check](../../../Scratch/D5Catalog.lean) · [Where-only check](../../../Scratch/D3Std.lean)
+
+### Admission and outstanding hypotheses
+
+`ExclusionLaws p` has the two method fields above. Its `selection` projection supplies D4 at each shared prefix. `FaultCatalog` checks the same catalog properties under `.withFaults`. `CoveredFrame` requires source admission, agreement with the program signatures, a unique ledger and `d.Covers c`. `CoveredDispatch` supplies signatures, ledger and coverage to operators and coercions. Catalog body and closure entry recover the frame from the successful premise. `BodyInvokes.returned` and `.unit` supply coverage themselves. [Admission](FaultAdmission.lean) · [Body rules](../../SourceSemantics/Dynamic/Evaluation.lean)
+
+| Potential overlapping pair in the current rules | What discharges it |
+|---|---|
+| `ExpressionFormEvaluates.indexFound` or `.indexDefault` with `ExpressionFormFaults.indexKeyType` | D0's `.withFaults` rejects raw `.index`. Array indexing and mapping-place projections remain admissible. Adding the proposed runtime key guard would allow a proof for the admitted raw read after relaxing this check. |
+| `ExpressionFormEvaluates.directCall` with `ExpressionFormFaults.directRequirements` | `faultFormOK` admits empty predicates or an empty result path. In the first case the requirement fault has no constructor. In the second `direct_produces_of_nil_path` supplies evidence for exactly the list the fault tests. `direct_excludes_requirements` closes the pair. The proposed fault-segment alignment would allow a broader check. |
+| `integerLiteral`, `fromIntegerLiteralBuiltin` or `CoercionStepExecutes.primitive` with an unavailable requirement | `literal_available` and `step_primitive` turn a proved requirement or sequence into produced evidence using `Covers`. Ledger uniqueness excludes unavailability. Method-backed literals use `int_available` on the selected evidence. |
+
+The corresponding rules are in [Evaluation.lean](../../SourceSemantics/Dynamic/Evaluation.lean) and [Fault.lean](../../SourceSemantics/Dynamic/Fault.lean). The two raw-form conflicts use executable admission. Coverage is a named frame premise. The exact-fault decision contributes no hypothesis to this success theorem.
+
+### Modules and induction
+
+| New module | Lines | Theorems and role |
+|---|---:|---|
+| [Selection](Selection.lean) | 114 | `direct_dictionary_eq`, `local_selection_lookup_eq`, `generalized_action_eq`, `selectionLaws`. |
+| [FaultAdmission](FaultAdmission.lean) | 130 | `sourceOK_success`, `definitionOK_success`, `programOK_success`, the value/list/entry and heap projections, `FaultCatalog.success`, `CoveredFrame.extend`, `ExclusionLaws.selection`, `direct_excludes_requirements`. |
+| [FaultCalls](FaultCalls.lean) | 145 | Availability, method dispatch, primitive coercion, builtin, global, closure and body exclusion. |
+| [FaultExpressions](FaultExpressions.lean) | 142 | Occurrence and generalized-local inversion, direct and indirect calls, method calls and method-backed literals. |
+| [FaultForms](FaultForms.lean) | 96 | Operators, conditionals, members, arrays, bounds and element references. |
+| [FaultPlaces](FaultPlaces.lean) | 83 | `ordinary` and `element` distinguish ordinary traversal from a final element projection, compare the same cell and index, and exclude all place faults. |
+| [FaultStatements](FaultStatements.lean) | 109 | `site` rules out a missing or differently shaped statement. The subsequent lemmas handle lets, assignments, conditionals, match arms and loop entry. |
+| [FaultControl](FaultControl.lean) | 92 | Statement and function sequencing, implicit return, and exit, repetition and post clauses of both loops. |
+| [Exclusion](Exclusion.lean) | 448 | Twenty structurally recursive `*_determines` theorems and `program_determines`. |
+| [ExclusionFamily](ExclusionFamily.lean) | 87 | `exclusionFamily` collects all 21 results. `program_excludes_fault` exposes the negative projection directly. |
+
+D1's existing check and D3's transport, entry and preservation proofs are parameterized by `FormAdmission`. The default selects D4's success-only mode. The D5 modules explicitly select the strict mode, then project its checks to D4 through `FaultCatalog.success`, `heapOK_success` and the frame/value projections. The mutual family has 105 success constructors and 164 fault constructors on this merge. Each `*_determines` uses D4 for `agrees` and inducts on the first success for `safe`. Before a later child, D3 supplies the next admitted heap and values. The assignment and snapshot fields specialize to the actual compound and bit-not operators, for which fault judgments exist. D4 continues to cover generic functional callbacks. D5 compares any fault reason, final heap and, for fault judgments returning it, final context. The EVM state participates through whole-heap equality. [Checks](Checks.lean) · [Preservation](Preservation.lean) · [Mutual induction](Exclusion.lean) · [Update rule lemmas](Operators.lean)
+
+**L2 integration.** Add `FaultStatements.assembly` and one success branch in `statement_determines`. After the occurrence and local word reads agree, apply L2's lemma excluding a completed Yul block and a halt at any two fuels. The other statement cases already discriminate the competing form through `Site`. D3's `statement_preserves` needs the admitted word writeback, and D4's `statement_functional` and `StatementCases.assembly` need equal whole heaps on two successes. The public family types already quantify over the enlarged judgments and every fault constructor. [Statement cases](FaultStatements.lean) · [Mutual proof](Exclusion.lean) · [Yul fuel stability](../../Evm/Yul/Fuel.lean)
+
+No further success–fault overlap surfaced on admitted inputs. The method-origin and where-only substitution proofs remain with D2 and the owner. The broader raw-form contract and the public status of exact faults remain open. Fault-against-fault comparison and the evaluator corollary are outside D5.
+
+The ten new Lean modules total 1,446 lines. Eight existing Lean modules grew by 55 lines net. The targeted `lake build --wfail` passed (271 jobs), the full build passed (1,356 jobs), and `node scripts/check-kernel.mjs` verified the kernel policy. Lean checked the loaded catalogs and their conditional families, and checked the program and sequence projections with independent candidate fault heaps and contexts. The 110 declarations audited by `#print axioms` reported only `propext`, `Classical.choice` and `Quot.sound`. [Catalog proofs](../../../Scratch/D5Catalog.lean) · [Public projection checks](../../../Scratch/D5Use.lean) · [Axiom audit](../../../Scratch/D5Axioms.lean)

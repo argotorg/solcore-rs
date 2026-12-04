@@ -28,13 +28,39 @@ def directLayoutOK (predicates : List ProgramPredicate) (ids : List RequirementI
 theorem directLayoutOK_iff : directLayoutOK predicates ids path = true ↔ predicates = [] ∨ path = [] ∨ ids.Nodup := by
   simp [directLayoutOK, or_assoc]
 
-def successFormOK (form : ExpressionForm) (ids : List RequirementId) (path : List CoercionStep) : Bool :=
+/-- The default preserves the success-only API. D5 selects the stricter policy locally. -/
+class FormAdmission where
+  compareFaults : Bool
+
+abbrev FormAdmission.successOnly : FormAdmission := ⟨false⟩
+abbrev FormAdmission.withFaults : FormAdmission := ⟨true⟩
+instance : FormAdmission := .successOnly
+
+def admittedFormOK [policy : FormAdmission] (form : ExpressionForm) (ids : List RequirementId) (path : List CoercionStep) : Bool :=
   match form with
-  | .call _ _ (.declaration i) => directLayoutOK i.predicates ids path
+  | .call _ _ (.declaration i) =>
+    if policy.compareFaults then i.predicates.isEmpty || path.isEmpty else directLayoutOK i.predicates ids path
+  | .index .. => !policy.compareFaults
   | _ => true
 
+abbrev successFormOK := @admittedFormOK .successOnly
+abbrev faultFormOK := @admittedFormOK .withFaults
+
+theorem admittedForm_success [policy : FormAdmission] (ok : admittedFormOK form ids path) : successFormOK form ids path := by
+  cases form <;> try rfl
+  case call res =>
+    cases res <;> try rfl
+    case declaration i =>
+      change directLayoutOK i.predicates ids path = true
+      change (if policy.compareFaults then i.predicates.isEmpty || path.isEmpty else directLayoutOK i.predicates ids path) = true at ok
+      split at ok
+      · exact Bool.or_eq_true_iff.mpr (.inl ok)
+      · exact ok
+
+variable [policy : FormAdmission]
+
 def nodeOK : Node → Bool
-  | .expression n => successFormOK n.form n.requirements n.coercions
+  | .expression n => admittedFormOK n.form n.requirements n.coercions
   | .statement n => statementBindersOK n.form
 
 def sourceOK (s : TypedSource) : Bool :=
@@ -53,8 +79,11 @@ theorem expression_eq {id : ExpressionId} (good : sourceOK s = true)
   let unique := (sourceOK_iff.mp good).1
   Option.some.inj ((lookupExpression?_complete unique ha).symm.trans (lookupExpression?_complete unique hb))
 
+theorem admittedForm_of_contains {id : ExpressionId} (good : sourceOK s) (mem : ContainsExpression s id n) :
+    admittedFormOK n.form n.requirements n.coercions := (sourceOK_iff.mp good).2 _ mem.1
+
 theorem successForm_of_contains {id : ExpressionId} (good : sourceOK s) (mem : ContainsExpression s id n) :
-    successFormOK n.form n.requirements n.coercions := (sourceOK_iff.mp good).2 _ mem.1
+    successFormOK n.form n.requirements n.coercions := admittedForm_success (admittedForm_of_contains good mem)
 
 theorem statement_eq {id : StatementId} (good : sourceOK s = true)
     (ha : ContainsStatement s id a) (hb : ContainsStatement s id b) : a = b :=
@@ -75,9 +104,11 @@ theorem forItems_of_contains {id : StatementId} {cond : ExpressionId} (good : so
 
 def ledgerOK (rows : List SolvedRequirement) : Bool := decide (rows.map (·.id)).Nodup
 
+omit policy in
 theorem ledgerOK_iff {rows : List SolvedRequirement} : ledgerOK rows = true ↔ (rows.map (·.id)).Nodup :=
   decide_eq_true_iff
 
+omit policy in
 theorem ledgerOK_context {c : SourceSemantics.Context} (good : ledgerOK c.solvedRequirements = true) :
     RequirementIdsUnique c := ledgerOK_iff.mp good
 
@@ -95,6 +126,7 @@ def implementationOK (i : ProgramImplementationSignature) : Bool :=
   decide (i.methods.map (·.name)).Nodup &&
     i.parameters.all ((TypedTraitResolution.predicateParameters i.head).contains ·)
 
+omit policy in
 theorem implementationOK_iff {i : ProgramImplementationSignature} : implementationOK i = true ↔
     (i.methods.map (·.name)).Nodup ∧
     ∀ x ∈ i.parameters, TypeParameterOccursInPredicate x i.head := by

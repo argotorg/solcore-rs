@@ -6,6 +6,8 @@ namespace Solcore.Prove.Determinism
 
 open Frontend Frontend.SourceInference SourceSemantics SourceSemantics.Dynamic
 
+variable [policy : FormAdmission]
+
 def outcomeOK : ControlOutcome → Prop
   | .returned v => valueOK v
   | _ => True
