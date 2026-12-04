@@ -528,3 +528,114 @@ python3 Scratch/Impact.py --names --missing
 ```
 
 Only the proposed `sourceDeterminate` in the statement experiment has a `sorry` body. The representative proof and counterexamples are independent of that declaration. [Compiler-accepted dispatch witness](../../../Scratch/Dispatch.lean) · [Raw counterexamples](../../../Scratch/Counterexamples.lean) · [Statement proof](../../../Scratch/Branch.lean) · [Executable checks and signatures](../../../Scratch/Statements.lean) · [Constructor users](../../../Scratch/Impact.py)
+
+## D1 as built
+
+Five modules provide 76 public theorems in 719 lines of Lean. The functionality and exclusion lemmas compare derivations at fixed inputs. The storage conclusions include the entire `Heap`. For a source transaction or a short circuit the caller supplies hypotheses about the particular children of its first derivation. This lets D4 use structural induction without assuming global expression determinism.
+
+**Checks** lives in `Solcore.Prove.Determinism`. Its `sourceOK` checks occurrence IDs and the binders of initialized lets, including both for-loop headers. Its `programOK` checks catalog keys, implementation head occurrences and every retained definition. They are the policy-independent parts of the earlier parameterized checks. `ProgramFacts.functionBodies` and `ProgramFacts.methodBodies` give `definitionOK` for each member. All uniqueness conclusions apply to existing members. Structural recursion on values, lists and mapping entries lets plain Lean `decide` discharge checks on nested concrete values. [Checks.lean](Checks.lean) · [Closed examples](../../../Scratch/D1.lean)
+
+| Theorem | What the caller gets |
+|---|---|
+| `binderOK_iff` | Every quantified variable occurs free in the scheme body. |
+| `sourceOK_iff` | `NodeOccurrencesUnique` and a passing binder check for each node. |
+| `occurrence_eq` | Two table members with the same category-erased occurrence ID are equal. |
+| `expression_eq` | Two `ContainsExpression` witnesses at one ID select the same expression node. |
+| `statement_eq` | Two `ContainsStatement` witnesses at one ID select the same statement node. |
+| `statementBinders_of_contains` | A selected statement passes its form's binder check. |
+| `forItems_of_contains` | Every initializer and post item in a selected loop passes `itemOK`. |
+| `ledgerOK_iff` | The ledger's sequence of row IDs is duplicate-free. |
+| `ledgerOK_context` | The context satisfies `RequirementIdsUnique`, the premise of `contains_unique`. |
+| `definitionOK_iff` | The body's source passes and its ledger IDs are duplicate-free. |
+| `ledger_eq` | Two rows of a checked definition with the same ID are equal. |
+| `implementationOK_iff` | Method names are unique within the implementation and every declared parameter occurs in its head. |
+| `programOK_sound` | All catalog, implementation and body facts are available in `ProgramFacts`. |
+| `ProgramFacts.function_eq` | A top-level body owner determines the function definition. |
+| `ProgramFacts.method_eq` | A method definition ID determines the method definition. |
+| `ProgramFacts.trait_eq` | A trait ID determines the trait signature. |
+| `ProgramFacts.implementation_eq` | An implementation ID determines the implementation signature. |
+| `ProgramFacts.namedMethod_eq` | A name in a fixed implementation determines its method signature. |
+| `ProgramFacts.parameter_occurs` | A parameter of a catalog member has a semantic `TypeParameterOccursInPredicate` witness. |
+| `valuesOK_iff` | Each member of the value list passes `valueOK`. |
+| `entriesOK_iff` | Each mapping entry's key and value pass `valueOK`. |
+| `valueOK_sound` | Every closure reachable as data through `ContainsClosure` has a checked source. |
+| `heapOK_iff` | Every cell's ordinary value passes and each generalized descriptor has a checked binder and source. |
+| `heapOK_read` | A `Heap.Reads` derivation supplies those same facts about the selected cell. |
+
+**Storage** and the remaining modules put theorems on their relations in `Solcore.SourceSemantics.Dynamic`. The write proof aligns the previous cell using `Heap.Reads.functional`, then compares the replacement lists. All four heap constructors copy the input's EVM state through their record update. The post-L1 scratch witnesses use `{ evm := default }` for an empty heap. [Storage.lean](Storage.lean) · [Heap.Writes.intro and the three allocation rules](../../SourceSemantics/Dynamic/Heap.lean)
+
+| Theorem | Equal outputs |
+|---|---|
+| `Heap.CellsWrite.functional` | The replacement cell list at a fixed index. |
+| `Heap.Writes.functional` | The whole heap after a write. |
+| `Heap.Allocates.functional` | The fresh location and heap of an ordinary cell. |
+| `Heap.AllocatesGeneralized.functional` | The fresh location and heap of a generalized closure. |
+| `Heap.AllocatesCopy.functional` | The fresh location and heap of a copied cell. |
+| `BindersAllocate.functional` | The final environment and heap after left-to-right allocation. |
+| `ResolvedPlaceWrites.functional` | The rebuilt root and final heap, given a functional leaf modifier. |
+| `PlaceAssignment.functional` | The root and heap for functional expression and combine callbacks. |
+| `PlaceSnapshotUpdate.functional` | The root and heap for functional expression and snapshot callbacks. |
+| `NewArrayDefault.functional` | The default element and heap, including the nested-array allocation. |
+| `SourcePlaceAssignment.intro_functional` | The root and heap after comparing the target, RHS and combine result at the captured leaf. |
+| `SourcePlaceSnapshotUpdate.intro_functional` | The root and heap after comparing the target and its snapshot modifier. |
+
+**Operators** proves success and fault case lemmas for short circuits, plain and compound assignment, and bit-not updates. The choice of rule for fixed-width arithmetic follows the resolved target type. [Operators.lean](Operators.lean) · [Expression and assignment rules](../../SourceSemantics/Dynamic/Evaluation.lean) · [Operand and transaction faults](../../SourceSemantics/Dynamic/Fault.lean)
+
+| Theorem | What the caller gets |
+|---|---|
+| `ShortCircuits.excludes_invalid` | A short-circuiting left operand passes the Boolean shape guard. |
+| `EvaluatesRightOperand.excludes_invalid` | A left operand that permits right evaluation passes the left operand guard. |
+| `ExpressionFormEvaluates.binaryShortCircuit_functional` | Comparing the left child fixes the result and heap and excludes the competing right branch. |
+| `ExpressionFormEvaluates.binaryShortCircuit_excludes_fault` | Left-child comparison and exclusion rule out every binary form fault. |
+| `AssignmentValueApplies.functional` | Plain assignment or a primitive compound operation fixes the new leaf. |
+| `AssignmentValueApplies.excludes_invalid` | A successful primitive assignment excludes invalid operands. |
+| `CompoundAssignmentApplies.binaryValue` | A compound spelling with a binary counterpart implements `BinaryValueApplies` at the target type. |
+| `CompoundAssignmentApplies.functional` | The compound result is unique, including checked, unchecked and shift operations. |
+| `CompoundAssignmentApplies.excludes_invalid` | A compound success excludes the uninitialized and invalid-pair rules. |
+| `CompoundAssignmentApplies.excludes_panic` | A compound success excludes every panic code at that target type. |
+| `BitNotAssignmentApplies.initialized` | A successful bit-not assignment requires a present snapshot. |
+| `BitNotAssignmentApplies.unaryValue` | The result on that snapshot agrees with the type-indexed unary operation. |
+| `BitNotAssignmentApplies.functional` | The snapshot fixes the bit-not result. |
+| `BitNotAssignmentApplies.excludes_invalid` | The selected value cannot justify an invalid unary operand. |
+| `ResolvedPlaceWrites.modified_leaf` | A successful write using a snapshot-only operation supplies a leaf that satisfies it. |
+| `ResolvedPlaceWrites.excludes_projectionFault` | A structural fault on the same current root excludes the write. |
+| `SourcePlaceResolves.valueType_eq` | The resolved target's value type equals the source place's type. |
+| `SourcePlaceAssignment.intro_excludes_fault` | Target and RHS child hypotheses exclude all five assignment fault rules for the actual compound operator. |
+| `SourcePlaceSnapshotUpdate.intro_excludes_bitNotFault` | Target child hypotheses exclude all three bit-not assignment fault rules. |
+
+**Views** covers arrays, slices and control restoration. [Views.lean](Views.lean) · [View, slice and control rules](../../SourceSemantics/Dynamic/Evaluation.lean)
+
+| Theorem | What the caller gets |
+|---|---|
+| `ViewLength.functional` | One length for a given heap and view. |
+| `ViewReads.functional` | One element at a given position, including through nested slices. |
+| `ViewReads.excludes_outOfBounds` | A successful read excludes both an outer and an inner bounds failure. |
+| `ViewLength.array_excludes_outOfBounds` | A position below the length of an array reference excludes a bounds failure. |
+| `ViewCopies.functional` | Copying the same range fixes the entire element list. |
+| `SliceBounds.functional` | The start and stop IDs and evaluated bounds fix both endpoints at a given count. |
+| `SliceBounds.word_of_mem` | Every supplied bound used by a successful choice is a word. |
+| `SliceBounds.excludes_outOfBounds` | Ordered endpoints within the base exclude a competing bounds panic. |
+| `TerminalControl.ne_fallthrough` | A terminal outcome differs from fallthrough in every environment. |
+| `TerminalControl.restore` | A terminal outcome stays terminal after restoring the outer environment. |
+| `restoreControl_eq_fallthrough_iff` | Restored fallthrough comes exactly from inner fallthrough and carries the outer environment. |
+
+**Patterns** uses structural mutual recursion on a single match derivation, generalizing the competing bindings and suffix. [Patterns.lean](Patterns.lean) · [PatternInstructionMatches and MatchCasesSelect](../../SourceSemantics/Dynamic/Primitive.lean) · [PatternMalformed and MatchCasesPatternFault](../../SourceSemantics/Dynamic/Fault.lean)
+
+| Theorem | What the caller gets |
+|---|---|
+| `PatternInstructionMatches.functional` | A value and prefix program determine the bindings and unconsumed suffix. |
+| `PatternInstructionsMatch.functional` | The same result for a vector of values, preserving binding order. |
+| `PatternInstructionMatches.consumes` | A successful instruction has a structural skip to exactly its suffix. |
+| `PatternInstructionsMatch.consumes` | A successful vector skips exactly its length in pattern trees. |
+| `PatternMatches.functional` | A complete source pattern fixes its bindings. |
+| `PatternMatches.excludes_nonmatch` | A matched source pattern excludes its explicit non-match. |
+| `PatternMatches.excludes_malformed` | A match excludes both a missing representation and a malformed prefix. |
+| `PatternDoesNotMatch.excludes_malformed` | A well-delimited non-match also excludes both malformation rules. |
+| `MatchCasesSelect.functional` | The first matching arm and bindings, default body or no-branch result are unique. |
+| `MatchCasesSelect.excludes_patternFault` | A completed selection excludes a malformed arm on the same ordered search. |
+
+**Reused proofs.** The checks use `lookupExpression?_complete`, `lookupStatement?_complete`, `StructuralSubstitution.eq_of_mem_of_mapped_nodup`, `TypedTraitResolution.mem_predicateParameters_iff` and `Heap.Reads.member`. Storage and assignment reuse `Heap.Reads.functional`, `RootInitialValue.functional`, `ProjectionsUpdate.functional`, `PlaceResolves.functional` and `ProjectionsFaults.excludes_update`. The operator proofs reuse `ShortCircuits.functional`, `ShortCircuits.excludes_right_operand`, `CompoundAssignmentApplies.eq_of_plain`, primitive and type-indexed application functionality, invalid-operand exclusions and `BinaryValuePanics.excludes_value`. Patterns reuse `ValuesPack.injective_of_length_eq` at the tuple's fixed arity, `MatchPatternSourceRepresents.rootArity_unique` and `PatternInstructionDoesNotMatch.excludes`. The public storage theorems in the table are new. [Place.lean](../../SourceSemantics/Dynamic/Place.lean) · [Primitive.lean](../../SourceSemantics/Dynamic/Primitive.lean) · [Preservation.lean](../../SourceSemantics/Dynamic/Preservation.lean)
+
+**Two details for D4 and D5.** `SourcePlaceAssignmentFaults.panic` uses `target.valueType`. The successful `StatementExecutes.assignValue` uses `place.type`. Both `SourcePlaceResolves.intro` and `.element` set the former to the latter. A projected write returns the rebuilt root, so the exclusion proof extracts the modified leaf before comparing the arithmetic. Also, `ViewLength.slice` reports the outer length even for a forged slice. A length-one slice starting at zero over a length-zero slice has `ViewOutOfBounds.inner` at zero. The length-only exclusion used by `ExpressionFormEvaluates.elementRef` therefore takes an array reference. The read-based exclusion works for every view. [Evaluation.lean](../../SourceSemantics/Dynamic/Evaluation.lean) · [Fault.lean](../../SourceSemantics/Dynamic/Fault.lean) · [Checked slice example](../../../Scratch/D1.lean)
+
+All D1 leaves are proved. The method-origin condition, raw-form comparison policy for index and direct-call expressions, and public exact-fault comparison belong to later packages pending the owner's decisions. D1's `programOK` accepts the compiler-accepted D0 dispatch example with its two different results. If the owner restricts raw forms for fault exclusion, that check also needs to cover source code carried by incoming closures and generalized cells. [Dispatch witness](../../../Scratch/Dispatch.lean)
