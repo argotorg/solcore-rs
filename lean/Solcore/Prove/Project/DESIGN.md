@@ -24,13 +24,15 @@ prelude and wraps the ordinary loader with regeneration guidance. The ordinary
 loader checks the document's format and hash and the dependency's name and hash.
 It accepts at most one dependency.
 
-`solcore_check_std` reads the hash of `Sol.Std` in the loader's imported `libraries`
-extension and reports both hashes on mismatch. It never reads the project's
-`std.k.json` or registers a second std. `Solcore.Prove.Std` is the stable module
-for the shipped std and its future laws. For now it imports the load-only test
-module `Solcore.Prove.Load.Test.Std`. After LOAD lands, move the std document to
-`Solcore/Prove/Std/std.k.json` and its load to `Solcore/Prove/Std.lean`, then have
-the loader tests import `Solcore.Prove.Std`. The generated imports stay the same.
+`solcore_check_std` compares the generated hash with the imported `Sol.Std`.
+`Solcore.Prove.Std` ships the load of `Std/std.k.json` and its kernel-checked
+`Sol.Std.faultCatalog`. The generated std module re-exports both.
+
+`solcore_load_project` states `<NS>.faultCatalog` for an admitted program.
+A refusal leaves the program available and reports the first failing body and
+form. Replay the diagnostic with `#solcore_admission Sol.Main`. For a custom
+source layout, use `#solcore_admission Sol.Main from "../src"` with the root
+of the reported library's source files, relative to the Lean file.
 
 The PoC `proofs/lakefile.toml` has a local `[[require]]` on `solcore-lean`, with
 `path` relative to `proofs/`. The `Main` library owns the user's `Main.lean` in

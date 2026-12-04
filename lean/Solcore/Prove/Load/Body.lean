@@ -133,6 +133,8 @@ structure BodyContext where
 structure BodyState where
   nodes : Array Node := #[]
   ledger : Array SolvedRequirement := #[]
+  /-- Exclusive node counts after each outer K statement, including expanded sugar. -/
+  statementEnds : Array Nat := #[]
   /-- The types of the source binders in the current lexical scope. -/
   types : Std.HashMap Nat Ty := {}
   /-- One more than the greatest local the document names. -/
@@ -696,12 +698,16 @@ def readStatement (context : BodyContext) : Nat → Json → B (List StatementId
           placeStatement context (← reserve context) form
       | other => bad s!"no statement is of kind {other}"
 
-def readStatements (context : BodyContext) : Nat → List Json → B (List StatementId)
-  | 0, _ => bad "a body is nested too deep"
-  | fuel + 1, jsons => do
+def readStatements (context : BodyContext) (fuel : Nat) (jsons : List Json)
+    (recordEnds : Bool := false) : B (List StatementId) :=
+  match fuel with
+  | 0 => bad "a body is nested too deep"
+  | fuel + 1 => do
       let mut ids : List StatementId := []
       for json in jsons do
         ids := ids ++ (← readStatement context fuel json)
+        if recordEnds then
+          modify fun s => { s with statementEnds := s.statementEnds.push s.nodes.size }
       pure ids
 
 /-- The clauses of a loop's initializer or post step: each a `let`, an expression or an
@@ -748,8 +754,8 @@ def numberHiddenScrutinees (first : Nat) : Node → Node
 
 /-- The body of a function with the head `head`, owned by `owner`: the function itself, or
 its impl for a method. `fuel` bounds the nesting of the body and of each type in it. -/
-def readBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
-    (fuel : Nat) (statements : List Json) : D BodyDefinition := do
+def readBodyWithPositions (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
+    (fuel : Nat) (statements : List Json) : D (BodyDefinition × Array Nat) := do
   let context : BodyContext := {
     catalog
     owner
@@ -766,9 +772,9 @@ def readBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head : Functi
   let initial : BodyState := {
     types := inputs.foldl (fun types binder =>
       types.insert binder.id.binderIndex binder.scheme.body) {} }
-  let (roots, state) ← (readStatements context fuel statements).run initial
+  let (roots, state) ← (readStatements context fuel statements true).run initial
   let first := head.parameters.length + state.locals
-  pure {
+  pure ({
     owner
     type := functionType head.parameters head.returnType
     resultType := head.returnType
@@ -778,7 +784,11 @@ def readBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head : Functi
       owner
       inputs
       roots := roots.map .statement
-      nodes := state.nodes.toList.map (numberHiddenScrutinees first) } }
+      nodes := state.nodes.toList.map (numberHiddenScrutinees first) } }, state.statementEnds)
+
+def readBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
+    (fuel : Nat) (statements : List Json) : D BodyDefinition :=
+  Prod.fst <$> readBodyWithPositions catalog owner head fuel statements
 
 /-- The structural checks the inference makes of a source it produced, on a loaded body:
 the reason of the first that fails. -/
