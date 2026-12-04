@@ -13,12 +13,16 @@ constants and facts proofs name. Numbers below are for std's document of the pro
    extension, as the prototype's). Any mismatch is an error and nothing is added.
 3. Build Lean values of the real types (`ProgramFunctionSignature`, `TypedSource`, …) in
    `Except`: `bad` (the document is wrong: dangling name, wrong arity; an error) or `form` (a
-   form the Lean side cannot write: that definition is left out, with the reason).
+   form the Lean side cannot write: that definition is left out, with the reason). This is
+   `readLibrary : Option Library → Json → D Library` (`Library.lean`), a plain function that
+   runs outside the command too. Every reader is structural on a fuel argument: `Lean.Json`
+   is a nested type, and the kernel check's roots allow no other kind of recursion.
 4. Run `validateSourceGraph`, `validateSourceLocalIdentities` and
    `validateSourceRequirementOwnership` on each body's value. A failing body is left out with
    the validator's error as its reason; the tests pin that the fixtures have none.
-5. Turn the values into terms with `ToExpr` (55 types derive it unchanged; `ProgramPredicate`
-   and the evidence type are written by hand) and add definitions with `addDecl`.
+5. Turn the values into terms with `ToExpr` (64 types derive it; the identity, the span, the
+   syntax nodes, `ProgramPredicate` and the evidence type are written by hand) and add
+   definitions with `addDecl`.
 
 ### Constants
 
@@ -28,16 +32,17 @@ identifier (`Sol.Std.std.«impl#Num<$0>».fromInteger`). std's 784 names stay di
 
 | Constant | Type | For |
 | --- | --- | --- |
-| `<def>.id` | `Resolved.DeclarationId` (`ProgramImplMethodId` for an impl's method) | every cataloged definition |
-| `<def>.signature` | the catalog's entry (`ProgramDataSignature`, `ProgramTraitSignature`, `ProgramImplementationSignature`, `ProgramFunctionSignature`, `ProgramImplMethodSignature`) | the same |
+| `<def>.id` | `Resolved.DeclarationId` (`ProgramImplMethodId` for an impl's method) | every definition with an identity, left-out ones too; every method of a loaded impl |
+| `<def>.signature` | the catalog's entry (`ProgramDataSignature`, `ProgramTraitSignature`, `ProgramImplementationSignature`, `ProgramFunctionSignature`, `ProgramImplMethodSignature`) | every definition with a signature; an impl names its methods' constants |
 | `<fn>.requirements` | `List SolvedRequirement` | every loaded body |
 | `<fn>.source` | `TypedSource` | the same |
 | `<fn>.definition` | `FunctionDefinition` or `MethodDefinition`, naming the two above | the same |
-| `<fn>.numbered` | theorem: node `k` of `<fn>.source` has occurrence `⟨owner, k⟩` | the same |
+| `<fn>.numbered` | theorem `Numbered <fn>.requirements <fn>.source`: node `k` has occurrence `⟨owner, k⟩` and row `k` has requirement `k` | the same |
 | `Sol.Std.module` | `Workspace.ModuleId` | the library |
-| `Sol.Std.signatures`, `Sol.Std.program` | `ProgramSignatures`, `Program`: literal lists of the constants above | the library |
-| `Sol.Std.sorted` | theorems: each catalog list's ids are of `Sol.Std.module` with increasing index | the library |
-| `Sol.Std.names`, `Sol.Std.leftOut` | `List (String × Resolved.DeclarationId)`, `List (String × String)` | the name table; what is left out, with reasons |
+| `Sol.Std.program` | `Program`: literal lists of the constants above | the library |
+| `Sol.Std.sorted` | theorem `ProgramSorted Sol.Std.module Sol.Std.program`: each catalog list's ids, and the loaded functions' owners, are of the module at increasing indices | the library |
+| `Sol.Std.names`, `Sol.Std.leftOut` | `List (String × Resolved.DeclarationId)`, `List (String × String × String)` (name, kind, reason) | the name table; what is left out |
+| `Sol.Main.own`, `Sol.Main.program`, `Sol.Main.extends`, `Sol.Main.module_ne` | section 2 | a library loaded on another |
 
 Every id, the module, the empty span and the empty syntax nodes are written as references to
 constants, never repeated as literals. The same tables are kept in the environment extension
@@ -80,7 +85,10 @@ What follows from it:
 - Deciding the evaluator's tests whole in the kernel (several 480-entry searches for each call
   node) would take minutes for the PoC: L5 rewrites lookups with lemmas.
 
-Expected for std in step 2: 4 to 6 s to elaborate, an olean of 3 to 5 MB.
+Measured in step 2 on the fixtures: the file that loads std takes 2.7 s (imports 0.7 to
+1.2 s, reading and building the terms 0.8 s in the interpreter, the kernel 0.8 s for 3,000
+constants with the numbering facts) and its olean is 4.5 MB; the file that loads ERC20's main
+on it takes 1.3 s, 0.7 MB. The tests on the loaded constants (60 facts) take 0.7 s.
 
 ## 2. A second library on top of std's
 
@@ -98,10 +106,18 @@ structure Program.Extends (base program : Program) : Prop where  -- each list a 
 theorem Sol.Main.extends : Sol.Std.program.Extends Sol.Main.program  -- by `extends_extend`
 ```
 
-with reflexivity, transitivity, and the transfers: membership, a successful `find?`,
-`resolutionRules` (the builtin rules, then a prefix). A lookup by an id of the other module
-skips the base's list by one cheap comparison (`sorted`). Only a chain of dependencies loads
-(main on std; a library with two independent dependencies is refused, as in the prototype).
+with reflexivity, transitivity, and the transfers: membership (`function_mem`,
+`definition_mem`, `method_mem`, or a list's field), a successful `find?` (`trait?`,
+`implementation?`, `dataType?`, or `find?_of_prefix` on a list's field), `resolutionRules`
+(the builtin rules, then a prefix).
+
+`Sol.Main.own` is main's own program, with `Sol.Main.sorted : ProgramSorted Sol.Main.module
+Sol.Main.own`, and `Sol.Main.module_ne : Sol.Main.module ≠ Sol.Std.module`. With the two
+`sorted` facts and `module_ne`, `Sorted.find?_append_own` finds one of main's own entries in
+main's program from its position in `own` (the search passes over std's list without a
+comparison of entries), and `Sorted.nodup_append` gives that no identity occurs twice in a
+list of main's program. Only a chain of dependencies loads (main on std; a library with two
+independent dependencies is refused, as in the prototype).
 
 ## 3. Section 11 of the spec
 
@@ -163,45 +179,64 @@ skips the base's list by one cheap comparison (`sorted`). Only a chain of depend
 
 ## 5. Left out, and tests
 
-Expected under the spec's rules (step 2 pins the real counts):
+What the two fixtures give, pinned by the tests:
 
 | | signatures | bodies loaded | wait for assembly (L3b) | bodies left out |
 | --- | --- | --- | --- | --- |
-| std | 462 of 480 functions, 203 of 217 impls, all adts and traits | 363 | 82 | 17: 15 string literal, 1 `super` evidence, 1 refused by the writer |
-| ERC20's main | 19 functions, 1 impl, 1 adt | 14 | 2 | 3: 2 string literal, 1 `invokable` evidence |
-| the 76 reached | 76 | 62 | 14 | 0 |
+| std | 462 of 480 functions (197, and 265 methods), 203 of 217 impls, all 34 adts and 53 traits | 363 (115 and 248 methods) | 82 | 17: 15 string literal, 1 `super` evidence, 1 refused by the writer |
+| ERC20's main | 19 functions, 1 impl, 1 adt | 14 | 3 | 2: 1 string literal, 1 use of a left-out impl of std (`ExecMethod`, an `invokable` assumption) |
+| the 76 reached by `mint`, `transferFrom`, `approve` | 76 | 62 | 14 | 0 |
 
 The 18 functions and 14 impls of std without a signature have `sum`, `invokable` or `Str` in
-it.
-`#solcore_left_out Sol.Std` prints each left-out name with its kind and reason; with `summary`
-it prints the count for each reason.
+it (9, 4 and 1 impls, with their 17 methods; 1 function). A body is said to wait for assembly
+only when nothing else keeps it out. `#solcore_left_out Sol.Std` prints each left-out name
+with its kind and reason; with `summary` it prints the count for each reason.
 
 Tests are Lean files under `Solcore/Prove/Load/Test/`, built by the library's glob as the
-evaluator's are, so no shared file changes: fixture copies of `std.k.json` and `erc20.k.json`
-and three small planted documents (wrong format, wrong stated hash, dangling name) with
-`#guard_msgs` on the refusal; a dependency loaded at another hash refused; counts as theorems
-by `rfl` and the left-out summary by `#guard_msgs`; lookups of a few named definitions and
-nodes as theorems by `rfl` or `decide`, through the positional lemmas and directly; `Extends`
-used to carry one std lookup to `Sol.Main.program`.
+evaluator's are, so no shared file changes:
+
+- `Std.lean`, `Main.lean`: the two loads alone, from `fixtures/std.k.json` and
+  `fixtures/erc20.k.json` (copies of the prototype's documents). A file that needs `Sol.Std`
+  or `Sol.Main` imports these.
+- `Loaded.lean`: counts as theorems by `rfl`, the left-out lists by `#guard_msgs`, named
+  definitions at their positions by `rfl`, lookups from a position through `Numbered` and
+  `ProgramSorted`, std's entries in every program that extends std's, one of main's own
+  through `find?_append_own`.
+- `Refused.lean`: planted documents with `#guard_msgs` on the refusal (wrong format, wrong
+  stated hash, dangling name, a dependency that is not loaded or is loaded at another hash, a
+  library loaded twice), and a planted pair of libraries that loads.
+- `Reader.lean`: `readLibrary` run by `#eval`: each of the three validators passes on every
+  loaded body, and the 76 reached functions are computed from the documents and counted.
 
 ## 6. Limits
 
 - The stated hash is compared with the document's `hash` field; the loader does not recompute
-  it from the content.
+  it from the content. Lake does not track the document: a changed document rebuilds its
+  loading file only because the hash in the line has to change with it.
 - The validators run on the values, not on the constants; the two are tied by the `ToExpr`
   instances (derived, two by hand), which the `rfl` tests exercise.
-- Size: about 1,800 lines of library and 300 of tests, beside the fixtures (850 KB).
+- A library is `std` or `main` (the module of an identity is made from the name; another
+  name is refused), on at most one other.
+- Forms the reader refuses though section 4's spec may write some of them: a lambda, a field
+  of one constructor (`project`), a method or builtin function that is not called, a
+  constructor with fields as a value, a call through `invokable`, a literal pattern at a
+  type that is not builtin. None occurs in a body of the two documents that is not left out
+  for another reason first.
+- `program.methods` has no `sorted` fact (a method's identity is an impl's and a position),
+  so that no two loaded methods share an identity is by evaluation today.
+- Contracts are not loaded (`contracts := []`; L3b); a contract has an identity and a name in
+  `names`.
+- The entry kept in the environment extension holds the library's catalog with that of the
+  library under it, so main's olean repeats std's signatures (0.7 MB).
+- Size: 2,400 lines of library and 470 of tests, beside the fixtures (910 KB).
 
-## 7. Questions for the main session
+## 7. Decisions of the main session (2026-12-04)
 
-1. `comptime` erased from types with the flags kept (difference 1), instead of the spec's
-   `.comptime t` and `returnComptime := false`?
-2. Default impls loaded as ordinary rules (difference 5)?
-3. The reader from JSON to values is recursive over `Lean.Json`, a nested type: `partial def`
-   in `Solcore/Prove/Load` (elaboration-time code only; `scripts/check-kernel.mjs` forbids the
-   word in its roots, of which `Solcore/Prove` is none), or fuel?
-4. Lookups by position with facts on demand (section 1), and who owns carrying laws to an
-   extending program: laws over every `p` extending std's with transfer lemmas, or a
-   monotonicity theorem of the judgments (section 3)?
-5. The Lean names (`Sol.Std.std.add.id`, …) and tests with an 827 KB fixture under
-   `Solcore/Prove/Load/Test/`: any objection?
+1. `comptime` is erased from every type and the flags are kept (difference 1).
+2. Default impls load as ordinary rules, with `isDefault` as the document says.
+3. The reader uses fuel: `Solcore/Prove` is a root of `scripts/check-kernel.mjs`.
+4. Lookups go by position with facts made on demand. Laws are stated for every `p` with
+   `Sol.Std.program.Extends p` and proved through the transfer lemmas; there is no
+   monotonicity theorem of the judgments in the PoC. How a law is stated and used is L5's.
+5. The Lean names and the fixtures under `Solcore/Prove/Load/Test/` stand; std's fixture is
+   to be replaced by the document of all of std when the writer has it.
