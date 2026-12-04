@@ -88,10 +88,10 @@ mutual
     | .member _ base selected =>
       let a := expression_preserves cat base src hp
       ⟨value_at selected a.1, a.2⟩
-    | .indexFound _ base index look =>
+    | .indexFound (base_evaluates := base) (index_evaluates := index) (lookup := look) .. =>
       let a := expression_preserves cat base src hp
       ⟨lookup_value look a.1, (expression_preserves cat index src a.2).2⟩
-    | .indexDefault _ base index _ deflt =>
+    | .indexDefault (base_evaluates := base) (index_evaluates := index) (defaulted := deflt) .. =>
       ⟨default_value deflt, (expression_preserves cat index src (expression_preserves cat base src hp).2).2⟩
     | .newArray _ len _ deflt alloc =>
       let elem := new_default deflt (expression_preserves cat len src hp).2

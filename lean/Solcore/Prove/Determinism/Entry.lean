@@ -55,14 +55,16 @@ theorem method_frame (cat : catalogBodiesOK p) (h : TraitMethodInstantiates p im
 
 theorem selected_frame (cat : catalogBodiesOK p) (h : MethodSelected p c ev t m tys ids b dict) :
     FrameAdmitted p b.context b.source := by
-  cases h with | intro _ _ _ _ _ _ _ _ _ _ _ inst _ _ => exact method_frame cat inst
+  cases h
+  apply method_frame cat
+  assumption
 
 theorem fromInteger_frame (cat : catalogBodiesOK p) (h : FromIntegerMethodSelected p c ev rid ty b dict) :
     FrameAdmitted p b.context b.source := by
-  cases h with
-  | intro _ _ _ _ _ _ mem _ _ _ src _ ctx _ _ =>
-    rw [ctx, src]
-    exact definition_frame (List.all_eq_true.mp (Bool.and_eq_true_iff.mp cat).2 _ mem) _ _
+  cases h
+  expose_names
+  rw [context_eq, source_eq]
+  exact definition_frame (List.all_eq_true.mp (Bool.and_eq_true_iff.mp cat).2 _ definition_mem) _ _
 
 theorem closure_frame (good : valueOK (.closure f)) (frame : ClosureFrame p f) :
     FrameAdmitted p f.context f.source :=
