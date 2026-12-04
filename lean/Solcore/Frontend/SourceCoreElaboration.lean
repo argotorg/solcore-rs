@@ -82,6 +82,7 @@ inductive UnsupportedStatement where
   | assignment
   | loop
   | loopControl
+  | assembly
   deriving Repr, BEq, DecidableEq
 
 /-- Statements whose control-flow meaning cannot be preserved before the end
@@ -2479,6 +2480,8 @@ private def lowerStatementsFuelWith {error : Type} (lift : Error → error)
     | .breakStmt
     | .continueStmt =>
         failWith lift site (.unsupportedStatement .loopControl)
+    | .assembly _ _ =>
+        failWith lift site (.unsupportedStatement .assembly)
 
 private def bindStagedIntegerInputsWith {error : Type}
     (lift : Error → error) (source : TypedSource) :
@@ -2606,6 +2609,8 @@ private def evaluateStagedIntegerStatementsFuelWith {error : Type}
     | .breakStmt
     | .continueStmt =>
         failWith lift site (.unsupportedStatement .loopControl)
+    | .assembly _ _ =>
+        failWith lift site (.unsupportedStatement .assembly)
 
 /-- Preserve the original call-free profile as a reusable call policy. -/
 def rejectCalls : CallElaborator Error :=
@@ -3475,6 +3480,8 @@ private def evaluateStagedValueStatementsFuelWith {error : Type}
     | .breakStmt
     | .continueStmt =>
         failWith lift site (.unsupportedStatement .loopControl)
+    | .assembly _ _ =>
+        failWith lift site (.unsupportedStatement .assembly)
 
 /-- Execute the Core-representable staged subset of one exact source
 specialization with an explicit whole-program direct-call policy.  Stable input

@@ -18,7 +18,8 @@ with Source. They cover parts of the language: the theorem for the complete comp
 - **EVM state.** A source heap also carries the EVM state of the running frame
   (`Dynamic.Heap.evm`). Nothing here relates it to Core: the relations between a source heap and a
   Core store read the heap's cells only, and the public theorems start at the empty heap with the
-  default state.
+  default state. The compiler refuses an assembly statement (`UnsupportedStatement.assembly`, and
+  `unsupportedStatement` in the flow lowering), so no theorem here is about one.
 
 The umbrella is [CoreLowering](../../Solcore/SourceSemantics/CoreLowering.lean). It also imports the
 parts of the source semantics that the SourceSemantics umbrella leaves out. A namespace names a

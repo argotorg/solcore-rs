@@ -895,15 +895,14 @@ theorem Shape.body_from_source {program : SourceSemantics.Program} {source : Typ
       have tenTrace := shape.ten.evaluates (program := program) evidence (phaseEnvironment shape base outer)
         (phaseHeap base none flag []) state.runtime.graph.nodeOccurrencesUnique tenTyped
       rw [shape.tenValue] at tenTrace
-      obtain ⟨wordHeap,wordTrace,wordAppend⟩ := fAtActive.invoke activeState wellFormed shape.wordCall
-        (.inl rfl) wordTyped tenTrace
+      obtain ⟨wordHeap,wordTrace,wordAppend,sameEvm⟩ := fAtActive.invoke_state activeState wellFormed
+        shape.wordCall (.inl rfl) wordTyped tenTrace
       obtain ⟨suffix,appendEq⟩ := wordAppend
       have wordHeapEq : wordHeap = phaseHeap base none flag suffix := by
-        have state := wordTrace.evm_eq
         cases wordHeap
-        simp only [phaseHeap,List.append_nil] at appendEq state ⊢
+        simp only [phaseHeap,List.append_nil] at appendEq sameEvm ⊢
         cases appendEq
-        cases state
+        cases sameEvm
         rfl
       rw [wordHeapEq] at wordTrace
       have keyTrace := shape.key.evaluates (program := program) evidence (phaseEnvironment shape base outer)
@@ -2491,15 +2490,14 @@ theorem Shape.body_from_source {program : SourceSemantics.Program} {source : Typ
       have tenTrace := shape.ten.evaluates (program := program) evidence (phaseEnvironment shape base outer)
         (phaseHeap base none flag []) state.runtime.graph.nodeOccurrencesUnique tenTyped
       rw [shape.tenValue] at tenTrace
-      obtain ⟨wordHeap,wordTrace,wordAppend⟩ := fAtActive.invoke activeState wellFormed shape.wordCall
-        (.inl rfl) wordTyped tenTrace
+      obtain ⟨wordHeap,wordTrace,wordAppend,sameEvm⟩ := fAtActive.invoke_state activeState wellFormed
+        shape.wordCall (.inl rfl) wordTyped tenTrace
       obtain ⟨suffix,appendEq⟩ := wordAppend
       have wordHeapEq : wordHeap = phaseHeap base none flag suffix := by
-        have state := wordTrace.evm_eq
         cases wordHeap
-        simp only [phaseHeap,List.append_nil] at appendEq state ⊢
+        simp only [phaseHeap,List.append_nil] at appendEq sameEvm ⊢
         cases appendEq
-        cases state
+        cases sameEvm
         rfl
       rw [wordHeapEq] at wordTrace
       have keyTrace := shape.key.evaluates (program := program) evidence (phaseEnvironment shape base outer)

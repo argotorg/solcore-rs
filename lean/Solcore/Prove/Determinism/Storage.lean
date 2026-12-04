@@ -3,22 +3,6 @@ import Solcore.SourceSemantics.Dynamic.Evaluation
 /-! Whole-heap identity for storage and the target-before-RHS write transaction. -/
 namespace Solcore.SourceSemantics.Dynamic
 
-theorem Heap.CellsWrite.functional {cells : List Cell} (first : CellsWrite cells index replacement left)
-    (second : CellsWrite cells index replacement right) : left = right := by
-  induction first generalizing right with
-  | head => cases second; rfl
-  | tail _ ih => cases second with | tail other => rw [ih other]
-
-theorem Heap.Writes.functional (first : Writes heap loc value left)
-    (second : Writes heap loc value right) : left = right := by
-  cases first with
-  | intro read write =>
-    cases second with
-    | intro otherRead otherWrite =>
-      cases read.functional otherRead
-      cases write.functional otherWrite
-      rfl
-
 theorem Heap.Allocates.functional (first : Allocates heap type value loc after)
     (second : Allocates heap type value loc' after') : loc = loc' ∧ after = after' := by
   cases first; cases second; exact ⟨rfl, rfl⟩

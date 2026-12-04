@@ -973,6 +973,7 @@ open CompatibleEncoding (bind_ok)
 def expanded : StatementForm → Bool
   | .returnStmt _ | .letDecl _ _ | .assignValue _ _ _ | .assignBitNot _ | .whileLoop _ _
     | .expression _ _ | .matchWith _ | .block _ | .ifThen _ _ _ | .forLoop _ _ _ _ | .breakStmt | .continueStmt => true
+  | .assembly _ _ => false
 
 /-- Exact compiler continuation after all initializer declarations are in scope. -/
 def forNext (policy : SourceCoreLoops.Policy) (source : TypedSource)
@@ -1425,6 +1426,7 @@ theorem of_accepted {policy : SourceCoreLoops.Policy} {source : TypedSource}
                     obtain ⟨tail, tailGenerated, _assigned⟩ := bind_ok accepted
                     obtain ⟨remaining⟩ := ih tailGenerated
                     exact ⟨.bitNotting read form statementType remaining whole⟩
+        | assembly _ _ => simp only [form] at accepted; cases accepted
 
 /-- The footer is retained once, around the exact recursively issued flow. -/
 structure Body (policy : SourceCoreLoops.Policy) (fuel : Nat) (source : TypedSource)

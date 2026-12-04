@@ -1,0 +1,424 @@
+import Solcore.Prove.Load.Command
+import Solcore.Prove.Tactic.Extension
+import Solcore.Prove.Tactic.Scope
+import Solcore.Prove.Tactic.Equations
+
+namespace Solcore.Prove.Tactic
+
+open Lean Meta Elab Command
+open Frontend Frontend.SourceInference SourceSemantics SourceSemantics.Dynamic Eval
+
+/-- A simp argument is a theorem applied to these named facts. Only the selected body's
+arguments are passed to the simplifier. -/
+abbrev Rules := Array (Array Name)
+
+structure Prepared where
+  body : Name
+  rules : Rules
+  function : Bool
+  base : Name
+
+initialize prepared : SimplePersistentEnvExtension Prepared (NameMap Prepared) ←
+  registerSimplePersistentEnvExtension {
+    addEntryFn := fun m e => m.insert e.body e
+    addImportedFn := fun modules => modules.foldl (fun m entries =>
+      entries.foldl (fun m e => m.insert e.body e) m) {} }
+
+private def keep (e : Expr) : Bool :=
+  match e with
+  | .const (.str _ last) _ =>
+    e.isConstOf ``Load.emptySpan || ["id", "signature", "definition", "program", "module"].contains last
+  | _ => false
+
+/-- Materialize small data in constructor form, stopping at the loader's named entries.
+Kernel reduction of a discriminant can still inspect an identity to choose a branch. -/
+private def small (e : Expr) : MetaM Expr :=
+  Meta.transform e (pre := fun e => do
+    if e.isLit || e.isFVar || keep e || (← isType e) || (← isProof e) then return .done e
+    let v ← whnfHeadPred e (fun x => return !keep x)
+    if v.isLit || v.isFVar || keep v then return .done v
+    if v.isAppOf ``Nat.succ then
+      if let some n ← getNatValue? v then return .done (mkNatLit n)
+    return .continue (some v)) (skipConstInApp := true)
+
+private def elements (e : Expr) : MetaM (Array Expr) := do
+  let some xs ← getListLit? e | throwError "expected a list of loaded data, got {e}"
+  return xs
+
+private def valueOfSome (operation : Expr) : MetaM Expr := do
+  let result ← whnf operation
+  unless result.isAppOf ``Option.some do throwError "static check returned none:{indentExpr operation}"
+  return result.appArg!
+
+private structure Family where
+  base : Expr
+  tail : Expr
+  program : Expr
+
+private abbrev GenM := ReaderT Family MetaM
+
+private def generalizeProgram (f : Family) (e p : Expr) : MetaM Expr := do
+  let value := e.replace fun x => if x == f.program then some p else none
+  if value.containsFVar f.tail.fvarId! then
+    throwError "static calculation inspects the extension beyond the loaded prefix"
+  return value
+
+private def dataDef (name : Name) (value : Expr) (transparent := false) : GenM Expr := do
+  let f ← read
+  let varies := value.containsFVar f.tail.fvarId!
+  let term ← if varies then withLocalDeclD `p (mkConst ``SourceSemantics.Program) fun p => do
+      mkLambdaFVars #[p] (← generalizeProgram f value p)
+    else pure value
+  Load.addData name (← inferType term) term
+  if transparent then setReducibleAttribute name
+  return if varies then mkApp (mkConst name) f.program else mkConst name
+
+private def fact (name : Name) (lhs rhs : Expr) (vars : Array Expr := #[]) : GenM Name := do
+  let f ← read
+  let prop ← mkForallFVars vars (← mkEq lhs rhs)
+  let proof ← mkLambdaFVars vars (← mkEqRefl rhs)
+  if prop.containsFVar f.tail.fvarId! then
+    withLocalDeclD `p (mkConst ``SourceSemantics.Program) fun p => do
+      let motive ← mkLambdaFVars #[p] (← generalizeProgram f prop p)
+      let onTail ← mkLambdaFVars #[f.tail] proof
+      let lifted := mkApp3 (mkConst ``overExtensions) f.base motive onTail
+      -- Give the theorem its public type, independently of the proof term.
+      withLocalDeclD `extension (mkApp2 (mkConst ``Program.Extends) f.base p) fun ext => do
+        let type ← mkForallFVars #[p, ext] (← generalizeProgram f prop p)
+        let pf ← mkLambdaFVars #[p, ext] (mkApp2 lifted p ext)
+        Load.addFact name type pf
+  else
+    Load.addFact name prop proof
+  return name
+
+private def someFact (n : Name) (lhs rhs : Expr) : GenM Name := do
+  fact n lhs (← mkSome (← inferType rhs) rhs)
+
+private def boolFact (n : Name) (lhs : Expr) : GenM Name :=
+  fact n lhs (mkConst ``Bool.true)
+
+private def suffix (parent : Name) (label : String) (i : Nat) : Name :=
+  parent.str (label ++ toString i)
+
+private def field (name : Name) (x : Expr) := mkApp (mkConst name) x
+
+private def indexOfId (id : Expr) : MetaM Nat := do
+  let index := id.appArg!.appArg!
+  let some i ← getNatValue? index | throwError "invalid occurrence index {index}"
+  return i
+
+private structure Build where
+  name : Name
+  program : Expr
+  dict : Expr
+  source : Expr
+  context : Expr
+  nodes : Array Expr
+  rules : Rules := #[]
+  contexts : Std.HashMap Expr Expr := {}
+
+/-- Each generated context is shared by all the nodes in its scope. -/
+private def bindOne (b : Build) (ctx binder : Expr) : GenM (Build × Expr × Name) := do
+  let id := field ``TypedBinder.id binder
+  let key ← small id
+  let some index ← getNatValue? key.appArg! | throwError "invalid binder {binder}"
+  let n := suffix b.name "bind" index
+  if let some next := b.contexts[key]? then return (b, next, n)
+  let next ← dataDef (suffix b.name "context" index)
+    (← mkAppM ``SourceSemantics.Context.withLocal #[ctx, id, field ``TypedBinder.scheme binder,
+      field ``TypedBinder.schemeRequirements binder])
+  let op := mkApp3 (mkConst ``extendBinder?) (field ``TypedSource.owner b.source) ctx binder
+  let f ← someFact n op next
+  return ({ b with contexts := b.contexts.insert key next, rules := b.rules.push #[f] }, next, f)
+
+private def atScope (b : Build) (binders : Array Expr) : GenM (Build × Expr) := do
+  let mut state := b
+  let mut ctx := b.context
+  for binder in binders do
+    let (next, extended, _) ← bindOne state ctx binder
+    state := next
+    ctx := extended
+  return (state, ctx)
+
+private def lookup (b : Build) (original subst old node : Expr) (i : Nat) : GenM Build := do
+  let expr := node.isAppOf ``Node.expression
+  let raw := node.appArg!
+  let id := raw.getAppArgs[0]!
+  let op := if expr then ``TypedSource.lookupExpression? else ``TypedSource.lookupStatement?
+  let f := suffix b.name "lookup" i
+  let lkp := if expr then ``Load.Numbered.lookupExpression? else ``Load.Numbered.lookupStatement?
+  let lift := if expr then ``lookupExpression?_applyTypedSource else ``lookupStatement?_applyTypedSource
+  let named := original.constName!.getPrefix
+  let position ← mkSome (mkConst ``Node) old
+  let base := mkAppN (mkConst lkp) #[mkConst (named ++ `requirements), original,
+    mkConst (named ++ `numbered), mkNatLit i, old.appArg!, ← mkEqRefl position]
+  let proof := mkAppN (mkConst lift) #[original, id, old.appArg!, base, subst]
+  Load.addFact f (← mkEq (mkApp2 (mkConst op) b.source id) (← mkSome (← inferType raw) raw)) proof
+  let run := if expr then ``evalExpression_of_lookup else ``evalStatement_of_lookup
+  let rules := (b.rules.push #[f]).push #[run, f]
+  return { b with rules := if expr then rules else rules.push #[``evalFunctionStatements_last, f] }
+
+private def expression (b : Build) (i : Nat) (ctx node : Expr) : GenM Build := do
+  let form := node.getAppArgs[3]!
+  let args := form.getAppArgs
+  let n := suffix b.name
+  let owned ← small (← valueOfSome (mkApp2 (mkConst ``ownedRequirements?)
+    node.getAppArgs[4]! node.getAppArgs[5]!))
+  let mut rules := b.rules
+  match form.getAppFn.constName! with
+  | ``ExpressionForm.call =>
+    let callee := args[0]!
+    let resolution := args[2]!
+    if resolution.isAppOf ``CallResolution.declaration then
+      let resolved := resolution.appArg!
+      let inst ← dataDef (n "instantiation" i) resolved true
+      let j ← indexOfId callee
+      let direct ← boolFact (n "direct" i) (mkApp2 (mkConst ``directCallee) b.nodes[j]!.appArg! inst)
+      let valid ← boolFact (n "valid" i) (mkApp2 (mkConst ``declarationInstantiationValid) ctx inst)
+      let op := mkApp4 (mkConst ``produceEnvironment?) ctx b.dict owned
+        (field ``DeclarationInstantiation.predicates inst)
+      let produced ← someFact (n "produces" i) op (← small (← valueOfSome op))
+      let decl := resolved.getAppArgs[0]!
+      if let some id := decl.constName? then
+        let defn := id.getPrefix ++ `definition
+        if (← getEnv).contains defn then
+          let body ← dataDef (n "callee" i) (mkApp3 (mkConst ``functionBodyInstance)
+            b.program (mkConst defn) inst) true
+          let _ ← someFact (n "instance" i) (mkApp2 (mkConst ``functionInstance?) b.program inst) body
+      rules := rules.push #[``evalForm_applyFunction, n "lookup" j, direct, valid, produced]
+    else if resolution.isAppOf ``CallResolution.indirect then
+      let metadata := resolution.appArg!
+      let empty ← fact (n "noCoercions" i) (field ``IndirectCallResolution.argumentCoercions metadata)
+        (Load.listExpr (mkConst ``CoercionStep) #[])
+      let arity ← fact (n "arity" i) (← mkAppM ``List.length #[args[1]!])
+        (field ``IndirectCallResolution.argumentCount metadata)
+      rules := rules.push #[``evalForm_indirectCall, empty, arity]
+  | ``ExpressionForm.methodCall =>
+    let op := mkApp6 (mkConst ``selectMethod?) b.program ctx b.dict args[1]! args[2]! owned
+    let selected ← valueOfSome op
+    let pair ← whnf selected
+    let some method ← whnfUntil pair.getAppArgs[2]! ``methodBodyInstance
+      | throwError "expected a method body at occurrence {i}"
+    let inst ← dataDef (n "method" i) (mkApp3 (mkConst ``methodBodyInstance) b.program
+      (← small method.getAppArgs[1]!) (← small method.getAppArgs[2]!)) true
+    let dict ← small pair.getAppArgs[3]!
+    let f ← someFact (n "selectMethod" i) op (← mkAppM ``Prod.mk #[inst, dict])
+    rules := rules.push #[``evalForm_methodCall, f]
+  | ``ExpressionForm.constructor =>
+    rules := rules.push #[← boolFact (n "constructor" i)
+      (mkApp2 (mkConst ``constructorInstantiationValid) ctx args[0]!)]
+  | ``ExpressionForm.integerLiteral | ``ExpressionForm.fromIntegerLiteral =>
+    let res := args[1]!
+    let test := mkApp3 (mkConst ``requirementProves) ctx (field ``IntegerLiteralResolution.requirement res)
+      (field ``ProgramSignatures.builtinIntPredicate (field ``IntegerLiteralResolution.targetType res))
+    rules := rules.push #[← boolFact (n "literalEvidence" i) test]
+    let op := mkApp2 (mkConst ``integerLiteralValue?) args[0]! res
+    if (← whnf op).isAppOf ``Option.some then
+      rules := rules.push #[← someFact (n "literal" i) op (← valueOfSome op)]
+  | _ => pure ()
+  return { b with rules }
+
+/-- Read one representative value from a prefix pattern, putting a fresh value at each
+binder and wildcard. A constructor with fields thus gives one law for all its payloads. -/
+private def caseValue (code vars : Array Expr) : MetaM (Option Expr) := do
+  let mut stack : List Expr := []
+  for i in (List.range code.size).reverse do
+    let instruction := code[i]!
+    let args := instruction.getAppArgs
+    match instruction.getAppFn.constName! with
+    | ``MatchPatternInstruction.wildcard | ``MatchPatternInstruction.binder =>
+      stack := vars[i]! :: stack
+    | ``MatchPatternInstruction.boolLiteral =>
+      stack := field ``Value.bool args[0]! :: stack
+    | ``MatchPatternInstruction.integerLiteral =>
+      let op := mkApp2 (mkConst ``integerLiteralValue?) args[0]! args[1]!
+      stack := (← valueOfSome op) :: stack
+    | ``MatchPatternInstruction.tuple | ``MatchPatternInstruction.constructor =>
+      let some count ← getNatValue? args.back! | return none
+      if stack.length < count then return none
+      let vs := Load.listExpr (mkConst ``Value) (stack.take count).toArray
+      let shape := if instruction.isAppOf ``MatchPatternInstruction.tuple then field ``packValues vs
+        else mkApp2 (mkConst ``Value.constructed) args[0]! vs
+      stack := (← small shape) :: stack.drop count
+    | _ => return none
+  return stack.head?
+
+private def shapeFact (name : Name) (ctx cases fallback instructions : Expr) :
+    GenM (Option Name) := do
+  let code ← elements instructions
+  withLocalDeclsD (code.mapIdx fun i _ => (Name.mkSimple s!"v{i}", fun _ => pure (mkConst ``Value)))
+    fun vars => do
+      let some value ← caseValue code vars | return none
+      let op := mkApp4 (mkConst ``selectCase?) ctx value cases fallback
+      let selected ← whnf op
+      -- An earlier literal can still distinguish two values of this shape.
+      unless selected.isAppOf ``Option.some do return none
+      let rhs ← small selected
+      let used := vars.filter fun v => value.containsFVar v.fvarId!
+      return some (← fact name op rhs used)
+
+private def prepareMatch (b : Build) (i : Nat) (ctx m : Expr) : GenM Build := do
+  let scrutinee := m.getAppArgs[0]!
+  let j ← indexOfId scrutinee
+  let res ← dataDef (suffix b.name "match" i) m true
+  let cases ← small (field ``MatchResolution.cases m)
+  let fallback ← small (field ``MatchResolution.defaultBody m)
+  let mut rules := b.rules.push #[``evalStatementForm_match, res.constName!, suffix b.name "lookup" j]
+  let mut codes := #[]
+  let mut b := b
+  let mut shapes : Rules := #[]
+  for arm in ← elements cases do
+    let pattern := field ``TypedMatchCase.pattern arm
+    let code ← small (← valueOfSome (mkApp2 (mkConst ``patternCode) ctx pattern))
+    let armName := suffix res.constName! "arm" codes.size
+    if let some shape ← shapeFact (armName ++ `select) ctx cases fallback code.getAppArgs[3]! then
+      shapes := shapes.push #[shape]
+    for (instruction, j) in (← elements code.getAppArgs[3]!).toList.zipIdx do
+      if instruction.isAppOf ``MatchPatternInstruction.integerLiteral then
+        let litName := suffix armName "literal" j
+        let res := instruction.appArg!
+        let op := mkApp3 (mkConst ``requirementProves) ctx (field ``IntegerLiteralResolution.requirement res)
+          (field ``ProgramSignatures.builtinIntPredicate (field ``IntegerLiteralResolution.targetType res))
+        rules := rules.push #[← boolFact (litName ++ `evidence) op]
+        let value := mkApp2 (mkConst ``integerLiteralValue?) instruction.getAppArgs[0]! res
+        rules := rules.push #[← someFact litName value (← valueOfSome value)]
+    let binders ← small (field ``CaptureBinders.patternBinders pattern)
+    let mut extended := ctx
+    for binder in ← elements binders do
+      let (next, context, _) ← bindOne b extended binder
+      b := next
+      extended := context
+    let extend := mkApp3 (mkConst ``extendBinders?) (field ``TypedSource.owner b.source) ctx binders
+    rules := rules.push #[← someFact (armName ++ `binders) extend extended]
+    codes := codes.push (← mkAppM ``Prod.mk #[code, ← small (field ``TypedMatchCase.body arm)])
+  let compiled := Load.listExpr (mkConst ``Arm) codes
+  let rule ← withLocalDeclD `value (mkConst ``Value) fun v => do
+    let lhs := mkApp4 (mkConst ``selectCase?) ctx v cases fallback
+    let rhs := mkApp4 (mkConst ``selectArms) ctx v compiled fallback
+    fact (suffix b.name "selectCase" i) lhs rhs #[v]
+  return { b with rules := rules.push #[rule] ++ shapes }
+
+private def prepareSite (b : Build) (site : Expr) : GenM Build := do
+  let tag := site.getAppArgs[2]!
+  let i ← indexOfId tag.appArg!
+  let (b, ctx) ← atScope b (← elements site.getAppArgs[3]!)
+  let node := b.nodes[i]!.appArg!
+  if tag.isAppOf ``NodeId.expression then return ← expression b i ctx node
+  let form := node.getAppArgs[3]!
+  if form.isAppOf ``StatementForm.matchWith then return ← prepareMatch b i ctx form.appArg!
+  if form.isAppOf ``StatementForm.letDecl then
+    let (b, _, f) ← bindOne b ctx form.getAppArgs[0]!
+    let eq := if form.appArg!.isAppOf ``Option.none then ``evalStatementForm_letUninitialized
+      else ``evalStatementForm_letInitialized
+    return { b with rules := b.rules.push #[eq, f] }
+  if form.isAppOf ``StatementForm.forLoop then
+    let mut b := b
+    let mut inner := ctx
+    for item in (← elements form.getAppArgs[0]!) ++ (← elements form.getAppArgs[2]!) do
+      if item.isAppOf ``ForItemForm.letDecl then
+        let (next, extended, f) ← bindOne b inner item.getAppArgs[0]!
+        inner := extended
+        let eq := if item.appArg!.isAppOf ``Option.none then ``evalForItem_letUninitialized
+          else ``evalForItem_letInitialized
+        b := { next with rules := next.rules.push #[eq, f] }
+    return b
+  return b
+
+private def prepareBody (name : Name) (p body dict specialized : Expr) (isFunction : Bool) : GenM Prepared := do
+  let srcOf := field ``BodyInstance.source body
+  let src ← dataDef (name ++ `source) specialized
+  let ctx := field ``BodyInstance.context body
+  let inputs := field ``TypedSource.inputs src
+  let inputData ← small inputs
+  let rootOp := field ``statementRoots? (field ``TypedSource.roots srcOf)
+  let _ ← someFact (name ++ `roots) rootOp (← small (← valueOfSome rootOp))
+  let _ ← boolFact (name ++ `covers) (mkApp2 (mkConst ``evidenceCovers) ctx dict)
+  let op := mkApp3 (mkConst ``extendBinders?) (field ``TypedSource.owner srcOf) ctx
+    (field ``TypedSource.inputs srcOf)
+  let mut lexical := ctx
+  for binder in ← elements inputData do
+    lexical ← mkAppM ``SourceSemantics.Context.withLocal #[lexical, field ``TypedBinder.id binder,
+      field ``TypedBinder.scheme binder, field ``TypedBinder.schemeRequirements binder]
+  let parameters ← dataDef (name ++ `parameters) lexical
+  let _ ← someFact (name ++ `extendsInputs) op parameters
+  let rules := #[#[← fact (name ++ `source_eq) srcOf src],
+    #[← fact (name ++ `inputs) inputs inputData],
+    #[← fact (name ++ `resultType) (field ``BodyInstance.resultType body)
+      (← small (field ``BodyInstance.resultType body))]]
+  let nodes ← elements (← small (field ``TypedSource.nodes src))
+  let mut b : Build := ⟨name, p, dict, src, parameters, nodes, rules, {}⟩
+  let original := specialized.appArg!
+  let subst := specialized.getAppArgs[0]!
+  let oldNodes ← elements (← getConstInfo original.constName!).value!.getAppArgs[3]!
+  for i in [:nodes.size] do b ← lookup b original subst oldNodes[i]! nodes[i]! i
+  for site in ← elements (← small (field ``sites src)) do b ← prepareSite b site
+  return ⟨name, b.rules, isFunction, (← read).base.constName!⟩
+
+private def prepare (name owner : Name) (p types evidence : Expr) (library : Load.Loaded)
+    (signatureOnly : Bool) : GenM (Option Prepared) := do
+  let sig := mkConst (owner ++ `signature)
+  let defn := mkConst (owner ++ `definition)
+  let types ← small types
+  let count := (← elements types).size
+  let dict ← dataDef (name ++ `evidence) (← small evidence) true
+  let function := (← inferType sig).isConstOf ``ProgramFunctionSignature
+  let (body, subst) ← if function then do
+    let params := field ``ConstrainedDeclarationScheme.parameters (field ``ProgramFunctionSignature.scheme sig)
+    unless (← elements (← small params)).size == count do throwError "wrong number of function type arguments"
+    let inst ← dataDef (name ++ `instantiation) (← small (mkApp2 (mkConst ``instantiate) sig types)) true
+    if signatureOnly then return none
+    let body ← dataDef (name ++ `body) (mkApp3 (mkConst ``functionBodyInstance) p defn inst) true
+    let _ ← someFact (name ++ `instance_eq) (mkApp2 (mkConst ``functionInstance?) p inst) body
+    pure (body, field ``DeclarationInstantiation.parameterSubstitution inst)
+  else do
+    if signatureOnly then throwError "prepare a method at its loaded definition"
+    let some (_, impl, _) := library.library.methodFunctions.find? fun (fn, _, _) =>
+      Load.leanName library.namespaceName fn == owner | throwError "no loaded method {owner}"
+    let some (_, implSig) := library.library.implementations.find? (·.1 == impl)
+      | throwError "missing implementation {impl}"
+    let .declaration trait := implSig.head.trait | throwError "method of a builtin trait"
+    let some (_, traitId) := library.ids.find? (·.1 == Load.idPlaceholder trait)
+      | throwError "missing trait of {impl}"
+    let impl := mkConst (Load.leanName library.namespaceName impl ++ `signature)
+    let entry := mkApp4 (mkConst ``MethodEntry.mk) impl (mkConst (traitId.getPrefix ++ `signature)) sig defn
+    let params ← elements (← small (field ``ProgramImplementationSignature.parameters impl))
+    let own ← elements (← small (field ``ProgramImplMethodSignature.typeParameters sig))
+    unless params.size + own.size == count do throwError "wrong number of method type arguments"
+    let subst ← mkAppM ``List.zip #[Load.listExpr (mkConst ``TypeSystem.TypeParameterId) (params ++ own), types]
+    let subst ← small subst
+    pure (← dataDef (name ++ `body) (mkApp3 (mkConst ``methodBodyInstance) p entry subst) true, subst)
+  let src := mkApp2 (mkConst ``StructuralSubstitution.applyTypedSource) subst (mkConst (owner ++ `source))
+  return some (← prepareBody name p body dict src function)
+
+/-- Prepare a loaded definition at explicit type arguments and a closed dictionary.
+A function signature alone supplies the call identity for an opcode law. The optional
+program is the common base of all extensions in which the facts hold. -/
+syntax "solcore_prepare " ident " as " ident (" in " ident)? (" at " term)?
+  (" with " term)? : command
+
+elab_rules : command
+  | `(solcore_prepare $id:ident as $label:ident $[in $program:ident]? $[at $tys:term]?
+       $[with $ev:term]?) => do
+    let entry ← liftTermElabM do
+      let constant ← realizeGlobalConstNoOverloadWithInfo id
+      let owner := constant.getPrefix
+      unless constant.getString! == "definition" || constant.getString! == "signature" do
+        throwErrorAt id "expected a loaded definition or function signature"
+      let libraries := (Load.libraries.getState (← getEnv)).filter (·.namespaceName.isPrefixOf owner)
+      let some lib := libraries.toList.mergeSort (fun a b => b.namespaceName.isPrefixOf a.namespaceName) |>.head?
+        | throwErrorAt id "no loaded library owns {constant}"
+      let p ← match program with
+        | some p => mkConst <$> realizeGlobalConstNoOverloadWithInfo p
+        | none => pure (mkConst lib.program)
+      let ns := (← getCurrNamespace) ++ label.getId
+      let read (arg : Option Term) (type : Expr) : TermElabM Expr := do
+        let stx ← match arg with | some arg => pure arg | none => `([])
+        Term.elabTermAndSynthesize stx (some type) >>= instantiateMVars
+      let types ← read tys (Load.listType (mkConst ``TypeSystem.Ty))
+      let dict ← read ev (mkConst ``EvidenceEnvironment)
+      withLocalDeclD `tail (mkConst ``SourceSemantics.Program) fun tail => do
+        let program := mkApp2 (mkConst ``Program.extend) p tail
+        (prepare ns owner program types dict lib (constant.getString! == "signature")).run ⟨p, tail, program⟩
+    if let some entry := entry then modifyEnv (prepared.addEntry · entry)
+
+end Solcore.Prove.Tactic

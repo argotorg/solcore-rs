@@ -130,6 +130,8 @@ inductive Error where
   | unreachableNode (occurrence : OccurrenceId)
   /-- A match's written scrutinees are not the elements of its scrutinee tuple. -/
   | matchPartsMismatch (scrutinee : ExpressionId)
+  /-- An assembly statement has no stage. -/
+  | assemblyStatement (statement : StatementId)
   deriving Repr, DecidableEq
 
 /-- Proof-facing lexical table.  The soundness proof follows the analyzer's
@@ -643,6 +645,7 @@ def analyzeStatementFormWith (source : TypedSource) (node : StatementNode)
       pure (environment, state)
   | .breakStmt
   | .continueStmt => pure (environment, state)
+  | .assembly _ _ => throw (.assemblyStatement node.id)
 
 mutual
 

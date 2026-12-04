@@ -210,7 +210,7 @@ theorem StatementSince.allocated {entry : Nat} {state : State} {node : Statement
     simp only [form, StatementForm.initializedLetBinders, List.mem_append] at member
     exact member.elim (actual.1.allocated binder) (actual.2.allocated binder)
   | returnStmt | expression | assignValue | assignBitNot | ifThen | block
-  | matchWith | whileLoop | breakStmt | continueStmt =>
+  | matchWith | whileLoop | breakStmt | continueStmt | assembly =>
     simp [form, StatementForm.initializedLetBinders] at member
 
 /-- Old declarations retain their complete form; new declarations expose their

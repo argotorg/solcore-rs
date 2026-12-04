@@ -109,6 +109,12 @@ theorem breakStmt (shape : AtForm s i .breakStmt) : AgreesFrom (Stmt h i) c (.br
 theorem continueStmt (shape : AtForm s i .continueStmt) : AgreesFrom (Stmt h i) c (.continuing env) h := by
   intro _ _ _ other; invertStmt other using shape; exact ⟨rfl, rfl, rfl⟩
 
+theorem assembly (shape : AtForm s i (.assembly locals body)) (run : AssemblyExecutes env h locals body k) :
+    AgreesFrom (Stmt h i) c (.fallthrough env) k := by
+  intro _ _ _ other
+  invertStmt other using shape
+  exact ⟨rfl, rfl, run.functional executes⟩
+
 -- Compare the evaluated scrutinee and its selected arm before allocating bindings.
 local macro "alignMatch " scr:ident " and " sel:ident : tactic =>
   `(tactic| (obtain ⟨valuesEq, heapsEq⟩ := $scr:ident $(Lean.mkIdent `scrutinee_evaluates)

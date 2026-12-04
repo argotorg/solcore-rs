@@ -504,6 +504,7 @@ private theorem recover_statement_form (original : StatementForm)
   | whileLoop condition body => rfl
   | breakStmt => rfl
   | continueStmt => rfl
+  | assembly locals yul => rfl
 
 private theorem recover_expression (original : ExpressionNode)
     (leftLocal rightLocal : Substitution)

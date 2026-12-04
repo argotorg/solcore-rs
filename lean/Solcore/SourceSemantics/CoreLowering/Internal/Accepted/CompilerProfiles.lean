@@ -56,6 +56,7 @@ def StatementReady (source : TypedSource) (reached : ExpressionId → Prop)
       (∀ item ∈ post, HeaderReady source reached item)
   | .assignBitNot assignment => UnaryAssignable source assignment ∧
       ∀ child ∈ DataPlaceKeyOrder.sourceKeys assignment.target.projections, reached child
+  | .assembly _ _ => False
 
 structure Profile (source : TypedSource) (reached : ExpressionId → Prop) : Prop where
   nodes : ∀ node, Node.statement node ∈ source.nodes → StatementReady source reached node
@@ -180,6 +181,7 @@ def statement? (source : TypedSource) (reached : ExpressionId → Prop) [Decidab
   cases form : node.form
   case breakStmt => exact some ⟨by simp only [StatementReady, form]⟩
   case continueStmt => exact some ⟨by simp only [StatementReady, form]⟩
+  case assembly => exact none
   case returnStmt value =>
     cases value with
     | none => exact some ⟨by simp only [StatementReady, form]⟩

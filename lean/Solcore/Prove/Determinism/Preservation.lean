@@ -29,6 +29,13 @@ private theorem captured_heap (capt : GeneralizedClosureCaptures c s env b init 
     (a : Heap.AllocatesGeneralized h f l k) (hp : heapOK h) (src : sourceOK s) (binder : binderOK b) :
     heapOK k := by cases capt; exact generalized_heap a hp binder src
 
+private theorem assembly_stores_heap (stores : AssemblyStores words binder h locations k)
+    (hp : heapOK h) : heapOK k := by
+  induction stores with
+  | nil => exact hp
+  | write _ write _ ih => exact ih (write_heap write hp rfl)
+  | keep _ _ ih => exact ih hp
+
 private theorem return_result (r : StatementResult c c' outcome h) (eq : outcome = .returned v) :
     valueOK v ∧ heapOK h := by cases eq; exact ⟨r.outcome, r.heap⟩
 
@@ -270,6 +277,7 @@ mutual
       (forLoop_preserves cat loop src started.2 items.2).scope _ _
     | .whileLoop _ _ loop => (while_preserves cat loop src hp).scope _ _
     | .breakStmt .. | .continueStmt .. => ⟨.refl _, trivial, hp⟩
+    | .assembly _ _ (.intro _ _ _ stores) => ⟨.refl _, trivial, assembly_stores_heap stores hp⟩
   termination_by structural run
 
   theorem statements_preserve (cat : catalogBodiesOK p) (run : StatementsExecute p c d s env h ids c' out k)

@@ -4543,6 +4543,10 @@ inductive FormTyping (source : TypedSource) (control : ControlContext)
       FormTyping source control context .breakStmt context
   | continueStmt (allowed : control.loopAllowed) :
       FormTyping source control context .continueStmt context
+  | assembly {locals block}
+      (locals_word : ∀ listed, listed ∈ locals →
+        context.LocalLookup listed (TypeSystem.Scheme.mono .word)) :
+      FormTyping source control context (.assembly locals block) context
 
 theorem contains
     {source : TypedSource} {control : ControlContext}
@@ -4610,6 +4614,8 @@ theorem formTyping
       exact ⟨_, contains, form_eq ▸ .breakStmt allowed⟩
   | continueStmt contains form_eq allowed type_eq =>
       exact ⟨_, contains, form_eq ▸ .continueStmt allowed⟩
+  | assembly contains form_eq locals_word type_eq =>
+      exact ⟨_, contains, form_eq ▸ .assembly locals_word⟩
 
 theorem runtimeContextFields
     {source : TypedSource} {control : ControlContext}
@@ -4842,6 +4848,91 @@ def ForLoopExecutionPreserves
       post body finalContext outcome after ->
     StatementEvaluationPreserved context finalContext control.returnType before
       after outcome
+
+/-! ### Assembly statements
+
+The cells an assembly block may write are the cells of its listed locals. Static typing puts each
+of them at `word`, and the block writes words, so the heap stays well typed. The EVM state is no
+part of heap typing. -/
+
+/-- Changing only the EVM state keeps the heap well typed. -/
+theorem HeapWellTyped.with_evm
+    {context : Context} {heap : Heap}
+    (heap_typed : HeapWellTyped context heap) (state : Solcore.Evm.State) :
+    HeapWellTyped context { heap with evm := state } := by
+  intro cell member
+  exact (heap_typed cell member).mono (HeapMetadataExtend.with_evm heap state)
+
+/-- Every listed local of an assembly statement has a cell at `word`. -/
+theorem AssemblyLocals.word_cells
+    {heap : Heap} {scope : Resolved.LocalScope Scheme} {environment : Environment}
+    {locals : List Resolved.LocalId} {locations : List Location}
+    (agrees : EnvironmentAgrees heap scope environment)
+    (resolved : AssemblyLocals environment locals locations)
+    (locals_word : ∀ listed, listed ∈ locals →
+      Resolved.LocalScope.Lookup scope listed (TypeSystem.Scheme.mono .word)) :
+    ∀ location, location ∈ locations →
+      ∃ cell, Heap.Reads heap location cell ∧ cell.type = .word := by
+  induction resolved with
+  | nil => intro location member; cases member
+  | @cons id location ids locations lookup _ ih =>
+      intro selected member
+      rcases List.mem_cons.mp member with head | tail
+      · subst selected
+        rcases agrees.lookup (locals_word id List.mem_cons_self) with
+          ⟨typedLocation, cell, typedLookup, read, cell_type, _⟩
+        have location_eq := lookup.functional typedLookup
+        subst typedLocation
+        exact ⟨cell, read, cell_type⟩
+      · exact ih (fun listed listedMember =>
+          locals_word listed (List.mem_cons_of_mem _ listedMember)) selected tail
+
+/-- Storing an assembly block's words in cells at `word` keeps the heap well typed. -/
+theorem AssemblyStores.wellTyped
+    {context : Context} {source : Solcore.Evm.Yul.Source} {binder : Nat}
+    {heap after : Heap} {locations : List Location}
+    (heap_typed : HeapWellTyped context heap)
+    (word_cells : ∀ location, location ∈ locations →
+      ∃ cell, Heap.Reads heap location cell ∧ cell.type = .word)
+    (stores : AssemblyStores source binder heap locations after) :
+    HeapWellTyped context after := by
+  induction stores with
+  | nil => exact heap_typed
+  | @write binder heap middle after location locations word _ write _ ih =>
+      rcases word_cells location List.mem_cons_self with ⟨cell, read, cell_type⟩
+      have value_typed :
+          OptionalValueHasType context heap (some (.word word)) cell.type := by
+        rw [cell_type]
+        exact .some (.word word)
+      have extension := HeapTypesExtend.of_write write
+      refine ih (heap_typed.write read value_typed write) ?_
+      intro selected member
+      rcases word_cells selected (List.mem_cons_of_mem _ member) with
+        ⟨selectedCell, selectedRead, selectedType⟩
+      rcases extension _ _ selectedRead with
+        ⟨updatedCell, updatedRead, updatedType, _⟩
+      exact ⟨updatedCell, updatedRead, updatedType.trans selectedType⟩
+  | keep _ _ ih =>
+      exact ih heap_typed (fun selected member =>
+        word_cells selected (List.mem_cons_of_mem _ member))
+
+/-- An assembly statement that runs to its end keeps the heap well typed. -/
+theorem AssemblyExecutes.wellTyped
+    {context : Context} {environment : Environment} {before after : Heap}
+    {locals : List Resolved.LocalId} {block : Solcore.Evm.Yul.Block}
+    (agrees : EnvironmentAgrees before context.locals environment)
+    (heap_typed : HeapWellTyped context before)
+    (locals_word : ∀ listed, listed ∈ locals →
+      context.LocalLookup listed (TypeSystem.Scheme.mono .word))
+    (executes : AssemblyExecutes environment before locals block after) :
+    HeapWellTyped context after := by
+  cases executes with
+  | @intro locations words fuel source state after resolved _ _ stores =>
+      refine AssemblyStores.wellTyped (heap_typed.with_evm state) ?_ stores
+      intro location member
+      rcases resolved.word_cells agrees locals_word location member with
+        ⟨cell, read, cell_type⟩
+      exact ⟨cell, Heap.reads_with_evm.mpr read, cell_type⟩
 
 namespace StatementExecutes
 
@@ -5398,6 +5489,19 @@ theorem preservesWith
             heap_typed := before_typed
             heap_extends := .refl before
             outcome_typed := .continuing
+          }
+  | assembly contains form_eq executes =>
+      have node_eq := containsStatement_unique graph.nodeOccurrencesUnique
+        typed_contains contains
+      subst typedNode
+      rw [form_eq] at form_typing
+      cases form_typing with
+      | assembly locals_word =>
+          have extension := executes.metadata_extends
+          exact {
+            heap_typed := executes.wellTyped environment_agrees before_typed locals_word
+            heap_extends := extension
+            outcome_typed := .fallthrough (environment_agrees.mono extension)
           }
 
 end StatementExecutes

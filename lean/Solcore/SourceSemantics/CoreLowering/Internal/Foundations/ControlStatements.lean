@@ -259,7 +259,7 @@ theorem tree_of_lowerStatements
                       obtain ⟨depth, bound, valueTree⟩ := BasicExpressions.tree_of_lowerExpression compiledValue
                       rw [← same] at valueTree
                       exact ⟨depth + 1, by omega, .tailExpression metadata form valueTree⟩
-          | assignBitNot | ifThen | block | matchWith | forLoop | whileLoop | breakStmt | continueStmt =>
+          | assignBitNot | ifThen | block | matchWith | forLoop | whileLoop | breakStmt | continueStmt | assembly =>
               simp [form] at accepted
 
 /-- Actual successful basic lowering executes according to the independent
@@ -792,7 +792,7 @@ theorem tree_of_lowerFlowStatements
                   cases accepted
                   exact .ifThen metadata form conditionTree (ih aligned compiledThen)
                     (ih aligned compiledElse) (ih aligned compiledBody)
-          | assignBitNot | matchWith | forLoop | whileLoop | breakStmt | continueStmt =>
+          | assignBitNot | matchWith | forLoop | whileLoop | breakStmt | continueStmt | assembly =>
               simp [form] at accepted
 
 /-- The actual function compiler supplies its complete flow tree and the

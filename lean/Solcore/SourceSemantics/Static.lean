@@ -1199,6 +1199,21 @@ mutual
           type := .unit, hasValue := false, sawReturn := false
           control := .continuing
         }
+    /-- An assembly block names the listed locals alone, each in scope at `word`. Nothing
+    else is checked about the block: one that the Yul evaluator refuses has no run. -/
+    | assembly
+        {control : ControlContext} {context : Context}
+        {id : StatementId} {node : StatementNode}
+        {locals : List Resolved.LocalId} {block : Solcore.Evm.Yul.Block}
+        (contains : ContainsStatement source id node)
+        (form_eq : node.form = .assembly locals block)
+        (locals_word : ∀ listed, listed ∈ locals →
+          context.LocalLookup listed (TypeSystem.Scheme.mono .word))
+        (type_eq : node.type = .unit) :
+        StatementHasType source control context id context {
+          type := .unit, hasValue := false, sawReturn := false
+          control := .ordinary .unit
+        }
 
   /-- Source-ordered statement sequence with lexical context threading. -/
   inductive StatementsHaveType (source : TypedSource) :
@@ -1551,6 +1566,9 @@ local macro "weaken_source_static" "(" recursor:term "," before:term ","
     (fun contains formEq allowed typeEq =>
       .continueStmt (($sourceExtension).containsStatement contains) formEq
         allowed typeEq)
+    (fun contains formEq localsWord typeEq =>
+      .assembly (($sourceExtension).containsStatement contains) formEq
+        localsWord typeEq)
     (fun control context => .nil _ _)
     (fun head headInduction => .singleton headInduction)
     (fun head tail headInduction tailInduction =>

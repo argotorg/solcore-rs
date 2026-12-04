@@ -15,7 +15,7 @@ expression statement, `=` to a local, `if`, a block, `match` of one scrutinee ov
 constructor, tuple, Boolean, integer, binder and wildcard patterns, `for` with header items
 that are a `let`, an expression or `=` to a local, `while`, `break` and `continue`. Refused
 with `Refusal.notCovered`: a generalized binder, a compound assignment, an assignment to a
-projection and `~=`.
+projection, `~=` and `assembly`.
 
 A statement's result is the context after it and the control outcome of the semantics. No
 step here starts a fault: a fault of a run comes from an expression below.
@@ -217,6 +217,7 @@ def statementFormStep (frame : Frame) (evalExpression : ExpressionId → EvalM V
       pure (leave frame result)
   | .breakStmt => pure (frame.context, .breaking frame.environment)
   | .continueStmt => pure (frame.context, .continuing frame.environment)
+  | .assembly _ _ => refuse (.notCovered "assembly")
 
 /-- One statement occurrence: its node, then its form. -/
 def statementStep (frame : Frame) (evalExpression : ExpressionId → EvalM Value)
