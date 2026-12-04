@@ -1,15 +1,16 @@
 import Solcore.Prove.Tactic.Every
-import Solcore.Prove.Determinism.Test.LoadedCatalog
-import Solcore.Prove.Tactic.ERC20.Approve
-import Solcore.Prove.Tactic.ERC20.Transfer
+import Main.Approve
+import Main.Mint
+import Main.Transfer
 
-/-! The five external-entry theorems at the loaded MiniERC20 program. -/
-namespace Solcore.Prove.Tactic.ERC20
+open Solcore Solcore.Prove
+
+namespace MiniERC20
 open StdLaws SourceSemantics Dynamic Eval Determinism
 open Core (Word)
 local instance : FormAdmission := .withFaults
 
-private abbrev catalog := Determinism.Test.mainFaultCatalog
+private abbrev catalog := Sol.Main.faultCatalog
 local notation "main" => Sol.Main.program
 
 private theorem approveFrame : FrameAdmitted main (Approve.body main).context (Approve.body main).source :=
@@ -61,4 +62,4 @@ theorem transferFrom_insufficient_every (src dst amount : Word) (s : Evm.State) 
   Reverts.atEntry catalog laws transferFrame rfl
     (transferFrom_insufficient (.refl _) src dst amount s low)
 
-end Solcore.Prove.Tactic.ERC20
+end MiniERC20

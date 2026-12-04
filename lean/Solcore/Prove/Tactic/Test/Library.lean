@@ -14,6 +14,8 @@ run_cmd
 #print axioms UnitOrWord.law
 #print axioms RepInt8.law
 #print axioms int8_fromInteger_entry
+#print axioms int8_fromInteger_returns
+#print axioms int8_fromInteger_reverts
 #print axioms checkedIntegerWord_law
 #print axioms and_law
 #print axioms PairGt.law

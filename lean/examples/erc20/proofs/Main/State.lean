@@ -1,8 +1,20 @@
-import Solcore.Prove.Tactic.ERC20.Model
+import Main.Fields
 
-namespace Solcore.Prove.Tactic.ERC20
-open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
+open Solcore Solcore.Prove
+
+namespace MiniERC20
+open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
+
+def allowanceSlot (owner spender : Word) : Word :=
+  mapSlot (mapSlot allowancesSlot owner) spender
+
+/-- The six field positions are determined by the loaded size methods. The allowance mapping
+starts at slot five. Both mapping lookups use the first 64 bytes of scratch memory. -/
+def afterApprove (s : Evm.State) (owner spender amount : Word) : Evm.State :=
+  Evm.sstore (allowanceSlot owner spender) amount
+    (hashMemory (mapSlot allowancesSlot owner) spender
+      (hashMemory allowancesSlot owner s))
 
 def balanceSlot (account : Word) := mapSlot balancesSlot account
 
@@ -52,4 +64,4 @@ theorem allowance_allowed (s : Evm.State) (src dst caller amount : Word)
     allowanceOf (afterAllowed s src dst caller amount) src caller = (allowanceOf s src caller).sub amount := by
   simp [afterAllowed, allowanceOf, storage_other, srcSlot, dstSlot, storage_same]
 
-end Solcore.Prove.Tactic.ERC20
+end MiniERC20
