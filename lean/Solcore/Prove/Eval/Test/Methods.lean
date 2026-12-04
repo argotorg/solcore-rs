@@ -1,4 +1,5 @@
 import Solcore.Prove.Eval
+import Solcore.Prove.Eval.MethodIndex
 
 /-!
 # Test: a method call proved by unfolding the evaluator
@@ -443,11 +444,23 @@ theorem lookup_subjectCall :
 theorem lookup_subjectReturn :
     subjectSource.lookupStatement? (subjectStatement 5) = some subjectReturn := rfl
 
+/-- The indexed second entry is also the first hit in every extension of this catalog. -/
+theorem scaled_entry_at {p : SourceSemantics.Program} (ext : program.Extends p) :
+    methodEntry? p (scaledGoal (.product .word .bool)) scaledImplId "scaled" =
+      some scaledEntry :=
+  methodEntry?_of_indices (entry := scaledEntry) ext (by constructor <;> decide)
+    (implIndex := 1) (traitIndex := 1) (methodIndex := 0) (bodyIndex := 1)
+    rfl rfl rfl rfl (by decide) (by decide) rfl rfl
+
 /-- In `subject`, `Scaled.scaled` is the second implementation's at `t := word`, under the
 dictionary that holds its premise. -/
 theorem subject_selects :
     selectMethod? program subjectContext [] "scaled" [] [⟨0⟩] =
-      some (scaledInstance, scaledDictionary) := rfl
+      some (scaledInstance, scaledDictionary) := by
+  rw [selectMethod?_of_entry (requirement := subjectRequirement) (premises := [ratioEvidence])
+    rfl rfl (scaled_entry_at (.refl _))]
+  exact selectEntry?_of_facts (head := [(t, .word)]) (methodEvidence := [])
+    rfl rfl rfl rfl scaled_covers
 
 /-! ## Laws -/
 
