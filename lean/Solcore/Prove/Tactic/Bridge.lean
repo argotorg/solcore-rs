@@ -50,6 +50,16 @@ private def valueOfSome (operation : Expr) : MetaM Expr := do
   unless result.isAppOf ``Option.some do throwError "static check returned none:{indentExpr operation}"
   return result.appArg!
 
+/-- Index literal facts by the decoded numeral. The spelling can contain several digit
+operations, which are definitionally equal but have different simp discrimination keys. -/
+private def literalValue (op : Expr) : MetaM Expr := do
+  let value ← whnf (← valueOfSome op)
+  if value.isAppOf ``Value.word then
+    let magnitude ← whnf (← mkAppM ``Fin.val #[value.appArg!])
+    if let some n ← getNatValue? magnitude then
+      return mkApp (mkConst ``Value.word) (mkApp (mkConst ``Core.Word.ofNatModulo) (mkNatLit n))
+  return ← small value
+
 private structure Family where
   base : Expr
   tail : Expr
@@ -214,7 +224,7 @@ private def expression (b : Build) (i : Nat) (ctx node : Expr) : GenM Build := d
     rules := rules.push #[← boolFact (n "literalEvidence" i) test]
     let op := mkApp2 (mkConst ``integerLiteralValue?) args[0]! res
     if (← whnf op).isAppOf ``Option.some then
-      rules := rules.push #[← someFact (n "literal" i) op (← valueOfSome op)]
+      rules := rules.push #[← someFact (n "literal" i) op (← literalValue op)]
   | _ => pure ()
   return { b with rules }
 
@@ -281,7 +291,7 @@ private def prepareMatch (b : Build) (i : Nat) (ctx m : Expr) : GenM Build := do
           (field ``ProgramSignatures.builtinIntPredicate (field ``IntegerLiteralResolution.targetType res))
         rules := rules.push #[← boolFact (litName ++ `evidence) op]
         let value := mkApp2 (mkConst ``integerLiteralValue?) instruction.getAppArgs[0]! res
-        rules := rules.push #[← someFact litName value (← valueOfSome value)]
+        rules := rules.push #[← someFact litName value (← literalValue value)]
     let binders ← small (field ``CaptureBinders.patternBinders pattern)
     let mut extended := ctx
     for binder in ← elements binders do

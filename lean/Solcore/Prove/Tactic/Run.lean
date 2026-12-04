@@ -57,7 +57,7 @@ private def localLaws : TacticM (Array (TSyntax ``Parser.Tactic.simpLemma)) := w
   for d in ← getLCtx do
     if d.isImplementationDetail || !(← isProp d.type) then continue
     let isLaw ← forallTelescopeReducing d.type fun _ result =>
-      pure (result.eq?.any fun (_, lhs, _) => lhs.isAppOf ``EvalM.outcome)
+      pure (result.isAppOf ``CallOutcome || result.eq?.any fun (_, lhs, _) => lhs.isAppOf ``EvalM.outcome)
     if isLaw then
       let term ← Term.exprToSyntax d.toExpr
       laws := laws.push (← `(Parser.Tactic.simpLemma| $term:term))
@@ -72,6 +72,8 @@ elab_rules : tactic
     let target := (← getMainTarget).consumeMData
     let observed := target.isAppOf ``Returns || target.isAppOf ``Reverts
     let hs := mkIdent (← mkFreshUserName `atState)
+    if target.isAppOf ``CallOutcome then
+      evalTactic (← `(tactic| apply callOutcome_of_append))
     if observed then
       let lemma := mkCIdent (if target.isAppOf ``Returns then ``returns_of_outcome else ``reverts_of_found_fault)
       evalTactic (← `(tactic| apply $lemma; intro _ $hs:ident))

@@ -1,4 +1,4 @@
-import Solcore.Prove.Tactic.Outcome
+import Solcore.Prove.Tactic.Cells
 
 namespace Solcore.Prove
 open Frontend Frontend.SourceInference SourceSemantics SourceSemantics.Dynamic Eval
@@ -18,6 +18,9 @@ attribute [solcore_eval] evalForm_literal evalForm_integerLiteral evalForm_fromI
   readCell?_fresh readCell?_fresh_zero writeValue?_fresh
   require_some require_none test_true test_false EvalM.outcome_bind EvalM.outcome_map EvalM.outcome_pure
   EvalM.outcome_fault EvalM.outcome_get EvalM.outcome_set EvalM.outcome_refuse
+
+-- Run the first action before simplifying the continuation at an unknown heap.
+attribute [solcore_eval ↓] EvalM.outcome_bind EvalM.outcome_map
 
 @[solcore_eval] theorem owned_nilCoercions (ids : List RequirementId) :
     ownedRequirements? ids [] = some ids := by simp [ownedRequirements?, coercionRequirementIds]
