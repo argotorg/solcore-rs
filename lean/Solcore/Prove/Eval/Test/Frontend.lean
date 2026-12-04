@@ -9,7 +9,8 @@ A source text is checked by the frontend and the evaluator runs it from the empt
 `evaluate?` gives the value of the expression that a function returns together with its
 derivation of `ExpressionEvaluates`, and `invoke?` gives what a body does on argument values
 together with its derivation of `BodyInvokes` or of `BodyFaults`. The `#guard`s compare the
-values and the fault, and say which stop a body with a loop gets.
+values and the faults, through direct calls and method calls, and say which stop a body with
+a loop gets.
 -/
 
 set_option autoImplicit false
@@ -46,6 +47,39 @@ def workspace : Workspace.RawWorkspace := {
       "  k = k + m;",
       "  return k;",
       "}",
+      "enum Box<a> { B(a) }",
+      "trait Size<a> { function size(x: a) returns (word); }",
+      "impl Size<word> { function size(x: word) returns (word) { return x; } }",
+      "impl Size<bool> { function size(x: bool) returns (word) { return 1; } }",
+      "impl<t> Size<Box<t>> where t: Size {",
+      "  function size(x: Box<t>) returns (word) {",
+      "    match (x) { case Box.B(inner) { unchecked { return Size.size(inner) + 1; } } }",
+      "  }",
+      "}",
+      "function sized(n: word) returns (word) { return Size.size(n); }",
+      "function boxed(n: word) returns (word) { return Size.size(Box.B(Box.B(n))); }",
+      "function twice<t>(x: t) returns (word) where t: Size {",
+      "  unchecked { return Size.size(x) + Size.size(x); }",
+      "}",
+      "function throughGeneric(n: word) returns (word) { return twice(Box.B(n)); }",
+      "trait Mix<a> { function mix<u>(x: a, y: u) returns (word) where u: Size; }",
+      "impl Mix<word> {",
+      "  function mix<u>(x: word, y: u) returns (word) where u: Size {",
+      "    unchecked { return x + Size.size(y); }",
+      "  }",
+      "}",
+      "function mixed(n: word) returns (word) { return Mix.mix(n, Box.B(true)); }",
+      "trait Ratio<a> { function ratio(x: a, d: word) returns (word); }",
+      "impl Ratio<word> {",
+      "  function ratio(x: word, d: word) returns (word) { unchecked { return x / d; } }",
+      "}",
+      "impl<t> Ratio<Box<t>> where t: Ratio {",
+      "  function ratio(x: Box<t>, d: word) returns (word) {",
+      "    match (x) { case Box.B(inner) { return Ratio.ratio(inner, d); } }",
+      "  }",
+      "}",
+      "function divided(n: word, d: word) returns (word) { return Ratio.ratio(Box.B(n), d); }",
+      "function throughValue(n: word, d: word) returns (word) { let f = ratio; return f(n, d); }",
       "function looping(n: word) returns (word) {",
       "  for (let i = 0; i < n; i = i + 1) { }",
       "  return n;",
@@ -159,6 +193,26 @@ def isWord (expected : Nat) (result : Option Value) : Bool :=
 
 -- A `let` without an initializer and two assignments to a local.
 #guard isWord 26 (result? "assigned" [word 12])
+
+-- A method of an implementation at `word`; of an implementation with a type parameter and a
+-- premise, twice nested; through a generic function's dictionary; and a method with a type
+-- parameter and a predicate of its own.
+#guard isWord 7 (result? "sized" [word 7])
+#guard isWord 9 (result? "boxed" [word 7])
+#guard isWord 16 (result? "throughGeneric" [word 7])
+#guard isWord 9 (result? "mixed" [word 7])
+#guard isWord 3 (result? "divided" [word 12, word 4])
+
+-- A panic inside a method reaches the top through two method calls.
+#guard match fault? "divided" [word 12, word 0] with
+  | some (.panic code) => code == 0x12
+  | _ => false
+
+-- A function as a value, called through a local.
+#guard isWord 3 (result? "throughValue" [word 12, word 4])
+#guard match fault? "throughValue" [word 12, word 0] with
+  | some (.panic code) => code == 0x12
+  | _ => false
 
 -- The panic of `/` in `ratio` reaches the top of `subject`.
 #guard match fault? "subject" [.bool true, word 12, word 0] with
