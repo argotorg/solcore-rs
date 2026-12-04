@@ -159,6 +159,7 @@ deriving instance ToExpr for Syntax.ValueAssignOp
 deriving instance ToExpr for ForItemForm
 deriving instance ToExpr for Syntax.UnaryOp
 deriving instance ToExpr for Syntax.BinaryOp
+deriving instance ToExpr for StringPrim
 deriving instance ToExpr for ExpressionForm
 deriving instance ToExpr for ExpressionNode
 deriving instance ToExpr for Solcore.Evm.Opcode

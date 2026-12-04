@@ -193,7 +193,7 @@ mutual
     | .constructed _ xs | .arrayObject _ xs => valuesOK xs
     | .arraySlice base _ _ => valueOK base
     | .mapping _ _ xs => entriesOK xs
-    | .unit | .bool _ | .word _ | .integer _ | .proxy _ | .global _ | .builtin _
+    | .unit | .bool _ | .word _ | .integer _ | .string _ | .proxy _ | .global _ | .builtin _
     | .arrayRef .. | .memref .. => true
   termination_by structural v
 

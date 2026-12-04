@@ -25,7 +25,7 @@ mutual
     | .constructed _ xs | .arrayObject _ xs => valuesOK_success xs h
     | .arraySlice base _ _ => valueOK_success base h
     | .mapping _ _ xs => entriesOK_success xs h
-    | .unit | .bool _ | .word _ | .integer _ | .proxy _ | .global _ | .builtin _ | .arrayRef .. | .memref .. => rfl
+    | .unit | .bool _ | .word _ | .integer _ | .string _ | .proxy _ | .global _ | .builtin _ | .arrayRef .. | .memref .. => rfl
   termination_by structural v
   theorem valuesOK_success (xs : List Value) (h : valuesOK xs) : @valuesOK .successOnly xs :=
     match xs with
