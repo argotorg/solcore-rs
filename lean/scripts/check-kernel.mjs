@@ -20,6 +20,8 @@ const kernelRoots = [
   "Solcore/Frontend.lean",
   "Solcore/Syntax",
   "Solcore/Workspace",
+  "Solcore/Evm",
+  "Solcore/Prove",
 ];
 const forbidden = /\b(sorry|admit|partial|unsafe|axiom|noncomputable|extern|implemented_by)\b/;
 const violations = [];
