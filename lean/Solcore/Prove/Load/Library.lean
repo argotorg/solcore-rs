@@ -23,6 +23,34 @@ open Solcore.Frontend.SourceInference
 open Solcore.TypeSystem
 open Solcore.SourceSemantics
 
+/-- Source provenance for a diagnostic. The writer emits one K statement per outer
+source statement, but a generated contract helper has only its owner's source. -/
+structure BodyOrigin where
+  path : String
+  hash : String
+  item : String
+  generated : Option String
+  statementEnds : Array Nat
+
+private def bodyOrigin? (sources : List (String × Json)) (function : Json) (name : String)
+    (ends : Array Nat) : Option BodyOrigin := do
+  let origin ← field? function "origin"
+  let (moduleName, fullName, generated) ← match field? origin "source" with
+    | some source => do
+      let parts ← (source.getObjValAs? (List String) "module").toOption
+      pure (".".intercalate parts, name, none)
+    | none => do
+      let generated ← field? origin "generated"
+      let owner ← (generated.getObjValAs? String "from").toOption
+      let kind ← (generated.getObjValAs? String "kind").toOption
+      -- The writer's generated owner is a top-level contract in this module.
+      let qualified := (owner.splitOn ":").getLastD owner
+      pure (".".intercalate (qualified.splitOn ".").dropLast, owner, some kind)
+  let file ← sources.lookup moduleName
+  return { path := ← (file.getObjValAs? String "path").toOption
+           hash := (file.getObjValAs? String "hash").toOption.getD ""
+           item := itemName [moduleName] fullName, generated, statementEnds := ends }
+
 /-- A document as read. The lists hold the library's own definitions in the document's
 order; `catalog` holds them and the ones of the library under it. -/
 structure Library where
@@ -46,6 +74,7 @@ structure Library where
   definitions : Array (String × FunctionDefinition)
   /-- The loaded bodies of the impls' methods, each under its function's name. -/
   methods : Array (String × MethodDefinition)
+  origins : Std.HashMap String BodyOrigin := {}
   contracts : Array ContractInfo
   leftOut : Array LeftOut
 
@@ -93,9 +122,10 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
   let impls ← arrayField json "impls"
   let functions ← arrayField json "functions"
   let contracts ← arrayField json "contracts"
-  let modules ← (← listField json "sources").mapM fun source => do
+  let sourceFiles ← (← listField json "sources").mapM fun source => do
     let segments ← (← listField source "module").mapM fun segment => ofJson segment.getStr?
-    pure (".".intercalate segments)
+    pure (".".intercalate segments, source)
+  let modules := sourceFiles.map (·.1)
   -- The methods' functions, and every function by name.
   let mut catalog : Catalog := { (base.map (·.catalog)).getD {} with modules }
   let mut functionJson : Std.HashMap String Json := {}
@@ -248,6 +278,7 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
   -- Bodies.
   let mut definitions : Array (String × FunctionDefinition) := #[]
   let mut methods : Array (String × MethodDefinition) := #[]
+  let mut origins := {}
   for function in functions do
     let functionName ← stringField function "name"
     let method? := catalog.methodOf[functionName]?
@@ -257,7 +288,7 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
       | some (implName, _) => (catalog.implementations[implName]?).map (·.id)
       | none => (catalog.functions[functionName]?).map (·.id)
     let some owner := owner? | continue
-    let body? : Option BodyDefinition ← do
+    let body? : Option (BodyDefinition × Array Nat) ← do
       if let some refused := field? function "refused" then
         let form := (refused.getStr?.toOption).getD refused.compress
         leftOut := leftOut.push {
@@ -268,13 +299,13 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
           name := functionName, what := "body", reason := intrinsicReason }
         pure none
       else
-        let read : D BodyDefinition := do
+        let read := do
           let head ← readFunctionHead catalog owner fuel function
-          readBody catalog owner head fuel (← listField function "body")
+          readBodyWithPositions catalog owner head fuel (← listField function "body")
         match inDefinition functionName read with
-        | .ok body =>
+        | .ok (body, ends) =>
             match validateBody body with
-            | .ok () => pure (some body)
+            | .ok () => pure (some (body, ends))
             | .error reason =>
                 leftOut := leftOut.push { name := functionName, what := "body", reason }
                 pure none
@@ -282,7 +313,9 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
             leftOut := leftOut.push { name := functionName, what := "body", reason }
             pure none
         | .error error => throw error
-    let some body := body? | continue
+    let some (body, ends) := body? | continue
+    if let some origin := bodyOrigin? sourceFiles function functionName ends then
+      origins := origins.insert functionName origin
     match method? with
     | some (_, index) => methods := methods.push (functionName, { id := ⟨owner, index⟩, body })
     | none => definitions := definitions.push (functionName, { body })
@@ -300,6 +333,7 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
     functions := signatures
     definitions
     methods
+    origins
     contracts := contractTable
     leftOut }
 

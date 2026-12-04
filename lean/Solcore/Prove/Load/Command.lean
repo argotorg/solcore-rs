@@ -269,6 +269,8 @@ structure Loaded where
   /-- Each identity's placeholder with its constant: the library's and those of the library
   under it. -/
   ids : Array (Name × Name)
+  /-- Directory of the K document, used to locate a project's source for diagnostics. -/
+  documentDir : Option System.FilePath := none
 
 initialize libraries : SimplePersistentEnvExtension Loaded (Array Loaded) ←
   registerSimplePersistentEnvExtension {
@@ -470,14 +472,23 @@ def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded)
     ids }
 
 /-- Add a library that was read under the identifier's name and keep its entry. -/
-def register (id : Ident) (library : Library) (base : Option Loaded) : CommandElabM Unit := do
+def register (id : Ident) (library : Library) (base : Option Loaded)
+    (documentDir : Option System.FilePath := none) : CommandElabM Unit := do
   let namespaceName := (← getCurrNamespace) ++ id.getId
   let entry ← liftTermElabM (addLibrary namespaceName library base)
-  modifyEnv (libraries.addEntry · entry)
+  modifyEnv (libraries.addEntry · { entry with documentDir })
 
-/-- `solcore_load`: read the document, check what the line states of it, add the
-constants. -/
-def load (id : Ident) (path hash : TSyntax `str) : CommandElabM Unit := do
+/-- The checked document and the imported library it extends. -/
+structure Document where
+  library : Library
+  base : Loaded
+  directory : Option System.FilePath
+
+def Document.register (doc : Document) (id : Ident) : CommandElabM Unit :=
+  Load.register id doc.library (some doc.base) doc.directory
+
+/-- Read the document and check the format, stated hash and imported dependency. -/
+def readDocument (path hash : TSyntax `str) : CommandElabM Document := do
   let fail {α : Type} (message : String) : CommandElabM α :=
     throwErrorAt path "{path.getString}: {message}"
   let ofD {α : Type} (result : D α) : CommandElabM α :=
@@ -516,7 +527,10 @@ def load (id : Ident) (path hash : TSyntax `str) : CommandElabM Unit := do
         | some base => pure base
         | none => fail s!"it depends on library {dependency}, which is not loaded"
     | _ => fail s!"it depends on {depends.length} libraries; only one dependency loads yet"
-  register id (← ofD (readLibrary (some base.library) json)) (some base)
+  return ⟨← ofD (readLibrary (some base.library) json), base, (directory / path.getString).parent⟩
+
+def load (id : Ident) (path hash : TSyntax `str) : CommandElabM Unit := do
+  (← readDocument path hash).register id
 
 /--
 `solcore_load L from "doc.k.json" hash "…"` adds the K document as a program under `L`. The

@@ -83,6 +83,14 @@ lookups. The prelude's own program is named `program`.
   rewrites the evaluator's `methodEntry?` in that extension. No condition on
   the suffix or per-node or per-method lookup theorem is needed at load time.
 
+Import `Solcore.Prove.Load.Admission` for `solcore_certify L` on an ordinary
+load and `#solcore_admission L` for diagnosis. Project loads certify automatically.
+Admission reuses the nearest certified prefix, each body's numbering and the
+whole program's `distinct`. The kernel checks the remaining node forms in
+determinism's fault mode. K omits spans, so a refusal records the occurrence
+and its enclosing source statement. When the source SHA-256 matches the
+document, the diagnostic uses the parsed source to locate the form.
+
 ## Remaining limits
 
 Source string literals, the builtin `Str` trait and bodyless compiler string
