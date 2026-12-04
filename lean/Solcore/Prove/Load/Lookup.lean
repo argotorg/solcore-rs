@@ -101,6 +101,22 @@ theorem lookupNode? (numbered : Numbered requirements source) {index : Nat} {nod
     source.lookupNode? ⟨source.owner, index⟩ = some node :=
   find?_of_positions numbered.nodes (fun _ _ equal => by injection equal) at_index
 
+/-- Rewrite the semantic search to a positional read, including beyond the last node. -/
+theorem lookupNode?_eq_getElem? (numbered : Numbered requirements source) (index : Nat) :
+    source.lookupNode? ⟨source.owner, index⟩ = source.nodes[index]? := by
+  cases h : source.nodes[index]? with
+  | some node => exact numbered.lookupNode? h
+  | none =>
+    apply List.find?_eq_none.mpr
+    intro node member
+    simp only [decide_eq_true_eq]
+    intro equal
+    have inRange := numbered.nodes ▸ List.mem_map_of_mem (f := Node.occurrenceId) member
+    rw [equal] at inRange
+    obtain ⟨i, hi, he⟩ := List.mem_map.mp inRange
+    cases he
+    exact (Nat.not_lt_of_ge (List.getElem?_eq_none_iff.mp h)) (List.mem_range.mp hi)
+
 theorem lookupExpression? (numbered : Numbered requirements source) {index : Nat}
     {node : ExpressionNode} (at_index : source.nodes[index]? = some (.expression node)) :
     source.lookupExpression? ⟨⟨source.owner, index⟩⟩ = some node := by
@@ -218,9 +234,30 @@ theorem nodup_append {baseIds : List Resolved.DeclarationId} (baseNodup : baseId
 
 end Sorted
 
-/-- Each catalog list of a library's own program is sorted in the library's module. Every
-field is an equation that holds by reduction with no identity compared, so the kernel checks
-it in time linear in the lists. -/
+/-- A method's two indices in a single library, packed using a stride greater than every
+method index. The writer may interleave bodies of different implementations. -/
+def methodKeys (methods : List MethodDefinition) : List Nat :=
+  let stride := methods.foldl (fun n m => max n (m.id.methodIndex + 1)) 1
+  (methods.map (·.id)).map fun id => id.implementation.declarationIndex * stride + id.methodIndex
+
+/-- Check adjacent keys directly when the bodies are in identity order. -/
+def distinctKeys (keys : List Nat) : Bool :=
+  increasing keys || increasing keys.mergeSort
+
+private theorem nodup_of_distinctKeys {keys : List Nat} (check : distinctKeys keys = true) :
+    keys.Nodup := by
+  have nodup {xs : List Nat} (h : increasing xs = true) : xs.Nodup :=
+    (pairwise_of_increasing h).imp Nat.ne_of_lt
+  cases Bool.or_eq_true_iff.mp check with
+  | inl h => exact nodup h
+  | inr h => exact (List.mergeSort_perm keys _).nodup_iff.mp (nodup h)
+
+private theorem nodup_of_map {α β : Type} {xs : List α} {f : α → β}
+    (h : (xs.map f).Nodup) : xs.Nodup :=
+  List.Pairwise.of_map f (fun _ _ differ same => differ (congrArg f same)) h
+
+/-- Each catalog list of a library's own program is sorted in its module. The equations
+reduce on numeric indices. Method bodies may appear in any order. -/
 structure ProgramSorted (module : Workspace.ModuleId) (program : Program) : Prop where
   functionModules : program.signatures.functions.map (·.id.moduleId) =
     List.replicate program.signatures.functions.length module
@@ -241,6 +278,9 @@ structure ProgramSorted (module : Workspace.ModuleId) (program : Program) : Prop
     List.replicate program.functions.length module
   definitionIndices :
     increasing (program.functions.map (·.body.owner.declarationIndex)) = true
+  methodModules : program.methods.map (·.id.implementation.moduleId) =
+    List.replicate program.methods.length module
+  methodIndices : distinctKeys (methodKeys program.methods) = true
 
 /-- No identity in a program's catalog lists is of the module: the program of the libraries
 under the module's library. -/
@@ -250,6 +290,7 @@ structure ProgramApart (module : Workspace.ModuleId) (program : Program) : Prop 
   implementations : Apart module (program.signatures.implementations.map (·.id))
   dataTypes : Apart module (program.signatures.dataTypes.map (·.id))
   definitions : Apart module (program.functions.map (·.body.owner))
+  methods : Apart module (program.methods.map (·.id.implementation))
 
 /-- No identity occurs twice in a catalog list of the program. -/
 structure ProgramDistinct (program : Program) : Prop where
@@ -258,6 +299,7 @@ structure ProgramDistinct (program : Program) : Prop where
   implementations : (program.signatures.implementations.map (·.id)).Nodup
   dataTypes : (program.signatures.dataTypes.map (·.id)).Nodup
   definitions : (program.functions.map (·.body.owner)).Nodup
+  methods : (program.methods.map (·.id)).Nodup
 
 namespace ProgramSorted
 
@@ -288,6 +330,16 @@ theorem definitions (sorted : ProgramSorted module program) :
     Sorted module (program.functions.map (·.body.owner)) :=
   ⟨by simpa [List.map_map, Function.comp_def] using sorted.definitionModules,
     by simpa [List.map_map, Function.comp_def] using sorted.definitionIndices⟩
+
+theorem methodIds (sorted : ProgramSorted module program) :
+    (program.methods.map (·.id)).Nodup :=
+  nodup_of_map (nodup_of_distinctKeys sorted.methodIndices)
+
+theorem methodModule (sorted : ProgramSorted module program) {id : Resolved.DeclarationId}
+    (member : id ∈ program.methods.map (·.id.implementation)) : id.moduleId = module := by
+  have h := List.mem_map_of_mem (f := Resolved.DeclarationId.moduleId) member
+  rw [List.map_map] at h
+  exact (List.mem_replicate.mp (sorted.methodModules ▸ h)).2
 
 /-- The function's entry at a position is the one a search by its identity finds. -/
 theorem function? (sorted : ProgramSorted module program) {index : Nat}
@@ -328,11 +380,11 @@ theorem apart (sorted : ProgramSorted module program) {other : Workspace.ModuleI
     (differ : other ≠ module) : ProgramApart other program :=
   ⟨sorted.functions.apart differ, sorted.traits.apart differ,
     sorted.implementations.apart differ, sorted.dataTypes.apart differ,
-    sorted.definitions.apart differ⟩
+    sorted.definitions.apart differ, fun _ h same => differ (same.symm.trans (sorted.methodModule h))⟩
 
 theorem distinct (sorted : ProgramSorted module program) : ProgramDistinct program :=
   ⟨sorted.functions.nodup, sorted.traits.nodup, sorted.implementations.nodup,
-    sorted.dataTypes.nodup, sorted.definitions.nodup⟩
+    sorted.dataTypes.nodup, sorted.definitions.nodup, sorted.methodIds⟩
 
 end ProgramSorted
 
@@ -470,11 +522,12 @@ theorem ProgramApart.extend (lower : ProgramApart module base)
       lower.implementations.append upper.implementations,
     by simpa only [Program.extend, List.map_append] using lower.dataTypes.append upper.dataTypes,
     by simpa only [Program.extend, List.map_append] using
-      lower.definitions.append upper.definitions⟩
+      lower.definitions.append upper.definitions,
+    by simpa only [Program.extend, List.map_append] using lower.methods.append upper.methods⟩
 
 theorem ProgramDistinct.extend (lower : ProgramDistinct base) (apart : ProgramApart module base)
-    (sorted : ProgramSorted module own) : ProgramDistinct (base.extend own) :=
-  ⟨by simpa only [Program.extend, List.map_append] using
+    (sorted : ProgramSorted module own) : ProgramDistinct (base.extend own) := by
+  refine ⟨by simpa only [Program.extend, List.map_append] using
       sorted.functions.nodup_append lower.functions apart.functions,
     by simpa only [Program.extend, List.map_append] using
       sorted.traits.nodup_append lower.traits apart.traits,
@@ -483,7 +536,16 @@ theorem ProgramDistinct.extend (lower : ProgramDistinct base) (apart : ProgramAp
     by simpa only [Program.extend, List.map_append] using
       sorted.dataTypes.nodup_append lower.dataTypes apart.dataTypes,
     by simpa only [Program.extend, List.map_append] using
-      sorted.definitions.nodup_append lower.definitions apart.definitions⟩
+      sorted.definitions.nodup_append lower.definitions apart.definitions, ?_⟩
+  simp only [Program.extend, List.map_append, List.nodup_append]
+  refine ⟨lower.methods, sorted.methodIds, ?_⟩
+  intro id inBase other inOwn equal
+  subst other
+  have owner {ms : List MethodDefinition} (h : id ∈ ms.map (·.id)) :
+      id.implementation ∈ ms.map (·.id.implementation) := by
+    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp h
+    exact List.mem_map_of_mem hm
+  exact apart.methods _ (owner inBase) (sorted.methodModule (owner inOwn))
 
 namespace ProgramSorted
 
