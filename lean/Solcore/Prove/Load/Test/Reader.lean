@@ -21,13 +21,13 @@ open Solcore.Frontend.SourceInference
 open Solcore.SourceSemantics
 
 open Lean Elab Term in
-/-- The directory of the fixtures, beside this file. -/
-elab "fixtures%" : term => do
+/-- A document's path relative to this test module. -/
+elab "documentPath% " path:str : term => do
   let directory := (System.FilePath.mk (← getFileName)).parent.getD "."
-  return mkStrLit (directory / "fixtures").toString
+  return mkStrLit (directory / path.getString).toString
 
-def fixture (name : String) : IO Json := do
-  IO.ofExcept (Json.parse (← IO.FS.readFile (System.FilePath.mk fixtures% / name)))
+def readDocument (path : String) : IO Json := do
+  IO.ofExcept (Json.parse (← IO.FS.readFile path))
 
 /-- The prelude, std on it, and the two contracts, each on std. -/
 structure Fixtures where
@@ -45,11 +45,11 @@ def readFixtures : IO Fixtures := do
     | .error (.bad message) => throw (.userError message)
     | .error (.form form) => throw (.userError form)
   let prelude ← ofD readPrelude
-  let stdJson ← fixture "std.k.json"
+  let stdJson ← readDocument (documentPath% "../../Std/std.k.json")
   let std ← ofD (readLibrary (some prelude) stdJson)
-  let erc20Json ← fixture "128minierc20.k.json"
+  let erc20Json ← readDocument (documentPath% "fixtures/128minierc20.k.json")
   let erc20 ← ofD (readLibrary (some std) erc20Json)
-  let ownable ← ofD (readLibrary (some std) (← fixture "ownable.k.json"))
+  let ownable ← ofD (readLibrary (some std) (← readDocument (documentPath% "fixtures/ownable.k.json")))
   pure { prelude, stdJson, std, erc20Json, erc20, ownable }
 
 def Fixtures.libraries (fixtures : Fixtures) : List (String × Library) :=
@@ -60,6 +60,12 @@ def Fixtures.libraries (fixtures : Fixtures) : List (String × Library) :=
 
 def bodies (library : Library) : Array BodyDefinition :=
   library.definitions.map (·.2.body) ++ library.methods.map (·.2.body)
+
+private def assemblyCount (library : Library) : Nat :=
+  (bodies library).foldl (init := 0) fun count body =>
+    count + body.source.nodes.countP fun
+      | .statement { form := .assembly .., .. } => true
+      | _ => false
 
 def passes (library : Library) : Nat × Nat × Nat × Nat :=
   let all := bodies library
@@ -103,18 +109,44 @@ def counts (name : String) (library : Library) : String :=
   s!"{name}: {library.dataTypes.size} adts, {library.traits.size} traits, \
     {library.implementations.size} impls, {library.functions.size} functions, \
     {library.methodFunctions.size} methods; bodies of {library.definitions.size} and \
-    {library.methods.size}; {library.leftOut.size} left out"
+    {library.methods.size}; {assemblyCount library} assembly statements; {library.leftOut.size} left out"
 
 /--
-info: prelude: 1 adts, 1 traits, 9 impls, 0 functions, 9 methods; bodies of 0 and 9; 0 left out
-std: 45 adts, 58 traits, 550 impls, 202 functions, 670 methods; bodies of 114 and 640; 120 left out
-128minierc20: 1 adts, 0 traits, 1 impls, 18 functions, 1 methods; bodies of 15 and 0; 4 left out
-ownable: 2 adts, 0 traits, 2 impls, 8 functions, 2 methods; bodies of 6 and 0; 4 left out
+info: prelude: 1 adts, 1 traits, 9 impls, 0 functions, 9 methods; bodies of 0 and 9; 0 assembly statements; 0 left out
+std: 45 adts, 58 traits, 550 impls, 202 functions, 670 methods; bodies of 195 and 642; 83 assembly statements; 37 left out
+128minierc20: 1 adts, 0 traits, 1 impls, 18 functions, 1 methods; bodies of 18 and 0; 5 assembly statements; 1 left out
+ownable: 2 adts, 0 traits, 2 impls, 8 functions, 2 methods; bodies of 8 and 0; 4 assembly statements; 2 left out
 -/
 #guard_msgs in
 #eval show IO Unit from do
   for (name, library) in (← readFixtures).libraries do
     IO.println (counts name library)
+
+/-- Ownable exposes both external methods. A table entry can also carry a fallback and
+omit the source constructor and runtime wrapper. All references go through the catalog. -/
+private def checkOwnable (library : Library) : D Bool := do
+  let #[contract] := library.contracts | return false
+  let [field] := contract.fields | return false
+  let addr ← library.catalog.id .data "std:std.address"
+  let function (n : String) := library.catalog.id .function ("main:main.Ownable." ++ n)
+  let json := json% {name: "main:main.Ownable", fields: [], methods: [],
+                     deploy: "main:main.Ownable.$solcore$constructor$start",
+                     fallback: "main:main.Ownable.getOwner"}
+  let read (j : Json) := readContract library.catalog #[] defaultFuel j
+  let variant ← read json
+  let .error (.bad _) := read (json.setObjVal! "fallback" "missing") | return false
+  let .error (.bad _) := read (json.setObjVal! "deploy" "std:std.address") | return false
+  return field.name == "owner" && field.type == .nominal addr [] &&
+    field.ref == (← function "owner.ref") && variant.fallback == some (← function "getOwner") &&
+    variant.constructor.isNone && variant.runtime.isNone &&
+    contract.methods.map (fun m => (m.name, m.function, m.selector, m.signature, m.payable)) ==
+      [("getOwner", ← function "getOwner", "0x893d20e8", "getOwner()", false),
+       ("changeOwner", ← function "changeOwner", "0xa6f9dae1", "changeOwner(address)", false)]
+
+/-- info: true -/
+#guard_msgs in
+#eval show IO Bool from do
+  return (checkOwnable (← readFixtures).ownable).toOption == some true
 
 /-! ## Evidence of `invokable` -/
 
@@ -217,8 +249,8 @@ def tables (documents : List Json) :
 /--
 info: reached: 76 functions, 66 of std
 with a signature: 76
-bodies loaded: 62
-bodies that wait for assembly: 14
+bodies loaded: 76
+bodies that wait for assembly: 0
 bodies left out for another reason: 0
 -/
 #guard_msgs in

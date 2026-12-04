@@ -1,4 +1,5 @@
 import Solcore.Prove.Load.Test.Main
+import Solcore.Prove.Load.Method
 
 /-!
 # The loaded libraries
@@ -121,7 +122,6 @@ info: 1 impl: the builtin trait Str
 1 method: its impl is left out
 26 body: a string literal
 4 body: a use of an intrinsic of the compiler that has no body
-83 body: an assembly statement
 5 body: an intrinsic of the compiler, without a body
 -/
 #guard_msgs in
@@ -129,15 +129,35 @@ info: 1 impl: the builtin trait Str
 
 /--
 info: body main:main.impl#SigString<DispatchNameTy_MiniERC20_run>.sigStr: a string literal
-body main:main.caller: an assembly statement
-body main:main.myrevert: an assembly statement
-body main:main.MiniERC20.$solcore$constructor$start: an assembly statement
 -/
 #guard_msgs in
 #solcore_left_out Sol.Main
 
-example : Sol.Main.leftOut[1]? =
-    some ("main:main.caller", "body", "an assembly statement") := rfl
+/-! ## The ERC20 contract -/
+
+open Sol.Main.main.MiniERC20 in
+example : Sol.Main.contracts = [contract] ∧
+    contract.sourceFunction? "approve" = some approve.id ∧
+    contract.methods = [⟨"run", run.id, "0xc0406226", "run()", false⟩] ∧
+    contract.constructor = some constructor.id ∧
+    contract.deploy = «$solcore$constructor$start».id ∧
+    contract.runtime = some «$solcore$dispatch$main».id ∧ contract.fallback = none :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+open Sol.Main.main.MiniERC20 in
+example :
+    let addr := Ty.nominal Sol.Std.std.address.id []
+    let uint := Ty.nominal Sol.Std.std.uint256.id []
+    let mapping := fun k v => Ty.nominal Sol.Std.std.mapping.id [k, v]
+    contract.fields =
+      [⟨"reserved", .word, reserved.ref.id⟩, ⟨"owner", addr, owner.ref.id⟩,
+       ⟨"decimals", uint, decimals.ref.id⟩, ⟨"totalSupply", uint, totalSupply.ref.id⟩,
+       ⟨"balances", mapping addr uint, balances.ref.id⟩,
+       ⟨"allowance", mapping addr (mapping addr uint), allowance.ref.id⟩] := rfl
+
+open Sol.Main.main.MiniERC20 in
+example : ["reserved", "owner", "decimals", "totalSupply", "balances", "allowance"].map
+    contract.fieldIndex? = [some 0, some 1, some 2, some 3, some 4, some 5] := rfl
 
 /-! ## Named definitions -/
 
@@ -229,6 +249,31 @@ example : Sol.Std.program.signatures.trait? Sol.Prelude.invokable.id =
   Sol.Std.extends.trait? (Sol.Prelude.sorted.trait? (index := 0) rfl)
 
 /-! ### In a body -/
+
+/- The proof layer reads the terms through the public node projection. -/
+open Lean Meta in
+run_meta do
+  let terms ← nodeTerms ``Sol.Std.opcodes.add.source
+  unless terms.size == 4 && terms[1]!.isAppOf ``Node.statement do
+    throwError "expected the assembly statement at occurrence 1 of add"
+
+open Sol.Std.opcodes.add in
+example : source.lookupNode? ⟨source.owner, 1⟩ = some (.statement {
+    id := ⟨⟨id, 1⟩⟩, span := emptySpan, type := .unit,
+    form := .assembly [⟨id, 0⟩, ⟨id, 1⟩, ⟨id, 2⟩]
+      (.cons (.assign [.source 2] (.call (.opcode .add)
+        (.cons (.var (.source 0)) (.cons (.var (.source 1)) .nil)))) .nil) }) := by
+  rw [numbered.lookupNode?_eq_getElem?]
+  rfl
+
+open Sol.Std.std in
+/-- An indexed entry rewrites dispatch in an arbitrary extension of std. -/
+example {p : Program} (ext : Sol.Std.program.Extends p) :
+    Eval.methodEntry? p «impl#Eq<word>».signature.head «impl#Eq<word>».id "eq" =
+      some ⟨«impl#Eq<word>».signature, Eq.signature,
+        «impl#Eq<word>».eq.signature, «impl#Eq<word>».eq.definition⟩ :=
+  MethodIndex.methodEntry?_of_extends
+    (i := solcore_method_index% «impl#Eq<word>».eq.definition) ext Sol.Std.distinct rfl
 
 /-- `ge`'s first statement returns its node 1. -/
 example : ∃ node, Sol.Std.std.ge.source.lookupStatement? ⟨⟨Sol.Std.std.ge.id, 0⟩⟩ = some node ∧

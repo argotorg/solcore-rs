@@ -1,4 +1,5 @@
 import Solcore.Prove.Load.Catalog
+import Solcore.Prove.Load.Assembly
 
 /-!
 # Loading K documents: bodies
@@ -21,9 +22,6 @@ open Solcore.Frontend
 open Solcore.Frontend.SourceInference
 open Solcore.TypeSystem
 open Solcore.SourceSemantics
-
-/-- The reason a body with an assembly statement is left out. -/
-def assemblyReason : String := "an assembly statement"
 
 /-! ## Instantiations -/
 
@@ -135,17 +133,21 @@ structure BodyContext where
 structure BodyState where
   nodes : Array Node := #[]
   ledger : Array SolvedRequirement := #[]
-  /-- The type each binder was declared at. -/
+  /-- The types of the source binders in the current lexical scope. -/
   types : Std.HashMap Nat Ty := {}
   /-- One more than the greatest local the document names. -/
   locals : Nat := 0
   /-- The number of `match` statements met. -/
   matchCount : Nat := 0
-  /-- Whether an assembly statement was met. The reading goes on past it, so that a body is
-  said to wait for assembly only when nothing else keeps it out. -/
-  assembly : Bool := false
 
 abbrev B := StateT BodyState D
+
+/-- Nodes, fresh indices and ledger rows persist when control leaves a lexical scope. -/
+def withLocalScope {α : Type} (read : B α) : B α := do
+  let outer := (← get).types
+  let result ← read
+  modify fun state => { state with types := outer }
+  return result
 
 namespace BodyContext
 
@@ -636,15 +638,15 @@ def readStatement (context : BodyContext) : Nat → Json → B (List StatementId
       | "if" =>
           let index ← reserve context
           let condition ← readExpression context fuel (← field json "cond")
-          let thenBody ← readStatements context fuel (← listField json "then")
+          let thenBody ← withLocalScope (readStatements context fuel (← listField json "then"))
           let elseBody ← match field? json "else" with
             | some body => do
-                pure (some (← readStatements context fuel (← ofJson body.getArr?).toList))
+                some <$> withLocalScope (readStatements context fuel (← ofJson body.getArr?).toList)
             | none => pure none
           placeStatement context index (.ifThen condition thenBody elseBody)
       | "block" =>
           let index ← reserve context
-          let body ← readStatements context fuel (← listField json "body")
+          let body ← withLocalScope (readStatements context fuel (← listField json "body"))
           placeStatement context index (.block body)
       | "match" =>
           let index ← reserve context
@@ -660,8 +662,7 @@ def readStatement (context : BodyContext) : Nat → Json → B (List StatementId
                 pure (← placeExpression context tuple (Ty.productMany types) (.tuple parts), parts)
           let ordinal ← modifyGet fun state =>
             (state.matchCount, { state with matchCount := state.matchCount + 1 })
-          let mut cases : Array TypedMatchCase := #[]
-          for arm in ← listField json "arms" do
+          let cases ← (← listField json "arms").mapM fun arm => withLocalScope do
             let patterns ← (← listField arm "pats").mapM fun pattern =>
               readPattern context context.fuel pattern
             let pattern ← match patterns with
@@ -672,26 +673,27 @@ def readStatement (context : BodyContext) : Nat → Json → B (List StatementId
                   else
                     bad "a match arm does not have one pattern for each scrutinee"
             let body ← readStatements context fuel (← listField arm "body")
-            cases := cases.push { span := emptySpan, pattern := pattern.typed, body }
+            return { span := emptySpan, pattern := pattern.typed, body : TypedMatchCase }
           placeStatement context index (.matchWith {
             scrutinee
             hiddenScrutinee := ⟨context.owner, ordinal⟩
-            cases := cases.toList
+            cases
             defaultBody := none
-            requirements := cases.toList.flatMap (·.pattern.requirements)
+            requirements := cases.flatMap (·.pattern.requirements)
             parts })
-      | "for" =>
+      | "for" => withLocalScope do
           let index ← reserve context
           let initializer ← readItems context fuel (← listField json "init")
           let condition ← readExpression context fuel (← field json "cond")
-          let post ← readItems context fuel (← listField json "post")
+          let post ← withLocalScope (readItems context fuel (← listField json "post"))
           let body ← readStatements context fuel (← listField json "body")
           placeStatement context index (.forLoop initializer condition post body)
       | "break" => placeStatement context (← reserve context) .breakStmt
       | "continue" => placeStatement context (← reserve context) .continueStmt
       | "assembly" =>
-          modify fun state => { state with assembly := true }
-          pure []
+          let form ← Assembly.statement context.owner (← get).types context.parameters
+            (← field json "body")
+          placeStatement context (← reserve context) form
       | other => bad s!"no statement is of kind {other}"
 
 def readStatements (context : BodyContext) : Nat → List Json → B (List StatementId)
@@ -765,8 +767,6 @@ def readBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head : Functi
     types := inputs.foldl (fun types binder =>
       types.insert binder.id.binderIndex binder.scheme.body) {} }
   let (roots, state) ← (readStatements context fuel statements).run initial
-  if state.assembly then
-    refuse assemblyReason
   let first := head.parameters.length + state.locals
   pure {
     owner

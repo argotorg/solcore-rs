@@ -19,7 +19,7 @@ solcore_load Planted from "fixtures/planted-format.k.json" hash "planted-format"
 error: the document's hash is cace2bc8913dd7f2192549cd1f656987347e9acba551463d421f322c790ac0f0
 -/
 #guard_msgs in
-solcore_load Planted from "fixtures/std.k.json"
+solcore_load Planted from "../../Std/std.k.json"
   hash "cace2bc8913dd7f2192549cd1f656987347e9acba551463d421f322c790ac0f1"
 
 /-- error: fixtures/planted-dangling.k.json: std:t.f: no definition is named std:t.missing -/

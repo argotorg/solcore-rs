@@ -1,4 +1,5 @@
 import Solcore.Prove.Load.Body
+import Solcore.Prove.Load.Contract
 
 /-!
 # Loading K documents: a library
@@ -45,6 +46,7 @@ structure Library where
   definitions : Array (String × FunctionDefinition)
   /-- The loaded bodies of the impls' methods, each under its function's name. -/
   methods : Array (String × MethodDefinition)
+  contracts : Array ContractInfo
   leftOut : Array LeftOut
 
 /-- The nesting a reading follows unless told otherwise; no document comes near it. -/
@@ -235,6 +237,14 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
         catalog := { catalog with leftOut := catalog.leftOut.insert functionName reason }
         leftOut := leftOut.push { name := functionName, what := Kind.function.word, reason }
     | .error error => throw error
+  let mut contractTable := #[]
+  for contract in contracts do
+    let contractName ← stringField contract "name"
+    match inDefinition contractName (readContract catalog functions fuel contract) with
+    | .ok entry => contractTable := contractTable.push entry
+    | .error (.form reason) =>
+        leftOut := leftOut.push { name := contractName, what := Kind.contract.word, reason }
+    | .error error => throw error
   -- Bodies.
   let mut definitions : Array (String × FunctionDefinition) := #[]
   let mut methods : Array (String × MethodDefinition) := #[]
@@ -290,6 +300,7 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
     functions := signatures
     definitions
     methods
+    contracts := contractTable
     leftOut }
 
 namespace Library
@@ -302,9 +313,9 @@ def ownSignatures (library : Library) : ProgramSignatures := {
   implementations := library.implementations.toList.map (·.2)
   dataTypes := library.dataTypes.toList.map (·.2) }
 
-/-- The bodies that are not loaded because they hold an assembly statement. -/
+/-- Bodies left out by the Yul decoder or the assembly binder check. -/
 def waitsForAssembly (library : Library) : Array LeftOut :=
-  library.leftOut.filter fun entry => entry.what == "body" && entry.reason == assemblyReason
+  library.leftOut.filter fun entry => entry.what == "body" && entry.reason.startsWith "assembly: "
 
 /-- The count of what is left out for each reason, in the order the reasons first occur. -/
 def leftOutSummary (library : Library) : List (String × String × Nat) :=

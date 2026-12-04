@@ -185,6 +185,9 @@ deriving instance ToExpr for ProgramImplMethodSignature
 deriving instance ToExpr for ProgramImplementationSignature
 deriving instance ToExpr for ProgramDataConstructorSignature
 deriving instance ToExpr for ProgramDataSignature
+deriving instance ToExpr for ContractField
+deriving instance ToExpr for ContractMethod
+deriving instance ToExpr for ContractInfo
 
 /-- A term with each identity's placeholder replaced by the identity's constant. -/
 def resolveIds (constants : Std.HashMap Name Name) (term : Lean.Expr) :
@@ -204,6 +207,16 @@ def listType (element : Lean.Expr) : Lean.Expr := mkApp (mkConst ``List [0]) ele
 def listExpr (element : Lean.Expr) (values : Array Lean.Expr) : Lean.Expr :=
   values.foldr (fun value rest => mkApp3 (mkConst ``List.cons [0]) element value rest)
     (mkApp (mkConst ``List.nil [0]) element)
+
+/-- The node terms of a loaded `<fn>.source`, in occurrence order. Project the public
+`TypedSource.nodes` field so consumers need no knowledge of the source constructor. -/
+def nodeTerms (source : Name) : MetaM (Array Lean.Expr) := do
+  let info ← getConstInfo source
+  unless info.type.isConstOf ``TypedSource do
+    throwError "{source} is not a loaded TypedSource"
+  let nodes ← whnf (mkApp (mkConst ``TypedSource.nodes) (mkConst source))
+  let some terms ← getListLit? nodes | throwError "{source} has no literal list of nodes"
+  return terms
 
 /-! ## Names in Lean -/
 
@@ -411,7 +424,7 @@ def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded)
   addData ownName (mkConst ``Program) own
   addFact (namespaceName ++ `sorted)
     (mkApp2 (mkConst ``ProgramSorted) (mkConst moduleName) (mkConst ownName))
-    (← proveByReflexivity ``ProgramSorted.mk #[mkConst moduleName, mkConst ownName] 10)
+    (← proveByReflexivity ``ProgramSorted.mk #[mkConst moduleName, mkConst ownName] 12)
   let distinct := mkApp (mkConst ``ProgramDistinct) (mkConst program)
   match base with
   | none =>
@@ -433,7 +446,11 @@ def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded)
       addFact (namespaceName ++ `distinct) distinct
         (← mkAppM ``ProgramDistinct.extend #[mkConst (base.namespaceName ++ `distinct),
           mkConst (namespaceName ++ `apart), mkConst (namespaceName ++ `sorted)])
-  -- The name table and what is left out.
+  -- Contract metadata, the name table and what is left out.
+  for contract in library.contracts do
+    addData (constantOf contract.name ++ `contract) (mkConst ``ContractInfo) (← term contract)
+  addData (namespaceName ++ `contracts) (listType (mkConst ``ContractInfo))
+    (listExpr (mkConst ``ContractInfo) (constants (library.contracts.map (·.name)) `contract))
   let string := mkConst ``String
   let named := mkApp2 (mkConst ``Prod [0, 0]) string (mkConst ``Resolved.DeclarationId)
   addData (namespaceName ++ `names) (listType named)
