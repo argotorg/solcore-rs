@@ -147,6 +147,10 @@ inductive SemanticFault where
   such as `uint8(256)`: upstream's ABI decoders revert with
   `DirtyHigherBitsForInteger()`, `Error(0x6cc54a63)`, on such a word. -/
   | dirtyHigherBitsForInteger
+  /-- An assembly block ended the running call frame: `stop`, `return` (`Halt.output`),
+  `revert` or `invalid`. The heap the fault judgment gives holds the EVM state at that
+  point; undoing a reverted frame's writes is its caller's. -/
+  | halted (halt : Solcore.Evm.Halt)
   deriving Repr, DecidableEq
 
 /-- Terminal result of one expression evaluation.  Heap evolution is kept as

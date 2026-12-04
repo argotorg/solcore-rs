@@ -464,6 +464,7 @@ def allowedForm : StatementForm → Bool
         decide (FixedCompoundAssignment operator assignment.target.type)
   | .assignBitNot assignment =>
       assignment.target.type == .word || decide (∃ type, assignment.target.type = .fixed type)
+  | .assembly _ _ => false
 
 private theorem node_eq {source : TypedSource} {id : StatementId} {first second : StatementNode}
     (left : source.lookupStatement? id = some first)
@@ -895,6 +896,7 @@ def allowedForm : StatementForm → Bool
   | .assignBitNot assignment =>
       (assignment.target.type == .word || decide (∃ type, assignment.target.type = .fixed type)) &&
         assignment.target.projections.isEmpty
+  | .assembly _ _ => false
 
 private theorem node_eq {source : TypedSource} {id : StatementId} {first second : StatementNode}
     (left : source.lookupStatement? id = some first)

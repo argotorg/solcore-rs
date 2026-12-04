@@ -320,6 +320,7 @@ def applyStatementForm (substitution : ParameterSubstitution) :
   | .whileLoop condition body => .whileLoop condition body
   | .breakStmt => .breakStmt
   | .continueStmt => .continueStmt
+  | .assembly locals yul => .assembly locals yul
 
 def applyStatementNode (substitution : ParameterSubstitution)
     (node : StatementNode) : StatementNode := {
@@ -517,7 +518,8 @@ private def statementFormTypes : StatementForm → List Ty
   | .block _
   | .whileLoop _ _
   | .breakStmt
-  | .continueStmt => []
+  | .continueStmt
+  | .assembly _ _ => []
   | .assignValue assignment _ _
   | .assignBitNot assignment => [assignment.target.type]
   | .forLoop initializer _ post _ =>
@@ -967,7 +969,8 @@ private def statementChildTasks (source : TypedSource)
   | .whileLoop condition body =>
       expressionTasks variables [condition] ++ statementTasks variables body
   | .breakStmt
-  | .continueStmt => []
+  | .continueStmt
+  | .assembly _ _ => []
 
 /-- Immediate occurrence edges of one expression node.  Consumers which treat
 a lambda as a lexical boundary should avoid following the body edges returned
@@ -1848,7 +1851,7 @@ private theorem residual_statement_task_variables {source : TypedSource}
         obtain ⟨_, _, same⟩ := List.mem_map.mp (by assumption)
         cases same
         exact Or.inl rfl
-  | breakStmt | continueStmt => simp [statementChildTasks, form] at member
+  | breakStmt | continueStmt | assembly => simp [statementChildTasks, form] at member
 
 /-- A newly introduced scope key belongs to the actual let binder on this
 edge. All expression, control-flow and header edges preserve the scope. -/

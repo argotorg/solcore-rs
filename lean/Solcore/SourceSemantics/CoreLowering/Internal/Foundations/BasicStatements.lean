@@ -340,7 +340,7 @@ theorem lowerStatements_typing
                     rw [same]
                     exact expression_typing compiledValue
                   · cases accepted
-          | assignBitNot | ifThen | block | matchWith | forLoop | whileLoop | breakStmt | continueStmt =>
+          | assignBitNot | ifThen | block | matchWith | forLoop | whileLoop | breakStmt | continueStmt | assembly =>
               simp [form] at accepted
 
 theorem lowerStatements_hasType
