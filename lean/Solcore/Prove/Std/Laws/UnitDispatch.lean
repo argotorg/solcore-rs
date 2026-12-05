@@ -45,19 +45,19 @@ def unitEncoded (s : Evm.State) : Evm.State :=
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
 
-private theorem mload_law (o : Word) (h : Heap) (fits : o.val + 32 ≤ wordModulus) :
+theorem mload_law (o : Word) (h : Heap) (fits : o.val + 32 ≤ wordModulus) :
     CallOutcome (applyFunction p Mload.instantiation [] [.word o]) h
       (.ok (.word (Evm.readWord h.evm.memory o.val))) (grow h.evm (o.val + 32)) := by
   have step : Evm.mload o h.evm = .next (some (Evm.readWord h.evm.memory o.val)) (grow h.evm (o.val + 32)) := by
     simp [Evm.mload, Evm.withMemory, fits, grow]
   solcore_opcode Mload at 0 [step]
 
-private theorem mstore_law (o v : Word) (h : Heap) (fits : o.val + 32 ≤ wordModulus) :
+theorem mstore_law (o v : Word) (h : Heap) (fits : o.val + 32 ≤ wordModulus) :
     CallOutcome (applyFunction p Mstore.instantiation [] [.word o, .word v]) h (.ok .unit) (storeAt h.evm o.val v) := by
   apply OpcodeLaw.mstore ext
   simp [Evm.mstore, Evm.withMemory, fits, storeAt]
 
-private theorem mstore_invalid (o v : Word) (h : Heap) (outside : ¬ o.val + 32 ≤ wordModulus) :
+theorem mstore_invalid (o v : Word) (h : Heap) (outside : ¬ o.val + 32 ≤ wordModulus) :
     CallOutcome (applyFunction p Mstore.instantiation [] [.word o, .word v]) h
       (.error (.fault (.halted .invalid))) h.evm := by
   have step : Evm.mstore o v h.evm = .halt .invalid h.evm := by simp [Evm.mstore, Evm.withMemory, outside]
@@ -115,7 +115,7 @@ def frameOutput (o n : Word) (s : Evm.State) : Evm.Halt × Evm.State :=
     (.output (Evm.readBytes s.memory o.val n.val), grow s (o.val + n.val))
   else (.invalid, s)
 
-private theorem return_law (o n : Word) (h : Heap) :
+theorem return_law (o n : Word) (h : Heap) :
     CallOutcome (applyFunction p ReturnOp.instantiation [] [.word o, .word n]) h
       (.error (.fault (.halted (frameOutput o n h.evm).1))) (frameOutput o n h.evm).2 := by
   have step : Evm.«return» o n h.evm = .halt (frameOutput o n h.evm).1 (frameOutput o n h.evm).2 := by
@@ -177,5 +177,7 @@ theorem dispatch_unit_output (fn : GlobalFunction) (effect : Evm.State → Evm.S
       (.error (.fault (.halted (.output [])))) (unitEncoded (effect h.evm)) := by
   have run := dispatch_return ext fn effect callback args rets h header
   simpa only [unitDispatchEnd_output _ above fits] using run
+
+attribute [solcore_law] mload_law return_law
 
 end Solcore.Prove.StdLaws
