@@ -37,10 +37,18 @@ def allocWord (bs : Bytes) (s : State) : Result :=
       fun v => .next (some p) v
   | other => other
 
-/-- The one-word helper also stores a word for the empty literal. -/
+/-- Reverting writes at least one full word, including for the empty message. -/
+def revertExtent (bs : Bytes) : Nat := 32 * max 1 (slots bs)
+
+def revertState (bs : Bytes) (s : State) : State :=
+  {s with memory := writeBytes s.memory 0 (bs.rightpad (revertExtent bs) 0)
+          memorySize := expandedSize s.memorySize (revertExtent bs)}
+
+/-- Run the consecutive word stores at zero, then revert with the unpadded length. -/
 def revertBytes? (bs : Bytes) (s : State) : Option Result :=
-  if bs.length ≤ 32 then
-    some (afterStore (mstore (ofNatModulo 0) (wordOfBytes (bs.rightpad 32 0)) s)
+  if bs.length < wordModulus then
+    let ws := chunks (max 1 (slots bs)) (bs.rightpad (revertExtent bs) 0)
+    some (afterStore (storeWords (ofNatModulo 0) ws s)
       fun t => revert (ofNatModulo 0) (ofNatModulo bs.length) t)
   else none
 
@@ -127,7 +135,7 @@ private theorem expand_down (old lo hi : Nat) (h : lo ≤ hi) :
   omega
 
 private theorem stores_ok (ws : List Word) (p : Word) (s : State)
-    (fits : p.val + 32 * ws.length < wordModulus) :
+    (fits : p.val + 32 * ws.length ≤ wordModulus) :
     storeWords p ws s = .next none {s with
       memory := writeBytes s.memory p.val (ws.flatMap wordBytes)
       memorySize := if ws.isEmpty then s.memorySize else expandedSize s.memorySize (p.val + 32 * ws.length)} := by
@@ -138,6 +146,9 @@ private theorem stores_ok (ws : List Word) (p : Word) (s : State)
     rw [storeWords, store_ok s p w (by omega)]
     simp only [afterStore]
     rw [bump _ 32 _ (by decide)]
+    by_cases last : ws = []
+    · subst ws; simp [storeWords, writeWord]
+    have remaining : 0 < ws.length := List.length_pos_iff.mpr last
     have addr : (ofNatModulo (p.val + 32)).val = p.val + 32 := atAddr (by omega)
     rw [ih _ _ (by rw [addr]; omega)]
     simp only [addr, List.isEmpty_cons, Bool.false_eq_true, if_false, List.length_cons,
@@ -214,34 +225,70 @@ theorem allocationFresh (bs : Bytes) (s : State) (p : Word)
   exact ⟨t, done, fun _ atOrAbove => Nat.le_trans fresh atOrAbove,
     fun i active ptr => outside i ptr (.inl (Nat.lt_of_lt_of_le active fresh))⟩
 
-private theorem revert_state (bs : Bytes) (s : State) (short : bs.length ≤ 32)
-    (representable : bs.length < wordModulus) :
-    revertBytes? bs s = some (.halt (.revert bs) {s with
-      memory := writeBytes s.memory 0 (bs.rightpad 32 0), memorySize := expandedSize s.memorySize 32}) := by
-  have width : (bs.rightpad 32 0).length = 32 := by simp [List.rightpad]; omega
-  have read : readBytes (writeBytes s.memory 0 (bs.rightpad 32 0)) 0 bs.length = bs := by
+private theorem length_le_revertExtent (bs : Bytes) : bs.length ≤ revertExtent bs := by
+  unfold revertExtent slots
+  omega
+
+private theorem padded_revert_length (bs : Bytes) :
+    (bs.rightpad (revertExtent bs) 0).length = revertExtent bs := by
+  simp [List.rightpad, length_le_revertExtent bs]
+
+theorem revertBytes?_eq (bs : Bytes) (s : State) (fits : bs.length < wordModulus) :
+    revertBytes? bs s = some (.halt (.revert bs) (revertState bs s)) := by
+  let count := max 1 (slots bs)
+  let padded := bs.rightpad (revertExtent bs) 0
+  let ws := chunks count padded
+  have width : padded.length = 32 * count := padded_revert_length bs
+  have encoded : ws.flatMap wordBytes = padded := chunks_encode count padded width
+  have len : ws.length = count := chunks_length count padded
+  have nonempty : ws.isEmpty = false := by
+    apply List.isEmpty_eq_false_iff.mpr
+    intro empty
+    simp [empty, count] at len
+    omega
+  have fitsStores : 32 * count ≤ wordModulus := by
+    dsimp only [count, slots, wordModulus] at fits ⊢
+    omega
+  have read : readBytes (writeBytes s.memory 0 padded) 0 bs.length = bs := by
     apply List.ext_getElem
     · simp
     · intro i _ hi
-      simp [readBytes, writeBytes, List.rightpad, show i < bs.length + (32 - bs.length) by omega,
+      simp [readBytes, writeBytes, padded, List.rightpad, show i < bs.length + (revertExtent bs - bs.length) by omega,
         List.getElem_append_left hi]
-  simp only [revertBytes?, if_pos short, store_ok s (ofNatModulo 0) _ (by decide), afterStore, writeWord,
-    wordChunkRoundtrip _ width, revert, withMemory, show (ofNatModulo 0).val = 0 by decide,
-    atAddr representable, Nat.zero_add]
+  have start : (ofNatModulo 0).val = 0 := by decide
+  rw [revertBytes?, if_pos fits]
+  change some (afterStore (storeWords (ofNatModulo 0) ws s) _) = _
+  rw [stores_ok ws _ _ (by simpa only [start, Nat.zero_add, len] using fitsStores)]
+  simp only [len, nonempty, Bool.false_eq_true, if_false, start, Nat.zero_add, encoded, afterStore,
+    revert, withMemory, atAddr fits]
   by_cases empty : bs.length = 0
-  · simp only [if_pos empty, read]
-  · simp only [if_neg empty, if_pos (Nat.le_of_lt representable), read, expand_down _ _ _ short]
+  · simp only [if_pos empty, read]; rfl
+  · simp only [if_neg empty, if_pos (Nat.le_of_lt fits), read,
+      expand_down s.memorySize bs.length (32 * count) (length_le_revertExtent bs)]
+    rfl
 
-theorem revertLayout (bs : Bytes) (s : State) (representable : bs.length < wordModulus)
-    (short : bs.length ≤ 32) :
+theorem revertLayout (bs : Bytes) (s : State) (representable : bs.length < wordModulus) :
     ∃ t, revertBytes? bs s = some (.halt (.revert bs) t) ∧
-      readBytes t.memory 0 32 = bs.rightpad 32 0 ∧
-      t.memorySize = expandedSize s.memorySize 32 ∧ MemoryFrame s t ∧
-      ∀ i, 32 ≤ i → t.memory i = s.memory i := by
-  have width : (bs.rightpad 32 0).length = 32 := by simp [List.rightpad]; omega
-  refine ⟨_, revert_state bs s short representable, ?_, rfl, rfl, ?_⟩
-  · simpa only [width] using readBytes_writeBytes s.memory 0 (bs.rightpad 32 0)
+      readBytes t.memory 0 (revertExtent bs) = bs.rightpad (revertExtent bs) 0 ∧
+      t.memorySize = expandedSize s.memorySize (revertExtent bs) ∧ MemoryFrame s t ∧
+      ∀ i, revertExtent bs ≤ i → t.memory i = s.memory i := by
+  refine ⟨_, revertBytes?_eq bs s representable, ?_, rfl, rfl, ?_⟩
+  · simpa only [revertState, padded_revert_length] using readBytes_writeBytes s.memory 0 (bs.rightpad (revertExtent bs) 0)
   · intro i outside
-    exact writeBytes_outside _ _ _ _ (.inr (by simpa only [Nat.zero_add, width] using outside))
+    exact writeBytes_outside _ _ _ _ (.inr (by simpa only [Nat.zero_add, padded_revert_length] using outside))
+
+/-- Each scratch word decodes its 32-byte slice of the right-padded message. -/
+theorem revertWord (bs : Bytes) (s : State) (i : Nat) (within : i < max 1 (slots bs)) :
+    readWord (revertState bs s).memory (32 * i) =
+      wordOfBytes (((bs.rightpad (revertExtent bs) 0).drop (32 * i)).take 32) := by
+  have room : 32 * i + 32 ≤ revertExtent bs := by unfold revertExtent; omega
+  apply congrArg wordOfBytes
+  apply List.ext_getElem
+  · simp; omega
+  · intro j hj _
+    have offset : j < 32 := by simpa using hj
+    have inside : 32 * i + j < (bs.rightpad (revertExtent bs) 0).length := by rw [padded_revert_length]; omega
+    simp [List.rightpad] at inside
+    simp [revertState, readBytes, writeBytes, inside]
 
 end Solcore.Evm.StringMemory

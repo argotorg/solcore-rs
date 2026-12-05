@@ -54,14 +54,32 @@ example (s : Evm.State) (ptr : Word) (found : Evm.readWord s.memory 64 = ptr) (a
       Evm.readWord mem 64 = Word.ofNatModulo (ptr.val + 64) :=
   stringAllocation_reads literal s ptr found above fits
 
-theorem exact_revert (bs : Evm.Bytes) (s : Evm.State) (short : bs.length ≤ 32) :
+theorem exact_revert (bs : Evm.Bytes) (s : Evm.State) (fits : bs.length < Core.wordModulus) :
     Reverts Sol.Std.program (RevertLit.body Sol.Std.program) [] [.string bs] s bs := by
-  solcore_run RevertLit [short]
+  solcore_run RevertLit [fits]
 
-example (bs : Evm.Bytes) (long : 32 < bs.length) (h : Heap) :
-    CallOutcome (applyFunction Sol.Std.program RevertLit.instantiation [] [.string bs]) h
-      (.error (.refused (.failed "string primitive domain"))) h.evm := by
-  solcore_run RevertLit [Nat.not_le_of_lt long]
+-- The UTF-8 encoding of é straddles offsets 31 and 32.
+private def splitMessage := (String.ofList (List.replicate 31 'a') ++ "é").toUTF8.data.toList
+
+example (s : Evm.State) :
+    Reverts Sol.Std.program (RevertLit.body Sol.Std.program) [] [.string splitMessage] s
+      (List.replicate 31 0x61 ++ [0xc3, 0xa9]) :=
+  exact_revert splitMessage s (by decide)
+
+example (s : Evm.State) :
+    let bs : Evm.Bytes := List.replicate 64 0x41
+    Reverts Sol.Std.program (RevertLit.body Sol.Std.program) [] [.string bs] s bs :=
+  exact_revert _ s (by decide)
+
+example (s : Evm.State) :
+    let bs : Evm.Bytes := List.replicate 65 0x42
+    Reverts Sol.Std.program (RevertLit.body Sol.Std.program) [] [.string bs] s bs :=
+  exact_revert _ s (by decide)
+
+example (s : Evm.State) :
+    let bs : Evm.Bytes := (List.range 100).map UInt8.ofNat
+    Reverts Sol.Std.program (RevertLit.body Sol.Std.program) [] [.string bs] s bs :=
+  exact_revert _ s (by decide)
 
 local instance : FormAdmission := .withFaults
 
@@ -76,7 +94,7 @@ theorem revert_noSuccess (laws : ExclusionLaws Sol.Std.program) (bs : Evm.Bytes)
     (h : Heap) (ok : heapOK h) :
     ∀ v k, ¬ BodyInvokes Sol.Std.program (RevertLit.body Sol.Std.program) [] h [.string bs] v k := by
   have frame := function_frame Sol.Std.faultCatalog.bodies (functionInstance?_sound (RevertLit.instance_eq _ (.refl _)))
-  exact (exact_revert bs h.evm short).noSuccess rfl (fun run _ _ => (body_determines Sol.Std.faultCatalog laws run frame ok rfl).safe)
+  exact (exact_revert bs h.evm (Nat.lt_of_le_of_lt short (by decide))).noSuccess rfl (fun run _ _ => (body_determines Sol.Std.faultCatalog laws run frame ok rfl).safe)
 
 #print axioms hash_abc
 #print axioms indirect_hash

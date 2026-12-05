@@ -109,7 +109,7 @@ example (h : Heap) (hp : heapOK h) (ptr : Evm.readWord h.evm.memory 64 = w 128) 
 example (h : Heap) (hp : heapOK h) :
     ∃ k, Bad h reverted (.halted (.revert payload)) k ∧ k.cells = h.cells ∧
       Agrees (Bad h reverted) (.halted (.revert payload)) k := by
-  obtain ⟨k, halt, cells⟩ := StringPrim.revertFault payload h (by decide) (by decide)
+  obtain ⟨k, halt, cells⟩ := StringPrim.revertFault payload h (by decide)
   have bad : Bad h reverted (.halted (.revert payload)) k := .stringPrimHalts rfl (joinedArgs h) halt
   have children : Determines (Args h [joined.id]) (ExpressionsFault program ctx [] body.source [] h [joined.id]) :=
     (exclusionFamily catalog laws).expressions frame hp

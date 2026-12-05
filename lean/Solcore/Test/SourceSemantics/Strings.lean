@@ -40,7 +40,7 @@ private def reverted (bs : Bytes) : Option (Bytes × Nat × Nat × Nat) :=
 #guard reverted (bytes "abc") == some ([97, 98, 99], abcWord, 128, 96)
 #guard (reverted (bytes "0123456789abcdef0123456789abcdef")).map (·.1) ==
   some (bytes "0123456789abcdef0123456789abcdef")
-#guard (StringPrim.run? .revert [.string (bytes longText)] heap).isNone
+#guard reverted (bytes longText) == some (bytes longText, firstWord, 128, 96)
 
 private def wordResult (op : StringPrim) (args : List Value) : Option Nat :=
   match StringPrim.run? op args heap with
@@ -66,10 +66,10 @@ example (p : Program) (c : Context) (d : EvidenceEnvironment) (source : TypedSou
 example {p : Program} {c : Context} {d : EvidenceEnvironment} {source : TypedSource} {env : Environment}
     {id : ExpressionId} {h mid : Heap} {bs : Bytes}
     (child : ExpressionEvaluates p c d source env h id (.string bs) mid)
-    (fits : bs.length < wordModulus) (short : bs.length ≤ 32) :
+    (fits : bs.length < wordModulus) :
     ∃ k, ExpressionFormFaults p c d source env h (.stringPrim .revert [id]) [] [] (.halted (.revert bs)) k ∧
       k.cells = mid.cells := by
-  obtain ⟨k, halt, frame⟩ := StringPrim.revertFault bs mid fits short
+  obtain ⟨k, halt, frame⟩ := StringPrim.revertFault bs mid fits
   exact ⟨k, .stringPrimHalts rfl (.cons child .nil) halt, frame⟩
 
 example (c : Context) (h : Heap) (bs : Bytes) : ValueHasType c h (.string bs) .string := .string bs

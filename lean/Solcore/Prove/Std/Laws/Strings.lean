@@ -23,7 +23,7 @@ solcore_prepare Sol.Std.std.revertLit.definition as RevertLit
 solcore_prepare Sol.Std.std.«impl#Str<Error>».fromString.definition as ErrorFromString
 
 def revertScratch (bs : Evm.Bytes) (s : Evm.State) : Evm.State :=
-  {s with memory := Evm.writeBytes s.memory 0 (bs.rightpad 32 0), memorySize := Evm.expandedSize s.memorySize 32}
+  Evm.StringMemory.revertState bs s
 
 solcore_data errorMsg : Word → Value := fun ptr =>
   .constructed ⟨⟨Sol.Std.std.Error.id, 2⟩, [], [TypeSystem.Ty.nominal Sol.Std.std.memory.id [.string]],
@@ -32,12 +32,12 @@ solcore_data errorMsg : Word → Value := fun ptr =>
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
 
-@[solcore_law] theorem revertLit_law (bs : Evm.Bytes) (short : bs.length ≤ 32) (h : Heap) :
+@[solcore_law] theorem revertLit_law (bs : Evm.Bytes) (fits : bs.length < Core.wordModulus) (h : Heap) :
     CallOutcome (applyFunction p RevertLit.instantiation [] [.string bs]) h
       (.error (.fault (.halted (.revert bs)))) (revertScratch bs h.evm) := by
-  solcore_run RevertLit [short, revertScratch]
+  solcore_run RevertLit [fits, revertScratch]
 
-theorem revertLit_reverts (bs : Evm.Bytes) (short : bs.length ≤ 32) (s : Evm.State) :
+theorem revertLit_reverts (bs : Evm.Bytes) (fits : bs.length < Core.wordModulus) (s : Evm.State) :
     Reverts p (RevertLit.body p) [] [.string bs] s bs := by solcore_result RevertLit
 
 /-- Includes successful allocations even when the caller uses a nonstandard free pointer. -/

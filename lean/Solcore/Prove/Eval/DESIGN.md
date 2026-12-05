@@ -58,8 +58,9 @@ fault in `EvalM.Sound`. The functions run with `#eval`. Kernel proofs use their 
 Use `evalForm_stringPrim` to expose the operand list and the corresponding
 `applyStringPrim_*` equation to rewrite the primitive. The five pure equations work on
 symbolic bytes and words. For allocation, supply the EVM result from a run or from
-`Evm.StringMemory.allocationLayout`. The revert equation gives the padded scratch word,
-active memory size and fault data through 32 bytes. Longer data gives a domain refusal.
+`Evm.StringMemory.allocationLayout`. For a byte length that fits in an EVM word, the revert equation gives the
+padded scratch words from offset zero, the expanded memory size and the exact message bytes.
+The 65th byte starts the word at `0x40` in the halted frame.
 Both allocation and revert keep the heap reached on a halt. [String bodies](Test/Strings.lean)
 
 ## Assembly

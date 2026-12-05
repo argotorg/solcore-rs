@@ -132,43 +132,48 @@ private theorem run_unary_literal (op : StringPrim) (bs : Bytes) (h : Heap) :
     evalForm_stringPrim, evalExpressions_cons, evalExpressions_nil, applyStringPrim_literal,
     ownedRequirements?, coercionRequirementIds, require_some, test_true, evalCoercions]
 
-example (bs : Bytes) (short : bs.length ≤ 32) (h : Heap) :
+private theorem run_revert (bs : Bytes) (fits : bs.length < Core.wordModulus) (h : Heap) :
     run .unit (revertBody bs) h = some (.error (.fault (.halted (.revert bs))),
-      {h with evm := {h.evm with memory := Evm.writeBytes h.evm.memory 0 (bs.rightpad 32 0)
-                                 memorySize := Evm.expandedSize h.evm.memorySize 32}}) := by
-  exact (run_unary_literal .revert bs h).trans (by rw [applyStringPrim_revert, if_pos short])
+      {h with evm := Evm.StringMemory.revertState bs h.evm}) := by
+  exact (run_unary_literal .revert bs h).trans (by rw [applyStringPrim_revert, if_pos fits])
 
-example (bs : Bytes) (long : 32 < bs.length) (h : Heap) :
+-- The entire halted heap for the former 33-byte refusal, from any initial heap.
+example (h : Heap) :
+    let bs : Bytes := List.replicate 33 0xff
+    run .unit (revertBody bs) h = some (.error (.fault (.halted (.revert bs))),
+      {h with evm := {h.evm with memory := Evm.writeBytes h.evm.memory 0 (bs ++ List.replicate 31 0)
+                                 memorySize := Evm.expandedSize h.evm.memorySize 64}}) :=
+  run_revert _ (by decide) h
+
+example (bs : Bytes) (large : Core.wordModulus ≤ bs.length) (h : Heap) :
     run .unit (revertBody bs) h = some (.error (.refused (.failed "string primitive domain")), h) := by
-  exact (run_unary_literal .revert bs h).trans
-    (by rw [applyStringPrim_revert, if_neg (Nat.not_le_of_lt long)])
+  exact (run_unary_literal .revert bs h).trans (by rw [applyStringPrim_revert, if_neg (Nat.not_lt_of_ge large)])
 
-private def revertsWith (bs : Bytes) (h : Heap) : Bool :=
+private def revertsWith (bs : Bytes) (extent : Nat) (wordAt64 : Core.Word) (h : Heap) : Bool :=
   match run .unit (revertBody bs) h with
   | some (.error (.fault (.halted (.revert data))), k) =>
-      data == bs && Evm.readBytes k.evm.memory 0 32 == bs.rightpad 32 0 &&
-        k.evm.memorySize == max h.evm.memorySize 32 && k.evm.memory 32 == h.evm.memory 32 &&
+      data == bs && Evm.readBytes k.evm.memory 0 extent == bs.rightpad extent 0 &&
+        k.evm.memorySize == max h.evm.memorySize extent && k.evm.memory extent == h.evm.memory extent &&
+        Evm.readWord k.evm.memory 64 == wordAt64 &&
         k.evm.returndata == h.evm.returndata && k.cells.length == h.cells.length
   | _ => false
 
-#guard revertsWith abc initial
-#guard revertsWith [] {initial with evm := {initial.evm with memorySize := 0}}
-#guard revertsWith (List.range 32 |>.map UInt8.ofNat) initial
+#guard revertsWith [] 32 (w 128) {initial with evm := {initial.evm with memorySize := 0}}
+#guard revertsWith abc 32 (w 128) initial
+#guard revertsWith (List.range 32 |>.map UInt8.ofNat) 32 (w 128) initial
+#guard revertsWith (List.replicate 33 0xff) 64 (w 128) initial
+#guard revertsWith (List.range 64 |>.map UInt8.ofNat) 64 (w 128) initial
+#guard revertsWith (List.replicate 65 0x41) 96 (w (0x41 * 256 ^ 31)) initial
+#guard revertsWith (List.range 100 |>.map UInt8.ofNat) 128
+  (Evm.wordOfBytes ((List.range 32).map fun i => UInt8.ofNat (64 + i))) initial
 
-#guard match run .unit (revertBody (List.replicate 33 0xff)) with
-  | some (.error (.refused (.failed "string primitive domain")), k) =>
-      Evm.readBytes k.evm.memory 0 32 == List.replicate 32 0xa5 && k.evm.memorySize == 96
-  | _ => false
-
--- The survey can decide a literal's byte count. A parameter leaves a conditional finding.
 private def survey (s : ProgramFunctionSignature) (forms : List Form) : List Survey.Finding :=
   Survey.scanFunction (program s forms) (definition s forms)
 
 #guard (survey (signature 0 "short" [] .unit) (revertBody abc)).isEmpty
-#guard survey (signature 0 "long" [] .unit) (revertBody (List.replicate 33 0xff)) ==
-  [.failed "string primitive domain"]
+#guard (survey (signature 0 "long" [] .unit) (revertBody (List.replicate 33 0xff))).isEmpty
 #guard let s := signature 0 "revertLit" [⟨"s", .string, true⟩] .unit
-  survey s [parameter s, prim .revert [e 0]] == [.conditional "string primitive domain"]
+  (survey s [parameter s, prim .revert [e 0]]).isEmpty
 
 private def reference (s : ProgramFunctionSignature) : Form :=
   (s.scheme.body, .reference s.name (.declaration (inst s)))
