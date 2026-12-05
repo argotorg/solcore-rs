@@ -45,6 +45,7 @@ while retaining the stable method identity absent from `CheckedFunction`. -/
 def ofChecked (method : CheckedImplementationMethod) : MethodDefinition := {
   id := method.id
   body := BodyDefinition.ofChecked method.checked
+  headerRecipe := .native method.headerRules
 }
 
 end MethodDefinition

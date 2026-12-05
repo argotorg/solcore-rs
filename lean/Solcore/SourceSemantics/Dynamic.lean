@@ -7,6 +7,7 @@ import Solcore.SourceSemantics.Dynamic.Place
 import Solcore.SourceSemantics.Dynamic.Evidence
 import Solcore.SourceSemantics.Internal.Substitution.TraitLaws
 import Solcore.SourceSemantics.Dynamic.Evaluation
+import Solcore.SourceSemantics.Dynamic.MethodSelectionLaws
 import Solcore.SourceSemantics.Dynamic.Fault
 import Solcore.SourceSemantics.Dynamic.Control
 import Solcore.SourceSemantics.Dynamic.Internal.PatternCompleteness

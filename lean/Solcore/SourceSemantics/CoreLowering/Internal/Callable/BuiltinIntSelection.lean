@@ -61,12 +61,30 @@ structure Selection (program : CheckedProgram) (method : ExecutableImplMethods.C
   checkedEq : method.checked = method.specialized.function
   typeParametersNil : declaration.typeParameters = []
 
+section
+set_option maxHeartbeats 200000
+
+/-- The integer checker retains the primary's entire child spine and its
+specialized, ordered projection for the body's own requirements. -/
+structure Receipt (program : CheckedProgram) (primary : TypedTraitResolution.Evidence)
+    (method : ExecutableImplMethods.CheckedMethod) extends Selection program method where
+  primaryShape : primary = .byImpl primary.goal (.declaration implementation.id) method.implementationPremises
+  headMatch : TypedTraitResolution.HeadMatch
+  matched : TypedTraitResolution.matchImplHeadWithParameters? implementation.parameters implementation.implRule primary.goal = some headMatch
+  suppliedEq : supplied = headMatch.parameterSubstitution
+  childGoals : method.implementationPremises.map (·.goal) = method.implementationPredicates
+  assumptionsEq : method.specialized.assumptions = method.implementationPredicates ++ method.declaredPredicates
+  declared : method.declaredPredicates = declaration.wherePredicates.map (ProgramPredicate.applyParameters supplied)
+  ownSelection : ExecutableImplMethods.selectDeclaredPremises declaration.id
+    (method.implementationPredicates.zip method.implementationPremises) method.declaredPredicates = .ok method.declaredPremises
+  noHeaders : method.traitPredicates = []
+
 /-- Recover the selectors, the guards and the same-fuel checker invocation from a successful
 selection of the builtin `Int`'s method. -/
-theorem of_accepted {program : CheckedProgram} {evidence : TypedTraitResolution.Evidence}
+theorem receipt_of_accepted {program : CheckedProgram} {evidence : TypedTraitResolution.Evidence}
     {method : ExecutableImplMethods.CheckedMethod}
     (accepted : ExecutableImplMethods.checkBuiltinIntMethod program evidence = .ok method) :
-    Nonempty (Selection program method) := by
+    Nonempty (Receipt program evidence method) := by
   cases evidence with
   | byAssumption goal =>
     simp only [ExecutableImplMethods.checkBuiltinIntMethod] at accepted
@@ -74,6 +92,7 @@ theorem of_accepted {program : CheckedProgram} {evidence : TypedTraitResolution.
   | byImpl goal implementationId premises =>
     simp only [ExecutableImplMethods.checkBuiltinIntMethod] at accepted
     split at accepted <;> try contradiction
+    rename_i implementationId
     try simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
       at accepted
     obtain ⟨_, accepted⟩ := require_ok accepted
@@ -85,7 +104,8 @@ theorem of_accepted {program : CheckedProgram} {evidence : TypedTraitResolution.
     obtain ⟨builtinHead, accepted⟩ := require_ok accepted
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
-    obtain ⟨_, _, accepted⟩ := bind_ok accepted
+    obtain ⟨checkedUnit, childChecked, accepted⟩ := bind_ok accepted
+    cases checkedUnit
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
     obtain ⟨declaration, methodSelected, accepted⟩ := bind_ok accepted
     obtain ⟨methodOwner, accepted⟩ := require_ok accepted
@@ -94,12 +114,12 @@ theorem of_accepted {program : CheckedProgram} {evidence : TypedTraitResolution.
     rename_i traitLookup
     obtain ⟨typeParametersEmpty, accepted⟩ := require_ok accepted
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
-    obtain ⟨_, _, accepted⟩ := bind_ok accepted
+    obtain ⟨_, ownSelected, accepted⟩ := bind_ok accepted
     obtain ⟨generic, genericChecked, accepted⟩ := bind_ok accepted
     obtain ⟨specialized, specializedChecked, accepted⟩ := bind_ok accepted
-    obtain ⟨_, accepted⟩ := require_ok accepted
+    obtain ⟨expected, accepted⟩ := require_ok accepted
     cases accepted
-    have implementationMember : implementation ∈ program.signatures.implementations := by
+    have implementationEntry : implementation ∈ program.signatures.implementations ∧ implementation.id = implementationId := by
       change ((match program.signatures.implementations.filter _ with
         | [] => .error _ | [value] => .ok value | values => .error _) :
           Except ExecutableImplMethods.Error ProgramImplementationSignature) = .ok implementation
@@ -109,7 +129,7 @@ theorem of_accepted {program : CheckedProgram} {evidence : TypedTraitResolution.
       rename_i selected
       have member : implementation ∈ [implementation] := List.mem_cons_self
       rw [← selected] at member
-      exact (List.mem_filter.mp member).1
+      exact ⟨(List.mem_filter.mp member).1, of_decide_eq_true (List.mem_filter.mp member).2⟩
     have methodMember :
         declaration ∈ implementation.methods ∧ declaration.name = "fromInteger" := by
       change ((match implementation.methods.filter _ with
@@ -123,20 +143,31 @@ theorem of_accepted {program : CheckedProgram} {evidence : TypedTraitResolution.
       rw [← selected] at member
       have filtered := List.mem_filter.mp member
       exact ⟨filtered.1, beq_iff_eq.mp filtered.2⟩
-    exact ⟨⟨implementation, declaration, generic, headMatch.parameterSubstitution,
-      implementationMember, methodMember.1, methodMember.2, traitLookup, builtinHead, rfl,
+    exact ⟨⟨⟨implementation, declaration, generic, headMatch.parameterSubstitution,
+      implementationEntry.1, methodMember.1, methodMember.2, traitLookup, builtinHead, rfl,
       methodOwner, mapError_ok genericChecked, mapError_ok specializedChecked, rfl,
-      List.isEmpty_iff.mp typeParametersEmpty⟩⟩
+      List.isEmpty_iff.mp typeParametersEmpty⟩, by rw [implementationEntry.2]; rfl,
+      headMatch, headMatched, rfl,
+      ExecutableImplMethods.validateEvidencePremises_goals childChecked,
+      expected, rfl, ownSelected, rfl⟩⟩
+
+theorem of_accepted {program : CheckedProgram} {evidence : TypedTraitResolution.Evidence}
+    {method : ExecutableImplMethods.CheckedMethod}
+    (accepted : ExecutableImplMethods.checkBuiltinIntMethod program evidence = .ok method) :
+    Nonempty (Selection program method) := by
+  obtain ⟨receipt⟩ := receipt_of_accepted accepted
+  exact ⟨receipt.toSelection⟩
 
 /-- The literal's selection (`checkedFromIntegerMethod`) is the builtin `Int`'s selection from the
 literal's evidence. -/
-theorem of_fromInteger {program : CheckedProgram}
+theorem receipt_of_fromInteger {program : CheckedProgram}
     {caller : SourceSpecialization.SpecializedFunction}
     {node : ExpressionNode} {available : SourceTypedRuntime.RuntimeEvidenceEnvironment}
     {selection : SourceCompilationPlan.CheckedRuntimeOperatorMethod}
     (accepted : SourceCompilationPlan.checkedFromIntegerMethod program caller node available =
       .ok selection) :
-    Nonempty (Selection program selection.method) := by
+    ∃ predicate primary, SourceCompilationPlan.exactRuntimeRequirementEvidence program caller node available
+      selection.primaryRequirement predicate = .ok primary ∧ Nonempty (Receipt program primary selection.method) := by
   simp only [SourceCompilationPlan.checkedFromIntegerMethod] at accepted
   split at accepted <;> try contradiction
   try simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
@@ -145,13 +176,76 @@ theorem of_fromInteger {program : CheckedProgram}
   try simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
     at accepted
   obtain ⟨_, accepted⟩ := require_ok accepted
-  obtain ⟨primary, _, accepted⟩ := bind_ok accepted
+  obtain ⟨primary, primarySelected, accepted⟩ := bind_ok accepted
   obtain ⟨method, checked, accepted⟩ := bind_ok accepted
   obtain ⟨_, accepted⟩ := require_ok accepted
   obtain ⟨_, accepted⟩ := require_ok accepted
   obtain ⟨_, accepted⟩ := require_ok accepted
   cases accepted
-  exact of_accepted (mapError_ok checked)
+  exact ⟨_, _, primarySelected, receipt_of_accepted (mapError_ok checked)⟩
+
+theorem of_fromInteger {program : CheckedProgram}
+    {caller : SourceSpecialization.SpecializedFunction}
+    {node : ExpressionNode} {available : SourceTypedRuntime.RuntimeEvidenceEnvironment}
+    {selection : SourceCompilationPlan.CheckedRuntimeOperatorMethod}
+    (accepted : SourceCompilationPlan.checkedFromIntegerMethod program caller node available =
+      .ok selection) :
+    Nonempty (Selection program selection.method) := by
+  obtain ⟨_, _, _, ⟨receipt⟩⟩ := receipt_of_fromInteger accepted
+  exact ⟨receipt.toSelection⟩
+
+theorem Receipt.children {program : CheckedProgram} {primary : TypedTraitResolution.Evidence}
+    {method : ExecutableImplMethods.CheckedMethod} (r : Receipt program primary method) :
+    Dynamic.MethodDictionary.children (MethodEvidence.evidence primary) = method.implementationPremises.map MethodEvidence.evidence := by
+  simpa only [MethodEvidence.evidence, Dynamic.MethodDictionary.children] using
+    congrArg (fun raw => Dynamic.MethodDictionary.children (MethodEvidence.evidence raw)) r.primaryShape
+
+/-- The literal dictionary computed from the supplied primary is the native
+materializer's implementation and declared proof lists, with all repeats. -/
+theorem Receipt.designated {program : CheckedProgram} {method : ExecutableImplMethods.CheckedMethod}
+    {primary : TypedTraitResolution.Evidence} (r : Receipt program primary method) :
+    Dynamic.MethodDictionary.IntegerDesignated r.implementation r.declaration method.specialized.parameterSubstitution
+      (MethodEvidence.evidence primary) (CallableNamedMetadata.environment (method.implementationPremises ++ method.declaredPremises)) := by
+  have same := r.assumptionsEq.symm.trans (CallableCoercionBodyProvenance.specialization_fields r.specialized).2
+  change _ = (r.implementation.wherePredicates ++ r.declaration.wherePredicates).map _ at same
+  rw [List.map_append] at same
+  have ownLength : method.declaredPredicates.length =
+      (r.declaration.wherePredicates.map (ProgramPredicate.applyParameters method.specialized.parameterSubstitution)).length := by
+    rw [r.declared]; simp
+  have len := congrArg List.length same
+  simp only [List.length_append, ownLength, Nat.add_right_cancel_iff] at len
+  obtain ⟨implGoals, ownGoals⟩ := List.append_inj same len
+  have childGoals : method.implementationPremises.map SourceCompilationPlan.runtimeEvidenceGoal = method.implementationPredicates := by
+    rw [← r.childGoals]
+    apply List.map_congr_left
+    intro t _; cases t <;> rfl
+  have own := r.ownSelection
+  rw [← childGoals, CallableCoercionSourceSelection.goals_zip] at own
+  have projected := CallableCoercionSourceSelection.declared_rows r.declaration.id [] method.implementationPremises _ own
+  change Dynamic.MethodDictionary.declared? method.declaredPredicates [] _ = _ at projected
+  constructor
+  · rw [r.children, ← implGoals, ← childGoals, List.map_map]
+    apply List.map_congr_left
+    intro t _; exact (CallableEvidenceEnvironment.evidence_goal t).symm
+  · rw [r.children]
+    simp only [Dynamic.MethodDictionary.integer?, ← ownGoals, CallableCoercionSourceSelection.encoded_rows]
+    rw [projected]
+    simp [CallableNamedMetadata.environment]
+
+theorem Receipt.materialized {program : CheckedProgram} {primary : TypedTraitResolution.Evidence}
+    {method : ExecutableImplMethods.CheckedMethod} (r : Receipt program primary method)
+    {caller : SourceSpecialization.SpecializedFunction} {node : ExpressionNode} {rid : RequirementId}
+    {dictionary : SourceTypedRuntime.RuntimeEvidenceEnvironment}
+    (ok : SourceCompilationPlan.operatorMethodRuntimeEvidence program caller node ⟨rid, method⟩ = .ok dictionary) :
+    Dynamic.MethodDictionary.IntegerDesignated r.implementation r.declaration method.specialized.parameterSubstitution
+      (MethodEvidence.evidence primary) (CallableNamedMetadata.environment dictionary) := by
+  obtain ⟨hs, resolved, rfl, _⟩ := CallableCoercionEvidenceOrigins.materialized_operator ok
+  change CallableCoercionEvidenceOrigins.Resolved program method.traitPredicates hs at resolved
+  rw [r.noHeaders] at resolved
+  cases resolved
+  exact r.designated
+
+end
 
 private theorem retained_of_target {environment : ProgramEnvironment}
     {signatures : ProgramSignatures}
@@ -369,22 +463,20 @@ theorem certificate_of_valid {program : SourceSemantics.Program}
       simp [StructuralSubstitution.apply_productMany, resultEq,
         StructuralSubstitution.BodyDefinitionHasType.resultTypeEq bodyValid]
 
-/-- The selected `fromInteger`'s specialized body, as the prepared callables read it
-(`CallableCoercionMethodInstantiation.bodyInstance`), has the instance typing certificate of its
-valid retained definition. -/
-theorem Selection.typing {program : CheckedProgram} {method : ExecutableImplMethods.CheckedMethod}
-    (selected : Selection program method)
-    (catalog : SourceSemantics.SignatureCatalogWellFormed program.signatures)
-    {retained : CheckedImplementationMethod}
-    (identity : retained.id = method.id) (original : selected.generic = retained.checked)
-    (valid : SourceSemantics.MethodDefinition.Valid program.signatures
-      (SourceSemantics.MethodDefinition.ofChecked retained))
-    (parameters : selected.implementation.parameters.Nodup)
-    (range : SourceSemantics.ParameterSubstitution.RangeWellFormed
-      (SourceSemantics.Context.ofSignatures program.signatures)
-      method.specialized.parameterSubstitution) :
-    ∃ types lexical facts, BodyInstanceTypingCertificate (SourceSemantics.Program.ofChecked program)
-      (CallableCoercionMethodInstantiation.bodyInstance program method) types lexical facts := by
+set_option maxHeartbeats 200000
+
+private theorem Selection.instanceFields {program : CheckedProgram} {method : ExecutableImplMethods.CheckedMethod}
+    (selected : Selection program method) {retained : CheckedImplementationMethod}
+    (original : selected.generic = retained.checked) (parameters : selected.implementation.parameters.Nodup) :
+    let body := CallableCoercionMethodInstantiation.bodyInstance program method
+    let sub := method.specialized.parameterSubstitution
+    retained.checked.declaration = selected.implementation.id ∧
+    SourceSemantics.ParameterSubstitution.Exact sub selected.implementation.parameters ∧
+    body.source = StructuralSubstitution.applyTypedSource sub retained.checked.typedBody ∧
+    body.resultType = sub.apply retained.checked.inferredBodyType ∧
+    body.context = declarationContext program.signatures retained.checked.declaration []
+      ((selected.implementation.wherePredicates ++ selected.declaration.wherePredicates).map (ProgramPredicate.applyParameters sub))
+      (retained.checked.solvedRequirements.map (StructuralSubstitution.applySolvedRequirement sub)) := by
   have fields := CallableCoercionBodyProvenance.specialization_fields selected.specialized
   have applied : method.specialized.function = SourceSpecialization.applyCheckedFunction
       method.specialized.parameterSubstitution retained.checked := by
@@ -417,22 +509,91 @@ theorem Selection.typing {program : CheckedProgram} {method : ExecutableImplMeth
     congr 1
     funext requirement
     exact (StructuralSubstitution.applySolvedRequirement_frontend_eq _ _).symm
+  refine ⟨owner, exactSubstitution, sourceEq, resultEq, ?_⟩
+  change declarationContext program.signatures method.specialized.function.typedBody.owner [] method.specialized.assumptions
+    method.specialized.function.solvedRequirements = _
+  rw [selected.owner, fields.2, ledger, owner]
+  rfl
+
+/-- A checked literal enters the source semantics with the exact dictionary
+materialized for its installed body. -/
+theorem Receipt.selects {program : CheckedProgram} {primary : TypedTraitResolution.Evidence}
+    {method : ExecutableImplMethods.CheckedMethod} (r : Receipt program primary method)
+    (checked : CallableMethodBodyCoherence.Checked program)
+    (formed : CallableCoercionMethodInstantiation.Formation r.implementation r.declaration)
+    (range : SourceSemantics.ParameterSubstitution.RangeWellFormed (Context.ofSignatures program.signatures)
+      method.specialized.parameterSubstitution)
+    {c : Context} {d : EvidenceEnvironment} {rid : RequirementId} {target : Ty}
+    (sig : c.signatures = program.signatures)
+    (produced : RequirementProducesEvidence c d rid (ProgramSignatures.builtinIntPredicate target) (MethodEvidence.evidence primary))
+    {caller : SourceSpecialization.SpecializedFunction} {node : ExpressionNode}
+    {dictionary : SourceTypedRuntime.RuntimeEvidenceEnvironment}
+    (ok : SourceCompilationPlan.operatorMethodRuntimeEvidence program caller node ⟨rid, method⟩ = .ok dictionary) :
+    FromIntegerMethodSelected (Program.ofChecked program) c d rid target
+      (CallableCoercionMethodInstantiation.bodyInstance program method) (CallableNamedMetadata.environment dictionary) := by
+  obtain ⟨retained, mem, identity, original⟩ := r.toSelection.retained checked
+  obtain ⟨owner, exactSub, src, result, ctx⟩ := r.toSelection.instanceFields original formed.parameters
+  have goal : primary.goal = ProgramSignatures.builtinIntPredicate target := by
+    have g := produced.evidence_goal_eq
+    cases primary <;> simpa only [MethodEvidence.evidence, TraitEvidence.goal, TraitResolution.Evidence.goal] using g
+  have shape : MethodEvidence.evidence primary = .implementation (ProgramSignatures.builtinIntPredicate target)
+      (.declaration r.implementation.id) (method.implementationPremises.map MethodEvidence.evidence) := by
+    simpa only [MethodEvidence.evidence, goal] using congrArg MethodEvidence.evidence r.primaryShape
+  have domain := SourceSpecialization.specializeFunction_parameterDomain r.specialized
+  change _ = r.implementation.parameters ++ r.declaration.typeParameters at domain
+  rw [r.typeParametersNil, List.append_nil] at domain
+  have head : ProgramPredicate.applyParameters method.specialized.parameterSubstitution r.implementation.head =
+      ProgramSignatures.builtinIntPredicate target := by
+    rw [CallableCoercionMethodInstantiation.specialization_predicate r.specialized _ (fun x hx =>
+      List.mem_append_left _ (formed.headParameters x hx)), r.suppliedEq, ← goal]
+    exact CallableCoercionMethodInstantiation.matched_parameter_head r.matched formed.headRigid
+  have defnMem : MethodDefinition.ofChecked retained ∈ (Program.ofChecked program).methods :=
+    List.mem_map.mpr ⟨_, mem, rfl⟩
+  have selected : EvidenceSelectsMethod (Program.ofChecked program) (MethodEvidence.evidence primary)
+      "fromInteger" (MethodDefinition.ofChecked retained) := by
+    rw [shape]
+    exact .source r.implementationMember r.builtinHead.symm r.methodMember r.methodName defnMem (identity.trans r.methodId)
+  have des := r.materialized ok
+  refine .intro (.intro produced selected) ⟨_, shape⟩ r.implementationMember ⟨domain, exactSub, head⟩
+    r.methodMember r.methodName defnMem (identity.trans r.methodId) owner range src result ctx des ?_
+  constructor
+  · have valid := des.pointwise (show EvidenceValid [] program.signatures.resolutionRules _ _ by
+      simpa only [sig] using produced.closed_valid)
+    intro g t lookup
+    apply valid (g, t)
+    generalize CallableNamedMetadata.environment dictionary = entries at lookup ⊢
+    induction lookup with
+    | head => exact .head _
+    | tail _ _ ih => exact .tail _ ih
+  · intro g member
+    apply EvidenceEnvironment.LooksUp.exists_of_key_mem
+    rw [ctx] at member
+    exact des.keys.symm ▸ member
+
+/-- The selected `fromInteger`'s specialized body, as the prepared callables read it
+(`CallableCoercionMethodInstantiation.bodyInstance`), has the instance typing certificate of its
+valid retained definition. -/
+theorem Selection.typing {program : CheckedProgram} {method : ExecutableImplMethods.CheckedMethod}
+    (selected : Selection program method)
+    (catalog : SourceSemantics.SignatureCatalogWellFormed program.signatures)
+    {retained : CheckedImplementationMethod}
+    (identity : retained.id = method.id) (original : selected.generic = retained.checked)
+    (valid : SourceSemantics.MethodDefinition.Valid program.signatures
+      (SourceSemantics.MethodDefinition.ofChecked retained))
+    (parameters : selected.implementation.parameters.Nodup)
+    (range : SourceSemantics.ParameterSubstitution.RangeWellFormed
+      (SourceSemantics.Context.ofSignatures program.signatures)
+      method.specialized.parameterSubstitution) :
+    ∃ types lexical facts, BodyInstanceTypingCertificate (SourceSemantics.Program.ofChecked program)
+      (CallableCoercionMethodInstantiation.bodyInstance program method) types lexical facts := by
+  obtain ⟨owner, exactSubstitution, sourceEq, resultEq, contextEq⟩ := selected.instanceFields original parameters
   obtain ⟨types, lexical, facts, certificate⟩ := certificate_of_valid
     (program := SourceSemantics.Program.ofChecked program)
     (definition := SourceSemantics.MethodDefinition.ofChecked retained)
     (bodyInstance := CallableCoercionMethodInstantiation.bodyInstance program method)
     catalog valid selected.implementationMember selected.methodMember selected.traitLookup
     (identity.trans selected.methodId) owner exactSubstitution range sourceEq resultEq
-    (by
-      change SourceSemantics.declarationContext program.signatures
-          method.specialized.function.typedBody.owner [] method.specialized.assumptions
-          method.specialized.function.solvedRequirements = _
-      rw [selected.owner, fields.2, ledger]
-      change SourceSemantics.declarationContext program.signatures selected.implementation.id []
-          _ _ =
-        SourceSemantics.declarationContext program.signatures retained.checked.declaration [] _ _
-      rw [owner]
-      rfl)
+    contextEq
   exact ⟨types, lexical, facts, certificate.toBodyInstanceTypingCertificate⟩
 
 end Typing

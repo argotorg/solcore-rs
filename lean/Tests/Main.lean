@@ -72,6 +72,9 @@ import Solcore.Test.SourceSemantics.CoreLowering.Recursive.NamedExpressions
 import Solcore.Test.SourceSemantics.CoreLowering.Recursive.NamedPublic
 import Solcore.Test.SourceSemantics.Semantics
 import Solcore.Test.SourceSemantics.IntegerBitNot
+import Solcore.Test.SourceSemantics.FlagProbe
+import Solcore.Test.SourceSemantics.MethodDictionary
+import Solcore.Test.SourceSemantics.WhereOnlySelection
 import Solcore.Test.SourceSemantics.WordOpcodes
 import Solcore
 import Solcore.Test.TypeSystem.Inference

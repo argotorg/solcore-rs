@@ -261,6 +261,26 @@ private def validateEvidencePremises
       evidence.length)
   validateEvidencePremiseGoals implementation 0 predicates evidence
 
+/-- The child-goal guard checks both the length and every position. -/
+theorem validateEvidencePremises_goals {implementation : Resolved.DeclarationId}
+    {goals : List ProgramPredicate} {trees : List TypedTraitResolution.Evidence}
+    (ok : validateEvidencePremises implementation goals trees = .ok ()) :
+    trees.map (·.goal) = goals := by
+  by_cases lengths : goals.length = trees.length
+  · simp only [validateEvidencePremises, lengths, if_true, bind, Except.bind] at ok
+    generalize (0 : Nat) = index at ok
+    induction goals generalizing trees index with
+    | nil => cases trees <;> simp_all
+    | cons g gs ih =>
+      cases trees with
+      | nil => simp at lengths
+      | cons t ts =>
+        by_cases same : t.goal = g
+        · simp only [validateEvidencePremiseGoals, same, if_true, bind, Except.bind] at ok
+          rw [List.map_cons, same, ih (by simpa using lengths) (index + 1) ok]
+        · simp [validateEvidencePremiseGoals, same, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at ok
+  · simp [validateEvidencePremises, lengths, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at ok
+
 private def validateSelectedEvidence (program : CheckedProgram)
     (implementation : Resolved.DeclarationId) (goal : ProgramPredicate)
     (evidence : TypedTraitResolution.Evidence) : Except Error Unit :=

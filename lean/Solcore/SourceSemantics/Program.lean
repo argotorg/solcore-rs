@@ -70,11 +70,24 @@ structure FunctionDefinition where
   body : BodyDefinition
   deriving Repr
 
+/-- A loaded implementation supplies its head superclasses at the end of its primary
+proof. A native definition retains the exact resolver input used by its producer. -/
+inductive MethodHeaderRecipe where
+  | primarySuffix
+  | native (rules : List ProgramImplRule)
+  deriving Repr
+
 /-- A cataloged implementation method with an independently validated body. -/
 structure MethodDefinition where
+  withHeader ::
   id : ProgramImplMethodId
   body : BodyDefinition
+  headerRecipe : MethodHeaderRecipe := .primarySuffix
   deriving Repr
+
+/-- K definitions use the superclass proof positions supplied by their document. -/
+def MethodDefinition.mk (id : ProgramImplMethodId) (body : BodyDefinition) : MethodDefinition :=
+  { id, body }
 
 /-- Semantic whole-program body catalog. -/
 structure Program where

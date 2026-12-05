@@ -1,3 +1,4 @@
+import Solcore.SourceSemantics.Dynamic.Selection
 import Solcore.SourceSemantics.CoreLowering.Internal.Statements.NamedCalls
 import Solcore.SourceSemantics.Dynamic.Value
 import Solcore.SourceSemantics.TraitResolutionSoundness
@@ -260,23 +261,10 @@ theorem authenticated_evidence_eq {program : CheckedProgram} {key : Key}
     simp only [goals, bind, Except.bind] at accepted
     exact selected_evidence_unique accepted (selection_of_resolved resolved 0)
 
-/-- The independent evidence carrier retains all goals, implementation IDs,
-order and recursive premises. This function traverses metadata only. -/
-def evidence : TypedTraitResolution.Evidence → TraitEvidence
-  | .byImpl goal implementation premises => .implementation goal implementation (premises.map evidence)
-  | .byAssumption goal => .assumption goal
+export MethodEvidence (evidence evidence_represents)
 
 def environment (retained : SourceTypedRuntime.RuntimeEvidenceEnvironment) : Dynamic.EvidenceEnvironment :=
   retained.map fun item => (SourceTypedRuntime.runtimeEvidenceGoal item, evidence item)
-
-theorem evidence_represents (retained : TypedTraitResolution.Evidence) :
-    ImplementationEvidenceRepresents retained (evidence retained) := by
-  induction retained using TraitResolution.Evidence.rec
-    (motive_2 := fun entries => Forall₂ ImplementationEvidenceRepresents entries (entries.map evidence)) with
-  | byImpl goal implementation premises ih => simpa only [evidence] using (ImplementationEvidenceRepresents.byImpl (goal := goal) (implId := implementation) ih)
-  | byAssumption goal => simpa only [evidence] using (ImplementationEvidenceRepresents.byAssumption (goal := goal))
-  | nil => exact .nil
-  | cons head rest headIH restIH => exact .cons headIH restIH
 
 /-- Any independently represented dictionary has this exact ordered metadata
 view; recursive implementation evidence cannot be replaced by goal equality. -/
@@ -587,23 +575,7 @@ theorem opens_valid_list {caller : EvidenceEnvironment} {assumptions : List Prog
             (opens_valid_list keys callerValid tail tailValid)
 end
 
-mutual
-  theorem closes_functional {caller : EvidenceEnvironment} {openTree first second : TraitEvidence}
-      (left : EvidenceCloses caller openTree first) (right : EvidenceCloses caller openTree second) : first = second := by
-    cases left with
-    | assumption first => cases right with | assumption second => exact first.functional second
-    | implementation premises =>
-      cases right with
-      | implementation others => exact congrArg (TraitEvidence.implementation _ _) (closes_spine_functional premises others)
-
-  theorem closes_spine_functional {caller : EvidenceEnvironment} {openTrees first second : List TraitEvidence}
-      (left : Forall₂ (EvidenceCloses caller) openTrees first) (right : Forall₂ (EvidenceCloses caller) openTrees second) : first = second := by
-    cases left with
-    | nil => cases right; rfl
-    | cons head tail =>
-      cases right with
-      | cons otherHead otherTail => rw [closes_functional head otherHead, closes_spine_functional tail otherTail]
-end
+export Dynamic.MethodSelection (closes_functional closes_spine_functional)
 
 def predicateEvidence : PredicateEvidence → TraitEvidence
   | .assumption goal => .assumption goal

@@ -1,3 +1,4 @@
+import Solcore.SourceSemantics.Dynamic.MethodDictionary
 import Solcore.SourceSemantics.Program
 import Solcore.SourceSemantics.Instantiation
 import Solcore.SourceSemantics.Dynamic.Typing
@@ -184,12 +185,9 @@ inductive MethodSelected (program : Program) (context : Context)
       (instantiates : TraitMethodInstantiates program implementation method
         trait definition (methodInstantiation substitution method methodArguments)
         bodyInstance)
-      (callee_assembled : EvidenceEnvironment.AssembledFrom callerEvidence
-        (closedEvidence :: methodEvidence.map Prod.snd)
-        ((methodAssumptions trait implementation method).map
-          (ProgramPredicate.applyParameters
-            (methodInstantiation substitution method methodArguments)))
-        calleeEvidence)
+      (designated : MethodDictionary.Designated program definition trait implementation method
+        substitution (methodInstantiation substitution method methodArguments)
+        closedEvidence methodEvidence calleeEvidence)
       (callee_covers : calleeEvidence.Covers bodyInstance.context) :
       MethodSelected program context callerEvidence traitName methodName
         methodArguments (primary :: methodRequirements) bodyInstance calleeEvidence
@@ -294,10 +292,8 @@ inductive FromIntegerMethodSelected (program : Program) (context : Context)
             (ProgramPredicate.applyParameters substitution))
           (definition.body.solvedRequirements.map
             (StructuralSubstitution.applySolvedRequirement substitution)))
-      (callee_assembled : EvidenceEnvironment.AssembledFrom callerEvidence
-        [closedEvidence]
-        ((implementation.wherePredicates ++ method.wherePredicates).map
-          (ProgramPredicate.applyParameters substitution)) calleeEvidence)
+      (designated : MethodDictionary.IntegerDesignated implementation method substitution
+        closedEvidence calleeEvidence)
       (callee_covers : calleeEvidence.Covers bodyInstance.context) :
       FromIntegerMethodSelected program context callerEvidence requirement target
         bodyInstance calleeEvidence

@@ -1562,7 +1562,8 @@ theorem certificate
   exact ⟨definition, member, identity, instantiated,
     instantiated.certificate_of_valid bodies.signatures valid⟩
 
-theorem selects
+set_option maxHeartbeats 200000 in
+theorem selects_materialized
     {method : ExecutableImplMethods.CheckedMethod}
     (loadedAccepted : CallableMethodBodyCoherence.Checked compiled.sourceProgram)
     (bodies : SelectedCompilationBodyTyping.Bodies compiled)
@@ -1579,7 +1580,6 @@ theorem selects
     (ledger : context.solvedRequirements = caller.function.solvedRequirements)
     (assumptions : ∀ goal, goal ∈ caller.assumptions → goal ∈ context.assumptions)
     (resolved : SourceCompilationPlan.resolveRuntimeEvidenceEnvironment compiled.sourceProgram caller.key caller.assumptions = .ok available)
-    (covered : CallableCoercionEvidenceOrigins.CallerCovered caller method)
     (materialized : SourceCompilationPlan.operatorMethodRuntimeEvidence compiled.sourceProgram caller node ⟨primaryId, method⟩ = .ok dictionary) :
     TypedOperatorMethodSelected (Program.ofChecked compiled.sourceProgram) context (environment available) traitName methodName
       (primaryId :: methodIds) (bodyInstance compiled.sourceProgram method) (environment dictionary) := by
@@ -1607,30 +1607,44 @@ theorem selects
         (ProgramPredicate.applyParameters method.specialized.parameterSubstitution) := by
     rw [← receipt.roots.methods, receipt.selected.methodsGoals, receipt.selected.dispatch]
   rw [methodsGoals] at methodsProduced
-  have assembled := (CallableCoercionEvidenceOrigins.roots_origins receipt.roots covered resolved
-    (CallableCoercionEvidenceOrigins.materialized_operator materialized)).1
-  have methodAssumptions : method.specialized.assumptions =
-      (SourceSemantics.methodAssumptions receipt.selected.trait receipt.selected.implementation receipt.selected.declaration).map
-        (ProgramPredicate.applyParameters method.specialized.parameterSubstitution) :=
-    (CallableCoercionBodyProvenance.specialization_fields receipt.selected.specialized).2
-  rw [methodAssumptions] at assembled
   have traitOwner : receipt.selected.declaration.traitMethod.trait = receipt.selected.trait.id := by
     have found := receipt.selected.traitLookup
     unfold ProgramSignatures.trait? at found
     exact (of_decide_eq_true (List.find?_some
       (p := fun trait : ProgramTraitSignature => decide (trait.id = receipt.selected.declaration.traitMethod.trait)) found)).symm
+  have designated := receipt.designated loadedAccepted definitionMember materialized
   refine .intro (.intro produced sourceSelected) ?_ receipt.selected.implementationMember
     receipt.selected.traitMember receipt.traitName receipt.selected.goalTrait determined
     receipt.selected.methodMember receipt.selected.declarationName traitOwner methodsProduced instantiated ?_ ?_ certified
   · exact ⟨method.implementationPremises.map evidence, by
       simpa only [evidence] using congrArg evidence receipt.selected.primaryShape⟩
-  · simpa only [environment, List.map_map, Function.comp_def, methodInstantiation] using assembled
-  · obtain ⟨_, valid, goals⟩ := CallableCoercionEvidenceOrigins.roots_origins receipt.roots covered resolved
-      (CallableCoercionEvidenceOrigins.materialized_operator materialized)
-    refine ⟨valid, ?_⟩
-    intro goal member
-    exact EvidenceEnvironment.LooksUp.exists_of_key_mem (goals.symm ▸ member)
+  · exact designated
+  · exact receipt.materialized_covers designated materialized
 
+set_option maxHeartbeats 200000 in
+theorem selects
+    {method : ExecutableImplMethods.CheckedMethod}
+    (loadedAccepted : CallableMethodBodyCoherence.Checked compiled.sourceProgram)
+    (bodies : SelectedCompilationBodyTyping.Bodies compiled)
+    (cached : Cached compiled method.specialized)
+    {caller : SourceSpecialization.SpecializedFunction} {node : ExpressionNode}
+    {available dictionary : SourceTypedRuntime.RuntimeEvidenceEnvironment}
+    {primaryId : RequirementId} {methodIds : List RequirementId} {arity : Nat}
+    {traitName methodName : String} {context : Context}
+    (receipt : MethodCertificate compiled.sourceProgram caller node available primaryId methodIds arity traitName methodName method)
+    (formed : Formation receipt.selected.implementation receipt.selected.declaration)
+    (range : SourceSemantics.ParameterSubstitution.RangeWellFormed
+      (Context.ofSignatures compiled.sourceProgram.signatures) method.specialized.parameterSubstitution)
+    (signatures : context.signatures = compiled.sourceProgram.signatures)
+    (ledger : context.solvedRequirements = caller.function.solvedRequirements)
+    (assumptions : ∀ goal, goal ∈ caller.assumptions → goal ∈ context.assumptions)
+    (resolved : SourceCompilationPlan.resolveRuntimeEvidenceEnvironment compiled.sourceProgram caller.key caller.assumptions = .ok available)
+    (covered : CallableCoercionEvidenceOrigins.CallerCovered caller method)
+    (materialized : SourceCompilationPlan.operatorMethodRuntimeEvidence compiled.sourceProgram caller node ⟨primaryId, method⟩ = .ok dictionary) :
+    TypedOperatorMethodSelected (Program.ofChecked compiled.sourceProgram) context (environment available) traitName methodName
+      (primaryId :: methodIds) (bodyInstance compiled.sourceProgram method) (environment dictionary) := by
+  have _ := covered
+  exact selects_materialized loadedAccepted bodies cached receipt formed range signatures ledger assumptions resolved materialized
 
 theorem source_selects
     (checked : CallableMethodBodyCoherence.Checked compiled.sourceProgram)
