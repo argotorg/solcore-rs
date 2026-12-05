@@ -84,5 +84,18 @@ theorem Dispatch3Bool.wire (sel a b v : Word) (wire : s.call.calldata = callByte
   have forward := Forward3.call ext fn _ _ _ s _ method
   finish_dispatch Dispatch3Bool at p s AddressAddressUintHead.width wire boolEncoder using forward ext prior
 
+theorem Dispatch0Address.wire (sel : Word) (wire : s.call.calldata = callBytes sel []) :
+    Composes p (Dispatch0Address.body p) Dispatch0Address.evidence [args,rets] fn [] s (addressEncoder p) := by
+  intro saved post method cells prior
+  have forward := Forward0Address.call ext fn s _ method
+  finish_dispatch Dispatch0Address at p s UnitHead.width wire addressEncoder using forward ext prior
+
+theorem DispatchAddressUnit.wire (sel v : Word) (wire : s.call.calldata = callBytes sel [v]) (clean : cleanAddress v) :
+    Composes p (DispatchAddressUnit.body p) DispatchAddressUnit.evidence [args,rets] fn [addressValue v] s (unitEncoder p) := by
+  intro saved post method cells prior
+  have decoded (arg r : Value) (cs : List Cell) := ArgsAddress.wire ext arg r ⟨cs,s⟩ sel v wire clean
+  have forward := ForwardAddressUnit.call ext fn _ s _ method
+  finish_dispatch DispatchAddressUnit at p s AddressHead.width wire unitEncoder using forward ext prior
+
 end Solcore.Prove.StdLaws
 

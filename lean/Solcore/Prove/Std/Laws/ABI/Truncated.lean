@@ -38,6 +38,11 @@ solcore_abi_dispatch AddressUintHead AddressUintDecode returning BoolHead BoolIn
 solcore_abi_dispatch AddressAddressUintHead AddressAddressUintDecode returning BoolHead BoolInto via Sol.Prelude.invokable3.signature
   at [addressTy, addressTy, uintTy, .bool] as Dispatch3Bool
 
+solcore_abi_dispatch UnitHead UnitDecode returning AddressHead AddressInto via Sol.Prelude.invokable0.signature
+  at [addressTy] as Dispatch0Address
+solcore_abi_dispatch AddressHead AddressDecode returning UnitHead UnitEncodeInto via Sol.Prelude.invokable1.signature
+  at [addressTy, .unit] as DispatchAddressUnit
+
 /-- A dirty address ends do_exec during decoding, before the callback can run. -/
 elab "solcore_abi_dispatch_dirty " dispatch:ident args:ident decoder:ident head:ident : command => do
   let shape := field decoder `shape
@@ -58,7 +63,6 @@ elab "solcore_abi_dispatch_dirty " dispatch:ident args:ident decoder:ident head:
 
 solcore_abi_dispatch_dirty Dispatch2Bool ArgsAddressUint AddressUintDecode AddressUintHead
 solcore_abi_dispatch_dirty Dispatch3Bool ArgsAddressAddressUint AddressAddressUintDecode AddressAddressUintHead
-
 
 end Solcore.Prove.StdLaws
 

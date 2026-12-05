@@ -18,11 +18,12 @@ check_theorems() {
     if [[ $1 == erc20-public ]]; then
         theorems+=(ERC20.fallback_zero ERC20.nonpayable ERC20.run_head_complete
             ERC20.mint_truncated ERC20.approve_truncated ERC20.transferFrom_truncated
-            ERC20.approve_dirty ERC20.transferFrom_dirty)
+            ERC20.approve_dirty ERC20.transferFrom_dirty
+            approve_entry mint_entry transferFrom_holder_entry transferFrom_allowed_entry transferFrom_insufficient_entry run_entry)
     fi
     {
         echo 'import Main'
-        if [[ $1 == erc20-public ]]; then echo 'import Main.EntryGuards'; fi
+        if [[ $1 == erc20-public ]]; then printf '%s\n' 'import Main.EntryGuards' 'import Main.Runtime'; fi
         printf '#print axioms MiniERC20.%s\n' "${theorems[@]}"
     } | (cd "$proofs" && lake env lean --stdin) > "$scratch/axioms" || { cat "$scratch/axioms" >&2; exit 1; }
     python3 - "$scratch/axioms" "${theorems[@]}" <<'PY'
@@ -68,6 +69,28 @@ check_entry_statement MiniERC20.transferFrom_allowed MiniERC20.transferFrom_allo
 check_entry_statement MiniERC20.transferFrom_insufficient MiniERC20.transferFrom_insufficient_every
 LEAN
     echo 'five entry statements match the method hypotheses and outcomes'
+}
+
+check_runtime_entries() {
+    local check="$root/scripts/check-runtime-entries.lean"
+    (cd "$proofs" && lake env lean "$check")
+    echo 'six runtime entry statements match their method hypotheses, ABI, and final states'
+
+    # Change only the externally observed bool in the handwritten approve theorem.
+    python3 - "$check" "$proofs/PlantedEntry.lean" <<'PYPLANT'
+from pathlib import Path
+import sys
+text = Path(sys.argv[1]).read_text()
+old = "(Evm.wordBytes (flagWord true))"
+assert text.count(old) == 1
+Path(sys.argv[2]).write_text(text.replace(old, "(Evm.wordBytes (flagWord false))"))
+PYPLANT
+    if (cd "$proofs" && lake env lean PlantedEntry.lean) > "$log" 2>&1; then
+        unexpected 'approve with false output unexpectedly built'
+    fi
+    grep -Eq '^PlantedEntry.lean:[0-9]+:[0-9]+: error: .*runtime entry statement' "$log" ||
+        unexpected 'approve output plant did not fail at the dispatch tactic'
+    echo 'public approve output plant rejected at solcore_dispatch'
 }
 
 # Make one edit to a clean input, then require a Lean error inside the named
@@ -175,7 +198,7 @@ check_project() (
     fi
     echo 'generated files match and all project proofs built'
     check_theorems "$1"
-    if [[ $1 == erc20 ]]; then check_plants; fi
+    if [[ $1 == erc20 ]]; then check_plants; else check_runtime_entries; fi
 )
 
 # Both packages elaborate these same proofs against their own generated Sol.Main.
