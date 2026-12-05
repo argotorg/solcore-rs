@@ -4153,7 +4153,7 @@ theorem StoredBody.trace {source : TypedSource} (body : StoredBody source) {prog
       exact .indexFound (by rw [body.parts.indexRequirements, body.parts.indexCoercions]; rfl)
         (local_value body.parts.baseRead evidence .head stored.reads_new)
         (local_value body.parts.indexKey evidence parameterLookup (stored.preserves_read parameterAllocation.reads_new))
-        (.head (.refl (.word word)))
+        (.word _) (.head (.refl (.word word)))
     · rw [body.parts.indexCoercions]
       exact .nil
   exact .cons declared (.cons assigned (.singleton (lookupStatement?_sound body.parts.returnedFound)
@@ -4287,7 +4287,7 @@ theorem InvertedBody.trace {source : TypedSource} (body : InvertedBody source) {
       exact .indexFound (by rw [body.parts.indexRequirements, body.parts.indexCoercions]; rfl)
         (local_value body.parts.baseRead evidence .head flipped.reads_new)
         (local_value body.parts.indexKey evidence parameterLookup (flipped.preserves_read parameterAllocation.reads_new))
-        (.head (.refl (.word word)))
+        (.word _) (.head (.refl (.word word)))
     · rw [body.parts.indexCoercions]
       exact .nil
   exact .cons declared (.cons complemented (.singleton (lookupStatement?_sound body.parts.returnedFound)

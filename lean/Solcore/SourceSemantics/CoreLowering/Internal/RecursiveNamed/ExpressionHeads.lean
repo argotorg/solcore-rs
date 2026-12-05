@@ -661,6 +661,7 @@ inductive SourceIndex (program : Program) (size : Nat) (context : SourceSemantic
   | found {baseSize keySize sourceKey sourceValue entries lookup value middle after}
       (baseTrace : SourceExecutionSize.ExpressionEvaluates program baseSize context evidence source environment before base (.mapping sourceKey sourceValue entries) middle)
       (keyTrace : SourceExecutionSize.ExpressionEvaluates program keySize context evidence source environment middle key lookup after)
+      (typed : Dynamic.ValueRuntimeTypeMatches lookup sourceKey)
       (located : Dynamic.MappingLookup lookup entries value)
       (baseSizeSmaller : baseSize < size)
       (keySizeSmaller : keySize < size) :
@@ -668,6 +669,7 @@ inductive SourceIndex (program : Program) (size : Nat) (context : SourceSemantic
   | default {baseSize keySize sourceKey sourceValue entries lookup value middle after}
       (baseTrace : SourceExecutionSize.ExpressionEvaluates program baseSize context evidence source environment before base (.mapping sourceKey sourceValue entries) middle)
       (keyTrace : SourceExecutionSize.ExpressionEvaluates program keySize context evidence source environment middle key lookup after)
+      (typed : Dynamic.ValueRuntimeTypeMatches lookup sourceKey)
       (absent : Dynamic.MappingAbsent lookup entries) (defaulted : Dynamic.DefaultValue sourceValue value)
       (baseSizeSmaller : baseSize < size)
       (keySizeSmaller : keySize < size) :
@@ -715,8 +717,8 @@ theorem index_inv {base key : ExpressionId} (metadata : CompatibleExpressionRead
     obtain ⟨_, raw, smaller⟩ := evaluation_raw_sized unique (lookupExpression?_sound metadata.found) (by intros; simp [form]) metadata.coercions evaluated
     rw [form, metadata.requirements, metadata.coercions] at raw
     cases raw with
-    | indexFound _ base key found => refine .found base key found ?_ ?_ <;> exact Nat.lt_trans (SourceExecutionSize.child_lt_stepSize (by simp)) smaller
-    | indexDefault _ base key absent defaulted => refine .default base key absent defaulted ?_ ?_ <;> exact Nat.lt_trans (SourceExecutionSize.child_lt_stepSize (by simp)) smaller
+    | indexFound _ base key typed found => refine .found base key typed found ?_ ?_ <;> exact Nat.lt_trans (SourceExecutionSize.child_lt_stepSize (by simp)) smaller
+    | indexDefault _ base key typed absent defaulted => refine .default base key typed absent defaulted ?_ ?_ <;> exact Nat.lt_trans (SourceExecutionSize.child_lt_stepSize (by simp)) smaller
   | fault failed =>
     obtain ⟨_, raw, smaller⟩ := fault_raw_sized unique (lookupExpression?_sound metadata.found) (by intros; simp [form]) metadata.coercions failed
     rw [form, metadata.requirements, metadata.coercions] at raw
@@ -738,8 +740,8 @@ theorem SourceIndex.split {base key : ExpressionId}
   cases trace with
   | baseFailure failed smaller => exact .inl ⟨_, _, rfl, failed, smaller⟩
   | keyFailure base failed firstSmaller secondSmaller => exact .inr ⟨_, _, _, base, firstSmaller, .inl ⟨_, _, rfl, failed, secondSmaller⟩⟩
-  | found base key found firstSmaller secondSmaller => exact .inr ⟨_, _, _, base, firstSmaller, .inr ⟨_, _, key, secondSmaller, .found rfl found⟩⟩
-  | default base key absent defaulted firstSmaller secondSmaller => exact .inr ⟨_, _, _, base, firstSmaller, .inr ⟨_, _, key, secondSmaller, .default rfl absent defaulted⟩⟩
+  | found base key typed found firstSmaller secondSmaller => exact .inr ⟨_, _, _, base, firstSmaller, .inr ⟨_, _, key, secondSmaller, .found rfl typed found⟩⟩
+  | default base key typed absent defaulted firstSmaller secondSmaller => exact .inr ⟨_, _, _, base, firstSmaller, .inr ⟨_, _, key, secondSmaller, .default rfl typed absent defaulted⟩⟩
   | shape base key invalid firstSmaller secondSmaller => exact .inr ⟨_, _, _, base, firstSmaller, .inr ⟨_, _, key, secondSmaller, .shape invalid⟩⟩
   | keyType base key typed mismatch firstSmaller secondSmaller => exact .inr ⟨_, _, _, base, firstSmaller, .inr ⟨_, _, key, secondSmaller, .keyType rfl typed mismatch⟩⟩
   | unavailable base key typed absent missing firstSmaller secondSmaller => exact .inr ⟨_, _, _, base, firstSmaller, .inr ⟨_, _, key, secondSmaller, .unavailable rfl typed absent missing⟩⟩

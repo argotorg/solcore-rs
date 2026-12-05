@@ -552,8 +552,8 @@ theorem of_terminal {base key : Dynamic.Value} {outcome : Dynamic.ExpressionOutc
     (terminal : CompatibleExpressionIndices.Terminal base key outcome) :
     IndexOutcome base key (liftOutcome outcome) := by
   cases terminal with
-  | found shape located => exact .found shape located
-  | default shape absent defaulted => exact .default shape absent defaulted
+  | found shape typed located => exact .found shape typed located
+  | default shape typed absent defaulted => exact .default shape typed absent defaulted
   | shape invalid => exact .shape invalid
   | keyType shape typed mismatch => exact .keyType shape typed mismatch
   | unavailable shape typed absent missing => exact .unavailable shape typed absent missing
@@ -562,8 +562,8 @@ theorem to_terminal {base key : Dynamic.Value} {outcome : Outcome}
     (result : IndexOutcome base key outcome) :
     ∃ plain, outcome = liftOutcome plain ∧ CompatibleExpressionIndices.Terminal base key plain := by
   cases result with
-  | found shape located => exact ⟨_, rfl, .found shape located⟩
-  | default shape absent defaulted => exact ⟨_, rfl, .default shape absent defaulted⟩
+  | found shape typed located => exact ⟨_, rfl, .found shape typed located⟩
+  | default shape typed absent defaulted => exact ⟨_, rfl, .default shape typed absent defaulted⟩
   | shape invalid => exact ⟨_, rfl, .shape invalid⟩
   | keyType shape typed mismatch => exact ⟨_, rfl, .keyType shape typed mismatch⟩
   | unavailable shape typed absent missing => exact ⟨_, rfl, .unavailable shape typed absent missing⟩

@@ -1930,6 +1930,7 @@ private theorem firstIndex : Dynamic.ExpressionEvaluates program initial [] sour
     · exact .intro (node := inputNode) (lookupExpression?_sound rfl)
         (.localEmptyMapping rfl .head (.intro .head) rfl rfl rfl (.intro (.intro .head) .head)) .nil
     · exact .intro (node := keyNode) (lookupExpression?_sound rfl) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -1940,6 +1941,7 @@ private theorem thirdIndex : Dynamic.ExpressionEvaluates program context2 [] sou
     · exact .intro (node := inputNode) (lookupExpression?_sound rfl)
         (.local rfl (.tail (by decide) (.tail (by decide) .head)) (.intro .head) rfl rfl) .nil
     · exact .intro (node := keyNode) (lookupExpression?_sound rfl) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -3350,6 +3352,7 @@ private theorem initialRead : Dynamic.ExpressionEvaluatesOutcome program context
     · exact .intro (lookupExpression?_sound (node := baseNode) (by rfl))
         (.localEmptyMapping rfl .head (.intro .head) rfl rfl rfl (.intro (.intro .head) .head)) .nil
     · exact .intro (lookupExpression?_sound (node := keyNode) (by cbv)) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -3364,6 +3367,7 @@ private theorem sourceTrace (mode : Bool) : Executes mode program context [] sou
     · apply Dynamic.ExpressionFormEvaluates.indexDefault (coercions := []) rfl
       · exact .intro (lookupExpression?_sound (node := baseNode) rfl) (.local rfl .head (.intro .head) rfl rfl) .nil
       · exact .intro (lookupExpression?_sound (node := keyNode) rfl) (.builtinBoolean rfl) .nil
+      · exact .bool _
       · exact .nil
       · exact .bool
     · exact .nil
@@ -3643,6 +3647,7 @@ private theorem initialRead : Dynamic.ExpressionEvaluatesOutcome program context
     · exact .intro (lookupExpression?_sound (node := baseNode) (by rfl))
         (.localEmptyMapping rfl .head (.intro .head) rfl rfl rfl (.intro (.intro .head) .head)) .nil
     · exact .intro (lookupExpression?_sound (node := keyNode) (by cbv)) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -3954,6 +3959,7 @@ private theorem firstIndex : Dynamic.ExpressionEvaluates program initial [] sour
     · exact .intro (node := inputNode) (lookupExpression?_sound rfl)
         (.localEmptyMapping rfl .head (.intro .head) rfl rfl rfl (.intro (.intro .head) .head)) .nil
     · exact .intro (node := keyNode) (lookupExpression?_sound rfl) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -3964,6 +3970,7 @@ private theorem thirdIndex : Dynamic.ExpressionEvaluates program context2 [] sou
     · exact .intro (node := inputNode) (lookupExpression?_sound rfl)
         (.local rfl (.tail (by decide) (.tail (by decide) .head)) (.intro .head) rfl rfl) .nil
     · exact .intro (node := keyNode) (lookupExpression?_sound rfl) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -4292,6 +4299,7 @@ private theorem initialRead : Dynamic.ExpressionEvaluatesOutcome program context
     · exact .intro (lookupExpression?_sound (node := baseNode) (by rfl))
         (.localEmptyMapping rfl .head (.intro .head) rfl rfl rfl (.intro (.intro .head) .head)) .nil
     · exact .intro (lookupExpression?_sound (node := keyNode) (by cbv)) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -4305,6 +4313,7 @@ private theorem sourceTrace : Dynamic.FunctionStatementsExecuteOutcome program c
     · apply Dynamic.ExpressionFormEvaluates.indexDefault (coercions := []) rfl
       · exact .intro (lookupExpression?_sound (node := baseNode) rfl) (.local rfl .head (.intro .head) rfl rfl) .nil
       · exact .intro (lookupExpression?_sound (node := keyNode) rfl) (.builtinBoolean rfl) .nil
+      · exact .bool _
       · exact .nil
       · exact .bool
     · exact .nil

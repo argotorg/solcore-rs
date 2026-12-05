@@ -453,9 +453,11 @@ independent Source relation keeps the original key and value types. -/
 inductive IndexOutcome (base key : Dynamic.Value) : Outcome → Prop where
   | found {keyType valueType entries value}
       (shape : base = .mapping keyType valueType entries)
+      (typed : ValueRuntimeTypeMatches key keyType)
       (located : MappingLookup key entries value) : IndexOutcome base key (.value value)
   | default {keyType valueType entries value}
       (shape : base = .mapping keyType valueType entries)
+      (typed : ValueRuntimeTypeMatches key keyType)
       (absent : MappingAbsent key entries) (defaulted : DefaultValue valueType value) :
       IndexOutcome base key (.value value)
   | shape (invalid : ¬ MappingValue base) :

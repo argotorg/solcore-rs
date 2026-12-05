@@ -379,6 +379,7 @@ private theorem indexTrace : Dynamic.ExpressionEvaluatesOutcome program context 
         (.tuple rfl (.cons (.intro (lookupExpression?_sound (node := trueNode) (by cbv)) (.builtinBoolean rfl) .nil)
           (.cons (.intro (lookupExpression?_sound (node := falseNode) (by cbv)) (.builtinBoolean rfl) .nil) .nil))
           (.cons (.singleton _))) .nil
+    · exact (.product (.bool _) (.bool _) : Dynamic.ValueRuntimeType _ _).matches
     · exact .nil
     · exact .bool
   · exact .nil
@@ -739,6 +740,7 @@ private theorem sourceTrace : Dynamic.ExpressionEvaluatesOutcome program context
         (.tuple rfl (.cons (.intro (lookupExpression?_sound (node := trueNode) (by cbv)) (.builtinBoolean rfl) .nil)
           (.cons (.intro (lookupExpression?_sound (node := falseNode) (by cbv)) (.builtinBoolean rfl) .nil) .nil))
           (.cons (.singleton _))) .nil
+    · exact (.product (.bool _) (.bool _) : Dynamic.ValueRuntimeType _ _).matches
     · exact .nil
     · exact .bool
   · exact .nil

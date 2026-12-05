@@ -83,7 +83,7 @@ theorem direct (f : CoveredDispatch p c d) (ok : faultFormOK (.call callee args 
   cases bad <;> expose_names
   case directCalleeMissing => exact ExpressionAbsentIn.excludes_contains absent mem
   case directArguments => exact argsIH.safe fault
-  case directRequirements => exact direct_excludes_requirements ok f.ledger prod fault
+  case directRequirements => exact prod.excludes_signature_fault f.ledger layout fault
   case directApply =>
     obtain ⟨rfl, rfl⟩ := argsIH.agrees arguments_evaluate
     cases direct_dictionary_eq f.ledger (admittedForm_success (policy := .withFaults) ok) prod call_evidence

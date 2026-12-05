@@ -632,11 +632,12 @@ private theorem index_read {program : SourceSemantics.Program} {context : Source
     (baseValue : Dynamic.ExpressionEvaluates program context evidence source environment heap base
       (.mapping keyType valueType entries) heap)
     (keyValue : Dynamic.ExpressionEvaluates program context evidence source environment heap key index heap)
+    (typed : Dynamic.ValueRuntimeTypeMatches index keyType)
     (lookup : Dynamic.MappingLookup index entries value) :
     Dynamic.ExpressionEvaluates program context evidence source environment heap node.node.id value heap := by
   apply Dynamic.ExpressionEvaluates.intro (lookupExpression?_sound node.found)
   · rw [node.form]
-    exact .indexFound (by rw [node.requirements, node.coercions]; rfl) baseValue keyValue lookup
+    exact .indexFound (by rw [node.requirements, node.coercions]; rfl) baseValue keyValue typed lookup
   · rw [node.coercions]; exact .nil
 
 structure NestedShape (source : TypedSource) where
@@ -781,8 +782,8 @@ theorem nested_call (shape : NestedShape header.function.source)
       (nestedHeap before first second right (previous + right)) shape.outer.node.id
       (.word (previous + right)) (nestedHeap before first second right (previous + right)) := index_read shape.outer
     (index_read shape.inner (read_value shape.baseRead _ _ _ _ _ _ rootLookup finalRootRead)
-      (read_value shape.returnFirst _ _ _ _ _ _ firstLookup finalFirstRead) (.head firstEqual))
-    (read_value shape.returnSecond _ _ _ _ _ _ secondLookup finalSecondRead) (.head secondEqual)
+      (read_value shape.returnFirst _ _ _ _ _ _ firstLookup finalFirstRead) (.word _) (.head firstEqual))
+    (read_value shape.returnSecond _ _ _ _ _ _ secondLookup finalSecondRead) (.word _) (.head secondEqual)
   have roots : header.function.body = [shape.assigned.id, shape.returned.id] :=
     roots_injective (header.agreement.roots.symm.trans shape.roots)
   have body : Dynamic.FunctionStatementsExecute (Program.ofChecked compiled.sourceProgram)
@@ -2304,11 +2305,12 @@ private theorem index_read {program : SourceSemantics.Program} {context : Source
     (baseValue : Dynamic.ExpressionEvaluates program context evidence source environment heap base
       (.mapping keyType valueType entries) heap)
     (keyValue : Dynamic.ExpressionEvaluates program context evidence source environment heap key index heap)
+    (typed : Dynamic.ValueRuntimeTypeMatches index keyType)
     (lookup : Dynamic.MappingLookup index entries value) :
     Dynamic.ExpressionEvaluates program context evidence source environment heap node.node.id value heap := by
   apply Dynamic.ExpressionEvaluates.intro (lookupExpression?_sound node.found)
   · rw [node.form]
-    exact .indexFound (by rw [node.requirements, node.coercions]; rfl) baseValue keyValue lookup
+    exact .indexFound (by rw [node.requirements, node.coercions]; rfl) baseValue keyValue typed lookup
   · rw [node.coercions]; exact .nil
 
 structure NestedShape (source : TypedSource) where
@@ -2438,8 +2440,8 @@ theorem nested_call (shape : NestedShape header.function.source)
       (nestedHeap before first second previous.bitNot) shape.outer.node.id
       (.word previous.bitNot) (nestedHeap before first second previous.bitNot) := index_read shape.outer
     (index_read shape.inner (read_value shape.baseRead _ _ _ _ _ _ rootLookup finalRootRead)
-      (read_value shape.returnFirst _ _ _ _ _ _ firstLookup finalFirstRead) (.head firstEqual))
-    (read_value shape.returnSecond _ _ _ _ _ _ secondLookup finalSecondRead) (.head secondEqual)
+      (read_value shape.returnFirst _ _ _ _ _ _ firstLookup finalFirstRead) (.word _) (.head firstEqual))
+    (read_value shape.returnSecond _ _ _ _ _ _ secondLookup finalSecondRead) (.word _) (.head secondEqual)
   have roots : header.function.body = [shape.assigned.id, shape.returned.id] :=
     roots_injective (header.agreement.roots.symm.trans shape.roots)
   have body : Dynamic.FunctionStatementsExecute (Program.ofChecked compiled.sourceProgram)
@@ -2732,7 +2734,7 @@ theorem closure_plain (before : Dynamic.Heap) (key previous : Word)
     · rw [shape.result.form]
       exact .indexFound (by rw [shape.result.requirements, shape.result.coercions]; rfl)
         (read_value shape.tableRead _ _ _ _ _ _ (.tail shape.keyTable .head) finalRoot)
-        (read_value shape.resultKey _ _ _ _ _ _ .head finalKey) (.head equalKey)
+        (read_value shape.resultKey _ _ _ _ _ _ .head finalKey) (.word _) (.head equalKey)
     · rw [shape.result.coercions]; exact .nil
   exact .closure rfl frame parameters copy allocated
     (.cons assigned (.singleton (lookupStatement?_sound shape.returnedFound)

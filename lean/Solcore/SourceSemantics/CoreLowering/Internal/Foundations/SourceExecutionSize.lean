@@ -357,6 +357,7 @@ mutual
           environment before base (.mapping keyType valueType entries) middle)
         (index_evaluates : ExpressionEvaluates program size_index_evaluates context evidence source
           environment middle index key after)
+        (key_type : ValueRuntimeTypeMatches key keyType)
         (lookup : MappingLookup key entries value) :
         ExpressionFormEvaluates program (stepSize [size_base_evaluates, size_index_evaluates]) context evidence source environment before
           (.index base index) requirements coercions value after
@@ -369,6 +370,7 @@ mutual
           environment before base (.mapping keyType valueType entries) middle)
         (index_evaluates : ExpressionEvaluates program size_index_evaluates context evidence source
           environment middle index key after)
+        (key_type : ValueRuntimeTypeMatches key keyType)
         (absent : MappingAbsent key entries)
         (defaulted : DefaultValue valueType value) :
         ExpressionFormEvaluates program (stepSize [size_base_evaluates, size_index_evaluates]) context evidence source environment before
@@ -1384,10 +1386,10 @@ theorem ExpressionFormEvaluates.sound {program : Program} {size : Nat} {a0 : Con
     exact .member layout (ExpressionEvaluates.sound base_evaluates) selected_at
   | .proxy layout =>
     exact .proxy layout
-  | .indexFound layout base_evaluates index_evaluates lookup =>
-    exact .indexFound layout (ExpressionEvaluates.sound base_evaluates) (ExpressionEvaluates.sound index_evaluates) lookup
-  | .indexDefault layout base_evaluates index_evaluates absent defaulted =>
-    exact .indexDefault layout (ExpressionEvaluates.sound base_evaluates) (ExpressionEvaluates.sound index_evaluates) absent defaulted
+  | .indexFound layout base_evaluates index_evaluates key_type lookup =>
+    exact .indexFound layout (ExpressionEvaluates.sound base_evaluates) (ExpressionEvaluates.sound index_evaluates) key_type lookup
+  | .indexDefault layout base_evaluates index_evaluates key_type absent defaulted =>
+    exact .indexDefault layout (ExpressionEvaluates.sound base_evaluates) (ExpressionEvaluates.sound index_evaluates) key_type absent defaulted
   | .newArray layout length_evaluates fits default allocates =>
     exact .newArray layout (ExpressionEvaluates.sound length_evaluates) fits default allocates
   | .arrayLength layout base_evaluates counted =>
@@ -1734,14 +1736,14 @@ theorem ExpressionFormEvaluates.has_size {program : Program} {a0 : Context} {a1 
     exact ⟨_, .member layout base_evaluates selected_at⟩
   | .proxy layout =>
     exact ⟨_, .proxy layout⟩
-  | .indexFound layout base_evaluates index_evaluates lookup =>
+  | .indexFound layout base_evaluates index_evaluates key_type lookup =>
     obtain ⟨size_base_evaluates, base_evaluates⟩ := ExpressionEvaluates.has_size base_evaluates
     obtain ⟨size_index_evaluates, index_evaluates⟩ := ExpressionEvaluates.has_size index_evaluates
-    exact ⟨_, .indexFound layout base_evaluates index_evaluates lookup⟩
-  | .indexDefault layout base_evaluates index_evaluates absent defaulted =>
+    exact ⟨_, .indexFound layout base_evaluates index_evaluates key_type lookup⟩
+  | .indexDefault layout base_evaluates index_evaluates key_type absent defaulted =>
     obtain ⟨size_base_evaluates, base_evaluates⟩ := ExpressionEvaluates.has_size base_evaluates
     obtain ⟨size_index_evaluates, index_evaluates⟩ := ExpressionEvaluates.has_size index_evaluates
-    exact ⟨_, .indexDefault layout base_evaluates index_evaluates absent defaulted⟩
+    exact ⟨_, .indexDefault layout base_evaluates index_evaluates key_type absent defaulted⟩
   | .newArray layout length_evaluates fits default allocates =>
     obtain ⟨size_length_evaluates, length_evaluates⟩ := ExpressionEvaluates.has_size length_evaluates
     exact ⟨_, .newArray layout length_evaluates fits default allocates⟩
@@ -2170,9 +2172,9 @@ theorem ExpressionFormEvaluates.children_below {program : Program} {size : Nat} 
     exact ⟨[size_base_evaluates], rfl, fun _ member => child_lt_stepSize member⟩
   | @proxy _ _ _ _ _ _ _ _ _ =>
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
-  | @indexFound size_base_evaluates size_index_evaluates _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+  | @indexFound size_base_evaluates size_index_evaluates _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_base_evaluates, size_index_evaluates], rfl, fun _ member => child_lt_stepSize member⟩
-  | @indexDefault size_base_evaluates size_index_evaluates _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+  | @indexDefault size_base_evaluates size_index_evaluates _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_base_evaluates, size_index_evaluates], rfl, fun _ member => child_lt_stepSize member⟩
   | @newArray size_length_evaluates _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_length_evaluates], rfl, fun _ member => child_lt_stepSize member⟩
@@ -2859,10 +2861,11 @@ mutual
     | directRequirements
         {size_arguments_evaluate : Nat}
         {context evidence source environment before after callee arguments
-          instantiation requirements coercions argumentValues failed}
+          instantiation requirements coercions argumentValues signature failed}
         (arguments_evaluate : ExpressionsEvaluate program size_arguments_evaluate context evidence source
           environment before arguments argumentValues after)
-        (fault : RequirementsFault context evidence requirements
+        (layout : DirectCallSignatureLayout requirements coercions signature)
+        (fault : RequirementsFault context evidence signature
           instantiation.predicates failed) :
         ExpressionFormFaults program (stepSize [size_arguments_evaluate]) context evidence source environment before
           (.call callee arguments (.declaration instantiation)) requirements
@@ -4450,8 +4453,8 @@ theorem ExpressionFormFaults.sound {program : Program} {size : Nat} {a0 : Contex
     exact .directCalleeMissing absent
   | .directArguments callee_contains callee_form fault =>
     exact .directArguments callee_contains callee_form (ExpressionsFault.sound fault)
-  | .directRequirements arguments_evaluate fault =>
-    exact .directRequirements (ExpressionsEvaluate.sound arguments_evaluate) fault
+  | .directRequirements arguments_evaluate layout fault =>
+    exact .directRequirements (ExpressionsEvaluate.sound arguments_evaluate) layout fault
   | .directApply arguments_evaluate call_evidence fault =>
     exact .directApply (ExpressionsEvaluate.sound arguments_evaluate) call_evidence (CallableFaults.sound fault)
   | .builtinArguments layout fault =>
@@ -4928,9 +4931,9 @@ theorem ExpressionFormFaults.has_size {program : Program} {a0 : Context} {a1 : E
   | .directArguments callee_contains callee_form fault =>
     obtain ⟨size_fault, fault⟩ := ExpressionsFault.has_size fault
     exact ⟨_, .directArguments callee_contains callee_form fault⟩
-  | .directRequirements arguments_evaluate fault =>
+  | .directRequirements arguments_evaluate layout fault =>
     obtain ⟨size_arguments_evaluate, arguments_evaluate⟩ := ExpressionsEvaluate.has_size arguments_evaluate
-    exact ⟨_, .directRequirements arguments_evaluate fault⟩
+    exact ⟨_, .directRequirements arguments_evaluate layout fault⟩
   | .directApply arguments_evaluate call_evidence fault =>
     obtain ⟨size_arguments_evaluate, arguments_evaluate⟩ := ExpressionsEvaluate.has_size arguments_evaluate
     obtain ⟨size_fault, fault⟩ := CallableFaults.has_size fault
@@ -5566,7 +5569,7 @@ theorem ExpressionFormFaults.children_below {program : Program} {size : Nat} {a0
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
   | @directArguments size_fault _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_fault], rfl, fun _ member => child_lt_stepSize member⟩
-  | @directRequirements size_arguments_evaluate _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+  | @directRequirements size_arguments_evaluate _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_arguments_evaluate], rfl, fun _ member => child_lt_stepSize member⟩
   | @directApply size_arguments_evaluate size_fault _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_arguments_evaluate, size_fault], rfl, fun _ member => child_lt_stepSize member⟩
