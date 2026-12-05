@@ -309,12 +309,11 @@ def testRuntimeMain : IO Unit := do
       !m.declarations.any (·.origin.key.generated == some .runtime)) "written runtime"
     let _ ← get (m.checkWritten (← get (buildProgramEnvironment [file])) runtime)
   let conflicts ← fixture "runtime-conflicts"
-  for text in [conflicts, conflicts.replace "main()" "main() public"] do
-    let m ← sourceModule (← parsed text)
-    match prepareModule m with
+  for src in [conflicts, conflicts.replace "main()" "main() public"] do
+    match prepareModule (← sourceModule (← parsed src)) with
     | .error (.runtimeMain errors) =>
-      check (errors.map (fun e => spanText text e.memberSpan) == ["first", "fallback() {}", "last"] &&
-        errors.all (fun e => spanText text e.mainSpan == "main")) "runtime conflict labels or order"
+      check (errors.map (fun e => spanText src e.memberSpan) == ["first", "fallback() {}", "last"] &&
+        errors.all (fun e => spanText src e.mainSpan == "main")) "runtime conflict labels or order"
     | _ => throw (IO.userError "missing runtime conflicts")
   let text := "pragma solcore; contract A { function main() {} fallback() {} } " ++
     "contract B { function f() public {} function main() {} }"
@@ -324,9 +323,15 @@ def testRuntimeMain : IO Unit := do
       spanText text a.mainSpan == "main" && spanText text b.mainSpan == "main" &&
       a.mainSpan.endByte < b.mainSpan.startByte) "conflicts must name their own contract's main"
   | _ => throw (IO.userError "missing single-member conflicts across contracts")
-  match prepareModule (← sourceModule (← parsed (← fixture "public-runtime-main"))) with
-  | .error (.publicRuntimeMain _) => pure ()
-  | _ => throw (IO.userError "public main needs a surface decision")
+  for src in [← fixture "public-runtime-main",
+      "pragma solcore; contract C { constructor() {} function main() public {} function helper() {} }"] do
+    let m ← get (prepareModule (← sourceModule (← parsed src)))
+    let some d := m.declarations.find? (·.path == ["C"]) | throw (IO.userError "contract")
+    let .contract _ runtime := d.head | throw (IO.userError "contract runtime")
+    check (((m.find? runtime).map (·.path)) == some ["C", "main"] && runtime.generated.isNone &&
+      (m.publicMembers d.origin.key).map (·.2.name.value) == ["main"] &&
+      (m.fallbackMember? d.origin.key).isNone &&
+      !m.declarations.any (·.origin.key.generated == some .dispatchName)) "public main surface"
   match prepareModule (← sourceModule (← parsed "pragma solcore; contract C { function main(x:word) {} }")) with
   | .error (.mainParameters _) => pure ()
   | _ => throw (IO.userError "runtime main arity")

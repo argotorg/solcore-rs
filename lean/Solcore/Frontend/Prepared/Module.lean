@@ -22,7 +22,6 @@ inductive Error where
   | mainParameters (span : SourceSpan)
   | mappingInitializer (span : SourceSpan)
   | runtimeMain (conflicts : List RuntimeConflict)
-  | publicRuntimeMain (span : SourceSpan)
   | multipleRuntimeMains (first second : SourceSpan)
   deriving Repr, DecidableEq
 
@@ -137,7 +136,6 @@ private def contractRows (index : Nat) (c : ContractDecl) :
       let name := sig.name.value
       if name == "main" then
         unless sig.parameters.elements.isEmpty do throw (.mainParameters sig.parameters.span)
-        if sig.modifiers.publicMarker.isSome then throw (.publicRuntimeMain sig.name.span)
         if let some (_, first) := rows.main then throw (.multipleRuntimeMains first sig.name.span)
         rows := { rows with main := some (⟨a, none⟩, sig.name.span) }
       let d := memberRow name (.function sig (.written f.value.body f.value.comptimeLets))

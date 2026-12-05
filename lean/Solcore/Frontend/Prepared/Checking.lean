@@ -1,5 +1,4 @@
-import Solcore.Frontend.Prepared.Declaration
-import Solcore.Frontend.SourceInference.Program
+import Solcore.Frontend.Prepared.Contract
 
 /-! Resolving written bodies in the scope of the prepared function heads. -/
 
@@ -9,44 +8,20 @@ namespace Solcore.Frontend.Prepared
 
 open Syntax
 
-/-- Reconstitute a native declaration without printing syntax. Contract
-parameters enclose the member's own parameters. -/
-private def functionDecl (m : Module) (d : Declaration) (sig : FunctionSignature)
-    (block : Block) (lets : List SourceSpan) (id : Resolved.DeclarationId) : ProgramDeclaration :=
-  let source := FunctionDeclValue.mk sig block lets
-  let item := TopItem.mk d.origin.span [] (.function ⟨d.origin.span, source⟩)
-  let params := (sig.genericParameters.map fun ps => ps.elements.toList.map (·.value)).getD []
-  let outer := match m.written.source.items[d.origin.key.anchor.item]? with
-    | some { value := .contract c, .. } =>
-      (c.value.genericParameters.map fun ps => ps.elements.toList.map (·.value)).getD []
-    | _ => []
-  ⟨id, .function, some .value, some sig.name.value, outer ++ params, item⟩
-
 private def Module.writtenHead? (m : Module) (d : Declaration) : Option ProgramDeclaration := do
   let .function sig recipe := d.head | none
   let (body, lets) ← match recipe with
     | .written block lets => some (block, lets)
     | .initializer ⟨[], some ctor⟩ => some (ctor.value.body, [])
     | _ => none
-  return functionDecl m d sig body lets (← m.declarationId? d.origin.key)
-
-/-- Additional types brought into the caller's scope by preparation. -/
-private def Module.additionalType? (m : Module) (caller : Key) (d : Declaration) :
-    Option ProgramDeclaration := do
-  if d.origin.key.generated == some .dispatchName then return ← m.dataHead? d
-  guard (d.origin.key.anchor.item == caller.anchor.item)
-  match d.head with
-  | .localData _ => m.dataHead? d
-  | .localAlias a =>
-    let id ← m.declarationId? d.origin.key
-    programDeclarationOfTopItem? m.written.id id.declarationIndex ⟨a.span, [], .typeAlias a⟩
-  | _ => none
+  return m.functionDecl d sig body lets (← m.declarationId? d.origin.key)
 
 inductive CheckError where
   | absent (key : Key)
   | requiresFieldAssignments (initializer : Key)
   | signatures (errors : List ProgramSignatureError)
   | inference (error : SourceInference.Error)
+  | contract (error : Contract.Error)
   deriving Repr
 
 /-- Check a written function against every visible source function in the
@@ -55,6 +30,13 @@ scope. Other declarations and imported impls come from the caller's environment.
 ordinary body checker supplies diagnostics and the typed result. -/
 def Module.checkWritten (m : Module) (env : ProgramEnvironment) (caller : Key) :
     Except CheckError SourceInference.CheckedFunction := do
+  if env.profile == .fullSource then
+    let owner : Key := ⟨⟨caller.anchor.item, none⟩, none⟩
+    if let some {head := .contract .., ..} := m.find? owner then
+      let scope ← (Contract.surface m env owner).mapError .contract
+      let some member := scope.members.find? (·.key == caller) | throw (.absent caller)
+      let signatures ← (buildProgramSignatures scope.environment).mapError .signatures
+      return (← (scope.checkMember signatures member).mapError .contract).checked
   let some callerId := m.declarationId? caller | throw (.absent caller)
   if let some { head := .function _ (.initializer ⟨_ :: _, _⟩), .. } := m.find? caller then
     throw (.requiresFieldAssignments caller)
@@ -72,6 +54,8 @@ def Module.checkWritten (m : Module) (env : ProgramEnvironment) (caller : Key) :
   let env := { env with declarations := retained ++ declarations }
   let signatures ← (buildProgramSignatures env).mapError CheckError.signatures
   let some sig := signatures.functions.find? (fun s => s.id == callerId) | throw (.absent caller)
-  (SourceInference.checkFunctionBody env signatures sig).mapError CheckError.inference
+  let check := if env.profile == .fullSource then SourceInference.checkFullSourceFunctionBody
+    else SourceInference.checkFunctionBody
+  (check env signatures sig).mapError CheckError.inference
 
 end Solcore.Frontend.Prepared
