@@ -1,0 +1,1790 @@
+{
+  "abi-dyn-sum-return": {
+    "leftOut": [
+      {
+        "name": "main:main.DynSumRet.$solcore$dispatch$main",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "loader: main:main.DynSumRet.$solcore$dispatch$main: evidence of a derived impl": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    }
+  },
+  "abi-encode-adt": {
+    "leftOut": [
+      {
+        "name": "main:main.AbiEncodeAdt.encPoint",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.AbiEncodeAdt.encFirst",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.AbiEncodeAdt.encSecond",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.AbiEncodeAdt.encEmpty",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.AbiEncodeAdt.encText",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    }
+  },
+  "abi-layout-through-reexport": {
+    "leftOut": [
+      {
+        "name": "main:direct.sizeDirect",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:viafacade.sizeViaFacade",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2
+      ]
+    }
+  },
+  "abi-sum-padding": {
+    "leftOut": [
+      {
+        "name": "main:main.C.derivedEmpty",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.derivedSmall",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.dynamicEmpty",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.dynamicSmall",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.tupleSibling",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        3,
+        4,
+        5,
+        6,
+        8
+      ]
+    }
+  },
+  "abi-sum-roundtrip": {
+    "leftOut": [
+      {
+        "name": "main:main.SumRoundtrip.$solcore$dispatch$main",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "loader: main:main.SumRoundtrip.$solcore$dispatch$main: evidence of a derived impl": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ]
+    }
+  },
+  "closure-reassignment": {
+    "leftOut": [
+      {
+        "name": "main:main.ClosureReassignment.makeCounted",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.lambdaReassign",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.lambdaReassignCalled",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.lambdaReassignInBlock",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.lambdaReassignCaptured",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.lambdaReassignNested",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.lambdaBranchReassign",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.lambdaLocalShadow",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.lambdaLoopReassign",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.blockReassign",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.branchReassign",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.branchElse",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.assignedOnBothPaths",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.matchArms",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.nestedBranches",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.differentCaptures",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.sameLambda",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.sameLambdaCapturing",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.useBeforeReassign",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.callInLaterBranch",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.callInLaterLoop",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.passToHigherOrder",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.captureJoined",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.reassignAfterJoin",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.joinTwice",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.captureOfCapture",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.nullaryReassign",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.twoParamReassign",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.tupleReassign",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.boxReassign",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.effectOnce",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.loopAssign",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.loopCapturesCounter",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.loopCallsBeforeAssign",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.loopWithBreak",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.loopWithContinue",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.nestedLoops",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.loopAssignsInBranch",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.lambdaRestatesBeforeBranch",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.lambdaLoopAssignsCapture",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.lambdaReturnsSelected",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.loopLocalReassign",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.matchInLoop",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.loopClosureWithInnerBranch",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.loopClosureWithInnerLoop",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.loopCapturingClosureWithInnerBranch",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ClosureReassignment.loopClosureOverCounter",
+        "reason": "a lambda"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106
+      ]
+    }
+  },
+  "composite-values": {
+    "differences": [
+      {
+        "step": 1,
+        "label": "pack((uint256,uint256),uint256)",
+        "differs": {
+          "status": [
+            "output",
+            "revert"
+          ],
+          "data": [
+            "0x000000000000000000000000000000000000000000000000000000000000000700000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000009",
+            "0x4924aef0"
+          ]
+        }
+      },
+      {
+        "step": 2,
+        "label": "unpack((uint256,uint256,uint256))",
+        "differs": {
+          "status": [
+            "output",
+            "revert"
+          ],
+          "data": [
+            "0x000000000000000000000000000000000000000000000000000000000000000700000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000009",
+            "0x4924aef0"
+          ]
+        }
+      },
+      {
+        "step": 3,
+        "label": "echo((uint256,uint256,uint256))",
+        "differs": {
+          "status": [
+            "output",
+            "revert"
+          ],
+          "data": [
+            "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+            "0x4924aef0"
+          ]
+        }
+      },
+      {
+        "step": 4,
+        "label": "echo((uint256,uint256,uint256))",
+        "differs": {
+          "status": [
+            "output",
+            "revert"
+          ],
+          "data": [
+            "0x000000000000000000000000000000000000000000000000000000000000002a00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000063",
+            "0x4924aef0"
+          ]
+        }
+      }
+    ]
+  },
+  "comptime-pattern-scopes": {
+    "leftOut": [
+      {
+        "name": "main:main.ComptimePatternScopes.mutableStaticPattern",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.ComptimePatternScopes.capturedStaticPattern",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ComptimePatternScopes.directCapturedPattern",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ComptimePatternScopes.nestedCapturedPattern",
+        "reason": "a lambda"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ]
+    }
+  },
+  "constructor-named-like-qualified": {
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
+        3,
+        4
+      ]
+    }
+  },
+  "contract-method-shadowing": {
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
+        1,
+        2,
+        3
+      ]
+    }
+  },
+  "control-flow-capture-identity": {
+    "leftOut": [
+      {
+        "name": "main:main.ControlFlowCaptureIdentity.branch",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ControlFlowCaptureIdentity.loop",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ControlFlowCaptureIdentity.nested",
+        "reason": "a lambda"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    }
+  },
+  "control-flow-local-lifetimes": {
+    "leftOut": [
+      {
+        "name": "main:main.ControlFlowLocalLifetimes.nestedBranchClosure",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.ControlFlowLocalLifetimes.loopBodyClosure",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.ControlFlowLocalLifetimes.nestedLoopBranch",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.ControlFlowLocalLifetimes.loopPostDeclaration",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.ControlFlowLocalLifetimes.loopEarlyExits",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.ControlFlowLocalLifetimes.loopCompositeDefault",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.ControlFlowLocalLifetimes.repeatedClosure",
+        "reason": "a lambda"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        26,
+        27,
+        30,
+        31
+      ],
+      "Solcore.Prove.Eval.Refusal.failed \"Yul: Solcore.Evm.Yul.Reason.unknownVar (Solcore.Evm.Yul.Var.source 0)\"": [
+        23,
+        25
+      ],
+      "Solcore.Prove.Eval.Refusal.failed \"Yul: Solcore.Evm.Yul.Reason.duplicate (Solcore.Evm.Yul.Var.yul \\\"x\\\")\"": [
+        28,
+        29
+      ]
+    }
+  },
+  "control-flow-scope-restoration": {
+    "leftOut": [
+      {
+        "name": "main:main.ControlFlowScopeRestoration.callable",
+        "reason": "a lambda"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        17,
+        18
+      ]
+    }
+  },
+  "cyclic-superclass-recursion": {
+    "leftOut": [
+      {
+        "name": "main:main.impl#Parent<uint256>",
+        "reason": "superclass evidence that waits for its own"
+      },
+      {
+        "name": "main:main.impl#Parent<uint256>.parent",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:main.impl#Child<uint256>",
+        "reason": "superclass evidence that waits for its own"
+      },
+      {
+        "name": "main:main.impl#Child<uint256>.child",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:main.impl#Parent<Box($0)>",
+        "reason": "superclass evidence that waits for its own"
+      },
+      {
+        "name": "main:main.impl#Parent<Box($0)>.parent",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:main.impl#Child<Box($0)>",
+        "reason": "superclass evidence that waits for its own"
+      },
+      {
+        "name": "main:main.impl#Child<Box($0)>.child",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:main.CyclicSuperclassRecursion.cyclic",
+        "reason": "a use of main:main.impl#Child<Box($0)>, which is left out"
+      },
+      {
+        "name": "main:main.CyclicSuperclassRecursion.cyclicDictionary",
+        "reason": "a use of main:main.impl#Parent<Box($0)>, which is left out"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  },
+  "deposit": {
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
+        8,
+        10,
+        11,
+        14
+      ]
+    }
+  },
+  "derive-class": {
+    "leftOut": [
+      {
+        "name": "main:main.DeriveClass.eqRedRed",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveClass.eqRedBlue",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveClass.gtGreenRed",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveClass.gtRedGreen",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveClass.eqPointSame",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveClass.gtPointLex",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveClass.clonePayload",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  },
+  "derive-contract-local": {
+    "leftOut": [
+      {
+        "name": "main:main.DeriveContractLocal.eqRedRed",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveContractLocal.eqRedBlue",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveContractLocal.gtGreenRed",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveContractLocal.gtRedGreen",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveContractLocal.eqPointSame",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveContractLocal.gtPointLex",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  },
+  "derive-ord": {
+    "leftOut": [
+      {
+        "name": "main:main.DeriveOrd.eqRedRed",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveOrd.eqRedBlue",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveOrd.gtGreenRed",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveOrd.gtRedGreen",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveOrd.eqPointSame",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveOrd.gtPointLex",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  },
+  "derived-method-constraints": {
+    "leftOut": [
+      {
+        "name": "main:main.Delegate",
+        "reason": "a trait method with type parameters or assumptions of its own"
+      },
+      {
+        "name": "main:main.impl#Delegate<word>",
+        "reason": "a use of main:main.Delegate, which is left out"
+      },
+      {
+        "name": "main:main.impl#Delegate<word>.direct",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:main.impl#Delegate<word>.mixed",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:main.impl#Delegate<word>.nested",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:main.DerivedMethodConstraints.direct",
+        "reason": "a use of main:main.Delegate, which is left out"
+      },
+      {
+        "name": "main:main.DerivedMethodConstraints.value",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:main.DerivedMethodConstraints.closure",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.DerivedMethodConstraints.mixed",
+        "reason": "a use of main:main.Delegate, which is left out"
+      },
+      {
+        "name": "main:main.DerivedMethodConstraints.nested",
+        "reason": "a use of main:main.Delegate, which is left out"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  },
+  "dot-constructor-identity": {
+    "leftOut": [
+      {
+        "name": "main:main.DotConstructorIdentity.storageRoundTrip",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
+        1,
+        3,
+        4,
+        5,
+        6
+      ],
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        7
+      ]
+    }
+  },
+  "dot-ctor-storage-assign": {
+    "leftOut": [
+      {
+        "name": "main:main.DotCtorStorageAssign.table.ref",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DotCtorStorageAssign.field",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DotCtorStorageAssign.conditional",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DotCtorStorageAssign.entry",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  },
+  "folded-match-scope": {
+    "leftOut": [
+      {
+        "name": "main:main.FoldedMatchScope.simultaneousBindings",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.FoldedMatchScope.runtimeLocal",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.FoldedMatchScope.writesBeforeShadow",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.FoldedMatchScope.nestedBindings",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.FoldedMatchScope.closureBeforeTypedShadow",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.FoldedMatchScope.dynamicTypedPattern",
+        "reason": "the builtin function primAddWord"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        4,
+        5,
+        13,
+        14,
+        15
+      ]
+    }
+  },
+  "function-value-conditional": {
+    "leftOut": [
+      {
+        "name": "main:main.FunctionValueConditional.capturing",
+        "reason": "a lambda"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
+        1,
+        2,
+        3,
+        5,
+        6,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        8,
+        9
+      ]
+    }
+  },
+  "given-redundant-superclass": {
+    "leftOut": [
+      {
+        "name": "main:main.impl#B<uint256>.fb",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.impl#C<uint256>.fc",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.impl#A<Box($0)>.fa",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.impl#B<Box($0)>.fb",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.stated",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.diamond",
+        "reason": "the builtin function primAddWord"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3
+      ],
+      "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
+        4,
+        5
+      ]
+    }
+  },
+  "int-ops": {
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  },
+  "integer-literal-patterns": {
+    "leftOut": [
+      {
+        "name": "main:main.small",
+        "reason": "a literal pattern at a type that is not builtin"
+      },
+      {
+        "name": "main:main.impl#Int<Cents>.fromInteger",
+        "reason": "the builtin function Int.fromInteger"
+      },
+      {
+        "name": "main:main.price",
+        "reason": "a literal pattern at a type that is not builtin"
+      },
+      {
+        "name": "main:main.nested",
+        "reason": "a literal pattern at a type that is not builtin"
+      },
+      {
+        "name": "main:main.isZero",
+        "reason": "a literal pattern at a type that is not builtin"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
+        1,
+        2,
+        3
+      ],
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ]
+    }
+  },
+  "known-if-binding-order": {
+    "readerError": "main:main.KnownIfBindingOrder.symbolicCaller: a call through invokable has 0 arguments",
+    "unavailable": {
+      "loader: main:main.KnownIfBindingOrder.symbolicCaller: a call through invokable has 0 arguments": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    }
+  },
+  "loop-post-reachability": {
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"local without a value\"": [
+        20
+      ],
+      "Solcore.Prove.Eval.Refusal.failed \"Yul: Solcore.Evm.Yul.Reason.unknownVar (Solcore.Evm.Yul.Var.source 1)\"": [
+        21
+      ]
+    }
+  },
+  "loop-static-bindings": {
+    "leftOut": [
+      {
+        "name": "main:main.LoopStaticBindings.assemblyBody",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.LoopStaticBindings.helperBody",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.LoopStaticBindings.capturedValue",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.LoopStaticBindings.loopInitializer",
+        "reason": "the builtin function primAddWord"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        10,
+        11
+      ]
+    }
+  },
+  "module-local-function-evidence": {
+    "leftOut": [
+      {
+        "name": "main:base.runBoth",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.ModuleLocalEvidence.direct",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.ModuleLocalEvidence.nested",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.ModuleLocalEvidence.values",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.ModuleLocalEvidence.$solcore$dispatch$main",
+        "reason": "invokable at a function of more than 8 parameters"
+      }
+    ],
+    "unavailable": {
+      "loader: main:main.ModuleLocalEvidence.$solcore$dispatch$main: invokable at a function of more than 8 parameters": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  },
+  "mutable-pattern-bindings": {
+    "leftOut": [
+      {
+        "name": "main:main.addPatternPair",
+        "reason": "a lambda"
+      },
+      {
+        "name": "main:main.MutablePatternBindings.patternCaptureWrite",
+        "reason": "a lambda"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        22,
+        23,
+        24
+      ]
+    }
+  },
+  "operator-function-evidence": {
+    "leftOut": [
+      {
+        "name": "main:main.OperatorFunctionEvidence.direct",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.OperatorFunctionEvidence.generic",
+        "reason": "the builtin function primAddWord"
+      },
+      {
+        "name": "main:main.OperatorFunctionEvidence.explicit",
+        "reason": "the builtin function primAddWord"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3
+      ]
+    }
+  },
+  "returned-closure-assembly-capture": {
+    "readerError": "main:main.ReturnedClosureAssemblyCapture.probe: a call through invokable has 0 arguments",
+    "unavailable": {
+      "loader: main:main.ReturnedClosureAssemblyCapture.probe: a call through invokable has 0 arguments": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    }
+  },
+  "returned-closure-assembly-substitution": {
+    "readerError": "main:main.ReturnedClosureAssemblySubstitution.localInitializer: a call through invokable has 0 arguments",
+    "unavailable": {
+      "loader: main:main.ReturnedClosureAssemblySubstitution.localInitializer: a call through invokable has 0 arguments": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ]
+    }
+  },
+  "returned-closure-binding-collision": {
+    "leftOut": [
+      {
+        "name": "main:main.capture",
+        "reason": "a lambda"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2
+      ]
+    }
+  },
+  "shift-operators": {
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
+        1,
+        6,
+        7,
+        9,
+        10
+      ]
+    }
+  },
+  "shortcircuit": {
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
+        1,
+        2
+      ]
+    }
+  },
+  "storage-adt-abi": {
+    "leftOut": [
+      {
+        "name": "main:main.C.setOpt",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.getOpt",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.isSome",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.unwrapOr",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.constructor",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.$solcore$dispatch$main",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "loader: main:main.C.$solcore$dispatch$main: evidence of a derived impl": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ]
+    }
+  },
+  "storage-adt-bool": {
+    "leftOut": [
+      {
+        "name": "main:main.C.toggle.ref",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.setFlags",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.firstFlag",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.secondFlag",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.turnOn",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.turnOff",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.isOn",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.toggleValue",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.constructor",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        26
+      ]
+    }
+  },
+  "storage-adt-enum": {
+    "leftOut": [
+      {
+        "name": "main:main.C.shape.ref",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.setRed",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.setGreen",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.setBlue",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.tag",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.setDot",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.setSeg",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.setNothing",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.shapeSum",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.shapeTag",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.constructor",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18
+      ]
+    }
+  },
+  "storage-adt-field": {
+    "leftOut": [
+      {
+        "name": "main:main.C.triple.ref",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.someTriple.ref",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.setValue",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.clearValue",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.getValue",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.isSome",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.setTriple",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.tripleSum",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.setSomeTriple",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.clearSomeTriple",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.someTripleSum",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.hasSomeTriple",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.constructor",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ]
+    }
+  },
+  "storage-adt-mapping": {
+    "leftOut": [
+      {
+        "name": "main:main.C.putOpt",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.clearOpt",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.hasOpt",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.getOpt",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.putPair",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.pairSum",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.putOptPair",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.clearOptPair",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.optPairSum",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.constructor",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    }
+  },
+  "storage-adt-recursive-ok": {
+    "leftOut": [
+      {
+        "name": "main:main.C.constructor",
+        "reason": "evidence of a derived impl"
+      }
+    ]
+  },
+  "storage-dynamic-field": {
+    "leftOut": [
+      {
+        "name": "main:main.C.clear",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.setBytes",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.getBytes",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.isEmpty",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.C.constructor",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ]
+    }
+  },
+  "struct-fields": {
+    "leftOut": [
+      {
+        "name": "main:main.StructFields.derived",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
+        1
+      ],
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        4
+      ]
+    }
+  },
+  "struct-shadowed-namespace": {
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    }
+  },
+  "subtrait-call-recursive-superclass-impl": {
+    "leftOut": [
+      {
+        "name": "main:main.impl#StorageSize<Wrap($0)>.size",
+        "reason": "the builtin function primAddWord"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"method selection\"": [
+        2
+      ]
+    }
+  },
+  "superclass-default-through-subtrait": {
+    "leftOut": [
+      {
+        "name": "main:main.viaB",
+        "reason": "the builtin function primAddWord"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        3,
+        4
+      ]
+    }
+  },
+  "trait-method-generics": {
+    "readerError": "main:base.apply: a call through invokable has 2 arguments",
+    "unavailable": {
+      "loader: main:base.apply: a call through invokable has 2 arguments": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    }
+  },
+  "unchecked-scope": {
+    "leftOut": [
+      {
+        "name": "main:main.UncheckedScope.lambdaBody",
+        "reason": "a lambda"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        7
+      ]
+    }
+  },
+  "zeroize-memory-range": {
+    "leftOut": [
+      {
+        "name": "main:main.ZeroizeMemoryRange.exactRange",
+        "reason": "the builtin function primAddWord"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  }
+}

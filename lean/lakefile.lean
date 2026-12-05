@@ -188,3 +188,11 @@ lean_exe semanticNestedArrayTool where
 lean_exe semanticNativeTool where
   root := `Tests.SemanticNativeTool
   exeName := "semantic-native-tool"
+
+target probeStorageKeys pkg : System.FilePath := do
+  let src ← inputFile (pkg.dir / "Tests" / "Prove" / "storage_keys.c") true
+  buildLeanO (pkg.buildDir / "ir" / "Tests" / "Prove" / "storage_keys.o") src
+
+lean_exe «sail-runtime» where
+  root := `Tests.Prove.Evaluator
+  moreLinkObjs := #[probeStorageKeys]
