@@ -2118,6 +2118,13 @@ theorem Key.simple_valid (key : Key) (simple : key.Simple) (context : SourceSema
   | pair | proxy => trivial
   | nominal => exact False.elim simple
 
+private theorem Key.runtime_matches (key : Key) : Dynamic.ValueRuntimeTypeMatches key.value key.type := by
+  apply Dynamic.ValueRuntimeType.matches
+  cases key with
+  | pair left right => exact .product (.bool left) (.bool right)
+  | proxy inner => exact .proxy inner
+  | nominal metadata argument => exact .constructed metadata [.bool argument]
+
 theorem Key.comparable (key : Key) : Dynamic.ValueComparable key.value := by
   cases key with
   | pair left right => exact .product (.bool left) (.bool right)
@@ -2307,7 +2314,7 @@ theorem read_plain {key : Key} (shape : ReadShape header.function.source key)
     · rw [shape.indexForm]
       exact .indexFound (by rw [shape.indexRequirements,shape.indexCoercions]; rfl)
         (read_value shape.base _ _ _ _ _ _ .head allocated.reads_new)
-        (shape.keyNode.evaluates _ _ _ _ (read_key_valid header shape certified)) (.head (Dynamic.ValueEquivalent.refl key.comparable))
+        (shape.keyNode.evaluates _ _ _ _ (read_key_valid header shape certified)) key.runtime_matches (.head (Dynamic.ValueEquivalent.refl key.comparable))
     · rw [shape.indexCoercions]; exact .nil
   have roots : header.function.body = [shape.returned.id] :=
     roots_injective (header.agreement.roots.symm.trans shape.roots)

@@ -802,7 +802,7 @@ mutual
         cases typing with
         | proxy inner_well_formed =>
             exact ⟨.proxy _, before_typed, .refl before⟩
-    | .indexFound layout base_evaluates index_evaluates lookup => by
+    | .indexFound layout base_evaluates index_evaluates _ lookup => by
         cases typing with
         | @index _ base key keyType valueType base_type key_type =>
             rcases preserveExpressionRec program_well_formed runtime
@@ -817,7 +817,7 @@ mutual
               ⟨rfl, rfl, entries_typed⟩
             exact ⟨lookup.preserves entries_typed, after_typed,
               base_extension.trans index_extension⟩
-    | .indexDefault layout base_evaluates index_evaluates absent defaulted => by
+    | .indexDefault layout base_evaluates index_evaluates _ absent defaulted => by
         cases typing with
         | @index _ base key keyType valueType base_type key_type =>
             rcases preserveExpressionRec program_well_formed runtime

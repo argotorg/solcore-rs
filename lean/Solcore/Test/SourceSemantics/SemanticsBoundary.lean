@@ -1,6 +1,7 @@
 import Solcore.SourceSemantics
 import Solcore.SourceSemantics.Internal.Inference.Soundness
 import Solcore.SourceSemantics.StaticValidation
+import Solcore.Test.SourceSemantics.RawFormExclusion
 import Solcore.Test.SourceSemantics.Strings
 
 /-!

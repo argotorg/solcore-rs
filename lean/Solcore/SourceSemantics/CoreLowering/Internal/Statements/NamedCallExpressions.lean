@@ -84,7 +84,7 @@ theorem source_inv
     | directCalleeMissing absent =>
       exact False.elim (Dynamic.ExpressionAbsentIn.excludes_contains absent (lookupExpression?_sound calleeFound))
     | directArguments _ _ failed => exact .argumentFault failed
-    | directRequirements argumentsEvaluated unavailable => cases unavailable
+    | directRequirements _ _ unavailable => rw [predicates] at unavailable; cases unavailable
     | directApply argumentsEvaluated produced failed =>
       rw [predicates] at produced
       have empty := evidence_empty produced

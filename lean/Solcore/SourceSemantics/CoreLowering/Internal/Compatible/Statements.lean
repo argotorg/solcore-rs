@@ -2954,8 +2954,8 @@ theorem finish_with_diagnostics {values : ValuesContext} {source : TypedSource} 
       FunctionCalls.ResultRepresents (CompatibleAmbientHeap.payloadModel values.checked registry functions)
         mapping futureWorld node.type layout.valueType faults outcome result := by
     cases resultMeaning with
-    | found located represented => exact ⟨_, .found rfl located, .value (.compatible valueView represented)⟩
-    | default absent defaulted represented => exact ⟨_, .default rfl absent defaulted, .value (.compatible valueView represented)⟩
+    | found located represented => exact ⟨_, .found rfl keyTyped located, .value (.compatible valueView represented)⟩
+    | default absent defaulted represented => exact ⟨_, .default rfl keyTyped absent defaulted, .value (.compatible valueView represented)⟩
     | missing absent unavailable => exact ⟨_, .unavailable rfl keyTyped absent unavailable, .fault (missing rawKey rawValue sources tag nativeEntries fallback
         ⟨lookupExpression?_sound header.metadata.found, lookupExpression?_sound header.baseMetadata.found,
           sourceType, rfl, rfl, keyView, valueView, fields, keyTyped, absent, unavailable⟩)⟩

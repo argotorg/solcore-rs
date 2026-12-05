@@ -215,7 +215,7 @@ theorem raw_inv
       exact False.elim (Dynamic.ExpressionAbsentIn.excludes_contains absent (lookupExpression?_sound found))
     | directArguments _ _ failed =>
       exact .argumentFault failed (SourceExecutionSize.child_lt_stepSize (by simp))
-    | directRequirements _ failed =>
+    | directRequirements _ _ failed =>
       rw [predicates] at failed
       have impossible : ∀ ids bad, ¬ Dynamic.RequirementsFault context evidence ids [] bad := by intro ids bad h; cases h
       exact False.elim (impossible _ _ failed)

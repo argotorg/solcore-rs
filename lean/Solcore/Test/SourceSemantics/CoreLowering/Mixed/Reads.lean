@@ -949,7 +949,7 @@ theorem Shape.body_from_source {program : SourceSemantics.Program} {source : Typ
             · rw [shape.lookupForm]
               exact .indexFound (by rw [shape.lookupRequirements,shape.lookupCoercions]; rfl)
                 (read_value shape.tableRead (shape.table_stored base outer (loopValue flag) false suffix))
-                keyTrace (.head (.refl (.word _)))
+                keyTrace (.word _) (.head (.refl (.word _)))
             · rw [shape.lookupCoercions]; exact .nil
           have lookupState := afterState.after_expression wellFormed lookupTyped lookupTrace
           obtain ⟨after,boolTrace,boolAppend⟩ := (fAtLoop.mono keyAppend).invoke lookupState wellFormed shape.boolCall

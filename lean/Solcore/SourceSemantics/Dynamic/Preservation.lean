@@ -3609,7 +3609,7 @@ theorem preservesWith
       exact evaluation.proxyPreserves before_typed
   | @index _ base key keyType valueType base_type key_type =>
       cases evaluation with
-      | indexFound layout base_evaluates index_evaluates lookup =>
+      | indexFound layout base_evaluates index_evaluates _ lookup =>
           rcases expression_preserves _ _ _ _ _ evidence_covers
               environment_agrees before_typed base_type base_evaluates with
             ⟨base_typed, middle_typed, base_extension⟩
@@ -3621,7 +3621,7 @@ theorem preservesWith
             ⟨rfl, rfl, entries_typed⟩
           exact ⟨lookup.preserves entries_typed, after_typed,
             base_extension.trans index_extension⟩
-      | indexDefault layout base_evaluates index_evaluates absent defaulted =>
+      | indexDefault layout base_evaluates index_evaluates _ absent defaulted =>
           rcases expression_preserves _ _ _ _ _ evidence_covers
               environment_agrees before_typed base_type base_evaluates with
             ⟨base_typed, middle_typed, base_extension⟩

@@ -1484,11 +1484,11 @@ theorem expression_value_step (selectedBodies : SelectedBodies program registry)
             (locals.mono leftPost.heap_extends) leftPost.heap_typed keyTyped second
           have baseAfter := (leftPost.value_typed _ rfl).mono rightPost.heap_extends
           cases result with
-          | found shape located =>
+          | found shape _ located =>
               subst baseValue
               obtain ⟨rfl, rfl, entriesTyped⟩ := baseAfter.mappingComponents
               exact ⟨located.preserves entriesTyped, rightPost.heap_typed, leftPost.heap_extends.trans rightPost.heap_extends, leftPost.keeps.trans rightPost.keeps⟩
-          | default shape _absent defaulted =>
+          | default shape _ _absent defaulted =>
               subst baseValue
               obtain ⟨rfl, rfl, _entriesTyped⟩ := baseAfter.mappingComponents
               exact ⟨defaulted.hasType, rightPost.heap_typed, leftPost.heap_extends.trans rightPost.heap_extends, leftPost.keeps.trans rightPost.keeps⟩

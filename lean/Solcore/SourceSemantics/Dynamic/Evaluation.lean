@@ -979,6 +979,7 @@ mutual
           environment before base (.mapping keyType valueType entries) middle)
         (index_evaluates : ExpressionEvaluates program context evidence source
           environment middle index key after)
+        (key_type : ValueRuntimeTypeMatches key keyType)
         (lookup : MappingLookup key entries value) :
         ExpressionFormEvaluates program context evidence source environment before
           (.index base index) requirements coercions value after
@@ -990,6 +991,7 @@ mutual
           environment before base (.mapping keyType valueType entries) middle)
         (index_evaluates : ExpressionEvaluates program context evidence source
           environment middle index key after)
+        (key_type : ValueRuntimeTypeMatches key keyType)
         (absent : MappingAbsent key entries)
         (defaulted : DefaultValue valueType value) :
         ExpressionFormEvaluates program context evidence source environment before
@@ -2194,9 +2196,9 @@ mutual
     | .constructor _ _ arguments_evaluate => arguments_evaluate.initialization_extends
     | .member _ base_evaluates _ => base_evaluates.initialization_extends
     | .proxy _ => .refl _
-    | .indexFound _ base_evaluates index_evaluates _ =>
+    | .indexFound _ base_evaluates index_evaluates _ _ =>
         (base_evaluates.initialization_extends).trans index_evaluates.initialization_extends
-    | .indexDefault _ base_evaluates index_evaluates _ _ =>
+    | .indexDefault _ base_evaluates index_evaluates _ _ _ =>
         (base_evaluates.initialization_extends).trans index_evaluates.initialization_extends
     | .newArray _ length_evaluates _ default allocates =>
         ((length_evaluates.initialization_extends).trans default.initialization_extends).trans

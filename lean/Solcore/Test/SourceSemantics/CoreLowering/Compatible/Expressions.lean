@@ -1025,6 +1025,7 @@ private theorem sourceTrace : Dynamic.ExpressionEvaluatesOutcome program context
     · exact .intro (lookupExpression?_sound (node := baseNode) (by rfl))
         (.localEmptyMapping rfl .head (.intro .head) rfl rfl rfl (.intro (.intro .head) .head)) .nil
     · exact .intro (lookupExpression?_sound (node := keyNode) (by cbv)) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
