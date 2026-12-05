@@ -50,7 +50,7 @@ bytes stays symbolic. `stringAllocation` gives the complete state after allocati
 `stringAllocation_reads` reads back the header, padded payload and next free pointer.
 `solcore_run A` uses a local successful allocator step, and `solcore_result A`
 uses bounds stated on the initial state.
-`revertLit_reverts` takes the 32-byte length bound.
+`revertLit_reverts` takes a proof that the byte length fits in an EVM word.
 
 `solcore_sig_leaf I as A := "name"` proves a loaded signature and its forwarding
 function. `solcore_sig_pair A B as AB` joins them with a comma.

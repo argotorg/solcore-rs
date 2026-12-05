@@ -185,16 +185,15 @@ theorem revert_halts {bs : Evm.Bytes} {h : Heap} {t : Evm.State}
   rw [done]
   rfl
 
-theorem revert_too_long {bs : Evm.Bytes} (long : 32 < bs.length) (h : Heap) :
+theorem revert_unrepresentable {bs : Evm.Bytes} (large : Core.wordModulus ≤ bs.length) (h : Heap) :
     run? .revert [.string bs] h = none := by
   change revertResult h (revertBytes? bs h.evm) = _
-  rw [revertBytes?, if_neg (Nat.not_le_of_lt long)]
+  rw [revertBytes?, if_neg (Nat.not_lt_of_ge large)]
   rfl
 
-theorem revertFault (bs : Evm.Bytes) (h : Heap) (representable : bs.length < Core.wordModulus)
-    (short : bs.length ≤ 32) :
+theorem revertFault (bs : Evm.Bytes) (h : Heap) (representable : bs.length < Core.wordModulus) :
     ∃ k, Halts .revert [.string bs] h (.halted (.revert bs)) k ∧ k.cells = h.cells := by
-  obtain ⟨t, done, _⟩ := Evm.StringMemory.revertLayout bs h.evm representable short
+  obtain ⟨t, done, _⟩ := Evm.StringMemory.revertLayout bs h.evm representable
   exact ⟨_, revert_halts done, rfl⟩
 
 end Solcore.SourceSemantics.Dynamic.StringPrim

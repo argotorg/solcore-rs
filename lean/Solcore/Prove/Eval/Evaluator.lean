@@ -180,36 +180,16 @@ theorem applyStringPrim_allocWord (bytes : Evm.Bytes) (h : Heap) :
   | next value state => cases value <;> rfl
   | halt | refused => rfl
 
-/-- The short revert writes an entire padded word at zero, even for empty data. -/
+/-- Revert with the original bytes and the heap after all padded scratch-word stores. -/
 theorem applyStringPrim_revert (bytes : Evm.Bytes) (h : Heap) :
     (applyStringPrim .revert [.string bytes]).outcome h =
-      if bytes.length ≤ 32 then
-        some (.error (.fault (.halted (.revert bytes))), {h with evm := {h.evm with
-          memory := Evm.writeBytes h.evm.memory 0 (bytes.rightpad 32 0)
-          memorySize := Evm.expandedSize h.evm.memorySize 32}})
+      if bytes.length < Core.wordModulus then
+        some (.error (.fault (.halted (.revert bytes))), {h with evm := Evm.StringMemory.revertState bytes h.evm})
       else some (.error (.refused (.failed "string primitive domain")), h) := by
   rw [applyStringPrim_outcome]
-  by_cases short : bytes.length ≤ 32
-  · rw [if_pos short]
-    obtain ⟨t, halt, scratch, size, frame, outside⟩ := Evm.StringMemory.revertLayout bytes h.evm
-      (Nat.lt_of_le_of_lt short (by decide)) short
-    rw [Dynamic.StringPrim.revert_halts halt]
-    have width : (bytes.rightpad 32 0).length = 32 := by simp [List.rightpad]; omega
-    have memory : t.memory = Evm.writeBytes h.evm.memory 0 (bytes.rightpad 32 0) := by
-      funext i
-      by_cases inside : i < 32
-      · have index := congrArg (fun bs : Evm.Bytes => bs[i]?) scratch
-        have bound : i < (bytes.rightpad 32 0).length := by omega
-        rw [List.getElem?_eq_getElem bound] at index
-        simp only [Evm.writeBytes, Nat.zero_le, Nat.zero_add, true_and, dif_pos bound, Nat.sub_zero]
-        simpa [Evm.readBytes, inside] using index
-      · simp only [Evm.writeBytes, Nat.zero_le, Nat.zero_add, true_and, width, dif_neg inside]
-        exact outside i (Nat.le_of_not_lt inside)
-    have state := frame
-    unfold Evm.StringMemory.MemoryFrame at state
-    rw [memory, size] at state
-    rw [state]
-  · rw [if_neg short, Dynamic.StringPrim.revert_too_long (Nat.lt_of_not_ge short)]
+  by_cases fits : bytes.length < Core.wordModulus
+  · rw [if_pos fits, Dynamic.StringPrim.revert_halts (Evm.StringMemory.revertBytes?_eq bytes h.evm fits)]
+  · rw [if_neg fits, Dynamic.StringPrim.revert_unrepresentable (Nat.le_of_not_lt fits)]
 
 theorem evalForm_integerLiteral (frame : Frame) (owned : List RequirementId)
     (literal : Syntax.CoreLiteralValue) (resolution : IntegerLiteralResolution) :

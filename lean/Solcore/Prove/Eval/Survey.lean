@@ -147,8 +147,7 @@ private def scalarAt (source : TypedSource) (id : ExpressionId) : Option Value :
   | .constructor (.builtin .string) => some (.string [])
   | _ => none
 
-/-- The argument shapes come from the primitive signature. Only revert also restricts
-the byte count. A literal supplies it here, a parameter gets its length at invocation. -/
+/-- Check each operand against the primitive's declared runtime type. -/
 private def stringPrim (source : TypedSource) (op : StringPrim) (args : List ExpressionId) :
     List Finding := Id.run do
   let why := "string primitive domain"
@@ -158,10 +157,6 @@ private def stringPrim (source : TypedSource) (op : StringPrim) (args : List Exp
     match runtimeType node.type with
     | .parameter _ | .variable _ => return [.conditional why]
     | actual => if actual != expected then return [.failed why]
-  if let (.revert, [id]) := (op, args) then
-    match (source.lookupExpression? id).map ExpressionNode.form with
-    | some (.stringPrim (.literal bytes) []) => return whenTrue (bytes.length > 32) (.failed why)
-    | _ => return [.conditional why]
   return []
 
 private def binary (source : TypedSource) (left : ExpressionId) (op : Syntax.BinaryOp)
