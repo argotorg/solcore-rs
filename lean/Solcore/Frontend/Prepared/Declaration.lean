@@ -1,0 +1,196 @@
+import Solcore.Frontend.Prepared.Generic
+
+/-! Declaration heads and source anchors of a prepared module. -/
+
+set_option autoImplicit false
+
+namespace Solcore.Frontend.Prepared
+
+open Syntax
+
+/-- An index into the written module, independent of byte offsets and body contents. -/
+structure Anchor where
+  item : Nat
+  member : Option Nat := none
+  deriving Repr, DecidableEq
+
+inductive GeneratedKind where
+  | dispatchName | sigStringImpl | sigStringMethod | fieldRef
+  | constructorInit | copyArguments | deployment | runtime
+  | genericImpl | genericFrom | genericTo
+  deriving Repr, DecidableEq
+
+/-- Generated siblings of a written declaration have distinct keys even if the
+published spelling of one of them is also a legal source identifier. -/
+structure Key where
+  anchor : Anchor
+  generated : Option GeneratedKind := none
+  deriving Repr, DecidableEq
+
+structure Origin where
+  key : Key
+  span : SourceSpan
+  deriving Repr
+
+structure FieldPlace where
+  field : ContractField
+  preceding : List TypeExpr
+  deriving Repr
+
+/-- Argument to StorageSize.size, after the defining scope resolves each field type. -/
+def FieldPlace.offsetType {ε : Type} (place : FieldPlace)
+    (resolve : TypeExpr → Except ε TypeSystem.Ty) : Except ε TypeSystem.Ty := do
+  return (← place.preceding.mapM resolve).foldr TypeSystem.Ty.product TypeSystem.Ty.unit
+
+structure MethodRow where
+  member : Anchor
+  signature : FunctionSignature
+  /-- Overloads share the name type and its SigString instance. -/
+  nameType : Key
+  deriving Repr
+
+structure RuntimePlan where
+  methods : List MethodRow
+  fallback : Option (Anchor × FallbackDecl)
+  deriving Repr
+
+inductive Body where
+  | written (block : Block) (comptimeLets : List SourceSpan)
+  | fieldRef (place : FieldPlace)
+  | sigString (methodName : String)
+  | initializer (constructor : Option ConstructorDecl)
+  | copyArguments (constructor : Option ConstructorDecl)
+  | deployment (initializer copier : Key) (payable : Bool)
+  | runtime (dispatch : RuntimePlan)
+  deriving Repr
+
+/-- Source items keep their full syntax (including impl methods and trait
+signatures). A generated function has a real signature and a body recipe. -/
+inductive Head where
+  | source (item : TopItem)
+  | localAlias (decl : TypeAliasDecl)
+  | localData (decl : EnumDecl)
+  | genericImpl (plan : Generic.Plan)
+  | genericMethod (plan : Generic.Plan) (direction : Generic.Direction)
+  | nameType
+  | sigStringImpl (subject method : Key)
+  | function (signature : FunctionSignature) (body : Body)
+  deriving Repr
+
+structure Declaration where
+  /-- Name components inside the module. Source impls acquire their display
+  name from their resolved head. -/
+  path : List String
+  origin : Origin
+  head : Head
+  deriving Repr
+
+/-- The written file and the complete declaration order before body resolution. -/
+structure Module where
+  written : ProgramModule
+  declarations : List Declaration
+  deriving Repr
+
+def Module.find? (m : Module) (key : Key) : Option Declaration :=
+  m.declarations.find? fun d => decide (d.origin.key = key)
+
+inductive PublishedOrigin where
+  | source
+  | generated (kind : String) (owner : List String)
+  deriving Repr, DecidableEq
+
+/-- Provenance at the publication boundary. SAIL leaves name-type provenance
+off the ADT and publishes both initializer forms with source origin. The
+internal key and span retain those distinctions. -/
+def Module.publishedOrigin (m : Module) (d : Declaration) : Option PublishedOrigin := do
+  let some gen := d.origin.key.generated | match d.head with
+    | .source { value := .contract _, .. } | .source { value := .enum _, .. }
+    | .source { value := .trait _, .. } | .localData _ => none
+    | _ => return .source
+  let item ← m.written.source.items[d.origin.key.anchor.item]?
+  let owner := match item.value with
+    | .contract c => [c.value.name.value]
+    | .enum e => [e.value.name.value]
+    | _ => []
+  match gen with
+  | .fieldRef => return .generated "fieldRef" d.path.dropLast
+  | .sigStringImpl => return .generated "ContractDispatchSigStringInstance" owner
+  | .sigStringMethod => return .generated "ContractDispatchSigStringMethod" owner
+  | .copyArguments => return .generated "ContractConstructorCopyArguments" owner
+  | .deployment => return .generated "ContractDeploymentMain" owner
+  | .runtime => return .generated "ContractDispatchMain" owner
+  | .genericImpl => return .generated "DerivedGeneric" d.path.dropLast
+  | .genericFrom | .genericTo => return .generated "DerivedGeneric" d.path.dropLast.dropLast
+  | .dispatchName => none
+  | .constructorInit => return .source
+
+/-- For native signatures retain the existing IDs of written top-level items.
+All other IDs lie in a disjoint range and are allocated before checking. -/
+def Module.declarationId? (m : Module) (key : Key) : Option Resolved.DeclarationId := do
+  let i ← m.declarations.findIdx? fun d => decide (d.origin.key = key)
+  return ⟨m.written.id, if key.generated.isNone && key.anchor.member.isNone
+    then key.anchor.item else m.written.source.items.length + i⟩
+
+/-- The native data head for type resolution, including a constructorless
+dispatch-name type. Input spans remain anchored in the written file.
+Contract-local heads belong in the scope of the owning contract. -/
+def Module.dataHead? (m : Module) (d : Declaration) : Option ProgramDeclaration := do
+  let e ← match d.head with
+    | .localData e | .source { value := .enum e, .. } => some e
+    | .nameType => do
+      let name ← d.path.getLast?
+      let s := d.origin.span
+      pure (⟨s, ⟨none, ⟨s, name⟩, none, s, []⟩⟩ : EnumDecl)
+    | _ => none
+  let declId ← m.declarationId? d.origin.key
+  let item := TopItem.mk d.origin.span [] (.enum e)
+  programDeclarationOfTopItem? m.written.id declId.declarationIndex item
+
+private def Declaration.sourceFunctionName? (d : Declaration) : Option String := do
+  guard d.origin.key.generated.isNone
+  let .function sig _ := d.head | none
+  return sig.name.value
+
+/-- Visible written functions in declaration order. A contract term of a given
+name shadows the module's overload set of that name. Compiler-private calls
+look up their key. -/
+def Module.functionsInScope (m : Module) (caller : Key) : List Declaration :=
+  let members := m.declarations.filterMap fun d =>
+    if d.origin.key.anchor.member.isSome && d.origin.key.anchor.item == caller.anchor.item then
+      d.sourceFunctionName?
+    else none
+  m.declarations.filter fun d => d.sourceFunctionName?.any fun name =>
+    if d.origin.key.anchor.member.isNone then !members.contains name
+    else d.origin.key.anchor.item == caller.anchor.item
+
+def Module.functionsNamed (m : Module) (caller : Key) (name : String) : List Declaration :=
+  (m.functionsInScope caller).filter (·.sourceFunctionName? == some name)
+
+/-- Body obligations retain the source impl and method index when there is
+an enclosing dictionary. Generic bodies already have resolved types. -/
+inductive BodyTask where
+  | function (signature : FunctionSignature) (body : Body)
+  | implMethod (implementation : ImplDecl) (index : Nat) (decl : FunctionDecl)
+  | genericMethod (plan : Generic.Plan) (direction : Generic.Direction)
+  deriving Repr
+
+def Declaration.bodies (d : Declaration) : List BodyTask :=
+  match d.head with
+  | .function sig body => [.function sig body]
+  | .genericMethod plan direction => [.genericMethod plan direction]
+  | .source {value := .impl i, ..} =>
+    i.value.methods.zipIdx.map fun (method, index) => .implMethod i index method.value.declaration
+  | _ => []
+
+/-- Resolve and check in a second pass. Every task sees the complete set of
+heads. An error from a written, generated or implementation method body
+aborts the traversal. -/
+def Module.checkBodies {ε α : Type} (m : Module)
+    (check : Module → Declaration → BodyTask → Except ε α) : Except ε (List α) := do
+  let mut checked := #[]
+  for decl in m.declarations do
+    for task in decl.bodies do
+      checked := checked.push (← check m decl task)
+  return checked.toList
+
+end Solcore.Frontend.Prepared
