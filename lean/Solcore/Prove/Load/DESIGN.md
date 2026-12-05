@@ -1,4 +1,4 @@
-# Loading SAIL documents
+# Publishing proof libraries
 
 `solcore --emit-sail` writes a `<library>.sail.json` document for each reachable library.
 Import `Solcore.Prove.Load` to load a `solcore.sail/1` library. The import supplies
@@ -28,7 +28,9 @@ malformed declarations are errors. An unsupported form leaves out the affected
 entry with a reason and preserves its allocated identity.
 
 The body reader numbers nodes in preorder and records each requirement at the
-node that owns it. Every loaded body passes `validateSourceGraph`,
+node that owns it. Each statement carries the result type prescribed by
+`StatementHasType`, computed from the enclosing return type and child facts.
+Every loaded body passes `validateSourceGraph`,
 `validateSourceLocalIdentities` and `validateSourceRequirementOwnership`.
 Assembly uses `Evm.Yul.Block.ofJson?`. When the binders through the last
 reference are in scope at `word`, the statement lists that prefix in
@@ -55,7 +57,16 @@ calls and function values refer to the same numbered body.
 
 ## What proofs can name
 
-Each definition has a namespace derived from its qualified SAIL name. For example,
+Both producers call `Load.publish` with a `Fragment` containing a program, public
+names, contract metadata, origins and a dependency pin. The SAIL reader uses
+`Fragment.ofLibrary`. Import `Solcore.Prove.Load.Native` for `publishChecked`,
+which projects `Program.ofChecked` and keeps each method’s pinned resolver rules.
+`canonicalBody` numbers the native occurrence forest in preorder. Its preservation
+proof relates node lookup, child order and ledger ownership to the originals.
+The registry keeps the original positions for diagnostics. A native library and
+its SAIL control can share a library name under distinct Lean namespaces.
+
+Each definition has a namespace derived from its qualified public name. For example,
 `Sol.Std.std.ge` holds `id`, `signature`, and, for the loaded body, `source`,
 `requirements`, `definition` and `numbered`. Quotation shares named identities,
 syntax placeholders and signatures. The kernel checks the declarations. Proofs
@@ -76,12 +87,12 @@ external `run()` entry. The semantics uses the ordinary functions in the program
 
 `program` appends `own` to the program of the library below it. `extends` records
 the parent prefix, `sorted` checks the library's numbering, `apart` separates its
-module from its ancestors, and `distinct` gives uniqueness for catalog and body
+declaration identities from its ancestors, and `distinct` gives uniqueness for catalog and body
 lookups. The prelude's own program is named `program`.
 
 - `solcore_position% F.signature` or `F.definition` gives the position in its
   library's own list. `ProgramSorted.function?_extend` and the corresponding
-  trait, implementation, data and body lemmas turn a positional read into a
+  trait, implementation, data, contract and body lemmas turn a positional read into a
   successful search.
 - `Load.nodeTerms` takes the name of a loaded `F.source` and returns an array of
   Lean node terms. `F.numbered.lookupNode?_eq_getElem?` rewrites the semantic

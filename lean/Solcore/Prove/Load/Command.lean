@@ -1,6 +1,7 @@
 import Lean
 import Solcore.Prove.Load.PreludeDocument
-import Solcore.Prove.Load.Lookup
+import Solcore.Prove.Load.Fragment
+import Solcore.Prove.Load.QuoteSyntax
 
 /-!
 # Loading SAIL documents: the command
@@ -30,56 +31,37 @@ open Solcore.SourceSemantics
 
 /-! ## Values as terms -/
 
-def libraryKey : Workspace.LibraryId → String
-  | .standard => "std"
-  | .main => "main"
-  | .external name => "external." ++ name.segment.text
-
-/-- The name that stands for an identity in a term until the identity's constant takes its
-place (`resolveIds`): no identity is written out as a module and a number. -/
-def idPlaceholder (id : Resolved.DeclarationId) : Name :=
-  .num (.str (.str .anonymous "_solcore_id") (libraryKey id.moduleId.library))
-    id.declarationIndex
-
-def isIdPlaceholder : Name → Bool
-  | .num (.str (.str .anonymous "_solcore_id") _) _ => true
-  | _ => false
-
 instance : ToExpr Resolved.DeclarationId where
   toTypeExpr := mkConst ``Resolved.DeclarationId
   toExpr id := mkConst (idPlaceholder id)
 
-instance : ToExpr Syntax.SourceSpan where
-  toTypeExpr := mkConst ``Syntax.SourceSpan
-  toExpr _ := mkConst ``emptySpan
-
 instance : ToExpr Syntax.FunctionDecl where
   toTypeExpr := mkConst ``Syntax.FunctionDecl
-  toExpr _ := mkConst ``emptyFunctionDecl
+  toExpr d := if d == emptyFunctionDecl then mkConst ``emptyFunctionDecl else toExpr (α := Syntax.Located Syntax.FunctionDeclValue) d
 
 instance : ToExpr Syntax.EnumConstructor where
   toTypeExpr := mkConst ``Syntax.EnumConstructor
-  toExpr _ := mkConst ``emptyEnumConstructor
+  toExpr d := if d == emptyEnumConstructor then mkConst ``emptyEnumConstructor else toExpr (α := Syntax.Located Syntax.EnumConstructorValue) d
 
 instance : ToExpr Syntax.EnumDecl where
   toTypeExpr := mkConst ``Syntax.EnumDecl
-  toExpr _ := mkConst ``emptyEnumDecl
+  toExpr d := if d == emptyEnumDecl then mkConst ``emptyEnumDecl else toExpr (α := Syntax.Located Syntax.EnumDeclValue) d
 
 instance : ToExpr Syntax.TraitMethod where
   toTypeExpr := mkConst ``Syntax.TraitMethod
-  toExpr _ := mkConst ``emptyTraitMethod
+  toExpr d := if d == emptyTraitMethod then mkConst ``emptyTraitMethod else toExpr (α := Syntax.Located Syntax.TraitMethodValue) d
 
 instance : ToExpr Syntax.TraitDecl where
   toTypeExpr := mkConst ``Syntax.TraitDecl
-  toExpr _ := mkConst ``emptyTraitDecl
+  toExpr d := if d == emptyTraitDecl then mkConst ``emptyTraitDecl else toExpr (α := Syntax.Located Syntax.TraitDeclValue) d
 
 instance : ToExpr Syntax.ImplMethod where
   toTypeExpr := mkConst ``Syntax.ImplMethod
-  toExpr _ := mkConst ``emptyImplMethod
+  toExpr d := if d == emptyImplMethod then mkConst ``emptyImplMethod else toExpr (α := Syntax.Located Syntax.ImplMethodValue) d
 
 instance : ToExpr Syntax.ImplDecl where
   toTypeExpr := mkConst ``Syntax.ImplDecl
-  toExpr _ := mkConst ``emptyImplDecl
+  toExpr d := if d == emptyImplDecl then mkConst ``emptyImplDecl else toExpr (α := Syntax.Located Syntax.ImplDeclValue) d
 
 deriving instance ToExpr for Resolved.LocalId
 deriving instance ToExpr for TypeVarId
@@ -139,8 +121,6 @@ deriving instance ToExpr for ProgramDataConstructorId
 deriving instance ToExpr for DataConstructorInstantiation
 deriving instance ToExpr for CoercionStep
 deriving instance ToExpr for IntegerLiteralResolution
-deriving instance ToExpr for Syntax.CoreLiteralValue
-deriving instance ToExpr for Syntax.Located
 deriving instance ToExpr for MatchPatternSource
 deriving instance ToExpr for MatchPatternInstruction
 deriving instance ToExpr for MatchPatternResolution
@@ -155,10 +135,7 @@ deriving instance ToExpr for MatchResolution
 deriving instance ToExpr for PlaceProjection
 deriving instance ToExpr for PlaceResolution
 deriving instance ToExpr for AssignmentResolution
-deriving instance ToExpr for Syntax.ValueAssignOp
 deriving instance ToExpr for ForItemForm
-deriving instance ToExpr for Syntax.UnaryOp
-deriving instance ToExpr for Syntax.BinaryOp
 deriving instance ToExpr for StringPrim
 deriving instance ToExpr for ExpressionForm
 deriving instance ToExpr for ExpressionNode
@@ -186,6 +163,14 @@ deriving instance ToExpr for ProgramImplMethodSignature
 deriving instance ToExpr for ProgramImplementationSignature
 deriving instance ToExpr for ProgramDataConstructorSignature
 deriving instance ToExpr for ProgramDataSignature
+deriving instance ToExpr for ProgramContractSignature
+
+instance : ToExpr ProgramImplRule where
+  toTypeExpr := mkConst ``ProgramImplRule
+  toExpr r := mkAppN (mkConst ``TraitResolution.ImplRule.mk [0, 0, 0]) #[
+    mkConst ``ProgramTraitId, mkConst ``Ty, mkConst ``ProgramImplId, toExpr r.id,
+    toExpr r.head, toExpr r.wherePredicates, toExpr r.isDefault]
+
 deriving instance ToExpr for ContractField
 deriving instance ToExpr for ContractMethod
 deriving instance ToExpr for ContractFallback
@@ -257,7 +242,11 @@ structure Loaded where
   /-- The namespace of its constants. -/
   namespaceName : Name
   /-- The library as read, without its bodies. -/
-  library : Library
+  library : NamedEntries
+  dependency : Option LibraryIdentity
+  /-- The SAIL resolver is needed only by another SAIL reading. -/
+  sailCatalog : Option Catalog := none
+  positions : Std.HashMap String BodyPositions := {}
   /-- The names of the functions whose bodies are loaded, in the order of the library's own
   `Program.functions`, and of the methods, in the order of its `Program.methods`. -/
   definitions : Array String
@@ -271,7 +260,7 @@ structure Loaded where
   /-- Each identity's placeholder with its constant: the library's and those of the library
   under it. -/
   ids : Array (Name × Name)
-  /-- Directory of the SAIL document, used to locate a project's source for diagnostics. -/
+  /-- Source root or document directory for diagnostics. -/
   documentDir : Option System.FilePath := none
 
 initialize libraries : SimplePersistentEnvExtension Loaded (Array Loaded) ←
@@ -289,40 +278,47 @@ def addData (name : Name) (type value : Lean.Expr) : CoreM Unit := do
 def addFact (name : Name) (type proof : Lean.Expr) : CoreM Unit :=
   addDecl <| .thmDecl { name, levelParams := [], type, value := proof }
 
-/-- A proof of a structure whose `fields` fields are equations between closed terms that
+/-- A proof of a structure whose fields are equations between closed terms that
 reduce to the same value: each by reflexivity, so the kernel does the reduction. -/
-def proveByReflexivity (constructor : Name) (parameters : Array Lean.Expr) (fields : Nat) :
+def proveByReflexivity (constructor : Name) (parameters : Array Lean.Expr) :
     MetaM Lean.Expr := do
   let mut proof := mkAppN (mkConst constructor) parameters
   let mut type ← instantiateForall (← getConstInfo constructor).type parameters
-  for _ in [0:fields] do
+  for fieldName in getStructureFields (← getEnv) constructor.getPrefix do
     let .forallE _ field rest _ := type
-      | throwError "{constructor} has fewer than {fields} fields"
-    let some (carrier, left, _) := field.eq?
+      | throwError "{constructor} has no field {fieldName}"
+    let some (carrier, left, _) := (← whnf field).eq?
       | throwError "a field of {constructor} is no equation"
     let step := mkApp2 (mkConst ``Eq.refl [Level.one]) carrier left
     proof := mkApp proof step
     type := rest.instantiate1 step
   return proof
 
-/-- The module of a loaded library, as a term. -/
-def moduleExpr (library : Library) : Lean.Expr :=
-  let valid := mkApp2 (mkConst ``Eq.refl [Level.one]) (mkConst ``Bool) (mkConst ``Bool.true)
-  let name := mkStrLit library.name
-  match library.module.library with
-  | .standard =>
-      mkApp3 (mkConst ``libraryModule) (mkConst ``Workspace.LibraryId.standard) name valid
-  | .main => mkApp3 (mkConst ``libraryModule) (mkConst ``Workspace.LibraryId.main) name valid
-  | .external _ => mkApp2 (mkConst ``externalModule) name valid
+instance : ToExpr Workspace.PathSegment where
+  toTypeExpr := mkConst ``Workspace.PathSegment
+  toExpr s := mkApp2 (mkConst ``Workspace.PathSegment.mk) (mkStrLit s.text)
+    (mkApp2 (mkConst ``Eq.refl [Level.one]) (mkConst ``Bool) (mkConst ``Bool.true))
+
+deriving instance ToExpr for Workspace.ExternalLibraryName
+deriving instance ToExpr for Workspace.LibraryId
+
+def moduleOfSegments (library : Workspace.LibraryId) (first : Workspace.PathSegment)
+    (rest : List Workspace.PathSegment) : Workspace.ModuleId :=
+  ⟨library, ⟨first :: rest, List.cons_ne_nil _ _⟩⟩
+
+def moduleExpr (m : Workspace.ModuleId) : Lean.Expr :=
+  match h : m.path.segments with
+  | x :: xs => mkApp3 (mkConst ``moduleOfSegments) (toExpr m.library) (toExpr x) (toExpr xs)
+  | [] => False.elim (m.path.nonempty h)
 
 /-- A proof that the program of the libraries in `under` (the lowest first) holds no
 identity of `module`: each library's own program is sorted in a module that differs. -/
-def apartProof (module : Lean.Expr) (under : Array Name) : MetaM Lean.Expr := do
+def apartProof (scope : Lean.Expr) (under : Array Name) : MetaM Lean.Expr := do
   let mut lower : Option Lean.Expr := none
   for ancestor in under do
-    let differ ← mkAppM ``Ne #[module, mkConst (ancestor ++ `module)]
-    let step ← mkAppM ``ProgramSorted.apart
-      #[mkConst (ancestor ++ `sorted), ← mkDecideProof differ]
+    let yes ← mkEqRefl (mkConst ``Bool.true)
+    let step ← mkAppOptM ``ProgramSorted.apart
+      #[none, none, some (mkConst (ancestor ++ `sorted)), some scope, some yes]
     lower := some (← match lower with
       | none => pure step
       | some proof => mkAppM ``ProgramApart.extend #[proof, step])
@@ -330,9 +326,14 @@ def apartProof (module : Lean.Expr) (under : Array Name) : MetaM Lean.Expr := do
   | some proof => pure proof
   | none => throwError "a library on no other has no library under it"
 
-/-- Add every constant of a library that was read. `base` is the library it is loaded on. -/
-def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded) :
+/-- Publish the producer's own program over the checked prefix. All positions follow the
+input lists, including the implementation rules pinned in native method definitions. -/
+def addFragment (namespaceName : Name) (fragment : Fragment) (base : Option Loaded) :
     MetaM Loaded := do
+  unless fragment.dependency == base.map (·.library.identity) do
+    throwError "dependency mismatch for {fragment.identity.name}: expected {repr fragment.dependency}, got {repr (base.map (·.library.identity))}"
+  let library ← ofExcept (fragment.entries)
+
   let constantOf (name : String) : Name := leanName namespaceName name
   -- Each definition's constants have a name of their own.
   let mut ids : Array (Name × Name) := (base.map (·.ids)).getD #[]
@@ -342,7 +343,10 @@ def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded)
     if taken.contains constant || (← getEnv).contains (constant ++ `id) then
       throwError "{name} would be {constant} in Lean, which is taken"
     taken := taken.insert constant
+  let inherited := Std.HashMap.ofList ids.toList
   for (name, _, declaration) in library.ids do
+    if let some previous := inherited[idPlaceholder declaration]? then
+      throwError "{name} shares a declaration identity with {previous} in its prefix"
     ids := ids.push (idPlaceholder declaration, constantOf name ++ `id)
   let table : Std.HashMap Name Name :=
     ids.foldl (fun table (key, value) => table.insert key value) {}
@@ -352,11 +356,18 @@ def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded)
     | .error message => throwError message
   -- Identities.
   let moduleName := namespaceName ++ `module
-  addData moduleName (mkConst ``Workspace.ModuleId) (moduleExpr library)
+  addData moduleName (mkConst ``Workspace.ModuleId) (moduleExpr library.module)
   for (name, _, declaration) in library.ids do
+    let owner := if declaration.moduleId == library.module then mkConst moduleName else moduleExpr declaration.moduleId
     addData (constantOf name ++ `id) (mkConst ``Resolved.DeclarationId)
-      (mkApp2 (mkConst ``Resolved.DeclarationId.mk) (mkConst moduleName)
+      (mkApp2 (mkConst ``Resolved.DeclarationId.mk) owner
         (mkRawNatLit declaration.declarationIndex))
+  let scope := namespaceName ++ `scope
+  let scopeTerm ← match fragment.scope with
+    | .module m => pure (mkApp (mkConst ``IdScope.module)
+        (if m == library.module then mkConst moduleName else moduleExpr m))
+    | .declarations ds => pure (mkApp (mkConst ``IdScope.declarations) (← term ds))
+  addData scope (mkConst ``IdScope) scopeTerm
   -- The catalog's entries.
   for (name, signature) in library.dataTypes do
     addData (constantOf name ++ `signature) (mkConst ``ProgramDataSignature) (← term signature)
@@ -388,33 +399,51 @@ def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded)
       (← term body.solvedRequirements)
     addData (constant ++ `source) (mkConst ``TypedSource) (← term body.source)
     addFact (constant ++ `numbered) (mkApp2 (mkConst ``Numbered) requirements source)
-      (← proveByReflexivity ``Numbered.mk #[requirements, source] 2)
+      (← proveByReflexivity ``Numbered.mk #[requirements, source])
     return mkApp6 (mkConst ``BodyDefinition.mk) (← term body.owner) (← term body.type)
       (← term body.resultType) (toExpr body.returnComptime) requirements source
   for (name, definition) in library.definitions do
     let constant := constantOf name
     addData (constant ++ `definition) (mkConst ``FunctionDefinition)
       (mkApp (mkConst ``FunctionDefinition.mk) (← addBody constant definition.body))
+  let mut headers : Array (List ProgramImplRule × Name) := #[]
   for (name, definition) in library.methods do
     let constant := constantOf name
+    let header ← match definition.headerRecipe with
+      | .primarySuffix => pure (mkConst ``MethodHeaderRecipe.primarySuffix)
+      | .native rules => do
+        let constant ← match headers.find? (·.1 == rules) with
+          | some (_, h) => pure h
+          | none => do
+            let h := Name.num (namespaceName ++ `headerRules) headers.size
+            addData h (listType (mkConst ``ProgramImplRule)) (← term rules)
+            pure h
+        if !headers.any (·.2 == constant) then headers := headers.push (rules, constant)
+        pure (mkApp (mkConst ``MethodHeaderRecipe.native) (mkConst constant))
     addData (constant ++ `definition) (mkConst ``MethodDefinition)
       (mkApp3 (mkConst ``MethodDefinition.withHeader) (mkConst (constant ++ `id))
-        (← addBody constant definition.body) (mkConst ``MethodHeaderRecipe.primarySuffix))
+        (← addBody constant definition.body) header)
   -- The program: the library's own lists, after those of the library under it.
   let constants (names : Array String) (suffix : Name) : Array Lean.Expr :=
     names.map fun name => mkConst (constantOf name ++ suffix)
   let implementations := constants (library.implementations.map (·.1)) `signature
+  let rules ← if fragment.program.signatures.implRules == library.implementations.toList.map (·.2.implRule) then
+      pure (listExpr (mkConst ``ProgramImplRule)
+        (implementations.map (mkApp (mkConst ``ProgramImplementationSignature.implRule) ·)))
+    else term fragment.program.signatures.implRules
+  for (name, sig) in library.contractSignatures do
+    addData (constantOf name ++ `signature) (mkConst ``ProgramContractSignature) (← term sig)
+  let contractSignatures := constants (library.contractSignatures.map (·.1)) `signature
   let signatures := mkApp6 (mkConst ``ProgramSignatures.mk)
     (listExpr (mkConst ``ProgramFunctionSignature)
       (constants (library.functions.map (·.1)) `signature))
-    (listExpr (mkConst ``ProgramImplRule)
-      (implementations.map (mkApp (mkConst ``ProgramImplementationSignature.implRule) ·)))
+    rules
     (listExpr (mkConst ``ProgramTraitSignature)
       (constants (library.traits.map (·.1)) `signature))
     (listExpr (mkConst ``ProgramImplementationSignature) implementations)
     (listExpr (mkConst ``ProgramDataSignature)
       (constants (library.dataTypes.map (·.1)) `signature))
-    (listExpr (mkConst ``ProgramContractSignature) #[])
+    (listExpr (mkConst ``ProgramContractSignature) contractSignatures)
   let own := mkApp3 (mkConst ``Program.mk) signatures
     (listExpr (mkConst ``FunctionDefinition)
       (constants (library.definitions.map (·.1)) `definition))
@@ -427,8 +456,8 @@ def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded)
     | none => #[]
   addData ownName (mkConst ``Program) own
   addFact (namespaceName ++ `sorted)
-    (mkApp2 (mkConst ``ProgramSorted) (mkConst moduleName) (mkConst ownName))
-    (← proveByReflexivity ``ProgramSorted.mk #[mkConst moduleName, mkConst ownName] 12)
+    (mkApp2 (mkConst ``ProgramSorted) (mkConst scope) (mkConst ownName))
+    (← proveByReflexivity ``ProgramSorted.mk #[mkConst scope, mkConst ownName])
   let distinct := mkApp (mkConst ``ProgramDistinct) (mkConst program)
   match base with
   | none =>
@@ -442,11 +471,12 @@ def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded)
       addFact (namespaceName ++ `extends)
         (mkApp2 (mkConst ``Program.Extends) (mkConst base.program) (mkConst program))
         (mkApp2 (mkConst ``Program.extends_extend) (mkConst base.program) (mkConst ownName))
-      let differ ← mkAppM ``Ne #[mkConst moduleName, mkConst (base.namespaceName ++ `module)]
-      addFact (namespaceName ++ `module_ne) differ (← mkDecideProof differ)
+      if library.module != base.library.module then
+        let differ ← mkAppM ``Ne #[mkConst moduleName, mkConst (base.namespaceName ++ `module)]
+        addFact (namespaceName ++ `module_ne) differ (← mkDecideProof differ)
       addFact (namespaceName ++ `apart)
-        (mkApp2 (mkConst ``ProgramApart) (mkConst moduleName) (mkConst base.program))
-        (← apartProof (mkConst moduleName) under)
+        (mkApp2 (mkConst ``ProgramApart) (mkConst scope) (mkConst base.program))
+        (← apartProof (mkConst scope) under)
       addFact (namespaceName ++ `distinct) distinct
         (← mkAppM ``ProgramDistinct.extend #[mkConst (base.namespaceName ++ `distinct),
           mkConst (namespaceName ++ `apart), mkConst (namespaceName ++ `sorted)])
@@ -465,6 +495,8 @@ def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded)
     (toExpr (library.leftOut.toList.map fun entry => (entry.name, entry.what, entry.reason)))
   return {
     namespaceName
+    dependency := fragment.dependency
+    positions := fragment.positions
     library := { library with definitions := #[], methods := #[] }
     definitions := library.definitions.map (·.1)
     methods := library.methods.map (·.1)
@@ -473,12 +505,18 @@ def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded)
     under
     ids }
 
-/-- Add a library that was read under the identifier's name and keep its entry. -/
-def register (id : Ident) (library : Library) (base : Option Loaded)
-    (documentDir : Option System.FilePath := none) : CommandElabM Unit := do
+/-- Common entry point for program producers. The optional catalog is carried only for
+subsequent SAIL reads. Diagnostic roots and origins do not enter the proof-facing nodes. -/
+def publish (id : Ident) (fragment : Fragment) (base : Option Loaded)
+    (directory : Option System.FilePath := none) (sailCatalog : Option Catalog := none) :
+    CommandElabM Unit := do
   let namespaceName := (← getCurrNamespace) ++ id.getId
-  let entry ← liftTermElabM (addLibrary namespaceName library base)
-  modifyEnv (libraries.addEntry · { entry with documentDir })
+  let entry ← liftTermElabM (addFragment namespaceName fragment base)
+  modifyEnv (libraries.addEntry · { entry with documentDir := directory, sailCatalog })
+
+def register (id : Ident) (library : Library) (base : Option Loaded)
+    (documentDir : Option System.FilePath := none) : CommandElabM Unit :=
+  publish id (.ofLibrary library) base documentDir (some library.catalog)
 
 /-- The checked document and the imported library it extends. -/
 structure Document where
@@ -514,7 +552,9 @@ def readDocument (path hash : TSyntax `str) : CommandElabM Document := do
   let name ← ofD (stringField json "library")
   if name = preludeName then
     fail s!"library {name} is the loader's own and is not loaded from a document"
-  let loaded := libraries.getState (← getEnv)
+  -- A native control can share the public library name in a different namespace.
+  -- Resolve document dependencies and duplicate document loads among SAIL readings.
+  let loaded := (libraries.getState (← getEnv)).filter (·.sailCatalog.isSome)
   if loaded.any (·.library.name == name) then
     fail s!"library {name} is already loaded"
   let depends ← ofD do (← listField json "depends").mapM (stringField · "library")
@@ -529,7 +569,9 @@ def readDocument (path hash : TSyntax `str) : CommandElabM Document := do
         | some base => pure base
         | none => fail s!"it depends on library {dependency}, which is not loaded"
     | _ => fail s!"it depends on {depends.length} libraries; only one dependency loads yet"
-  return ⟨← ofD (readLibrary (some base.library) json), base, (directory / path.getString).parent⟩
+  let some catalog := base.sailCatalog | fail s!"library {base.library.name} has no SAIL resolver catalog"
+  let lower : Library := { base.library with catalog, dependency := base.dependency }
+  return ⟨← ofD (readLibrary (some lower) json), base, (directory / path.getString).parent⟩
 
 def load (id : Ident) (path hash : TSyntax `str) : CommandElabM Unit := do
   (← readDocument path hash).register id
@@ -543,11 +585,11 @@ elab "solcore_load " id:ident " from " path:str &" hash " stated:str : command =
   load id path stated
 
 /--
-`solcore_load_prelude L` loads `preludeDocument` under `L`. Every loaded program extends
+`solcore_load_prelude L` loads `preludeDocument` under `L`. A SAIL program extends
 this library, which supplies `sum`, `Str` and the arity-indexed implementations of `invokable`.
 -/
 elab "solcore_load_prelude " id:ident : command => do
-  if (libraries.getState (← getEnv)).any (·.library.name == preludeName) then
+  if (libraries.getState (← getEnv)).any (fun lib => lib.sailCatalog.isSome && lib.library.name == preludeName) then
     throwErrorAt id "the prelude is already loaded"
   match readPrelude with
   | .ok library => register id library none
@@ -594,7 +636,8 @@ elab "solcore_position% " id:ident : term => do
     let lists :=
       if kind == "signature" then
         [entry.library.functions.map (·.1), entry.library.traits.map (·.1),
-          entry.library.implementations.map (·.1), entry.library.dataTypes.map (·.1)]
+          entry.library.implementations.map (·.1), entry.library.dataTypes.map (·.1),
+          entry.library.contractSignatures.map (·.1)]
       else if kind == "definition" then [entry.definitions, entry.methods]
       else []
     for names in lists do

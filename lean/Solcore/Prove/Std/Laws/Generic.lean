@@ -29,7 +29,7 @@ theorem mapSize_law {p : Program} (_ext : Sol.Std.program.Extends p) (k v : Type
   let expr : ExpressionId := ⟨⟨mapImpl, 1⟩⟩
   let r : IntegerLiteralResolution := ⟨1, .word, ⟨0⟩⟩
   have ret : body.source.lookupStatement? root =
-      some ⟨root, Load.emptySpan, .unit, .returnStmt (some expr)⟩ := rfl
+      some ⟨root, Load.emptySpan, _, .returnStmt (some expr)⟩ := rfl
   have lit : body.source.lookupExpression? expr =
       some ⟨expr, Load.emptySpan, .word, .integerLiteral (.decimal "1") r, [⟨0⟩], [], none⟩ := rfl
   have evidence : requirementProves (inputContext (mapSizeBody p k v)) r.requirement
@@ -62,7 +62,7 @@ theorem identityRep_law {p : Program} (_ext : Sol.Std.program.Extends p) (t : Ty
   let x : TypedBinder := { id := ⟨identityImpl, 0⟩, name := "x", scheme := .mono t }
   have inputs : body.source.inputs = [x] := rfl
   have ret : body.source.lookupStatement? root =
-      some ⟨root, Load.emptySpan, .unit, .returnStmt (some id)⟩ := rfl
+      some ⟨root, Load.emptySpan, _, .returnStmt (some id)⟩ := rfl
   have ref : body.source.lookupExpression? id =
       some { id, span := Load.emptySpan, type := t, form := .reference "x" (.local x.id) } := rfl
   apply callOutcome_of_append
@@ -95,8 +95,8 @@ theorem storageRep_law {p : Program} (ext : Sol.Std.program.Extends p) (t : Type
       pattern := ⟨.constructor Load.emptySpan none [] "storage" 1, x.scheme.body, .constructor ctor [.binder payload], []⟩
       body := [stmt 2] }
   let m : MatchResolution := ⟨expr 1, ⟨repImpl, 2⟩, [arm], none, [], []⟩
-  have root : body.source.lookupStatement? (stmt 0) = some ⟨stmt 0, Load.emptySpan, .unit, .matchWith m⟩ := rfl
-  have ret : body.source.lookupStatement? (stmt 2) = some ⟨stmt 2, Load.emptySpan, .unit, .returnStmt (some (expr 3))⟩ := rfl
+  have root : body.source.lookupStatement? (stmt 0) = some ⟨stmt 0, Load.emptySpan, _, .matchWith m⟩ := rfl
+  have ret : body.source.lookupStatement? (stmt 2) = some ⟨stmt 2, Load.emptySpan, _, .returnStmt (some (expr 3))⟩ := rfl
   have lhs : body.source.lookupExpression? (expr 1) =
       some { id := expr 1, span := Load.emptySpan, type := x.scheme.body, form := .reference "x" (.local x.id) } := rfl
   have rhs : body.source.lookupExpression? (expr 3) =

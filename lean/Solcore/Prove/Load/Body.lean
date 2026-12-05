@@ -1,5 +1,6 @@
 import Solcore.Prove.Load.Catalog
 import Solcore.Prove.Load.Assembly
+import Solcore.Prove.Load.Statement
 
 /-!
 # Loading SAIL documents: bodies
@@ -124,6 +125,7 @@ structure BodyContext where
   owner : Resolved.DeclarationId
   /-- The number of the function's parameters. -/
   parameters : Nat
+  returnType : Ty
   variables : Variables
   /-- The assumptions in scope, which `{given: i}` names by position. -/
   assumptions : Array ProgramPredicate
@@ -133,6 +135,7 @@ structure BodyContext where
 structure BodyState where
   nodes : Array Node := #[]
   ledger : Array SolvedRequirement := #[]
+  statementFacts : Std.HashMap Nat StatementFacts := {}
   /-- Exclusive node counts after each outer SAIL statement, including expanded sugar. -/
   statementEnds : Array Nat := #[]
   /-- The types of the source binders in the current lexical scope. -/
@@ -190,9 +193,17 @@ def placeExpression (context : BodyContext) (index : Nat) (type : Ty) (form : Ex
 def placeStatement (context : BodyContext) (index : Nat) (form : StatementForm) :
     B (List StatementId) := do
   let id := context.statementId index
-  modify fun state => { state with
+  let state ← get
+  let expressionType := fun (e : ExpressionId) => do
+    let .expression n ← state.nodes[e.occurrence.index]? | none
+    return n.type
+  let some facts := statementFacts? context.returnType expressionType
+      (fun s => state.statementFacts[s.occurrence.index]?) form
+    | bad s!"missing statement or branch facts at occurrence {index}"
+  set { state with
+    statementFacts := state.statementFacts.insert index facts
     nodes := state.nodes.setIfInBounds index
-      (.statement { id, span := emptySpan, type := Ty.unit, form }) }
+      (.statement { id, span := emptySpan, type := facts.type, form }) }
   pure [id]
 
 /-- Add a row to the ledger. -/
@@ -823,6 +834,7 @@ private def buildBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head
     catalog
     owner
     parameters := head.parameters.length
+    returnType := head.returnType
     variables := variablesOf owner head.typeParameters
     assumptions := head.predicates.toArray
     fuel }

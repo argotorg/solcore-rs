@@ -58,7 +58,7 @@ def Loaded.methodIndex? (entry : Loaded) (loaded : Array Loaded) (constant : Lea
     Option MethodIndex := do
   let body ← entry.methods.findIdx? (fun n => leanName entry.namespaceName n ++ `definition == constant)
   let name ← entry.methods[body]?
-  let (implName, method) ← entry.library.catalog.methodOf[name]?
+  let (_, implName, method) ← entry.library.methodFunctions.find? (·.1 == name)
   let impl ← entry.library.implementations.findIdx? (·.1 == implName)
   let (_, signature) ← entry.library.implementations[impl]?
   let .declaration traitId := signature.head.trait | none
