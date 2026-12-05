@@ -24,6 +24,12 @@ structure ContractMethod where
   payable : Bool
   deriving Repr
 
+/-- A fallback declared by the contract. -/
+structure ContractFallback where
+  function : Resolved.DeclarationId
+  payable : Bool
+  deriving Repr, BEq
+
 structure ContractInfo where
   id : Resolved.DeclarationId
   /-- The fully qualified SAIL name. -/
@@ -33,7 +39,7 @@ structure ContractInfo where
   deploy : Resolved.DeclarationId
   runtime : Option Resolved.DeclarationId
   methods : List ContractMethod
-  fallback : Option Resolved.DeclarationId
+  fallback : Option ContractFallback
   /-- Direct source functions in the contract, including internal methods. The source
   constructor has its own field above. -/
   sourceFunctions : List (String × Resolved.DeclarationId)
@@ -65,6 +71,11 @@ def readContract (catalog : Catalog) (functions : Array Json) (fuel : Nat) (json
              selector := ← stringField entry "selector"
              signature := ← stringField entry "signature"
              payable := ← boolField entry "payable" : ContractMethod }
+  let fallback ← (field? json "fallback").mapM fun entry => do
+    unless entry.getObj?.isOk do
+      bad "fallback must be an object with function and payable fields"
+    return { function := ← function (← stringField entry "function")
+             payable := ← boolField entry "payable" : ContractFallback }
   let constructor ← optionalFunction "constructor"
   let modulePath := (((name.splitOn ":").getLastD name).splitOn ".").dropLast
   let sourceFunctions ← functions.toList.filterMapM fun entry => do
@@ -77,8 +88,8 @@ def readContract (catalog : Catalog) (functions : Array Json) (fuel : Nat) (json
     let some signature := catalog.functions[full]? | return none
     if some signature.id = constructor then return none
     return some (member.toString, signature.id)
-  return { id, name, fields, constructor, methods, sourceFunctions
+  return { id, name, fields, constructor, methods, fallback, sourceFunctions
            deploy := ← function (← stringField json "deploy")
-           runtime := ← optionalFunction "runtime", fallback := ← optionalFunction "fallback" }
+           runtime := ← optionalFunction "runtime" }
 
 end Solcore.Prove.Load

@@ -166,8 +166,14 @@ structure Certificate (base : Program) (contract : Load.ContractInfo) where
   methods_eq : rows.map Arm.method = contract.methods
   valid : ∀ r ∈ rows, r.Valid
   distinct : (rows.map Arm.selector).Nodup
-  fallback_eq : (contract.fallback.orElse (fun _ => contract.sourceFunction? "fallback")).getD
+  fallback_eq : (contract.fallback.map (·.function)).getD
     Sol.Std.dispatch.fallback_default_implementation.id = fallback.callback.instantiation.declaration
+  fallback_guard : ∀ {p}, base.Extends p → ∀ s : Evm.State,
+    if contract.fallback.any (·.payable) = true ∨ Evm.callvalue s = Word.zero then
+      ∀ t, Runs (applyFunction p fallback.callback.instantiation fallback.callback.evidence []) s (.ok .unit) t →
+        Halts (fallback.call p) s (.halted .stop) t
+    else
+      Halts (fallback.call p) s (.halted (.revert [0xb5, 0x98, 0x8e, 0xa3])) (selectorState nonpayableSelector s)
   routed : ∀ {p}, base.Extends p → Routed p (invokeBody p (body p) [] []) (fallback.call p) rows
 
 theorem Certificate.hit {base contract} (cert : Certificate base contract) {p} (ext : base.Extends p)

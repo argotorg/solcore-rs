@@ -18,7 +18,5 @@ and takes a zero-value premise for a nonpayable method. `Certificate.frame` and
 `Certificate.revertsExact` in `Project.Entry.Observation` use the loaded fault
 catalog to lift the witnessed runtime revert to every derivation.
 
-The fallback callback is checked against the metadata field when present,
-then the source function named `fallback`, then std's default. This also
-covers a writer that records a user fallback only in the typed runtime and
-source-function table.
+The certificate checks the runtime callback and its call-value guard against the declared
+fallback row, using std's nonpayable default when the row is absent.

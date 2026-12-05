@@ -5,7 +5,7 @@ open Lean Meta Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval StdLaws StdLaws.Entry
 open Core (Word)
 
-private def fallback (label base : Ident) (desc : Expr) (call : Selected) : CommandElabM Unit := do
+private def fallback (label base : Ident) (desc : Expr) (call : Selected) (payable : Bool) : CommandElabM Unit := do
   unless call.owner == `Sol.Std.dispatch.«impl#ExecMethod<Fallback($0,(),(),$1)>».exec do
     throwError "expected the loaded fallback ExecMethod"
   let #[_, _, _, v] ← liftTermElabM (payload desc ``Sol.Std.dispatch.Fallback.id)
@@ -18,10 +18,11 @@ private def fallback (label base : Ident) (desc : Expr) (call : Selected) : Comm
   data global fn
   data descriptor desc
   let check ← selected fb "checkCallvalue"
-  let isPayable := check.owner == `Sol.Std.dispatch.«impl#MethodLevelCallvalueCheck<Payable>».checkCallvalue
-  unless isPayable || check.owner == `Sol.Std.dispatch.«impl#MethodLevelCallvalueCheck<NonPayable>».checkCallvalue do
-    throwError "unsupported fallback payability dictionary {check.owner}"
-  let valuePremise ← if isPayable then pure #[] else
+  let expected := if payable then `Sol.Std.dispatch.«impl#MethodLevelCallvalueCheck<Payable>».checkCallvalue
+    else `Sol.Std.dispatch.«impl#MethodLevelCallvalueCheck<NonPayable>».checkCallvalue
+  unless check.owner == expected do
+    throwError "fallback payable={payable} requires {expected}, but the runtime selected {check.owner}"
+  let valuePremise ← if payable then pure #[] else
     pure #[← `(bracketedBinder| (value : Evm.callvalue s = Word.zero))]
   let fbArm := field fb `arm
   elabCommand (← `(solcore_data $fbArm : FallbackArm := ⟨$global, $descriptor, $(field fb `body),
@@ -46,7 +47,7 @@ private def fallback (label base : Ident) (desc : Expr) (call : Selected) : Comm
     intro cells
     change CallOutcome (invokeBody p ($(field fb `body) p) $(field fb `evidence) [$descriptor]) _ _ _
     solcore_run $fb:ident [$descriptor:term]))
-  if !isPayable then
+  if !payable then
     elabCommand (← `(theorem $(field fb `rejects_value) {p : Program} (ext : Program.Extends $base p)
         (s : Evm.State) (value : Evm.callvalue s ≠ Word.zero) :
         Halts ($action p) s (.halted (.revert [0xb5,0x98,0x8e,0xa3])) (selectorState (Word.ofNatModulo 0xb5988ea3) s) := by
@@ -82,7 +83,8 @@ elab "solcore_prepare_entry " contract:ident " as " label:ident : command => do
   elabCommand (← `(solcore_data $rows : List Arm := [$members:ident,*]))
   elabCommand (← `(theorem $(field label `methods_eq) : ($rows).map Arm.method = ($contract).methods := rfl))
   elabCommand (← `(theorem $(field label `distinct) : (($rows).map Arm.selector).Nodup := by decide +kernel))
-  fallback label base fb (← selected exec "exec")
+  let payable := info.fallback.any (·.payable)
+  fallback label base fb (← selected exec "exec") payable
   let fallbackPkg := field label `Fallback
   let callback := field fallbackPkg `callback
   let body := field exec `body
@@ -93,7 +95,8 @@ elab "solcore_prepare_entry " contract:ident " as " label:ident : command => do
   let forwarding := field label `forward
   let routed := field label `routed
   elabCommand (← `(theorem $(field label `fallback_eq) :
-    (($contract).fallback.orElse (fun _ => ($contract).sourceFunction? "fallback")).getD Sol.Std.dispatch.fallback_default_implementation.id = ($callback).instantiation.declaration := rfl))
+    (($contract).fallback.map (·.function)).getD Sol.Std.dispatch.fallback_default_implementation.id =
+      ($callback).instantiation.declaration := rfl))
   elabCommand (← `(theorem $forwarding {p : Program} (ext : Program.Extends $base p) (s : Evm.State) :
       Forwards (invokeBody p ($body p) $ev [$descriptor]) (invokeBody p ($rootBody p) [] []) s := by
     intro why t k cells
@@ -122,6 +125,17 @@ elab "solcore_prepare_entry " contract:ident " as " label:ident : command => do
   let valid ← members.mapM fun r => do
     let fact := mkIdent (r.getId.getPrefix ++ `valid)
     `(Parser.Tactic.simpLemma| $fact:term)
+  let returnsStop := field fallbackPkg `returns_stop
+  let guardProof ← if payable then `(by
+      intro p ext s
+      have declared : ($contract).fallback.any (·.payable) = true := rfl
+      rw [if_pos (Or.inl declared)]
+      exact $returnsStop ext s)
+    else `(by
+      intro p ext s
+      split
+      next allowed => exact fun t => $returnsStop ext s t (allowed.resolve_left (by decide))
+      next denied => exact $(field fallbackPkg `rejects_value) ext s (fun zero => denied (Or.inr zero)))
   elabCommand (← `(solcore_data $(field label `certificate) : Certificate $base $contract := {
     runtime := $(field root `instantiation)
     body := $rootBody
@@ -133,6 +147,7 @@ elab "solcore_prepare_entry " contract:ident " as " label:ident : command => do
     valid := by simp [$rows:term, $valid,*]
     distinct := $(field label `distinct)
     fallback_eq := $(field label `fallback_eq)
+    fallback_guard := $guardProof
     routed := $routed }))
   let cert := field label `certificate
   for i in [:members.size] do
@@ -146,7 +161,7 @@ elab "solcore_prepare_entry " contract:ident " as " label:ident : command => do
         (∀ r ∈ ([$early:ident,*] : List Arm), s.call.calldata.take 4 ≠ r.wire) ∧
         (∀ why t, Halts (Arm.call $row p) (enter s) why t → Halts (invokeBody p ($rootBody p) [] []) s why t) :=
       Certificate.hit $cert ext (early := [$early:ident,*]) (row := $row) (late := [$late:ident,*]) rfl fits header))
-  if (info.fallback.orElse (fun _ => info.sourceFunction? "fallback")).isNone then
+  if info.fallback.isNone then
     elabCommand (← `(theorem $(field label `default_zero) {p : Program} (ext : Program.Extends $base p)
         (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
         (miss : Misses $rows s) (zero : Evm.callvalue s = Word.zero) :

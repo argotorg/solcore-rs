@@ -130,15 +130,18 @@ private def checkOwnable (library : Library) : D Bool := do
   let addr ← library.catalog.id .data "std:std.address"
   let function (n : String) := library.catalog.id .function ("main:main.Ownable." ++ n)
   let json := json% {name: "main:main.Ownable", fields: [], methods: [],
-                     deploy: "main:main.Ownable.$solcore$constructor$start",
-                     fallback: "main:main.Ownable.getOwner"}
+                     deploy: "main:main.Ownable.$solcore$constructor$start"}
   let read (j : Json) := readContract library.catalog #[] defaultFuel j
-  let variant ← read json
-  let .error (.bad _) := read (json.setObjVal! "fallback" "missing") | return false
+  let withFallback (name : String) (payable : Bool) :=
+    json.setObjVal! "fallback" (json% {function: $(name), payable: $(payable)})
+  for payable in [false, true] do
+    let variant ← read (withFallback "main:main.Ownable.getOwner" payable)
+    unless variant.fallback == some ⟨← function "getOwner", payable⟩ &&
+        variant.constructor.isNone && variant.runtime.isNone do return false
+  let .error (.bad _) := read (withFallback "missing" false) | return false
   let .error (.bad _) := read (json.setObjVal! "deploy" "std:std.address") | return false
   return field.name == "owner" && field.type == .nominal addr [] &&
-    field.ref == (← function "owner.ref") && variant.fallback == some (← function "getOwner") &&
-    variant.constructor.isNone && variant.runtime.isNone &&
+    field.ref == (← function "owner.ref") && contract.fallback.isNone &&
     contract.methods.map (fun m => (m.name, m.function, m.selector, m.signature, m.payable)) ==
       [("getOwner", ← function "getOwner", "0x893d20e8", "getOwner()", false),
        ("changeOwner", ← function "changeOwner", "0xa6f9dae1", "changeOwner(address)", false)]
@@ -147,6 +150,10 @@ private def checkOwnable (library : Library) : D Bool := do
 #guard_msgs in
 #eval show IO Bool from do
   return (checkOwnable (← readFixtures).ownable).toOption == some true
+
+/-- error: fixtures/planted-fallback.sail.json: main:t.C: fallback must be an object with function and payable fields -/
+#guard_msgs in
+solcore_load Planted from "fixtures/planted-fallback.sail.json" hash "planted-fallback"
 
 /-! ## Evidence of `invokable` -/
 

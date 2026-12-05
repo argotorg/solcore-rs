@@ -66,9 +66,11 @@ Each library exposes its own `names`, `leftOut` and `contracts : List ContractIn
 A contract also has a named constant such as `Sol.Main.main.MiniERC20.contract`.
 Its fields are in declaration order and carry their types and storage-reference
 function IDs. `fieldIndex?` returns a zero-based position. The table records
-constructor, deploy, runtime and fallback functions and the writer's ABI methods
-with selector, signature and payability. `sourceFunction?` also finds internal
-source functions through the writer's qualified owner names. For MiniERC20,
+constructor, deploy and runtime functions and the writer's ABI methods with selector,
+signature and payability. A declared fallback records its function ID and payability in
+`contract.fallback`, which is `none` when the contract declares no fallback.
+`sourceFunction?` also finds internal source functions through the writer's qualified
+owner names. For MiniERC20,
 `sourceFunction? "approve"` resolves its function and `methods` contains the
 external `run()` entry. The semantics uses the ordinary functions in the program.
 

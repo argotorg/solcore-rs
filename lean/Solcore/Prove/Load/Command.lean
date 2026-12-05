@@ -188,6 +188,7 @@ deriving instance ToExpr for ProgramDataConstructorSignature
 deriving instance ToExpr for ProgramDataSignature
 deriving instance ToExpr for ContractField
 deriving instance ToExpr for ContractMethod
+deriving instance ToExpr for ContractFallback
 deriving instance ToExpr for ContractInfo
 
 /-- A term with each identity's placeholder replaced by the identity's constant. -/
