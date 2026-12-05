@@ -42,6 +42,23 @@ def FieldPlace.offsetType {ε : Type} (place : FieldPlace)
     (resolve : TypeExpr → Except ε TypeSystem.Ty) : Except ε TypeSystem.Ty := do
   return (← place.preceding.mapM resolve).foldr TypeSystem.Ty.product TypeSystem.Ty.unit
 
+/-- An initializer expression retains its field's lexical parent. Constructor
+parameters enter scope only in the written block following these assignments. -/
+structure FieldAssignment where
+  field : Anchor
+  name : Identifier
+  value : Expr
+  deriving Repr
+
+def FieldAssignment.target (a : FieldAssignment) : Key := ⟨a.field, some .fieldRef⟩
+
+def FieldAssignment.scope (a : FieldAssignment) : Key := ⟨⟨a.field.item, none⟩, none⟩
+
+structure InitializerPlan where
+  assignments : List FieldAssignment
+  constructor : Option ConstructorDecl
+  deriving Repr
+
 structure MethodRow where
   member : Anchor
   signature : FunctionSignature
@@ -58,7 +75,7 @@ inductive Body where
   | written (block : Block) (comptimeLets : List SourceSpan)
   | fieldRef (place : FieldPlace)
   | sigString (methodName : String)
-  | initializer (constructor : Option ConstructorDecl)
+  | initializer (plan : InitializerPlan)
   | copyArguments (constructor : Option ConstructorDecl)
   | deployment (initializer copier : Key) (payable : Bool)
   | runtime (dispatch : RuntimePlan)
@@ -68,6 +85,8 @@ inductive Body where
 signatures). A generated function has a real signature and a body recipe. -/
 inductive Head where
   | source (item : TopItem)
+  /-- The effective runtime can be either a written member or a generated body. -/
+  | contract (decl : ContractDecl) (runtime : Key)
   | localAlias (decl : TypeAliasDecl)
   | localData (decl : EnumDecl)
   | genericImpl (plan : Generic.Plan)
@@ -94,6 +113,13 @@ structure Module where
 def Module.find? (m : Module) (key : Key) : Option Declaration :=
   m.declarations.find? fun d => decide (d.origin.key = key)
 
+/-- Contract fields visible to an initializer or member, including later fields. -/
+def Module.fieldNamed? (m : Module) (scope : Key) (name : String) : Option Declaration :=
+  m.declarations.find? fun d => d.origin.key.anchor.item == scope.anchor.item &&
+    match d.head with
+    | .function _ (.fieldRef place) => place.field.value.name.value == name
+    | _ => false
+
 inductive PublishedOrigin where
   | source
   | generated (kind : String) (owner : List String)
@@ -104,7 +130,7 @@ off the ADT and publishes both initializer forms with source origin. The
 internal key and span retain those distinctions. -/
 def Module.publishedOrigin (m : Module) (d : Declaration) : Option PublishedOrigin := do
   let some gen := d.origin.key.generated | match d.head with
-    | .source { value := .contract _, .. } | .source { value := .enum _, .. }
+    | .contract .. | .source { value := .enum _, .. }
     | .source { value := .trait _, .. } | .localData _ => none
     | _ => return .source
   let item ← m.written.source.items[d.origin.key.anchor.item]?
