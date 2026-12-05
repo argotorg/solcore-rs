@@ -59,6 +59,13 @@ selector. Each command also accepts `in Your.program` after the alias.
 `dispatch_return` follows a unit callback through ABI encoding to the frame halt.
 `dispatch_unit_output` gives the empty return for a separated, in-range free pointer.
 
+For static calldata, `ArgsUint.wire`, `ArgsAddressUint.wire` and
+`ArgsAddressAddressUint.wire` decode `callBytes selector words` after byte four.
+`solcore_abi_head_pair` and `solcore_abi_decode_pair` compose a different pair.
+The command `solcore_abi_arguments` lifts its decoder to the loaded `abi_decode`.
+`wordDispatchEnd` reads back the allocation before RETURN.
+`wordDispatchEnd_output` gives its bytes and full state for a separated buffer.
+
 ## Contract results
 
 The user project in `examples/erc20` imports its generated `Sol.Main` and supplies
