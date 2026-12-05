@@ -1,5 +1,6 @@
 import Solcore.Frontend.SourceInference.Resolution
 import Solcore.Frontend.WordLiteral
+import Solcore.Frontend.SourceInference.Assembly
 
 /-!
 # Expression and body inference
@@ -3358,9 +3359,64 @@ theorem callArgumentHints_frame {context : Context} {callee : Syntax.Expr} {arit
     | exact traitMethodArgumentHints_frame hinted
     | cases hinted
 
+/-- Statement features are selected once for the mutually recursive body checker.
+Existing compiler calls use the ordinary profile. -/
+class StatementInferenceProfile where
+  sourceAssemblyAndLocals : Bool
+
+@[reducible] instance compilerStatements : StatementInferenceProfile := ⟨false⟩
+
+@[simp, grind =] theorem compilerStatements_disabled :
+    compilerStatements.sourceAssemblyAndLocals = false := rfl
+
+def singletonInitializer (context : Context) (type : Ty) (span : Syntax.SourceSpan) (state : State) :
+    Option ExpressionId × State := Id.run do
+  let some (head, args) := nominalTypeParts? type | return (none, state)
+  let some dataType := context.signatures.dataType? head | return (none, state)
+  let [ctor] := dataType.constructors | return (none, state)
+  unless ctor.payloadTypes.isEmpty && args.length == dataType.parameters.length do return (none, state)
+  let inst : DataConstructorInstantiation := ⟨ctor.id, dataType.parameters.zip args, [], type⟩
+  let (id, state) := state.allocateExpressionId
+  return (some id, state.recordNode (.expression {id, span, type, form := .constructor inst []}))
+
+def annotatedLocal [p : StatementInferenceProfile] (context : Context) (type : Ty)
+    (span : Syntax.SourceSpan) (state : State) : Ty × Option ExpressionId × State :=
+  (type, if p.sourceAssemblyAndLocals then singletonInitializer context type span state else (none, state))
+
+def bareLocal [p : StatementInferenceProfile] (name : String) (state : State) :
+    Except Error (Ty × Option ExpressionId × State) :=
+  if p.sourceAssemblyAndLocals then
+    let (type, state) := state.fresh
+    pure (type, none, state)
+  else throw (.missingInitializer name)
+
+def generalizeBinding [p : StatementInferenceProfile] (init : Option Syntax.Expr)
+    (state : State) (locals : TypeSystem.Environment) (start : Nat) (type : Ty) : GeneralizedValue :=
+  if p.sourceAssemblyAndLocals && init.isNone then ⟨.mono type, []⟩
+  else generalizeValue state locals start type
+
+def inferAssembly [p : StatementInferenceProfile] (fuel : Nat) (id : StatementId)
+    (span : Syntax.SourceSpan) (ss : List Syntax.YulStmt) (state : State) : Except Error StatementResult :=
+  if p.sourceAssemblyAndLocals then do
+    let (form, type, state) ← NativeAssembly.infer fuel ss state
+    return ⟨id, type, true, false, state.recordNode (.statement ⟨id, span, .unit, form⟩)⟩
+  else .error (.unsupportedStatement "assembly")
+
+@[simp, grind =] theorem compiler_inferAssembly (fuel id span ss state) :
+    @inferAssembly compilerStatements fuel id span ss state = .error (.unsupportedStatement "assembly") := rfl
+
+@[simp, grind =] theorem compiler_annotatedLocal (context type span state) :
+    @annotatedLocal compilerStatements context type span state = (type, none, state) := rfl
+
+@[simp, grind =] theorem compiler_bareLocal (name state) :
+    @bareLocal compilerStatements name state = .error (.missingInitializer name) := rfl
+
+@[simp, grind =] theorem compiler_generalizeBinding (init state locals start type) :
+    @generalizeBinding compilerStatements init state locals start type = generalizeValue state locals start type := rfl
+
 mutual
 
-  def inferExprFuel (fuel : Nat) (context : Context)
+  def inferExprFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context)
       (expression : Syntax.Expr) (expected : Option Ty) (state : State) :
       Except Error (InferredExpression × State) :=
     match fuel with
@@ -3929,7 +3985,7 @@ mutual
       -- The parser's recovery nodes.
       | _ => .error (.unsupportedExpression "parser recovery")
 
-  def inferExprsFuel (fuel : Nat) (context : Context) :
+  def inferExprsFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context) :
       List Syntax.Expr → State →
         Except Error (List InferredExpression × State)
     | expressions, state =>
@@ -3945,7 +4001,7 @@ mutual
               inferExprsFuel fuel context rest state
             pure (expression :: expressions, state)
 
-  def inferConstructorArgumentsFuel (fuel : Nat) (context : Context) :
+  def inferConstructorArgumentsFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context) :
       List Syntax.Expr → List Ty → State →
         Except Error (List InferredExpression × State)
     | [], [], state => pure ([], state)
@@ -3957,7 +4013,7 @@ mutual
         pure (expression :: expressions, state)
     | _, _, _ => throw .nestingLimit
 
-  def inferConstructorApplicationFuel (fuel : Nat) (context : Context)
+  def inferConstructorApplicationFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context)
       (source : Syntax.Expr) (id : ExpressionId)
       (instantiation : DataConstructorInstantiation)
       (arguments : List Syntax.Expr) (expected : Option Ty) (state : State) :
@@ -3978,7 +4034,7 @@ mutual
   rooted at a monomorphic local and may traverse mapping indexes, memory array
   elements and struct fields; every index expression is inferred exactly once
   and retained by occurrence identity. -/
-  def inferPlaceFuel (fuel : Nat) (context : Context)
+  def inferPlaceFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context)
       (target : Syntax.Expr) (state : State) :
       Except Error (PlaceResolution × State) :=
     match fuel with
@@ -4027,7 +4083,7 @@ mutual
               type := member
             }, state)
 
-  def inferAssignedValueFuel (fuel : Nat) (context : Context)
+  def inferAssignedValueFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context)
       (target : Syntax.Expr) (operator : Syntax.ValueAssignOp)
       (value : Syntax.Expr) (state : State) :
       Except Error (AssignmentResolution × InferredExpression × State) := do
@@ -4046,7 +4102,7 @@ mutual
     pure ({ target := { target with type := state.resolve target.type } }, value,
       state)
 
-  def inferForItemFuel (fuel : Nat) (context : Context)
+  def inferForItemFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context)
       (item : Syntax.ForItem) (state : State) :
       Except Error (ForItemForm × State) :=
     match fuel with
@@ -4057,9 +4113,9 @@ mutual
             let requirementStart := state.nextRequirement
             let (valueType, initializerId, state) ←
               match sourceType, initializer with
-              | none, none => throw (.missingInitializer name.value)
+              | none, none => bareLocal name.value state
               | some sourceType, none =>
-                  pure ((← resolveSourceType context sourceType), none, state)
+                  pure (annotatedLocal context (← resolveSourceType context sourceType) name.span state)
               | none, some initializer => do
                   let (initializer, state) ←
                     inferExprFuel fuel context initializer none state
@@ -4073,7 +4129,7 @@ mutual
               state.binderEnvironment.apply state.inference.substitution
             let valueType := state.resolve valueType
             let generalized :=
-              generalizeValue state locals requirementStart valueType
+              generalizeBinding initializer state locals requirementStart valueType
             let (binder, state) := ({ state with locals }).allocateBinder
               name.value generalized.scheme (some name.span)
               (schemeRequirements := generalized.requirements)
@@ -4093,7 +4149,7 @@ mutual
               target := { target with type := state.resolve target.type }
             }, state)
 
-  def inferForItemsFuel (fuel : Nat) (context : Context) :
+  def inferForItemsFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context) :
       List Syntax.ForItem → State → Except Error InferredForItems
     | [], state => pure { items := [], state }
     | item :: items, state => do
@@ -4101,7 +4157,7 @@ mutual
         let tail ← inferForItemsFuel fuel context items state
         pure { items := item :: tail.items, state := tail.state }
 
-  def inferMatchCasesFuel (fuel : Nat) (context : Context)
+  def inferMatchCasesFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context)
       (scrutineeType expectedReturn : Ty) (outerScope : LexicalScope) :
       List Syntax.MatchCase → State → Except Error MatchCasesResult
     | cases, state =>
@@ -4135,7 +4191,7 @@ mutual
               state := tail.state
             }
 
-  def inferStatementFuel (fuel : Nat) (context : Context)
+  def inferStatementFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context)
       (statement : Syntax.Statement) (expectedReturn : Ty) (state : State) :
       Except Error StatementResult :=
     match fuel with
@@ -4147,9 +4203,9 @@ mutual
           let requirementStart := state.nextRequirement
           let (valueType, initializerId, state) ←
             match sourceType, initializer with
-            | none, none => throw (.missingInitializer name.value)
+            | none, none => bareLocal name.value state
             | some sourceType, none =>
-                pure ((← resolveSourceType context sourceType), none, state)
+                pure (annotatedLocal context (← resolveSourceType context sourceType) name.span state)
             | none, some initializer => do
                 let (initializer, state) ←
                   inferExprFuel fuel context initializer none state
@@ -4163,7 +4219,7 @@ mutual
             state.binderEnvironment.apply state.inference.substitution
           let valueType := state.resolve valueType
           let generalized :=
-            generalizeValue state locals requirementStart valueType
+            generalizeBinding initializer state locals requirementStart valueType
           let (binder, state) := ({ state with locals }).allocateBinder
             name.value generalized.scheme (some name.span)
             (schemeRequirements := generalized.requirements)
@@ -4424,7 +4480,7 @@ mutual
             sawReturn := false
             state
           }
-      | .assembly .. => .error (.unsupportedStatement "assembly")
+      | .assembly ss => inferAssembly fuel id statement.span ss state
       | .breakStmt =>
           if context.loopDepth = 0 then
             throw (.controlOutsideLoop "break")
@@ -4461,7 +4517,7 @@ mutual
             }
       | .error => .error (.unsupportedStatement "parser recovery")
 
-  def inferStatementsFuel (fuel : Nat) (context : Context) :
+  def inferStatementsFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context) :
       List Syntax.Statement → Ty → State → Except Error BlockResult
     | statements, expectedReturn, state =>
       match fuel with

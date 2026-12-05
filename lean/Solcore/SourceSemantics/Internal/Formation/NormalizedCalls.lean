@@ -2247,7 +2247,7 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
         name, initializer, annotation := none, expected := none, annotationAccepted := .none
         form := statementEq, value := inferred, ready := initializerState
         child := by simpa only [allocationEq] using initializerResult
-        completed := by simpa only [LocalLetRequirementTiming.finish, allocationEq, cutoffEq, State.withLocals] using (Except.ok.inj success).symm }
+        completed := by simpa only [compiler_generalizeBinding, LocalLetRequirementTiming.finish, allocationEq, cutoffEq, State.withLocals] using (Except.ok.inj success).symm }
       exact initialized_statement_receipt_normalized receipt
         (by simpa only [allocationEq] using initializerInduction)
         ready nodes formed formation continuation captures
@@ -2277,7 +2277,7 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
           annotationAccepted := .some resolution
           form := statementEq, value := inferred, ready := initializerState
           child := by simpa only [allocationEq] using initializerResult
-          completed := by simpa only [LocalLetRequirementTiming.finish, allocationEq, cutoffEq, State.withLocals] using (Except.ok.inj success).symm }
+          completed := by simpa only [compiler_generalizeBinding, LocalLetRequirementTiming.finish, allocationEq, cutoffEq, State.withLocals] using (Except.ok.inj success).symm }
         exact initialized_statement_receipt_normalized receipt
           (by simpa only [allocationEq] using initializerInduction resolvedType)
           ready nodes formed formation continuation captures
