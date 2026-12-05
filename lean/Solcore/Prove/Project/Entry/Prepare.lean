@@ -49,18 +49,23 @@ def selected (parent : Ident) (method : String) : CommandElabM Selected := liftT
   let #[one] := choices | throwError "expected one selected {method} in {parent}, found {choices.size}"
   return one
 
-def direct (parent : Ident) (callee : Name) : CommandElabM Selected := liftTermElabM do
+/-- Recover the instantiation and dictionary actually used at a prepared direct call site. -/
+def directCall (parent : Ident) (callee : Name) : CommandElabM (Ident × Selected) := liftTermElabM do
   let name := (← getCurrNamespace) ++ parent.getId
   let some info := (Tactic.prepared.getState (← getEnv)).find? name | throwError "unprepared body {parent}"
   for rule in info.rules do
     if rule[0]! == ``evalForm_directApply then
       let produced := rule[4]!
       let suffix := (produced.getString!.drop "produces".length).toString
-      let some inst := (← getConstInfo (name.str ("instantiation" ++ suffix))).value? | throwError "missing call"
+      let instName := name.str ("instantiation" ++ suffix)
+      let some inst := (← getConstInfo instName).value? | throwError "missing call"
       let_expr DeclarationInstantiation.mk id subst _ _ _ _ := inst | throwError "expected a direct call"
       if id.constName? == some (callee ++ `id) then
-        return ⟨callee, ← typesOf subst, ← rhsOf produced pure⟩
+        return (mkCIdent instName, ⟨callee, ← typesOf subst, ← rhsOf produced pure⟩)
   throwError "no call to {callee} in {parent}"
+
+def direct (parent : Ident) (callee : Name) : CommandElabM Selected :=
+  return (← directCall parent callee).2
 
 def prepare (label base : Ident) (s : Selected) : CommandElabM Unit := do
   let ts := field label `types

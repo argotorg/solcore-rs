@@ -84,9 +84,39 @@ private def selector (base label go : Ident) (m : Load.ContractMethod) : Command
     simp only [$(mkCIdent ``RepBytes4.encode):term] at rep
     solcore_run $matcherPkg:ident [calldata_selector _ full, $hash:term]))
 
+/-- Check the guard and forward a terminal result from the actual do_exec call site. -/
+private def guards (base label : Ident) (args rets callback : Expr) (payable : Bool) : CommandElabM Unit := do
+  let exec := field label `Exec
+  let (inst, call) ← directCall exec `Sol.Std.dispatch.do_exec
+  let dict := field label `abiDictionary
+  let actuals := field label `abiArguments
+  data dict call.dict
+  data actuals (Load.listExpr (mkConst ``Value) #[args, rets, callback])
+  let abi := field label `doExec
+  let row := field label `row
+  let desc := field label `descriptor
+  elabCommand (← `(solcore_data $abi : Program → EvalM Value := fun p => applyFunction p $inst $dict $actuals))
+  let zero ← if payable then pure #[] else pure #[← `(bracketedBinder| (zero : Evm.callvalue s = Core.Word.zero))]
+  elabCommand (← `(theorem $(field label `from_doExec) {p : Program} (ext : Program.Extends $base p)
+      (s : Evm.State) {t : Evm.State} {why : SemanticFault} $zero:bracketedBinder*
+      (run : Halts ($abi p) s why t) : Halts (Arm.call $row p) s why t := by
+    change ∀ cs, CallOutcome (applyFunction p $inst $dict $actuals) ⟨cs,s⟩ _ t at run
+    dsimp only [$dict:term, $actuals:term] at run
+    intro cells
+    change CallOutcome (invokeBody p ($(field exec `body) p) $(field exec `evidence) [$desc]) _ _ _
+    solcore_run $exec:ident [$desc:term]))
+  unless payable do
+    elabCommand (← `(theorem $(field label `rejects_value) {p : Program} (ext : Program.Extends $base p)
+        (s : Evm.State) (paid : Evm.callvalue s ≠ Core.Word.zero) :
+        Halts (Arm.call $row p) s (.halted (.revert [0xb5, 0x98, 0x8e, 0xa3]))
+          (selectorState nonpayableSelector s) := by
+      intro cells
+      change CallOutcome (invokeBody p ($(field exec `body) p) $(field exec `evidence) [$desc]) _ _ _
+      solcore_run $exec:ident [$desc:term, paid, selectorFault, nonpayableSelector_bytes]))
+
 /-- Prepare the actual ExecMethod and its closed codec dictionary and certify the loaded signature. -/
 def arm (base go label : Ident) (descriptor : Expr) (m : Load.ContractMethod) : CommandElabM Ident := do
-  let #[_,_,_,_,callback] ← liftTermElabM (payload descriptor ``Sol.Std.dispatch.Method.id)
+  let #[_,_,args,rets,callback] ← liftTermElabM (payload descriptor ``Sol.Std.dispatch.Method.id)
     | throwError "expected the five fields of dispatch.Method"
   let_expr Value.global fn := callback | throwError "expected a global callback for {m.name}"
   let desc := field label `descriptor
@@ -119,6 +149,7 @@ def arm (base go label : Ident) (descriptor : Expr) (m : Load.ContractMethod) : 
     have ok := $(field label `matches) ext proxy h full
     rw [← $(field label `wire_eq):term] at ok
     simpa only [selectorWord_eq_iff _ _ full $(field label `valid).width] using ok))
+  guards base label args rets callback m.payable
   return row
 
 end Solcore.Prove.Project.Entry

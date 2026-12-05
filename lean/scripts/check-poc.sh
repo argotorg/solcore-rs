@@ -15,8 +15,14 @@ check_theorems() {
     local -a results theorems
     results=(approve_returns mint_returns transferFrom_holder transferFrom_allowed transferFrom_insufficient)
     theorems=("${results[@]}" approve_every mint_every transferFrom_holder_every transferFrom_allowed_every transferFrom_insufficient_every)
+    if [[ $1 == erc20-public ]]; then
+        theorems+=(ERC20.fallback_zero ERC20.nonpayable ERC20.run_head_complete
+            ERC20.mint_truncated ERC20.approve_truncated ERC20.transferFrom_truncated
+            ERC20.approve_dirty ERC20.transferFrom_dirty)
+    fi
     {
         echo 'import Main'
+        if [[ $1 == erc20-public ]]; then echo 'import Main.EntryGuards'; fi
         printf '#print axioms MiniERC20.%s\n' "${theorems[@]}"
     } | (cd "$proofs" && lake env lean --stdin) > "$scratch/axioms" || { cat "$scratch/axioms" >&2; exit 1; }
     python3 - "$scratch/axioms" "${theorems[@]}" <<'PY'
@@ -49,7 +55,7 @@ elab "check_entry_statement " method:ident every:ident : command => liftTermElab
   let atMain := mkApp2 methodTerm program (mkApp (mkConst ``SourceSemantics.Program.Extends.refl) program)
   let expected ← forallTelescope (← inferType atMain) fun args result => do
     let head ← if result.isAppOf ``Returns then pure ``EntryReturns
-      else if result.isAppOf ``Reverts then pure ``EntryReverts
+      else if result.isAppOf ``Reverts then pure ``EntryRevertsExact
       else throwError "unexpected method conclusion {result}"
     mkForallFVars args (mkAppN (mkConst head) result.getAppArgs)
   unless ← isDefEq (← inferType everyTerm) expected do
@@ -168,7 +174,7 @@ check_project() (
         status=$?; [[ $status == 1 ]] || exit "$status"
     fi
     echo 'generated files match and all project proofs built'
-    check_theorems
+    check_theorems "$1"
     if [[ $1 == erc20 ]]; then check_plants; fi
 )
 

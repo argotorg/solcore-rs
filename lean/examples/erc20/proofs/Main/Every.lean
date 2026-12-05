@@ -54,9 +54,9 @@ theorem transferFrom_allowed_every (src dst caller amount : Word) (s : Evm.State
     (transferFrom_allowed (.refl _) src dst caller amount s calledBy other slots sourceKey destKey finite allowed bal room)
 
 theorem transferFrom_insufficient_every (src dst amount : Word) (s : Evm.State) (low : balanceOf s src < amount) :
-    EntryReverts main (Transfer.body main) [] [addressValue src, addressValue dst, uintValue amount] s
+    EntryRevertsExact main (Transfer.body main) [] [addressValue src, addressValue dst, uintValue amount] s
       (Evm.wordBytes insufficientBalance) :=
-  Reverts.atEntry catalog transferFrame rfl
+  Reverts.atEntryExact catalog transferFrame rfl
     (transferFrom_insufficient (.refl _) src dst amount s low)
 
 end MiniERC20

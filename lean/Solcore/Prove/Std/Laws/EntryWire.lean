@@ -1,5 +1,5 @@
 import Solcore.Prove.Std.Laws.Signatures
-import Solcore.Prove.Std.Laws.UnitDispatch
+import Solcore.Prove.Std.Laws.ABI.Reader
 
 namespace Solcore.Prove.StdLaws.Entry
 open SourceSemantics Dynamic Eval
@@ -82,13 +82,6 @@ theorem selectorWord_eq_iff (data wire : Evm.Bytes) (full : 4 ≤ data.length) (
     rw [width, n, ← four, encode_bytesNat] at left
     simpa [four] using left.symm
   · exact fun eq => congrArg (fun bs => Word.ofNatModulo (bytesNat bs)) eq
-
-solcore_prepare Sol.Std.opcodes.calldataload.definition as CalldataLoad
-
-@[solcore_law] theorem calldataload_law {p} (ext : Sol.Std.program.Extends p) (offset : Word) (h : Heap) :
-    CallOutcome (applyFunction p CalldataLoad.instantiation [] [.word offset]) h
-      (.ok (.word (Evm.calldataload offset h.evm))) h.evm := by
-  solcore_opcode CalldataLoad at 0
 
 solcore_word_rep Sol.Std.std.«impl#Typedef<bytes4,word>» as RepBytes4 using (wrapped Sol.Std.std.bytes4.id)
 solcore_sig_leaf Sol.Std.dispatch.«impl#SigString<uint256>» as SigUint := "uint256"

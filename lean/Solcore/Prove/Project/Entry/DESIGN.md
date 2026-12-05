@@ -13,7 +13,10 @@ out every earlier row and lifts a terminal law for the selected method from
 `enter s` to the runtime. The command specializes this law at each position, for example
 `ERC20.Methods.approve.selected`. `Certificate.miss` delegates short or unmatched
 calldata to the fallback. Both take a calldata length representable by an EVM
-word. `witnessed` projects the evaluator law to a source fault derivation.
+word. Each method’s `from_doExec` accepts a terminal law at its actual ABI call
+and takes a zero-value premise for a nonpayable method. `Certificate.frame` and
+`Certificate.revertsExact` in `Project.Entry.Observation` use the loaded fault
+catalog to lift the witnessed runtime revert to every derivation.
 
 The fallback callback is checked against the metadata field when present,
 then the source function named `fallback`, then std's default. This also

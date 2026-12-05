@@ -20,6 +20,10 @@ abbrev nonpayableSelector := Word.ofNatModulo 0xb5988ea3
 abbrev truncatedSelector := Word.ofNatModulo 0x08638556
 abbrev dirtyAddressSelector := Word.ofNatModulo 0x7cc04fa7
 
+theorem nonpayableSelector_bytes : selectorBytes nonpayableSelector = [0xb5, 0x98, 0x8e, 0xa3] := by decide +kernel
+theorem truncatedSelector_bytes : selectorBytes truncatedSelector = [0x08, 0x63, 0x85, 0x56] := by decide +kernel
+theorem dirtyAddressSelector_bytes : selectorBytes dirtyAddressSelector = [0x7c, 0xc0, 0x4f, 0xa7] := by decide +kernel
+
 private theorem selectorRead (m : Nat → Evm.Byte) (k : Word) :
     Evm.readBytes (Evm.writeWord m 0 k) 28 4 = selectorBytes k := by
   apply List.ext_getElem

@@ -49,10 +49,10 @@ private def fallback (label base : Ident) (desc : Expr) (call : Selected) : Comm
   if !isPayable then
     elabCommand (← `(theorem $(field fb `rejects_value) {p : Program} (ext : Program.Extends $base p)
         (s : Evm.State) (value : Evm.callvalue s ≠ Word.zero) :
-        Halts ($action p) s (.halted (.revert [0xb5,0x98,0x8e,0xa3])) (errorState (Word.ofNatModulo 0xb5988ea3) s) := by
+        Halts ($action p) s (.halted (.revert [0xb5,0x98,0x8e,0xa3])) (selectorState (Word.ofNatModulo 0xb5988ea3) s) := by
       intro cells
       change CallOutcome (invokeBody p ($(field fb `body) p) $(field fb `evidence) [$descriptor]) _ _ _
-      solcore_run $fb:ident [$descriptor:term, value]))
+      solcore_run $fb:ident [$descriptor:term, value, selectorFault, nonpayableSelector_bytes]))
 
 /-- Prepare and certify the selector chain of the runtime named by a loaded contract. -/
 elab "solcore_prepare_entry " contract:ident " as " label:ident : command => do
@@ -151,7 +151,7 @@ elab "solcore_prepare_entry " contract:ident " as " label:ident : command => do
         (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
         (miss : Misses $rows s) (zero : Evm.callvalue s = Word.zero) :
         Halts (invokeBody p ($rootBody p) [] []) s (.halted (.revert [0x49,0x24,0xae,0xf0]))
-          (errorState (Word.ofNatModulo 0x4924aef0) (enter s)) := by
+          (selectorState (Word.ofNatModulo 0x4924aef0) (enter s)) := by
       apply Certificate.miss $cert ext fits miss
       apply $(field fallbackPkg `halts) ext (enter s) _ zero
       intro cells
@@ -160,7 +160,7 @@ elab "solcore_prepare_entry " contract:ident " as " label:ident : command => do
         (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
         (miss : Misses $rows s) (value : Evm.callvalue s ≠ Word.zero) :
         Halts (invokeBody p ($rootBody p) [] []) s (.halted (.revert [0xb5,0x98,0x8e,0xa3]))
-          (errorState (Word.ofNatModulo 0xb5988ea3) (enter s)) := by
+          (selectorState (Word.ofNatModulo 0xb5988ea3) (enter s)) := by
       apply Certificate.miss $cert ext fits miss
       exact $(field fallbackPkg `rejects_value) ext (enter s) value))
 
