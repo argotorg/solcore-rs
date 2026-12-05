@@ -85,10 +85,12 @@ The hand-built std wrappers show the parameter and result-cell layouts and the s
 
 `selectMethod?` closes the primary requirement under the caller's dictionary and looks up
 the implementation, trait, named method and definition. `selectEntry?` matches the head
-and premises, instantiates the method, produces its dispatch evidence, assembles the
-dictionary and checks coverage. The dictionary follows the head's instantiated superclasses,
-the implementation's where predicates and the method's own predicates, with repetitions.
-An entry comes from the first suitable evidence subtree, then from the caller if needed.
+and the ordered where predicates against the primary goal and its child goals. It
+instantiates the method and produces the dispatch evidence. `MethodDictionary.method?`
+uses the definition's header recipe, copies the primary children in order, and fills each
+method slot with the first matching dispatch row or, failing that, the first matching
+primary child. Repeated slots retain their positions. The evaluator checks the resulting
+dictionary covers the specialized body.
 
 Use `methodEntry?_of_indices` from `Eval.MethodIndex` to certify the four positions in a
 loaded prefix. Its lookup holds in every extension. Rewrite a call with

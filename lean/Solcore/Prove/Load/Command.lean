@@ -397,8 +397,8 @@ def addLibrary (namespaceName : Name) (library : Library) (base : Option Loaded)
   for (name, definition) in library.methods do
     let constant := constantOf name
     addData (constant ++ `definition) (mkConst ``MethodDefinition)
-      (mkApp2 (mkConst ``MethodDefinition.mk) (mkConst (constant ++ `id))
-        (← addBody constant definition.body))
+      (mkApp3 (mkConst ``MethodDefinition.withHeader) (mkConst (constant ++ `id))
+        (← addBody constant definition.body) (mkConst ``MethodHeaderRecipe.primarySuffix))
   -- The program: the library's own lists, after those of the library under it.
   let constants (names : Array String) (suffix : Name) : Array Lean.Expr :=
     names.map fun name => mkConst (constantOf name ++ suffix)

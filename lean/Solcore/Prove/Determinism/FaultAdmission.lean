@@ -9,12 +9,7 @@ open Frontend Frontend.SourceInference SourceSemantics SourceSemantics.Dynamic
 section
 variable [policy : FormAdmission]
 
-theorem sourceOK_success (h : sourceOK s) : @sourceOK .successOnly s := by
-  obtain ⟨ids, nodes⟩ := sourceOK_iff.mp h
-  refine (sourceOK_iff (policy := .successOnly)).mpr ⟨ids, fun n mem => ?_⟩
-  cases n with
-  | expression => exact admittedForm_success (nodes _ mem)
-  | statement => exact nodes _ mem
+theorem sourceOK_success (h : @sourceOK policy s) : @sourceOK .successOnly s := h
 
 mutual
   theorem valueOK_success (v : Value) (h : valueOK v) : @valueOK .successOnly v :=
@@ -51,18 +46,11 @@ theorem heapOK_success (hp : heapOK h) : @heapOK .successOnly h := by
   exact ⟨fun v eq => valueOK_success v (parts.1 v eq),
     fun g eq => ⟨(parts.2 g eq).1, sourceOK_success (parts.2 g eq).2⟩⟩
 
-theorem definitionOK_success (h : definitionOK body) : @definitionOK .successOnly body :=
-  (definitionOK_iff (policy := .successOnly)).mpr ⟨sourceOK_success (definitionOK_iff.mp h).1, (definitionOK_iff.mp h).2⟩
+theorem definitionOK_success (h : @definitionOK policy body) : @definitionOK .successOnly body := h
 
-theorem catalogBodiesOK_success (cat : catalogBodiesOK p) : @catalogBodiesOK .successOnly p := by
-  obtain ⟨fs, ms⟩ := Bool.and_eq_true_iff.mp cat
-  exact Bool.and_eq_true_iff.mpr ⟨List.all_eq_true.mpr (fun f mem => definitionOK_success (List.all_eq_true.mp fs f mem)),
-    List.all_eq_true.mpr (fun m mem => definitionOK_success (List.all_eq_true.mp ms m mem))⟩
+theorem catalogBodiesOK_success (cat : @catalogBodiesOK policy p) : @catalogBodiesOK .successOnly p := cat
 
-theorem programOK_success (ok : programOK p) : @programOK .successOnly p := by
-  obtain ⟨keys, rest⟩ := Bool.and_eq_true_iff.mp ok
-  obtain ⟨impls, bodies⟩ := Bool.and_eq_true_iff.mp rest
-  exact Bool.and_eq_true_iff.mpr ⟨keys, Bool.and_eq_true_iff.mpr ⟨impls, catalogBodiesOK_success (p := p) bodies⟩⟩
+theorem programOK_success (ok : @programOK policy p) : @programOK .successOnly p := ok
 end
 
 local instance : FormAdmission := .withFaults
@@ -70,15 +58,25 @@ local instance : FormAdmission := .withFaults
 structure FaultCatalog (p : Program) : Prop where
   bodies : catalogBodiesOK p
   functions : (p.functions.map (·.body.owner)).Nodup
-  traits : (p.signatures.traits.map (·.id)).Nodup
+  selection : MethodSelection.selectionOK p
+
+theorem FaultCatalog.traits (cat : FaultCatalog p) : (p.signatures.traits.map (·.id)).Nodup :=
+  (MethodSelection.facts cat.selection).traits
 
 theorem FaultCatalog.of_programOK (ok : programOK p) : FaultCatalog p :=
-  ⟨catalogBodiesOK_of_programOK ok, (programOK_sound ok).functionOwners, (programOK_sound ok).traitIds⟩
+  ⟨catalogBodiesOK_of_programOK ok, (programOK_sound ok).functionOwners, (programOK_sound ok).selectionOK⟩
+
+/-- A load-time certificate discharges the whole executable admission check. -/
+theorem FaultCatalog.programOK (cat : FaultCatalog p) : programOK p := by
+  obtain ⟨distinct, checked⟩ := Bool.and_eq_true_iff.mp cat.selection
+  obtain ⟨impls, traits, methods⟩ := of_decide_eq_true distinct
+  exact Bool.and_eq_true_iff.mpr ⟨decide_eq_true ⟨cat.functions, methods, traits, impls⟩,
+    Bool.and_eq_true_iff.mpr ⟨checked, cat.bodies⟩⟩
 
 theorem FrameAdmitted.success (f : FrameAdmitted p c s) : @FrameAdmitted .successOnly p c s :=
   FrameAdmitted.mk (policy := .successOnly) (sourceOK_success f.source) f.signatures f.ledger
 
-theorem FaultCatalog.success (c : FaultCatalog p) : ComparisonCatalog p := ⟨catalogBodiesOK_success c.bodies, c.functions, c.traits⟩
+theorem FaultCatalog.success (c : FaultCatalog p) : ComparisonCatalog p := ⟨catalogBodiesOK_success c.bodies, c.functions, c.selection⟩
 
 structure CoveredDispatch (p : Program) (c : SourceSemantics.Context) (d : EvidenceEnvironment) : Prop where
   signatures : c.signatures = p.signatures
@@ -96,22 +94,6 @@ theorem CoveredFrame.success (f : CoveredFrame p c d s) : RunFrame p c d s :=
 theorem CoveredFrame.dispatch (f : CoveredFrame p c d s) : CoveredDispatch p c d := ⟨f.signatures, f.ledger, f.covers⟩
 theorem CoveredFrame.extend (f : CoveredFrame p c d s) (ext : RuntimeContextFields c c') : CoveredFrame p c' d s :=
   ⟨f.toFrameAdmitted.extend ext, ext.covers f.covers⟩
-
-/-- Conservative raw-form admission and dictionary coverage discharge the other conflicts. -/
-structure ExclusionLaws (p : Program) : Prop where
-  method : MethodLaw p
-  fromInteger : FromIntegerLaw p
-
-theorem ExclusionLaws.selection (laws : ExclusionLaws p) : SelectionLaws p := selectionLaws laws.method laws.fromInteger
-
-theorem direct_excludes_requirements {i : Frontend.SourceInference.DeclarationInstantiation}
-    (ok : faultFormOK (.call callee args (.declaration i)) ids path) (ledger : RequirementIdsUnique c)
-    (prod : DirectCallProducesEvidence c d ids path i.predicates dict) (bad : RequirementsFault c d ids i.predicates failed) : False := by
-  change (i.predicates.isEmpty || path.isEmpty) = true at ok
-  simp only [Bool.or_eq_true, List.isEmpty_iff] at ok
-  rcases ok with empty | rfl
-  · rw [empty] at bad; cases bad
-  · exact (direct_produces_of_nil_path prod).excludes_fault ledger bad
 
 abbrev NoFault (r : SemanticFault → Heap → Prop) : Prop := ∀ {reason after}, r reason after → False
 abbrev NoFaultFrom (r : SourceSemantics.Context → SemanticFault → Heap → Prop) : Prop :=

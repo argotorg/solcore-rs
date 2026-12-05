@@ -192,19 +192,15 @@ private def onlyTrue (p : Program) : Option (TrueRun p) := do
   let edge ← Tests.SelectionHarness.ordinary p callCtx lexical "probe" callId [] ordinary wordParameters
   let different ← testP (lexical ≠ ordinary)
   let cat ← testP (Prove.Determinism.programOK p = true)
-  let ok ← testP (MethodSelection.selectionOK p = true)
   let src ← testP (Prove.Determinism.sourceOK mainBody.source = true)
   let ledger ← testP ((mainBody.context.solvedRequirements.map SolvedRequirement.id).Nodup)
-  let laws := Prove.Determinism.selectionLaws (p := p)
-    (fun frame => MethodSelection.method_functional ok.down frame.ledger)
-    (fun frame _ => MethodSelection.integer_functional ok.down frame.ledger)
   let cmp := Prove.Determinism.ComparisonCatalog.of_programOK cat.down
   match result : good.value with
   | .bool true =>
     have run := result ▸ good.run
     have every {v k} (other : BodyInvokes p mainBody lexical { evm := default } [.word Core.Word.zero] v k) :
         v = .bool true ∧ k = good.after := by
-      obtain ⟨same, heap⟩ := Prove.Determinism.body_functional cmp laws good.run ⟨src.down, rfl, ledger.down⟩ rfl rfl other
+      obtain ⟨same, heap⟩ := Prove.Determinism.body_functional cmp good.run ⟨src.down, rfl, ledger.down⟩ rfl rfl other
       exact ⟨same.symm.trans result, heap.symm⟩
     return ⟨mainBody, lexical, good.after, run, every,
       callCtx, callId, fun h => refusesCompetitor edge different.down h⟩

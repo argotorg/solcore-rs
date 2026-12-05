@@ -77,6 +77,21 @@ theorem member (base : One h e (.constructed ctor xs) k) (atIndex : ValueAt xs i
   | memberShape _ a no => cases (base.agrees a).1; exact no trivial
   | memberIndex _ a bad => cases (base.agrees a).1; exact missing atIndex bad
 
+/-- Mapping reads share both child results with a competing fault. -/
+theorem mappingIndex (base : One h e (.mapping kt vt entries) mid) (key : One mid i x k)
+    (matchesKey : ValueRuntimeTypeMatches x kt) (result : MappingLookup x entries v ∨ DefaultValue vt v) :
+    NoFault (Bad h (.index e i) ids path) := by
+  intro _ _ bad
+  cases bad <;> expose_names
+  case indexBase => exact base.safe fault
+  all_goals obtain ⟨eq, rfl⟩ := base.agrees base_evaluates; cases eq
+  case indexKey => exact key.safe fault
+  case indexShape => exact not_mapping trivial
+  all_goals cases (key.agrees index_evaluates).1
+  case indexKeyType => exact mismatch (matchesKey.agrees actual_type)
+  case indexDefaultUnavailable =>
+    exact result.elim absent.excludes_lookup (fun defaulted => not_defaultable defaulted.defaultable)
+
 theorem newArray (len : One h e (.word n) k) (fits : n.val < newArrayLengthLimit) :
     NoFault (Bad h (.newArray elem e) ids path) := by
   intro _ _ bad; cases bad with

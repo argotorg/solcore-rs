@@ -21,13 +21,13 @@ structure EntryReverts (p : Program) (body : BodyInstance) (dict : EvidenceEnvir
   noSuccess : ∀ v k, ¬ BodyInvokes p body dict ⟨[], initial⟩ args v k
 
 variable {p : Program} {body : BodyInstance} {dict : EvidenceEnvironment} {args : List Value}
-    (catalog : FaultCatalog p) (laws : ExclusionLaws p) (frame : FrameAdmitted p body.context body.source)
+    (catalog : FaultCatalog p) (frame : FrameAdmitted p body.context body.source)
     (admitted : valuesOK args)
-include catalog laws frame admitted
+include catalog frame admitted
 
 theorem Returns.atEntry (spec : Returns p body dict args initial v final) :
     EntryReturns p body dict args initial v final := by
-  obtain ⟨run, same, safe⟩ := returns_every_entry catalog laws frame admitted spec
+  obtain ⟨run, same, safe⟩ := returns_every_entry catalog frame admitted spec
   refine ⟨⟨_, run, rfl⟩, ?_, safe⟩
   intro other k success
   obtain ⟨value, heap⟩ := same other k success
@@ -36,7 +36,7 @@ theorem Returns.atEntry (spec : Returns p body dict args initial v final) :
 theorem Reverts.atEntry (spec : Reverts p body dict args initial data) :
     EntryReverts p body dict args initial data := by
   obtain ⟨⟨reason, k, run, bytes, _⟩, excluded⟩ :=
-    reverts_at_heap catalog laws frame admitted spec (h := ⟨[], initial⟩) rfl rfl
+    reverts_at_heap catalog frame admitted spec (h := ⟨[], initial⟩) rfl rfl
   exact ⟨⟨reason, k, run, bytes⟩, excluded⟩
 
 namespace Tactic

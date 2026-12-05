@@ -1,4 +1,5 @@
 import Solcore.SourceSemantics.Dynamic.Preservation
+import Solcore.SourceSemantics.Dynamic.Selection
 
 /-! Executable identity checks for retained code, catalogs and incoming runtime data. -/
 namespace Solcore.Prove.Determinism
@@ -21,14 +22,14 @@ def statementBindersOK : StatementForm → Bool
   | _ => true
 
 /-- Empty predicates or an empty output path fix the signature part immediately.
-Distinct requirement IDs let D2 recover it by removing the path's IDs. -/
+Distinct requirement IDs recover it by removing the path's IDs. -/
 def directLayoutOK (predicates : List ProgramPredicate) (ids : List RequirementId) (path : List CoercionStep) : Bool :=
   predicates.isEmpty || path.isEmpty || decide ids.Nodup
 
 theorem directLayoutOK_iff : directLayoutOK predicates ids path = true ↔ predicates = [] ∨ path = [] ∨ ids.Nodup := by
   simp [directLayoutOK, or_assoc]
 
-/-- The default preserves the success-only API. D5 selects the stricter policy locally. -/
+/-- Select the success or success-and-fault comparison interface. -/
 class FormAdmission where
   compareFaults : Bool
 
@@ -37,10 +38,9 @@ abbrev FormAdmission.withFaults : FormAdmission := ⟨true⟩
 instance : FormAdmission := .successOnly
 
 def admittedFormOK [policy : FormAdmission] (form : ExpressionForm) (ids : List RequirementId) (path : List CoercionStep) : Bool :=
+  let _ := policy -- The same source forms are supported by both comparison policies.
   match form with
-  | .call _ _ (.declaration i) =>
-    if policy.compareFaults then i.predicates.isEmpty || path.isEmpty else directLayoutOK i.predicates ids path
-  | .index .. => !policy.compareFaults
+  | .call _ _ (.declaration i) => directLayoutOK i.predicates ids path
   | _ => true
 
 abbrev successFormOK := @admittedFormOK .successOnly
@@ -50,16 +50,7 @@ theorem admittedFormOK_stringPrim [FormAdmission] (op : StringPrim) (args : List
     (ids : List RequirementId) (path : List CoercionStep) :
     admittedFormOK (.stringPrim op args) ids path = true := rfl
 
-theorem admittedForm_success [policy : FormAdmission] (ok : admittedFormOK form ids path) : successFormOK form ids path := by
-  cases form <;> try rfl
-  case call res =>
-    cases res <;> try rfl
-    case declaration i =>
-      change directLayoutOK i.predicates ids path = true
-      change (if policy.compareFaults then i.predicates.isEmpty || path.isEmpty else directLayoutOK i.predicates ids path) = true at ok
-      split at ok
-      · exact Bool.or_eq_true_iff.mpr (.inl ok)
-      · exact ok
+theorem admittedForm_success [policy : FormAdmission] (ok : @admittedFormOK policy form ids path) : successFormOK form ids path := ok
 
 variable [policy : FormAdmission]
 
@@ -127,14 +118,13 @@ theorem ledger_eq {d : BodyDefinition} (good : definitionOK d = true)
   StructuralSubstitution.eq_of_mem_of_mapped_nodup (definitionOK_iff.mp good).2 ha hb id
 
 def implementationOK (i : ProgramImplementationSignature) : Bool :=
-  decide (i.methods.map (·.name)).Nodup &&
-    i.parameters.all ((TypedTraitResolution.predicateParameters i.head).contains ·)
+  decide (i.methods.map (·.name)).Nodup && MethodSelection.occursOK i
 
 omit policy in
 theorem implementationOK_iff {i : ProgramImplementationSignature} : implementationOK i = true ↔
     (i.methods.map (·.name)).Nodup ∧
-    ∀ x ∈ i.parameters, TypeParameterOccursInPredicate x i.head := by
-  simp [implementationOK, TypedTraitResolution.mem_predicateParameters_iff,
+    ∀ x ∈ i.parameters, ∃ g ∈ i.head :: i.wherePredicates, TypeParameterOccursInPredicate x g := by
+  simp [implementationOK, MethodSelection.occursOK, TypedTraitResolution.mem_predicateParameters_iff,
     TypedTraitResolution.ParameterOccursInPredicate, TypeParameterOccursInPredicate]
 
 def programOK (p : Program) : Bool :=
@@ -184,8 +174,12 @@ theorem namedMethod_eq {i : ProgramImplementationSignature} (hi : i ∈ p.signat
   StructuralSubstitution.eq_of_mem_of_mapped_nodup (implementationOK_iff.mp (h.implementations i hi)).1 ha hb name
 
 theorem parameter_occurs {i : ProgramImplementationSignature} (hi : i ∈ p.signatures.implementations)
-    (hx : x ∈ i.parameters) : TypeParameterOccursInPredicate x i.head :=
+    (hx : x ∈ i.parameters) : ∃ g ∈ i.head :: i.wherePredicates, TypeParameterOccursInPredicate x g :=
   (implementationOK_iff.mp (h.implementations i hi)).2 x hx
+
+theorem selectionOK : MethodSelection.selectionOK p :=
+  Bool.and_eq_true_iff.mpr ⟨decide_eq_true ⟨h.implementationIds, h.traitIds, h.methodIds⟩,
+    List.all_eq_true.mpr h.implementations⟩
 
 end ProgramFacts
 

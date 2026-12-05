@@ -114,7 +114,7 @@ theorem indirect {m : IndirectCallResolution} (fnIH : Compared (Expr h callee) (
     cases ValuesPack.injective_of_length_eq after pack_after (arity.trans applied_arity.symm)
     exact callIH fault
 
-theorem methodCall (cat : FaultCatalog p) (laws : ExclusionLaws p) (f : CoveredDispatch p c d)
+theorem methodCall (cat : FaultCatalog p) (f : CoveredDispatch p c d)
     (layout : OrdinaryRequirementLayout ids path owned) (argsIH : Compared (Args h args) (BadArgs h args) vs mid)
     (sel : MethodSelected p c d name method tys owned b dict) (child : NoFault (BodyFaults p b dict mid vs)) :
     NoFault (Bad h (.methodCall trait method tys args) ids path) := by
@@ -124,19 +124,18 @@ theorem methodCall (cat : FaultCatalog p) (laws : ExclusionLaws p) (f : CoveredD
   | methodCallRequirement layout' _ bad => cases owned_eq layout layout'; exact FaultCalls.method_available f.ledger sel bad
   | methodCallBody layout' args' other bad =>
     cases owned_eq layout layout'
-    cases method_trait_eq cat.success f.ledger sel other
-    obtain ⟨rfl, rfl⟩ := laws.method f.success sel other
+    obtain ⟨rfl, rfl⟩ := MethodSelection.method_functional cat.selection f.ledger sel other
     obtain ⟨rfl, rfl⟩ := argsIH.agrees args'
     exact child bad
 
-theorem integerMethod (laws : ExclusionLaws p) (f : CoveredDispatch p c d) (meaning : SignedLiteralDenotes lit res.rawValue z)
-    (guard : ¬ res.targetType.IntegerLiteralCarrier) (sel : FromIntegerMethodSelected p c d res.requirement res.targetType b dict)
+theorem integerMethod (cat : FaultCatalog p) (f : CoveredDispatch p c d) (meaning : SignedLiteralDenotes lit res.rawValue z)
+    (sel : FromIntegerMethodSelected p c d res.requirement res.targetType b dict)
     (child : NoFault (BodyFaults p b dict h [.integer z])) : NoFault (Bad h (.fromIntegerLiteral lit res) ids path) := by
   intro _ _ bad; cases bad with
   | fromIntegerRequirement _ bad => exact FaultCalls.int_available f.ledger sel bad
   | fromIntegerBody _ meaning' _ other bad =>
     cases ExpressionCases.signed_eq meaning meaning'
-    obtain ⟨rfl, rfl⟩ := laws.fromInteger f.success guard sel other
+    obtain ⟨rfl, rfl⟩ := MethodSelection.integer_functional cat.selection f.ledger sel other
     exact child bad
 
 end Solcore.Prove.Determinism.FaultExpressions

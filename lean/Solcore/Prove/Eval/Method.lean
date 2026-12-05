@@ -8,22 +8,10 @@ The method that a call's primary requirement selects, as a function. Main declar
 `selectMethod?`, which gives the instance of the method's body and the dictionary it runs
 under, and `selectMethod?_sound`: the result satisfies `MethodSelected`.
 
-The steps are the premises of `MethodSelected.intro`. The primary requirement's evidence is
-closed with the caller's dictionary and names an implementation; the catalog gives that
-implementation, the goal's trait, the implementation's method of the call's name and its
-definition (`methodEntry?`); matching the implementation's head against the goal, and its
-`where` predicates against the goals of the evidence's premises for a parameter that the
-head does not name, gives the substitution of its parameters
-(`implementationSubstitution?`); the call's other requirements
-produce the evidence of the method's own predicates; and each assumption of the body gets
-its entry from that evidence, from the premises of the primary's, or from the caller
-(`assemble?`).
-
-First candidates, each in a function of its own: `findImplementation?`, `findTrait?`,
-`findMethod?`, `findMethodDefinition?` (the first of a list with an identity or a name),
-`originate?` (the first subtree of the first root that proves an assumption, and the
-caller's entry where no root has one), and `matchPremises` of `Evidence` (the first premise
-that gives a replacement for a parameter outside the head).
+The primary evidence names the implementation and supplies its ordered children.
+The head and child goals determine the implementation substitution. The remaining
+requirements produce the dispatch rows. The cataloged header recipe and those
+rows supply the designated entries in the callee's dictionary.
 -/
 
 set_option autoImplicit false
@@ -142,9 +130,10 @@ def implementationSubstitution? (implementation : ProgramImplementationSignature
       let substitution := implementation.parameters.filterMap fun parameter =>
         (TypeSystem.ParameterSubstitution.lookup? bound.parameters parameter).map
           fun replacement => (parameter, replacement)
-      if substitution.map Prod.fst = implementation.parameters ∧
+      if (substitution.map Prod.fst = implementation.parameters ∧
           SourceSemantics.ParameterSubstitution.Exact substitution implementation.parameters ∧
-          ProgramPredicate.applyParameters substitution implementation.head = goal then
+          ProgramPredicate.applyParameters substitution implementation.head = goal) ∧
+          implementation.wherePredicates.map (ProgramPredicate.applyParameters substitution) = premiseGoals then
         some substitution
       else none
 
@@ -153,7 +142,8 @@ theorem implementationSubstitution?_sound {implementation : ProgramImplementatio
     {substitution : TypeSystem.ParameterSubstitution}
     (found : implementationSubstitution? implementation goal premiseGoals =
       some substitution) :
-    ImplementationHeadDetermines implementation goal substitution := by
+    ImplementationHeadDetermines implementation goal substitution ∧
+      implementation.wherePredicates.map (ProgramPredicate.applyParameters substitution) = premiseGoals := by
   unfold implementationSubstitution? at found
   split at found
   · cases found
@@ -318,9 +308,9 @@ evidence of a call's primary requirement proves and the call's other requirement
 def selectEntry? (program : SourceSemantics.Program) (context : SourceSemantics.Context)
     (callerEvidence : EvidenceEnvironment) (methodArguments : List TypeSystem.Ty)
     (methodRequirements : List RequirementId) (goal : ProgramPredicate)
-    (closedEvidence : TraitEvidence) (premiseGoals : List ProgramPredicate)
+    (premises : List TraitEvidence)
     (entry : MethodEntry) : Option (BodyInstance × EvidenceEnvironment) :=
-  match implementationSubstitution? entry.implementation goal premiseGoals with
+  match implementationSubstitution? entry.implementation goal (premises.map TraitEvidence.goal) with
   | none => none
   | some headSubstitution =>
       let substitution := methodInstantiation headSubstitution entry.method methodArguments
@@ -330,9 +320,8 @@ def selectEntry? (program : SourceSemantics.Program) (context : SourceSemantics.
             (ProgramPredicate.applyParameters substitution)) with
       | none => none
       | some methodEvidence =>
-          match assemble? callerEvidence (closedEvidence :: methodEvidence.map Prod.snd)
-              ((methodAssumptions entry.trait entry.implementation entry.method).map
-                (ProgramPredicate.applyParameters substitution)) with
+          match MethodDictionary.method? program.signatures.resolutionRules entry.definition.headerRecipe
+              entry.trait entry.implementation entry.method substitution premises methodEvidence with
           | none => none
           | some calleeEvidence =>
               if entryAccepted program goal entry substitution = true ∧
@@ -357,9 +346,7 @@ def selectMethod? (program : SourceSemantics.Program) (context : SourceSemantics
               match methodEntry? program goal implementationId methodName with
               | some entry =>
                   selectEntry? program context callerEvidence methodArguments
-                    methodRequirements goal
-                    (.implementation goal (.declaration implementationId) premises)
-                    (premises.map TraitEvidence.goal) entry
+                    methodRequirements goal premises entry
               | none => none
           | _ => none
 
@@ -373,30 +360,28 @@ theorem selectMethod?_of_entry {program context caller methodName methodArgument
     (indexed : methodEntry? program goal implementationId methodName = some entry) :
     selectMethod? program context caller methodName methodArguments
         (primary :: methodRequirements) =
-      selectEntry? program context caller methodArguments methodRequirements goal
-        (.implementation goal (.declaration implementationId) premises)
-        (premises.map TraitEvidence.goal) entry := by
+      selectEntry? program context caller methodArguments methodRequirements goal premises entry := by
   simp only [selectMethod?, row, produced, indexed]
 
 /-- Rewrite the remaining entry-local selection with the substitution, dictionary and tests
 of that specialization. The instance may still be parameterized by the program. -/
-theorem selectEntry?_of_facts {program context caller args requirements goal closed premises
+theorem selectEntry?_of_facts {program context caller args requirements goal premises
     entry head methodEvidence calleeEvidence}
-    (matched : implementationSubstitution? entry.implementation goal premises = some head)
+    (matched : implementationSubstitution? entry.implementation goal (premises.map TraitEvidence.goal) = some head)
     (produced : produceEnvironment? context caller requirements
        ((dispatchPredicates entry.trait entry.implementation entry.method).map
          (ProgramPredicate.applyParameters (methodInstantiation head entry.method args))) = some methodEvidence)
-    (assembled : assemble? caller (closed :: methodEvidence.map Prod.snd)
-       ((methodAssumptions entry.trait entry.implementation entry.method).map
-         (ProgramPredicate.applyParameters (methodInstantiation head entry.method args))) = some calleeEvidence)
+    (designated : MethodDictionary.method? program.signatures.resolutionRules entry.definition.headerRecipe
+      entry.trait entry.implementation entry.method (methodInstantiation head entry.method args)
+      premises methodEvidence = some calleeEvidence)
     (accepted : entryAccepted program goal entry (methodInstantiation head entry.method args) = true)
     (covered : evidenceCovers
       (methodBodyInstance program entry (methodInstantiation head entry.method args)).context
       calleeEvidence = true) :
-    selectEntry? program context caller args requirements goal closed premises entry =
+    selectEntry? program context caller args requirements goal premises entry =
       some (methodBodyInstance program entry (methodInstantiation head entry.method args),
         calleeEvidence) := by
-  simp only [selectEntry?, matched, produced, assembled, accepted, covered, and_self, if_true]
+  simp only [selectEntry?, matched, produced, designated, accepted, covered, and_self, if_true]
 
 theorem selectMethod?_sound {program : SourceSemantics.Program}
     {context : SourceSemantics.Context} {callerEvidence calleeEvidence : EvidenceEnvironment}
@@ -433,7 +418,7 @@ theorem selectMethod?_sound {program : SourceSemantics.Program}
                       · next methodEvidence methodProduced =>
                           split at found
                           · cases found
-                          · next assembled assembledFound =>
+                          · next callee designated =>
                               split at found
                               · next accepted =>
                                   cases found
@@ -455,14 +440,14 @@ theorem selectMethod?_sound {program : SourceSemantics.Program}
                                     ⟨premises, rfl⟩
                                     catalog.implementation_mem catalog.trait_mem rfl
                                     catalog.goal_trait
-                                    (implementationSubstitution?_sound headFound)
+                                    (implementationSubstitution?_sound headFound).1
                                     catalog.method_mem catalog.method_name methodOwner
                                     (produceEnvironment?_sound methodProduced)
                                     (.intro catalog.implementation_mem catalog.method_mem
                                       catalog.trait_mem methodOwner catalog.definition_mem
                                       catalog.definition_id owner exact
                                       (rangeWellFormed_sound range) rfl rfl rfl)
-                                    (assemble?_sound assembledFound)
+                                    ⟨(implementationSubstitution?_sound headFound).2, designated⟩
                                     (evidenceCovers_sound covers)⟩
                               · cases found
               · cases found

@@ -22,20 +22,17 @@ private theorem mintFrame : FrameAdmitted main (Mint.body main).context (Mint.bo
 private theorem transferFrame : FrameAdmitted main (Transfer.body main).context (Transfer.body main).source :=
   function_frame catalog.bodies (functionInstance?_sound (Transfer.instance_eq _ (.refl _)))
 
-variable (laws : ExclusionLaws main)
-include laws
-
 theorem approve_every (caller spender amount : Word) (s : Evm.State) (calledBy : Evm.caller s = caller) :
     EntryReturns main (Approve.body main) [] [addressValue spender, uintValue amount] s (.bool true)
       (Evm.sstore (allowanceSlot caller spender) amount
         (hashMemory (mapSlot (Word.ofNatModulo 5) caller) spender (hashMemory (Word.ofNatModulo 5) caller s))) :=
-  Returns.atEntry catalog laws approveFrame rfl
+  Returns.atEntry catalog approveFrame rfl
     (approve_returns (.refl _) caller spender amount s calledBy)
 
 theorem mint_every (amount : Word) (s : Evm.State) (slots : balanceSlot (owner s) ≠ supplySlot)
     (bal : AddFits (balanceOf s (owner s)) amount) (supply : AddFits (totalSupply s) amount) :
     EntryReturns main (Mint.body main) [] [uintValue amount] s .unit (afterMint s amount) :=
-  Returns.atEntry catalog laws mintFrame rfl
+  Returns.atEntry catalog mintFrame rfl
     (mint_returns (.refl _) amount s slots bal supply)
 
 theorem transferFrom_holder_every (caller dst amount : Word) (s : Evm.State) (calledBy : Evm.caller s = caller)
@@ -43,7 +40,7 @@ theorem transferFrom_holder_every (caller dst amount : Word) (s : Evm.State) (ca
     (room : AddFits (balanceOf s dst) amount) :
     EntryReturns main (Transfer.body main) [] [addressValue caller, addressValue dst, uintValue amount] s
       (.bool true) (afterTransfer s caller dst amount) :=
-  Returns.atEntry catalog laws transferFrame rfl
+  Returns.atEntry catalog transferFrame rfl
     (transferFrom_holder (.refl _) caller dst amount s calledBy slots bal room)
 
 theorem transferFrom_allowed_every (src dst caller amount : Word) (s : Evm.State) (calledBy : Evm.caller s = caller)
@@ -53,13 +50,13 @@ theorem transferFrom_allowed_every (src dst caller amount : Word) (s : Evm.State
     (bal : SubFits (balanceOf s src) amount) (room : AddFits (balanceOf s dst) amount) :
     EntryReturns main (Transfer.body main) [] [addressValue src, addressValue dst, uintValue amount] s
       (.bool true) (afterAllowed s src dst caller amount) :=
-  Returns.atEntry catalog laws transferFrame rfl
+  Returns.atEntry catalog transferFrame rfl
     (transferFrom_allowed (.refl _) src dst caller amount s calledBy other slots sourceKey destKey finite allowed bal room)
 
 theorem transferFrom_insufficient_every (src dst amount : Word) (s : Evm.State) (low : balanceOf s src < amount) :
     EntryReverts main (Transfer.body main) [] [addressValue src, addressValue dst, uintValue amount] s
       (Evm.wordBytes insufficientBalance) :=
-  Reverts.atEntry catalog laws transferFrame rfl
+  Reverts.atEntry catalog transferFrame rfl
     (transferFrom_insufficient (.refl _) src dst amount s low)
 
 end MiniERC20

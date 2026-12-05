@@ -39,7 +39,7 @@ theorem step_primitive (frame : CoveredDispatch p c d)
 private theorem unary_names (a : UnaryTraitDispatch op t m) (b : UnaryTraitDispatch op t' m') : t = t' ∧ m = m' := by
   cases a <;> cases b <;> exact ⟨rfl, rfl⟩
 
-theorem unary_method (laws : ExclusionLaws p) (frame : CoveredDispatch p c d)
+theorem unary_method (cat : FaultCatalog p) (frame : CoveredDispatch p c d)
     (dispatch : UnaryTraitDispatch op t m) (sel : OperatorMethodSelected p c d t m ids body dict)
     (child : NoFault (BodyFaults p body dict h [x])) : NoFault (UnaryOperationFaults p c d h op ids x) := by
   intro _ _ bad; cases bad with
@@ -47,13 +47,13 @@ theorem unary_method (laws : ExclusionLaws p) (frame : CoveredDispatch p c d)
   | requirement bad => exact method_available frame.ledger sel bad
   | method names other bad =>
     obtain ⟨rfl, rfl⟩ := unary_names dispatch names
-    obtain ⟨rfl, rfl⟩ := laws.method frame.success sel other
+    obtain ⟨rfl, rfl⟩ := MethodSelection.method_functional cat.selection frame.ledger sel other
     exact child bad
 
 private theorem binary_names (a : BinaryTraitDispatch op t m) (b : BinaryTraitDispatch op t' m') : t = t' ∧ m = m' := by
   cases a <;> cases b <;> exact ⟨rfl, rfl⟩
 
-theorem binary_method (laws : ExclusionLaws p) (frame : CoveredDispatch p c d)
+theorem binary_method (cat : FaultCatalog p) (frame : CoveredDispatch p c d)
     (dispatch : BinaryTraitDispatch op t m) (sel : OperatorMethodSelected p c d t m ids body dict)
     (child : NoFault (BodyFaults p body dict h [x,y])) : NoFault (BinaryOperationFaults p c d h op ty ids x y) := by
   intro _ _ bad; cases bad with
@@ -61,17 +61,17 @@ theorem binary_method (laws : ExclusionLaws p) (frame : CoveredDispatch p c d)
   | requirement bad => exact method_available frame.ledger sel bad
   | method names other bad =>
     obtain ⟨rfl, rfl⟩ := binary_names dispatch names
-    obtain ⟨rfl, rfl⟩ := laws.method frame.success sel other
+    obtain ⟨rfl, rfl⟩ := MethodSelection.method_functional cat.selection frame.ledger sel other
     exact child bad
 
-theorem step_method (laws : ExclusionLaws p) (frame : CoveredDispatch p c d)
+theorem step_method (cat : FaultCatalog p) (frame : CoveredDispatch p c d)
     (sel : OperatorMethodSelected p c d "Coerce" "coerce" step.requirements body dict)
     (child : NoFault (BodyFaults p body dict h [x])) : NoFault (CoercionStepFaults p c d h step x) := by
   intro _ _ bad; cases bad with
   | primitiveInput guard _ _ => exact guard _ _ sel
   | requirement bad => exact method_available frame.ledger sel bad
   | method other bad =>
-    obtain ⟨rfl, rfl⟩ := laws.method frame.success sel other
+    obtain ⟨rfl, rfl⟩ := MethodSelection.method_functional cat.selection frame.ledger sel other
     exact child bad
 
 private theorem words_match (words : List Core.Word) :

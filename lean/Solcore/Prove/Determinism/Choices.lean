@@ -9,14 +9,16 @@ namespace Solcore.Prove.Determinism
 
 open Frontend Frontend.SourceInference SourceSemantics SourceSemantics.Dynamic
 
-/-- The D1 catalog checks that comparison uses outside the selection laws. -/
+/-- Admission of every catalog body and the identities used by dispatch. -/
 structure ComparisonCatalog (p : Program) : Prop where
   bodies : catalogBodiesOK p
   functions : (p.functions.map (·.body.owner)).Nodup
-  traits : (p.signatures.traits.map (·.id)).Nodup
+  selection : MethodSelection.selectionOK p
+
+theorem ComparisonCatalog.traits (cat : ComparisonCatalog p) : (p.signatures.traits.map (·.id)).Nodup := (MethodSelection.facts cat.selection).traits
 
 theorem ComparisonCatalog.of_programOK (h : programOK p) : ComparisonCatalog p :=
-  ⟨catalogBodiesOK_of_programOK h, (programOK_sound h).functionOwners, (programOK_sound h).traitIds⟩
+  ⟨catalogBodiesOK_of_programOK h, (programOK_sound h).functionOwners, (programOK_sound h).selectionOK⟩
 
 structure DispatchFrame (p : Program) (c : SourceSemantics.Context) (d : EvidenceEnvironment) : Prop where
   signatures : c.signatures = p.signatures
@@ -35,8 +37,7 @@ theorem RunFrame.extend (f : RunFrame p c d s) (ext : RuntimeContextFields c c')
 /-- Only data consumed by a successful continuation occurs in the conclusions.
 The rigid body substitution in method selection is internal to the judgment. -/
 structure SelectionLaws (p : Program) : Prop where
-  /-- D2 compares the selected implementation, the substitution's action on
-  the catalog body, and the dictionary supplied to that body. -/
+  /-- Two calls select the same specialized catalog body and its designated dictionary. -/
   method {c d t m args ids b₁ b₂ e₁ e₂} : DispatchFrame p c d →
     MethodSelected p c d t m args ids b₁ e₁ → MethodSelected p c d t m args ids b₂ e₂ →
     b₁ = b₂ ∧ e₁ = e₂
@@ -44,7 +45,7 @@ structure SelectionLaws (p : Program) : Prop where
   fromInteger {c d id} {ty : TypeSystem.Ty} {b₁ b₂ e₁ e₂} : DispatchFrame p c d → ¬ ty.IntegerLiteralCarrier →
     FromIntegerMethodSelected p c d id ty b₁ e₁ → FromIntegerMethodSelected p c d id ty b₂ e₂ →
     b₁ = b₂ ∧ e₁ = e₂
-  /-- D2 may compare the signature-ID middle while allowing different cuts. -/
+  /-- The signature segment produces the same dictionary for every valid cut. -/
   direct {c d ids path i e₁ e₂} : DispatchFrame p c d → SourceSemantics.DeclarationInstantiation.Valid c i →
     directLayoutOK i.predicates ids path →
     DirectCallProducesEvidence c d ids path i.predicates e₁ → DirectCallProducesEvidence c d ids path i.predicates e₂ →

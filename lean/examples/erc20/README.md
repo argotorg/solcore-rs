@@ -8,7 +8,8 @@ repository's Lean toolchain and local Lake dependency.
 Import `Main` to use the five results in the `MiniERC20` namespace. `Approve`,
 `Mint` and `Transfer` under `proofs/Main/` give the return value and whole EVM
 state or the revert bytes. `Every` gives their every-run versions at the loaded
-program, under `ExclusionLaws Sol.Main.program`.
+program. The loader certifies dispatch and body admission, so each every-run
+theorem takes the same call and state assumptions as its method theorem.
 
 For another method, add a module under `proofs/Main/` and import `Main.State`.
 Use `solcore_prepare Sol.Main.main.MiniERC20.contract["name"] as Name`, state the

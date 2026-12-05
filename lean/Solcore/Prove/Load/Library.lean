@@ -370,7 +370,7 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
     if let some origin := bodyOrigin? sourceFiles function functionName ends then
       origins := origins.insert functionName origin
     match method? with
-    | some (_, index) => methods := methods.push (functionName, { id := ⟨owner, index⟩, body })
+    | some (_, index) => methods := methods.push (functionName, { id := ⟨owner, index⟩, body, headerRecipe := .primarySuffix })
     | none => definitions := definitions.push (functionName, { body })
   pure {
     name

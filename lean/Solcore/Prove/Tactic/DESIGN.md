@@ -63,9 +63,9 @@ selector. Each command also accepts `in Your.program` after the alias.
 
 The user project in `examples/erc20` imports its generated `Sol.Main` and supplies
 its fields, state updates and method specifications. `Returns.atEntry` and
-`Reverts.atEntry` give the every-run forms using the load's `faultCatalog` and
-the program's method exclusion laws. `Tactic/Test/SecondContract.lean` gives a
-field-read proof over Ownable.
+`Reverts.atEntry` give the every-run forms using the load's `faultCatalog`,
+frame admission and argument admission. `Tactic/Test/SecondContract.lean`
+gives a field-read proof over Ownable.
 
 `solcore_prepare` also prepares a builtin Int implementation's `fromInteger`
 body directly, with the context specified by `FromIntegerMethodSelected`.

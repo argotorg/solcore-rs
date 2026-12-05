@@ -1,7 +1,7 @@
 import Solcore.Prove.Project.Load
 
-/-! A project whose dependency contains a raw index still loads. Its diagnosis
-identifies the dependency body, including after an ordinary uncertified load. -/
+/-! A project whose dependency contains a raw index still loads. Its certificate
+checks that dependency even after an ordinary uncertified load. -/
 
 open Lean Elab Command
 open Solcore.Prove.Load Solcore.Frontend.SourceInference
@@ -23,16 +23,11 @@ elab "plant_index_dependency " id:ident " from " path:str &" hash " hash:str : c
 
 plant_index_dependency Prefix from "fixtures/planted-small.k.json" hash "planted-small"
 
-/-- warning: Project has no fault catalog: std:t.f, occurrence 1: faultFormOK failed on index (raw indexing) -/
-#guard_msgs in
-set_option warningAsError false in
 solcore_load_project Project from "fixtures/planted-main.k.json" hash "planted-main"
 
-/-- info: Project has no fault catalog: std:t.f, occurrence 1: faultFormOK failed on index (raw indexing) -/
+/-- info: Project passes fault admission -/
 #guard_msgs in
 #solcore_admission Project
 
 example : Prefix.program.Extends Project.program := Project.extends
-
-run_cmd do
-  if (← getEnv).contains `Project.faultCatalog then throwError "unexpected certificate for Project"
+example : Solcore.Prove.Determinism.FaultCatalog Project.program := Project.faultCatalog

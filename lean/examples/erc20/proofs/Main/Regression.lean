@@ -95,7 +95,7 @@ open Determinism
 local instance : FormAdmission := .withFaults
 
 /-- All successes from the same admitted heap agree even on the final private cells. -/
-example (laws : ExclusionLaws Sol.Main.program) (h : Heap) (hp : heapOK h) (spender amount : Word) :
+example (h : Heap) (hp : heapOK h) (spender amount : Word) :
     let body := Approve.body Sol.Main.program
     let args := [addressValue spender, uintValue amount]
     ∃ k, BodyInvokes Sol.Main.program body [] h args (.bool true) k ∧
@@ -104,7 +104,7 @@ example (laws : ExclusionLaws Sol.Main.program) (h : Heap) (hp : heapOK h) (spen
       (∀ reason k', ¬ BodyFaults Sol.Main.program body [] h args reason k') := by
   have frame := function_frame Sol.Main.faultCatalog.bodies
     (functionInstance?_sound (Approve.instance_eq _ (.refl _)))
-  obtain ⟨k, found, state, every, safe⟩ := returns_every_heap Sol.Main.faultCatalog laws frame rfl
+  obtain ⟨k, found, state, every, safe⟩ := returns_every_heap Sol.Main.faultCatalog frame rfl
     (approve_returns (.refl _) _ spender amount h.evm rfl) rfl hp
   exact ⟨k, invokeBody_invokes found, state, every, safe⟩
 end

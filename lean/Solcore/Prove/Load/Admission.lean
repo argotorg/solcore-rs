@@ -12,10 +12,8 @@ open Frontend.SourceInference SourceSemantics Determinism
 private def failedCheck (node : Node) : String :=
   match node with
   | .expression n => match n.form with
-    | .index .. => "faultFormOK failed on index (raw indexing)"
-    | .call _ _ (.declaration _) =>
-      "faultFormOK failed on a direct call with both predicates and output coercions"
-    | _ => "faultFormOK failed"
+    | .call _ _ (.declaration _) => "directLayoutOK failed on a qualified direct call with repeated requirement IDs"
+    | _ => "admittedFormOK failed"
   | .statement n => match n.form with
     | .letDecl .. =>
       "binderOK failed on an initialized let (a quantified variable is absent from its type)"
@@ -30,7 +28,6 @@ private def failedCheck (node : Node) : String :=
 private def formToken (source : TypedSource) (node : Node) : String := Id.run do
   match node with
   | .expression n => match n.form with
-    | .index .. => return "["
     | .call callee .. =>
       if let some (.expression ref) := source.nodes[callee.occurrence.index]? then
         if let .reference name _ := ref.form then return name
@@ -40,16 +37,16 @@ private def formToken (source : TypedSource) (node : Node) : String := Id.run do
       return binder.name
   return ""
 
-private structure Refusal where
-  entry : Loaded
-  body : String
-  occurrence : Nat
-  check : String
-  token : String
+private inductive Refusal where
+  | node (entry : Loaded) (body : String) (occurrence : Nat) (check token : String)
+  | implementation (name : String) (check : String)
 
 private def Refusal.message (r : Refusal) (sourceRoot : Option System.FilePath := none) : IO String := do
-  let location ← admissionLocation r.entry r.body r.occurrence r.token sourceRoot
-  return s!"{r.body}, occurrence {r.occurrence}: {r.check}{location}"
+  match r with
+  | .node entry body occurrence check token =>
+    let location ← admissionLocation entry body occurrence token sourceRoot
+    return s!"{body}, occurrence {occurrence}: {check}{location}"
+  | .implementation name check => return s!"{name}: {check}"
 
 /-- Only a failed body needs its individual occurrences and source location inspected. -/
 private def refusal (entry : Loaded) (name : String) (source : Name) : MetaM Refusal := do
@@ -60,7 +57,7 @@ private def refusal (entry : Loaded) (name : String) (source : Name) : MetaM Ref
       let check := (getStringValue? (← whnf (mkApp (mkConst ``failedCheck) node))).getD "nodeOK failed"
       let token := mkApp2 (mkConst ``formToken) (mkConst source) node
       let spelling := (getStringValue? (← whnf token)).getD ""
-      return ⟨entry, name, i, check, (nameParts spelling).getLastD spelling⟩
+      return .node entry name i check ((nameParts spelling).getLastD spelling)
   throwError "could not locate the failed fault-admission check in {name}"
 
 /-- Build the suffix proof from its numbered functions and methods, in program order. -/
@@ -102,10 +99,22 @@ private def admission (entry : Loaded) : MetaM (Except Refusal Expr) := do
     | .error message => return .error message
     | .ok bodies =>
       let own := mkConst lib.own
+      let mut rows := #[]
+      let yes ← mkEqRefl (mkConst ``Bool.true)
+      for (name, impl) in lib.library.implementations do
+        if !implementationOK impl then
+          let why := if !(decide (impl.methods.map (·.name)).Nodup) then "duplicate method name"
+            else "implementation parameter absent from its head and where predicates"
+          return .error (.implementation name why)
+        let signature := mkConst (leanName lib.namespaceName name ++ `signature)
+        rows := rows.push (mkApp2 (mkConst ``checkedImpl) signature yes)
+      let sigs := mkApp (mkConst ``Program.signatures) own
+      let impls := mkApp3 (mkConst ``catalogImplsOK_of_checked) own (listExpr (mkConst ``CheckedImpl) rows)
+        (← mkEqRefl (mkApp (mkConst ``Frontend.ProgramSignatures.implementations) sigs))
       let distinct := mkConst (lib.namespaceName ++ `distinct)
       let proof := match lower with
-        | none => mkApp3 (mkConst ``faultCatalog_of_bodies) own distinct bodies
-        | some (base, proof) => mkApp5 (mkConst ``faultCatalog_extend) base own proof distinct bodies
+        | none => mkApp4 (mkConst ``faultCatalog_of_bodies) own distinct bodies impls
+        | some (base, proof) => mkApp6 (mkConst ``faultCatalog_extend) base own proof distinct bodies impls
       lower := some (mkConst lib.program, proof)
   let some (_, proof) := lower | throwError "missing program for {entry.namespaceName}"
   return .ok proof

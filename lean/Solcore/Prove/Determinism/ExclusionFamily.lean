@@ -56,32 +56,32 @@ structure ExclusionFamily (p : Program) : Prop where
     DeterminesControl (ForLoopExecutes p c d s e h cond post body) (NoFault (ForLoopFaults p c d s e h cond post body))
   entry {i : ProgramEntry} {h} : heapOK h → valuesOK i.arguments → Determines (ProgramEvaluates p i h) (ProgramFaults p i h)
 
-theorem exclusionFamily (cat : FaultCatalog p) (laws : ExclusionLaws p) : ExclusionFamily p where
-  expression f hp := fun {_ _} run => expression_determines cat laws run f hp
-  form f hp ok := fun {_ _} run => form_determines cat laws run f hp ok
-  expressions f hp := fun {_ _} run => expressions_determines cat laws run f hp
-  projections f hp := fun {_ _} run => projections_determines cat laws run f hp
-  place f hp := fun {_ _} run => place_determines cat laws run f hp
-  assignment f hp := fun {_ _} run => assignment_determines cat laws run f hp _ rfl
-  snapshot f hp := fun {_ _} run => snapshot_determines cat laws run f hp rfl
-  unary f hp x := fun {_ _} run => unary_determines cat laws run f hp x
-  binary f hp x y := fun {_ _} run => binary_determines cat laws run f hp x y
-  step f hp x := fun {_ _} run => step_determines cat laws run f hp x
-  path f hp x := fun {_ _} run => path_determines cat laws run f hp x
-  callable hp fn args := fun {_ _} run => callable_determines cat laws run hp fn args
-  body f hp args := fun {_ _} run => body_determines cat laws run f hp args
-  statement f hp := fun {_ _ _} run => statement_determines cat laws run f hp
-  statements f hp := fun {_ _ _} run => statements_determines cat laws run f hp
-  functionStatements f hp := fun {_ _ _} run => functionStatements_determines cat laws run f hp
-  item f hp := fun {_ _ _} run => forItem_determines cat laws run f hp
-  items f hp ok := fun {_ _ _} run => forItems_determines cat laws run f hp ok
-  whileLoop f hp := fun {_ _ _} run => while_determines cat laws run f hp
-  forLoop f hp ok := fun {_ _ _} run => forLoop_determines cat laws run f hp ok
-  entry hp args := fun {_ _} run => program_determines cat laws run hp args
+theorem exclusionFamily (cat : FaultCatalog p) : ExclusionFamily p where
+  expression f hp := fun {_ _} run => expression_determines cat run f hp
+  form f hp ok := fun {_ _} run => form_determines cat run f hp ok
+  expressions f hp := fun {_ _} run => expressions_determines cat run f hp
+  projections f hp := fun {_ _} run => projections_determines cat run f hp
+  place f hp := fun {_ _} run => place_determines cat run f hp
+  assignment f hp := fun {_ _} run => assignment_determines cat run f hp _ rfl
+  snapshot f hp := fun {_ _} run => snapshot_determines cat run f hp rfl
+  unary f hp x := fun {_ _} run => unary_determines cat run f hp x
+  binary f hp x y := fun {_ _} run => binary_determines cat run f hp x y
+  step f hp x := fun {_ _} run => step_determines cat run f hp x
+  path f hp x := fun {_ _} run => path_determines cat run f hp x
+  callable hp fn args := fun {_ _} run => callable_determines cat run hp fn args
+  body f hp args := fun {_ _} run => body_determines cat run f hp args
+  statement f hp := fun {_ _ _} run => statement_determines cat run f hp
+  statements f hp := fun {_ _ _} run => statements_determines cat run f hp
+  functionStatements f hp := fun {_ _ _} run => functionStatements_determines cat run f hp
+  item f hp := fun {_ _ _} run => forItem_determines cat run f hp
+  items f hp ok := fun {_ _ _} run => forItems_determines cat run f hp ok
+  whileLoop f hp := fun {_ _ _} run => while_determines cat run f hp
+  forLoop f hp ok := fun {_ _ _} run => forLoop_determines cat run f hp ok
+  entry hp args := fun {_ _} run => program_determines cat run hp args
 
 /-- No reason and final heap can witness a fault of this successful call. -/
-theorem program_excludes_fault (cat : FaultCatalog p) (laws : ExclusionLaws p) (run : ProgramEvaluates p i h v k)
+theorem program_excludes_fault (cat : FaultCatalog p) (run : ProgramEvaluates p i h v k)
     (hp : heapOK h) (args : valuesOK i.arguments) : NoFault (ProgramFaults p i h) :=
-  (program_determines cat laws run hp args).safe
+  (program_determines cat run hp args).safe
 
 end Solcore.Prove.Determinism

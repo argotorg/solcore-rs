@@ -65,18 +65,18 @@ example (bs : Evm.Bytes) (long : 32 < bs.length) (h : Heap) :
 
 local instance : FormAdmission := .withFaults
 
-theorem concat_every (laws : ExclusionLaws Sol.Std.program) (h : Heap) (ok : heapOK h) :
+theorem concat_every (h : Heap) (ok : heapOK h) :
     (∀ v k, BodyInvokes Sol.Std.program (ConcatLit.body Sol.Std.program) [] h
       [.string [0xff, 0], .string [0x80]] v k → v = .string [0xff, 0, 0x80] ∧ k.evm = h.evm) ∧
     (∀ r k, ¬ BodyFaults Sol.Std.program (ConcatLit.body Sol.Std.program) [] h [.string [0xff, 0], .string [0x80]] r k) := by
   have frame := function_frame Sol.Std.faultCatalog.bodies (functionInstance?_sound (ConcatLit.instance_eq _ (.refl _)))
-  exact (concat_returns h.evm).every rfl (fun run => invokeBody_returns_every Sol.Std.faultCatalog laws frame rfl ok run)
+  exact (concat_returns h.evm).every rfl (fun run => invokeBody_returns_every Sol.Std.faultCatalog frame rfl ok run)
 
-theorem revert_noSuccess (laws : ExclusionLaws Sol.Std.program) (bs : Evm.Bytes) (short : bs.length ≤ 32)
+theorem revert_noSuccess (bs : Evm.Bytes) (short : bs.length ≤ 32)
     (h : Heap) (ok : heapOK h) :
     ∀ v k, ¬ BodyInvokes Sol.Std.program (RevertLit.body Sol.Std.program) [] h [.string bs] v k := by
   have frame := function_frame Sol.Std.faultCatalog.bodies (functionInstance?_sound (RevertLit.instance_eq _ (.refl _)))
-  exact (exact_revert bs h.evm short).noSuccess rfl (fun run _ _ => (body_determines Sol.Std.faultCatalog laws run frame ok rfl).safe)
+  exact (exact_revert bs h.evm short).noSuccess rfl (fun run _ _ => (body_determines Sol.Std.faultCatalog run frame ok rfl).safe)
 
 #print axioms hash_abc
 #print axioms indirect_hash

@@ -59,6 +59,33 @@ for name in sys.argv[2:]:
 print(f"{len(sys.argv) - 2} theorem axiom lists checked: propext, Classical.choice, Quot.sound only")
 PY
 
+# Compare the complete binder telescope and result of each entry theorem to its
+# method theorem specialized at the loaded program.
+(cd "$proofs" && lake env lean --stdin) <<'LEAN'
+import Main
+open Lean Meta Elab Command Solcore Solcore.Prove
+
+elab "check_entry_statement " method:ident every:ident : command => liftTermElabM do
+  let methodTerm := mkConst (← realizeGlobalConstNoOverloadWithInfo method)
+  let everyTerm := mkConst (← realizeGlobalConstNoOverloadWithInfo every)
+  let program := mkConst ``Sol.Main.program
+  let atMain := mkApp2 methodTerm program (mkApp (mkConst ``SourceSemantics.Program.Extends.refl) program)
+  let expected ← forallTelescope (← inferType atMain) fun args result => do
+    let head ← if result.isAppOf ``Returns then pure ``EntryReturns
+      else if result.isAppOf ``Reverts then pure ``EntryReverts
+      else throwError "unexpected method conclusion {result}"
+    mkForallFVars args (mkAppN (mkConst head) result.getAppArgs)
+  unless ← isDefEq (← inferType everyTerm) expected do
+    throwErrorAt every "entry statement differs from the specialized method statement"
+
+check_entry_statement MiniERC20.approve_returns MiniERC20.approve_every
+check_entry_statement MiniERC20.mint_returns MiniERC20.mint_every
+check_entry_statement MiniERC20.transferFrom_holder MiniERC20.transferFrom_holder_every
+check_entry_statement MiniERC20.transferFrom_allowed MiniERC20.transferFrom_allowed_every
+check_entry_statement MiniERC20.transferFrom_insufficient MiniERC20.transferFrom_insufficient_every
+LEAN
+echo 'five entry statements match the method hypotheses and outcomes'
+
 # Make one edit to a clean input, then require a Lean error inside the named
 # public theorem. A frontend error, a stale import or an unrelated failure fails the check.
 plant() {

@@ -206,10 +206,11 @@ private def indexedEntry? (goal id name : Expr) : GenM (Option (Expr × Expr)) :
       goal, id, name, entry, ← reflSome entry]
   return some (entry, certificate)
 
-/-- Instantiate the evaluator's entry-local equation. Its first three checks compute
-the head substitution and the two dictionaries. The remaining checks certify this
-specialization in the symbolic extension. -/
-private def entrySelection (application : Expr) : MetaM (Expr × Expr) := do
+/-- Specialize the substitution checked against the primary children, the dispatch rows,
+and the callee dictionary projected by this definition's header recipe. -/
+private def entrySelection (localCall : Expr) : MetaM (Expr × Expr) := do
+  unless localCall.isAppOf ``selectEntry? do throwError "expected an evaluator method entry, got {localCall}"
+  let application := mkAppN (mkConst ``selectEntry?_of_facts) localCall.getAppArgs
   let (args, _, conclusion) ← forallMetaTelescope (← inferType application)
   for arg in args do
     let type ← instantiateMVars (← inferType arg)
@@ -246,7 +247,7 @@ private def prepareMethod (b : Build) (i : Nat) (ctx name types owned : Expr) : 
       ← reflSome row, ← reflSome closed, indexed]
   let dispatchEq ← inferType dispatch
   let some (_, lhs, localCall) := dispatchEq.eq? | throwError "invalid method selection equation"
-  let (eq, proof) ← entrySelection (mkAppN (mkConst ``selectEntry?_of_facts) localCall.getAppArgs)
+  let (eq, proof) ← entrySelection localCall
   let some (_, _, rhs) := eq.eq? | throwError "invalid entry selection equation"
   let pair := rhs.appArg!
   let body := pair.getAppArgs[2]!

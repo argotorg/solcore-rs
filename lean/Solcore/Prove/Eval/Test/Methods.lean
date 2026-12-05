@@ -132,6 +132,16 @@ def scaledImpl : ProgramImplementationSignature :=
     wherePredicates := [ratioGoal (.parameter t)]
     methods := [scaledMethod], source := implSyntax "Scaled" }
 
+/-- The first child fixes a where-only parameter. The second must still prove its own goal. -/
+private def whereOnly : ProgramImplementationSignature :=
+  { scaledImpl with head := scaledGoal .bool, wherePredicates := [ratioGoal (.parameter t), ratioGoal .bool] }
+
+example : implementationSubstitution? whereOnly (scaledGoal .bool) [ratioGoal .word, ratioGoal .bool] =
+    some [(t, .word)] := rfl
+
+example : implementationSubstitution? whereOnly (scaledGoal .bool) [ratioGoal .bool, ratioGoal .word] =
+    none := rfl
+
 def subjectType : TypeSystem.Ty := .function (.product .word .word) .word
 
 def subjectSignature : ProgramFunctionSignature :=

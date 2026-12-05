@@ -1,7 +1,7 @@
 import Solcore.Prove.Determinism.Choices
 import Solcore.SourceSemantics.CoreLowering.Internal.Callable.AppliedViews
 
-/-! The two selection laws independent of method dispatch policy. -/
+/-! Selection laws from catalog admission and the active requirement ledger. -/
 namespace Solcore.Prove.Determinism
 
 open Frontend Frontend.SourceInference SourceSemantics SourceSemantics.Dynamic TypeSystem
@@ -98,16 +98,9 @@ theorem generalized_action_eq {g : GeneralizedClosure} (good : binderOK g.binder
   rw [dict]
   exact CoreLowering.CallableFlexibleSubstitutionAgreement.instantiate_congr lookup _ _
 
-abbrev MethodLaw (p : Program) : Prop := ∀ {c d t m args ids b₁ b₂ e₁ e₂}, DispatchFrame p c d →
-  MethodSelected p c d t m args ids b₁ e₁ → MethodSelected p c d t m args ids b₂ e₂ → b₁ = b₂ ∧ e₁ = e₂
-
-abbrev FromIntegerLaw (p : Program) : Prop := ∀ {c d id} {ty : Ty} {b₁ b₂ e₁ e₂}, DispatchFrame p c d →
-  ¬ ty.IntegerLiteralCarrier → FromIntegerMethodSelected p c d id ty b₁ e₁ →
-  FromIntegerMethodSelected p c d id ty b₂ e₂ → b₁ = b₂ ∧ e₁ = e₂
-
-theorem selectionLaws (method : MethodLaw p) (fromInteger : FromIntegerLaw p) : SelectionLaws p where
-  method := method
-  fromInteger := fromInteger
+theorem selectionLaws (cat : ComparisonCatalog p) : SelectionLaws p where
+  method frame := MethodSelection.method_functional cat.selection frame.ledger
+  fromInteger frame _ := MethodSelection.integer_functional cat.selection frame.ledger
   direct frame _ ok := direct_dictionary_eq frame.ledger ok
   generalized _ good _ _ := generalized_action_eq good
 

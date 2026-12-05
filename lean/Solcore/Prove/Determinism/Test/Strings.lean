@@ -46,10 +46,6 @@ private theorem frame : CoveredFrame program ctx [] body.source := by
   refine ⟨⟨rfl, rfl, List.nodup_nil⟩, ?_, ?_⟩
   · intro _ _ lookup; cases lookup
   · intro _ mem; cases mem
-private theorem laws : ExclusionLaws program where
-  method _ first _ := by cases first; exact nomatch (by assumption : _ ∈ program.signatures.implementations)
-  fromInteger _ _ first _ := by cases first; exact nomatch (by assumption : _ ∈ program.signatures.implementations)
-
 private abbrev Expr := ExpressionEvaluates program ctx [] body.source []
 private abbrev Args := ExpressionsEvaluate program ctx [] body.source []
 private abbrev Raw (h : Heap) (n : ExpressionNode) :=
@@ -76,7 +72,7 @@ private theorem joinedArgs (h : Heap) : Args h [joined.id] [.string payload] h :
 private theorem checkedRun {n : ExpressionNode} (found : body.source.lookupExpression? n.id = some n)
     (hp : heapOK h) (run : Raw h n v k) :
     (valueOK v ∧ heapOK k) ∧ Compared (Raw h n) (Bad h n) v k :=
-  ⟨form_preserves catalog.bodies run frame.source hp, (exclusionFamily catalog laws).form frame hp
+  ⟨form_preserves catalog.bodies run frame.source hp, (exclusionFamily catalog).form frame hp
     (admittedForm_of_contains frame.source (lookupExpression?_sound found)) run⟩
 
 example (h : Heap) (hp : heapOK h) :
@@ -89,7 +85,7 @@ example (h : Heap) (hp : heapOK h) :
   have lengthRun : Raw h size (.word (w 2)) h := .stringPrim rfl (joinedArgs h) (StringPrim.length_applies _ _)
   have hashRun : Raw h digest (.word (Evm.hashBytes payload)) h :=
     .stringPrim rfl (joinedArgs h) (StringPrim.keccak_applies _ _)
-  exact ⟨(successFamily catalog.success laws.selection).form frame.success (heapOK_success hp) rfl lengthRun,
+  exact ⟨(successFamily catalog.success).form frame.success (heapOK_success hp) rfl lengthRun,
     (checkedRun (n := digest) rfl hp hashRun).2⟩
 
 /-- Hashing the returned pointer keeps the allocation's terminal heap, including the advanced pointer. -/
@@ -112,7 +108,7 @@ example (h : Heap) (hp : heapOK h) :
   obtain ⟨k, halt, cells⟩ := StringPrim.revertFault payload h (by decide) (by decide)
   have bad : Bad h reverted (.halted (.revert payload)) k := .stringPrimHalts rfl (joinedArgs h) halt
   have children : Determines (Args h [joined.id]) (ExpressionsFault program ctx [] body.source [] h [joined.id]) :=
-    (exclusionFamily catalog laws).expressions frame hp
+    (exclusionFamily catalog).expressions frame hp
   have unique : Unique (Bad h reverted) := FaultForms.stringPrim_fault_functional
     (fun run => children run) (fun fault => ((children (joinedArgs h)).safe fault).elim)
   exact ⟨k, bad, cells, unique bad⟩

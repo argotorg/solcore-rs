@@ -45,7 +45,7 @@ def methodCall (ps : Programs) (tree : TraitEvidence) (methodName : String)
   let p := ps.std.program
   let some entry := methodEntry? p goal id methodName | throwError "missing method {methodName}"
   let some (body, dict) := selectEntry? p (Context.ofSignatures p.signatures) [] [] []
-      goal tree (premises.map TraitEvidence.goal) entry | throwError "cannot select {methodName}"
+      goal premises entry | throwError "cannot select {methodName}"
   return invokeBody p body dict args
 
 private def emptyHeap : Heap := ⟨[], {}⟩
