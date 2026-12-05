@@ -38,6 +38,7 @@ elab "solcore_abi_arguments " decoder:ident " as " label:ident : command => do
       solcore_run $label:ident [calldataAt, decodedResult, decodedState]))
 
 solcore_abi_arguments UintDecode as ArgsUint
+solcore_abi_arguments AddressDecode as ArgsAddress
 solcore_abi_arguments AddressUintDecode as ArgsAddressUint
 solcore_abi_arguments AddressAddressUintDecode as ArgsAddressAddressUint
 

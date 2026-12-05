@@ -11,13 +11,18 @@ local notation "memBytes" => storageRef Sol.Std.std.memory.id (TypeSystem.Ty.con
 solcore_prepare Sol.Std.std.frombool.definition as FromBool
 solcore_prepare Sol.Std.std.«impl#ABIEncode<bool>».encodeInto.definition as BoolInto
 solcore_prepare Sol.Std.std.«impl#ABIEncode<uint256>».encodeInto.definition as UintInto
+solcore_prepare Sol.Std.std.«impl#ABIEncode<address>».encodeInto.definition as AddressInto
 solcore_data BoolInto.member : TraitEvidence := discharge Sol.Std.std.«impl#ABIEncode<bool>».signature [] []
 solcore_data UintInto.member : TraitEvidence := discharge Sol.Std.std.«impl#ABIEncode<uint256>».signature [] []
+solcore_data AddressInto.member : TraitEvidence := discharge Sol.Std.std.«impl#ABIEncode<address>».signature [] []
 solcore_data UnitEncodeInto.member : TraitEvidence := discharge Sol.Std.std.«impl#ABIEncode<()>».signature [] []
 solcore_prepare Sol.Std.std.abi_encode.definition as EncodeBool at [.bool]
   with evidenceDictionary [BoolHead.member, BoolInto.member]
 solcore_prepare Sol.Std.std.abi_encode.definition as EncodeUint at [uintTy]
   with evidenceDictionary [UintHead.member, UintInto.member]
+
+solcore_prepare Sol.Std.std.abi_encode.definition as EncodeAddress at [addressTy]
+  with evidenceDictionary [AddressHead.member, AddressInto.member]
 
 /-- The byte contents are three ordered writes. The payload precedes the length and the new free pointer. -/
 def wordBufferAt (ptr : Word) (s : Evm.State) (v : Word) : Evm.State :=
@@ -58,6 +63,13 @@ include ext
   have store (h : Heap) := mstore_law ext (base.add off) w h fits
   solcore_run UintInto
 
+@[solcore_law] theorem addressEncodeInto_law (w base off : Word) (tail : Value) (h : Heap)
+    (fits : (base.add off).val + 32 ≤ wordModulus) :
+    CallOutcome (invokeBody p (AddressInto.body p) [] [addressValue w, .word base, .word off, tail]) h
+      (.ok tail) (storeAt h.evm (base.add off).val w) := by
+  have store (h : Heap) := mstore_law ext (base.add off) w h fits
+  solcore_run AddressInto
+
 /-- The allocation can fail at either MSTORE. The second failure keeps the payload write. -/
 def wordAllocationAt (ptr : Word) (s : Evm.State) (v : Word) : Option Word × Evm.State :=
   let dataPtr := ptr.add w32
@@ -94,6 +106,13 @@ theorem wordAllocation_fits (s : Evm.State) (v : Word) (fits : (freePtr s).val +
       (.error (.fault (.halted .invalid))) h.evm := by
   have store (h : Heap) := mstore_invalid ext (base.add off) w h bad
   solcore_run UintInto
+
+@[solcore_law] theorem addressEncodeInto_invalid (w base off : Word) (tail : Value) (h : Heap)
+    (bad : ¬ (base.add off).val + 32 ≤ wordModulus) :
+    CallOutcome (invokeBody p (AddressInto.body p) [] [addressValue w, .word base, .word off, tail]) h
+      (.error (.fault (.halted .invalid))) h.evm := by
+  have store (h : Heap) := mstore_invalid ext (base.add off) w h bad
+  solcore_run AddressInto
 
 private structure AllocationCases (call : EvalM Value) (h : Heap) (ptr v : Word) : Prop where
   success : ∀ (_ : (ptr.add w32).val + 32 ≤ wordModulus) (_ : ptr.val + 32 ≤ wordModulus),
@@ -141,6 +160,10 @@ private theorem uintAllocationCases (v : Word) (h : Heap) :
     AllocationCases (applyFunction p EncodeUint.instantiation EncodeUint.evidence [uintValue v]) h (freePtr h.evm) v := by
   encode_word EncodeUint uintEncodeInto_law uintEncodeInto_invalid v h ext
 
+private theorem addressAllocationCases (v : Word) (h : Heap) :
+    AllocationCases (applyFunction p EncodeAddress.instantiation EncodeAddress.evidence [addressValue v]) h (freePtr h.evm) v := by
+  encode_word EncodeAddress addressEncodeInto_law addressEncodeInto_invalid v h ext
+
 @[solcore_law] theorem abiEncodeBool_all (b : Bool) (h : Heap) :
     CallOutcome (applyFunction p EncodeBool.instantiation EncodeBool.evidence [.bool b]) h
       (bufferResult (wordAllocation h.evm (flagWord b)).1) (wordAllocation h.evm (flagWord b)).2 :=
@@ -150,6 +173,11 @@ private theorem uintAllocationCases (v : Word) (h : Heap) :
     CallOutcome (applyFunction p EncodeUint.instantiation EncodeUint.evidence [uintValue v]) h
       (bufferResult (wordAllocation h.evm v).1) (wordAllocation h.evm v).2 :=
   (uintAllocationCases ext v h).outcome
+
+@[solcore_law] theorem abiEncodeAddress_all (v : Word) (h : Heap) :
+    CallOutcome (applyFunction p EncodeAddress.instantiation EncodeAddress.evidence [addressValue v]) h
+      (bufferResult (wordAllocation h.evm v).1) (wordAllocation h.evm v).2 :=
+  (addressAllocationCases ext v h).outcome
 
 @[solcore_law] theorem abiEncodeBool_law (b : Bool) (h : Heap) (fits : (freePtr h.evm).val + 64 ≤ wordModulus) :
     CallOutcome (applyFunction p EncodeBool.instantiation EncodeBool.evidence [.bool b]) h
@@ -162,6 +190,13 @@ private theorem uintAllocationCases (v : Word) (h : Heap) :
     CallOutcome (applyFunction p EncodeUint.instantiation EncodeUint.evidence [uintValue v]) h
       (.ok (memBytes (freePtr h.evm))) (wordEncoded h.evm v) := by
   have run := abiEncodeUint_all ext v h
+  rw [wordAllocation_fits h.evm v fits] at run
+  exact run
+
+@[solcore_law] theorem abiEncodeAddress_law (v : Word) (h : Heap) (fits : (freePtr h.evm).val + 64 ≤ wordModulus) :
+    CallOutcome (applyFunction p EncodeAddress.instantiation EncodeAddress.evidence [addressValue v]) h
+      (.ok (memBytes (freePtr h.evm))) (wordEncoded h.evm v) := by
+  have run := abiEncodeAddress_all ext v h
   rw [wordAllocation_fits h.evm v fits] at run
   exact run
 

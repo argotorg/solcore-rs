@@ -70,5 +70,15 @@ local notation "base" => calldataAt (Word.ofNatModulo 4)
     rfl
   simpa only [val, decodedResult, decodedState, Option.isSome, if_true] using ArgsAddressAddressUint.law ext args rdr h bound
 
+theorem ArgsAddress.wire {p} (ext : Sol.Std.program.Extends p) (args rdr : Value) (h : Heap) (sel addr : Word)
+    (wire : h.evm.call.calldata = callBytes sel [addr]) (clean : cleanAddress addr) :
+    CallOutcome (applyFunction p ArgsAddress.instantiation ArgsAddress.evidence [base,args,rdr]) h
+      (.ok (addressValue addr)) h.evm := by
+  have w : wordAt h.evm 4 = addr := argumentWord h.evm sel [] addr [] wire (by decide)
+  have bound : 4 + AddressDecode.shape.width ≤ (Evm.calldatasize h.evm).val := by
+    rw [calldataSize_wire wire]; simp only [List.length_cons, List.length_nil]; decide
+  simpa only [AddressDecode.shape, FlatArgs.read_address, w, if_pos (show addr.val < 2^160 from clean),
+    decodedResult, decodedState, Option.isSome, if_true] using ArgsAddress.law ext args rdr h bound
+
 end Solcore.Prove.StdLaws
 

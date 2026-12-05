@@ -27,6 +27,7 @@ def BufferOutput (encode : Value → EvalM Value) (v : Value) (s : Evm.State) (b
 solcore_data unitEncoder : Program → Value → EvalM Value := fun p v => applyFunction p EncodeUnit.instantiation EncodeUnit.evidence [v]
 solcore_data boolEncoder : Program → Value → EvalM Value := fun p v => applyFunction p EncodeBool.instantiation EncodeBool.evidence [v]
 solcore_data uintEncoder : Program → Value → EvalM Value := fun p v => applyFunction p EncodeUint.instantiation EncodeUint.evidence [v]
+solcore_data addressEncoder : Program → Value → EvalM Value := fun p v => applyFunction p EncodeAddress.instantiation EncodeAddress.evidence [v]
 
 theorem unitBuffer {p} (ext : Sol.Std.program.Extends p) {s : Evm.State} (space : OutputSpace 32 s) :
     BufferOutput (unitEncoder p) .unit s [] (unitEncoded s) := by
@@ -50,6 +51,11 @@ theorem uintBuffer {p} (ext : Sol.Std.program.Extends p) (w : Word) {s : Evm.Sta
     BufferOutput (uintEncoder p) (uintValue w) s (Evm.wordBytes w) (wordEncoded s w) := by
   have fits := space.2
   exact ⟨freePtr s, fun cells => abiEncodeUint_law ext w ⟨cells,s⟩ fits, by omega, wordFinish s _ space⟩
+
+theorem addressBuffer {p} (ext : Sol.Std.program.Extends p) (w : Word) {s : Evm.State} (space : OutputSpace 64 s) :
+    BufferOutput (addressEncoder p) (addressValue w) s (Evm.wordBytes w) (wordEncoded s w) := by
+  have fits := space.2
+  exact ⟨freePtr s, fun cells => abiEncodeAddress_law ext w ⟨cells,s⟩ fits, by omega, wordFinish s _ space⟩
 
 /-- On a fault, dispatch propagates the stop. On a return, the continuation encodes in the actual post-state. -/
 inductive AfterCallback (encode : Value → EvalM Value) (post : Except Stop Value → Heap → Prop) :
