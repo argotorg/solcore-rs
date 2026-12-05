@@ -188,3 +188,28 @@ lean_exe semanticNestedArrayTool where
 lean_exe semanticNativeTool where
   root := `Tests.SemanticNativeTool
   exeName := "semantic-native-tool"
+
+-- Link just the checker's transitive native objects into an elaborator plugin.
+target sourceChecker pkg : Dynlib := do
+  let some mod := pkg.findModule? `Solcore.Frontend.StandardWorkspace.Command
+    | error "cannot locate the source workspace elaborator"
+  let plugin := pkg.buildDir / "sourceChecker" / s!"{mod.dynlibName}.{sharedLibExt}"
+  (← mod.linkInfoExport.fetch).mapM fun info =>
+    buildLeanSharedLibSync mod.dynlibName plugin info.objs info.libs info.args (plugin := true)
+
+-- A content-only directory trace misses a rename that preserves sort order.
+target standardSources pkg : Array System.FilePath := do
+  let choice := (← IO.getEnv "SOLCORE_SOURCE_STD_ROOT").getD "SolcoreSource/std"
+  let root := pkg.dir / choice
+  (← inputDir root false (·.extension == some "sol")).mapM fun files => do
+    addPureTrace choice "std source root"
+    addPureTrace (files.map fun p => mkRelPathString (relPathFrom root p)) "std module paths"
+    return files
+
+input_file standardManifest where
+  path := "Solcore/Frontend/StandardWorkspace/Manifest.lean"
+
+lean_lib SolcoreSource where
+  roots := #[`SolcoreSource.Std]
+  needs := #[standardSources, standardManifest]
+  plugins := #[sourceChecker]
