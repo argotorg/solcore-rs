@@ -58,6 +58,7 @@ def observeContract (label : String) (path : System.FilePath) : IO Unit := do
   let mut fields := #[]
   let mut dispatch := #[]
   let mut signatures := #[]
+  let mut effectiveRuntime := ""
   let mut entries : List (String × Json) := []
   let mut ids := #[]
   for d in m.declarations do
@@ -66,13 +67,16 @@ def observeContract (label : String) (path : System.FilePath) : IO Unit := do
     ids := ids.push id
     let category :=  match d.head with
       | .function .. => some "functions"
-      | .nameType => some "adts"
+      | .nameType | .source { value := .enum _, .. } => some "adts"
       | .sigStringImpl .. => some "impls"
-      | .source { value := .contract _, .. } => some "contracts"
+      | .contract .. => some "contracts"
       | _ => none
     if let some s := category then
       rows := rows.push (toJson [toJson s, toJson (names d.path), origin m d])
     match d.head with
+    | .contract _ runtime =>
+      let some entry := m.find? runtime | throw (IO.userError "missing effective runtime")
+      effectiveRuntime := names entry.path
     | .function _ (.fieldRef f) =>
       if f.preceding.isEmpty then
         let t ← get (f.offsetType (fun _ => Except.error "unexpected preceding field"))
@@ -106,7 +110,8 @@ def observeContract (label : String) (path : System.FilePath) : IO Unit := do
           toJson r.signature.modifiers.payableMarker.isSome])
     | _ => pure ()
   IO.println (Json.mkObj [("case", label), ("declarations", .arr rows), ("fields", .arr fields),
-    ("methods", .arr dispatch), ("entries", Json.mkObj entries), ("sigStrings", .arr signatures)]).compress
+    ("methods", .arr dispatch), ("entries", Json.mkObj entries), ("effectiveRuntime", effectiveRuntime),
+    ("sigStrings", .arr signatures)]).compress
 
 def declName (env : ProgramEnvironment) (id : Resolved.DeclarationId) : String :=
   nameOf id.moduleId [((env.declaration? id).bind (·.name)).getD "?"]
@@ -187,7 +192,7 @@ def testMembers : IO Unit := do
   let .function _ (.deployment init copy true) := deploy.head | throw (IO.userError "payable deploy")
   let some initializer := m.find? init | throw (IO.userError "init")
   let some copier := m.find? copy | throw (IO.userError "copy")
-  let .function sig (.initializer (some _)) := initializer.head | throw (IO.userError "explicit init")
+  let .function sig (.initializer ⟨[], some _⟩) := initializer.head | throw (IO.userError "explicit init")
   check (sig.parameters.elements.length == 3) "constructor parameters"
   let .function sig (.copyArguments _) := copier.head | throw (IO.userError "copy arguments")
   let some ret := sig.returnsClause | throw (IO.userError "copy result")
@@ -212,12 +217,6 @@ def testMembers : IO Unit := do
   let [left, right] := plan.methods | throw (IO.userError "overloads")
   check (left.member != right.member && left.nameType == right.nameType &&
     (multi.functionsNamed d.origin.key "f").length == 2) "overload identities or member scope"
-  for name in ["field-initializer", "runtime-main"] do
-    let m ← sourceModule (← parsed (← fixture name))
-    match prepareModule m with
-    | .error (.fieldInitializer _) => check (name == "field-initializer") name
-    | .error (.runtimeMain _) => check (name == "runtime-main") name
-    | _ => throw (IO.userError name)
   let m ← get (prepareModule (← sourceModule (← parsed (← fixture "layout"))))
   let some d := m.declarations.find? (·.path == ["Layout", "tail", "ref"]) | throw (IO.userError "tail")
   let .function _ (.fieldRef place) := d.head | throw (IO.userError "field")
@@ -226,6 +225,114 @@ def testMembers : IO Unit := do
   let wide := Ty.nominal head.id
   let t ← get (place.offsetType (fun x => if simpleType x == "Wide" then .ok wide else .error "type"))
   check (t == Ty.product wide Ty.unit) "two-slot predecessor"
+
+def spanText (text : String) (s : SourceSpan) : String :=
+  String.fromUTF8! (text.toUTF8.extract s.startByte s.endByte)
+
+def initializerOf (m : Prepared.Module) : IO (Declaration × InitializerPlan) := do
+  let some d := m.declarations.find? (·.path == ["C", "constructor"]) | throw (IO.userError "constructor")
+  let .function _ (.initializer p) := d.head | throw (IO.userError "initializer recipe")
+  return (d, p)
+
+def testInitializers : IO Unit := do
+  for (name, expected) in [("field-initializer", [("x", "17")]),
+      ("initializer-scope", [("first", "later"), ("later", "17"), ("last", "later")])] do
+    let text ← fixture name
+    let file ← parsed text
+    let m ← get (prepareModule (← sourceModule file))
+    let (d, plan) ← initializerOf m
+    let some start := m.declarations.find? (·.path == ["C", "$solcore$constructor$start"])
+      | throw (IO.userError "deployment")
+    let .function _ (.deployment init _ _) := start.head | throw (IO.userError "deployment recipe")
+    check (init == d.origin.key) "deployment must call the initializer that holds the stores"
+    let mut observed := []
+    for a in plan.assignments do
+      let generated ← get (a.assignment Ty.word none)
+      let some target := m.find? generated.target | throw (IO.userError "field place")
+      let some scope := m.find? generated.scope | throw (IO.userError "initializer scope")
+      check (scope.path == ["C"] && scope.origin.key != d.origin.key) "constructor parameter capture"
+      check (!generated.originName.isEmpty &&
+        generated.field == target.origin.key.anchor) "statement provenance"
+      let .assignValue ⟨_, .identifier lhs⟩ ⟨_, .equal⟩ rhs := generated.statement.value
+        | throw (IO.userError "expected ordinary assignment")
+      check (target.path == ["C", lhs.value, "ref"] && rhs == a.value) "assignment place or RHS changed"
+      observed := (lhs.value, spanText text rhs.span) :: observed
+      if let .identifier id := rhs.value then
+        let some read := m.fieldNamed? generated.scope id.value | throw (IO.userError "field read")
+        check (read.path == ["C", "later", "ref"]) "shadowed or cross-contract read"
+        if lhs.value == "first" then
+          let some i := a.field.member | throw (IO.userError "field anchor")
+          let some j := read.origin.key.anchor.member | throw (IO.userError "read anchor")
+          check (i < j) "forward storage read"
+    check (observed.reverse == expected) "field assignments in declaration order"
+    match plan.constructor with
+    | none => check (name == "field-initializer") "lost constructor body"
+    | some ctor =>
+      check (name == "initializer-scope" && spanText text ctor.value.body.span == "{ first = later; }" &&
+        spanText text ctor.value.parameters.span == "(later:word)") "written tail or parameters changed"
+    let env ← get (buildProgramEnvironment [file])
+    match m.checkWritten env d.origin.key with
+    | .error (.requiresFieldAssignments k) => check (k == d.origin.key) "constructor key"
+    | _ => throw (IO.userError "checked constructor without its initializer prefix")
+  let file ← parsed (← fixture "initializer-mapping")
+  match prepareModule (← sourceModule file) with
+  | .error (.mappingInitializer _) => pure ()
+  | _ => throw (IO.userError "mapping initializer")
+  -- An alias is resolved after preparation. Check the same boundary on the
+  -- native mapping and on the full-source nominal std mapping identity.
+  let file ← parsed "pragma solcore; type Table = mapping(word => word); contract C { x:Table = x; }"
+  let env ← get (buildProgramEnvironment [file])
+  let m ← get (prepareModule (← sourceModule file))
+  let (_, plan) ← initializerOf m
+  let [a] := plan.assignments | throw (IO.userError "alias initializer")
+  let some d := m.find? a.target | throw (IO.userError "target")
+  let .function _ (.fieldRef place) := d.head | throw (IO.userError "place")
+  let some scope := m.declarationId? a.scope | throw (IO.userError "type scope")
+  let resolved ← get (resolveProgramTypeExpr env ⟨m.written.id, scope, []⟩ place.field.value.type)
+  let nominal := Ty.application (.application (.nominal scope) .word) .word
+  for (ty, id) in [(resolved, none), (nominal, some scope)] do
+    match a.assignment ty id with
+    | .error (.mappingInitializer s) => check (s == a.value.span) "mapping diagnostic"
+    | _ => throw (IO.userError "resolved mapping initializer")
+  let some otherId := m.declarationId? d.origin.key | throw (IO.userError "field reference identity")
+  let _ ← get (a.assignment nominal (some otherId))
+
+def testRuntimeMain : IO Unit := do
+  for text in [← fixture "runtime-main", "pragma solcore; contract C { constructor() {} " ++
+      "function helper() {} function main() { helper(); } }"] do
+    let file ← parsed text
+    let m ← get (prepareModule (← sourceModule file))
+    let some d := m.declarations.find? (·.path == ["C"]) | throw (IO.userError "contract")
+    let .contract _ runtime := d.head | throw (IO.userError "contract runtime")
+    let some entry := m.find? runtime | throw (IO.userError "runtime key")
+    check (entry.path == ["C", "main"] && runtime.generated.isNone &&
+      !m.declarations.any (·.origin.key.generated == some .runtime)) "written runtime"
+    let _ ← get (m.checkWritten (← get (buildProgramEnvironment [file])) runtime)
+  let conflicts ← fixture "runtime-conflicts"
+  for text in [conflicts, conflicts.replace "main()" "main() public"] do
+    let m ← sourceModule (← parsed text)
+    match prepareModule m with
+    | .error (.runtimeMain errors) =>
+      check (errors.map (fun e => spanText text e.memberSpan) == ["first", "fallback() {}", "last"] &&
+        errors.all (fun e => spanText text e.mainSpan == "main")) "runtime conflict labels or order"
+    | _ => throw (IO.userError "missing runtime conflicts")
+  let text := "pragma solcore; contract A { function main() {} fallback() {} } " ++
+    "contract B { function f() public {} function main() {} }"
+  match prepareModule (← sourceModule (← parsed text)) with
+  | .error (.runtimeMain [a, b]) =>
+    check (spanText text a.memberSpan == "fallback() {}" && spanText text b.memberSpan == "f" &&
+      spanText text a.mainSpan == "main" && spanText text b.mainSpan == "main" &&
+      a.mainSpan.endByte < b.mainSpan.startByte) "conflicts must name their own contract's main"
+  | _ => throw (IO.userError "missing single-member conflicts across contracts")
+  match prepareModule (← sourceModule (← parsed (← fixture "public-runtime-main"))) with
+  | .error (.publicRuntimeMain _) => pure ()
+  | _ => throw (IO.userError "public main needs a surface decision")
+  match prepareModule (← sourceModule (← parsed "pragma solcore; contract C { function main(x:word) {} }")) with
+  | .error (.mainParameters _) => pure ()
+  | _ => throw (IO.userError "runtime main arity")
+  match prepareModule (← sourceModule (← parsed "pragma solcore; contract C { function main() {} function main() {} }")) with
+  | .error (.multipleRuntimeMains first second) => check (first.endByte < second.startByte) "duplicate labels"
+  | _ => throw (IO.userError "ambiguous runtime key")
 
 inductive Sample where
   | value (n : Nat)
@@ -317,8 +424,12 @@ def main (args : List String) : IO Unit := do
   let [rs] := args | throw (IO.userError "expected a solcore-rs checkout path")
   let rs := System.FilePath.mk rs
   PreparedTest.testMembers
+  PreparedTest.testInitializers
+  PreparedTest.testRuntimeMain
   PreparedTest.testGeneric rs
   for (name, path) in [("ownable", rs / "tests/e2e/ownable/main.sol"),
       ("erc20", "examples/erc20/src/main.sol"), ("public", "examples/erc20-public/src/main.sol"),
       ("returning", "Solcore/Prove/Project/Test/fixtures/returning/main.sol")] do
     PreparedTest.observeContract name path
+  for name in ["asm-scope", "asm-string-escapes", "ignored-call-effects", "proxy-variant"] do
+    PreparedTest.observeContract name (rs / "tests/e2e" / name / "main.sol")

@@ -26,7 +26,7 @@ private def Module.writtenHead? (m : Module) (d : Declaration) : Option ProgramD
   let .function sig recipe := d.head | none
   let (body, lets) ← match recipe with
     | .written block lets => some (block, lets)
-    | .initializer (some ctor) => some (ctor.value.body, [])
+    | .initializer ⟨[], some ctor⟩ => some (ctor.value.body, [])
     | _ => none
   return functionDecl m d sig body lets (← m.declarationId? d.origin.key)
 
@@ -44,6 +44,7 @@ private def Module.additionalType? (m : Module) (caller : Key) (d : Declaration)
 
 inductive CheckError where
   | absent (key : Key)
+  | requiresFieldAssignments (initializer : Key)
   | signatures (errors : List ProgramSignatureError)
   | inference (error : SourceInference.Error)
   deriving Repr
@@ -55,6 +56,8 @@ ordinary body checker supplies diagnostics and the typed result. -/
 def Module.checkWritten (m : Module) (env : ProgramEnvironment) (caller : Key) :
     Except CheckError SourceInference.CheckedFunction := do
   let some callerId := m.declarationId? caller | throw (.absent caller)
+  if let some { head := .function _ (.initializer ⟨_ :: _, _⟩), .. } := m.find? caller then
+    throw (.requiresFieldAssignments caller)
   let visible := m.functionsInScope caller
   let selected := if caller.generated == some .constructorInit then
     (m.find? caller).toList ++ visible else visible

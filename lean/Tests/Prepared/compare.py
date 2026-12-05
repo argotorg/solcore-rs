@@ -1,10 +1,11 @@
-"""Compare native declaration plans with checked-in SAIL documents."""
+"""Compare native declaration plans with the SAIL writer's documents."""
 
 import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,11 +55,14 @@ def check_contract(row, doc, source):
     contract, = doc["contracts"]
     same("entry links", row["entries"],
          {k: contract[k] for k in ("constructor", "deploy", "runtime", "fallback") if k in contract})
+    # The contract row links a generated dispatch. A written runtime is an
+    # ordinary function in this document and has no such link.
+    same("effective runtime", row["effectiveRuntime"], contract.get("runtime", contract["name"] + ".main"))
     methods = contract["methods"]
     same("runtime methods", [(name, payable) for name, _, payable in row["methods"]],
          [(m["function"], m["payable"]) for m in methods])
     same("name types", [adt for _, adt, _ in row["methods"]],
-         [a["name"] for a in doc["adts"]])
+         [i["head"]["main"]["adt"] for i in doc["impls"]])
     functions = {f["name"]: f for f in doc["functions"]}
     sig_strings = []
     for i in doc["impls"]:
@@ -152,6 +156,15 @@ def main():
     for name, (doc, source) in docs.items():
         row, = [r for r in rows if r["case"] == name]
         check_contract(row, json.loads(doc.read_bytes()), source)
+    for name in ("asm-scope", "asm-string-escapes", "ignored-call-effects", "proxy-variant"):
+        source = RS / "tests/e2e" / name / "main.sol"
+        with TemporaryDirectory() as scratch:
+            subprocess.run([SOLCORE, "--std-root", RS / "std", "--emit-sail", "-o", scratch, source],
+                           check=True, cwd=scratch)
+            doc = json.loads((Path(scratch) / "main.sail.json").read_bytes())
+        same(f"{name} missing bodies", [f["name"] for f in doc["functions"] if "body" not in f], [])
+        row, = [r for r in rows if r["case"] == name]
+        check_contract(row, doc, source)
     std = json.loads(STD.read_bytes())
     for name in ("dispatch.sol", "Generic.sol", "std.sol"):
         source_hash(std, RS / "std" / name)
@@ -160,7 +173,8 @@ def main():
          [{"k": "return", "value": {"k": "lit", "int": "0", "ty": {"builtin": "word"}}}])
     check_derivations(std)
     check_generic([r for r in rows if r["case"] == "dispatch"], std)
-    print("scope, manual conflict, variant arms, member resolution, wide prefix and decision fixtures passed")
+    print("field initializer order and scope, mapping guard and runtime conflict locations passed")
+    print("scope, manual conflict, variant arms, member resolution and wide prefix passed")
 
 
 if __name__ == "__main__":
