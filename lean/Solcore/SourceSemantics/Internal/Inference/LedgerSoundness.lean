@@ -241,7 +241,7 @@ theorem inferExprFuelLedgerPreservation_step
         (argumentsWithHintsLedger expressionsIH argumentsIH argumentsAccepted
         (fun _ _ hinted => Detail.callArgumentHints_frame hinted) allocatedTracked)).recordExpressionWithExpected recorded
   | proxy keyword sourceType =>
-    obtain ⟨_, _, recorded⟩ := Detail.inferExprFuel_success_proxy_facts form allocation accepted
+    obtain ⟨_, _, _, recorded⟩ := Detail.inferExprFuel_success_proxy_facts form allocation accepted
     exact allocatedTracked.recordExpressionWithExpected recorded
   | index base brackets key =>
     obtain ⟨baseResult, baseState, baseRun⟩ :=

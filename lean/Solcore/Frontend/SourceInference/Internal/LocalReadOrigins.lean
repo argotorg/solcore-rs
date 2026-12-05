@@ -2443,6 +2443,13 @@ private theorem inferFuel_origins_progress_internal :
       PreservesOrigins MatchCasesResult.state state
         (inferMatchCasesFuel fuel context scrutineeType expectedReturn outerScope
           cases state))
+  case case15 =>
+    intro context expression expected state fuel id allocated allocation marker sourceType form
+    intro result success
+    obtain ⟨_, witness, _, recorded⟩ := inferExprFuel_success_proxy_facts form allocation success
+    apply (allocateExpressionId_success_origins_progress allocation).trans
+    apply Progress.recordExpressionWithExpected recorded
+    cases witness <;> intro _ _ impossible <;> cases impossible
   case case46 =>
     intros context statement expectedReturn state fuel id stateAfterId
       statementIdEq scrutinees arms statementEq sources notSingleton
