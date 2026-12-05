@@ -51,15 +51,13 @@ private def bodyOrigin? (sources : List (String × Json)) (function : Json) (nam
            hash := (file.getObjValAs? String "hash").toOption.getD ""
            item := itemName [moduleName] fullName, generated, statementEnds := ends }
 
-/-- A document as read. The lists hold the library's own definitions in the document's
-order; `catalog` holds them and the ones of the library under it. -/
-structure Library where
+/-- A fragment's public entries, in the order of its own catalog and body lists. -/
+structure NamedEntries where
   name : String
   hash : String
   module : Workspace.ModuleId
   /-- The name of the library under it, when it has one. -/
   base : Option String
-  catalog : Catalog
   /-- Every definition of the library with an identity of its own, in the order of the
   numbering, left-out ones among them. -/
   ids : Array (String × Kind × Resolved.DeclarationId)
@@ -69,6 +67,7 @@ structure Library where
   /-- The methods' functions of the impls above: each function's name, its impl's name and
   its position among that impl's methods. -/
   methodFunctions : Array (String × String × Nat)
+  contractSignatures : Array (String × ProgramContractSignature) := #[]
   functions : Array (String × ProgramFunctionSignature)
   /-- The loaded bodies of the functions that are no impl's method. -/
   definitions : Array (String × FunctionDefinition)
@@ -77,6 +76,18 @@ structure Library where
   origins : Std.HashMap String BodyOrigin := {}
   contracts : Array ContractInfo
   leftOut : Array LeftOut
+
+structure LibraryIdentity where
+  name : String
+  hash : String
+  deriving BEq, Repr
+
+def NamedEntries.identity (e : NamedEntries) : LibraryIdentity := ⟨e.name, e.hash⟩
+
+/-- A SAIL reading also retains the resolver tables for its dependent documents. -/
+structure Library extends NamedEntries where
+  catalog : Catalog
+  dependency : Option LibraryIdentity := none
 
 /-- The nesting a reading follows unless told otherwise; no document comes near it. -/
 def defaultFuel : Nat := 100000
@@ -376,6 +387,7 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
     name
     hash
     module
+    dependency := base.map (·.identity)
     base := base.map (·.name)
     catalog
     ids
@@ -404,8 +416,10 @@ def ownSignatures (library : Library) : ProgramSignatures := {
 def waitsForAssembly (library : Library) : Array LeftOut :=
   library.leftOut.filter fun entry => entry.what == "body" && entry.reason.startsWith "assembly: "
 
+end Library
+
 /-- The count of what is left out for each reason, in the order the reasons first occur. -/
-def leftOutSummary (library : Library) : List (String × String × Nat) :=
+def NamedEntries.leftOutSummary (library : NamedEntries) : List (String × String × Nat) :=
   library.leftOut.foldl (init := []) fun summary entry =>
     if summary.any (fun row => row.1 == entry.what && row.2.1 == entry.reason) then
       summary.map fun row =>
@@ -414,6 +428,6 @@ def leftOutSummary (library : Library) : List (String × String × Nat) :=
     else
       summary ++ [(entry.what, entry.reason, 1)]
 
-end Library
+abbrev Library.leftOutSummary (library : Library) := library.toNamedEntries.leftOutSummary
 
 end Solcore.Prove.Load

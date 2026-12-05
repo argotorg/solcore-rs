@@ -10,12 +10,13 @@ A loaded program is numbered so that a lookup is a position instead:
 * `Numbered`: node `k` of a body has occurrence `k` and row `k` of its ledger has
   requirement `k`. `Numbered.lookupExpression?`, `Numbered.lookupStatement?` and
   `Numbered.findRequirement` turn `list[k]? = some x` into the lookup's result.
-* `Sorted`: a catalog list's identities are of one module, at increasing indices.
+* `Sorted`: a SAIL list has increasing indices in one module. A native list has
+  distinct full declaration identities, in the producer's order.
   `Sorted.find?` does the same for a catalog list.
 * `Program.extend` puts a library's definitions after the ones of the library under it, and
   `Program.Extends` is what relates the two: each list of the base is a prefix.
-* `Apart`: a list holds no identity of a module, as the lists of the libraries under the
-  module's library do. A search by an identity of the module passes over such a list
+* `Apart`: the prefix holds no identity owned by the fragment. A search by an owned
+  identity passes over such a list
   (`Apart.find?_append`), so a library's own entry is found at its position in the program
   that has the libraries under it first (`ProgramSorted.function?_extend` and the like), and
   no identity occurs twice in that program (`ProgramDistinct`).
@@ -155,91 +156,6 @@ theorem pairwise_of_increasing : ∀ {numbers : List Nat},
       · exact equal ▸ parts.1
       · exact Nat.lt_trans parts.1 ((List.pairwise_cons.mp tail).1 later member)
 
-/-- No identity of the list is of the module: a list of the libraries under the module's. -/
-def Apart (module : Workspace.ModuleId) (ids : List Resolved.DeclarationId) : Prop :=
-  ∀ id ∈ ids, id.moduleId ≠ module
-
-namespace Apart
-
-variable {module : Workspace.ModuleId}
-
-theorem append {base own : List Resolved.DeclarationId} (lower : Apart module base)
-    (upper : Apart module own) : Apart module (base ++ own) :=
-  fun id member => (List.mem_append.mp member).elim (lower id) (upper id)
-
-/-- A search by an identity of the module passes over the whole list. -/
-theorem find?_append {α : Type} {key : α → Resolved.DeclarationId} {base own : List α}
-    (apart : Apart module (base.map key)) {id : Resolved.DeclarationId}
-    (same : id.moduleId = module) :
-    (base ++ own).find? (fun candidate => decide (key candidate = id)) =
-      own.find? (fun candidate => decide (key candidate = id)) := by
-  have none : base.find? (fun candidate => decide (key candidate = id)) = none := by
-    refine List.find?_eq_none.mpr fun candidate member => ?_
-    simp only [decide_eq_true_eq]
-    intro equal
-    exact apart _ (List.mem_map_of_mem (f := key) member) (equal ▸ same)
-  simp [List.find?_append, none]
-
-end Apart
-
-/-- Identities of one module at increasing indices: a catalog list's, as loaded. -/
-structure Sorted (module : Workspace.ModuleId) (ids : List Resolved.DeclarationId) : Prop where
-  modules : ids.map (·.moduleId) = List.replicate ids.length module
-  indices : increasing (ids.map (·.declarationIndex)) = true
-
-namespace Sorted
-
-variable {module : Workspace.ModuleId} {ids : List Resolved.DeclarationId}
-
-theorem nodup (sorted : Sorted module ids) : ids.Nodup :=
-  List.Pairwise.of_map (·.declarationIndex)
-    (fun _ _ less equal => Nat.lt_irrefl _ (equal ▸ less))
-    (pairwise_of_increasing sorted.indices)
-
-theorem moduleId (sorted : Sorted module ids) {id : Resolved.DeclarationId}
-    (member : id ∈ ids) : id.moduleId = module := by
-  have mapped : id.moduleId ∈ ids.map (·.moduleId) := List.mem_map_of_mem member
-  rw [sorted.modules] at mapped
-  exact (List.mem_replicate.mp mapped).2
-
-/-- The entry at a position is the one a search by its identity finds. -/
-theorem find? {α : Type} {key : α → Resolved.DeclarationId} {list : List α}
-    (sorted : Sorted module (list.map key)) {index : Nat} {element : α}
-    (at_index : list[index]? = some element) :
-    list.find? (fun candidate => decide (key candidate = key element)) = some element :=
-  find?_key_of_getElem? sorted.nodup at_index
-
-/-- A list sorted in one module holds no identity of another. -/
-theorem apart (sorted : Sorted module ids) {other : Workspace.ModuleId}
-    (differ : other ≠ module) : Apart other ids :=
-  fun _ member same => differ (same.symm.trans (sorted.moduleId member))
-
-/-- The entry at a position of a library's own list is the one a search by its identity
-finds in the list that has the entries of the libraries under it first. -/
-theorem find?_append_own {α : Type} {key : α → Resolved.DeclarationId} {base own : List α}
-    (apart : Apart module (base.map key)) (sorted : Sorted module (own.map key))
-    {index : Nat} {element : α} (at_index : own[index]? = some element) :
-    (base ++ own).find? (fun candidate => decide (key candidate = key element)) =
-      some element := by
-  have member : key element ∈ own.map key :=
-    List.mem_map_of_mem (List.mem_of_getElem? at_index)
-  rw [apart.find?_append (sorted.moduleId member)]
-  exact sorted.find? at_index
-
-/-- No identity occurs twice in a library's list put after the lists under it. -/
-theorem nodup_append {baseIds : List Resolved.DeclarationId} (baseNodup : baseIds.Nodup)
-    (apart : Apart module baseIds) (sorted : Sorted module ids) : (baseIds ++ ids).Nodup :=
-  List.nodup_append.mpr ⟨baseNodup, sorted.nodup, fun id inBase other inOwn same =>
-    apart id inBase (by rw [same]; exact sorted.moduleId inOwn)⟩
-
-end Sorted
-
-/-- A method's two indices in a single library, packed using a stride greater than every
-method index. The writer may interleave bodies of different implementations. -/
-def methodKeys (methods : List MethodDefinition) : List Nat :=
-  let stride := methods.foldl (fun n m => max n (m.id.methodIndex + 1)) 1
-  (methods.map (·.id)).map fun id => id.implementation.declarationIndex * stride + id.methodIndex
-
 /-- Check adjacent keys directly when the bodies are in identity order. -/
 def distinctKeys (keys : List Nat) : Bool :=
   increasing keys || increasing keys.mergeSort
@@ -256,39 +172,173 @@ private theorem nodup_of_map {α β : Type} {xs : List α} {f : α → β}
     (h : (xs.map f).Nodup) : xs.Nodup :=
   List.Pairwise.of_map f (fun _ _ differ same => differ (congrArg f same)) h
 
-/-- Each catalog list of a library's own program is sorted in its module. The equations
-reduce on numeric indices. Method bodies may appear in any order. -/
-structure ProgramSorted (module : Workspace.ModuleId) (program : Program) : Prop where
-  functionModules : program.signatures.functions.map (·.id.moduleId) =
-    List.replicate program.signatures.functions.length module
-  functionIndices :
-    increasing (program.signatures.functions.map (·.id.declarationIndex)) = true
-  traitModules : program.signatures.traits.map (·.id.moduleId) =
-    List.replicate program.signatures.traits.length module
-  traitIndices : increasing (program.signatures.traits.map (·.id.declarationIndex)) = true
-  implementationModules : program.signatures.implementations.map (·.id.moduleId) =
-    List.replicate program.signatures.implementations.length module
-  implementationIndices :
-    increasing (program.signatures.implementations.map (·.id.declarationIndex)) = true
-  dataTypeModules : program.signatures.dataTypes.map (·.id.moduleId) =
-    List.replicate program.signatures.dataTypes.length module
-  dataTypeIndices :
-    increasing (program.signatures.dataTypes.map (·.id.declarationIndex)) = true
-  definitionModules : program.functions.map (·.body.owner.moduleId) =
-    List.replicate program.functions.length module
-  definitionIndices :
-    increasing (program.functions.map (·.body.owner.declarationIndex)) = true
-  methodModules : program.methods.map (·.id.implementation.moduleId) =
-    List.replicate program.methods.length module
-  methodIndices : distinctKeys (methodKeys program.methods) = true
+/-- SAIL assigns one fresh module to a library. A source fragment specifies its exact
+declaration identities, so it can share local indices, or even a module, with its prefix. -/
+inductive IdScope where
+  | module (id : Workspace.ModuleId)
+  | declarations (ids : List Resolved.DeclarationId)
+
+instance : Coe Workspace.ModuleId IdScope := ⟨.module⟩
+
+namespace IdScope
+
+def Owns : IdScope → Resolved.DeclarationId → Prop
+  | .module m, id => id.moduleId = m
+  | .declarations ids, id => id ∈ ids
+
+/-- The single-module equation shares the module constant across large catalogs. -/
+def Covers (scope : IdScope) (entries : List Resolved.DeclarationId) : Prop :=
+  match scope with
+  | .module m => entries.map (·.moduleId) = List.replicate entries.length m
+  | .declarations ids => entries.all ids.contains = true
+
+theorem owns_of_covers {scope : IdScope} {entries : List Resolved.DeclarationId}
+    (covers : scope.Covers entries) {id : Resolved.DeclarationId} (h : id ∈ entries) :
+    scope.Owns id := by
+  cases scope with
+  | module m => exact (List.mem_replicate.mp (covers ▸ List.mem_map_of_mem h)).2
+  | declarations ids => exact List.contains_iff_mem.mp (List.all_eq_true.mp covers id h)
+
+/-- Only uniqueness of the image is needed. Catalog and resolver order stay independent. -/
+def key : IdScope → Resolved.DeclarationId → Nat
+  | .module _, id => id.declarationIndex
+  | .declarations ids, id => ids.idxOf id
+
+/-- SAIL's increasing indices and a native fragment's distinct positions in its name table. -/
+def ordered : IdScope → List Nat → Bool
+  | .module _, keys => increasing keys
+  | .declarations _, keys => distinctKeys keys
+
+theorem nodup_of_ordered {scope : IdScope} {keys : List Nat} (h : scope.ordered keys = true) :
+    keys.Nodup := by
+  cases scope with
+  | module _ => exact (pairwise_of_increasing h).imp (fun less => Nat.ne_of_lt less)
+  | declarations _ => exact nodup_of_distinctKeys h
+
+def disjoint : IdScope → IdScope → Bool
+  | .module m, .module n => decide (m ≠ n)
+  | .declarations ids, .module m | .module m, .declarations ids =>
+    ids.all fun id => decide (id.moduleId ≠ m)
+  | .declarations xs, .declarations ys => xs.all fun id => !ys.contains id
+
+theorem excludes {x y : IdScope} (h : x.disjoint y = true) {id : Resolved.DeclarationId}
+    (hx : x.Owns id) (hy : y.Owns id) : False := by
+  cases x <;> cases y <;> simp only [disjoint, Owns, List.all_eq_true, decide_eq_true_eq,
+    Bool.not_eq_true'] at *
+  · exact h (hx.symm.trans hy)
+  · exact h id hy hx
+  · exact h id hx hy
+  · have yes := List.contains_iff_mem.mpr hy
+    exact Bool.noConfusion (yes.symm.trans (h id hx))
+
+end IdScope
+
+/-- No identity of the list is of the module: a list of the libraries under the module's. -/
+def Apart (module : IdScope) (ids : List Resolved.DeclarationId) : Prop :=
+  ∀ id ∈ ids, ¬ module.Owns id
+
+namespace Apart
+
+variable {module : IdScope}
+
+theorem append {base own : List Resolved.DeclarationId} (lower : Apart module base)
+    (upper : Apart module own) : Apart module (base ++ own) :=
+  fun id member => (List.mem_append.mp member).elim (lower id) (upper id)
+
+/-- A search by an identity of the module passes over the whole list. -/
+theorem find?_append {α : Type} {key : α → Resolved.DeclarationId} {base own : List α}
+    (apart : Apart module (base.map key)) {id : Resolved.DeclarationId}
+    (same : module.Owns id) :
+    (base ++ own).find? (fun candidate => decide (key candidate = id)) =
+      own.find? (fun candidate => decide (key candidate = id)) := by
+  have none : base.find? (fun candidate => decide (key candidate = id)) = none := by
+    refine List.find?_eq_none.mpr fun candidate member => ?_
+    simp only [decide_eq_true_eq]
+    intro equal
+    exact apart _ (List.mem_map_of_mem (f := key) member) (equal ▸ same)
+  simp [List.find?_append, none]
+
+end Apart
+
+/-- Full identities of a catalog list, in the order supplied by its producer. -/
+structure Sorted (module : IdScope) (ids : List Resolved.DeclarationId) : Prop where
+  modules : module.Covers ids
+  indices : module.ordered (ids.map module.key) = true
+
+namespace Sorted
+
+variable {module : IdScope} {ids : List Resolved.DeclarationId}
+
+theorem nodup (sorted : Sorted module ids) : ids.Nodup :=
+  nodup_of_map (IdScope.nodup_of_ordered sorted.indices)
+
+theorem owns (sorted : Sorted module ids) {id : Resolved.DeclarationId}
+    (member : id ∈ ids) : module.Owns id :=
+  IdScope.owns_of_covers sorted.modules member
+
+/-- The entry at a position is the one a search by its identity finds. -/
+theorem find? {α : Type} {key : α → Resolved.DeclarationId} {list : List α}
+    (sorted : Sorted module (list.map key)) {index : Nat} {element : α}
+    (at_index : list[index]? = some element) :
+    list.find? (fun candidate => decide (key candidate = key element)) = some element :=
+  find?_key_of_getElem? sorted.nodup at_index
+
+/-- A list sorted in one module holds no identity of another. -/
+theorem apart (sorted : Sorted module ids) {other : IdScope}
+    (differ : other.disjoint module = true) : Apart other ids :=
+  fun _ member same => IdScope.excludes differ same (sorted.owns member)
+
+/-- The entry at a position of a library's own list is the one a search by its identity
+finds in the list that has the entries of the libraries under it first. -/
+theorem find?_append_own {α : Type} {key : α → Resolved.DeclarationId} {base own : List α}
+    (apart : Apart module (base.map key)) (sorted : Sorted module (own.map key))
+    {index : Nat} {element : α} (at_index : own[index]? = some element) :
+    (base ++ own).find? (fun candidate => decide (key candidate = key element)) =
+      some element := by
+  have member : key element ∈ own.map key :=
+    List.mem_map_of_mem (List.mem_of_getElem? at_index)
+  rw [apart.find?_append (sorted.owns member)]
+  exact sorted.find? at_index
+
+/-- No identity occurs twice in a library's list put after the lists under it. -/
+theorem nodup_append {baseIds : List Resolved.DeclarationId} (baseNodup : baseIds.Nodup)
+    (apart : Apart module baseIds) (sorted : Sorted module ids) : (baseIds ++ ids).Nodup :=
+  List.nodup_append.mpr ⟨baseNodup, sorted.nodup, fun id inBase other inOwn same =>
+    apart id inBase (by rw [same]; exact sorted.owns inOwn)⟩
+
+end Sorted
+
+/-- A method's two indices in a single library, packed using a stride greater than every
+method index. The writer may interleave bodies of different implementations. -/
+def methodKeys (module : IdScope) (methods : List MethodDefinition) : List Nat :=
+  let stride := methods.foldl (fun n m => max n (m.id.methodIndex + 1)) 1
+  (methods.map (·.id)).map fun id => module.key id.implementation * stride + id.methodIndex
+
+/-- The identity and position checks for the lists actually published, in their given order. -/
+structure ProgramSorted (module : IdScope) (program : Program) : Prop where
+  functionModules : module.Covers (program.signatures.functions.map (·.id))
+  functionIndices : module.ordered ((program.signatures.functions.map (·.id)).map module.key) = true
+  traitModules : module.Covers (program.signatures.traits.map (·.id))
+  traitIndices : module.ordered ((program.signatures.traits.map (·.id)).map module.key) = true
+  implementationModules : module.Covers (program.signatures.implementations.map (·.id))
+  implementationIndices : module.ordered ((program.signatures.implementations.map (·.id)).map module.key) = true
+  dataTypeModules : module.Covers (program.signatures.dataTypes.map (·.id))
+  dataTypeIndices : module.ordered ((program.signatures.dataTypes.map (·.id)).map module.key) = true
+  contractModules : module.Covers (program.signatures.contracts.map (·.id))
+  contractIndices : module.ordered ((program.signatures.contracts.map (·.id)).map module.key) = true
+  definitionModules : module.Covers (program.functions.map (·.body.owner))
+  definitionIndices : module.ordered ((program.functions.map (·.body.owner)).map module.key) = true
+  methodModules : module.Covers (program.methods.map (·.id.implementation))
+  methodIndices : distinctKeys (methodKeys module program.methods) = true
 
 /-- No identity in a program's catalog lists is of the module: the program of the libraries
 under the module's library. -/
-structure ProgramApart (module : Workspace.ModuleId) (program : Program) : Prop where
+structure ProgramApart (module : IdScope) (program : Program) : Prop where
   functions : Apart module (program.signatures.functions.map (·.id))
   traits : Apart module (program.signatures.traits.map (·.id))
   implementations : Apart module (program.signatures.implementations.map (·.id))
   dataTypes : Apart module (program.signatures.dataTypes.map (·.id))
+  contracts : Apart module (program.signatures.contracts.map (·.id))
   definitions : Apart module (program.functions.map (·.body.owner))
   methods : Apart module (program.methods.map (·.id.implementation))
 
@@ -298,48 +348,46 @@ structure ProgramDistinct (program : Program) : Prop where
   traits : (program.signatures.traits.map (·.id)).Nodup
   implementations : (program.signatures.implementations.map (·.id)).Nodup
   dataTypes : (program.signatures.dataTypes.map (·.id)).Nodup
+  contracts : (program.signatures.contracts.map (·.id)).Nodup
   definitions : (program.functions.map (·.body.owner)).Nodup
   methods : (program.methods.map (·.id)).Nodup
 
 namespace ProgramSorted
 
-variable {module : Workspace.ModuleId} {program : Program}
+variable {module : IdScope} {program : Program}
 
 theorem functions (sorted : ProgramSorted module program) :
     Sorted module (program.signatures.functions.map (·.id)) :=
-  ⟨by simpa [List.map_map, Function.comp_def] using sorted.functionModules,
-    by simpa [List.map_map, Function.comp_def] using sorted.functionIndices⟩
+  ⟨sorted.functionModules, sorted.functionIndices⟩
 
 theorem traits (sorted : ProgramSorted module program) :
     Sorted module (program.signatures.traits.map (·.id)) :=
-  ⟨by simpa [List.map_map, Function.comp_def] using sorted.traitModules,
-    by simpa [List.map_map, Function.comp_def] using sorted.traitIndices⟩
+  ⟨sorted.traitModules, sorted.traitIndices⟩
 
 theorem implementations (sorted : ProgramSorted module program) :
     Sorted module (program.signatures.implementations.map (·.id)) :=
-  ⟨by simpa [List.map_map, Function.comp_def] using sorted.implementationModules,
-    by simpa [List.map_map, Function.comp_def] using sorted.implementationIndices⟩
+  ⟨sorted.implementationModules, sorted.implementationIndices⟩
 
 theorem dataTypes (sorted : ProgramSorted module program) :
     Sorted module (program.signatures.dataTypes.map (·.id)) :=
-  ⟨by simpa [List.map_map, Function.comp_def] using sorted.dataTypeModules,
-    by simpa [List.map_map, Function.comp_def] using sorted.dataTypeIndices⟩
+  ⟨sorted.dataTypeModules, sorted.dataTypeIndices⟩
+
+theorem contracts (sorted : ProgramSorted module program) :
+    Sorted module (program.signatures.contracts.map (·.id)) :=
+  ⟨sorted.contractModules, sorted.contractIndices⟩
 
 /-- The loaded bodies of the functions, by their owners. -/
 theorem definitions (sorted : ProgramSorted module program) :
     Sorted module (program.functions.map (·.body.owner)) :=
-  ⟨by simpa [List.map_map, Function.comp_def] using sorted.definitionModules,
-    by simpa [List.map_map, Function.comp_def] using sorted.definitionIndices⟩
+  ⟨sorted.definitionModules, sorted.definitionIndices⟩
 
 theorem methodIds (sorted : ProgramSorted module program) :
     (program.methods.map (·.id)).Nodup :=
   nodup_of_map (nodup_of_distinctKeys sorted.methodIndices)
 
 theorem methodModule (sorted : ProgramSorted module program) {id : Resolved.DeclarationId}
-    (member : id ∈ program.methods.map (·.id.implementation)) : id.moduleId = module := by
-  have h := List.mem_map_of_mem (f := Resolved.DeclarationId.moduleId) member
-  rw [List.map_map] at h
-  exact (List.mem_replicate.mp (sorted.methodModules ▸ h)).2
+    (member : id ∈ program.methods.map (·.id.implementation)) : module.Owns id :=
+  IdScope.owns_of_covers sorted.methodModules member
 
 /-- The function's entry at a position is the one a search by its identity finds. -/
 theorem function? (sorted : ProgramSorted module program) {index : Nat}
@@ -367,6 +415,11 @@ theorem dataType? (sorted : ProgramSorted module program) {index : Nat}
     program.signatures.dataType? signature.id = some signature :=
   sorted.dataTypes.find? at_index
 
+theorem contract? (sorted : ProgramSorted module program) {index : Nat} {signature : ProgramContractSignature}
+    (at_index : program.signatures.contracts[index]? = some signature) :
+    program.signatures.contract? signature.id = some signature :=
+  sorted.contracts.find? at_index
+
 /-- The loaded body at a position is the one a search by its owner finds. -/
 theorem definition? (sorted : ProgramSorted module program) {index : Nat}
     {definition : FunctionDefinition} (at_index : program.functions[index]? = some definition) :
@@ -376,15 +429,15 @@ theorem definition? (sorted : ProgramSorted module program) {index : Nat}
   sorted.definitions.find? at_index
 
 /-- A library's own program holds no identity of another module. -/
-theorem apart (sorted : ProgramSorted module program) {other : Workspace.ModuleId}
-    (differ : other ≠ module) : ProgramApart other program :=
+theorem apart (sorted : ProgramSorted module program) {other : IdScope}
+    (differ : other.disjoint module = true) : ProgramApart other program :=
   ⟨sorted.functions.apart differ, sorted.traits.apart differ,
-    sorted.implementations.apart differ, sorted.dataTypes.apart differ,
-    sorted.definitions.apart differ, fun _ h same => differ (same.symm.trans (sorted.methodModule h))⟩
+    sorted.implementations.apart differ, sorted.dataTypes.apart differ, sorted.contracts.apart differ,
+    sorted.definitions.apart differ, fun _ h same => IdScope.excludes differ same (sorted.methodModule h)⟩
 
 theorem distinct (sorted : ProgramSorted module program) : ProgramDistinct program :=
   ⟨sorted.functions.nodup, sorted.traits.nodup, sorted.implementations.nodup,
-    sorted.dataTypes.nodup, sorted.definitions.nodup, sorted.methodIds⟩
+    sorted.dataTypes.nodup, sorted.contracts.nodup, sorted.definitions.nodup, sorted.methodIds⟩
 
 end ProgramSorted
 
@@ -470,6 +523,11 @@ theorem dataType? (extend : base.Extends program) {id : Resolved.DeclarationId}
     program.signatures.dataType? id = some signature :=
   Solcore.Prove.Load.find?_of_prefix extend.dataTypes found
 
+theorem contract? (extend : base.Extends program) {id : Resolved.DeclarationId}
+    {signature : ProgramContractSignature} (found : base.signatures.contract? id = some signature) :
+    program.signatures.contract? id = some signature :=
+  Solcore.Prove.Load.find?_of_prefix extend.contracts found
+
 /-- The rules evidence is checked against: the builtin ones, then the catalog's. -/
 theorem resolutionRules (extend : base.Extends program) :
     base.signatures.resolutionRules <+: program.signatures.resolutionRules := by
@@ -512,7 +570,7 @@ namespace Solcore.Prove.Load
 open Solcore.Frontend
 open Solcore.SourceSemantics
 
-variable {module : Workspace.ModuleId} {base own : Program}
+variable {module : IdScope} {base own : Program}
 
 theorem ProgramApart.extend (lower : ProgramApart module base)
     (upper : ProgramApart module own) : ProgramApart module (base.extend own) :=
@@ -521,6 +579,7 @@ theorem ProgramApart.extend (lower : ProgramApart module base)
     by simpa only [Program.extend, List.map_append] using
       lower.implementations.append upper.implementations,
     by simpa only [Program.extend, List.map_append] using lower.dataTypes.append upper.dataTypes,
+    by simpa only [Program.extend, List.map_append] using lower.contracts.append upper.contracts,
     by simpa only [Program.extend, List.map_append] using
       lower.definitions.append upper.definitions,
     by simpa only [Program.extend, List.map_append] using lower.methods.append upper.methods⟩
@@ -535,6 +594,8 @@ theorem ProgramDistinct.extend (lower : ProgramDistinct base) (apart : ProgramAp
       sorted.implementations.nodup_append lower.implementations apart.implementations,
     by simpa only [Program.extend, List.map_append] using
       sorted.dataTypes.nodup_append lower.dataTypes apart.dataTypes,
+    by simpa only [Program.extend, List.map_append] using
+      sorted.contracts.nodup_append lower.contracts apart.contracts,
     by simpa only [Program.extend, List.map_append] using
       sorted.definitions.nodup_append lower.definitions apart.definitions, ?_⟩
   simp only [Program.extend, List.map_append, List.nodup_append]
@@ -576,6 +637,12 @@ theorem dataType?_extend (sorted : ProgramSorted module own) (apart : ProgramApa
     (at_index : own.signatures.dataTypes[index]? = some signature) :
     (base.extend own).signatures.dataType? signature.id = some signature :=
   sorted.dataTypes.find?_append_own apart.dataTypes at_index
+
+theorem contract?_extend (sorted : ProgramSorted module own) (apart : ProgramApart module base)
+    {index : Nat} {signature : ProgramContractSignature}
+    (at_index : own.signatures.contracts[index]? = some signature) :
+    (base.extend own).signatures.contract? signature.id = some signature :=
+  sorted.contracts.find?_append_own apart.contracts at_index
 
 /-- The loaded body at a position of the library's own list is the one a search of the
 library's program by its owner finds. -/

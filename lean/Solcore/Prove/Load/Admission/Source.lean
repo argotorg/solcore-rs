@@ -69,7 +69,13 @@ private def sourceFile? (roots : List System.FilePath) (origin : BodyOrigin) : I
 
 def admissionLocation (entry : Loaded) (name : String) (occurrence : Nat) (token : String)
     (sourceRoot : Option System.FilePath) : IO String := do
-  let some origin := entry.library.origins[name]? | return ""
+  let originalSpan := do
+    let p ← entry.positions[name]?
+    match ← p.nodes[occurrence]? with
+    | .statement n => some n.span
+    | .expression n => some n.span
+  let some origin := entry.library.origins[name]? | return originalSpan.elim "" fun s =>
+    s!" ({s.source.path}, bytes {s.startByte}–{s.endByte})"
   let index := origin.statementEnds.findIdx? (occurrence < ·)
   let context := match origin.generated, index with
     | some kind, _ => s!"generated {kind} for {origin.item}"
@@ -78,6 +84,9 @@ def admissionLocation (entry : Loaded) (name : String) (occurrence : Nat) (token
   let roots := sourceRoot.toList ++ entry.documentDir.toList.flatMap fun dir =>
     [dir, dir / "src", dir / "../../.." / "src"]
   if let some file ← sourceFile? roots origin then
+    if let some span := originalSpan then
+      if span.source.path == origin.path && span.startByte ≤ span.endByte && span.endByte ≤ file.content.utf8ByteSize then
+        return s!" ({sourceRange file span}, {context})"
     match statementLocations origin index token file with
     | [range] => return s!" ({range}, {context})"
     | [] => pure ()
