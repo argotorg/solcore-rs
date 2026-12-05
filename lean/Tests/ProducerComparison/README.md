@@ -1,0 +1,35 @@
+# Comparing source programs
+
+Set `SOLCORE` to the local compiler. The commands run from the repository root. Use
+`--std-root` if the compiler's std is outside its checkout.
+
+```sh
+python3 scripts/producer-comparison/run.py --structure-std
+python3 scripts/producer-comparison/run.py --check-observer
+python3 scripts/producer-comparison/run.py --project path/to/src --source-entry main.sol
+python3 scripts/producer-comparison/run.py
+python3 scripts/producer-comparison/run.py --case dirty-word
+python3 scripts/producer-comparison/run.py --replay .lake/producer-comparison/plant-storage.json
+```
+
+The structural command writes a body ledger and prints summaries by file and difference.
+It compares qualified identities, typed graph edges, form operands, types, binders and ordered
+requirements. Its named normalization erases source spans and numbers occurrences by a
+deterministic traversal of the roots. The tag summary is a separate measure. The std survey
+checks bodies under the heads the compiler profile can form. Project runs use the whole
+native checker and the ordinary SAIL reader. Projects default to the compiler's builtin
+profile. Use `--native-profile reachableStd` to supply the snapshot's std sources to the
+existing reach-pruned loader. A case selects that loader with `"nativeProfile":"reachableStd"`.
+
+A case specifies its source directory, source entry, qualified function, type arguments,
+ordered evidence, value arguments and initial frame. Calldata belongs to the frame.
+The optional `seconds` budget bounds each execution worker. The seed identifies
+the supplied concrete inputs. A replay carries the original source bytes, digests, inputs,
+document identities and both observations. See [the corpus](corpus/cases.json) for examples.
+
+State maps are recorded as changes from the common initial frame. The observer walks
+recognized native update closures to their initial functions and reads values through the
+final functions. Unknown representations produce an inconclusive result. `sailControl`
+deliberately changes the frame after execution to test the observer. The theorem
+`Solcore.Prove.Comparison.wholeState` gives the extensional criterion for comparing
+complete footprints.
