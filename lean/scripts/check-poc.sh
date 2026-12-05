@@ -2,47 +2,24 @@
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
-project="$root/examples/erc20"
 compiler=${SOLCORE:-/Users/y_nak/github.com/Y-Nak/solcore-lean/.upstream/prove-poc-20261204/wt/rs/target/debug/solcore}
 compiler=$(command -v -- "$compiler") || { echo "Set SOLCORE to the built solcore binary" >&2; exit 1; }
 compiler=$(cd -- "$(dirname -- "$compiler")" && pwd)/$(basename -- "$compiler")
-# A sibling of erc20 preserves the project's local Lake dependency.
-scratch=$(mktemp -d "$root/examples/.check-poc.XXXXXX")
-trap 'rm -rf -- "$scratch"' EXIT
 export LAKE_NO_CACHE=true
 unset SOLCORE_STD
-proofs="$scratch/proofs"
-expected="$project/proofs/.solcore"
-generated="$proofs/.solcore"
-log="$scratch/prove.log"
-
-(cd "$project" && tar --exclude './proofs/.lake' --exclude './proofs/.solcore' \
-    --exclude './proofs/lake-manifest.json' -cf - .) | (cd "$scratch" && tar -xf -)
 
 prove() { (cd "$scratch" && "$compiler" prove) >"$log" 2>&1; }
 unexpected() { cat "$log" >&2; echo "$*" >&2; exit 1; }
 
-TIMEFORMAT='clean solcore prove: %3R s'
-time { prove || unexpected 'clean project failed'; }
-diff -ru "$expected" "$generated"
-for module in Sol/Std Sol/Main Main Main/Every Main/Regression; do
-    test -s "$proofs/.lake/build/lib/lean/$module.olean"
-done
-# Search authored and generated inputs, including hidden files, independently of Lean warnings.
-if grep -rnw --exclude-dir=.lake -- sorry "$project"; then
-    echo 'unfinished proof in the project' >&2; exit 1
-else
-    status=$?; [[ $status == 1 ]] || exit "$status"
-fi
-echo 'generated files match and all project proofs built'
-
-results=(approve_returns mint_returns transferFrom_holder transferFrom_allowed transferFrom_insufficient)
-theorems=("${results[@]}" approve_every mint_every transferFrom_holder_every transferFrom_allowed_every transferFrom_insufficient_every)
-{
-    echo 'import Main'
-    printf '#print axioms MiniERC20.%s\n' "${theorems[@]}"
-} | (cd "$proofs" && lake env lean --stdin) > "$scratch/axioms" || { cat "$scratch/axioms" >&2; exit 1; }
-python3 - "$scratch/axioms" "${theorems[@]}" <<'PY'
+check_theorems() {
+    local -a results theorems
+    results=(approve_returns mint_returns transferFrom_holder transferFrom_allowed transferFrom_insufficient)
+    theorems=("${results[@]}" approve_every mint_every transferFrom_holder_every transferFrom_allowed_every transferFrom_insufficient_every)
+    {
+        echo 'import Main'
+        printf '#print axioms MiniERC20.%s\n' "${theorems[@]}"
+    } | (cd "$proofs" && lake env lean --stdin) > "$scratch/axioms" || { cat "$scratch/axioms" >&2; exit 1; }
+    python3 - "$scratch/axioms" "${theorems[@]}" <<'PY'
 import re, sys
 from pathlib import Path
 
@@ -59,9 +36,9 @@ for name in sys.argv[2:]:
 print(f"{len(sys.argv) - 2} theorem axiom lists checked: propext, Classical.choice, Quot.sound only")
 PY
 
-# Compare the complete binder telescope and result of each entry theorem to its
-# method theorem specialized at the loaded program.
-(cd "$proofs" && lake env lean --stdin) <<'LEAN'
+    # Compare the complete binder telescope and result of each entry theorem to its
+    # method theorem specialized at the loaded program.
+    (cd "$proofs" && lake env lean --stdin) <<'LEAN'
 import Main
 open Lean Meta Elab Command Solcore Solcore.Prove
 
@@ -84,7 +61,8 @@ check_entry_statement MiniERC20.transferFrom_holder MiniERC20.transferFrom_holde
 check_entry_statement MiniERC20.transferFrom_allowed MiniERC20.transferFrom_allowed_every
 check_entry_statement MiniERC20.transferFrom_insufficient MiniERC20.transferFrom_insufficient_every
 LEAN
-echo 'five entry statements match the method hypotheses and outcomes'
+    echo 'five entry statements match the method hypotheses and outcomes'
+}
 
 # Make one edit to a clean input, then require a Lean error inside the named
 # public theorem. A frontend error, a stale import or an unrelated failure fails the check.
@@ -144,18 +122,59 @@ else:
 PY
 }
 
-plant source approve_returns Approve 'allowance[msg_sender][usr] = amt;' 'allowance[msg_sender][usr] = uint256(0);'
-plant source mint_returns Mint 'totalSupply = Num.add(totalSupply, amount);' 'totalSupply = totalSupply;'
-plant source transferFrom_holder Transfer $'balances[dst] = balances[dst] + amt;\n        return true;' \
-    $'balances[dst] = balances[dst] + amt;\n        return src != msg_sender;'
-plant source transferFrom_allowed Transfer $'            allowance[src][msg_sender] -= amt;' \
-    '            allowance[src][msg_sender] -= uint256(0);'
-plant source transferFrom_insufficient Transfer '0x746f6b656e2f696e73756666696369656e742d62616c616e6365' \
-    '0x746f6b656e2f696e73756666696369656e742d62616c616e6364'
+check_plants() {
+    plant source approve_returns Approve 'allowance[msg_sender][usr] = amt;' 'allowance[msg_sender][usr] = uint256(0);'
+    plant source mint_returns Mint 'totalSupply = Num.add(totalSupply, amount);' 'totalSupply = totalSupply;'
+    plant source transferFrom_holder Transfer $'balances[dst] = balances[dst] + amt;\n        return true;' \
+        $'balances[dst] = balances[dst] + amt;\n        return src != msg_sender;'
+    plant source transferFrom_allowed Transfer $'            allowance[src][msg_sender] -= amt;' \
+        '            allowance[src][msg_sender] -= uint256(0);'
+    plant source transferFrom_insufficient Transfer '0x746f6b656e2f696e73756666696369656e742d62616c616e6365' \
+        '0x746f6b656e2f696e73756666696369656e742d62616c616e6364'
 
-plant statement approve_returns Approve '(.bool true)' '(.bool false)'
-plant statement mint_returns Mint '(afterMint s amount)' 's'
-plant statement transferFrom_holder Transfer '(.bool true)' '(.bool false)'
-plant statement transferFrom_allowed Transfer '(afterAllowed s src dst caller amount)' '(afterTransfer s src dst amount)'
-plant statement transferFrom_insufficient Transfer '(Evm.wordBytes insufficientBalance)' '(Evm.wordBytes Word.zero)'
-echo 'all ten plants rejected at their theorems'
+    plant statement approve_returns Approve '(.bool true)' '(.bool false)'
+    plant statement mint_returns Mint '(afterMint s amount)' 's'
+    plant statement transferFrom_holder Transfer '(.bool true)' '(.bool false)'
+    plant statement transferFrom_allowed Transfer '(afterAllowed s src dst caller amount)' '(afterTransfer s src dst amount)'
+    plant statement transferFrom_insufficient Transfer '(Evm.wordBytes insufficientBalance)' '(Evm.wordBytes Word.zero)'
+    echo 'all ten plants rejected at their theorems'
+}
+
+check_project() (
+    project="$root/examples/$1"
+    test_module=$2
+    echo "Checking examples/$1"
+    # A sibling preserves the project's local Lake dependency.
+    scratch=$(mktemp -d "$root/examples/.check-poc.XXXXXX")
+    trap 'rm -rf -- "$scratch"' EXIT
+    proofs="$scratch/proofs"
+    expected="$project/proofs/.solcore"
+    generated="$proofs/.solcore"
+    log="$scratch/prove.log"
+
+    (cd "$project" && tar --exclude './proofs/.lake' --exclude './proofs/.solcore' \
+        --exclude './proofs/lake-manifest.json' -cf - .) | (cd "$scratch" && tar -xf -)
+
+    TIMEFORMAT='clean solcore prove: %3R s'
+    time { prove || unexpected 'clean project failed'; }
+    diff -ru "$expected" "$generated"
+    for module in Sol/Std Sol/Main Main Main/Every Main/Regression "Main/$test_module"; do
+        test -s "$proofs/.lake/build/lib/lean/$module.olean"
+    done
+    # Search authored and generated inputs, including hidden files, independently of Lean warnings.
+    if grep -rnw --exclude-dir=.lake -- sorry "$project"; then
+        echo 'unfinished proof in the project' >&2; exit 1
+    else
+        status=$?; [[ $status == 1 ]] || exit "$status"
+    fi
+    echo 'generated files match and all project proofs built'
+    check_theorems
+    if [[ $1 == erc20 ]]; then check_plants; fi
+)
+
+# Both packages elaborate these same proofs against their own generated Sol.Main.
+for file in Main.lean Main/{Approve,Calls,Every,Fields,Mint,Regression,State,Transfer}.lean; do
+    cmp "$root/examples/erc20/proofs/$file" "$root/examples/erc20-public/proofs/$file"
+done
+check_project erc20-public Surface
+check_project erc20 Fallback
