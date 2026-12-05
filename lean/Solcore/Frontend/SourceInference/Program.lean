@@ -1,4 +1,4 @@
-import Solcore.Frontend.SourceInference.Expression
+import Solcore.Frontend.SourceInference.UninitializedLocals
 
 /-!
 # Whole-program inference
@@ -1351,9 +1351,21 @@ def nonFinalReturnInExpr : Nat → Syntax.Expr → Option Syntax.SourceSpan
       | .literal _ | .identifier _ | .proxy _ _ | .error => none
 end
 
-private def checkFunctionBodyResult (environment : ProgramEnvironment)
+private def finalizeFullSource (context : Context) (type : Ty) (state : State) (roots : List NodeId) :
+    Except Error Result := do
+  let result ← Detail.finalize context type state roots
+  let after ← Detail.completeLocals context {state with
+    nodes := result.typedSource.nodes
+    inputs := result.typedSource.inputs}
+  let source := {result.typedSource with nodes := after.nodes}
+  Detail.validateSourceGraph source
+  Detail.validateSourceExpressionTypeFormation context source
+  return {result with typedSource := source}
+
+private def checkFunctionBodyResult [profile : Detail.StatementInferenceProfile] (environment : ProgramEnvironment)
     (signatures : ProgramSignatures) (signature : ProgramFunctionSignature)
-    (fuel : Nat) : Except Error Result := do
+    (fuel : Nat) (finish : Context → Ty → State → List NodeId → Except Error Result := Detail.finalize) :
+    Except Error Result := do
   let declaration ← match functionDeclaration? environment signature with
     | some declaration => pure declaration
     | none => throw (.malformedFunctionType signature.id)
@@ -1373,8 +1385,7 @@ private def checkFunctionBodyResult (environment : ProgramEnvironment)
   let body ← Detail.inferStatementsFuel fuel context signature.source.value.body.value
     expected state
   let state ← Detail.unify body.state body.type expected
-  Detail.finalize context expected state
-    (body.statements.map NodeId.statement)
+  finish context expected state (body.statements.map NodeId.statement)
 
 private def checkedFunctionOfResult (signature : ProgramFunctionSignature)
     (result : Result) : CheckedFunction := {
@@ -1393,6 +1404,14 @@ def checkFunctionBody (environment : ProgramEnvironment)
     (fuel : Nat := 1024) : Except Error CheckedFunction := do
   let result ← checkFunctionBodyResult environment signatures signature fuel
   pure (checkedFunctionOfResult signature result)
+
+/-- Check a parsed body with assembly and inferred, monomorphic uninitialized locals.
+Method callers pass their ordinary synthetic function signature. -/
+def checkFullSourceFunctionBody (environment : ProgramEnvironment)
+    (signatures : ProgramSignatures) (signature : ProgramFunctionSignature)
+    (fuel : Nat := 1024) : Except Error CheckedFunction := do
+  let result ← @checkFunctionBodyResult ⟨true⟩ environment signatures signature fuel finalizeFullSource
+  return checkedFunctionOfResult signature result
 
 /-- A successful body check retains the declaration identity of its input
 signature. -/

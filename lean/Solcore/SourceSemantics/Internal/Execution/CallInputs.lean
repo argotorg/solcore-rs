@@ -1636,7 +1636,7 @@ theorem statement {fuel : Nat} {context : SourceInference.Context}
     cases form : source.value <;> simp only [form, bind, Except.bind] at accepted
     all_goals repeat' first | split at accepted
     all_goals try cases accepted
-    all_goals try simp_all only [pure_ok, throw_ne_ok]
+    all_goals try simp_all only [pure_ok, compiler_bareLocal, reduceCtorEq]
     all_goals try subst_vars
     all_goals try have exprBinders := expression_binders (by assumption)
     all_goals try have exprNext := inferExprFuel_nextLocal_le (by assumption)

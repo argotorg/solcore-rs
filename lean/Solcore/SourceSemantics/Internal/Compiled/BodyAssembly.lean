@@ -1915,7 +1915,7 @@ theorem statementRooted_step_of_for_for
       cases annotation with
       | none =>
         have success := boundary.accepted
-        simp [Detail.inferStatementFuel, form, bind, Except.bind, throw] at success
+        simp [Detail.inferStatementFuel, form, bind, Except.bind] at success
       | some sourceType => exact statement_annotatedUninitialized checked form boundary
     | some source =>
       obtain ⟨occurrence, childEq, contextEq, initialEq, resultEq⟩ :=

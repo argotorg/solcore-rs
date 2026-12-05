@@ -334,11 +334,6 @@ private theorem exceptPure_eq_ok {epsilon alpha : Type} (value result : alpha) :
     ((pure value : Except epsilon alpha) = .ok result) ↔ value = result :=
   by change (Except.ok value = Except.ok result) ↔ value = result; simp
 
-private theorem exceptThrow_ne_ok {epsilon alpha : Type} (error : epsilon) (value : alpha) :
-    (throw error : Except epsilon alpha) ≠ .ok value := by
-  intro impossible
-  cases impossible
-
 /-- Every visible binder older than this statement's allocator boundary was
 already visible on entry. Nested lexical scopes cannot resurrect a retired ID. -/
 theorem statement {fuel : Nat} {context : Context} {statement : Syntax.Statement}
@@ -353,7 +348,7 @@ theorem statement {fuel : Nat} {context : Context} {statement : Syntax.Statement
       cases form : statement.value <;> simp only [form, bind, Except.bind] at accepted
       all_goals repeat' first | split at accepted
       all_goals try cases accepted
-      all_goals try simp_all only [exceptPure_eq_ok, exceptThrow_ne_ok]
+      all_goals try simp_all only [compiler_annotatedLocal, exceptPure_eq_ok]
       all_goals try subst_vars
       all_goals try have exprBinders := expression_binders (by assumption)
       all_goals try have exprNext := inferExprFuel_nextLocal_le (by assumption)

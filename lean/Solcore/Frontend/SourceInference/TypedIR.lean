@@ -510,8 +510,8 @@ inductive StatementForm where
   | breakStmt
   | continueStmt
   /-- An assembly block. `locals` are the source locals the block may name: the block's
-  `Var.source i` is the `i`-th of them. No source text produces this form: inference refuses
-  `assembly`, and a loaded program is where it comes from. -/
+  `Var.source i` is the `i`-th of them. Full-source inference and the SAIL document reader
+  both construct this form. -/
   | assembly (locals : List Resolved.LocalId) (block : Solcore.Evm.Yul.Block)
   deriving Repr, BEq, DecidableEq
 
