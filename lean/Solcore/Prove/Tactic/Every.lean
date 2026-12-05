@@ -1,4 +1,5 @@
-import Solcore.Prove.Determinism.Evaluator
+import Solcore.Prove.Determinism.Terminal.Agreement
+import Solcore.Prove.Determinism.Terminal.Observation
 
 /-! State-level outcomes for all source runs from an external entry. -/
 namespace Solcore.Prove
@@ -39,8 +40,34 @@ theorem Reverts.atEntry (spec : Reverts p body dict args initial data) :
     reverts_at_heap catalog frame admitted spec (h := ⟨[], initial⟩) rfl rfl
   exact ⟨⟨reason, k, run, bytes⟩, excluded⟩
 
+/-- Lift an evaluator terminal witness at the external entry to all source runs. -/
+theorem TerminalWitness.atEntry (spec : TerminalWitness p body dict args initial want) :
+    EntryTerminal p body dict args initial want := by
+  obtain ⟨r, k, found, obs⟩ := spec
+  have same := fun {why after} (bad : BodyFaults p body dict ⟨[], initial⟩ args why after) =>
+    invokeBody_faults_every catalog frame admitted rfl found bad
+  refine ⟨⟨r, k, invokeBody_faults found, obs⟩, ?_, invokeBody_faults_noSuccess catalog frame admitted rfl found⟩
+  intro _ _ _ _ first second
+  obtain ⟨rfl, rfl⟩ := same first
+  obtain ⟨rfl, rfl⟩ := same second
+  exact ⟨rfl, rfl⟩
+
+theorem Outputs.atEntry (spec : Outputs p body dict args initial bytes final) :
+    EntryOutputs p body dict args initial bytes final := by
+  obtain ⟨k, found, state⟩ := spec ⟨[], initial⟩ rfl
+  exact TerminalWitness.atEntry catalog frame admitted ⟨_, k, found, rfl, state⟩
+
+theorem Reverts.atEntryExact (spec : Reverts p body dict args initial bytes) :
+    EntryRevertsExact p body dict args initial bytes :=
+  spec.terminalWitness.atEntry catalog frame admitted
+
+theorem Stops.atEntry (spec : Stops p body dict args initial final) :
+    EntryStops p body dict args initial final := by
+  obtain ⟨k, found, state⟩ := spec ⟨[], initial⟩ rfl
+  exact TerminalWitness.atEntry catalog frame admitted ⟨_, k, found, rfl, state⟩
+
 namespace Tactic
 export Determinism (returns_every returns_every_heap returns_every_entry reverts_noSuccess reverts_at_heap
-  invokeBody_returns_every invokeBody_faults_noSuccess)
+  invokeBody_returns_every invokeBody_faults_noSuccess invokeBody_faults_every)
 end Tactic
 end Solcore.Prove

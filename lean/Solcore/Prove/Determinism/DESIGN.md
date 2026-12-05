@@ -1,6 +1,6 @@
 # Determinism of source execution
 
-For an admitted program and entry, a successful run fixes its result and the entire final heap and excludes every fault. The starting heap and argument values must also be admitted. `program_determines` packages both conclusions. `successFamily` and `exclusionFamily` expose the corresponding statements for expressions, statements, calls, bodies and their companion judgments. They compare all outputs, including contexts, environments and control outcomes. A revert specification gives a fault with the stated bytes and rules out every success.
+For an admitted program and entry, a successful run fixes its result and the entire final heap and excludes every fault. The starting heap and argument values must also be admitted. `program_determines` packages both conclusions. `successFamily` and `exclusionFamily` expose the corresponding statements for expressions, statements, calls, bodies and their companion judgments. They compare all outputs, including contexts, environments and control outcomes. When the evaluator reports a fault, every fault derivation from that input has its reason and whole final heap.
 
 ## Admission
 
@@ -18,6 +18,8 @@ A successful mapping read supplies the key's runtime type. A direct requirement 
 
 ## Using the result
 
-`invokeBody_returns_every` compares every source invocation from the given heap to the evaluator's value and final heap and excludes all faults. `invokeBody_faults_noSuccess` excludes every successful invocation after an evaluator fault. Both take the loaded catalog, the body's admitted frame, admitted arguments and an admitted starting heap.
+`invokeBody_returns_every` compares every source invocation from the given heap to the evaluator's value and final heap and excludes all faults. `invokeBody_faults_noSuccess` excludes every successful invocation after an evaluator fault. `invokeBody_faults_every` compares every source fault to a reported evaluator fault. The proof uses the evaluator's fixed-point induction, the successful-prefix comparisons and the deterministic primitive halts. All three theorems take the loaded catalog, an admitted body frame, admitted arguments and an admitted starting heap.
 
-`Returns.atEntry` and `Reverts.atEntry` specialize these conclusions to the external entry heap with empty cells. For an arbitrary admitted initial heap, `returns_every_heap` gives the shared whole heap and `reverts_at_heap` preserves the evaluator's particular fault witness. These theorems take the catalog and frame admission directly. The five ERC20 entry theorems discharge them with `Sol.Main.faultCatalog`.
+At the empty-cell entry heap, `Returns.atEntry` compares each success and excludes faults. `Reverts.atEntry` witnesses a revert and excludes successes. For an arbitrary admitted initial heap, `returns_every_heap` gives the shared whole heap and `reverts_at_heap` gives the evaluator's particular fault witness.
+
+`Outputs.atEntry`, `Reverts.atEntryExact` and `Stops.atEntry` take the catalog, body frame admission, argument admission and a state-level evaluator specification. `TerminalWitness.atEntry` also accepts a witness just at the empty-cell heap. `every_terminal` gives the bytes and final EVM state for RETURN, the revert bytes for REVERT, or the final EVM state for STOP. `agrees` compares the complete final heaps, including private cells.
