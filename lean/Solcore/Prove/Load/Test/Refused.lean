@@ -11,25 +11,25 @@ open Solcore.Frontend
 open Solcore.Prove.Load
 open Solcore.SourceSemantics
 
-/-- error: fixtures/planted-format.k.json: the document's format is solcore.k/2, not solcore.k/1 -/
+/-- error: fixtures/planted-format.sail.json: the document's format is solcore.sail/2, not solcore.sail/1 -/
 #guard_msgs in
-solcore_load Planted from "fixtures/planted-format.k.json" hash "planted-format"
+solcore_load Planted from "fixtures/planted-format.sail.json" hash "planted-format"
 
 /--
-error: the document's hash is 4c5d09ee1c9aca71d3e71004063ec31542444b15d0016424829db1b848c9e461
+error: the document's hash is 8d4bc183679b81843d1073acefc27399b54077f0749d4590f6fc0d470d83fd74
 -/
 #guard_msgs in
-solcore_load Planted from "../../Std/std.k.json"
-  hash "4c5d09ee1c9aca71d3e71004063ec31542444b15d0016424829db1b848c9e460"
+solcore_load Planted from "../../Std/std.sail.json"
+  hash "8d4bc183679b81843d1073acefc27399b54077f0749d4590f6fc0d470d83fd70"
 
-/-- error: fixtures/planted-dangling.k.json: std:t.f: no definition is named std:t.missing -/
+/-- error: fixtures/planted-dangling.sail.json: std:t.f: no definition is named std:t.missing -/
 #guard_msgs in
-solcore_load Planted from "fixtures/planted-dangling.k.json" hash "planted-dangling"
+solcore_load Planted from "fixtures/planted-dangling.sail.json" hash "planted-dangling"
 
-/-- error: fixtures/128minierc20.k.json: it depends on library std, which is not loaded -/
+/-- error: fixtures/128minierc20.sail.json: it depends on library std, which is not loaded -/
 #guard_msgs in
-solcore_load Planted from "fixtures/128minierc20.k.json"
-  hash "90f94b2375cc94077e48a4a5c7d4556b293f7e688dff9dbf86581e92f9b086ff"
+solcore_load Planted from "fixtures/128minierc20.sail.json"
+  hash "3dda22c301598d30bdbc1f504dda000564b6c82a3dc44c45cc43f62c7ff56b15"
 
 /-- error: no library is loaded as Planted -/
 #guard_msgs in
@@ -42,16 +42,16 @@ solcore_load Planted from "fixtures/128minierc20.k.json"
 solcore_load_prelude Again
 
 /--
-error: fixtures/planted-prelude.k.json: library prelude is the loader's own and is not loaded
+error: fixtures/planted-prelude.sail.json: library prelude is the loader's own and is not loaded
 from a document
 -/
 #guard_msgs in
-solcore_load Again from "fixtures/planted-prelude.k.json" hash "planted-prelude"
+solcore_load Again from "fixtures/planted-prelude.sail.json" hash "planted-prelude"
 
 /-! A small document loads under any namespace, on the prelude, and a second document of the
 same library is refused. -/
 
-solcore_load Planted from "fixtures/planted-small.k.json" hash "planted-small"
+solcore_load Planted from "fixtures/planted-small.sail.json" hash "planted-small"
 
 example : Planted.program = Sol.Prelude.program.extend Planted.own := rfl
 example : Planted.own.signatures.functions = [Planted.t.f.signature, Planted.t.g.signature] := rfl
@@ -63,21 +63,21 @@ example : Planted.program.methods = Sol.Prelude.program.methods := rfl
 #guard_msgs in
 #solcore_left_out Planted
 
-/-- error: fixtures/planted-dangling.k.json: library std is already loaded -/
+/-- error: fixtures/planted-dangling.sail.json: library std is already loaded -/
 #guard_msgs in
-solcore_load Again from "fixtures/planted-dangling.k.json" hash "planted-dangling"
+solcore_load Again from "fixtures/planted-dangling.sail.json" hash "planted-dangling"
 
 /-! A document written against another hash of the loaded library is refused; one written
 against the loaded one loads on it. -/
 
 /--
-error: fixtures/planted-dependency.k.json: it was written against library std of hash 0000;
+error: fixtures/planted-dependency.sail.json: it was written against library std of hash 0000;
 the one loaded has hash planted-small
 -/
 #guard_msgs in
-solcore_load Planted.Main from "fixtures/planted-dependency.k.json" hash "planted-dependency"
+solcore_load Planted.Main from "fixtures/planted-dependency.sail.json" hash "planted-dependency"
 
-solcore_load Planted.Main from "fixtures/planted-main.k.json" hash "planted-main"
+solcore_load Planted.Main from "fixtures/planted-main.sail.json" hash "planted-main"
 
 example : Planted.Main.program = Planted.program.extend Planted.Main.own := rfl
 example : Planted.program.Extends Planted.Main.program := Planted.Main.extends
@@ -102,7 +102,7 @@ example : ProgramDistinct Planted.Main.program := Planted.Main.distinct
 of `invokable` at a function type is the prelude's impl of the type's parameter count, and a
 function of more parameters than the prelude has impls for is refused with that reason. -/
 
-solcore_load Planted.Lib from "fixtures/planted-invokable.k.json" hash "planted-invokable"
+solcore_load Planted.Lib from "fixtures/planted-invokable.sail.json" hash "planted-invokable"
 
 example : Planted.Lib.module = externalModule "lib" rfl := rfl
 example : Planted.Lib.module ≠ Sol.Prelude.module := Planted.Lib.module_ne
@@ -133,7 +133,7 @@ example : Planted.Lib.program.signatures.implementation? Sol.Prelude.invokable2.
 `Top` over `Mid` over `Base`; `Top`'s impl at `word` comes first in the document, before the
 impl its `supers` name. -/
 
-solcore_load Planted.Sup from "fixtures/planted-supers.k.json" hash "planted-supers"
+solcore_load Planted.Sup from "fixtures/planted-supers.sail.json" hash "planted-supers"
 
 /--
 info: impl sup:t.impl#Top<S>: superclass evidence refused by the writer: it depends on the use

@@ -1,8 +1,8 @@
 import Solcore.Prove.Std.Laws
 
 -- An independently loaded contract using the public std library.
-solcore_load Sol.Ownable from "../../Load/Test/fixtures/ownable.k.json"
-  hash "f615afe147779dc69876a8b220550b2687ad275ba1157d77d1e7024abf0ba59a"
+solcore_load Sol.Ownable from "../../Load/Test/fixtures/ownable.sail.json"
+  hash "1e6a75e0652ffc6529d307c433161a2e44ac047d46be4845266575c7c5116100"
 
 namespace Solcore.Prove.Tactic.Test.SecondContract
 open StdLaws SourceSemantics Dynamic Eval

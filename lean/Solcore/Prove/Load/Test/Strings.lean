@@ -1,7 +1,7 @@
 import Solcore.Prove.Load.Test.Reader
 import Solcore.Prove.Determinism.Checks
 
-/-! String conversions and first-class intrinsic references in small in-memory K documents. -/
+/-! String conversions and first-class intrinsic references in small in-memory SAIL documents. -/
 
 namespace Solcore.Prove.Load.Test.Strings
 
@@ -32,7 +32,7 @@ private def convert (target operand : Json) := json% {
     ty: {fn: {params: [$(raw)], ret: $(target)}}, evidence: $(builtin target)}}
 
 private def document (library : String) (functions : List Json) (adts traits deps : List Json := []) :=
-  json% {format: "solcore.k/1", library: $(library), hash: "test", depends: $(deps),
+  json% {format: "solcore.sail/1", library: $(library), hash: "test", depends: $(deps),
     adts: $(adts), traits: $(traits), impls: [], functions: $(functions), contracts: []}
 
 private def project (std : Library) (functions : List Json) (adts traits : List Json := []) :=
@@ -125,8 +125,8 @@ private def expectBad {α : Type} (result : D α) (fragments : List String) : D 
   | .error (.bad message) =>
       unless fragments.all (fun fragment => message.contains fragment) do
         bad s!"expected {fragments} in {message}"
-  | .error (.form message) => bad s!"expected malformed K, got an omission: {message}"
-  | .ok _ => bad s!"expected malformed K mentioning {fragments}"
+  | .error (.form message) => bad s!"expected a malformed SAIL document, got an omission: {message}"
+  | .ok _ => bad s!"expected a malformed SAIL document mentioning {fragments}"
 
 private def checkRefusals (f : Fixtures) : D Unit := do
   let failing (ty e : Json) := project f.std [function "sample:bad" ty e]

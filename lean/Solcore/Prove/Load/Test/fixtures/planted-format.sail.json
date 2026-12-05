@@ -1,8 +1,8 @@
 {
- "format": "solcore.k/1",
- "library": "prelude",
+ "format": "solcore.sail/2",
+ "library": "std",
  "compiler": "planted",
- "hash": "planted-prelude",
+ "hash": "planted-format",
  "sources": [],
  "depends": [],
  "adts": [],

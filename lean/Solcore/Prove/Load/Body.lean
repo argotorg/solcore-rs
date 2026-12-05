@@ -2,7 +2,7 @@ import Solcore.Prove.Load.Catalog
 import Solcore.Prove.Load.Assembly
 
 /-!
-# Loading K documents: bodies
+# Loading SAIL documents: bodies
 
 A function's body as a `BodyDefinition`: the table of typed nodes, numbered in the order they
 are met (a node before its children, so node `k` of the table has occurrence `k`), and the
@@ -133,7 +133,7 @@ structure BodyContext where
 structure BodyState where
   nodes : Array Node := #[]
   ledger : Array SolvedRequirement := #[]
-  /-- Exclusive node counts after each outer K statement, including expanded sugar. -/
+  /-- Exclusive node counts after each outer SAIL statement, including expanded sugar. -/
   statementEnds : Array Nat := #[]
   /-- The types of the source binders in the current lexical scope. -/
   types : Std.HashMap Nat Ty := {}

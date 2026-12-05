@@ -1,13 +1,13 @@
 {
- "format": "solcore.k/1",
+ "format": "solcore.sail/1",
  "library": "main",
  "compiler": "solcore-rs 0.1.0-alpha",
- "hash": "90f94b2375cc94077e48a4a5c7d4556b293f7e688dff9dbf86581e92f9b086ff",
+ "hash": "3dda22c301598d30bdbc1f504dda000564b6c82a3dc44c45cc43f62c7ff56b15",
  "sources": [
   {"module":["main"],"path":"main.sol","hash":"12434a240a744c905a3eea8ed6d003d086fd0966f25a87df9526416fb30a727f"}
  ],
  "depends": [
-  {"library":"std","hash":"4c5d09ee1c9aca71d3e71004063ec31542444b15d0016424829db1b848c9e461"}
+  {"library":"std","hash":"8d4bc183679b81843d1073acefc27399b54077f0749d4590f6fc0d470d83fd74"}
  ],
  "adts": [
   {"name":"main:main.DispatchNameTy_MiniERC20_run","typeParams":[],"derives":[],"ctors":[]}

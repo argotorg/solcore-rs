@@ -26,8 +26,8 @@ elab "plant_admission " id:ident " from " path:str &" hash " hash:str : command 
     return (name, { f with body })
   Project.loadDocument id { doc with library.definitions := definitions }
 
-plant_admission Planted from ".solcore/Sol/main.k.json"
-  hash "90f94b2375cc94077e48a4a5c7d4556b293f7e688dff9dbf86581e92f9b086ff"
+plant_admission Planted from ".solcore/Sol/main.sail.json"
+  hash "3dda22c301598d30bdbc1f504dda000564b6c82a3dc44c45cc43f62c7ff56b15"
 
 run_cmd do
   if (← getEnv).contains `Planted.faultCatalog then

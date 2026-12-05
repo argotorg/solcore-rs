@@ -3,9 +3,9 @@ import Solcore.Prove.Load.PreludeDocument
 import Solcore.Prove.Load.Lookup
 
 /-!
-# Loading K documents: the command
+# Loading SAIL documents: the command
 
-`solcore_load <Namespace> from "<file>" hash "<hash>"` reads a K document while the file that
+`solcore_load <Namespace> from "<file>" hash "<hash>"` reads a SAIL document while the file that
 holds the command is elaborated and adds, under the namespace, a constant for each
 definition's identity, signature, ledger, source and body, the library's program, and the
 facts that its numbering holds (`Numbered`, `ProgramSorted`, and over the libraries under it
@@ -270,7 +270,7 @@ structure Loaded where
   /-- Each identity's placeholder with its constant: the library's and those of the library
   under it. -/
   ids : Array (Name × Name)
-  /-- Directory of the K document, used to locate a project's source for diagnostics. -/
+  /-- Directory of the SAIL document, used to locate a project's source for diagnostics. -/
   documentDir : Option System.FilePath := none
 
 initialize libraries : SimplePersistentEnvExtension Loaded (Array Loaded) ←
@@ -505,8 +505,8 @@ def readDocument (path hash : TSyntax `str) : CommandElabM Document := do
     | .ok json => pure json
     | .error error => fail error
   let format ← ofD (stringField json "format")
-  unless format = "solcore.k/1" do
-    fail s!"the document's format is {format}, not solcore.k/1"
+  unless format = "solcore.sail/1" do
+    fail s!"the document's format is {format}, not solcore.sail/1"
   let documentHash ← ofD (stringField json "hash")
   unless hash.getString = documentHash do
     throwErrorAt hash "the document's hash is {documentHash}"
@@ -534,8 +534,8 @@ def load (id : Ident) (path hash : TSyntax `str) : CommandElabM Unit := do
   (← readDocument path hash).register id
 
 /--
-`solcore_load L from "doc.k.json" hash "…"` adds the K document as a program under `L`. The
-document must be of the format `solcore.k/1` and state that hash, and the library it depends
+`solcore_load L from "doc.sail.json" hash "…"` adds the SAIL document as a program under `L`. The
+document must be of the format `solcore.sail/1` and state that hash, and the library it depends
 on must be loaded, at the hash the document was written against.
 -/
 elab "solcore_load " id:ident " from " path:str &" hash " stated:str : command =>

@@ -12,9 +12,9 @@ mkdir -p "$generated"
 cp "$fixture"/{lakefile.toml,lean-toolchain,Main.lean} "$proofs/"
 
 reset_build() {
-    # K documents are not Lake inputs, so give each failure a fresh project build.
+    # SAIL documents are not Lake inputs, so give each failure a fresh project build.
     rm -rf -- "$proofs/.lake/build"
-    cp "$fixture/.solcore/Sol/"{Std.lean,Main.lean,std.k.json,main.k.json} "$generated/"
+    cp "$fixture/.solcore/Sol/"{Std.lean,Main.lean,std.sail.json,main.sail.json} "$generated/"
 }
 
 build() {
@@ -80,13 +80,13 @@ regenerate='Rerun `solcore prove` to regenerate the document and its loader, inc
 reset_build
 sed "s/$std_hash/$wrong_hash/" "$fixture/.solcore/Sol/Std.lean" >"$generated/Std.lean"
 sed "s/^ \"hash\": \"$std_hash\"/ \"hash\": \"$wrong_hash\"/" \
-    "$fixture/.solcore/Sol/std.k.json" >"$generated/std.k.json"
+    "$fixture/.solcore/Sol/std.sail.json" >"$generated/std.sail.json"
 expect_failure 'mismatched std' "The project's std hash is $wrong_hash" \
     "std with hash $std_hash" 'Use a compiler std that matches this solcore-lean checkout'
 
 reset_build
 sed "s/^ \"hash\": \"[0-9a-f]*\"/ \"hash\": \"$wrong_hash\"/" \
-    "$fixture/.solcore/Sol/main.k.json" >"$generated/main.k.json"
+    "$fixture/.solcore/Sol/main.sail.json" >"$generated/main.sail.json"
 expect_failure 'mismatched main document' "the document's hash is $wrong_hash" "$regenerate"
 
 reset_build

@@ -1,7 +1,7 @@
 import Solcore.Prove.Load.Library
 
 /-!
-# Loading K documents: the prelude
+# Loading SAIL documents: the prelude
 
 The prelude is a library of the loader's own, which every loaded program extends. It holds
 what solcore-rs has as builtins and the semantics does not need as builtins:
@@ -14,7 +14,7 @@ what solcore-rs has as builtins and the semantics does not need as builtins:
   it (unit, `a1`, or right-nested pairs), and its `invoke` takes `args` apart by one pattern
   and calls `self` at its `n` arguments.
 
-It is written here as a K document and read by `readLibrary` as any other, so its signatures
+It is written here as a SAIL document and read by `readLibrary` as any other, so its signatures
 and bodies pass the same checks. The impls' heads overlap as types; evidence names its impl,
 and the reader picks the impl of a function type by the number of its parameters.
 -/
@@ -132,10 +132,10 @@ end PreludeDocument
 /-- What stands for the prelude's hash; no document states it. -/
 def preludeHash : String := "solcore-lean prelude 1"
 
-/-- The prelude as a K document. -/
+/-- The prelude as a SAIL document. -/
 def preludeDocument : Json :=
   let counts := List.range (invokableBound + 1)
-  PreludeDocument.object [("format", "solcore.k/1"), ("library", preludeName),
+  PreludeDocument.object [("format", "solcore.sail/1"), ("library", preludeName),
     ("compiler", "solcore-lean"), ("hash", preludeHash),
     ("sources", PreludeDocument.array []), ("depends", PreludeDocument.array []),
     ("adts", PreludeDocument.array [PreludeDocument.sum]),

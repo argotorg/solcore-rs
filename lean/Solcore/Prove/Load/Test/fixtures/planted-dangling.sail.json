@@ -1,8 +1,8 @@
 {
- "format": "solcore.k/1",
+ "format": "solcore.sail/1",
  "library": "std",
  "compiler": "planted",
- "hash": "planted-small",
+ "hash": "planted-dangling",
  "sources": [],
  "depends": [],
  "adts": [],
@@ -39,69 +39,7 @@
       "k": "call",
       "callee": {
        "k": "fn",
-       "name": "std:t.g",
-       "evidence": [],
-       "ty": {
-        "fn": {
-         "params": [
-          {
-           "builtin": "word"
-          }
-         ],
-         "ret": {
-          "builtin": "word"
-         }
-        }
-       }
-      },
-      "args": [
-       {
-        "k": "param",
-        "index": 0,
-        "name": "l",
-        "ty": {
-         "builtin": "word"
-        }
-       }
-      ],
-      "ty": {
-       "builtin": "word"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "name": "std:t.g",
-   "origin": {
-    "source": {
-     "module": [
-      "t"
-     ]
-    }
-   },
-   "typeParams": [],
-   "preds": [],
-   "params": [
-    {
-     "name": "l",
-     "ty": {
-      "builtin": "word"
-     },
-     "comptime": false
-    }
-   ],
-   "ret": {
-    "builtin": "word"
-   },
-   "body": [
-    {
-     "k": "return",
-     "value": {
-      "k": "call",
-      "callee": {
-       "k": "fn",
-       "name": "std:t.g",
+       "name": "std:t.missing",
        "evidence": [],
        "ty": {
         "fn": {

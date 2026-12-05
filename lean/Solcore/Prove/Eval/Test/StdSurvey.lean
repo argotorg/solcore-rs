@@ -29,8 +29,13 @@ def report (label : String) (all : List (String × List Finding)) : IO Unit := d
 #eval show Lean.CoreM Unit from do
   let ps ← programs
   let std := rows ps.std
-  report "std, own" (std.filter (·.1.startsWith "std:"))
+  let own := std.filter (·.1.startsWith "std:")
+  report "std, own" own
   report "Sol.Std.program" std
   report "Sol.Main.program" (rows ps.main)
+  let failed := own.filter fun (_, findings) => findings.contains (.failed "dictionary of a body")
+  -- rval requires RVA, which has no implementation in the shipped std.
+  unless failed.map Prod.fst == ["std:std.rval"] do
+    throwError "unexpected std bodies with unsatisfied dictionaries: {failed.map Prod.fst}"
 
 end Solcore.Prove.Eval.Test.StdSurvey

@@ -118,9 +118,9 @@ PY
 )
     if prove; then unexpected "$kind plant for $name unexpectedly built"; fi
     if [[ $kind == source ]]; then
-        cmp -s "$expected/Sol/main.k.json" "$generated/Sol/main.k.json" && unexpected 'main document stayed unchanged'
+        cmp -s "$expected/Sol/main.sail.json" "$generated/Sol/main.sail.json" && unexpected 'main document stayed unchanged'
         cmp -s "$expected/Sol/Main.lean" "$generated/Sol/Main.lean" && unexpected 'main import stayed unchanged'
-        cmp "$expected/Sol/std.k.json" "$generated/Sol/std.k.json"
+        cmp "$expected/Sol/std.sail.json" "$generated/Sol/std.sail.json"
         cmp "$expected/Sol/Std.lean" "$generated/Sol/Std.lean"
     else
         diff -ru "$expected" "$generated"

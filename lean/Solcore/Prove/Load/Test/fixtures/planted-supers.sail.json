@@ -1,5 +1,5 @@
 {
- "format": "solcore.k/1",
+ "format": "solcore.sail/1",
  "library": "sup",
  "compiler": "planted",
  "hash": "planted-supers",

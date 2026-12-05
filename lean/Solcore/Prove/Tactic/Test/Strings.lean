@@ -1,14 +1,18 @@
 import Solcore.Prove.Std.Laws.Signatures
 import Solcore.Prove.Tactic.Every
 
-solcore_load Sol.StringTest from "fixtures/strings.k.json" hash "string-tests"
+/-! Compile `fixtures/strings.sol` with `--emit-sail` and copy its `main.sail.json` to
+`fixtures/strings.sail.json`. The string literal in the source contains an embedded NUL. -/
+
+solcore_load Sol.StringTest from "fixtures/strings.sail.json"
+  hash "5528b622c03b1b64c79c74ab97dc7c39f25b033cc1b0b4195088b600fcd9fa11"
 
 namespace Solcore.Prove.Tactic.Test.Strings
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval Determinism
 open Core (Word)
 
-solcore_prepare Sol.StringTest.literalPointer.definition as LiteralPointer
-solcore_prepare Sol.StringTest.indirectHash.definition as IndirectHash
+solcore_prepare Sol.StringTest.strings.literalPointer.definition as LiteralPointer
+solcore_prepare Sol.StringTest.strings.indirectHash.definition as IndirectHash
 
 theorem concat_returns (s : Evm.State) :
     Returns Sol.Std.program (ConcatLit.body Sol.Std.program) [] [.string [0xff, 0], .string [0x80]]

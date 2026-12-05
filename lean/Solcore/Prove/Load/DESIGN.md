@@ -1,13 +1,14 @@
-# Loading K documents
+# Loading SAIL documents
 
-Import `Solcore.Prove.Load` to load a `solcore.k/1` library. The import supplies
+`solcore --emit-sail` writes a `<library>.sail.json` document for each reachable library.
+Import `Solcore.Prove.Load` to load a `solcore.sail/1` library. The import supplies
 `Sol.Prelude`, built by `solcore_load_prelude`. Import `Solcore.Prove.Std` for
-the shipped `Sol.Std`. Its document is `Solcore/Prove/Std/std.k.json`.
+the shipped `Sol.Std`. Its document is `Solcore/Prove/Std/std.sail.json`.
 
 ```lean
 import Solcore.Prove.Std
 
-solcore_load Sol.Main from "main.k.json" hash "…"
+solcore_load Sol.Main from "main.sail.json" hash "…"
 #solcore_left_out Sol.Main
 #solcore_left_out Sol.Main summary
 ```
@@ -54,7 +55,7 @@ calls and function values refer to the same numbered body.
 
 ## What proofs can name
 
-Each definition has a namespace derived from its qualified K name. For example,
+Each definition has a namespace derived from its qualified SAIL name. For example,
 `Sol.Std.std.ge` holds `id`, `signature`, and, for the loaded body, `source`,
 `requirements`, `definition` and `numbered`. Quotation shares named identities,
 syntax placeholders and signatures. The kernel checks the declarations. Proofs
@@ -95,7 +96,7 @@ Import `Solcore.Prove.Load.Admission` for `solcore_certify L` on an ordinary
 load and `#solcore_admission L` for diagnosis. Project loads certify automatically.
 Admission reuses the nearest certified prefix, each body's numbering and the
 whole program's `distinct`. The kernel checks the remaining node forms in
-determinism's fault mode. K omits spans, so a refusal records the occurrence
+determinism's fault mode. SAIL omits spans, so a refusal records the occurrence
 and its enclosing source statement. When the source SHA-256 matches the
 document, the diagnostic uses the parsed source to locate the form.
 

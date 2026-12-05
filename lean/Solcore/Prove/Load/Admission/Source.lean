@@ -8,7 +8,7 @@ namespace Solcore.Prove.Load
 
 open Solcore.Syntax
 
-/-- Candidate source bodies for a qualified K item. Ambiguous impl heads never select
+/-- Candidate source bodies for a qualified SAIL item. Ambiguous impl heads never select
 an arbitrary method. Generated helpers can point only to the owning contract. -/
 private def sourceBodies (item : String) (parsed : ParsedFile) : List Block :=
   parsed.items.flatMap fun declaration =>

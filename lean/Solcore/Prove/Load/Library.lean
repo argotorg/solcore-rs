@@ -2,7 +2,7 @@ import Solcore.Prove.Load.Body
 import Solcore.Prove.Load.Contract
 
 /-!
-# Loading K documents: a library
+# Loading SAIL documents: a library
 
 `readLibrary` reads a whole document into a `Library`: the catalog's entries and the bodies
 that load, each under its name in the document, and what is left out with the reason. It is
@@ -23,7 +23,7 @@ open Solcore.Frontend.SourceInference
 open Solcore.TypeSystem
 open Solcore.SourceSemantics
 
-/-- Source provenance for a diagnostic. The writer emits one K statement per outer
+/-- Source provenance for a diagnostic. The writer emits one SAIL statement per outer
 source statement, but a generated contract helper has only its owner's source. -/
 structure BodyOrigin where
   path : String
@@ -129,8 +129,8 @@ depends on nothing is read alone, and what the prelude would give it is left out
 def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel) :
     D Library := do
   let format ← stringField json "format"
-  unless format = "solcore.k/1" do
-    bad s!"the document's format is {format}, not solcore.k/1"
+  unless format = "solcore.sail/1" do
+    bad s!"the document's format is {format}, not solcore.sail/1"
   let name ← stringField json "library"
   let hash ← stringField json "hash"
   let module ← moduleOf name

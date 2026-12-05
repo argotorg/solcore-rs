@@ -3,9 +3,9 @@ import Solcore.SourceSemantics.Dynamic.Evaluation
 import Solcore.Frontend.SourceInference.Program
 
 /-!
-# Loading K documents: what every part shares
+# Loading SAIL documents: what every part shares
 
-A K document (`solcore.k/1`) is read into values of the types the source semantics already
+A SAIL document (`solcore.sail/1`) is read into values of the types the source semantics already
 has. This file holds the reader's errors and its JSON accessors, the empty syntax nodes that
 fill every `source` field (no dynamic rule reads one), the module of a library and the names
 of the prelude's definitions.

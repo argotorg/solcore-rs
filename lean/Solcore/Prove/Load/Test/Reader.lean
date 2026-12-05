@@ -45,11 +45,11 @@ def readFixtures : IO Fixtures := do
     | .error (.bad message) => throw (.userError message)
     | .error (.form form) => throw (.userError form)
   let prelude ← ofD readPrelude
-  let stdJson ← readDocument (documentPath% "../../Std/std.k.json")
+  let stdJson ← readDocument (documentPath% "../../Std/std.sail.json")
   let std ← ofD (readLibrary (some prelude) stdJson)
-  let erc20Json ← readDocument (documentPath% "fixtures/128minierc20.k.json")
+  let erc20Json ← readDocument (documentPath% "fixtures/128minierc20.sail.json")
   let erc20 ← ofD (readLibrary (some std) erc20Json)
-  let ownable ← ofD (readLibrary (some std) (← readDocument (documentPath% "fixtures/ownable.k.json")))
+  let ownable ← ofD (readLibrary (some std) (← readDocument (documentPath% "fixtures/ownable.sail.json")))
   pure { prelude, stdJson, std, erc20Json, erc20, ownable }
 
 def Fixtures.libraries (fixtures : Fixtures) : List (String × Library) :=
@@ -113,7 +113,7 @@ def counts (name : String) (library : Library) : String :=
 
 /--
 info: prelude: 1 adts, 2 traits, 9 impls, 0 functions, 9 methods; bodies of 0 and 9; 0 assembly statements; 0 left out
-std: 45 adts, 58 traits, 554 impls, 202 functions, 677 methods; bodies of 202 and 677; 83 assembly statements; 0 left out
+std: 45 adts, 57 traits, 552 impls, 202 functions, 675 methods; bodies of 202 and 675; 83 assembly statements; 0 left out
 128minierc20: 1 adts, 0 traits, 1 impls, 18 functions, 1 methods; bodies of 18 and 1; 5 assembly statements; 0 left out
 ownable: 2 adts, 0 traits, 2 impls, 8 functions, 2 methods; bodies of 8 and 2; 4 assembly statements; 0 left out
 -/

@@ -1,7 +1,7 @@
 # MiniERC20 proofs
 
 From this directory run `solcore prove`. It compiles `src/main.sol`, regenerates
-the documents and imports under `proofs/.solcore/Sol/`, and builds the Lean project.
+the SAIL documents and Lean imports under `proofs/.solcore/Sol/`, and builds the Lean project.
 Use the solcore compiler whose std matches this checkout. The project uses the
 repository's Lean toolchain and local Lake dependency.
 

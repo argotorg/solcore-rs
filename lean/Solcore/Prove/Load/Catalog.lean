@@ -1,7 +1,7 @@
 import Solcore.Prove.Load.Basic
 
 /-!
-# Loading K documents: names, types and the catalog
+# Loading SAIL documents: names, types and the catalog
 
 The names of a document and what each stands for (`Catalog`), the reading of types, predicates
 and evidence, and the reading of each definition's signature: `readData`, `readTrait`,
@@ -117,7 +117,7 @@ def trait (catalog : Catalog) (name : String) : D ProgramTraitSignature := do
   | some signature => pure signature
   | none => bad s!"the trait {name} is used before it is read"
 
-/-- The ordinary prelude declaration used for a trait that K names as a builtin. -/
+/-- The ordinary prelude declaration used for a trait that SAIL names as a builtin. -/
 def preludeTraitId (catalog : Catalog) (builtin : String) : D Resolved.DeclarationId := do
   let name := preludeName ++ ":" ++ builtin
   unless catalog.ids.contains name do

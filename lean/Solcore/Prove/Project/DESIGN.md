@@ -1,20 +1,20 @@
 # Building a project's proofs
 
-`solcore prove` writes a K document and a Lean module for each library under
+`solcore prove` writes a SAIL document and a Lean module for each library under
 `proofs/.solcore/Sol/`. For the fixture, it writes `Std.lean` and `Main.lean` as follows.
 
 ```lean
 import Solcore.Prove.Project.Load
 import Solcore.Prove.Std
 
-solcore_check_std hash "4c5d09ee1c9aca71d3e71004063ec31542444b15d0016424829db1b848c9e461"
+solcore_check_std hash "8d4bc183679b81843d1073acefc27399b54077f0749d4590f6fc0d470d83fd74"
 ```
 
 ```lean
 import Solcore.Prove.Project.Load
 import Sol.Std
 
-solcore_load_project Sol.Main from "main.k.json" hash "90f94b2375cc94077e48a4a5c7d4556b293f7e688dff9dbf86581e92f9b086ff"
+solcore_load_project Sol.Main from "main.sail.json" hash "3dda22c301598d30bdbc1f504dda000564b6c82a3dc44c45cc43f62c7ff56b15"
 ```
 
 For another library, substitute its module segment, document filename and hash,
@@ -25,7 +25,7 @@ loader checks the document's format and hash and the dependency's name and hash.
 It accepts at most one dependency.
 
 `solcore_check_std` compares the generated hash with the imported `Sol.Std`.
-`Solcore.Prove.Std` ships the load of `Std/std.k.json` and its kernel-checked
+`Solcore.Prove.Std` ships the load of `Std/std.sail.json` and its kernel-checked
 `Sol.Std.faultCatalog`. The generated std module re-exports both.
 
 `solcore_load_project` states `<NS>.faultCatalog` for an admitted program.

@@ -24,7 +24,7 @@ private def assemblyLibrary : D Library :=
   let functions := [function "spec:f" [localWord, copy], words, function "spec:nonword" [nonword],
     function "spec:scope" [json% {k: "block", body: [$(localWord)]}, copy],
     function "spec:decode" [unknown]]
-  readLibrary none (json% {format: "solcore.k/1", library: "spec", hash: "test", adts: [],
+  readLibrary none (json% {format: "solcore.sail/1", library: "spec", hash: "test", adts: [],
     traits: [], impls: [], functions: $(functions), contracts: []})
 
 #guard show Bool from Id.run do

@@ -85,7 +85,7 @@ structure MethodDefinition where
   headerRecipe : MethodHeaderRecipe := .primarySuffix
   deriving Repr
 
-/-- K definitions use the superclass proof positions supplied by their document. -/
+/-- SAIL definitions use the superclass proof positions supplied by their document. -/
 def MethodDefinition.mk (id : ProgramImplMethodId) (body : BodyDefinition) : MethodDefinition :=
   { id, body }
 

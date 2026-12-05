@@ -21,9 +21,9 @@ elab "plant_index_dependency " id:ident " from " path:str &" hash " hash:str : c
     return (name, { f with body })
   ({ doc with library.definitions := definitions } : Document).register id
 
-plant_index_dependency Prefix from "fixtures/planted-small.k.json" hash "planted-small"
+plant_index_dependency Prefix from "fixtures/planted-small.sail.json" hash "planted-small"
 
-solcore_load_project Project from "fixtures/planted-main.k.json" hash "planted-main"
+solcore_load_project Project from "fixtures/planted-main.sail.json" hash "planted-main"
 
 /-- info: Project passes fault admission -/
 #guard_msgs in

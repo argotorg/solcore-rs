@@ -1,6 +1,6 @@
 import Solcore.Prove.Load.Catalog
 
-/-! Contract metadata from the K document, beside the semantic program. -/
+/-! Contract metadata from the SAIL document, beside the semantic program. -/
 
 set_option autoImplicit false
 
@@ -26,7 +26,7 @@ structure ContractMethod where
 
 structure ContractInfo where
   id : Resolved.DeclarationId
-  /-- The fully qualified K name. -/
+  /-- The fully qualified SAIL name. -/
   name : String
   fields : List ContractField
   constructor : Option Resolved.DeclarationId

@@ -3,7 +3,7 @@ import Solcore.Prove.Load.Test.Std
 import Solcore.Evm.Yul.Decode
 
 /-! The six std signatures are loaded. Their missing definitions follow the statement and
-binder numbering of the K reader. The fixture check compares each block with the decoder. -/
+binder numbering of the SAIL reader. The fixture check compares each block with the decoder. -/
 
 set_option autoImplicit false
 
@@ -24,12 +24,12 @@ def all : List Wrapper := [.add, .sload, .sstore, .mstore, .keccak256, .revert_]
 /-- Positions in the pinned std catalog. The six equalities below check every field
 against the loader's constants, which are emitted without executable code. -/
 private def entry : Wrapper → Nat × String
-  | .add => (671, "add")
-  | .sload => (729, "sload")
-  | .sstore => (730, "sstore")
-  | .mstore => (727, "mstore")
-  | .keccak256 => (697, "keccak256")
-  | .revert_ => (748, "revert_")
+  | .add => (668, "add")
+  | .sload => (726, "sload")
+  | .sstore => (727, "sstore")
+  | .mstore => (724, "mstore")
+  | .keccak256 => (694, "keccak256")
+  | .revert_ => (745, "revert_")
 
 def returnsWord : Wrapper → Bool
   | .add | .sload | .keccak256 => true
@@ -164,7 +164,7 @@ private def checkBlocks (text : String) : Except String Unit := do
 
 run_cmd
   let directory := (System.FilePath.mk (← Lean.getFileName)).parent.getD "."
-  let text ← IO.FS.readFile (directory / ".." / ".." / "Std" / "std.k.json")
+  let text ← IO.FS.readFile (directory / ".." / ".." / "Std" / "std.sail.json")
   if let .error msg := checkBlocks text then throwError msg
 
 /-- info: some 42 -/

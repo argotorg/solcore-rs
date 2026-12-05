@@ -1,7 +1,7 @@
 import Solcore.Prove.Load.Basic
 
 /-!
-# Loading K documents: lookups in a loaded program
+# Loading SAIL documents: lookups in a loaded program
 
 The semantics finds a node, a ledger row and a catalog entry by comparing identities, and an
 identity holds a module's name: comparing two by evaluation costs the kernel milliseconds.
