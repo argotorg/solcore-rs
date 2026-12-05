@@ -1617,6 +1617,7 @@ private theorem inferFuel_origins_progress_internal :
         assumption)
     all_goals try have typesSubset :=
       freshTypes_success_origins_progress (by assumption)
+    all_goals try cases ‹ProxyWitness _›
     all_goals try have recordSubset :=
       Progress.recordExpressionWithExpected (by assumption) (by intro _ _ impossible; cases impossible)
     all_goals try have issuedRecord :=

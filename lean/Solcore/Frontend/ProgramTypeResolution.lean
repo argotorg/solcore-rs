@@ -1,4 +1,4 @@
-import Solcore.Frontend.ProgramImports
+import Solcore.Frontend.SourceTypeIdentity
 import Solcore.TypeSystem.Substitution
 
 /-!
@@ -11,10 +11,8 @@ Resolution of source type expressions in a whole program. Main declarations: `Pr
 /-!
 Executable whole-program resolution of canonical source type expressions.
 
-Unqualified names prefer a generic parameter, then the legacy builtins, then
-the current module, and then explicitly imported public entities.  The exact
-lowercase `integer` intrinsic is a final fallback after visible user-defined
-types.  Qualified names traverse only namespace paths bound by imports and
+Unqualified names prefer a generic parameter, the current module, then imports.
+The profile chooses the intrinsic fallback and the meaning of type sugar.  Qualified names traverse only namespace paths bound by imports and
 public module re-exports.
 -/
 
@@ -102,33 +100,34 @@ def validateProgramTypeScope
 /-- Upstream's builtin type names (`builtin_type_or_class`): `bool`, `word` and the twelve
 fixed-width integer types. `()` is the empty tuple type; `Bool`, `Word`, `Unit` and `unit` name
 nothing builtin, as upstream's `SC0103` refuses them, and a program may declare them. -/
-private def builtinTypeName? : String → Option TypeSystem.BuiltinType
+private def builtinTypeName? (profile : SourceProfile) : String → Option TypeSystem.BuiltinType
   | "bool" => some .bool
   | "word" => some .word
-  | name => (TypeSystem.FixedInteger.ofName? name).map .fixed
+  | name => if profile == .compiler then (TypeSystem.FixedInteger.ofName? name).map .fixed else none
 
-private def declaredType
+private def declaredType (profile : SourceProfile)
     (components : List String) (declaration : ProgramDeclaration)
     (arguments : List TypeSystem.Ty) :
     Except ProgramTypeResolutionError TypeSystem.Ty :=
   if declaration.genericParameters.length = arguments.length then
-    .ok (TypeSystem.Ty.nominal declaration.id arguments)
+    .ok (if profile == .fullSource && SourceTypeItem.string.isDeclaration declaration then
+      TypeSystem.Ty.string else TypeSystem.Ty.nominal declaration.id arguments)
   else
     .error (.typeArityMismatch components
       declaration.genericParameters.length arguments.length)
 
-private def uniqueDeclaredType
+private def uniqueDeclaredType (profile : SourceProfile)
     (components : List String) (arguments : List TypeSystem.Ty) :
     List ProgramDeclaration → Except ProgramTypeResolutionError TypeSystem.Ty
   | [] => .error (.unknownTypeName components)
-  | [declaration] => declaredType components declaration arguments
+  | [declaration] => declaredType profile components declaration arguments
   | declarations =>
       .error (.ambiguousTypeName components (declarations.map (·.id)))
 
 /-- Resolve the staged integer intrinsic, or std's slice type `arraySlice<B>` or
 element reference `memref<T>`, after the caller has exhausted every user-defined
 type visible at the current lookup boundary. -/
-private def resolveBuiltinFallback
+private def resolveBuiltinFallback (profile : SourceProfile)
     (components : List String) (name : String)
     (arguments : List TypeSystem.Ty) :
     Except ProgramTypeResolutionError TypeSystem.Ty :=
@@ -137,11 +136,11 @@ private def resolveBuiltinFallback
       .ok TypeSystem.Ty.integer
     else
       .error (.typeArityMismatch components 0 arguments.length)
-  else if name = "arraySlice" then
+  else if profile = .compiler ∧ name = "arraySlice" then
     match arguments with
     | [base] => .ok (TypeSystem.Ty.arraySlice base)
     | _ => .error (.typeArityMismatch components 1 arguments.length)
-  else if name = "memref" then
+  else if profile = .compiler ∧ name = "memref" then
     match arguments with
     | [element] => .ok (TypeSystem.Ty.memref element)
     | _ => .error (.typeArityMismatch components 1 arguments.length)
@@ -171,7 +170,7 @@ private def resolveNamedProgramType
               | .ok visibility =>
                   match visibility.typesNamed name with
                   | [] =>
-                      match builtinTypeName? name with
+                      match builtinTypeName? environment.profile name with
                       | some builtin =>
                           if arguments.isEmpty then
                             .ok (.constructor (.builtin builtin))
@@ -179,12 +178,12 @@ private def resolveNamedProgramType
                             .error (.typeArityMismatch components 0 arguments.length)
                       | none =>
                           match environment.builtinTypesNamed name with
-                          | [] => resolveBuiltinFallback components name arguments
-                          | builtin => uniqueDeclaredType components arguments builtin
+                          | [] => resolveBuiltinFallback environment.profile components name arguments
+                          | builtin => uniqueDeclaredType environment.profile components arguments builtin
                   | importedCandidates =>
-                      uniqueDeclaredType components arguments importedCandidates
+                      uniqueDeclaredType environment.profile components arguments importedCandidates
           | localCandidates =>
-              uniqueDeclaredType components arguments localCandidates
+              uniqueDeclaredType environment.profile components arguments localCandidates
   | _ =>
       let name := components.getLast!
       let moduleComponents := components.dropLast
@@ -192,7 +191,7 @@ private def resolveNamedProgramType
       | .error errors => .error (.importVisibility errors)
       | .ok visibility =>
           if visibility.hasNamespaceRoot moduleComponents then
-            uniqueDeclaredType components arguments
+            uniqueDeclaredType environment.profile components arguments
               (visibility.typesInNamespacePathNamed moduleComponents name)
           else
             .error (.unknownTypeName components)
@@ -220,10 +219,14 @@ mutual
     | fuel + 1, ⟨_, .mapping _ _ key value⟩ => do
         let resolvedKey ← resolveProgramTypeExprFuel environment scope fuel key
         let resolvedValue ← resolveProgramTypeExprFuel environment scope fuel value
-        pure (.mapping resolvedKey resolvedValue)
+        match environment.profile with
+        | .compiler => pure (.mapping resolvedKey resolvedValue)
+        | .fullSource => resolveNamedProgramType environment scope ["mapping"] [resolvedKey, resolvedValue]
     | fuel + 1, ⟨_, .proxy _ inner⟩ => do
         let resolved ← resolveProgramTypeExprFuel environment scope fuel inner
-        pure (.proxy resolved)
+        match environment.profile with
+        | .compiler => pure (.proxy resolved)
+        | .fullSource => resolveNamedProgramType environment scope ["Proxy"] [resolved]
     | fuel + 1, ⟨_, .function _ parameters returns⟩ => do
         let resolvedParameters ←
           resolveProgramTypeExprListFuel environment scope fuel parameters.elements
@@ -652,24 +655,26 @@ private theorem parameterSubstitution_variablesBelow
   | error => simp [TypeSystem.ParameterSubstitution.apply]
 
 private theorem declaredType_variablesBelow
-    {next : Nat} {components : List String}
+    {profile : SourceProfile} {next : Nat} {components : List String}
     {declaration : ProgramDeclaration} {arguments : List TypeSystem.Ty}
     {resolved : TypeSystem.Ty}
     (argumentsBelow : ProgramTypesVariablesBelow next arguments)
-    (success : declaredType components declaration arguments = .ok resolved) :
+    (success : declaredType profile components declaration arguments = .ok resolved) :
     resolved.VariablesBelow next := by
   simp only [declaredType] at success
   split at success
   · injection success with resolvedEq
     subst resolved
-    exact nominal_variablesBelow argumentsBelow
+    split
+    · exact TypeSystem.Ty.variablesBelow_constructor next _
+    · exact nominal_variablesBelow argumentsBelow
   · simp at success
 
 private theorem uniqueDeclaredType_variablesBelow
-    {next : Nat} {components : List String} {arguments : List TypeSystem.Ty}
+    {profile : SourceProfile} {next : Nat} {components : List String} {arguments : List TypeSystem.Ty}
     {declarations : List ProgramDeclaration} {resolved : TypeSystem.Ty}
     (argumentsBelow : ProgramTypesVariablesBelow next arguments)
-    (success : uniqueDeclaredType components arguments declarations =
+    (success : uniqueDeclaredType profile components arguments declarations =
       .ok resolved) :
     resolved.VariablesBelow next := by
   cases declarations with
@@ -683,10 +688,10 @@ private theorem uniqueDeclaredType_variablesBelow
           simp [uniqueDeclaredType] at success
 
 private theorem resolveBuiltinFallback_variablesBelow
-    {next : Nat} {components : List String} {name : String}
+    {profile : SourceProfile} {next : Nat} {components : List String} {name : String}
     {arguments : List TypeSystem.Ty} {resolved : TypeSystem.Ty}
     (argumentsBelow : ProgramTypesVariablesBelow next arguments)
-    (success : resolveBuiltinFallback components name arguments =
+    (success : resolveBuiltinFallback profile components name arguments =
       .ok resolved) :
     resolved.VariablesBelow next := by
   simp only [resolveBuiltinFallback] at success
@@ -816,22 +821,38 @@ private theorem resolveProgramTypeFuel_variablesBelow
                     simp [resolveProgramTypeExprFuel, keyResult, valueResult,
                       bind, Except.bind] at success
                 | ok resolvedValue =>
-                    simp [resolveProgramTypeExprFuel, keyResult, valueResult,
-                      bind, Except.bind, pure, Pure.pure, Except.pure] at success
-                    subst resolved
-                    simp only [TypeSystem.Ty.variablesBelow_mapping_iff]
-                    exact ⟨resolveInduction _ _ keyResult,
-                      resolveInduction _ _ valueResult⟩
+                    have hk := resolveInduction _ _ keyResult
+                    have hv := resolveInduction _ _ valueResult
+                    cases profile : environment.profile with
+                    | compiler =>
+                        simp [resolveProgramTypeExprFuel, keyResult, valueResult, profile,
+                          bind, Except.bind, pure, Pure.pure, Except.pure] at success
+                        subst resolved
+                        exact (TypeSystem.Ty.variablesBelow_mapping_iff ..).mpr ⟨hk, hv⟩
+                    | fullSource =>
+                        apply resolveNamedProgramType_variablesBelow
+                          (programTypesVariablesBelow_cons hk
+                            (programTypesVariablesBelow_cons hv (programTypesVariablesBelow_nil next)))
+                        simpa [resolveProgramTypeExprFuel, keyResult, valueResult, profile,
+                          bind, Except.bind] using success
         | proxy marker inner =>
             cases innerResult : resolveProgramTypeExprFuel environment scope fuel inner with
             | error error =>
                 simp [resolveProgramTypeExprFuel, innerResult, bind,
                   Except.bind] at success
             | ok resolvedInner =>
-                simp [resolveProgramTypeExprFuel, innerResult, bind,
-                  Except.bind, pure, Pure.pure, Except.pure] at success
-                subst resolved
-                simpa using resolveInduction _ _ innerResult
+                have hi := resolveInduction _ _ innerResult
+                cases profile : environment.profile with
+                | compiler =>
+                    simp [resolveProgramTypeExprFuel, innerResult, profile, bind,
+                      Except.bind, pure, Pure.pure, Except.pure] at success
+                    subst resolved
+                    simpa using hi
+                | fullSource =>
+                    apply resolveNamedProgramType_variablesBelow
+                      (programTypesVariablesBelow_cons hi (programTypesVariablesBelow_nil next))
+                    simpa [resolveProgramTypeExprFuel, innerResult, profile, bind, Except.bind]
+                      using success
         | function keyword parameters returns =>
             cases parametersResult : resolveProgramTypeExprListFuel
                 environment scope fuel parameters.elements with

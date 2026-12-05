@@ -1,4 +1,5 @@
 import Solcore.SourceSemantics.Internal.Formation.NormalizedDeclarations
+import Solcore.Frontend.SourceTypeIdentity.ProxyTyping
 import Solcore.Frontend.SourceInference.Internal.OccurrenceProperties
 import Solcore.SourceSemantics.Internal.Formation.NormalizedCoercions
 import Solcore.SourceSemantics.Internal.Formation.NormalizedMatches
@@ -2663,18 +2664,14 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
     unfold InferExprFuelFormation
     intro ready nodes formed formation expectedBelow expectedFormed result success continuation captures
     have allocation := expression_allocation_normalized allocationEq ready nodes formed
-    unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, bind, Except.bind] at success
-    cases resolution : resolveSourceType context sourceType with
-    | error error => simp [resolution] at success
-    | ok inner =>
-      simp only [resolution] at success
-      have innerFormed : TypeAdmissible semantic (outer.apply inner) :=
-        (annotation_normalized_formation formation (.some resolution) 0).2 _ (by simp)
-      have proxyFormed : TypeAdmissible semantic (outer.apply (.proxy inner)) :=
-        .proxy innerFormed
-      exact recordExpressionWithExpected_normalized_state formation allocation.2.2.1
-        continuation proxyFormed expectedFormed success
+    obtain ⟨inner, witness, resolution, recorded⟩ :=
+      inferExprFuel_success_proxy_facts expressionEq allocationEq success
+    have innerFormed : TypeAdmissible semantic (outer.apply inner) :=
+      (annotation_normalized_formation formation (.some resolution) 0).2 _ (by simp)
+    have proxyFormed := SourceInferenceSoundness.proxyWitness_typeAdmissible witness outer
+      formation.signatures innerFormed
+    exact recordExpressionWithExpected_normalized_state formation allocation.2.2.1
+      continuation proxyFormed expectedFormed recorded
 
   case case12 =>
     intros context expression expected initial fuel id allocated allocationEq

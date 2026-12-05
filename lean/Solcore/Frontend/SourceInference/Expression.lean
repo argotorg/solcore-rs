@@ -1,3 +1,4 @@
+import Solcore.Frontend.SourceInference.SourceProxy
 import Solcore.Frontend.SourceInference.Resolution
 import Solcore.Frontend.WordLiteral
 
@@ -1094,19 +1095,6 @@ theorem leadingDotBoolean?_eq_none_of_contextual_success
   | some value =>
       exact absurd success (contextualConstructorCandidate_ne_ok_of_leadingDotBoolean boolean _)
 
-def instantiateDataConstructor
-    (dataType : ProgramDataSignature)
-    (constructor : ProgramDataConstructorSignature)
-    (arguments : List Ty) : DataConstructorInstantiation :=
-  let parameterSubstitution := dataType.parameters.zip arguments
-  {
-    constructor := constructor.id
-    parameterSubstitution
-    payloadTypes := constructor.payloadTypes.map fun type =>
-      TypeSystem.ParameterSubstitution.apply parameterSubstitution type
-    resultType := Ty.nominal dataType.id arguments
-  }
-
 /-- Applying constructor parameters cannot introduce an out-of-range flexible
 variable when both the actual arguments and source payload types are bounded. -/
 theorem instantiateDataConstructor_types_variablesBelow
@@ -1762,18 +1750,6 @@ def arrayLengthOf (array : InferredExpression) (state : State) : Except Error Un
   match (state.resolve array.type).viewElement? with
   | some _ => .ok ()
   | none => .error (.operatorNotSupported "Length" (state.resolve array.type))
-
-/-- Whether the current module sees a data type's constructor of that name: the type is its own,
-or an import makes the constructor visible, as a constructor call or pattern takes it. -/
-def dataConstructorVisibleHere (context : Context) (dataType : ProgramDataSignature)
-    (name : String) : Bool :=
-  decide (dataType.id.moduleId = context.scope.currentModule) ||
-    match buildProgramImports context.environment context.scope.currentModule with
-    | .error _ => false
-    | .ok visibility =>
-        match visibility.constructorVisibilityForDeclaration? dataType.id with
-        | some (.visible names) => names.contains name
-        | _ => false
 
 /-- The field a read names on a struct type, as upstream's `infer_struct_field`: the type is a data
 type of the program whose one constructor has field names and is visible here, the field is the
@@ -3758,8 +3734,9 @@ mutual
                 (.reference name.value (.builtinBoolean value)) [] expected state
       | .proxy _ sourceType => do
           let inner ← resolveSourceType context sourceType
-          recordExpressionWithExpected context expression id (.proxy inner)
-            (.proxy inner) [] expected state
+          let witness ← resolveProxyWitness context inner (expected.map state.resolve)
+          recordExpressionWithExpected context expression id (witness.type inner)
+            (witness.form inner) [] expected state
       | .index base _ index => do
           let (base, state) ← inferExprFuel fuel context base none state
           match (state.resolve base.type).viewElement? with

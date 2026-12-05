@@ -4201,6 +4201,11 @@ private theorem inference_occurrenceBoundExtends :
         → OccurrenceGraphResult.graph, → OccurrenceGraphResult.returned,
         → NodeGraphProgress.trans, → NodeIdsPresent.transport,
         NodeIdsPresent.append, NodeIdsPresent.cons, NodeIdsPresent.nil]
+      -- Both a primitive proxy and a declared nullary witness have no child occurrences.
+      all_goals
+        obtain ⟨graph, present⟩ := recordExpressionWithExpected_nodeGraph success
+          (by rw [ProxyWitness.references]; exact NodeIdsPresent.nil _)
+        exact ⟨NodeGraphProgress.trans (by assumption) graph, present⟩
 
 
 /-- Every successful expression traversal preserves the occurrence-allocation

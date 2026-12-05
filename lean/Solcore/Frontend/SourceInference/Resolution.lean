@@ -43,12 +43,18 @@ the name to, or std's `panic`, which an import of `std` binds (`importedBuiltin?
 compiler function (`builtinFunctionNamed?`). A name bound to one of `std.opcodes`' other functions
 denotes none, so it is refused where it is used. -/
 def builtinNamed? (context : Context) (name : String) : Option BuiltinFunctionId :=
-  match buildProgramImports context.environment context.scope.currentModule with
-  | .ok visibility =>
-      match visibility.builtinsNamed name with
-      | [] => builtinFunctionNamed? name
-      | function :: _ => importedBuiltin? function
-  | .error _ => builtinFunctionNamed? name
+  match context.environment.profile with
+  | .fullSource =>
+      match builtinFunctionNamed? name with
+      | some (.fixedFromWord _) => none
+      | other => other
+  | .compiler =>
+    match buildProgramImports context.environment context.scope.currentModule with
+    | .ok visibility =>
+        match visibility.builtinsNamed name with
+        | [] => builtinFunctionNamed? name
+        | function :: _ => importedBuiltin? function
+    | .error _ => builtinFunctionNamed? name
 
 /-- The builtin an operator calls: one of the 26 that an import of upstream's `std.opcodes` binds
 the operator's function name to, where upstream calls the function in scope

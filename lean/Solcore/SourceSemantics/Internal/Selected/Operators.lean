@@ -802,7 +802,7 @@ theorem inferExprFuel_success_proxy_expressionTypingBase_selected
       (.expression inferred.id)) :
     ExpressionTypingBase (resultState.toTypedSource roots) semanticSource
       active finalized.substitution inferred := by
-  obtain ⟨inner, resolution, recorded⟩ :=
+  obtain ⟨inner, witness, resolution, recorded⟩ :=
     Detail.inferExprFuel_success_proxy_facts expressionEq allocationEq success
   have canonicalInference : SignatureParametersWellFormed
       inferenceContext.scope.genericOwner inferenceContext.typeParameters := by
@@ -826,15 +826,6 @@ theorem inferExprFuel_success_proxy_expressionTypingBase_selected
       (finalized.substitution.apply inner) := by
     rw [fixedInner]
     exact TypeAdmissible.ofWellFormed innerWellFormed
-  have formType : ExpressionFormHasRawType semanticSource active
-      ((ExpressionForm.proxy inner).applySubstitution
-        finalized.substitution)
-      (finalized.substitution.apply (.proxy inner)) (.ordinary []) := by
-    simpa [ExpressionForm.applySubstitution, fixedInner] using
-      ExpressionFormHasRawType.proxy innerAdmissible
-  have rawAdmissible : TypeAdmissible active
-      (finalized.substitution.apply (.proxy inner)) := by
-    simpa [fixedInner] using TypeAdmissible.proxy innerAdmissible
   have finalSubstitutionEq :
       resources.finalState.inference.substitution = finalized.substitution :=
     resources.substitution_eq.symm
@@ -846,6 +837,8 @@ theorem inferExprFuel_success_proxy_expressionTypingBase_selected
   have activeCatalog : SignatureCatalogWellFormed active.signatures := by
     rw [activeSignaturesEq]
     exact catalog
+  obtain ⟨formType, rawAdmissible⟩ := proxyWitness_hasRawType (source := semanticSource)
+    witness finalized.substitution activeCatalog activeSignaturesEq innerAdmissible
   simpa only [finalSubstitutionEq] using
     (recordExpressionWithExpected_success_ordinaryExpressionTypingBase_from_interfaces
       (later := resources.finalState)

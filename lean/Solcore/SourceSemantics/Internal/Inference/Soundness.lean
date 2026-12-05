@@ -5,6 +5,7 @@ import Solcore.SourceSemantics.ProgramCheckingSoundness
 import Solcore.SourceSemantics.Internal.Substitution.TraitLaws
 import Solcore.SourceSemantics.TraitResolutionSoundness
 import Solcore.SourceSemantics.Internal.Inference.FieldReads
+import Solcore.Frontend.SourceTypeIdentity.ProxyTyping
 
 /-!
 # Soundness of finalization
@@ -24765,7 +24766,7 @@ theorem inferExprFuel_success_proxy_expressionTypingBase_scoped_of_retained
       (.expression result.1.id)) :
     ExpressionTypingBase (result.2.toTypedSource roots) semanticSource active
       later.inference.substitution result.1 := by
-  obtain ⟨inner, resolution, recorded⟩ :=
+  obtain ⟨inner, witness, resolution, recorded⟩ :=
     Detail.inferExprFuel_success_proxy_facts expressionEq allocationEq success
   have sourceInnerWellFormed : TypeWellFormed sourceContext inner :=
     resolveSourceType_success_typeWellFormed canonical signaturesEq
@@ -24774,15 +24775,11 @@ theorem inferExprFuel_success_proxy_expressionTypingBase_scoped_of_retained
       (later.inference.substitution.apply inner) :=
     FlexibleSubstitution.TypeAdmissible.applySubstitution contextValid.closes
       (TypeAdmissible.ofWellFormed sourceInnerWellFormed)
-  have formType : ExpressionFormHasRawType semanticSource active
-      ((ExpressionForm.proxy inner).applySubstitution
-        later.inference.substitution)
-      (later.inference.substitution.apply (.proxy inner)) (.ordinary []) := by
-    simpa [ExpressionForm.applySubstitution] using
-      ExpressionFormHasRawType.proxy innerAdmissible
-  have rawAdmissible : TypeAdmissible active
-      (later.inference.substitution.apply (.proxy inner)) := by
-    simpa using TypeAdmissible.proxy innerAdmissible
+  have same : active.signatures = sourceContext.signatures := by
+    rw [← contextValid.closes.target_eq]
+    rfl
+  obtain ⟨formType, rawAdmissible⟩ := proxyWitness_hasRawType (source := semanticSource)
+    witness later.inference.substitution (same ▸ catalog) (same.trans signaturesEq) innerAdmissible
   exact
     recordExpressionWithExpected_success_ordinaryExpressionTypingBase_scoped_of_retained
       recorded substitutionExtends requirementsSubset retained formType
