@@ -3523,12 +3523,10 @@ private def implementationConditionErrors (environment : ProgramEnvironment)
         [ProgramSignatureError.pattersonCondition implementation.id]
       else [])
 
-/-- Lean's shifts are builtins at `word` and the twelve fixed-width types and never take a
-program's trait, even in generic code, where upstream's `<<` and `>>` run `Shl.bshl` and
-`Shr.bshr`. So an implementation of a trait named `Shl` or `Shr` that declares that method, at one
-of those types, is refused where it is declared, the user's rule of 2026-11-23; one at a
-program's own type stays, as Lean refuses a shift there. -/
-private def shiftImplementationErrors (traits : List ProgramTraitSignature)
+/-- The compiler profile owns shifts at builtin operands. In the full-source profile
+std owns the word shift dictionaries. The same-named traits of a user module
+still obey the compiler's existing declaration check. -/
+private def shiftImplementationErrors (environment : ProgramEnvironment) (traits : List ProgramTraitSignature)
     (implementations : List ProgramImplementationSignature) : List ProgramSignatureError :=
   implementations.filterMap fun implementation =>
     let shiftTrait := traits.any fun trait =>
@@ -3539,7 +3537,13 @@ private def shiftImplementationErrors (traits : List ProgramTraitSignature)
       | .constructor (.builtin .word) => true
       | .constructor (.builtin (.fixed _)) => true
       | _ => false
-    if shiftTrait && builtinSubject then
+    -- The full source supplies the two word shifts and their ShiftAmount dictionaries.
+    let standardWordShift := environment.profile == .fullSource &&
+      implementation.head.subject == .constructor (.builtin .word) &&
+      some implementation.id.moduleId == standardModuleId? ["std"] &&
+      traits.any (fun trait => implementation.head.trait == .declaration trait.id &&
+        trait.id.moduleId == implementation.id.moduleId)
+    if shiftTrait && builtinSubject && !standardWordShift then
       some (.shiftImplementationAtBuiltinType implementation.id)
     else none
 
@@ -3690,7 +3694,7 @@ def buildProgramSignatures (environment : ProgramEnvironment) :
     overlappingImplementationErrors environment traitState.traits state.implementations ++
     orphanImplementationErrors environment state.implementations ++
     implementationConditionErrors environment state.implementations ++
-    shiftImplementationErrors traitState.traits state.implementations
+    shiftImplementationErrors environment traitState.traits state.implementations
   let errors := environment.declarations.flatMap fun declaration =>
     collectedErrors.filter fun error =>
       decide (programSignatureErrorDeclaration error = declaration.id)

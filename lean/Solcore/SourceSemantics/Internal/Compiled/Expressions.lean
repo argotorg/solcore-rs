@@ -1838,7 +1838,7 @@ theorem constructor_call_for {callProvenance : CallIndex → Prop}
   have members := Detail.constructorCalleeCandidates_success_members found dataType constructor (by simp)
   have success := boundary.accepted
   unfold Detail.inferExprFuel at success
-  simp only [allocation, form, found, bind, Except.bind] at success
+  simp only [allocation, form, Detail.compiler_sourceUpdateCall, found, bind, Except.bind] at success
   generalize fresh : Detail.freshDataConstructorInstantiation dataType constructor allocated = pair at success
   obtain ⟨instantiation, constructorState⟩ := pair
   exact freshConstructorRetained_for checked descend recursive boundary allocation members.1 members.2 fresh

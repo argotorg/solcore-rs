@@ -1,4 +1,4 @@
-import Solcore.Frontend.SourceTypeIdentity
+import Solcore.Frontend.SourceArrayTypes
 import Solcore.TypeSystem.Substitution
 
 /-!
@@ -261,6 +261,19 @@ mutual
 
 end
 
+private def locateType (env : ProgramEnvironment) (t : TypeSystem.Ty)
+    (loc : SourceArrayTypes.Location := .value) : Except ProgramTypeResolutionError TypeSystem.Ty := do
+  let r ← (SourceArrayTypes.resolve env loc t).mapError (fun name => .unknownTypeName [name])
+  return r.val
+
+private def resolveLocatedType (env : ProgramEnvironment) (scope : ProgramTypeScope)
+    (fuel : Nat) (source : Syntax.TypeExpr) (loc : SourceArrayTypes.Location := .value) :=
+  (resolveProgramTypeExprFuel env scope fuel source).bind (locateType env · loc)
+
+private def resolveLocatedTypes (env : ProgramEnvironment) (scope : ProgramTypeScope)
+    (fuel : Nat) (sources : List Syntax.TypeExpr) :=
+  (resolveProgramTypeExprListFuel env scope fuel sources).bind (List.mapM (locateType env ·))
+
 /-! Type aliases are first cataloged as declaration-headed types by the
 structural resolver above.  Normalization is a separate pass so that an alias
 body can be resolved in the scope of its declaration rather than the scope of
@@ -354,7 +367,7 @@ mutual
                     application.arguments
                 let aliasScope := ProgramTypeScope.ofDeclaration declaration
                 validateProgramTypeScope aliasScope
-                let rawBody ← resolveProgramTypeExprFuel environment
+                let rawBody ← resolveLocatedType environment
                   aliasScope structuralBudget application.body
                 let substitution : TypeSystem.ParameterSubstitution :=
                   (programTypeAliasParameters declaration).zip arguments
@@ -453,10 +466,20 @@ def resolveProgramTypeExprWithBudgets
     (structuralFuel aliasExpansionFuel : Nat) (source : Syntax.TypeExpr) :
     Except ProgramTypeResolutionError TypeSystem.Ty := do
   validateProgramTypeScope scope
-  let raw ← resolveProgramTypeExprFuel environment scope structuralFuel source
+  let raw ← resolveLocatedType environment scope structuralFuel source
   let normalized ← runProgramTypeAliasNormalization aliasExpansionFuel
     (normalizeProgramTypeAliasesFuel environment structuralFuel
       aliasExpansionFuel [] raw)
+  checkProgramTypeArrays normalized
+
+/-- Bracket syntax in a contract field starts in the storage location. -/
+def resolveProgramStorageTypeExpr (environment : ProgramEnvironment) (scope : ProgramTypeScope)
+    (source : Syntax.TypeExpr) : Except ProgramTypeResolutionError TypeSystem.Ty := do
+  validateProgramTypeScope scope
+  let raw ← resolveLocatedType environment scope defaultProgramTypeResolutionFuel source .storageTag
+  let normalized ← runProgramTypeAliasNormalization defaultProgramTypeAliasExpansionFuel
+    (normalizeProgramTypeAliasesFuel environment defaultProgramTypeResolutionFuel
+      defaultProgramTypeAliasExpansionFuel [] raw)
   checkProgramTypeArrays normalized
 
 /-- Resolve and transparently expand a source-ordered list with independent
@@ -466,7 +489,7 @@ def resolveProgramTypeExprListWithBudgets
     (structuralFuel aliasExpansionFuel : Nat) (sources : List Syntax.TypeExpr) :
     Except ProgramTypeResolutionError (List TypeSystem.Ty) := do
   validateProgramTypeScope scope
-  let raw ← resolveProgramTypeExprListFuel environment scope structuralFuel sources
+  let raw ← resolveLocatedTypes environment scope structuralFuel sources
   let normalized ← runProgramTypeAliasNormalization aliasExpansionFuel
     (normalizeProgramTypeAliasListFuel environment structuralFuel
       aliasExpansionFuel [] raw)
@@ -480,7 +503,7 @@ def resolveProgramTypeAliasBodyWithBudgets
     Except ProgramTypeResolutionError TypeSystem.Ty := do
   let scope := ProgramTypeScope.ofDeclaration declaration
   validateProgramTypeScope scope
-  let raw ← resolveProgramTypeExprFuel environment scope structuralFuel source
+  let raw ← resolveLocatedType environment scope structuralFuel source
   let normalized ← runProgramTypeAliasNormalization aliasExpansionFuel
     (normalizeProgramTypeAliasesFuel environment structuralFuel
       aliasExpansionFuel [declaration.id] raw)
@@ -951,6 +974,49 @@ private theorem resolveProgramTypeFuel_variablesBelow
                       (resolveInduction _ _ headResult)
                       (listInduction _ _ tailResult)
 
+private theorem locateType_below {env t loc out n} (bounded : TypeSystem.Ty.VariablesBelow n t)
+    (h : locateType env t loc = .ok out) : out.VariablesBelow n := by
+  cases r : SourceArrayTypes.resolve env loc t with
+  | error e => simp [locateType, r, Except.mapError, bind, Except.bind] at h
+  | ok result =>
+    simp [locateType, r, Except.mapError, bind, Except.bind, pure, Except.pure] at h
+    exact h ▸ result.property n bounded
+
+private theorem resolveLocatedTypes_variablesBelow (n : Nat) (env : ProgramEnvironment)
+    (scope : ProgramTypeScope) (fuel : Nat) :
+    (∀ s t, resolveLocatedType env scope fuel s = .ok t → t.VariablesBelow n) ∧
+    (∀ ss ts, resolveLocatedTypes env scope fuel ss = .ok ts → ProgramTypesVariablesBelow n ts) := by
+  obtain ⟨one, many⟩ := resolveProgramTypeFuel_variablesBelow n env scope fuel
+  constructor
+  · intro s t h
+    cases raw : resolveProgramTypeExprFuel env scope fuel s with
+    | error e => simp [resolveLocatedType, raw, Except.bind] at h
+    | ok v => exact locateType_below (one _ _ raw) (by simpa [resolveLocatedType, raw, Except.bind] using h)
+  · intro ss ts h
+    cases raw : resolveProgramTypeExprListFuel env scope fuel ss with
+    | error e => simp [resolveLocatedTypes, raw, Except.bind] at h
+    | ok vs =>
+      have each := many _ _ raw
+      have mapped : vs.mapM (locateType env ·) = .ok ts := by
+        simpa [resolveLocatedTypes, raw, Except.bind] using h
+      clear h raw
+      induction vs generalizing ts with
+      | nil =>
+        change Except.ok [] = Except.ok ts at mapped
+        cases mapped
+        exact programTypesVariablesBelow_nil n
+      | cons v vs ih =>
+        cases a : locateType env v with
+        | error e => simp [List.mapM_cons, a, bind, Except.bind] at mapped
+        | ok v' =>
+          cases b : List.mapM (locateType env ·) vs with
+          | error e => simp [List.mapM_cons, a, b, bind, Except.bind] at mapped
+          | ok vs' =>
+            simp [List.mapM_cons, a, b, bind, Except.bind, pure, Except.pure] at mapped
+            subst ts
+            exact programTypesVariablesBelow_cons (locateType_below (each _ (by simp)) a)
+              (ih vs' (fun t ht => each t (List.mem_cons_of_mem _ ht)) b)
+
 private theorem programTypesVariablesBelow_append
     {next : Nat} {left right : List TypeSystem.Ty}
     (leftBelow : ProgramTypesVariablesBelow next left)
@@ -1240,7 +1306,7 @@ private theorem normalizeProgramTypeAliasesFuel_variablesBelow_mutual
                       nodeBudget normalizedArguments afterArguments
                       sourceArgumentsBelow argumentsSuccess
                     have rawBodyBelow :=
-                      (resolveProgramTypeFuel_variablesBelow next environment
+                      (resolveLocatedTypes_variablesBelow next environment
                         (ProgramTypeScope.ofDeclaration application.declaration)
                         (structuralFuel + 1)).1 _ _ rawResult.1
                     have substitutionBelow := parameterSubstitution_variablesBelow
@@ -1409,7 +1475,7 @@ theorem resolveProgramTypeExprWithBudgets_success_variablesBelow
       simp [validationResult, bind, Except.bind] at success
   | ok _unit =>
       cases rawResult :
-          resolveProgramTypeExprFuel environment scope structuralFuel source with
+          resolveLocatedType environment scope structuralFuel source with
       | error error =>
           simp [validationResult, rawResult, bind, Except.bind] at success
       | ok raw =>
@@ -1427,7 +1493,7 @@ theorem resolveProgramTypeExprWithBudgets_success_variablesBelow
               exact normalizeProgramTypeAliasesFuel_variablesBelow next environment
                 structuralFuel aliasExpansionFuel [] raw aliasExpansionFuel resolved
                 remaining
-                ((resolveProgramTypeFuel_variablesBelow next environment scope
+                ((resolveLocatedTypes_variablesBelow next environment scope
                   structuralFuel).1 source raw rawResult)
                 normalizedResult
 
@@ -1446,7 +1512,7 @@ theorem resolveProgramTypeExprListWithBudgets_success_variablesBelow
       simp [validationResult, bind, Except.bind] at success
   | ok _unit =>
       cases rawResult :
-          resolveProgramTypeExprListFuel environment scope structuralFuel sources with
+          resolveLocatedTypes environment scope structuralFuel sources with
       | error error =>
           simp [validationResult, rawResult, bind, Except.bind] at success
       | ok raw =>
@@ -1464,7 +1530,7 @@ theorem resolveProgramTypeExprListWithBudgets_success_variablesBelow
               exact normalizeProgramTypeAliasListFuel_variablesBelow next environment
                 structuralFuel aliasExpansionFuel [] raw aliasExpansionFuel resolved
                 remaining
-                ((resolveProgramTypeFuel_variablesBelow next environment scope
+                ((resolveLocatedTypes_variablesBelow next environment scope
                   structuralFuel).2 sources raw rawResult)
                 normalizedResult
 
@@ -1485,7 +1551,7 @@ theorem resolveProgramTypeAliasBodyWithBudgets_success_variablesBelow
       simp [scope, validationResult, bind, Except.bind] at success
   | ok _unit =>
       cases rawResult :
-          resolveProgramTypeExprFuel environment scope structuralFuel source with
+          resolveLocatedType environment scope structuralFuel source with
       | error error =>
           simp [scope, validationResult, rawResult, bind, Except.bind] at success
       | ok raw =>
@@ -1503,7 +1569,7 @@ theorem resolveProgramTypeAliasBodyWithBudgets_success_variablesBelow
               exact normalizeProgramTypeAliasesFuel_variablesBelow next environment
                 structuralFuel aliasExpansionFuel [declaration.id] raw
                 aliasExpansionFuel resolved remaining
-                ((resolveProgramTypeFuel_variablesBelow next environment scope
+                ((resolveLocatedTypes_variablesBelow next environment scope
                   structuralFuel).1 source raw rawResult)
                 normalizedResult
 

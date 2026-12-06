@@ -1656,7 +1656,8 @@ theorem inferExprFuel_success_call_dispatch_facts
     CallExpressionDispatchFacts context source callee arguments id expected
       fuel allocated result := by
   unfold Detail.inferExprFuel at success
-  simp only [allocationEq, expressionEq, bind, Except.bind] at success
+  simp only [allocationEq, expressionEq, Detail.compiler_sourceUpdateCall, Detail.compiler_qualifiedBodyFunctions,
+    Detail.compiler_qualifiedSourceMethod, Detail.compiler_fallback, Bool.true_and, ↓reduceIte, bind, Except.bind] at success
   cases discovery : Detail.constructorCalleeCandidates context allocated callee with
   | error error =>
       simp [discovery] at success

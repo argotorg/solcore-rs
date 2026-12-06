@@ -1846,7 +1846,8 @@ theorem indirectCall_actual_suffix
     recordExpressionWithExpected context source id inferredCallee.type
       (.group inferredCallee.id) [] expected calleeState = .ok result := by
   unfold inferExprFuel at accepted
-  simp only [allocation, form, nonconstructor, bind, Except.bind] at accepted
+  simp only [allocation, form, compiler_sourceUpdateCall, nonconstructor, compiler_qualifiedBodyFunctions,
+    compiler_qualifiedSourceMethod, compiler_fallback, Bool.true_and, ↓reduceIte, bind, Except.bind] at accepted
   rw [show argumentsWithHints (callArgumentHints context callee (callElements context allocated callee arguments.elements).length allocated)
       (inferExprsFuel fuel context (callElements context allocated callee arguments.elements) allocated)
       (fun hints start => inferConstructorArgumentsFuel fuel context (callElements context allocated callee arguments.elements) hints start) =

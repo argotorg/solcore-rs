@@ -5164,7 +5164,7 @@ private theorem inference_anchoredNodePrefixExtends :
                           Except.bind] at success
                         exact finishInferred inferred inferredResult success
         | function name =>
-            simp only [integerLiterals, dispatchEq] at success
+            simp only [integerLiterals, dispatchEq, compiler_operatorFunctions] at success
             cases functionsResult : functionsNamed context name with
             | error error =>
                 simp [functionsResult, bind, Except.bind] at success
@@ -5304,7 +5304,7 @@ private theorem inference_anchoredNodePrefixExtends :
                               Except.bind] at success
                             exact finishInferred inferred inferredResult success
             | function name =>
-                simp only [integerLiterals, dispatchEq] at success
+                simp only [integerLiterals, dispatchEq, compiler_operatorFunctions] at success
                 cases functionsResult : functionsNamed context name with
                 | error error =>
                     simp [functionsResult, bind, Except.bind] at success
@@ -5482,15 +5482,17 @@ private theorem inference_anchoredNodePrefixExtends :
           unify_anchoredNodePrefixExtends]
   case case13 =>
     intros context expression expected initial fuel id allocated allocationEq
-      callee sourceArguments expressionEq constructorInduction
-      argumentsInduction hintedArgumentsInduction calleeInduction
+      callee sourceArguments expressionEq
+    dsimp only [compiler_sourceUpdateCall]
+    intros constructorInduction argumentsInduction hintedArgumentsInduction calleeInduction
     unfold PreservesAnchoredNodePrefix
     intro result success
     have overallSuccess := success
     have allocationExtends :=
       allocateExpressionId_success_anchoredNodePrefixExtends allocationEq
     unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, bind, Except.bind] at success
+    simp only [allocationEq, expressionEq, compiler_sourceUpdateCall, compiler_qualifiedBodyFunctions,
+      compiler_qualifiedSourceMethod, compiler_fallback, Bool.true_and, ↓reduceIte, bind, Except.bind] at success
     cases candidatesResult :
         constructorCalleeCandidates context allocated callee with
     | error error =>

@@ -863,7 +863,7 @@ theorem inferExprFuel_call_constructorDiscovery
   generalize allocationEq : initial.allocateExpressionId = allocatedPair at *
   rcases allocatedPair with ⟨id, allocated⟩
   unfold Detail.inferExprFuel at success
-  simp only [allocationEq, expressionEq, bind, Except.bind] at success
+  simp only [allocationEq, expressionEq, Detail.compiler_sourceUpdateCall, bind, Except.bind] at success
   cases discovery : Detail.constructorCalleeCandidates context allocated callee with
   | error error => simp [discovery] at success
   | ok candidates =>

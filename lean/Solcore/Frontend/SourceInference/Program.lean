@@ -1135,6 +1135,41 @@ def weakArgumentSource? (context : Context) (state : State) (goal : ProgramPredi
           | _ => none
       | _ => none
 
+/-- A collection's result parameter can occur only in an instance premise. In
+particular the arraySlice lookup gets its element from the caller's given for
+the underlying collection. Improve only a uniquely matching head and a unique
+given for each closed premise subject. Evidence is still checked by resolution. -/
+private def weakArgumentsFromGivens? (context : Context) (state : State)
+    (goal : ProgramPredicate) : Option (List Ty) := do
+  guard (context.environment.profile == .fullSource)
+  let givens := (context.assumptions.map (applyPredicate state)).eraseDups
+  -- A caller's own matching givens take precedence, including an ambiguous set.
+  guard (!givens.any (fun g => g.trait == goal.trait && g.subject == goal.subject &&
+    g.arguments.length == goal.arguments.length))
+  let matching := context.signatures.resolutionRules.filterMap fun rule => do
+    guard (rule.head.trait == goal.trait && rule.head.arguments.length == goal.arguments.length)
+    let fresh := TypedTraitResolution.freshenRuleFor rule goal
+    let head : Constraint := ⟨fresh.head.subject, goal.subject⟩
+    guard (Unification.unify [head]).isOk
+    return (fresh, head)
+  let ordinary := matching.filter fun (r, _) => !r.isDefault
+  let [(rule, head)] := (if ordinary.isEmpty then matching else ordinary) | none
+  let mut constraints := [head]
+  for _ in [:rule.wherePredicates.length] do
+    let before := constraints.length
+    for premise in rule.wherePredicates do
+      let subst ← (Unification.unify constraints).toOption
+      let p := TypedTraitResolution.applySubstitution subst premise
+      if p.subject.freeVariables.isEmpty && p.arguments.any (!·.freeVariables.isEmpty) then
+        if let [given] := givens.filter (fun g => g.trait == p.trait && g.subject == p.subject &&
+            g.arguments.length == p.arguments.length) then
+          constraints := constraints ++ p.arguments.zipWith Constraint.mk given.arguments
+    if constraints.length == before then break
+  let subst ← (Unification.unify constraints).toOption
+  let args := rule.head.arguments.map subst.apply
+  guard (args.all (·.freeVariables.isEmpty))
+  return args
+
 /-- Unify each source argument, which has no metavariable, with the goal's, in order. The
 closed side is the left operand, so no protected variable is bound
 (`unify_closed_left_private`). -/
@@ -1164,7 +1199,7 @@ def fixWeakArgument (context : Context) (state : State) (requirement : Requireme
       !goal.arguments.all (variablesBelowNext state.inference.next) then
     none
   else
-    match weakArgumentSource? context state goal with
+    match (weakArgumentSource? context state goal).orElse (fun _ => weakArgumentsFromGivens? context state goal) with
     | none => none
     | some arguments =>
         if arguments.length != goal.arguments.length ||
@@ -1351,8 +1386,23 @@ def nonFinalReturnInExpr : Nat → Syntax.Expr → Option Syntax.SourceSpan
       | .literal _ | .identifier _ | .proxy _ _ | .error => none
 end
 
+/-- Default the remaining numeric operands to the source declaration of uint256.
+Weak outputs, including the loaded type of a reference, get their givens first.
+The ordinary finalizer checks and records the evidence after these unifications. -/
+private def sourceOperatorDefaults (context : Context) (initial : State) : Except Error State := do
+  let mut state := Detail.fixWeakArguments context initial
+  for origin in state.integerLiterals do
+    if let .variable v := state.resolve (.variable origin.metavariable) then
+      if Detail.literalDefaultsToUint256 state origin v then
+        let some d := (SourceTypeItem.fixed .uint256).declaration? context.environment
+          | throw (.ambiguousIntegerLiteral origin.expression)
+        state ← Detail.unify state (.variable v) (Ty.nominal d.id [])
+  return state
+
 private def finalizeFullSource (context : Context) (type : Ty) (state : State) (roots : List NodeId) :
     Except Error Result := do
+  let state ← if context.environment.profile == .fullSource then sourceOperatorDefaults context state
+    else pure state
   let result ← Detail.finalize context type state roots
   let after ← Detail.completeLocals context {state with
     nodes := result.typedSource.nodes
@@ -1361,6 +1411,16 @@ private def finalizeFullSource (context : Context) (type : Ty) (state : State) (
   Detail.validateSourceGraph source
   Detail.validateSourceExpressionTypeFormation context source
   return {result with typedSource := source}
+
+/-- Check an isolated source expression under the same operator, place and evidence
+rules as a full-source body. Generated initializers can supply their expected type. -/
+def inferFullSourceExpression (context : Context) (expression : Syntax.Expr) (expected : Option Ty)
+    (locals : TypeSystem.Environment := []) (fuel : Nat := 1024) : Except Error Result := do
+  let source ← if context.environment.profile == .fullSource then SourceOperators.expression fuel expression
+    else pure expression
+  let (result, state) ← @Detail.inferExprFuel ⟨true⟩ fuel context source expected
+    (.initial context.scope.genericOwner locals)
+  finalizeFullSource context result.type state [.expression result.id]
 
 private def checkFunctionBodyResult [profile : Detail.StatementInferenceProfile] (environment : ProgramEnvironment)
     (signatures : ProgramSignatures) (signature : ProgramFunctionSignature)
@@ -1410,7 +1470,9 @@ Method callers pass their ordinary synthetic function signature. -/
 def checkFullSourceFunctionBody (environment : ProgramEnvironment)
     (signatures : ProgramSignatures) (signature : ProgramFunctionSignature)
     (fuel : Nat := 1024) : Except Error CheckedFunction := do
-  let result ← @checkFunctionBodyResult ⟨true⟩ environment signatures signature fuel finalizeFullSource
+  let source ← if environment.profile == .fullSource then SourceOperators.prepare fuel signature.source
+    else pure signature.source
+  let result ← @checkFunctionBodyResult ⟨true⟩ environment signatures {signature with source} fuel finalizeFullSource
   return checkedFunctionOfResult signature result
 
 /-- A successful body check retains the declaration identity of its input
