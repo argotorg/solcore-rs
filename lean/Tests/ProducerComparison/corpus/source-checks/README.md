@@ -9,3 +9,7 @@ The full-source execution cases read unit and fieldless constructors from declar
 with no written initializer. The capture case records the value read in the copied
 environment alongside the whole-function evaluator's lambda refusal. Alias cases keep
 the SAIL writer's reason when it omits the body.
+
+Assembly controls, binding lists, shared variable/function names and word literals
+are checked at their written spans. The separate assembly execution corpus exercises
+same-kind hiding and the original upstream contracts.

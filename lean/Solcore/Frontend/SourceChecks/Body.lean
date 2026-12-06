@@ -9,6 +9,7 @@ structure Diagnostic where
   span : SourceSpan
   message : String
   related : Option SourceSpan := none
+  additionalRelated : List SourceSpan := []
   deriving Repr, BEq
 
 /-- Keep the written places and binders, including those that inference rewrites. -/

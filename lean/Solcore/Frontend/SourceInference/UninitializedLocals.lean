@@ -31,7 +31,7 @@ private def completeNode (context : Context) (declarations : Std.HashMap Nat (Na
       | .forLoop init cond post body => pure (.forLoop (← init.mapM (completeItem context node.span))
           cond (← post.mapM (completeItem context node.span)) body)
       | .assembly ids b =>
-        liftM ((AssemblyCaptures.finalize declarations ids b).mapError Error.unsupportedStatement)
+        liftM ((AssemblyCaptures.finalize declarations ids b context.environment.profile).mapError Error.unsupportedStatement)
       | form => pure form
     return .statement {node with form}
   | node => pure node

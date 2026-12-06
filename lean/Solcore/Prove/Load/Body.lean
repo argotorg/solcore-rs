@@ -142,6 +142,8 @@ structure BodyState where
   statementEnds : Array Nat := #[]
   /-- The types of the source binders in the current lexical scope. -/
   types : Std.HashMap Nat Ty := {}
+  /-- Written variable names visible to an inline assembly function declaration. -/
+  sourceNames : List String := []
   /-- One more than the greatest local the document names. -/
   locals : Nat := 0
   /-- The number of `match` statements met. -/
@@ -151,9 +153,9 @@ abbrev B := StateT BodyState D
 
 /-- Nodes, fresh indices and ledger rows persist when control leaves a lexical scope. -/
 def withLocalScope {α : Type} (read : B α) : B α := do
-  let outer := (← get).types
+  let outer ← get
   let result ← read
-  modify fun state => { state with types := outer }
+  modify fun state => { state with types := outer.types, sourceNames := outer.sourceNames }
   return result
 
 namespace BodyContext
@@ -223,7 +225,7 @@ def localBinder (context : BodyContext) (index : Nat) : B Resolved.LocalId := do
 def declareLocal (context : BodyContext) (index : Nat) (name : String) (type : Ty)
     (comptimeLocal : Bool := false) : B TypedBinder := do
   let id ← localBinder context index
-  modify fun state => { state with types := state.types.insert id.binderIndex type }
+  modify fun state => { state with types := state.types.insert id.binderIndex type, sourceNames := name :: state.sourceNames }
   pure { id, name, scheme := .mono type, comptimeLocal }
 
 /-- The place an assignment writes: a local or a parameter, at its declared type. -/
@@ -781,7 +783,7 @@ def readStatement (context : BodyContext) : Nat → Json → B (List StatementId
       | "continue" => placeStatement context (← reserve context) .continueStmt
       | "assembly" =>
           let form ← Assembly.statement context.owner (← get).types context.parameters
-            (← field json "body")
+            (← field json "body") context.profile (← get).sourceNames
           placeStatement context (← reserve context) form
       | other => bad s!"no statement is of kind {other}"
 
@@ -858,6 +860,7 @@ private def buildBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head
       scheme := .mono parameter.type
       comptime := parameter.comptime }
   let initial : BodyState := {
+    sourceNames := inputs.map (·.name)
     types := inputs.foldl (fun types binder =>
       types.insert binder.id.binderIndex binder.scheme.body) {} }
   let (roots, state) ← (roots context).run initial

@@ -200,7 +200,7 @@ function leaves(n: word) returns (word) {
     assembly {
         switch n
         case 0 {
-            leave
+            stop()
         }
         default {
             x := n

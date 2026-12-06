@@ -53,14 +53,15 @@ def fixtures_test(rows, expected):
     phases = Counter()
     for name, spec in expected.items():
         bodies = by_file[name]
-        if sorted(row["name"] for row in bodies) != sorted(spec["bodies"]):
+        if sorted(row["name"] for row in bodies) != sorted(spec["bodies"] + spec.get("headers", [])):
             raise ValueError(f"{name}: written body inventory differs")
         errors = []
         for row in bodies:
             phases[row["phase"]] += 1
             key = row["name"]
             for d in row["diagnostics"] + row["isolatedFlow"]:
-                errors.append([d["code"], *d["span"], *(d["related"] or [])])
+                errors.append([d["code"], *d["span"], *(d["related"] or []),
+                               *(offset for site in d.get("additionalRelated", []) for offset in site)])
             if row["status"] in ("missingHeader", "inferenceRefusal"):
                 allowed = spec.get("upstream", {}).get(key)
                 if allowed is None or allowed not in row["status"] + " " + row["reason"]:
@@ -87,14 +88,45 @@ def std_test(rows):
         raise ValueError(f"standard module inventory differs: {header['files']}, {observed_files}")
     if sum(row["status"] != "missingHeader" for row in bodies) != header["formable"]:
         raise ValueError("formable body inventory differs from the header catalog")
+    print("Unchanged native assembly blocks:", sum(row["unchangedAssemblyBlocks"] for row in bodies),
+          "including", sum(row["closedAssemblyBlocks"] for row in bodies), "checked as closed blocks")
     print("Strict header errors:", len(header["errors"]))
     print("Written body results:", dict(sorted(classes.items())))
 
 
+def golden_assemblies():
+    std = ROOT / "Solcore/Prove/Std/std.sail.json"
+    fixtures = ROOT / "Solcore/Prove/Load/Test/fixtures"
+    returning = ROOT / "Solcore/Prove/Project/Test/fixtures/returning/main.sail.json"
+    for path in (std, fixtures / "128minierc20.sail.json", fixtures / "ownable.sail.json", returning):
+        document = json.loads(path.read_bytes())
+        docs = [std, path] if path != std and document["depends"] else [path]
+
+        def bodies(profile):
+            rows = worker("compareSail", ROOT, {"mode": "structure", "nativeProfile": profile}, docs)
+            if any("status" in row for row in rows):
+                raise ValueError(f"{path.name} could not be read: {rows[-1]}")
+            return {row["name"]: [form["assembly"] for node in row["source"]["nodes"]
+                                  if "assembly" in (form := node.get("statement", {}).get("node", {}).get("form", {}))]
+                    for row in rows if row["kind"] == "body"}
+
+        before, after = bodies("compiler"), bodies("fullSource")
+        if before != after or not any(before.values()):
+            raise ValueError(f"{path.name}: different body inventory, captures or Yul trees")
+        print(f"{path.name}: {sum(map(len, after.values()))} assembly blocks structurally equal")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--std", action="store_true", help="run the whole-std survey instead of the fixtures")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--goldens", action="store_true", help="compare the four loaded assembly catalogs")
+    modes.add_argument("--std", action="store_true", help="run the whole-std survey instead of the fixtures")
     args = parser.parse_args()
+    if args.goldens:
+        subprocess.run(["lake", "--no-cache", "-R", "-Kproducer=sail", "build", "--wfail", "compareSail"],
+                       cwd=PKG, check=True, stdout=sys.stderr)
+        golden_assemblies()
+        return
     subprocess.run(["lake", "--no-cache", "-R", "-Kproducer=native", "build", "--wfail", "compareNative"],
                    cwd=PKG, check=True, stdout=sys.stderr)
     expected = json.loads((FIXTURES / "diagnostics.json").read_bytes())

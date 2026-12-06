@@ -44,5 +44,11 @@ A writer can accept the source and omit an individual SAIL body.
 ```sh
 python3 scripts/producer-comparison/check-source-bodies.py
 python3 scripts/producer-comparison/check-source-bodies.py --std
+python3 scripts/producer-comparison/check-source-bodies.py --goldens
 python3 scripts/producer-comparison/run.py --case-file Tests/ProducerComparison/corpus/source-checks/cases.json
+python3 scripts/producer-comparison/run.py --case-file Tests/ProducerComparison/corpus/assembly-names/cases.json
 ```
+
+The golden check compares each loaded body's assembly trees and captures across
+profiles. The assembly cases record the upstream runtime expectation alongside
+each producer's execution or the stage that stopped it.

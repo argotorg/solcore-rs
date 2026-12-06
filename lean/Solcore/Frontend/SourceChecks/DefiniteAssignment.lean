@@ -39,7 +39,7 @@ private def mention (scope : Scope) (flow : Flow) (name : Identifier) (write : B
       if write then return {flow with next := flow.next.map (·.erase n.span)}
       unless flow.next.any (·.contains n.span) do return flow
       pure (n, name.span)
-  let diagnostic := ⟨"SC0250", span, s!"local '{decl.value}' may be read before it is assigned", some decl.span⟩
+  let diagnostic := ⟨"SC0250", span, s!"local '{decl.value}' may be read before it is assigned", some decl.span, []⟩
   modify fun ds => if ds.contains diagnostic then ds else diagnostic :: ds
   return flow
 

@@ -1,3 +1,4 @@
+import Solcore.Evm.Yul.Environment
 import Solcore.Frontend.SourceChecks.Body
 
 /-! Check each inline Yul result at its use site and retain source-variable accesses for flow analysis. -/
@@ -25,31 +26,66 @@ private def valueError (use : Use) (span : SourceSpan) (n : Nat) (halts : Bool) 
   match use with
   | .targets expected stmt =>
     if n == expected then [] else if expected == 1 && halts then
-      [⟨"SC0445", span, "halting operation gives no value", none⟩]
-    else [⟨"SC0203", stmt, s!"expected {expected} values, got {n}", none⟩]
+      [⟨"SC0445", span, "halting operation gives no value", none, []⟩]
+    else [⟨"SC0203", stmt, s!"expected {expected} values, got {n}", none, []⟩]
   | .operand =>
     if n == 1 then [] else
-      [⟨if halts then "SC0449" else "SC0201", span, s!"operand requires one value, got {n}", none⟩]
+      [⟨if halts then "SC0449" else "SC0201", span, s!"operand requires one value, got {n}", none, []⟩]
   | .condition =>
     if n == 1 then [] else
-      [⟨if n == 0 then "SC0449" else "SC0447", span, s!"condition requires one value, got {n}", none⟩]
+      [⟨if n == 0 then "SC0449" else "SC0447", span, s!"condition requires one value, got {n}", none, []⟩]
   | .discard =>
-    if n == 0 then [] else [⟨"SC0446", span, "Yul expression statement gives a value", none⟩]
+    if n == 0 then [] else [⟨"SC0446", span, "Yul expression statement gives a value", none, []⟩]
+
+private def literalWord (l : YulLiteral) : Option Core.Word × List Diagnostic :=
+  match SourceInference.NativeAssembly.literal l with
+  | .ok v => match v.toWord with
+    | .ok w => (some w, [])
+    | .error (.longString bytes) =>
+      (none, [⟨"SC0256", l.span, s!"Yul string literal exceeds 32 bytes (found {bytes})", none, []⟩])
+    | .error _ => (none, [])
+  | .error _ => match l.value with
+    | .decimal _ | .hexadecimal _ =>
+      (none, [⟨"SC0255", l.span, "Yul integer exceeds 256 bits", none, []⟩])
+    | _ => (none, [])
+
+private def caseWords (cs : List YulCase) : List Diagnostic := Id.run do
+  let mut seen : List (Core.Word × SourceSpan) := []
+  let mut errors := []
+  for c in cs do
+    let .arm lit _ := c.value
+    let (w, ds) := literalWord lit
+    errors := errors ++ ds
+    if let some w := w then
+      if let some first := seen.lookup w then
+        errors := errors ++ [⟨"SC0252", lit.span, "duplicate Yul switch case value", first, []⟩]
+      else seen := (w, lit.span) :: seen
+  return errors
+
+private def guardArgument (name : String) (args : List YulExpr) : List Diagnostic :=
+  match name, args with
+  | "memoryguard", arg :: _ => match arg.value with
+    | .literal ⟨_, .decimal _⟩ | .literal ⟨_, .hexadecimal _⟩ => []
+    | _ => [⟨"SC0254", arg.span, "Yul memoryguard requires a numeric literal argument", none, []⟩]
+  | _, _ => []
 
 private def value (fs : Functions) (use : Use) (span : SourceSpan) (v : YulExprValue) : Value := Id.run do
   let result : Value := match v with
-    | .literal _ => {count := some 1}
+    | .literal l => {count := some 1, errors := (literalWord l).2}
     | .identifier n => {count := some 1, action := .read n}
     | .error => {}
     | .call n args => Id.run do
-      let args := seq (args.elements.map fun e => (value fs .operand e.span e.value).toChecked)
+      let checked := seq (args.elements.map fun e => (value fs .operand e.span e.value).toChecked)
       if let some (_, count) := fs.find? (·.1 == n.value) then
-        return {args with count := some count}
-      let some op := Evm.Opcode.ofName? n.value | return {args with}
+        return {checked with count := some count}
+      let some op := Evm.Opcode.ofName? n.value | return {checked with}
       let halts := match op with
         | .stop | .«return» | .revert | .invalid | .selfdestruct => true
         | _ => false
-      return {args with count := some (if op.returnsWord then 1 else 0), halts}
+      return {checked with
+        count := some (if op.returnsWord then 1 else 0)
+        halts
+        errors := checked.errors ++ guardArgument n.value args.elements}
   return {result with errors := result.errors ++ result.count.toList.flatMap (fun n => valueError use span n result.halts)}
 termination_by sizeOf v
 decreasing_by
@@ -64,19 +100,24 @@ private def heads (ss : List YulStmt) : Functions × List Diagnostic := Id.run d
   for s in ss do
     if let .functionDef name _ rets _ := s.value then
       if names.any (·.1 == name.value) then
-        errors := ⟨"SC0432", name.span, s!"duplicate Yul function '{name.value}'", none⟩ :: errors
+        errors := ⟨"SC0432", name.span, s!"duplicate Yul function '{name.value}'", none, []⟩ :: errors
       names := (name.value, (rets.map (·.value.names.toList.length)).getD 0) :: names
   return (names, errors.reverse)
 
 private inductive Region where
   | outside | initializer | post | body
 
-private def controlError (span : SourceSpan) (name : String) (region : Region) : List Diagnostic :=
-  match region with
+private structure Control where
+  region : Region := .outside
+  inFunction : Bool := false
+  inSourceLoop : Bool := false
+
+private def controlError (span : SourceSpan) (name : String) (c : Control) : List Diagnostic :=
+  match c.region with
   | .body => []
-  | .outside => [⟨"SC0251", span, s!"Yul '{name}' outside a loop body", none⟩]
-  | .initializer => [⟨"SC0251", span, s!"Yul '{name}' in a for-loop initializer", none⟩]
-  | .post => [⟨"SC0251", span, s!"Yul '{name}' in a for-loop post", none⟩]
+  | _ =>
+    let note := if c.inSourceLoop then "; an assembly block cannot break or continue a source loop" else ""
+    [⟨"SC0251", span, s!"Yul '{name}' requires a Yul for-loop body in this assembly block{note}", none, []⟩]
 
 local macro "yul_decreasing" : tactic => `(tactic|
   all_goals
@@ -86,7 +127,7 @@ local macro "yul_decreasing" : tactic => `(tactic|
     all_goals omega)
 
 mutual
-  private def block (fs : Functions) (region : Region) (ss : List YulStmt) : Checked :=
+  private def block (fs : Functions) (region : Control) (ss : List YulStmt) : Checked :=
     let (localHeads, errors) := heads ss
     let inner := localHeads ++ fs
     let b := seq (ss.map fun s => stmt inner region s.span s.value)
@@ -94,13 +135,13 @@ mutual
   termination_by sizeOf ss
   decreasing_by yul_decreasing
 
-  private def arm (fs : Functions) (region : Region) (v : YulCaseValue) : Checked :=
+  private def arm (fs : Functions) (region : Control) (v : YulCaseValue) : Checked :=
     match v with
     | .arm _ ss => block fs region ss
   termination_by sizeOf v
   decreasing_by yul_decreasing
 
-  private def stmt (fs : Functions) (region : Region) (span : SourceSpan) (v : YulStmtValue) : Checked :=
+  private def stmt (fs : Functions) (region : Control) (span : SourceSpan) (v : YulStmtValue) : Checked :=
     match v with
     | .block ss =>
       let b := block fs region ss
@@ -124,17 +165,23 @@ mutual
       let branches := arm fs region cases.head.value :: cases.tail.map (fun c => arm fs region c.value)
       let other : Checked := match defaultBody with | none => {} | some ss => block fs region ss
       ⟨.seq [r.action, .choice ((branches ++ [other]).map (·.action))],
-       r.errors ++ branches.flatMap (·.errors) ++ other.errors⟩
+       r.errors ++ caseWords cases.toList ++ branches.flatMap (·.errors) ++ other.errors⟩
     | .forLoop i c p b =>
-      let init := block fs .initializer i
+      let init := block fs {region with region := .initializer} i
       let inner := (heads i).1 ++ fs
       let cond := value inner .condition c.span c.value
-      let post := block inner .post p
-      let body := block inner .body b
+      let post := block inner {region with region := .post} p
+      let body := block inner {region with region := .body} b
       ⟨.loop init.action cond.action body.action post.action,
         init.errors ++ cond.errors ++ post.errors ++ body.errors⟩
-    | .functionDef _ _ _ ss => {errors := (block fs .outside ss).errors}
-    | .leave => {action := .exitPath}
+    | .functionDef n _ _ ss =>
+      let errors := match region.region with
+        | .initializer => [⟨"SC0253", n.span, "cannot define a Yul function in a for-loop initializer", none, []⟩]
+        | _ => []
+      {errors := errors ++ (block fs {inFunction := true, inSourceLoop := region.inSourceLoop} ss).errors}
+    | .leave =>
+      {errors := if region.inFunction then [] else
+        [⟨"SC0251", span, "Yul 'leave' requires a Yul function defined in this assembly block", none, []⟩]}
     | .break => ⟨.exitPath, controlError span "break" region⟩
     | .continue => ⟨.continuePath, controlError span "continue" region⟩
     | .error => {}
@@ -143,9 +190,9 @@ mutual
 end
 
 def check (body : List YulStmt) (inSourceLoop : Bool := false) : List Diagnostic :=
-  (block [] (if inSourceLoop then .body else .outside) body).errors
+  (block [] {inSourceLoop} body).errors
 
 /-- A function definition contributes no source reads or writes. Yul bindings end at this block. -/
-def accesses (body : List YulStmt) : Action := .block (block [] .outside body).action
+def accesses (body : List YulStmt) : Action := .block (block [] {} body).action
 
 end Solcore.Frontend.SourceChecks.Assembly

@@ -1,5 +1,5 @@
 import Solcore.Frontend.SourceInference.UninitializedLocals
-import Solcore.Frontend.SourceChecks.Bindings
+import Solcore.Frontend.SourceChecks.AssemblyBindings
 
 /-!
 # Whole-program inference
@@ -1414,7 +1414,10 @@ def checkFullSourceFunctionBody (environment : ProgramEnvironment)
   if let some declaration := functionDeclaration? environment signature then
     let ctx := SourceChecks.contextFor environment signatures signature declaration
     let source := signature.source
-    if let first :: _ := SourceChecks.checkComptimeInitializers ctx source (SourceChecks.actions source) then
+    let tree := SourceChecks.actions source
+    let checks := SourceChecks.checkComptimeInitializers ctx source tree ++
+      (if environment.profile == .fullSource then SourceChecks.checkAssemblyAndNames ctx source tree else [])
+    if let first :: _ := checks then
       throw (.unsupportedStatement
         s!"{first.code} at [{first.span.startByte}, {first.span.endByte}): {first.message}")
   let result ← @checkFunctionBodyResult ⟨true⟩ environment signatures signature fuel finalizeFullSource

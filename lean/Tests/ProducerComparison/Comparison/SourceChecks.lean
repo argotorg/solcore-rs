@@ -12,6 +12,8 @@ def checkExecutableSource (loaded : LoadedProgram) : Except String CheckedProgra
   let env := (loaded.withSourceProfile .fullSource).environment
   let imports := programImportErrors env loaded.workspace.entry.toModuleId
   unless imports.isEmpty do throw (reprStr imports)
+  let parameters := env.declarations.flatMap fun d => checkDeclarationParameters d.source
+  unless parameters.isEmpty do throw (reprStr parameters)
   let sigs ← (buildProgramSignatures env).mapError reprStr
   let _ ← (validateProgramSignatureFormation sigs).mapError reprStr
   let supers := missingSuperclassErrors sigs
@@ -84,7 +86,8 @@ private def checkComptimeSingletons : Except String Unit := do
 
 private def diagnosticJson (d : SourceChecks.Diagnostic) : Json :=
   let position (s : Solcore.Syntax.SourceSpan) := #[s.startByte, s.endByte]
-  json% {code:$(d.code), span:$(position d.span), related:$(d.related.map position)}
+  let row := json% {code:$(d.code), span:$(position d.span), related:$(d.related.map position)}
+  if d.additionalRelated.isEmpty then row else row.setObjVal! "additionalRelated" (toJson (d.additionalRelated.map position))
 
 private def independentFlow (ctx : SourceInference.Context) (f : Solcore.Syntax.FunctionDecl) (a : Action) :
     List SourceChecks.Diagnostic :=
@@ -106,6 +109,29 @@ private def beforeValidation (ctx : SourceInference.Context) (s : ProgramFunctio
   let r ← (collector% Solcore.Frontend.SourceInference.checkFunctionBodyResult)
     (profile := ⟨true⟩) ctx.environment ctx.signatures s 1024 finish
   return r.typedSource
+
+/-- Compare the native tree on either side of lexical resolution. A closed block
+can also be compared when its enclosing generic method has no formable header. -/
+private def unchangedAssemblies (ctx : SourceInference.Context) (head : Option ProgramFunctionSignature)
+    (owner : Resolved.DeclarationId) (f : Solcore.Syntax.FunctionDecl) (written : List (List Syntax.YulStmt)) :
+    Except String (Nat × Nat) := do
+  let name := f.value.signature.name.value
+  let check (b : Evm.Yul.Block) : Except String Unit := do
+    unless (← SourceInference.AssemblyNames.resolve b) == b do throw s!"std assembly changed in {name}"
+  if let some raw := head.bind fun s => (beforeValidation ctx s).toOption then
+    let mut count := 0
+    for node in raw.nodes do
+      if let .statement ⟨_, _, _, .assembly _ b⟩ := node then
+        check b
+        count := count + 1
+    unless count == written.length do throw s!"assembly inventory changed in {name}"
+    return (count, 0)
+  for ss in written do
+    let (.assembly [] b, _, _) ←
+      (SourceInference.NativeAssembly.infer (f.span.length + 1) ss (.initial owner)).mapError reprStr
+      | throw s!"assembly in unavailable body {name} requires a source capture"
+    check b
+  return (written.length, written.length)
 
 private def unnamed (span : Solcore.Syntax.SourceSpan) (name : String)
     (params : Solcore.Syntax.DelimitedList Solcore.Syntax.FunctionParameter) (body : Solcore.Syntax.Block)
@@ -147,6 +173,7 @@ def sourceCheckRows (j : Json) : IO Unit := do
   let loaded ← IO.ofExcept ((StandardWorkspace.load raw std).mapError reprStr)
   let env := (loaded.withSourceProfile .fullSource).environment
   let sigs := surveySignatures env
+  if (j.getObjValAs? Bool "qualifiedNames").toOption == some true then ids env sigs
   let stdOnly := (j.getObjValAs? Bool "standard").toOption.getD false
   let heads := sigs.functions ++ (implementationMethodCheckTargets sigs).map fun t =>
     match sigs.trait? t.method.traitMethod.trait with
@@ -166,12 +193,26 @@ def sourceCheckRows (j : Json) : IO Unit := do
       marks := marks ++ (← unnamedMarks mod)
   for d in env.declarations do
     if (d.id.moduleId.library == .standard) != stdOnly then continue
+    if let .trait t := d.source.value then
+      for m in t.value.methods do
+        let sig := m.value.signature
+        let errors := checkParameterList sig.parameters
+        unless errors.isEmpty do
+          let name := t.value.name.value ++ "." ++ sig.name.value
+          emit (json% {kind:"signature", entry:$(moduleName d.id.moduleId ++ "." ++ name),
+            name:$(name), file:$(m.span.source.path), status:"checkRejected", phase:"beforeInference",
+            diagnostics:$(errors.map diagnosticJson), isolatedFlow:[], uncheckedPlaces:[], reason:""})
     for f in written d marks do
       let head := heads.find? (·.source.span == f.span)
       let ctx := match head with
         | some s => contextFor env sigs s d
         | none => {environment := env, signatures := sigs, scope := .ofDeclaration d}
       let a := actions f
+      let blocks := a.collect (fun _ x => match x with | .assembly ss => [ss] | _ => []) false
+      let (assemblyCount, closedCount) ←
+        if stdOnly && !blocks.isEmpty then
+          IO.ofExcept (unchangedAssemblies ctx head d.id f blocks)
+        else pure (0, 0)
       let writtenPlaces := a.collect (fun _ node => match node with
         | .place lhs _ => [lhs.span]
         | _ => []) false
@@ -193,7 +234,7 @@ def sourceCheckRows (j : Json) : IO Unit := do
         | .ok c =>
           let ds := afterInference ctx f a c.typedBody
           return (if ds.isEmpty then "checkAccepted" else "checkRejected", ds, "", "checkedBody")
-      let extra := if coverage == "written" then
+      let extra := if coverage == "written" || diagnostics.any (·.code == "SC0251") then
           independentFlow ctx f a else []
       let places := if coverage == "written" && !writtenPlaces.isEmpty then
           (WholeMapping.declaredWrites ctx a (WholeMapping.rootsFor ctx f fields)).filterMap (fun (lhs, ty) =>
@@ -205,6 +246,7 @@ def sourceCheckRows (j : Json) : IO Unit := do
       emit (json% {kind:"body", entry:$(owner ++ "." ++ f.value.signature.name.value), name:$(f.value.signature.name.value), file:$(f.span.source.path),
         owner:$(idKey d.id), start:$(f.span.startByte), stop:$(f.span.endByte),
         status:$(status), diagnostics:$(diagnostics.map diagnosticJson),
-        phase:$(coverage), uncheckedPlaces:$(places), isolatedFlow:$(extra.map diagnosticJson), reason:$(reason)})
+        phase:$(coverage), unchangedAssemblyBlocks:$(assemblyCount), closedAssemblyBlocks:$(closedCount),
+        uncheckedPlaces:$(places), isolatedFlow:$(extra.map diagnosticJson), reason:$(reason)})
 
 end Comparison

@@ -13,9 +13,10 @@ open Solcore.Evm.Yul
 namespace Assembly
 
 def statement (owner : Resolved.DeclarationId) (types : Std.HashMap Nat TypeSystem.Ty)
-    (parameters : Nat) (json : Lean.Json) : D Frontend.SourceInference.StatementForm := do
+    (parameters : Nat) (json : Lean.Json) (profile : Frontend.SourceProfile := .compiler)
+    (sourceNames : List String := []) : D Frontend.SourceInference.StatementForm := do
   let block ← (Block.ofJson? parameters json).mapError fun message => .form s!"assembly: {message}"
-  (Frontend.SourceInference.AssemblyCaptures.statement owner types block).mapError .form
+  (Frontend.SourceInference.AssemblyCaptures.statement owner types block profile sourceNames).mapError .form
 
 end Assembly
 end Solcore.Prove.Load
