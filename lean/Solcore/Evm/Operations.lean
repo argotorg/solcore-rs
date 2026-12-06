@@ -217,6 +217,9 @@ def revert (offset size : Word) (s : State) : Result :=
 
 def invalid (s : State) : Result := .halt .invalid s
 
+/-- Copy from the running code with zero padding, as `codecopy`. -/
+def datacopy (dst src size : Word) (s : State) : Result := codecopy dst src size s
+
 def dataoffset (_object : Word) (_ : State) : Result :=
   .refused .dataoffset .objectLayoutUnavailable
 

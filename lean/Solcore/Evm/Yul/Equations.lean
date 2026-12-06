@@ -24,7 +24,7 @@ open Solcore.Core (Word)
   simp [writeValues, Frame.writeMany, Frame.writeMany.go, Frame.write, outer, Except.bind]
 
 attribute [simp] Literal.toWord Block.definitions Block.functions Block.run Block.eval withScope
-  isObjectName invoke
+  isObjectName invoke invokeObject
 
 
 -- Keep the large opcode dispatch match out of symbolic simplification.

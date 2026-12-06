@@ -1,4 +1,5 @@
 import Solcore.Evm.Yul.Environment
+import Solcore.Evm.Objects
 
 /-! Structural evaluation up to the next function call or loop iteration. -/
 
@@ -67,18 +68,28 @@ def invoke (env : Functions) (callee : Callee) (p : Values) : Plan Values :=
       if fn.params.length != p.1.length then .refused (.arity n fn.params.length p.1.length)
       else .call ⟨fn, lexical, p.1, p.2⟩ .ok
 
-/-- Object names are labels, so even a long name goes to the layout refusal. -/
+/-- A labelled builtin called with a string literal at its label's position. The label is
+not a word, so a name of any length reaches the builtin. -/
 def isObjectName : Callee → Args → Bool
   | .opcode .dataoffset, .cons (.lit (.string _)) .nil
-  | .opcode .datasize, .cons (.lit (.string _)) .nil => true
+  | .opcode .datasize, .cons (.lit (.string _)) .nil
+  | .opcode .loadimmutable, .cons (.lit (.string _)) .nil
+  | .opcode .linkersymbol, .cons (.lit (.string _)) .nil
+  | .opcode .setimmutable, .cons _ (.cons (.lit (.string _)) (.cons _ .nil)) => true
   | _, _ => false
+
+def invokeObject (callee : Callee) (label : String) (args : List Word) (s : State) :
+    Plan Values :=
+  match callee with
+  | .opcode op => opcodeResult (op.runSymbol label args s)
+  | .function n => .refused (.unknownFunction n)
 
 mutual
   @[simp] def Expr.eval (env : Functions) (f : Frame) : Expr → Plan Values
     | .lit l => checked l.toWord fun w => .ok ([w], f.state)
     | .var v => checked (f.read v) fun w => .ok ([w], f.state)
     | .call c args =>
-      if isObjectName c args then invoke env c ([Word.zero], f.state)
+      if isObjectName c args then args.evalObject env f c
       else (args.eval env f).bind (invoke env c)
 
   @[simp] def Args.eval (env : Functions) (f : Frame) : Args → Plan Values
@@ -86,6 +97,16 @@ mutual
     | .cons e es =>
       (es.eval env f).bind fun (tail, s) =>
         (e.eval env { f with state := s }).bind (one "argument" · fun w t => .ok (w :: tail, t))
+
+  /-- The operands of a labelled builtin. The label stays a string; the other operands are
+  evaluated once each, the last first, as for every call. -/
+  @[simp] def Args.evalObject (env : Functions) (f : Frame) (callee : Callee) : Args → Plan Values
+    | .cons (.lit (.string label)) .nil => invokeObject callee label [] f.state
+    | .cons base (.cons (.lit (.string label)) (.cons value .nil)) =>
+      (value.eval env f).bind (one "argument" · fun v s =>
+        (base.eval env { f with state := s }).bind (one "argument" · fun b t =>
+          invokeObject callee label [b, v] t))
+    | _ => .refused (.arity "labelled builtin" 1 0)
 end
 
 def writeValues (env : Functions) (f : Frame) (declare : Bool) (vs : List Var) (p : Values) :

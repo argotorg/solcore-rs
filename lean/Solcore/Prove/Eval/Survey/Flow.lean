@@ -54,8 +54,12 @@ private def item (s : TypedSource) (fuel : Nat) (empty : EmptyLocals) (i : ForIt
     | _ => empty
 
 /-- Inspect opcode arities and literal/operand availability throughout a block, including
-untaken branches. The two object-layout builtins consult the actual opcode implementation. -/
+untaken branches. A labelled builtin reads the object view of the frame that runs it, so it
+refuses only in a frame without one; given words in place of its label, it always refuses. -/
 private def yulError (why : Reason) : Finding := .failed s!"Yul: {repr why}"
+
+private def frameView (op : Evm.Opcode) : Finding :=
+  .conditional s!"Yul: {repr op} reads the frame's object view"
 
 mutual
   private def yulExpr (unavailable : Nat → Bool) : Expr → List Finding
@@ -67,16 +71,16 @@ mutual
     | .var (.yul _) => []
     | .call c args =>
         let (n, nested) := yulArgs unavailable args
-        let sites := if isObjectName c args then [] else nested
         match c with
-        | .function _ => sites
+        | .function _ => nested
         | .opcode op =>
-            if n != op.arity then yulError (.opcode op (.wrongArity op.arity n)) :: sites
-            else if op == .datasize || op == .dataoffset then
-              match op.run [.zero] {} with
-              | .refused _ why => yulError (.opcode op why) :: sites
-              | _ => sites
-            else sites
+            if n != op.arity then yulError (.opcode op (.wrongArity op.arity n)) :: nested
+            else match op.labelIndex?, args with
+              | none, _ => nested
+              | some _, .cons (.lit (.string _)) .nil => [frameView op]
+              | some _, .cons base (.cons (.lit (.string _)) (.cons value .nil)) =>
+                frameView op :: (yulExpr unavailable base ++ yulExpr unavailable value)
+              | some _, _ => yulError (.opcode op .objectLayoutUnavailable) :: nested
 
   private def yulArgs (unavailable : Nat → Bool) : Args → Nat × List Finding
     | .nil => (0, [])
