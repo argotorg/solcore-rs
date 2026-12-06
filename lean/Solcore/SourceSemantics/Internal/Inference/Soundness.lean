@@ -3,7 +3,7 @@ import Solcore.Frontend.SourceInference.Internal.RequirementProperties
 import Solcore.Frontend.SourceInference.Expression
 import Solcore.SourceSemantics.ProgramCheckingSoundness
 import Solcore.SourceSemantics.Internal.Substitution.TraitLaws
-import Solcore.SourceSemantics.TraitResolutionSoundness
+import Solcore.Frontend.FullSource.EvidenceSoundness
 import Solcore.SourceSemantics.Internal.Inference.FieldReads
 import Solcore.Frontend.SourceTypeIdentity.ProxyTyping
 
@@ -19184,35 +19184,41 @@ theorem solveNormalizedPredicate_sound
       apply List.mem_map.mpr
       exact ⟨assumption, member, of_decide_eq_true equal⟩
   | false =>
-      cases resolved : TypedTraitResolution.resolve
-          context.signatures.resolutionRules context.traitDepth goal
-          (context.assumptions.map (Detail.applyPredicate state)) with
-      | mk outcome statistics =>
-          cases outcome with
-          | noSolution =>
-              simp [assumed, resolved] at success
-          | inconclusive reason =>
-              simp [assumed, resolved] at success
-          | success evidence =>
-              cases refused : Detail.defaultForParameter?
-                  context.signatures.resolutionRules
-                  (Detail.providedPredicates context.signatures
-                    (context.signatures.traits.length + 1)
-                    (context.assumptions.map (Detail.applyPredicate state)))
-                  evidence with
-              | some _ =>
-                  simp [assumed, resolved, refused] at success
-              | none =>
-                  simp [assumed, resolved, refused] at success
-                  subst retained
-                  exact
-                    TraitResolutionSoundness.resolve_success_retainedEvidenceValid
-                      (rules := context.signatures.resolutionRules)
-                      (maxDepth := context.traitDepth)
-                      (givens := context.assumptions.map (Detail.applyPredicate state))
-                      (goal := goal)
-                      (retained := evidence)
-                      (by simp [resolved])
+      simp only [assumed, Bool.false_eq_true, ↓reduceIte] at success
+      split at success
+      · split at success <;> try contradiction
+        rename_i e _
+        cases success
+        simpa only [e.property.1, FullSourceEvidence.scope] using e.property.2.retained
+      · cases resolved : TypedTraitResolution.resolve
+            context.signatures.resolutionRules context.traitDepth goal
+            (context.assumptions.map (Detail.applyPredicate state)) with
+        | mk outcome statistics =>
+            cases outcome with
+            | noSolution =>
+                simp [resolved] at success
+            | inconclusive reason =>
+                simp [resolved] at success
+            | success evidence =>
+                cases refused : Detail.defaultForParameter?
+                    context.signatures.resolutionRules
+                    (Detail.providedPredicates context.signatures
+                      (context.signatures.traits.length + 1)
+                      (context.assumptions.map (Detail.applyPredicate state)))
+                    evidence with
+                | some _ =>
+                    simp [resolved, refused] at success
+                | none =>
+                    simp [resolved, refused] at success
+                    subst retained
+                    exact
+                      TraitResolutionSoundness.resolve_success_retainedEvidenceValid
+                        (rules := context.signatures.resolutionRules)
+                        (maxDepth := context.traitDepth)
+                        (givens := context.assumptions.map (Detail.applyPredicate state))
+                        (goal := goal)
+                        (retained := evidence)
+                        (by simp [resolved])
 
 /-- `solvePredicate` first normalizes its source predicate and then delegates
 to `solveNormalizedPredicate`, so its successful result has the same retained

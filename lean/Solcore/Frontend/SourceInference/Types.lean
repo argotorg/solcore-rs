@@ -1,4 +1,5 @@
 import Solcore.Frontend.ProgramInterfaces
+import Solcore.Frontend.FullSource.Evidence
 import Solcore.Frontend.ProgramSignatureFormation
 import Solcore.Frontend.SourceInference.TypedIR
 import Solcore.Frontend.TraitResolution
@@ -642,6 +643,13 @@ def solveNormalizedPredicate (context : Context) (state : State)
     (goal : ProgramPredicate) : Except Error PredicateEvidence :=
   if requirementAssumption? context state goal then
     .ok (.assumption goal)
+  else if context.environment.profile = .fullSource then
+    let table := FullSourceEvidence.scope context.environment context.signatures
+    match FullSourceEvidence.resolve table context.scope.currentModule context.traitDepth
+        (context.assumptions.map (applyPredicate state)) goal with
+    | .ok (some e) => .ok (.implementation e.val)
+    | .ok none => .error (.noTraitImplementation goal)
+    | .error why => .error (.inconclusiveTrait why)
   else
     match TypedTraitResolution.resolve context.signatures.resolutionRules
         context.traitDepth goal (context.assumptions.map (applyPredicate state)) with

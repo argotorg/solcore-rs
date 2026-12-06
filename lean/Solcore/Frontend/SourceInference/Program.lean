@@ -1,4 +1,5 @@
 import Solcore.Frontend.SourceInference.UninitializedLocals
+import Solcore.Frontend.FullSource.CallEvidence
 
 /-!
 # Whole-program inference
@@ -1124,7 +1125,9 @@ def weakArgumentSource? (context : Context) (state : State) (goal : ProgramPredi
       else none
   | _ :: _ :: _ => none
   | [] =>
-      let rules := context.signatures.resolutionRules
+      let rules := if context.environment.profile == .fullSource then
+          (FullSourceEvidence.scope context.environment context.signatures).visible context.scope.currentModule
+        else context.signatures.resolutionRules
       match ((rules.filter fun rule => !rule.isDefault).filterMap
           (weakRuleArguments? goal)).eraseDups with
       | [arguments] => some arguments
@@ -1207,8 +1210,8 @@ def defaultTargets (context : Context) (state : State) : Except Error State := d
   let state ← defaultIntegerLiteralTargets state.integerLiterals state
   pure (fixWeakArguments context state)
 
-def finalize (context : Context) (type : Ty) (state : State)
-    (roots : List NodeId) :
+def finalizeWith (solveRows : Context → State → TypedSource → Except Error (List SolvedRequirement))
+    (context : Context) (type : Ty) (state : State) (roots : List NodeId) :
     Except Error Result := do
   validateNumericOriginsBelowNext state
   validateSourceGraph (state.toTypedSource roots)
@@ -1229,13 +1232,15 @@ def finalize (context : Context) (type : Ty) (state : State)
   validateSourceLocalSchemeNoCapture (state.toTypedSource roots) substitution
   let typedSource := (state.toTypedSource roots).applySubstitution substitution
   validateSourceTemplateScopes typedSource state
-  let solvedRequirements ← solveRequirements context state state.requirements
+  let solvedRequirements ← solveRows context state typedSource
   pure {
     type := state.resolve type
     substitution
     solvedRequirements
     typedSource
   }
+
+def finalize := finalizeWith (fun context state _ => solveRequirements context state state.requirements)
 
 end Detail
 
@@ -1353,7 +1358,9 @@ end
 
 private def finalizeFullSource (context : Context) (type : Ty) (state : State) (roots : List NodeId) :
     Except Error Result := do
-  let result ← Detail.finalize context type state roots
+  let result ← if context.environment.profile == .fullSource then
+      Detail.finalizeWith FullSourceEvidence.solveCallRequirements context type state roots
+    else Detail.finalize context type state roots
   let after ← Detail.completeLocals context {state with
     nodes := result.typedSource.nodes
     inputs := result.typedSource.inputs}
