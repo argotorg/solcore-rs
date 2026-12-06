@@ -1,4 +1,4 @@
-import Comparison.Survey
+import Comparison.SourceChecks
 import Comparison.Run
 import Comparison.ObserverTest
 
@@ -20,6 +20,7 @@ def projectRows (checked : CheckedProgram) : IO Unit := do
 def main : IO Unit := do
   let j ← IO.ofExcept (Json.parse (← (← IO.getStdin).readToEnd))
   let mode ← IO.ofExcept (j.getObjValAs? String "mode")
+  if mode == "sourceChecks" then return ← sourceCheckRows j
   if mode == "observerTest" then return ← IO.ofExcept checkObserver
   if mode == "std" then return ← survey (← rawFiles j "std")
   let entry ← IO.ofExcept (j.getObjValAs? String "sourceEntry")

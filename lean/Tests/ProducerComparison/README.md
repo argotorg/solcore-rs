@@ -33,3 +33,14 @@ final functions. Unknown representations produce an inconclusive result. `sailCo
 deliberately changes the frame after execution to test the observer. The theorem
 `Solcore.Prove.Comparison.wholeState` gives the extensional criterion for comparing
 complete footprints.
+
+Written-body checks use the full-source profile and compare compiler diagnostics before
+specialization. The fixture check compares primary and related byte ranges. Its ledger
+records whether a body reached inference, final validation or only the written-source check.
+A writer can accept the source and omit an individual SAIL body.
+
+```sh
+python3 scripts/producer-comparison/check-source-bodies.py
+python3 scripts/producer-comparison/check-source-bodies.py --std
+python3 scripts/producer-comparison/run.py --case-file Tests/ProducerComparison/corpus/source-checks/cases.json
+```

@@ -1,0 +1,120 @@
+[
+  {
+    "id": "assignment-sum",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.sum"},
+    "expect": {"native": {"diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "formsAcceptedByBoth"}}
+  },
+  {
+    "id": "assignment-both",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.both"},
+    "expect": {"native": {"diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "formsAcceptedByBoth"}}
+  },
+  {
+    "id": "assignment-proxy",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.proxy"},
+    "expect": {"native": {"diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "formsAcceptedByBoth"}}
+  },
+  {
+    "id": "assignment-early",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.early"},
+    "expect": {"native": {"diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "formsAcceptedByBoth"}}
+  },
+  {
+    "id": "assignment-loopInit",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.loopInit"},
+    "expect": {"native": {"status": "inferenceRefusal", "phase": "afterUnification", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "inferenceRefusal", "sourceChecks": "accepted"}}
+  },
+  {
+    "id": "assignment-unused",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.unused"},
+    "expect": {"native": {"diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "formsAcceptedByBoth"}}
+  },
+  {
+    "id": "assignment-direct",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.direct"},
+    "expect": {"native": {"diagnostics": [{"code": "SC0250", "span": [876, 877], "related": [856, 857]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assignment-branch",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.branch"},
+    "expect": {"native": {"diagnostics": [{"code": "SC0250", "span": [980, 981], "related": [932, 933]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assignment-loopBody",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.loopBody"},
+    "expect": {"native": {"diagnostics": [{"code": "SC0250", "span": [1113, 1114], "related": [1038, 1039]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assignment-selfRead",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.selfRead"},
+    "expect": {"native": {"diagnostics": [{"code": "SC0250", "span": [1166, 1167], "related": [1149, 1150]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assignment-compound",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.compound"},
+    "expect": {"native": {"diagnostics": [{"code": "SC0250", "span": [1219, 1220], "related": [1206, 1207]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assignment-closure",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.closure"},
+    "expect": {"native": {"diagnostics": [{"code": "SC0250", "span": [1280, 1320], "related": [1259, 1260]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "refused"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assignment-assemblyRead",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.assemblyRead"},
+    "expect": {"native": {"diagnostics": [{"code": "SC0250", "span": [1401, 1402], "related": [1359, 1360]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assignment-assemblyIf",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.assemblyIf"},
+    "expect": {"native": {"diagnostics": [{"code": "SC0250", "span": [1546, 1547], "related": [1467, 1468]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assignment-partialSwitch",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.partialSwitch"},
+    "expect": {"native": {"diagnostics": [{"code": "SC0250", "span": [1707, 1708], "related": [1609, 1610]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assignment-generic",
+    "source": "rule-cases",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.generic"},
+    "expect": {"native": {"diagnostics": [{"code": "SC0250", "span": [1774, 1775], "related": [1757, 1758]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "empty-unit-read",
+    "source": "unit-read",
+    "input": {"entry": "main:main.f"},
+    "expect": {"native": {"status": "evaluatorRefusal"}, "sail": {"status": "evaluatorRefusal"}, "verdict": {"kind": "evaluatorRefusal"}}
+  }
+]

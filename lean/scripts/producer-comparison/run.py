@@ -86,7 +86,7 @@ class Pair:
         self.compiler_digest = binary_digest(compiler)
         self.request = {"sources": list(inventory(self.native / "src").items()), "sourceEntry": entry,
                         "nativeProfile": profile}
-        if profile == "reachableStd":
+        if profile in ("reachableStd", "fullSourceChecks"):
             self.request["std"] = list(standard.items())
         self.writer = subprocess.run([compiler, "--std-root", "std", "--emit-sail", "-o", "docs",
                                       str(Path("src") / entry)], cwd=self.sail, capture_output=True, text=True)
@@ -95,9 +95,11 @@ class Pair:
         self.impl_names = set()
         self.refused = {}
         self.native_rows = None
+        self.written_names = set()
         if self.writer.returncode:
             return
         library = json.loads((self.sail / "docs/main.sail.json").read_bytes())
+        self.written_names = {f["name"] for f in library["functions"]}
         self.refused = {f["name"]: f["refused"] for f in library["functions"] if "refused" in f}
         for name, originals in [("std", standard), ("main", sources)]:
             path = self.sail / f"docs/{name}.sail.json"
@@ -144,7 +146,26 @@ class Pair:
         raw = {n: s.encode() for n, s in (self.standard if std else self.sources).items()}
         return compare(rows, other, raw, self.files_for_ids())
 
+    def check_source(self, entry):
+        if self.native_rows is None:
+            self.native_rows = worker("compareNative", self.native, dict(self.request, mode="sourceChecks"))
+        matches = [row for row in self.native_rows if row["entry"] == entry]
+        if len(matches) != 1:
+            raise ValueError(f"expected one written body for {entry}, found {len(matches)}")
+        row, = matches
+        native = {k: row[k] for k in ("status", "phase", "diagnostics", "isolatedFlow", "reason")}
+        if self.writer.returncode:
+            return native, self.writer_error()
+        if entry not in self.written_names:
+            return native, {"status": "missingBody"}
+        sail = {"status": "checkAccepted", "body": "emitted"}
+        if entry in self.refused:
+            sail.update(body="refused", reason=self.refused[entry])
+        return native, sail
+
     def execute(self, case):
+        if self.request["nativeProfile"] == "fullSourceChecks":
+            return self.check_source(case["input"]["entry"])
         invocation = full_input(case["input"])
         timeout = case.get("seconds")
         rows = self.inspect_native()
@@ -203,6 +224,17 @@ def full_input(obj):
 
 
 def verdict(a, b):
+    if a["status"] in ("checkAccepted", "checkRejected", "inferenceRefusal", "missingHeader"):
+        if a["status"] == "checkAccepted" and b["status"] == "checkAccepted":
+            return {"kind": "formsAcceptedByBoth", "nativeStatus": a["status"]}
+        if a["status"] in ("inferenceRefusal", "missingHeader"):
+            result = {"kind": a["status"], "sailStatus": b["status"]}
+            if a["phase"] == "afterUnification":
+                result["sourceChecks"] = "accepted"
+            return result
+        if b["status"] == "checkAccepted":
+            return {"kind": "newCompileErrorAgainstPin"}
+        return {"kind": b["status"], "nativeStatus": a["status"]}
     completed = {"executed", "uncertifiedState"}
     if a["status"] in completed and b["status"] in completed and a["outcome"] != b["outcome"]:
         x, y, path = a["outcome"], b["outcome"], ()
