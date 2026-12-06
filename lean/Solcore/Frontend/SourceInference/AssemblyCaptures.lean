@@ -1,4 +1,5 @@
 import Solcore.Frontend.SourceInference.TypedIR
+import Solcore.Frontend.SourceInference.AssemblyNames
 
 /-! Translate source-binder indices to positions in an assembly statement's capture list. -/
 
@@ -57,7 +58,8 @@ def referenced (block : Block) : List Nat :=
 If there is a gap that cannot be listed, translate references to their positions among
 the captured cells. Both lists follow the decoder's parameter-then-local order. -/
 private def select (types : Std.HashMap Nat TypeSystem.Ty)
-    (block : Block) : Except String (List Nat × Block) := do
+    (block : Block) (profile : SourceProfile) (sourceNames : List String := []) : Except String (List Nat × Block) := do
+  let block ← if profile == .fullSource then AssemblyNames.resolve block sourceNames else pure block
   let indices := referenced block
   let count := (indices.getLast?.map (· + 1)).getD 0
   if count ≤ types.size then
@@ -75,8 +77,9 @@ private def select (types : Std.HashMap Nat TypeSystem.Ty)
 
 /-- Construct the statement from the parameter-then-local indices of a SAIL document. -/
 def statement (owner : Resolved.DeclarationId) (types : Std.HashMap Nat TypeSystem.Ty)
-    (block : Block) : Except String StatementForm := do
-  let (indices, block) ← select types block
+    (block : Block) (profile : SourceProfile := .compiler) (sourceNames : List String := []) :
+    Except String StatementForm := do
+  let (indices, block) ← select types block profile sourceNames
   return .assembly (indices.map fun i => ⟨owner, i⟩) block
 
 /-- Remember the lexical candidates until later assignments settle their types and all
@@ -92,14 +95,15 @@ def provisional (owner : Resolved.DeclarationId) (indices : List Nat) (block : B
 Use the ordinals of written declarations to select the same prefix as the reader, then
 put the actual native cell identities into the statement. Closed scopes leave gaps. -/
 def finalize (declarations : Std.HashMap Nat (Nat × TypeSystem.Ty))
-    (locals : List Resolved.LocalId) (block : Block) : Except String StatementForm := do
+    (locals : List Resolved.LocalId) (block : Block) (profile : SourceProfile := .compiler) :
+    Except String StatementForm := do
   let entries ← locals.mapM fun id => do
     let some entry := declarations[id.binderIndex]? | throw s!"assembly: missing declaration {id.binderIndex}"
     return entry
   let raw ← blockM (m := Except String) (fun i => do
     let some (ordinal, _) := entries[i]? | throw "assembly: invalid capture position"
     return ordinal) block
-  let (indices, b) ← select (Std.HashMap.ofList entries) raw
+  let (indices, b) ← select (Std.HashMap.ofList entries) raw profile
   let cells := Std.HashMap.ofList ((entries.map Prod.fst).zip locals)
   let captures ← indices.mapM fun i => do
     let some cell := cells[i]? | throw s!"assembly: missing lexical binder {i}"

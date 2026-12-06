@@ -32,6 +32,7 @@
     "bodies": ["capturedDead", "lambdaParameter", "arms", "siblings", "sourceLoop", "finalValue", "grouped", "invert", "header", "lambdaLocal"],
     "errors": [
       ["SC0250", 90, 147, 69, 70],
+      ["SC0251", 579, 584],
       ["SC0446", 626, 627],
       ["SC0250", 752, 753, 743, 744],
       ["SC0409", 795, 816],
@@ -40,6 +41,27 @@
     "pin": [
       ["SC0201", 615, 629]
     ]
+  },
+  "exempt-assembly": {
+    "bodies": ["unitRead", "markerRead"],
+    "errors": [],
+    "upstream": {"unitRead": "SC0204", "markerRead": "SC0204"},
+    "pin": [["SC0204", 85, 86], ["SC0204", 146, 147]]
+  },
+  "exempt-capture": {
+    "bodies": ["captured"],
+    "errors": [],
+    "pin": []
+  },
+  "exempt-comptime": {
+    "bodies": ["noInit", "noMarker"],
+    "errors": [["SC0409", 49, 69], ["SC0409", 143, 167]],
+    "pin": []
+  },
+  "exempt-locals": {
+    "bodies": ["seven", "corrected", "marker", "inferredUnit", "inferredMarker", "later", "branch", "loop", "loopInit", "loopPost", "aliasUnit", "aliasMarker", "token"],
+    "errors": [],
+    "pin": []
   },
   "local-field": {
     "bodies": ["set"],
@@ -157,8 +179,17 @@
   },
   "undecided": {
     "bodies": ["leaveBody", "enclosing", "shadow", "repeatedTarget", "repeatedCase", "initFunction", "guardVariable", "guardBoolean", "wide", "longString"],
-    "errors": [],
-    "upstream": {"wide": "integer exceeds 256 bits"},
+    "errors": [
+      ["SC0251", 50, 55],
+      ["SC0251", 113, 121],
+      ["SC0124", 271, 272, 268, 269],
+      ["SC0252", 348, 352, 338, 339],
+      ["SC0253", 412, 413],
+      ["SC0254", 498, 499],
+      ["SC0254", 559, 563],
+      ["SC0255", 608, 675],
+      ["SC0256", 724, 759]
+    ],
     "pin": []
   },
   "unit-read": {
@@ -222,5 +253,87 @@
       ["SC0201", 300, 306],
       ["SC0201", 320, 325]
     ]
+  },
+  "binding-lists": {
+    "bodies": ["free", "m", "constructor", "main", "method", "closure", "yulLists"],
+    "headers": ["T.m"],
+    "errors": [
+      ["SC0124", 60, 61, 51, 52],
+      ["SC0124", 137, 138, 131, 132],
+      ["SC0124", 186, 187, 177, 178],
+      ["SC0124", 239, 240, 230, 231],
+      ["SC0124", 303, 304, 294, 295],
+      ["SC0124", 365, 366, 356, 357],
+      ["SC0124", 476, 477, 473, 474],
+      ["SC0124", 515, 516, 512, 513],
+      ["SC0124", 548, 549, 542, 543],
+      ["SC0124", 603, 604, 600, 601],
+      ["SC0124", 640, 641, 637, 638],
+      ["SC0124", 679, 680, 676, 677]
+    ],
+    "upstream": {"main": "missingHeader"},
+    "pin": []
+  },
+  "yul-namespace": {
+    "bodies": ["source", "sameBlock", "nested", "headers"],
+    "errors": [
+      ["SC0125", 97, 98, 33, 34],
+      ["SC0125", 140, 141, 52, 53],
+      ["SC0125", 240, 241, 216, 217],
+      ["SC0125", 283, 284, 264, 265],
+      ["SC0125", 384, 385, 346, 347],
+      ["SC0125", 461, 462, 427, 428],
+      ["SC0125", 562, 569, 530, 537],
+      ["SC0125", 598, 605, 530, 537],
+      ["SC0125", 630, 633, 626, 629],
+      ["SC0125", 692, 693, 666, 667]
+    ],
+    "pin": []
+  },
+  "yul-words": {
+    "bodies": ["cases", "initializer", "guards", "words"],
+    "errors": [
+      ["SC0252", 106, 110, 88, 89],
+      ["SC0252", 127, 131, 88, 89],
+      ["SC0252", 187, 189, 165, 170],
+      ["SC0252", 243, 309, 223, 226],
+      ["SC0253", 397, 398],
+      ["SC0253", 448, 449],
+      ["SC0254", 562, 563],
+      ["SC0254", 590, 594],
+      ["SC0254", 621, 630],
+      ["SC0255", 695, 773],
+      ["SC0255", 805, 872],
+      ["SC0256", 889, 924],
+      ["SC0256", 948, 983],
+      ["SC0256", 1014, 1049],
+      ["SC0256", 1086, 1121]
+    ],
+    "pin": [
+      ["SC0201", 1014, 1049]
+    ]
+  },
+  "assembly-boundaries": {
+    "bodies": ["sourceBreak", "sourceContinue", "outsideLeave", "uncaptured", "hoisted", "nestedInit", "longSymbol", "maxWord", "strings", "deadString", "noTarget", "validTargets", "leaveRead", "repeatedParams", "repeatedResults", "repeatedParamResult", "repeatedLet", "sameKind", "bareBreak", "bareContinue", "patternName", "lambdaName"],
+    "errors": [
+      ["SC0251", 72, 77],
+      ["SC0251", 143, 151],
+      ["SC0251", 220, 225],
+      ["SC0125", 390, 391, 357, 358, 372, 373],
+      ["SC0256", 536, 571],
+      ["SC0256", 881, 916],
+      ["SC0251", 983, 988],
+      ["SC0251", 1259, 1264],
+      ["SC0250", 1299, 1300, 1217, 1218],
+      ["SC0124", 1357, 1358, 1354, 1355],
+      ["SC0124", 1426, 1427, 1423, 1424],
+      ["SC0124", 1496, 1497, 1490, 1491],
+      ["SC0124", 1575, 1576, 1572, 1573],
+      ["SC0251", 1835, 1840],
+      ["SC0251", 1882, 1890],
+      ["SC0125", 1970, 1973, 1944, 1947],
+      ["SC0125", 2065, 2068, 2024, 2027]
+    ],
+    "pin": []
   }
 }

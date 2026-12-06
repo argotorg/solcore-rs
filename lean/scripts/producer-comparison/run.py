@@ -86,7 +86,7 @@ class Pair:
         self.compiler_digest = binary_digest(compiler)
         self.request = {"sources": list(inventory(self.native / "src").items()), "sourceEntry": entry,
                         "nativeProfile": profile}
-        if profile in ("reachableStd", "fullSourceChecks", "fullSourceBodies"):
+        if profile in ("reachableStd", "fullSourceChecks", "fullSourceBodies", "fullSource"):
             self.request["std"] = list(standard.items())
         self.writer = subprocess.run([compiler, "--std-root", "std", "--emit-sail", "-o", "docs",
                                       str(Path("src") / entry)], cwd=self.sail, capture_output=True, text=True)
@@ -97,10 +97,13 @@ class Pair:
         self.native_rows = None
         self.written_names = set()
         self.native_runs = {}
+        self.trait_methods = set()
         if self.writer.returncode:
             return
         library = json.loads((self.sail / "docs/main.sail.json").read_bytes())
         self.written_names = {f["name"] for f in library["functions"]}
+        self.trait_methods = {trait["name"] + "." + method["name"] for trait in library["traits"]
+                              for method in trait["methods"]}
         self.refused = {f["name"]: f["refused"] for f in library["functions"] if "refused" in f}
         for name, originals in [("std", standard), ("main", sources)]:
             path = self.sail / f"docs/{name}.sail.json"
@@ -140,7 +143,7 @@ class Pair:
             rows, docs = self.inspect_native(), self.docs
         if rows and "status" in rows[0]:
             return [], rows[0]
-        other = worker("compareSail", self.sail, {"mode": "structure"}, docs)
+        other = worker("compareSail", self.sail, {"mode": "structure", "nativeProfile": self.request["nativeProfile"]}, docs)
         if other and "status" in other[0]:
             return [], other[0]
         for side, records in (("native", rows), ("sail", other)):
@@ -150,7 +153,13 @@ class Pair:
 
     def check_source(self, entry):
         if self.native_rows is None:
-            self.native_rows = worker("compareNative", self.native, dict(self.request, mode="sourceChecks"))
+            rows = worker("compareNative", self.native, dict(self.request, mode="sourceChecks", qualifiedNames=True))
+            ids, _ = index([r for r in rows if r["kind"] == "id"], self.files_for_ids(), "native", self.impl_names)
+            self.native_rows = [r for r in rows if r["kind"] != "id"]
+            for r in self.native_rows:
+                owner = r.get("owner")
+                if owner in ids and r["entry"].startswith(owner + "."):
+                    r["entry"] = ids[owner] + "." + r["name"]
         matches = [row for row in self.native_rows if row["entry"] == entry]
         if len(matches) != 1:
             raise ValueError(f"expected one written body for {entry}, found {len(matches)}")
@@ -158,6 +167,8 @@ class Pair:
         native = {k: row[k] for k in ("status", "phase", "diagnostics", "isolatedFlow", "reason")}
         if self.writer.returncode:
             return native, self.writer_error()
+        if row["kind"] == "signature" and entry in self.trait_methods:
+            return native, {"status": "checkAccepted", "body": "signature"}
         if entry not in self.written_names:
             return native, {"status": "missingBody"}
         sail = {"status": "checkAccepted", "body": "emitted"}
@@ -169,7 +180,8 @@ class Pair:
         """Share a full-source body check across invocations of the same snapshot."""
         if self.request["nativeProfile"] != "fullSourceBodies" or any("seconds" in c for c in cases):
             return
-        inputs = [full_input(c["input"]) for c in cases]
+        # The same invocation `execute` builds, so its lookup finds the batched observation.
+        inputs = [dict(full_input(c["input"]), inspectCapturedRead=c.get("inspectCapturedRead", False)) for c in cases]
         # Resolve the worker's own declaration IDs, then run the checked bodies
         # in the same process. An early producer refusal supplies one observation.
         with tempfile.TemporaryFile(mode="w+") as errors, subprocess.Popen(
@@ -205,7 +217,7 @@ class Pair:
     def execute(self, case):
         if self.request["nativeProfile"] == "fullSourceChecks":
             return self.check_source(case["input"]["entry"])
-        invocation = full_input(case["input"])
+        invocation = dict(full_input(case["input"]), inspectCapturedRead=case.get("inspectCapturedRead", False))
         timeout = case.get("seconds")
         if dump(invocation) in self.native_runs:
             native = self.native_runs[dump(invocation)]
@@ -224,11 +236,12 @@ class Pair:
             sail = {"status": "writerRefusal", "reason": self.refused[invocation["entry"]]}
         else:
             ctl = case.get("sailControl")
-            sail, = worker("compareSail", self.sail, {"mode": "run", "invocation": dict(invocation, control=ctl)},
+            sail, = worker("compareSail", self.sail, {"mode": "run", "nativeProfile": self.request["nativeProfile"],
+                           "invocation": dict(invocation, control=ctl)},
                            self.docs, timeout)
             # Only nominal output type arguments and fault operands carry producer IDs.
             if contains_id(sail):
-                ids = worker("compareSail", self.sail, {"mode": "structure"}, self.docs)
+                ids = worker("compareSail", self.sail, {"mode": "structure", "nativeProfile": self.request["nativeProfile"]}, self.docs)
                 ns, _ = index(ids, {}, "sail")
                 sail = translate(sail, ns, "sail")
         return native, sail
@@ -343,7 +356,8 @@ def main():
     mode.add_argument("--case-file", type=Path, help="run a case manifest beside its source directories")
     mode.add_argument("--replay", type=Path)
     ap.add_argument("--source-entry", default="main.sol")
-    ap.add_argument("--native-profile", choices=("compiler", "reachableStd", "fullSourceBodies"), default="compiler",
+    ap.add_argument("--native-profile", choices=("compiler", "reachableStd", "fullSourceBodies", "fullSource"),
+                    default="compiler",
                     help="workspace profile for --project (case manifests declare their own profile)")
     ap.add_argument("--std-root", type=Path)
     ap.add_argument("--out", type=Path, default=WORK)

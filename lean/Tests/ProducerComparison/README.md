@@ -19,7 +19,9 @@ deterministic traversal of the roots. The tag summary is a separate measure. The
 checks bodies under the heads the compiler profile can form. Project runs use the whole
 native checker and the ordinary SAIL reader. Projects default to the compiler's builtin
 profile. Use `--native-profile reachableStd` to supply the snapshot's std sources to the
-existing reach-pruned loader. A case selects that loader with `"nativeProfile":"reachableStd"`.
+existing reach-pruned loader. The `fullSource` profile also checks written bodies and
+elaborates missing singleton initializers in both producers. Cases select a profile
+with `nativeProfile`.
 
 The `fullSourceBodies` test profile uses the full-source body checker, starting at the project
 and following its source declarations and solved dictionaries through std's formable headers.
@@ -46,5 +48,11 @@ A writer can accept the source and omit an individual SAIL body.
 ```sh
 python3 scripts/producer-comparison/check-source-bodies.py
 python3 scripts/producer-comparison/check-source-bodies.py --std
+python3 scripts/producer-comparison/check-source-bodies.py --goldens
 python3 scripts/producer-comparison/run.py --case-file Tests/ProducerComparison/corpus/source-checks/cases.json
+python3 scripts/producer-comparison/run.py --case-file Tests/ProducerComparison/corpus/assembly-names/cases.json
 ```
+
+The golden check compares each loaded body's assembly trees and captures across
+profiles. The assembly cases record the upstream runtime expectation alongside
+each producer's execution or the stage that stopped it.

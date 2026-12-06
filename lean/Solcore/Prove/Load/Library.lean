@@ -137,7 +137,7 @@ def validateStringIntrinsicHead (op : StringPrim) (signature : ProgramFunctionSi
 /-- Read a document. `base` is the library it is loaded on, already read: the one it depends
 on, or the prelude for a document that depends on nothing. With none, a document that
 depends on nothing is read alone, and what the prelude would give it is left out. -/
-def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel) :
+def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel) (profile : SourceProfile := .compiler) :
     D Library := do
   let format ← stringField json "format"
   unless format = "solcore.sail/1" do
@@ -365,7 +365,7 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
           if let some op := stringIntrinsics[functionName]? then
             if (field? function "body").isNone then
               return ← stringIntrinsicBody catalog owner head fuel op
-          readBodyWithPositions catalog owner head fuel (← listField function "body")
+          readBodyWithPositions catalog owner head fuel (← listField function "body") profile
         match inDefinition functionName read with
         | .ok (body, ends) =>
             match validateBody body with

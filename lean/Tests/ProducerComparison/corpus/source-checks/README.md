@@ -5,4 +5,11 @@ byte ranges, followed by the original binding's range when an error names it.
 compiler. `upstream` identifies a separate header or inference refusal that can
 precede publication of an otherwise checked form.
 The `pin` ranges are the pinned compiler's frontend errors for the same input.
-The empty-unit replay exercises the existing evaluators on an exempt declaration.
+The full-source execution cases read unit and fieldless constructors from declarations
+with no written initializer. The capture case records the value read in the copied
+environment alongside the whole-function evaluator's lambda refusal. Alias cases keep
+the SAIL writer's reason when it omits the body.
+
+Assembly controls, binding lists, shared variable/function names and word literals
+are checked at their written spans. The separate assembly execution corpus exercises
+same-kind hiding and the original upstream contracts.

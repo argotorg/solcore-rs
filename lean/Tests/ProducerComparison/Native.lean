@@ -37,10 +37,11 @@ def main (args : List String) : IO Unit := do
     | _ => do
       let standard ← match profile with
         | "compiler" => pure []
-        | "reachableStd" => rawFiles j "std"
+        | "reachableStd" | "fullSource" => rawFiles j "std"
         | name => throw (IO.userError s!"unknown native profile {name}")
       pure <| do
         let loaded ← (StandardReach.loadProgramWith raw standard).mapError reprStr
+        if profile == "fullSource" then return ← checkExecutableSource loaded
         (Frontend.checkLoadedProgram loaded).mapError reprStr
   match checked with
   | .error why => emit (unavailable "producerRefusal" why)

@@ -114,7 +114,435 @@
   {
     "id": "empty-unit-read",
     "source": "unit-read",
+    "nativeProfile": "fullSource",
     "input": {"entry": "main:main.f"},
-    "expect": {"native": {"status": "evaluatorRefusal"}, "sail": {"status": "evaluatorRefusal"}, "verdict": {"kind": "evaluatorRefusal"}}
+    "expect": {"native": {"status": "executed", "outcome": {"returned": "unit"}}, "sail": {"status": "executed", "outcome": {"returned": "unit"}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "compiler-empty-unit",
+    "source": "unit-read",
+    "input": {"entry": "main:main.f"},
+    "expect": {"native": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"local without a value\""}, "sail": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"local without a value\""}, "verdict": {"kind": "evaluatorRefusal"}}
+  },
+  {
+    "id": "exempt-comptime",
+    "source": "exempt-comptime",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.noInit"},
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "SC0409: comptime local has no initializer"}, "verdict": {"kind": "producerRefusal"}}
+  },
+  {
+    "id": "exempt-comptime-marker",
+    "source": "exempt-comptime",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.noMarker"},
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "SC0409: comptime local has no initializer"}, "verdict": {"kind": "producerRefusal"}}
+  },
+  {
+    "id": "exempt-corrected",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.corrected"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-marker",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.marker"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "sail": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-generic-constructor",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.token", "types": ["word"]},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"type": "main:main.Token", "ctor": "Only", "args": []}}}, "sail": {"status": "executed", "outcome": {"returned": {"type": "main:main.Token", "ctor": "Only", "args": []}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-inferredUnit",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.inferredUnit"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": "unit"}}, "sail": {"status": "executed", "outcome": {"returned": "unit"}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-inferredMarker",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.inferredMarker"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "sail": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-later",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.later"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-loopInit",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.loopInit"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-loopPost",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.loopPost"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-branch-taken",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.branch", "args": [{"bool": {"value": true}}]},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-branch-skipped",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.branch", "args": [{"bool": {"value": false}}]},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 0}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 0}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-loop-taken",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.loop", "args": [{"bool": {"value": true}}]},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "sail": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-loop-skipped",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.loop", "args": [{"bool": {"value": false}}]},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "sail": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-capture",
+    "source": "exempt-capture",
+    "nativeProfile": "fullSource",
+    "inspectCapturedRead": true,
+    "input": {"entry": "main:main.captured"},
+    "expect": {"native": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"", "capturedRead": "unit"}, "sail": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"", "capturedRead": "unit"}, "verdict": {"kind": "evaluatorRefusal"}}
+  },
+  {
+    "id": "exempt-aliasUnit",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.aliasUnit"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": "unit"}}, "sail": {"status": "writerRefusal", "reason": "a type alias left in a type"}, "verdict": {"kind": "writerRefusal"}}
+  },
+  {
+    "id": "exempt-aliasMarker",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.aliasMarker"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "sail": {"status": "writerRefusal", "reason": "a type alias left in a type"}, "verdict": {"kind": "writerRefusal"}}
+  },
+  {
+    "id": "undecided-leaveBody",
+    "source": "undecided",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.leaveBody"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0251", "related": null, "span": [50, 55]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "undecided-enclosing",
+    "source": "undecided",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.enclosing"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0251", "related": null, "span": [113, 121]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "undecided-shadow",
+    "source": "undecided",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.shadow"},
+    "expect": {"native": {"status": "checkAccepted", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "formsAcceptedByBoth"}}
+  },
+  {
+    "id": "undecided-repeatedTarget",
+    "source": "undecided",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.repeatedTarget"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [268, 269], "span": [271, 272]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "undecided-repeatedCase",
+    "source": "undecided",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.repeatedCase"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0252", "related": [338, 339], "span": [348, 352]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "undecided-initFunction",
+    "source": "undecided",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.initFunction"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0253", "related": null, "span": [412, 413]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "undecided-guardVariable",
+    "source": "undecided",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.guardVariable"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0254", "related": null, "span": [498, 499]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "undecided-guardBoolean",
+    "source": "undecided",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.guardBoolean"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0254", "related": null, "span": [559, 563]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "undecided-wide",
+    "source": "undecided",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.wide"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0255", "related": null, "span": [608, 675]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "undecided-longString",
+    "source": "undecided",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.longString"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0256", "related": null, "span": [724, 759]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-sourceBreak",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.sourceBreak"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0251", "related": null, "span": [72, 77]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-sourceContinue",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.sourceContinue"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0251", "related": null, "span": [143, 151]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-outsideLeave",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.outsideLeave"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0251", "related": null, "span": [220, 225]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-uncaptured",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.uncaptured"},
+    "expect": {"native": {"status": "checkAccepted", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "formsAcceptedByBoth"}}
+  },
+  {
+    "id": "assembly-boundaries-hoisted",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.hoisted"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"additionalRelated": [[372, 373]], "code": "SC0125", "related": [357, 358], "span": [390, 391]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-nestedInit",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.nestedInit"},
+    "expect": {"native": {"status": "checkAccepted", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "formsAcceptedByBoth"}}
+  },
+  {
+    "id": "assembly-boundaries-longSymbol",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.longSymbol"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0256", "related": null, "span": [536, 571]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-maxWord",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.maxWord"},
+    "expect": {"native": {"status": "checkAccepted", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "formsAcceptedByBoth"}}
+  },
+  {
+    "id": "assembly-boundaries-strings",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.strings"},
+    "expect": {"native": {"status": "checkAccepted", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "formsAcceptedByBoth"}}
+  },
+  {
+    "id": "assembly-boundaries-deadString",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.deadString"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0256", "related": null, "span": [881, 916]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-noTarget",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.noTarget"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0251", "related": null, "span": [983, 988]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-validTargets",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.validTargets"},
+    "expect": {"native": {"status": "checkAccepted", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "formsAcceptedByBoth"}}
+  },
+  {
+    "id": "assembly-boundaries-leaveRead",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.leaveRead"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0251", "related": null, "span": [1259, 1264]}], "isolatedFlow": [{"code": "SC0250", "related": [1217, 1218], "span": [1299, 1300]}]}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-repeatedParams",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.repeatedParams"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [1354, 1355], "span": [1357, 1358]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-repeatedResults",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.repeatedResults"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [1423, 1424], "span": [1426, 1427]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-repeatedParamResult",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.repeatedParamResult"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [1490, 1491], "span": [1496, 1497]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-repeatedLet",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.repeatedLet"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [1572, 1573], "span": [1575, 1576]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-sameKind",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.sameKind"},
+    "expect": {"native": {"status": "checkAccepted", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "formsAcceptedByBoth"}}
+  },
+  {
+    "id": "yul-namespace-source",
+    "source": "yul-namespace",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.source"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0125", "related": [33, 34], "span": [97, 98]}, {"code": "SC0125", "related": [52, 53], "span": [140, 141]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "yul-namespace-sameBlock",
+    "source": "yul-namespace",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.sameBlock"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0125", "related": [216, 217], "span": [240, 241]}, {"code": "SC0125", "related": [264, 265], "span": [283, 284]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "yul-namespace-nested",
+    "source": "yul-namespace",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.nested"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0125", "related": [346, 347], "span": [384, 385]}, {"code": "SC0125", "related": [427, 428], "span": [461, 462]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "yul-namespace-headers",
+    "source": "yul-namespace",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.headers"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0125", "related": [530, 537], "span": [562, 569]}, {"code": "SC0125", "related": [530, 537], "span": [598, 605]}, {"code": "SC0125", "related": [626, 629], "span": [630, 633]}, {"code": "SC0125", "related": [666, 667], "span": [692, 693]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "binding-lists-free",
+    "source": "binding-lists",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.free"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [51, 52], "span": [60, 61]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "binding-lists-T-m",
+    "source": "binding-lists",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.T.m"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [131, 132], "span": [137, 138]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "signature"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "binding-lists-impl-T-word-m",
+    "source": "binding-lists",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.impl#T<word>.m"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [177, 178], "span": [186, 187]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "binding-lists-C-constructor",
+    "source": "binding-lists",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.C.constructor"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [230, 231], "span": [239, 240]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "binding-lists-C-method",
+    "source": "binding-lists",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.C.method"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [294, 295], "span": [303, 304]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "binding-lists-closure",
+    "source": "binding-lists",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.closure"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [356, 357], "span": [365, 366]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "refused", "reason": "a lambda whose type is not a function's"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "binding-lists-yulLists",
+    "source": "binding-lists",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.yulLists"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [473, 474], "span": [476, 477]}, {"code": "SC0124", "related": [512, 513], "span": [515, 516]}, {"code": "SC0124", "related": [542, 543], "span": [548, 549]}, {"code": "SC0124", "related": [600, 601], "span": [603, 604]}, {"code": "SC0124", "related": [637, 638], "span": [640, 641]}, {"code": "SC0124", "related": [676, 677], "span": [679, 680]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-bareBreak",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.bareBreak"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0251", "related": null, "span": [1835, 1840]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-bareContinue",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.bareContinue"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0251", "related": null, "span": [1882, 1890]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-patternName",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.patternName"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0125", "related": [1944, 1947], "span": [1970, 1973]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "assembly-boundaries-lambdaName",
+    "source": "assembly-boundaries",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.lambdaName"},
+    "expect": {"native": {"status": "checkRejected", "diagnostics": [{"code": "SC0125", "related": [2024, 2027], "span": [2065, 2068]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "refused", "reason": "a lambda whose type is not a function's"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
   }
 ]

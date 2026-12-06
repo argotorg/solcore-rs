@@ -34,7 +34,8 @@ private def number (value : Syntax.CoreLiteralValue) : Check Literal := do
   if h : n < Core.wordModulus then return .word ⟨n, h⟩
   bad "integer exceeds 256 bits"
 
-private def literal (l : Syntax.YulLiteral) : Check Literal :=
+/-- Decode a written Yul literal with the same word and string representation as execution. -/
+def literal (l : Syntax.YulLiteral) : Check Literal :=
   match l.value with
   | .decimal s => number (.decimal s)
   | .hexadecimal s => number (.hexadecimal s)

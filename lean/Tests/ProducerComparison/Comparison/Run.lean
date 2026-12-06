@@ -1,4 +1,5 @@
 import Comparison.State
+import Comparison.CapturedLocal
 import Solcore.Prove.Load.Body
 import Solcore.Prove.Tactic.Outcome
 
@@ -45,6 +46,7 @@ structure Invocation where
   args : List Argument := []
   initial : StateInput := {}
   control : Option Control := none
+  inspectCapturedRead : Option Bool := none
   deriving FromJson
 
 private def qualified (ns : Names) (id : Resolved.DeclarationId) : Option String :=
@@ -137,7 +139,13 @@ def execute (p : Program) (ns : Names) (i : Invocation) : Except String Json := 
     | return unavailable "noOutcome" i.entry
   let outcome ← match out with
     | .ok v => pure (json% {returned:$(← outputValue p ns v)})
-    | .error (.refused r) => return unavailable "evaluatorRefusal" (reprStr r)
+    | .error (.refused r) =>
+      let refusal := unavailable "evaluatorRefusal" (reprStr r)
+      if i.inspectCapturedRead == some true then
+        let some value := capturedRead? p body (evidence.map fun e => (e.goal, e)) ⟨[],s⟩
+          | throw "could not evaluate the captured read"
+        return refusal.setObjVal! "capturedRead" (← outputValue p ns value)
+      return refusal
     | .error (.fault r) => do
       if let some bs := revertData? r then pure (json% {revert:$(bs)})
       else match r with

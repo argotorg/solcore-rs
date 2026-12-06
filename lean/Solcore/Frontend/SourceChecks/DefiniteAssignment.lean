@@ -1,17 +1,15 @@
 import Solcore.Frontend.SourceChecks.Assembly
 import Solcore.Frontend.SourceChecks.Bindings
+import Solcore.Frontend.SourceChecks.Singleton
+import Solcore.SourceSemantics.CaptureBinders
 
 /-! Definite assignment on the generic, inferred body. Declarations are identified by their
 written binders. Joins retain a possible empty cell from any reachable predecessor. -/
 namespace Solcore.Frontend.SourceChecks.DefiniteAssignment
 open Syntax SourceInference TypeSystem
 
-def exempt (ctx : Context) (t : Ty) : Bool := Id.run do
-  if t == .unit then return true
-  let some (head, args) := Detail.nominalTypeParts? t | return false
-  let some d := ctx.signatures.dataType? head | return false
-  let [ctor] := d.constructors | return false
-  return ctor.payloadTypes.isEmpty && args.length == d.parameters.length
+def exempt (ctx : Context) (t : Ty) : Bool :=
+  (Singleton.initializer t ctx.signatures.dataType?).toOption.join.isSome
 
 private inductive Binding where
   | assigned
@@ -41,7 +39,7 @@ private def mention (scope : Scope) (flow : Flow) (name : Identifier) (write : B
       if write then return {flow with next := flow.next.map (·.erase n.span)}
       unless flow.next.any (·.contains n.span) do return flow
       pure (n, name.span)
-  let diagnostic := ⟨"SC0250", span, s!"local '{decl.value}' may be read before it is assigned", some decl.span⟩
+  let diagnostic := ⟨"SC0250", span, s!"local '{decl.value}' may be read before it is assigned", some decl.span, []⟩
   modify fun ds => if ds.contains diagnostic then ds else diagnostic :: ds
   return flow
 

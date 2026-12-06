@@ -19,7 +19,7 @@ private def mappingValue (env : ProgramEnvironment) (type : Ty) : Option Ty := d
 A lexical binding of type storage<mapping(k => v)> can itself be rebound. -/
 def checkPlace (env : ProgramEnvironment) (span : SourceSpan) (type : Ty) : List Diagnostic :=
   if (mappingValue env type).isSome then
-    [⟨"SC0207", span, "a mapping cannot be assigned as a whole", none⟩]
+    [⟨"SC0207", span, "a mapping cannot be assigned as a whole", none, []⟩]
   else []
 
 private abbrev Locals := List (String × Option Ty)

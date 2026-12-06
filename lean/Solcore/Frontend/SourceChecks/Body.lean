@@ -1,4 +1,4 @@
-import Solcore.Frontend.SourceInference.Program
+import Solcore.Frontend.SourceInference.Expression
 
 /-! The source actions used by full-source body checks, before rewriting or specialization. -/
 namespace Solcore.Frontend.SourceChecks
@@ -9,6 +9,7 @@ structure Diagnostic where
   span : SourceSpan
   message : String
   related : Option SourceSpan := none
+  additionalRelated : List SourceSpan := []
   deriving Repr, BEq
 
 /-- Keep the written places and binders, including those that inference rewrites. -/
