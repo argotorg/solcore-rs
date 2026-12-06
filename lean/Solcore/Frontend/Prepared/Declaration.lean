@@ -37,10 +37,16 @@ structure FieldPlace where
   preceding : List TypeExpr
   deriving Repr
 
+/-- The exact storage layout prefix, including its trailing unit. The checker
+and generated source use the same type tree. -/
+def FieldPlace.layout {M : Type → Type} [Monad M] {α : Type} (place : FieldPlace)
+    (resolve : TypeExpr → M α) (pair : α → α → α) (unit : α) : M α := do
+  return (← place.preceding.mapM resolve).foldr pair unit
+
 /-- Argument to StorageSize.size, after the defining scope resolves each field type. -/
 def FieldPlace.offsetType {ε : Type} (place : FieldPlace)
-    (resolve : TypeExpr → Except ε TypeSystem.Ty) : Except ε TypeSystem.Ty := do
-  return (← place.preceding.mapM resolve).foldr TypeSystem.Ty.product TypeSystem.Ty.unit
+    (resolve : TypeExpr → Except ε TypeSystem.Ty) : Except ε TypeSystem.Ty :=
+  place.layout resolve TypeSystem.Ty.product TypeSystem.Ty.unit
 
 /-- An initializer expression retains its field's lexical parent. Constructor
 parameters enter scope only in the written block following these assignments. -/
@@ -120,6 +126,24 @@ def Module.fieldNamed? (m : Module) (scope : Key) (name : String) : Option Decla
     | .function _ (.fieldRef place) => place.field.value.name.value == name
     | _ => false
 
+/-- Written public rows in source order, including a public runtime main.
+The contract head supplies the effective runtime key. -/
+def Module.publicMembers (m : Module) (contract : Key) : List (Key × FunctionSignature) :=
+  m.declarations.filterMap fun d => do
+    guard (d.origin.key.anchor.item == contract.anchor.item && d.origin.key.anchor.member.isSome &&
+      d.origin.key.generated.isNone)
+    let .function sig (.written ..) := d.head | none
+    guard (sig.modifiers.publicMarker.isSome && sig.name.value != "fallback")
+    return (d.origin.key, sig)
+
+/-- The identity and declaration of the contract's written fallback. -/
+def Module.fallbackMember? (m : Module) (contract : Key) : Option (Key × FallbackDecl) := do
+  let d ← m.find? contract
+  let .contract source _ := d.head | none
+  source.value.members.zipIdx.findSome? fun (member, i) => match member.value with
+    | .fallback f => some (⟨⟨contract.anchor.item, some i⟩, none⟩, f)
+    | _ => none
+
 inductive PublishedOrigin where
   | source
   | generated (kind : String) (owner : List String)
@@ -171,6 +195,31 @@ def Module.dataHead? (m : Module) (d : Declaration) : Option ProgramDeclaration 
   let declId ← m.declarationId? d.origin.key
   let item := TopItem.mk d.origin.span [] (.enum e)
   programDeclarationOfTopItem? m.written.id declId.declarationIndex item
+
+/-- Reconstitute a native declaration without printing syntax. Contract
+parameters enclose the member's own parameters. -/
+def Module.functionDecl (m : Module) (d : Declaration) (sig : FunctionSignature)
+    (block : Block) (lets : List SourceSpan) (id : Resolved.DeclarationId) : ProgramDeclaration :=
+  let source := FunctionDeclValue.mk sig block lets
+  let item := TopItem.mk d.origin.span [] (.function ⟨d.origin.span, source⟩)
+  let params := (sig.genericParameters.map fun ps => ps.elements.toList.map (·.value)).getD []
+  let outer := match m.written.source.items[d.origin.key.anchor.item]? with
+    | some { value := .contract c, .. } =>
+      (c.value.genericParameters.map fun ps => ps.elements.toList.map (·.value)).getD []
+    | _ => []
+  ⟨id, .function, some .value, some sig.name.value, outer ++ params, item⟩
+
+/-- Additional types brought into the caller's scope by preparation. -/
+def Module.additionalType? (m : Module) (caller : Key) (d : Declaration) :
+    Option ProgramDeclaration := do
+  if d.origin.key.generated == some .dispatchName then return ← m.dataHead? d
+  guard (d.origin.key.anchor.item == caller.anchor.item)
+  match d.head with
+  | .localData _ => m.dataHead? d
+  | .localAlias a =>
+    let id ← m.declarationId? d.origin.key
+    programDeclarationOfTopItem? m.written.id id.declarationIndex ⟨a.span, [], .typeAlias a⟩
+  | _ => none
 
 private def Declaration.sourceFunctionName? (d : Declaration) : Option String := do
   guard d.origin.key.generated.isNone
