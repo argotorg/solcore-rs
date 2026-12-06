@@ -133,198 +133,8 @@
     }
   },
   "closure-reassignment": {
-    "leftOut": [
-      {
-        "name": "main:main.ClosureReassignment.makeCounted",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.lambdaReassign",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.lambdaReassignCalled",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.lambdaReassignInBlock",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.lambdaReassignCaptured",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.lambdaReassignNested",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.lambdaBranchReassign",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.lambdaLocalShadow",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.lambdaLoopReassign",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.blockReassign",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.branchReassign",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.branchElse",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.assignedOnBothPaths",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.matchArms",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.nestedBranches",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.differentCaptures",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.sameLambda",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.sameLambdaCapturing",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.useBeforeReassign",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.callInLaterBranch",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.callInLaterLoop",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.passToHigherOrder",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.captureJoined",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.reassignAfterJoin",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.joinTwice",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.captureOfCapture",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.nullaryReassign",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.twoParamReassign",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.tupleReassign",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.boxReassign",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.effectOnce",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.loopAssign",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.loopCapturesCounter",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.loopCallsBeforeAssign",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.loopWithBreak",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.loopWithContinue",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.nestedLoops",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.loopAssignsInBranch",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.lambdaRestatesBeforeBranch",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.lambdaLoopAssignsCapture",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.lambdaReturnsSelected",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.loopLocalReassign",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.matchInLoop",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.loopClosureWithInnerBranch",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.loopClosureWithInnerLoop",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.loopCapturingClosureWithInnerBranch",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ClosureReassignment.loopClosureOverCounter",
-        "reason": "a lambda"
-      }
-    ],
     "unavailable": {
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
         1,
         2,
         3,
@@ -413,7 +223,6 @@
         86,
         87,
         88,
-        89,
         90,
         91,
         92,
@@ -495,28 +304,8 @@
     ]
   },
   "comptime-pattern-scopes": {
-    "leftOut": [
-      {
-        "name": "main:main.ComptimePatternScopes.mutableStaticPattern",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.ComptimePatternScopes.capturedStaticPattern",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ComptimePatternScopes.directCapturedPattern",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ComptimePatternScopes.nestedCapturedPattern",
-        "reason": "a lambda"
-      }
-    ],
     "unavailable": {
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
-        9,
-        10,
+      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
         11,
         12,
         13,
@@ -544,106 +333,44 @@
     }
   },
   "control-flow-capture-identity": {
-    "leftOut": [
-      {
-        "name": "main:main.ControlFlowCaptureIdentity.branch",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ControlFlowCaptureIdentity.loop",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ControlFlowCaptureIdentity.nested",
-        "reason": "a lambda"
-      }
-    ],
     "unavailable": {
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
         1,
         2,
-        3,
-        4,
         5,
         6,
         7,
-        8,
-        9,
-        10
+        8
       ]
     }
   },
   "control-flow-local-lifetimes": {
-    "leftOut": [
-      {
-        "name": "main:main.ControlFlowLocalLifetimes.nestedBranchClosure",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.ControlFlowLocalLifetimes.loopBodyClosure",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.ControlFlowLocalLifetimes.nestedLoopBranch",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.ControlFlowLocalLifetimes.loopPostDeclaration",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.ControlFlowLocalLifetimes.loopEarlyExits",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.ControlFlowLocalLifetimes.loopCompositeDefault",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.ControlFlowLocalLifetimes.repeatedClosure",
-        "reason": "a lambda"
-      }
-    ],
     "unavailable": {
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12,
-        16,
-        17,
-        18,
-        19,
-        20,
-        21,
-        26,
-        27,
-        30,
-        31
+      "Solcore.Prove.Eval.Refusal.failed \"Yul: Solcore.Evm.Yul.Reason.duplicate (Solcore.Evm.Yul.Var.yul \\\"x\\\")\"": [
+        28,
+        29
       ],
       "Solcore.Prove.Eval.Refusal.failed \"Yul: Solcore.Evm.Yul.Reason.unknownVar (Solcore.Evm.Yul.Var.source 0)\"": [
         23,
         25
       ],
-      "Solcore.Prove.Eval.Refusal.failed \"Yul: Solcore.Evm.Yul.Reason.duplicate (Solcore.Evm.Yul.Var.yul \\\"x\\\")\"": [
-        28,
-        29
+      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
+        5,
+        6,
+        7,
+        8,
+        9,
+        30,
+        31
+      ],
+      "Solcore.Prove.Eval.Refusal.notCovered \"local without a value\"": [
+        27
       ]
     }
   },
   "control-flow-scope-restoration": {
-    "leftOut": [
-      {
-        "name": "main:main.ControlFlowScopeRestoration.callable",
-        "reason": "a lambda"
-      }
-    ],
     "unavailable": {
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
         17,
         18
       ]
@@ -863,7 +590,7 @@
       },
       {
         "name": "main:main.DerivedMethodConstraints.closure",
-        "reason": "a lambda"
+        "reason": "a use of main:main.Delegate, which is left out"
       },
       {
         "name": "main:main.DerivedMethodConstraints.mixed",
@@ -936,58 +663,24 @@
     }
   },
   "folded-match-scope": {
-    "leftOut": [
-      {
-        "name": "main:main.FoldedMatchScope.simultaneousBindings",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.FoldedMatchScope.runtimeLocal",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.FoldedMatchScope.writesBeforeShadow",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.FoldedMatchScope.nestedBindings",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.FoldedMatchScope.closureBeforeTypedShadow",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.FoldedMatchScope.dynamicTypedPattern",
-        "reason": "the builtin function primAddWord"
-      }
-    ],
     "unavailable": {
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
-        1,
-        2,
-        4,
-        5,
-        13,
-        14,
-        15
+      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
+        13
       ]
     }
   },
   "function-value-conditional": {
-    "leftOut": [
-      {
-        "name": "main:main.FunctionValueConditional.capturing",
-        "reason": "a lambda"
-      }
-    ],
     "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
+        8
+      ],
       "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
         1,
         2,
         3,
         5,
         6,
+        9,
         10,
         11,
         12,
@@ -1002,46 +695,11 @@
         21,
         22,
         23
-      ],
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
-        8,
-        9
       ]
     }
   },
   "given-redundant-superclass": {
-    "leftOut": [
-      {
-        "name": "main:main.impl#B<uint256>.fb",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.impl#C<uint256>.fc",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.impl#A<Box($0)>.fa",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.impl#B<Box($0)>.fb",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.stated",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.diamond",
-        "reason": "the builtin function primAddWord"
-      }
-    ],
     "unavailable": {
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
-        1,
-        2,
-        3
-      ],
       "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
         4,
         5
@@ -1101,18 +759,10 @@
     }
   },
   "known-if-binding-order": {
-    "readerError": "main:main.KnownIfBindingOrder.symbolicCaller: a call through invokable has 0 arguments",
     "unavailable": {
-      "loader: main:main.KnownIfBindingOrder.symbolicCaller: a call through invokable has 0 arguments": [
-        1,
-        2,
-        3,
-        4,
+      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
         5,
-        6,
-        7,
-        8,
-        9
+        6
       ]
     }
   },
@@ -1127,131 +777,33 @@
     }
   },
   "loop-static-bindings": {
-    "leftOut": [
-      {
-        "name": "main:main.LoopStaticBindings.assemblyBody",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.LoopStaticBindings.helperBody",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.LoopStaticBindings.capturedValue",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.LoopStaticBindings.loopInitializer",
-        "reason": "the builtin function primAddWord"
-      }
-    ],
     "unavailable": {
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
-        2,
-        3,
-        4,
-        5,
+      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
         6,
-        7,
-        10,
-        11
-      ]
-    }
-  },
-  "module-local-function-evidence": {
-    "leftOut": [
-      {
-        "name": "main:base.runBoth",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.ModuleLocalEvidence.direct",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.ModuleLocalEvidence.nested",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.ModuleLocalEvidence.values",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.ModuleLocalEvidence.$solcore$dispatch$main",
-        "reason": "invokable at a function of more than 8 parameters"
-      }
-    ],
-    "unavailable": {
-      "loader: main:main.ModuleLocalEvidence.$solcore$dispatch$main: invokable at a function of more than 8 parameters": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8
+        7
       ]
     }
   },
   "mutable-pattern-bindings": {
-    "leftOut": [
-      {
-        "name": "main:main.addPatternPair",
-        "reason": "a lambda"
-      },
-      {
-        "name": "main:main.MutablePatternBindings.patternCaptureWrite",
-        "reason": "a lambda"
-      }
-    ],
     "unavailable": {
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
         22,
         23,
         24
       ]
     }
   },
-  "operator-function-evidence": {
-    "leftOut": [
-      {
-        "name": "main:main.OperatorFunctionEvidence.direct",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.OperatorFunctionEvidence.generic",
-        "reason": "the builtin function primAddWord"
-      },
-      {
-        "name": "main:main.OperatorFunctionEvidence.explicit",
-        "reason": "the builtin function primAddWord"
-      }
-    ],
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
-        1,
-        2,
-        3
-      ]
-    }
-  },
   "returned-closure-assembly-capture": {
-    "readerError": "main:main.ReturnedClosureAssemblyCapture.probe: a call through invokable has 0 arguments",
     "unavailable": {
-      "loader: main:main.ReturnedClosureAssemblyCapture.probe: a call through invokable has 0 arguments": [
+      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
         1,
-        2,
-        3,
-        4,
-        5
+        2
       ]
     }
   },
   "returned-closure-assembly-substitution": {
-    "readerError": "main:main.ReturnedClosureAssemblySubstitution.localInitializer: a call through invokable has 0 arguments",
     "unavailable": {
-      "loader: main:main.ReturnedClosureAssemblySubstitution.localInitializer: a call through invokable has 0 arguments": [
+      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
         1,
         2,
         3,
@@ -1263,22 +815,13 @@
         9,
         10,
         11,
-        12,
-        13,
-        14,
-        15
+        12
       ]
     }
   },
   "returned-closure-binding-collision": {
-    "leftOut": [
-      {
-        "name": "main:main.capture",
-        "reason": "a lambda"
-      }
-    ],
     "unavailable": {
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
         1,
         2
       ]
@@ -1713,67 +1256,123 @@
       ]
     }
   },
-  "subtrait-call-recursive-superclass-impl": {
-    "leftOut": [
-      {
-        "name": "main:main.impl#StorageSize<Wrap($0)>.size",
-        "reason": "the builtin function primAddWord"
-      }
-    ],
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.notCovered \"method selection\"": [
-        2
-      ]
-    }
-  },
-  "superclass-default-through-subtrait": {
-    "leftOut": [
-      {
-        "name": "main:main.viaB",
-        "reason": "the builtin function primAddWord"
-      }
-    ],
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
-        3,
-        4
-      ]
-    }
-  },
   "trait-method-generics": {
-    "readerError": "main:base.apply: a call through invokable has 2 arguments",
-    "unavailable": {
-      "loader: main:base.apply: a call through invokable has 2 arguments": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9
-      ]
-    }
-  },
-  "unchecked-scope": {
     "leftOut": [
       {
-        "name": "main:main.UncheckedScope.lambdaBody",
-        "reason": "a lambda"
-      }
-    ],
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
-        7
-      ]
-    }
-  },
-  "zeroize-memory-range": {
-    "leftOut": [
+        "name": "main:base.Parent",
+        "reason": "a trait method with type parameters or assumptions of its own"
+      },
       {
-        "name": "main:main.ZeroizeMemoryRange.exactRange",
-        "reason": "the builtin function primAddWord"
+        "name": "main:base.Child",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:base.impl#Parent<word>",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:base.impl#Parent<word>.choose",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:base.impl#Parent<word>.local",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:base.impl#Parent<word>.identity",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:base.impl#Child<word>",
+        "reason": "a use of main:base.Child, which is left out"
+      },
+      {
+        "name": "main:base.throughChild",
+        "reason": "a use of main:base.Child, which is left out"
+      },
+      {
+        "name": "main:a.directA",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:a.valueA",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:a.projectedA",
+        "reason": "a use of main:base.throughChild, which is left out"
+      },
+      {
+        "name": "main:a.closureA",
+        "reason": "a use of main:base.throughChild, which is left out"
+      },
+      {
+        "name": "main:a.derivedA",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:a.derivedValueA",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:a.localA",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:a.localValueA",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:a.localDerivedA",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:b.directB",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:b.valueB",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:b.projectedB",
+        "reason": "a use of main:base.throughChild, which is left out"
+      },
+      {
+        "name": "main:b.closureB",
+        "reason": "a use of main:base.throughChild, which is left out"
+      },
+      {
+        "name": "main:b.derivedB",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:b.derivedValueB",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:b.localB",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:b.localValueB",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:b.localDerivedB",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:main.TraitMethodGenerics.shapes",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:main.TraitMethodGenerics.values",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:main.TraitMethodGenerics.derivedShapes",
+        "reason": "a use of main:base.Parent, which is left out"
       }
     ],
     "unavailable": {
@@ -1784,6 +1383,13 @@
         4,
         5,
         6
+      ]
+    }
+  },
+  "unchecked-scope": {
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
+        7
       ]
     }
   }

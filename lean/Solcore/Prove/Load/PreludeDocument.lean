@@ -9,7 +9,7 @@ what solcore-rs has as builtins and the semantics does not need as builtins:
 * `sum<a, b>` with the constructors `inl(a)` and `inr(b)`, an ordinary data type;
 * `Str<self>` with the conversion method `fromString(string) -> self`;
 * `invokable<self; args, ret>` with the one method `invoke(self, args) -> ret`, and one impl
-  for each number of parameters from 0 to `invokableBound`. The impl at `n` has the head
+  for each original prefix arity. Later libraries provide additional arities on demand. The impl at `n` has the head
   `invokable<fn(a1, …, an) -> r; A, r>`, where `A` is the argument type as solcore-rs packs
   it (unit, `a1`, or right-nested pairs), and its `invoke` takes `args` apart by one pattern
   and calls `self` at its `n` arguments.
@@ -129,12 +129,9 @@ def invoke (count : Nat) : Json :=
 
 end PreludeDocument
 
-/-- What stands for the prelude's hash; no document states it. -/
-def preludeHash : String := "solcore-lean prelude 1"
-
 /-- The prelude as a SAIL document. -/
 def preludeDocument : Json :=
-  let counts := List.range (invokableBound + 1)
+  let counts := Callable.initialArities
   PreludeDocument.object [("format", "solcore.sail/1"), ("library", preludeName),
     ("compiler", "solcore-lean"), ("hash", preludeHash),
     ("sources", PreludeDocument.array []), ("depends", PreludeDocument.array []),

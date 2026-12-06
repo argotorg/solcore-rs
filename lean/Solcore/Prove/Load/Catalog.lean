@@ -393,8 +393,6 @@ def readEvidence (catalog : Catalog) (variables : Variables)
           let some function := field? (← field stated "main") "fn"
             | refuse "builtin evidence of invokable at a type that is no function type"
           let parameters ← listField function "params"
-          if parameters.length > invokableBound then
-            refuse s!"invokable at a function of more than {invokableBound} parameters"
           let implementation ← catalog.implementation (invokableImplName parameters.length)
           let arguments ← (parameters ++ [← field function "ret"]).mapM fun argument =>
             readType catalog variables fuel argument

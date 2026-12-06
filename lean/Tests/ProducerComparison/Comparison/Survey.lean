@@ -15,7 +15,7 @@ elab "collector% " n:ident : term => do
     | throwError "missing or ambiguous checker collector {n}"
   return mkConst k
 
-private def surveySignatures (env : ProgramEnvironment) : ProgramSignatures := Id.run do
+def surveySignatures (env : ProgramEnvironment) : ProgramSignatures := Id.run do
   let ts := (collector% Solcore.Frontend.collectProgramTraits) env env.declarations
     ((collector% Solcore.Frontend.ProgramTraitBuildState.mk) [] [] [])
   let traits := (collector% Solcore.Frontend.ProgramTraitBuildState.traits) ts

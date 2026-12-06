@@ -1,5 +1,6 @@
-import Solcore.Prove.Load.Body
+import Solcore.Prove.Load.Callable
 import Solcore.Prove.Load.Contract
+import Solcore.Frontend.SourcePrelude.Intrinsics
 
 /-!
 # Loading SAIL documents: a library
@@ -98,24 +99,16 @@ def inDefinition {α : Type} (name : String) (result : D α) : D α :=
     | .bad message => .bad s!"{name}: {message}"
     | .form form => .form form
 
-private def stringMarker? : String → Option StringPrim
-  | "concatLit" => some .concat
-  | "strlenLit" => some .length
-  | "keccakLit" => some .keccak
-  | "keccakWordLit" => some .keccakWord
-  | "revertLit" => some .revert
-  | _ => none
-
 /-- A compiler string marker belongs to exactly one declaration in the standard library. -/
 def recognizedStringIntrinsic? (library name : String) (function : Json) : D (Option StringPrim) := do
   let canonical := library == "std" &&
-    (name.dropPrefix? "std:std.").any (fun leaf => (stringMarker? leaf.toString).isSome)
+    (name.dropPrefix? "std:std.").any (fun leaf => (Frontend.SourcePrelude.stringIntrinsic? leaf.toString).isSome)
   let some marker := field? function "intrinsic" | do
     if canonical && (field? function "body").isNone && (field? function "refused").isNone then
       bad s!"{name} has no body or intrinsic marker"
     return none
   let marker ← ofJson marker.getStr?
-  if let some op := stringMarker? marker then
+  if let some op := Frontend.SourcePrelude.stringIntrinsic? marker then
     unless library = "std" ∧ name = "std:std." ++ marker do
       bad s!"intrinsic {marker} belongs to std:std.{marker} in library std"
     return some op
@@ -133,6 +126,28 @@ def validateStringIntrinsicHead (op : StringPrim) (signature : ProgramFunctionSi
   let flags ← (← listField function "params").mapM (boolField · "comptime")
   unless flags.all id && !signature.returnComptime do
     bad "expected comptime parameters and an unmarked result"
+
+/-- Inspect only selected builtin invocation evidence. An ordinary function of many
+parameters does not by itself demand a dictionary. Descending also finds nested
+evidence (for example the callback under a derived dispatch tuple). -/
+private def demandArities : Nat → Json → List Nat → List Nat
+  | 0, _, arities => arities
+  | fuel + 1, json, arities =>
+    match json with
+    | .arr items => items.foldl (fun acc item => demandArities fuel item acc) arities
+    | .obj fields =>
+      let arity := do
+        let evidence ← fields.get? "builtin"
+        let trait ← field? evidence "trait"
+        guard (trait == .str invokableName || field? trait "builtin" == some (.str "invokable"))
+        let fn ← field? (← field? evidence "main") "fn"
+        let args ← (← field? fn "params").getArr?.toOption
+        return args.size
+      let arities := match arity with
+        | some n => if arities.contains n then arities else n :: arities
+        | none => arities
+      fields.foldl (fun acc _ child => demandArities fuel child acc) arities
+    | _ => arities
 
 /-- Read a document. `base` is the library it is loaded on, already read: the one it depends
 on, or the prelude for a document that depends on nothing. With none, a document that
@@ -206,6 +221,26 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
       let id : Resolved.DeclarationId := ⟨module, ids.size⟩
       catalog := { catalog with ids := catalog.ids.insert definitionName (kind, id) }
       ids := ids.push (definitionName, kind, id)
+  -- Append generated IDs after all identities allocated by the writer. The inherited
+  -- catalog includes every earlier layer, including dictionaries first demanded there.
+  let mut dictionaries := #[]
+  if let some (.trait, traitId) := catalog.ids[invokableName]? then
+    let collect (key : String) (acc : List Nat) (entry : Json) :=
+      (field? entry key).map (fun rows => demandArities fuel rows acc) |>.getD acc
+    let demands := functions.foldl (collect "body") (impls.foldl (collect "supers") [])
+    for n in demands.mergeSort do
+      let publicName := invokableImplName n
+      unless catalog.implementations.contains publicName || ids.any (·.1 == publicName) do
+        let id : Resolved.DeclarationId := ⟨module, ids.size⟩
+        let dict := Callable.dictionary traitId id n
+        ofJson (validateBody dict.method.body)
+        ids := ids.push (publicName, .implementation, id)
+        dictionaries := dictionaries.push (publicName, dict)
+        catalog := { catalog with
+          ids := catalog.ids.insert publicName (.implementation, id)
+          implementations := catalog.implementations.insert publicName dict.signature
+          methodOf := catalog.methodOf.insert (publicName ++ ".invoke") (publicName, 0)
+          supers := catalog.supers.insert publicName [] }
   let mut leftOut : Array LeftOut := #[]
   -- Adts: one left out takes with it each adt that names it.
   let mut dataTypes : Array (String × ProgramDataSignature) := #[]
@@ -383,6 +418,10 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
     match method? with
     | some (_, index) => methods := methods.push (functionName, { id := ⟨owner, index⟩, body, headerRecipe := .primarySuffix })
     | none => definitions := definitions.push (functionName, { body })
+  for (publicName, dict) in dictionaries do
+    implementations := implementations.push (publicName, dict.signature)
+    methodFunctions := methodFunctions.push (publicName ++ ".invoke", publicName, 0)
+    methods := methods.push (publicName ++ ".invoke", dict.method)
   pure {
     name
     hash

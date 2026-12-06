@@ -86,7 +86,7 @@ class Pair:
         self.compiler_digest = binary_digest(compiler)
         self.request = {"sources": list(inventory(self.native / "src").items()), "sourceEntry": entry,
                         "nativeProfile": profile}
-        if profile == "reachableStd":
+        if profile in ("reachableStd", "sourcePrelude"):
             self.request["std"] = list(standard.items())
         self.writer = subprocess.run([compiler, "--std-root", "std", "--emit-sail", "-o", "docs",
                                       str(Path("src") / entry)], cwd=self.sail, capture_output=True, text=True)
@@ -95,6 +95,7 @@ class Pair:
         self.impl_names = set()
         self.refused = {}
         self.native_rows = None
+        self.native_runs = {}
         if self.writer.returncode:
             return
         library = json.loads((self.sail / "docs/main.sail.json").read_bytes())
@@ -125,6 +126,20 @@ class Pair:
         return {**{("std", k): v.encode() for k, v in self.standard.items()},
                 **{("main", k): v.encode() for k, v in self.sources.items()}}
 
+    def prepare_cases(self, cases):
+        # Full-source headers can be shared across invocations of the same immutable snapshot.
+        # Each invocation still supplies its entire initial state. Timed cases keep their own process.
+        if self.request["nativeProfile"] != "sourcePrelude" or len(cases) < 2 or any("seconds" in c for c in cases):
+            return
+        rows = self.inspect_native()
+        if rows and "status" in rows[0]:
+            return
+        ns, _ = index(rows, self.files_for_ids(), "native", self.impl_names)
+        request = dict(self.request, mode="runMany", names=list(ns.items()),
+                       invocations=[full_input(c["input"]) for c in cases])
+        outcomes = worker("compareNative", self.native, request)
+        self.native_runs = {c["id"]: translate(result, ns, "native") for c, result in zip(cases, outcomes, strict=True)}
+
     def structure(self, out, std=False):
         if self.writer.returncode:
             return [], self.writer_error()
@@ -148,7 +163,9 @@ class Pair:
         invocation = full_input(case["input"])
         timeout = case.get("seconds")
         rows = self.inspect_native()
-        if rows and "status" in rows[0]:
+        if case["id"] in self.native_runs:
+            native = self.native_runs[case["id"]]
+        elif rows and "status" in rows[0]:
             native = rows[0]
         else:
             ns, _ = index(rows, self.files_for_ids(), "native", self.impl_names)
@@ -269,7 +286,7 @@ def main():
     mode.add_argument("--case-file", type=Path, help="run a case manifest beside its source directories")
     mode.add_argument("--replay", type=Path)
     ap.add_argument("--source-entry", default="main.sol")
-    ap.add_argument("--native-profile", choices=("compiler", "reachableStd"), default="compiler",
+    ap.add_argument("--native-profile", choices=("compiler", "reachableStd", "sourcePrelude"), default="compiler",
                     help="workspace profile for --project (case manifests declare their own profile)")
     ap.add_argument("--std-root", type=Path)
     ap.add_argument("--out", type=Path, default=WORK)
@@ -336,6 +353,7 @@ def main():
             base = tmp / str(i)
             base.mkdir()
             pair = Pair(base, inventory(manifest.parent / source), entry, std, compiler, profile)
+            pair.prepare_cases(selection)
             for case in selection:
                 record(pair, case, out / (case["id"] + ".json"))
 

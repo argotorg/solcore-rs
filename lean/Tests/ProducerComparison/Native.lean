@@ -1,4 +1,4 @@
-import Comparison.Survey
+import Comparison.Prelude
 import Comparison.Run
 import Comparison.ObserverTest
 
@@ -24,11 +24,13 @@ def main : IO Unit := do
   if mode == "std" then return ← survey (← rawFiles j "std")
   let entry ← IO.ofExcept (j.getObjValAs? String "sourceEntry")
   let raw : Workspace.RawWorkspace := ⟨entry, ← rawFiles j "sources", []⟩
-  let standard ← match ← IO.ofExcept (j.getObjValAs? String "nativeProfile") with
+  let profile ← IO.ofExcept (j.getObjValAs? String "nativeProfile")
+  let standard ← match profile with
     | "compiler" => pure []
-    | "reachableStd" => rawFiles j "std"
+    | "reachableStd" | "sourcePrelude" => rawFiles j "std"
     | name => throw (IO.userError s!"unknown native profile {name}")
   let checked := do
+    if profile == "sourcePrelude" then return ← Prelude.check raw standard
     let loaded ← (StandardReach.loadProgramWith raw standard).mapError reprStr
     (Frontend.checkLoadedProgram loaded).mapError reprStr
   match checked with
@@ -36,7 +38,10 @@ def main : IO Unit := do
   | .ok c =>
     if mode == "structure" then return ← projectRows c
     let ns ← IO.ofExcept (j.getObjValAs? Names "names")
-    let i ← IO.ofExcept (j.getObjValAs? Invocation "invocation")
-    emit (match execute (.ofChecked c) ns i with
-      | .error why => unavailable "inputOrObservationRefusal" why
-      | .ok r => r)
+    let calls ← IO.ofExcept <| if mode == "runMany" then j.getObjValAs? (List Invocation) "invocations"
+      else (fun call => [call]) <$> j.getObjValAs? Invocation "invocation"
+    let p := if profile == "sourcePrelude" then Prelude.program c else .ofChecked c
+    for i in calls do
+      emit (match execute p ns i with
+        | .error why => unavailable "inputOrObservationRefusal" why
+        | .ok r => r)

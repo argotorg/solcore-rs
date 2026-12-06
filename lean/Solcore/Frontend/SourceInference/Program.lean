@@ -1208,7 +1208,7 @@ def defaultTargets (context : Context) (state : State) : Except Error State := d
   pure (fixWeakArguments context state)
 
 def finalize (context : Context) (type : Ty) (state : State)
-    (roots : List NodeId) :
+    (roots : List NodeId) (solve : Context → State → List Requirement → Except Error (List SolvedRequirement) := solveRequirements) :
     Except Error Result := do
   validateNumericOriginsBelowNext state
   validateSourceGraph (state.toTypedSource roots)
@@ -1229,7 +1229,7 @@ def finalize (context : Context) (type : Ty) (state : State)
   validateSourceLocalSchemeNoCapture (state.toTypedSource roots) substitution
   let typedSource := (state.toTypedSource roots).applySubstitution substitution
   validateSourceTemplateScopes typedSource state
-  let solvedRequirements ← solveRequirements context state state.requirements
+  let solvedRequirements ← solve context state state.requirements
   pure {
     type := state.resolve type
     substitution
@@ -1351,9 +1351,11 @@ def nonFinalReturnInExpr : Nat → Syntax.Expr → Option Syntax.SourceSpan
       | .literal _ | .identifier _ | .proxy _ _ | .error => none
 end
 
-private def finalizeFullSource (context : Context) (type : Ty) (state : State) (roots : List NodeId) :
+/-- Finish an inferred full-source body with its selected evidence and checked local declarations. -/
+def finalizeFullSource (context : Context) (type : Ty) (state : State) (roots : List NodeId)
+    (solve : Context → State → List Requirement → Except Error (List SolvedRequirement) := Detail.solveRequirements) :
     Except Error Result := do
-  let result ← Detail.finalize context type state roots
+  let result ← Detail.finalize context type state roots solve
   let after ← Detail.completeLocals context {state with
     nodes := result.typedSource.nodes
     inputs := result.typedSource.inputs}
@@ -1364,7 +1366,8 @@ private def finalizeFullSource (context : Context) (type : Ty) (state : State) (
 
 private def checkFunctionBodyResult [profile : Detail.StatementInferenceProfile] (environment : ProgramEnvironment)
     (signatures : ProgramSignatures) (signature : ProgramFunctionSignature)
-    (fuel : Nat) (finish : Context → Ty → State → List NodeId → Except Error Result := Detail.finalize) :
+    (fuel : Nat) (finish : Context → Ty → State → List NodeId → Except Error Result := fun c t s r => Detail.finalize c t s r)
+    (inferBody : Context → List Syntax.Statement → Ty → State → Except Error Detail.BlockResult := @Detail.inferStatementsFuel profile fuel) :
     Except Error Result := do
   let declaration ← match functionDeclaration? environment signature with
     | some declaration => pure declaration
@@ -1382,8 +1385,7 @@ private def checkFunctionBodyResult [profile : Detail.StatementInferenceProfile]
   let expected := Ty.productMany signature.returnTypes
   let state := State.initial context.scope.genericOwner (functionLocals signature)
     signature.parameterComptime signature.source.value.comptimeLets
-  let body ← Detail.inferStatementsFuel fuel context signature.source.value.body.value
-    expected state
+  let body ← inferBody context signature.source.value.body.value expected state
   let state ← Detail.unify body.state body.type expected
   finish context expected state (body.statements.map NodeId.statement)
 
@@ -1405,13 +1407,22 @@ def checkFunctionBody (environment : ProgramEnvironment)
   let result ← checkFunctionBodyResult environment signatures signature fuel
   pure (checkedFunctionOfResult signature result)
 
+/-- The full-source entry for prepared expression forms. Both callbacks run inside the
+ordinary declaration scope, with the original function parameters and return type. -/
+def checkFullSourceFunctionBodyWith (environment : ProgramEnvironment)
+    (signatures : ProgramSignatures) (signature : ProgramFunctionSignature) (fuel : Nat)
+    (inferBody : Context → List Syntax.Statement → Ty → State → Except Error Detail.BlockResult)
+    (finish : Context → Ty → State → List NodeId → Except Error Result) : Except Error CheckedFunction := do
+  let result ← @checkFunctionBodyResult ⟨true⟩ environment signatures signature fuel finish inferBody
+  return checkedFunctionOfResult signature result
+
 /-- Check a parsed body with assembly and inferred, monomorphic uninitialized locals.
 Method callers pass their ordinary synthetic function signature. -/
 def checkFullSourceFunctionBody (environment : ProgramEnvironment)
     (signatures : ProgramSignatures) (signature : ProgramFunctionSignature)
-    (fuel : Nat := 1024) : Except Error CheckedFunction := do
-  let result ← @checkFunctionBodyResult ⟨true⟩ environment signatures signature fuel finalizeFullSource
-  return checkedFunctionOfResult signature result
+    (fuel : Nat := 1024) : Except Error CheckedFunction :=
+  checkFullSourceFunctionBodyWith environment signatures signature fuel
+    (@Detail.inferStatementsFuel ⟨true⟩ fuel) (fun c t s r => finalizeFullSource c t s r)
 
 /-- A successful body check retains the declaration identity of its input
 signature. -/
