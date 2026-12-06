@@ -25,12 +25,14 @@ def main : IO Unit := do
   if mode == "std" then return ← survey (← rawFiles j "std")
   let entry ← IO.ofExcept (j.getObjValAs? String "sourceEntry")
   let raw : Workspace.RawWorkspace := ⟨entry, ← rawFiles j "sources", []⟩
-  let standard ← match ← IO.ofExcept (j.getObjValAs? String "nativeProfile") with
+  let profile ← IO.ofExcept (j.getObjValAs? String "nativeProfile")
+  let standard ← match profile with
     | "compiler" => pure []
-    | "reachableStd" => rawFiles j "std"
+    | "reachableStd" | "fullSource" => rawFiles j "std"
     | name => throw (IO.userError s!"unknown native profile {name}")
   let checked := do
     let loaded ← (StandardReach.loadProgramWith raw standard).mapError reprStr
+    if profile == "fullSource" then return ← checkExecutableSource loaded
     (Frontend.checkLoadedProgram loaded).mapError reprStr
   match checked with
   | .error why => emit (unavailable "producerRefusal" why)

@@ -114,7 +114,134 @@
   {
     "id": "empty-unit-read",
     "source": "unit-read",
+    "nativeProfile": "fullSource",
     "input": {"entry": "main:main.f"},
-    "expect": {"native": {"status": "evaluatorRefusal"}, "sail": {"status": "evaluatorRefusal"}, "verdict": {"kind": "evaluatorRefusal"}}
+    "expect": {"native": {"status": "executed", "outcome": {"returned": "unit"}}, "sail": {"status": "executed", "outcome": {"returned": "unit"}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "compiler-empty-unit",
+    "source": "unit-read",
+    "input": {"entry": "main:main.f"},
+    "expect": {"native": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"local without a value\""}, "sail": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"local without a value\""}, "verdict": {"kind": "evaluatorRefusal"}}
+  },
+  {
+    "id": "exempt-comptime",
+    "source": "exempt-comptime",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.noInit"},
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "SC0409: comptime local has no initializer"}, "verdict": {"kind": "producerRefusal"}}
+  },
+  {
+    "id": "exempt-comptime-marker",
+    "source": "exempt-comptime",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.noMarker"},
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "SC0409: comptime local has no initializer"}, "verdict": {"kind": "producerRefusal"}}
+  },
+  {
+    "id": "exempt-corrected",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.corrected"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-marker",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.marker"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "sail": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-generic-constructor",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.token", "types": ["word"]},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"type": "main:main.Token", "ctor": "Only", "args": []}}}, "sail": {"status": "executed", "outcome": {"returned": {"type": "main:main.Token", "ctor": "Only", "args": []}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-inferredUnit",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.inferredUnit"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": "unit"}}, "sail": {"status": "executed", "outcome": {"returned": "unit"}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-inferredMarker",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.inferredMarker"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "sail": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-later",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.later"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-loopInit",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.loopInit"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-loopPost",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.loopPost"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-branch-taken",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.branch", "args": [{"bool": {"value": true}}]},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 7}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-branch-skipped",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.branch", "args": [{"bool": {"value": false}}]},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 0}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 0}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-loop-taken",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.loop", "args": [{"bool": {"value": true}}]},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "sail": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-loop-skipped",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.loop", "args": [{"bool": {"value": false}}]},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "sail": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "exempt-capture",
+    "source": "exempt-capture",
+    "nativeProfile": "fullSource",
+    "inspectCapturedRead": true,
+    "input": {"entry": "main:main.captured"},
+    "expect": {"native": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"", "capturedRead": "unit"}, "sail": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"", "capturedRead": "unit"}, "verdict": {"kind": "evaluatorRefusal"}}
+  },
+  {
+    "id": "exempt-aliasUnit",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.aliasUnit"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": "unit"}}, "sail": {"status": "writerRefusal", "reason": "a type alias left in a type"}, "verdict": {"kind": "writerRefusal"}}
+  },
+  {
+    "id": "exempt-aliasMarker",
+    "source": "exempt-locals",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.aliasMarker"},
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"type": "main:main.Marker", "ctor": "Here", "args": []}}}, "sail": {"status": "writerRefusal", "reason": "a type alias left in a type"}, "verdict": {"kind": "writerRefusal"}}
   }
 ]

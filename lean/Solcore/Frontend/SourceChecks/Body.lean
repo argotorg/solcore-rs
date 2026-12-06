@@ -1,4 +1,4 @@
-import Solcore.Frontend.SourceInference.Program
+import Solcore.Frontend.SourceInference.Expression
 
 /-! The source actions used by full-source body checks, before rewriting or specialization. -/
 namespace Solcore.Frontend.SourceChecks

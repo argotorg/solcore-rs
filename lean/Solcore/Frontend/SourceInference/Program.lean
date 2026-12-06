@@ -1,4 +1,5 @@
 import Solcore.Frontend.SourceInference.UninitializedLocals
+import Solcore.Frontend.SourceChecks.Bindings
 
 /-!
 # Whole-program inference
@@ -1410,6 +1411,12 @@ Method callers pass their ordinary synthetic function signature. -/
 def checkFullSourceFunctionBody (environment : ProgramEnvironment)
     (signatures : ProgramSignatures) (signature : ProgramFunctionSignature)
     (fuel : Nat := 1024) : Except Error CheckedFunction := do
+  if let some declaration := functionDeclaration? environment signature then
+    let ctx := SourceChecks.contextFor environment signatures signature declaration
+    let source := signature.source
+    if let first :: _ := SourceChecks.checkComptimeInitializers ctx source (SourceChecks.actions source) then
+      throw (.unsupportedStatement
+        s!"{first.code} at [{first.span.startByte}, {first.span.endByte}): {first.message}")
   let result ← @checkFunctionBodyResult ⟨true⟩ environment signatures signature fuel finalizeFullSource
   return checkedFunctionOfResult signature result
 

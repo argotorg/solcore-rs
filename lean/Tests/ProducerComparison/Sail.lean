@@ -7,9 +7,9 @@ open Lean Solcore Comparison Solcore.Prove.Load SourceSemantics
 
 namespace Sail
 
-def readDoc (base : Library) (path : String) : IO Library := do
+def readDoc (base : Library) (path : String) (profile : Frontend.SourceProfile) : IO Library := do
   let j ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
-  IO.ofExcept ((readLibrary (some base) j).mapError reprStr)
+  IO.ofExcept ((readLibrary (some base) j (profile := profile)).mapError reprStr)
 
 def own (l : Library) : Program :=
   ⟨l.ownSignatures, l.definitions.toList.map Prod.snd, l.methods.toList.map Prod.snd⟩
@@ -26,13 +26,15 @@ end Sail
 def main (args : List String) : IO Unit := do
   let j ← IO.ofExcept (Json.parse (← (← IO.getStdin).readToEnd))
   let mode ← IO.ofExcept (j.getObjValAs? String "mode")
+  let profile := if (j.getObjValAs? String "nativeProfile").toOption == some "fullSource" then
+    Frontend.SourceProfile.fullSource else .compiler
   if mode == "observerTest" then return ← IO.ofExcept checkObserver
   let pre ← IO.ofExcept (readPrelude.mapError reprStr)
   let mut base := pre
   let mut program := Sail.own pre
   let mut ns : Names := pre.ids.toList.map fun (n, _, id) => (idKey id, n)
   for path in args do
-    try base ← Sail.readDoc base path
+    try base ← Sail.readDoc base path profile
     catch err => return ← emit (unavailable "readerRefusal" err.toString)
     ns := ns ++ base.ids.toList.map fun (n, _, id) => (idKey id, n)
     program := program.extend (Sail.own base)

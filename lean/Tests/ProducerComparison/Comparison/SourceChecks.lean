@@ -6,6 +6,82 @@ import Solcore.Frontend.StandardWorkspace
 namespace Comparison
 open Lean Solcore Solcore.Frontend Solcore.Frontend.SourceChecks
 
+/-- The executable comparison uses strict headers and checks each written body with the
+full-source entry points. Survey-only and pre-validation observations never enter a run. -/
+def checkExecutableSource (loaded : LoadedProgram) : Except String CheckedProgram := do
+  let env := (loaded.withSourceProfile .fullSource).environment
+  let imports := programImportErrors env loaded.workspace.entry.toModuleId
+  unless imports.isEmpty do throw (reprStr imports)
+  let sigs ← (buildProgramSignatures env).mapError reprStr
+  let _ ← (validateProgramSignatureFormation sigs).mapError reprStr
+  let supers := missingSuperclassErrors sigs
+  unless supers.isEmpty do throw (reprStr supers)
+  let check (f : ProgramFunctionSignature) := do
+    let some d := env.declaration? f.id | throw s!"missing declaration for {f.name}"
+    let ctx := contextFor env sigs f d
+    let tree := actions f.source
+    let pre := beforeInference ctx f.source tree
+    unless pre.isEmpty do throw (reprStr pre)
+    let body ← (SourceInference.checkFullSourceFunctionBody env sigs f).mapError reprStr
+    let post := afterInference ctx f.source tree body.typedBody
+    unless post.isEmpty do throw (reprStr post)
+    return body
+  let functions ← sigs.functions.mapM check
+  let methods ← (implementationMethodCheckTargets sigs).mapM fun t => do
+    let f ← match sigs.trait? t.method.traitMethod.trait with
+      | some trait => pure (t.implementation.functionSignatureOfMethodWithTrait trait t.method)
+      | none =>
+        unless t.implementation.head.trait == .builtin .int do throw "missing method trait"
+        pure (t.implementation.functionSignatureOfMethod t.method)
+    return {id := t.method.id, checked := ← check f, headerRules := sigs.resolutionRules}
+  let ambiguous := ambiguousGivenErrors sigs functions methods
+  unless ambiguous.isEmpty do throw (reprStr ambiguous)
+  return ⟨env, sigs, functions, methods⟩
+
+open Solcore.Frontend.SourceInference Solcore.TypeSystem in
+/-- An already-annotated nominal declaration uses the same initializer as late inference
+and SAIL loading, down to the instantiation and the allocated expression occurrence. -/
+theorem annotatedSingleton_agrees (context : Context) (type : Ty) (data : ProgramDataSignature)
+    (args : List Ty) (ctor : ProgramDataConstructorSignature)
+    (span : Solcore.Syntax.SourceSpan) (state : State)
+    (nominal : Detail.nominalTypeParts? type = some (data.id, args))
+    (catalog : context.signatures.dataType? data.id = some data) (single : data.constructors = [ctor])
+    (empty : ctor.payloadTypes = []) (arity : args.length = data.parameters.length) :
+    let form := ExpressionForm.constructor ⟨ctor.id, data.parameters.zip args, [], type⟩ []
+    SourceChecks.Singleton.initializer type context.signatures.dataType? = .ok (some form) ∧
+      Detail.singletonInitializer context type span state =
+        (some state.allocateExpressionId.1, state.allocateExpressionId.2.recordNode
+          (.expression {id := state.allocateExpressionId.1, span, type, form})) := by
+  have nonunit : type ≠ .unit := by
+    rintro rfl
+    contradiction
+  simp [SourceChecks.Singleton.initializer, Detail.singletonInitializer, nominal, catalog,
+    single, empty, arity, nonunit, beq_iff_eq]
+
+example (lookup) :
+    Singleton.initializer .unit lookup = .ok (some (.tuple [])) := rfl
+
+example (lookup) (left right) :
+    Singleton.initializer (.product left right) lookup = .ok none := rfl
+
+example (lookup) (parameter) :
+    Singleton.initializer (.parameter parameter) lookup = .ok none := rfl
+
+/-- The inference entry itself must reject a missing comptime initializer before either
+the early nominal constructor or the late unit initializer can produce a value. -/
+private def checkComptimeSingletons : Except String Unit := do
+  let source := include_str "../corpus/source-checks/exempt-comptime/main.sol"
+  let loaded ← (loadProgram ⟨"main.sol", [⟨"main.sol", source⟩], []⟩).mapError reprStr
+  let env := (loaded.withSourceProfile .fullSource).environment
+  let sigs ← (buildProgramSignatures env).mapError reprStr
+  for (name, position) in [("noInit", "[49, 69)"), ("noMarker", "[143, 167)")] do
+    let some f := sigs.functions.find? (·.name == name) | throw s!"missing {name}"
+    let .error (.unsupportedStatement message) := SourceInference.checkFullSourceFunctionBody env sigs f
+      | throw s!"{name} should refuse the comptime declaration"
+    unless message.startsWith s!"SC0409 at {position}:" do throw message
+
+#eval IO.ofExcept checkComptimeSingletons
+
 private def diagnosticJson (d : SourceChecks.Diagnostic) : Json :=
   let position (s : Solcore.Syntax.SourceSpan) := #[s.startByte, s.endByte]
   json% {code:$(d.code), span:$(position d.span), related:$(d.related.map position)}

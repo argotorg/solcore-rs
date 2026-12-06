@@ -86,7 +86,7 @@ class Pair:
         self.compiler_digest = binary_digest(compiler)
         self.request = {"sources": list(inventory(self.native / "src").items()), "sourceEntry": entry,
                         "nativeProfile": profile}
-        if profile in ("reachableStd", "fullSourceChecks"):
+        if profile in ("reachableStd", "fullSourceChecks", "fullSource"):
             self.request["std"] = list(standard.items())
         self.writer = subprocess.run([compiler, "--std-root", "std", "--emit-sail", "-o", "docs",
                                       str(Path("src") / entry)], cwd=self.sail, capture_output=True, text=True)
@@ -138,7 +138,7 @@ class Pair:
             rows, docs = self.inspect_native(), self.docs
         if rows and "status" in rows[0]:
             return [], rows[0]
-        other = worker("compareSail", self.sail, {"mode": "structure"}, docs)
+        other = worker("compareSail", self.sail, {"mode": "structure", "nativeProfile": self.request["nativeProfile"]}, docs)
         if other and "status" in other[0]:
             return [], other[0]
         for side, records in (("native", rows), ("sail", other)):
@@ -166,7 +166,7 @@ class Pair:
     def execute(self, case):
         if self.request["nativeProfile"] == "fullSourceChecks":
             return self.check_source(case["input"]["entry"])
-        invocation = full_input(case["input"])
+        invocation = dict(full_input(case["input"]), inspectCapturedRead=case.get("inspectCapturedRead", False))
         timeout = case.get("seconds")
         rows = self.inspect_native()
         if rows and "status" in rows[0]:
@@ -182,11 +182,12 @@ class Pair:
             sail = {"status": "writerRefusal", "reason": self.refused[invocation["entry"]]}
         else:
             ctl = case.get("sailControl")
-            sail, = worker("compareSail", self.sail, {"mode": "run", "invocation": dict(invocation, control=ctl)},
+            sail, = worker("compareSail", self.sail, {"mode": "run", "nativeProfile": self.request["nativeProfile"],
+                           "invocation": dict(invocation, control=ctl)},
                            self.docs, timeout)
             # Only nominal output type arguments and fault operands carry producer IDs.
             if contains_id(sail):
-                ids = worker("compareSail", self.sail, {"mode": "structure"}, self.docs)
+                ids = worker("compareSail", self.sail, {"mode": "structure", "nativeProfile": self.request["nativeProfile"]}, self.docs)
                 ns, _ = index(ids, {}, "sail")
                 sail = translate(sail, ns, "sail")
         return native, sail
@@ -301,7 +302,7 @@ def main():
     mode.add_argument("--case-file", type=Path, help="run a case manifest beside its source directories")
     mode.add_argument("--replay", type=Path)
     ap.add_argument("--source-entry", default="main.sol")
-    ap.add_argument("--native-profile", choices=("compiler", "reachableStd"), default="compiler",
+    ap.add_argument("--native-profile", choices=("compiler", "reachableStd", "fullSource"), default="compiler",
                     help="workspace profile for --project (case manifests declare their own profile)")
     ap.add_argument("--std-root", type=Path)
     ap.add_argument("--out", type=Path, default=WORK)

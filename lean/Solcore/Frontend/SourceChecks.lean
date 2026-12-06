@@ -1,6 +1,7 @@
 import Solcore.Frontend.SourceChecks.Mark
 import Solcore.Frontend.SourceChecks.DefiniteAssignment
 import Solcore.Frontend.SourceChecks.WholeMapping
+import Solcore.Frontend.SourceInference.Program
 
 /-! Entry points for the full-source body checker. Keep the written syntax through inference
 so that diagnostics and flow use the original binders and places. -/

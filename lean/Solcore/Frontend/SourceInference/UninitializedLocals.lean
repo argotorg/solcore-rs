@@ -1,7 +1,7 @@
-import Solcore.Frontend.SourceInference.Expression
+import Solcore.Frontend.SourceChecks.Singleton
 import Solcore.SourceSemantics.CaptureBinders
 
-/-! Complete uninitialized locals whose nominal type only becomes known later in the body. -/
+/-! Elaborate singleton initializers at the final inferred binder type. -/
 
 set_option autoImplicit false
 
@@ -14,7 +14,11 @@ private def completeLocal (context : Context) (span : Syntax.SourceSpan) (binder
   let type := binder.scheme.body
   unless type.freeVariables.isEmpty do
     throw (.unsupportedStatement s!"unknown type of uninitialized local {binder.name}")
-  modifyGet (singletonInitializer context type span)
+  let some form ← (SourceChecks.Singleton.initializer type context.signatures.dataType?).mapError
+      Error.unsupportedStatement | return none
+  let (id, state) := (← get).allocateExpressionId
+  set (state.recordNode (.expression {id, span, type, form}))
+  return some id
 
 private def completeItem (context : Context) (span : Syntax.SourceSpan) : ForItemForm → Complete ForItemForm
   | .letDecl binder none => return .letDecl binder (← completeLocal context span binder)

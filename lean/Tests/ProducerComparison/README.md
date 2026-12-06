@@ -19,7 +19,9 @@ deterministic traversal of the roots. The tag summary is a separate measure. The
 checks bodies under the heads the compiler profile can form. Project runs use the whole
 native checker and the ordinary SAIL reader. Projects default to the compiler's builtin
 profile. Use `--native-profile reachableStd` to supply the snapshot's std sources to the
-existing reach-pruned loader. A case selects that loader with `"nativeProfile":"reachableStd"`.
+existing reach-pruned loader. The `fullSource` profile also checks written bodies and
+elaborates missing singleton initializers in both producers. Cases select a profile
+with `nativeProfile`.
 
 A case specifies its source directory, source entry, qualified function, type arguments,
 ordered evidence, value arguments and initial frame. Calldata belongs to the frame.

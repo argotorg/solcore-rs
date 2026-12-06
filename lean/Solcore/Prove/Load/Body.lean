@@ -1,6 +1,7 @@
 import Solcore.Prove.Load.Catalog
 import Solcore.Prove.Load.Assembly
 import Solcore.Prove.Load.Statement
+import Solcore.Frontend.SourceChecks.Singleton
 
 /-!
 # Loading SAIL documents: bodies
@@ -131,6 +132,7 @@ structure BodyContext where
   assumptions : Array ProgramPredicate
   /-- The fuel of a type's or of evidence's reading. -/
   fuel : Nat
+  profile : SourceProfile := .compiler
 
 structure BodyState where
   nodes : Array Node := #[]
@@ -235,22 +237,18 @@ def readPlace (context : BodyContext) (json : Json) : B AssignmentResolution := 
     | bad "an assignment to a binder that is not declared"
   pure { target := { root, projections := [], type } }
 
-/-- The initializer of a local declared without one: when its type is a data type with one
-constructor that has no field, that constructor, the only value a read of it can give. Any
-other local stays without an initializer. -/
-def onlyValue (context : BodyContext) (typeJson : Json) (type : Ty) :
+/-- Elaborate a missing initializer before the local enters scope. -/
+def onlyValue (context : BodyContext) (typeJson : Json) (type : Ty) (comptimeLocal := false) :
     B (Option ExpressionId) := do
-  let some name := field? ((field? typeJson "comptime").getD typeJson) "adt"
-    | pure none
-  let dataType ← context.catalog.dataType (← ofJson name.getStr?)
-  match dataType.constructors with
-  | [constructor] =>
-      if constructor.payloadTypes.isEmpty then
-        let (_, instantiation) ← instantiateConstructor dataType 0 type
-        some <$> placeExpression context (← reserve context) type (.constructor instantiation [])
-      else
-        pure none
-  | _ => pure none
+  if context.profile == .fullSource && (comptimeLocal || isComptime typeJson) then
+    refuse "SC0409: comptime local has no initializer"
+  if context.profile == .compiler && type == .unit then return none
+  let declaration ← (field? ((field? typeJson "comptime").getD typeJson) "adt").mapM fun name => do
+    context.catalog.dataType (← ofJson name.getStr?)
+  let form ← match SourceChecks.Singleton.initializer type (fun _ => declaration) with
+    | .ok form => pure form
+    | .error why => bad why
+  form.mapM fun f => do placeExpression context (← reserve context) type f
 
 /-- The row of a literal at `type`: the builtin `Int` there, proved by the builtin at `word`
 and `integer` and by `via` elsewhere. -/
@@ -520,7 +518,22 @@ def readExpression (context : BodyContext) : Nat → Json → B ExpressionId
       | "str" => readStringLiteral context json
       | "method" => refuse "a method that is not called"
       | "builtin" => refuse "a builtin function that is not called"
-      | "lambda" => refuse "a lambda"
+      | "lambda" =>
+          unless context.profile == .fullSource do refuse "a lambda"
+          let index ← reserve context
+          let type ← context.nodeType json
+          let ret ← context.type (← field json "ret")
+          let (parameters, body) ← withLocalScope do
+            let ps ← (← listField json "params").mapM fun p => do
+              let ty ← field p "ty"
+              let binder ← declareLocal context (← natField p "local") (← stringField p "name")
+                (← context.type ty)
+              pure {binder with comptime := isComptime ty}
+            unless type == .function (Ty.productMany (ps.map (·.scheme.body))) ret do
+              bad "a lambda's parameters and return do not match its function type"
+            let body ← readStatements {context with returnType := ret} fuel (← listField json "body")
+            return (ps, body)
+          placeExpression context index type (.lambda parameters ret body)
       | "project" =>
           -- A struct's field read: the member at the field's position.
           let index ← reserve context
@@ -690,12 +703,10 @@ def readStatement (context : BodyContext) : Nat → Json → B (List StatementId
       | "sugar" => readStatements context fuel (← listField json "means")
       | "let" =>
           let index ← reserve context
+          let comptimeLocal := field? json "comptime" == some (.bool true)
           let initializer ← match field? json "init" with
             | some initializer => do pure (some (← readExpression context fuel initializer))
-            | none => onlyValue context (← field json "ty") (← context.nodeType json)
-          let comptimeLocal := match field? json "comptime" with
-            | some (.bool true) => true
-            | _ => false
+            | none => onlyValue context (← field json "ty") (← context.nodeType json) comptimeLocal
           let binder ← declareLocal context (← natField json "local")
             (← stringField json "name") (← context.nodeType json) comptimeLocal
           placeStatement context index (.letDecl binder initializer)
@@ -797,11 +808,12 @@ def readItems (context : BodyContext) : Nat → List Json → B (List ForItemFor
         | "sugar" => items := items ++ (← readItems context fuel (← listField json "means"))
         | "block" => items := items ++ (← readItems context fuel (← listField json "body"))
         | "let" =>
+            let comptimeLocal := field? json "comptime" == some (.bool true)
             let initializer ← match field? json "init" with
               | some initializer => do pure (some (← readExpression context fuel initializer))
-              | none => onlyValue context (← field json "ty") (← context.nodeType json)
+              | none => onlyValue context (← field json "ty") (← context.nodeType json) comptimeLocal
             let binder ← declareLocal context (← natField json "local")
-              (← stringField json "name") (← context.nodeType json)
+              (← stringField json "name") (← context.nodeType json) (context.profile == .fullSource && comptimeLocal)
             items := items ++ [.letDecl binder initializer]
         | "expr" =>
             items := items ++ [.expression (← readExpression context fuel (← field json "e"))]
@@ -829,7 +841,8 @@ def numberHiddenScrutinees (first : Nat) : Node → Node
   | node => node
 
 private def buildBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
-    (fuel : Nat) (roots : BodyContext → B (List StatementId)) : D (BodyDefinition × Array Nat) := do
+    (fuel : Nat) (roots : BodyContext → B (List StatementId)) (profile : SourceProfile := .compiler) :
+    D (BodyDefinition × Array Nat) := do
   let context : BodyContext := {
     catalog
     owner
@@ -837,7 +850,7 @@ private def buildBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head
     returnType := head.returnType
     variables := variablesOf owner head.typeParameters
     assumptions := head.predicates.toArray
-    fuel }
+    fuel, profile }
   let inputs : List TypedBinder :=
     (head.parameters.zip (List.range head.parameters.length)).map fun (parameter, index) => {
       id := ⟨owner, index⟩
@@ -863,8 +876,8 @@ private def buildBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head
 
 /-- The body of a function with the head `head`, owned by the function itself or its impl. -/
 def readBodyWithPositions (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
-    (fuel : Nat) (statements : List Json) : D (BodyDefinition × Array Nat) :=
-  buildBody catalog owner head fuel fun context => readStatements context fuel statements true
+    (fuel : Nat) (statements : List Json) (profile : SourceProfile := .compiler) : D (BodyDefinition × Array Nat) :=
+  buildBody catalog owner head fuel (fun context => readStatements context fuel statements true) profile
 
 /-- An ordinary definition for a checked bodyless std marker, using its declared binders. -/
 def stringIntrinsicBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
@@ -879,8 +892,8 @@ def stringIntrinsicBody (catalog : Catalog) (owner : Resolved.DeclarationId) (he
     placeStatement context root (.returnStmt (some value))
 
 def readBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
-    (fuel : Nat) (statements : List Json) : D BodyDefinition :=
-  Prod.fst <$> readBodyWithPositions catalog owner head fuel statements
+    (fuel : Nat) (statements : List Json) (profile : SourceProfile := .compiler) : D BodyDefinition :=
+  Prod.fst <$> readBodyWithPositions catalog owner head fuel statements profile
 
 /-- The structural checks the inference makes of a source it produced, on a loaded body:
 the reason of the first that fails. -/

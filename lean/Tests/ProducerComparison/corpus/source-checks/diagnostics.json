@@ -42,6 +42,27 @@
       ["SC0201", 615, 629]
     ]
   },
+  "exempt-assembly": {
+    "bodies": ["unitRead", "markerRead"],
+    "errors": [],
+    "upstream": {"unitRead": "SC0204", "markerRead": "SC0204"},
+    "pin": [["SC0204", 85, 86], ["SC0204", 146, 147]]
+  },
+  "exempt-capture": {
+    "bodies": ["captured"],
+    "errors": [],
+    "pin": []
+  },
+  "exempt-comptime": {
+    "bodies": ["noInit", "noMarker"],
+    "errors": [["SC0409", 49, 69], ["SC0409", 143, 167]],
+    "pin": []
+  },
+  "exempt-locals": {
+    "bodies": ["seven", "corrected", "marker", "inferredUnit", "inferredMarker", "later", "branch", "loop", "loopInit", "loopPost", "aliasUnit", "aliasMarker", "token"],
+    "errors": [],
+    "pin": []
+  },
   "local-field": {
     "bodies": ["set"],
     "errors": [],
