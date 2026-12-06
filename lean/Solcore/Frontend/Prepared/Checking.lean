@@ -35,7 +35,7 @@ def Module.checkWritten (m : Module) (env : ProgramEnvironment) (caller : Key) :
     if let some {head := .contract .., ..} := m.find? owner then
       let scope ← (Contract.surface m env owner).mapError .contract
       let some member := scope.members.find? (·.key == caller) | throw (.absent caller)
-      let signatures ← (buildProgramSignatures scope.environment).mapError .signatures
+      let signatures ← (buildSourceProfileSignatures scope.environment).mapError .signatures
       return (← (scope.checkMember signatures member).mapError .contract).checked
   let some callerId := m.declarationId? caller | throw (.absent caller)
   if let some { head := .function _ (.initializer ⟨_ :: _, _⟩), .. } := m.find? caller then
@@ -52,7 +52,7 @@ def Module.checkWritten (m : Module) (env : ProgramEnvironment) (caller : Key) :
       (m.written.source.items[d.id.declarationIndex]?).any fun i => match i.value with
         | .function _ => true | _ => false)
   let env := { env with declarations := retained ++ declarations }
-  let signatures ← (buildProgramSignatures env).mapError CheckError.signatures
+  let signatures ← (buildSourceProfileSignatures env).mapError CheckError.signatures
   let some sig := signatures.functions.find? (fun s => s.id == callerId) | throw (.absent caller)
   let check := if env.profile == .fullSource then SourceInference.checkFullSourceFunctionBody
     else SourceInference.checkFunctionBody

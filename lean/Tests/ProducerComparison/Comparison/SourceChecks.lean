@@ -70,19 +70,16 @@ def sourceCheckRows (j : Json) : IO Unit := do
   let raw : Workspace.RawWorkspace := ⟨← IO.ofExcept (j.getObjValAs? String "sourceEntry"), ← rawFiles j "sources", []⟩
   let loaded ← IO.ofExcept ((StandardWorkspace.load raw std).mapError reprStr)
   let env := (loaded.withSourceProfile .fullSource).environment
-  let sigs := surveySignatures env
+  let (sigs, headerErrors) := fullSourceSignatureReport env
   let stdOnly := (j.getObjValAs? Bool "standard").toOption.getD false
   let heads := sigs.functions ++ (implementationMethodCheckTargets sigs).map fun t =>
     match sigs.trait? t.method.traitMethod.trait with
     | some trait => t.implementation.functionSignatureOfMethodWithTrait trait t.method
     | none => t.implementation.functionSignatureOfMethod t.method
   if stdOnly then
-    let strict := match buildProgramSignatures env with
-      | .ok _ => []
-      | .error es => es.map reprStr
     let files := (std.files.map (·.source.path)).filter (·.endsWith ".sol")
     let count := (heads.filter (·.id.moduleId.library == .standard)).length
-    emit (json% {kind:"headers", errors:$(strict), files:$(files), formable:$(count)})
+    emit (json% {kind:"headers", errors:$(headerErrors.map reprStr), files:$(files), formable:$(count)})
   let mut marks := []
   for mod in raw.mainSources do
     if env.declarations.any (fun d => d.id.moduleId.library == .main && d.source.span.source.path == mod.path &&

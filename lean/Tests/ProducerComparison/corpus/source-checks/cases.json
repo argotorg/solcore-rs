@@ -32,7 +32,7 @@
     "source": "rule-cases",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.loopInit"},
-    "expect": {"native": {"status": "inferenceRefusal", "phase": "afterUnification", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "inferenceRefusal", "sourceChecks": "accepted"}}
+    "expect": {"native": {"status": "checkAccepted", "phase": "checkedBody", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "formsAcceptedByBoth"}}
   },
   {
     "id": "assignment-unused",

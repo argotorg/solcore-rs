@@ -160,7 +160,7 @@ theorem ChildStep.lifetime_expression
       have sameResult : (inferred, childFinal) = (value, final) := by
         change inferExprFuel (fuel + 1) context source expected initial = .ok (value, final) at accepted
         unfold inferExprFuel at accepted
-        simp only [allocation, form, selected, fresh, childRun, bind, Except.bind] at accepted
+        simp only [allocation, form, compiler_sourceUpdateCall, selected, fresh, childRun, bind, Except.bind] at accepted
         exact Except.ok.inj accepted
       cases sameResult
       exact life.weaken_entry (by simpa only [sameNext, CallIndex.initial] using properties.1.next_le)
@@ -888,7 +888,7 @@ theorem ChildStep.progress_expression
       have same : (inferred, childFinal) = (value, final) := by
         change inferExprFuel (fuel + 1) context source expected initial = .ok (value, final) at accepted
         unfold inferExprFuel at accepted
-        simp only [allocation, form, selected, fresh, childAccepted, bind, Except.bind] at accepted
+        simp only [allocation, form, compiler_sourceUpdateCall, selected, fresh, childAccepted, bind, Except.bind] at accepted
         exact Except.ok.inj accepted
       cases same
       exact .refl childProperties.2.1.solved

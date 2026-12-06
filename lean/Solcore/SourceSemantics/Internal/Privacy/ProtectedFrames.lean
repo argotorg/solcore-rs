@@ -983,7 +983,8 @@ theorem inferExprFuel_call_fixes_protected
   have allocatedFixed : FixesProtected protectedVars allocated := fixed.of_substitution_eq rfl
   have allocatedLive : LiveBindersSafe protectedVars allocated := live.transport rfl allocatedPrivacy
   unfold inferExprFuel at success
-  simp only [allocationEq, expressionEq, bind, Except.bind] at success
+  simp only [allocationEq, expressionEq, compiler_sourceUpdateCall, compiler_qualifiedBodyFunctions,
+    compiler_qualifiedSourceMethod, compiler_fallback, Bool.true_and, ↓reduceIte, bind, Except.bind] at success
   cases candidatesResult : constructorCalleeCandidates context allocated callee with
   | error error => simp [candidatesResult] at success
   | ok candidates =>

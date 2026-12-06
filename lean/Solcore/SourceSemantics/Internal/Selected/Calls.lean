@@ -455,7 +455,7 @@ theorem actualInferExprFuelRetainedSoundness_call_constructor {fuel : Nat}
     simpa only [allocationEq] using discovery
   have members := Detail.constructorCalleeCandidates_success_members found dataType constructor (by simp)
   unfold Detail.inferExprFuel at success
-  simp only [allocationEq, expressionEq, found, bind, Except.bind] at success
+  simp only [allocationEq, expressionEq, Detail.compiler_sourceUpdateCall, found, bind, Except.bind] at success
   generalize fresh : Detail.freshDataConstructorInstantiation dataType constructor allocated = pair at success
   obtain ⟨instantiation, constructorState⟩ := pair
   exact actualFreshConstructorApplication_typing recursive members.1 members.2 fresh success resources interfaces

@@ -944,7 +944,7 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
                         simp only [integerLiterals, inferredResult] at success
                         exact finishInferred inferred inferredResult success
         | function name =>
-            simp only [dispatchEq] at success
+            simp only [dispatchEq, compiler_operatorFunctions] at success
             cases functionsResult : functionsNamed context name with
             | error error =>
                 simp [functionsResult] at success
@@ -1161,7 +1161,7 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
                             simp only [integerLiterals, inferredResult] at success
                             exact finishInferred inferred inferredResult success
             | function name =>
-                simp only [dispatchEq] at success
+                simp only [dispatchEq, compiler_operatorFunctions] at success
                 cases functionsResult : functionsNamed context name with
                 | error error =>
                     simp [functionsResult] at success
@@ -2625,7 +2625,9 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
                   · exact tailPrivacy.1 _ headPrivacy.2.1
                   · exact tailPrivacy.2.1
   case case13 =>
-    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq constructorIH argumentsIH hintedArgumentsIH calleeIH
+    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq
+    dsimp only [compiler_sourceUpdateCall]
+    intro constructorIH argumentsIH hintedArgumentsIH calleeIH
     apply inferExprFuel_call_private expressionEq
     · intro instantiation state
       simpa only [allocationEq] using constructorIH instantiation state

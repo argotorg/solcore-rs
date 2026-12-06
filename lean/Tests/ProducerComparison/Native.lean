@@ -1,5 +1,6 @@
 import Comparison.SourceChecks
 import Solcore.Test.Frontend.FullSourceSelection.Fixture
+import Comparison.SourceBodies
 import Comparison.Run
 import Comparison.ObserverTest
 
@@ -18,8 +19,10 @@ def projectRows (checked : CheckedProgram) : IO Unit := do
     emit (bodyRow (idKey m.id.implementation ++ "/" ++ sig.name)
       sig.source.span.source.path (.ofChecked m.checked))
 
-def main : IO Unit := do
-  let j ← IO.ofExcept (Json.parse (← (← IO.getStdin).readToEnd))
+def main (args : List String) : IO Unit := do
+  let input ← IO.getStdin
+  let batch := args == ["--runs"]
+  let j ← IO.ofExcept (Json.parse (← if batch then input.getLine else input.readToEnd))
   let mode ← IO.ofExcept (j.getObjValAs? String "mode")
   if mode == "sourceChecks" then return ← sourceCheckRows j
   if mode == "observerTest" then return ← IO.ofExcept checkObserver
@@ -30,6 +33,7 @@ def main : IO Unit := do
   let checked ← match profile.splitOn ":" with
     | ["fullSourceSelection"] => pure (Solcore.Test.FullSourceSelection.fixture raw)
     | ["fullSourceSelection", dep] => pure (Solcore.Test.FullSourceSelection.fixture raw (some dep))
+    | ["fullSourceBodies"] => pure (checkSourceBodies raw (← rawFiles j "std"))
     | _ => do
       let standard ← match profile with
         | "compiler" => pure []
@@ -42,8 +46,16 @@ def main : IO Unit := do
   | .error why => emit (unavailable "producerRefusal" why)
   | .ok c =>
     if mode == "structure" then return ← projectRows c
-    let ns ← IO.ofExcept (j.getObjValAs? Names "names")
-    let i ← IO.ofExcept (j.getObjValAs? Invocation "invocation")
-    emit (match execute (.ofChecked c) ns i with
-      | .error why => unavailable "inputOrObservationRefusal" why
-      | .ok r => r)
+    let ns ← if batch then do
+        ids c.environment c.signatures
+        emit (json% {kind:"endOfNames"})
+        (← IO.getStdout).flush
+        IO.ofExcept (Json.parse (← input.getLine) >>= fromJson? (α := Names))
+      else IO.ofExcept (j.getObjValAs? Names "names")
+    let inputs ← if mode == "runs" then IO.ofExcept (j.getObjValAs? (List Invocation) "invocations")
+      else List.singleton <$> IO.ofExcept (j.getObjValAs? Invocation "invocation")
+    let program := Program.ofChecked c
+    for i in inputs do
+      emit (match execute program ns i with
+        | .error why => unavailable "inputOrObservationRefusal" why
+        | .ok r => r)

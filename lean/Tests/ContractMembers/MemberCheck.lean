@@ -13,10 +13,6 @@ namespace MemberCheck
 
 private def get {ε α : Type} [Repr ε] (x : Except ε α) := IO.ofExcept (x.mapError reprStr)
 
-/-- Use the same diagnostic boundary as the whole-std survey. The production API
-requires the caller's complete checked signatures. -/
-private def headers : ProgramEnvironment → ProgramSignatures := collector% Comparison.surveySignatures
-
 /-- These clients add functions and local data only. Reuse the standard headers and
 resolve each client declaration against the full scoped environment. -/
 private def memberHeaders (env : ProgramEnvironment) (base : ProgramSignatures) :
@@ -120,7 +116,7 @@ private def project (std : StandardWorkspace.Standard) (base : Prefix) (test : C
     let c ← match Contract.surface m env d.origin.key with
       | .ok c => pure c
       | .error e => reportError test.label e; continue
-    let sig ← if base.strict then get (buildProgramSignatures c.environment)
+    let sig ← if base.strict then get (buildSourceProfileSignatures c.environment)
       else memberHeaders c.environment base.signatures
     let toName := fun key => (m.find? key).map fun row => moduleName src.id ++ "." ++ String.intercalate "." row.path
     emit (json% {kind:"scope", case:$(test.label), contract:$(String.intercalate "." d.path),
@@ -180,12 +176,10 @@ def main (args : List String) : IO Unit := do
   let j ← IO.ofExcept (Json.parse (← IO.FS.readFile request))
   let tests ← IO.ofExcept (fromJson? (α := List MemberCheck.Case) j)
   let env := {← IO.ofExcept ((buildProgramEnvironment std.files).mapError reprStr) with profile := .fullSource}
-  let (sigs, complete) ← match buildProgramSignatures env with
-    | .ok sigs => pure (sigs, true)
-    | .error es => do
-      if wordFixture then throw (IO.userError (reprStr es))
-      IO.eprintln s!"Strict std header errors ({es.length}). Comparing with the formable headers:"
-      for e in es do IO.eprintln ("  " ++ ((reprStr e).splitOn "\n").headD "")
-      pure (MemberCheck.headers env, false)
-  let base : MemberCheck.Prefix := ⟨env, sigs, ← IO.mkRef {}, complete⟩
+  let (sigs, errors) := fullSourceSignatureReport env
+  unless errors.isEmpty do
+    if wordFixture then throw (IO.userError (reprStr errors))
+    IO.eprintln s!"Strict std header errors ({errors.length}). Comparing with the formable headers:"
+    for e in errors do IO.eprintln ("  " ++ ((reprStr e).splitOn "\n").headD "")
+  let base : MemberCheck.Prefix := ⟨env, sigs, ← IO.mkRef {}, errors.isEmpty⟩
   for t in tests do MemberCheck.project std base t

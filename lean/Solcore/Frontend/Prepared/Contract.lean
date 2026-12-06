@@ -227,7 +227,9 @@ private def checkMemberBody (c : Surface) (sigs : ProgramSignatures)
   }
   let locals := (sig.parameterNames.zip sig.parameterTypes).map fun (n,t) => (n, Scheme.mono t)
   let initial := State.initial sig.id locals sig.parameterComptime sig.source.value.comptimeLets
-  let ss := sig.source.value.body.value
+  let source ← if env.profile == .fullSource then SourceOperators.prepare fuel sig.source
+    else pure sig.source
+  let ss := source.value.body.value
   if let some span := nonFinalReturnInStatements fuel ss then throw (.nonFinalReturn span)
   let mut state := initial.restoreLexicalScope ⟨[], []⟩
   let mut stores := #[]
@@ -240,11 +242,7 @@ private def checkMemberBody (c : Surface) (sigs : ProgramSignatures)
     (state.restoreLexicalScope initial.lexicalScope)
   let checkedState ← Detail.unify body.state body.type expected
   let checkedState ← if guideLiterals then constrainFieldLiterals c ctx checkedState else pure checkedState
-  let result ← Detail.finalize ctx expected checkedState ((stores.toList ++ body.statements).map NodeId.statement)
-  let after ← Detail.completeLocals ctx {checkedState with nodes := result.typedSource.nodes, inputs := result.typedSource.inputs}
-  let source := {result.typedSource with nodes := after.nodes}
-  Detail.validateSourceGraph source
-  Detail.validateSourceExpressionTypeFormation ctx source
+  let result ← finalizeFullSource ctx expected checkedState ((stores.toList ++ body.statements).map NodeId.statement)
   return {
     declaration := sig.id
     type := sig.scheme.body
@@ -252,7 +250,7 @@ private def checkMemberBody (c : Surface) (sigs : ProgramSignatures)
     returnComptime := sig.returnComptime
     substitution := result.substitution
     solvedRequirements := result.solvedRequirements
-    typedBody := source
+    typedBody := result.typedSource
   }
 
 /-- Use the scope's complete signatures, including the imported checked prefix. -/
@@ -281,6 +279,6 @@ signatures and call `Surface.checkMembers` directly. -/
 def check (m : Prepared.Module) (env : ProgramEnvironment) (contract : Key) :
     Except Error (List CheckedMember) := do
   let c ← surface m env contract
-  c.checkMembers (← (buildProgramSignatures c.environment).mapError Error.headers)
+  c.checkMembers (← (buildSourceProfileSignatures c.environment).mapError Error.headers)
 
 end Solcore.Frontend.Prepared.Contract

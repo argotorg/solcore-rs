@@ -21,6 +21,10 @@ native checker and the ordinary SAIL reader. Projects default to the compiler's 
 profile. Use `--native-profile reachableStd` to supply the snapshot's std sources to the
 existing reach-pruned loader. A case selects that loader with `"nativeProfile":"reachableStd"`.
 
+The `fullSourceBodies` test profile uses the full-source body checker, starting at the project
+and following its source declarations and solved dictionaries through std's formable headers.
+The operator and place cases are in `corpus/operators/cases.json`.
+
 A case specifies its source directory, source entry, qualified function, type arguments,
 ordered evidence, value arguments and initial frame. Calldata belongs to the frame.
 The optional `seconds` budget bounds each execution worker. The seed identifies

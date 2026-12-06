@@ -658,7 +658,7 @@ theorem inferExprFuel_success_unary_facts
                       exact ⟨operandResult, operandState, rfl,
                         .traitMethod dispatchEq operatorSuccess success⟩
       | function name =>
-          simp only [dispatchEq] at success
+          simp only [dispatchEq, compiler_operatorFunctions] at success
           cases lookupEq : functionsNamed context name with
           | error error =>
               simp [lookupEq, bind, Except.bind] at success
@@ -836,7 +836,7 @@ theorem inferExprFuel_success_binary_facts
                             rightSuccess,
                             .traitMethod dispatchEq operatorSuccess success⟩
           | function name =>
-              simp only [dispatchEq] at success
+              simp only [dispatchEq, compiler_operatorFunctions] at success
               cases lookupEq : functionsNamed context name with
               | error error =>
                   simp [lookupEq, bind, Except.bind] at success
@@ -11461,7 +11461,7 @@ private theorem inferFuel_inferenceProperties_internal :
                           Except.bind] at success
                         exact finishInferred inferred inferredResult success
         | function name =>
-            simp only [integerLiterals, dispatchEq] at success
+            simp only [integerLiterals, dispatchEq, compiler_operatorFunctions] at success
             cases functionsResult : functionsNamed context name with
             | error error =>
                 simp [functionsResult, bind, Except.bind] at success
@@ -11650,7 +11650,7 @@ private theorem inferFuel_inferenceProperties_internal :
                               Except.bind] at success
                             exact finishInferred inferred inferredResult success
             | function name =>
-                simp only [integerLiterals, dispatchEq] at success
+                simp only [integerLiterals, dispatchEq, compiler_operatorFunctions] at success
                 cases functionsResult : functionsNamed context name with
                 | error error =>
                     simp [functionsResult, bind, Except.bind] at success
@@ -13133,8 +13133,9 @@ private theorem inferFuel_inferenceProperties_internal :
   -- Direct, indirect, builtin, and constructor application.
   case case13 =>
     intros context expression expected initial fuel id allocated allocationEq
-      callee sourceArguments expressionEq constructorInduction
-      argumentsInduction hintedArgumentsInduction calleeInduction
+      callee sourceArguments expressionEq
+    dsimp only [compiler_sourceUpdateCall]
+    intros constructorInduction argumentsInduction hintedArgumentsInduction calleeInduction
     unfold InferExprFuelInferenceProperties
     intro ready validated canonical expectedBelow result success
     have allocationProperties :=
@@ -13145,7 +13146,8 @@ private theorem inferFuel_inferenceProperties_internal :
       exact (expectedBelow expectedType member).weaken
         allocationProperties.1.next_le
     unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, bind, Except.bind] at success
+    simp only [allocationEq, expressionEq, compiler_sourceUpdateCall, compiler_qualifiedBodyFunctions,
+      compiler_qualifiedSourceMethod, compiler_fallback, Bool.true_and, ↓reduceIte, bind, Except.bind] at success
     cases candidatesResult :
         constructorCalleeCandidates context allocated callee with
     | error error =>
@@ -15577,7 +15579,7 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                               Except.bind] at success
                             exact finishInferred inferred inferredResult success
             | function name =>
-                simp only [integerLiterals, dispatchEq] at success
+                simp only [integerLiterals, dispatchEq, compiler_operatorFunctions] at success
                 cases functionsResult : functionsNamed context name with
                 | error error =>
                     simp [functionsResult, bind, Except.bind] at success
@@ -15706,14 +15708,16 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                         (conditionScope.trans allocationScope))))
   case case13 =>
     intros context expression expected initial fuel id allocated allocationEq
-      callee sourceArguments expressionEq constructorInduction
-      argumentsInduction hintedArgumentsInduction calleeInduction
+      callee sourceArguments expressionEq
+    dsimp only [compiler_sourceUpdateCall]
+    intros constructorInduction argumentsInduction hintedArgumentsInduction calleeInduction
     unfold PreservesLexicalScope at *
     intro result success
     have allocationScope :=
       allocateExpressionId_success_lexicalScope allocationEq
     unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, bind, Except.bind] at success
+    simp only [allocationEq, expressionEq, compiler_sourceUpdateCall, compiler_qualifiedBodyFunctions,
+      compiler_qualifiedSourceMethod, compiler_fallback, Bool.true_and, ↓reduceIte, bind, Except.bind] at success
     cases candidatesResult :
         constructorCalleeCandidates context allocated callee with
     | error error =>

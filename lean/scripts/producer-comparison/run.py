@@ -86,7 +86,7 @@ class Pair:
         self.compiler_digest = binary_digest(compiler)
         self.request = {"sources": list(inventory(self.native / "src").items()), "sourceEntry": entry,
                         "nativeProfile": profile}
-        if profile in ("reachableStd", "fullSourceChecks"):
+        if profile in ("reachableStd", "fullSourceChecks", "fullSourceBodies"):
             self.request["std"] = list(standard.items())
         self.writer = subprocess.run([compiler, "--std-root", "std", "--emit-sail", "-o", "docs",
                                       str(Path("src") / entry)], cwd=self.sail, capture_output=True, text=True)
@@ -96,6 +96,7 @@ class Pair:
         self.refused = {}
         self.native_rows = None
         self.written_names = set()
+        self.native_runs = {}
         if self.writer.returncode:
             return
         library = json.loads((self.sail / "docs/main.sail.json").read_bytes())
@@ -116,7 +117,8 @@ class Pair:
                 self.docs.append(path)
 
     def writer_error(self):
-        return {"status": "writerRefusal", "reason": (self.writer.stderr or self.writer.stdout).strip()}
+        message = (self.writer.stderr or self.writer.stdout).strip()
+        return {"status": "writerRefusal", "reason": message.replace(str(self.sail) + os.sep, "")}
 
     def inspect_native(self):
         if self.native_rows is None:
@@ -163,19 +165,59 @@ class Pair:
             sail.update(body="refused", reason=self.refused[entry])
         return native, sail
 
+    def prepare_native_runs(self, cases):
+        """Share a full-source body check across invocations of the same snapshot."""
+        if self.request["nativeProfile"] != "fullSourceBodies" or any("seconds" in c for c in cases):
+            return
+        inputs = [full_input(c["input"]) for c in cases]
+        # Resolve the worker's own declaration IDs, then run the checked bodies
+        # in the same process. An early producer refusal supplies one observation.
+        with tempfile.TemporaryFile(mode="w+") as errors, subprocess.Popen(
+                [BINS["compareNative"], "--runs"], cwd=self.native, text=True,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors) as proc:
+            proc.stdin.write(dump(dict(self.request, mode="runs", invocations=inputs)) + "\n")
+            proc.stdin.flush()
+            rows, outputs, names = [], [], {}
+            for line in proc.stdout:
+                row = json.loads(line)
+                if row.get("kind") == "endOfNames":
+                    names, _ = index(rows, self.files_for_ids(), "native", self.impl_names)
+                    proc.stdin.write(dump(list(names.items())) + "\n")
+                    proc.stdin.close()
+                    outputs = [json.loads(line) for line in proc.stdout]
+                    break
+                if row.get("status") == "producerRefusal":
+                    outputs = [row]
+                    break
+                rows.append(row)
+            code = proc.wait()
+            errors.seek(0)
+            diagnostics = errors.read()
+            if code or diagnostics:
+                raise RuntimeError(f"compareNative failed ({code}): {diagnostics}")
+        if len(outputs) == 1 and outputs[0]["status"] == "producerRefusal":
+            self.native_runs = {dump(i): outputs[0] for i in inputs}
+            return
+        if len(outputs) != len(inputs):
+            raise ValueError("native worker did not return one observation per input")
+        self.native_runs = {dump(i): translate(r, names, "native") for i, r in zip(inputs, outputs)}
+
     def execute(self, case):
         if self.request["nativeProfile"] == "fullSourceChecks":
             return self.check_source(case["input"]["entry"])
         invocation = full_input(case["input"])
         timeout = case.get("seconds")
-        rows = self.inspect_native()
-        if rows and "status" in rows[0]:
-            native = rows[0]
+        if dump(invocation) in self.native_runs:
+            native = self.native_runs[dump(invocation)]
         else:
-            ns, _ = index(rows, self.files_for_ids(), "native", self.impl_names)
-            native, = worker("compareNative", self.native, dict(self.request, mode="run", names=list(ns.items()),
-                              invocation=invocation), timeout=timeout)
-            native = translate(native, ns, "native")
+            rows = self.inspect_native()
+            if rows and "status" in rows[0]:
+                native = rows[0]
+            else:
+                ns, _ = index(rows, self.files_for_ids(), "native", self.impl_names)
+                native, = worker("compareNative", self.native, dict(self.request, mode="run", names=list(ns.items()),
+                                  invocation=invocation), timeout=timeout)
+                native = translate(native, ns, "native")
         if self.writer.returncode:
             sail = self.writer_error()
         elif invocation["entry"] in self.refused:
@@ -301,7 +343,7 @@ def main():
     mode.add_argument("--case-file", type=Path, help="run a case manifest beside its source directories")
     mode.add_argument("--replay", type=Path)
     ap.add_argument("--source-entry", default="main.sol")
-    ap.add_argument("--native-profile", choices=("compiler", "reachableStd"), default="compiler",
+    ap.add_argument("--native-profile", choices=("compiler", "reachableStd", "fullSourceBodies"), default="compiler",
                     help="workspace profile for --project (case manifests declare their own profile)")
     ap.add_argument("--std-root", type=Path)
     ap.add_argument("--out", type=Path, default=WORK)
@@ -368,6 +410,7 @@ def main():
             base = tmp / str(i)
             base.mkdir()
             pair = Pair(base, inventory(manifest.parent / source), entry, std, compiler, profile)
+            pair.prepare_native_runs(selection)
             for case in selection:
                 record(pair, case, out / (case["id"] + ".json"))
 

@@ -8,7 +8,6 @@
   "assigned": {
     "bodies": ["sum", "both", "proxyValue", "proxy", "marker", "inferredMarker", "early", "loopInit", "unused", "nestedMatch", "nestedLoops", "assemblyPaths", "switchOrHalt", "shadow", "earlyExits", "leaves"],
     "errors": [],
-    "upstream": {"loopInit": "builtinOperatorMeetsImplementation", "nestedLoops": "builtinOperatorMeetsImplementation", "earlyExits": "builtinOperatorMeetsImplementation"},
     "pin": []
   },
   "checked-assembly": {
@@ -55,7 +54,7 @@
       ["SC0207", 96, 97],
       ["SC0207", 161, 165]
     ],
-    "upstream": {"member": "unification"},
+    "upstream": {"member": "noTraitImplementation"},
     "pin": [
       ["SC0201", 168, 169]
     ]
@@ -119,7 +118,6 @@
       ["SC0250", 1707, 1708, 1609, 1610],
       ["SC0250", 1774, 1775, 1757, 1758]
     ],
-    "upstream": {"loopInit": "builtinOperatorMeetsImplementation"},
     "pin": []
   },
   "unassigned": {
@@ -153,7 +151,6 @@
       ["SC0250", 3196, 3197, 3133, 3134],
       ["SC0250", 3273, 3274, 3250, 3251]
     ],
-    "upstream": {"writeIndex": "typeResolution"},
     "pin": [
       ["SC0201", 2303, 2313]
     ]

@@ -15,7 +15,7 @@ sys.dont_write_bytecode = True
 from corpus import cases, HERE, ROOT
 sys.path.insert(0, str(ROOT / "scripts/producer-comparison"))
 from run import full_input, verdict
-from structure import body_diff, canonical, index, translate
+from structure import body_diff, canonical, index, payload, tag, translate
 
 
 def run(cmd, **opts):
@@ -118,8 +118,25 @@ def known_body_difference(case, contract, name, diff, native, sail, ai, bi):
         right = diff["sail"]["expression"]["node"]["form"]
         if case == "ownable" and suffix == "changeOwner" and left["operator"] == "equal" and right["methodCall"]["method"] == "eq":
             return "nominal equality"
-        if case in ("erc20", "public") and suffix == "transferFrom" and left["operator"] == "logicalAnd" and "conditional" in right:
-            return "short-circuit and nominal arithmetic lowering"
+    if case in ("erc20", "public") and suffix == "transferFrom":
+        left = canonical(native, ai, "native", normalize=True)
+        nodes = left["nodes"]
+        groups = [i for i, node in enumerate(nodes) if tag(node) == "expression.group"]
+        if len(groups) == 1:
+            i, = groups
+            group = payload(nodes[i])
+            inner = group["form"]["group"]["inner"]["occurrence"]["index"]
+            child = payload(nodes[inner])
+            max_val = {"methodCall": {"trait": {"declaration": "std:std.Num"}, "method": "maxVal",
+                                      "arguments": [], "typeArguments": []}}
+            if (child["form"] == max_val and group["type"] == child["type"] and
+                    not group["requirements"] and not group["coercions"] and group["localSchemeInstantiationStart"] is None):
+                # Redirect the sole group to its child and compare the entire remaining graph and ledger.
+                numbering = {j: j - int(j > i) for j in range(len(nodes))}
+                numbering[i] = numbering[inner]
+                del nodes[i]
+                if translate(left, {}, "native", occurrences=numbering) == canonical(sail, bi, "sail", normalize=True):
+                    return "parentheses around Num.maxVal()"
     if case in ("erc20", "public") and suffix == "mint" and diff["class"] == "requirements":
         left = canonical(native, ai, "native", normalize=True)
         right = canonical(sail, bi, "sail", normalize=True)
