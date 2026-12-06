@@ -1,0 +1,2 @@
+pragma solcore;
+export defs.*;

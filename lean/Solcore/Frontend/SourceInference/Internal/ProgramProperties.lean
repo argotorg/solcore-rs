@@ -2351,7 +2351,7 @@ theorem finalize_validateNumericOriginsBelowNext
     {roots : List NodeId} {result : Result}
     (success : finalize context type state roots = .ok result) :
     validateNumericOriginsBelowNext state = .ok () := by
-  unfold finalize at success
+  unfold finalize finalizeWith at success
   cases validation : validateNumericOriginsBelowNext state with
   | error error =>
       simp [validation, bind, Except.bind] at success
@@ -2378,7 +2378,7 @@ theorem finalize_validateSourceExpressionTypeFormation
     validateSourceExpressionTypeFormation context
       (state.toTypedSource roots) = .ok () := by
   have numericValidation := finalize_validateNumericOriginsBelowNext success
-  unfold finalize at success
+  unfold finalize finalizeWith at success
   simp only [numericValidation] at success
   cases graphResult : validateSourceGraph (state.toTypedSource roots) with
   | error error =>
@@ -2473,7 +2473,7 @@ def finalize_success_witness
     finalize_validateNumericOriginsBelowNext success
   have expressionTypeFormationValidation :=
     finalize_validateSourceExpressionTypeFormation success
-  unfold finalize at success
+  unfold finalize finalizeWith at success
   simp only [numericOriginsValidation] at success
   have graphValidation :
       validateSourceGraph (state.toTypedSource roots) = .ok () := by
@@ -2773,7 +2773,7 @@ private theorem finalize_success_witness_rangeFormationValidation
   let witness := finalize_success_witness success
   have pipeline := success
   have numericValidation := finalize_validateNumericOriginsBelowNext success
-  unfold finalize at pipeline
+  unfold finalize finalizeWith at pipeline
   simp only [numericValidation, bind, Except.bind] at pipeline
   simp only [witness.graphValidation] at pipeline
   simp only [finalize_validateSourceExpressionTypeFormation success] at pipeline
@@ -2878,7 +2878,7 @@ theorem finalize_validateSourceLocalSchemeNoCapture
           witness.finalState.inference.substitution = .ok () := by
     have pipeline := success
     have numericValidation := finalize_validateNumericOriginsBelowNext success
-    unfold finalize at pipeline
+    unfold finalize finalizeWith at pipeline
     simp only [numericValidation, bind, Except.bind] at pipeline
     simp only [witness.graphValidation] at pipeline
     simp only [finalize_validateSourceExpressionTypeFormation success] at pipeline

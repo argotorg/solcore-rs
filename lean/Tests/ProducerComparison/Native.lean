@@ -1,4 +1,5 @@
 import Comparison.Survey
+import Solcore.Test.Frontend.FullSourceSelection.Fixture
 import Comparison.Run
 import Comparison.ObserverTest
 
@@ -24,13 +25,18 @@ def main : IO Unit := do
   if mode == "std" then return ← survey (← rawFiles j "std")
   let entry ← IO.ofExcept (j.getObjValAs? String "sourceEntry")
   let raw : Workspace.RawWorkspace := ⟨entry, ← rawFiles j "sources", []⟩
-  let standard ← match ← IO.ofExcept (j.getObjValAs? String "nativeProfile") with
-    | "compiler" => pure []
-    | "reachableStd" => rawFiles j "std"
-    | name => throw (IO.userError s!"unknown native profile {name}")
-  let checked := do
-    let loaded ← (StandardReach.loadProgramWith raw standard).mapError reprStr
-    (Frontend.checkLoadedProgram loaded).mapError reprStr
+  let profile ← IO.ofExcept (j.getObjValAs? String "nativeProfile")
+  let checked ← match profile.splitOn ":" with
+    | ["fullSourceSelection"] => pure (Solcore.Test.FullSourceSelection.fixture raw)
+    | ["fullSourceSelection", dep] => pure (Solcore.Test.FullSourceSelection.fixture raw (some dep))
+    | _ => do
+      let standard ← match profile with
+        | "compiler" => pure []
+        | "reachableStd" => rawFiles j "std"
+        | name => throw (IO.userError s!"unknown native profile {name}")
+      pure <| do
+        let loaded ← (StandardReach.loadProgramWith raw standard).mapError reprStr
+        (Frontend.checkLoadedProgram loaded).mapError reprStr
   match checked with
   | .error why => emit (unavailable "producerRefusal" why)
   | .ok c =>
