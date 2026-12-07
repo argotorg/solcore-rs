@@ -198,13 +198,16 @@ What the programs describe:
   the part of it that they were made for, such as the scrutinee of a `match` or
   the condition of an `if`. A call inside an `assembly` block keeps the range of
   its statement of the block.
-- Calls. The first instruction of a function that an internal call enters, a
-  `JUMPDEST`, has an `invoke` context of kind `jump`; each `JUMP` that returns
-  from the function has a `return` context; and each `REVERT` inside a function
-  has a `revert` context. A context holds after its instruction has run, so a
-  debugger that applies the contexts of the instructions that ran has the callee
-  on its call stack from the `JUMPDEST` on and the caller again after the
-  `JUMP`. The three contexts name the function as the source declares it:
+- Calls. The `JUMP` that makes an internal call and the first instruction of the
+  function that it enters, a `JUMPDEST`, have an `invoke` context of kind
+  `jump`, with the same `activation`; each `JUMP` that returns from the function
+  has a `return` context; and each `REVERT` inside a function has a `revert`
+  context. A context holds after its instruction has run, so a debugger that
+  applies the contexts of the instructions that ran has the callee on its call
+  stack from the first step in the callee on, and the caller again after the
+  `JUMP` that returns. The format's reference viewer reads the two `invoke`s on
+  consecutive steps as one call, and so does a reader that needs the entry
+  alone. The three contexts name the function as the source declares it:
   `identifier` is the name as written (for a method of an instance, the name of
   the method), `declaration` is the range of the definition, and `activation` is
   the name of the compiled function, which no other function has. The `invoke`

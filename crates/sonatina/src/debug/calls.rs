@@ -8,10 +8,13 @@
 //! return address, and an `INVALID` follows its `JUMP`. A return is the `JUMP`
 //! that the callee's `return` instruction ends in. An instruction's context holds after it has run (see
 //! `ethdebug`), so the context that says "the function was entered" is written
-//! on the callee's entry `JUMPDEST`, where the `JUMP` of the caller has landed,
-//! the context that says "the function returned" on the callee's `JUMP`, after
-//! which the caller runs, and the context that says "the function reverted" on
-//! the `REVERT`.
+//! on the `JUMP` of the caller, after which the callee runs, and again on the
+//! callee's entry `JUMPDEST`, where that `JUMP` has landed. A reader that applies
+//! the context of each instruction that ran treats the two, on consecutive
+//! steps, as one entry, as the format's reference compiler writes them and its
+//! viewer reads them. The context that says "the function returned" is written
+//! on the callee's `JUMP`, after which the caller runs, and the context that says
+//! "the function reverted" on the `REVERT`.
 //!
 //! A function is described all or nothing: it gets its `invoke` only when
 //! everything that closes the frame it opens is known. That takes
@@ -180,6 +183,8 @@ pub(super) fn calls(
         .filter_map(|(function, offset)| offset.map(|offset| (offset, function)))
         .collect();
     let mut refused = HashSet::new();
+    // The `JUMP` of each call, and the function it calls.
+    let mut call_jumps: Vec<(u32, usize)> = Vec::new();
     for (at, opcode) in opcodes.iter().enumerate() {
         let (Some(target), Some(jump)) = (opcode.pushed, opcodes.get(at + 1)) else {
             continue;
@@ -211,7 +216,9 @@ pub(super) fn calls(
                 && block(jump.offset) == block(after.offset)
         });
         let call = jump.byte == JUMP && (resumes || never_returns);
-        if !call {
+        if call {
+            call_jumps.push((jump.offset, function));
+        } else {
             refused.insert(function);
         }
     }
@@ -274,6 +281,16 @@ pub(super) fn calls(
             && described(function)
         {
             calls_at.push((*offset, Call::Invoke(function as u32)));
+        }
+    }
+    // The `JUMP` that makes a call opens the frame of the callee, as the `JUMPDEST`
+    // it lands on does (the format's reference viewer joins the two into one
+    // frame): a debugger that applies the context of each instruction that ran
+    // then has the callee on its stack from the first step in the callee, and the
+    // `JUMPDEST` carries the same call for a reader that looks at the entry alone.
+    for (offset, function) in call_jumps {
+        if described(function) {
+            calls_at.push((offset, Call::Invoke(function as u32)));
         }
     }
     for (offset, function, returns) in exits {
@@ -396,7 +413,7 @@ mod tests {
     }
 
     #[test]
-    fn a_function_has_an_invoke_at_its_entry_a_return_at_its_last_opcode_and_a_revert_at_the_revert()
+    fn a_function_has_an_invoke_at_its_entry_and_at_the_jump_that_calls_it_a_return_at_its_last_opcode_and_a_revert_at_the_revert()
      {
         for split in [false, true] {
             let (code, map) = call_and_return(split);
@@ -407,6 +424,7 @@ mod tests {
                 at,
                 vec![
                     (0, Call::Invoke(0)),
+                    (5, Call::Invoke(1)),
                     (8, Call::Return(0)),
                     (9, Call::Invoke(1)),
                     (12, Call::Revert(1)),
@@ -499,7 +517,7 @@ mod tests {
                 .count();
             assert_eq!(
                 (invokes, at.contains(&(11, Call::Return(1)))),
-                if call { (2, true) } else { (1, false) },
+                if call { (3, true) } else { (1, false) },
                 "resume unit {resume_unit}: {at:?}"
             );
         }
@@ -526,6 +544,7 @@ mod tests {
                 if call {
                     vec![
                         (0, Call::Invoke(0)),
+                        (3, Call::Invoke(1)),
                         (5, Call::Invoke(1)),
                         (8, Call::Revert(1)),
                     ]

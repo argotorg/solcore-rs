@@ -144,9 +144,11 @@ pub struct Function {
 }
 
 /// A call event at an instruction. The context holds after the instruction has
-/// run, so a call is written on the first instruction of the callee, a return on
-/// the instruction that jumps back to the caller and a revert on the instruction
-/// that reverts the transaction.
+/// run, so a call is written on the `JUMP` of the caller and on the first
+/// instruction of the callee (a reader that applies the contexts of the
+/// instructions that ran takes the two, one step apart, for one entry), a return
+/// on the instruction that jumps back to the caller and a revert on the
+/// instruction that reverts the transaction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Call {
     /// The function, by its index in [`Program::functions`], has been entered by

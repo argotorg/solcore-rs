@@ -55,7 +55,7 @@ impl Counts {
 /// 4. An instruction's context holds a source range (pointing to a source file
 ///    or a compiler-generated `solcore:generated/<reason>` source) or neither,
 ///    never a `remark`, and nothing else but variables, an `invoke` on a
-///    `JUMPDEST`, a `return` on a `JUMP` and a `revert` on a `REVERT`, each with
+///    `JUMP` or `JUMPDEST`, a `return` on a `JUMP` and a `revert` on a `REVERT`, each with
 ///    an activation and an identifier or a declaration.
 /// 5. Every source range of every document names a source of the compilation and
 ///    lies inside its text on character boundaries.
@@ -198,13 +198,15 @@ fn check_programs(name: &str, output: &Output, counts: &mut Counts) -> Vec<Value
                     );
                 }
                 for (key, opcode) in [
-                    ("invoke", "JUMPDEST"),
+                    ("invoke", "JUMP or JUMPDEST"),
                     ("return", "JUMP"),
                     ("revert", "REVERT"),
                 ] {
                     if let Some(call) = context.get(key) {
-                        assert_eq!(
-                            instruction["operation"]["mnemonic"], opcode,
+                        assert!(
+                            opcode
+                                .split(" or ")
+                                .any(|opcode| instruction["operation"]["mnemonic"] == opcode),
                             "{what}: `{key}` on another opcode: {instruction}"
                         );
                         // A function that the source does not name, a lambda, has a

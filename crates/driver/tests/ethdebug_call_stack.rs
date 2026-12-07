@@ -18,9 +18,9 @@
 //!
 //! - an executed `JUMP` at `pc` is a **call** when the opcode at `pc + 1` is a
 //!   `JUMPDEST` and the word `pc + 1` is on the stack below the destination, or
-//!   when the opcode at `pc + 1` is `INVALID`. The callee is entered when the
-//!   next step, which is at the destination and is the callee's `JUMPDEST`, has
-//!   run: that is where the frame opens;
+//!   when the opcode at `pc + 1` is `INVALID`. The frame of the callee opens
+//!   with the `JUMP`: when it has run, the program counter is at the callee's
+//!   `JUMPDEST`;
 //! - an executed `JUMP` is a **return** when its destination is the return
 //!   address of the innermost open call. The frame closes with that `JUMP`;
 //! - any other `JUMP` is a branch inside a function.
@@ -35,10 +35,15 @@
 //! every executed step, the stack that the contexts give is compared with the
 //! real one:
 //!
-//! 1. an `invoke` is at the step that enters a frame, and only there; a `return`
-//!    is at the `JUMP` that closes one, and only there;
+//! 1. an `invoke` is at the `JUMP` that makes a call and at the `JUMPDEST` that
+//!    it lands on, and only there; a `return` is at the `JUMP` that closes a
+//!    frame, and only there. The two `invoke`s of a call are one call, by the
+//!    rule of the format's reference viewer (`buildCallStack` in
+//!    `programs-react`): an `invoke` of the function on top of the stack, at the
+//!    step after the one whose `invoke` opened that frame, is the same call and
+//!    only roots the frame at its step;
 //! 2. the stacks have the same frames, the entry of each frame being the offset
-//!    of its `invoke`;
+//!    of the `invoke` that is on a `JUMPDEST`;
 //! 3. a `return` names the function on top of the stack, with the identifier,
 //!    declaration and activation that its `invoke` had;
 //! 4. a `revert` is on each executed `REVERT` inside a function, and only there,
@@ -193,8 +198,13 @@ struct Open {
 /// What the raw trace says happened at one step, and the real stack after it.
 #[derive(Default)]
 struct Real {
-    /// The `JUMP` that made the call whose frame this step opens.
+    /// The `JUMP` that made the call whose frame this step opens. The frame is
+    /// open after the `JUMP`, which has left the program counter at the entry of
+    /// the callee.
     lands: Option<u32>,
+    /// The `JUMP` of the call whose callee this step enters: this step is at the
+    /// `JUMPDEST` that the `JUMP` landed on.
+    arrives: Option<u32>,
     returns: bool,
     /// The entry of each open frame, outermost first, after the step.
     frames: Vec<u32>,
@@ -215,8 +225,7 @@ fn real_stack(code: &[u8], steps: &[Step]) -> Vec<Real> {
                 "a call that jumped at {} did not land on a JUMPDEST",
                 call.jump
             );
-            now.lands = Some(call.jump);
-            open.push(call);
+            now.arrives = Some(call.jump);
         }
         if code[step.pc] == JUMP {
             let target = step.stack.last().map(|word| word.saturating_to::<u32>());
@@ -227,17 +236,23 @@ fn real_stack(code: &[u8], steps: &[Step]) -> Vec<Real> {
                 } else if code.get(step.pc + 1) == Some(&JUMPDEST)
                     && step.stack[..step.stack.len() - 1].contains(&U256::from(pc + 1))
                 {
-                    pending = Some(Open {
+                    let call = Open {
                         entry: target,
                         resume: Some(pc + 1),
                         jump: pc,
-                    });
+                    };
+                    pending = Some(call);
+                    open.push(call);
+                    now.lands = Some(pc);
                 } else if code.get(step.pc + 1) == Some(&INVALID) {
-                    pending = Some(Open {
+                    let call = Open {
                         entry: target,
                         resume: None,
                         jump: pc,
-                    });
+                    };
+                    pending = Some(call);
+                    open.push(call);
+                    now.lands = Some(pc);
                 }
             }
         }
@@ -250,7 +265,12 @@ fn real_stack(code: &[u8], steps: &[Step]) -> Vec<Real> {
 /// One open call, as the contexts say.
 struct Frame {
     function: Named,
-    entry: u32,
+    /// The offset of the callee's `JUMPDEST`, which the `invoke` of the `JUMP`
+    /// that made the call does not tell: known once the `invoke` of the
+    /// `JUMPDEST` has run.
+    entry: Option<u32>,
+    /// The step whose `invoke` opened the frame.
+    opened: usize,
     /// The source range of the instruction that made the call.
     call_site: Option<SourceRange>,
 }
@@ -380,13 +400,18 @@ fn check(code: &[u8], document: &Document, steps: &[Step], exit: Option<Exit>) -
                 mismatches.push(format!("step {at} (pc {pc}): {message}"));
             }
         };
-        // Property 1: the contexts are at the steps that open and close a frame.
-        if now.lands.is_some() != facts.invoke.is_some() {
-            say(match now.lands {
-                Some(jump) => {
+        // Property 1: the contexts are at the steps that open and close a frame:
+        // an `invoke` is at the `JUMP` that makes a call and at the `JUMPDEST` that
+        // it lands on, and nowhere else.
+        if (now.lands.is_some() || now.arrives.is_some()) != facts.invoke.is_some() {
+            say(match (now.lands, now.arrives) {
+                (Some(jump), _) => {
                     format!("the call at {jump} entered a function, but there is no invoke")
                 }
-                None => "an invoke where no function was entered".to_owned(),
+                (_, Some(jump)) => {
+                    format!("the call at {jump} landed on its function, but there is no invoke")
+                }
+                _ => "an invoke where no function was entered".to_owned(),
             });
         }
         if now.returns != facts.ret.is_some() {
@@ -405,9 +430,9 @@ fn check(code: &[u8], document: &Document, steps: &[Step], exit: Option<Exit>) -
                 // An invoke is at the entry of its function; a return or a revert
                 // is inside the function that is on top.
                 let entry = if what == "invoke" {
-                    Some(pc)
+                    (opcode == JUMPDEST).then_some(pc)
                 } else {
-                    stack.last().map(|frame| frame.entry)
+                    stack.last().and_then(|frame| frame.entry)
                 };
                 if let Some(entry) = entry {
                     let known = activations
@@ -426,24 +451,40 @@ fn check(code: &[u8], document: &Document, steps: &[Step], exit: Option<Exit>) -
             }
         }
 
+        let mut landed = false;
         if let Some(invoked) = &facts.invoke {
             report.invokes += 1;
-            if opcode != JUMPDEST {
-                say(format!("an invoke on opcode {opcode:#x}, not a JUMPDEST"));
+            if opcode != JUMP && opcode != JUMPDEST {
+                say(format!(
+                    "an invoke on opcode {opcode:#x}, not a JUMP or a JUMPDEST"
+                ));
             }
-            let call_site = now
-                .lands
-                .and_then(|jump| document.instructions.get(&jump))
-                .and_then(|facts| facts.code);
-            stack.push(Frame {
-                function: invoked.clone(),
-                entry: pc,
-                call_site,
+            // The rule of the format's reference viewer: an `invoke` of the
+            // function on top of the stack, on the step after the one whose
+            // `invoke` opened that frame, is the same call, and roots the frame at
+            // this step. Any other `invoke` opens a frame.
+            let same_call = stack.last_mut().filter(|top| {
+                top.function == *invoked && top.entry.is_none() && top.opened + 1 == at
             });
-            report
-                .functions
-                .insert((invoked.identifier.clone(), invoked.declaration.clone()));
-            report.entered.insert(pc);
+            if let Some(top) = same_call {
+                top.entry = (opcode == JUMPDEST).then_some(pc);
+                report.entered.insert(pc);
+            } else {
+                landed = true;
+                stack.push(Frame {
+                    function: invoked.clone(),
+                    entry: (opcode == JUMPDEST).then_some(pc),
+                    opened: at,
+                    // The range of the `JUMP` that made the call.
+                    call_site: facts.code,
+                });
+                report
+                    .functions
+                    .insert((invoked.identifier.clone(), invoked.declaration.clone()));
+                if opcode == JUMPDEST {
+                    report.entered.insert(pc);
+                }
+            }
             report.max_depth = report.max_depth.max(stack.len());
             let open = stack
                 .iter()
@@ -496,8 +537,15 @@ fn check(code: &[u8], document: &Document, steps: &[Step], exit: Option<Exit>) -
         }
 
         // Property 2.
-        let described: Vec<u32> = stack.iter().map(|frame| frame.entry).collect();
-        if described != now.frames {
+        // A frame that the `JUMP` opened has no entry until the `JUMPDEST`, which is
+        // checked at the next step.
+        let described: Vec<Option<u32>> = stack.iter().map(|frame| frame.entry).collect();
+        let agrees = described.len() == now.frames.len()
+            && described
+                .iter()
+                .zip(&now.frames)
+                .all(|(described, real)| described.is_none_or(|entry| entry == *real));
+        if !agrees {
             say(format!(
                 "the contexts give the frames {described:?}, the trace {:?}",
                 now.frames
@@ -508,10 +556,10 @@ fn check(code: &[u8], document: &Document, steps: &[Step], exit: Option<Exit>) -
                 .iter()
                 .map(|frame| frame.function.identifier.clone())
                 .collect(),
-            landed: facts.invoke.is_some(),
+            landed,
             call_site: stack
                 .last()
-                .filter(|_| facts.invoke.is_some())
+                .filter(|_| landed)
                 .and_then(|frame| frame.call_site)
                 .map(|range| document.slice(range)),
         });
@@ -1241,11 +1289,29 @@ fn the_check_reports_a_program_with_a_fault() {
             }),
         ),
         (
-            "without an invoke",
+            "without an invoke at the jump of a call",
             chain,
             Box::new(|d| {
                 let pc = first_with(chain, &|f| f.invoke.is_some());
+                assert_eq!(run.runtime_code[pc as usize], JUMP);
                 d.instructions.get_mut(&pc).unwrap().invoke = None;
+            }),
+        ),
+        (
+            "without an invoke at the entry of a function",
+            chain,
+            Box::new(|d| {
+                let code = &run.runtime_code;
+                let pc = first_with(chain, &|f| f.invoke.is_some());
+                let entry = executed(chain)
+                    .into_iter()
+                    .find(|at| {
+                        *at > pc
+                            && code[*at as usize] == JUMPDEST
+                            && doc.instructions[at].invoke.is_some()
+                    })
+                    .expect("the entry that the call lands on");
+                d.instructions.get_mut(&entry).unwrap().invoke = None;
             }),
         ),
         (
@@ -1274,7 +1340,7 @@ fn the_check_reports_a_program_with_a_fault() {
                     .find(|&at| {
                         (code[steps[at].pc] == JUMP || code[steps[at].pc] == JUMPI)
                             && !real[at].returns
-                            && real[at + 1].lands.is_none()
+                            && real[at].lands.is_none()
                             && !real[at].frames.is_empty()
                     })
                     .map(|at| steps[at].pc as u32)
