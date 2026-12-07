@@ -1167,9 +1167,14 @@ mod tests {
         while let Some(value) = pending.pop() {
             match &value {
                 Value::Object(object) => {
-                    if let (1, Some(Value::String(id))) = (object.len(), object.get("id")) {
+                    // A type id is `t<N>`; a source id is also a string and names no type.
+                    if let (1, Some(Value::String(id))) = (object.len(), object.get("id"))
+                        && let Some(n) = id
+                            .strip_prefix('t')
+                            .and_then(|rest| rest.parse::<usize>().ok())
+                    {
                         if seen.insert(id.clone()) {
-                            pending.push(table.descs[id[1..].parse::<usize>().unwrap()].to_json());
+                            pending.push(table.descs[n].to_json());
                         }
                         continue;
                     }
