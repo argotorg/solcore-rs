@@ -251,6 +251,11 @@ What the programs describe:
 - Storage fields. Each runtime instruction lists the contract's storage fields
   with their types, except a field that a local of the same name hides at an
   instruction that lists locals (a jump lists none, so it lists every field).
+  The declaration range of a field is in the program-level context only: written
+  in the list of every instruction it would raise the size of the programs by
+  about 60 percent (measured on `tests/ethdebug`), and a reader that applies the
+  program-level context only before the first instruction has no declaration of
+  a field after it.
   With `--ethdebug` the compiler records the slot of each declared field: the
   number that the `StorageSize` of the earlier fields adds up to, as the code of
   the contract computes it, or the declaration index for a program that does
