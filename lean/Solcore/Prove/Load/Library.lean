@@ -213,12 +213,13 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
       [(Kind.data, adts), (.trait, traits), (.implementation, impls), (.function, functions),
         (.contract, contracts)] do
     for definition in definitions do
-      let definitionName ← stringField definition "name"
+      let mut definitionName ← stringField definition "name"
       if kind == .function && catalog.methodOf.contains definitionName then
         continue
+      -- A function that has an adt's name is under a name of its own.
       if kind == .function && (catalog.ids[definitionName]?).any (·.1 == .data) then
         catalog := { catalog with sharedNames := catalog.sharedNames ++ [definitionName] }
-        continue
+        definitionName := sharedFunctionName definitionName
       if catalog.ids.contains definitionName then
         bad s!"two definitions are named {definitionName}"
       let id : Resolved.DeclarationId := ⟨module, ids.size⟩
@@ -345,17 +346,14 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
   -- Functions that are no impl's method.
   let mut signatures : Array (String × ProgramFunctionSignature) := #[]
   for function in functions do
-    let functionName ← stringField function "name"
-    if catalog.methodOf.contains functionName then
-      if stringIntrinsics.contains functionName then
-        bad s!"{functionName}: a string intrinsic must be a standalone function"
+    let documentName ← stringField function "name"
+    if catalog.methodOf.contains documentName then
+      if stringIntrinsics.contains documentName then
+        bad s!"{documentName}: a string intrinsic must be a standalone function"
       continue
-    if catalog.sharedNames.contains functionName then
-      leftOut := leftOut.push
-        { name := functionName, what := Kind.function.word, reason := sharedNameReason }
-      continue
+    let functionName := catalog.key .function documentName
     let read := readFunctionSignature catalog fuel function
-    let checked : D ProgramFunctionSignature := match stringIntrinsics[functionName]? with
+    let checked : D ProgramFunctionSignature := match stringIntrinsics[documentName]? with
       | none => read
       | some op => (do
           let signature ← read
@@ -383,8 +381,9 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
   let mut methods : Array (String × MethodDefinition) := #[]
   let mut origins := {}
   for function in functions do
-    let functionName ← stringField function "name"
-    let method? := catalog.methodOf[functionName]?
+    let documentName ← stringField function "name"
+    let method? := catalog.methodOf[documentName]?
+    let functionName := if method?.isSome then documentName else catalog.key .function documentName
     -- The owner of the body, when the function has a signature.
     let owner? : Option Resolved.DeclarationId :=
       match method? with
@@ -397,14 +396,14 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
         leftOut := leftOut.push {
           name := functionName, what := "body", reason := s!"refused by the writer: {form}" }
         pure none
-      else if catalog.intrinsics.contains functionName then
+      else if catalog.intrinsics.contains documentName then
         leftOut := leftOut.push {
           name := functionName, what := "body", reason := intrinsicReason }
         pure none
       else
         let read := do
           let head ← readFunctionHead catalog owner fuel function
-          if let some op := stringIntrinsics[functionName]? then
+          if let some op := stringIntrinsics[documentName]? then
             if (field? function "body").isNone then
               return ← stringIntrinsicBody catalog owner head fuel op
           readBodyWithPositions catalog owner head fuel (← listField function "body") profile
@@ -420,7 +419,7 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
             pure none
         | .error error => throw error
     let some (body, ends) := body? | continue
-    if let some origin := bodyOrigin? sourceFiles function functionName ends then
+    if let some origin := bodyOrigin? sourceFiles function documentName ends then
       origins := origins.insert functionName origin
     match method? with
     | some (_, index) => methods := methods.push (functionName, { id := ⟨owner, index⟩, body, headerRecipe := .primarySuffix })

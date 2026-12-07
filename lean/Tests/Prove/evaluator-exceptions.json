@@ -562,7 +562,7 @@
     "leftOut": [
       {
         "name": "main:main.Delegate",
-        "reason": "a trait method with type parameters or assumptions of its own"
+        "reason": "a trait method with type parameters of its own"
       },
       {
         "name": "main:main.impl#Delegate<word>",
@@ -1260,7 +1260,7 @@
     "leftOut": [
       {
         "name": "main:base.Parent",
-        "reason": "a trait method with type parameters or assumptions of its own"
+        "reason": "a trait method with type parameters of its own"
       },
       {
         "name": "main:base.Child",

@@ -27,11 +27,16 @@ implementation's ID and its index in that implementation. Missing references and
 malformed declarations are errors. An unsupported form leaves out the affected
 entry with a reason and preserves its allocated identity. A standalone function
 with the name of an adt of its library, such as std's `uint8(w)` beside `uint8`,
-is left out with each body that calls it, and takes no identity: the two would
-share one name and one set of constants.
+is under that name with `.function` after it (`std:unsigned.uint8.function`, as a
+method is under its impl's name), so the two have constants of their own; a
+reference finds it by its kind.
 
 The body reader numbers nodes in preorder and records each requirement at the
-node that owns it. Each statement carries the result type prescribed by
+node that owns it. A trait method's own assumptions, such as std's
+`CanStore.store` `where a: CanWrite<b>`, are closed at the trait's parameters; a
+call of it has the primary row, then a row for each of them, from the call's
+`own` evidence. A trait method with type parameters of its own is left out. Each
+statement carries the result type prescribed by
 `StatementHasType`, computed from the enclosing return type and child facts.
 Every loaded body passes `validateSourceGraph`,
 `validateSourceLocalIdentities` and `validateSourceRequirementOwnership`.
@@ -127,7 +132,8 @@ document, the diagnostic uses the parsed source to locate the form.
 The reader reports unrecognized bodyless intrinsics and their uses. Unsupported
 input includes builtin `Str` dictionaries passed outside conversions, unapplied
 methods and constructor values with fields. A lambda needs its function type in
-the document. The reader compares the supplied document hash and supports a
-single dependency chain. The loader tests cover the real
+the document. The reader compares the supplied document hash with the header's,
+which it does not recompute, and supports a single dependency chain. A document
+is a Lake input only where a project's lakefile names it (`templates/project`). The loader tests cover the real
 documents and individual refusals. Execution and typing judgments belong to
 the semantics.

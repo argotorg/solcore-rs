@@ -651,17 +651,29 @@ def readCall (context : BodyContext) : Nat → Json → B ExpressionId
           let methodName ← stringField callee "method"
           unless trait.methods.any (·.name = methodName) do
             bad s!"the trait {traitName} has no method {methodName}"
-          unless (← listField callee "own").isEmpty do
-            refuse "a method with assumptions of its own"
           let (goal, evidence) ← readRowEvidence context.catalog context.variables
             context.assumptions context.fuel (← field callee "evidence")
           unless goal.trait = .declaration trait.id do
             bad s!"a call of {traitName}.{methodName} has evidence of another trait"
           let row ← addRow goal evidence
+          -- The method's own assumptions at the call's trait arguments, closed: a row each
+          -- after the primary one, from the call's `own` evidence and its superclasses.
+          let some method := trait.methods.find? (·.name = methodName)
+            | bad s!"the trait {traitName} has no method {methodName}"
+          let substitution := trait.parameters.zip (goal.subject :: goal.arguments)
+          let closed := method.wherePredicates.map (ProgramPredicate.applyParameters substitution)
+          let written ← (← listField callee "own").mapM fun own =>
+            readEvidence context.catalog context.variables context.assumptions context.fuel own
+          unless written.map (·.1) = method.declaredWherePredicates.map
+              (ProgramPredicate.applyParameters substitution) do
+            bad s!"a call of {traitName}.{methodName} has evidence of other assumptions"
+          let ownEvidence ← context.catalog.closeEvidence closed (written.map (·.2))
+          let ownRows ← (closed.zip ownEvidence).mapM fun (predicate, evidence) =>
+            addRow predicate (rowEvidence evidence)
           let argumentIds ← arguments.mapM fun argument =>
             readExpression context fuel argument
           placeExpression context index type
-            (.methodCall trait.id methodName [] argumentIds) [row]
+            (.methodCall trait.id methodName [] argumentIds) (row :: ownRows)
       | "ctor" =>
           let dataType ← context.catalog.dataType (← stringField callee "adt")
           let (constructor, instantiation) ←

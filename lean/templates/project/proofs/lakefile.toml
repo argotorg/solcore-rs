@@ -12,3 +12,10 @@ name = "Main"
 name = "Sol"
 srcDir = ".solcore"
 globs = ["Sol.+"]
+needs = ["solcoreDocuments"]
+
+# The documents the generated loaders read, so that a changed document rebuilds them.
+[[input_dir]]
+name = "solcoreDocuments"
+path = ".solcore/Sol"
+filter = {extension = ["json"]}

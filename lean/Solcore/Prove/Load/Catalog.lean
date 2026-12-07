@@ -64,9 +64,13 @@ def intrinsicReason : String := "an intrinsic of the compiler, without a body"
 /-- The reason a body that uses such a function is left out. -/
 def intrinsicUseReason : String := "a use of an intrinsic of the compiler that has no body"
 
-/-- The reason a function that has an adt's name is left out. The two would share the
-loader's names and constants. -/
-def sharedNameReason : String := "an adt of the library has the same name"
+/-- The loader's name of a function that has an adt's name: the document's name with
+`.function` after it, as an impl's method is named after its impl. Types and functions are
+apart in the language and in the document, which gives each reference its kind; the loader's
+names and the Lean constants are one namespace, and `function`, a keyword, names no
+definition. `std:unsigned.uint8`'s function is `std:unsigned.uint8.function`, its constants
+under `Sol.Std.unsigned.uint8.function`. -/
+def sharedFunctionName (name : String) : String := name ++ ".function"
 
 /-- What the names of a library and of the library under it stand for. -/
 structure Catalog where
@@ -88,7 +92,8 @@ structure Catalog where
   fieldNames : Std.HashMap String (List String) := {}
   /-- The functions without a body that the compiler gives their meaning by name. -/
   intrinsics : List String := []
-  /-- The functions left out because an adt of the library has the same name. -/
+  /-- The functions that have an adt's name, by the document's name: each is under
+  `sharedFunctionName` in the loader's maps. -/
   sharedNames : List String := []
   /-- The definitions without a signature, each with the reason. -/
   leftOut : Std.HashMap String String := {}
@@ -98,12 +103,15 @@ structure Catalog where
 
 namespace Catalog
 
+/-- The loader's name of the definition of kind `kind` that the document names `name`. -/
+def key (catalog : Catalog) (kind : Kind) (name : String) : String :=
+  if kind == .function && catalog.sharedNames.contains name then sharedFunctionName name
+  else name
+
 /-- The identity of the definition `name`, which must be of kind `kind` and have a
 signature. -/
 def id (catalog : Catalog) (kind : Kind) (name : String) : D Resolved.DeclarationId :=
-  if kind == .function && catalog.sharedNames.contains name then
-    refuse s!"a use of the function {name}, which is left out: {sharedNameReason}"
-  else
+  let name := catalog.key kind name
   match catalog.ids[name]? with
   | none => bad s!"no definition is named {name}"
   | some (found, id) =>
@@ -149,7 +157,7 @@ def function (catalog : Catalog) (name : String) : D ProgramFunctionSignature :=
   if catalog.intrinsics.contains name then
     refuse intrinsicUseReason
   let _ ← catalog.id .function name
-  match catalog.functions[name]? with
+  match catalog.functions[catalog.key .function name]? with
   | some signature => pure signature
   | none => bad s!"the function {name} is used before it is read"
 
@@ -523,8 +531,10 @@ def readTrait (catalog : Catalog) (fuel : Nat) (json : Json) : D ProgramTraitSig
     | none => bad s!"type parameter {index} is used in the trait {name}, which has {count}"
   let mut methods : Array ProgramTraitMethodSignature := #[]
   for method in ← arrayField json "methods" do
-    unless (← arrayField method "typeParams").isEmpty ∧ (← arrayField method "preds").isEmpty do
-      refuse "a trait method with type parameters or assumptions of its own"
+    unless (← arrayField method "typeParams").isEmpty do
+      refuse "a trait method with type parameters of its own"
+    -- Its own assumptions are at the trait's parameters: a caller proves them, closed.
+    let declared ← readAssumptions catalog variables fuel (← listField method "preds")
     let parameters ← (← listField method "params").mapM fun parameter => do
       let type ← field parameter "ty"
       pure ({
@@ -538,8 +548,9 @@ def readTrait (catalog : Catalog) (fuel : Nat) (json : Json) : D ProgramTraitSig
       parameters
       returnTypes := [← readType catalog variables fuel result]
       returnComptime := isComptime result
-      wherePredicates := []
-      source := emptyTraitMethod }
+      wherePredicates := catalog.close declared
+      source := emptyTraitMethod
+      declaredWherePredicates := declared }
   let supers := match field? json "supers" with
     | some (.arr supers) => supers.toList
     | _ => []
