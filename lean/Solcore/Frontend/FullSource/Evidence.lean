@@ -16,7 +16,9 @@ inductive Valid (rules : List ImplRule) (givens : List Predicate) : Evidence →
       Valid rules givens (.byImpl g rule.id children)
 
 /-- Each module sees implementations from its transitive import and re-export closure.
-Rule order stays the order in the defining program. -/
+Like the builtin rules, the native prelude's implementations (the builtin sum module's
+callable dictionaries) are seen in every module. Rule order stays the order in the
+defining program. -/
 structure Scope where
   signatures : ProgramSignatures
   visible : Workspace.ModuleId → List ImplRule
@@ -26,7 +28,7 @@ def scope (env : ProgramEnvironment) (s : ProgramSignatures) : Scope :=
       let seen := env.instanceModules owner
       s.resolutionRules.filter fun rule => match rule.id with
         | .builtin _ => true
-        | .declaration id => seen.contains id.moduleId }
+        | .declaration id => isBuiltinSumModule id.moduleId || seen.contains id.moduleId }
 
 private structure SearchState where
   next : Nat

@@ -67,17 +67,19 @@ private def projected (context : Context) (state : State) (p : Projection) (g : 
 
 /-- The original ledger order and occurrence ownership are preserved. A slot
 introduced by superclass closure takes its parent's proof even if a fresh
-search in the caller would choose another implementation. -/
-def solveCallRequirements (context : Context) (state : State) (source : TypedSource) :
+search in the caller would choose another implementation. Every other row, in
+ledger order, takes `solveRows`: the ordinary solver unless a caller supplies
+its own (the prelude's callable dictionaries). -/
+def solveCallRequirements (context : Context) (state : State) (source : TypedSource)
+    (solveRows : Context → State → List Requirement → Except Error (List SolvedRequirement) :=
+      Detail.solveRequirements) :
     Except Error (List SolvedRequirement) := do
   let links := source.nodes.flatMap fun
     | .expression e => callProjections context.signatures state.requirements e
     | .statement _ => []
-  if links.isEmpty then return ← Detail.solveRequirements context state state.requirements
-  let mut solved : List SolvedRequirement := []
-  for r in state.requirements do
-    unless links.any (·.toRow == r.id) do
-      solved := ⟨r.id, Detail.applyPredicate state r.predicate, ← Detail.solveRequirementEvidence context state r⟩ :: solved
+  if links.isEmpty then return ← solveRows context state state.requirements
+  let mut solved : List SolvedRequirement :=
+    (← solveRows context state (state.requirements.filter fun r => !links.any (·.toRow == r.id))).reverse
   for link in links do
     let some parent := solved.find? (·.id == link.fromRow) | throw (.missingRequirementLedgerRow link.fromRow)
     let some raw := state.requirements.find? (·.id == link.toRow) | throw (.missingRequirementLedgerRow link.toRow)

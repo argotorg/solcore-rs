@@ -100,14 +100,14 @@ example : ProgramDistinct Planted.Main.program := Planted.Main.distinct
 
 /-! A library that is neither std nor main has a module of its own name. Builtin evidence
 of `invokable` at a function type is the prelude's impl of the type's parameter count, and a
-function of more parameters than the prelude has impls for is refused with that reason. -/
+library supplies the additional dictionary when its evidence first needs it. -/
 
 solcore_load Planted.Lib from "fixtures/planted-invokable.sail.json" hash "planted-invokable"
 
 example : Planted.Lib.module = externalModule "lib" rfl := rfl
 example : Planted.Lib.module ≠ Sol.Prelude.module := Planted.Lib.module_ne
 
-/-- info: body lib:t.g9: invokable at a function of more than 8 parameters -/
+/-- info: nothing is left out -/
 #guard_msgs in
 #solcore_left_out Planted.Lib
 

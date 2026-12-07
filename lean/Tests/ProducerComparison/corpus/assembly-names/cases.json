@@ -43,7 +43,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes", "args": [{"bool": {"value": true}}]},
     "compiledWord": 21,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "Solcore.Prove.Load.Err.bad\n  \"main:main.ControlFlowLocalLifetimes.nestedBranchClosure: a call through invokable has 0 arguments\""}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "SC0125: variable and Yul function share the name 'x'"}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
   },
   {
     "id": "lifetimes-false",
@@ -51,7 +51,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes", "args": [{"bool": {"value": false}}]},
     "compiledWord": 14,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "Solcore.Prove.Load.Err.bad\n  \"main:main.ControlFlowLocalLifetimes.nestedBranchClosure: a call through invokable has 0 arguments\""}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "SC0125: variable and Yul function share the name 'x'"}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
   },
   {
     "id": "control-flow-local-lifetimes-written",
@@ -64,49 +64,49 @@
     "id": "zeroize-0",
     "source": "zeroize-memory-range",
     "nativeProfile": "fullSource",
-    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 0}}]}}]},
+    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 0}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "the builtin function primAddWord"}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
   },
   {
     "id": "zeroize-1",
     "source": "zeroize-memory-range",
     "nativeProfile": "fullSource",
-    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 1}}]}}]},
+    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 1}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "the builtin function primAddWord"}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
   },
   {
     "id": "zeroize-31",
     "source": "zeroize-memory-range",
     "nativeProfile": "fullSource",
-    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 31}}]}}]},
+    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 31}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "the builtin function primAddWord"}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
   },
   {
     "id": "zeroize-32",
     "source": "zeroize-memory-range",
     "nativeProfile": "fullSource",
-    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 32}}]}}]},
+    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 32}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "the builtin function primAddWord"}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
   },
   {
     "id": "zeroize-33",
     "source": "zeroize-memory-range",
     "nativeProfile": "fullSource",
-    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 33}}]}}]},
+    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 33}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "the builtin function primAddWord"}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
   },
   {
     "id": "zeroize-65",
     "source": "zeroize-memory-range",
     "nativeProfile": "fullSource",
-    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 65}}]}}]},
+    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 65}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "the builtin function primAddWord"}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
   },
   {
     "id": "zeroize-memory-range-written",
@@ -295,7 +295,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes", "args": [{"bool": {"value": true}}]},
     "compiledWord": 21,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "Solcore.Prove.Load.Err.bad\n  \"main:main.ControlFlowLocalLifetimes.nestedBranchClosure: a call through invokable has 0 arguments\""}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 21}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
   },
   {
     "id": "lifetimes-false-corrected",
@@ -303,7 +303,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes", "args": [{"bool": {"value": false}}]},
     "compiledWord": 14,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "Solcore.Prove.Load.Err.bad\n  \"main:main.ControlFlowLocalLifetimes.nestedBranchClosure: a call through invokable has 0 arguments\""}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 14}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
   },
   {
     "id": "control-flow-corrected-written",

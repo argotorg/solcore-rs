@@ -40,8 +40,14 @@ ordered list of captured cells. A refused block, an out-of-scope reference or a
 reference at a non-word type leaves out its enclosing body with the diagnostic.
 
 The prelude supplies the sum type, the `Str<Self>.fromString` method and
-arity-indexed implementations of `invokable`. The catalog closes written
-predicates under superclasses and expands their evidence at uses. Types erase
+arity-indexed implementations of `invokable`. A library supplies the additional
+arities its evidence selects, and later libraries reuse them.
+`Solcore.Prove.Load.SourcePrelude` provides `solcore_load_source_prelude` for the
+native typed prefix. Source producers prepare the environment with
+`Frontend.SourcePrelude.prepareEnvironment` and pin the inherited rule order with
+`Load.SourcePrelude.prepareSignatures`. They check bodies with
+`Frontend.SourcePrelude.checkFunctionBody` and publish with `Load.SourcePrelude.publishChecked`.
+The catalog closes written predicates under superclasses and expands their evidence at uses. Types erase
 the comptime marker and retain the parameter, result and binder flags. The body
 reader follows the `means` of source sugar, packs multiple scrutinees into a
 tuple and represents struct projections by field position. An uninitialized
@@ -116,9 +122,9 @@ document, the diagnostic uses the parsed source to locate the form.
 ## Remaining limits
 
 The reader reports unrecognized bodyless intrinsics and their uses. Unsupported
-input includes builtin `Str` dictionaries passed outside conversions, lambdas,
-unapplied methods, constructor values with fields, and calls beyond the
-prelude's invokable arity bound. The reader compares the supplied document
-hash and supports a single dependency chain. The loader tests cover the real
+input includes builtin `Str` dictionaries passed outside conversions, unapplied
+methods and constructor values with fields. A lambda needs its function type in
+the document. The reader compares the supplied document hash and supports a
+single dependency chain. The loader tests cover the real
 documents and individual refusals. Execution and typing judgments belong to
 the semantics.

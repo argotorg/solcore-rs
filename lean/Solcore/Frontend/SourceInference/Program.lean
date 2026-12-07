@@ -1405,14 +1405,18 @@ private def sourceOperatorDefaults (context : Context) (initial : State) : Excep
         state ← Detail.unify state (.variable v) (Ty.nominal d.id [])
   return state
 
-/-- Finish a full-source body from its inferred state, including generated field stores. -/
-def finalizeFullSource (context : Context) (type : Ty) (state : State) (roots : List NodeId) :
+/-- Finish a full-source body from its inferred state, including generated field stores.
+A caller can supply the solver of the rows (the prelude's callable dictionaries); full-source
+call evidence still projects each implied superclass row from its parent's proof. -/
+def finalizeFullSource (context : Context) (type : Ty) (state : State) (roots : List NodeId)
+    (solve : Context → State → List Requirement → Except Error (List SolvedRequirement) := Detail.solveRequirements) :
     Except Error Result := do
   let state ← if context.environment.profile == .fullSource then sourceOperatorDefaults context state
     else pure state
   let result ← if context.environment.profile == .fullSource then
-      Detail.finalizeWith FullSourceEvidence.solveCallRequirements context type state roots
-    else Detail.finalize context type state roots
+      Detail.finalizeWith (fun c s source => FullSourceEvidence.solveCallRequirements c s source solve)
+        context type state roots
+    else Detail.finalizeWith (fun c s _ => solve c s s.requirements) context type state roots
   let after ← Detail.completeLocals context {state with
     nodes := result.typedSource.nodes
     inputs := result.typedSource.inputs}
@@ -1433,7 +1437,8 @@ def inferFullSourceExpression (context : Context) (expression : Syntax.Expr) (ex
 
 private def checkFunctionBodyResult [profile : Detail.StatementInferenceProfile] (environment : ProgramEnvironment)
     (signatures : ProgramSignatures) (signature : ProgramFunctionSignature)
-    (fuel : Nat) (finish : Context → Ty → State → List NodeId → Except Error Result := Detail.finalize) :
+    (fuel : Nat) (finish : Context → Ty → State → List NodeId → Except Error Result := fun c t s r => Detail.finalize c t s r)
+    (inferBody : Context → List Syntax.Statement → Ty → State → Except Error Detail.BlockResult := @Detail.inferStatementsFuel profile fuel) :
     Except Error Result := do
   let declaration ← match functionDeclaration? environment signature with
     | some declaration => pure declaration
@@ -1451,8 +1456,7 @@ private def checkFunctionBodyResult [profile : Detail.StatementInferenceProfile]
   let expected := Ty.productMany signature.returnTypes
   let state := State.initial context.scope.genericOwner (functionLocals signature)
     signature.parameterComptime signature.source.value.comptimeLets
-  let body ← Detail.inferStatementsFuel fuel context signature.source.value.body.value
-    expected state
+  let body ← inferBody context signature.source.value.body.value expected state
   let state ← Detail.unify body.state body.type expected
   finish context expected state (body.statements.map NodeId.statement)
 
@@ -1474,11 +1478,13 @@ def checkFunctionBody (environment : ProgramEnvironment)
   let result ← checkFunctionBodyResult environment signatures signature fuel
   pure (checkedFunctionOfResult signature result)
 
-/-- Check a parsed body with assembly and inferred, monomorphic uninitialized locals.
-Method callers pass their ordinary synthetic function signature. -/
-def checkFullSourceFunctionBody (environment : ProgramEnvironment)
+/-- A written body's source checks, then its operator elaboration in the full-source profile:
+a comptime declaration needs a value everywhere; the full-source profile also checks the
+assembly's names and control. Every full-source body entry, the prelude's included, runs this
+before inference. -/
+def prepareFullSourceSignature (environment : ProgramEnvironment)
     (signatures : ProgramSignatures) (signature : ProgramFunctionSignature)
-    (fuel : Nat := 1024) : Except Error CheckedFunction := do
+    (fuel : Nat := 1024) : Except Error ProgramFunctionSignature := do
   if let some declaration := functionDeclaration? environment signature then
     let ctx := SourceChecks.contextFor environment signatures signature declaration
     let source := signature.source
@@ -1490,8 +1496,25 @@ def checkFullSourceFunctionBody (environment : ProgramEnvironment)
         s!"{first.code} at [{first.span.startByte}, {first.span.endByte}): {first.message}")
   let source ← if environment.profile == .fullSource then SourceOperators.prepare fuel signature.source
     else pure signature.source
-  let result ← @checkFunctionBodyResult ⟨true⟩ environment signatures {signature with source} fuel finalizeFullSource
+  return {signature with source}
+
+/-- The full-source entry for prepared expression forms. Both callbacks run inside the
+ordinary declaration scope, with the original function parameters and return type. -/
+def checkFullSourceFunctionBodyWith (environment : ProgramEnvironment)
+    (signatures : ProgramSignatures) (signature : ProgramFunctionSignature) (fuel : Nat)
+    (inferBody : Context → List Syntax.Statement → Ty → State → Except Error Detail.BlockResult)
+    (finish : Context → Ty → State → List NodeId → Except Error Result) : Except Error CheckedFunction := do
+  let result ← @checkFunctionBodyResult ⟨true⟩ environment signatures signature fuel finish inferBody
   return checkedFunctionOfResult signature result
+
+/-- Check a parsed body with assembly and inferred, monomorphic uninitialized locals.
+Method callers pass their ordinary synthetic function signature. -/
+def checkFullSourceFunctionBody (environment : ProgramEnvironment)
+    (signatures : ProgramSignatures) (signature : ProgramFunctionSignature)
+    (fuel : Nat := 1024) : Except Error CheckedFunction := do
+  let prepared ← prepareFullSourceSignature environment signatures signature fuel
+  checkFullSourceFunctionBodyWith environment signatures prepared fuel
+    (@Detail.inferStatementsFuel ⟨true⟩ fuel) (fun c t s r => finalizeFullSource c t s r)
 
 /-- A successful body check retains the declaration identity of its input
 signature. -/

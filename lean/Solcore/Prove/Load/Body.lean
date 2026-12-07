@@ -520,22 +520,20 @@ def readExpression (context : BodyContext) : Nat → Json → B ExpressionId
       | "str" => readStringLiteral context json
       | "method" => refuse "a method that is not called"
       | "builtin" => refuse "a builtin function that is not called"
-      | "lambda" =>
-          unless context.profile == .fullSource do refuse "a lambda"
+      | "lambda" => withLocalScope do
           let index ← reserve context
           let type ← context.nodeType json
-          let ret ← context.type (← field json "ret")
-          let (parameters, body) ← withLocalScope do
-            let ps ← (← listField json "params").mapM fun p => do
-              let ty ← field p "ty"
-              let binder ← declareLocal context (← natField p "local") (← stringField p "name")
-                (← context.type ty)
-              pure {binder with comptime := isComptime ty}
-            unless type == .function (Ty.productMany (ps.map (·.scheme.body))) ret do
-              bad "a lambda's parameters and return do not match its function type"
-            let body ← readStatements {context with returnType := ret} fuel (← listField json "body")
-            return (ps, body)
-          placeExpression context index type (.lambda parameters ret body)
+          let result ← context.type (← field json "ret")
+          let fn ← field (← field json "ty") "fn"
+          let declared ← ((← listField fn "params").mapM context.type : D (List Ty))
+          let binders ← (← listField json "params").mapM fun p => do
+            let ty ← field p "ty"
+            let binder ← declareLocal context (← natField p "local") (← stringField p "name") (← context.type ty)
+            return {binder with comptime := isComptime ty}
+          unless declared == binders.map (·.scheme.body) && type == .function (Ty.productMany declared) result do
+            bad "lambda parameters or return type differ from the callable signature"
+          let statements ← readStatements {context with returnType := result} fuel (← listField json "body")
+          placeExpression context index type (.lambda binders result statements)
       | "project" =>
           -- A struct's field read: the member at the field's position.
           let index ← reserve context
@@ -594,8 +592,15 @@ def readCall (context : BodyContext) : Nat → Json → B ExpressionId
           bad "a call through invokable has evidence of another trait"
         unless goal.arguments[1]? = some type do
           bad "a call through invokable at a type that is not the evidence's result"
-        let [argument] := arguments
-          | bad s!"a call through invokable has {arguments.length} arguments"
+        if let some builtin := field? invoke "builtin" then
+          let fn ← field (← field builtin "main") "fn"
+          let arity := (← listField fn "params").length
+          unless arguments.length == arity do
+            bad s!"invokable expects {arity} arguments, got {arguments.length}"
+        let argumentTypes ← (arguments.mapM context.nodeType : D (List Ty))
+        let packed := Ty.productMany argumentTypes
+        unless goal.arguments[0]? == some packed do
+          bad "invokable argument types do not match the selected dictionary"
         let row ← addRow goal evidence
         let declared (binder : Nat) : B Unit := do
           unless (← get).types[binder]? = some goal.subject do
@@ -615,7 +620,12 @@ def readCall (context : BodyContext) : Nat → Json → B ExpressionId
               unless (← context.nodeType callee) = goal.subject do
                 refuse "a call through invokable of a callee that is no local or parameter"
               readExpression context fuel callee
-        let argumentId ← readExpression context fuel argument
+        let argumentId ← match arguments with
+          | [argument] => readExpression context fuel argument
+          | _ => do
+            let tuple ← reserve context
+            let ids ← arguments.mapM (readExpression context fuel)
+            placeExpression context tuple packed (.tuple ids)
         return ← placeExpression context index type
           (.methodCall trait "invoke" [] [receiver, argumentId]) [row]
       match calleeKind with
@@ -677,6 +687,14 @@ def readCall (context : BodyContext) : Nat → Json → B ExpressionId
                 refuse s!"the builtin constructor {name} applied"
       | "builtin" =>
           let name ← stringField callee "name"
+          if name == "primAddWord" then
+            let [lhs, rhs] := arguments | bad "primAddWord expects two words"
+            unless type == .word && (← context.nodeType lhs) == .word && (← context.nodeType rhs) == .word &&
+                (← context.nodeType callee) == .function (.product .word .word) .word do
+              bad "primAddWord expects (word, word) → word"
+            let left ← readExpression context fuel lhs
+            let right ← readExpression context fuel rhs
+            return ← placeExpression context index .word (.binary left .add right)
           let some function := builtinFunction name
             | refuse s!"the builtin function {name}"
           let calleeId ← placeExpression context (← reserve context)

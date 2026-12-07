@@ -26,12 +26,21 @@ example : Sol.Prelude.module = externalModule "prelude" rfl := rfl
 example : Sol.Prelude.program.signatures.dataTypes = [Sol.Prelude.sum.signature] := rfl
 example : Sol.Prelude.program.signatures.traits =
     [Sol.Prelude.invokable.signature, Sol.Prelude.Str.signature] := rfl
-example : Sol.Prelude.program.signatures.implementations.length = invokableBound + 1 := rfl
-example : Sol.Prelude.program.signatures.implRules.length = invokableBound + 1 := rfl
+example : Sol.Prelude.program.signatures.implementations.length = Callable.initialArities.length := rfl
+example : Sol.Prelude.program.signatures.implRules.length = Callable.initialArities.length := rfl
 example : Sol.Prelude.program.signatures.functions = [] := rfl
 example : Sol.Prelude.program.functions = [] := rfl
-example : Sol.Prelude.program.methods.length = invokableBound + 1 := rfl
+example : Sol.Prelude.program.methods.length = Callable.initialArities.length := rfl
 example : Sol.Prelude.leftOut = [] := rfl
+
+-- This pinned library needs only inherited invocation dictionaries.
+open Lean in
+run_cmd do
+  let some std := (libraries.getState (← getEnv)).find? (·.namespaceName == `Sol.Std)
+    | throwError "missing standard library"
+  unless std.library.implementations.size == 552 &&
+      !std.library.implementations.any (fun (name, _) => name.startsWith "prelude:invokable") do
+    throwError "the standard library's implementation manifest changed"
 
 /-- info: nothing is left out -/
 #guard_msgs in

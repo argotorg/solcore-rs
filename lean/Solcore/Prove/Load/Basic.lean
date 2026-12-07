@@ -152,6 +152,9 @@ what solcore-rs has as builtins and the semantics has as ordinary definitions. -
 
 def preludeName : String := "prelude"
 
+/-- The dependency identity of the shipped prelude for both producers. -/
+def preludeHash : String := "solcore-lean prelude 1"
+
 /-- The sum type: `{sum: [t, u]}` is this data type at `t` and `u`, and the builtin
 constructors `inl` and `inr` are its two constructors. -/
 def sumName : String := "prelude:sum"
@@ -163,9 +166,6 @@ def strName : String := "prelude:Str"
 
 def stdStringName : String := "std:std.string"
 def stdMemoryName : String := "std:std.memory"
-
-/-- The greatest number of parameters of a function type with an impl of `invokable`. -/
-def invokableBound : Nat := 8
 
 /-- The impl of `invokable` at the function types of `count` parameters. -/
 def invokableImplName (count : Nat) : String := s!"prelude:invokable{count}"

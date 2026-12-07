@@ -1,6 +1,7 @@
 import Comparison.SourceChecks
 import Solcore.Test.Frontend.FullSourceSelection.Fixture
 import Comparison.SourceBodies
+import Comparison.Prelude
 import Comparison.Run
 import Comparison.ObserverTest
 
@@ -37,9 +38,10 @@ def main (args : List String) : IO Unit := do
     | _ => do
       let standard ← match profile with
         | "compiler" => pure []
-        | "reachableStd" | "fullSource" => rawFiles j "std"
+        | "reachableStd" | "fullSource" | "sourcePrelude" => rawFiles j "std"
         | name => throw (IO.userError s!"unknown native profile {name}")
       pure <| do
+        if profile == "sourcePrelude" then return ← Prelude.check raw standard
         let loaded ← (StandardReach.loadProgramWith raw standard).mapError reprStr
         if profile == "fullSource" then return ← checkExecutableSource loaded
         (Frontend.checkLoadedProgram loaded).mapError reprStr
@@ -53,9 +55,9 @@ def main (args : List String) : IO Unit := do
         (← IO.getStdout).flush
         IO.ofExcept (Json.parse (← input.getLine) >>= fromJson? (α := Names))
       else IO.ofExcept (j.getObjValAs? Names "names")
-    let inputs ← if mode == "runs" then IO.ofExcept (j.getObjValAs? (List Invocation) "invocations")
+    let inputs ← if mode == "runs" || mode == "runMany" then IO.ofExcept (j.getObjValAs? (List Invocation) "invocations")
       else List.singleton <$> IO.ofExcept (j.getObjValAs? Invocation "invocation")
-    let program := Program.ofChecked c
+    let program := if profile == "sourcePrelude" then Prelude.program c else Program.ofChecked c
     for i in inputs do
       emit (match execute program ns i with
         | .error why => unavailable "inputOrObservationRefusal" why

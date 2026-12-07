@@ -56,18 +56,24 @@ def Fragment.ofChecked (info : FragmentInfo) (checked : CheckedProgram)
   return { f with positions, program := { f.program with
     functions := definitions.toList, methods := methods.toList } }
 
-/-- The command-level boundary for a native producer, including the ordinary catalog
-certificate or diagnostic. The caller supplies the checked suffix and its dependency pin. -/
-def publishChecked (id : Ident) (info : FragmentInfo) (checked : CheckedProgram)
-    (base : Option Loaded := none) (directory : Option System.FilePath := none) : CommandElabM Unit := do
+/-- The native producer's prefix manifests in published order, from the first library to the base. -/
+def prefixEntries (base : Option Loaded) : CommandElabM (Array NamedEntries) := do
   let mut imported := #[]
   if let some lower := base then
     let entries := libraries.getState (← getEnv)
     for ns in lower.under.push lower.namespaceName do
       let some lib := entries.find? (·.namespaceName == ns) | throwError "missing loaded prefix {ns}"
       imported := imported.push lib.library
+  return imported
+
+/-- The command-level boundary for a native producer, including the ordinary catalog
+certificate or diagnostic. The caller supplies the checked suffix and its dependency pin. -/
+def publishChecked (id : Ident) (info : FragmentInfo) (checked : CheckedProgram)
+    (base : Option Loaded := none) (directory : Option System.FilePath := none)
+    (complete : Fragment → Array NamedEntries → Fragment := fun fragment _ => fragment) : CommandElabM Unit := do
+  let imported ← prefixEntries base
   let fragment ← ofExcept (Fragment.ofChecked info checked imported)
-  publish id fragment base directory
+  publish id (complete fragment imported) base directory
   certify id
 
 end Solcore.Prove.Load
