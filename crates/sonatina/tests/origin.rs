@@ -5,6 +5,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use hir::{
@@ -74,6 +75,8 @@ const MIN_E2E: usize = 500;
 /// constructors, one for each literal.
 const BRANCHES: usize = 66;
 const LEVELS: [OptLevel; 2] = [OptLevel::O0, OptLevel::O2];
+/// The fixture of the `if` tests that has the `if`s of every shape.
+const BRANCHES_FIXTURE: &str = "crates/sonatina/tests/fixtures/origin/branches";
 
 /// The directories of `tests/ethdebug`, relative to the repository, each a program
 /// of its own.
@@ -101,8 +104,52 @@ fn lower_fixture(name: &str) -> (&'static TestDb, Program<'static>) {
     lower_case(&format!("tests/e2e/{name}"))
 }
 
+/// A lowered program that every test of this binary shares. Lowering a fixture
+/// takes seconds, and most tests lower the same fixtures: each program is lowered
+/// once, by the first test that asks, and the others take a handle on its
+/// database and a copy of the program. A handle shares the database's tables, so
+/// a query that one test ran is not run again.
+struct Lowered {
+    /// The handle that the program was lowered with, which hands out the others.
+    db: Mutex<TestDb>,
+    program: Program<'static>,
+}
+
+type Shared<T> = Arc<OnceLock<T>>;
+
+static LOWERED: Mutex<BTreeMap<String, Shared<Lowered>>> = Mutex::new(BTreeMap::new());
+
+/// The compiled objects of a program of `LOWERED`, by its name, the optimization
+/// level and whether debug information is asked for.
+static COMPILED: Mutex<BTreeMap<CompiledKey, Shared<Arc<Vec<CompiledObject>>>>> =
+    Mutex::new(BTreeMap::new());
+
+/// The fixture, the optimization level and whether debug information is on.
+type CompiledKey = (String, u8, bool);
+
 /// The program of the fixture in `name`, a directory relative to the repository.
+/// The programs of two calls are equal; a test that changes one changes its own
+/// copy.
 fn lower_case(name: &str) -> (&'static TestDb, Program<'static>) {
+    let cell = LOWERED
+        .lock()
+        .unwrap()
+        .entry(name.to_owned())
+        .or_default()
+        .clone();
+    let lowered = cell.get_or_init(|| {
+        let (db, program) = lower_case_fresh(name);
+        Lowered {
+            db: Mutex::new(db.clone()),
+            program,
+        }
+    });
+    let handle: &'static TestDb = Box::leak(Box::new(lowered.db.lock().unwrap().clone()));
+    (handle, lowered.program.clone())
+}
+
+/// Lowers the fixture in `name` again, which gives a database of its own.
+fn lower_case_fresh(name: &str) -> (&'static TestDb, Program<'static>) {
     let db = Box::leak(Box::new(TestDb::default()));
     let repo = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
     let case_dir: PathBuf = repo.join(name);
@@ -139,24 +186,33 @@ fn compile(
     compile_hull_program(db, program, options).expect("compilation succeeds")
 }
 
+/// The objects that the program of the fixture in `name` (see `lower_case`)
+/// compiles to. Each combination is compiled once for all tests.
+fn compiled(name: &str, opt_level: OptLevel, debug_info: bool) -> Arc<Vec<CompiledObject>> {
+    let key = (name.to_owned(), opt_level as u8, debug_info);
+    let cell = COMPILED.lock().unwrap().entry(key).or_default().clone();
+    cell.get_or_init(|| {
+        let (db, program) = lower_case(name);
+        Arc::new(compile(db, &program, opt_level, debug_info))
+    })
+    .clone()
+}
+
 /// Without debug info nothing is stamped, with it every statement
 /// stamps its instructions: the bytes must be the same.
 #[test]
 fn origin_debug_info_does_not_change_the_bytes() {
     run_in_large_stack(|| {
-        let cases = FIXTURES
+        let names = FIXTURES
+            .map(|name| format!("tests/e2e/{name}"))
             .into_iter()
-            .map(|name| (name, lower_fixture(name)))
-            .chain(
-                [STORAGE_FIELDS, STACK_VALUES, MATCH_POSITIONS]
-                    .map(|name| (name, lower_case(name))),
-            );
-        for (name, (db, program)) in cases {
+            .chain([STORAGE_FIELDS, STACK_VALUES, MATCH_POSITIONS].map(str::to_owned));
+        for name in names {
             for opt_level in LEVELS {
-                let plain = compile(db, &program, opt_level, false);
-                let mapped = compile(db, &program, opt_level, true);
+                let plain = compiled(&name, opt_level, false);
+                let mapped = compiled(&name, opt_level, true);
                 assert_eq!(plain.len(), mapped.len(), "{name} {opt_level:?}");
-                for (plain, mapped) in plain.iter().zip(&mapped) {
+                for (plain, mapped) in plain.iter().zip(mapped.iter()) {
                     assert_eq!(plain.contract, mapped.contract);
                     assert_eq!(plain.init.bytes, mapped.init.bytes, "{name} {opt_level:?}");
                     assert_eq!(
@@ -236,7 +292,7 @@ fn origin_strings_parse_and_name_files_of_the_program() {
             let table = SourceTable::from_program(db, &program);
             for opt_level in LEVELS {
                 let mut storage_helper_bytes = 0;
-                for object in compile(db, &program, opt_level, true) {
+                for object in compiled(&format!("tests/e2e/{name}"), opt_level, true).iter() {
                     assert!(!object.contract.is_empty());
                     for range in object.runtime.iter().flat_map(|section| &section.map) {
                         let Ok(text) = &range.origin else { continue };
@@ -550,7 +606,11 @@ fn origin_listed_locals_follow_name_resolution() {
     run_in_large_stack(|| {
         let cases = FIXTURES
             .into_iter()
-            .map(|name| (name.to_owned(), MIN_E2E, lower_fixture(name)))
+            .map(|name| {
+                let name = format!("tests/e2e/{name}");
+                let lowered = lower_case(&name);
+                (name, MIN_E2E, lowered)
+            })
             .chain(ethdebug_fixtures().into_iter().map(|name| {
                 let short = name.trim_start_matches("tests/ethdebug/");
                 let minimum = MINIMUM_LISTINGS
@@ -588,7 +648,7 @@ fn origin_listed_locals_follow_name_resolution() {
                 .collect();
             let (mut ranges, mut listings, mut innermost_shadowing) = (0, 0, 0);
             let (mut required, mut without_binder) = (0, 0);
-            for object in compile(db, &program, OptLevel::O0, true) {
+            for object in compiled(&name, OptLevel::O0, true).iter() {
                 for section in [Some(&object.init), object.runtime.as_ref()]
                     .into_iter()
                     .flatten()
@@ -767,8 +827,7 @@ fn origin_listed_locals_follow_name_resolution() {
 #[test]
 fn origin_locates_the_condition_of_an_if_and_leaves_the_jumps_out_of_its_arms_unmapped() {
     run_in_large_stack(|| {
-        let case = "crates/sonatina/tests/fixtures/origin/branches";
-        let (db, program) = lower_case(case);
+        let case = BRANCHES_FIXTURE;
         let repo = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
         let text = std::fs::read_to_string(repo.join(case).join("main.sol")).unwrap();
         // The needles below span lines, which have `\n` line ends.
@@ -779,8 +838,11 @@ fn origin_locates_the_condition_of_an_if_and_leaves_the_jumps_out_of_its_arms_un
         let whole_if_else = offset("if (x == uint256(1))")..offset("\n        if (r ==");
         let whole_if = offset("if (r == uint256(11))")..offset("\n        return r;");
         let pick = offset("function pick")..text.len();
-        let [object] = <[_; 1]>::try_from(compile(db, &program, OptLevel::O0, true)).unwrap();
-        let runtime = object.runtime.expect("a runtime section");
+        let objects = compiled(case, OptLevel::O0, true);
+        let [object] = &objects[..] else {
+            panic!("one object")
+        };
+        let runtime = object.runtime.as_ref().expect("a runtime section");
 
         // What each range of the runtime code is attributed to: its source text,
         // `-` for no origin and `generated` for code the compiler made.
@@ -890,21 +952,22 @@ fn origin_never_attributes_code_to_a_whole_if_statement() {
     run_in_large_stack(|| {
         let cases = FIXTURES
             .into_iter()
-            .map(|name| (name.to_owned(), lower_fixture(name)))
+            .map(|name| {
+                let name = format!("tests/e2e/{name}");
+                let lowered = lower_case(&name);
+                (name, lowered)
+            })
             .chain(ethdebug_fixtures().into_iter().map(|name| {
                 let lowered = lower_case(&name);
                 (name, lowered)
             }))
-            .chain([(
-                "branches".to_owned(),
-                lower_case("crates/sonatina/tests/fixtures/origin/branches"),
-            )]);
+            .chain([BRANCHES_FIXTURE].map(|name| (name.to_owned(), lower_case(name))));
         let (mut ifs, mut ranges) = (0, 0);
         for (name, (db, program)) in cases {
             let table = SourceTable::from_program(db, &program);
             let spans = if_spans(db, &table);
             ifs += spans.values().map(Vec::len).sum::<usize>();
-            for object in compile(db, &program, OptLevel::O0, true) {
+            for object in compiled(&name, OptLevel::O0, true).iter() {
                 for section in [Some(&object.init), object.runtime.as_ref()]
                     .into_iter()
                     .flatten()
@@ -942,8 +1005,11 @@ fn origin_locates_the_tests_of_a_match_at_patterns_and_leaves_its_arm_exits_unma
         let (db, program) = lower_case(case);
         let repo = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
         let text = std::fs::read_to_string(repo.join(case).join("main.sol")).unwrap();
-        let [object] = <[_; 1]>::try_from(compile(db, &program, OptLevel::O0, true)).unwrap();
-        let runtime = object.runtime.expect("a runtime section");
+        let objects = compiled(case, OptLevel::O0, true);
+        let [object] = &objects[..] else {
+            panic!("one object")
+        };
+        let runtime = object.runtime.as_ref().expect("a runtime section");
 
         // What each range of the runtime code is attributed to: its source text,
         // `-` for no origin and `generated` for code the compiler made.
@@ -986,8 +1052,11 @@ fn origin_locates_the_tests_of_a_match_at_patterns_and_leaves_its_arm_exits_unma
             );
         }
         // The same when the code is optimized.
-        let [optimized] = <[_; 1]>::try_from(compile(db, &program, OptLevel::O2, true)).unwrap();
-        let runtime_o2 = optimized.runtime.expect("a runtime section");
+        let optimized = compiled(case, OptLevel::O2, true);
+        let [optimized] = &optimized[..] else {
+            panic!("one object")
+        };
+        let runtime_o2 = optimized.runtime.as_ref().expect("a runtime section");
         let mut at_patterns = 0;
         for range in &runtime_o2.map {
             let Ok(stamp) = &range.origin else { continue };
@@ -1587,25 +1656,26 @@ fn origin_never_attributes_code_to_a_whole_match_statement() {
         // The programs of the `if` tests, and then the fixtures of
         // `tests/ethdebug` with `match_positions`. Each group is counted at each
         // level.
-        let groups: [(&str, Vec<(&'static TestDb, Program<'static>)>); 2] = [
+        let groups: [(&str, Vec<String>); 2] = [
             (
                 "if tests",
-                FIXTURES.into_iter().map(lower_fixture).collect(),
+                FIXTURES
+                    .into_iter()
+                    .map(|name| format!("tests/e2e/{name}"))
+                    .collect(),
             ),
             (
                 "ethdebug fixtures and match_positions",
                 ethdebug_fixtures()
-                    .iter()
-                    .map(String::as_str)
-                    .chain([MATCH_POSITIONS])
-                    .map(lower_case)
+                    .into_iter()
+                    .chain([MATCH_POSITIONS.to_owned()])
                     .collect(),
             ),
         ];
         for (group, programs) in &groups {
             let mut counts = [Counts::default(), Counts::default()];
-            for (db, program) in programs {
-                let (db, program) = (*db, program.clone());
+            for name in programs {
+                let (db, program) = lower_case(name);
                 let table = SourceTable::from_program(db, &program);
                 let ranges = match_ranges(db, &table);
                 for (level, counts) in LEVELS.into_iter().zip(&mut counts) {
@@ -1613,7 +1683,7 @@ fn origin_never_attributes_code_to_a_whole_match_statement() {
                         .values()
                         .map(|found| found.statements.len())
                         .sum::<usize>();
-                    for object in compile(db, &program, level, true) {
+                    for object in compiled(name, level, true).iter() {
                         for section in [Some(&object.init), object.runtime.as_ref()]
                             .into_iter()
                             .flatten()

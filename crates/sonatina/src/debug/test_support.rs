@@ -1,7 +1,11 @@
 //! The fixtures `tests/ethdebug/types` and `tests/ethdebug/no-std`, lowered
 //! to Hull, for the unit tests of this module.
 
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::{Arc, Mutex, OnceLock},
+};
 
 use hir::{ast::item::Module, diag::DiagnosticLevel};
 use nameres::{Db as _, module_id_from_key};
@@ -33,7 +37,21 @@ pub(super) fn lower() -> (
     lower_case("types")
 }
 
-/// The same for the fixture directory `tests/ethdebug/<case>`.
+/// A fixture of `tests/ethdebug` that the tests of this module share. Lowering a
+/// fixture takes seconds and the tests ask for the same few: each is lowered once,
+/// by the first test that asks, and the others take a handle on its database,
+/// which shares its tables, and a copy of the program.
+struct Lowered {
+    /// The handle that the fixture was lowered with, which hands out the others.
+    db: Mutex<TestDb>,
+    module: Module<'static>,
+    program: hull::Program<'static>,
+}
+
+static LOWERED: Mutex<BTreeMap<String, Arc<OnceLock<Lowered>>>> = Mutex::new(BTreeMap::new());
+
+/// The same for the fixture directory `tests/ethdebug/<case>`. The caller runs in
+/// a large stack (`run_in_large_stack`).
 pub(super) fn lower_case(
     case: &str,
 ) -> (
@@ -41,6 +59,25 @@ pub(super) fn lower_case(
     Module<'static>,
     hull::Program<'static>,
 ) {
+    let cell = LOWERED
+        .lock()
+        .unwrap()
+        .entry(case.to_owned())
+        .or_default()
+        .clone();
+    let lowered = cell.get_or_init(|| {
+        let (db, module, program) = lower_case_fresh(case);
+        Lowered {
+            db: Mutex::new(db.clone()),
+            module,
+            program,
+        }
+    });
+    let handle: &'static TestDb = Box::leak(Box::new(lowered.db.lock().unwrap().clone()));
+    (handle, lowered.module, lowered.program.clone())
+}
+
+fn lower_case_fresh(case: &str) -> (&'static TestDb, Module<'static>, hull::Program<'static>) {
     let db = Box::leak(Box::new(TestDb::default()));
     let repo = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
     let case_dir: PathBuf = repo.join("tests/ethdebug").join(case);

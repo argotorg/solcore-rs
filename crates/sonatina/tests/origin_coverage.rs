@@ -23,7 +23,10 @@
 use std::{
     collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicUsize, Ordering},
+    },
     thread,
 };
 
@@ -32,7 +35,7 @@ use hull::{
     Program,
     origin::{ResolvedOrigin, SourceTable},
 };
-use nameres::{Db as _, module_id_from_key};
+use nameres::{Db as _, ModuleKey, module_id_from_key};
 use parser::parse_file_to_hir;
 use solcore_sonatina::{
     CompileOptions, CompiledObject, CompiledSection, OptLevel, compile_hull_program,
@@ -119,11 +122,21 @@ fn with_hull<T>(
     inspect: impl for<'db> FnOnce(&'db TestDb, &Program<'db>) -> T,
 ) -> Result<T, String> {
     let mut db = TestDb::default();
-    let repo = repo_root();
-    let entry = load_fixture_case_with_file_urls(&mut db, case_dir, &repo, BTreeMap::new());
-    load_reachable_modules_with_file_urls(&mut db, entry.clone());
-    let db = &db;
-    let entry_id = module_id_from_key(db, &entry);
+    let entry = load(&mut db, case_dir);
+    let program = lower(&db, &entry)?;
+    Ok(inspect(&db, &program))
+}
+
+/// Loads the fixture in `case_dir` into `db`.
+fn load(db: &mut TestDb, case_dir: &Path) -> ModuleKey {
+    let entry = load_fixture_case_with_file_urls(db, case_dir, &repo_root(), BTreeMap::new());
+    load_reachable_modules_with_file_urls(db, entry.clone());
+    entry
+}
+
+/// Lowers the fixture that was loaded as `entry` to Hull.
+fn lower<'db>(db: &'db TestDb, entry: &ModuleKey) -> Result<Program<'db>, String> {
+    let entry_id = module_id_from_key(db, entry);
     let diagnostics = hir_ty::collect_frontend_diagnostics(db, entry_id);
     if diagnostics
         .iter()
@@ -141,7 +154,79 @@ fn with_hull<T>(
     if !emitted.diagnostics.is_empty() {
         return Err(format!("Hull emission: {:?}", emitted.diagnostics));
     }
-    Ok(inspect(db, &emitted.program))
+    Ok(emitted.program)
+}
+
+/// A fixture of `FIXED` that the tests of this binary share. Each is lowered once,
+/// by the first test that asks, and the others take a handle on its database,
+/// which shares its tables, and a copy of the program. The default tests
+/// measure the same 24 fixtures several ways, and lowering takes seconds each.
+/// The corpus runs use `with_hull` and keep nothing.
+struct Lowered {
+    /// The handle that the program was lowered with, which hands out the others.
+    db: Mutex<TestDb>,
+    program: Program<'static>,
+}
+
+type Shared<T> = Arc<OnceLock<T>>;
+
+static LOWERED: Mutex<BTreeMap<String, Shared<Result<Lowered, String>>>> =
+    Mutex::new(BTreeMap::new());
+
+/// The objects that a fixture of `LOWERED` compiles to at a level, with debug
+/// information, by the fixture and the level.
+static COMPILED: Mutex<BTreeMap<(String, u8), Shared<Compiled>>> = Mutex::new(BTreeMap::new());
+
+type Compiled = Result<Arc<Vec<CompiledObject>>, String>;
+
+/// Like `with_hull` for the fixture `tests/e2e/<name>`, which is lowered once
+/// for all callers.
+fn with_shared_hull<T>(
+    name: &str,
+    inspect: impl for<'db> FnOnce(&'db TestDb, &Program<'db>) -> T,
+) -> Result<T, String> {
+    let cell = LOWERED
+        .lock()
+        .unwrap()
+        .entry(name.to_owned())
+        .or_default()
+        .clone();
+    let lowered = cell.get_or_init(|| {
+        let db: &'static mut TestDb = Box::leak(Box::new(TestDb::default()));
+        let entry = load(db, &e2e_dir(name));
+        let db: &'static TestDb = db;
+        let program = lower(db, &entry)?;
+        Ok(Lowered {
+            db: Mutex::new(db.clone()),
+            program,
+        })
+    });
+    let lowered = lowered.as_ref().map_err(String::clone)?;
+    let handle: &'static TestDb = Box::leak(Box::new(lowered.db.lock().unwrap().clone()));
+    Ok(inspect(handle, &lowered.program.clone()))
+}
+
+/// The objects of the fixture `tests/e2e/<name>` at `level` with debug
+/// information; compiled once for all callers.
+fn shared_objects(name: &str, level: OptLevel) -> Result<Arc<Vec<CompiledObject>>, String> {
+    let cell = COMPILED
+        .lock()
+        .unwrap()
+        .entry((name.to_owned(), level as u8))
+        .or_default()
+        .clone();
+    cell.get_or_init(|| {
+        with_shared_hull(name, |db, program| {
+            let options = CompileOptions {
+                opt_level: level,
+                debug_info: true,
+            };
+            compile_hull_program(db, program, options)
+                .map(Arc::new)
+                .map_err(|error| format!("{level:?}: {}", error.message()))
+        })?
+    })
+    .clone()
 }
 
 /// Runs `measure` on every name with `WORKERS` threads, in name order of the
@@ -274,8 +359,21 @@ fn section_counts(
     rows
 }
 
-/// The counts of `case_dir` at both levels.
-fn coverage_of(fixture: &str, case_dir: &Path) -> Result<Vec<(Key, Counts)>, String> {
+/// The counts of the fixture `tests/e2e/<fixture>` at both levels, or of
+/// `case_dir` when `shared` is false (the fixture is then lowered and compiled
+/// for this call alone).
+fn coverage_of(fixture: &str, case_dir: &Path, shared: bool) -> Result<Vec<(Key, Counts)>, String> {
+    if shared {
+        let mut rows = Vec::new();
+        for level in LEVELS {
+            rows.extend(section_counts(
+                fixture,
+                level,
+                &shared_objects(fixture, level)?,
+            ));
+        }
+        return Ok(rows);
+    }
     with_hull(case_dir, |db, program| {
         let mut rows = Vec::new();
         for level in LEVELS {
@@ -301,7 +399,7 @@ fn fixed() -> Vec<String> {
 }
 
 fn run_coverage(names: Vec<String>, full: bool) {
-    let measured = measure_all(&names, |name| coverage_of(name, &e2e_dir(name)));
+    let measured = measure_all(&names, |name| coverage_of(name, &e2e_dir(name), !full));
     if full {
         let rows: Rows = measured.into_iter().flat_map(|(_, rows)| rows).collect();
         print_summary(&rows);
@@ -433,7 +531,7 @@ fn origin_names_the_opcodes_that_the_library_wraps() {
     // Five fixtures of `FIXED` are enough for this check.
     let names: Vec<String> = FIXED[..5].iter().map(|name| (*name).to_owned()).collect();
     let measured = measure_all(&names, |name| {
-        with_hull(&e2e_dir(name), |db, program| {
+        with_shared_hull(name, |db, program| {
             let texts: HashMap<String, String> = SourceTable::from_program(db, program)
                 .entries()
                 .map(|(_, url, file)| {
@@ -442,13 +540,7 @@ fn origin_names_the_opcodes_that_the_library_wraps() {
                 .collect();
             let (mut checked, mut misses) = (0, Vec::new());
             for level in LEVELS {
-                let options = CompileOptions {
-                    opt_level: level,
-                    debug_info: true,
-                };
-                let objects = compile_hull_program(db, program, options)
-                    .map_err(|error| format!("{level:?}: {}", error.message()))?;
-                for object in &objects {
+                for object in shared_objects(name, level)?.iter() {
                     for section in [Some(&object.init), object.runtime.as_ref()]
                         .into_iter()
                         .flatten()
@@ -487,9 +579,9 @@ fn origin_names_the_opcodes_that_the_library_wraps() {
 /// `ESCAPING_LITERALS_LIMIT`) and the statements that carry the range of their
 /// unmarked function (there must be none). The eight literals of the corpus are
 /// in six fixtures, all of them in `FIXED`.
-fn check_listing_limits(names: &[String]) {
+fn check_listing_limits(names: &[String], shared: bool) {
     let measured = measure_all(names, |name| {
-        with_hull(&e2e_dir(name), |db, program| {
+        let listing_of = |db: &TestDb, program: &Program<'_>| {
             let listing = hull::origin_listing(db, program);
             let escaping = listing
                 .lines()
@@ -502,7 +594,12 @@ fn check_listing_limits(names: &[String]) {
                 .map(|line| format!("{name}: {line}"))
                 .collect();
             (escaping, offenders)
-        })
+        };
+        if shared {
+            with_shared_hull(name, listing_of)
+        } else {
+            with_hull(&e2e_dir(name), listing_of)
+        }
     });
     let escaping: usize = measured.iter().map(|(_, (count, _))| count).sum();
     let offenders: Vec<&String> = measured.iter().flat_map(|(_, (_, found))| found).collect();
@@ -524,13 +621,13 @@ fn check_listing_limits(names: &[String]) {
 
 #[test]
 fn origin_listing_limits_hold_on_the_fixed_fixtures() {
-    check_listing_limits(&fixed());
+    check_listing_limits(&fixed(), true);
 }
 
 #[test]
 #[ignore = "lowers the whole corpus; takes minutes"]
 fn origin_listing_limits_full_corpus() {
-    check_listing_limits(&corpus());
+    check_listing_limits(&corpus(), false);
 }
 
 /// The statements of an origin listing that are attributed to source at the
@@ -590,7 +687,7 @@ fn after src 200-220 a/m.sol
 #[test]
 fn origin_o0_attributes_code_to_the_users_own_file() {
     let case_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/origin/twice");
-    let rows = coverage_of("twice", &case_dir).expect("the nine-line contract compiles");
+    let rows = coverage_of("twice", &case_dir, false).expect("the nine-line contract compiles");
     let own = |level: &str| -> u32 {
         rows.iter()
             .filter(|((_, row_level, _), _)| row_level == level)
