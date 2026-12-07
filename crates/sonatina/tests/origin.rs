@@ -1741,21 +1741,23 @@ fn origin_never_attributes_code_to_a_whole_match_statement() {
 
 /// The function families that the compiler generates, as the infix of a function
 /// name and the reason the listing gives the whole family.
-const GENERATED_FAMILIES: [(&str, &str); 5] = [
+const GENERATED_FAMILIES: [(&str, &str); 6] = [
     ("__strlit_", "literal"),
     ("__revertlit_", "literal"),
     ("struct_get_", "derived"),
     ("struct_set_", "derived"),
     ("copy_arguments_for_constructor_", "entry"),
+    ("__dispatch", "function-choice"),
 ];
 
 /// Fixtures of other suites that contain functions of the families that the
-/// corpus above does not: struct field accessors, revert messages and string
-/// literals.
-const EXTRA_FAMILY_FIXTURES: [&str; 3] = [
+/// corpus above does not: struct field accessors, revert messages, string
+/// literals and the dispatcher of a join of function values.
+const EXTRA_FAMILY_FIXTURES: [&str; 4] = [
     "tests/e2e/struct-load-once",
     "crates/hull/tests/fixtures/regressions/strings/nested_revert_literal",
     "crates/hull/tests/fixtures/regressions/strings/objectless_string_materializer",
+    "crates/hull/tests/fixtures/regressions/locations/function_choice",
 ];
 
 /// Every function of a generated family, in every program of the corpus, has the

@@ -248,6 +248,10 @@ impl<'db> Emitter<'db> {
             MonoFunctionOrigin::DerivedGeneric { .. }
             | MonoFunctionOrigin::DerivedClass { .. }
             | MonoFunctionOrigin::StructAccessor => Some(GeneratedReason::Derived),
+            // The dispatcher of a join of function values is located at the
+            // choice that it serves, which is a whole statement (an `if`, a
+            // loop, a `match` or a declaration); no text of it says the dispatch.
+            MonoFunctionOrigin::JoinDispatcher => Some(GeneratedReason::FunctionChoice),
             // The constructor-argument decoder is made by the compiler for
             // the whole constructor, like the deployment entry that calls it.
             _ if function

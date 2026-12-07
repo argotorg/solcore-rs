@@ -320,6 +320,11 @@ pub enum MonoFunctionOrigin<'db> {
     /// serves every access of that field of that struct type, so it belongs to
     /// no single access.
     StructAccessor,
+    /// The function that a join of function values calls: it selects the
+    /// candidate by the selector and calls it. No source text writes it, and
+    /// one dispatcher serves every use of the merged value, so it belongs to no
+    /// single call.
+    JoinDispatcher,
     External,
 }
 

@@ -142,7 +142,13 @@ fn check_yul_output(cases: Vec<ethdebug_output::Case>) {
 /// helpers occur.
 #[test]
 fn generated_code_points_to_a_synthetic_source() {
-    let reasons = ["entry", "storage-helper", "derived", "literal"];
+    let reasons = [
+        "entry",
+        "storage-helper",
+        "derived",
+        "literal",
+        "function-choice",
+    ];
     let seen = Mutex::new(BTreeSet::new());
     let programs = Mutex::new(Vec::new());
     for_each_in_parallel(cases(), |case| {

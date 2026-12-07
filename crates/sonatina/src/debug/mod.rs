@@ -210,6 +210,10 @@ fn generated_source_info(reason: GeneratedReason) -> (&'static str, &'static str
         ),
         GeneratedReason::Derived => ("solcore:generated/derived", "generated: derived"),
         GeneratedReason::Literal => ("solcore:generated/literal", "generated: literal"),
+        GeneratedReason::FunctionChoice => (
+            "solcore:generated/function-choice",
+            "generated: function-choice",
+        ),
     }
 }
 

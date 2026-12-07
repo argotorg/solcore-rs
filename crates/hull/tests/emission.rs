@@ -1263,6 +1263,32 @@ fn locations_revert_literal_helpers_are_generated(fixture: Fixture<&str>) {
     });
 }
 
+/// The function that a join of function values calls is made by the compiler for
+/// the choice, and the choice is a whole statement: the function and everything
+/// in it are generated code, not the text of that statement. The function that
+/// makes the choice is written code.
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/regressions/locations/function_choice", glob: "main.sol")]
+fn locations_function_choice_dispatchers_are_generated(fixture: Fixture<&str>) {
+    let source = fixture.content().to_string();
+    with_emission(fixture, FixtureOptions::default(), move |db, emitted| {
+        assert_emission_diagnostics(&emitted, true);
+        let listing = solcore_hull::origin_listing(db, &emitted.program);
+        assert_helpers_are_generated(&listing, "__dispatch", "function-choice");
+        // The context of the dispatcher is the text of the choice.
+        let header = listing
+            .lines()
+            .find(|line| line.trim_start().starts_with("fn __dispatch"))
+            .expect("a dispatcher");
+        assert_eq!(
+            listing_text(&source, header),
+            "let f: function (uint256) returns (uint256) = flag ? inc : dbl;",
+            "{listing}"
+        );
+        // Silent: the function that makes the choice is written code.
+        assert_statements_are_source(&listing, "main_C_chosen_");
+    });
+}
+
 /// Struct field getters and setters are shared per struct type and field, so
 /// they are generated code: no field access owns them.
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/../../tests/e2e/struct-load-once", glob: "main.sol")]

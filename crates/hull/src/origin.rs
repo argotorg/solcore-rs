@@ -35,14 +35,20 @@ pub enum GeneratedReason {
     /// Helper functions for string and revert-message literals. They are
     /// shared by content, so no single use of the literal explains them.
     Literal,
+    /// Dispatcher functions that a join of function values calls. They select
+    /// the candidate by a run-time selector, so the choice that they serve
+    /// is a statement, an `if` or a loop, but the dispatch is no part of its
+    /// text; one dispatcher serves every call of the merged value.
+    FunctionChoice,
 }
 
 impl GeneratedReason {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Entry,
         Self::StorageHelper,
         Self::Derived,
         Self::Literal,
+        Self::FunctionChoice,
     ];
 
     /// The spelling used in the wire form and in listings.
@@ -52,6 +58,7 @@ impl GeneratedReason {
             Self::StorageHelper => "storage-helper",
             Self::Derived => "derived",
             Self::Literal => "literal",
+            Self::FunctionChoice => "function-choice",
         }
     }
 

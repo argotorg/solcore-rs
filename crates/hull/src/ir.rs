@@ -66,8 +66,9 @@ pub struct DebugTables<'db> {
     /// The functions that the compiler made during specialization for no source
     /// text: they have no name in the source, are not generated code (see
     /// [`Function::generated`]) and are not lifted lambdas, which the source
-    /// does write. An example is the dispatcher that a join of function values
-    /// calls. Their Hull name is their only name and they have no declaration.
+    /// does write. The dispatcher that a join of function values calls is not one
+    /// of them: it is generated code, with its own reason. Their Hull name is
+    /// their only name and they have no declaration.
     pub helper_names: BTreeSet<String>,
 }
 

@@ -178,7 +178,8 @@ What the programs describe:
 - Source locations. Each instruction carries the range of source text it was
   compiled from, as byte offsets into the contents in `ethdebug_compilation.json`.
   Code that the compiler generated (entry code, storage helpers, derived
-  methods, literal helpers) carries a `code` context pointing to a synthetic
+  methods, literal helpers, the dispatchers that a join of function values
+  calls) carries a `code` context pointing to a synthetic
   compiler-generated source (`solcore:generated/<reason>`) in `compilation.sources`,
   whose `language` is `text` and whose contents name the reason.
   The condition of an `if` is located at the condition, and the jumps that leave
