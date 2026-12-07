@@ -238,9 +238,13 @@ where
             .map_with(|(pat, body), e| (e.span(), pat, body))
             .boxed();
 
+        // As for a `case` arm, the span of the arm covers the keyword and the
+        // body. The wildcards that stand for the arm's patterns keep the span of
+        // the keyword.
         let default_arm = just(Token::Default)
             .map_with(|_, e| e.span())
             .then(arm_body)
+            .map_with(|(keyword, body), e| (e.span(), keyword, body))
             .boxed();
 
         let let_stmt = just(Token::Let)
@@ -319,10 +323,10 @@ where
                     arms.push(ParsedMatchArm { span, pats, body });
                 }
 
-                if let Some((span, body)) = default_arm {
+                if let Some((span, keyword, body)) = default_arm {
                     let pats = (0..arity)
                         .map(|_| ParsedPat {
-                            span,
+                            span: keyword,
                             kind: ParsedPatKind::Wildcard,
                         })
                         .collect();

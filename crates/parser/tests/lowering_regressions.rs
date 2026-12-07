@@ -1,7 +1,7 @@
 use hir::{
     ast::{
         SourceComment, SourceCommentKind,
-        function::{AssignOp, BinOp, ExprKind, FuncParam, StmtKind},
+        function::{AssignOp, BinOp, ExprKind, FuncParam, PatKind, StmtKind},
         item::{ContractItem, FunctionDef, Item, Module},
         ty::TypeRefKind,
     },
@@ -77,6 +77,81 @@ fn empty_loop_post_clauses_have_valid_scope_spans() {
             let span = stmt.span.resolve_to_absolute(&db);
             assert!(span.start() <= span.end(), "{source}: {stmt:?}");
             assert!(span.end().as_usize() <= source.len());
+        }
+    }
+}
+
+#[test]
+fn default_arm_span_covers_arm_while_wildcards_keep_keyword_span() {
+    let cases = [
+        (
+            "single_scrutinee",
+            "pragma solcore;\nfunction f(x: word) returns (word) {\n    match (x) {\n        case 0 { return 1; }\n        default { return 2; }\n    }\n}",
+            1usize,
+            "default { return 2; }",
+        ),
+        (
+            "multi_scrutinee",
+            "pragma solcore;\nfunction f(x: word, y: word) returns (word) {\n    match (x, y) {\n        case (0, 1) { return 1; }\n        default { return 2; }\n    }\n}",
+            2usize,
+            "default { return 2; }",
+        ),
+        (
+            "sole_default_arm",
+            "pragma solcore;\nfunction f(x: word) returns (word) {\n    match (x) {\n        default { return x; }\n    }\n}",
+            1usize,
+            "default { return x; }",
+        ),
+        (
+            "empty_default_body",
+            "pragma solcore;\nfunction f(x: word) {\n    match (x) {\n        case 0 {}\n        default {}\n    }\n}",
+            1usize,
+            "default {}",
+        ),
+        (
+            "multiline_with_comment",
+            "pragma solcore;\nfunction f(x: word) returns (word) {\n    match (x) {\n        case 0 { return 1; }\n        default /* fallback */\n        {\n            return 2;\n        }\n    }\n}",
+            1usize,
+            "default /* fallback */\n        {\n            return 2;\n        }",
+        ),
+    ];
+
+    for (name, source, expected_arity, expected_arm_text) in cases {
+        let db = TestDb::default();
+        let (file, module) = parse_module(&db, name, source);
+        assert!(
+            diagnostics(&db, file).is_empty(),
+            "{name}: {:?}",
+            diagnostics(&db, file)
+        );
+        let body = top_function(&db, module, "f").body(&db).expect("body");
+        let match_stmt = body
+            .top_level_stmts(&db)
+            .iter()
+            .find_map(|stmt_id| match &body.stmts(&db).get(*stmt_id).kind {
+                StmtKind::Match { arms, .. } => Some(arms),
+                _ => None,
+            })
+            .expect("match statement");
+        let default_arm = match_stmt.last().expect("default arm");
+        let arm_span = default_arm.span.resolve_to_absolute(&db);
+        let arm_text = &source[arm_span.start().as_usize()..arm_span.end().as_usize()];
+        assert_eq!(arm_text, expected_arm_text, "{name}: arm span");
+        assert_eq!(
+            default_arm.pats.len(),
+            expected_arity,
+            "{name}: wildcard count"
+        );
+        for pat_id in &default_arm.pats {
+            let pat = body.pats(&db).get(*pat_id);
+            assert!(
+                matches!(pat.kind, PatKind::Wildcard),
+                "{name}: expected wildcard pattern, got {:?}",
+                pat.kind
+            );
+            let pat_span = pat.span.resolve_to_absolute(&db);
+            let pat_text = &source[pat_span.start().as_usize()..pat_span.end().as_usize()];
+            assert_eq!(pat_text, "default", "{name}: wildcard pattern span");
         }
     }
 }
