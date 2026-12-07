@@ -1,12 +1,12 @@
 //! Statements of the README section "Debug information" about the output of the
 //! driver, each as a test over the programs of the ethdebug tests.
 
-use std::{collections::BTreeSet, process::Command};
+use std::{collections::BTreeSet, process::Command, sync::Mutex};
 
 #[path = "support/ethdebug_output.rs"]
 mod ethdebug_output;
 
-use ethdebug_output::{cases, compile, repo_root, std_root};
+use ethdebug_output::{cases, compile, for_each_in_parallel, repo_root, std_root};
 
 /// "Debug information exists only for bytecode compiled with the Sonatina
 /// backend; the Yul output carries none." The Yul text has no source annotation
@@ -38,7 +38,7 @@ fn the_yul_output_carries_no_debug_information() {
         );
         String::from_utf8(result.stdout).unwrap()
     };
-    for case in cases() {
+    for_each_in_parallel(cases(), |case| {
         // One contract of each program is enough: the others differ in the code
         // they translate, not in what the output may carry.
         for contract in compile(&case.dir, &["--ethdebug"])
@@ -69,7 +69,7 @@ fn the_yul_output_carries_no_debug_information() {
                 case.name
             );
         }
-    }
+    });
 }
 
 /// "Code that the compiler generated carries a `code` context pointing to a
@@ -80,10 +80,10 @@ fn the_yul_output_carries_no_debug_information() {
 #[test]
 fn generated_code_points_to_a_synthetic_source() {
     let reasons = ["entry", "storage-helper", "derived", "literal"];
-    let mut seen = BTreeSet::new();
-    let mut programs = Vec::new();
-    for case in cases() {
-        programs.push(case.name.clone());
+    let seen = Mutex::new(BTreeSet::new());
+    let programs = Mutex::new(Vec::new());
+    for_each_in_parallel(cases(), |case| {
+        programs.lock().unwrap().push(case.name.clone());
         let output = compile(&case.dir, &["--ethdebug"]);
         let compilation = output.compilation();
         let generated_by_id: std::collections::BTreeMap<u64, String> = compilation["sources"]
@@ -120,12 +120,13 @@ fn generated_code_points_to_a_synthetic_source() {
                         continue;
                     };
                     if let Some(reason) = generated_by_id.get(&source_id) {
-                        seen.insert(reason.clone());
+                        seen.lock().unwrap().insert(reason.clone());
                     }
                 }
             }
         }
-    }
+    });
+    let (seen, programs) = (seen.into_inner().unwrap(), programs.into_inner().unwrap());
     // The storage helpers are the code of the fields of `storage-fields`.
     let mut required = vec!["entry"];
     if programs

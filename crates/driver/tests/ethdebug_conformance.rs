@@ -2,7 +2,10 @@
 //! ethdebug tests use: each directory of `tests/ethdebug` and the inline programs
 //! of the CLI tests.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Mutex,
+};
 
 use serde_json::Value;
 
@@ -14,7 +17,8 @@ mod ethdebug_output;
 mod ethdebug_schemas;
 
 use ethdebug_output::{
-    Output, cases, compile, decode, immediate_len, opcode_name, source_ranges, type_ids,
+    Output, cases, compile, decode, for_each_in_parallel, immediate_len, opcode_name,
+    source_ranges, type_ids,
 };
 use ethdebug_schemas::{PinnedSchemas, SchemaSet};
 
@@ -27,6 +31,17 @@ struct Counts {
     with_generated: usize,
     with_neither: usize,
     ranges: usize,
+}
+
+impl Counts {
+    fn add(&mut self, other: &Counts) {
+        self.programs += other.programs;
+        self.instructions += other.instructions;
+        self.with_range += other.with_range;
+        self.with_generated += other.with_generated;
+        self.with_neither += other.with_neither;
+        self.ranges += other.ranges;
+    }
 }
 
 /// For every program, compiled with `--ethdebug`:
@@ -51,16 +66,19 @@ struct Counts {
 #[test]
 fn every_emitted_document_conforms_to_the_format() {
     let schemas = PinnedSchemas::load(SchemaSet::DraftTypes);
-    let mut counts = Counts::default();
+    let total = Mutex::new(Counts::default());
     let cases = cases();
     let expected = 2 * cases.len();
-    for case in cases {
+    for_each_in_parallel(cases, |case| {
+        let mut counts = Counts::default();
         let output = compile(&case.dir, &["--ethdebug"]);
         check_documents(&case.name, &output, schemas.as_ref());
         let programs = check_programs(&case.name, &output, &mut counts);
         check_types(&case.name, &output, &programs);
         check_bytecode_is_unchanged(&case.name, &case.dir, &output);
-    }
+        total.lock().unwrap().add(&counts);
+    });
+    let counts = total.into_inner().unwrap();
     println!(
         "{} programs, {} instructions: {} with a source range, {} with a generated source, {} with neither; {} source ranges",
         counts.programs,

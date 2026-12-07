@@ -51,6 +51,27 @@ pub fn write_program(label: &str, files: &[(&str, &str)]) -> PathBuf {
     dir
 }
 
+/// Calls `work` on each of `items`, on up to eight threads, and returns when all
+/// are done. Each item starts a driver process, so a test that compiles many
+/// programs takes the time of the longest ones, not of their sum, on a machine
+/// with several cores. A panic in `work` is reported by that thread; the call
+/// panics after the other items are done.
+pub fn for_each_in_parallel<T: Send>(items: Vec<T>, work: impl Fn(T) + Sync) {
+    let queue = std::sync::Mutex::new(items.into_iter());
+    let workers = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let next = queue.lock().unwrap().next();
+                    let Some(item) = next else { break };
+                    work(item);
+                }
+            });
+        }
+    });
+}
+
 /// A contract with one function, the program of the first ethdebug CLI test.
 pub const SINGLE: &str = r#"
 pragma solcore;

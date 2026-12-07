@@ -32,7 +32,7 @@ use serde_json::Value;
 #[path = "support/ethdebug_output.rs"]
 mod ethdebug_output;
 
-use ethdebug_output::{CALLER, call_data, compile, execute, repo_root};
+use ethdebug_output::{CALLER, call_data, compile, execute, for_each_in_parallel, repo_root};
 
 /// A contract of a fixture and what its `main()` does to its storage.
 struct Case {
@@ -694,9 +694,7 @@ fn run(case: &Case) {
 
 #[test]
 fn storage_pointers_name_the_slots_the_running_code_uses() {
-    for case in CASES {
-        run(case);
-    }
+    for_each_in_parallel(CASES.iter().collect(), run);
 }
 
 /// A field that no code reads or writes has the slot that the field has when

@@ -361,6 +361,11 @@ directory. Without network access the validation is skipped with a message;
 `SOLCORE_REQUIRE_ETHDEBUG_SCHEMAS=1` makes missing schemas an error, as in CI.
 `SOLCORE_ETHDEBUG_FORMAT_REPO` names another URL or a local path to fetch from.
 
+A default `cargo test` compares the bytecode with and without `--ethdebug` for
+ten programs of `tests/e2e`. The comparison of every program of `tests/e2e` and
+`tests/ethdebug` takes minutes and is ignored by default:
+`cargo test -p solcore-driver --test ethdebug_storage_corpus -- --ignored`.
+
 ## Formatting Solcore
 
 The standalone `solcore-fmt` command formats UTF-8 Solcore source files:

@@ -20,6 +20,8 @@
 //!    cases, has a pointer, and no mapping field whose key or value holds one has
 //!    a pointer template, in any fixture of `tests/ethdebug`.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use revm::primitives::U256;
 use serde_json::Value;
 
@@ -27,7 +29,8 @@ use serde_json::Value;
 mod ethdebug_output;
 
 use ethdebug_output::{
-    call_data, compile, execute, fixtures, repo_root, resolve_type, variant_variables,
+    call_data, compile, execute, fixtures, for_each_in_parallel, repo_root, resolve_type,
+    variant_variables,
 };
 
 /// A contract of the fixture that holds an enumeration in `field`, between the
@@ -204,8 +207,12 @@ fn the_first_stored_word_of_an_enumeration_is_the_case_number_only_for_two_const
 
 #[test]
 fn no_variable_of_a_type_that_holds_a_variant_has_a_pointer() {
-    let (mut at_most_two, mut three_or_more, mut templates) = (0, 0, 0);
-    for (name, dir) in fixtures() {
+    let (at_most_two, three_or_more, templates) = (
+        AtomicUsize::new(0),
+        AtomicUsize::new(0),
+        AtomicUsize::new(0),
+    );
+    for_each_in_parallel(fixtures(), |(name, dir)| {
         let found = variant_variables(&compile(&dir, &["--ethdebug"]));
         assert!(
             found.with_pointer.is_empty(),
@@ -217,10 +224,15 @@ fn no_variable_of_a_type_that_holds_a_variant_has_a_pointer() {
             "{name}: {:?}",
             found.with_template
         );
-        at_most_two += found.at_most_two;
-        three_or_more += found.three_or_more;
-        templates += found.templates;
-    }
+        at_most_two.fetch_add(found.at_most_two, Ordering::Relaxed);
+        three_or_more.fetch_add(found.three_or_more, Ordering::Relaxed);
+        templates.fetch_add(found.templates, Ordering::Relaxed);
+    });
+    let (at_most_two, three_or_more, templates) = (
+        at_most_two.into_inner(),
+        three_or_more.into_inner(),
+        templates.into_inner(),
+    );
     println!(
         "{at_most_two} variables listed with a variant of at most two cases, {three_or_more} with one of three or more, none with a pointer; {templates} mapping templates, none for a field that holds a variant"
     );
