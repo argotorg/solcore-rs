@@ -8,6 +8,34 @@ mod ethdebug_output;
 
 use ethdebug_output::{cases, compile, for_each_in_parallel, repo_root, std_root};
 
+/// The compilation id as the README states it: `solcore-` and the keccak hash of
+/// the compiler version, the optimization level and the path and text of each
+/// source the compiler was given, each length-prefixed. The synthetic generated
+/// sources are not given to the compiler, so they are left out.
+fn id_of_the_inputs(compilation: &serde_json::Value) -> String {
+    let mut data = Vec::new();
+    let mut field = |text: &str| {
+        data.extend((text.len() as u64).to_be_bytes());
+        data.extend(text.as_bytes());
+    };
+    field(compilation["compiler"]["version"].as_str().unwrap());
+    field("0");
+    for source in compilation["sources"].as_array().unwrap() {
+        let path = source["path"].as_str().unwrap();
+        if !path.starts_with("solcore:generated/") {
+            field(path);
+            field(source["contents"].as_str().unwrap());
+        }
+    }
+    let hash = hir::keccak::keccak256(&data);
+    format!(
+        "solcore-{}",
+        hash.iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    )
+}
+
 /// "Debug information exists only for bytecode compiled with the Sonatina
 /// backend; the Yul output carries none." The Yul text has no source annotation
 /// and no mention of debug information, and it is the same text with and without
@@ -86,6 +114,13 @@ fn generated_code_points_to_a_synthetic_source() {
         programs.lock().unwrap().push(case.name.clone());
         let output = compile(&case.dir, &["--ethdebug"]);
         let compilation = output.compilation();
+        // The id depends on the inputs alone, not on the generated sources.
+        assert_eq!(
+            compilation["id"],
+            id_of_the_inputs(&compilation),
+            "{}: compilation id",
+            case.name
+        );
         let generated_by_id: std::collections::BTreeMap<String, String> = compilation["sources"]
             .as_array()
             .unwrap()
@@ -102,6 +137,13 @@ fn generated_code_points_to_a_synthetic_source() {
                     source["contents"].as_str().unwrap(),
                     format!("generated: {reason}"),
                     "{}: contents of `{path}`",
+                    case.name
+                );
+                // The schema requires a language; the contents are a label, not Core
+                // Solidity.
+                assert_eq!(
+                    source["language"], "text",
+                    "{}: language of `{path}`",
                     case.name
                 );
                 Some((source["id"].as_str().unwrap().to_owned(), reason.to_owned()))
@@ -141,6 +183,32 @@ fn generated_code_points_to_a_synthetic_source() {
             "no instruction is `solcore:generated/{reason}`: {seen:?}"
         );
     }
+}
+
+/// The compilation id depends on the inputs of the compiler alone: the same
+/// program compiled twice has the same id, which is the id of its real sources
+/// without the synthetic generated sources that the output also lists.
+#[test]
+fn the_compilation_id_does_not_depend_on_the_generated_sources() {
+    let case = cases()
+        .into_iter()
+        .find(|case| case.name == "inline cross-file")
+        .unwrap();
+    let first = compile(&case.dir, &["--ethdebug"]).compilation();
+    let second = compile(&case.dir, &["--ethdebug"]).compilation();
+    assert_eq!(first["id"], second["id"]);
+    let sources = first["sources"].as_array().unwrap();
+    let generated = sources
+        .iter()
+        .filter(|source| {
+            source["path"]
+                .as_str()
+                .unwrap()
+                .starts_with("solcore:generated/")
+        })
+        .count();
+    assert!(generated > 0, "the program has generated code");
+    assert_eq!(first["id"], id_of_the_inputs(&first));
 }
 
 /// "Each runtime instruction lists the contract's storage fields with their

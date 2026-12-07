@@ -30,8 +30,10 @@ pub(crate) fn ethdebug_files(
 ) -> Result<Vec<(String, String)>, String> {
     let table = catalog.table();
     let mut sources = debug::sources(db, catalog)?;
-    debug::append_generated_sources(table, objects, &mut sources)?;
+    // The id names the inputs of the compiler. The synthetic generated sources are
+    // made by the compiler, from the same inputs, so they are not part of it.
     let id = compilation_id(opt_level, &sources);
+    debug::append_generated_sources(table, objects, &mut sources)?;
     let compilation = compilation(&id, &sources);
 
     // The programs name their types by id, so they are written first and the
@@ -154,6 +156,8 @@ fn json_file(name: String, json: &serde_json::Value) -> Result<(String, String),
 
 /// The compilation id: `solcore-` and the keccak hash of the compiler version, the
 /// optimization level and the path and text of each source, each length-prefixed.
+/// `sources` are the files that the compiler was given, without the synthetic
+/// generated sources, so that the id depends on the inputs alone.
 fn compilation_id(opt_level: OptLevel, sources: &[Source<'_>]) -> String {
     let mut data = Vec::new();
     let mut field = |text: &str| {

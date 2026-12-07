@@ -151,7 +151,10 @@ For a contract `C` the directory receives:
 - `C_ethdebug.json` and `C_ethdebug-runtime.json`: the ETHDebug programs for the
   creation code and the runtime code, with one entry per instruction.
 - `ethdebug_compilation.json`: the compiler, the source files with their ids
-  (strings, `"0"`, `"1"` and so on), paths and contents, and a compilation id.
+  (strings, `"0"`, `"1"` and so on), paths and contents, and a compilation id. The
+  id is a hash of the compiler version, the optimization level and the paths and
+  contents of the source files that the compiler was given; the synthetic
+  generated sources below are not part of it.
 - `ethdebug_resources.json`: the compilation, and the type objects and pointer
   templates that the programs refer to by name.
 
@@ -173,7 +176,8 @@ What the programs describe:
   compiled from, as byte offsets into the contents in `ethdebug_compilation.json`.
   Code that the compiler generated (entry code, storage helpers, derived
   methods, literal helpers) carries a `code` context pointing to a synthetic
-  compiler-generated source (`solcore:generated/<reason>`) in `compilation.sources`.
+  compiler-generated source (`solcore:generated/<reason>`) in `compilation.sources`,
+  whose `language` is `text` and whose contents name the reason.
   The condition of an `if` is located at the condition, and the jumps that leave
   its arms have no location. A `match` is located at its parts: the scrutinee at
   the scrutinee, the test of a constructor or literal at the pattern of the

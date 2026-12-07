@@ -21,6 +21,12 @@ use types::{Env, TypeTable};
 // The source language controls how a debugger interprets the accompanying text.
 const LANGUAGE: &str = "Core Solidity";
 
+// The `language` of a synthetic generated source. The schema requires the field
+// and describes it as the language that the contents are written in. The contents
+// of a generated source are a label of the reason, in no language, and not Core
+// Solidity, so a debugger must not read them as such: `text` is plain text.
+const GENERATED_LANGUAGE: &str = "text";
+
 /// The types and pointer templates that the programs of one compilation refer
 /// to. Programs name every type by id, so the ids mean something only together
 /// with the table that [`program_json`] filled; write the resources document
@@ -239,7 +245,7 @@ pub fn append_generated_sources(
                 id: next_id,
                 path,
                 contents,
-                language: LANGUAGE,
+                language: GENERATED_LANGUAGE,
             });
             next_id += 1;
         }
