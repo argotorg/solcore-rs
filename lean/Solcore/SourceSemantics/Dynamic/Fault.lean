@@ -485,6 +485,71 @@ theorem excludes_list_fault
 
 end RequirementsProduceEnvironment
 
+/-- The call's signature requirements occur between the selected-result and
+contextual-result coercion requirements, in their original order. -/
+inductive DirectCallSignatureLayout (requirements : List RequirementId)
+    (coercions : List CoercionStep) (signature : List RequirementId) : Prop where
+  | intro {selected contextual : List CoercionStep}
+      (path : coercions = selected ++ contextual)
+      (ids : requirements = coercionRequirementIds selected ++ (signature ++ coercionRequirementIds contextual)) :
+      DirectCallSignatureLayout requirements coercions signature
+
+theorem DirectCallProducesEvidence.signatureLayout {c d ids path goals dict}
+    (run : DirectCallProducesEvidence c d ids path goals dict) :
+    ∃ signature, DirectCallSignatureLayout ids path signature ∧
+      RequirementsProduceEnvironment c d signature goals dict := by
+  cases run with
+  | intro path ids produced => exact ⟨_, .intro path ids, produced⟩
+
+theorem DirectCallSignatureLayout.of_nil_path {ids signature}
+    (layout : DirectCallSignatureLayout ids [] signature) : signature = ids := by
+  cases layout with
+  | intro path ids =>
+    obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp path.symm
+    simpa [coercionRequirementIds] using ids.symm
+
+private theorem DirectCallSignatureLayout.partition_perm {ids path signature}
+    (layout : DirectCallSignatureLayout ids path signature) :
+    ids.Perm (signature ++ coercionRequirementIds path) := by
+  cases layout with
+  | intro steps requirements =>
+    rw [requirements, steps, coercionRequirementIds_append]
+    exact List.perm_append_comm_assoc _ _ _
+
+/-- Moving the boundary between the two coercion paths preserves each
+signature ID's multiplicity, even if occurrence IDs repeat. -/
+theorem DirectCallSignatureLayout.signature_perm {ids path first second}
+    (a : DirectCallSignatureLayout ids path first) (b : DirectCallSignatureLayout ids path second) :
+    first.Perm second :=
+  (List.perm_append_right_iff _).mp (a.partition_perm.symm.trans b.partition_perm)
+
+theorem RequirementsFault.failed_requirement {c d ids goals failed}
+    (fault : RequirementsFault c d ids goals failed) :
+    failed ∈ ids ∧ RequirementUnavailable c d failed := by
+  induction fault with
+  | head missing => exact ⟨.head _, missing⟩
+  | tail _ _ ih => exact ⟨.tail _ ih.1, ih.2⟩
+
+private theorem RequirementsProduceEnvironment.member_excludes_unavailable {c d ids goals dict failed}
+    (produced : RequirementsProduceEnvironment c d ids goals dict) (unique : RequirementIdsUnique c)
+    (member : failed ∈ ids) (unavailable : RequirementUnavailable c d failed) : False := by
+  induction produced with
+  | nil => cases member
+  | cons head _ ih =>
+    cases member with
+    | head => exact head.excludes_unavailable unique unavailable
+    | tail _ rest => exact ih rest
+
+/-- Even with repeated occurrence IDs, two legal cuts leave the same multiset
+of signature IDs. A unique ledger rules out an unavailable member of that multiset. -/
+theorem DirectCallProducesEvidence.excludes_signature_fault {c d ids path goals dict signature failed}
+    (produced : DirectCallProducesEvidence c d ids path goals dict) (unique : RequirementIdsUnique c)
+    (layout : DirectCallSignatureLayout ids path signature) (fault : RequirementsFault c d signature goals failed) :
+    False := by
+  obtain ⟨_, closedLayout, closed⟩ := produced.signatureLayout
+  obtain ⟨member, unavailable⟩ := fault.failed_requirement
+  exact closed.member_excludes_unavailable unique ((layout.signature_perm closedLayout).mem_iff.mp member) unavailable
+
 /-- A valid retained ledger row either closes to concrete assumption-free
 evidence or exposes the exact structural reason why it is unavailable in the
 caller dictionary. -/
@@ -947,6 +1012,7 @@ residualization boundary. Nominal, mapping, and function values remain valid
 source-runtime values even though they cannot cross this narrower boundary. -/
 inductive RuntimeBoundaryRejects : Value → Prop where
   | integer (value : Int) : RuntimeBoundaryRejects (.integer value)
+  | string (bytes : Evm.Bytes) : RuntimeBoundaryRejects (.string bytes)
   | proxy (inner : Ty) : RuntimeBoundaryRejects (.proxy inner)
   | constructed (instantiation : DataConstructorInstantiation)
       (arguments : List Value) :
@@ -1229,6 +1295,19 @@ mutual
           before inner reason after) :
         ExpressionFormFaults program context evidence source environment before
           (.group inner) requirements coercions reason after
+    | stringPrimArguments
+        {context evidence source environment before after op arguments requirements coercions reason}
+        (layout : OrdinaryRequirementLayout requirements coercions [])
+        (children : ExpressionsFault program context evidence source environment before arguments reason after) :
+        ExpressionFormFaults program context evidence source environment before
+          (.stringPrim op arguments) requirements coercions reason after
+    | stringPrimHalts
+        {context evidence source environment before middle after op arguments requirements coercions values reason}
+        (layout : OrdinaryRequirementLayout requirements coercions [])
+        (children : ExpressionsEvaluate program context evidence source environment before arguments values middle)
+        (halt : StringPrim.Halts op values middle reason after) :
+        ExpressionFormFaults program context evidence source environment before
+          (.stringPrim op arguments) requirements coercions reason after
     | tuple
         {context evidence source environment before after elements requirements
           coercions reason}
@@ -1359,10 +1438,11 @@ mutual
           coercions reason after
     | directRequirements
         {context evidence source environment before after callee arguments
-          instantiation requirements coercions argumentValues failed}
+          instantiation requirements coercions argumentValues signature failed}
         (arguments_evaluate : ExpressionsEvaluate program context evidence source
           environment before arguments argumentValues after)
-        (fault : RequirementsFault context evidence requirements
+        (layout : DirectCallSignatureLayout requirements coercions signature)
+        (fault : RequirementsFault context evidence signature
           instantiation.predicates failed) :
         ExpressionFormFaults program context evidence source environment before
           (.call callee arguments (.declaration instantiation)) requirements
@@ -2325,6 +2405,16 @@ mutual
           condition body reason after) :
         StatementFaults program context evidence source environment before id
           reason after
+    /-- An assembly block that ends the call frame by `stop`, `return`, `revert`, `invalid`
+    or `selfdestruct` (`AssemblyHalts`). The heap has the EVM state the block left and the
+    cells the statement began with. -/
+    | assemblyHalts
+        {context evidence source environment before after id node locals block reason}
+        (contains : ContainsStatement source id node)
+        (form_eq : node.form = .assembly locals block)
+        (halts : AssemblyHalts environment before locals block reason after) :
+        StatementFaults program context evidence source environment before id
+          (.halted reason) after
 
   /-- First fault in ordinary statement sequencing. -/
   inductive StatementsFault (program : Program) :
@@ -2825,6 +2915,32 @@ mutual
 end
 
 /-! ## Public outcome closures -/
+
+/-- After the base and key results agree, neither successful mapping-read rule
+can meet the runtime mismatch premise of `indexKeyType`. -/
+theorem ExpressionFormEvaluates.index_excludes_keyType
+    {p c d s env h base index ids path v k keyType valueType entries middle key actual}
+    (success : ExpressionFormEvaluates p c d s env h (.index base index) ids path v k)
+    (base_agrees : ∀ {b m}, ExpressionEvaluates p c d s env h base b m →
+      .mapping keyType valueType entries = b ∧ middle = m)
+    (key_agrees : ∀ {x t}, ExpressionEvaluates p c d s env middle index x t → key = x)
+    (typed : ValueRuntimeType key actual) (mismatch : runtimeType actual ≠ runtimeType keyType) : False := by
+  cases success with
+  | indexFound _ b i guard _ | indexDefault _ b i guard _ _ =>
+    obtain ⟨eq, rfl⟩ := base_agrees b
+    cases eq
+    cases key_agrees i
+    exact mismatch (guard.agrees typed)
+
+/-- A successful direct form excludes the signature-fault constructor with
+any argument result, terminal heap, or structural cut of this occurrence. -/
+theorem ExpressionFormEvaluates.direct_excludes_requirements
+    {p c d s env h callee args inst ids path v k signature failed}
+    (success : ExpressionFormEvaluates p c d s env h (.call callee args (.declaration inst)) ids path v k)
+    (unique : RequirementIdsUnique c) (layout : DirectCallSignatureLayout ids path signature)
+    (fault : RequirementsFault c d signature inst.predicates failed) : False := by
+  cases success with
+  | directCall _ _ _ _ _ _ produced _ => exact produced.excludes_signature_fault unique layout fault
 
 /-- The disjoint tagged closure of successful and faulting expression steps. -/
 inductive ExpressionEvaluatesOutcome (program : Program) :

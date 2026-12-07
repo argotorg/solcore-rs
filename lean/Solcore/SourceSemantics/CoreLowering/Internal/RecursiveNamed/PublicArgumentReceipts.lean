@@ -740,7 +740,7 @@ example (context : SourceSemantics.Context) :
   have meaning : RecursiveNamedPublicDataInputs.Means (.proxy (.comptime .word))
       (.proxy (.comptime .word)) :=
     ⟨.proxy (.comptime .word), by simp only [DataInput.publicValue], .proxy _⟩
-  have impossible := typed.source_hasType (heap := ⟨[]⟩) meaning
+  have impossible := typed.source_hasType (heap := ⟨[], default⟩) meaning
   cases impossible
 
 /-- Matching raw proxy annotations have a genuine structural certificate. -/
@@ -838,7 +838,7 @@ theorem Session.named_value_represents_after
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
     (caller : State (headers rows) (keys compiled)
       ⟨[], [], (RecursiveNamedCatalogPreparedInitialization.store compiled).map Core.Value.type,
-        ⟨[]⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
+        ⟨[], default⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
         SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩)
     (callerHeader : Header compiled (Program.ofChecked compiled.sourceProgram))
     {artifact : Artifact} {before : Session artifact} {issued : Completion artifact} {issuanceFuel : Nat}
@@ -857,7 +857,7 @@ theorem Session.named_value_represents_after
         (.global (CallableNamedReversal.global (CallableNamedMetadata.global
           packet.header.named.specialized input.prepared.available))) callable
         (CallableContract.functionType packet.header.named.signature.parameterType packet.header.named.signature.resultType) ∧
-      Dynamic.ValueHasType callerHeader.function.context ⟨[]⟩
+      Dynamic.ValueHasType callerHeader.function.context ⟨[], default⟩
         (.global (CallableNamedReversal.global (CallableNamedMetadata.global
           packet.header.named.specialized input.prepared.available))) packet.header.named.specialized.function.type := by
   have sameCompiled := Recipe.prepare_compiled prepared
@@ -916,7 +916,7 @@ theorem Session.named_value_represents_after
       .ok (CallableContract.functionType packet.header.named.signature.parameterType packet.header.named.signature.resultType) := by
     rw [sourceType, literal] at projection
     exact projection
-  refine ⟨callable, sourceType ▸ imported, ?_, source_typed packet.sourceAt callerHeader ⟨[]⟩⟩
+  refine ⟨callable, sourceType ▸ imported, ?_, source_typed packet.sourceAt callerHeader ⟨[], default⟩⟩
   have related : CallableIndexedOwnedContextualCellOrigins.FunctionOrigins
       (headers rows) (keys recipe.compiled) bodyRegistry faults []
       ((RecursiveNamedCatalogPreparedInitialization.store recipe.compiled).map Core.Value.type)
@@ -947,7 +947,7 @@ theorem StartAt.named_argument_represents_after
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
     (caller : State (headers rows) (keys compiled)
       ⟨[], [], (RecursiveNamedCatalogPreparedInitialization.store compiled).map Core.Value.type,
-        ⟨[]⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
+        ⟨[], default⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
         SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩)
     (callerHeader : Header compiled (Program.ofChecked compiled.sourceProgram))
     {artifact : Artifact} {before : Session artifact} {issued : Completion artifact} {issuanceFuel : Nat}
@@ -971,7 +971,7 @@ theorem StartAt.named_argument_represents_after
         (.global (CallableNamedReversal.global (CallableNamedMetadata.global
           packet.header.named.specialized input.prepared.available))) callable
         (CallableContract.functionType packet.header.named.signature.parameterType packet.header.named.signature.resultType) ∧
-      Dynamic.ValueHasType callerHeader.function.context ⟨[]⟩
+      Dynamic.ValueHasType callerHeader.function.context ⟨[], default⟩
         (.global (CallableNamedReversal.global (CallableNamedMetadata.global
           packet.header.named.specialized input.prepared.available))) packet.header.named.specialized.function.type := by
   obtain ⟨callable, imported, represented, typed⟩ :=
@@ -990,7 +990,7 @@ theorem StartAt.named_argument_represents
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
     (caller : State (headers rows) (keys compiled)
       ⟨[], [], (RecursiveNamedCatalogPreparedInitialization.store compiled).map Core.Value.type,
-        ⟨[]⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
+        ⟨[], default⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
         SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩)
     (callerHeader : Header compiled (Program.ofChecked compiled.sourceProgram))
     {artifact : Artifact} {before : Session artifact} {issued : Completion artifact} {issuanceFuel : Nat}
@@ -1012,7 +1012,7 @@ theorem StartAt.named_argument_represents
         (.global (CallableNamedReversal.global (CallableNamedMetadata.global
           packet.header.named.specialized input.prepared.available))) callable
         (CallableContract.functionType packet.header.named.signature.parameterType packet.header.named.signature.resultType) ∧
-      Dynamic.ValueHasType callerHeader.function.context ⟨[]⟩
+      Dynamic.ValueHasType callerHeader.function.context ⟨[], default⟩
         (.global (CallableNamedReversal.global (CallableNamedMetadata.global
           packet.header.named.specialized input.prepared.available))) packet.header.named.specialized.function.type := by
   exact StartAt.named_argument_represents_after prepared inputs rows packet member bodyRegistry registry faults profile
@@ -1035,7 +1035,7 @@ theorem StartAt.named_arguments_receiving
       (CallableIndexedOwnedPreparedFiniteNamedInventories.headers rows)
       (CallableIndexedOwnedPreparedBootstrapRootState.keys compiled)
       ⟨[], [], (RecursiveNamedCatalogPreparedInitialization.store compiled).map Core.Value.type,
-        ⟨[]⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
+        ⟨[], default⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
         SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩)
     {artifact : Artifact} {before : Session artifact} {issued : Completion artifact}
     {issuanceFuel : Nat}
@@ -1065,7 +1065,7 @@ theorem StartAt.named_arguments_receiving
       [] ((RecursiveNamedCatalogPreparedInitialization.store compiled).map Core.Value.type)
       header.bindings [.global (CallableNamedReversal.global
         (CallableNamedMetadata.global packet.header.named.specialized input.prepared.available))] native ∧
-    Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ [.global (CallableNamedReversal.global
+    Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ [.global (CallableNamedReversal.global
       (CallableNamedMetadata.global packet.header.named.specialized input.prepared.available))] header.types := by
   have sameCompiled := Recipe.prepare_compiled prepared
   cases sameCompiled
@@ -1370,7 +1370,7 @@ theorem StartAt.mixed_arguments_receiving
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
     (caller : State (headers rows) (keys compiled)
       ⟨[], [], (RecursiveNamedCatalogPreparedInitialization.store compiled).map Core.Value.type,
-        ⟨[]⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
+        ⟨[], default⟩, RecursiveNamedCatalogPreparedInitialization.store compiled,
         SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩)
     {artifact : Artifact} {session : Session artifact}
     {key : SourceCoreIndexedSession.Key} {publicArguments : List SourceCorePublicValues.Value} {fuel : Nat}
@@ -1396,7 +1396,7 @@ theorem StartAt.mixed_arguments_receiving
           bodyRegistry faults profile))
       [] ((RecursiveNamedCatalogPreparedInitialization.store compiled).map Core.Value.type)
       header.bindings arguments native ∧
-    Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ arguments header.types := by
+    Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ arguments header.types := by
   have sameCompiled := Recipe.prepare_compiled prepared
   cases sameCompiled
   have arity := congrArg List.length (header.parameters.symm.trans header.agreement.parameters)
@@ -1415,7 +1415,7 @@ theorem StartAt.mixed_arguments_receiving
       CallableIndexedOwnedContextualCellOrigins.functions (headers rows) (keys recipe.compiled)
         bodyRegistry faults profile) (registry := registry) (mapping := [])
       (world := (RecursiveNamedCatalogPreparedInitialization.store recipe.compiled).map Core.Value.type)
-      (context := header.function.context) (heap := ⟨[]⟩)
+      (context := header.function.context) (heap := ⟨[], default⟩)
       sourceCount nativeCount (by
         intro index binding bindingAt
         have rawAt : (header.bindings.map (fun binding => binding.1.scheme.body))[index]? =
@@ -1432,7 +1432,7 @@ theorem StartAt.mixed_arguments_receiving
             obtain ⟨value, type, valueAt, _typeAt, _projection, represented, typed⟩ :=
               RecursiveNamedPublicMixedDataArgumentReceipts.StartAt.data_argument_represents started
                 (CallableIndexedOwnedContextualCellOrigins.functions (headers rows) (keys recipe.compiled)
-                  bodyRegistry faults profile) registry [] header.function.context ⟨[]⟩ metadata
+                  bodyRegistry faults profile) registry [] header.function.context ⟨[], default⟩ metadata
                 rawRoot publicAt inputTyped meaning
             have typeEq := Except.ok.inj (represented.projection.symm.trans bindingProjected)
             exact ⟨source, value, sourceAt, valueAt, typeEq ▸ represented, typed⟩
@@ -1451,7 +1451,7 @@ theorem StartAt.mixed_arguments_receiving
             obtain ⟨value, _same, _sourceType, valueAt, represented, typed⟩ :=
               RecursiveNamedPublicBuiltinArgumentReceipts.StartAt.builtin_argument_represents_after
                 prepared (headers rows) (keys recipe.compiled) bodyRegistry registry faults profile
-                [] header.function.context ⟨[]⟩ issuance continued started handleValue handleAt
+                [] header.function.context ⟨[], default⟩ issuance continued started handleValue handleAt
             have typeEq := Except.ok.inj (represented.projection.symm.trans bindingProjected)
             exact ⟨_, value, sourceAt, valueAt, typeEq ▸ represented, typed⟩)
   have typesEq : header.bindings.map (fun binding => binding.1.scheme.body) = header.types := by

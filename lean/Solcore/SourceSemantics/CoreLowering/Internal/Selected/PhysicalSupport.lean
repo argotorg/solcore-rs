@@ -1403,16 +1403,16 @@ theorem of_completed
       finalStore = RecursiveNamedCatalogPreparedInitialization.store compiled ∧
       ∃ caller : (CallableIndexedOwnedPhysicalCanonicalState.protocol
           (CallableIndexedOwnedPreparedFiniteNamedInventories.headers rows) (keys compiled) 0).State
-          ⟨[], [], finalStore.map Value.type, ⟨[]⟩, finalStore,
+          ⟨[], [], finalStore.map Value.type, ⟨[], default⟩, finalStore,
             SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
         CallableIndexedOwnedIndirectExpressionHeads.StableRows caller.base.val ∧
         CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked registry functions []
-          (finalStore.map Value.type) ⟨[]⟩ finalStore ∧
+          (finalStore.map Value.type) ⟨[], default⟩ finalStore ∧
         (∀ header, header ∈ CallableIndexedOwnedPreparedFiniteNamedInventories.headers rows →
           (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
             some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
               ((owner compiled).key.locations header))) ∧
-        (∀ context, Dynamic.HeapWellTyped context ⟨[]⟩) := by
+        (∀ context, Dynamic.HeapWellTyped context ⟨[], default⟩) := by
   obtain ⟨valueEq, storeEq, caller, stable, heaps, globals, sourceTyped⟩ :=
     SelectedCompilationBootstrapRootState.of_completed bodyTyping inputs rows accepted distinct functions registry completed
   refine ⟨valueEq, storeEq, ⟨⟨caller, CallableIndexedOwnedPhysicalGlobals.environment_slots compiled⟩,

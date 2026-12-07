@@ -2250,7 +2250,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedFactory fi
     ∃ state : RetainedState support first.call.completion.session [],
       SourceCall support support.actual.header
         (RecursiveStageRegistry.scope stages.sidecar [] support.actual.header.function)
-        ⟨[]⟩ [.word firstValue] (.value (.word zero)) state.heap := by
+        ⟨[], default⟩ [.word firstValue] (.value (.word zero)) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -2456,7 +2456,7 @@ theorem forward_initial {fixture : CompiledFixture} {observed : ObservedFactory 
     {receiver : ObservedReceiver fixture observed} (support : PublicSupports receiver)
     (first : ObservedInitial fixture observed)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap}
-    (trace : SourceCall support support.actual.header invocation ⟨[]⟩ [.word firstValue] (.value (.word zero)) after) :
+    (trace : SourceCall support support.actual.header invocation ⟨[], default⟩ [.word firstValue] (.value (.word zero)) after) :
     InitialForwardAt support first after := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
@@ -2668,7 +2668,7 @@ theorem closed_sequence_meaning (fixture : CompiledFixture) (observed : Observed
       (second : RetainedState support sequence.next.completion.session []),
       SourceCall support support.actual.header
         (RecursiveStageRegistry.scope stages.sidecar [] support.actual.header.function)
-        ⟨[]⟩ [.word firstValue] (.value (.word zero)) first.heap ∧
+        ⟨[], default⟩ [.word firstValue] (.value (.word zero)) first.heap ∧
       SourceCall support support.actual.header
         (RecursiveStageRegistry.scope stages.sidecar [] support.actual.header.function)
         first.heap [.word secondValue] (.value (.word zero)) second.heap ∧

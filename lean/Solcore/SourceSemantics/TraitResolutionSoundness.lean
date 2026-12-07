@@ -98,15 +98,12 @@ theorem toImplSubstitution_applyPredicate
         intro type member
         exact toImplSubstitution_applyType substitution type
 
-/-- Every successful executable typed implementation-head match is validated by
-the independent declarative instantiation relation. -/
-theorem matchImplHead?_sound
-    {rule : ProgramImplRule} {goal : ProgramPredicate}
-    {premises : List ProgramPredicate}
-    (matched : TypedTraitResolution.matchImplHead? rule goal = some premises) :
+/-- An exact replay of the head and ordered premises is a declarative instance. -/
+theorem headMatchCertificate_sound
+    {rule : ProgramImplRule} {goal : ProgramPredicate} {premises : List ProgramPredicate}
+    {substitution : TypedTraitResolution.RuleMatchSubstitution}
+    (certificate : TypedTraitResolution.HeadMatchCertificate rule goal premises substitution) :
     ImplHeadInstantiates rule goal premises := by
-  obtain ⟨substitution, certificate⟩ :=
-    TypedTraitResolution.matchImplHead?_certificate matched
   cases certificate with
   | intro parameters_nodup variables_nodup parameter_domain variable_domain
       head_eq premises_eq =>
@@ -126,6 +123,16 @@ theorem matchImplHead?_sound
         apply List.map_congr_left
         intro predicate member
         rw [toImplSubstitution_applyPredicate]
+/-- Every successful executable typed implementation-head match is validated by
+the independent declarative instantiation relation. -/
+theorem matchImplHead?_sound
+    {rule : ProgramImplRule} {goal : ProgramPredicate}
+    {premises : List ProgramPredicate}
+    (matched : TypedTraitResolution.matchImplHead? rule goal = some premises) :
+    ImplHeadInstantiates rule goal premises := by
+  obtain ⟨substitution, certificate⟩ :=
+    TypedTraitResolution.matchImplHead?_certificate matched
+  exact headMatchCertificate_sound certificate
 
 mutual
 

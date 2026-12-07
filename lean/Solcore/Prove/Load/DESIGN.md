@@ -1,0 +1,130 @@
+# Publishing proof libraries
+
+`solcore --emit-sail` writes a `<library>.sail.json` document for each reachable library.
+Import `Solcore.Prove.Load` to load a `solcore.sail/1` library. The import supplies
+`Sol.Prelude`, built by `solcore_load_prelude`. Import `Solcore.Prove.Std` for
+the shipped `Sol.Std`. Its document is `Solcore/Prove/Std/std.sail.json`.
+
+```lean
+import Solcore.Prove.Std
+
+solcore_load Sol.Main from "main.sail.json" hash "…"
+#solcore_left_out Sol.Main
+#solcore_left_out Sol.Main summary
+```
+
+The path is relative to the Lean file. The loader checks the format, stated hash
+and dependency hashes. A library with no dependency loads on the prelude. A
+library with one dependency loads on that library. Lake tracks the load command,
+so a regenerated document needs its new hash in the command.
+
+## From document to program
+
+`readLibrary` in `Library.lean` is the executable reader. It resolves names to
+declaration IDs in document order across data types, traits, implementations,
+standalone functions and contracts. An implementation method has its
+implementation's ID and its index in that implementation. Missing references and
+malformed declarations are errors. An unsupported form leaves out the affected
+entry with a reason and preserves its allocated identity.
+
+The body reader numbers nodes in preorder and records each requirement at the
+node that owns it. Each statement carries the result type prescribed by
+`StatementHasType`, computed from the enclosing return type and child facts.
+Every loaded body passes `validateSourceGraph`,
+`validateSourceLocalIdentities` and `validateSourceRequirementOwnership`.
+Assembly uses `Evm.Yul.Block.ofJson?`. When the binders through the last
+reference are in scope at `word`, the statement lists that prefix in
+parameter-then-local order and carries the decoded block verbatim. If a gap
+contains an unavailable binder, each reference becomes its position in the
+ordered list of captured cells. A refused block, an out-of-scope reference or a
+reference at a non-word type leaves out its enclosing body with the diagnostic.
+
+The prelude supplies the sum type, the `Str<Self>.fromString` method and
+arity-indexed implementations of `invokable`. A library supplies the additional
+arities its evidence selects, and later libraries reuse them.
+`Solcore.Prove.Load.SourcePrelude` provides `solcore_load_source_prelude` for the
+native typed prefix. Source producers prepare the environment with
+`Frontend.SourcePrelude.prepareEnvironment` and pin the inherited rule order with
+`Load.SourcePrelude.prepareSignatures`. They check bodies with
+`Frontend.SourcePrelude.checkFunctionBody` and publish with `Load.SourcePrelude.publishChecked`.
+The catalog closes written predicates under superclasses and expands their evidence at uses. Types erase
+the comptime marker and retain the parameter, result and binder flags. The body
+reader follows the `means` of source sugar, packs multiple scrutinees into a
+tuple and represents struct projections by field position. An uninitialized
+binder of a single nullary constructor type receives its one value.
+
+Std's opaque `string` is `Ty.string`. A literal supplies UTF-8 bytes to the
+conversion selected by its evidence. Raw strings use identity, std's
+`memory<string>` wraps `allocWord` with its real constructor, and a dictionary
+calls `fromString` with its evidence row. Explicit conversions use the same
+rules. The five bodyless std string intrinsics become ordinary definitions
+after the reader checks the marker, owner, types and parameter flags. Direct
+calls and function values refer to the same numbered body.
+
+## What proofs can name
+
+Both producers call `Load.publish` with a `Fragment` containing a program, public
+names, contract metadata, origins and a dependency pin. The SAIL reader uses
+`Fragment.ofLibrary`. Import `Solcore.Prove.Load.Native` for `publishChecked`,
+which projects `Program.ofChecked` and keeps each method’s pinned resolver rules.
+`canonicalBody` numbers the native occurrence forest in preorder. Its preservation
+proof relates node lookup, child order and ledger ownership to the originals.
+The registry keeps the original positions for diagnostics. A native library and
+its SAIL control can share a library name under distinct Lean namespaces.
+
+Each definition has a namespace derived from its qualified public name. For example,
+`Sol.Std.std.ge` holds `id`, `signature`, and, for the loaded body, `source`,
+`requirements`, `definition` and `numbered`. Quotation shares named identities,
+syntax placeholders and signatures. The kernel checks the declarations. Proofs
+use the constants by reduction and rewriting. Use `readLibrary` for executable
+inspection.
+
+Each library exposes its own `names`, `leftOut` and `contracts : List ContractInfo`.
+A contract also has a named constant such as `Sol.Main.main.MiniERC20.contract`.
+Its fields are in declaration order and carry their types and storage-reference
+function IDs. `fieldIndex?` returns a zero-based position. The table records
+constructor, deploy and runtime functions and the writer's ABI methods with selector,
+signature and payability. A declared fallback records its function ID and payability in
+`contract.fallback`, which is `none` when the contract declares no fallback.
+`sourceFunction?` also finds internal source functions through the writer's qualified
+owner names. For MiniERC20,
+`sourceFunction? "approve"` resolves its function and `methods` contains the
+external `run()` entry. The semantics uses the ordinary functions in the program.
+
+`program` appends `own` to the program of the library below it. `extends` records
+the parent prefix, `sorted` checks the library's numbering, `apart` separates its
+declaration identities from its ancestors, and `distinct` gives uniqueness for catalog and body
+lookups. The prelude's own program is named `program`.
+
+- `solcore_position% F.signature` or `F.definition` gives the position in its
+  library's own list. `ProgramSorted.function?_extend` and the corresponding
+  trait, implementation, data, contract and body lemmas turn a positional read into a
+  successful search.
+- `Load.nodeTerms` takes the name of a loaded `F.source` and returns an array of
+  Lean node terms. `F.numbered.lookupNode?_eq_getElem?` rewrites the semantic
+  lookup at `⟨F.source.owner, i⟩` to `F.source.nodes[i]?`. The typed variants
+  `lookupExpression?` and `lookupStatement?` accept the positional equality.
+- Import `Solcore.Prove.Load.Method` for `solcore_method_index% M.definition`.
+  `MethodIndex.lookup?` reads the implementation, trait, method signature and
+  body at their positions in the defining library's program. Given the indexed
+  equality, the library's `distinct` and an extension, `MethodIndex.methodEntry?_of_extends`
+  rewrites the evaluator's `methodEntry?` in that extension. No condition on
+  the suffix or per-node or per-method lookup theorem is needed at load time.
+
+Import `Solcore.Prove.Load.Admission` for `solcore_certify L` on an ordinary
+load and `#solcore_admission L` for diagnosis. Project loads certify automatically.
+Admission reuses the nearest certified prefix, each body's numbering and the
+whole program's `distinct`. The kernel checks the remaining node forms in
+determinism's fault mode. SAIL omits spans, so a refusal records the occurrence
+and its enclosing source statement. When the source SHA-256 matches the
+document, the diagnostic uses the parsed source to locate the form.
+
+## Remaining limits
+
+The reader reports unrecognized bodyless intrinsics and their uses. Unsupported
+input includes builtin `Str` dictionaries passed outside conversions, unapplied
+methods and constructor values with fields. A lambda needs its function type in
+the document. The reader compares the supplied document hash and supports a
+single dependency chain. The loader tests cover the real
+documents and individual refusals. Execution and typing judgments belong to
+the semantics.

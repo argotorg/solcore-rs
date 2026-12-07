@@ -1,5 +1,7 @@
-import Solcore.Frontend.SourceInference.Resolution
+import Solcore.Frontend.SourceInference.SourceProxy
+import Solcore.Frontend.SourceInference.SourceOperators
 import Solcore.Frontend.WordLiteral
+import Solcore.Frontend.SourceInference.Assembly
 
 /-!
 # Expression and body inference
@@ -1094,19 +1096,6 @@ theorem leadingDotBoolean?_eq_none_of_contextual_success
   | some value =>
       exact absurd success (contextualConstructorCandidate_ne_ok_of_leadingDotBoolean boolean _)
 
-def instantiateDataConstructor
-    (dataType : ProgramDataSignature)
-    (constructor : ProgramDataConstructorSignature)
-    (arguments : List Ty) : DataConstructorInstantiation :=
-  let parameterSubstitution := dataType.parameters.zip arguments
-  {
-    constructor := constructor.id
-    parameterSubstitution
-    payloadTypes := constructor.payloadTypes.map fun type =>
-      TypeSystem.ParameterSubstitution.apply parameterSubstitution type
-    resultType := Ty.nominal dataType.id arguments
-  }
-
 /-- Applying constructor parameters cannot introduce an out-of-range flexible
 variable when both the actual arguments and source payload types are bounded. -/
 theorem instantiateDataConstructor_types_variablesBelow
@@ -1538,7 +1527,7 @@ def qualifiedTraitMethod? (context : Context) (namespacePath : List String) (nam
     Option (ProgramTraitSignature × ProgramTraitMethodSignature) :=
   match namespacePath with
   | [traitName] =>
-      match traitCandidates context traitName with
+      match SourceOperators.traitCandidatesForCall context traitName name with
       | .ok [declaration] =>
           match context.signatures.trait? declaration.id with
           | some signature =>
@@ -1762,18 +1751,6 @@ def arrayLengthOf (array : InferredExpression) (state : State) : Except Error Un
   match (state.resolve array.type).viewElement? with
   | some _ => .ok ()
   | none => .error (.operatorNotSupported "Length" (state.resolve array.type))
-
-/-- Whether the current module sees a data type's constructor of that name: the type is its own,
-or an import makes the constructor visible, as a constructor call or pattern takes it. -/
-def dataConstructorVisibleHere (context : Context) (dataType : ProgramDataSignature)
-    (name : String) : Bool :=
-  decide (dataType.id.moduleId = context.scope.currentModule) ||
-    match buildProgramImports context.environment context.scope.currentModule with
-    | .error _ => false
-    | .ok visibility =>
-        match visibility.constructorVisibilityForDeclaration? dataType.id with
-        | some (.visible names) => names.contains name
-        | _ => false
 
 /-- The field a read names on a struct type, as upstream's `infer_struct_field`: the type is a data
 type of the program whose one constructor has field names and is visible here, the field is the
@@ -3358,9 +3335,210 @@ theorem callArgumentHints_frame {context : Context} {callee : Syntax.Expr} {arit
     | exact traitMethodArgumentHints_frame hinted
     | cases hinted
 
+/-- Statement features are selected once for the mutually recursive body checker.
+Existing compiler calls use the ordinary profile. -/
+class StatementInferenceProfile where
+  sourceAssemblyAndLocals : Bool
+
+@[reducible] instance compilerStatements : StatementInferenceProfile := ⟨false⟩
+
+@[simp, grind =] theorem compilerStatements_disabled :
+    compilerStatements.sourceAssemblyAndLocals = false := rfl
+
+private def sourceTypeArgs? (context : Context) (item : SourceTypeItem) (type : Ty) : Option (List Ty) := do
+  let (head, args) ← nominalTypeParts? type
+  let d ← item.declaration? context.environment
+  guard (d.id == head)
+  return args
+
+@[reducible] private def compilerFallback [p : StatementInferenceProfile] (context : Context) : Bool :=
+  !(p.sourceAssemblyAndLocals && context.environment.profile == .fullSource)
+
+/-- Named comparisons resolve in the module's ordinary function namespace. They keep
+their boolean result constraint even when a caller supplies another expected type. -/
+@[reducible] private def operatorFunctions [p : StatementInferenceProfile] (context : Context)
+    (name : String) : Except Error (List ProgramFunctionSignature) :=
+  if compilerFallback context then functionsNamed context name
+  else do
+    let candidates ← functionsNamed context name
+    if candidates.isEmpty then throw (.noMatchingOverload name [])
+    return candidates
+
+@[reducible] private def qualifiedBodyFunctions [p : StatementInferenceProfile] (context : Context)
+    (path : List String) (name : String) :=
+  if !compilerFallback context && path == ["$std"] then
+    pure (some (signaturesForDeclarations context (context.environment.standardFunction? ["std"] name).toList))
+  else qualifiedFunctionsNamed context path name
+
+theorem compiler_operatorFunctions (context name) :
+    @operatorFunctions compilerStatements context name = functionsNamed context name := rfl
+
+theorem compiler_qualifiedBodyFunctions (context path name) :
+    @qualifiedBodyFunctions compilerStatements context path name = qualifiedFunctionsNamed context path name := rfl
+
+theorem compiler_fallback (context) : @compilerFallback compilerStatements context = true := rfl
+
+/-- The optional key constraint and element reference of a storage mapping or array. -/
+private def storageIndexType? (context : Context) (type : Ty) : Option (Option Ty × Ty) := do
+  let (head, [collection]) ← nominalTypeParts? type | none
+  let storage ← SourceTypeItem.storage.declaration? context.environment
+  guard (head == storage.id)
+  match sourceTypeArgs? context .mapping collection with
+  | some [key, value] => return (some key, Ty.nominal head [value])
+  | _ =>
+    let [value] ← sourceTypeArgs? context .array collection | none
+    return (none, Ty.nominal head [value])
+
+/-- Select a compound getter and setter after binding the collection and key. A storage
+place loads and stores the same slot. A general collection reads via RValueIdxAccess and
+passes its saved LValueIdxAccess reference to Assign. -/
+@[reducible] def sourceUpdateCall [p : StatementInferenceProfile] (context : Context) (state : State)
+    (callee : Syntax.Expr) (args : Syntax.DelimitedList Syntax.Expr) :=
+  let original := (callee, args)
+  if p.sourceAssemblyAndLocals && context.environment.profile == .fullSource then Id.run do
+    let some (["$update"], op) := calleeQualifiedIdentifier? callee | return original
+    let [base, second, third] := args.elements | return original
+    let some name := calleeIdentifier? base | return original
+    let some binder := state.lookupBinder? name | return original
+    let storage := (storageIndexType? context (state.resolve binder.scheme.body)).isSome
+    let (qualifier, name, operands) := if op == "load" then
+        if storage then ("$stdTrait.CanStore", "load", [third])
+        else ("$index.read", "lookup", [base, second])
+      else if storage then ("$stdTrait.CanStore", "store", [second, third])
+      else ("$std", "assignRef", [second, third])
+    let span := callee.span
+    let receiver : Syntax.Expr := ⟨span, .identifier ⟨span, qualifier⟩⟩
+    return (⟨span, .field receiver span ⟨span, name⟩⟩, {args with elements := operands})
+  else original
+
+theorem compiler_sourceUpdateCall (context state callee args) :
+    @sourceUpdateCall compilerStatements context state callee args = (callee, args) := rfl
+
+/-- A generated indexed access uses the actual std helper, even under selective imports.
+The reference result of a storage index is fixed by its collection. Its loaded value
+is independently determined by CanStore. -/
+private def sourceIndexCall (context : Context) (source callee : Syntax.Expr) (id : ExpressionId)
+    (mode : String) (args : List InferredExpression) (expected : Option Ty) (state : State) :
+    Except Error (InferredExpression × State) := do
+  let [base, key] := args | throw (.unsupportedExpression "indexed access arity")
+  let baseType := state.resolve base.type
+  unless (nominalTypeParts? baseType).isSome do
+    throw (.unsupportedExpression "index requires a collection")
+  let memoryArray := ((sourceTypeArgs? context .memory baseType).bind List.head?).any fun t =>
+    (sourceTypeArgs? context .dynArray t).isSome
+  if mode == "$index.compound" && (memoryArray || baseType.viewElement?.isSome) then
+    throw (.unsupportedExpression "compound assignment to a memory array")
+  let storageElement := storageIndexType? context baseType
+  let state ← match storageElement.bind Prod.fst with
+    | some keyType => unify state key.type keyType
+    | none => pure state
+  let reference := mode == "$index.ref" || mode == "$index.compound" || storageElement.isSome
+  let load := mode == "$index.read" && storageElement.isSome
+  let name := if reference then "lidx" else "ridx"
+  let some decl := context.environment.standardFunction? ["std"] name | throw (.noMatchingOverload name [])
+  let candidates := signaturesForDeclarations context [decl]
+  let (callId, state) := if load then state.allocateExpressionId else (id, state)
+  let hint := (storageElement.map Prod.snd).orElse fun _ => expected
+  let attempt ← selectFunctionCandidateFrom context name candidates args
+    (relevantIntegerLiterals state 0 args) callId hint state
+  let (ref, state) := recordSelectedCall source callee name args attempt
+  if load then
+    let some (trait, method) := qualifiedTraitMethod? context ["$stdTrait.CanStore"] "load"
+      | throw (.noMatchingOverload "CanStore.load" [])
+    recordTraitMethodCall context source id trait method [ref] expected state
+  else
+    let state ← match expected with
+      | none => pure state
+      | some t => unify state ref.type t
+    return (ref, state)
+
+def qualifiedSourceMethod [p : StatementInferenceProfile] (context : Context)
+    (source callee : Syntax.Expr) (id : ExpressionId) (tr : ProgramTraitSignature)
+    (m : ProgramTraitMethodSignature) (args : List InferredExpression) (expected : Option Ty) (state : State) :
+    Except Error (InferredExpression × State) :=
+  do
+    if p.sourceAssemblyAndLocals && context.environment.profile == .fullSource then
+      if let some ([mode], name) := calleeQualifiedIdentifier? callee then
+        if mode.startsWith "$index." then
+          return ← sourceIndexCall context source callee id mode args expected state
+        if (mode == "$operator.Eq" && name == "eq") || (mode == "$operator.Ord" && name == "gt") then
+          let state ← match expected with
+            | none => pure state
+            | some t => unify state .bool t
+          return ← recordTraitMethodCall context source id tr m args (some .bool) state
+    recordTraitMethodCall context source id tr m args expected state
+
+@[simp] theorem compiler_qualifiedSourceMethod (context source callee id tr m args expected state) :
+    @qualifiedSourceMethod compilerStatements context source callee id tr m args expected state =
+      recordTraitMethodCall context source id tr m args expected state := rfl
+
+/-- Called after struct projection has had first choice, including a real field called
+`length`. A source-owned collection uses its declared Length method. -/
+def collectionLength [p : StatementInferenceProfile] (context : Context)
+    (source : Syntax.Expr) (id : ExpressionId) (base : InferredExpression)
+    (expected : Option Ty) (state : State) : Except Error (InferredExpression × State) := do
+  if p.sourceAssemblyAndLocals && context.environment.profile == .fullSource then
+    let some (trait, method) := qualifiedTraitMethod? context ["$stdTrait.Length"] "length"
+      | throw (.noMatchingOverload "Length.length" [])
+    recordTraitMethodCall context source id trait method [base] expected state
+  else
+    arrayLengthOf base state
+    recordExpressionWithExpected context source id (.fixed .uint256) (.arrayLength base.id) [] expected state
+
+@[simp] theorem compiler_collectionLength (context source id base expected state) :
+    @collectionLength compilerStatements context source id base expected state =
+      (do arrayLengthOf base state
+          recordExpressionWithExpected context source id (.fixed .uint256) (.arrayLength base.id)
+            [] expected state) := rfl
+
+def singletonInitializer (context : Context) (type : Ty) (span : Syntax.SourceSpan) (state : State) :
+    Option ExpressionId × State := Id.run do
+  let some (head, args) := nominalTypeParts? type | return (none, state)
+  let some dataType := context.signatures.dataType? head | return (none, state)
+  let [ctor] := dataType.constructors | return (none, state)
+  unless ctor.payloadTypes.isEmpty && args.length == dataType.parameters.length do return (none, state)
+  let inst : DataConstructorInstantiation := ⟨ctor.id, dataType.parameters.zip args, [], type⟩
+  let (id, state) := state.allocateExpressionId
+  return (some id, state.recordNode (.expression {id, span, type, form := .constructor inst []}))
+
+def annotatedLocal [p : StatementInferenceProfile] (context : Context) (type : Ty)
+    (span : Syntax.SourceSpan) (state : State) : Ty × Option ExpressionId × State :=
+  (type, if p.sourceAssemblyAndLocals then singletonInitializer context type span state else (none, state))
+
+def bareLocal [p : StatementInferenceProfile] (name : String) (state : State) :
+    Except Error (Ty × Option ExpressionId × State) :=
+  if p.sourceAssemblyAndLocals then
+    let (type, state) := state.fresh
+    pure (type, none, state)
+  else throw (.missingInitializer name)
+
+def generalizeBinding [p : StatementInferenceProfile] (init : Option Syntax.Expr)
+    (state : State) (locals : TypeSystem.Environment) (start : Nat) (type : Ty) (name : String := "") : GeneralizedValue :=
+  if p.sourceAssemblyAndLocals && (init.isNone || name.startsWith "$place") then ⟨.mono type, []⟩
+  else generalizeValue state locals start type
+
+def inferAssembly [p : StatementInferenceProfile] (fuel : Nat) (id : StatementId)
+    (span : Syntax.SourceSpan) (ss : List Syntax.YulStmt) (state : State) : Except Error StatementResult :=
+  if p.sourceAssemblyAndLocals then do
+    let (form, type, state) ← NativeAssembly.infer fuel ss state
+    return ⟨id, type, true, false, state.recordNode (.statement ⟨id, span, .unit, form⟩)⟩
+  else .error (.unsupportedStatement "assembly")
+
+@[simp, grind =] theorem compiler_inferAssembly (fuel id span ss state) :
+    @inferAssembly compilerStatements fuel id span ss state = .error (.unsupportedStatement "assembly") := rfl
+
+@[simp, grind =] theorem compiler_annotatedLocal (context type span state) :
+    @annotatedLocal compilerStatements context type span state = (type, none, state) := rfl
+
+@[simp, grind =] theorem compiler_bareLocal (name state) :
+    @bareLocal compilerStatements name state = .error (.missingInitializer name) := rfl
+
+@[simp, grind =] theorem compiler_generalizeBinding (init state locals start type) (name : String := "") :
+    @generalizeBinding compilerStatements init state locals start type name = generalizeValue state locals start type := rfl
+
 mutual
 
-  def inferExprFuel (fuel : Nat) (context : Context)
+  def inferExprFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context)
       (expression : Syntax.Expr) (expected : Option Ty) (state : State) :
       Except Error (InferredExpression × State) :=
     match fuel with
@@ -3415,7 +3593,7 @@ mutual
             relevantIntegerLiterals state integerLiteralStart [operand]
           match unaryOperatorDispatch operator.value with
           | .function name =>
-              match ← functionsNamed context name with
+              match ← operatorFunctions context name with
               | [] =>
                   match operatorBuiltin? context
                       (unaryCallsFunctionInScope operator.value) name with
@@ -3465,7 +3643,7 @@ mutual
             relevantIntegerLiterals state integerLiteralStart [left, right]
           match binaryOperatorDispatch operator.value with
           | .function name =>
-              match ← functionsNamed context name with
+              match ← operatorFunctions context name with
               | [] =>
                   match operatorBuiltin? context
                       (binaryCallsFunctionInScope operator.value) name with
@@ -3558,6 +3736,9 @@ mutual
             (.lambda parameters (state.resolve resultType)
               bodyResult.statements) [] expected state
       | .call callee arguments => do
+          let effective := sourceUpdateCall context state callee arguments
+          let callee := effective.1
+          let arguments := effective.2
           let constructorCandidates ←
             constructorCalleeCandidates context state callee
           match constructorCandidates with
@@ -3622,7 +3803,7 @@ mutual
                               pure <| recordIndirectCall expression calleeResult
                                 arguments result
                   | none =>
-                      match ← qualifiedFunctionsNamed context namespacePath name with
+                      match ← qualifiedBodyFunctions context namespacePath name with
                       | some candidates =>
                           let displayName :=
                             String.intercalate "." (namespacePath ++ [name])
@@ -3644,10 +3825,10 @@ mutual
                               -- std's, since Lean has none of std's declarations.
                               match qualifiedTraitMethod? context namespacePath name with
                               | some (signature, method) =>
-                                  recordTraitMethodCall context expression id signature method
+                                  qualifiedSourceMethod context expression callee id signature method
                                     arguments expected state
                               | none =>
-                                  match typedefCall? namespacePath name with
+                                  match (if compilerFallback context then typedefCall? namespacePath name else none) with
                                   | some call =>
                                       let function ← typedefFunction call arguments
                                         expected state
@@ -3655,16 +3836,16 @@ mutual
                                         function.spelling function arguments id expected
                                         state
                                   | none =>
-                                      if lengthCall namespacePath name then
+                                      if compilerFallback context && lengthCall namespacePath name then
                                         let array ← arrayLengthArgument arguments state
                                         recordExpressionWithExpected context expression id
                                           (.fixed .uint256) (.arrayLength array.id) []
                                           expected state
-                                      else if loadCall namespacePath name then
+                                      else if compilerFallback context && loadCall namespacePath name then
                                         let loaded ← memrefLoadArgument arguments state
                                         recordExpressionWithExpected context expression id
                                           loaded.2 (.memrefLoad loaded.1.id) [] expected state
-                                      else if storeCall namespacePath name then
+                                      else if compilerFallback context && storeCall namespacePath name then
                                         let stored ← memrefStoreArguments arguments state
                                         let state ← unify state stored.2.1.type stored.2.2
                                         recordExpressionWithExpected context expression id
@@ -3699,12 +3880,12 @@ mutual
                                       recordTraitMethodCall context expression id signature method
                                         arguments expected state
                                   | none =>
-                                      if toArrayCall name then
+                                      if compilerFallback context && toArrayCall name then
                                         let copied ← sliceCopyArgument arguments state
                                         recordExpressionWithExpected context expression id
                                           (Ty.array copied.2) (.toArray copied.2 copied.1.id) []
                                           expected state
-                                      else if lidxCall name then
+                                      else if compilerFallback context && lidxCall name then
                                         let reference ← elementRefArguments arguments state
                                         recordExpressionWithExpected context expression id
                                           (Ty.memref reference.2.2)
@@ -3758,8 +3939,9 @@ mutual
                 (.reference name.value (.builtinBoolean value)) [] expected state
       | .proxy _ sourceType => do
           let inner ← resolveSourceType context sourceType
-          recordExpressionWithExpected context expression id (.proxy inner)
-            (.proxy inner) [] expected state
+          let witness ← resolveProxyWitness context inner (expected.map state.resolve)
+          recordExpressionWithExpected context expression id (witness.type inner)
+            (witness.form inner) [] expected state
       | .index base _ index => do
           let (base, state) ← inferExprFuel fuel context base none state
           match (state.resolve base.type).viewElement? with
@@ -3816,9 +3998,7 @@ mutual
                               (.member value.id name.value index) [] expected state
                         | none =>
                             if name.value == "length" then do
-                              arrayLengthOf value state
-                              recordExpressionWithExpected context expression id
-                                (.fixed .uint256) (.arrayLength value.id) [] expected state
+                              collectionLength context expression id value expected state
                             else .error (.unsupportedExpression "field")
                       else .error (.unsupportedExpression "field")
           | _ => throw (.ambiguousConstructor [] name.value
@@ -3929,7 +4109,7 @@ mutual
       -- The parser's recovery nodes.
       | _ => .error (.unsupportedExpression "parser recovery")
 
-  def inferExprsFuel (fuel : Nat) (context : Context) :
+  def inferExprsFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context) :
       List Syntax.Expr → State →
         Except Error (List InferredExpression × State)
     | expressions, state =>
@@ -3945,7 +4125,7 @@ mutual
               inferExprsFuel fuel context rest state
             pure (expression :: expressions, state)
 
-  def inferConstructorArgumentsFuel (fuel : Nat) (context : Context) :
+  def inferConstructorArgumentsFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context) :
       List Syntax.Expr → List Ty → State →
         Except Error (List InferredExpression × State)
     | [], [], state => pure ([], state)
@@ -3957,7 +4137,7 @@ mutual
         pure (expression :: expressions, state)
     | _, _, _ => throw .nestingLimit
 
-  def inferConstructorApplicationFuel (fuel : Nat) (context : Context)
+  def inferConstructorApplicationFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context)
       (source : Syntax.Expr) (id : ExpressionId)
       (instantiation : DataConstructorInstantiation)
       (arguments : List Syntax.Expr) (expected : Option Ty) (state : State) :
@@ -3978,7 +4158,7 @@ mutual
   rooted at a monomorphic local and may traverse mapping indexes, memory array
   elements and struct fields; every index expression is inferred exactly once
   and retained by occurrence identity. -/
-  def inferPlaceFuel (fuel : Nat) (context : Context)
+  def inferPlaceFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context)
       (target : Syntax.Expr) (state : State) :
       Except Error (PlaceResolution × State) :=
     match fuel with
@@ -4027,7 +4207,7 @@ mutual
               type := member
             }, state)
 
-  def inferAssignedValueFuel (fuel : Nat) (context : Context)
+  def inferAssignedValueFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context)
       (target : Syntax.Expr) (operator : Syntax.ValueAssignOp)
       (value : Syntax.Expr) (state : State) :
       Except Error (AssignmentResolution × InferredExpression × State) := do
@@ -4046,7 +4226,7 @@ mutual
     pure ({ target := { target with type := state.resolve target.type } }, value,
       state)
 
-  def inferForItemFuel (fuel : Nat) (context : Context)
+  def inferForItemFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context)
       (item : Syntax.ForItem) (state : State) :
       Except Error (ForItemForm × State) :=
     match fuel with
@@ -4057,9 +4237,9 @@ mutual
             let requirementStart := state.nextRequirement
             let (valueType, initializerId, state) ←
               match sourceType, initializer with
-              | none, none => throw (.missingInitializer name.value)
+              | none, none => bareLocal name.value state
               | some sourceType, none =>
-                  pure ((← resolveSourceType context sourceType), none, state)
+                  pure (annotatedLocal context (← resolveSourceType context sourceType) name.span state)
               | none, some initializer => do
                   let (initializer, state) ←
                     inferExprFuel fuel context initializer none state
@@ -4073,7 +4253,7 @@ mutual
               state.binderEnvironment.apply state.inference.substitution
             let valueType := state.resolve valueType
             let generalized :=
-              generalizeValue state locals requirementStart valueType
+              generalizeBinding initializer state locals requirementStart valueType name.value
             let (binder, state) := ({ state with locals }).allocateBinder
               name.value generalized.scheme (some name.span)
               (schemeRequirements := generalized.requirements)
@@ -4093,7 +4273,7 @@ mutual
               target := { target with type := state.resolve target.type }
             }, state)
 
-  def inferForItemsFuel (fuel : Nat) (context : Context) :
+  def inferForItemsFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context) :
       List Syntax.ForItem → State → Except Error InferredForItems
     | [], state => pure { items := [], state }
     | item :: items, state => do
@@ -4101,7 +4281,7 @@ mutual
         let tail ← inferForItemsFuel fuel context items state
         pure { items := item :: tail.items, state := tail.state }
 
-  def inferMatchCasesFuel (fuel : Nat) (context : Context)
+  def inferMatchCasesFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context)
       (scrutineeType expectedReturn : Ty) (outerScope : LexicalScope) :
       List Syntax.MatchCase → State → Except Error MatchCasesResult
     | cases, state =>
@@ -4135,7 +4315,7 @@ mutual
               state := tail.state
             }
 
-  def inferStatementFuel (fuel : Nat) (context : Context)
+  def inferStatementFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context)
       (statement : Syntax.Statement) (expectedReturn : Ty) (state : State) :
       Except Error StatementResult :=
     match fuel with
@@ -4147,9 +4327,9 @@ mutual
           let requirementStart := state.nextRequirement
           let (valueType, initializerId, state) ←
             match sourceType, initializer with
-            | none, none => throw (.missingInitializer name.value)
+            | none, none => bareLocal name.value state
             | some sourceType, none =>
-                pure ((← resolveSourceType context sourceType), none, state)
+                pure (annotatedLocal context (← resolveSourceType context sourceType) name.span state)
             | none, some initializer => do
                 let (initializer, state) ←
                   inferExprFuel fuel context initializer none state
@@ -4163,7 +4343,7 @@ mutual
             state.binderEnvironment.apply state.inference.substitution
           let valueType := state.resolve valueType
           let generalized :=
-            generalizeValue state locals requirementStart valueType
+            generalizeBinding initializer state locals requirementStart valueType name.value
           let (binder, state) := ({ state with locals }).allocateBinder
             name.value generalized.scheme (some name.span)
             (schemeRequirements := generalized.requirements)
@@ -4424,7 +4604,7 @@ mutual
             sawReturn := false
             state
           }
-      | .assembly .. => .error (.unsupportedStatement "assembly")
+      | .assembly ss => inferAssembly fuel id statement.span ss state
       | .breakStmt =>
           if context.loopDepth = 0 then
             throw (.controlOutsideLoop "break")
@@ -4461,7 +4641,7 @@ mutual
             }
       | .error => .error (.unsupportedStatement "parser recovery")
 
-  def inferStatementsFuel (fuel : Nat) (context : Context) :
+  def inferStatementsFuel [profile : StatementInferenceProfile] (fuel : Nat) (context : Context) :
       List Syntax.Statement → Ty → State → Except Error BlockResult
     | statements, expectedReturn, state =>
       match fuel with
@@ -4620,7 +4800,7 @@ theorem inferExprFuel_success_fieldRead_facts
                 | none =>
                     simp only [field] at success
                     by_cases lengthName : (name.value == "length") = true
-                    · simp only [lengthName, ↓reduceIte] at success
+                    · simp only [lengthName, ↓reduceIte, compiler_collectionLength, bind, Except.bind] at success
                       cases checked : arrayLengthOf baseResult baseState with
                       | error error => simp [checked] at success
                       | ok _ =>

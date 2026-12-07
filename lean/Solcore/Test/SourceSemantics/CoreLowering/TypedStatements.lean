@@ -110,7 +110,7 @@ private theorem valid : CompatibleExpressionLiterals.ContextValid [] context [] 
     · intro goal evidence found; cases found
     · intro predicate member; cases member
 private theorem unique : NodeOccurrencesUnique source := by cbv; decide
-private theorem sourceTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[]⟩ (id 2) (.value (.integer 7)) ⟨[]⟩ :=
+private theorem sourceTrace : Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[], default⟩ (id 2) (.value (.integer 7)) ⟨[], default⟩ :=
   BuiltinCalls.source_intro (checked := checked) (type := .integer) ⟨by cbv, rfl, rfl, rfl, rfl⟩ rfl
     (.apply (.cons (.intro (lookupExpression?_sound (node := literalNode) (by rfl))
       (.literal rfl (.word (numericLiteralValue?_sound (by rfl)))) .nil) .nil) (.value (.builtin (.wordToInteger (Word.ofNatModulo 7)))))
@@ -126,9 +126,9 @@ theorem accepted_preserves (native : SourceCoreGeneralFunctions.CallableContext)
     ∃ value finalStore finalMap finalWorld,
       Evaluates actual [] (code.expression.rename Renaming.id) value finalStore ∧
       FunctionCalls.ResultRepresents model finalMap finalWorld .integer code.type faults (.value (.integer 7)) value ∧
-      GenericHeap.HeapRepresents model finalMap finalWorld ⟨[]⟩ finalStore ∧
+      GenericHeap.HeapRepresents model finalMap finalWorld ⟨[], default⟩ finalStore ∧
       LocationMap.Extends [] finalMap ∧ WorldExtends [] finalWorld ∧
-      AdministrativePreserved [] [] finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ ⟨[]⟩ :=
+      AdministrativePreserved [] [] finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ ⟨[], default⟩ :=
   BuiltinCalls.Typed.preserves (values := values) (faults := faults) (node := callNode) functions (.refl _) faithful functionLeaves functionTypes program [] valid unique
     (by intros; trivial) (by intros; trivial) (certified native descriptor accepted) (by cbv)
     (.nil .nil) (.empty) .nil (by intro _ _ absent; cases absent) typed sourceTrace
@@ -142,11 +142,11 @@ theorem accepted_reflects (native : SourceCoreGeneralFunctions.CallableContext)
     (typed : RuntimeEnvironmentHasTypes [] actual actualContext ambient.definitions)
     (completed : Evaluates actual [] (code.expression.rename Renaming.id) value finalStore) :
     ∃ outcome after finalMap finalWorld,
-      Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[]⟩ (id 2) outcome after ∧
+      Dynamic.ExpressionEvaluatesOutcome program context [] source [] ⟨[], default⟩ (id 2) outcome after ∧
       FunctionCalls.ResultRepresents model finalMap finalWorld .integer code.type faults outcome value ∧
       GenericHeap.HeapRepresents model finalMap finalWorld after finalStore ∧
       LocationMap.Extends [] finalMap ∧ WorldExtends [] finalWorld ∧
-      AdministrativePreserved [] [] finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ after :=
+      AdministrativePreserved [] [] finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ after :=
   BuiltinCalls.Typed.reflects (values := values) (node := callNode) (faults := faults) functions (.refl _) faithful functionLeaves functionTypes program [] valid
     (by intros; trivial) (by intros; trivial) (certified native descriptor accepted) (by cbv)
     (.nil .nil) (.empty) .nil (by intro _ _ absent; cases absent) typed completed
@@ -730,8 +730,8 @@ private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def context : SourceSemantics.Context := (SourceSemantics.Context.ofSignatures signatures).withLocal binder.id binder.scheme
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
 private def environment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def before : Dynamic.Heap := ⟨[{type := .bool, value := none}]⟩
-private def after : Dynamic.Heap := ⟨[{type := .bool, value := some (.bool true)}]⟩
+private def before : Dynamic.Heap := ⟨[{type := .bool, value := none}], default⟩
+private def after : Dynamic.Heap := ⟨[{type := .bool, value := some (.bool true)}], default⟩
 private theorem unique : NodeOccurrencesUnique source := by cbv; decide
 private theorem booleanTyped : ExpressionHasType source context expression .bool := by
   have admissible : TypeAdmissible context .bool := .bool (by
@@ -982,8 +982,8 @@ private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def context : SourceSemantics.Context := (SourceSemantics.Context.ofSignatures signatures).withLocal binder.id binder.scheme
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
 private def environment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def before : Dynamic.Heap := ⟨[{type := .bool, value := none}]⟩
-private def after : Dynamic.Heap := ⟨[{type := .bool, value := some (.bool true)}]⟩
+private def before : Dynamic.Heap := ⟨[{type := .bool, value := none}], default⟩
+private def after : Dynamic.Heap := ⟨[{type := .bool, value := some (.bool true)}], default⟩
 private theorem unique : NodeOccurrencesUnique source := by cbv; decide
 private theorem booleanTyped : ExpressionHasType source context expression .bool := by
   have admissible : TypeAdmissible context .bool := .bool (by
@@ -1224,8 +1224,8 @@ private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def context : SourceSemantics.Context := (SourceSemantics.Context.ofSignatures signatures).withLocal binder.id binder.scheme
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
 private def environment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def before : Dynamic.Heap := ⟨[{type := .bool, value := none}]⟩
-private def after : Dynamic.Heap := ⟨[{type := .bool, value := some (.bool true)}]⟩
+private def before : Dynamic.Heap := ⟨[{type := .bool, value := none}], default⟩
+private def after : Dynamic.Heap := ⟨[{type := .bool, value := some (.bool true)}], default⟩
 private theorem unique : NodeOccurrencesUnique source := by cbv; decide
 private theorem booleanTyped : ExpressionHasType source context expression .bool := by
   have admissible : TypeAdmissible context .bool := .bool (by
@@ -1500,9 +1500,9 @@ private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def context : SourceSemantics.Context := (SourceSemantics.Context.ofSignatures signatures).withLocal binder.id binder.scheme
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
 private def environment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def before : Dynamic.Heap := ⟨[{type := .word, value := some (.word Word.zero)}]⟩
-private def middle : Dynamic.Heap := ⟨[{type := .word, value := some (.word Word.zero.bitNot)}]⟩
-private def after : Dynamic.Heap := ⟨[{type := .word, value := some (.word Word.zero.bitNot.bitNot)}]⟩
+private def before : Dynamic.Heap := ⟨[{type := .word, value := some (.word Word.zero)}], default⟩
+private def middle : Dynamic.Heap := ⟨[{type := .word, value := some (.word Word.zero.bitNot)}], default⟩
+private def after : Dynamic.Heap := ⟨[{type := .word, value := some (.word Word.zero.bitNot.bitNot)}], default⟩
 private theorem unique : NodeOccurrencesUnique source := by cbv; decide
 private theorem booleanTyped : ExpressionHasType source context expression .bool := by
   have admissible : TypeAdmissible context .bool := .bool (by
@@ -1533,12 +1533,12 @@ private theorem syntaxTree (mode : Bool) : TypedImperativeFor.UnarySyntax source
 
 private theorem sourceFlipped (value : Word) : Dynamic.SourcePlaceSnapshotUpdate program context [] source
     (Dynamic.BitNotAssignmentApplies .word)
-    environment ⟨[{type := .word, value := some (.word value)}]⟩ assignment.target (.word value.bitNot)
-      ⟨[{type := .word, value := some (.word value.bitNot)}]⟩ := by
+    environment ⟨[{type := .word, value := some (.word value)}], default⟩ assignment.target (.word value.bitNot)
+      ⟨[{type := .word, value := some (.word value.bitNot)}], default⟩ := by
   rw [Dynamic.BitNotAssignmentApplies.eq_word]
-  have read : Dynamic.Heap.Reads ⟨[{type := .word, value := some (.word value)}]⟩ ⟨0⟩
+  have read : Dynamic.Heap.Reads ⟨[{type := .word, value := some (.word value)}], default⟩ ⟨0⟩
       {type := .word, value := some (.word value)} := .intro .head
-  refine .intro (selectedHeap := ⟨[{type := .word, value := some (.word value)}]⟩) (target := ⟨⟨0⟩, .word, .word, [], some (.word value)⟩) ?_ ?_
+  refine .intro (selectedHeap := ⟨[{type := .word, value := some (.word value)}], default⟩) (target := ⟨⟨0⟩, .word, .word, [], some (.word value)⟩) ?_ ?_
   · exact Dynamic.SourcePlaceResolves.intro (place := assignment.target) (environment := environment) .head read .nil read .initialized .nil
   · exact .intro read rfl .initialized (.leaf (.word value)) (.intro read .head)
 
@@ -1918,11 +1918,11 @@ private def sourceEnvironment : Dynamic.Environment := [(inputBinder.id, ⟨0⟩
 private def environment1 : Dynamic.Environment := ((binder 1).id, ⟨1⟩) :: sourceEnvironment
 private def environment2 : Dynamic.Environment := ((binder 2).id, ⟨2⟩) :: environment1
 private def environment3 : Dynamic.Environment := ((binder 3).id, ⟨3⟩) :: environment2
-private def sourceHeap : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩]⟩
-private def initializedHeap : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping .bool .bool []), none⟩]⟩
-private def heap1 : Dynamic.Heap := ⟨initializedHeap.cells ++ [⟨.bool, some (.bool false), none⟩]⟩
-private def heap2 : Dynamic.Heap := ⟨heap1.cells ++ [⟨.bool, none, none⟩]⟩
-private def heap3 : Dynamic.Heap := ⟨heap2.cells ++ [⟨.bool, some (.bool false), none⟩]⟩
+private def sourceHeap : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩], default⟩
+private def initializedHeap : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping .bool .bool []), none⟩], default⟩
+private def heap1 : Dynamic.Heap := { initializedHeap with cells := initializedHeap.cells ++ [⟨.bool, some (.bool false), none⟩] }
+private def heap2 : Dynamic.Heap := { heap1 with cells := heap1.cells ++ [⟨.bool, none, none⟩] }
+private def heap3 : Dynamic.Heap := { heap2 with cells := heap2.cells ++ [⟨.bool, some (.bool false), none⟩] }
 private theorem firstIndex : Dynamic.ExpressionEvaluates program initial [] source sourceEnvironment sourceHeap
     (expression 3) (.bool false) initializedHeap := by
   apply Dynamic.ExpressionEvaluates.intro (node := indexNode) (raw := .bool false) (middle := initializedHeap) (lookupExpression?_sound rfl)
@@ -1930,6 +1930,7 @@ private theorem firstIndex : Dynamic.ExpressionEvaluates program initial [] sour
     · exact .intro (node := inputNode) (lookupExpression?_sound rfl)
         (.localEmptyMapping rfl .head (.intro .head) rfl rfl rfl (.intro (.intro .head) .head)) .nil
     · exact .intro (node := keyNode) (lookupExpression?_sound rfl) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -1940,6 +1941,7 @@ private theorem thirdIndex : Dynamic.ExpressionEvaluates program context2 [] sou
     · exact .intro (node := inputNode) (lookupExpression?_sound rfl)
         (.local rfl (.tail (by decide) (.tail (by decide) .head)) (.intro .head) rfl rfl) .nil
     · exact .intro (node := keyNode) (lookupExpression?_sound rfl) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -2241,16 +2243,16 @@ theorem lexical_certificate (layouts : SourceCoreAllocationLayouts.Prepared) (fr
 
 private def closure : Dynamic.Closure := ⟨[], .unit, statements, source, [], initial, []⟩
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
-private def faultHeap : Dynamic.Heap := ⟨[⟨.bool, none, none⟩]⟩
+private def faultHeap : Dynamic.Heap := ⟨[⟨.bool, none, none⟩], default⟩
 
 /-- A fault inside the block restores its enclosing context while retaining the
 uninitialized cell. The failed declaration never enters the source environment. -/
 theorem scoped_initializer_fault :
-    Dynamic.FunctionStatementsFault program initial [] source [] ⟨[]⟩ statements initial
+    Dynamic.FunctionStatementsFault program initial [] source [] ⟨[], default⟩ statements initial
       (.uninitializedLocation ⟨0⟩) faultHeap ∧
-    FunctionCallBody.Trace program closure initial [] ⟨[]⟩ (.fault (.uninitializedLocation ⟨0⟩)) faultHeap ∧
+    FunctionCallBody.Trace program closure initial [] ⟨[], default⟩ (.fault (.uninitializedLocation ⟨0⟩)) faultHeap ∧
     initial ≠ entered := by
-  have inner : Dynamic.StatementsFault program initial [] source [] ⟨[]⟩ innerStatements entered
+  have inner : Dynamic.StatementsFault program initial [] source [] ⟨[], default⟩ innerStatements entered
       (.uninitializedLocation ⟨0⟩) faultHeap := by
     apply Dynamic.StatementsFault.tail
       (Dynamic.StatementExecutes.letUninitialized (node := first) (lookupStatement?_sound rfl) rfl rfl firstExtension .append)
@@ -2259,7 +2261,7 @@ theorem scoped_initializer_fault :
     apply Dynamic.ExpressionFaults.form (node := absentNode) (lookupExpression?_sound rfl)
     exact .localUninitialized (owned := []) (coercions := []) (cell := ⟨.bool, none, none⟩)
       rfl .head (.intro .head) rfl rfl (by rintro ⟨key, value, impossible⟩; cases impossible)
-  have failed : Dynamic.FunctionStatementsFault program initial [] source [] ⟨[]⟩ statements initial
+  have failed : Dynamic.FunctionStatementsFault program initial [] source [] ⟨[], default⟩ statements initial
       (.uninitializedLocation ⟨0⟩) faultHeap :=
     .head (.block (lookupStatement?_sound rfl) rfl inner)
   refine ⟨failed, .fault failed, ?_⟩
@@ -2270,7 +2272,7 @@ theorem scoped_initializer_fault :
 /-- Empty scoped branches at a Bool result do not acquire a false Unit fact. -/
 theorem scoped_empty_bool :
     TypedLexicalControl.Syntax source initial false [] .bool ∧
-    TypedScopedStatements.Executes false program initial [] source [] ⟨[]⟩ [] initial (.fallthrough []) ⟨[]⟩ :=
+    TypedScopedStatements.Executes false program initial [] source [] ⟨[], default⟩ [] initial (.fallthrough []) ⟨[], default⟩ :=
   ⟨.body (.nil (.inl rfl)), .control .nil⟩
 
 private def unitBlock : StatementNode := ⟨statement 4, span, .unit, .block [statement 0]⟩
@@ -2284,9 +2286,9 @@ private theorem unitUnique : NodeOccurrencesUnique unitSource := by cbv; decide
 /-- The source derivation allocates inside a false-mode block and restores the
 outer environment/context. The function-mode Unit fact is derived, not supplied. -/
 theorem unit_source_exit :
-    Dynamic.FunctionStatementsExecute program initial [] unitSource [] ⟨[]⟩ [statement 4] initial (.fallthrough []) faultHeap ∧
+    Dynamic.FunctionStatementsExecute program initial [] unitSource [] ⟨[], default⟩ [statement 4] initial (.fallthrough []) faultHeap ∧
     (let expected := TypeSystem.Ty.unit; expected = .unit) := by
-  have executed : Dynamic.FunctionStatementsExecute program initial [] unitSource [] ⟨[]⟩ [statement 4] initial (.fallthrough []) faultHeap :=
+  have executed : Dynamic.FunctionStatementsExecute program initial [] unitSource [] ⟨[], default⟩ [statement 4] initial (.fallthrough []) faultHeap :=
     .singleton (lookupStatement?_sound rfl) (by intro expression; simp [unitBlock])
       (.block (node := unitBlock) (lookupStatement?_sound rfl) rfl
         (.cons (.letUninitialized (node := first) (lookupStatement?_sound rfl) rfl rfl firstExtension .append) .nil))
@@ -2923,16 +2925,16 @@ theorem mixed_certificate (layouts : SourceCoreAllocationLayouts.Prepared) (fram
 
 private def closure : Dynamic.Closure := ⟨[], .unit, statements, source, [], initial, []⟩
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
-private def faultHeap : Dynamic.Heap := ⟨[⟨.bool, none, none⟩]⟩
+private def faultHeap : Dynamic.Heap := ⟨[⟨.bool, none, none⟩], default⟩
 
 /-- The independent source fault occurs in `entered`, before `complete` exists.
 It connects directly to the function body trace used by the named bridge. -/
 theorem initializer_fault :
-    Dynamic.FunctionStatementsFault program initial [] source [] ⟨[]⟩ statements entered
+    Dynamic.FunctionStatementsFault program initial [] source [] ⟨[], default⟩ statements entered
       (.uninitializedLocation ⟨0⟩) faultHeap ∧
-    FunctionCallBody.Trace program closure initial [] ⟨[]⟩ (.fault (.uninitializedLocation ⟨0⟩)) faultHeap ∧
+    FunctionCallBody.Trace program closure initial [] ⟨[], default⟩ (.fault (.uninitializedLocation ⟨0⟩)) faultHeap ∧
     entered ≠ complete := by
-  have failed : Dynamic.FunctionStatementsFault program initial [] source [] ⟨[]⟩ statements entered
+  have failed : Dynamic.FunctionStatementsFault program initial [] source [] ⟨[], default⟩ statements entered
       (.uninitializedLocation ⟨0⟩) faultHeap := by
     apply Dynamic.FunctionStatementsFault.tail
       (Dynamic.StatementExecutes.letUninitialized (node := first) (lookupStatement?_sound rfl) rfl rfl firstExtension .append)
@@ -3326,8 +3328,8 @@ private def world : StoreTyping := [administrativeType, OptionalCell.cellType na
 private def store : Store := [administrativeValue, .inLeft nativeType .unit]
 private def environment : Environment := [.cellRef (OptionalCell.cellType nativeType) 1]
 private def sourceEnvironment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def before : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩]⟩
-private def after : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping .bool .bool []), none⟩]⟩
+private def before : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩], default⟩
+private def after : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping .bool .bool []), none⟩], default⟩
 private theorem initial : GenericHeap.HeapRepresents model [1] world before store ∧
     DataHeap.EnvRepresents (CompatibleEquality.storageCatalog checked.catalog) [1] world [] scope sourceEnvironment environment ambient.definitions := by
   have empty := (GenericHeap.HeapRepresents.empty (model := model)).allocate_administrative administrativeTyped
@@ -3350,6 +3352,7 @@ private theorem initialRead : Dynamic.ExpressionEvaluatesOutcome program context
     · exact .intro (lookupExpression?_sound (node := baseNode) (by rfl))
         (.localEmptyMapping rfl .head (.intro .head) rfl rfl rfl (.intro (.intro .head) .head)) .nil
     · exact .intro (lookupExpression?_sound (node := keyNode) (by cbv)) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -3364,6 +3367,7 @@ private theorem sourceTrace (mode : Bool) : Executes mode program context [] sou
     · apply Dynamic.ExpressionFormEvaluates.indexDefault (coercions := []) rfl
       · exact .intro (lookupExpression?_sound (node := baseNode) rfl) (.local rfl .head (.intro .head) rfl rfl) .nil
       · exact .intro (lookupExpression?_sound (node := keyNode) rfl) (.builtinBoolean rfl) .nil
+      · exact .bool _
       · exact .nil
       · exact .bool
     · exact .nil
@@ -3619,8 +3623,8 @@ private def world : StoreTyping := [administrativeType, OptionalCell.cellType na
 private def store : Store := [administrativeValue, .inLeft nativeType .unit]
 private def environment : Environment := [.cellRef (OptionalCell.cellType nativeType) 1]
 private def sourceEnvironment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def before : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩]⟩
-private def after : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping .bool .bool []), none⟩]⟩
+private def before : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩], default⟩
+private def after : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping .bool .bool []), none⟩], default⟩
 private theorem initial : GenericHeap.HeapRepresents model [1] world before store ∧
     DataHeap.EnvRepresents (CompatibleEquality.storageCatalog checked.catalog) [1] world [] scope sourceEnvironment environment ambient.definitions := by
   have empty := (GenericHeap.HeapRepresents.empty (model := model)).allocate_administrative administrativeTyped
@@ -3643,6 +3647,7 @@ private theorem initialRead : Dynamic.ExpressionEvaluatesOutcome program context
     · exact .intro (lookupExpression?_sound (node := baseNode) (by rfl))
         (.localEmptyMapping rfl .head (.intro .head) rfl rfl rfl (.intro (.intro .head) .head)) .nil
     · exact .intro (lookupExpression?_sound (node := keyNode) (by cbv)) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -3942,11 +3947,11 @@ private def sourceEnvironment : Dynamic.Environment := [(inputBinder.id, ⟨0⟩
 private def environment1 : Dynamic.Environment := ((binder 1).id, ⟨1⟩) :: sourceEnvironment
 private def environment2 : Dynamic.Environment := ((binder 2).id, ⟨2⟩) :: environment1
 private def environment3 : Dynamic.Environment := ((binder 3).id, ⟨3⟩) :: environment2
-private def sourceHeap : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩]⟩
-private def initializedHeap : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping .bool .bool []), none⟩]⟩
-private def heap1 : Dynamic.Heap := ⟨initializedHeap.cells ++ [⟨.bool, some (.bool false), none⟩]⟩
-private def heap2 : Dynamic.Heap := ⟨heap1.cells ++ [⟨.bool, none, none⟩]⟩
-private def heap3 : Dynamic.Heap := ⟨heap2.cells ++ [⟨.bool, some (.bool false), none⟩]⟩
+private def sourceHeap : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩], default⟩
+private def initializedHeap : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping .bool .bool []), none⟩], default⟩
+private def heap1 : Dynamic.Heap := { initializedHeap with cells := initializedHeap.cells ++ [⟨.bool, some (.bool false), none⟩] }
+private def heap2 : Dynamic.Heap := { heap1 with cells := heap1.cells ++ [⟨.bool, none, none⟩] }
+private def heap3 : Dynamic.Heap := { heap2 with cells := heap2.cells ++ [⟨.bool, some (.bool false), none⟩] }
 private theorem firstIndex : Dynamic.ExpressionEvaluates program initial [] source sourceEnvironment sourceHeap
     (expression 3) (.bool false) initializedHeap := by
   apply Dynamic.ExpressionEvaluates.intro (node := indexNode) (raw := .bool false) (middle := initializedHeap) (lookupExpression?_sound rfl)
@@ -3954,6 +3959,7 @@ private theorem firstIndex : Dynamic.ExpressionEvaluates program initial [] sour
     · exact .intro (node := inputNode) (lookupExpression?_sound rfl)
         (.localEmptyMapping rfl .head (.intro .head) rfl rfl rfl (.intro (.intro .head) .head)) .nil
     · exact .intro (node := keyNode) (lookupExpression?_sound rfl) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -3964,6 +3970,7 @@ private theorem thirdIndex : Dynamic.ExpressionEvaluates program context2 [] sou
     · exact .intro (node := inputNode) (lookupExpression?_sound rfl)
         (.local rfl (.tail (by decide) (.tail (by decide) .head)) (.intro .head) rfl rfl) .nil
     · exact .intro (node := keyNode) (lookupExpression?_sound rfl) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -4268,8 +4275,8 @@ private def world : StoreTyping := [administrativeType, OptionalCell.cellType na
 private def store : Store := [administrativeValue, .inLeft nativeType .unit]
 private def environment : Environment := [.cellRef (OptionalCell.cellType nativeType) 1]
 private def sourceEnvironment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def before : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩]⟩
-private def after : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping .bool .bool []), none⟩]⟩
+private def before : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩], default⟩
+private def after : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping .bool .bool []), none⟩], default⟩
 private theorem initial : GenericHeap.HeapRepresents model [1] world before store ∧
     DataHeap.EnvRepresents (CompatibleEquality.storageCatalog checked.catalog) [1] world [] scope sourceEnvironment environment ambient.definitions := by
   have empty := (GenericHeap.HeapRepresents.empty (model := model)).allocate_administrative administrativeTyped
@@ -4292,6 +4299,7 @@ private theorem initialRead : Dynamic.ExpressionEvaluatesOutcome program context
     · exact .intro (lookupExpression?_sound (node := baseNode) (by rfl))
         (.localEmptyMapping rfl .head (.intro .head) rfl rfl rfl (.intro (.intro .head) .head)) .nil
     · exact .intro (lookupExpression?_sound (node := keyNode) (by cbv)) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -4305,6 +4313,7 @@ private theorem sourceTrace : Dynamic.FunctionStatementsExecuteOutcome program c
     · apply Dynamic.ExpressionFormEvaluates.indexDefault (coercions := []) rfl
       · exact .intro (lookupExpression?_sound (node := baseNode) rfl) (.local rfl .head (.intro .head) rfl rfl) .nil
       · exact .intro (lookupExpression?_sound (node := keyNode) rfl) (.builtinBoolean rfl) .nil
+      · exact .bool _
       · exact .nil
       · exact .bool
     · exact .nil

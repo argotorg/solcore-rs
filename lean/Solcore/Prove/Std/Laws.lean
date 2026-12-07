@@ -1,0 +1,17 @@
+import Solcore.Prove.Std.Laws.ABI
+import Solcore.Prove.Std.Laws.ABI.Output
+import Solcore.Prove.Std.Laws.ABI.Truncated
+import Solcore.Prove.Std.Laws.ABI.Wire
+import Solcore.Prove.Std.Laws.Arithmetic
+import Solcore.Prove.Std.Laws.Clear
+import Solcore.Prove.Std.Laws.Conversion
+import Solcore.Prove.Std.Laws.Dispatch
+import Solcore.Prove.Std.Laws.Invoke
+import Solcore.Prove.Std.Laws.Layout
+import Solcore.Prove.Std.Laws.Mapping
+import Solcore.Prove.Std.Laws.Outside
+import Solcore.Prove.Std.Laws.PairOrder
+import Solcore.Prove.Std.Laws.Signatures
+import Solcore.Prove.Std.Laws.Storage
+import Solcore.Prove.Std.Laws.UnitDispatch
+import Solcore.Prove.Tactic.Field

@@ -1,0 +1,49 @@
+{
+  "erc20": [
+    {"label":"run", "selector":"c0406226", "output":[958]},
+    {"label":"private approve", "selector":"095ea7b3", "words":[15,4], "revert":"4924aef0"},
+    {"label":"short", "raw":"ff", "revert":"4924aef0"},
+    {"label":"unknown with value", "raw":"ffffffff", "value":3, "revert":"b5988ea3"}
+  ],
+  "erc20-public": [
+    {"label":"mint", "selector":"a0712d68", "words":[9], "output":[]},
+    {"label":"transferFrom", "selector":"23b872dd", "words":[15,12,0], "output":[1]},
+    {"label":"insufficient balance", "selector":"23b872dd", "words":[15,12,9], "revert":"000000000000746f6b656e2f696e73756666696369656e742d62616c616e6365"},
+    {"label":"approve", "selector":"095ea7b3", "words":[12,17], "output":[1]},
+    {"label":"run", "selector":"c0406226", "output":[958]},
+    {"label":"selected with value", "selector":"095ea7b3", "words":[12,17], "value":3, "revert":"b5988ea3"},
+    {"label":"truncated", "selector":"095ea7b3", "revert":"08638556"},
+    {"label":"short", "raw":"a0712d", "revert":"4924aef0"},
+    {"label":"unknown", "raw":"ffffffff", "revert":"4924aef0"}
+  ],
+  "ownable": [
+    {"label":"getOwner", "selector":"893d20e8", "output":[15]},
+    {"label":"changeOwner", "selector":"a6f9dae1", "words":[12], "output":[]},
+    {"label":"short with value", "raw":"00", "value":1, "revert":"b5988ea3"},
+    {"label":"unknown", "raw":"ffffffff", "revert":"4924aef0"}
+  ],
+  "returning": [
+    {"label":"short with value", "raw":"00", "value":2, "stop":true},
+    {"label":"unknown", "raw":"ffffffff", "stop":true}
+  ],
+  "manual": [{"label":"written main", "raw":"ffffffff", "returned":7}],
+  "controls": [
+    {"label":"payable and both plants", "selector":"c271f97b", "value":3, "output":[11]},
+    {"label":"other", "selector":"85295877", "output":[22]},
+    {"label":"declared fallback", "raw":"ff", "stop":true},
+    {"label":"declared fallback with value", "raw":"ffffffff", "value":3, "revert":"b5988ea3"}
+  ],
+  "alias": [],
+  "variant": [],
+  "values": [
+    {"label":"memory string", "selector":"174e6c98", "words":[32,0], "output":[32,0]},
+    {"label":"nonempty memory string", "selector":"174e6c98", "words":[32,32,42], "output":[32,32,42]},
+    {"label":"memory bytes", "selector":"03cd5167", "words":[32,0], "output":[32,0]},
+    {"label":"nonempty memory bytes", "selector":"03cd5167", "words":[32,32,255], "output":[32,32,255]},
+    {"label":"calldata array", "selector":"6eca170b", "words":[32,0], "output":[]},
+    {"label":"nonempty calldata array", "selector":"6eca170b", "words":[32,2,1,0], "output":[]},
+    {"label":"memory array", "selector":"b467b638", "words":[32,0], "output":[]},
+    {"label":"nonempty memory array", "selector":"b467b638", "words":[32,2,42,7], "output":[]},
+    {"label":"two written results", "selector":"a48bdb7c", "output":[1,1]}
+  ]
+}

@@ -1,0 +1,17 @@
+{
+ "format": "solcore.sail/1",
+ "library": "main",
+ "compiler": "solcore-rs 0.1.0-alpha",
+ "hash": "dc83223e1f21ad00e21232a1da63277ff33d4e8c201116f7b33a962663e07180",
+ "sources": [
+  {"module":["main"],"path":"main.sol","hash":"f72bcdc6834c5f450e7e6e3c6e9a84f60f307ec54d45656ada0f217e2c749c36"}
+ ],
+ "depends": [],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [
+  {"name":"main:main.f","origin":{"source":{"module":["main"]}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"unit"},"refused":"a type that is not known"}
+ ],
+ "contracts": []
+}

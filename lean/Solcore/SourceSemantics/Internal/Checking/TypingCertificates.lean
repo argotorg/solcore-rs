@@ -1,3 +1,4 @@
+import Solcore.SourceSemantics.Dynamic.MethodSelectionLaws
 import Solcore.SourceSemantics.Internal.Substitution.TraitLaws
 import Solcore.SourceSemantics.Program
 import Solcore.SourceSemantics.Internal.Substitution.StructuralLaws
@@ -389,12 +390,9 @@ inductive TypedMethodSelected (program : Program) (context : Context)
       (instantiates : TraitMethodInstantiates program implementation method
         trait definition (methodInstantiation substitution method methodArguments)
         bodyInstance)
-      (callee_assembled : EvidenceEnvironment.AssembledFrom callerEvidence
-        (closedEvidence :: methodEvidence.map Prod.snd)
-        ((methodAssumptions trait implementation method).map
-          (ProgramPredicate.applyParameters
-            (methodInstantiation substitution method methodArguments)))
-        calleeEvidence)
+      (designated : MethodDictionary.Designated program definition trait implementation method
+        substitution (methodInstantiation substitution method methodArguments)
+        closedEvidence methodEvidence calleeEvidence)
       (callee_covers : calleeEvidence.Covers bodyInstance.context)
       (certificate : ∃ inputTypes lexicalContext facts,
         TraitMethodInstanceTypingCertificate program method
@@ -423,9 +421,32 @@ theorem TypedMethodSelected.selected
       methodArguments requirements bodyInstance calleeEvidence := by
   cases typed with
   | intro selects closed implementation trait traitName goal head method methodName owner
-      requirements instantiates assembled covers certificate =>
+      requirements instantiates designated covers certificate =>
     exact .intro selects closed implementation trait traitName goal head method methodName owner
-      requirements instantiates assembled covers
+      requirements instantiates designated covers
+
+namespace TypedMethodSelected
+
+variable {p : Program} {c : Context} {caller d : EvidenceEnvironment} {tr name : String}
+  {tys : List Ty} {ids : List RequirementId} {b : BodyInstance}
+
+theorem primary (h : TypedMethodSelected p c caller tr name tys ids b d) :
+    ∃ id rest g t defn, ids = id :: rest ∧ RequirementSelectsMethod p c caller id g name defn t :=
+  h.selected.primary
+
+theorem body (h : TypedMethodSelected p c caller tr name tys ids b d) :
+    ∃ i m trait defn sub, TraitMethodInstantiates p i m trait defn (methodInstantiation sub m tys) b :=
+  h.selected.body
+
+theorem keys (h : TypedMethodSelected p c caller tr name tys ids b d) :
+    d.map Prod.fst = b.context.assumptions := h.selected.keys
+
+theorem covers (h : TypedMethodSelected p c caller tr name tys ids b d) : d.Covers b.context := h.selected.covers
+
+theorem pointwise (h : TypedMethodSelected p c caller tr name tys ids b d) (sig : c.signatures = p.signatures) :
+    ∀ row ∈ d, EvidenceValid [] p.signatures.resolutionRules row.1 row.2 := h.selected.pointwise sig
+
+end TypedMethodSelected
 
 theorem TypedOperatorMethodSelected.certificateOfProfile
     {program : Program} {context : Context}
@@ -905,7 +926,8 @@ local macro "summary_induction" "(" recursor:term "," source:term ","
       ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
       ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
       ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-      ?_ ?_
+      ?_
+      ?_ ?_ ?_
     all_goals try { intros; exact True.intro }
     all_goals intros
     all_goals rename_i other

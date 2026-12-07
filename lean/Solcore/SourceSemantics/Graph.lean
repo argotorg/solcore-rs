@@ -130,6 +130,7 @@ private theorem initializedLetBinding_initializer_mem_statementChildIds
   | whileLoop _ _ => simp [statementInitializedLetBindings] at member
   | breakStmt => simp [statementInitializedLetBindings] at member
   | continueStmt => simp [statementInitializedLetBindings] at member
+  | assembly => simp [statementInitializedLetBindings] at member
 
 namespace InitializedLetBinding
 

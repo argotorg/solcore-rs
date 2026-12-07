@@ -603,7 +603,7 @@ theorem commit_with_write_wide {compilation : SourceCoreCompatibleDataPlaces.Con
     rhs.heaps.write_initialized latest.reference latest.read (latest.type.symm ▸ replacement) written
   have trace : Dynamic.SourcePlaceAssignment program context evidence source
       (Dynamic.CompoundAssignmentApplies place.type operator) environment heap place id updated
-        ⟨rhsHeap.cells.set snapshot.location.index {latest.cell with value := some updated}⟩ := by
+        { rhsHeap with cells := rhsHeap.cells.set snapshot.location.index {latest.cell with value := some updated} } := by
     cases rhs.trace with
     | value right =>
       exact .intro (snapshot.resolves bare) right

@@ -429,7 +429,7 @@ theorem ChildStep.expression_binders_retained
     have same : (inferred, childFinal) = (value, final) := by
       change inferExprFuel (fuel + 1) context source expected initial = .ok (value, final) at accepted
       unfold inferExprFuel at accepted
-      simp only [allocation, form, selected, fresh, childAccepted, bind, Except.bind] at accepted
+      simp only [allocation, form, compiler_sourceUpdateCall, selected, fresh, childAccepted, bind, Except.bind] at accepted
       exact Except.ok.inj accepted
     cases same
     exact .refl _
@@ -2211,7 +2211,7 @@ private theorem statement_collector (form : StatementForm) :
     simp only [StatementForm.initializedLetBinders, statementInitializedLetBindings,
       List.map_append, List.map_flatMap, ← item_collector]
   | returnStmt | expression | assignValue | assignBitNot | ifThen | block
-  | matchWith | whileLoop | breakStmt | continueStmt => rfl
+  | matchWith | whileLoop | breakStmt | continueStmt | assembly => rfl
 
 /-- The operational inventory bound applies to the semantic initialized binding
 collector without changing either collector's identities. -/

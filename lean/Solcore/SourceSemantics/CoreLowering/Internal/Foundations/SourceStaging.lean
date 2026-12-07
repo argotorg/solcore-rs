@@ -97,8 +97,9 @@ theorem value_bounded {context : SourceSemantics.Context} {heap : Heap} {value :
     (motive_1 := fun value _ _ => ValueBounded heap.cells.length value)
     (motive_2 := fun values _ _ => ValuesBounded heap.cells.length values)
     (motive_3 := fun entries _ _ _ => EntriesBounded heap.cells.length entries)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ typed
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ typed
   · intro location captured; cases captured
+  · intro _ location captured; cases captured
   · intro _ location captured; cases captured
   · intro _ location captured; cases captured
   · intro _ location captured; cases captured
@@ -308,6 +309,7 @@ mutual
   | bool (v : Bool) : ValueRel mapping (.bool v) (.bool v)
   | word (v : Core.Word) : ValueRel mapping (.word v) (.word v)
   | integer (v : Int) : ValueRel mapping (.integer v) (.integer v)
+  | string (bs : Evm.Bytes) : ValueRel mapping (.string bs) (.string bs)
   | proxy (type : TypeSystem.Ty) : ValueRel mapping (.proxy type) (.proxy type)
   | product {a b c d : Dynamic.Value} (left : ValueRel mapping a c) (right : ValueRel mapping b d) :
       ValueRel mapping (.product a b) (.product c d)
@@ -349,11 +351,12 @@ theorem ValueRel.mono {a b : LocationMap} (extension : Extends a b) {left right 
     (motive_1 := fun left right _ => ValueRel b left right)
     (motive_2 := fun left right _ => ValuesRel b left right)
     (motive_3 := fun left right _ => EntriesRel b left right)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ related
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ related
   · exact .unit
   · exact fun v => .bool v
   · exact fun v => .word v
   · exact fun v => .integer v
+  · exact fun bs => .string bs
   · exact fun t => .proxy t
   · intros; exact .product ‹ValueRel b _ _› ‹ValueRel b _ _›
   · intros; exact .constructed ‹ValuesRel b _ _›
@@ -380,11 +383,12 @@ theorem value_identity {length : Nat} (value : Dynamic.Value)
     (motive_3 := fun entries => Capture.EntriesBounded length entries → EntriesRel (identityMap length) entries entries)
     (motive_4 := fun pair => Capture.ValueBounded length pair.1 ∧ Capture.ValueBounded length pair.2 →
       ValueRel (identityMap length) pair.1 pair.1 ∧ ValueRel (identityMap length) pair.2 pair.2)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ value bounded
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ value bounded
   · intro _; exact .unit
   · intro v _; exact .bool v
   · intro v _; exact .word v
   · intro v _; exact .integer v
+  · intro bs _; exact .string bs
   · intro left right li ri bound
     exact .product (li (fun location found => bound location (.productLeft found)))
       (ri (fun location found => bound location (.productRight found)))
@@ -552,7 +556,7 @@ theorem HeapRel.keep {mapping : LocationMap} {source residual : Dynamic.Heap}
     (related : HeapRel mapping source residual) {sourceCell residualCell : Dynamic.Cell}
     (cell : CellRel mapping sourceCell residualCell) :
     HeapRel (mapping ++ [some ⟨residual.cells.length⟩])
-      ⟨source.cells ++ [sourceCell]⟩ ⟨residual.cells ++ [residualCell]⟩ := by
+      { source with cells := source.cells ++ [sourceCell] } { residual with cells := residual.cells ++ [residualCell] } := by
   refine ⟨by simp only [List.length_append, List.length_singleton, related.length], ?_, ?_, ?_⟩
   · simpa only [List.length_append, List.length_singleton] using Ordered.keep related.ordered
   · intro index target selected mapped read
@@ -580,7 +584,7 @@ theorem HeapRel.keep {mapping : LocationMap} {source residual : Dynamic.Heap}
 residual allocation is discarded. This is a structural extension helper. -/
 theorem HeapRel.erase_integer {mapping : LocationMap} {source residual : Dynamic.Heap}
     (related : HeapRel mapping source residual) (value : Int) :
-    HeapRel (mapping ++ [none]) ⟨source.cells ++ [integerCell value]⟩ residual := by
+    HeapRel (mapping ++ [none]) { source with cells := source.cells ++ [integerCell value] } residual := by
   refine ⟨by simp only [List.length_append, List.length_singleton, related.length], Ordered.drop related.ordered, ?_, ?_⟩
   · intro index target selected mapped read
     rcases slot_append mapped with old | ⟨_, impossible⟩
@@ -619,11 +623,20 @@ theorem HeapRel.keep_allocated {mapping : LocationMap} {source residual afterSou
 theorem HeapRel.erase_suffix {mapping : LocationMap} {source residual : Dynamic.Heap}
     (related : HeapRel mapping source residual) (values : List Int) :
     HeapRel (mapping ++ List.replicate values.length none)
-      ⟨source.cells ++ values.map integerCell⟩ residual := by
+      { source with cells := source.cells ++ values.map integerCell } residual := by
   induction values generalizing mapping source with
   | nil => simpa using related
   | cons head tail ih =>
       simpa [List.replicate_succ, List.append_assoc] using ih (related.erase_integer head)
+
+/-- The relation reads the source heap's cells and nothing else of it. -/
+theorem HeapRel.of_source_cells {mapping : LocationMap} {source other residual : Dynamic.Heap}
+    (related : HeapRel mapping source residual) (same : other.cells = source.cells) :
+    HeapRel mapping other residual := by
+  refine ⟨?_, related.ordered, ?_, ?_⟩
+  · rw [same]; exact related.length
+  · rw [same]; exact related.kept
+  · rw [same]; exact related.dropped
 
 /-- Every retained initial location keeps its original physical index. -/
 def IdentityPrefix (mapping : LocationMap) (length : Nat) : Prop :=
@@ -643,9 +656,7 @@ theorem erase_typed_suffix {context : SourceSemantics.Context} {before after : D
     (cells : after.cells = before.cells ++ values.map integerCell) :
     HeapRel (identityMap before.cells.length ++ List.replicate values.length none) after before ∧
     IdentityPrefix (identityMap before.cells.length ++ List.replicate values.length none) before.cells.length := by
-  have heapEq : after = ⟨before.cells ++ values.map integerCell⟩ := by cases after; cases cells; rfl
-  subst after
-  exact ⟨(HeapRel.identity typed).erase_suffix values,
+  exact ⟨((HeapRel.identity typed).erase_suffix values).of_source_cells cells,
     (identity_prefix _).extend (extends_append _ _)⟩
 
 /-- A discarded cell is always ordinary, initialized, and scalar. -/
@@ -796,7 +807,7 @@ theorem let_source_step
         exact List.mem_append_left _ member
       have evaluated := (checked_meaning (program := program) (evidence := evidence) ledger environments fuel).1 initialChecked used
       let location : Dynamic.Location := ⟨before.cells.length⟩
-      let after : Dynamic.Heap := ⟨before.cells ++ [integerCell initial.value]⟩
+      let after : Dynamic.Heap := { before with cells := before.cells ++ [integerCell initial.value] }
       have allocated : Dynamic.Heap.Allocates before .integer (some (.integer initial.value)) location after := .append
       have bound : Dynamic.Binds environment before binder.id .integer (some (.integer initial.value))
           ((binder.id, location) :: environment) after := .intro allocated
@@ -1556,7 +1567,7 @@ theorem formed_meaning {solved : List SolvedRequirement} {source : TypedSource}
     have evaluated := (SourceStagedClosedEvaluationMeaning.checked_meaning (program := program)
       (evidence := evidence) ledger stagedRep fuel).1 initialChecked initialValid
     let location : Dynamic.Location := ⟨before.cells.length⟩
-    let middle : Dynamic.Heap := ⟨before.cells ++ [SourceStagedIntegerStatementsMeaning.integerCell initial.value]⟩
+    let middle : Dynamic.Heap := { before with cells := before.cells ++ [SourceStagedIntegerStatementsMeaning.integerCell initial.value] }
     let nextEnvironment : Dynamic.Environment := (binder.id, location) :: environment
     have allocation : Dynamic.Heap.Allocates before .integer (some (.integer initial.value)) location middle := .append
     have binding : Dynamic.Binds environment before (bindingId (Staged.Statements.bind binder initial.value)) .integer
@@ -1769,7 +1780,7 @@ theorem allocate_inputs (inputs : List TypedBinder) (values : List Dynamic.Value
     | nil => simp at arity
     | cons value values =>
       let location : Dynamic.Location := ⟨before.cells.length⟩
-      let middle : Dynamic.Heap := ⟨before.cells ++ [{type := binder.scheme.body, value := some value}]⟩
+      let middle : Dynamic.Heap := { before with cells := before.cells ++ [{type := binder.scheme.body, value := some value}] }
       have allocation : Dynamic.Heap.Allocates before binder.scheme.body (some value) location middle := .append
       obtain ⟨environment, after, tail⟩ := ih values (Nat.succ.inj arity) ((binder.id, location) :: initial) middle
       exact ⟨environment, after, .cons allocation tail⟩

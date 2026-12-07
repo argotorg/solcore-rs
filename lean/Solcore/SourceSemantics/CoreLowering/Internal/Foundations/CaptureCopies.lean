@@ -1131,6 +1131,9 @@ theorem flow_native {definitions : DataEnvironment} {administrative : Core.Conte
         obtain ⟨_, _, emitted⟩ := bind_ok accepted
         cases emitted
         exact LocalLoop.continuing_hasType wellFormed
+      | assembly _ _ =>
+        simp only [form] at accepted
+        cases accepted
 
 /-- Finish and escaped-loop handling are the actual compiler wrappers. The
 fallback is typed for both Unit and non-Unit results without weakening fuel

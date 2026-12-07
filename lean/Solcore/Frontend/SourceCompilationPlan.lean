@@ -2376,10 +2376,7 @@ private def validateExecutableMetadata
 /-- Source types whose outermost value is available only during staged
 evaluation.  This intentionally inspects the source annotation rather than
 its erased runtime representation. -/
-def sourceTypeIsComptimeOnly : Ty → Bool
-  | .constructor (.builtin .integer)
-  | .comptime _ => true
-  | _ => false
+def sourceTypeIsComptimeOnly : Ty → Bool := SourceStageAnalysis.typeIsComptimeOnly
 
 def requireComptimeArgumentStage
     (caller : SourceSpecialization.SpecializedFunction)

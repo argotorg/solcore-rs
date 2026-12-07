@@ -959,8 +959,8 @@ local macro "erase_recursive_plain" : tactic =>
       | semantic => exact fault_occurrence occurrence (.indexKey rfl a b)
     case indexResult occurrence first second result a b =>
       cases result with
-      | found shape located => cases shape; exact value_occurrence occurrence (.indexFound rfl a b located)
-      | default shape absent defaulted => cases shape; exact value_occurrence occurrence (.indexDefault rfl a b absent defaulted)
+      | found shape typed located => cases shape; exact value_occurrence occurrence (.indexFound rfl a b typed located)
+      | default shape typed absent defaulted => cases shape; exact value_occurrence occurrence (.indexDefault rfl a b typed absent defaulted)
       | shape invalid => exact fault_occurrence occurrence (.indexShape rfl a b invalid)
       | keyType shape typed mismatch => cases shape; exact fault_occurrence occurrence (.indexKeyType rfl a b typed mismatch)
       | unavailable shape typed absent missing => cases shape; exact fault_occurrence occurrence (.indexDefaultUnavailable rfl a b typed absent missing)

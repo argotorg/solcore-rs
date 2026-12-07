@@ -60,7 +60,7 @@ open RecursiveNamedPublicPhysicalSessionState (PlainValue PlainFault)
 def mappingType : TypeSystem.Ty := .mapping .word .word
 def appendCell (before : Dynamic.Heap) (type : TypeSystem.Ty)
     (value : Option Dynamic.Value) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := type, value := value}]⟩
+  { before with cells := before.cells ++ [{type := type, value := value}] }
 def location (before : Dynamic.Heap) : Dynamic.Location := ⟨before.cells.length⟩
 def mappingValue (entries : List (Dynamic.Value × Dynamic.Value)) : Dynamic.Value :=
   .mapping .word .word entries
@@ -632,11 +632,12 @@ private theorem index_read {program : SourceSemantics.Program} {context : Source
     (baseValue : Dynamic.ExpressionEvaluates program context evidence source environment heap base
       (.mapping keyType valueType entries) heap)
     (keyValue : Dynamic.ExpressionEvaluates program context evidence source environment heap key index heap)
+    (typed : Dynamic.ValueRuntimeTypeMatches index keyType)
     (lookup : Dynamic.MappingLookup index entries value) :
     Dynamic.ExpressionEvaluates program context evidence source environment heap node.node.id value heap := by
   apply Dynamic.ExpressionEvaluates.intro (lookupExpression?_sound node.found)
   · rw [node.form]
-    exact .indexFound (by rw [node.requirements, node.coercions]; rfl) baseValue keyValue lookup
+    exact .indexFound (by rw [node.requirements, node.coercions]; rfl) baseValue keyValue typed lookup
   · rw [node.coercions]; exact .nil
 
 structure NestedShape (source : TypedSource) where
@@ -781,8 +782,8 @@ theorem nested_call (shape : NestedShape header.function.source)
       (nestedHeap before first second right (previous + right)) shape.outer.node.id
       (.word (previous + right)) (nestedHeap before first second right (previous + right)) := index_read shape.outer
     (index_read shape.inner (read_value shape.baseRead _ _ _ _ _ _ rootLookup finalRootRead)
-      (read_value shape.returnFirst _ _ _ _ _ _ firstLookup finalFirstRead) (.head firstEqual))
-    (read_value shape.returnSecond _ _ _ _ _ _ secondLookup finalSecondRead) (.head secondEqual)
+      (read_value shape.returnFirst _ _ _ _ _ _ firstLookup finalFirstRead) (.word _) (.head firstEqual))
+    (read_value shape.returnSecond _ _ _ _ _ _ secondLookup finalSecondRead) (.word _) (.head secondEqual)
   have roots : header.function.body = [shape.assigned.id, shape.returned.id] :=
     roots_injective (header.agreement.roots.symm.trans shape.roots)
   have body : Dynamic.FunctionStatementsExecute (Program.ofChecked compiled.sourceProgram)
@@ -1218,17 +1219,17 @@ structure InitialMeaning (fixture : CompiledFixture) (observed : ObservedProgram
   issued : Profiled fixture.recipe
   initial : Initial issued.toIssued started.call
   sourceEq : initial.header.function.source = observed.keyRow.original.function.typedBody
-  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[]⟩
+  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[], default⟩
     [.word (Word.ofNatModulo 7)] (.word (Word.ofNatModulo 7))
-    (copyHeap ⟨[]⟩ (Word.ofNatModulo 7))
+    (copyHeap ⟨[], default⟩ (Word.ofNatModulo 7))
   forward : ∀ invocation,
-    (SourceCall initial.header initial.header invocation ⟨[]⟩
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩
         [.word (Word.ofNatModulo 7)] (.value (.word (Word.ofNatModulo 7)))
-        (copyHeap ⟨[]⟩ (Word.ofNatModulo 7)) ∧
+        (copyHeap ⟨[], default⟩ (Word.ofNatModulo 7)) ∧
       SelectedCompilationStageClosedDirectForward.Output.ForwardAt issued.catalog.rows
         initial.header issued.initial issued.support.profile fixture.recipe []
         initial.header.function.resultType started.call.checkpoint (.word (Word.ofNatModulo 7))
-        (copyHeap ⟨[]⟩ (Word.ofNatModulo 7))) ∨
+        (copyHeap ⟨[], default⟩ (Word.ofNatModulo 7))) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued started.call initial invocation
       [.word (Word.ofNatModulo 7)]
 
@@ -1251,7 +1252,7 @@ theorem initial_from_source (fixture : CompiledFixture) (observed : ObservedProg
     (CallableIndexedOwnedPreparedFiniteNamedInventories.source_receipts issued.catalog.rows).receipts
       initial.header initial.start.selected.member
   have certified := SelectedCompilationHeaderCertificates.certified issued.support.bodyTyping initial.header
-  have plain := fun invocation => copy_call initial.header shape certified sourceAt initial.header invocation ⟨[]⟩ (Word.ofNatModulo 7)
+  have plain := fun invocation => copy_call initial.header shape certified sourceAt initial.header invocation ⟨[], default⟩ (Word.ofNatModulo 7)
   have simple : ∀ value ∈ [.word (Word.ofNatModulo 7)], SourceCoreIndexedSession.SimplePublic value := by
     intro value member
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
@@ -1521,7 +1522,7 @@ theorem initial_then_add (fixture : CompiledFixture) (observed : ObservedProgram
           ∃ completion : SourceCoreExecution.Completion started.artifact,
             outcome = .succeeded completion ∧ completion.session.ExportsReady ∧
             ∃ next : meaning.issued.toIssued.State meaning.initial.header completion.session [],
-              next.heap = copyHeap ⟨[]⟩ (Word.ofNatModulo 7) ∧
+              next.heap = copyHeap ⟨[], default⟩ (Word.ofNatModulo 7) ∧
               ∀ nextCall : StartedCall completion.session observed.addRow.original.key
                   [publicMap ((key, previous) :: tail), .word key, .word right] runOptions,
                 Nonempty (UpdateMeaning meaning.issued next observed.addRow key previous right
@@ -1698,7 +1699,7 @@ open RecursiveNamedPublicPhysicalSessionState (PlainValue PlainFault)
 def mappingType : TypeSystem.Ty := .mapping .word .word
 def appendCell (before : Dynamic.Heap) (type : TypeSystem.Ty)
     (value : Option Dynamic.Value) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := type, value := value}]⟩
+  { before with cells := before.cells ++ [{type := type, value := value}] }
 def location (before : Dynamic.Heap) : Dynamic.Location := ⟨before.cells.length⟩
 def mappingValue (entries : List (Dynamic.Value × Dynamic.Value)) : Dynamic.Value :=
   .mapping .word .word entries
@@ -2304,11 +2305,12 @@ private theorem index_read {program : SourceSemantics.Program} {context : Source
     (baseValue : Dynamic.ExpressionEvaluates program context evidence source environment heap base
       (.mapping keyType valueType entries) heap)
     (keyValue : Dynamic.ExpressionEvaluates program context evidence source environment heap key index heap)
+    (typed : Dynamic.ValueRuntimeTypeMatches index keyType)
     (lookup : Dynamic.MappingLookup index entries value) :
     Dynamic.ExpressionEvaluates program context evidence source environment heap node.node.id value heap := by
   apply Dynamic.ExpressionEvaluates.intro (lookupExpression?_sound node.found)
   · rw [node.form]
-    exact .indexFound (by rw [node.requirements, node.coercions]; rfl) baseValue keyValue lookup
+    exact .indexFound (by rw [node.requirements, node.coercions]; rfl) baseValue keyValue typed lookup
   · rw [node.coercions]; exact .nil
 
 structure NestedShape (source : TypedSource) where
@@ -2438,8 +2440,8 @@ theorem nested_call (shape : NestedShape header.function.source)
       (nestedHeap before first second previous.bitNot) shape.outer.node.id
       (.word previous.bitNot) (nestedHeap before first second previous.bitNot) := index_read shape.outer
     (index_read shape.inner (read_value shape.baseRead _ _ _ _ _ _ rootLookup finalRootRead)
-      (read_value shape.returnFirst _ _ _ _ _ _ firstLookup finalFirstRead) (.head firstEqual))
-    (read_value shape.returnSecond _ _ _ _ _ _ secondLookup finalSecondRead) (.head secondEqual)
+      (read_value shape.returnFirst _ _ _ _ _ _ firstLookup finalFirstRead) (.word _) (.head firstEqual))
+    (read_value shape.returnSecond _ _ _ _ _ _ secondLookup finalSecondRead) (.word _) (.head secondEqual)
   have roots : header.function.body = [shape.assigned.id, shape.returned.id] :=
     roots_injective (header.agreement.roots.symm.trans shape.roots)
   have body : Dynamic.FunctionStatementsExecute (Program.ofChecked compiled.sourceProgram)
@@ -2508,7 +2510,7 @@ def mappingCell (entries : List (Dynamic.Value × Dynamic.Value)) : Dynamic.Cell
 append their own copies and arguments in `suffix`; nothing writes the snapshot. -/
 def heap (before : Dynamic.Heap) (entries : List (Dynamic.Value × Dynamic.Value))
     (suffix : List Dynamic.Cell := []) : Dynamic.Heap :=
-  ⟨before.cells ++ mappingCell entries :: mappingCell entries :: suffix⟩
+  { before with cells := before.cells ++ mappingCell entries :: mappingCell entries :: suffix }
 
 /-- The closure's snapshot, right after the input cell. -/
 def snapshotLocation (before : Dynamic.Heap) : Dynamic.Location := ⟨before.cells.length + 1⟩
@@ -2732,7 +2734,7 @@ theorem closure_plain (before : Dynamic.Heap) (key previous : Word)
     · rw [shape.result.form]
       exact .indexFound (by rw [shape.result.requirements, shape.result.coercions]; rfl)
         (read_value shape.tableRead _ _ _ _ _ _ (.tail shape.keyTable .head) finalRoot)
-        (read_value shape.resultKey _ _ _ _ _ _ .head finalKey) (.head equalKey)
+        (read_value shape.resultKey _ _ _ _ _ _ .head finalKey) (.word _) (.head equalKey)
     · rw [shape.result.coercions]; exact .nil
   exact .closure rfl frame parameters copy allocated
     (.cons assigned (.singleton (lookupStatement?_sound shape.returnedFound)
@@ -3231,17 +3233,17 @@ structure InitialMeaning (fixture : CompiledFixture) (observed : ObservedProgram
   issued : Profiled fixture.recipe
   initial : Initial issued.toIssued started.call
   sourceEq : initial.header.function.source = observed.keyRow.original.function.typedBody
-  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[]⟩
+  plain : ∀ invocation, PlainValue initial.header initial.header invocation ⟨[], default⟩
     [.word (Word.ofNatModulo 7)] (.word (Word.ofNatModulo 7))
-    (copyHeap ⟨[]⟩ (Word.ofNatModulo 7))
+    (copyHeap ⟨[], default⟩ (Word.ofNatModulo 7))
   forward : ∀ invocation,
-    (SourceCall initial.header initial.header invocation ⟨[]⟩
+    (SourceCall initial.header initial.header invocation ⟨[], default⟩
         [.word (Word.ofNatModulo 7)] (.value (.word (Word.ofNatModulo 7)))
-        (copyHeap ⟨[]⟩ (Word.ofNatModulo 7)) ∧
+        (copyHeap ⟨[], default⟩ (Word.ofNatModulo 7)) ∧
       SelectedCompilationStageClosedDirectForward.Output.ForwardAt issued.catalog.rows
         initial.header issued.initial issued.support.profile fixture.recipe []
         initial.header.function.resultType started.call.checkpoint (.word (Word.ofNatModulo 7))
-        (copyHeap ⟨[]⟩ (Word.ofNatModulo 7))) ∨
+        (copyHeap ⟨[], default⟩ (Word.ofNatModulo 7))) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued started.call initial invocation
       [.word (Word.ofNatModulo 7)]
 
@@ -3265,7 +3267,7 @@ theorem initial_from_source (fixture : CompiledFixture) (observed : ObservedProg
     (CallableIndexedOwnedPreparedFiniteNamedInventories.source_receipts issued.catalog.rows).receipts
       initial.header initial.start.selected.member
   have certified := SelectedCompilationHeaderCertificates.certified issued.support.bodyTyping initial.header
-  have plain := fun invocation => copy_call initial.header shape certified sourceAt initial.header invocation ⟨[]⟩ (Word.ofNatModulo 7)
+  have plain := fun invocation => copy_call initial.header shape certified sourceAt initial.header invocation ⟨[], default⟩ (Word.ofNatModulo 7)
   have simple : ∀ value ∈ [.word (Word.ofNatModulo 7)], SourceCoreIndexedSession.SimplePublic value := by
     intro value member
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
@@ -3579,7 +3581,7 @@ theorem initial_then_invert (fixture : CompiledFixture) (observed : ObservedProg
           ∃ completion : SourceCoreExecution.Completion started.artifact,
             outcome = .succeeded completion ∧ completion.session.ExportsReady ∧
             ∃ next : meaning.issued.toIssued.State meaning.initial.header completion.session [],
-              next.heap = copyHeap ⟨[]⟩ (Word.ofNatModulo 7) ∧
+              next.heap = copyHeap ⟨[], default⟩ (Word.ofNatModulo 7) ∧
               ∀ nextCall : StartedCall completion.session observed.invertRow.original.key
                   [publicMap ((key, previous) :: tail), .word key] runOptions,
                 Nonempty (UnaryMeaning meaning.issued next observed.invertRow key previous tail nextCall)) ∨
@@ -3627,8 +3629,8 @@ def InitialDataForward {fixture : CompiledFixture} {row : Row fixture}
     (selected : InitialDataSelection row started) (arguments : List Dynamic.Value)
     (value : Dynamic.Value) (after : Dynamic.Heap) : Prop :=
   ∀ invocation,
-    PlainValue selected.initial.header selected.initial.header invocation ⟨[]⟩ arguments value after ∧
-    ((SourceCall selected.initial.header selected.initial.header invocation ⟨[]⟩ arguments (.value value) after ∧
+    PlainValue selected.initial.header selected.initial.header invocation ⟨[], default⟩ arguments value after ∧
+    ((SourceCall selected.initial.header selected.initial.header invocation ⟨[], default⟩ arguments (.value value) after ∧
       SelectedCompilationStageClosedDirectForward.Output.ForwardAt selected.issued.catalog.rows
         selected.initial.header selected.issued.initial selected.issued.support.profile fixture.recipe []
         selected.initial.header.function.resultType started.call.checkpoint value after) ∨
@@ -3644,7 +3646,7 @@ theorem initial_unary_from_source {fixture : CompiledFixture} (row : Row fixture
     ∃ selected : InitialDataSelection row started,
       InitialDataForward selected [mappingValue (sourceEntries ((key, previous) :: tail)), .word key]
         (mappingValue (sourceEntries ((key, previous.bitNot) :: tail)))
-        (parameterHeap ⟨[]⟩ (sourceEntries ((key, previous.bitNot) :: tail)) key) := by
+        (parameterHeap ⟨[], default⟩ (sourceEntries ((key, previous.bitNot) :: tail)) key) := by
   obtain ⟨selected⟩ := initial_data_selection row profile started
   have actualShape : UnaryShape selected.initial.header.function.source := by rw [selected.sourceEq]; exact shape
   obtain ⟨rawD, global, sourceAt⟩ :=
@@ -3656,7 +3658,7 @@ theorem initial_unary_from_source {fixture : CompiledFixture} (row : Row fixture
     exact .cons (map_types _ _) (.cons (word_types _ _) .nil)
   refine ⟨selected, ?_⟩
   intro invocation
-  have plain := unary_call selected.initial.header actualShape sourceAt selected.initial.header invocation ⟨[]⟩
+  have plain := unary_call selected.initial.header actualShape sourceAt selected.initial.header invocation ⟨[], default⟩
     key previous (sourceEntries tail)
   exact ⟨plain, selected.initial.forward_data_output_plain types
     (.cons (map_meaning _) (.cons (word_meaning _) .nil)) plain⟩
@@ -3669,7 +3671,7 @@ theorem initial_default_from_source {fixture : CompiledFixture} (row : Row fixtu
     ∃ selected : InitialDataSelection row started,
       InitialDataForward selected [mappingValue [], .word key]
         (mappingValue (sourceEntries [(key, Word.zero.bitNot)]))
-        (parameterHeap ⟨[]⟩ (sourceEntries [(key, Word.zero.bitNot)]) key) := by
+        (parameterHeap ⟨[], default⟩ (sourceEntries [(key, Word.zero.bitNot)]) key) := by
   obtain ⟨selected⟩ := initial_data_selection row profile started
   have actualShape : UnaryShape selected.initial.header.function.source := by rw [selected.sourceEq]; exact shape
   obtain ⟨rawD, global, sourceAt⟩ :=
@@ -3681,7 +3683,7 @@ theorem initial_default_from_source {fixture : CompiledFixture} (row : Row fixtu
     exact .cons (map_types _ _) (.cons (word_types _ _) .nil)
   refine ⟨selected, ?_⟩
   intro invocation
-  have plain := default_call selected.initial.header actualShape sourceAt selected.initial.header invocation ⟨[]⟩ key
+  have plain := default_call selected.initial.header actualShape sourceAt selected.initial.header invocation ⟨[], default⟩ key
   exact ⟨plain, selected.initial.forward_data_output_plain types
     (.cons (map_meaning _) (.cons (word_meaning _) .nil)) plain⟩
 
@@ -3693,18 +3695,18 @@ theorem initial_missing_from_source {fixture : CompiledFixture} (row : Row fixtu
     (key previous : Word) (tail : List (Word × Word))
     (started : Started fixture row.original.key [publicMap ((key, previous) :: tail), .word key]) :
     ∃ selected : InitialDataSelection row started, ∀ invocation,
-      PlainFault selected.initial.header selected.initial.header invocation ⟨[]⟩
+      PlainFault selected.initial.header selected.initial.header invocation ⟨[], default⟩
         [mappingValue (sourceEntries ((key, previous) :: tail)), .word key]
-        (.uninitializedLocation (missingLocation ⟨[]⟩ (sourceEntries ((key, previous) :: tail)) key))
-        (missingHeap ⟨[]⟩ (sourceEntries ((key, previous) :: tail)) key) ∧
-      ((SourceCall selected.initial.header selected.initial.header invocation ⟨[]⟩
+        (.uninitializedLocation (missingLocation ⟨[], default⟩ (sourceEntries ((key, previous) :: tail)) key))
+        (missingHeap ⟨[], default⟩ (sourceEntries ((key, previous) :: tail)) key) ∧
+      ((SourceCall selected.initial.header selected.initial.header invocation ⟨[], default⟩
           [mappingValue (sourceEntries ((key, previous) :: tail)), .word key]
-          (.fault (.semantic (.uninitializedLocation (missingLocation ⟨[]⟩ (sourceEntries ((key, previous) :: tail)) key))))
-          (missingHeap ⟨[]⟩ (sourceEntries ((key, previous) :: tail)) key) ∧
+          (.fault (.semantic (.uninitializedLocation (missingLocation ⟨[], default⟩ (sourceEntries ((key, previous) :: tail)) key))))
+          (missingHeap ⟨[], default⟩ (sourceEntries ((key, previous) :: tail)) key) ∧
         SelectedCompilationPublicSessionFailureForward.FailureForwardAt (entries := []) selected.issued.catalog.rows
           selected.initial.header selected.issued.initial selected.issued.support.profile fixture.recipe
-          (.semantic (.uninitializedLocation (missingLocation ⟨[]⟩ (sourceEntries ((key, previous) :: tail)) key)))
-          started.call (missingHeap ⟨[]⟩ (sourceEntries ((key, previous) :: tail)) key)) ∨
+          (.semantic (.uninitializedLocation (missingLocation ⟨[], default⟩ (sourceEntries ((key, previous) :: tail)) key)))
+          started.call (missingHeap ⟨[], default⟩ (sourceEntries ((key, previous) :: tail)) key)) ∨
         SelectedCompilationStageClosedInitialForward.StageStopped selected.issued started.call selected.initial invocation
           [mappingValue (sourceEntries ((key, previous) :: tail)), .word key]) := by
   obtain ⟨selected⟩ := initial_data_selection row profile started
@@ -3719,7 +3721,7 @@ theorem initial_missing_from_source {fixture : CompiledFixture} (row : Row fixtu
     exact .cons (map_types _ _) (.cons (word_types _ _) .nil)
   refine ⟨selected, ?_⟩
   intro invocation
-  have plain := missing_call selected.initial.header actualShape certified sourceAt selected.initial.header invocation ⟨[]⟩
+  have plain := missing_call selected.initial.header actualShape certified sourceAt selected.initial.header invocation ⟨[], default⟩
     key previous (sourceEntries tail)
   exact ⟨plain, selected.initial.forward_data_fault_plain types
     (.cons (map_meaning _) (.cons (word_meaning _) .nil)) plain⟩
@@ -3892,15 +3894,15 @@ def FactoryChain (shape : Shape initial.header.function.source) (invocation : St
         outcome = .succeeded completion ∧
         ∃ (entry : Entry) (next : issued.toIssued.State initial.header completion.session [entry]),
           completion.value = .function entry.handle ∧
-          next.heap = heap ⟨[]⟩ (sourceEntries ((keyValue, previous) :: tail)) ∧
-          entry.source = .closure (function initial.header shape ⟨[]⟩) ∧
+          next.heap = heap ⟨[], default⟩ (sourceEntries ((keyValue, previous) :: tail)) ∧
+          entry.source = .closure (function initial.header shape ⟨[], default⟩) ∧
           ∀ fuel (checkpoint : SourceCoreExecution.Checkpoint artifact),
             completion.session.startHandlePacked entry.handle (.word keyValue) fuel = .ok checkpoint →
             Dynamic.CallableApplies (Program.ofChecked recipe.compiled.sourceProgram) initial.header.function.context
               invocation.evidence (Staging.Recursive.callableEvidence entry.source)
               next.heap entry.source [.word keyValue] (.word previous.bitNot)
-              (heap ⟨[]⟩ (sourceEntries ((keyValue, previous) :: tail)) (callCells keyValue previous (sourceEntries tail))) ∧
-            (RepeatAfterFirst (anchor := initial.header) (entries := [entry]) issued ⟨[]⟩ entry keyValue previous (sourceEntries tail) checkpoint invocation ∨
+              (heap ⟨[], default⟩ (sourceEntries ((keyValue, previous) :: tail)) (callCells keyValue previous (sourceEntries tail))) ∧
+            (RepeatAfterFirst (anchor := initial.header) (entries := [entry]) issued ⟨[], default⟩ entry keyValue previous (sourceEntries tail) checkpoint invocation ∨
               SelectedCompilationStageClosedDirectForward.StageStopped issued next entry checkpoint invocation [.word keyValue])
 
 /-- The original factory call is independent of Core. Initial mapping metadata
@@ -3908,17 +3910,17 @@ comes from actual startup, not a scalar helper or a completed public call. -/
 theorem initial_factory_chain (shape : Shape initial.header.function.source)
     (resultType : initial.header.function.resultType = .function .word .word)
     (invocation : Staging.Recursive.Scope) :
-    RecursiveNamedPublicPhysicalSessionState.PlainValue initial.header initial.header invocation ⟨[]⟩
+    RecursiveNamedPublicPhysicalSessionState.PlainValue initial.header initial.header invocation ⟨[], default⟩
       [mappingValue (sourceEntries ((keyValue, previous) :: tail))]
-      (.closure (function initial.header shape ⟨[]⟩))
-      (heap ⟨[]⟩ (sourceEntries ((keyValue, previous) :: tail))) ∧
+      (.closure (function initial.header shape ⟨[], default⟩))
+      (heap ⟨[], default⟩ (sourceEntries ((keyValue, previous) :: tail))) ∧
     (FactoryChain issued keyValue previous tail call initial shape invocation ∨
       SelectedCompilationStageClosedInitialForward.StageStopped issued call initial invocation
         [mappingValue (sourceEntries ((keyValue, previous) :: tail))]) := by
   obtain ⟨rawD, global, sourceAt⟩ :=
     (CallableIndexedOwnedPreparedFiniteNamedInventories.source_receipts issued.catalog.rows).receipts
       initial.header initial.start.selected.member
-  have plain := factory_plain initial.header shape sourceAt initial.header invocation ⟨[]⟩
+  have plain := factory_plain initial.header shape sourceAt initial.header invocation ⟨[], default⟩
     (sourceEntries ((keyValue, previous) :: tail))
   have types : RecursiveNamedPublicDataArgumentReceipts.PublicDataTypes initial.header.function.context
       [publicMap ((keyValue, previous) :: tail)] initial.header.types := by
@@ -3938,7 +3940,7 @@ theorem initial_factory_chain (shape : Shape initial.header.function.source)
     rw [resultType] at entryType handleType
     refine ⟨completion, actual, entry, next, returned, sameHeap, source, ?_⟩
     intro fuel checkpoint accepted
-    exact twice_from_captured issued shape ⟨[]⟩ entry next (List.mem_singleton_self _) keyValue previous
+    exact twice_from_captured issued shape ⟨[], default⟩ entry next (List.mem_singleton_self _) keyValue previous
       (sourceEntries tail) sameHeap source entryType handleType ready accepted invocation
   · exact .inr stopped
 end Initial
@@ -3953,8 +3955,8 @@ structure InitialMeaning (fixture : CompiledFixture) (observed : ObservedFactory
   shape : Shape initial.header.function.source
   sourceEq : initial.header.function.source = observed.row.original.function.typedBody
   plain : ∀ invocation, RecursiveNamedPublicPhysicalSessionState.PlainValue
-    initial.header initial.header invocation ⟨[]⟩ [mappingValue (sourceEntries ((key, previous) :: tail))]
-    (.closure (function initial.header shape ⟨[]⟩)) (heap ⟨[]⟩ (sourceEntries ((key, previous) :: tail)))
+    initial.header initial.header invocation ⟨[], default⟩ [mappingValue (sourceEntries ((key, previous) :: tail))]
+    (.closure (function initial.header shape ⟨[], default⟩)) (heap ⟨[], default⟩ (sourceEntries ((key, previous) :: tail)))
   forward : ∀ invocation,
     FactoryChain issued key previous tail started.call initial shape invocation ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued started.call initial invocation
@@ -4231,7 +4233,7 @@ structure EchoShape (source : TypedSource) (inner : TypeSystem.Ty) where
   returnedForm : returned.form = .returnStmt (some read.node.id)
 
 def echoHeap (before : Dynamic.Heap) (inner : TypeSystem.Ty) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .proxy inner, value := some (.proxy inner)}]⟩
+  { before with cells := before.cells ++ [{type := .proxy inner, value := some (.proxy inner)}] }
 
 private theorem roots_injective {left right : List StatementId}
     (same : left.map NodeId.statement = right.map NodeId.statement) : left = right := by
@@ -4532,10 +4534,10 @@ structure InitialOutput {fixture : CompiledFixture} (row : Row fixture)
     (started : Started fixture row.original.key publicArguments)
     (arguments : List Dynamic.Value) (value : Dynamic.Value) (after : Dynamic.Heap) extends Selection row started where
   plain : ∀ invocation, RecursiveNamedPublicPhysicalSessionState.PlainValue
-    initial.header initial.header invocation ⟨[]⟩ arguments value after
+    initial.header initial.header invocation ⟨[], default⟩ arguments value after
   forward : ∀ invocation,
     (SelectedCompilationPublicSessionState.SourceCall initial.header initial.header invocation
-        ⟨[]⟩ arguments (.value value) after ∧
+        ⟨[], default⟩ arguments (.value value) after ∧
       SelectedCompilationStageClosedDirectForward.Output.ForwardAt issued.catalog.rows initial.header issued.initial
         issued.support.profile fixture.recipe [] initial.header.function.resultType started.call.checkpoint value after) ∨
     SelectedCompilationStageClosedInitialForward.StageStopped issued started.call initial invocation arguments
@@ -4546,7 +4548,7 @@ theorem literal_from_source {fixture : CompiledFixture} (row : Row fixture)
     (profile : CompilerProgramStaticProfile.StaticProfile fixture.recipe.compiled)
     (inner : TypeSystem.Ty) (shape : LiteralShape row.original.function.typedBody inner)
     (started : Started fixture row.original.key []) :
-    Nonempty (InitialOutput row started [] (.proxy inner) ⟨[]⟩) := by
+    Nonempty (InitialOutput row started [] (.proxy inner) ⟨[], default⟩) := by
   obtain ⟨chosen⟩ := selection row profile started
   have actual : LiteralShape chosen.initial.header.function.source inner := by
     rw [chosen.sourceEq]; exact shape
@@ -4554,7 +4556,7 @@ theorem literal_from_source {fixture : CompiledFixture} (row : Row fixture)
     (CallableIndexedOwnedPreparedFiniteNamedInventories.source_receipts chosen.issued.catalog.rows).receipts
       chosen.initial.header chosen.initial.start.selected.member
   have plain := fun invocation => literal_plain chosen.initial.header actual sourceAt
-    chosen.initial.header invocation ⟨[]⟩
+    chosen.initial.header invocation ⟨[], default⟩
   have types : RecursiveNamedPublicDataArgumentReceipts.PublicDataTypes chosen.initial.header.function.context
       [] chosen.initial.header.types := by
     rw [literal_types chosen.initial.header actual]; exact .nil
@@ -4569,7 +4571,7 @@ theorem echo_from_source {fixture : CompiledFixture} (row : Row fixture)
     (profile : CompilerProgramStaticProfile.StaticProfile fixture.recipe.compiled)
     (inner : TypeSystem.Ty) (shape : EchoShape row.original.function.typedBody inner)
     (started : Started fixture row.original.key [.proxy inner]) :
-    Nonempty (InitialOutput row started [.proxy inner] (.proxy inner) (echoHeap ⟨[]⟩ inner)) := by
+    Nonempty (InitialOutput row started [.proxy inner] (.proxy inner) (echoHeap ⟨[], default⟩ inner)) := by
   obtain ⟨chosen⟩ := selection row profile started
   have actual : EchoShape chosen.initial.header.function.source inner := by
     rw [chosen.sourceEq]; exact shape
@@ -4577,7 +4579,7 @@ theorem echo_from_source {fixture : CompiledFixture} (row : Row fixture)
     (CallableIndexedOwnedPreparedFiniteNamedInventories.source_receipts chosen.issued.catalog.rows).receipts
       chosen.initial.header chosen.initial.start.selected.member
   have plain := fun invocation => echo_plain chosen.initial.header actual sourceAt
-    chosen.initial.header invocation ⟨[]⟩
+    chosen.initial.header invocation ⟨[], default⟩
   have types : RecursiveNamedPublicDataArgumentReceipts.PublicDataTypes chosen.initial.header.function.context
       [.proxy inner] chosen.initial.header.types := by
     rw [echo_types chosen.initial.header actual]

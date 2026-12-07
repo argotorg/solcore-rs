@@ -33,11 +33,11 @@ private theorem terminal_value_typed {context : SourceSemantics.Context} {heap :
     (terminal : CompatibleExpressionIndices.Terminal base key (.value value)) :
     Dynamic.ValueHasType context heap value valueType := by
   cases terminal with
-  | found shape located =>
+  | found shape _ located =>
       rw [shape] at typed
       cases typed with
       | mapping entries => exact located.preserves entries
-  | default shape absent defaulted =>
+  | default shape _ absent defaulted =>
       rw [shape] at typed
       cases typed with
       | mapping entries => exact defaulted.hasType
@@ -330,11 +330,11 @@ private theorem terminal_value_typed {context : SourceSemantics.Context} {heap :
     (terminal : CompatibleExpressionIndices.Terminal base key (.value value)) :
     Dynamic.ValueHasType context heap value valueType := by
   cases terminal with
-  | found shape located =>
+  | found shape _ located =>
       rw [shape] at typed
       cases typed with
       | mapping entries => exact located.preserves entries
-  | default shape absent defaulted =>
+  | default shape _ absent defaulted =>
       rw [shape] at typed
       cases typed with
       | mapping entries => exact defaulted.hasType

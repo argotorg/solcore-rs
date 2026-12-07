@@ -2760,7 +2760,7 @@ theorem first_meaning_typed_handle {fixture : CompiledFixture} {observed : Obser
       ∃ state : RetainedState inventory receiver first.completion.session [entry],
         SourceCall inventory inventory.makeHeader.header
           (RecursiveStageRegistry.scope stages.sidecar [] inventory.makeHeader.header.function)
-          ⟨[]⟩ [.bool true] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.bool true] (.value entry.source) state.heap := by
   obtain ⟨start⟩ := first.initial_start inventory
   have inputTypes : RecursiveNamedPublicDataArgumentReceipts.PublicDataTypes
       inventory.makeHeader.header.function.context [.bool true] inventory.makeHeader.header.types := by
@@ -2812,7 +2812,7 @@ theorem forward_initial {fixture : CompiledFixture} {observed : ObservedProgram 
     (program : CallableIndexedOwnedPreparedPhysicalProgramSupport.Support fixture.recipe.compiled
       (headers inventory.rows) (CallableIndexedOwnedPreparedBootstrapRootState.keys fixture.recipe.compiled) receiver.completion)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall inventory inventory.makeHeader.header invocation ⟨[]⟩ [.bool true] (.value source) after) :
+    (trace : SourceCall inventory inventory.makeHeader.header invocation ⟨[], default⟩ [.bool true] (.value source) after) :
     InitialForwardAt inventory receiver first source after := by
   obtain ⟨start⟩ := first.initial_start inventory
   have inputTypes : RecursiveNamedPublicDataArgumentReceipts.PublicDataTypes
@@ -3165,7 +3165,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   initial : RetainedState support.toOrdinaryInventory receiver sequence.first.completion.session [firstEntry]
   firstTrace : SourceCall support.toOrdinaryInventory support.makeHeader.header
     (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-    ⟨[]⟩ [.bool true] (.value firstEntry.source) initial.heap
+    ⟨[], default⟩ [.bool true] (.value firstEntry.source) initial.heap
   secondMeaning : FactoryMeaning initial support.makeHeader.header sequence.second .word [.bool false]
     (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
   firstReadMeaning : CallMeaning secondMeaning.after support.useHeader.header (.word (Core.Word.ofNatModulo 41)) sequence.firstRead [firstEntry.source]

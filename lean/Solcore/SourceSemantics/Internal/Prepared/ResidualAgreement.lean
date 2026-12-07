@@ -286,6 +286,7 @@ private def callTypes : CallResolution → List Ty
   | .builtinFunction _ => []
 
 private def expressionTypes : ExpressionForm → List Ty
+  | .stringPrim _ _ => []
   | .reference _ resolution => referenceTypes resolution
   | .integerLiteral _ resolution => [resolution.targetType]
   | .fromIntegerLiteral _ resolution => [resolution.targetType]
@@ -363,6 +364,7 @@ private def statementTypes : StatementForm → List Ty
   | .whileLoop _ _
   | .breakStmt
   | .continueStmt => []
+  | .assembly _ _ => []
   | .assignValue assignment _ _ | .assignBitNot assignment => [assignment.target.type]
   | .forLoop initializer _ post _ => (initializer ++ post).flatMap forTypes
   | .matchWith resolution =>
@@ -500,6 +502,7 @@ private theorem expression_congr {left right : Substitution} {form : ExpressionF
     have closesEq : resolution.closesAtFromInteger left = resolution.closesAtFromInteger right := by
       simp only [IntegerLiteralResolution.closesAtFromInteger, resolved]
     simp only [ExpressionForm.applySubstitution, closesEq, resolved]
+  | stringPrim _ _ => rfl
   | fromIntegerLiteral _ resolution => exact congrArg _ (integer_congr same.head)
   | reference _ resolution => exact congrArg _ (reference_congr same)
   | lambda parameters returnType body =>
@@ -657,7 +660,7 @@ private theorem statement_congr {left right : Substitution} {form : StatementFor
     have initializer := forItems_congr allTypes.left initialBinders
     have post := forItems_congr allTypes.right postBinders
     simp only [StatementForm.applySubstitution, initializer, post]
-  | returnStmt | expression | ifThen | block | whileLoop | breakStmt | continueStmt => rfl
+  | returnStmt | expression | ifThen | block | whileLoop | breakStmt | continueStmt | assembly => rfl
 
 /-- Equality is required only at the actual residual validator's inspected
 types. No global lookup agreement is needed; each embedded binder retains its

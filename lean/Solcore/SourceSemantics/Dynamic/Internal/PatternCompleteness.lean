@@ -143,6 +143,7 @@ theorem ValueHasType.nominal_value
   | word => exact (nominal_ne_of_head _ _ _ (by simp [Ty.word, applicationHead]) type_eq).elim
   | fixed => exact (nominal_ne_of_head _ _ _ (by simp [Ty.fixed, applicationHead]) type_eq).elim
   | integer => exact (nominal_ne_of_head _ _ _ (by simp [Ty.integer, applicationHead]) type_eq).elim
+  | string => exact (nominal_ne_of_head _ _ _ (by simp [Ty.string, applicationHead]) type_eq).elim
   | product => exact (nominal_ne_of_head _ _ _ (by simp [applicationHead]) type_eq).elim
   | proxy => exact (nominal_ne_of_head _ _ _ (by simp [applicationHead]) type_eq).elim
   | constructed valid arguments_typed =>
@@ -183,6 +184,7 @@ theorem ValueHasType.unit_value
   | word => simp [Ty.unit, Ty.word] at type_eq
   | fixed => simp [Ty.unit, Ty.fixed] at type_eq
   | integer => simp [Ty.unit, Ty.integer] at type_eq
+  | string => simp [Ty.unit, Ty.string] at type_eq
   | product => cases type_eq
   | proxy => cases type_eq
   | constructed valid arguments_typed =>
@@ -209,6 +211,45 @@ theorem ValueHasType.unit_value
   | memref => simp [Ty.unit, Ty.memref] at type_eq
   | comptime => cases type_eq
 
+theorem ValueHasType.string_value
+    {context : Context} {heap : Heap} {value : Value}
+    (catalog : SignatureCatalogWellFormed context.signatures)
+    (typed : ValueHasType context heap value .string) :
+    ∃ bytes, value = .string bytes := by
+  generalize type_eq : Ty.string = type at typed
+  cases typed with
+  | unit => cases type_eq
+  | bool => simp [Ty.string, Ty.bool] at type_eq
+  | word => simp [Ty.string, Ty.word] at type_eq
+  | fixed => simp [Ty.string, Ty.fixed] at type_eq
+  | integer => simp [Ty.string, Ty.integer] at type_eq
+  | string bytes => exact ⟨bytes, rfl⟩
+  | product => cases type_eq
+  | proxy => cases type_eq
+  | constructed valid arguments_typed =>
+      cases valid with
+      | intro dataType signature dataType_mem signature_mem signature_owner
+          constructor_eq substitution_exact substitution_range payloadTypes_eq
+          resultType_eq =>
+          rw [resultType_eq] at type_eq
+          exact (nominal_ne_of_head _ _ _
+            (by simp [Ty.string, applicationHead]) type_eq.symm).elim
+  | mapping => cases type_eq
+  | closure => cases type_eq
+  | global valid evidence_covers =>
+      rcases global_type_eq_function catalog valid with
+        ⟨parameter, result, function_eq⟩
+      rw [function_eq] at type_eq
+      cases type_eq
+  | builtin function =>
+      rw [BuiltinFunctionId.type] at type_eq
+      cases type_eq
+  | arrayRef => simp [Ty.string, Ty.array] at type_eq
+  | arrayObject => simp [Ty.string, Ty.arrayObject] at type_eq
+  | arraySlice => simp [Ty.string, Ty.arraySlice] at type_eq
+  | memref => simp [Ty.string, Ty.memref] at type_eq
+  | comptime => cases type_eq
+
 /-- A value of a fixed-width integer type is a word. -/
 theorem ValueHasType.fixed_value
     {context : Context} {heap : Heap} {value : Value} {fixed : TypeSystem.FixedInteger}
@@ -222,6 +263,7 @@ theorem ValueHasType.fixed_value
   | word value => exact ⟨value, rfl⟩
   | fixed value => exact ⟨value, rfl⟩
   | integer => simp [Ty.integer, Ty.fixed] at type_eq
+  | string => simp [Ty.string, Ty.fixed] at type_eq
   | product => cases type_eq
   | proxy => cases type_eq
   | constructed valid arguments_typed =>
@@ -263,6 +305,7 @@ theorem ValueHasType.product_value
   | bool => cases type_eq
   | word => cases type_eq
   | integer => cases type_eq
+  | string => cases type_eq
   | fixed => cases type_eq
   | product left_typed right_typed =>
       cases type_eq
@@ -798,6 +841,7 @@ theorem ValueHasType.bool_value
   | word => simp [Ty.bool, Ty.word] at type_eq
   | fixed => simp [Ty.bool, Ty.fixed] at type_eq
   | integer => simp [Ty.bool, Ty.integer] at type_eq
+  | string => simp [Ty.bool, Ty.string] at type_eq
   | product => cases type_eq
   | proxy => cases type_eq
   | constructed valid arguments_typed =>

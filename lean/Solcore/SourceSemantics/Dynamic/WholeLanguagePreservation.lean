@@ -172,7 +172,8 @@ private theorem statementFinalContext_eq
     | forLoop contains form_eq initializer_executes iterate
     | whileLoop contains form_eq iterate
     | breakStmt contains form_eq
-    | continueStmt contains form_eq =>
+    | continueStmt contains form_eq
+    | assembly contains form_eq _ =>
       have node_eq := containsStatement_unique
         graph.nodeOccurrencesUnique typed_contains contains
       subst typedNode
@@ -324,6 +325,11 @@ private theorem tailExpressionTyping
       subst_vars
       simp_all
   | continueStmt static_contains static_form allowed type_eq =>
+      have node_eq := containsStatement_unique graph.nodeOccurrencesUnique
+        static_contains contains
+      subst_vars
+      simp_all
+  | assembly static_contains static_form locals_word type_eq =>
       have node_eq := containsStatement_unique graph.nodeOccurrencesUnique
         static_contains contains
       subst_vars
@@ -547,6 +553,13 @@ mutual
                 inner_evaluates with
               ⟨value_typed, after_typed, extension⟩
             exact ⟨value_typed, after_typed, extension⟩
+    | .stringPrim _ children applies => by
+        cases typing with
+        | stringPrim arguments_type =>
+          obtain ⟨values_typed, middle_typed, extension⟩ := preserveExpressionsRec program_well_formed
+            runtime evidence_covers environment_agrees before_typed arguments_type children
+          obtain ⟨value_typed, after_typed, metadata, _⟩ := applies.preserves values_typed middle_typed
+          exact ⟨value_typed, after_typed, extension.trans metadata.toTypes⟩
     | .tuple layout elements_evaluate pack => by
         cases typing with
         | tuple elements_type =>
@@ -789,7 +802,7 @@ mutual
         cases typing with
         | proxy inner_well_formed =>
             exact ⟨.proxy _, before_typed, .refl before⟩
-    | .indexFound layout base_evaluates index_evaluates lookup => by
+    | .indexFound layout base_evaluates index_evaluates _ lookup => by
         cases typing with
         | @index _ base key keyType valueType base_type key_type =>
             rcases preserveExpressionRec program_well_formed runtime
@@ -804,7 +817,7 @@ mutual
               ⟨rfl, rfl, entries_typed⟩
             exact ⟨lookup.preserves entries_typed, after_typed,
               base_extension.trans index_extension⟩
-    | .indexDefault layout base_evaluates index_evaluates absent defaulted => by
+    | .indexDefault layout base_evaluates index_evaluates _ absent defaulted => by
         cases typing with
         | @index _ base key keyType valueType base_type key_type =>
             rcases preserveExpressionRec program_well_formed runtime
@@ -2737,6 +2750,23 @@ mutual
               heap_extends := .refl before
               outcome_typed := .continuing
             }
+    | .assembly contains form_eq executes => by
+        have graph : OccurrenceGraphWellFormed source := runtime.graph
+        rcases
+            Solcore.SourceSemantics.Dynamic.StatementHasType.formTyping typing with
+          ⟨typedNode, typed_contains, form_typing⟩
+        have node_eq := containsStatement_unique graph.nodeOccurrencesUnique
+          typed_contains contains
+        subst typedNode
+        rw [form_eq] at form_typing
+        cases form_typing with
+        | assembly locals_word =>
+            have extension := executes.metadata_extends
+            exact {
+              heap_typed := executes.wellTyped environment_agrees before_typed locals_word
+              heap_extends := extension
+              outcome_typed := .fallthrough (environment_agrees.mono extension)
+            }
     termination_by structural evaluation
 
   private theorem preserveStatementsRec
@@ -3208,6 +3238,11 @@ mutual
         cases control_typing
         rfl
     | .continueStmt contains form_eq => by
+        have control_typing := statementControlFormTyping
+          runtime.graph.nodeOccurrencesUnique typing contains form_eq
+        cases control_typing
+        rfl
+    | .assembly contains form_eq _ => by
         have control_typing := statementControlFormTyping
           runtime.graph.nodeOccurrencesUnique typing contains form_eq
         cases control_typing

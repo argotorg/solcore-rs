@@ -581,7 +581,8 @@ private def form? (source : TypedSource) : (fuel : Nat) → (form : StatementFor
           (fun arm => body? source fuel arm.body) resolution.cases
         let ⟨fallback⟩ ← body? source fuel (resolution.defaultBody.getD [])
         pure ⟨.matchWith arms fallback⟩
-      | returnStmt | letDecl | expression | breakStmt | continueStmt | assignValue => exact some ⟨.leaf True.intro⟩
+      | returnStmt | letDecl | expression | breakStmt | continueStmt | assignValue | assembly =>
+        exact some ⟨.leaf True.intro⟩
 end
 
 def check (source : TypedSource) (statements : List StatementId) : Option (PLift (Body source statements)) :=

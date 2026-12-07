@@ -594,7 +594,9 @@ private theorem inferFuel_origins_progress_internal :
       (by intro _ _ impossible; cases impossible)
     exact (allocateExpressionId_success_origins_progress allocation).trans (elementsProgress.trans record)
   case case13 =>
-    intro context source expected initial fuel id allocated allocation callee arguments form constructorIH argumentsIH hintedArgumentsIH calleeIH
+    intro context source expected initial fuel id allocated allocation callee arguments form
+    dsimp only [compiler_sourceUpdateCall]
+    intro constructorIH argumentsIH hintedArgumentsIH calleeIH
     intro result accepted here
     have allocationProgress := allocateExpressionId_success_origins_progress (root := root) allocation
     have callArgumentsProgress {values : List InferredExpression} {argumentState : State}
@@ -1077,6 +1079,7 @@ private theorem inferFuel_origins_progress_internal :
         assumption)
     all_goals try have typesSubset :=
       freshTypes_success_origins_progress (root := root) (by assumption)
+    all_goals try cases ‹ProxyWitness _›
     all_goals try have recordSubset :=
       RelativeReadProgress.recordExpressionWithExpected (root := root) (by assumption) (by intro _ _ impossible; cases impossible)
     all_goals try have issuedRecord :=

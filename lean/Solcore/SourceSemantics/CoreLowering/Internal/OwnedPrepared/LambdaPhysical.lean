@@ -466,7 +466,7 @@ variable (profile : compiled.compatible.checked.catalog.callableContracts = true
 
 /-- The initial empty heap has no manufactured closure leaves. -/
 theorem CellOrigins.empty :
-    CellOrigins headers keys bodyRegistry registry faults profile [] [] ⟨[]⟩ [] :=
+    CellOrigins headers keys bodyRegistry registry faults profile [] [] ⟨[], default⟩ [] :=
   GenericHeap.HeapRepresents.empty
 
 theorem CellOrigins.forget
@@ -1225,7 +1225,7 @@ variable (profile : compiled.compatible.checked.catalog.callableContracts = true
   {heap after : Dynamic.Heap} {store : Store}
 
 theorem CellOrigins.empty :
-    CellOrigins headers keys bodyRegistry registry faults profile [] [] ⟨[]⟩ [] :=
+    CellOrigins headers keys bodyRegistry registry faults profile [] [] ⟨[], default⟩ [] :=
   GenericHeap.HeapRepresents.empty
 
 theorem CellOrigins.forget

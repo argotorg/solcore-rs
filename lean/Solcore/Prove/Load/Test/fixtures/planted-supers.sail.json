@@ -1,0 +1,762 @@
+{
+ "format": "solcore.sail/1",
+ "library": "sup",
+ "compiler": "planted",
+ "hash": "planted-supers",
+ "sources": [],
+ "depends": [],
+ "adts": [
+  {
+   "name": "sup:t.S",
+   "typeParams": [],
+   "derives": [],
+   "ctors": [
+    {
+     "name": "S",
+     "fields": [
+      {
+       "builtin": "word"
+      },
+      {
+       "builtin": "word"
+      }
+     ],
+     "fieldNames": [
+      "a",
+      "b"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sup:t.E",
+   "typeParams": [],
+   "derives": [],
+   "ctors": [
+    {
+     "name": "A",
+     "fields": [
+      {
+       "builtin": "word"
+      }
+     ]
+    },
+    {
+     "name": "B",
+     "fields": [
+      {
+       "builtin": "word"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "traits": [
+  {
+   "name": "sup:t.Base",
+   "typeParams": [
+    "a"
+   ],
+   "head": {
+    "trait": "sup:t.Base",
+    "main": {
+     "var": 0
+    },
+    "args": []
+   },
+   "supers": [],
+   "methods": [
+    {
+     "name": "base",
+     "typeParams": [],
+     "preds": [],
+     "params": [
+      {
+       "name": "x",
+       "ty": {
+        "var": 0
+       }
+      }
+     ],
+     "ret": {
+      "builtin": "word"
+     }
+    }
+   ]
+  },
+  {
+   "name": "sup:t.Mid",
+   "typeParams": [
+    "a"
+   ],
+   "head": {
+    "trait": "sup:t.Mid",
+    "main": {
+     "var": 0
+    },
+    "args": []
+   },
+   "supers": [
+    {
+     "trait": "sup:t.Base",
+     "main": {
+      "var": 0
+     },
+     "args": []
+    }
+   ],
+   "methods": [
+    {
+     "name": "mid",
+     "typeParams": [],
+     "preds": [],
+     "params": [
+      {
+       "name": "x",
+       "ty": {
+        "var": 0
+       }
+      }
+     ],
+     "ret": {
+      "builtin": "word"
+     }
+    }
+   ]
+  },
+  {
+   "name": "sup:t.Top",
+   "typeParams": [
+    "a"
+   ],
+   "head": {
+    "trait": "sup:t.Top",
+    "main": {
+     "var": 0
+    },
+    "args": []
+   },
+   "supers": [
+    {
+     "trait": "sup:t.Mid",
+     "main": {
+      "var": 0
+     },
+     "args": []
+    }
+   ],
+   "methods": []
+  }
+ ],
+ "impls": [
+  {
+   "name": "sup:t.impl#Top<word>",
+   "typeParams": [],
+   "preds": [],
+   "head": {
+    "trait": "sup:t.Top",
+    "main": {
+     "builtin": "word"
+    },
+    "args": []
+   },
+   "default": false,
+   "methods": [],
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "supers": [
+    {
+     "impl": "sup:t.impl#Mid<word>",
+     "tyArgs": [],
+     "sub": []
+    }
+   ]
+  },
+  {
+   "name": "sup:t.impl#Mid<word>",
+   "typeParams": [],
+   "preds": [],
+   "head": {
+    "trait": "sup:t.Mid",
+    "main": {
+     "builtin": "word"
+    },
+    "args": []
+   },
+   "default": false,
+   "methods": [
+    {
+     "method": "mid",
+     "function": "sup:t.impl#Mid<word>.mid"
+    }
+   ],
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "supers": [
+    {
+     "impl": "sup:t.impl#Base<word>",
+     "tyArgs": [],
+     "sub": []
+    }
+   ]
+  },
+  {
+   "name": "sup:t.impl#Base<word>",
+   "typeParams": [],
+   "preds": [],
+   "head": {
+    "trait": "sup:t.Base",
+    "main": {
+     "builtin": "word"
+    },
+    "args": []
+   },
+   "default": false,
+   "methods": [
+    {
+     "method": "base",
+     "function": "sup:t.impl#Base<word>.base"
+    }
+   ],
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "supers": []
+  },
+  {
+   "name": "sup:t.impl#Top<S>",
+   "typeParams": [],
+   "preds": [],
+   "head": {
+    "trait": "sup:t.Top",
+    "main": {
+     "adt": "sup:t.S",
+     "args": []
+    },
+    "args": []
+   },
+   "default": false,
+   "methods": [],
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "refused": "it depends on the use"
+  }
+ ],
+ "functions": [
+  {
+   "name": "sup:t.impl#Mid<word>.mid",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "x",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "param",
+      "index": 0,
+      "name": "x",
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "sup:t.impl#Base<word>.base",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "x",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "param",
+      "index": 0,
+      "name": "x",
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "sup:t.useTop",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [
+    "a"
+   ],
+   "preds": [
+    {
+     "trait": "sup:t.Top",
+     "main": {
+      "var": 0
+     },
+     "args": []
+    }
+   ],
+   "params": [
+    {
+     "name": "x",
+     "ty": {
+      "var": 0
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "call",
+      "callee": {
+       "k": "method",
+       "trait": "sup:t.Base",
+       "method": "base",
+       "evidence": {
+        "super": {
+         "of": {
+          "super": {
+           "of": {
+            "given": 0
+           },
+           "index": 0
+          }
+         },
+         "index": 0
+        }
+       },
+       "own": [],
+       "ty": {
+        "fn": {
+         "params": [
+          {
+           "var": 0
+          }
+         ],
+         "ret": {
+          "builtin": "word"
+         }
+        }
+       }
+      },
+      "args": [
+       {
+        "k": "param",
+        "index": 0,
+        "name": "x",
+        "ty": {
+         "var": 0
+        }
+       }
+      ],
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "sup:t.callTop",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "x",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "call",
+      "callee": {
+       "k": "fn",
+       "name": "sup:t.useTop",
+       "tyArgs": [
+        {
+         "builtin": "word"
+        }
+       ],
+       "evidence": [
+        {
+         "impl": "sup:t.impl#Top<word>",
+         "tyArgs": [],
+         "sub": []
+        }
+       ],
+       "ty": {
+        "fn": {
+         "params": [
+          {
+           "builtin": "word"
+          }
+         ],
+         "ret": {
+          "builtin": "word"
+         }
+        }
+       }
+      },
+      "args": [
+       {
+        "k": "param",
+        "index": 0,
+        "name": "x",
+        "ty": {
+         "builtin": "word"
+        }
+       }
+      ],
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "sup:t.field",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "s",
+     "ty": {
+      "adt": "sup:t.S",
+      "args": []
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "project",
+      "base": {
+       "k": "param",
+       "index": 0,
+       "name": "s",
+       "ty": {
+        "adt": "sup:t.S",
+        "args": []
+       }
+      },
+      "adt": "sup:t.S",
+      "ctor": 0,
+      "field": 1,
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "sup:t.fieldOfTwo",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "e",
+     "ty": {
+      "adt": "sup:t.E",
+      "args": []
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "project",
+      "base": {
+       "k": "param",
+       "index": 0,
+       "name": "e",
+       "ty": {
+        "adt": "sup:t.E",
+        "args": []
+       }
+      },
+      "adt": "sup:t.E",
+      "ctor": 0,
+      "field": 0,
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "sup:t.lit",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "x",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "intrinsic": "lit"
+  },
+  {
+   "name": "sup:t.useLit",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "x",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "call",
+      "callee": {
+       "k": "fn",
+       "name": "sup:t.lit",
+       "tyArgs": [],
+       "evidence": [],
+       "ty": {
+        "fn": {
+         "params": [
+          {
+           "builtin": "word"
+          }
+         ],
+         "ret": {
+          "builtin": "word"
+         }
+        }
+       }
+      },
+      "args": [
+       {
+        "k": "param",
+        "index": 0,
+        "name": "x",
+        "ty": {
+         "builtin": "word"
+        }
+       }
+      ],
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "sup:t.useRefused",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "s",
+     "ty": {
+      "adt": "sup:t.S",
+      "args": []
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "call",
+      "callee": {
+       "k": "fn",
+       "name": "sup:t.useTop",
+       "tyArgs": [
+        {
+         "adt": "sup:t.S",
+         "args": []
+        }
+       ],
+       "evidence": [
+        {
+         "impl": "sup:t.impl#Top<S>",
+         "tyArgs": [],
+         "sub": []
+        }
+       ],
+       "ty": {
+        "fn": {
+         "params": [
+          {
+           "adt": "sup:t.S",
+           "args": []
+          }
+         ],
+         "ret": {
+          "builtin": "word"
+         }
+        }
+       }
+      },
+      "args": [
+       {
+        "k": "param",
+        "index": 0,
+        "name": "s",
+        "ty": {
+         "adt": "sup:t.S",
+         "args": []
+        }
+       }
+      ],
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "contracts": []
+}

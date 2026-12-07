@@ -1607,7 +1607,7 @@ source lexical context are explicit static inputs. -/
 def of_stored {world : StoreTyping}
     (typed : RuntimeStoreHasTypes world
       (initialStore compiled.indexed.base.globals rows compiled.indexed.ancestry.layout.frame) ambient.definitions) :
-    Authority headers (fun header => location compiled.indexed.base.globals header.slot) 0 [] world ⟨[]⟩
+    Authority headers (fun header => location compiled.indexed.base.globals header.slot) 0 [] world ⟨[], default⟩
       (initialStore compiled.indexed.base.globals rows compiled.indexed.ancestry.layout.frame) := by
   have frameRead := frame_read compiled.indexed.base.globals rows compiled.indexed.ancestry.layout.frame
   have frameType : world[0]? = some compiled.indexed.ancestry.layout.frame.type := by
@@ -1653,7 +1653,7 @@ or native function-body correspondence premise. -/
 theorem of_recipe {recipe : SourceCoreIndexedSession.Recipe}
     (accepted : SourceCoreIndexedSession.Recipe.prepare compiled = .ok recipe)
     (definitions : compiled.indexed.layouts.definitions = ambient.definitions) :
-    ∃ world, Nonempty (Authority headers (fun header => location compiled.indexed.base.globals header.slot) 0 [] world ⟨[]⟩
+    ∃ world, Nonempty (Authority headers (fun header => location compiled.indexed.base.globals header.slot) 0 [] world ⟨[], default⟩
       (initialStore compiled.indexed.base.globals rows compiled.indexed.ancestry.layout.frame)) := by
   obtain ⟨world, typed⟩ := stored accepted rows cached ordered
   rw [definitions] at typed
@@ -1668,9 +1668,9 @@ theorem initial_entry {recipe : SourceCoreIndexedSession.Recipe}
     (definitions : compiled.indexed.layouts.definitions = ambient.definitions)
     (functions : FunctionModel values.checked.catalog ambient) (registry : SourceCoreRawMetadata.Registry) :
     ∃ world,
-      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[]⟩
+      CompatibleAmbientHeap.HeapRepresents values.checked registry functions [] world ⟨[], default⟩
         (initialStore compiled.indexed.base.globals rows compiled.indexed.ancestry.layout.frame) ∧
-      Nonempty (Entry headers (fun header => location compiled.indexed.base.globals header.slot) 0 0 [] [] world ⟨[]⟩
+      Nonempty (Entry headers (fun header => location compiled.indexed.base.globals header.slot) 0 0 [] [] world ⟨[], default⟩
         (initialStore compiled.indexed.base.globals rows compiled.indexed.ancestry.layout.frame)
         (initialEnvironment compiled.indexed.base.globals compiled.indexed.ancestry.layout.frame)) := by
   obtain ⟨world, typed⟩ := stored accepted rows cached ordered

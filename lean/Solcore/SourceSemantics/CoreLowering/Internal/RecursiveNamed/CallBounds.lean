@@ -1068,7 +1068,7 @@ private theorem source_inv_main
       exact False.elim (Dynamic.ExpressionAbsentIn.excludes_contains absent (lookupExpression?_sound calleeFound))
     | directArguments _ _ failed =>
       exact .argumentFault failed (Nat.lt_trans (SourceExecutionSize.child_lt_stepSize (by simp)) smaller)
-    | directRequirements _ unavailable => exact False.elim (safe _ unavailable)
+    | directRequirements _ layout unavailable => exact False.elim (safe _ (layout.of_nil_path ▸ unavailable))
     | directApply argumentsEvaluated produced failed =>
       have same := determined produced
       subst same

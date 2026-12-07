@@ -2357,7 +2357,8 @@ theorem raw_call {program : Program} {context : Context} {source : TypedSource}
     (found : source.lookupExpression? callee = some calleeNode)
     (agrees : ∀ dictionary, Dynamic.DirectCallProducesEvidence context caller requirements coercions
       instantiation.predicates dictionary → dictionary = invocation)
-    (safe : ∀ failed, ¬ Dynamic.RequirementsFault context caller requirements instantiation.predicates failed)
+    (safe : ∀ {signature failed}, Dynamic.DirectCallSignatureLayout requirements coercions signature →
+      ¬ Dynamic.RequirementsFault context caller signature instantiation.predicates failed)
     (trace : RawOutcome program size context caller source environment before
       (.call callee ids (.declaration instantiation)) requirements coercions outcome after) :
     RecursiveNamedArgumentTraceBounds.TraceAt program context caller invocation source environment before
@@ -2374,7 +2375,7 @@ theorem raw_call {program : Program} {context : Context} {source : TypedSource}
     cases failed with
     | directCalleeMissing missing => exact False.elim (Dynamic.ExpressionAbsentIn.excludes_contains missing (lookupExpression?_sound found))
     | directArguments _ _ failed => exact .argumentFault failed (SourceExecutionSize.child_lt_stepSize (by simp))
-    | directRequirements _ fault => exact False.elim (safe _ fault)
+    | directRequirements _ layout fault => exact False.elim (safe layout fault)
     | directApply arguments produced failed =>
       have same := agrees _ produced
       subst same
@@ -2475,7 +2476,12 @@ theorem raw_direct {children : GenericExpressionMeaning.Certificate}
   have calleeOccurrence : Staging.Recursive.Occurrence invocation callee (.reference name (.declaration instantiation)) :=
     ⟨calleeNode, calleeContains, calleeForm, calleeRequirements, calleeCoercions⟩
   rw [receipt.form] at execution ⊢
-  cases SelectedCompilationStageRawDirectSource.raw_call calleeFound evidenceAt.agrees safe execution with
+  have signatureSafe {signature failed} (layout : Dynamic.DirectCallSignatureLayout node.requirements node.coercions signature)
+      (fault : Dynamic.RequirementsFault context invocation.evidence signature instantiation.predicates failed) : False := by
+    by_cases whole : signature = node.requirements
+    · exact safe failed (whole ▸ fault)
+    · exact evidenceAt.produces.excludes_signature_fault runtime.requirements.idsUnique layout fault
+  cases SelectedCompilationStageRawDirectSource.raw_call calleeFound evidenceAt.agrees signatureSafe execution with
   | argumentFault failed smaller =>
     obtain ⟨staged, reached, trace, adapted⟩ := SelectedCompilationStageLiftSequence.fault bridge
       size sequence unique typing childLift preservation environments heaps locals layout actualTyped

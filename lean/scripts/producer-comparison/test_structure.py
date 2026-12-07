@@ -1,0 +1,90 @@
+"""Controls for identity, node order, payloads and ordered evidence."""
+import sys
+import unittest
+from copy import deepcopy
+sys.dont_write_bytecode = True
+from structure import body_diff, function_arities, impl_type, index
+from run import verdict
+
+
+def body(owner, target):
+    def occ(i):
+        return {"occurrence": {"index": i, "owner": {"declId": owner}}}
+    nodes = [
+        {"statement": {"node": {"id": occ(0), "form": {"returnStmt": {"value": occ(1)}}}}},
+        {"expression": {"node": {"id": occ(1), "form": {"reference": {"declaration": {"declId": target}}}}}},
+    ]
+    return {"owner": {"declId": owner}, "source": {"owner": {"declId": owner}, "inputs": [], "roots": [occ(0)], "nodes": nodes},
+            "name": "main:main.f", "type": "word", "resultType": "word", "returnComptime": False,
+            "requirements": ["first", "second"]}
+
+
+class Structure(unittest.TestCase):
+    def setUp(self):
+        self.a, self.b = body("main:l#1", "main:r#1"), body("main:main#0", "main:main#1")
+        self.ai = {"main:l#1": "main:l.f", "main:r#1": "main:r.f"}
+        self.bi = {"main:main#0": "main:l.f", "main:main#1": "main:r.f"}
+
+    def result(self):
+        return body_diff(self.a, self.b, self.ai, self.bi)
+
+    def test_same_index_in_different_modules(self):
+        self.assertEqual(self.result()["class"], "equal")
+        self.b = body("main:main#0", "main:main#0")
+        self.assertEqual(self.result()["class"], "form operands")
+
+    def test_occurrence_renumbering_and_store_order(self):
+        self.b["source"]["nodes"].reverse()
+        def renumber(x):
+            if isinstance(x, dict):
+                if "occurrence" in x:
+                    x["occurrence"]["index"] += 10
+                for v in x.values():
+                    renumber(v)
+            if isinstance(x, list):
+                for v in x:
+                    renumber(v)
+        renumber(self.b)
+        self.assertEqual(self.result()["class"], "normalized")
+
+    def test_evidence_order(self):
+        self.b["requirements"].reverse()
+        self.assertEqual(self.result()["class"], "requirements")
+
+    def test_repeated_nodes_rejected(self):
+        self.b["source"]["nodes"].append(deepcopy(self.b["source"]["nodes"][0]))
+        with self.assertRaisesRegex(ValueError, "duplicate node"):
+            self.result()
+
+    def test_function_head_arity(self):
+        w = {"constructor": {"id": {"builtin": {"type": "word"}}}}
+        ty = {"function": {"parameter": {"product": {"left": w, "right": w}}, "result": w}}
+        args = "word , word".split()
+        def spelling(tokens):
+            return impl_type(ty, {}, function_arities(["function", "(", *tokens, ")", "returns", "(", "word", ")"]))
+        self.assertEqual(spelling(args), "fn(word,word)->word")
+        self.assertEqual(spelling(["(", *args, ")"]), "fn((word,word))->word")
+        stem = "main:main."
+        r = {"kind": "id", "key": "m#1", "stem": stem, "file": "main.sol", "leaf": None,
+             "impl": {"trait": "T", "parameters": [], "arguments": [[0, 1]],
+                      "resolved": {"trait": {"builtin": {}}, "subject": ty, "arguments": []}}}
+        names = [stem + "impl#T<" + f + ">" for f in (spelling(args), spelling(["(", *args, ")"]))]
+        src = {("main", "main.sol"): b"F"}
+        self.assertEqual(index([r], src, "native", names[:1])[0]["m#1"], names[0])
+        with self.assertRaisesRegex(ValueError, "ambiguous function arity"):
+            index([r], src, "native", names)
+
+    def test_first_revert_byte(self):
+        left = {"status": "executed", "outcome": {"revert": [1, 2]}}
+        right = {"status": "executed", "outcome": {"revert": [1, 3]}}
+        self.assertEqual(verdict(left, right), {"kind": "executionDifference",
+                         "path": ["outcome", "revert", 1], "native": 2, "sail": 3})
+
+    def test_incomplete_runs(self):
+        for status in ("missingBody", "evaluatorRefusal", "budgetExhausted", "uncertifiedState"):
+            result = {"status": status, "outcome": "stop"}
+            self.assertEqual(verdict(result, result)["kind"], status)
+
+
+if __name__ == "__main__":
+    unittest.main()

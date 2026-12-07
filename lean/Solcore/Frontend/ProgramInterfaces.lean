@@ -4,6 +4,7 @@ import Solcore.Syntax.Declaration
 import Solcore.Workspace
 import Solcore.Syntax.Unchecked
 import Solcore.Frontend.StandardModules
+import Solcore.Frontend.SourceProfile
 
 /-!
 # Program identities, environment and interfaces
@@ -73,6 +74,8 @@ structure ProgramModule where
 structure ProgramEnvironment where
   modules : List ProgramModule
   declarations : List ProgramDeclaration
+  profile : SourceProfile := .compiler
+  sourceEntry? : Option Workspace.ModuleId := none
   deriving Repr
 
 /-- Construction failures that make whole-program lookup non-deterministic. -/
@@ -1373,7 +1376,7 @@ private def processImport
       -- An import of one of upstream's std modules binds no declarations: the load checks it
       -- (`standardOpcodeImportErrors`, `standardModuleImportErrors`), and the import tables bind
       -- `std.opcodes`' builtins and nothing for the others (`buildProgramImports`).
-      if isUpstreamStandardPath path then {}
+      if environment.profile == .compiler && isUpstreamStandardPath path then {}
       else { errors := [.unknownModule owner (programModulePathComponents path)] }
   | some target =>
       let interface := interfaceOf interfaces target
@@ -1412,7 +1415,7 @@ private def importPath (declaration : Syntax.ImportDecl) : Syntax.ModulePath :=
 /-- Whether an import names upstream's `std.opcodes` where no module of the program resolves. -/
 def isStandardOpcodesImport (environment : ProgramEnvironment) (owner : Workspace.ModuleId)
     (declaration : Syntax.ImportDecl) : Bool :=
-  isStandardOpcodesPath (importPath declaration) &&
+  environment.profile == .compiler && isStandardOpcodesPath (importPath declaration) &&
     (resolveProgramModulePath? environment owner (importPath declaration)).isNone
 
 /-- The names a selected or wildcard import of upstream's `std.opcodes` binds, each with the
@@ -1441,7 +1444,7 @@ resolves at its path. Lean has none of its declarations. -/
 def standardModuleImportExports? (environment : ProgramEnvironment) (owner : Workspace.ModuleId)
     (declaration : Syntax.ImportDecl) : Option (List (String × StandardExportNamespace)) :=
   let path := importPath declaration
-  if path.value.externalMarker.isNone &&
+  if environment.profile == .compiler && path.value.externalMarker.isNone &&
       (resolveProgramModulePath? environment owner path).isNone then
     (upstreamStandardModuleExports.find? (·.1 == programModulePathComponents path)).map (·.2)
   else none
@@ -1594,9 +1597,10 @@ def standardFunctionBound (environment : ProgramEnvironment) (moduleId : Workspa
 
 /-- The names one of upstream's std modules exports, with their namespaces, where an export names
 its path: `std.opcodes`' functions, or the module's exports (`upstreamStandardModuleExports`). -/
-private def standardExportsAt? (components : List String) :
+private def standardExportsAt? (profile : SourceProfile) (components : List String) :
     Option (List (String × StandardExportNamespace)) :=
-  if components == ["std", "opcodes"] then some (standardOpcodeNames.map (·, .function))
+  if profile == .fullSource then none
+  else if components == ["std", "opcodes"] then some (standardOpcodeNames.map (·, .function))
   else (upstreamStandardModuleExports.find? (·.1 == components)).map (·.2)
 
 /-- A local name an earlier import declaration bound, with its import group and the module
@@ -1952,17 +1956,17 @@ private def processStandardRemoteName (owner : Workspace.ModuleId) (components :
 
 /-- The error of an export path that no module of the program resolves: none for one of
 upstream's std modules, which Lean has no interface for, and an unknown module otherwise. -/
-private def unresolvedExport (owner : Workspace.ModuleId) (path : Syntax.QualifiedName)
+private def unresolvedExport (profile : SourceProfile) (owner : Workspace.ModuleId) (path : Syntax.QualifiedName)
     (contribution : Contribution) : Contribution :=
-  if (standardExportsAt? (programExportPathComponents path)).isSome then contribution
+  if (standardExportsAt? profile (programExportPathComponents path)).isSome then contribution
   else addError contribution (.unknownModule owner (programExportPathComponents path))
 
 /-- A module export whose path no module of the program resolves: one of upstream's std modules is
 kept under its public name for `SC0112`, and any other path is an unknown module. -/
-private def unresolvedModuleExport (owner : Workspace.ModuleId) (path : Syntax.QualifiedName)
+private def unresolvedModuleExport (profile : SourceProfile) (owner : Workspace.ModuleId) (path : Syntax.QualifiedName)
     (publicName : String) (contribution : Contribution) : Contribution :=
   let components := programExportPathComponents path
-  if (standardExportsAt? components).isSome then
+  if (standardExportsAt? profile components).isSome then
     { contribution with
       standardModules := contribution.standardModules ++ [(publicName, components)] }
   else addError contribution (.unknownModule owner components)
@@ -1976,7 +1980,7 @@ private def processLocalExportItem
   | .name name => processExportName owner locals imported standard contribution name
   | .moduleWildcard path _ =>
       match resolveProgramExportPath? environment owner path with
-      | none => unresolvedExport owner path contribution
+      | none => unresolvedExport environment.profile owner path contribution
       | some target =>
           addStandard (addPublicEntities contribution (interfaceOf interfaces target).entities)
             (interfaceOf interfaces target).standard
@@ -1993,20 +1997,20 @@ private def processExport
         contribution
   | .module path =>
       match resolveProgramExportPath? environment module.id path with
-      | none => unresolvedModuleExport module.id path
+      | none => unresolvedModuleExport environment.profile module.id path
           (programExportPathComponents path).getLast! contribution
       | some target =>
           addPublicModule contribution
             (programExportPathComponents path).getLast! target
   | .moduleAs path alias =>
       match resolveProgramExportPath? environment module.id path with
-      | none => unresolvedModuleExport module.id path alias.value contribution
+      | none => unresolvedModuleExport environment.profile module.id path alias.value contribution
       | some target => addPublicModule contribution alias.value target
   | .itemsFrom path selection =>
       match resolveProgramExportPath? environment module.id path with
       | none =>
           let components := programExportPathComponents path
-          match standardExportsAt? components, selection.value with
+          match standardExportsAt? environment.profile components, selection.value with
           | some exports, .wildcard _ =>
               addStandard contribution (standardPublicAll components exports)
           | some exports, .selected items =>
@@ -2154,6 +2158,13 @@ structure LoadedProgram where
   sources : List Syntax.ParsedFile
   environment : ProgramEnvironment
   deriving Repr
+
+/-- Select the profile before resolving imports, signatures and bodies. -/
+def LoadedProgram.withSourceProfile (program : LoadedProgram) (profile : SourceProfile) :
+    LoadedProgram :=
+  { program with environment := { program.environment with
+      profile := profile
+      sourceEntry? := if profile == .fullSource then some program.workspace.entry.toModuleId else none } }
 
 /-- The pragma that marks a Solcore source file. -/
 def solcorePragmaName : String := "solcore"
@@ -2451,7 +2462,7 @@ private def ambiguousImports (environment : ProgramEnvironment) (interfaces : Pr
     | .wildcard _ _ | .selected _ _ _ =>
         match resolveProgramModulePath? environment module.id (importPath declaration) with
         | none =>
-            if isStandardOpcodesPath (importPath declaration) then
+            if isStandardOpcodesImport environment module.id declaration then
               (standardOpcodeBindings declaration).map fun (name, _) => (name, standardOpcodesModule)
             else
               match standardModuleImportExports? environment module.id declaration,
@@ -2560,7 +2571,8 @@ def programImportErrors (environment : ProgramEnvironment) (entry : Workspace.Mo
   | .error _ => []
   | .ok (interfaces, errors) =>
       errors.filter (fun error =>
-          error.reportedAtLoad && error.owner?.any reachable.contains) ++
+          (environment.profile == .fullSource || error.reportedAtLoad) &&
+            error.owner?.any reachable.contains) ++
         (environment.modules.filter fun module => reachable.contains module.id).flatMap
           (importRuleErrors environment interfaces)
 

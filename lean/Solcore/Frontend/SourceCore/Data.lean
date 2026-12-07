@@ -246,6 +246,7 @@ def Catalog.project (catalog : Catalog) : Ty → Except Error Core.Ty
   | .constructor (.builtin .word) => pure .word
   | .constructor (.builtin (.fixed _)) => pure .word
   | .constructor (.builtin .integer) => pure .integer
+  | type@(.constructor (.builtin .string)) => throw (.missingRepresentation type)
   -- A memory array has no Core representation yet.
   | type@(.constructor (.builtin .memoryArray))
   | type@(.constructor (.builtin .arrayObject))

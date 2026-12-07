@@ -944,7 +944,7 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
                         simp only [integerLiterals, inferredResult] at success
                         exact finishInferred inferred inferredResult success
         | function name =>
-            simp only [dispatchEq] at success
+            simp only [dispatchEq, compiler_operatorFunctions] at success
             cases functionsResult : functionsNamed context name with
             | error error =>
                 simp [functionsResult] at success
@@ -1161,7 +1161,7 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
                             simp only [integerLiterals, inferredResult] at success
                             exact finishInferred inferred inferredResult success
             | function name =>
-                simp only [dispatchEq] at success
+                simp only [dispatchEq, compiler_operatorFunctions] at success
                 cases functionsResult : functionsNamed context name with
                 | error error =>
                     simp [functionsResult] at success
@@ -2551,25 +2551,15 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
       exact (expectedBelow expectedType member).weaken
         allocationProperties.1.next_le
     have allocationPrivacy := allocateExpressionId_privacy live allocationEq
-    unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, bind, Except.bind] at success
-    cases sourceTypeResult : resolveSourceType context sourceType with
-    | error error =>
-        simp [sourceTypeResult] at success
-    | ok inner =>
-        simp only [sourceTypeResult] at success
-        have innerBelow :=
-          resolveSourceType_success_variablesBelow sourceTypeResult
-            allocated.inference.next
-        have proxyBelow : (Ty.proxy inner).VariablesBelow
-            allocated.inference.next :=
-          (Ty.variablesBelow_proxy_iff _ _).2 innerBelow
-        have recorded := recordExpressionWithExpected_private catalog allocationProperties.2 proxyBelow expectedAtAllocated
-          ((safe_proxy_iff _ _ _).mpr (safe_closed _ _ (resolveSourceType_success_variablesBelow sourceTypeResult 0)))
-          (fun type member => allocationPrivacy.1 _ (expectedSafe type member)) allocationPrivacy.2.1 success
-        refine ⟨allocationPrivacy.1.trans recorded.1, recorded.2.1, recorded.2.2.1, ?_⟩
-        intro row member freshRow
-        exact recorded.2.2.2 row member (by simpa only [allocationPrivacy.2.2] using freshRow)
+    obtain ⟨_, witness, resolution, recorded⟩ :=
+      inferExprFuel_success_proxy_facts expressionEq allocationEq success
+    have closed := witness.type_variablesBelow (resolveSourceType_success_variablesBelow resolution 0)
+    have progress := recordExpressionWithExpected_private catalog allocationProperties.2
+      (closed.weaken (Nat.zero_le _)) expectedAtAllocated (safe_closed _ _ closed)
+      (fun type member => allocationPrivacy.1 _ (expectedSafe type member)) allocationPrivacy.2.1 recorded
+    refine ⟨allocationPrivacy.1.trans progress.1, progress.2.1, progress.2.2.1, ?_⟩
+    intro row member freshRow
+    exact progress.2.2.2 row member (by simpa only [allocationPrivacy.2.2] using freshRow)
 
   case case66 =>
     intros context target initial fuel name targetEq binder lookupEq monomorphic
@@ -2635,7 +2625,9 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
                   · exact tailPrivacy.1 _ headPrivacy.2.1
                   · exact tailPrivacy.2.1
   case case13 =>
-    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq constructorIH argumentsIH hintedArgumentsIH calleeIH
+    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq
+    dsimp only [compiler_sourceUpdateCall]
+    intro constructorIH argumentsIH hintedArgumentsIH calleeIH
     apply inferExprFuel_call_private expressionEq
     · intro instantiation state
       simpa only [allocationEq] using constructorIH instantiation state

@@ -1,3 +1,4 @@
+import Solcore.SourceSemantics.Dynamic.MethodSelectionLaws
 import Solcore.SourceSemantics.CoreLowering.Internal.Callable.CallEvidence
 import Solcore.SourceSemantics.CoreLowering.Internal.Callable.CoercionSpine
 import Solcore.Frontend.SourceInference.Internal.NodeGraph
@@ -872,6 +873,8 @@ private theorem filtered_find {α : Type} {entries : List α} {predicate : α �
       subst value
       simp only [List.find?_cons, test]
 
+set_option maxHeartbeats 200000
+
 /-- These fields are outputs and guards of the real selector. In particular the
 head match is the one that supplied the actual specialization request. -/
 structure Selection (program : CheckedProgram) (primary : TypedTraitResolution.Evidence)
@@ -886,6 +889,13 @@ structure Selection (program : CheckedProgram) (primary : TypedTraitResolution.E
   goalTrait : goal.trait = .declaration trait.id
   declarationName : declaration.name = name
   methodsGoals : method.methodPremises.map SourceCompilationPlan.runtimeEvidenceGoal = method.methodPredicates
+  implementationGoals : method.implementationPremises.map (·.goal) = method.implementationPredicates
+  headerCount : method.traitPredicates.length = trait.wherePredicates.length
+  assumptionsEq : method.specialized.assumptions =
+    method.traitPredicates ++ method.implementationPredicates ++ method.declaredPredicates
+  declaredSelection : ExecutableImplMethods.selectDeclaredPremises declaration.id
+    (method.methodPredicates.zip method.methodPremises ++ method.implementationPredicates.zip method.implementationPremises)
+    method.declaredPredicates = .ok method.declaredPremises
   /-- The method's own closed predicates, which its body assumes. -/
   declared : method.declaredPredicates = declaration.wherePredicates.map (ProgramPredicate.applyParameters supplied)
   /-- The caller proves the trait method's predicates, instantiated at the head
@@ -918,7 +928,8 @@ theorem selection {program : CheckedProgram} {primary : TypedTraitResolution.Evi
     rename_i headMatch headMatched
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
-    obtain ⟨_, _, accepted⟩ := bind_ok accepted
+    obtain ⟨u, childrenChecked, accepted⟩ := bind_ok accepted
+    cases u
     obtain ⟨_, _, accepted⟩ := bind_ok accepted
     obtain ⟨trait, traitSelected, accepted⟩ := bind_ok accepted
     obtain ⟨_, accepted⟩ := require_ok accepted
@@ -958,10 +969,10 @@ theorem selection {program : CheckedProgram} {primary : TypedTraitResolution.Evi
           have tails : rest.length = remaining.length := by simpa using lengths
           simpa only [List.map_cons, goalEq, same] using
             congrArg (List.cons predicate) (ih tails (index + 1) checked)
-    obtain ⟨_, _, accepted⟩ := bind_ok accepted
+    obtain ⟨declaredTrees, declaredChecked, accepted⟩ := bind_ok accepted
     obtain ⟨generic, genericChecked, accepted⟩ := bind_ok accepted
     obtain ⟨specialized, specializedChecked, accepted⟩ := bind_ok accepted
-    obtain ⟨_, accepted⟩ := require_ok accepted
+    obtain ⟨expectedAssumptions, accepted⟩ := require_ok accepted
     obtain ⟨dispatchedPredicates, accepted⟩ := require_ok accepted
     cases accepted
     have implementationMember : implementation ∈ program.signatures.implementations := by
@@ -1053,6 +1064,10 @@ theorem selection {program : CheckedProgram} {primary : TypedTraitResolution.Evi
       goalTrait := by rw [traitEntry.2]; exact goalTrait
       declarationName
       methodsGoals
+      implementationGoals := ExecutableImplMethods.validateEvidencePremises_goals childrenChecked
+      headerCount := List.length_map _
+      assumptionsEq := expectedAssumptions
+      declaredSelection := declaredChecked
       declared := rfl
       dispatch := by
         rw [SourceSemantics.dispatchPredicates_of_typeParameters_nil
@@ -1107,6 +1122,34 @@ theorem determines (selected : Selection program primary name method)
       (fun parameter occurs => List.mem_append_left _ (formed.headParameters parameter occurs)),
     selected.suppliedEq]
   exact matched_parameter_head selected.matched formed.headRigid
+
+/-- The checker compares all three blocks in sequence. Their boundaries are fixed
+by the trait header and the implementation method's declaration. -/
+theorem assumption_blocks (selected : Selection program primary name method) :
+    method.traitPredicates = Dynamic.MethodDictionary.headerGoals selected.trait selected.implementation method.specialized.parameterSubstitution ∧
+    method.implementationPredicates = selected.implementation.wherePredicates.map
+      (ProgramPredicate.applyParameters method.specialized.parameterSubstitution) ∧
+    method.declaredPredicates = selected.declaration.wherePredicates.map
+      (ProgramPredicate.applyParameters method.specialized.parameterSubstitution) := by
+  let sub := method.specialized.parameterSubstitution
+  have same : method.traitPredicates ++ method.implementationPredicates ++ method.declaredPredicates =
+      Dynamic.MethodDictionary.headerGoals selected.trait selected.implementation sub ++
+      selected.implementation.wherePredicates.map (ProgramPredicate.applyParameters sub) ++
+      selected.declaration.wherePredicates.map (ProgramPredicate.applyParameters sub) := by
+    simpa only [ProgramImplementationSignature.functionSignatureOfMethodWithTrait, methodAssumptions, Dynamic.MethodDictionary.headerGoals, ProgramImplementationSignature.methodAssumptions,
+      List.map_append] using selected.assumptionsEq.symm.trans
+        (CallableCoercionBodyProvenance.specialization_fields selected.specialized).2
+  have headerLength : method.traitPredicates.length =
+      (Dynamic.MethodDictionary.headerGoals selected.trait selected.implementation sub).length := by
+    simpa only [Dynamic.MethodDictionary.headerGoals, List.length_map] using selected.headerCount
+  have ownLength : method.declaredPredicates.length =
+      (selected.declaration.wherePredicates.map (ProgramPredicate.applyParameters sub)).length := by
+    rw [selected.declared]; simp
+  rw [List.append_assoc, List.append_assoc] at same
+  obtain ⟨headers, tail⟩ := List.append_inj same headerLength
+  have lengthEq := congrArg List.length tail
+  simp only [List.length_append, ownLength, Nat.add_right_cancel_iff] at lengthEq
+  exact ⟨headers, List.append_inj tail lengthEq⟩
 
 /-- Actual same-fuel retained checking and structural substitution yield the
 source method instantiation. Range formation is not inferred from groundness. -/
@@ -1655,6 +1698,132 @@ structure MethodCertificate (program : CheckedProgram) (caller : SourceSpecializ
   selected : Selection program roots.primary methodName method
   traitName : selected.trait.name = traitName
 
+set_option maxHeartbeats 200000
+
+private abbrev Raw := TypedTraitResolution.Evidence
+
+theorem goals_zip (xs : List Raw) :
+    (xs.map SourceCompilationPlan.runtimeEvidenceGoal).zip xs =
+      xs.map (fun t => (SourceCompilationPlan.runtimeEvidenceGoal t, t)) := by
+  induction xs with
+  | nil => rfl
+  | cons _ _ ih => simp [ih]
+
+theorem declared_rows (id : ProgramImplMethodId) (d i : List Raw) (gs : List ProgramPredicate)
+    {out : List Raw} (ok : ExecutableImplMethods.selectDeclaredPremises id
+      ((d ++ i).map (fun t => (SourceCompilationPlan.runtimeEvidenceGoal t, t))) gs = .ok out) :
+    MethodDictionary.declared? gs (environment d) (environment i) = some (environment out) := by
+  induction gs generalizing out with
+  | nil => cases ok; rfl
+  | cons g gs ih =>
+    rw [ExecutableImplMethods.selectDeclaredPremises] at ok
+    simp only [List.find?_map, Function.comp_def] at ok
+    cases f : (d ++ i).find? (fun t => decide (SourceCompilationPlan.runtimeEvidenceGoal t = g)) with
+    | none => rw [f] at ok; cases ok
+    | some t =>
+      rw [f] at ok
+      cases tail : ExecutableImplMethods.selectDeclaredPremises id
+          ((d ++ i).map (fun t => (SourceCompilationPlan.runtimeEvidenceGoal t, t))) gs with
+      | error e => simp only [Option.map_some, tail, bind, Except.bind] at ok; cases ok
+      | ok rest =>
+        simp only [Option.map_some, tail, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at ok
+        subst out
+        have found : (environment d ++ environment i).find? (fun row => decide (row.1 = g)) =
+            some (SourceCompilationPlan.runtimeEvidenceGoal t, evidence t) := by
+          rw [environment, environment, ← List.map_append, List.find?_map]
+          exact congrArg (Option.map _) f
+        have remaining := ih tail
+        unfold MethodDictionary.declared? at remaining ⊢
+        rw [List.mapM_cons, found, remaining]
+        rfl
+
+theorem encoded_rows (raw : List Raw) :
+    MethodDictionary.rows (raw.map evidence) = environment raw := by
+  simp only [MethodDictionary.rows, environment, List.map_map, Function.comp_def, CallableEvidenceEnvironment.evidence_goal]
+
+private theorem materialized_headers {p : CheckedProgram} {gs : List ProgramPredicate} {raw : List Raw} {ps : List TraitEvidence}
+    (resolved : CallableCoercionEvidenceOrigins.Resolved p gs raw) :
+    MethodDictionary.headers? (.native p.signatures.resolutionRules) p.signatures.resolutionRules gs ps =
+      some (raw.map evidence) := by
+  have replay : gs.mapM (MethodDictionary.nativeHeader? p.signatures.resolutionRules) = some (raw.map evidence) := by
+    induction resolved with
+    | nil => rfl
+    | cons h _ ih => simp [List.mapM_cons, MethodDictionary.nativeHeader_of_resolved h, ih]
+  have keys : (raw.map evidence).map TraitEvidence.goal = gs := by
+    clear replay
+    induction resolved with
+    | nil => rfl
+    | cons h _ ih =>
+      obtain ⟨_, rep, valid⟩ := TraitResolutionSoundness.resolve_success_evidenceValid h
+      rw [rep.functional (MethodEvidence.evidence_represents _)] at valid
+      simp only [List.map_cons, valid.evidence_goal_eq, ih]
+  simp [MethodDictionary.headers?, MethodDictionary.headerSource?, replay, keys, guard]
+
+theorem MethodCertificate.designated {program : CheckedProgram}
+    {caller : SourceSpecialization.SpecializedFunction} {node : ExpressionNode}
+    {available dictionary : SourceTypedRuntime.RuntimeEvidenceEnvironment} {rid : RequirementId}
+    {rest : List RequirementId} {arity : Nat} {tr name : String} {method : ExecutableImplMethods.CheckedMethod}
+    {defn : MethodDefinition}
+    (checked : CallableMethodBodyCoherence.Checked program)
+    (receipt : MethodCertificate program caller node available rid rest arity tr name method)
+    (member : defn ∈ (Program.ofChecked program).methods)
+    (materialized : SourceCompilationPlan.operatorMethodRuntimeEvidence program caller node ⟨rid, method⟩ = .ok dictionary) :
+    MethodDictionary.Designated (Program.ofChecked program) defn receipt.selected.trait receipt.selected.implementation
+      receipt.selected.declaration method.specialized.parameterSubstitution method.specialized.parameterSubstitution
+      (evidence receipt.roots.primary) (environment receipt.roots.methodEvidence) (environment dictionary) := by
+  obtain ⟨fuel, checked⟩ := checked
+  obtain ⟨retained, inProgram, rfl⟩ := List.mem_map.mp member
+  obtain ⟨_, _, checkedMethod⟩ := checked.exists_target_of_method_mem inProgram
+  have recipe := checkedMethod.headerRules_eq
+  have childGoals : method.implementationPremises.map SourceCompilationPlan.runtimeEvidenceGoal = method.implementationPredicates := by
+    rw [← receipt.selected.implementationGoals]
+    apply List.map_congr_left
+    intro t _; cases t <;> rfl
+  obtain ⟨headers, resolved, rfl, _⟩ := CallableCoercionEvidenceOrigins.materialized_operator materialized
+  obtain ⟨h, i, m⟩ := receipt.selected.assumption_blocks
+  have ds := receipt.selected.declaredSelection
+  rw [← receipt.selected.methodsGoals, ← childGoals, goals_zip, goals_zip, ← List.map_append] at ds
+  have own := declared_rows _ _ _ _ ds
+  have goals : (method.implementationPremises.map evidence).map TraitEvidence.goal = method.implementationPredicates := by
+    simpa only [List.map_map, Function.comp_def, CallableEvidenceEnvironment.evidence_goal] using childGoals
+  have children : MethodDictionary.children (evidence receipt.roots.primary) = method.implementationPremises.map evidence :=
+    by simpa only [evidence, MethodDictionary.children] using
+        congrArg (fun t => MethodDictionary.children (evidence t)) receipt.selected.primaryShape
+  constructor
+  · rw [children]; exact i.symm.trans goals.symm
+  · change MethodDictionary.method? program.signatures.resolutionRules (.native retained.headerRules) _ _ _ _
+        (MethodDictionary.children (evidence receipt.roots.primary)) (environment receipt.roots.methodEvidence) = _
+    rw [children, ← receipt.roots.methods]
+    rw [MethodDictionary.method?, recipe, ← h, materialized_headers resolved]
+    simp only [← i, ← m, goals, guard, if_true, bind, Option.bind, pure, encoded_rows, own]
+    simp only [environment, List.map_append]
+
+/-- The designated dictionary covers even an independently resolved trait header
+that the caller did not list among its own assumptions. -/
+theorem MethodCertificate.materialized_covers {program : CheckedProgram}
+    {caller : SourceSpecialization.SpecializedFunction} {node : ExpressionNode}
+    {available dictionary : SourceTypedRuntime.RuntimeEvidenceEnvironment} {rid : RequirementId}
+    {rest : List RequirementId} {arity : Nat} {tr name : String} {method : ExecutableImplMethods.CheckedMethod}
+    {defn : MethodDefinition}
+    (receipt : MethodCertificate program caller node available rid rest arity tr name method)
+    (des : MethodDictionary.Designated (Program.ofChecked program) defn receipt.selected.trait receipt.selected.implementation
+      receipt.selected.declaration method.specialized.parameterSubstitution method.specialized.parameterSubstitution
+      (evidence receipt.roots.primary) (environment receipt.roots.methodEvidence) (environment dictionary))
+    (materialized : SourceCompilationPlan.operatorMethodRuntimeEvidence program caller node ⟨rid, method⟩ = .ok dictionary) :
+    (environment dictionary).Covers (bodyInstance program method).context := by
+  have each := des.pointwise receipt.roots.primaryValid (by
+    intro row member
+    obtain ⟨raw, mem, rfl⟩ := List.mem_map.mp member
+    exact CallableCoercionEvidenceOrigins.raw_valid_each receipt.roots.methodsValid raw mem)
+  refine ⟨CallableCoercionEvidenceOrigins.dictionary_valid (fun raw mem =>
+    each _ (List.mem_map.mpr ⟨raw, mem, rfl⟩)), ?_⟩
+  obtain ⟨_, _, _, goals⟩ := CallableCoercionEvidenceOrigins.materialized_operator materialized
+  intro goal member
+  apply EvidenceEnvironment.LooksUp.exists_of_key_mem
+  change goal ∈ method.specialized.assumptions at member
+  rw [← goals] at member
+  simpa only [environment, List.map_map, Function.comp_def] using member
+
 /-- Static source selection keeps the full implementation, declaration, trait,
 head match and checked body. It contains no source execution or closure law. -/
 structure Certificate (program : CheckedProgram) (caller : SourceSpecialization.SpecializedFunction)
@@ -1680,10 +1849,8 @@ def Certificate.toMethodCertificate {program : CheckedProgram} {caller : SourceS
     MethodCertificate program caller node available step.requirement step.methodRequirements 2 "Coerce" "coerce" method :=
   ⟨receipt.roots.roots, receipt.selected, receipt.traitName⟩
 
-/-- Actual selector, same-fuel retained body and returned dictionary determine
-an independent source selection. Range formation and caller coverage remain
-explicit; neither is inferred from a ground specialization key. -/
-theorem MethodCertificate.selects {program : CheckedProgram}
+/-- The native materializer's actual dictionary selects its specialized source body. -/
+theorem MethodCertificate.selects_materialized {program : CheckedProgram}
     (loadedAccepted : CallableMethodBodyCoherence.Checked program)
     {caller : SourceSpecialization.SpecializedFunction} {node : ExpressionNode}
     {available dictionary : SourceTypedRuntime.RuntimeEvidenceEnvironment}
@@ -1697,7 +1864,6 @@ theorem MethodCertificate.selects {program : CheckedProgram}
     (ledger : context.solvedRequirements = caller.function.solvedRequirements)
     (assumptions : ∀ goal, goal ∈ caller.assumptions → goal ∈ context.assumptions)
     (resolved : SourceCompilationPlan.resolveRuntimeEvidenceEnvironment program caller.key caller.assumptions = .ok available)
-    (covered : CallableCoercionEvidenceOrigins.CallerCovered caller method)
     (materialized : SourceCompilationPlan.operatorMethodRuntimeEvidence program caller node ⟨primaryId, method⟩ = .ok dictionary) :
     OperatorMethodSelected (Program.ofChecked program) context (environment available) traitName methodName
       (primaryId :: methodIds) (bodyInstance program method) (environment dictionary) := by
@@ -1725,29 +1891,41 @@ theorem MethodCertificate.selects {program : CheckedProgram}
         (ProgramPredicate.applyParameters method.specialized.parameterSubstitution) := by
     rw [← receipt.roots.methods, receipt.selected.methodsGoals, receipt.selected.dispatch]
   rw [methodsGoals] at methodsProduced
-  have assembled := (CallableCoercionEvidenceOrigins.roots_origins receipt.roots covered resolved
-    (CallableCoercionEvidenceOrigins.materialized_operator materialized)).1
-  have methodAssumptions : method.specialized.assumptions =
-      (SourceSemantics.methodAssumptions receipt.selected.trait receipt.selected.implementation receipt.selected.declaration).map
-        (ProgramPredicate.applyParameters method.specialized.parameterSubstitution) :=
-    (CallableCoercionBodyProvenance.specialization_fields receipt.selected.specialized).2
-  rw [methodAssumptions] at assembled
   have traitOwner : receipt.selected.declaration.traitMethod.trait = receipt.selected.trait.id := by
     have found := receipt.selected.traitLookup
     unfold ProgramSignatures.trait? at found
     exact (of_decide_eq_true (List.find?_some
       (p := fun trait : ProgramTraitSignature => decide (trait.id = receipt.selected.declaration.traitMethod.trait)) found)).symm
+  have designated := receipt.designated loadedAccepted definitionMember materialized
   refine .intro (.intro produced sourceSelected) ?_ receipt.selected.implementationMember
     receipt.selected.traitMember receipt.traitName receipt.selected.goalTrait determined
     receipt.selected.methodMember receipt.selected.declarationName traitOwner methodsProduced instantiated ?_ ?_
   · exact ⟨method.implementationPremises.map evidence, by
       simpa only [evidence] using congrArg evidence receipt.selected.primaryShape⟩
-  · simpa only [environment, List.map_map, Function.comp_def, methodInstantiation] using assembled
-  · obtain ⟨_, valid, goals⟩ := CallableCoercionEvidenceOrigins.roots_origins receipt.roots covered resolved
-      (CallableCoercionEvidenceOrigins.materialized_operator materialized)
-    refine ⟨valid, ?_⟩
-    intro goal member
-    exact EvidenceEnvironment.LooksUp.exists_of_key_mem (goals.symm ▸ member)
+  · exact designated
+  · exact receipt.materialized_covers designated materialized
+
+/-- The compiler profile's original selection interface. -/
+theorem MethodCertificate.selects {program : CheckedProgram}
+    (loadedAccepted : CallableMethodBodyCoherence.Checked program)
+    {caller : SourceSpecialization.SpecializedFunction} {node : ExpressionNode}
+    {available dictionary : SourceTypedRuntime.RuntimeEvidenceEnvironment}
+    {primaryId : RequirementId} {methodIds : List RequirementId} {arity : Nat}
+    {traitName methodName : String} {method : ExecutableImplMethods.CheckedMethod} {context : Context}
+    (receipt : MethodCertificate program caller node available primaryId methodIds arity traitName methodName method)
+    (formed : Formation receipt.selected.implementation receipt.selected.declaration)
+    (range : SourceSemantics.ParameterSubstitution.RangeWellFormed
+      (Context.ofSignatures program.signatures) method.specialized.parameterSubstitution)
+    (signatures : context.signatures = program.signatures)
+    (ledger : context.solvedRequirements = caller.function.solvedRequirements)
+    (assumptions : ∀ goal, goal ∈ caller.assumptions → goal ∈ context.assumptions)
+    (resolved : SourceCompilationPlan.resolveRuntimeEvidenceEnvironment program caller.key caller.assumptions = .ok available)
+    (covered : CallableCoercionEvidenceOrigins.CallerCovered caller method)
+    (materialized : SourceCompilationPlan.operatorMethodRuntimeEvidence program caller node ⟨primaryId, method⟩ = .ok dictionary) :
+    OperatorMethodSelected (Program.ofChecked program) context (environment available) traitName methodName
+      (primaryId :: methodIds) (bodyInstance program method) (environment dictionary) := by
+  have _ := covered
+  exact receipt.selects_materialized loadedAccepted formed range signatures ledger assumptions resolved materialized
 
 theorem Certificate.selects {program : CheckedProgram}
     (loadedAccepted : CallableMethodBodyCoherence.Checked program)
@@ -1812,62 +1990,7 @@ set_option autoImplicit false
 namespace Solcore.SourceSemantics.CoreLowering.CallableCoercionSelectionIdentity
 open Frontend SourceInference TypeSystem
 
-theorem at_occurrence {a b : TypeSystem.ParameterSubstitution} {parameter : TypeParameterId}
-    {type : TypeSystem.Ty} (occurs : TypeSystem.TypeParameterOccurs parameter type)
-    (same : a.apply type = b.apply type) :
-    (a.lookup? parameter).getD (.parameter parameter) = (b.lookup? parameter).getD (.parameter parameter) := by
-  induction type with
-  | «variable» _ | constructor _ | error => cases occurs
-  | parameter found => cases occurs; exact same
-  | application left right leftIH rightIH
-  | function left right leftIH rightIH
-  | product left right leftIH rightIH
-  | mapping left right leftIH rightIH =>
-    simp only [TypeSystem.ParameterSubstitution.apply, Ty.application.injEq, Ty.function.injEq,
-      Ty.product.injEq, Ty.mapping.injEq] at same
-    rcases occurs with occurs | occurs
-    · exact leftIH occurs same.1
-    · exact rightIH occurs same.2
-  | proxy inner ih | comptime inner ih =>
-    simp only [TypeSystem.ParameterSubstitution.apply, Ty.proxy.injEq, Ty.comptime.injEq] at same
-    exact ih occurs same
-
-theorem predicate_occurrence {a b : TypeSystem.ParameterSubstitution} {parameter : TypeParameterId}
-    {predicate : ProgramPredicate} (occurs : TypeParameterOccursInPredicate parameter predicate)
-    (same : ProgramPredicate.applyParameters a predicate = ProgramPredicate.applyParameters b predicate) :
-    (a.lookup? parameter).getD (.parameter parameter) = (b.lookup? parameter).getD (.parameter parameter) := by
-  rcases occurs with subject | ⟨argument, member, occurs⟩
-  · exact at_occurrence subject (congrArg (fun p : ProgramPredicate => p.subject) same)
-  · have arguments := congrArg (fun p : ProgramPredicate => p.arguments) same
-    change predicate.arguments.map a.apply = predicate.arguments.map b.apply at arguments
-    exact at_occurrence occurs ((List.map_inj_left.mp arguments) argument member)
-
-theorem ordered_eq {a b : TypeSystem.ParameterSubstitution}
-    (domain : a.map Prod.fst = b.map Prod.fst) (unique : (a.map Prod.fst).Nodup)
-    (agrees : ∀ parameter ∈ a.map Prod.fst,
-      (a.lookup? parameter).getD (.parameter parameter) = (b.lookup? parameter).getD (.parameter parameter)) : a = b := by
-  induction a generalizing b with
-  | nil => cases b <;> simp_all
-  | cons head rest ih =>
-    rcases head with ⟨parameter, value⟩
-    cases b with
-    | nil => simp at domain
-    | cons other tail =>
-      rcases other with ⟨other, replacement⟩
-      simp only [List.map_cons, List.cons.injEq] at domain
-      rcases domain with ⟨rfl, domain⟩
-      have values := agrees parameter (by simp)
-      simp only [TypeSystem.ParameterSubstitution.lookup?, if_true, Option.getD_some] at values
-      subst replacement
-      congr 1
-      apply ih domain (List.nodup_cons.mp unique).2
-      intro key member
-      have ne : parameter ≠ key := by
-        intro same
-        subst key
-        exact (List.nodup_cons.mp unique).1 member
-      have same := agrees key (by simp [member])
-      simpa only [TypeSystem.ParameterSubstitution.lookup?, ne, if_false] using same
+export Dynamic.MethodSelection (at_occurrence predicate_occurrence ordered_eq)
 
 theorem determines_functional {implementation : ProgramImplementationSignature} {goal : ProgramPredicate}
     {a b : TypeSystem.ParameterSubstitution}

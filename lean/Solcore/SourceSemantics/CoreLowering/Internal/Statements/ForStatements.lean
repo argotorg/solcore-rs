@@ -536,7 +536,7 @@ theorem reflects_letUninitialized
     wellFormed valid environments heaps layout evaluated
   simp only [Core.LoopRenaming.letUninitialized] at evaluated
   have allocated : Dynamic.Heap.Allocates heap binder.scheme.body none
-      ⟨heap.cells.length⟩ ⟨heap.cells ++ [{ type := binder.scheme.body, value := none }]⟩ := .append
+      ⟨heap.cells.length⟩ { heap with cells := heap.cells ++ [{ type := binder.scheme.body, value := none }] } := .append
   obtain ⟨nextEnvironments, nextHeaps⟩ := environments.bind heaps (.uninitialized binding.types) allocated
   have worlds : Core.WorldExtends world (world ++ [Core.OptionalCell.cellType payload]) := ⟨_, rfl⟩
   have found : (world ++ [Core.OptionalCell.cellType payload])[store.length]? = some (Core.OptionalCell.cellType payload) := by
@@ -572,7 +572,7 @@ theorem reflects_letInitialized
     cases sourceEval with
     | value sourceEval =>
       have allocated : Dynamic.Heap.Allocates heap binder.scheme.body (some (StagedValue.toSource staged))
-          ⟨heap.cells.length⟩ ⟨heap.cells ++ [{ type := binder.scheme.body, value := some (StagedValue.toSource staged) }]⟩ := .append
+          ⟨heap.cells.length⟩ { heap with cells := heap.cells ++ [{ type := binder.scheme.body, value := some (StagedValue.toSource staged) }] } := .append
       have sameSource : binder.scheme.body = SourceStagedValue.sourceType staged := binding.types.source_unique (typed ▸ stagedTypes staged)
       have cell : CellRepresents {type := binder.scheme.body, value := some (StagedValue.toSource staged)}
           (.inRight .unit (SourceStagedValue.toCore staged)) payload := by
@@ -638,7 +638,7 @@ private theorem equal_assignment
   obtain ⟨location, coreLocation, cell, stored, lookup, coreLookup, reference, read, coreRead, represented⟩ :=
     environments.lookup_heap heaps slot
   let replacement : Dynamic.Cell := { cell with value := some (StagedValue.toSource value) }
-  let after : Dynamic.Heap := ⟨heap.cells.set location.index replacement⟩
+  let after : Dynamic.Heap := { heap with cells := heap.cells.set location.index replacement }
   have sourceWrite : Dynamic.Heap.Writes heap location (some (StagedValue.toSource value)) after := by
     cases read with
     | intro selected => exact .intro (.intro selected) (cellsWrite_set selected replacement)
@@ -921,7 +921,7 @@ private theorem equal_assignment
   obtain ⟨location, coreLocation, cell, stored, lookup, coreLookup, reference, read, coreRead, represented⟩ :=
     environments.lookup_heap heaps slot
   let replacement : Dynamic.Cell := { cell with value := some (StagedValue.toSource value) }
-  let after : Dynamic.Heap := ⟨heap.cells.set location.index replacement⟩
+  let after : Dynamic.Heap := { heap with cells := heap.cells.set location.index replacement }
   have sourceWrite : Dynamic.Heap.Writes heap location (some (StagedValue.toSource value)) after := by
     cases read with
     | intro selected => exact .intro (.intro selected) (cellsWrite_set selected replacement)
@@ -968,7 +968,7 @@ theorem Tree.construct
       .nil (.refl _ _) (.refl _) (.refl _) (.refl _ _) (.refl _ _ _)
   | @letUninitialized scope context middleContext binder rest payload body binding extension tail ih =>
     have allocated : Dynamic.Heap.Allocates heap binder.scheme.body none
-        ⟨heap.cells.length⟩ ⟨heap.cells ++ [{ type := binder.scheme.body, value := none }]⟩ := .append
+        ⟨heap.cells.length⟩ { heap with cells := heap.cells ++ [{ type := binder.scheme.body, value := none }] } := .append
     obtain ⟨nextEnvironments, nextHeaps⟩ := environments.bind heaps (.uninitialized binding.types) allocated
     have worlds : Core.WorldExtends world (world ++ [Core.OptionalCell.cellType payload]) := ⟨_, rfl⟩
     have found : (world ++ [Core.OptionalCell.cellType payload])[store.length]? = some (Core.OptionalCell.cellType payload) := by
@@ -988,7 +988,7 @@ theorem Tree.construct
       cases sourceEval with
       | value sourceEval =>
         have allocated : Dynamic.Heap.Allocates heap binder.scheme.body (some (StagedValue.toSource staged))
-            ⟨heap.cells.length⟩ ⟨heap.cells ++ [{ type := binder.scheme.body, value := some (StagedValue.toSource staged) }]⟩ := .append
+            ⟨heap.cells.length⟩ { heap with cells := heap.cells ++ [{ type := binder.scheme.body, value := some (StagedValue.toSource staged) }] } := .append
         have sameSource : binder.scheme.body = SourceStagedValue.sourceType staged := binding.types.source_unique (typed ▸ stagedTypes staged)
         have cell : CellRepresents {type := binder.scheme.body, value := some (StagedValue.toSource staged)}
             (.inRight .unit (SourceStagedValue.toCore staged)) payload := by

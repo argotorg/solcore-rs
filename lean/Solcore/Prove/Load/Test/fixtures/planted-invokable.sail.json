@@ -1,0 +1,673 @@
+{
+ "format": "solcore.sail/1",
+ "library": "lib",
+ "compiler": "planted",
+ "hash": "planted-invokable",
+ "sources": [],
+ "depends": [],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [
+  {
+   "name": "lib:t.h2",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "p0",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    },
+    {
+     "name": "p1",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "param",
+      "index": 0,
+      "name": "p0",
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "lib:t.h9",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "p0",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    },
+    {
+     "name": "p1",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    },
+    {
+     "name": "p2",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    },
+    {
+     "name": "p3",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    },
+    {
+     "name": "p4",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    },
+    {
+     "name": "p5",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    },
+    {
+     "name": "p6",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    },
+    {
+     "name": "p7",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    },
+    {
+     "name": "p8",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "param",
+      "index": 0,
+      "name": "p0",
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "lib:t.f",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [
+    "a",
+    "r",
+    "fn"
+   ],
+   "preds": [
+    {
+     "trait": {
+      "builtin": "invokable"
+     },
+     "main": {
+      "var": 2
+     },
+     "args": [
+      {
+       "var": 0
+      },
+      {
+       "var": 1
+      }
+     ]
+    }
+   ],
+   "params": [
+    {
+     "name": "fn",
+     "ty": {
+      "var": 2
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "unit"
+   },
+   "body": []
+  },
+  {
+   "name": "lib:t.g2",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [],
+   "ret": {
+    "builtin": "unit"
+   },
+   "body": [
+    {
+     "k": "expr",
+     "e": {
+      "k": "call",
+      "callee": {
+       "k": "fn",
+       "name": "lib:t.f",
+       "tyArgs": [
+        {
+         "pair": [
+          {
+           "builtin": "word"
+          },
+          {
+           "builtin": "word"
+          }
+         ]
+        },
+        {
+         "builtin": "word"
+        },
+        {
+         "fn": {
+          "params": [
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           }
+          ],
+          "ret": {
+           "builtin": "word"
+          }
+         }
+        }
+       ],
+       "evidence": [
+        {
+         "builtin": {
+          "trait": {
+           "builtin": "invokable"
+          },
+          "main": {
+           "fn": {
+            "params": [
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             }
+            ],
+            "ret": {
+             "builtin": "word"
+            }
+           }
+          },
+          "args": [
+           {
+            "pair": [
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             }
+            ]
+           },
+           {
+            "builtin": "word"
+           }
+          ]
+         }
+        }
+       ],
+       "ty": {
+        "fn": {
+         "params": [
+          {
+           "fn": {
+            "params": [
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             }
+            ],
+            "ret": {
+             "builtin": "word"
+            }
+           }
+          }
+         ],
+         "ret": {
+          "builtin": "unit"
+         }
+        }
+       }
+      },
+      "args": [
+       {
+        "k": "fn",
+        "name": "lib:t.h2",
+        "tyArgs": [],
+        "evidence": [],
+        "ty": {
+         "fn": {
+          "params": [
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           }
+          ],
+          "ret": {
+           "builtin": "word"
+          }
+         }
+        }
+       }
+      ],
+      "ty": {
+       "builtin": "unit"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "lib:t.g9",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [],
+   "ret": {
+    "builtin": "unit"
+   },
+   "body": [
+    {
+     "k": "expr",
+     "e": {
+      "k": "call",
+      "callee": {
+       "k": "fn",
+       "name": "lib:t.f",
+       "tyArgs": [
+        {
+         "pair": [
+          {
+           "builtin": "word"
+          },
+          {
+           "pair": [
+            {
+             "builtin": "word"
+            },
+            {
+             "pair": [
+              {
+               "builtin": "word"
+              },
+              {
+               "pair": [
+                {
+                 "builtin": "word"
+                },
+                {
+                 "pair": [
+                  {
+                   "builtin": "word"
+                  },
+                  {
+                   "pair": [
+                    {
+                     "builtin": "word"
+                    },
+                    {
+                     "pair": [
+                      {
+                       "builtin": "word"
+                      },
+                      {
+                       "pair": [
+                        {
+                         "builtin": "word"
+                        },
+                        {
+                         "builtin": "word"
+                        }
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "builtin": "word"
+        },
+        {
+         "fn": {
+          "params": [
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           }
+          ],
+          "ret": {
+           "builtin": "word"
+          }
+         }
+        }
+       ],
+       "evidence": [
+        {
+         "builtin": {
+          "trait": {
+           "builtin": "invokable"
+          },
+          "main": {
+           "fn": {
+            "params": [
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             }
+            ],
+            "ret": {
+             "builtin": "word"
+            }
+           }
+          },
+          "args": [
+           {
+            "pair": [
+             {
+              "builtin": "word"
+             },
+             {
+              "pair": [
+               {
+                "builtin": "word"
+               },
+               {
+                "pair": [
+                 {
+                  "builtin": "word"
+                 },
+                 {
+                  "pair": [
+                   {
+                    "builtin": "word"
+                   },
+                   {
+                    "pair": [
+                     {
+                      "builtin": "word"
+                     },
+                     {
+                      "pair": [
+                       {
+                        "builtin": "word"
+                       },
+                       {
+                        "pair": [
+                         {
+                          "builtin": "word"
+                         },
+                         {
+                          "pair": [
+                           {
+                            "builtin": "word"
+                           },
+                           {
+                            "builtin": "word"
+                           }
+                          ]
+                         }
+                        ]
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "builtin": "word"
+           }
+          ]
+         }
+        }
+       ],
+       "ty": {
+        "fn": {
+         "params": [
+          {
+           "fn": {
+            "params": [
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             },
+             {
+              "builtin": "word"
+             }
+            ],
+            "ret": {
+             "builtin": "word"
+            }
+           }
+          }
+         ],
+         "ret": {
+          "builtin": "unit"
+         }
+        }
+       }
+      },
+      "args": [
+       {
+        "k": "fn",
+        "name": "lib:t.h9",
+        "tyArgs": [],
+        "evidence": [],
+        "ty": {
+         "fn": {
+          "params": [
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           },
+           {
+            "builtin": "word"
+           }
+          ],
+          "ret": {
+           "builtin": "word"
+          }
+         }
+        }
+       }
+      ],
+      "ty": {
+       "builtin": "unit"
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "contracts": []
+}

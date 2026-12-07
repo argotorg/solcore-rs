@@ -285,16 +285,16 @@ runtime-preservation receipt fixes the initial store/world; the argument produce
 the caller's receiving metadata without identifying two registries. -/
 private theorem initial_arguments :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       CallableIndexedOwnedIndirectExpressionHeads.StableRows caller ∧
       (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
         some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
           ((rootOwner).key.locations header)) ∧
       CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked completion.result.context.registry
-        rootFunctions [] world ⟨[]⟩ store ∧
-      Dynamic.HeapWellTyped header.function.context ⟨[]⟩ ∧
+        rootFunctions [] world ⟨[], default⟩ store ∧
+      Dynamic.HeapWellTyped header.function.context ⟨[], default⟩ ∧
       CallableIndexedParameterMeaning.Arguments rootModel [] world header.bindings builtinArguments payloads ∧
-      Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ builtinArguments header.types := by
+      Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ builtinArguments header.types := by
   have sameCompiled := SourceCoreIndexedSession.Recipe.prepare_compiled prepared
   cases sameCompiled
   obtain ⟨value, booted, worldEq, storeEq, _nativeAt, _registryAt, _initializedStart⟩ :=
@@ -310,7 +310,7 @@ private theorem initial_arguments :
   obtain ⟨represented, argumentsTyped⟩ :=
     RecursiveNamedPublicBuiltinArgumentReceipts.StartAt.builtin_arguments_receiving
       prepared (headers rows) (keys recipe.compiled) bodyRegistry completion.result.context.registry
-      semanticFaults profile [] ⟨[]⟩ issuance issuedStart selected sole rawType singleInput handleValue wellFormed
+      semanticFaults profile [] ⟨[], default⟩ issuance issuedStart selected sole rawType singleInput handleValue wellFormed
   exact ⟨caller, stable, globals header selected.member, heaps,
     heapTyped header.function.context, represented, argumentsTyped⟩
 
@@ -325,7 +325,7 @@ theorem public_run_succeeded_reflects [FunctionCalls.FaultTokens semanticFaults]
     (descriptor : SourceCoreCallableContracts.Descriptor compiled.indexed.ancestry.graph.inputs.callable.table
       (.named header.named.signature.key)) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Completion nativeArtifact)
         (generation : SourceCorePublicValues.ExportGeneration) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
@@ -336,7 +336,7 @@ theorem public_run_succeeded_reflects [FunctionCalls.FaultTokens semanticFaults]
         publicCompletion.value = actual.value ∧ publicCompletion.sourceType = actual.sourceType ∧
         publicCompletion.boundaryFuel = actual.boundaryFuel ∧ publicCompletion.session.IndexedAt actual.session ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[], default⟩
           (.global function) builtinArguments outcome after ∧
         CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -371,7 +371,7 @@ theorem public_run_failed_reflects [FunctionCalls.FaultTokens semanticFaults]
     (descriptor : SourceCoreCallableContracts.Descriptor compiled.indexed.ancestry.graph.inputs.callable.table
       (.named header.named.signature.key)) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Session nativeArtifact) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
         (sourceSize : Nat) (outcome : Staging.Recursive.Outcome) (after : Dynamic.Heap)
@@ -379,7 +379,7 @@ theorem public_run_failed_reflects [FunctionCalls.FaultTokens semanticFaults]
         nativeCheckpoint.FailedResultAt options.executionFuel value finalStore reason actual ∧
         returned.IndexedAt actual ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[], default⟩
           (.global function) builtinArguments outcome after ∧
         CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -412,10 +412,10 @@ theorem public_word_preserved [FunctionCalls.FaultTokens semanticFaults]
     (outputBudget : Nat) (positive : 0 < outputBudget)
     {size : Nat} {word : Word} {after : Dynamic.Heap}
     (trace : Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-      (RecursiveNamedPreparedStageScopes.registry stagePrepared) size invocation context ⟨[]⟩
+      (RecursiveNamedPreparedStageScopes.registry stagePrepared) size invocation context ⟨[], default⟩
       (.global function) builtinArguments (.value (.word word)) after) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
         (finalStore : Store) (finalMap : LocationMap) (finalWorld : StoreTyping) (required : Nat),
         (∀ fuel, required ≤ fuel → ∀ outcome, publicCheckpoint.ResumeAt fuel outputBudget outcome →
@@ -550,16 +550,16 @@ runtime-preservation receipt fixes the initial store/world; the argument produce
 the caller's receiving metadata without identifying two registries. -/
 private theorem initial_arguments :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       CallableIndexedOwnedIndirectExpressionHeads.StableRows caller ∧
       (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
         some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
           ((rootOwner).key.locations header)) ∧
       CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked completion.result.context.registry
-        rootFunctions [] world ⟨[]⟩ store ∧
-      Dynamic.HeapWellTyped header.function.context ⟨[]⟩ ∧
+        rootFunctions [] world ⟨[], default⟩ store ∧
+      Dynamic.HeapWellTyped header.function.context ⟨[], default⟩ ∧
       CallableIndexedParameterMeaning.Arguments rootModel [] world header.bindings arguments payloads ∧
-      Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ arguments header.types := by
+      Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ arguments header.types := by
   have sameCompiled := SourceCoreIndexedSession.Recipe.prepare_compiled prepared
   cases sameCompiled
   obtain ⟨value, booted, worldEq, storeEq, _nativeAt, _registryAt, _initializedStart⟩ :=
@@ -575,7 +575,7 @@ private theorem initial_arguments :
       (values := .initial recipe.compiled.compatible.checked)
       (ambient := CallableIndexedAmbient.ambientDefinitions recipe.compiled.indexed)
       (CallableIndexedOwnedContextualCellOrigins.functions (headers rows) (keys recipe.compiled)
-        bodyRegistry semanticFaults profile) completion.result.context.registry [] ⟨[]⟩ started selected rfl wellFormed metadata inputTypes meanings
+        bodyRegistry semanticFaults profile) completion.result.context.registry [] ⟨[], default⟩ started selected rfl wellFormed metadata inputTypes meanings
   exact ⟨caller, stable, globals header selected.member, heaps,
     heapTyped header.function.context, represented, argumentsTyped⟩
 
@@ -587,16 +587,16 @@ private theorem initial_arguments_existential :
     ∃ arguments : List Dynamic.Value,
       RecursiveNamedPublicDataInputs.Meanings publicArguments arguments ∧
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       CallableIndexedOwnedIndirectExpressionHeads.StableRows caller ∧
       (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
         some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
           ((rootOwner).key.locations header)) ∧
       CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked completion.result.context.registry
-        rootFunctions [] world ⟨[]⟩ store ∧
-      Dynamic.HeapWellTyped header.function.context ⟨[]⟩ ∧
+        rootFunctions [] world ⟨[], default⟩ store ∧
+      Dynamic.HeapWellTyped header.function.context ⟨[], default⟩ ∧
       CallableIndexedParameterMeaning.Arguments rootModel [] world header.bindings arguments payloads ∧
-      Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ arguments header.types := by
+      Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ arguments header.types := by
   have sameCompiled := SourceCoreIndexedSession.Recipe.prepare_compiled prepared
   cases sameCompiled
   obtain ⟨value, booted, worldEq, storeEq, _nativeAt, _registryAt, _initializedStart⟩ :=
@@ -612,7 +612,7 @@ private theorem initial_arguments_existential :
       (values := .initial recipe.compiled.compatible.checked)
       (ambient := CallableIndexedAmbient.ambientDefinitions recipe.compiled.indexed)
       (CallableIndexedOwnedContextualCellOrigins.functions (headers rows) (keys recipe.compiled)
-        bodyRegistry semanticFaults profile) completion.result.context.registry [] ⟨[]⟩ started selected rfl wellFormed metadata inputTypes
+        bodyRegistry semanticFaults profile) completion.result.context.registry [] ⟨[], default⟩ started selected rfl wellFormed metadata inputTypes
   exact ⟨arguments, meanings, caller, stable, globals header selected.member, heaps,
     heapTyped header.function.context, represented, argumentsTyped⟩
 
@@ -629,7 +629,7 @@ theorem public_run_succeeded_reflects [FunctionCalls.FaultTokens semanticFaults]
     ∃ arguments : List Dynamic.Value,
       RecursiveNamedPublicDataInputs.Meanings publicArguments arguments ∧
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Completion nativeArtifact)
         (generation : SourceCorePublicValues.ExportGeneration) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
@@ -640,7 +640,7 @@ theorem public_run_succeeded_reflects [FunctionCalls.FaultTokens semanticFaults]
         publicCompletion.value = actual.value ∧ publicCompletion.sourceType = actual.sourceType ∧
         publicCompletion.boundaryFuel = actual.boundaryFuel ∧ publicCompletion.session.IndexedAt actual.session ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[], default⟩
           (.global function) arguments outcome after ∧
         CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -676,7 +676,7 @@ theorem public_run_failed_reflects [FunctionCalls.FaultTokens semanticFaults]
     ∃ arguments : List Dynamic.Value,
       RecursiveNamedPublicDataInputs.Meanings publicArguments arguments ∧
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Session nativeArtifact) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
         (sourceSize : Nat) (outcome : Staging.Recursive.Outcome) (after : Dynamic.Heap)
@@ -684,7 +684,7 @@ theorem public_run_failed_reflects [FunctionCalls.FaultTokens semanticFaults]
         nativeCheckpoint.FailedResultAt options.executionFuel value finalStore reason actual ∧
         returned.IndexedAt actual ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[], default⟩
           (.global function) arguments outcome after ∧
         CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -716,10 +716,10 @@ theorem public_word_preserved [FunctionCalls.FaultTokens semanticFaults]
     (outputBudget : Nat) (positive : 0 < outputBudget)
     {size : Nat} {word : Word} {after : Dynamic.Heap}
     (trace : Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-      (RecursiveNamedPreparedStageScopes.registry stagePrepared) size invocation context ⟨[]⟩
+      (RecursiveNamedPreparedStageScopes.registry stagePrepared) size invocation context ⟨[], default⟩
       (.global function) arguments (.value (.word word)) after) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
         (finalStore : Store) (finalMap : LocationMap) (finalWorld : StoreTyping) (required : Nat),
         (∀ fuel, required ≤ fuel → ∀ outcome, publicCheckpoint.ResumeAt fuel outputBudget outcome →
@@ -851,16 +851,16 @@ runtime-preservation receipt fixes the initial store/world; the argument produce
 the caller's receiving metadata without identifying two registries. -/
 theorem initial_arguments :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       CallableIndexedOwnedIndirectExpressionHeads.StableRows caller ∧
       (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
         some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
           ((rootOwner).key.locations header)) ∧
       CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked completion.result.context.registry
-        rootFunctions [] world ⟨[]⟩ store ∧
-      Dynamic.HeapWellTyped header.function.context ⟨[]⟩ ∧
+        rootFunctions [] world ⟨[], default⟩ store ∧
+      Dynamic.HeapWellTyped header.function.context ⟨[], default⟩ ∧
       CallableIndexedParameterMeaning.Arguments rootModel [] world header.bindings arguments payloads ∧
-      Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ arguments header.types := by
+      Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ arguments header.types := by
   have sameCompiled := SourceCoreIndexedSession.Recipe.prepare_compiled prepared
   cases sameCompiled
   obtain ⟨value, booted, worldEq, storeEq, _nativeAt, _registryAt, _initializedStart⟩ :=
@@ -889,7 +889,7 @@ theorem public_run_succeeded_reflects [FunctionCalls.FaultTokens semanticFaults]
     (descriptor : SourceCoreCallableContracts.Descriptor compiled.indexed.ancestry.graph.inputs.callable.table
       (.named header.named.signature.key)) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Completion nativeArtifact)
         (generation : SourceCorePublicValues.ExportGeneration) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
@@ -900,7 +900,7 @@ theorem public_run_succeeded_reflects [FunctionCalls.FaultTokens semanticFaults]
         publicCompletion.value = actual.value ∧ publicCompletion.sourceType = actual.sourceType ∧
         publicCompletion.boundaryFuel = actual.boundaryFuel ∧ publicCompletion.session.IndexedAt actual.session ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[], default⟩
           (.global function) arguments outcome after ∧
         CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -934,7 +934,7 @@ theorem public_run_failed_reflects [FunctionCalls.FaultTokens semanticFaults]
     (descriptor : SourceCoreCallableContracts.Descriptor compiled.indexed.ancestry.graph.inputs.callable.table
       (.named header.named.signature.key)) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Session nativeArtifact) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
         (sourceSize : Nat) (outcome : Staging.Recursive.Outcome) (after : Dynamic.Heap)
@@ -942,7 +942,7 @@ theorem public_run_failed_reflects [FunctionCalls.FaultTokens semanticFaults]
         nativeCheckpoint.FailedResultAt options.executionFuel value finalStore reason actual ∧
         returned.IndexedAt actual ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[], default⟩
           (.global function) arguments outcome after ∧
         CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -974,10 +974,10 @@ theorem public_word_preserved [FunctionCalls.FaultTokens semanticFaults]
     (outputBudget : Nat) (positive : 0 < outputBudget)
     {size : Nat} {word : Word} {after : Dynamic.Heap}
     (trace : Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-      (RecursiveNamedPreparedStageScopes.registry stagePrepared) size invocation context ⟨[]⟩
+      (RecursiveNamedPreparedStageScopes.registry stagePrepared) size invocation context ⟨[], default⟩
       (.global function) arguments (.value (.word word)) after) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
         (finalStore : Store) (finalMap : LocationMap) (finalWorld : StoreTyping) (required : Nat),
         (∀ fuel, required ≤ fuel → ∀ outcome, publicCheckpoint.ResumeAt fuel outputBudget outcome →
@@ -1109,7 +1109,7 @@ theorem public_run_export_error_seeds [FunctionCalls.FaultTokens semanticFaults]
       SourceCoreRawMetadata.Extends completion.result.context.registry receiving.result.context.registry ∧
       (∀ token, nativeCheckpoint.diagnostic token = .ok (receiving.result.diagnostics.diagnostic? token)) ∧
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
     ∃ (actual : SourceCoreIndexedSession.Session nativeArtifact)
       (generation : SourceCorePublicValues.ExportGeneration) (value : Core.Value) (finalStore : Store)
       (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
@@ -1119,7 +1119,7 @@ theorem public_run_export_error_seeds [FunctionCalls.FaultTokens semanticFaults]
         generation value finalStore error actual ∧
       returned.IndexedAt actual ∧
       Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-        (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation header.function.context ⟨[]⟩
+        (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation header.function.context ⟨[], default⟩
         (.global function) arguments (.value source) after ∧
       CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
         (registry := receiving.result.context.registry) (payloads := payloads)
@@ -1289,10 +1289,10 @@ injective: the conclusion keeps the original Source/token relation. -/
 theorem public_resume_has_sufficient_fuel [FunctionCalls.FaultTokens semanticFaults]
     {sourceSize : Nat} {failure : Staging.Recursive.Failure} {after : Dynamic.Heap}
     (trace : Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-      (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation header.function.context ⟨[]⟩
+      (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation header.function.context ⟨[], default⟩
       (.global function) arguments (.fault failure) after) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
     ∃ (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
       (token : Word) (finalStore : Store) (finalMap : LocationMap) (finalWorld : StoreTyping) (required : Nat),
       rootFaults failure token ∧
@@ -1347,7 +1347,7 @@ theorem public_resume_has_sufficient_fuel [FunctionCalls.FaultTokens semanticFau
   obtain ⟨packed, packing⟩ := Dynamic.ValuesPack.exists_pack arguments
   have preserved := Staging.Recursive.FaultPreservation.applies wellFormed
     (RecursiveNamedPublicHistorySourceInputs.header_runtime wellFormed header) heapTyped
-    (RecursiveNamedPublicHistorySourceInputs.source_typed wellFormed sourceAt header ⟨[]⟩)
+    (RecursiveNamedPublicHistorySourceInputs.source_typed wellFormed sourceAt header ⟨[], default⟩)
     packing (packing.hasType argumentsTyped) trace
   refine ⟨caller, capture, token, finalStore, finalMap, finalWorld, required, faultRelated, completes, result, ?_⟩
   intro executionFuel outputFuel outcome bound resumed
@@ -1469,10 +1469,10 @@ theorem public_resume_has_sufficient_fuel [FunctionCalls.FaultTokens semanticFau
     (functionResult : header.function.resultType = .function outputParameter outputResult)
     {sourceSize : Nat} {sourceResult : Dynamic.Value} {after : Dynamic.Heap}
     (trace : Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-      (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation header.function.context ⟨[]⟩
+      (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation header.function.context ⟨[], default⟩
       (.global function) arguments (.value sourceResult) after) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
     ∃ (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
       (payload : Core.Value) (finalStore : Store) (finalMap : LocationMap) (finalWorld : StoreTyping) (required : Nat),
       (∀ executionFuel, required ≤ executionFuel →
@@ -1660,7 +1660,7 @@ theorem public_run_failed_seeds [FunctionCalls.FaultTokens semanticFaults]
     (descriptor : SourceCoreCallableContracts.Descriptor compiled.indexed.ancestry.graph.inputs.callable.table
       (.named header.named.signature.key)) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Session nativeArtifact) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
         (sourceSize : Nat) (failure : Staging.Recursive.Failure) (after : Dynamic.Heap)
@@ -1668,7 +1668,7 @@ theorem public_run_failed_seeds [FunctionCalls.FaultTokens semanticFaults]
         nativeCheckpoint.FailedResultAt options.executionFuel value finalStore reason actual ∧
         returned.IndexedAt actual ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation header.function.context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation header.function.context ⟨[], default⟩
           (.global function) arguments (.fault failure) after ∧
         ∃ _result : CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -1711,7 +1711,7 @@ theorem public_run_failed_seeds [FunctionCalls.FaultTokens semanticFaults]
   obtain ⟨packed, packing⟩ := Dynamic.ValuesPack.exists_pack arguments
   have preserved := Staging.Recursive.FaultPreservation.applies wellFormed
     (RecursiveNamedPublicHistorySourceInputs.header_runtime wellFormed header) heapTyped
-    (RecursiveNamedPublicHistorySourceInputs.source_typed wellFormed sourceAt header ⟨[]⟩)
+    (RecursiveNamedPublicHistorySourceInputs.source_typed wellFormed sourceAt header ⟨[], default⟩)
     packing (packing.hasType argumentsTyped) trace
   exact ⟨caller, actual, value, finalStore, capture, sourceSize, failure, after, finalMap, finalWorld,
     failed, sessionAt, trace, result,
@@ -1824,7 +1824,7 @@ theorem public_run_succeeded_remembers [FunctionCalls.FaultTokens semanticFaults
     (descriptor : SourceCoreCallableContracts.Descriptor compiled.indexed.ancestry.graph.inputs.callable.table
       (.named header.named.signature.key)) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Completion nativeArtifact)
         (generation : SourceCorePublicValues.ExportGeneration) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
@@ -1835,7 +1835,7 @@ theorem public_run_succeeded_remembers [FunctionCalls.FaultTokens semanticFaults
         publicCompletion.value = actual.value ∧ publicCompletion.sourceType = actual.sourceType ∧
         publicCompletion.boundaryFuel = actual.boundaryFuel ∧ publicCompletion.session.IndexedAt actual.session ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation header.function.context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation header.function.context ⟨[], default⟩
           (.global function) arguments outcome after ∧
         ∃ _result : CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -1890,7 +1890,7 @@ theorem public_run_succeeded_collects [FunctionCalls.FaultTokens semanticFaults]
     (descriptor : SourceCoreCallableContracts.Descriptor compiled.indexed.ancestry.graph.inputs.callable.table
       (.named header.named.signature.key)) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Completion nativeArtifact)
         (generation : SourceCorePublicValues.ExportGeneration) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
@@ -1901,7 +1901,7 @@ theorem public_run_succeeded_collects [FunctionCalls.FaultTokens semanticFaults]
         publicCompletion.value = actual.value ∧ publicCompletion.sourceType = actual.sourceType ∧
         publicCompletion.boundaryFuel = actual.boundaryFuel ∧ publicCompletion.session.IndexedAt actual.session ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation header.function.context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation header.function.context ⟨[], default⟩
           (.global function) arguments outcome after ∧
         ∃ _result : CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -2050,16 +2050,16 @@ runtime-preservation receipt fixes the initial store/world; the argument produce
 the caller's receiving metadata without identifying two registries. -/
 private theorem initial_arguments :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       CallableIndexedOwnedIndirectExpressionHeads.StableRows caller ∧
       (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
         some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
           ((rootOwner).key.locations header)) ∧
       CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked completion.result.context.registry
-        rootFunctions [] world ⟨[]⟩ store ∧
-      Dynamic.HeapWellTyped header.function.context ⟨[]⟩ ∧
+        rootFunctions [] world ⟨[], default⟩ store ∧
+      Dynamic.HeapWellTyped header.function.context ⟨[], default⟩ ∧
       CallableIndexedParameterMeaning.Arguments rootModel [] world header.bindings arguments payloads ∧
-      Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ arguments header.types := by
+      Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ arguments header.types := by
   have sameCompiled := SourceCoreIndexedSession.Recipe.prepare_compiled prepared
   cases sameCompiled
   obtain ⟨value, booted, worldEq, storeEq, _nativeAt, _registryAt, _initializedStart⟩ :=
@@ -2088,7 +2088,7 @@ theorem public_run_succeeded_reflects [FunctionCalls.FaultTokens semanticFaults]
     (descriptor : SourceCoreCallableContracts.Descriptor compiled.indexed.ancestry.graph.inputs.callable.table
       (.named header.named.signature.key)) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Completion nativeArtifact)
         (generation : SourceCorePublicValues.ExportGeneration) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
@@ -2099,7 +2099,7 @@ theorem public_run_succeeded_reflects [FunctionCalls.FaultTokens semanticFaults]
         publicCompletion.value = actual.value ∧ publicCompletion.sourceType = actual.sourceType ∧
         publicCompletion.boundaryFuel = actual.boundaryFuel ∧ publicCompletion.session.IndexedAt actual.session ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[], default⟩
           (.global function) arguments outcome after ∧
         CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -2133,7 +2133,7 @@ theorem public_run_failed_reflects [FunctionCalls.FaultTokens semanticFaults]
     (descriptor : SourceCoreCallableContracts.Descriptor compiled.indexed.ancestry.graph.inputs.callable.table
       (.named header.named.signature.key)) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Session nativeArtifact) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
         (sourceSize : Nat) (outcome : Staging.Recursive.Outcome) (after : Dynamic.Heap)
@@ -2141,7 +2141,7 @@ theorem public_run_failed_reflects [FunctionCalls.FaultTokens semanticFaults]
         nativeCheckpoint.FailedResultAt options.executionFuel value finalStore reason actual ∧
         returned.IndexedAt actual ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[], default⟩
           (.global function) arguments outcome after ∧
         CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -2173,10 +2173,10 @@ theorem public_word_preserved [FunctionCalls.FaultTokens semanticFaults]
     (outputBudget : Nat) (positive : 0 < outputBudget)
     {size : Nat} {word : Word} {after : Dynamic.Heap}
     (trace : Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-      (RecursiveNamedPreparedStageScopes.registry stagePrepared) size invocation context ⟨[]⟩
+      (RecursiveNamedPreparedStageScopes.registry stagePrepared) size invocation context ⟨[], default⟩
       (.global function) arguments (.value (.word word)) after) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
         (finalStore : Store) (finalMap : LocationMap) (finalWorld : StoreTyping) (required : Nat),
         (∀ fuel, required ≤ fuel → ∀ outcome, publicCheckpoint.ResumeAt fuel outputBudget outcome →
@@ -2320,16 +2320,16 @@ runtime-preservation receipt fixes the initial store/world; the argument produce
 the caller's receiving metadata without identifying two registries. -/
 private theorem initial_arguments :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       CallableIndexedOwnedIndirectExpressionHeads.StableRows caller ∧
       (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
         some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
           ((rootOwner).key.locations header)) ∧
       CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked completion.result.context.registry
-        rootFunctions [] world ⟨[]⟩ store ∧
-      Dynamic.HeapWellTyped header.function.context ⟨[]⟩ ∧
+        rootFunctions [] world ⟨[], default⟩ store ∧
+      Dynamic.HeapWellTyped header.function.context ⟨[], default⟩ ∧
       CallableIndexedParameterMeaning.Arguments rootModel [] world header.bindings namedArguments payloads ∧
-      Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ namedArguments header.types := by
+      Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ namedArguments header.types := by
   have sameCompiled := SourceCoreIndexedSession.Recipe.prepare_compiled prepared
   cases sameCompiled
   obtain ⟨value, booted, worldEq, storeEq, _nativeAt, _registryAt, _initializedStart⟩ :=
@@ -2360,7 +2360,7 @@ theorem public_run_succeeded_reflects [FunctionCalls.FaultTokens semanticFaults]
     (descriptor : SourceCoreCallableContracts.Descriptor compiled.indexed.ancestry.graph.inputs.callable.table
       (.named header.named.signature.key)) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Completion nativeArtifact)
         (generation : SourceCorePublicValues.ExportGeneration) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
@@ -2371,7 +2371,7 @@ theorem public_run_succeeded_reflects [FunctionCalls.FaultTokens semanticFaults]
         publicCompletion.value = actual.value ∧ publicCompletion.sourceType = actual.sourceType ∧
         publicCompletion.boundaryFuel = actual.boundaryFuel ∧ publicCompletion.session.IndexedAt actual.session ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[], default⟩
           (.global function) namedArguments outcome after ∧
         CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -2407,7 +2407,7 @@ theorem public_run_failed_reflects [FunctionCalls.FaultTokens semanticFaults]
     (descriptor : SourceCoreCallableContracts.Descriptor compiled.indexed.ancestry.graph.inputs.callable.table
       (.named header.named.signature.key)) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Session nativeArtifact) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
         (sourceSize : Nat) (outcome : Staging.Recursive.Outcome) (after : Dynamic.Heap)
@@ -2415,7 +2415,7 @@ theorem public_run_failed_reflects [FunctionCalls.FaultTokens semanticFaults]
         nativeCheckpoint.FailedResultAt options.executionFuel value finalStore reason actual ∧
         returned.IndexedAt actual ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[], default⟩
           (.global function) namedArguments outcome after ∧
         CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -2449,10 +2449,10 @@ theorem public_word_preserved [FunctionCalls.FaultTokens semanticFaults]
     (outputBudget : Nat) (positive : 0 < outputBudget)
     {size : Nat} {word : Word} {after : Dynamic.Heap}
     (trace : Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-      (RecursiveNamedPreparedStageScopes.registry stagePrepared) size invocation context ⟨[]⟩
+      (RecursiveNamedPreparedStageScopes.registry stagePrepared) size invocation context ⟨[], default⟩
       (.global function) namedArguments (.value (.word word)) after) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
         (finalStore : Store) (finalMap : LocationMap) (finalWorld : StoreTyping) (required : Nat),
         (∀ fuel, required ≤ fuel → ∀ outcome, publicCheckpoint.ResumeAt fuel outputBudget outcome →
@@ -2579,7 +2579,7 @@ bounds. The genuine returned session starts a reusable history. -/
 theorem public_resume_has_sufficient_fuel [FunctionCalls.FaultTokens semanticFaults]
     {sourceSize : Nat} {sourceResult : Dynamic.Value} {after : Dynamic.Heap}
     (trace : Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-      (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation header.function.context ⟨[]⟩
+      (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation header.function.context ⟨[], default⟩
       (.global function) arguments (.value sourceResult) after) :
     ∃ receiving : CallableIndexedOwnedPublicFaultReceivers.Receiver compiled.indexed,
       receiving.result.context = encodedValues ∧
@@ -2588,7 +2588,7 @@ theorem public_resume_has_sufficient_fuel [FunctionCalls.FaultTokens semanticFau
       SourceCoreRawMetadata.Extends completion.result.context.registry receiving.result.context.registry ∧
       (∀ token, nativeCheckpoint.diagnostic token = .ok (receiving.result.diagnostics.diagnostic? token)) ∧
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
     ∃ (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
       (payload : Core.Value) (finalStore : Store) (finalMap : LocationMap) (finalWorld : StoreTyping)
       (requiredExecution requiredOutput : Nat),
@@ -2770,16 +2770,16 @@ runtime-preservation receipt fixes the initial store/world; the argument produce
 the caller's receiving metadata without identifying two registries. -/
 theorem initial_arguments :
     ∃ caller : (CallableIndexedOwnedPhysicalCanonicalState.protocol rootHeaders rootKeys 0).State
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       CallableIndexedOwnedIndirectExpressionHeads.StableRows caller.base.val ∧
       (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
         some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
           ((rootOwner).key.locations header)) ∧
       CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked completion.result.context.registry
-        rootFunctions [] world ⟨[]⟩ store ∧
-      Dynamic.HeapWellTyped header.function.context ⟨[]⟩ ∧
+        rootFunctions [] world ⟨[], default⟩ store ∧
+      Dynamic.HeapWellTyped header.function.context ⟨[], default⟩ ∧
       CallableIndexedParameterMeaning.Arguments rootModel [] world header.bindings arguments payloads ∧
-      Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ arguments header.types := by
+      Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ arguments header.types := by
   have sameCompiled := SourceCoreIndexedSession.Recipe.prepare_compiled prepared
   cases sameCompiled
   obtain ⟨value, booted, worldEq, storeEq, _nativeAt, _registryAt, _initializedStart⟩ :=
@@ -2872,16 +2872,16 @@ runtime-preservation receipt fixes the initial store/world; the argument produce
 the caller's receiving metadata without identifying two registries. -/
 theorem initial_data_arguments :
     ∃ caller : (CallableIndexedOwnedPhysicalCanonicalState.protocol rootHeaders rootKeys 0).State
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       CallableIndexedOwnedIndirectExpressionHeads.StableRows caller.base.val ∧
       (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
         some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
           ((rootOwner).key.locations header)) ∧
       CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked completion.result.context.registry
-        rootFunctions [] world ⟨[]⟩ store ∧
-      Dynamic.HeapWellTyped header.function.context ⟨[]⟩ ∧
+        rootFunctions [] world ⟨[], default⟩ store ∧
+      Dynamic.HeapWellTyped header.function.context ⟨[], default⟩ ∧
       CallableIndexedParameterMeaning.Arguments rootModel [] world header.bindings arguments payloads ∧
-      Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ arguments header.types := by
+      Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ arguments header.types := by
   have sameCompiled := SourceCoreIndexedSession.Recipe.prepare_compiled prepared
   cases sameCompiled
   obtain ⟨value, booted, worldEq, storeEq, _nativeAt, _registryAt, _initializedStart⟩ :=
@@ -2895,7 +2895,7 @@ theorem initial_data_arguments :
   obtain ⟨represented, argumentsTyped⟩ :=
     RecursiveNamedPublicDataArgumentReceipts.data_arguments_at_receiving
       (CallableIndexedOwnedPhysicalCellOrigins.functions (headers rows) (keys recipe.compiled)
-        bodyRegistry semanticFaults profile) completion.result.context.registry [] ⟨[]⟩
+        bodyRegistry semanticFaults profile) completion.result.context.registry [] ⟨[], default⟩
       started selected rfl wellFormed metadata inputTypes inputMeanings
   exact ⟨caller, stable, globals header selected.member, heaps,
     heapTyped header.function.context, represented, argumentsTyped⟩
@@ -3005,16 +3005,16 @@ runtime-preservation receipt fixes the initial store/world; the argument produce
 the caller's receiving metadata without identifying two registries. -/
 private theorem initial_arguments :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       CallableIndexedOwnedIndirectExpressionHeads.StableRows caller ∧
       (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
         some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
           ((rootOwner).key.locations header)) ∧
       CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked completion.result.context.registry
-        rootFunctions [] world ⟨[]⟩ store ∧
-      Dynamic.HeapWellTyped header.function.context ⟨[]⟩ ∧
+        rootFunctions [] world ⟨[], default⟩ store ∧
+      Dynamic.HeapWellTyped header.function.context ⟨[], default⟩ ∧
       CallableIndexedParameterMeaning.Arguments rootModel [] world header.bindings arguments payloads ∧
-      Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ arguments header.types := by
+      Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ arguments header.types := by
   have sameCompiled := SourceCoreIndexedSession.Recipe.prepare_compiled prepared
   cases sameCompiled
   obtain ⟨value, booted, worldEq, storeEq, _nativeAt, _registryAt, _initializedStart⟩ :=
@@ -3030,7 +3030,7 @@ private theorem initial_arguments :
       (values := .initial recipe.compiled.compatible.checked)
       (ambient := CallableIndexedAmbient.ambientDefinitions recipe.compiled.indexed)
       (CallableIndexedOwnedContextualCellOrigins.functions (headers rows) (keys recipe.compiled)
-        bodyRegistry semanticFaults profile) completion.result.context.registry [] ⟨[]⟩ started selected simple rfl wellFormed meanings
+        bodyRegistry semanticFaults profile) completion.result.context.registry [] ⟨[], default⟩ started selected simple rfl wellFormed meanings
   exact ⟨caller, stable, globals header selected.member, heaps,
     heapTyped header.function.context, represented, argumentsTyped⟩
 
@@ -3042,16 +3042,16 @@ private theorem initial_arguments_existential :
     ∃ arguments : List Dynamic.Value,
       RecursiveNamedPublicSimpleInputs.Meanings publicArguments arguments ∧
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       CallableIndexedOwnedIndirectExpressionHeads.StableRows caller ∧
       (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
         some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
           ((rootOwner).key.locations header)) ∧
       CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked completion.result.context.registry
-        rootFunctions [] world ⟨[]⟩ store ∧
-      Dynamic.HeapWellTyped header.function.context ⟨[]⟩ ∧
+        rootFunctions [] world ⟨[], default⟩ store ∧
+      Dynamic.HeapWellTyped header.function.context ⟨[], default⟩ ∧
       CallableIndexedParameterMeaning.Arguments rootModel [] world header.bindings arguments payloads ∧
-      Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ arguments header.types := by
+      Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ arguments header.types := by
   have sameCompiled := SourceCoreIndexedSession.Recipe.prepare_compiled prepared
   cases sameCompiled
   obtain ⟨value, booted, worldEq, storeEq, _nativeAt, _registryAt, _initializedStart⟩ :=
@@ -3067,7 +3067,7 @@ private theorem initial_arguments_existential :
       (values := .initial recipe.compiled.compatible.checked)
       (ambient := CallableIndexedAmbient.ambientDefinitions recipe.compiled.indexed)
       (CallableIndexedOwnedContextualCellOrigins.functions (headers rows) (keys recipe.compiled)
-        bodyRegistry semanticFaults profile) completion.result.context.registry [] ⟨[]⟩ started selected simple rfl wellFormed
+        bodyRegistry semanticFaults profile) completion.result.context.registry [] ⟨[], default⟩ started selected simple rfl wellFormed
   exact ⟨arguments, meanings, caller, stable, globals header selected.member, heaps,
     heapTyped header.function.context, represented, argumentsTyped⟩
 
@@ -3084,7 +3084,7 @@ theorem public_run_succeeded_reflects [FunctionCalls.FaultTokens semanticFaults]
     ∃ arguments : List Dynamic.Value,
       RecursiveNamedPublicSimpleInputs.Meanings publicArguments arguments ∧
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Completion nativeArtifact)
         (generation : SourceCorePublicValues.ExportGeneration) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
@@ -3095,7 +3095,7 @@ theorem public_run_succeeded_reflects [FunctionCalls.FaultTokens semanticFaults]
         publicCompletion.value = actual.value ∧ publicCompletion.sourceType = actual.sourceType ∧
         publicCompletion.boundaryFuel = actual.boundaryFuel ∧ publicCompletion.session.IndexedAt actual.session ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[], default⟩
           (.global function) arguments outcome after ∧
         CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -3131,7 +3131,7 @@ theorem public_run_failed_reflects [FunctionCalls.FaultTokens semanticFaults]
     ∃ arguments : List Dynamic.Value,
       RecursiveNamedPublicSimpleInputs.Meanings publicArguments arguments ∧
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (actual : SourceCoreIndexedSession.Session nativeArtifact) (value : Value) (finalStore : Store)
         (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
         (sourceSize : Nat) (outcome : Staging.Recursive.Outcome) (after : Dynamic.Heap)
@@ -3139,7 +3139,7 @@ theorem public_run_failed_reflects [FunctionCalls.FaultTokens semanticFaults]
         nativeCheckpoint.FailedResultAt options.executionFuel value finalStore reason actual ∧
         returned.IndexedAt actual ∧
         Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[]⟩
+          (RecursiveNamedPreparedStageScopes.registry stagePrepared) sourceSize invocation context ⟨[], default⟩
           (.global function) arguments outcome after ∧
         CallableIndexedOwnedPreparedStagedTerminalNamedInvocationBounds.ResultAt
           (registry := completion.result.context.registry) (payloads := payloads)
@@ -3171,10 +3171,10 @@ theorem public_word_preserved [FunctionCalls.FaultTokens semanticFaults]
     (outputBudget : Nat) (positive : 0 < outputBudget)
     {size : Nat} {word : Word} {after : Dynamic.Heap}
     (trace : Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram)
-      (RecursiveNamedPreparedStageScopes.registry stagePrepared) size invocation context ⟨[]⟩
+      (RecursiveNamedPreparedStageScopes.registry stagePrepared) size invocation context ⟨[], default⟩
       (.global function) arguments (.value (.word word)) after) :
     ∃ caller : State rootHeaders rootKeys
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       ∃ (capture : CallableIndexedOwnedFunctionValues.NamedCapture rootHeaders (rootOwner).key header [] world)
         (finalStore : Store) (finalMap : LocationMap) (finalWorld : StoreTyping) (required : Nat),
         (∀ fuel, required ≤ fuel → ∀ outcome, publicCheckpoint.ResumeAt fuel outputBudget outcome →

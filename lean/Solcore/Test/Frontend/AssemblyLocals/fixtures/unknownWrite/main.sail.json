@@ -1,0 +1,17 @@
+{
+ "format": "solcore.sail/1",
+ "library": "main",
+ "compiler": "solcore-rs 0.1.0-alpha",
+ "hash": "b2e12f22e29e3bc68fbf461bfc4bf5f30354edac844b46f07f4b60988e31c868",
+ "sources": [
+  {"module":["main"],"path":"main.sol","hash":"024eb347009000906ff8211e191b12d87ebee626655df997f31e2e687bdcb252"}
+ ],
+ "depends": [],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [
+  {"name":"main:main.unknownWrite","origin":{"source":{"module":["main"]}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"unit"},"body":[{"k":"assembly","body":[{"k":"assign","names":[{"yul":"unknown"}],"value":{"k":"lit","int":"1"}}]}]}
+ ],
+ "contracts": []
+}

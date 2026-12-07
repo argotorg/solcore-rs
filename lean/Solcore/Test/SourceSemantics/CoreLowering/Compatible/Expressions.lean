@@ -1001,8 +1001,8 @@ private def world : StoreTyping := [administrativeType, OptionalCell.cellType na
 private def store : Store := [administrativeValue, .inLeft nativeType .unit]
 private def environment : Environment := [.cellRef (OptionalCell.cellType nativeType) 1]
 private def sourceEnvironment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def before : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩]⟩
-private def after : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping .bool .bool []), none⟩]⟩
+private def before : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩], default⟩
+private def after : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping .bool .bool []), none⟩], default⟩
 private theorem initial : GenericHeap.HeapRepresents model [1] world before store ∧
     DataHeap.EnvRepresents (CompatibleEquality.storageCatalog checked.catalog) [1] world [] scope sourceEnvironment environment ambient.definitions := by
   have empty := (GenericHeap.HeapRepresents.empty (model := model)).allocate_administrative administrativeTyped
@@ -1025,6 +1025,7 @@ private theorem sourceTrace : Dynamic.ExpressionEvaluatesOutcome program context
     · exact .intro (lookupExpression?_sound (node := baseNode) (by rfl))
         (.localEmptyMapping rfl .head (.intro .head) rfl rfl rfl (.intro (.intro .head) .head)) .nil
     · exact .intro (lookupExpression?_sound (node := keyNode) (by cbv)) (.builtinBoolean rfl) .nil
+    · exact .bool _
     · exact .nil
     · exact .bool
   · exact .nil
@@ -2964,7 +2965,7 @@ private theorem frameRegistered : frameLayout.Registered ambient.definitions := 
   simp [ambient, AmbientDefinitions.append, frameLayout]
 private theorem administrativeTyped : RuntimeValueHasType [] administrativeValue administrativeType ambient.definitions :=
   .closure (.cons (SourceCoreCallableIndexedFrames.encode_runtime_typed [] frameRegistered .empty) .nil) (.var rfl)
-private theorem initialHeap : GenericHeap.HeapRepresents model [] [administrativeType] ⟨[]⟩ [administrativeValue] :=
+private theorem initialHeap : GenericHeap.HeapRepresents model [] [administrativeType] ⟨[], default⟩ [administrativeValue] :=
   GenericHeap.HeapRepresents.empty.allocate_administrative administrativeTyped
 private def scope (type : Ty) : SourceCoreLocalCell.Scope := [((binder .bool).id, type)]
 private theorem declarations (sourceType : TypeSystem.Ty) (type : Ty) :
@@ -2997,7 +2998,7 @@ theorem universal_reverse : GenericExpressionMeaning.Reflects model program (sou
     (LoweredRead 100 context (source .bool) (sourceContext .bool) (fun _ => reason)) faults :=
   loweredRead_reflects (context := context) (faults := faults) functions (.refl _) program _ [] _ (fun _ location => .inl ⟨⟨location, rfl⟩, rfl⟩)
 
-private def boolHeap (value : Option Dynamic.Value) : Dynamic.Heap := ⟨[⟨.bool, value, none⟩]⟩
+private def boolHeap (value : Option Dynamic.Value) : Dynamic.Heap := ⟨[⟨.bool, value, none⟩], default⟩
 private def world (type : Ty) : StoreTyping := [administrativeType, OptionalCell.cellType type]
 private def environment (type : Ty) : Environment := [.cellRef (OptionalCell.cellType type) 1]
 private theorem boolAgrees (value : Option Dynamic.Value) :
@@ -3006,7 +3007,7 @@ private theorem boolAgrees (value : Option Dynamic.Value) :
 private theorem visible {sourceType : TypeSystem.Ty} {nativeType : Ty} {sourceValue : Option Dynamic.Value} {native : Value}
     (cell : GenericHeap.CellRepresents model [] [administrativeType] ⟨sourceType, sourceValue, none⟩ native nativeType)
     (_projected : checked.catalog.project sourceType = .ok nativeType) :
-    GenericHeap.HeapRepresents model [1] (world nativeType) ⟨[⟨sourceType, sourceValue, none⟩]⟩ [administrativeValue, native] ∧
+    GenericHeap.HeapRepresents model [1] (world nativeType) ⟨[⟨sourceType, sourceValue, none⟩], default⟩ [administrativeValue, native] ∧
     DataHeap.EnvRepresents (CompatibleEquality.storageCatalog checked.catalog) [1] (world nativeType) [] (scope nativeType)
       (sourceEnvironment sourceType) (environment nativeType) ambient.definitions := by
   obtain ⟨heap, reference⟩ := initialHeap.allocate cell Dynamic.Heap.Allocates.append
@@ -3061,8 +3062,8 @@ private theorem mappingCertificate {code : Expr}
     LoweredRead 100 context (source mappingType) (sourceContext mappingType)
       (fun _ => reason) (scope mappingNative) id ⟨mappingNative, code⟩ :=
   loweredRead_of_accepted accepted mappingRead (unique _) (declarations _ _) (sourceTyped mappingTyped)
-private def emptyMappingHeap : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩]⟩
-private def initializedMappingHeap : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping (.comptime .bool) .word []), none⟩]⟩
+private def emptyMappingHeap : Dynamic.Heap := ⟨[⟨mappingType, none, none⟩], default⟩
+private def initializedMappingHeap : Dynamic.Heap := ⟨[⟨mappingType, some (.mapping (.comptime .bool) .word []), none⟩], default⟩
 
 /-- Lazy initialization preserves the raw staged key header and keeps the
 administrative closure at Core index zero, outside the source location map. -/

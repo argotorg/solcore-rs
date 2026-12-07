@@ -862,7 +862,7 @@ theorem copies_exist (source : TypedSource) {environment : Dynamic.Environment} 
         obtain ⟨copies, after, copy⟩ := ih tail
         exact ⟨_, after, .shared copied copy⟩
       | some binder =>
-        have allocate : Dynamic.Heap.AllocatesCopy heap cell ⟨heap.cells.length⟩ ⟨heap.cells ++ [cell]⟩ := .append
+        have allocate : Dynamic.Heap.AllocatesCopy heap cell ⟨heap.cells.length⟩ { heap with cells := heap.cells ++ [cell] } := .append
         obtain ⟨copies, after, copy⟩ := ih (tail.mono (Dynamic.HeapTypesExtend.of_copy allocate))
         exact ⟨_, after, .copied copied read allocate copy⟩
 

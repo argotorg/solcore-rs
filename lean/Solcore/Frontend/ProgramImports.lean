@@ -486,6 +486,18 @@ private def buildProgramImportsFrom
     }, [])
   (result.1, result.2.1)
 
+/-- Prelude traits enter an otherwise unbound trait name, after ordinary scoped imports.
+Their declarations live beside the native sum and retain their defining identities. -/
+private def withPreludeTraits (environment : ProgramEnvironment) (imports : ProgramImports) :
+    ProgramImports := Id.run do
+  if environment.profile != .fullSource then return imports
+  let mut traits := imports.traits
+  for name in ["invokable", "Str"] do
+    unless traits.any (·.localName == name) do
+      if let some decl := (environment.traitsNamed name).find? (isBuiltinSumModule ·.id.moduleId) then
+        traits := traits ++ [⟨name, decl⟩]
+  return {imports with traits}
+
 /-- Build public-interface-backed visibility for one program module, refused for the interface
 errors of the modules it reaches (`buildProgramInterfacesFrom`). Scopes not owned by the
 environment retain the old empty-import behavior. -/
@@ -500,7 +512,7 @@ def buildProgramImports
       | .ok interfaces =>
           let result := buildProgramImportsFrom environment interfaces importer
             (importsInModule module)
-          if result.1.isEmpty then .ok result.2 else .error result.1
+          if result.1.isEmpty then .ok (withPreludeTraits environment result.2) else .error result.1
 
 namespace ProgramImports
 

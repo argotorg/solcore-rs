@@ -2239,7 +2239,7 @@ theorem nested_value {named : SourceCoreGeneralFunctions.Function} {scope : Stag
       (fun name binder same => by rw [form] at same; cases same) trace
     rw [form, requirements_of site form (fun _ _ same => by cases same)] at raw
     cases raw with
-    | indexFound _ first second lookup =>
+    | indexFound _ first second typed lookup =>
       have stagedBase := base (child_le (by simp) formBelow within) first kept
       refine ⟨(key (child_le (by simp) formBelow within) second stagedBase.1).1,
         fun on => (stagedBase.2.1 on).of_mapping_lookup lookup, ?_⟩
@@ -2249,8 +2249,8 @@ theorem nested_value {named : SourceCoreGeneralFunctions.Function} {scope : Stag
           omega) first kept).2.2
         (key (by
           simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil] at formBelow
-          omega) second stagedBase.1).2.2 (.found rfl lookup)
-    | indexDefault _ first second absent defaulted =>
+          omega) second stagedBase.1).2.2 (.found rfl typed lookup)
+    | indexDefault _ first second typed absent defaulted =>
       have stagedBase := base (child_le (by simp) formBelow within) first kept
       refine ⟨(key (child_le (by simp) formBelow within) second stagedBase.1).1, fun _ => Value.of_default defaulted,
         ?_⟩
@@ -2260,7 +2260,7 @@ theorem nested_value {named : SourceCoreGeneralFunctions.Function} {scope : Stag
           omega) first kept).2.2
         (key (by
           simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil] at formBelow
-          omega) second stagedBase.1).2.2 (.default rfl absent defaulted)
+          omega) second stagedBase.1).2.2 (.default rfl typed absent defaulted)
   | builtinValue site form =>
     intro size context environment before after value _ trace
     intro kept
@@ -3129,7 +3129,7 @@ theorem nested_fault {named : SourceCoreGeneralFunctions.Function} {scope : Stag
           arguments (by
           simp only [SourceExecutionSize.stepSize, List.sum_cons, List.sum_nil] at formBelow
           omega) signatures expressible failed kept)
-    | directRequirements _ failed =>
+    | directRequirements _ _ failed =>
       rw [site.monomorphic.predicates] at failed
       cases failed
     | directApply evaluated produced failed =>

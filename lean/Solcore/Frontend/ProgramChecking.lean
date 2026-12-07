@@ -33,6 +33,8 @@ declaration, so it cannot distinguish sibling methods by itself. -/
 structure CheckedImplementationMethod where
   id : ProgramImplMethodId
   checked : SourceInference.CheckedFunction
+  /-- The native header resolver uses the rule list of the producing program. -/
+  headerRules : List ProgramImplRule := []
   deriving Repr
 
 /-- A complete successful result from the first executable source type checker. -/
@@ -144,7 +146,7 @@ private def checkImplementationMethodBody
           throw (.signature (.traitCatalogUnavailable
             context.implementation.id traitId))
   match SourceInference.checkFunctionBody environment signatures synthetic fuel with
-  | .ok checked => .ok { id := context.method.id, checked }
+  | .ok checked => .ok { id := context.method.id, checked, headerRules := signatures.resolutionRules }
   | .error error => .error (classifyMethodError context.method.id error)
 
 private def checkImplementationMethodBodiesAux
@@ -215,7 +217,8 @@ inductive ImplementationMethodBodyChecked
         some trait)
       (body_success : SourceInference.checkFunctionBody environment signatures
         (target.implementation.functionSignatureOfMethodWithTrait trait
-          target.method) fuel = .ok checked.checked) :
+          target.method) fuel = .ok checked.checked)
+      (header_rules : checked.headerRules = signatures.resolutionRules) :
       ImplementationMethodBodyChecked environment signatures fuel target
         checked
   /-- A method of an implementation of the builtin `Int`, which no trait
@@ -227,9 +230,16 @@ inductive ImplementationMethodBodyChecked
       (builtin_head : target.implementation.head.trait = .builtin .int)
       (body_success : SourceInference.checkFunctionBody environment signatures
         (target.implementation.functionSignatureOfMethod target.method) fuel =
-          .ok checked.checked) :
+          .ok checked.checked)
+      (header_rules : checked.headerRules = signatures.resolutionRules) :
       ImplementationMethodBodyChecked environment signatures fuel target
         checked
+
+theorem ImplementationMethodBodyChecked.headerRules_eq
+    {environment : ProgramEnvironment} {signatures : ProgramSignatures} {fuel : Nat}
+    {target : ImplementationMethodCheckTarget} {method : CheckedImplementationMethod}
+    (h : ImplementationMethodBodyChecked environment signatures fuel target method) :
+    method.headerRules = signatures.resolutionRules := by cases h <;> assumption
 
 private theorem checkImplementationMethodBody_success_provenance
     {environment : ProgramEnvironment}
@@ -254,7 +264,7 @@ private theorem checkImplementationMethodBody_success_provenance
             simp [traitResult, builtinHead, bodyResult, bind, Except.bind, pure,
               Except.pure] at success
             subst checked
-            exact .builtinInt rfl traitResult builtinHead bodyResult
+            exact .builtinInt rfl traitResult builtinHead bodyResult rfl
       · simp [traitResult, builtinHead, bind, Except.bind] at success
   | some trait =>
       cases bodyResult : SourceInference.checkFunctionBody environment signatures
@@ -265,7 +275,7 @@ private theorem checkImplementationMethodBody_success_provenance
       | ok function =>
           simp [traitResult, bodyResult, bind, Except.bind, pure, Except.pure] at success
           subst checked
-          exact .intro rfl traitResult bodyResult
+          exact .intro rfl traitResult bodyResult rfl
 
 /-- Source-ordered provenance for every implementation method accepted by the
 whole-program checker. -/

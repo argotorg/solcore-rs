@@ -472,11 +472,11 @@ theorem cell_commit_with_write {compilation : SourceCoreCompatibleDataPlaces.Con
     rhs.heaps.write_initialized ordinaryCells latest.reference latest.read latest.related.ordinary
       (latest.type.symm ▸ replacement) written
   have writeEffect : CellAwareScopeAuthority.Effect instances rhsMap rhsWorld rhsHeap rhsStore rhsMap rhsWorld
-      ⟨rhsHeap.cells.set snapshot.location.index {latest.cell with value := some updated}⟩ finalStore :=
+      { rhsHeap with cells := rhsHeap.cells.set snapshot.location.index {latest.cell with value := some updated} } finalStore :=
     .write_ordinary rhs.heaps.injective latest.read latest.related.ordinary latest.reference written coreWritten
   have trace : Dynamic.SourcePlaceAssignment program context evidence source (Dynamic.AssignmentValueApplies operator)
       environment heap place id updated
-        ⟨rhsHeap.cells.set snapshot.location.index {latest.cell with value := some updated}⟩ := by
+        { rhsHeap with cells := rhsHeap.cells.set snapshot.location.index {latest.cell with value := some updated} } := by
     cases rhs.trace with
     | value right =>
       exact .intro (snapshot.resolves bare) right
@@ -546,11 +546,11 @@ theorem cell_commit_with_write_wide {compilation : SourceCoreCompatibleDataPlace
     rhs.heaps.write_initialized ordinaryCells latest.reference latest.read latest.related.ordinary
       (latest.type.symm ▸ replacement) written
   have writeEffect : CellAwareScopeAuthority.Effect instances rhsMap rhsWorld rhsHeap rhsStore rhsMap rhsWorld
-      ⟨rhsHeap.cells.set snapshot.location.index {latest.cell with value := some updated}⟩ finalStore :=
+      { rhsHeap with cells := rhsHeap.cells.set snapshot.location.index {latest.cell with value := some updated} } finalStore :=
     .write_ordinary rhs.heaps.injective latest.read latest.related.ordinary latest.reference written coreWritten
   have trace : Dynamic.SourcePlaceAssignment program context evidence source
       (Dynamic.CompoundAssignmentApplies place.type operator) environment heap place id updated
-        ⟨rhsHeap.cells.set snapshot.location.index {latest.cell with value := some updated}⟩ := by
+        { rhsHeap with cells := rhsHeap.cells.set snapshot.location.index {latest.cell with value := some updated} } := by
     cases rhs.trace with
     | value right =>
       exact .intro (snapshot.resolves bare) right
@@ -629,7 +629,7 @@ theorem initialized_prefix_cells_sized (layout : Layout prepared) {targetType : 
   have written := DataPlaceCommitReflection.source_writes read updated
   obtain ⟨finalStore, coreWritten, finalHeaps, frame⟩ := heaps.write_initialized ordinaryCells reference read rfl related written
   have writeEffect : CellAwareScopeAuthority.Effect instances mapping world heap store mapping world
-      ⟨heap.cells.set location.index ⟨prepared.route.rootSourceType, some updated, none⟩⟩ finalStore :=
+      { heap with cells := heap.cells.set location.index ⟨prepared.route.rootSourceType, some updated, none⟩ } finalStore :=
     .write_ordinary heaps.injective read rfl reference written coreWritten
   let slots : Environment := [.unit, replacement, replacement, .unit, .inRight .unit value, .unit,
     .cellRef (OptionalCell.cellType prepared.route.rootType) target]
@@ -804,7 +804,7 @@ private theorem writes_functional {heap left right : Dynamic.Heap} {location : D
     | intro secondRead secondWrite =>
       have same := firstRead.functional secondRead
       cases same
-      exact congrArg Dynamic.Heap.mk (cells firstWrite secondWrite)
+      rw [cells firstWrite secondWrite]
 
 theorem preserves_prefix (layout : Layout prepared) (bare : place.projections = [])
     (profile : WideBitNotProfile place.type)
@@ -1501,8 +1501,8 @@ theorem finish_with_diagnostics {values : ValuesContext} {source : TypedSource} 
       FunctionCalls.ResultRepresents (CompatibleAmbientHeap.payloadModel values.checked registry functions)
         mapping futureWorld node.type layout.valueType faults outcome result := by
     cases resultMeaning with
-    | found located represented => exact ⟨_, .found rfl located, .value (.compatible valueView represented)⟩
-    | default absent defaulted represented => exact ⟨_, .default rfl absent defaulted, .value (.compatible valueView represented)⟩
+    | found located represented => exact ⟨_, .found rfl keyTyped located, .value (.compatible valueView represented)⟩
+    | default absent defaulted represented => exact ⟨_, .default rfl keyTyped absent defaulted, .value (.compatible valueView represented)⟩
     | missing absent unavailable => exact ⟨_, .unavailable rfl keyTyped absent unavailable, .fault (missing rawKey rawValue sources tag nativeEntries fallback
         ⟨lookupExpression?_sound header.metadata.found, lookupExpression?_sound header.baseMetadata.found,
           sourceType, rfl, rfl, keyView, valueView, fields, keyTyped, absent, unavailable⟩)⟩

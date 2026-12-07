@@ -2244,7 +2244,7 @@ theorem first_meaning_typed_handle {fixture : CompiledFixture} {observed : Obser
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.makeHeader.header
           (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)
   obtain ⟨artifact, session, checkpoint, root, world, store, native, encodedValues,
@@ -2340,7 +2340,7 @@ theorem first_meaning {fixture : CompiledFixture} {observed : ObservedProgram fi
       ∃ state : RetainedState support first.completion.session [entry],
         SourceCall support support.makeHeader.header
           (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-          ⟨[]⟩ [.word seed] (.value entry.source) state.heap := by
+          ⟨[], default⟩ [.word seed] (.value entry.source) state.heap := by
   obtain ⟨entry, sourceType, handle, _handleType, state, trace⟩ :=
     first_meaning_typed_handle support makeStages first
   exact ⟨entry, sourceType, handle, state, trace⟩
@@ -2389,7 +2389,7 @@ structure SequenceWitness {fixture : CompiledFixture} {observed : ObservedProgra
   finalState : RetainedState support sequence.repeatedRead.completion.session [first, firstInner, second, secondInner]
   firstTrace : SourceCall support support.makeHeader.header
     (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
-    ⟨[]⟩ [.word seed] (.value first.source) initial.heap
+    ⟨[], default⟩ [.word seed] (.value first.source) initial.heap
   secondTrace : SourceCall support support.makeHeader.header
     (RecursiveStageRegistry.scope makeStages.sidecar [] support.makeHeader.header.function)
     firstFormationState.heap [.word secondSeed] (.value second.source) secondState.heap
@@ -2685,7 +2685,7 @@ theorem forward_initial {fixture : CompiledFixture} {observed : ObservedProgram 
     {receiver : ObservedReceiver fixture observed} (support : PublicSupports receiver)
     (first : ObservedPublicRun fixture observed.makeRow)
     {invocation : Staging.Recursive.Scope} {after : Dynamic.Heap} {source : Dynamic.Value}
-    (trace : SourceCall support support.makeHeader.header invocation ⟨[]⟩ [.word seed] (.value source) after) :
+    (trace : SourceCall support support.makeHeader.header invocation ⟨[], default⟩ [.word seed] (.value source) after) :
     InitialForwardAt support first source after := by
   haveI := CallableIndexedOwnedPublicDecodedCallFaults.tokens
     (CallableIndexedOwnedReceivingPreparedShapeInterpretations.issued_panicFree fixture.recipe.compiled receiver.issued)

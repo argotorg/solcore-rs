@@ -1,5 +1,6 @@
 import Solcore.SourceSemantics.Dynamic.Value
 import Solcore.SourceSemantics.CaptureBinders
+import Solcore.Evm.State
 
 /-!
 # Heaps and environments
@@ -7,6 +8,9 @@ import Solcore.SourceSemantics.CaptureBinders
 Cells, reads, writes and allocation. Main declarations: `Dynamic.Cell`, `Dynamic.Heap`,
 `Dynamic.Heap.Reads`, `Dynamic.Heap.Allocates`, `Dynamic.HeapMetadataExtend`,
 `Dynamic.EnvironmentCopies`.
+
+A heap also carries the EVM state of the running call frame, `Dynamic.Heap.evm`. No operation
+of this file changes it (`evm_eq` on each of them).
 -/
 
 /-!
@@ -33,9 +37,12 @@ structure Cell where
   generalized : Option GeneralizedClosure := none
   deriving Repr
 
-/-- A finite source heap.  Locations are stable list indices. -/
+/-- A finite source heap.  Locations are stable list indices.  `evm` is the EVM state of the
+running call frame.  It has no default, so a heap cannot be written without saying which state
+it has; a changed heap is written `{ heap with cells := … }`. -/
 structure Heap where
   cells : List Cell := []
+  evm : Solcore.Evm.State
   deriving Repr
 
 namespace Environment
@@ -105,7 +112,7 @@ inductive Allocates (heap : Heap) (type : Ty) (value : Option Value) :
     Location → Heap → Prop where
   | append :
       Allocates heap type value ⟨heap.cells.length⟩
-        ⟨heap.cells ++ [({ type := type, value := value } : Cell)]⟩
+        { heap with cells := heap.cells ++ [({ type := type, value := value } : Cell)] }
 
 /-- Allocate one principal generalized closure at the fresh final location.
 The retained cell type is the binder's principal scheme body; no ordinary
@@ -114,16 +121,17 @@ inductive AllocatesGeneralized (heap : Heap) (function : GeneralizedClosure) :
     Location → Heap → Prop where
   | append :
       AllocatesGeneralized heap function ⟨heap.cells.length⟩
-        ⟨heap.cells ++ [{
+        { heap with cells := heap.cells ++ [{
           type := function.binder.scheme.body
           value := none
           generalized := some function
-        }]⟩
+        }] }
 
 /-- Allocate a copy of an existing cell, type, optional value and principal
 alike, at the fresh final location. -/
 inductive AllocatesCopy (heap : Heap) (cell : Cell) : Location → Heap → Prop where
-  | append : AllocatesCopy heap cell ⟨heap.cells.length⟩ ⟨heap.cells ++ [cell]⟩
+  | append :
+      AllocatesCopy heap cell ⟨heap.cells.length⟩ { heap with cells := heap.cells ++ [cell] }
 
 /-- Write only the optional value of one existing cell. -/
 inductive Writes (heap : Heap) (location : Location)
@@ -132,7 +140,7 @@ inductive Writes (heap : Heap) (location : Location)
       (read : Reads heap location previous)
       (write : CellsWrite heap.cells location.index
         { previous with value := value } updated) :
-      Writes heap location value ⟨updated⟩
+      Writes heap location value { heap with cells := updated }
 
 namespace CellAt
 
@@ -230,6 +238,17 @@ theorem preserves_other
             simp [equal]
           · exact rest
 
+/-- Replacing one index by one cell has one result. -/
+theorem functional {cells left right : List Cell} {index : Nat} {replacement : Cell}
+    (leftWrite : CellsWrite cells index replacement left)
+    (rightWrite : CellsWrite cells index replacement right) :
+    left = right := by
+  induction leftWrite generalizing right with
+  | head => cases rightWrite; rfl
+  | tail _ inductionHypothesis =>
+      cases rightWrite with
+      | tail rightRest => rw [inductionHypothesis rightRest]
+
 end CellsWrite
 
 namespace Allocates
@@ -269,6 +288,15 @@ theorem preserves_read
   cases allocation
   cases read with
   | intro selected => exact .intro selected.append_left
+
+/-- Allocation leaves the EVM state as it is. -/
+theorem evm_eq
+    {heap : Heap} {type : Ty} {value : Option Value}
+    {location : Location} {updated : Heap}
+    (allocation : Allocates heap type value location updated) :
+    updated.evm = heap.evm := by
+  cases allocation
+  rfl
 
 end Allocates
 
@@ -317,6 +345,15 @@ theorem preserves_read
   cases read with
   | intro selected => exact .intro selected.append_left
 
+/-- Allocating a generalized closure leaves the EVM state as it is. -/
+theorem evm_eq
+    {heap : Heap} {function : GeneralizedClosure}
+    {location : Location} {updated : Heap}
+    (allocation : AllocatesGeneralized heap function location updated) :
+    updated.evm = heap.evm := by
+  cases allocation
+  rfl
+
 end AllocatesGeneralized
 
 namespace AllocatesCopy
@@ -359,6 +396,13 @@ theorem allocates {heap : Heap} {cell : Cell} {location : Location} {updated : H
       subst generalized
       exact .append
 
+/-- Copying a cell leaves the EVM state as it is. -/
+theorem evm_eq {heap : Heap} {cell : Cell} {location : Location} {updated : Heap}
+    (allocation : AllocatesCopy heap cell location updated) :
+    updated.evm = heap.evm := by
+  cases allocation
+  rfl
+
 end AllocatesCopy
 
 namespace Writes
@@ -400,7 +444,36 @@ theorem preserves_other
             simp_all
           · exact selected
 
+/-- A write leaves the EVM state as it is. -/
+theorem evm_eq
+    {heap updated : Heap} {location : Location} {value : Option Value}
+    (write : Writes heap location value updated) :
+    updated.evm = heap.evm := by
+  cases write
+  rfl
+
+/-- A write of one value at one location has one result. -/
+theorem functional
+    {heap left right : Heap} {location : Location} {value : Option Value}
+    (leftWrite : Writes heap location value left)
+    (rightWrite : Writes heap location value right) :
+    left = right := by
+  cases leftWrite with
+  | intro leftRead leftCells =>
+      cases rightWrite with
+      | intro rightRead rightCells =>
+          have same := leftRead.functional rightRead
+          subst same
+          rw [leftCells.functional rightCells]
+
 end Writes
+
+/-- Changing only the EVM state changes no read. -/
+theorem reads_with_evm {heap : Heap} {state : Solcore.Evm.State} {location : Location}
+    {cell : Cell} :
+    Reads { heap with evm := state } location cell ↔ Reads heap location cell :=
+  ⟨fun read => match read with | .intro selected => .intro selected,
+    fun read => match read with | .intro selected => .intro selected⟩
 
 end Heap
 
@@ -469,6 +542,12 @@ theorem of_write
     exact ⟨{ previous with value := value }, updatedRead, rfl, rfl⟩
   · exact ⟨cell, write.preserves_other same read, rfl, rfl⟩
 
+/-- Changing only the EVM state keeps every cell, so it keeps every cell's metadata. -/
+theorem with_evm (heap : Heap) (state : Solcore.Evm.State) :
+    HeapMetadataExtend heap { heap with evm := state } := by
+  intro location cell read
+  exact ⟨cell, Heap.reads_with_evm.mpr read, rfl, rfl⟩
+
 end HeapMetadataExtend
 
 /-- Copy a captured environment by value, most recent binding first. A binding
@@ -531,6 +610,15 @@ theorem metadata_extends {environment copies : Environment} {before after : Heap
     HeapMetadataExtend before after := by
   intro location cell read
   exact ⟨cell, copy.preserves_read read, rfl, rfl⟩
+
+/-- Copying leaves the EVM state as it is. -/
+theorem evm_eq {environment copies : Environment} {before after : Heap}
+    (copy : EnvironmentCopies source environment before copies after) :
+    after.evm = before.evm := by
+  induction copy with
+  | nil => rfl
+  | shared _ _ ih => exact ih
+  | copied _ _ allocate _ ih => exact ih.trans allocate.evm_eq
 
 /-- The copy binds exactly the original identifiers, in the original order. -/
 theorem identifiers {environment copies : Environment} {before after : Heap}
@@ -673,6 +761,15 @@ theorem preserves_read
   cases bind with
   | intro allocation => exact allocation.preserves_read read
 
+/-- Binding leaves the EVM state as it is. -/
+theorem evm_eq
+    {environment before : Environment} {heap updated : Heap}
+    {id : Resolved.LocalId} {type : Ty} {value : Option Value}
+    (bind : Binds before heap id type value environment updated) :
+    updated.evm = heap.evm := by
+  cases bind with
+  | intro allocation => exact allocation.evm_eq
+
 end Binds
 
 /-- Allocate a source-ordered vector of initialized binder values.  Each new
@@ -712,6 +809,17 @@ theorem heap_length
           rw [induction, allocation.length_eq_succ]
           simp only [List.length_cons]
           omega
+
+/-- Binding a vector leaves the EVM state as it is. -/
+theorem evm_eq
+    {environment finalEnvironment : Environment}
+    {before after : Heap}
+    {bindings : List (Frontend.SourceInference.TypedBinder × Value)}
+    (bound : BindingsBind environment before bindings finalEnvironment after) :
+    after.evm = before.evm := by
+  induction bound with
+  | nil => rfl
+  | cons head _ induction => exact induction.trans head.evm_eq
 
 end BindingsBind
 

@@ -735,6 +735,7 @@ theorem ChildStep.local_suffix {parent child : CallIndex} (step : ChildStep pare
   | expression_field_base accepted form allocation nonconstructor notBuiltin child =>
       all_goals simp only [CallIndex.Accepted] at *
       all_goals unfold inferExprFuel at accepted
+      all_goals simp only [allocation, form, compiler_collectionLength, bind, Except.bind] at accepted
       finish_local_suffix accepted
   | expressions_head accepted head =>
       all_goals simp only [CallIndex.Accepted] at *
@@ -935,19 +936,22 @@ theorem ChildStep.local_suffix {parent child : CallIndex} (step : ChildStep pare
   | expression_call_constructor accepted form allocation selected fresh child =>
       all_goals simp only [CallIndex.Accepted] at *
       all_goals unfold inferExprFuel at accepted
+      all_goals simp only [allocation, form, compiler_sourceUpdateCall, selected, fresh, child, bind, Except.bind] at accepted
       finish_local_suffix accepted
   | expression_call_arguments accepted form allocation nonconstructor child chosen =>
       all_goals simp only [CallIndex.Accepted] at *
       all_goals unfold inferExprFuel at accepted
       all_goals unfold callArguments at chosen
-      all_goals simp only [allocation, form, bind, Except.bind] at accepted
+      all_goals simp only [allocation, form, compiler_sourceUpdateCall, nonconstructor, compiler_qualifiedBodyFunctions,
+        compiler_qualifiedSourceMethod, compiler_fallback, Bool.true_and, ↓reduceIte, bind, Except.bind] at accepted
       all_goals simp only [chosen] at accepted
       finish_local_suffix accepted
   | expression_call_arguments_hinted accepted form allocation nonconstructor hinted child chosen =>
       all_goals simp only [CallIndex.Accepted] at *
       all_goals unfold inferExprFuel at accepted
       all_goals unfold callArguments at chosen
-      all_goals simp only [allocation, form, bind, Except.bind] at accepted
+      all_goals simp only [allocation, form, compiler_sourceUpdateCall, nonconstructor, compiler_qualifiedBodyFunctions,
+        compiler_qualifiedSourceMethod, compiler_fallback, Bool.true_and, ↓reduceIte, bind, Except.bind] at accepted
       all_goals simp only [chosen] at accepted
       finish_local_suffix accepted
   | @expression_call_callee fuel context source expected initial allocated final id value

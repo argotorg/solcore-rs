@@ -150,8 +150,8 @@ private theorem staticReceipt {route : Route} {prepared : Prepared}
     apply receipt.virtual key value
     exact rootEq.symm.trans declared
 
-private def before : Dynamic.Heap := ⟨[⟨rootType, none, none⟩]⟩
-private def after : Dynamic.Heap := ⟨[⟨rootType, some (.mapping .bool .bool [(.bool true, .bool true)]), none⟩]⟩
+private def before : Dynamic.Heap := ⟨[⟨rootType, none, none⟩], default⟩
+private def after : Dynamic.Heap := ⟨[⟨rootType, some (.mapping .bool .bool [(.bool true, .bool true)]), none⟩], default⟩
 private def environment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
 private def store (prepared : Prepared) : Store := [.inLeft prepared.route.rootType .unit]
 private def world (prepared : Prepared) : StoreTyping := [OptionalCell.cellType prepared.route.rootType]
@@ -188,7 +188,7 @@ theorem whole {route : Route} {prepared : Prepared}
       LocationMap.Extends [0] finalMap ∧ WorldExtends (world prepared) finalWorld ∧
       AdministrativePreserved [0] (store prepared) finalMap finalStore ∧ Dynamic.HeapMetadataExtend before after := by
   obtain ⟨rootEq, leafEq, rootProjection, leaf, leafView, layout⟩ := staticReceipt described preparedBy keyTypes nonempty getterTyped setterTyped
-  have empty : HeapRepresents checked compilation.registry (noFunctions checked.catalog) [] [] ⟨[]⟩ [] := GenericHeap.HeapRepresents.empty
+  have empty : HeapRepresents checked compilation.registry (noFunctions checked.catalog) [] [] ⟨[], default⟩ [] := GenericHeap.HeapRepresents.empty
   obtain ⟨heaps, reference⟩ := empty.allocate (GenericHeap.CellRepresents.uninitialized rootProjection) Dynamic.Heap.Allocates.append
   have environments : DataHeap.EnvRepresents (storageCatalog checked.catalog) [0] (world prepared) [] (scope prepared) environment (nativeEnvironment prepared) :=
     .cons reference (.nil .nil)
@@ -395,7 +395,7 @@ private theorem staticReceipt {route : Route} {prepared : Prepared}
     exact rootEq.symm.trans declared
 
 private theorem functionViews : FunctionRuntimeViews (noFunctions checked.catalog) := fun impossible => False.elim impossible
-private def before (initial : Option Dynamic.Value) : Dynamic.Heap := ⟨[⟨rootType, initial, none⟩]⟩
+private def before (initial : Option Dynamic.Value) : Dynamic.Heap := ⟨[⟨rootType, initial, none⟩], default⟩
 private def environment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
 private def world (prepared : Prepared) : StoreTyping := [OptionalCell.cellType prepared.route.rootType]
 private def nativeEnvironment (prepared : Prepared) : Environment := [.cellRef (OptionalCell.cellType prepared.route.rootType) 0]
@@ -445,7 +445,7 @@ theorem whole {route : Route} {prepared : Prepared}
     intro nonmapping
     rw [routeEq]
     exact description.ordinary (fun k v same => nonmapping k v (rootEq.trans same))
-  have empty : HeapRepresents checked registry (noFunctions checked.catalog) [] [] ⟨[]⟩ [] := GenericHeap.HeapRepresents.empty
+  have empty : HeapRepresents checked registry (noFunctions checked.catalog) [] [] ⟨[], default⟩ [] := GenericHeap.HeapRepresents.empty
   obtain ⟨heaps, reference⟩ := empty.allocate initialRep Dynamic.Heap.Allocates.append
   have environments : DataHeap.EnvRepresents (storageCatalog checked.catalog) [0] (world prepared) [] (scope prepared)
       environment (nativeEnvironment prepared) := .cons reference (.nil .nil)
@@ -604,8 +604,8 @@ private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def context : SourceSemantics.Context := (SourceSemantics.Context.ofSignatures signatures).withLocal binder.id binder.scheme
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
 private def environment : Dynamic.Environment := [(binder.id, ⟨0⟩)]
-private def before : Dynamic.Heap := ⟨[{type := .bool, value := none}]⟩
-private def after : Dynamic.Heap := ⟨[{type := .bool, value := some (.bool true)}]⟩
+private def before : Dynamic.Heap := ⟨[{type := .bool, value := none}], default⟩
+private def after : Dynamic.Heap := ⟨[{type := .bool, value := some (.bool true)}], default⟩
 private theorem unique : NodeOccurrencesUnique source := by cbv; decide
 private theorem booleanTyped : ExpressionHasType source context expression .bool := by
   have admissible : TypeAdmissible context .bool := .bool (by
@@ -1309,7 +1309,7 @@ private theorem agrees (type : Core.Ty) : ReadOnly.EnvironmentsAgree embedding (
 private def wordContext := (SourceSemantics.Context.ofSignatures signatures).withLocal (binder .word).id (binder .word).scheme
 private def program : SourceSemantics.Program := ⟨signatures, [], []⟩
 private def sourceEnvironment : Dynamic.Environment := [((binder .word).id, ⟨0⟩)]
-private def sourceHeap (initial : Option Dynamic.Value) : Dynamic.Heap := ⟨[⟨.word, initial, none⟩]⟩
+private def sourceHeap (initial : Option Dynamic.Value) : Dynamic.Heap := ⟨[⟨.word, initial, none⟩], default⟩
 private def world : StoreTyping := [OptionalCell.cellType .word]
 private def noFunctions (catalog : SourceCoreCompatibleCatalog.Catalog) : FunctionModel catalog where
   Represents := fun _ _ _ _ _ _ _ => False
@@ -1355,7 +1355,7 @@ theorem actual_reflects {certified : Certified checked.catalog.definitions (nati
     ∃ prepared, CompatibleRenamedBareBitNot.Result checked compilation.registry (noFunctions checked.catalog) program wordContext [] (source .word)
       (fun _ _ => True) prepared (assignment .word).target sourceEnvironment (sourceHeap initial) [native] [0] world
       (actual .word) (actualContext .word) embedding next .word result after := by
-  have empty : HeapRepresents checked compilation.registry (noFunctions checked.catalog) [] [] ⟨[]⟩ [] := GenericHeap.HeapRepresents.empty
+  have empty : HeapRepresents checked compilation.registry (noFunctions checked.catalog) [] [] ⟨[], default⟩ [] := GenericHeap.HeapRepresents.empty
   obtain ⟨heaps, ref⟩ := empty.allocate initialRep Dynamic.Heap.Allocates.append
   have environments : DataHeap.EnvRepresents (storageCatalog checked.catalog) [0] world [.function .unit .word]
       (scope .word) sourceEnvironment (canonical .word) := .cons ref (.nil (.cons readerTyped .nil))
@@ -1371,7 +1371,7 @@ theorem actual_absent {certified : Certified checked.catalog.definitions (native
     (accepted : compile .word .word = .ok certified) :
     Evaluates (actual .word) [.inLeft .word .unit] (certified.expression.rename embedding)
       (.inLeft .word (.word invalid)) [.inLeft .word .unit] := by
-  have empty : HeapRepresents checked compilation.registry (noFunctions checked.catalog) [] [] ⟨[]⟩ [] := GenericHeap.HeapRepresents.empty
+  have empty : HeapRepresents checked compilation.registry (noFunctions checked.catalog) [] [] ⟨[], default⟩ [] := GenericHeap.HeapRepresents.empty
   obtain ⟨heaps, ref⟩ := empty.allocate (GenericHeap.CellRepresents.uninitialized (show checked.catalog.project .word = .ok .word by rfl))
     Dynamic.Heap.Allocates.append
   have environments : DataHeap.EnvRepresents (storageCatalog checked.catalog) [0] world [.function .unit .word]
@@ -1386,7 +1386,7 @@ private theorem sourceUpdate : Dynamic.SourcePlaceSnapshotUpdate program wordCon
   .intro (CompatibleBareBitNotMeaning.resolves rfl .head (.intro .head) .initialized)
     (.intro (.intro .head) rfl .initialized
       (.leaf (.primitive (CompatiblePlaceModifier.bitNotPlain_of_runtime (.inl rfl)) (.word seven)))
-      (DataPlaceCommitReflection.source_writes (.intro .head) _))
+      (DataPlaceCommitReflection.source_writes (heap := sourceHeap (some (.word seven))) (.intro .head) _))
 
 /-- The independent source update supplies the exact native prefix and a
 typed actual continuation. No source or Core continuation run is a premise. -/
@@ -1400,7 +1400,7 @@ theorem actual_preserves_prefix {certified : Certified checked.catalog.definitio
       slots.length = 7 ∧ RuntimeEnvironmentHasTypes world (slots ++ actual .word) (CompatibleRenamedBareBitNot.writtenContext prepared (actualContext .word)) checked.catalog.definitions ∧
       CoreProof.ContinuationAgreement (actual .word) [.inRight .unit (.word seven)] (certified.expression.rename embedding)
         (slots ++ actual .word) finalStore (shift 7 (next.rename embedding)) := by
-  have empty : HeapRepresents checked compilation.registry (noFunctions checked.catalog) [] [] ⟨[]⟩ [] := GenericHeap.HeapRepresents.empty
+  have empty : HeapRepresents checked compilation.registry (noFunctions checked.catalog) [] [] ⟨[], default⟩ [] := GenericHeap.HeapRepresents.empty
   obtain ⟨heaps, ref⟩ := empty.allocate (GenericHeap.CellRepresents.initialized (ValueRep.word seven)) Dynamic.Heap.Allocates.append
   have environments : DataHeap.EnvRepresents (storageCatalog checked.catalog) [0] world [.function .unit .word]
       (scope .word) sourceEnvironment (canonical .word) := .cons ref (.nil (.cons readerTyped .nil))
@@ -1551,9 +1551,9 @@ private theorem certified {layouts : SourceCoreAllocationLayouts.Prepared} {fram
   · intro id declared index type selected _
     cases selected
 
-private theorem sourceTrace : Dynamic.FunctionStatementsExecuteOutcome program initial [] source [] ⟨[]⟩
+private theorem sourceTrace : Dynamic.FunctionStatementsExecuteOutcome program initial [] source [] ⟨[], default⟩
     [statement 0, statement 1, statement 2] finalContext (.returned .unit)
-    ⟨[⟨.word, none, none⟩, ⟨.word, none, none⟩]⟩ :=
+    ⟨[⟨.word, none, none⟩, ⟨.word, none, none⟩], default⟩ :=
   .control (.cons (.letUninitialized (lookupStatement?_sound (by rfl)) rfl rfl firstExtension .append)
     (.cons (.letUninitialized (lookupStatement?_sound (by rfl)) rfl rfl secondExtension .append)
       (.singleton (lookupStatement?_sound (by rfl)) (by intro expression; simp [returned])
@@ -1569,7 +1569,7 @@ theorem compiled_preserves {layouts : SourceCoreAllocationLayouts.Prepared} {fra
       [statement 0, statement 1, statement 2] .unit (fun _ => reason) reason reason = .ok code)
     {world administrative actualContext canonical actual store ξ contextLocation native}
     (environments : DataHeap.EnvRepresents (CompatibleEquality.storageCatalog checked.catalog) [] world administrative [] [] canonical ambient.definitions)
-    (heaps : CompatibleAmbientHeap.HeapRepresents checked values.registry functions [] world ⟨[]⟩ store)
+    (heaps : CompatibleAmbientHeap.HeapRepresents checked values.registry functions [] world ⟨[], default⟩ store)
     (agrees : EnvironmentsAgree ξ canonical actual)
     (typed : RuntimeEnvironmentHasTypes world actual actualContext ambient.definitions)
     (reference : canonical[1 + globals]? = some (.cellRef frame.type contextLocation))
@@ -1579,10 +1579,10 @@ theorem compiled_preserves {layouts : SourceCoreAllocationLayouts.Prepared} {fra
       CompatibleStatements.BodyRep (values := values) (registry := values.registry) functions finalMap finalWorld faults
         .unit .unit (.returned .unit) value ∧
       CompatibleAmbientHeap.HeapRepresents checked values.registry functions finalMap finalWorld
-        ⟨[⟨.word, none, none⟩, ⟨.word, none, none⟩]⟩ finalStore ∧
+        ⟨[⟨.word, none, none⟩, ⟨.word, none, none⟩], default⟩ finalStore ∧
       LocationMap.Extends [] finalMap ∧ WorldExtends world finalWorld ∧
       AdministrativePreserved [] store finalMap finalStore ∧
-      Dynamic.HeapMetadataExtend ⟨[]⟩ ⟨[⟨.word, none, none⟩, ⟨.word, none, none⟩]⟩ := by
+      Dynamic.HeapMetadataExtend ⟨[], default⟩ ⟨[⟨.word, none, none⟩, ⟨.word, none, none⟩], default⟩ := by
   obtain ⟨flow, rfl, tree⟩ := certified accepted
   exact (Tree.body_preserves (values := values) (ambient := ambient) (faults := faults) functions definitions registered (.refl _) program [] valid (fun _ _ => .inl rfl) tree
     reason reason unique environments heaps .nil agrees typed reference read sourceTrace).2
@@ -1597,20 +1597,20 @@ theorem compiled_reflects {layouts : SourceCoreAllocationLayouts.Prepared} {fram
       [statement 0, statement 1, statement 2] .unit (fun _ => reason) reason reason = .ok code)
     {world administrative actualContext canonical actual store ξ contextLocation native value finalStore}
     (environments : DataHeap.EnvRepresents (CompatibleEquality.storageCatalog checked.catalog) [] world administrative [] [] canonical ambient.definitions)
-    (heaps : CompatibleAmbientHeap.HeapRepresents checked values.registry functions [] world ⟨[]⟩ store)
+    (heaps : CompatibleAmbientHeap.HeapRepresents checked values.registry functions [] world ⟨[], default⟩ store)
     (agrees : EnvironmentsAgree ξ canonical actual)
     (typed : RuntimeEnvironmentHasTypes world actual actualContext ambient.definitions)
     (reference : canonical[1 + globals]? = some (.cellRef frame.type contextLocation))
     (read : store.read? contextLocation = some (SourceCoreCallableIndexedFrames.encode frame native))
     (completed : Evaluates actual store (code.rename ξ) value finalStore) :
     ∃ outcome after finalMap finalWorld,
-      Dynamic.FunctionStatementsExecuteOutcome program initial [] source [] ⟨[]⟩
+      Dynamic.FunctionStatementsExecuteOutcome program initial [] source [] ⟨[], default⟩
         [statement 0, statement 1, statement 2] finalContext outcome after ∧
       CompatibleStatements.BodyRep (values := values) (registry := values.registry) functions finalMap finalWorld faults
         .unit .unit outcome value ∧
       CompatibleAmbientHeap.HeapRepresents checked values.registry functions finalMap finalWorld after finalStore ∧
       LocationMap.Extends [] finalMap ∧ WorldExtends world finalWorld ∧
-      AdministrativePreserved [] store finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[]⟩ after := by
+      AdministrativePreserved [] store finalMap finalStore ∧ Dynamic.HeapMetadataExtend ⟨[], default⟩ after := by
   obtain ⟨flow, rfl, tree⟩ := certified accepted
   exact Tree.body_reflects (values := values) (ambient := ambient) (faults := faults) functions definitions registered (.refl _) program [] valid (fun _ _ => .inl rfl) tree
     reason reason environments heaps .nil agrees typed reference read completed
@@ -1760,7 +1760,7 @@ private theorem certified {layouts : SourceCoreAllocationLayouts.Prepared} {fram
     childSyntax found typed generated
 
 private def sourceEnvironment : Dynamic.Environment := [((binder 0).id, ⟨0⟩)]
-private def sourceHeap (value : Option Dynamic.Value) : Dynamic.Heap := ⟨[⟨.bool, value, none⟩]⟩
+private def sourceHeap (value : Option Dynamic.Value) : Dynamic.Heap := ⟨[⟨.bool, value, none⟩], default⟩
 private theorem sourceFailure : Dynamic.FunctionStatementsExecuteOutcome program initial [] source sourceEnvironment (sourceHeap none)
     [statement 0, statement 1] initial (.fault (.uninitializedLocation ⟨0⟩)) (sourceHeap none) := by
   apply Dynamic.FunctionStatementsExecuteOutcome.fault
@@ -2045,10 +2045,10 @@ private def sourceEnvironment : Dynamic.Environment := [((binder 0).id, ⟨0⟩)
 private def environment1 : Dynamic.Environment := ((binder 1).id, ⟨1⟩) :: sourceEnvironment
 private def environment2 : Dynamic.Environment := ((binder 2).id, ⟨2⟩) :: environment1
 private def environment3 : Dynamic.Environment := ((binder 3).id, ⟨3⟩) :: environment2
-private def sourceHeap : Dynamic.Heap := ⟨[⟨.bool, some (.bool true), none⟩]⟩
-private def heap1 : Dynamic.Heap := ⟨sourceHeap.cells ++ [⟨.bool, some (.bool true), none⟩]⟩
-private def heap2 : Dynamic.Heap := ⟨heap1.cells ++ [⟨.bool, none, none⟩]⟩
-private def heap3 : Dynamic.Heap := ⟨heap2.cells ++ [⟨.bool, some (.bool true), none⟩]⟩
+private def sourceHeap : Dynamic.Heap := ⟨[⟨.bool, some (.bool true), none⟩], default⟩
+private def heap1 : Dynamic.Heap := { sourceHeap with cells := sourceHeap.cells ++ [⟨.bool, some (.bool true), none⟩] }
+private def heap2 : Dynamic.Heap := { heap1 with cells := heap1.cells ++ [⟨.bool, none, none⟩] }
+private def heap3 : Dynamic.Heap := { heap2 with cells := heap2.cells ++ [⟨.bool, some (.bool true), none⟩] }
 private theorem sourceFailure : Dynamic.FunctionStatementsExecuteOutcome program initial [] source sourceEnvironment sourceHeap
     statements context3 (.fault (.uninitializedLocation ⟨2⟩)) heap3 := by
   apply Dynamic.FunctionStatementsExecuteOutcome.fault
@@ -2401,9 +2401,9 @@ private theorem frameRegistered : frameLayout.Registered ambient.definitions := 
   simp [ambient, AmbientDefinitions.append, frameLayout]
 private theorem administrativeTyped : RuntimeValueHasType [] administrativeValue administrativeType ambient.definitions :=
   .closure (.cons (SourceCoreCallableIndexedFrames.encode_runtime_typed [] frameRegistered .empty) .nil) (.var rfl)
-private theorem initialHeap : GenericHeap.HeapRepresents model [] [administrativeType] ⟨[]⟩ [administrativeValue] :=
+private theorem initialHeap : GenericHeap.HeapRepresents model [] [administrativeType] ⟨[], default⟩ [administrativeValue] :=
   GenericHeap.HeapRepresents.empty.allocate_administrative administrativeTyped
-private def boolHeap (value : Option Dynamic.Value) : Dynamic.Heap := ⟨[⟨.bool, value, none⟩]⟩
+private def boolHeap (value : Option Dynamic.Value) : Dynamic.Heap := ⟨[⟨.bool, value, none⟩], default⟩
 private def world : StoreTyping := [administrativeType, OptionalCell.cellType .bool]
 private def environment : Environment := [.cellRef (OptionalCell.cellType .bool) 1]
 private def sourceEnvironment : Dynamic.Environment := [(binder.id, ⟨0⟩)]

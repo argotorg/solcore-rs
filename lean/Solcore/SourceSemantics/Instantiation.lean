@@ -729,6 +729,7 @@ def applyMatchResolution (substitution : ParameterSubstitution)
 
 def applyExpressionForm (substitution : ParameterSubstitution) :
     ExpressionForm → ExpressionForm
+  | .stringPrim op arguments => .stringPrim op arguments
   | .literal literal => .literal literal
   | .integerLiteral source resolution =>
       .integerLiteral source
@@ -826,6 +827,7 @@ def applyStatementForm (substitution : ParameterSubstitution) :
   | .whileLoop condition body => .whileLoop condition body
   | .breakStmt => .breakStmt
   | .continueStmt => .continueStmt
+  | .assembly locals yul => .assembly locals yul
 
 def applyStatementNode (substitution : ParameterSubstitution)
     (node : StatementNode) : StatementNode := {

@@ -788,6 +788,10 @@ mutual
           (.fromIntegerLiteral literal resolution) resolution.targetType
           (.ordinary [resolution.requirement])
 
+    | stringPrim {context : Context} {op : StringPrim} {arguments : List ExpressionId}
+        (typed : ExpressionsHaveTypes source context arguments op.inputs) :
+        ExpressionFormHasRawType source context (.stringPrim op arguments) op.result (.ordinary [])
+
   /-- Pointwise expression typing in source order. -/
   inductive ExpressionsHaveTypes (source : TypedSource) :
       Context → List ExpressionId → List TypeSystem.Ty → Prop where
@@ -1199,6 +1203,21 @@ mutual
           type := .unit, hasValue := false, sawReturn := false
           control := .continuing
         }
+    /-- An assembly block names the listed locals alone, each in scope at `word`. Nothing
+    else is checked about the block: one that the Yul evaluator refuses has no run. -/
+    | assembly
+        {control : ControlContext} {context : Context}
+        {id : StatementId} {node : StatementNode}
+        {locals : List Resolved.LocalId} {block : Solcore.Evm.Yul.Block}
+        (contains : ContainsStatement source id node)
+        (form_eq : node.form = .assembly locals block)
+        (locals_word : ∀ listed, listed ∈ locals →
+          context.LocalLookup listed (TypeSystem.Scheme.mono .word))
+        (type_eq : node.type = .unit) :
+        StatementHasType source control context id context {
+          type := .unit, hasValue := false, sawReturn := false
+          control := .ordinary .unit
+        }
 
   /-- Source-ordered statement sequence with lexical context threading. -/
   inductive StatementsHaveType (source : TypedSource) :
@@ -1456,6 +1475,7 @@ local macro "weaken_source_static" "(" recursor:term "," before:term ","
     (fun profile evidence _ argumentsInduction =>
       .methodCall profile evidence argumentsInduction)
     (fun valid => .fromIntegerLiteral valid)
+    (fun _ arguments => .stringPrim arguments)
     (fun _ => .nil _)
     (fun head tail headInduction tailInduction =>
       .cons headInduction tailInduction)
@@ -1551,6 +1571,9 @@ local macro "weaken_source_static" "(" recursor:term "," before:term ","
     (fun contains formEq allowed typeEq =>
       .continueStmt (($sourceExtension).containsStatement contains) formEq
         allowed typeEq)
+    (fun contains formEq localsWord typeEq =>
+      .assembly (($sourceExtension).containsStatement contains) formEq
+        localsWord typeEq)
     (fun control context => .nil _ _)
     (fun head headInduction => .singleton headInduction)
     (fun head tail headInduction tailInduction =>

@@ -1507,35 +1507,17 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
       marker sourceType expressionEq
     unfold InferExprFuelFixedness
     intro ready wellFormed bound live fixed catalog validated canonical expectedBelow expectedSafe result success
-    have allocationProperties :=
-      allocateExpressionId_eq_inferenceProperties ready allocationEq
-    have expectedAtAllocated : ∀ expectedType ∈ expected,
-        expectedType.VariablesBelow allocated.inference.next := by
-      intro expectedType member
-      exact (expectedBelow expectedType member).weaken
-        allocationProperties.1.next_le
     have allocationPrivacy := allocateExpressionId_privacy live allocationEq
     have allocatedEq : allocated = initial.allocateExpressionId.2 := (congrArg Prod.snd allocationEq).symm
     have fixedAllocated : FixesProtected protectedVars allocated := by
       apply fixed.of_substitution_eq
       rw [allocatedEq]
       rfl
-    unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, bind, Except.bind] at success
-    cases sourceTypeResult : resolveSourceType context sourceType with
-    | error error =>
-        simp [sourceTypeResult] at success
-    | ok inner =>
-        simp only [sourceTypeResult] at success
-        have innerBelow :=
-          resolveSourceType_success_variablesBelow sourceTypeResult
-            allocated.inference.next
-        have proxyBelow : (Ty.proxy inner).VariablesBelow
-            allocated.inference.next :=
-          (Ty.variablesBelow_proxy_iff _ _).2 innerBelow
-        exact recordExpressionWithExpected_fixes_protected fixedAllocated
-          ((safe_proxy_iff _ _ _).mpr (safe_closed _ _ (resolveSourceType_success_variablesBelow sourceTypeResult 0)))
-          (fun type member => allocationPrivacy.1 _ (expectedSafe type member)) success
+    obtain ⟨_, witness, resolution, recorded⟩ :=
+      inferExprFuel_success_proxy_facts expressionEq allocationEq success
+    have closed := witness.type_variablesBelow (resolveSourceType_success_variablesBelow resolution 0)
+    exact recordExpressionWithExpected_fixes_protected fixedAllocated (safe_closed _ _ closed)
+      (fun type member => allocationPrivacy.1 _ (expectedSafe type member)) recorded
   case case51 =>
     intros context statement expectedReturn initial fuel id allocated
       allocationEq statementEq loopNonzero
@@ -2750,7 +2732,7 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
                         simp only [integerLiterals, inferredResult] at success
                         exact finishInferred inferred inferredResult success
         | function name =>
-            simp only [dispatchEq] at success
+            simp only [dispatchEq, compiler_operatorFunctions] at success
             cases functionsResult : functionsNamed context name with
             | error error =>
                 simp [functionsResult] at success
@@ -2950,7 +2932,7 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
                             simp only [integerLiterals, inferredResult] at success
                             exact finishInferred inferred inferredResult success
             | function name =>
-                simp only [dispatchEq] at success
+                simp only [dispatchEq, compiler_operatorFunctions] at success
                 cases functionsResult : functionsNamed context name with
                 | error error =>
                     simp [functionsResult] at success
@@ -3076,7 +3058,9 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
 
 
   case case13 =>
-    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq constructorIH argumentsIH hintedArgumentsIH calleeIH
+    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq
+    dsimp only [compiler_sourceUpdateCall]
+    intro constructorIH argumentsIH hintedArgumentsIH calleeIH
     apply inferExprFuel_call_fixes_protected expressionEq
     · intro instantiation state
       simpa only [allocationEq] using constructorIH instantiation state

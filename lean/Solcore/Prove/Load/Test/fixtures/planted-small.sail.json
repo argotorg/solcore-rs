@@ -1,0 +1,138 @@
+{
+ "format": "solcore.sail/1",
+ "library": "std",
+ "compiler": "planted",
+ "hash": "planted-small",
+ "sources": [],
+ "depends": [],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [
+  {
+   "name": "std:t.f",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "l",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "call",
+      "callee": {
+       "k": "fn",
+       "name": "std:t.g",
+       "evidence": [],
+       "ty": {
+        "fn": {
+         "params": [
+          {
+           "builtin": "word"
+          }
+         ],
+         "ret": {
+          "builtin": "word"
+         }
+        }
+       }
+      },
+      "args": [
+       {
+        "k": "param",
+        "index": 0,
+        "name": "l",
+        "ty": {
+         "builtin": "word"
+        }
+       }
+      ],
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "std:t.g",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "l",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "call",
+      "callee": {
+       "k": "fn",
+       "name": "std:t.g",
+       "evidence": [],
+       "ty": {
+        "fn": {
+         "params": [
+          {
+           "builtin": "word"
+          }
+         ],
+         "ret": {
+          "builtin": "word"
+         }
+        }
+       }
+      },
+      "args": [
+       {
+        "k": "param",
+        "index": 0,
+        "name": "l",
+        "ty": {
+         "builtin": "word"
+        }
+       }
+      ],
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "contracts": []
+}

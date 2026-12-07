@@ -2,6 +2,7 @@ import Solcore.Resolved.Identity
 import Solcore.Frontend.ProgramSignatures
 import Solcore.Frontend.TraitResolution
 import Solcore.Syntax.Term
+import Solcore.Evm.Yul.Syntax
 
 /-!
 # Typed source
@@ -372,6 +373,24 @@ def occurrenceId : NodeId → OccurrenceId
 
 end NodeId
 
+/-- Operations on byte-valued source strings. Materialization returns the
+pointer used by the ordinary one-word memory constructor. -/
+inductive StringPrim where
+  | literal (bytes : Evm.Bytes)
+  | concat | length | keccak | keccakWord | allocWord | revert
+  deriving Repr, BEq, DecidableEq
+
+def StringPrim.inputs : StringPrim → List Ty
+  | .literal _ => []
+  | .concat => [.string, .string]
+  | .keccakWord => [.word]
+  | .length | .keccak | .allocWord | .revert => [.string]
+
+def StringPrim.result : StringPrim → Ty
+  | .literal _ | .concat => .string
+  | .length | .keccak | .keccakWord | .allocWord => .word
+  | .revert => .unit
+
 /-- Typed expression shape.  Recursive children are occurrence identities, so
 the carrier is compact and does not duplicate subtrees.  Source inference uses
 `integerLiteral` for integer syntax; `literal` remains only as the strict Word
@@ -444,6 +463,7 @@ inductive ExpressionForm where
   | fromIntegerLiteral
       (source : Syntax.CoreLiteralValue)
       (resolution : IntegerLiteralResolution)
+  | stringPrim (op : StringPrim) (arguments : List ExpressionId)
   deriving Repr, BEq, DecidableEq
 
 /-- One typed expression occurrence.  `requirements` contains every obligation
@@ -489,6 +509,10 @@ inductive StatementForm where
   | whileLoop (condition : ExpressionId) (body : List StatementId)
   | breakStmt
   | continueStmt
+  /-- An assembly block. `locals` are the source locals the block may name: the block's
+  `Var.source i` is the `i`-th of them. Full-source inference and the SAIL document reader
+  both construct this form. -/
+  | assembly (locals : List Resolved.LocalId) (block : Solcore.Evm.Yul.Block)
   deriving Repr, BEq, DecidableEq
 
 /-- One typed statement occurrence and its inferred result type. -/
@@ -549,6 +573,7 @@ namespace ExpressionForm
 
 /-- Direct occurrence edges retained by one expression form. -/
 def references : ExpressionForm → List NodeId
+  | .stringPrim _ args => args.map NodeId.expression
   | .literal _ => []
   | .integerLiteral _ _ => []
   | .reference _ _ => []
@@ -623,6 +648,7 @@ def references : StatementForm → List NodeId
       NodeId.expression condition :: body.map NodeId.statement
   | .breakStmt => []
   | .continueStmt => []
+  | .assembly _ _ => []
 
 end StatementForm
 
@@ -786,6 +812,7 @@ open target the substitution closes at a type that no builtin literal takes
 becomes the literal its type's `fromInteger` makes (`closesAtFromInteger`). -/
 def applySubstitution (substitution : Substitution) : ExpressionForm → ExpressionForm :=
   fun form => match form with
+    | .stringPrim op args => .stringPrim op args
     | .literal value => .literal value
     | .integerLiteral source resolution =>
         if resolution.closesAtFromInteger substitution then
@@ -978,6 +1005,7 @@ def applySubstitution (substitution : Substitution) : StatementForm → Statemen
     | .whileLoop condition body => .whileLoop condition body
     | .breakStmt => .breakStmt
     | .continueStmt => .continueStmt
+    | .assembly locals yul => .assembly locals yul
 
 end StatementForm
 
@@ -1122,7 +1150,7 @@ namespace ExpressionForm
 /-- Local definitions retained directly by one expression form. -/
 def definedLocalIds : ExpressionForm → List Resolved.LocalId
   | .lambda parameters _ _ => parameters.map (fun binder => binder.id)
-  | .literal _ | .integerLiteral .. | .reference .. | .group _ | .tuple _ |
+  | .literal _ | .integerLiteral .. | .stringPrim .. | .reference .. | .group _ | .tuple _ |
       .unary .. | .binary .. | .conditional .. | .call .. | .constructor .. |
       .member .. | .proxy _ | .index .. | .newArray .. | .arrayLength _ | .arrayIndex .. |
       .arrayLiteral .. | .arraySlice .. | .toArray .. | .elementRef .. | .memrefLoad _ |
@@ -1142,7 +1170,7 @@ def definedLocalIds : StatementForm → List Resolved.LocalId
       initializer.flatMap ForItemForm.definedLocalIds ++
         post.flatMap ForItemForm.definedLocalIds
   | .returnStmt _ | .expression .. | .assignValue .. | .assignBitNot _ |
-      .ifThen .. | .block _ | .whileLoop .. | .breakStmt | .continueStmt => []
+      .ifThen .. | .block _ | .whileLoop .. | .breakStmt | .continueStmt | .assembly .. => []
 
 /-- Initialized lexical binders materialized directly by one statement node,
 including initialized lets in `for` initializer and post clauses. -/
@@ -1153,7 +1181,7 @@ def initializedLetBinders : StatementForm → List TypedBinder
         post.flatMap ForItemForm.initializedLetBinders
   | .letDecl _ none | .returnStmt _ | .expression .. | .assignValue .. |
       .assignBitNot _ | .ifThen .. | .block _ | .matchWith _ | .whileLoop .. |
-      .breakStmt | .continueStmt => []
+      .breakStmt | .continueStmt | .assembly .. => []
 
 /-- Qualified-local template identities materialized directly by initialized
 statement lets, including initialized lets in `for` initializer and post
@@ -1170,7 +1198,7 @@ def localSchemeTemplateSites : StatementForm → List LocalSchemeTemplateSite
         post.flatMap ForItemForm.localSchemeTemplateSites
   | .letDecl _ none | .returnStmt _ | .expression .. | .assignValue .. |
       .assignBitNot _ | .ifThen .. | .block _ | .matchWith _ | .whileLoop .. |
-      .breakStmt | .continueStmt => []
+      .breakStmt | .continueStmt | .assembly .. => []
 
 /-- Stable qualified-template identities in predicate order. -/
 def localSchemeTemplateIds : StatementForm → List RequirementId
@@ -1182,7 +1210,7 @@ def localSchemeTemplateIds : StatementForm → List RequirementId
         post.flatMap ForItemForm.localSchemeTemplateIds
   | .letDecl _ none | .returnStmt _ | .expression .. | .assignValue .. |
       .assignBitNot _ | .ifThen .. | .block _ | .matchWith _ | .whileLoop .. |
-      .breakStmt | .continueStmt => []
+      .breakStmt | .continueStmt | .assembly .. => []
 
 end StatementForm
 
@@ -1211,7 +1239,7 @@ def primaryRequirementIds : StatementForm → List RequirementId
       initializer.flatMap ForItemForm.primaryRequirementIds ++
         post.flatMap ForItemForm.primaryRequirementIds
   | .letDecl .. | .returnStmt _ | .expression .. | .ifThen .. | .block _ |
-      .whileLoop .. | .breakStmt | .continueStmt => []
+      .whileLoop .. | .breakStmt | .continueStmt | .assembly .. => []
 
 end StatementForm
 

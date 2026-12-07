@@ -1,0 +1,18 @@
+{
+ "format": "solcore.sail/1",
+ "library": "main",
+ "compiler": "planted",
+ "hash": "planted-dependency",
+ "sources": [],
+ "depends": [
+  {
+   "library": "std",
+   "hash": "0000"
+  }
+ ],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [],
+ "contracts": []
+}

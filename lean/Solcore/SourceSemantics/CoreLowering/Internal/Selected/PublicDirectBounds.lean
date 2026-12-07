@@ -605,16 +605,16 @@ runtime-preservation receipt fixes the initial store/world; the argument produce
 the caller's receiving metadata without identifying two registries. -/
 theorem initial_data_arguments :
     ∃ caller : (CallableIndexedOwnedPhysicalCanonicalState.protocol rootHeaders rootKeys 0).State
-        ⟨[], [], world, ⟨[]⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
+        ⟨[], [], world, ⟨[], default⟩, store, SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed⟩,
       CallableIndexedOwnedIndirectExpressionHeads.StableRows caller.base.val ∧
       (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed)[header.slot]? =
         some (.cellRef (OptionalCell.cellType header.named.signature.functionType)
           ((rootOwner).key.locations header)) ∧
       CompatibleAmbientHeap.HeapRepresents compiled.compatible.checked completion.result.context.registry
-        rootFunctions [] world ⟨[]⟩ store ∧
-      Dynamic.HeapWellTyped header.function.context ⟨[]⟩ ∧
+        rootFunctions [] world ⟨[], default⟩ store ∧
+      Dynamic.HeapWellTyped header.function.context ⟨[], default⟩ ∧
       CallableIndexedParameterMeaning.Arguments rootModel [] world header.bindings arguments payloads ∧
-      Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ arguments header.types := by
+      Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ arguments header.types := by
   have sameCompiled := SourceCoreIndexedSession.Recipe.prepare_compiled prepared
   cases sameCompiled
   obtain ⟨value, booted, worldEq, storeEq, _nativeAt, _registryAt, _initializedStart⟩ :=
@@ -628,7 +628,7 @@ theorem initial_data_arguments :
   obtain ⟨represented, argumentsTyped⟩ :=
     SelectedCompilationPublicDataArgumentReceipts.data_arguments_at_receiving
       (CallableIndexedOwnedPreparedPhysicalCellOrigins.functions (headers rows) (keys recipe.compiled)
-        bodyRegistry semanticFaults profile) completion.result.context.registry [] ⟨[]⟩
+        bodyRegistry semanticFaults profile) completion.result.context.registry [] ⟨[], default⟩
       started selected rfl (SelectedCompilationHeaderCertificates.certified bodyTyping header) metadata inputTypes inputMeanings
   exact ⟨caller, stable, globals header selected.member, heaps,
     heapTyped header.function.context, represented, argumentsTyped⟩

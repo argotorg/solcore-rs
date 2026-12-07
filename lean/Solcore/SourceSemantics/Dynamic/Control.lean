@@ -313,6 +313,9 @@ theorem StatementsHaveType.controlHasOutcome
   case continueStmt =>
     intros
     exact ControlSummary.hasOutcome_continuing
+  case assembly =>
+    intros
+    exact ControlSummary.hasOutcome_ordinary .unit
   case nil =>
     intros
     exact BodyFacts.empty_hasOutcome
@@ -865,6 +868,10 @@ private theorem StatementsHaveType.controlShape
       Bool.false_or]
     apply TypingControlShape.continuing
     assumption
+  case assembly =>
+    intros
+    simpa [StatementTypingControlShape, BodyFacts.singleton] using
+      (TypingControlShape.ordinary _ (.unit))
   case nil =>
     intros
     simpa [BodyTypingControlShape, BodyFacts.empty] using
@@ -1357,6 +1364,11 @@ inductive StatementControlFormTyping
         type := .unit, hasValue := false, sawReturn := false
         control := .continuing
       }
+  | assembly {locals block} :
+      StatementControlFormTyping source control context (.assembly locals block) {
+        type := .unit, hasValue := false, sawReturn := false
+        control := .ordinary .unit
+      }
 
 namespace StatementHasType
 
@@ -1413,6 +1425,8 @@ theorem controlFormTyping
       exact ⟨_, contains, form_eq ▸ .breakStmt⟩
   | continueStmt contains form_eq allowed type_eq =>
       exact ⟨_, contains, form_eq ▸ .continueStmt⟩
+  | assembly contains form_eq locals_word type_eq =>
+      exact ⟨_, contains, form_eq ▸ .assembly⟩
 
 /-- The only lexical effect of one typed statement is the binder introduced
 by a `let`; all other forms leave the context unchanged. -/
@@ -1435,7 +1449,7 @@ theorem controlBindersExtend
   | returnUnit | returnValue | expressionValue | expressionDiscard |
       assignValue | assignBitNot | ifWithoutElse | ifWithElse | block |
       matchWithoutDefault | matchWithDefault | forLoop | whileLoop |
-      breakStmt | continueStmt =>
+      breakStmt | continueStmt | assembly =>
       exact ⟨[], .nil _⟩
 
 end StatementHasType

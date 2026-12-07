@@ -1,3 +1,4 @@
+import Solcore.SourceSemantics.Dynamic.MethodDictionary
 import Solcore.SourceSemantics.Program
 import Solcore.SourceSemantics.Instantiation
 import Solcore.SourceSemantics.Dynamic.Typing
@@ -5,6 +6,8 @@ import Solcore.SourceSemantics.Dynamic.Evidence
 import Solcore.SourceSemantics.Dynamic.GeneralizedClosure
 import Solcore.SourceSemantics.Dynamic.Primitive
 import Solcore.SourceSemantics.Dynamic.Place
+import Solcore.SourceSemantics.Dynamic.Assembly
+import Solcore.SourceSemantics.Dynamic.String
 
 /-!
 # Big-step evaluation
@@ -182,12 +185,9 @@ inductive MethodSelected (program : Program) (context : Context)
       (instantiates : TraitMethodInstantiates program implementation method
         trait definition (methodInstantiation substitution method methodArguments)
         bodyInstance)
-      (callee_assembled : EvidenceEnvironment.AssembledFrom callerEvidence
-        (closedEvidence :: methodEvidence.map Prod.snd)
-        ((methodAssumptions trait implementation method).map
-          (ProgramPredicate.applyParameters
-            (methodInstantiation substitution method methodArguments)))
-        calleeEvidence)
+      (designated : MethodDictionary.Designated program definition trait implementation method
+        substitution (methodInstantiation substitution method methodArguments)
+        closedEvidence methodEvidence calleeEvidence)
       (callee_covers : calleeEvidence.Covers bodyInstance.context) :
       MethodSelected program context callerEvidence traitName methodName
         methodArguments (primary :: methodRequirements) bodyInstance calleeEvidence
@@ -292,10 +292,8 @@ inductive FromIntegerMethodSelected (program : Program) (context : Context)
             (ProgramPredicate.applyParameters substitution))
           (definition.body.solvedRequirements.map
             (StructuralSubstitution.applySolvedRequirement substitution)))
-      (callee_assembled : EvidenceEnvironment.AssembledFrom callerEvidence
-        [closedEvidence]
-        ((implementation.wherePredicates ++ method.wherePredicates).map
-          (ProgramPredicate.applyParameters substitution)) calleeEvidence)
+      (designated : MethodDictionary.IntegerDesignated implementation method substitution
+        closedEvidence calleeEvidence)
       (callee_covers : calleeEvidence.Covers bodyInstance.context) :
       FromIntegerMethodSelected program context callerEvidence requirement target
         bodyInstance calleeEvidence
@@ -802,6 +800,13 @@ mutual
           environment before inner value after) :
         ExpressionFormEvaluates program context evidence source environment before
           (.group inner) requirements coercions value after
+    | stringPrim
+        {context evidence source environment before middle after op arguments requirements coercions values result}
+        (layout : OrdinaryRequirementLayout requirements coercions [])
+        (children : ExpressionsEvaluate program context evidence source environment before arguments values middle)
+        (applies : StringPrim.Applies op values middle result after) :
+        ExpressionFormEvaluates program context evidence source environment before
+          (.stringPrim op arguments) requirements coercions result after
     | tuple
         {context evidence source environment before after elements requirements
           coercions values packed}
@@ -970,6 +975,7 @@ mutual
           environment before base (.mapping keyType valueType entries) middle)
         (index_evaluates : ExpressionEvaluates program context evidence source
           environment middle index key after)
+        (key_type : ValueRuntimeTypeMatches key keyType)
         (lookup : MappingLookup key entries value) :
         ExpressionFormEvaluates program context evidence source environment before
           (.index base index) requirements coercions value after
@@ -981,6 +987,7 @@ mutual
           environment before base (.mapping keyType valueType entries) middle)
         (index_evaluates : ExpressionEvaluates program context evidence source
           environment middle index key after)
+        (key_type : ValueRuntimeTypeMatches key keyType)
         (absent : MappingAbsent key entries)
         (defaulted : DefaultValue valueType value) :
         ExpressionFormEvaluates program context evidence source environment before
@@ -1676,6 +1683,16 @@ mutual
         (form_eq : node.form = .continueStmt) :
         StatementExecutes program context evidence source environment heap id
           context (.continuing environment) heap
+    /-- An assembly block that runs to its end. The block reads and writes the cells of the
+    listed locals and the heap's EVM state (`AssemblyExecutes`). A block that ends the call
+    frame is a fault, `SemanticFault.halted`. -/
+    | assembly
+        {context evidence source environment before after id node locals block}
+        (contains : ContainsStatement source id node)
+        (form_eq : node.form = .assembly locals block)
+        (executes : AssemblyExecutes environment before locals block after) :
+        StatementExecutes program context evidence source environment before id
+          context (.fallthrough environment) after
 
   /-- Source-ordered statement execution with lexical-environment threading. -/
   inductive StatementsExecute (program : Program) :
@@ -2047,6 +2064,20 @@ theorem of_write {before after : Heap} {written : Location} {value : Value}
 
 end HeapInitializationExtend
 
+theorem StringPrim.Applies.initialization_extends {op args h v k} (a : StringPrim.Applies op args h v k) :
+    HeapInitializationExtend h k := by
+  intro location cell read initialized
+  cases read with
+  | intro selected => exact ⟨cell, .intro (a.cells_eq ▸ selected), initialized⟩
+
+theorem StringPrim.Applies.preserves {op args h v k context} (a : StringPrim.Applies op args h v k)
+    (_ : ValuesHaveTypes context h args op.inputs) (heap_typed : HeapWellTyped context h) :
+    ValueHasType context k v op.result ∧ HeapWellTyped context k ∧ HeapMetadataExtend h k ∧
+      HeapInitializationExtend h k ∧ k.cells = h.cells := by
+  refine ⟨a.typed context, ?_, a.metadata_extends, a.initialization_extends, a.cells_eq⟩
+  rw [a.heap_eq]
+  exact heap_typed.with_evm _
+
 theorem EnvironmentCopies.initialization_extends
     {source : TypedSource} {environment copies : Environment} {before after : Heap}
     (copy : EnvironmentCopies source environment before copies after) :
@@ -2078,6 +2109,27 @@ theorem ResolvedPlaceWrites.initialization_extends
     HeapInitializationExtend before after := by
   cases trace with
   | intro _ _ _ _ write => exact .of_write write
+
+theorem AssemblyStores.initialization_extends
+    {source : Solcore.Evm.Yul.Source} {binder : Nat} {before after : Heap}
+    {locations : List Location}
+    (stores : AssemblyStores source binder before locations after) :
+    HeapInitializationExtend before after := by
+  induction stores with
+  | nil => exact .refl _
+  | write _ write _ ih => exact (HeapInitializationExtend.of_write write).trans ih
+  | keep _ _ ih => exact ih
+
+theorem AssemblyExecutes.initialization_extends
+    {environment : Environment} {before after : Heap}
+    {locals : List Resolved.LocalId} {block : Solcore.Evm.Yul.Block}
+    (executes : AssemblyExecutes environment before locals block after) :
+    HeapInitializationExtend before after := by
+  cases executes with
+  | intro _ _ _ stores =>
+      refine HeapInitializationExtend.trans ?_ stores.initialization_extends
+      intro location cell read initialized
+      exact ⟨cell, Heap.reads_with_evm.mpr read, initialized⟩
 
 set_option maxHeartbeats 1000000 in
 mutual
@@ -2120,6 +2172,7 @@ mutual
     | .builtinBoolean _ => .refl _
     | .group _ inner_evaluates => inner_evaluates.initialization_extends
     | .tuple _ elements_evaluate _ => elements_evaluate.initialization_extends
+    | .stringPrim _ children applies => children.initialization_extends.trans applies.initialization_extends
     | .unary _ operand_evaluates applies =>
         (operand_evaluates.initialization_extends).trans applies.initialization_extends
     | .binaryShortCircuit _ left_evaluates _ _ => left_evaluates.initialization_extends
@@ -2139,9 +2192,9 @@ mutual
     | .constructor _ _ arguments_evaluate => arguments_evaluate.initialization_extends
     | .member _ base_evaluates _ => base_evaluates.initialization_extends
     | .proxy _ => .refl _
-    | .indexFound _ base_evaluates index_evaluates _ =>
+    | .indexFound _ base_evaluates index_evaluates _ _ =>
         (base_evaluates.initialization_extends).trans index_evaluates.initialization_extends
-    | .indexDefault _ base_evaluates index_evaluates _ _ =>
+    | .indexDefault _ base_evaluates index_evaluates _ _ _ =>
         (base_evaluates.initialization_extends).trans index_evaluates.initialization_extends
     | .newArray _ length_evaluates _ default allocates =>
         ((length_evaluates.initialization_extends).trans default.initialization_extends).trans
@@ -2368,6 +2421,7 @@ mutual
     | .whileLoop _ _ iterate => iterate.initialization_extends
     | .breakStmt _ _ => .refl _
     | .continueStmt _ _ => .refl _
+    | .assembly _ _ executes => executes.initialization_extends
 
   theorem StatementsExecute.initialization_extends {program : Program}
       {context finalContext : Context}
@@ -2486,6 +2540,44 @@ mutual
         (condition_evaluates.initialization_extends).trans body_executes.initialization_extends
 
 end
+
+end Solcore.SourceSemantics.Dynamic
+end
+
+section
+/-! ## The EVM state under the rules' heap operations
+
+The heap operations the rules use, other than an assembly statement, leave the EVM state a heap
+carries as it is: `after.evm = before.evm`, under the name `evm_eq`. An assembly statement
+changes the state (`AssemblyExecutes`), so the judgments themselves have no such theorem. -/
+set_option autoImplicit false
+namespace Solcore.SourceSemantics.Dynamic
+open Frontend Frontend.SourceInference TypeSystem
+
+theorem NewArrayDefault.evm_eq
+    {before after : Heap} {element : Ty} {value : Value}
+    (default : NewArrayDefault before element value after) :
+    after.evm = before.evm := by
+  cases default with
+  | word | fixed => rfl
+  | array allocates => exact allocates.evm_eq
+
+theorem BindersAllocate.evm_eq
+    {environment finalEnvironment : Environment} {before after : Heap}
+    {binders : List TypedBinder} {values : List Value}
+    (trace : BindersAllocate environment before binders values finalEnvironment after) :
+    after.evm = before.evm := by
+  induction trace with
+  | nil => rfl
+  | cons allocation _ ih => exact ih.trans allocation.evm_eq
+
+theorem ResolvedPlaceWrites.evm_eq
+    {modify : Option Value → Value → Prop} {before after : Heap}
+    {place : ResolvedPlace} {value : Value}
+    (trace : ResolvedPlaceWrites modify before place value after) :
+    after.evm = before.evm := by
+  cases trace with
+  | intro _ _ _ _ write => exact write.evm_eq
 
 end Solcore.SourceSemantics.Dynamic
 end

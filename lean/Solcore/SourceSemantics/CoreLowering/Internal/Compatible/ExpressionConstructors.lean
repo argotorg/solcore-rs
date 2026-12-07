@@ -1191,17 +1191,18 @@ write. The retained place is Integer typed, without claiming checker admission. 
 theorem source_assignment (program : Program) (context : SourceSemantics.Context)
     (evidence : Dynamic.EvidenceEnvironment) (source : TypedSource) (id : Resolved.LocalId) (value : Int) :
     Dynamic.SourcePlaceSnapshotUpdate program context evidence source Dynamic.BitNotSnapshot
-      [(id, ⟨0⟩)] ⟨[⟨.integer, some (.integer value), none⟩]⟩ ⟨id, [], .integer⟩
-      (.integer (~~~value)) ⟨[⟨.integer, some (.integer (~~~value)), none⟩]⟩ := by
+      [(id, ⟨0⟩)] ⟨[⟨.integer, some (.integer value), none⟩], default⟩ ⟨id, [], .integer⟩
+      (.integer (~~~value)) ⟨[⟨.integer, some (.integer (~~~value)), none⟩], default⟩ := by
   apply Dynamic.SourcePlaceSnapshotUpdate.intro
-    (selectedHeap := ⟨[⟨.integer, some (.integer value), none⟩]⟩)
+    (selectedHeap := ⟨[⟨.integer, some (.integer value), none⟩], default⟩)
     (target := ⟨⟨0⟩, .integer, .integer, [], some (.integer value)⟩)
   · exact Dynamic.SourcePlaceResolves.intro (place := ⟨id, [], .integer⟩)
-      (before := ⟨[⟨.integer, some (.integer value), none⟩]⟩)
-      (after := ⟨[⟨.integer, some (.integer value), none⟩]⟩)
+      (before := ⟨[⟨.integer, some (.integer value), none⟩], default⟩)
+      (after := ⟨[⟨.integer, some (.integer value), none⟩], default⟩)
       .head (.intro .head) .nil (.intro .head) .initialized .nil
   · exact .intro (.intro .head) rfl .initialized (.leaf (.integer value))
-      (DataPlaceCommitReflection.source_writes (.intro .head) (.integer (~~~value)))
+      (DataPlaceCommitReflection.source_writes (cell := ⟨.integer, some (.integer value), none⟩) (.intro .head)
+        (.integer (~~~value)))
 
 end Solcore.SourceSemantics.CoreLowering.IntegerBitNotSnapshot
 end

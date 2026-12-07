@@ -1101,6 +1101,7 @@ theorem tree_of_lowerFlowStatements
               obtain ⟨checkedUnit, checked, accepted⟩ := bind_ok accepted
               cases accepted
           | matchWith => simp [form] at accepted
+          | assembly => simp [form] at accepted
 
 /-- Recover the default flow tree through the expression-policy compatibility
 wrapper used by the public default statement compiler. -/
@@ -1752,6 +1753,7 @@ theorem tree_of_lowerFlowStatements
               obtain ⟨checkedUnit, checked, accepted⟩ := bind_ok accepted
               cases accepted
           | matchWith => simp [form] at accepted
+          | assembly => simp [form] at accepted
 
 /-- Recover the default flow tree through the expression-policy compatibility
 wrapper used by the public default statement compiler. -/

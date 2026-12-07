@@ -169,6 +169,14 @@ mutual
           environment before inner value after) :
         ExpressionFormEvaluates program (stepSize [size_inner_evaluates]) context evidence source environment before
           (.group inner) requirements coercions value after
+    | stringPrim
+        {size_children : Nat}
+        {context evidence source environment before middle after op arguments requirements coercions values result}
+        (layout : OrdinaryRequirementLayout requirements coercions [])
+        (children : ExpressionsEvaluate program size_children context evidence source environment before arguments values middle)
+        (applies : StringPrim.Applies op values middle result after) :
+        ExpressionFormEvaluates program (stepSize [size_children]) context evidence source environment before
+          (.stringPrim op arguments) requirements coercions result after
     | tuple
         {size_elements_evaluate : Nat}
         {context evidence source environment before after elements requirements
@@ -349,6 +357,7 @@ mutual
           environment before base (.mapping keyType valueType entries) middle)
         (index_evaluates : ExpressionEvaluates program size_index_evaluates context evidence source
           environment middle index key after)
+        (key_type : ValueRuntimeTypeMatches key keyType)
         (lookup : MappingLookup key entries value) :
         ExpressionFormEvaluates program (stepSize [size_base_evaluates, size_index_evaluates]) context evidence source environment before
           (.index base index) requirements coercions value after
@@ -361,6 +370,7 @@ mutual
           environment before base (.mapping keyType valueType entries) middle)
         (index_evaluates : ExpressionEvaluates program size_index_evaluates context evidence source
           environment middle index key after)
+        (key_type : ValueRuntimeTypeMatches key keyType)
         (absent : MappingAbsent key entries)
         (defaulted : DefaultValue valueType value) :
         ExpressionFormEvaluates program (stepSize [size_base_evaluates, size_index_evaluates]) context evidence source environment before
@@ -1038,6 +1048,13 @@ mutual
         (form_eq : node.form = .continueStmt) :
         StatementExecutes program (stepSize []) context evidence source environment heap id
           context (.continuing environment) heap
+    | assembly
+        {context evidence source environment before after id node locals block}
+        (contains : ContainsStatement source id node)
+        (form_eq : node.form = .assembly locals block)
+        (executes : AssemblyExecutes environment before locals block after) :
+        StatementExecutes program (stepSize []) context evidence source environment before id
+          context (.fallthrough environment) after
 
   inductive StatementsExecute (program : Program) : Nat →
       Context → EvidenceEnvironment → TypedSource → Dynamic.Environment →
@@ -1341,6 +1358,8 @@ theorem ExpressionFormEvaluates.sound {program : Program} {size : Nat} {a0 : Con
     exact .builtinBoolean layout
   | .group layout inner_evaluates =>
     exact .group layout (ExpressionEvaluates.sound inner_evaluates)
+  | .stringPrim layout children applies =>
+    exact .stringPrim layout (ExpressionsEvaluate.sound children) applies
   | .tuple layout elements_evaluate pack =>
     exact .tuple layout (ExpressionsEvaluate.sound elements_evaluate) pack
   | .unary layout operand_evaluates applies =>
@@ -1367,10 +1386,10 @@ theorem ExpressionFormEvaluates.sound {program : Program} {size : Nat} {a0 : Con
     exact .member layout (ExpressionEvaluates.sound base_evaluates) selected_at
   | .proxy layout =>
     exact .proxy layout
-  | .indexFound layout base_evaluates index_evaluates lookup =>
-    exact .indexFound layout (ExpressionEvaluates.sound base_evaluates) (ExpressionEvaluates.sound index_evaluates) lookup
-  | .indexDefault layout base_evaluates index_evaluates absent defaulted =>
-    exact .indexDefault layout (ExpressionEvaluates.sound base_evaluates) (ExpressionEvaluates.sound index_evaluates) absent defaulted
+  | .indexFound layout base_evaluates index_evaluates key_type lookup =>
+    exact .indexFound layout (ExpressionEvaluates.sound base_evaluates) (ExpressionEvaluates.sound index_evaluates) key_type lookup
+  | .indexDefault layout base_evaluates index_evaluates key_type absent defaulted =>
+    exact .indexDefault layout (ExpressionEvaluates.sound base_evaluates) (ExpressionEvaluates.sound index_evaluates) key_type absent defaulted
   | .newArray layout length_evaluates fits default allocates =>
     exact .newArray layout (ExpressionEvaluates.sound length_evaluates) fits default allocates
   | .arrayLength layout base_evaluates counted =>
@@ -1546,6 +1565,8 @@ theorem StatementExecutes.sound {program : Program} {size : Nat} {a0 : Context} 
     exact .breakStmt contains form_eq
   | .continueStmt contains form_eq =>
     exact .continueStmt contains form_eq
+  | .assembly contains form_eq executes =>
+    exact .assembly contains form_eq executes
 termination_by structural trace
 
 theorem StatementsExecute.sound {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List StatementId} {a6 : Context} {a7 : ControlOutcome} {a8 : Heap}
@@ -1665,6 +1686,9 @@ theorem ExpressionFormEvaluates.has_size {program : Program} {a0 : Context} {a1 
   | .group layout inner_evaluates =>
     obtain ⟨size_inner_evaluates, inner_evaluates⟩ := ExpressionEvaluates.has_size inner_evaluates
     exact ⟨_, .group layout inner_evaluates⟩
+  | .stringPrim layout children applies =>
+    obtain ⟨_, children⟩ := ExpressionsEvaluate.has_size children
+    exact ⟨_, .stringPrim layout children applies⟩
   | .tuple layout elements_evaluate pack =>
     obtain ⟨size_elements_evaluate, elements_evaluate⟩ := ExpressionsEvaluate.has_size elements_evaluate
     exact ⟨_, .tuple layout elements_evaluate pack⟩
@@ -1712,14 +1736,14 @@ theorem ExpressionFormEvaluates.has_size {program : Program} {a0 : Context} {a1 
     exact ⟨_, .member layout base_evaluates selected_at⟩
   | .proxy layout =>
     exact ⟨_, .proxy layout⟩
-  | .indexFound layout base_evaluates index_evaluates lookup =>
+  | .indexFound layout base_evaluates index_evaluates key_type lookup =>
     obtain ⟨size_base_evaluates, base_evaluates⟩ := ExpressionEvaluates.has_size base_evaluates
     obtain ⟨size_index_evaluates, index_evaluates⟩ := ExpressionEvaluates.has_size index_evaluates
-    exact ⟨_, .indexFound layout base_evaluates index_evaluates lookup⟩
-  | .indexDefault layout base_evaluates index_evaluates absent defaulted =>
+    exact ⟨_, .indexFound layout base_evaluates index_evaluates key_type lookup⟩
+  | .indexDefault layout base_evaluates index_evaluates key_type absent defaulted =>
     obtain ⟨size_base_evaluates, base_evaluates⟩ := ExpressionEvaluates.has_size base_evaluates
     obtain ⟨size_index_evaluates, index_evaluates⟩ := ExpressionEvaluates.has_size index_evaluates
-    exact ⟨_, .indexDefault layout base_evaluates index_evaluates absent defaulted⟩
+    exact ⟨_, .indexDefault layout base_evaluates index_evaluates key_type absent defaulted⟩
   | .newArray layout length_evaluates fits default allocates =>
     obtain ⟨size_length_evaluates, length_evaluates⟩ := ExpressionEvaluates.has_size length_evaluates
     exact ⟨_, .newArray layout length_evaluates fits default allocates⟩
@@ -1950,6 +1974,8 @@ theorem StatementExecutes.has_size {program : Program} {a0 : Context} {a1 : Evid
     exact ⟨_, .breakStmt contains form_eq⟩
   | .continueStmt contains form_eq =>
     exact ⟨_, .continueStmt contains form_eq⟩
+  | .assembly contains form_eq executes =>
+    exact ⟨_, .assembly contains form_eq executes⟩
 termination_by structural trace
 
 theorem StatementsExecute.has_size {program : Program} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List StatementId} {a6 : Context} {a7 : ControlOutcome} {a8 : Heap}
@@ -2119,6 +2145,7 @@ theorem ExpressionFormEvaluates.children_below {program : Program} {size : Nat} 
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
   | @group size_inner_evaluates _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_inner_evaluates], rfl, fun _ member => child_lt_stepSize member⟩
+  | @stringPrim n _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => exact ⟨[n], rfl, fun _ member => child_lt_stepSize member⟩
   | @tuple size_elements_evaluate _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_elements_evaluate], rfl, fun _ member => child_lt_stepSize member⟩
   | @unary size_operand_evaluates size_applies _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
@@ -2145,9 +2172,9 @@ theorem ExpressionFormEvaluates.children_below {program : Program} {size : Nat} 
     exact ⟨[size_base_evaluates], rfl, fun _ member => child_lt_stepSize member⟩
   | @proxy _ _ _ _ _ _ _ _ _ =>
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
-  | @indexFound size_base_evaluates size_index_evaluates _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+  | @indexFound size_base_evaluates size_index_evaluates _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_base_evaluates, size_index_evaluates], rfl, fun _ member => child_lt_stepSize member⟩
-  | @indexDefault size_base_evaluates size_index_evaluates _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+  | @indexDefault size_base_evaluates size_index_evaluates _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_base_evaluates, size_index_evaluates], rfl, fun _ member => child_lt_stepSize member⟩
   | @newArray size_length_evaluates _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_length_evaluates], rfl, fun _ member => child_lt_stepSize member⟩
@@ -2415,6 +2442,8 @@ theorem StatementExecutes.children_below {program : Program} {size : Nat} {a0 : 
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
   | @continueStmt _ _ _ _ _ _ _ _ _ =>
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
+  | @assembly _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+    exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
 
 theorem StatementsExecute.positive {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List StatementId} {a6 : Context} {a7 : ControlOutcome} {a8 : Heap}
     (trace : StatementsExecute program size a0 a1 a2 a3 a4 a5 a6 a7 a8) : 0 < size := by
@@ -2674,6 +2703,21 @@ mutual
           before inner reason after) :
         ExpressionFormFaults program (stepSize [size_fault]) context evidence source environment before
           (.group inner) requirements coercions reason after
+    | stringPrimArguments
+        {size_children : Nat}
+        {context evidence source environment before after op arguments requirements coercions reason}
+        (layout : OrdinaryRequirementLayout requirements coercions [])
+        (children : ExpressionsFault program size_children context evidence source environment before arguments reason after) :
+        ExpressionFormFaults program (stepSize [size_children]) context evidence source environment before
+          (.stringPrim op arguments) requirements coercions reason after
+    | stringPrimHalts
+        {size_children : Nat}
+        {context evidence source environment before middle after op arguments requirements coercions values reason}
+        (layout : OrdinaryRequirementLayout requirements coercions [])
+        (children : ExpressionsEvaluate program size_children context evidence source environment before arguments values middle)
+        (halt : StringPrim.Halts op values middle reason after) :
+        ExpressionFormFaults program (stepSize [size_children]) context evidence source environment before
+          (.stringPrim op arguments) requirements coercions reason after
     | tuple
         {size_fault : Nat}
         {context evidence source environment before after elements requirements
@@ -2817,10 +2861,11 @@ mutual
     | directRequirements
         {size_arguments_evaluate : Nat}
         {context evidence source environment before after callee arguments
-          instantiation requirements coercions argumentValues failed}
+          instantiation requirements coercions argumentValues signature failed}
         (arguments_evaluate : ExpressionsEvaluate program size_arguments_evaluate context evidence source
           environment before arguments argumentValues after)
-        (fault : RequirementsFault context evidence requirements
+        (layout : DirectCallSignatureLayout requirements coercions signature)
+        (fault : RequirementsFault context evidence signature
           instantiation.predicates failed) :
         ExpressionFormFaults program (stepSize [size_arguments_evaluate]) context evidence source environment before
           (.call callee arguments (.declaration instantiation)) requirements
@@ -3828,6 +3873,13 @@ mutual
           condition body reason after) :
         StatementFaults program (stepSize [size_fault]) context evidence source environment before id
           reason after
+    | assemblyHalts
+        {context evidence source environment before after id node locals block reason}
+        (contains : ContainsStatement source id node)
+        (form_eq : node.form = .assembly locals block)
+        (halts : AssemblyHalts environment before locals block reason after) :
+        StatementFaults program (stepSize []) context evidence source environment before id
+          (.halted reason) after
 
   inductive StatementsFault (program : Program) : Nat →
       Context → EvidenceEnvironment → TypedSource → Dynamic.Environment →
@@ -4373,6 +4425,8 @@ theorem ExpressionFormFaults.sound {program : Program} {size : Nat} {a0 : Contex
     exact .declarationRequirement layout fault
   | .group layout fault =>
     exact .group layout (ExpressionFaults.sound fault)
+  | .stringPrimArguments layout children => exact .stringPrimArguments layout (ExpressionsFault.sound children)
+  | .stringPrimHalts layout children halt => exact .stringPrimHalts layout (ExpressionsEvaluate.sound children) halt
   | .tuple layout fault =>
     exact .tuple layout (ExpressionsFault.sound fault)
   | .unaryOperand layout fault =>
@@ -4399,8 +4453,8 @@ theorem ExpressionFormFaults.sound {program : Program} {size : Nat} {a0 : Contex
     exact .directCalleeMissing absent
   | .directArguments callee_contains callee_form fault =>
     exact .directArguments callee_contains callee_form (ExpressionsFault.sound fault)
-  | .directRequirements arguments_evaluate fault =>
-    exact .directRequirements (ExpressionsEvaluate.sound arguments_evaluate) fault
+  | .directRequirements arguments_evaluate layout fault =>
+    exact .directRequirements (ExpressionsEvaluate.sound arguments_evaluate) layout fault
   | .directApply arguments_evaluate call_evidence fault =>
     exact .directApply (ExpressionsEvaluate.sound arguments_evaluate) call_evidence (CallableFaults.sound fault)
   | .builtinArguments layout fault =>
@@ -4636,6 +4690,8 @@ theorem StatementFaults.sound {program : Program} {size : Nat} {a0 : Context} {a
     exact .forIteration contains form_eq (ForItemsExecute.sound initializer_executes) (ForLoopFaults.sound fault)
   | .whileIteration contains form_eq fault =>
     exact .whileIteration contains form_eq (WhileFaults.sound fault)
+  | .assemblyHalts contains form_eq halts =>
+    exact .assemblyHalts contains form_eq halts
 termination_by structural trace
 
 theorem StatementsFault.sound {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List StatementId} {a6 : Context} {a7 : SemanticFault} {a8 : Heap}
@@ -4825,6 +4881,12 @@ theorem ExpressionFormFaults.has_size {program : Program} {a0 : Context} {a1 : E
   | .group layout fault =>
     obtain ⟨size_fault, fault⟩ := ExpressionFaults.has_size fault
     exact ⟨_, .group layout fault⟩
+  | .stringPrimArguments layout children =>
+    obtain ⟨_, children⟩ := ExpressionsFault.has_size children
+    exact ⟨_, .stringPrimArguments layout children⟩
+  | .stringPrimHalts layout children halt =>
+    obtain ⟨_, children⟩ := ExpressionsEvaluate.has_size children
+    exact ⟨_, .stringPrimHalts layout children halt⟩
   | .tuple layout fault =>
     obtain ⟨size_fault, fault⟩ := ExpressionsFault.has_size fault
     exact ⟨_, .tuple layout fault⟩
@@ -4869,9 +4931,9 @@ theorem ExpressionFormFaults.has_size {program : Program} {a0 : Context} {a1 : E
   | .directArguments callee_contains callee_form fault =>
     obtain ⟨size_fault, fault⟩ := ExpressionsFault.has_size fault
     exact ⟨_, .directArguments callee_contains callee_form fault⟩
-  | .directRequirements arguments_evaluate fault =>
+  | .directRequirements arguments_evaluate layout fault =>
     obtain ⟨size_arguments_evaluate, arguments_evaluate⟩ := ExpressionsEvaluate.has_size arguments_evaluate
-    exact ⟨_, .directRequirements arguments_evaluate fault⟩
+    exact ⟨_, .directRequirements arguments_evaluate layout fault⟩
   | .directApply arguments_evaluate call_evidence fault =>
     obtain ⟨size_arguments_evaluate, arguments_evaluate⟩ := ExpressionsEvaluate.has_size arguments_evaluate
     obtain ⟨size_fault, fault⟩ := CallableFaults.has_size fault
@@ -5206,6 +5268,8 @@ theorem StatementFaults.has_size {program : Program} {a0 : Context} {a1 : Eviden
   | .whileIteration contains form_eq fault =>
     obtain ⟨size_fault, fault⟩ := WhileFaults.has_size fault
     exact ⟨_, .whileIteration contains form_eq fault⟩
+  | .assemblyHalts contains form_eq halts =>
+    exact ⟨_, .assemblyHalts contains form_eq halts⟩
 termination_by structural trace
 
 theorem StatementsFault.has_size {program : Program} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List StatementId} {a6 : Context} {a7 : SemanticFault} {a8 : Heap}
@@ -5475,6 +5539,10 @@ theorem ExpressionFormFaults.children_below {program : Program} {size : Nat} {a0
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
   | @group size_fault _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_fault], rfl, fun _ member => child_lt_stepSize member⟩
+  | @stringPrimArguments n _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+    exact ⟨[n], rfl, fun _ member => child_lt_stepSize member⟩
+  | @stringPrimHalts n _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+    exact ⟨[n], rfl, fun _ member => child_lt_stepSize member⟩
   | @tuple size_fault _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_fault], rfl, fun _ member => child_lt_stepSize member⟩
   | @unaryOperand size_fault _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
@@ -5501,7 +5569,7 @@ theorem ExpressionFormFaults.children_below {program : Program} {size : Nat} {a0
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
   | @directArguments size_fault _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_fault], rfl, fun _ member => child_lt_stepSize member⟩
-  | @directRequirements size_arguments_evaluate _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+  | @directRequirements size_arguments_evaluate _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_arguments_evaluate], rfl, fun _ member => child_lt_stepSize member⟩
   | @directApply size_arguments_evaluate size_fault _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_arguments_evaluate, size_fault], rfl, fun _ member => child_lt_stepSize member⟩
@@ -5791,6 +5859,8 @@ theorem StatementFaults.children_below {program : Program} {size : Nat} {a0 : Co
     exact ⟨[size_initializer_executes, size_fault], rfl, fun _ member => child_lt_stepSize member⟩
   | @whileIteration size_fault _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     exact ⟨[size_fault], rfl, fun _ member => child_lt_stepSize member⟩
+  | @assemblyHalts _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+    exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
 
 theorem StatementsFault.positive {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List StatementId} {a6 : Context} {a7 : SemanticFault} {a8 : Heap}
     (trace : StatementsFault program size a0 a1 a2 a3 a4 a5 a6 a7 a8) : 0 < size := by

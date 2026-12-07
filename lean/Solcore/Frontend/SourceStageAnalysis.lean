@@ -130,6 +130,9 @@ inductive Error where
   | unreachableNode (occurrence : OccurrenceId)
   /-- A match's written scrutinees are not the elements of its scrutinee tuple. -/
   | matchPartsMismatch (scrutinee : ExpressionId)
+  | stringPrimitive (expression : ExpressionId)
+  /-- An assembly statement has no stage. -/
+  | assemblyStatement (statement : StatementId)
   deriving Repr, DecidableEq
 
 /-- Proof-facing lexical table.  The soundness proof follows the analyzer's
@@ -140,6 +143,7 @@ abbrev Environment := List BinderStage
 source language.  `comptime<T>` is structural; the arbitrary-precision
 `Integer` builtin is staged even without an explicit marker. -/
 def typeIsComptimeOnly : Ty → Bool
+  | .constructor (.builtin .string)
   | .constructor (.builtin .integer)
   | .comptime _ => true
   | _ => false
@@ -473,6 +477,7 @@ def analyzeExpressionFormWith (source : TypedSource) (expression : ExpressionId)
       Except Error (Environment × Traversal)) :
     Except Error (Stage × Traversal) :=
   match node.form with
+  | .stringPrim _ _ => throw (.stringPrimitive expression)
   | .literal _
   | .integerLiteral _ _
   | .fromIntegerLiteral _ _ =>
@@ -643,6 +648,7 @@ def analyzeStatementFormWith (source : TypedSource) (node : StatementNode)
       pure (environment, state)
   | .breakStmt
   | .continueStmt => pure (environment, state)
+  | .assembly _ _ => throw (.assemblyStatement node.id)
 
 mutual
 
@@ -909,6 +915,7 @@ theorem typeIsComptimeOnly_eq_true_iff (type : Ty) :
             | fixed _ => simp [typeIsComptimeOnly] at accepted
             | memoryArray | arrayObject | arraySlice | memref => simp [typeIsComptimeOnly] at accepted
             | integer => exact .integer
+            | string => exact .string
         | declaration declaration =>
             simp [typeIsComptimeOnly] at accepted
     | comptime inner => exact .marked inner

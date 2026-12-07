@@ -193,6 +193,7 @@ private theorem expression_form_references {context : SourceSemantics.Context}
   | fromIntegerLiteral => simp [ExpressionForm.references] at member
   | reference => simp [ExpressionForm.references] at member
   | group inner => exact expression_single inner member
+  | stringPrim elements => exact expressions_references elements member
   | tuple elements => exact expressions_references elements member
   | unary operand => exact expression_single operand member
   | binary left right =>
@@ -299,6 +300,7 @@ private theorem statement_form_references {control : ControlContext} {context fi
     · exact statements_references body member
   | breakStmt => simp [StatementForm.references] at member
   | continueStmt => simp [StatementForm.references] at member
+  | assembly => simp [StatementForm.references] at member
 
 private theorem same_node (unique : NodeOccurrencesUnique source) {id : NodeId} {left right : Node}
     (first : ContainsNode source id left) (second : ContainsNode source id right) : left = right := by

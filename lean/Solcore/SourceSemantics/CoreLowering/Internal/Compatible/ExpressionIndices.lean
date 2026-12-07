@@ -1026,11 +1026,13 @@ inductive SourceIndex (program : Program) (context : SourceSemantics.Context) (e
   | found {sourceKey sourceValue entries lookup value middle after}
       (baseTrace : Dynamic.ExpressionEvaluates program context evidence source environment before base (.mapping sourceKey sourceValue entries) middle)
       (keyTrace : Dynamic.ExpressionEvaluates program context evidence source environment middle key lookup after)
+      (typed : Dynamic.ValueRuntimeTypeMatches lookup sourceKey)
       (located : Dynamic.MappingLookup lookup entries value) :
       SourceIndex program context evidence source environment before base key (.value value) after
   | default {sourceKey sourceValue entries lookup value middle after}
       (baseTrace : Dynamic.ExpressionEvaluates program context evidence source environment before base (.mapping sourceKey sourceValue entries) middle)
       (keyTrace : Dynamic.ExpressionEvaluates program context evidence source environment middle key lookup after)
+      (typed : Dynamic.ValueRuntimeTypeMatches lookup sourceKey)
       (absent : Dynamic.MappingAbsent lookup entries) (defaulted : Dynamic.DefaultValue sourceValue value) :
       SourceIndex program context evidence source environment before base key (.value value) after
   | baseFailure {reason after}
@@ -1072,8 +1074,8 @@ theorem index_inv (metadata : CompatibleExpressionReads.Metadata checked source 
     have raw := evaluation_raw unique (lookupExpression?_sound metadata.found) (by intros; simp [form]) metadata.coercions evaluated
     rw [form, metadata.requirements, metadata.coercions] at raw
     cases raw with
-    | indexFound _ base key found => exact .found base key found
-    | indexDefault _ base key absent defaulted => exact .default base key absent defaulted
+    | indexFound _ base key typed found => exact .found base key typed found
+    | indexDefault _ base key typed absent defaulted => exact .default base key typed absent defaulted
   | fault failed =>
     have raw := fault_raw unique (lookupExpression?_sound metadata.found) (by intros; simp [form]) metadata.coercions failed
     rw [form, metadata.requirements, metadata.coercions] at raw
@@ -1088,13 +1090,13 @@ theorem index_intro (metadata : CompatibleExpressionReads.Metadata checked sourc
     (trace : SourceIndex program context evidence source environment before base key outcome after) :
     Dynamic.ExpressionEvaluatesOutcome program context evidence source environment before id outcome after := by
   cases trace with
-  | found base key found =>
+  | found base key typed found =>
     apply Dynamic.ExpressionEvaluatesOutcome.value; apply Dynamic.ExpressionEvaluates.intro (lookupExpression?_sound metadata.found)
-    · rw [form, metadata.requirements, metadata.coercions]; exact .indexFound rfl base key found
+    · rw [form, metadata.requirements, metadata.coercions]; exact .indexFound rfl base key typed found
     · rw [metadata.coercions]; exact .nil
-  | default base key absent defaulted =>
+  | default base key typed absent defaulted =>
     apply Dynamic.ExpressionEvaluatesOutcome.value; apply Dynamic.ExpressionEvaluates.intro (lookupExpression?_sound metadata.found)
-    · rw [form, metadata.requirements, metadata.coercions]; exact .indexDefault rfl base key absent defaulted
+    · rw [form, metadata.requirements, metadata.coercions]; exact .indexDefault rfl base key typed absent defaulted
     · rw [metadata.coercions]; exact .nil
   | baseFailure failed =>
     apply Dynamic.ExpressionEvaluatesOutcome.fault; apply Dynamic.ExpressionFaults.form (lookupExpression?_sound metadata.found)
@@ -1439,8 +1441,10 @@ open Core Frontend SourceInference GeneralHeap ReadOnly CompatiblePayload Compat
 
 inductive Terminal (base key : Dynamic.Value) : Dynamic.ExpressionOutcome → Prop where
   | found {sourceKey sourceValue entries value} (shape : base = .mapping sourceKey sourceValue entries)
+      (typed : Dynamic.ValueRuntimeTypeMatches key sourceKey)
       (located : Dynamic.MappingLookup key entries value) : Terminal base key (.value value)
   | default {sourceKey sourceValue entries value} (shape : base = .mapping sourceKey sourceValue entries)
+      (typed : Dynamic.ValueRuntimeTypeMatches key sourceKey)
       (absent : Dynamic.MappingAbsent key entries) (defaulted : Dynamic.DefaultValue sourceValue value) : Terminal base key (.value value)
   | shape (invalid : ¬ Dynamic.MappingValue base) : Terminal base key (.fault .invalidProjection)
   | keyType {sourceKey sourceValue entries actual} (shape : base = .mapping sourceKey sourceValue entries)
@@ -1461,26 +1465,26 @@ theorem Terminal.functional {sourceKey sourceValue : TypeSystem.Ty} {entries : L
     cases typed with
     | intro expected same => exact mismatch (actualTyped.functional expected ▸ same)
   cases left with
-  | found shape found =>
+  | found shape _ found =>
     cases shape
     cases right with
-    | found shape other => cases shape; exact congrArg Dynamic.ExpressionOutcome.value (found.functional other)
-    | default shape absent _ | unavailable shape _ absent _ => cases shape; exact (absent.excludes_lookup found).elim
+    | found shape _ other => cases shape; exact congrArg Dynamic.ExpressionOutcome.value (found.functional other)
+    | default shape _ absent _ | unavailable shape _ absent _ => cases shape; exact (absent.excludes_lookup found).elim
     | shape invalid => exact (invalid .intro).elim
     | keyType shape actual mismatch => cases shape; exact (mismatchImpossible actual mismatch).elim
-  | default shape absent defaulted =>
+  | default shape _ absent defaulted =>
     cases shape
     cases right with
-    | found shape found => cases shape; exact (absent.excludes_lookup found).elim
-    | default shape _ other => cases shape; exact congrArg Dynamic.ExpressionOutcome.value (defaulted.functional other)
+    | found shape _ found => cases shape; exact (absent.excludes_lookup found).elim
+    | default shape _ _ other => cases shape; exact congrArg Dynamic.ExpressionOutcome.value (defaulted.functional other)
     | unavailable shape _ _ missing => cases shape; exact (missing defaulted.defaultable).elim
     | shape invalid => exact (invalid .intro).elim
     | keyType shape actual mismatch => cases shape; exact (mismatchImpossible actual mismatch).elim
   | unavailable shape _ absent missing =>
     cases shape
     cases right with
-    | found shape found => cases shape; exact (absent.excludes_lookup found).elim
-    | default shape _ defaulted => cases shape; exact (missing defaulted.defaultable).elim
+    | found shape _ found => cases shape; exact (absent.excludes_lookup found).elim
+    | default shape _ _ defaulted => cases shape; exact (missing defaulted.defaultable).elim
     | unavailable shape _ _ _ => cases shape; rfl
     | shape invalid => exact (invalid .intro).elim
     | keyType shape actual mismatch => cases shape; exact (mismatchImpossible actual mismatch).elim
@@ -1498,8 +1502,8 @@ theorem SourceIndex.split {program : Program} {context : SourceSemantics.Context
   cases trace with
   | baseFailure failed => exact .inl ⟨_, rfl, failed⟩
   | keyFailure base failed => exact .inr ⟨_, _, base, .inl ⟨_, rfl, failed⟩⟩
-  | found base key found => exact .inr ⟨_, _, base, .inr ⟨_, key, .found rfl found⟩⟩
-  | default base key absent defaulted => exact .inr ⟨_, _, base, .inr ⟨_, key, .default rfl absent defaulted⟩⟩
+  | found base key typed found => exact .inr ⟨_, _, base, .inr ⟨_, key, .found rfl typed found⟩⟩
+  | default base key typed absent defaulted => exact .inr ⟨_, _, base, .inr ⟨_, key, .default rfl typed absent defaulted⟩⟩
   | shape base key invalid => exact .inr ⟨_, _, base, .inr ⟨_, key, .shape invalid⟩⟩
   | keyType base key typed mismatch => exact .inr ⟨_, _, base, .inr ⟨_, key, .keyType rfl typed mismatch⟩⟩
   | unavailable base key typed absent missing => exact .inr ⟨_, _, base, .inr ⟨_, key, .unavailable rfl typed absent missing⟩⟩
@@ -1512,8 +1516,8 @@ theorem Terminal.trace {program : Program} {context : SourceSemantics.Context} {
     (terminal : Terminal baseValue keyValue outcome) :
     SourceIndex program context evidence source environment before base key outcome after := by
   cases terminal with
-  | found shape found => cases shape; exact .found baseTrace keyTrace found
-  | default shape absent defaulted => cases shape; exact .default baseTrace keyTrace absent defaulted
+  | found shape typed found => cases shape; exact .found baseTrace keyTrace typed found
+  | default shape typed absent defaulted => cases shape; exact .default baseTrace keyTrace typed absent defaulted
   | shape invalid => exact .shape baseTrace keyTrace invalid
   | keyType shape typed mismatch => cases shape; exact .keyType baseTrace keyTrace typed mismatch
   | unavailable shape typed absent missing => cases shape; exact .unavailable baseTrace keyTrace typed absent missing
@@ -1556,8 +1560,8 @@ theorem Header.finish_with_diagnostics {values : ValuesContext} {source : TypedS
       FunctionCalls.ResultRepresents (CompatibleAmbientHeap.payloadModel values.checked registry functions)
         mapping futureWorld node.type layout.valueType faults outcome result := by
     cases resultMeaning with
-    | found located represented => exact ⟨_, .found rfl located, .value (.compatible valueView represented)⟩
-    | default absent defaulted represented => exact ⟨_, .default rfl absent defaulted, .value (.compatible valueView represented)⟩
+    | found located represented => exact ⟨_, .found rfl keyTyped located, .value (.compatible valueView represented)⟩
+    | default absent defaulted represented => exact ⟨_, .default rfl keyTyped absent defaulted, .value (.compatible valueView represented)⟩
     | missing absent unavailable => exact ⟨_, .unavailable rfl keyTyped absent unavailable, .fault (missing rawKey rawValue sources tag nativeEntries fallback
         ⟨lookupExpression?_sound header.metadata.found, lookupExpression?_sound header.baseMetadata.found,
           sourceType, rfl, rfl, keyView, valueView, fields, keyTyped, absent, unavailable⟩)⟩

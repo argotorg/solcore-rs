@@ -960,7 +960,9 @@ theorem call_typed {source : TypedSource} {binder : TypedBinder} {argument : Exp
       cases arguments with
       | cons argument _ => exact ⟨_,_,callee,argument⟩
 
-theorem StoredIdentity.invoke {program : SourceSemantics.Program} {source : TypedSource}
+/-- The call's heap also has the EVM state of the heap the argument left: the call copies the
+captures and stores the argument, and both are heap operations. -/
+theorem StoredIdentity.invoke_state {program : SourceSemantics.Program} {source : TypedSource}
     {shape : IdentityShape source} {context : SourceSemantics.Context} {evidence : Dynamic.EvidenceEnvironment}
     {environment : Dynamic.Environment} {before argumentsHeap : Dynamic.Heap}
     (stored : StoredIdentity shape context environment before)
@@ -970,7 +972,7 @@ theorem StoredIdentity.invoke {program : SourceSemantics.Program} {source : Type
     (typed : ExpressionHasType source context call.node.id result) {value : Dynamic.Value}
     (argumentTrace : Dynamic.ExpressionEvaluates program context evidence source environment before argument value argumentsHeap) :
     ∃ after, Dynamic.ExpressionEvaluates program context evidence source environment before call.node.id value after ∧
-      HeapAppends argumentsHeap after := by
+      HeapAppends argumentsHeap after ∧ after.evm = argumentsHeap.evm := by
   obtain ⟨calleeType, argumentType, callee, argumentTyped⟩ := call_typed call state.runtime.graph.nodeOccurrencesUnique typed
   obtain ⟨node,contains,sameType⟩ := callee.stored_type
   have sameNode := Option.some.inj ((lookupExpression?_complete state.runtime.graph.nodeOccurrencesUnique contains).symm.trans call.callee.found)
@@ -985,23 +987,38 @@ theorem StoredIdentity.invoke {program : SourceSemantics.Program} {source : Type
     state.runtime state.covers state.locals state.heapTyped argumentTyped argumentTrace
   have readable : Readable argumentsHeap captured :=
     (Readable.of_agrees descriptorTyped.captures).mono argumentKept.heap_extends
+  have copy := copies_spec_applySubstitution [(shape.typeVariable, type)] source readable
   have trace := shape.invoke_from_typed call captured environment evidence state.runtime
     (by simpa only [state.runtime.signatures] using wellFormed.signatures)
     state.covers state.locals state.heapTyped (sameType.symm ▸ callee) ground lookup read descriptor fields argumentTrace
-    (copies_spec_applySubstitution [(shape.typeVariable, type)] source readable)
-  exact ⟨_,trace,(HeapAppends.of_copies source captured argumentsHeap).trans ⟨_,rfl⟩⟩
+    copy
+  exact ⟨_,trace,(HeapAppends.of_copies source captured argumentsHeap).trans ⟨_,rfl⟩,copy.evm_eq⟩
+
+theorem StoredIdentity.invoke {program : SourceSemantics.Program} {source : TypedSource}
+    {shape : IdentityShape source} {context : SourceSemantics.Context} {evidence : Dynamic.EvidenceEnvironment}
+    {environment : Dynamic.Environment} {before argumentsHeap : Dynamic.Heap}
+    (stored : StoredIdentity shape context environment before)
+    (state : SourceState program source context evidence environment before) (wellFormed : ProgramWellFormed program)
+    {argument : ExpressionId} {type result : TypeSystem.Ty} (call : CallShape source shape.binder argument type)
+    (builtin : type = .word ∨ type = .bool)
+    (typed : ExpressionHasType source context call.node.id result) {value : Dynamic.Value}
+    (argumentTrace : Dynamic.ExpressionEvaluates program context evidence source environment before argument value argumentsHeap) :
+    ∃ after, Dynamic.ExpressionEvaluates program context evidence source environment before call.node.id value after ∧
+      HeapAppends argumentsHeap after := by
+  obtain ⟨after,trace,append,_⟩ := stored.invoke_state state wellFormed call builtin typed argumentTrace
+  exact ⟨after,trace,append⟩
 
 
 def valueHeap (before : Dynamic.Heap) (binder : TypedBinder) (value : Dynamic.Value) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := binder.scheme.body, value := some value}]⟩
+  { before with cells := before.cells ++ [{type := binder.scheme.body, value := some value}] }
 
 /-- The generalized `let` copies the environment, then stores the principal
 descriptor over the copies. -/
 def identityHeap {source : TypedSource} (shape : IdentityShape source) (context : SourceSemantics.Context)
     (environment : Dynamic.Environment) (before : Dynamic.Heap) : Dynamic.Heap :=
-  ⟨(copies source environment before).2.cells ++
+  { (copies source environment before).2 with cells := (copies source environment before).2.cells ++
     [{type := shape.binder.scheme.body, value := none,
-      generalized := some (shape.descriptor context (copies source environment before).1)}]⟩
+      generalized := some (shape.descriptor context (copies source environment before).1)}] }
 
 /-- The descriptor's location, after the copies of the environment. -/
 def identityLocation (source : TypedSource) (environment : Dynamic.Environment) (before : Dynamic.Heap) :
@@ -1337,7 +1354,7 @@ theorem SelectedInventory.statements (selected : SelectedInventory fixture row)
   roots_injective (selected.packet.header.agreement.roots.symm.trans shape.roots)
 
 def flagHeap (before : Dynamic.Heap) (flag : Bool) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .bool, value := some (.bool flag)}]⟩
+  { before with cells := before.cells ++ [{type := .bool, value := some (.bool flag)}] }
 
 def flagEnvironment (binder : TypedBinder) (before : Dynamic.Heap) : Dynamic.Environment :=
   [(binder.id, ⟨before.cells.length⟩)]
@@ -1659,7 +1676,7 @@ theorem SelectedInventory.statements (selected : SelectedInventory fixture row)
   roots_injective (selected.packet.header.agreement.roots.symm.trans shape.roots)
 
 def flagHeap (before : Dynamic.Heap) (flag : Bool) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := .bool, value := some (.bool flag)}]⟩
+  { before with cells := before.cells ++ [{type := .bool, value := some (.bool flag)}] }
 
 def flagEnvironment (binder : TypedBinder) (before : Dynamic.Heap) : Dynamic.Environment :=
   [(binder.id, ⟨before.cells.length⟩)]
@@ -2288,7 +2305,7 @@ structure InitialForward (selected : SelectedInventory fixture row)
   origin : CallableIndexedOwnedPublicFaultReceivers.Receiver fixture.original.recipe.compiled.indexed
   initial : CellAwarePublicInitialStart.Ready callableProfile origin.result.context.registry
     (CallableIndexedOwnedPublicDecodedCallFaults.faults origin.result.diagnostics) start [.bool flag]
-  source : SourceTrace selected shape ⟨[]⟩ flag
+  source : SourceTrace selected shape ⟨[], default⟩ flag
   forward : CellAwarePublicNamedForward.ValueForward callableProfile
     (completion := initial.receiving) (header := selected.packet.header)
     (bodyRegistry := origin.result.context.registry)
@@ -2327,7 +2344,7 @@ theorem initial_from_source (selected : SelectedInventory fixture row)
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[]⟩ flag initial.heapTyped
+  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[], default⟩ flag initial.heapTyped
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   have forward := CellAwarePublicNamedForward.first_value callableProfile initial.issued initial.extension
     prepared selected.packet.aligned fixture.ready diagnostic typing.wellFormed
@@ -2832,7 +2849,7 @@ structure InitialForward (selected : SelectedInventory fixture row)
   origin : CallableIndexedOwnedPublicFaultReceivers.Receiver fixture.original.recipe.compiled.indexed
   initial : CellAwarePublicInitialStart.Ready callableProfile origin.result.context.registry
     (CallableIndexedOwnedPublicDecodedCallFaults.faults origin.result.diagnostics) start [.bool flag]
-  source : SourceTrace selected shape ⟨[]⟩ flag
+  source : SourceTrace selected shape ⟨[], default⟩ flag
   forward : CellAwarePublicNamedForward.ValueForward callableProfile
     (completion := initial.receiving) (header := selected.packet.header)
     (bodyRegistry := origin.result.context.registry)
@@ -2871,7 +2888,7 @@ theorem initial_from_source (selected : SelectedInventory fixture row)
     ⟨selected.packet.selected.diagnostics, selected.packet.selected.found, rfl⟩
   obtain ⟨profile⟩ := fixture.profiles.at_slot prepared.selected
   obtain ⟨sidecar, issued, bodySelected⟩ := selected.invocation
-  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[]⟩ flag initial.heapTyped
+  obtain ⟨allocated, final, after, sourceTrace⟩ := selected.source_body actualShape typing.wellFormed ⟨[], default⟩ flag initial.heapTyped
   obtain ⟨sourceSize, measured⟩ := RecursiveNamedCallBounds.FunctionOutcome.has_size (.control sourceTrace)
   have forward := CellAwarePublicImperativeNamedForward.first_value callableProfile initial.issued initial.extension
     prepared selected.packet.aligned fixture.ready diagnostic typing.wellFormed

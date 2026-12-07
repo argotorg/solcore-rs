@@ -1,4 +1,4 @@
-import Solcore.Frontend.ProgramImports
+import Solcore.Frontend.SourceArrayTypes
 import Solcore.TypeSystem.Substitution
 
 /-!
@@ -11,10 +11,8 @@ Resolution of source type expressions in a whole program. Main declarations: `Pr
 /-!
 Executable whole-program resolution of canonical source type expressions.
 
-Unqualified names prefer a generic parameter, then the legacy builtins, then
-the current module, and then explicitly imported public entities.  The exact
-lowercase `integer` intrinsic is a final fallback after visible user-defined
-types.  Qualified names traverse only namespace paths bound by imports and
+Unqualified names prefer a generic parameter, the current module, then imports.
+The profile chooses the intrinsic fallback and the meaning of type sugar.  Qualified names traverse only namespace paths bound by imports and
 public module re-exports.
 -/
 
@@ -102,33 +100,34 @@ def validateProgramTypeScope
 /-- Upstream's builtin type names (`builtin_type_or_class`): `bool`, `word` and the twelve
 fixed-width integer types. `()` is the empty tuple type; `Bool`, `Word`, `Unit` and `unit` name
 nothing builtin, as upstream's `SC0103` refuses them, and a program may declare them. -/
-private def builtinTypeName? : String → Option TypeSystem.BuiltinType
+private def builtinTypeName? (profile : SourceProfile) : String → Option TypeSystem.BuiltinType
   | "bool" => some .bool
   | "word" => some .word
-  | name => (TypeSystem.FixedInteger.ofName? name).map .fixed
+  | name => if profile == .compiler then (TypeSystem.FixedInteger.ofName? name).map .fixed else none
 
-private def declaredType
+private def declaredType (profile : SourceProfile)
     (components : List String) (declaration : ProgramDeclaration)
     (arguments : List TypeSystem.Ty) :
     Except ProgramTypeResolutionError TypeSystem.Ty :=
   if declaration.genericParameters.length = arguments.length then
-    .ok (TypeSystem.Ty.nominal declaration.id arguments)
+    .ok (if profile == .fullSource && SourceTypeItem.string.isDeclaration declaration then
+      TypeSystem.Ty.string else TypeSystem.Ty.nominal declaration.id arguments)
   else
     .error (.typeArityMismatch components
       declaration.genericParameters.length arguments.length)
 
-private def uniqueDeclaredType
+private def uniqueDeclaredType (profile : SourceProfile)
     (components : List String) (arguments : List TypeSystem.Ty) :
     List ProgramDeclaration → Except ProgramTypeResolutionError TypeSystem.Ty
   | [] => .error (.unknownTypeName components)
-  | [declaration] => declaredType components declaration arguments
+  | [declaration] => declaredType profile components declaration arguments
   | declarations =>
       .error (.ambiguousTypeName components (declarations.map (·.id)))
 
 /-- Resolve the staged integer intrinsic, or std's slice type `arraySlice<B>` or
 element reference `memref<T>`, after the caller has exhausted every user-defined
 type visible at the current lookup boundary. -/
-private def resolveBuiltinFallback
+private def resolveBuiltinFallback (profile : SourceProfile)
     (components : List String) (name : String)
     (arguments : List TypeSystem.Ty) :
     Except ProgramTypeResolutionError TypeSystem.Ty :=
@@ -137,11 +136,11 @@ private def resolveBuiltinFallback
       .ok TypeSystem.Ty.integer
     else
       .error (.typeArityMismatch components 0 arguments.length)
-  else if name = "arraySlice" then
+  else if profile = .compiler ∧ name = "arraySlice" then
     match arguments with
     | [base] => .ok (TypeSystem.Ty.arraySlice base)
     | _ => .error (.typeArityMismatch components 1 arguments.length)
-  else if name = "memref" then
+  else if profile = .compiler ∧ name = "memref" then
     match arguments with
     | [element] => .ok (TypeSystem.Ty.memref element)
     | _ => .error (.typeArityMismatch components 1 arguments.length)
@@ -171,7 +170,7 @@ private def resolveNamedProgramType
               | .ok visibility =>
                   match visibility.typesNamed name with
                   | [] =>
-                      match builtinTypeName? name with
+                      match builtinTypeName? environment.profile name with
                       | some builtin =>
                           if arguments.isEmpty then
                             .ok (.constructor (.builtin builtin))
@@ -179,12 +178,12 @@ private def resolveNamedProgramType
                             .error (.typeArityMismatch components 0 arguments.length)
                       | none =>
                           match environment.builtinTypesNamed name with
-                          | [] => resolveBuiltinFallback components name arguments
-                          | builtin => uniqueDeclaredType components arguments builtin
+                          | [] => resolveBuiltinFallback environment.profile components name arguments
+                          | builtin => uniqueDeclaredType environment.profile components arguments builtin
                   | importedCandidates =>
-                      uniqueDeclaredType components arguments importedCandidates
+                      uniqueDeclaredType environment.profile components arguments importedCandidates
           | localCandidates =>
-              uniqueDeclaredType components arguments localCandidates
+              uniqueDeclaredType environment.profile components arguments localCandidates
   | _ =>
       let name := components.getLast!
       let moduleComponents := components.dropLast
@@ -192,7 +191,7 @@ private def resolveNamedProgramType
       | .error errors => .error (.importVisibility errors)
       | .ok visibility =>
           if visibility.hasNamespaceRoot moduleComponents then
-            uniqueDeclaredType components arguments
+            uniqueDeclaredType environment.profile components arguments
               (visibility.typesInNamespacePathNamed moduleComponents name)
           else
             .error (.unknownTypeName components)
@@ -220,10 +219,14 @@ mutual
     | fuel + 1, ⟨_, .mapping _ _ key value⟩ => do
         let resolvedKey ← resolveProgramTypeExprFuel environment scope fuel key
         let resolvedValue ← resolveProgramTypeExprFuel environment scope fuel value
-        pure (.mapping resolvedKey resolvedValue)
+        match environment.profile with
+        | .compiler => pure (.mapping resolvedKey resolvedValue)
+        | .fullSource => resolveNamedProgramType environment scope ["mapping"] [resolvedKey, resolvedValue]
     | fuel + 1, ⟨_, .proxy _ inner⟩ => do
         let resolved ← resolveProgramTypeExprFuel environment scope fuel inner
-        pure (.proxy resolved)
+        match environment.profile with
+        | .compiler => pure (.proxy resolved)
+        | .fullSource => resolveNamedProgramType environment scope ["Proxy"] [resolved]
     | fuel + 1, ⟨_, .function _ parameters returns⟩ => do
         let resolvedParameters ←
           resolveProgramTypeExprListFuel environment scope fuel parameters.elements
@@ -257,6 +260,19 @@ mutual
         pure (type :: types)
 
 end
+
+private def locateType (env : ProgramEnvironment) (t : TypeSystem.Ty)
+    (loc : SourceArrayTypes.Location := .value) : Except ProgramTypeResolutionError TypeSystem.Ty := do
+  let r ← (SourceArrayTypes.resolve env loc t).mapError (fun name => .unknownTypeName [name])
+  return r.val
+
+private def resolveLocatedType (env : ProgramEnvironment) (scope : ProgramTypeScope)
+    (fuel : Nat) (source : Syntax.TypeExpr) (loc : SourceArrayTypes.Location := .value) :=
+  (resolveProgramTypeExprFuel env scope fuel source).bind (locateType env · loc)
+
+private def resolveLocatedTypes (env : ProgramEnvironment) (scope : ProgramTypeScope)
+    (fuel : Nat) (sources : List Syntax.TypeExpr) :=
+  (resolveProgramTypeExprListFuel env scope fuel sources).bind (List.mapM (locateType env ·))
 
 /-! Type aliases are first cataloged as declaration-headed types by the
 structural resolver above.  Normalization is a separate pass so that an alias
@@ -351,7 +367,7 @@ mutual
                     application.arguments
                 let aliasScope := ProgramTypeScope.ofDeclaration declaration
                 validateProgramTypeScope aliasScope
-                let rawBody ← resolveProgramTypeExprFuel environment
+                let rawBody ← resolveLocatedType environment
                   aliasScope structuralBudget application.body
                 let substitution : TypeSystem.ParameterSubstitution :=
                   (programTypeAliasParameters declaration).zip arguments
@@ -450,10 +466,20 @@ def resolveProgramTypeExprWithBudgets
     (structuralFuel aliasExpansionFuel : Nat) (source : Syntax.TypeExpr) :
     Except ProgramTypeResolutionError TypeSystem.Ty := do
   validateProgramTypeScope scope
-  let raw ← resolveProgramTypeExprFuel environment scope structuralFuel source
+  let raw ← resolveLocatedType environment scope structuralFuel source
   let normalized ← runProgramTypeAliasNormalization aliasExpansionFuel
     (normalizeProgramTypeAliasesFuel environment structuralFuel
       aliasExpansionFuel [] raw)
+  checkProgramTypeArrays normalized
+
+/-- Bracket syntax in a contract field starts in the storage location. -/
+def resolveProgramStorageTypeExpr (environment : ProgramEnvironment) (scope : ProgramTypeScope)
+    (source : Syntax.TypeExpr) : Except ProgramTypeResolutionError TypeSystem.Ty := do
+  validateProgramTypeScope scope
+  let raw ← resolveLocatedType environment scope defaultProgramTypeResolutionFuel source .storageTag
+  let normalized ← runProgramTypeAliasNormalization defaultProgramTypeAliasExpansionFuel
+    (normalizeProgramTypeAliasesFuel environment defaultProgramTypeResolutionFuel
+      defaultProgramTypeAliasExpansionFuel [] raw)
   checkProgramTypeArrays normalized
 
 /-- Resolve and transparently expand a source-ordered list with independent
@@ -463,7 +489,7 @@ def resolveProgramTypeExprListWithBudgets
     (structuralFuel aliasExpansionFuel : Nat) (sources : List Syntax.TypeExpr) :
     Except ProgramTypeResolutionError (List TypeSystem.Ty) := do
   validateProgramTypeScope scope
-  let raw ← resolveProgramTypeExprListFuel environment scope structuralFuel sources
+  let raw ← resolveLocatedTypes environment scope structuralFuel sources
   let normalized ← runProgramTypeAliasNormalization aliasExpansionFuel
     (normalizeProgramTypeAliasListFuel environment structuralFuel
       aliasExpansionFuel [] raw)
@@ -477,7 +503,7 @@ def resolveProgramTypeAliasBodyWithBudgets
     Except ProgramTypeResolutionError TypeSystem.Ty := do
   let scope := ProgramTypeScope.ofDeclaration declaration
   validateProgramTypeScope scope
-  let raw ← resolveProgramTypeExprFuel environment scope structuralFuel source
+  let raw ← resolveLocatedType environment scope structuralFuel source
   let normalized ← runProgramTypeAliasNormalization aliasExpansionFuel
     (normalizeProgramTypeAliasesFuel environment structuralFuel
       aliasExpansionFuel [declaration.id] raw)
@@ -652,24 +678,26 @@ private theorem parameterSubstitution_variablesBelow
   | error => simp [TypeSystem.ParameterSubstitution.apply]
 
 private theorem declaredType_variablesBelow
-    {next : Nat} {components : List String}
+    {profile : SourceProfile} {next : Nat} {components : List String}
     {declaration : ProgramDeclaration} {arguments : List TypeSystem.Ty}
     {resolved : TypeSystem.Ty}
     (argumentsBelow : ProgramTypesVariablesBelow next arguments)
-    (success : declaredType components declaration arguments = .ok resolved) :
+    (success : declaredType profile components declaration arguments = .ok resolved) :
     resolved.VariablesBelow next := by
   simp only [declaredType] at success
   split at success
   · injection success with resolvedEq
     subst resolved
-    exact nominal_variablesBelow argumentsBelow
+    split
+    · exact TypeSystem.Ty.variablesBelow_constructor next _
+    · exact nominal_variablesBelow argumentsBelow
   · simp at success
 
 private theorem uniqueDeclaredType_variablesBelow
-    {next : Nat} {components : List String} {arguments : List TypeSystem.Ty}
+    {profile : SourceProfile} {next : Nat} {components : List String} {arguments : List TypeSystem.Ty}
     {declarations : List ProgramDeclaration} {resolved : TypeSystem.Ty}
     (argumentsBelow : ProgramTypesVariablesBelow next arguments)
-    (success : uniqueDeclaredType components arguments declarations =
+    (success : uniqueDeclaredType profile components arguments declarations =
       .ok resolved) :
     resolved.VariablesBelow next := by
   cases declarations with
@@ -683,10 +711,10 @@ private theorem uniqueDeclaredType_variablesBelow
           simp [uniqueDeclaredType] at success
 
 private theorem resolveBuiltinFallback_variablesBelow
-    {next : Nat} {components : List String} {name : String}
+    {profile : SourceProfile} {next : Nat} {components : List String} {name : String}
     {arguments : List TypeSystem.Ty} {resolved : TypeSystem.Ty}
     (argumentsBelow : ProgramTypesVariablesBelow next arguments)
-    (success : resolveBuiltinFallback components name arguments =
+    (success : resolveBuiltinFallback profile components name arguments =
       .ok resolved) :
     resolved.VariablesBelow next := by
   simp only [resolveBuiltinFallback] at success
@@ -816,22 +844,38 @@ private theorem resolveProgramTypeFuel_variablesBelow
                     simp [resolveProgramTypeExprFuel, keyResult, valueResult,
                       bind, Except.bind] at success
                 | ok resolvedValue =>
-                    simp [resolveProgramTypeExprFuel, keyResult, valueResult,
-                      bind, Except.bind, pure, Pure.pure, Except.pure] at success
-                    subst resolved
-                    simp only [TypeSystem.Ty.variablesBelow_mapping_iff]
-                    exact ⟨resolveInduction _ _ keyResult,
-                      resolveInduction _ _ valueResult⟩
+                    have hk := resolveInduction _ _ keyResult
+                    have hv := resolveInduction _ _ valueResult
+                    cases profile : environment.profile with
+                    | compiler =>
+                        simp [resolveProgramTypeExprFuel, keyResult, valueResult, profile,
+                          bind, Except.bind, pure, Pure.pure, Except.pure] at success
+                        subst resolved
+                        exact (TypeSystem.Ty.variablesBelow_mapping_iff ..).mpr ⟨hk, hv⟩
+                    | fullSource =>
+                        apply resolveNamedProgramType_variablesBelow
+                          (programTypesVariablesBelow_cons hk
+                            (programTypesVariablesBelow_cons hv (programTypesVariablesBelow_nil next)))
+                        simpa [resolveProgramTypeExprFuel, keyResult, valueResult, profile,
+                          bind, Except.bind] using success
         | proxy marker inner =>
             cases innerResult : resolveProgramTypeExprFuel environment scope fuel inner with
             | error error =>
                 simp [resolveProgramTypeExprFuel, innerResult, bind,
                   Except.bind] at success
             | ok resolvedInner =>
-                simp [resolveProgramTypeExprFuel, innerResult, bind,
-                  Except.bind, pure, Pure.pure, Except.pure] at success
-                subst resolved
-                simpa using resolveInduction _ _ innerResult
+                have hi := resolveInduction _ _ innerResult
+                cases profile : environment.profile with
+                | compiler =>
+                    simp [resolveProgramTypeExprFuel, innerResult, profile, bind,
+                      Except.bind, pure, Pure.pure, Except.pure] at success
+                    subst resolved
+                    simpa using hi
+                | fullSource =>
+                    apply resolveNamedProgramType_variablesBelow
+                      (programTypesVariablesBelow_cons hi (programTypesVariablesBelow_nil next))
+                    simpa [resolveProgramTypeExprFuel, innerResult, profile, bind, Except.bind]
+                      using success
         | function keyword parameters returns =>
             cases parametersResult : resolveProgramTypeExprListFuel
                 environment scope fuel parameters.elements with
@@ -929,6 +973,49 @@ private theorem resolveProgramTypeFuel_variablesBelow
                     exact programTypesVariablesBelow_cons
                       (resolveInduction _ _ headResult)
                       (listInduction _ _ tailResult)
+
+private theorem locateType_below {env t loc out n} (bounded : TypeSystem.Ty.VariablesBelow n t)
+    (h : locateType env t loc = .ok out) : out.VariablesBelow n := by
+  cases r : SourceArrayTypes.resolve env loc t with
+  | error e => simp [locateType, r, Except.mapError, bind, Except.bind] at h
+  | ok result =>
+    simp [locateType, r, Except.mapError, bind, Except.bind, pure, Except.pure] at h
+    exact h ▸ result.property n bounded
+
+private theorem resolveLocatedTypes_variablesBelow (n : Nat) (env : ProgramEnvironment)
+    (scope : ProgramTypeScope) (fuel : Nat) :
+    (∀ s t, resolveLocatedType env scope fuel s = .ok t → t.VariablesBelow n) ∧
+    (∀ ss ts, resolveLocatedTypes env scope fuel ss = .ok ts → ProgramTypesVariablesBelow n ts) := by
+  obtain ⟨one, many⟩ := resolveProgramTypeFuel_variablesBelow n env scope fuel
+  constructor
+  · intro s t h
+    cases raw : resolveProgramTypeExprFuel env scope fuel s with
+    | error e => simp [resolveLocatedType, raw, Except.bind] at h
+    | ok v => exact locateType_below (one _ _ raw) (by simpa [resolveLocatedType, raw, Except.bind] using h)
+  · intro ss ts h
+    cases raw : resolveProgramTypeExprListFuel env scope fuel ss with
+    | error e => simp [resolveLocatedTypes, raw, Except.bind] at h
+    | ok vs =>
+      have each := many _ _ raw
+      have mapped : vs.mapM (locateType env ·) = .ok ts := by
+        simpa [resolveLocatedTypes, raw, Except.bind] using h
+      clear h raw
+      induction vs generalizing ts with
+      | nil =>
+        change Except.ok [] = Except.ok ts at mapped
+        cases mapped
+        exact programTypesVariablesBelow_nil n
+      | cons v vs ih =>
+        cases a : locateType env v with
+        | error e => simp [List.mapM_cons, a, bind, Except.bind] at mapped
+        | ok v' =>
+          cases b : List.mapM (locateType env ·) vs with
+          | error e => simp [List.mapM_cons, a, b, bind, Except.bind] at mapped
+          | ok vs' =>
+            simp [List.mapM_cons, a, b, bind, Except.bind, pure, Except.pure] at mapped
+            subst ts
+            exact programTypesVariablesBelow_cons (locateType_below (each _ (by simp)) a)
+              (ih vs' (fun t ht => each t (List.mem_cons_of_mem _ ht)) b)
 
 private theorem programTypesVariablesBelow_append
     {next : Nat} {left right : List TypeSystem.Ty}
@@ -1219,7 +1306,7 @@ private theorem normalizeProgramTypeAliasesFuel_variablesBelow_mutual
                       nodeBudget normalizedArguments afterArguments
                       sourceArgumentsBelow argumentsSuccess
                     have rawBodyBelow :=
-                      (resolveProgramTypeFuel_variablesBelow next environment
+                      (resolveLocatedTypes_variablesBelow next environment
                         (ProgramTypeScope.ofDeclaration application.declaration)
                         (structuralFuel + 1)).1 _ _ rawResult.1
                     have substitutionBelow := parameterSubstitution_variablesBelow
@@ -1388,7 +1475,7 @@ theorem resolveProgramTypeExprWithBudgets_success_variablesBelow
       simp [validationResult, bind, Except.bind] at success
   | ok _unit =>
       cases rawResult :
-          resolveProgramTypeExprFuel environment scope structuralFuel source with
+          resolveLocatedType environment scope structuralFuel source with
       | error error =>
           simp [validationResult, rawResult, bind, Except.bind] at success
       | ok raw =>
@@ -1406,7 +1493,7 @@ theorem resolveProgramTypeExprWithBudgets_success_variablesBelow
               exact normalizeProgramTypeAliasesFuel_variablesBelow next environment
                 structuralFuel aliasExpansionFuel [] raw aliasExpansionFuel resolved
                 remaining
-                ((resolveProgramTypeFuel_variablesBelow next environment scope
+                ((resolveLocatedTypes_variablesBelow next environment scope
                   structuralFuel).1 source raw rawResult)
                 normalizedResult
 
@@ -1425,7 +1512,7 @@ theorem resolveProgramTypeExprListWithBudgets_success_variablesBelow
       simp [validationResult, bind, Except.bind] at success
   | ok _unit =>
       cases rawResult :
-          resolveProgramTypeExprListFuel environment scope structuralFuel sources with
+          resolveLocatedTypes environment scope structuralFuel sources with
       | error error =>
           simp [validationResult, rawResult, bind, Except.bind] at success
       | ok raw =>
@@ -1443,7 +1530,7 @@ theorem resolveProgramTypeExprListWithBudgets_success_variablesBelow
               exact normalizeProgramTypeAliasListFuel_variablesBelow next environment
                 structuralFuel aliasExpansionFuel [] raw aliasExpansionFuel resolved
                 remaining
-                ((resolveProgramTypeFuel_variablesBelow next environment scope
+                ((resolveLocatedTypes_variablesBelow next environment scope
                   structuralFuel).2 sources raw rawResult)
                 normalizedResult
 
@@ -1464,7 +1551,7 @@ theorem resolveProgramTypeAliasBodyWithBudgets_success_variablesBelow
       simp [scope, validationResult, bind, Except.bind] at success
   | ok _unit =>
       cases rawResult :
-          resolveProgramTypeExprFuel environment scope structuralFuel source with
+          resolveLocatedType environment scope structuralFuel source with
       | error error =>
           simp [scope, validationResult, rawResult, bind, Except.bind] at success
       | ok raw =>
@@ -1482,7 +1569,7 @@ theorem resolveProgramTypeAliasBodyWithBudgets_success_variablesBelow
               exact normalizeProgramTypeAliasesFuel_variablesBelow next environment
                 structuralFuel aliasExpansionFuel [declaration.id] raw
                 aliasExpansionFuel resolved remaining
-                ((resolveProgramTypeFuel_variablesBelow next environment scope
+                ((resolveLocatedTypes_variablesBelow next environment scope
                   structuralFuel).1 source raw rawResult)
                 normalizedResult
 

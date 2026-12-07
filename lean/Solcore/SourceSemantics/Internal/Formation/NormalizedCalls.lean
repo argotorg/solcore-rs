@@ -1,4 +1,5 @@
 import Solcore.SourceSemantics.Internal.Formation.NormalizedDeclarations
+import Solcore.Frontend.SourceTypeIdentity.ProxyTyping
 import Solcore.Frontend.SourceInference.Internal.OccurrenceProperties
 import Solcore.SourceSemantics.Internal.Formation.NormalizedCoercions
 import Solcore.SourceSemantics.Internal.Formation.NormalizedMatches
@@ -220,7 +221,8 @@ theorem inferExprFuel_call_formation
   have allocatedNodes := State.allocateExpressionId_preserves_nodesBelowNextOccurrence initial nodes
   have allocatedFormed : NormalizedStateFormation semantic outer allocated := formed.congr rfl rfl
   unfold inferExprFuel at success
-  simp only [allocationEq,expressionEq,bind,Except.bind] at success
+  simp only [allocationEq, expressionEq, compiler_sourceUpdateCall, compiler_qualifiedBodyFunctions,
+    compiler_qualifiedSourceMethod, compiler_fallback, Bool.true_and, ↓reduceIte, bind, Except.bind] at success
   cases candidatesResult : constructorCalleeCandidates context allocated callee with
   | error error => simp [candidatesResult] at success
   | ok candidates =>
@@ -1576,7 +1578,7 @@ theorem inferExprFuel_unary_formation
                 simp only [literals, operatorRun] at success
                 exact finish inferred operatorRun success
     | function name =>
-      simp only [dispatch] at success
+      simp only [dispatch, compiler_operatorFunctions] at success
       cases functionsRun : functionsNamed context name with
       | error error => simp [functionsRun] at success
       | ok candidates =>
@@ -1733,7 +1735,7 @@ theorem inferExprFuel_binary_formation
                   simp only [literals, operatorRun] at success
                   exact finish inferred operatorRun success
       | function name =>
-        simp only [dispatch] at success
+        simp only [dispatch, compiler_operatorFunctions] at success
         cases functionsRun : functionsNamed context name with
         | error error => simp [functionsRun] at success
         | ok candidates =>
@@ -2247,7 +2249,7 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
         name, initializer, annotation := none, expected := none, annotationAccepted := .none
         form := statementEq, value := inferred, ready := initializerState
         child := by simpa only [allocationEq] using initializerResult
-        completed := by simpa only [LocalLetRequirementTiming.finish, allocationEq, cutoffEq, State.withLocals] using (Except.ok.inj success).symm }
+        completed := by simpa only [compiler_generalizeBinding, LocalLetRequirementTiming.finish, allocationEq, cutoffEq, State.withLocals] using (Except.ok.inj success).symm }
       exact initialized_statement_receipt_normalized receipt
         (by simpa only [allocationEq] using initializerInduction)
         ready nodes formed formation continuation captures
@@ -2277,7 +2279,7 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
           annotationAccepted := .some resolution
           form := statementEq, value := inferred, ready := initializerState
           child := by simpa only [allocationEq] using initializerResult
-          completed := by simpa only [LocalLetRequirementTiming.finish, allocationEq, cutoffEq, State.withLocals] using (Except.ok.inj success).symm }
+          completed := by simpa only [compiler_generalizeBinding, LocalLetRequirementTiming.finish, allocationEq, cutoffEq, State.withLocals] using (Except.ok.inj success).symm }
         exact initialized_statement_receipt_normalized receipt
           (by simpa only [allocationEq] using initializerInduction resolvedType)
           ready nodes formed formation continuation captures
@@ -2663,18 +2665,14 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
     unfold InferExprFuelFormation
     intro ready nodes formed formation expectedBelow expectedFormed result success continuation captures
     have allocation := expression_allocation_normalized allocationEq ready nodes formed
-    unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, bind, Except.bind] at success
-    cases resolution : resolveSourceType context sourceType with
-    | error error => simp [resolution] at success
-    | ok inner =>
-      simp only [resolution] at success
-      have innerFormed : TypeAdmissible semantic (outer.apply inner) :=
-        (annotation_normalized_formation formation (.some resolution) 0).2 _ (by simp)
-      have proxyFormed : TypeAdmissible semantic (outer.apply (.proxy inner)) :=
-        .proxy innerFormed
-      exact recordExpressionWithExpected_normalized_state formation allocation.2.2.1
-        continuation proxyFormed expectedFormed success
+    obtain ⟨inner, witness, resolution, recorded⟩ :=
+      inferExprFuel_success_proxy_facts expressionEq allocationEq success
+    have innerFormed : TypeAdmissible semantic (outer.apply inner) :=
+      (annotation_normalized_formation formation (.some resolution) 0).2 _ (by simp)
+    have proxyFormed := SourceInferenceSoundness.proxyWitness_typeAdmissible witness outer
+      formation.signatures innerFormed
+    exact recordExpressionWithExpected_normalized_state formation allocation.2.2.1
+      continuation proxyFormed expectedFormed recorded
 
   case case12 =>
     intros context expression expected initial fuel id allocated allocationEq
@@ -3101,7 +3099,9 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
             · exact .unit formation.scope.binders
 
   case case13 =>
-    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq constructorIH argumentsIH hintedArgumentsIH calleeIH
+    intro context expression expected initial fuel id allocated allocationEq callee arguments expressionEq
+    dsimp only [compiler_sourceUpdateCall]
+    intro constructorIH argumentsIH hintedArgumentsIH calleeIH
     apply inferExprFuel_call_formation expressionEq
     · intro instantiation state
       simpa only [allocationEq] using constructorIH instantiation state

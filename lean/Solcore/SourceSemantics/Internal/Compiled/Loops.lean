@@ -557,7 +557,7 @@ theorem forItemRooted_step_for
       cases initializer with
       | none =>
         have success := boundary.accepted
-        simp [Detail.inferForItemFuel, form, bind, Except.bind, throw] at success
+        simp [Detail.inferForItemFuel, form, bind, Except.bind] at success
       | some source =>
         obtain ⟨receipt⟩ := LocalHeaderRequirementTiming.of_accepted form boundary.accepted
         exact forItem_initialized_of_receipt_for checked descend expressionSound here boundary receipt

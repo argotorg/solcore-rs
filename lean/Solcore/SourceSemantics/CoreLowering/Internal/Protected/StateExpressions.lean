@@ -472,6 +472,7 @@ open Frontend SourceInference
 separately by its selected-call receipt; order and duplicates are retained. -/
 def actualOperandIds : ExpressionForm → List ExpressionId
   | .group inner => [inner]
+  | .stringPrim _ elements
   | .tuple elements => elements
   | .unary _ operand => [operand]
   | .binary left _ right => [left, right]
@@ -512,6 +513,7 @@ theorem operand_types {source : TypedSource} {context : Context}
     | fromIntegerLiteral _ =>
       exact ⟨[], .nil context⟩
     | group child => exact ⟨_, .cons child (.nil context)⟩
+    | stringPrim children => exact ⟨_, children⟩
     | tuple children => exact ⟨_, children⟩
     | unary child _ => exact ⟨_, .cons child (.nil context)⟩
     | binary first second _ => exact ⟨_, .cons first (.cons second (.nil context))⟩

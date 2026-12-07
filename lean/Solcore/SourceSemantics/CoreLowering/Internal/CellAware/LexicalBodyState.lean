@@ -744,7 +744,7 @@ theorem absent {context nextContext scope mode id node binder rest expected type
     (remaining : ∀ next : Entry functions rawRegistry instances program invocation frame globals
         nextContext ((binder.id,payload) :: scope), Nonempty (Result next registry faults mode rest expected type body)) :
     Nonempty (Result entry registry faults mode (id :: rest) expected type (.letE annotation.expression body)) := by
-  let after : Dynamic.Heap := ⟨entry.heap.cells ++ [⟨binder.scheme.body,none,none⟩]⟩
+  let after : Dynamic.Heap := ⟨entry.heap.cells ++ [⟨binder.scheme.body,none,none⟩], entry.heap.evm⟩
   let location : Dynamic.Location := ⟨entry.heap.cells.length⟩
   have allocated : Dynamic.Heap.Allocates entry.heap binder.scheme.body none location after := .append
   obtain ⟨captured,evaluated,environments,heaps,locals,agrees,typed,reference,read,preserved,effect⟩ :=
@@ -880,7 +880,7 @@ theorem completes [FunctionCalls.FaultTokens semanticFaults] {context nextContex
     | @value _ nativeValue payload =>
       obtain ⟨heapTyped,sourceTyped⟩ := valueTyped sourceValue rfl
       let reached := entry.advance heaps heapTyped preserved effect
-      let after : Dynamic.Heap := ⟨middle.cells ++ [⟨binder.scheme.body,some sourceValue,none⟩]⟩
+      let after : Dynamic.Heap := ⟨middle.cells ++ [⟨binder.scheme.body,some sourceValue,none⟩], middle.evm⟩
       let location : Dynamic.Location := ⟨middle.cells.length⟩
       have allocated : Dynamic.Heap.Allocates middle binder.scheme.body (some sourceValue) location after := .append
       obtain ⟨captured,allocationEval,environments,nextHeaps,locals,agrees,typed,reference,read,allocationFrame,allocationEffect⟩ :=
@@ -1780,6 +1780,7 @@ private theorem boolean_of_typed {context : SourceSemantics.Context} {heap value
   | unit => simp [TypeSystem.Ty.bool,TypeSystem.Ty.unit] at typeEq
   | word => simp [TypeSystem.Ty.bool,TypeSystem.Ty.word] at typeEq
   | integer => simp [TypeSystem.Ty.bool,TypeSystem.Ty.integer] at typeEq
+  | string => cases typeEq
   | fixed => simp [TypeSystem.Ty.bool,TypeSystem.Ty.fixed] at typeEq
   | product => cases typeEq
   | arrayRef => simp [TypeSystem.Ty.bool, TypeSystem.Ty.array] at typeEq

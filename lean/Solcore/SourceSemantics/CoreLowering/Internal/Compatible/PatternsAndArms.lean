@@ -1088,7 +1088,7 @@ theorem literalMatcher_sound (compilation : Compilation) (site : StatementId) (s
     | declaration => simp [literalMatcher, bind, Except.bind] at accepted
     | builtin builtin =>
       cases builtin with
-      | unit | bool | memoryArray | arrayObject | arraySlice | memref =>
+      | unit | bool | string | memoryArray | arrayObject | arraySlice | memref =>
         simp [literalMatcher, bind, Except.bind] at accepted
       | fixed fixedType =>
         rcases fixedType with ⟨signed, width⟩

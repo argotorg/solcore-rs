@@ -1,0 +1,20 @@
+{
+ "format": "solcore.sail/1",
+ "library": "main",
+ "compiler": "solcore-rs 0.1.0-alpha",
+ "hash": "5528b622c03b1b64c79c74ab97dc7c39f25b033cc1b0b4195088b600fcd9fa11",
+ "sources": [
+  {"module":["strings"],"path":"strings.sol","hash":"f25b48df8138da69c0f8d57a3bc3582ac59bf379266ff92d473f7ef94f35b850"}
+ ],
+ "depends": [
+  {"library":"std","hash":"8d4bc183679b81843d1073acefc27399b54077f0749d4590f6fc0d470d83fd74"}
+ ],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [
+  {"name":"main:strings.literalPointer","origin":{"source":{"module":["strings"]}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"word"},"body":[{"k":"let","local":0,"name":"s","ty":{"adt":"std:std.memory","args":[{"adt":"std:std.string","args":[]}]},"init":{"k":"str","value":"A\u0000\u00e9","via":{"builtin":{"trait":{"builtin":"Str"},"main":{"adt":"std:std.memory","args":[{"adt":"std:std.string","args":[]}]},"args":[]}},"ty":{"adt":"std:std.memory","args":[{"adt":"std:std.string","args":[]}]}},"comptime":false},{"k":"match","scrutinees":[{"k":"local","local":0,"name":"s","ty":{"adt":"std:std.memory","args":[{"adt":"std:std.string","args":[]}]}}],"arms":[{"pats":[{"k":"ctor","adt":"std:std.memory","index":0,"name":"memory","args":[{"k":"var","local":1,"name":"ptr","ty":{"builtin":"word"}}],"ty":{"adt":"std:std.memory","args":[{"adt":"std:std.string","args":[]}]}}],"body":[{"k":"return","value":{"k":"local","local":1,"name":"ptr","ty":{"builtin":"word"}}}]}]}]},
+  {"name":"main:strings.indirectHash","origin":{"source":{"module":["strings"]}},"typeParams":[],"preds":[],"params":[{"name":"s","ty":{"adt":"std:std.string","args":[]},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"let","local":0,"name":"f","ty":{"fn":{"params":[{"comptime":{"adt":"std:std.string","args":[]}}],"ret":{"builtin":"word"}}},"init":{"k":"fn","name":"std:std.keccakLit","tyArgs":[],"evidence":[],"ty":{"fn":{"params":[{"comptime":{"adt":"std:std.string","args":[]}}],"ret":{"builtin":"word"}}}},"comptime":false},{"k":"return","value":{"k":"call","callee":{"k":"local","local":0,"name":"f","ty":{"fn":{"params":[{"adt":"std:std.string","args":[]}],"ret":{"builtin":"word"}}}},"args":[{"k":"param","index":0,"name":"s","ty":{"adt":"std:std.string","args":[]}}],"invoke":{"builtin":{"trait":{"builtin":"invokable"},"main":{"fn":{"params":[{"comptime":{"adt":"std:std.string","args":[]}}],"ret":{"builtin":"word"}}},"args":[{"adt":"std:std.string","args":[]},{"builtin":"word"}]}},"ty":{"builtin":"word"}}}]}
+ ],
+ "contracts": []
+}

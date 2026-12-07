@@ -1,6 +1,8 @@
 import Solcore.SourceSemantics
 import Solcore.SourceSemantics.Internal.Inference.Soundness
 import Solcore.SourceSemantics.StaticValidation
+import Solcore.Test.SourceSemantics.RawFormExclusion
+import Solcore.Test.SourceSemantics.Strings
 
 /-!
 # Source semantics boundary tests
@@ -1571,6 +1573,26 @@ example := @Solcore.SourceSemantics.Dynamic.Heap.Reads
 example := @Solcore.SourceSemantics.Dynamic.Heap.Allocates
 example := @Solcore.SourceSemantics.Dynamic.Heap.AllocatesGeneralized
 example := @Solcore.SourceSemantics.Dynamic.Heap.Writes
+example := @Solcore.SourceSemantics.Dynamic.Heap.evm
+example := @Solcore.SourceSemantics.Dynamic.Heap.Allocates.evm_eq
+example := @Solcore.SourceSemantics.Dynamic.Heap.AllocatesGeneralized.evm_eq
+example := @Solcore.SourceSemantics.Dynamic.Heap.AllocatesCopy.evm_eq
+example := @Solcore.SourceSemantics.Dynamic.Heap.Writes.evm_eq
+example := @Solcore.SourceSemantics.Dynamic.EnvironmentCopies.evm_eq
+example := @Solcore.SourceSemantics.Dynamic.SemanticFault.halted
+example := @Solcore.SourceSemantics.Dynamic.AssemblyExecutes
+example := @Solcore.SourceSemantics.Dynamic.AssemblyHalts
+example := @Solcore.SourceSemantics.Dynamic.AssemblyExecutes.functional
+example := @Solcore.SourceSemantics.Dynamic.AssemblyExecutes.not_halts
+example := @Solcore.SourceSemantics.Dynamic.AssemblyHalts.functional
+example := @Solcore.SourceSemantics.Dynamic.AssemblyHalts.cells_eq
+example := @Solcore.SourceSemantics.Dynamic.AssemblyExecutes.wellTyped
+example := @Solcore.SourceSemantics.Dynamic.StatementExecutes.assembly
+example := @Solcore.SourceSemantics.Dynamic.StringPrim.Applies.preserves
+example := @Solcore.SourceSemantics.Dynamic.ExpressionFormFaults.stringPrimArguments
+example := @Solcore.SourceSemantics.Dynamic.ExpressionFormFaults.stringPrimHalts
+example := @Solcore.SourceSemantics.Dynamic.StatementFaults.assemblyHalts
+example := @Solcore.SourceSemantics.StatementHasType.assembly
 example := @Solcore.SourceSemantics.Dynamic.HeapMetadataExtend
 example := @Solcore.SourceSemantics.Dynamic.HeapMetadataExtend.of_generalized_allocation
 example := @Solcore.SourceSemantics.Dynamic.HeapMetadataExtend.toTypes

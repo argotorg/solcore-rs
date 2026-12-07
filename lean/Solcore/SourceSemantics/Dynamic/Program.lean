@@ -64,10 +64,11 @@ inductive ProgramEvaluates (program : Program) (entry : ProgramEntry) :
         entry.arguments result final) :
       ProgramEvaluates program entry initial result final
 
-/-- The ordinary closed-program observation starts with no allocated cells. -/
+/-- The ordinary closed-program observation starts with no allocated cells and the default
+EVM state. -/
 def ClosedProgramEvaluates (program : Program) (entry : ProgramEntry)
     (result : Value) (final : Heap) : Prop :=
-  ProgramEvaluates program entry ⟨[]⟩ result final
+  ProgramEvaluates program entry ⟨[], default⟩ result final
 
 namespace ProgramEvaluates
 

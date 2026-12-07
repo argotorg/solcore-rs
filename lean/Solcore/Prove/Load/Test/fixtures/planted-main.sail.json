@@ -1,0 +1,81 @@
+{
+ "format": "solcore.sail/1",
+ "library": "main",
+ "compiler": "planted",
+ "hash": "planted-main",
+ "sources": [],
+ "depends": [
+  {
+   "library": "std",
+   "hash": "planted-small"
+  }
+ ],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [
+  {
+   "name": "main:m.h",
+   "origin": {
+    "source": {
+     "module": [
+      "t"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "l",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "call",
+      "callee": {
+       "k": "fn",
+       "name": "std:t.f",
+       "evidence": [],
+       "ty": {
+        "fn": {
+         "params": [
+          {
+           "builtin": "word"
+          }
+         ],
+         "ret": {
+          "builtin": "word"
+         }
+        }
+       }
+      },
+      "args": [
+       {
+        "k": "param",
+        "index": 0,
+        "name": "l",
+        "ty": {
+         "builtin": "word"
+        }
+       }
+      ],
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "contracts": []
+}

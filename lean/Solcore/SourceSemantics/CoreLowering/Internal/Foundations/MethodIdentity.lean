@@ -100,17 +100,7 @@ theorem dictionary_empty {program : Program} {context : Context}
     {requirements : List RequirementId} {body : BodyInstance}
     (selected : OperatorMethodSelected program context caller traitName methodName requirements body dictionary)
     (empty : body.context.assumptions = []) : dictionary = [] := by
-  cases selected with
-  | intro _ _ _ _ _ _ _ _ _ _ _ instantiated assembled _ =>
-    cases instantiated with
-    | intro _ _ _ _ _ _ _ _ _ _ _ contextEq =>
-      have assumptions := congrArg Context.assumptions contextEq
-      change body.context.assumptions = _ at assumptions
-      have goalsEmpty := assumptions.symm.trans empty
-      dsimp [declarationContext, Context.withSolvedRequirements, Context.withAssumptions, Context.forDeclaration, Context.ofSignatures, Context.withResidualTypeVariables] at goalsEmpty
-      rw [goalsEmpty] at assembled
-      cases assembled
-      rfl
+  exact List.map_eq_nil_iff.mp (selected.keys.trans empty)
 
 /-- The actual catalog and reached primary requirement identify the method
 body. Its genuine empty assumption list also identifies the full dictionary. -/
@@ -225,21 +215,14 @@ theorem selected_valid {program : Program} {context : Context}
     (callerValid : caller.Valid program.signatures.resolutionRules)
     (selected : OperatorMethodSelected program context caller traitName methodName requirements body dictionary) :
     OrderedValid program.signatures.resolutionRules body.context.assumptions dictionary := by
-  cases selected with
-  | intro selects _ _ _ _ _ _ _ _ _ requirements instantiated assembled _ =>
-    have valid := assembled_valid (assembled := assembled) callerValid (by
-      intro root member
-      rcases List.mem_cons.mp member with rfl | member
-      · cases selects with
-        | intro produced _ =>
-          have rootValid := produced.closed_valid
-          rw [← produced.evidence_goal_eq, signatures] at rootValid
-          exact rootValid
-      · simpa only [signatures] using requirements_valid requirements root member)
-    cases instantiated with
-    | intro _ _ _ _ _ _ _ _ _ _ _ contextEq =>
-      rw [contextEq]
-      exact valid
+  have _ := callerValid
+  have keys := selected.keys
+  have each := selected.pointwise signatures
+  rw [← keys]
+  generalize dictionary = rows at each ⊢
+  induction rows with
+  | nil => exact .nil
+  | cons e rest ih => exact .cons ⟨rfl, each _ (.head _)⟩ (ih fun row h => each row (.tail _ h))
 
 theorem ordered_functional {rules : List ProgramImplRule}
     {goals : List ProgramPredicate} {left right : EvidenceEnvironment}
@@ -354,17 +337,20 @@ theorem selected_assembly {program : Program} {context : Context}
     {caller dictionary : EvidenceEnvironment} {traitName methodName : String}
     {ids : List RequirementId} {body : BodyInstance}
     (selected : OperatorMethodSelected program context caller traitName methodName ids body dictionary) :
-    ∃ roots, RootsProduced context caller ids roots ∧
-      EvidenceEnvironment.AssembledFrom caller roots body.context.assumptions dictionary := by
+    ∃ primary dispatch headers i m tr defn full,
+      RootsProduced context caller ids (primary :: dispatch) ∧
+      TraitMethodInstantiates program i m tr defn full body ∧
+      MethodDictionary.headers? defn.headerRecipe program.signatures.resolutionRules
+        (MethodDictionary.headerGoals tr i full) (MethodDictionary.children primary) = some headers ∧
+      EvidenceEnvironment.AssembledFrom caller ((primary :: dispatch) ++ headers) body.context.assumptions dictionary := by
   cases selected with
-  | intro selects _ _ _ _ _ _ _ _ _ requirements instantiated assembled _ =>
-    cases selects with
-    | intro produced _ =>
-      refine ⟨_, .intro produced requirements, ?_⟩
-      cases instantiated with
-      | intro _ _ _ _ _ _ _ _ _ _ _ contextEq =>
-        rw [contextEq]
-        exact assembled
+  | intro selects _ _ _ _ _ _ _ _ _ requirements inst des _ =>
+    obtain ⟨hs, h, asm⟩ := des.assembly (caller := caller) (by
+      intro e mem
+      exact (MethodDictionary.dispatch_valid requirements e mem).evidence_goal_eq)
+    cases selects with | intro produced _ =>
+      refine ⟨_, _, hs, _, _, _, _, _, .intro produced requirements, inst, h, ?_⟩
+      cases inst with | intro _ _ _ _ _ _ _ _ _ _ _ ctx => rw [ctx]; exact asm
 
 /-- Independent Source selection reuses exactly the actual caller and roots.
 Only their finite reachable alternatives must agree. -/
@@ -382,15 +368,11 @@ theorem same_from_origins {program : Program}
       (primary :: rest) actualBody actualDictionary)
     (coherent : Coherent caller roots expectedBody.context.assumptions) :
     actualBody = expectedBody ∧ actualDictionary = expectedDictionary := by
-  have same := CallableCoercionSelectionIdentity.body_eq catalog
-    (fun _ _ => unique.contains_unique) actual expected
-  obtain ⟨expectedRoots, expectedProduced, expectedAssembly⟩ := selected_assembly expected
-  obtain ⟨actualRoots, actualProduced, actualAssembly⟩ := selected_assembly actual
-  have expectedEq := expectedProduced.functional unique produced
-  have actualEq := actualProduced.functional unique produced
-  subst expectedRoots actualRoots
-  refine ⟨same, assembled_functional coherent ?_ expectedAssembly⟩
-  simpa only [same] using actualAssembly
+  have _ := produced
+  have _ := coherent
+  apply MethodSelection.method_functional_of_facts _ unique actual expected
+  exact ⟨catalog.implementations, catalog.traits, catalog.methods, catalog.methodNames,
+    fun i mem x hx => ⟨i.head, .head _, catalog.parametersOccur i mem x hx⟩⟩
 
 end Solcore.SourceSemantics.CoreLowering.RecursiveMethodOriginIdentity
 end

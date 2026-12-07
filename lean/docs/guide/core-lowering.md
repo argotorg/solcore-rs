@@ -15,6 +15,12 @@ with Source. They cover parts of the language: the theorem for the complete comp
 - **Built on by.** The tests. Also, the source semantics' compiled route (`CompiledBodies`,
   `Internal/Compiled`, `Internal/Prepared`) and `Staging/Internal/FaultCalls` import a few files of
   `Internal/`.
+- **EVM state.** A source heap also carries the EVM state of the running frame
+  (`Dynamic.Heap.evm`). Nothing here relates it to Core: the relations between a source heap and a
+  Core store read the heap's cells only, and the public theorems start at the empty heap with the
+  default state. The compiler refuses an assembly statement (`UnsupportedStatement.assembly`, and
+  `unsupportedStatement` in the flow lowering), so no theorem here is about one.
+- **Strings.** Both expression lowerings return `UnsupportedExpression.stringPrim`. Both representation catalogs reject raw `Ty.string`. The nominal memory wrapper keeps its word field.
 
 The umbrella is [CoreLowering](../../Solcore/SourceSemantics/CoreLowering.lean). It also imports the
 parts of the source semantics that the SourceSemantics umbrella leaves out. A namespace names a

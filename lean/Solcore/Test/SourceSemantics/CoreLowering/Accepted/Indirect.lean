@@ -679,7 +679,7 @@ open Tests.SourceCoreOperatorCalls (functionType)
 
 /-- A heap with one more initialized cell of a function type. -/
 def functionHeap (before : Dynamic.Heap) (type : TypeSystem.Ty) (value : Dynamic.Value) : Dynamic.Heap :=
-  ⟨before.cells ++ [{type := type, value := some value}]⟩
+  { before with cells := before.cells ++ [{type := type, value := some value}] }
 
 /-- `viaLocal`'s cache row: the nodes of its body, its `word` parameter and its local `f`, whose initializer
 refers to `identity` at the instantiation `target`. -/
@@ -956,9 +956,9 @@ theorem viaLocal_source (selected : SelectedInventory whole row) {identity : Row
     (certified : SelectedCompilationNamedSourceTyping.Certified selected.packet.header) (word : Core.Word) :
     ∃ finalContext, Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment viaLocalBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
+      (wordEnvironment viaLocalBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
       finalContext (.returned (.word word))
-      (wordHeap (functionHeap (wordHeap ⟨[]⟩ word) functionType
+      (wordHeap (functionHeap (wordHeap ⟨[], default⟩ word) functionType
         (.global ⟨viaLocalBody.parts.named.instantiation, []⟩)) word) := by
   have body := two_body selected viaLocalBody.parts.roots
   have unique : NodeOccurrencesUnique row.original.function.typedBody :=
@@ -976,7 +976,7 @@ theorem viaLocal_source (selected : SelectedInventory whole row) {identity : Row
     cases formTyped with
     | letInitialized _ _ extension =>
       rw [body, selected.source_eq]
-      exact ⟨_, viaLocalBody.trace selected.packet.header.function.evidence ⟨[]⟩ extension word
+      exact ⟨_, viaLocalBody.trace selected.packet.header.function.evidence ⟨[], default⟩ extension word
         (viaLocalBody.parts.named.valid member)
         (identity_applies identitySelected calls identityBody viaLocalBody.selects _ _ _ word)⟩
     | letInitializedGeneralized polymorphic =>
@@ -990,9 +990,9 @@ theorem viaBuiltin_source (selected : SelectedInventory whole row)
     (certified : SelectedCompilationNamedSourceTyping.Certified selected.packet.header) (word : Core.Word) :
     ∃ finalContext, Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment viaBuiltinBody.parts.binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
+      (wordEnvironment viaBuiltinBody.parts.binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
       finalContext (.returned (.word (word.add word)))
-      (functionHeap (wordHeap ⟨[]⟩ word) adderType (.builtin ⟨.wordOpcode .add⟩)) := by
+      (functionHeap (wordHeap ⟨[], default⟩ word) adderType (.builtin ⟨.wordOpcode .add⟩)) := by
   have body := two_body selected viaBuiltinBody.parts.roots
   have unique : NodeOccurrencesUnique row.original.function.typedBody :=
     selected.source_eq ▸ selected.packet.header.unique
@@ -1007,7 +1007,7 @@ theorem viaBuiltin_source (selected : SelectedInventory whole row)
     cases formTyped with
     | letInitialized _ _ extension =>
       rw [body, selected.source_eq]
-      exact ⟨_, viaBuiltinBody.trace selected.packet.header.function.evidence ⟨[]⟩ extension word⟩
+      exact ⟨_, viaBuiltinBody.trace selected.packet.header.function.evidence ⟨[], default⟩ extension word⟩
     | letInitializedGeneralized polymorphic =>
       rw [viaBuiltinBody.callableScheme] at polymorphic
       exact absurd rfl polymorphic
@@ -1033,7 +1033,7 @@ structure AcceptedCall (selected : SelectedInventory whole row) (word : Word)
     ∃ (sidecar : SourceCoreStageContracts.Sidecar) (size : Nat) (environment : Dynamic.Environment)
       (bound : Dynamic.Heap) (finalContext : SourceSemantics.Context) (outcome : Staging.Recursive.BodyOutcome)
       (after : Dynamic.Heap),
-      Dynamic.BindersAllocate [] ⟨[]⟩ selected.packet.header.function.parameters [.word word] environment bound ∧
+      Dynamic.BindersAllocate [] ⟨[], default⟩ selected.packet.header.function.parameters [.word word] environment bound ∧
       Staging.Recursive.Size.Statements (Program.ofChecked fixture.recipe.compiled.sourceProgram)
         (SelectedCompilationPhysicalProgramSupport.stages fixture.recipe.compiled) size
         (RecursiveStageRegistry.scope sidecar [] selected.packet.header.function) selected.packet.header.context
@@ -1061,10 +1061,10 @@ theorem accepted_call (selected : SelectedInventory whole row) {called : Declara
     {after : Dynamic.Heap}
     (sourceTrace : Dynamic.FunctionStatementsExecute (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       selected.packet.header.context selected.packet.header.function.evidence selected.packet.header.function.source
-      (wordEnvironment binder ⟨[]⟩) (wordHeap ⟨[]⟩ word) selected.packet.header.function.body
+      (wordEnvironment binder ⟨[], default⟩) (wordHeap ⟨[], default⟩ word) selected.packet.header.function.body
       finalContext (.returned result) after) :
     Nonempty (AcceptedCall selected word started) := by
-  obtain ⟨types, allocated⟩ := word_parameter selected inputs scheme ⟨[]⟩ word
+  obtain ⟨types, allocated⟩ := word_parameter selected inputs scheme ⟨[], default⟩ word
   have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicInitialSelectedStart.from_selected_call
     (rows := whole.rows) (prepared := fixture.ready) (header := selected.packet.header) (call := started.call)
@@ -1149,7 +1149,7 @@ structure AcceptedReflection (selected : SelectedInventory whole row) (word : Wo
     ∃ (sidecar : SourceCoreStageContracts.Sidecar) (size : Nat) (environment : Dynamic.Environment)
       (bound : Dynamic.Heap) (finalContext : SourceSemantics.Context) (outcome : Staging.Recursive.BodyOutcome)
       (after : Dynamic.Heap),
-      Dynamic.BindersAllocate [] ⟨[]⟩ selected.packet.header.function.parameters [.word word] environment bound ∧
+      Dynamic.BindersAllocate [] ⟨[], default⟩ selected.packet.header.function.parameters [.word word] environment bound ∧
       Staging.Recursive.Size.Statements (Program.ofChecked fixture.recipe.compiled.sourceProgram)
         (SelectedCompilationPhysicalProgramSupport.stages fixture.recipe.compiled) size
         (RecursiveStageRegistry.scope sidecar [] selected.packet.header.function) selected.packet.header.context
@@ -1167,7 +1167,7 @@ theorem accepted_reflection (selected : SelectedInventory whole row) {called : D
     {binder : TypedBinder} (inputs : row.original.function.typedBody.inputs = [binder])
     (scheme : binder.scheme = .mono .word) :
     Nonempty (AcceptedReflection selected word started) := by
-  obtain ⟨types, _allocated⟩ := word_parameter selected inputs scheme ⟨[]⟩ word
+  obtain ⟨types, _allocated⟩ := word_parameter selected inputs scheme ⟨[], default⟩ word
   have support := whole.support
   obtain ⟨start⟩ := CellAwarePublicInitialSelectedStart.from_selected_call
     (rows := whole.rows) (prepared := fixture.ready) (header := selected.packet.header) (call := started.call)

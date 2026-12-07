@@ -1496,10 +1496,10 @@ structure InitialAt (fixture : AcceptedFixture) (header : ActualHeader fixture)
   catalog : Entry (prepared := fixture.packet.compiled.indexed.ancestry)
     (values := .initial fixture.packet.compiled.compatible.checked)
     (ambient := CallableIndexedAmbient.ambientDefinitions fixture.packet.compiled.indexed)
-    (headers fixture header) (key fixture).locations 0 0 [] [] world ⟨[]⟩ store
+    (headers fixture header) (key fixture).locations 0 0 [] [] world ⟨[], default⟩ store
     (RecursiveNamedCatalogPreparedInitialization.environment fixture.packet.compiled)
   heaps : CompatibleAmbientHeap.HeapRepresents fixture.packet.compiled.compatible.checked registry functions
-    [] world ⟨[]⟩ store
+    [] world ⟨[], default⟩ store
   frameLocation : catalog.authority.frameLocation = 0
   current : catalog.authority.current = .empty
   ghost : catalog.authority.ghost = .empty
@@ -1507,7 +1507,7 @@ structure InitialAt (fixture : AcceptedFixture) (header : ActualHeader fixture)
   capture : Capture (prepared := fixture.packet.compiled.indexed.ancestry)
     (values := .initial fixture.packet.compiled.compatible.checked)
     (ambient := CallableIndexedAmbient.ambientDefinitions fixture.packet.compiled.indexed)
-    (headers fixture header) (key fixture).locations 0 0 header [] world ⟨[]⟩ store
+    (headers fixture header) (key fixture).locations 0 0 header [] world ⟨[], default⟩ store
   canonical : capture.canonical = RecursiveNamedCatalogPreparedInitialization.environment fixture.packet.compiled
   captured : capture.captured = List.replicate header.slot Value.unit ++
     RecursiveNamedCatalogPreparedInitialization.environment fixture.packet.compiled
@@ -1519,7 +1519,7 @@ def InitialAt.state {fixture : AcceptedFixture} {header : ActualHeader fixture}
     {registry : SourceCoreRawMetadata.Registry} {world : StoreTyping} {store : Store}
     (initial : InitialAt fixture header functions registry world store) :
     State (headers fixture header) (keys fixture)
-      ⟨[], [], world, ⟨[]⟩, store, RecursiveNamedCatalogPreparedInitialization.environment fixture.packet.compiled⟩ where
+      ⟨[], [], world, ⟨[], default⟩, store, RecursiveNamedCatalogPreparedInitialization.environment fixture.packet.compiled⟩ where
   rows i := by
     have same : i = (owner fixture).position := by
       apply Fin.ext
@@ -1660,7 +1660,7 @@ theorem parameters_at_initial (fixture : AcceptedFixture) {header : ActualHeader
   let nextCapture : Capture (prepared := fixture.packet.compiled.indexed.ancestry)
       (values := .initial fixture.packet.compiled.compatible.checked)
       (ambient := CallableIndexedAmbient.ambientDefinitions fixture.packet.compiled.indexed)
-      (headers fixture header) (key fixture).locations 0 0 header [] world ⟨[]⟩
+      (headers fixture header) (key fixture).locations 0 0 header [] world ⟨[], default⟩
       (store.set authority.frameLocation (encode fixture.packet.compiled.indexed.ancestry.layout.frame (.state index))) :=
     { initial.capture with read := (Store.write?_preserves_other written
       (by simpa only [frameZero] using initial.capture.distinct)).trans initial.capture.read }
@@ -1693,10 +1693,10 @@ theorem parameters_at_initial (fixture : AcceptedFixture) {header : ActualHeader
       (CompatibleAmbientHeap.payloadModel fixture.packet.compiled.compatible.checked registry functions)
       (owner fixture).position physical.symm history)
   let parameterInitial : State (headers fixture header) (keys fixture)
-      ⟨[], [], world, ⟨[]⟩, store.set authority.frameLocation
+      ⟨[], [], world, ⟨[], default⟩, store.set authority.frameLocation
         (encode fixture.packet.compiled.indexed.ancestry.layout.frame (.state index)), initial.capture.canonical⟩ :=
     Eq.mp (congrArg (fun location => State (headers fixture header) (keys fixture)
-      ⟨[], [], world, ⟨[]⟩, store.set location
+      ⟨[], [], world, ⟨[], default⟩, store.set location
         (encode fixture.packet.compiled.indexed.ancestry.layout.frame (.state index)), initial.capture.canonical⟩)
       physical.symm) installed
   obtain ⟨entry, transition, agreement⟩ := CallableIndexedOwnedInvocationBounds.parameters_with_state installedAuthority
@@ -1710,8 +1710,8 @@ theorem parameters_at_initial (fixture : AcceptedFixture) {header : ActualHeader
   have installedRelated : Relates initial.state parameterInitial :=
     related_frame initial.state physical.symm installed
       (CallableIndexedOwnedFunctionState.install_related initial.state (owner fixture).position (.stable history))
-  have heapTyped : Dynamic.HeapWellTyped header.function.context ⟨[]⟩ := by intro cell member; cases member
-  have argumentsTyped : Dynamic.ValuesHaveTypes header.function.context ⟨[]⟩ [] header.types := by
+  have heapTyped : Dynamic.HeapWellTyped header.function.context ⟨[], default⟩ := by intro cell member; cases member
+  have argumentsTyped : Dynamic.ValuesHaveTypes header.function.context ⟨[], default⟩ [] header.types := by
     rw [types_empty fixture bootstrap.toHeaderAt]
     exact .nil
   let receipt : CallableIndexedOwnedPreparedNamedParameterReceipts.Receipt (registry := registry)

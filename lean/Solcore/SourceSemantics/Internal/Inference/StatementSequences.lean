@@ -2715,6 +2715,7 @@ theorem LocalSchemeTemplateOwner.initializer_expression
       | whileLoop _ _ => simp [statementInitializedLetBindings, form] at formMember
       | breakStmt => simp [statementInitializedLetBindings, form] at formMember
       | continueStmt => simp [statementInitializedLetBindings, form] at formMember
+      | assembly => simp [statementInitializedLetBindings, form] at formMember
 
 /-- A statement child cannot introduce the initializer scope of a local
 scheme: those scopes always start at expression occurrences. -/

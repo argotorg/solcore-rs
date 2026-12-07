@@ -1,0 +1,339 @@
+[
+  {
+    "id": "asm-empty",
+    "source": "asm-scope",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.AssemblyScope.main"},
+    "compiledWord": 147,
+    "expect": {"native": {"status": "missingBody", "reason": "main:main.AssemblyScope.main"}, "sail": {"status": "executed", "outcome": {"output": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 147]}}, "verdict": {"kind": "missingBody", "nativeStatus": "missingBody", "sailStatus": "executed"}}
+  },
+  {
+    "id": "asm-byte",
+    "source": "asm-scope",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.AssemblyScope.main", "initial": {"call": {"calldata": [0]}}},
+    "compiledWord": 252,
+    "expect": {"native": {"status": "missingBody", "reason": "main:main.AssemblyScope.main"}, "sail": {"status": "executed", "outcome": {"output": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 252]}}, "verdict": {"kind": "missingBody", "nativeStatus": "missingBody", "sailStatus": "executed"}}
+  },
+  {
+    "id": "asm-scope-written",
+    "source": "asm-scope",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.AssemblyScope.main"},
+    "expect": {"native": {"status": "missingHeader", "phase": "written", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "missingHeader", "sailStatus": "checkAccepted"}}
+  },
+  {
+    "id": "array-runtime",
+    "source": "array-implicit",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.ArrayImplicitRuntime.main"},
+    "compiledWord": 21020,
+    "expect": {"native": {"status": "missingBody", "reason": "main:main.ArrayImplicitRuntime.main"}, "sail": {"status": "writerRefusal", "reason": "an array literal"}, "verdict": {"kind": "writerRefusal", "nativeStatus": "missingBody", "sailStatus": "writerRefusal"}}
+  },
+  {
+    "id": "array-implicit-written",
+    "source": "array-implicit",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.ArrayImplicitRuntime.main"},
+    "expect": {"native": {"status": "missingHeader", "phase": "written", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "reason": "an array literal", "body": "refused"}, "verdict": {"kind": "missingHeader", "sailStatus": "checkAccepted"}}
+  },
+  {
+    "id": "lifetimes-true",
+    "source": "control-flow-local-lifetimes",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes", "args": [{"bool": {"value": true}}]},
+    "compiledWord": 21,
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "SC0125: variable and Yul function share the name 'x'"}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+  },
+  {
+    "id": "lifetimes-false",
+    "source": "control-flow-local-lifetimes",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes", "args": [{"bool": {"value": false}}]},
+    "compiledWord": 14,
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "SC0125: variable and Yul function share the name 'x'"}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+  },
+  {
+    "id": "control-flow-local-lifetimes-written",
+    "source": "control-flow-local-lifetimes",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes"},
+    "expect": {"native": {"status": "checkRejected", "phase": "beforeInference", "diagnostics": [{"additionalRelated": [[5721, 5722], [5816, 5817], [5989, 5990], [6114, 6115], [6218, 6219]], "code": "SC0125", "related": [5568, 5569], "span": [6301, 6302]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "zeroize-0",
+    "source": "zeroize-memory-range",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 0}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
+    "compiledWord": 1,
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+  },
+  {
+    "id": "zeroize-1",
+    "source": "zeroize-memory-range",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 1}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
+    "compiledWord": 1,
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+  },
+  {
+    "id": "zeroize-31",
+    "source": "zeroize-memory-range",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 31}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
+    "compiledWord": 1,
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+  },
+  {
+    "id": "zeroize-32",
+    "source": "zeroize-memory-range",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 32}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
+    "compiledWord": 1,
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+  },
+  {
+    "id": "zeroize-33",
+    "source": "zeroize-memory-range",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 33}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
+    "compiledWord": 1,
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+  },
+  {
+    "id": "zeroize-65",
+    "source": "zeroize-memory-range",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 65}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
+    "compiledWord": 1,
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+  },
+  {
+    "id": "zeroize-memory-range-written",
+    "source": "zeroize-memory-range",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange"},
+    "expect": {"native": {"status": "missingHeader", "phase": "written", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "missingHeader", "sailStatus": "checkAccepted"}}
+  },
+  {
+    "id": "scope-sourceLocal",
+    "source": "shadowing",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.sourceLocal"},
+    "compiledWord": 3,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 3}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 3}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-initializer",
+    "source": "shadowing",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.initializer"},
+    "compiledWord": 9,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 9}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 9}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-priorWrite",
+    "source": "shadowing",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.priorWrite"},
+    "compiledWord": 5,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 5}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 5}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-forScope",
+    "source": "shadowing",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.forScope"},
+    "compiledWord": 22,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 22}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 22}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-forward",
+    "source": "shadowing",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.forward"},
+    "compiledWord": 3,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 3}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 3}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-results",
+    "source": "shadowing",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.results"},
+    "compiledWord": 6,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 6}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 6}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-lexicalCall",
+    "source": "shadowing",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.lexicalCall"},
+    "compiledWord": 1,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 1}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 1}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-validControl",
+    "source": "shadowing",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.validControl"},
+    "compiledWord": 6,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 6}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 6}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-hiddenKinds",
+    "source": "shadowing",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.hiddenKinds"},
+    "compiledWord": 4,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 4}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 4}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-nestedInitRun",
+    "source": "shadowing",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.nestedInitRun"},
+    "compiledWord": 8,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 8}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 8}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "renamed-true",
+    "source": "lexical-scopes",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.assemblyLexicalScopes", "args": [{"bool": {"value": true}}]},
+    "compiledWord": 21,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 21}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 21}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "renamed-false",
+    "source": "lexical-scopes",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.assemblyLexicalScopes", "args": [{"bool": {"value": false}}]},
+    "compiledWord": 14,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 14}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 14}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-nested",
+    "source": "nested-variable",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.main"},
+    "compiledWord": 2,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 2}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 2}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-sequential",
+    "source": "sequential-variable",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.main"},
+    "compiledWord": 2,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 2}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 2}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-functionBody",
+    "source": "function-local",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.main"},
+    "compiledWord": 6,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 6}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 6}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-nestedFunction",
+    "source": "nested-function",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.main"},
+    "compiledWord": 2,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 2}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 2}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-functionParameter",
+    "source": "function-parameter",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.main"},
+    "compiledWord": 4,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 4}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 4}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "scope-unused",
+    "source": "unused-variable",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.main"},
+    "compiledWord": 0,
+    "expect": {"native": {"status": "executed", "outcome": {"returned": {"word": 0}}}, "sail": {"status": "executed", "outcome": {"returned": {"word": 0}}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "lexical-conflict",
+    "source": "lexical-original",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.assemblyLexicalScopes", "args": [{"bool": {"value": true}}]},
+    "compiledWord": 21,
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "SC0125: variable and Yul function share the name 'x'"}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+  },
+  {
+    "id": "lexical-conflict-written",
+    "source": "lexical-original",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.assemblyLexicalScopes"},
+    "expect": {"native": {"status": "checkRejected", "phase": "beforeInference", "diagnostics": [{"additionalRelated": [[242, 243], [337, 338], [510, 511], [635, 636], [739, 740]], "code": "SC0125", "related": [89, 90], "span": [822, 823]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+  },
+  {
+    "id": "operator-standalone",
+    "source": "source-local",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.main"},
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "writerRefusal", "reason": "error[SC0207]: cannot satisfy trait constraint: operator Add.add\n --> src/main.sol:5:57\n  |\n4 |     let r: word = 0;\n5 |     let x: word = 1; assembly { let x := 2 r := x } r = r + x;\n  |                                                         ^^^^^ constraint originates here\n6 |     return r;\n  |\n  = note: no visible impl matches `operator Add.add`\n  = help: add a matching impl or strengthen the surrounding type context"}, "verdict": {"kind": "writerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "writerRefusal"}}
+  },
+  {
+    "id": "operator-std",
+    "source": "source-local-std",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.main"},
+    "compiledWord": 3,
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"word": 3}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+  },
+  {
+    "id": "lifetimes-true-corrected",
+    "source": "control-flow-corrected",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes", "args": [{"bool": {"value": true}}]},
+    "compiledWord": 21,
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 21}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+  },
+  {
+    "id": "lifetimes-false-corrected",
+    "source": "control-flow-corrected",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes", "args": [{"bool": {"value": false}}]},
+    "compiledWord": 14,
+    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 14}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+  },
+  {
+    "id": "control-flow-corrected-written",
+    "source": "control-flow-corrected",
+    "nativeProfile": "fullSourceChecks",
+    "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes"},
+    "expect": {"native": {"status": "missingHeader", "phase": "written", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "missingHeader", "sailStatus": "checkAccepted"}}
+  },
+  {
+    "id": "asm-empty-body",
+    "source": "asm-scope-body",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.main"},
+    "compiledWord": 147,
+    "expect": {"native": {"status": "executed", "outcome": {"output": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 147]}}, "sail": {"status": "executed", "outcome": {"output": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 147]}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "asm-byte-body",
+    "source": "asm-scope-body",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.main", "initial": {"call": {"calldata": [0]}}},
+    "compiledWord": 252,
+    "expect": {"native": {"status": "executed", "outcome": {"output": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 252]}}, "sail": {"status": "executed", "outcome": {"output": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 252]}}, "verdict": {"kind": "agree"}}
+  },
+  {
+    "id": "array-runtime-body",
+    "source": "array-implicit-body",
+    "nativeProfile": "fullSource",
+    "input": {"entry": "main:main.main"},
+    "compiledWord": 21020,
+    "expect": {"native": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"binder of a let\""}, "sail": {"status": "writerRefusal", "reason": "an array literal"}, "verdict": {"kind": "writerRefusal", "nativeStatus": "evaluatorRefusal", "sailStatus": "writerRefusal"}}
+  }
+]

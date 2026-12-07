@@ -3148,7 +3148,8 @@ private theorem attachBuiltinInt_structure
 
 private def implementationSignatureOfDeclaration
     (environment : ProgramEnvironment) (declaration : ProgramDeclaration)
-    (traits : List ProgramTraitSignature) (source : Syntax.ImplDecl) :
+    (traits : List ProgramTraitSignature) (source : Syntax.ImplDecl)
+    (whereParameters : Bool := false) :
     Except ProgramSignatureError ProgramImplementationSignature := do
   let scope := ProgramTypeScope.ofDeclaration declaration
   match validateProgramTypeScope scope with
@@ -3166,9 +3167,15 @@ private def implementationSignatureOfDeclaration
   let headParameters := TypedTraitResolution.predicateParameters head
   validateContained
     (ProgramSignatureError.implementationParameterNotInHead declaration.id)
-    headParameters parameters
-  let wherePredicates ← resolveWhereClause environment declaration scope
-    source.value.whereClause
+    headParameters (if whereParameters then [] else parameters)
+  let written := resolveWhereClause environment declaration scope source.value.whereClause
+  let wherePredicates ← if whereParameters then do
+      let predicates ← written
+      validateContained
+        (ProgramSignatureError.implementationParameterNotInHead declaration.id)
+        (headParameters ++ predicates.flatMap TypedTraitResolution.predicateParameters) parameters
+      pure predicates
+    else written
   match trait with
   | .builtin .int =>
       let unmatchedMethods ← unmatchedImplMethodsOfDeclaration environment
@@ -3523,12 +3530,10 @@ private def implementationConditionErrors (environment : ProgramEnvironment)
         [ProgramSignatureError.pattersonCondition implementation.id]
       else [])
 
-/-- Lean's shifts are builtins at `word` and the twelve fixed-width types and never take a
-program's trait, even in generic code, where upstream's `<<` and `>>` run `Shl.bshl` and
-`Shr.bshr`. So an implementation of a trait named `Shl` or `Shr` that declares that method, at one
-of those types, is refused where it is declared, the user's rule of 2026-11-23; one at a
-program's own type stays, as Lean refuses a shift there. -/
-private def shiftImplementationErrors (traits : List ProgramTraitSignature)
+/-- The compiler profile owns shifts at builtin operands. In the full-source profile
+std owns the word shift dictionaries. The same-named traits of a user module
+still obey the compiler's existing declaration check. -/
+private def shiftImplementationErrors (environment : ProgramEnvironment) (traits : List ProgramTraitSignature)
     (implementations : List ProgramImplementationSignature) : List ProgramSignatureError :=
   implementations.filterMap fun implementation =>
     let shiftTrait := traits.any fun trait =>
@@ -3539,7 +3544,13 @@ private def shiftImplementationErrors (traits : List ProgramTraitSignature)
       | .constructor (.builtin .word) => true
       | .constructor (.builtin (.fixed _)) => true
       | _ => false
-    if shiftTrait && builtinSubject then
+    -- The full source supplies the two word shifts and their ShiftAmount dictionaries.
+    let standardWordShift := environment.profile == .fullSource &&
+      implementation.head.subject == .constructor (.builtin .word) &&
+      some implementation.id.moduleId == standardModuleId? ["std"] &&
+      traits.any (fun trait => implementation.head.trait == .declaration trait.id &&
+        trait.id.moduleId == implementation.id.moduleId)
+    if shiftTrait && builtinSubject && !standardWordShift then
       some (.shiftImplementationAtBuiltinType implementation.id)
     else none
 
@@ -3674,13 +3685,9 @@ private theorem ImplementationSignatureStructuralWellFormed.closeUnderSuperclass
     obtain ⟨original, originalMember, rfl⟩ := List.mem_map.mp member
     simpa using parameterNames original originalMember
 
-/-- Resolve every top-level function signature and implementation rule.
-Independent declaration failures are accumulated in source order. -/
-def buildProgramSignatures (environment : ProgramEnvironment) :
-    Except (List ProgramSignatureError) ProgramSignatures :=
-  let traitState := collectProgramTraits environment environment.declarations {}
-  let state := collectProgramSignatures environment traitState.traits
-    environment.declarations {}
+private def signatureCollectionErrors (environment : ProgramEnvironment)
+    (traitState : ProgramTraitBuildState) (state : ProgramSignatureBuildState) :
+    List ProgramSignatureError :=
   let nonCascadingErrors := state.errors.filter fun error =>
     match error with
     | .traitCatalogUnavailable _ trait => !(trait ∈ traitState.failedTraits)
@@ -3690,25 +3697,82 @@ def buildProgramSignatures (environment : ProgramEnvironment) :
     overlappingImplementationErrors environment traitState.traits state.implementations ++
     orphanImplementationErrors environment state.implementations ++
     implementationConditionErrors environment state.implementations ++
-    shiftImplementationErrors traitState.traits state.implementations
-  let errors := environment.declarations.flatMap fun declaration =>
+    shiftImplementationErrors environment traitState.traits state.implementations
+  environment.declarations.flatMap fun declaration =>
     collectedErrors.filter fun error =>
       decide (programSignatureErrorDeclaration error = declaration.id)
-  if errors.isEmpty then
-    let implementations := state.implementations.map
-      (ProgramImplementationSignature.closeUnderSuperclasses traitState.traits)
-    .ok {
+
+private def collectedCatalog (traits : List ProgramTraitSignature) (state : ProgramSignatureBuildState)
+    (implementations : List ProgramImplementationSignature) : ProgramSignatures :=
+  {
       functions := state.functions.map
-        (ProgramFunctionSignature.closeUnderSuperclasses traitState.traits)
+        (ProgramFunctionSignature.closeUnderSuperclasses traits)
       implRules := implementations.map (ProgramImplementationSignature.implRule)
-      traits := traitState.traits.map
-        (ProgramTraitSignature.closeMethodsUnderSuperclasses traitState.traits)
+      traits := traits.map
+        (ProgramTraitSignature.closeMethodsUnderSuperclasses traits)
       implementations
       dataTypes := state.dataTypes
       contracts := state.contracts
     }
-  else
-    .error errors
+
+/-- Resolve every top-level function signature and implementation rule.
+Independent declaration failures are accumulated in source order. -/
+def buildProgramSignatures (environment : ProgramEnvironment) :
+    Except (List ProgramSignatureError) ProgramSignatures :=
+  let traitState := collectProgramTraits environment environment.declarations {}
+  let state := collectProgramSignatures environment traitState.traits
+    environment.declarations {}
+  let errors := signatureCollectionErrors environment traitState state
+  if errors.isEmpty then
+    .ok (collectedCatalog traitState.traits state (state.implementations.map
+      (ProgramImplementationSignature.closeUnderSuperclasses traitState.traits)))
+  else .error errors
+
+/-- The module itself and all modules reached through imports and re-exports.
+Instance visibility is independent of which value names the import selects. -/
+def ProgramEnvironment.instanceModules (environment : ProgramEnvironment)
+    (module : Workspace.ModuleId) : List Workspace.ModuleId :=
+  seenModules (fun id => (environment.modules.find? (·.id == id)).toList.flatMap
+    (moduleInstanceEdges environment)) (environment.modules.length + 1) [module]
+
+/-- Close written prerequisites first, then append each direct superclass of the
+head. A repeated slot in these two segments has its own place in the evidence. -/
+def ProgramImplementationSignature.fullSourceConditions (traits : List ProgramTraitSignature)
+    (implementation : ProgramImplementationSignature) : ProgramImplementationSignature :=
+  { implementation with
+    wherePredicates := superclassClosure traits implementation.declaredWherePredicates ++
+      superclassPredicatesIn traits implementation.head
+    methods := implementation.methods.map fun method => { method with
+      wherePredicates := superclassClosure traits method.declaredWherePredicates } }
+
+/-- Retain formable declarations for diagnostic tools. Use the strict entry below
+before checking or publishing a source program. -/
+def fullSourceSignatureReport (environment : ProgramEnvironment) :
+    ProgramSignatures × List ProgramSignatureError := Id.run do
+  let tr := collectProgramTraits environment environment.declarations {}
+  let mut state : ProgramSignatureBuildState := {}
+  for declaration in environment.declarations do
+    match declaration.source.value with
+    | .impl source =>
+      let lifted := pragmaLifts environment declaration.id.moduleId
+        "no-bounded-variable-condition" source.value.traitName.value
+      match implementationSignatureOfDeclaration environment declaration tr.traits source lifted with
+      | .ok i => state := { state with implementations := state.implementations ++ [i] }
+      | .error e => state := { state with errors := state.errors ++ [e] }
+    | _ => state := collectProgramSignatures environment tr.traits [declaration] state
+  return (collectedCatalog tr.traits state (state.implementations.map
+    (ProgramImplementationSignature.fullSourceConditions tr.traits)),
+    signatureCollectionErrors environment tr state)
+
+/-- Strict header formation for the selected source profile. The staged compiler
+retains its head-only validation theorem. -/
+def buildSourceProfileSignatures (environment : ProgramEnvironment) :
+    Except (List ProgramSignatureError) ProgramSignatures :=
+  match environment.profile with
+  | .compiler => buildProgramSignatures environment
+  | .fullSource =>
+    let (signatures, errors) := fullSourceSignatureReport environment
+    if errors.isEmpty then .ok signatures else .error errors
 
 /-! The identity projections below are deliberately proved next to the
 private collectors which establish them.  Their public consequences live in
@@ -5267,7 +5331,7 @@ theorem buildProgramSignatures_success_declaration_ids_nodup
   have collectedNodup :=
     allSublist.nodup
       (signature_category_ids_nodup environment.declarations environmentIds)
-  simp only [buildProgramSignatures] at success
+  simp only [buildProgramSignatures, collectedCatalog] at success
   split at success
   · injection success with signaturesEq
     subst signatures
@@ -5297,7 +5361,7 @@ theorem buildProgramSignatures_success_parameter_state
       (by simpa [traitState] using
         collectedProgramTraits_structurally_wellFormed environment)
     constructor <;> intro signature member <;> simp at member
-  simp only [buildProgramSignatures] at success
+  simp only [buildProgramSignatures, collectedCatalog] at success
   split at success
   · injection success with signaturesEq
     subst signatures
@@ -5356,7 +5420,7 @@ theorem buildProgramSignatures_success_function_shape_state
       (by simpa [traitState] using
         collectedProgramTraits_structurally_wellFormed environment)
     constructor <;> intro signature member <;> simp at member
-  simp only [buildProgramSignatures] at success
+  simp only [buildProgramSignatures, collectedCatalog] at success
   split at success
   · injection success with signaturesEq
     subst signatures
@@ -5384,7 +5448,7 @@ theorem buildProgramSignatures_success_data_structure_state
       (by simpa [traitState] using
         collectedProgramTraits_structurally_wellFormed environment)
     constructor <;> intro signature member <;> simp at member
-  simp only [buildProgramSignatures] at success
+  simp only [buildProgramSignatures, collectedCatalog] at success
   split at success
   · injection success with signaturesEq
     subst signatures
@@ -5410,7 +5474,7 @@ theorem buildProgramSignatures_success_implementation_structure_state
       (by simpa [traitState] using
         collectedProgramTraits_structurally_wellFormed environment)
     constructor <;> intro signature member <;> simp at member
-  simp only [buildProgramSignatures] at success
+  simp only [buildProgramSignatures, collectedCatalog] at success
   split at success
   · injection success with signaturesEq
     subst signatures
@@ -5438,7 +5502,7 @@ theorem buildProgramSignatures_success_implementation_head_validated_state
       (by simpa [traitState] using
         collectedProgramTraits_structurally_wellFormed environment)
     constructor <;> intro signature member <;> simp at member
-  simp only [buildProgramSignatures] at success
+  simp only [buildProgramSignatures, collectedCatalog] at success
   split at success
   · injection success with signaturesEq
     subst signatures
@@ -5467,7 +5531,7 @@ theorem buildProgramSignatures_success_implementation_method_catalog_state
       (by simpa [traitState] using
         collectedProgramTraits_structurally_wellFormed environment)
     constructor <;> intro signature member <;> simp at member
-  simp only [buildProgramSignatures] at success
+  simp only [buildProgramSignatures, collectedCatalog] at success
   split at success
   · injection success with signaturesEq
     subst signatures
@@ -5491,7 +5555,7 @@ theorem buildProgramSignatures_success_trait_structure_state
       environment.declarations ({} : ProgramTraitBuildState)
     intro signature member
     simp at member
-  simp only [buildProgramSignatures] at success
+  simp only [buildProgramSignatures, collectedCatalog] at success
   split at success
   · injection success with signaturesEq
     subst signatures
