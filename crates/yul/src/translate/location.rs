@@ -159,7 +159,22 @@ pub(super) fn copy_locs(lhs: &Location, rhs: &Location) -> Result<Vec<Stmt>, Tra
     }
 }
 
-fn flatten_locs(loc: &Location) -> Vec<Location> {
+/// Whether copying `rhs` into `lhs` component by component would read a
+/// location that an earlier component already overwrote.
+///
+/// A sequence copy is a simultaneous assignment: every source is read before
+/// any target is written. `(x, y) = (y, x)` copies `y` into `x` and then would
+/// read the new `x` for `y`.
+pub(super) fn copy_reads_overwritten(lhs: &Location, rhs: &Location) -> bool {
+    let lhs = flatten_locs(lhs);
+    let rhs = flatten_locs(rhs);
+    rhs.iter().enumerate().any(|(index, source)| {
+        matches!(source, Location::Stack(_) | Location::Named(_))
+            && lhs.iter().take(index).any(|target| target == source)
+    })
+}
+
+pub(super) fn flatten_locs(loc: &Location) -> Vec<Location> {
     match loc {
         Location::Empty(size) => (0..*size).map(|_| Location::Empty(1)).collect(),
         Location::Seq(locs) => locs.iter().flat_map(flatten_locs).collect(),

@@ -10,7 +10,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use super::{
     assigned::AssignedNames,
     ident_text,
-    known::{collect_pat_binders, lvalue_root_name},
+    known::{collect_pat_binders, lvalue_root_names},
     yul_const::{asm_is_comptime_pure, asm_is_interpretable},
 };
 use crate::ir::{
@@ -450,8 +450,10 @@ fn collect_write_effects_in_stmts<'db>(
             }
             MonoStmtKind::Assign { lhs, rhs, .. } => {
                 if lvalue_writes_storage(lhs, storage_fields, locals) {
-                    if let Some(name) = lvalue_root_name(lhs) {
-                        effects.insert(name);
+                    if let Some(names) = lvalue_root_names(lhs) {
+                        for name in names {
+                            effects.insert(name);
+                        }
                     } else {
                         effects.merge(AssignedNames::All);
                     }
@@ -608,8 +610,11 @@ fn lvalue_writes_storage(
     locals: &FxHashSet<String>,
 ) -> bool {
     expr_contains_storage_index(lhs)
-        || lvalue_root_name(lhs)
-            .is_some_and(|name| storage_fields.contains(&name) && !locals.contains(&name))
+        || lvalue_root_names(lhs).is_some_and(|names| {
+            names
+                .iter()
+                .any(|name| storage_fields.contains(name) && !locals.contains(name))
+        })
 }
 
 fn expr_contains_storage_index(expr: &MonoExpr<'_>) -> bool {

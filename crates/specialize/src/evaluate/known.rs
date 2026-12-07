@@ -439,6 +439,65 @@ pub(super) fn lvalue_root_name(expr: &MonoExpr<'_>) -> Option<String> {
     }
 }
 
+/// The components of a product expression: the elements of a tuple, which
+/// specialization writes as right-nested `pair` constructors.
+fn product_components<'a, 'db>(expr: &'a MonoExpr<'db>) -> Option<&'a [MonoExpr<'db>]> {
+    match &expr.kind {
+        MonoExprKind::Tuple(elems) => Some(elems),
+        MonoExprKind::Con { ctor, args }
+            if MonoBuiltinCtor::from_name(&ctor.name) == Some(MonoBuiltinCtor::Pair)
+                && args.len() == 2 =>
+        {
+            Some(args)
+        }
+        MonoExprKind::TypeAnnot { expr, .. } => product_components(expr),
+        _ => None,
+    }
+}
+
+/// Pairs every place of the assignment target `lhs` with the value it
+/// receives from `rhs`. `None` when `lhs` is a product and `rhs` does not have
+/// the same shape.
+pub(super) fn zip_assignment<'a, 'db>(
+    lhs: &'a MonoExpr<'db>,
+    rhs: &'a MonoExpr<'db>,
+    out: &mut Vec<(&'a MonoExpr<'db>, &'a MonoExpr<'db>)>,
+) -> Option<()> {
+    let Some(targets) = product_components(lhs) else {
+        out.push((lhs, rhs));
+        return Some(());
+    };
+    let values = product_components(rhs)?;
+    if targets.len() != values.len() {
+        return None;
+    }
+    for (target, value) in targets.iter().zip(values) {
+        zip_assignment(target, value, out)?;
+    }
+    Some(())
+}
+
+/// Whether `expr` is a product of assignment targets, as in `(x, y) = ...`.
+pub(super) fn is_product_lvalue(expr: &MonoExpr<'_>) -> bool {
+    product_components(expr).is_some()
+}
+
+/// The variables an assignment to `expr` writes: one root for a place, the
+/// roots of every component for a tuple of places. `None` when some component
+/// has no variable root.
+pub(super) fn lvalue_root_names(expr: &MonoExpr<'_>) -> Option<Vec<String>> {
+    match product_components(expr) {
+        Some(elems) => {
+            let mut names = Vec::new();
+            for elem in elems {
+                names.extend(lvalue_root_names(elem)?);
+            }
+            Some(names)
+        }
+        None => lvalue_root_name(expr).map(|name| vec![name]),
+    }
+}
+
 pub(super) fn collect_pat_binders(pat: &MonoPat<'_>, out: &mut FxHashSet<String>) {
     PatBinderCollector { out }.visit_pat(pat);
 }
