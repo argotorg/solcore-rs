@@ -1037,6 +1037,18 @@ fn compile_with_edited_library(
 const PAIR: &str = "        let b_sz: word = StorageSize.size(@b);
         return a_sz + b_sz;";
 
+/// The edits are written with `\n` line ends and the library may have been
+/// checked out with `\r\n` ones: a passage of several lines is still found.
+#[test]
+fn edits_of_the_library_find_a_passage_of_several_lines_in_crlf_text() {
+    let lf = format!("    function size() {{\n{PAIR}\n    }}\n");
+    let crlf = lf.replace('\n', "\r\n");
+    let edits: &[(&str, &str)] = &[(PAIR, "        return 0;")];
+    let expected = "    function size() {\n        return 0;\n    }\n";
+    assert_eq!(ethdebug_output::apply_edits(&lf, edits), expected);
+    assert_eq!(ethdebug_output::apply_edits(&crlf, edits), expected);
+}
+
 /// The instance for a product adds one to the sum: `b` is at 2 and `c` at 4. Only
 /// `a`, whose slot is the size of `()`, keeps a pointer.
 #[test]

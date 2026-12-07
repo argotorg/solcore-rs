@@ -771,6 +771,10 @@ fn origin_locates_the_condition_of_an_if_and_leaves_the_jumps_out_of_its_arms_un
         let (db, program) = lower_case(case);
         let repo = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
         let text = std::fs::read_to_string(repo.join(case).join("main.sol")).unwrap();
+        // The needles below span lines, which have `\n` line ends.
+        // `crates/sonatina/tests/fixtures/origin/.gitattributes` keeps a
+        // checkout from adding `\r`.
+        assert!(!text.contains('\r'), "{case} has CRLF line ends");
         let offset = |needle: &str| text.find(needle).unwrap();
         let whole_if_else = offset("if (x == uint256(1))")..offset("\n        if (r ==");
         let whole_if = offset("if (r == uint256(11))")..offset("\n        return r;");

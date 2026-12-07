@@ -125,6 +125,12 @@ fn run_calls(fixture: &str, contract: &str, calls: &[(&str, &[u64])]) -> Vec<Run
 fn compile_fixture(fixture: &str, explain: bool) -> (String, Output) {
     let dir = repo_root().join("tests/ethdebug").join(fixture);
     let text = std::fs::read_to_string(dir.join("main.sol")).unwrap();
+    // The tests look up multi-line passages of the text, which have `\n` line
+    // ends. `tests/ethdebug/.gitattributes` keeps a checkout from adding `\r`.
+    assert!(
+        !text.contains('\r'),
+        "{fixture}: the fixture has CRLF line ends; see tests/ethdebug/.gitattributes"
+    );
     let env: &[(&str, &str)] = if explain { &[EXPLAIN_MISSING] } else { &[] };
     let output = compile_with_env(&dir, &["--ethdebug"], env);
     (text, output)

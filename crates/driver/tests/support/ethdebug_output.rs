@@ -660,7 +660,17 @@ pub fn edited_std(label: &str, edits: &[(&str, &str)]) -> PathBuf {
     let dir = temp_dir(label);
     copy(&std_root(), &dir);
     let path = dir.join("std.sol");
-    let mut text = fs::read_to_string(&path).expect("read std.sol");
+    let text = fs::read_to_string(&path).expect("read std.sol");
+    fs::write(&path, apply_edits(&text, edits)).expect("write std.sol");
+    dir
+}
+
+/// `text` with `edits` applied, after its line ends are made `\n`: the edits are
+/// written with `\n` line ends, and a checkout may have given the library `\r\n`
+/// ones (Git for Windows, `core.autocrlf`). The compiler reads the result, so
+/// no offset in the text is compared with another one.
+pub fn apply_edits(text: &str, edits: &[(&str, &str)]) -> String {
+    let mut text = text.replace("\r\n", "\n");
     for (old, new) in edits {
         assert_eq!(
             text.matches(old).count(),
@@ -669,8 +679,7 @@ pub fn edited_std(label: &str, edits: &[(&str, &str)]) -> PathBuf {
         );
         text = text.replacen(old, new, 1);
     }
-    fs::write(&path, text).expect("write std.sol");
-    dir
+    text
 }
 
 /// The type that a variable's `type` member stands for: the entry of the
