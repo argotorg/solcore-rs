@@ -8,7 +8,7 @@ namespace Solcore.Evm
 
 open Solcore.Core (Word)
 
-/-- Includes the three object-level builtins recognized by the Yul evaluator. -/
+/-- Includes the object builtins of Yul: `datacopy` takes words, the other five a label. -/
 inductive Opcode where
   | add
   | addmod
@@ -94,6 +94,10 @@ inductive Opcode where
   | memoryguard
   | dataoffset
   | datasize
+  | datacopy
+  | setimmutable
+  | loadimmutable
+  | linkersymbol
   deriving DecidableEq, BEq, Repr
 
 def Opcode.ofName? : String → Option Opcode
@@ -189,12 +193,12 @@ def Opcode.arity : Opcode → Nat
   | .returndatasize | .selfbalance | .timestamp | .msize | .stop | .invalid | .gas => 0
   | .clz | .iszero | .not | .pop | .balance | .blobhash | .blockhash | .calldataload
   | .extcodesize | .extcodehash | .sload | .tload | .mload | .selfdestruct | .memoryguard
-  | .dataoffset | .datasize => 1
+  | .dataoffset | .datasize | .loadimmutable | .linkersymbol => 1
   | .add | .and | .byte | .div | .eq | .exp | .gt | .lt | .mod | .mul | .or | .sar | .sdiv
   | .sgt | .shl | .shr | .signextend | .slt | .smod | .sub | .xor | .mstore | .mstore8
   | .keccak256 | .sstore | .tstore | .log0 | .«return» | .revert => 2
   | .addmod | .mulmod | .mcopy | .calldatacopy | .codecopy | .returndatacopy | .log1
-  | .create => 3
+  | .create | .datacopy | .setimmutable => 3
   | .extcodecopy | .log2 | .create2 => 4
   | .log3 => 5
   | .log4 | .delegatecall | .staticcall => 6
@@ -204,8 +208,14 @@ def Opcode.arity : Opcode → Nat
 def Opcode.returnsWord : Opcode → Bool
   | .pop | .mstore | .mstore8 | .mcopy | .calldatacopy | .codecopy | .extcodecopy
   | .returndatacopy | .sstore | .tstore | .log0 | .log1 | .log2 | .log3 | .log4 | .stop
-  | .«return» | .revert | .invalid | .selfdestruct => false
+  | .«return» | .revert | .invalid | .selfdestruct | .datacopy | .setimmutable => false
   | _ => true
+
+/-- The operand that is a label, a string literal of any length, rather than a word. -/
+def Opcode.labelIndex? : Opcode → Option Nat
+  | .datasize | .dataoffset | .loadimmutable | .linkersymbol => some 0
+  | .setimmutable => some 1
+  | _ => none
 
 inductive Refusal where
   | wrongArity (expected actual : Nat)
@@ -214,7 +224,14 @@ inductive Refusal where
   | childCallUnavailable
   | creationUnavailable
   | accountLifecycleUnavailable
+  /-- The frame has no object view, or the operation was given words in place of its label. -/
   | objectLayoutUnavailable
+  /-- The frame's object view is malformed or is not the running code's. -/
+  | objectViewRejected (why : String)
+  | unknownObject (label : String)
+  /-- Neither a patch table nor a site in this section for the immutable. -/
+  | unknownImmutable (key : String)
+  | unboundLibrary (name : String)
   deriving DecidableEq, BEq, Repr
 
 inductive Result where

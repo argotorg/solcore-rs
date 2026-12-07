@@ -67,6 +67,7 @@ structure Footprint.Agrees (f : Footprint) (a b : State) : Prop where
   call : a.call = b.call
   block : a.block = b.block
   outside : a.outside = b.outside
+  objectView : a.objectView? = b.objectView?
 
 private theorem slots_eq {a b : Slots} (hs : a.storage = b.storage) (ht : a.transient = b.transient) :
     a = b := by cases a; cases b; congr

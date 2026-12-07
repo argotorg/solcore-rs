@@ -95,6 +95,10 @@ def Opcode.run (op : Opcode) (args : List Word) (s : State) : Result :=
   | .memoryguard, [a] => .next (some (Evm.memoryguard a s)) s
   | .dataoffset, [a] => Evm.dataoffset a s
   | .datasize, [a] => Evm.datasize a s
+  | .datacopy, [a, b, c] => Evm.datacopy a b c s
+  | .setimmutable, [_, _, _] => .refused .setimmutable .objectLayoutUnavailable
+  | .loadimmutable, [_] => .refused .loadimmutable .objectLayoutUnavailable
+  | .linkersymbol, [_] => .refused .linkersymbol .objectLayoutUnavailable
   | _, _ => .refused op (.wrongArity op.arity args.length)
 
 @[simp] theorem Opcode.run_gas (s : State) : Opcode.gas.run [] s =
