@@ -64,6 +64,10 @@ def intrinsicReason : String := "an intrinsic of the compiler, without a body"
 /-- The reason a body that uses such a function is left out. -/
 def intrinsicUseReason : String := "a use of an intrinsic of the compiler that has no body"
 
+/-- The reason a function that has an adt's name is left out. The two would share the
+loader's names and constants. -/
+def sharedNameReason : String := "an adt of the library has the same name"
+
 /-- What the names of a library and of the library under it stand for. -/
 structure Catalog where
   /-- Every definition with an identity of its own: adts, traits, impls, functions that are
@@ -84,6 +88,8 @@ structure Catalog where
   fieldNames : Std.HashMap String (List String) := {}
   /-- The functions without a body that the compiler gives their meaning by name. -/
   intrinsics : List String := []
+  /-- The functions left out because an adt of the library has the same name. -/
+  sharedNames : List String := []
   /-- The definitions without a signature, each with the reason. -/
   leftOut : Std.HashMap String String := {}
   /-- The modules of the library being read, each as its path with dots. -/
@@ -95,6 +101,9 @@ namespace Catalog
 /-- The identity of the definition `name`, which must be of kind `kind` and have a
 signature. -/
 def id (catalog : Catalog) (kind : Kind) (name : String) : D Resolved.DeclarationId :=
+  if kind == .function && catalog.sharedNames.contains name then
+    refuse s!"a use of the function {name}, which is left out: {sharedNameReason}"
+  else
   match catalog.ids[name]? with
   | none => bad s!"no definition is named {name}"
   | some (found, id) =>

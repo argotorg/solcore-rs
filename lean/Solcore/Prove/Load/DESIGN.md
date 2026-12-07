@@ -25,7 +25,10 @@ declaration IDs in document order across data types, traits, implementations,
 standalone functions and contracts. An implementation method has its
 implementation's ID and its index in that implementation. Missing references and
 malformed declarations are errors. An unsupported form leaves out the affected
-entry with a reason and preserves its allocated identity.
+entry with a reason and preserves its allocated identity. A standalone function
+with the name of an adt of its library, such as std's `uint8(w)` beside `uint8`,
+is left out with each body that calls it, and takes no identity: the two would
+share one name and one set of constants.
 
 The body reader numbers nodes in preorder and records each requirement at the
 node that owns it. Each statement carries the result type prescribed by

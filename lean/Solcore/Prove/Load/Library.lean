@@ -216,6 +216,9 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
       let definitionName ← stringField definition "name"
       if kind == .function && catalog.methodOf.contains definitionName then
         continue
+      if kind == .function && (catalog.ids[definitionName]?).any (·.1 == .data) then
+        catalog := { catalog with sharedNames := catalog.sharedNames ++ [definitionName] }
+        continue
       if catalog.ids.contains definitionName then
         bad s!"two definitions are named {definitionName}"
       let id : Resolved.DeclarationId := ⟨module, ids.size⟩
@@ -346,6 +349,10 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
     if catalog.methodOf.contains functionName then
       if stringIntrinsics.contains functionName then
         bad s!"{functionName}: a string intrinsic must be a standalone function"
+      continue
+    if catalog.sharedNames.contains functionName then
+      leftOut := leftOut.push
+        { name := functionName, what := Kind.function.word, reason := sharedNameReason }
       continue
     let read := readFunctionSignature catalog fuel function
     let checked : D ProgramFunctionSignature := match stringIntrinsics[functionName]? with
