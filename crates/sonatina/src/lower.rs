@@ -940,6 +940,27 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
     }
 
     fn assign(&mut self, lhs: &HullExpr<'db>, value: ValueId) -> Result<(), TranslationError> {
+        if let ExprKind::Pair(first, second) = &lhs.kind {
+            // A pair of targets takes the components of a value that is
+            // already computed, so the assignment is simultaneous.
+            let (first_ty, second_ty) = product_parts(&lhs.ty)?;
+            let target = self.module.lower_ty(&lhs.ty)?;
+            let value = self.coerce(value, target)?;
+            let first_ty = self.module.lower_ty(first_ty)?;
+            let index = self.index_value(0);
+            let first_value = self.fb.insert_inst(
+                ExtractValue::new(self.module.inst_set(), value, index),
+                first_ty,
+            );
+            let second_ty = self.module.lower_ty(second_ty)?;
+            let index = self.index_value(1);
+            let second_value = self.fb.insert_inst(
+                ExtractValue::new(self.module.inst_set(), value, index),
+                second_ty,
+            );
+            self.assign(first, first_value)?;
+            return self.assign(second, second_value);
+        }
         let (name, path) = assignment_path(lhs)?;
         let binding = self.lookup(name)?;
         let value = if path.is_empty() {

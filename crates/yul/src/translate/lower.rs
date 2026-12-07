@@ -11,11 +11,11 @@ use super::{
     TranslationError, Translator,
     asm::AsmScopes,
     location::{
-        Location, alloc_loc, con_lit, con_payload, copy_locs, flatten_lhs, flatten_rhs,
-        is_word_type, load_loc, lower_in_k_loc, normalize_loc, pad_to_size, pair_locs,
-        partition_allocs, size_of_loc, size_of_ty, zero_sized_type,
+        Location, alloc_loc, con_lit, con_payload, copy_locs, copy_reads_overwritten, flatten_lhs,
+        flatten_locs, flatten_rhs, is_word_type, load_loc, lower_in_k_loc, normalize_loc,
+        pad_to_size, pair_locs, partition_allocs, size_of_loc, size_of_ty, zero_sized_type,
     },
-    names::{LoweredCallee, canonical_word_lit, lower_callee, yul_fun_name},
+    names::{LoweredCallee, canonical_word_lit, lower_callee, stack_name, yul_fun_name},
     validate::render_strict_assembly_program,
 };
 use crate::ast::{Case, Code, Expr, Inner, Literal, Object, Program, Stmt};
@@ -555,7 +555,30 @@ impl<'db> Translator<'db> {
             return Ok(rhs_stmts);
         }
         lhs_stmts.extend(rhs_stmts);
-        lhs_stmts.extend(copy_locs(&lhs_loc, &rhs_loc)?);
+        if copy_reads_overwritten(&lhs_loc, &rhs_loc) {
+            // Read every source into a fresh slot first, so that the copy is a
+            // simultaneous assignment.
+            let mut saved = Vec::new();
+            for source in flatten_locs(&rhs_loc) {
+                if !matches!(source, Location::Stack(_) | Location::Named(_)) {
+                    // A constant or an empty location cannot be overwritten.
+                    saved.push(source);
+                    continue;
+                }
+                let slot = self.fresh_stack_loc();
+                let Location::Stack(index) = slot else {
+                    unreachable!("fresh_stack_loc returns a stack location")
+                };
+                lhs_stmts.push(Stmt::Let {
+                    names: vec![stack_name(index)],
+                    init: Some(load_loc(&source)?),
+                });
+                saved.push(slot);
+            }
+            lhs_stmts.extend(copy_locs(&lhs_loc, &Location::Seq(saved))?);
+        } else {
+            lhs_stmts.extend(copy_locs(&lhs_loc, &rhs_loc)?);
+        }
         Ok(lhs_stmts)
     }
 

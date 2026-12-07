@@ -28,9 +28,10 @@ use super::{
     },
     ident_text,
     known::{
-        KnownPatternBindings, MatchedArm, bool_expr, build_type_reg, int_expr, known_bool,
-        known_int, known_string, lvalue_root_name, match_arms_with, match_expr_arms_with,
-        match_known_patterns_with, pattern_bindings, pattern_from_known_expr, string_expr,
+        KnownPatternBindings, MatchedArm, bool_expr, build_type_reg, int_expr, is_product_lvalue,
+        known_bool, known_int, known_string, lvalue_root_names, match_arms_with,
+        match_expr_arms_with, match_known_patterns_with, pattern_bindings, pattern_from_known_expr,
+        string_expr, zip_assignment,
     },
     value::{
         BigInt, bitand_word, bitor_word, bitxor_word, not_word, shl_word, shr_word, word_div,
@@ -260,9 +261,11 @@ impl<'db> Visitor<'db> for StmtEffectsCollector<'_, 'db> {
                 return;
             }
             MonoStmtKind::Assign { lhs, .. } => {
-                if let Some(name) = lvalue_root_name(lhs) {
-                    if !self.locals.contains(&name) {
-                        self.effects.insert(name);
+                if let Some(names) = lvalue_root_names(lhs) {
+                    for name in names {
+                        if !self.locals.contains(&name) {
+                            self.effects.insert(name);
+                        }
                     }
                 } else {
                     self.invalidates_memory = true;
@@ -816,6 +819,16 @@ impl<'db> Evaluator<'db> {
                 let mut effects = lhs_effects;
                 effects.merge(rhs_effects);
                 self.invalidate_assigned_effects(&effects, &mut env, &mut comptime_env);
+                if target.is_none()
+                    && let Some(names) = lvalue_root_names(&lhs)
+                {
+                    // A tuple of places has no single target: every variable it
+                    // names is written, so none keeps a known value.
+                    for name in names {
+                        env.remove(&name);
+                        comptime_env.remove(&name);
+                    }
+                }
                 if let Some(id) = target {
                     let rhs_is_comptime = self.expr_is_comptime(&rhs, &comptime_env);
                     if self.expr_is_known_value(&rhs) || static_assignment {
@@ -3418,6 +3431,32 @@ impl<'db> Evaluator<'db> {
                             } else {
                                 comptime_env.remove(&id.name);
                             }
+                        }
+                    } else if is_product_lvalue(&lhs) {
+                        // A tuple of variables is assigned component by
+                        // component from values that were all read before the
+                        // first write. Any other shape is not folded.
+                        let mut parts = Vec::new();
+                        if zip_assignment(&lhs, &rhs, &mut parts).is_none()
+                            || !expr_is_pure(&rhs, &self.comptime_pure_funs)
+                        {
+                            return FoldOutcome::ReturnedUnknownAbort;
+                        }
+                        let mut writes = Vec::with_capacity(parts.len());
+                        for (target, value) in parts {
+                            let MonoExprKind::Var(id) = &target.kind else {
+                                return FoldOutcome::ReturnedUnknownAbort;
+                            };
+                            let is_comptime = self.expr_is_comptime(value, &comptime_env);
+                            writes.push((id.name.clone(), value.clone(), is_comptime));
+                        }
+                        for (name, value, is_comptime) in writes {
+                            if is_comptime {
+                                comptime_env.insert(name.clone());
+                            } else {
+                                comptime_env.remove(&name);
+                            }
+                            env.insert(name, value);
                         }
                     }
                 }
