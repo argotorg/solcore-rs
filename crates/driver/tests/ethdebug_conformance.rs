@@ -51,7 +51,8 @@ impl Counts {
 /// 2. The offsets of the instructions begin at 0, increase strictly, and are
 ///    exactly the instruction starts of an independent decode of the bytecode,
 ///    which ends where the code ends.
-/// 3. Every mnemonic is the name of the opcode at its offset in that decode.
+/// 3. Every mnemonic is the name of the opcode at its offset in that decode, and
+///    a PUSH has its immediate as the one argument, in hex.
 /// 4. An instruction's context holds a source range (pointing to a source file
 ///    or a compiler-generated `solcore:generated/<reason>` source) or neither,
 ///    never a `remark`, and nothing else but variables, an `invoke` on a
@@ -185,6 +186,23 @@ fn check_programs(name: &str, output: &Output, counts: &mut Counts) -> Vec<Value
                     immediate_len(expected.opcode),
                     "{what}: the immediate of the opcode at {offset} is cut off"
                 );
+                // The immediate of a PUSH is its one argument, as hex; any other opcode
+                // has none.
+                let arguments = instruction["operation"].get("arguments");
+                if expected.immediate.is_empty() {
+                    assert_eq!(arguments, None, "{what}: {instruction}");
+                } else {
+                    let hex: String = expected
+                        .immediate
+                        .iter()
+                        .map(|byte| format!("{byte:02x}"))
+                        .collect();
+                    assert_eq!(
+                        arguments,
+                        Some(&serde_json::json!([format!("0x{hex}")])),
+                        "{what}: {instruction}"
+                    );
+                }
 
                 // 4. Contexts.
                 let context = instruction["context"]

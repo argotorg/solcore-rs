@@ -172,6 +172,9 @@ different source locations. `--bin` writes the bytecode alone, at the level that
 
 What the programs describe:
 
+- Instructions. One entry for each opcode, with its offset and mnemonic and, for
+  `PUSH1` to `PUSH32`, the immediate as the one argument of the operation, in
+  hex (`"arguments": ["0x60"]`).
 - Source locations. Each instruction carries the range of source text it was
   compiled from, as byte offsets into the contents in `ethdebug_compilation.json`.
   Code that the compiler generated (entry code, storage helpers, derived

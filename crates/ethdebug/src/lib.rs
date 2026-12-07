@@ -325,13 +325,7 @@ fn pointer_json(pointer: &Pointer) -> Value {
             Value::Object(out)
         }
         Pointer::Virtual { bytes } => {
-            use fmt::Write;
-            let mut expression = String::with_capacity(2 + 2 * bytes.len());
-            expression.push_str("0x");
-            for byte in bytes {
-                let _ = write!(&mut expression, "{byte:02x}");
-            }
-            json!({"location": "virtual", "expression": expression})
+            json!({"location": "virtual", "expression": hex_literal(bytes)})
         }
         Pointer::Template(name) => json!({ "template": name }),
     }
@@ -408,9 +402,20 @@ pub fn program_json(program: &Program<'_>, sources: &[Source<'_>]) -> Result<Val
             range += 1;
         }
         let opcode = program.code[pc];
+        let mut operation = json!({ "mnemonic": mnemonic(opcode) });
+        // The immediate of a PUSH is the one argument of the operation, as the hex
+        // of its bytes (`instruction.operation.arguments`). A PUSH that the code
+        // region cuts off has none, as the bytes that are missing are not known.
+        if let Some(immediate) = program
+            .code
+            .get(pc + 1..pc + 1 + push_data_len(opcode))
+            .filter(|immediate| !immediate.is_empty())
+        {
+            operation["arguments"] = json!([hex_literal(immediate)]);
+        }
         let mut instruction = json!({
             "offset": pc,
-            "operation": { "mnemonic": mnemonic(opcode) },
+            "operation": operation,
         });
         let mut context = Map::new();
         match &program.ranges[range].context {
@@ -676,6 +681,17 @@ fn check_source(sources: &[Source<'_>], id: u32, offset: u32, length: u32) -> Re
     Ok(())
 }
 
+/// The bytes as a `0x`-prefixed hex literal with two digits for each byte.
+fn hex_literal(bytes: &[u8]) -> String {
+    use fmt::Write;
+    let mut literal = String::with_capacity(2 + 2 * bytes.len());
+    literal.push_str("0x");
+    for byte in bytes {
+        let _ = write!(&mut literal, "{byte:02x}");
+    }
+    literal
+}
+
 /// Number of immediate bytes that follow `opcode` (PUSH1 to PUSH32).
 fn push_data_len(opcode: u8) -> usize {
     match opcode {
@@ -740,7 +756,8 @@ mod tests {
         source(3, "std/std.sol", "abc"),
     ];
 
-    /// PUSH1 1, PUSH0, SSTORE, STOP, and a PUSH2 whose immediate is cut off.
+    /// PUSH1 1, PUSH0, SSTORE, STOP, and a PUSH2 whose immediate is cut off. The
+    /// PUSH1 has the argument `0x01`; the cut-off PUSH2 has none.
     const CODE: [u8; 6] = [0x60, 0x01, 0x5f, 0x55, 0x00, 0x61];
 
     fn range(start: u32, end: u32, context: Context) -> Range {
@@ -801,7 +818,7 @@ mod tests {
                 },
                 "environment": "call",
                 "instructions": [
-                    {"offset": 0, "operation": {"mnemonic": "PUSH1"},
+                    {"offset": 0, "operation": {"mnemonic": "PUSH1", "arguments": ["0x01"]},
                      "context": {"code": {"source": {"id": "0"}, "range": {"offset": 4, "length": 2}}}},
                     {"offset": 2, "operation": {"mnemonic": "PUSH0"},
                      "context": {"code": {"source": {"id": "0"}, "range": {"offset": 4, "length": 2}}}},
