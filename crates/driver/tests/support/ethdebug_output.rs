@@ -355,6 +355,15 @@ pub fn type_ids(value: &Value, found: &mut Vec<String>) {
     }
 }
 
+/// The number that a source id stands for. The ids are strings in the documents;
+/// the compiler numbers its sources, so each is the decimal text of a number.
+pub fn source_number(id: &Value) -> u64 {
+    id.as_str()
+        .expect("a string source id")
+        .parse()
+        .expect("a numeric source id")
+}
+
 /// A source range of a document: `{"source": {"id": n}, "range": {"offset": o,
 /// "length": l}}`, which a code context, a declaration and the definition of a
 /// contract all use.
@@ -369,7 +378,7 @@ pub fn source_ranges(value: &Value, found: &mut Vec<SourceRange>) {
         Value::Object(object) => {
             if let (Some(source), Some(range)) = (object.get("source"), object.get("range")) {
                 found.push(SourceRange {
-                    source: source["id"].as_u64().expect("a numeric source id"),
+                    source: source_number(&source["id"]),
                     offset: range["offset"].as_u64().expect("a numeric offset"),
                     length: range["length"].as_u64().expect("a numeric length"),
                 });

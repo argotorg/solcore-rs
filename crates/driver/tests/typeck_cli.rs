@@ -1716,7 +1716,8 @@ fn cli_attributes_cross_file_add_in_creation_and_runtime() {
             .find(|source| source["path"] == name)
             .expect(name);
         assert_eq!(entry["contents"], contents);
-        entry["id"].as_u64().expect("numeric source ID")
+        assert!(entry["id"].is_string(), "a source id is a string");
+        entry["id"].clone()
     };
     let main_id = source("main.sol", main);
     let ops_id = source("ops.sol", ops);

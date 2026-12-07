@@ -688,8 +688,12 @@ mod tests {
     fn resolved(table: &TypeTable<'_>, value: &Value) -> Value {
         match value {
             Value::Object(object) => {
-                if let (1, Some(Value::String(id))) = (object.len(), object.get("id")) {
-                    let n: usize = id[1..].parse().unwrap();
+                // A type id is `t<N>`; a source id is also a string and is left as it is.
+                if let (1, Some(Value::String(id))) = (object.len(), object.get("id"))
+                    && let Some(n) = id
+                        .strip_prefix('t')
+                        .and_then(|rest| rest.parse::<usize>().ok())
+                {
                     return resolved(table, &table.descs[n].to_json());
                 }
                 Value::Object(

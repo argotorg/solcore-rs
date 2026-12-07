@@ -150,8 +150,8 @@ For a contract `C` the directory receives:
 - `C.bin` and `C.bin-runtime`: the creation and runtime bytecode as hex.
 - `C_ethdebug.json` and `C_ethdebug-runtime.json`: the ETHDebug programs for the
   creation code and the runtime code, with one entry per instruction.
-- `ethdebug_compilation.json`: the compiler, the source files with their ids,
-  paths and contents, and a compilation id.
+- `ethdebug_compilation.json`: the compiler, the source files with their ids
+  (strings, `"0"`, `"1"` and so on), paths and contents, and a compilation id.
 - `ethdebug_resources.json`: the compilation, and the type objects and pointer
   templates that the programs refer to by name.
 

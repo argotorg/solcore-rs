@@ -138,7 +138,7 @@ impl Definition {
         if let Some((source, offset, length)) = self.location {
             out.insert(
                 "location".to_owned(),
-                json!({ "source": { "id": source }, "range": { "offset": offset, "length": length } }),
+                json!({ "source": { "id": source.to_string() }, "range": { "offset": offset, "length": length } }),
             );
         }
         Value::Object(out)
@@ -330,7 +330,7 @@ mod tests {
                 "label": "Shape",
                 "definition": {
                     "name": "Shape",
-                    "location": { "source": { "id": 0 }, "range": { "offset": 64, "length": 71 } },
+                    "location": { "source": { "id": "0" }, "range": { "offset": 64, "length": 71 } },
                 },
                 "cases": [
                     { "name": "Dot", "discriminant": 0,

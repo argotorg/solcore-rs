@@ -222,7 +222,7 @@ pub fn compilation_json(compilation: &Compilation<'_>) -> Value {
         .iter()
         .map(|source| {
             json!({
-                "id": source.id,
+                "id": source.id.to_string(),
                 "path": source.path,
                 "contents": source.contents,
                 "language": source.language,
@@ -610,7 +610,7 @@ fn check_calls(program: &Program<'_>, sources: &[Source<'_>]) -> Result<(), Erro
 }
 
 fn source_range(source: u32, offset: u32, length: u32) -> Value {
-    json!({ "source": { "id": source }, "range": { "offset": offset, "length": length } })
+    json!({ "source": { "id": source.to_string() }, "range": { "offset": offset, "length": length } })
 }
 
 fn check_ranges(ranges: &[Range], code_len: usize, sources: &[Source<'_>]) -> Result<(), Error> {
@@ -797,19 +797,19 @@ mod tests {
                 "compilation": {"id": "solcore-1"},
                 "contract": {
                     "name": "C",
-                    "definition": {"source": {"id": 0}, "range": {"offset": 2, "length": 5}},
+                    "definition": {"source": {"id": "0"}, "range": {"offset": 2, "length": 5}},
                 },
                 "environment": "call",
                 "instructions": [
                     {"offset": 0, "operation": {"mnemonic": "PUSH1"},
-                     "context": {"code": {"source": {"id": 0}, "range": {"offset": 4, "length": 2}}}},
+                     "context": {"code": {"source": {"id": "0"}, "range": {"offset": 4, "length": 2}}}},
                     {"offset": 2, "operation": {"mnemonic": "PUSH0"},
-                     "context": {"code": {"source": {"id": 0}, "range": {"offset": 4, "length": 2}}}},
+                     "context": {"code": {"source": {"id": "0"}, "range": {"offset": 4, "length": 2}}}},
                     {"offset": 3, "operation": {"mnemonic": "SSTORE"},
                      "context": {"remark": "generated: entry"}},
                     {"offset": 4, "operation": {"mnemonic": "STOP"}},
                     {"offset": 5, "operation": {"mnemonic": "PUSH2"},
-                     "context": {"code": {"source": {"id": 3}, "range": {"offset": 0, "length": 3}}}},
+                     "context": {"code": {"source": {"id": "3"}, "range": {"offset": 0, "length": 3}}}},
                 ],
             })
         );
@@ -912,8 +912,8 @@ mod tests {
             "compiler": {"name": "solcore", "version": "0.1.0"},
             "settings": {"ethdebugTypes": TYPES_DRAFT},
             "sources": [
-                {"id": 0, "path": "main.sol", "contents": "0123456789", "language": "Core Solidity"},
-                {"id": 3, "path": "std/std.sol", "contents": "abc", "language": "Core Solidity"},
+                {"id": "0", "path": "main.sol", "contents": "0123456789", "language": "Core Solidity"},
+                {"id": "3", "path": "std/std.sol", "contents": "abc", "language": "Core Solidity"},
             ],
         });
         assert_eq!(compilation_json(&compilation), expected);
@@ -1037,13 +1037,13 @@ mod tests {
         assert_eq!(
             instructions[0]["context"],
             json!({
-                "code": {"source": {"id": 0}, "range": {"offset": 4, "length": 2}},
+                "code": {"source": {"id": "0"}, "range": {"offset": 4, "length": 2}},
                 "variables": [{"identifier": "count", "type": ty, "pointer": pointer}],
             })
         );
         assert_eq!(
             instructions[1]["context"],
-            json!({"code": {"source": {"id": 0}, "range": {"offset": 4, "length": 2}}})
+            json!({"code": {"source": {"id": "0"}, "range": {"offset": 4, "length": 2}}})
         );
         assert!(instructions[4].get("context").is_none());
         assert_eq!(
@@ -1061,7 +1061,7 @@ mod tests {
             json["context"],
             json!({"variables": [{
                 "identifier": "count",
-                "declaration": {"source": {"id": 0}, "range": {"offset": 1, "length": 5}},
+                "declaration": {"source": {"id": "0"}, "range": {"offset": 1, "length": 5}},
                 "type": ty,
                 "pointer": pointer,
             }]})
@@ -1181,10 +1181,10 @@ mod tests {
         assert_eq!(
             instructions[0]["context"],
             json!({
-                "code": {"source": {"id": 0}, "range": {"offset": 4, "length": 2}},
+                "code": {"source": {"id": "0"}, "range": {"offset": 4, "length": 2}},
                 "invoke": {
                     "identifier": "f",
-                    "declaration": {"source": {"id": 0}, "range": {"offset": 1, "length": 3}},
+                    "declaration": {"source": {"id": "0"}, "range": {"offset": 1, "length": 3}},
                     "activation": "f#0",
                     "jump": true,
                 },
@@ -1217,7 +1217,7 @@ mod tests {
         assert_eq!(
             json["instructions"][2]["context"]["invoke"],
             json!({
-                "declaration": {"source": {"id": 0}, "range": {"offset": 2, "length": 3}},
+                "declaration": {"source": {"id": "0"}, "range": {"offset": 2, "length": 3}},
                 "activation": "lambda#0",
                 "jump": true,
             })

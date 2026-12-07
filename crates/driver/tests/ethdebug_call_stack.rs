@@ -70,7 +70,7 @@ use serde_json::Value;
 mod ethdebug_output;
 
 use ethdebug_output::{
-    Exit, Output, Step, call_data, compile, execute_allowing_reverts, repo_root,
+    Exit, Output, Step, call_data, compile, execute_allowing_reverts, repo_root, source_number,
 };
 
 const STOP: u8 = 0x00;
@@ -103,7 +103,7 @@ struct Named {
 /// A source range `{"source": {"id"}, "range": {"offset", "length"}}`.
 fn range_of(value: &Value) -> Option<SourceRange> {
     Some((
-        value["source"]["id"].as_u64()?,
+        value["source"]["id"].as_str()?.parse().ok()?,
         value["range"]["offset"].as_u64()?,
         value["range"]["length"].as_u64()?,
     ))
@@ -135,7 +135,7 @@ impl Document {
                 .iter()
                 .map(|source| {
                     (
-                        source["id"].as_u64().unwrap(),
+                        source_number(&source["id"]),
                         source[name].as_str().unwrap().to_owned(),
                     )
                 })

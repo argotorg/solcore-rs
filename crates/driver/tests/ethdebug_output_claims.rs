@@ -86,7 +86,7 @@ fn generated_code_points_to_a_synthetic_source() {
         programs.lock().unwrap().push(case.name.clone());
         let output = compile(&case.dir, &["--ethdebug"]);
         let compilation = output.compilation();
-        let generated_by_id: std::collections::BTreeMap<u64, String> = compilation["sources"]
+        let generated_by_id: std::collections::BTreeMap<String, String> = compilation["sources"]
             .as_array()
             .unwrap()
             .iter()
@@ -104,7 +104,7 @@ fn generated_code_points_to_a_synthetic_source() {
                     "{}: contents of `{path}`",
                     case.name
                 );
-                Some((source["id"].as_u64().unwrap(), reason.to_owned()))
+                Some((source["id"].as_str().unwrap().to_owned(), reason.to_owned()))
             })
             .collect();
         for contract in output.contracts() {
@@ -116,10 +116,10 @@ fn generated_code_points_to_a_synthetic_source() {
                         "{}: unexpected remark: {instruction}",
                         case.name
                     );
-                    let Some(source_id) = context["code"]["source"]["id"].as_u64() else {
+                    let Some(source_id) = context["code"]["source"]["id"].as_str() else {
                         continue;
                     };
-                    if let Some(reason) = generated_by_id.get(&source_id) {
+                    if let Some(reason) = generated_by_id.get(source_id) {
                         seen.lock().unwrap().insert(reason.clone());
                     }
                 }

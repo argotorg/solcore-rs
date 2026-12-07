@@ -18,7 +18,7 @@ mod ethdebug_schemas;
 
 use ethdebug_output::{
     Output, cases, compile, decode, for_each_in_parallel, immediate_len, opcode_name,
-    source_ranges, type_ids,
+    source_number, source_ranges, type_ids,
 };
 use ethdebug_schemas::{PinnedSchemas, SchemaSet};
 
@@ -136,7 +136,7 @@ fn check_programs(name: &str, output: &Output, counts: &mut Counts) -> Vec<Value
         .iter()
         .map(|source| {
             (
-                source["id"].as_u64().unwrap(),
+                source_number(&source["id"]),
                 source["contents"].as_str().unwrap(),
             )
         })
@@ -150,7 +150,7 @@ fn check_programs(name: &str, output: &Output, counts: &mut Counts) -> Vec<Value
                 .as_str()
                 .is_some_and(|path| path.starts_with("solcore:generated/"))
         })
-        .map(|source| source["id"].as_u64().unwrap())
+        .map(|source| source_number(&source["id"]))
         .collect();
     let mut all = Vec::new();
     for contract in output.contracts() {
@@ -232,7 +232,7 @@ fn check_programs(name: &str, output: &Output, counts: &mut Counts) -> Vec<Value
                 counts.instructions += 1;
                 match context.get("code") {
                     Some(code) => {
-                        let source_id = code["source"]["id"].as_u64().unwrap();
+                        let source_id = source_number(&code["source"]["id"]);
                         if generated_sources.contains(&source_id) {
                             counts.with_generated += 1;
                         } else {

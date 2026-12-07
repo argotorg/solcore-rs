@@ -34,7 +34,9 @@ use revm::primitives::U256;
 #[path = "support/ethdebug_output.rs"]
 mod ethdebug_output;
 
-use ethdebug_output::{CALLER, Output, Step, call_data, compile_with_env, execute, repo_root};
+use ethdebug_output::{
+    CALLER, Output, Step, call_data, compile_with_env, execute, repo_root, source_number,
+};
 
 /// Where a variable's pointer locates its bytes.
 #[derive(Clone, Debug)]
@@ -158,7 +160,7 @@ fn run_calls_from(
                 .as_str()
                 .is_some_and(|path| path.starts_with("solcore:generated/"))
         })
-        .map(|source| source["id"].as_u64().unwrap())
+        .map(|source| source_number(&source["id"]))
         .collect();
     let main_id = output.source_id("main.sol");
 
@@ -167,7 +169,9 @@ fn run_calls_from(
         let is_jumpdest = instruction["operation"]["mnemonic"] == "JUMPDEST";
         let context = &instruction["context"];
         let code = &context["code"];
-        let source = code["source"]["id"].as_u64();
+        let source = code["source"]["id"]
+            .as_str()
+            .map(|_| source_number(&code["source"]["id"]));
         let generated = source.is_some_and(|id| generated_sources.contains(&id));
         let code = (code["source"]["id"] == main_id).then(|| {
             (
@@ -267,7 +271,7 @@ fn run_calls_from(
             text: text.to_owned(),
             instructions: Rc::clone(&instructions),
             missing: Rc::clone(&missing),
-            main: main_id.as_u64().unwrap(),
+            main: source_number(&main_id),
             steps,
             stored,
         })
@@ -2448,7 +2452,8 @@ fn read_missing(
             let declaration = &binding["declaration"];
             MissingBinding {
                 name: binding["identifier"].as_str().unwrap().to_owned(),
-                declaration: (declaration[0] == *main_id).then(|| declaration[1].as_u64().unwrap()),
+                declaration: (declaration[0].as_u64() == Some(source_number(main_id)))
+                    .then(|| declaration[1].as_u64().unwrap()),
             }
         });
         let reason = reasons[row[3].as_u64().unwrap() as usize]
