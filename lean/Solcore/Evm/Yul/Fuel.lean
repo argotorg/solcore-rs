@@ -82,6 +82,19 @@ private theorem ready_opcode (op : Opcode) (p : Values) (env : Functions) :
   change Ready (opcodeResult (op.run p.1 p.2))
   cases op.run p.1 p.2 <;> trivial
 
+private theorem ready_object (callee : Callee) (label : String) (ws : List Word) (s : State) :
+    Ready (invokeObject callee label ws s) := by
+  cases callee with
+  | opcode op =>
+    change Ready (opcodeResult (op.runSymbol label ws s))
+    cases op.runSymbol label ws s <;> trivial
+  | function => trivial
+
+/-- An operand list that is not a labelled builtin's is refused. -/
+local macro "object_refused" : tactic =>
+  `(tactic| (rw [Args.evalObject.eq_3 _ _ _ _ (by intro _ h; cases h)
+    (by intro _ _ _ h; cases h)]; trivial))
+
 mutual
   private theorem expr_ready (e : Expr) (env : Functions) (f : Frame) (h : e.straight) :
       Ready (e.eval env f) := by
@@ -93,7 +106,7 @@ mutual
       | opcode op =>
         rw [Expr.eval.eq_3]
         split
-        · apply ready_opcode
+        · exact object_ready es env f _ h
         · exact ready_bind (args_ready es env f h) fun _ => ready_opcode ..
   private theorem args_ready (es : Args) (env : Functions) (f : Frame) (h : es.straight) :
       Ready (es.eval env f) := by
@@ -108,6 +121,43 @@ mutual
       apply ready_one
       intros
       trivial
+  /-- A labelled builtin's operands are straight when its arguments are. -/
+  private theorem object_ready (es : Args) (env : Functions) (f : Frame) (c : Callee)
+      (h : es.straight) : Ready (es.evalObject env f c) := by
+    cases es with
+    | nil => object_refused
+    | cons base rest =>
+      cases rest with
+      | nil =>
+        cases base with
+        | lit l => cases l with
+          | string => exact ready_object ..
+          | word => object_refused
+        | var | call => object_refused
+      | cons middle rest =>
+        cases rest with
+        | nil => cases middle <;> object_refused
+        | cons value rest =>
+          cases rest with
+          | cons => cases middle <;> object_refused
+          | nil =>
+            cases middle with
+            | var | call => object_refused
+            | lit l => cases l with
+              | word => object_refused
+              | string label =>
+                obtain ⟨hb, _, hv, _⟩ : base.straight ∧ true ∧ value.straight ∧ true := by
+                  simpa [Args.straight, Expr.straight] using h
+                rw [Args.evalObject.eq_2]
+                apply ready_bind (expr_ready value env f hv)
+                intro
+                apply ready_one
+                intro _ s
+                apply ready_bind (expr_ready base env { f with state := s } hb)
+                intro
+                apply ready_one
+                intros
+                exact ready_object ..
 end
 
 private theorem ready_scope (b : Block) (env : Functions) (f : Frame)

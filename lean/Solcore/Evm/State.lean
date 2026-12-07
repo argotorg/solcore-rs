@@ -1,4 +1,5 @@
 import Solcore.Core.Primitive
+import Solcore.Evm.ObjectView
 
 /-!
 # The EVM state of source-level assembly
@@ -160,6 +161,9 @@ structure State where
   /-- Slots of addresses other than the executing account. -/
   otherSlots : Word → Slots := fun _ => {}
   outside : Outside := {}
+  /-- The linked artifact of the running code, which only the object builtins read. A frame
+  has none unless its runner attaches one, and no opcode changes it. -/
+  objectView? : Option ObjectView := none
 
 instance : Inhabited Block := ⟨{}⟩
 
