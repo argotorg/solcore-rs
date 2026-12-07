@@ -81,7 +81,10 @@ The user project in `examples/erc20` imports its generated `Sol.Main` and suppli
 its fields, state updates and method specifications. `Returns.atEntry` and
 `Reverts.atEntry` give the every-run forms using the load's `faultCatalog`,
 frame admission and argument admission. `Tactic/Test/SecondContract.lean`
-gives a field-read proof over Ownable.
+gives a field-read proof over Ownable. `solcore_function_frame L A` and
+`solcore_method_frame L I M T D k` (`Tactic/Frame.lean`) give the frame of a body
+prepared from library `L`, so a proofs project of any library lifts its laws the same
+way; `Tactic/Test/Frame.lean` uses them over the shipped std.
 
 `solcore_prepare` also prepares a builtin Int implementation's `fromInteger`
 body directly, with the context specified by `FromIntegerMethodSelected`.
