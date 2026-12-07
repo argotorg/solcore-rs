@@ -379,7 +379,11 @@ directory. Without network access the validation is skipped with a message;
 A default `cargo test` compares the bytecode with and without `--ethdebug` for
 ten programs of `tests/e2e`. The comparison of every program of `tests/e2e` and
 `tests/ethdebug` takes minutes and is ignored by default:
-`cargo test -p solcore-driver --test ethdebug_storage_corpus -- --ignored`.
+`cargo test -p solcore-driver --test ethdebug -- --ignored storage_corpus::`.
+The check that the Yul output carries no debug information takes three
+programs of `tests/ethdebug` and the inline programs by default; the ignored
+test `every_program_has_yul_output_without_debug_information` takes every
+program.
 
 ## Formatting Solcore
 

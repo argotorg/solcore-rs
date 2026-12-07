@@ -66,8 +66,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use revm::primitives::U256;
 use serde_json::Value;
 
-#[path = "support/ethdebug_output.rs"]
-mod ethdebug_output;
+use crate::ethdebug_output;
 
 use ethdebug_output::{
     Exit, Output, Step, call_data, compile, execute_allowing_reverts, repo_root, source_number,
@@ -1071,6 +1070,22 @@ fn percent(part: usize, whole: usize) -> String {
 /// contexts of the program describe the stack of the running code.
 #[test]
 fn the_call_stack_that_the_contexts_describe_is_the_stack_of_the_running_code() {
+    // The programs are compiled side by side; the runs that follow need none of
+    // them again.
+    ethdebug_output::for_each_in_parallel(
+        ENTRIES
+            .iter()
+            .map(|entry| entry.fixture)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect(),
+        |fixture| {
+            compile(
+                &repo_root().join("tests/ethdebug").join(fixture),
+                &["--ethdebug"],
+            );
+        },
+    );
     for entry in ENTRIES {
         let label = format!("{} {}", entry.fixture, entry.contract);
         let run = run(entry);

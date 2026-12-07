@@ -25,8 +25,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use revm::primitives::U256;
 use serde_json::Value;
 
-#[path = "support/ethdebug_output.rs"]
-mod ethdebug_output;
+use crate::ethdebug_output;
 
 use ethdebug_output::{
     call_data, compile, execute, fixtures, for_each_in_parallel, repo_root, resolve_type,

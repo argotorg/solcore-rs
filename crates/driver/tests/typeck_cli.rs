@@ -998,9 +998,7 @@ fn cli_emits_bytecode_and_ethdebug_files() {
         "driver failed\nstderr:\n{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let debug = ethdebug_output::Output {
-        dir: debug_dir.clone(),
-    };
+    let debug = ethdebug_output::Output::read(&debug_dir);
     for file in ["C.bin", "C.bin-runtime"] {
         assert!(debug_dir.join(file).is_file(), "{file}");
     }
@@ -1140,7 +1138,7 @@ fn cli_ethdebug_files_validate_against_pinned_schemas() {
 }
 
 /// `tests/ethdebug/storage-fields` compiled with `--ethdebug`, and its text.
-fn storage_fields() -> (ethdebug_output::Output, String) {
+fn storage_fields() -> (std::sync::Arc<ethdebug_output::Output>, String) {
     let dir = ethdebug_output::repo_root().join("tests/ethdebug/storage-fields");
     let text = fs::read_to_string(dir.join("main.sol")).unwrap();
     (ethdebug_output::compile(&dir, &["--ethdebug"]), text)
@@ -1620,9 +1618,7 @@ fn cli_ethdebug_describes_the_standalone_entry() {
             String::from_utf8_lossy(&result.stderr)
         );
     }
-    let debug = ethdebug_output::Output {
-        dir: dir.join("debug"),
-    };
+    let debug = ethdebug_output::Output::read(&dir.join("debug"));
     let compilation = debug.compilation();
     for (extension, suffix, environment) in
         [("bin", "", "create"), ("bin-runtime", "-runtime", "call")]
@@ -1705,7 +1701,7 @@ fn cli_attributes_cross_file_add_in_creation_and_runtime() {
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    let debug = ethdebug_output::Output { dir: out.clone() };
+    let debug = ethdebug_output::Output::read(&out);
     let compilation = debug.compilation();
     assert_eq!(debug.resources()["compilation"], compilation);
     let source = |name: &str, contents: &str| {

@@ -9,12 +9,8 @@ use std::{
 
 use serde_json::Value;
 
-#[path = "support/ethdebug_output.rs"]
-mod ethdebug_output;
-// The Released schema set is for the tests that compare it with the draft types.
-#[allow(dead_code)]
-#[path = "support/ethdebug_schemas.rs"]
-mod ethdebug_schemas;
+use crate::ethdebug_output;
+use crate::ethdebug_schemas;
 
 use ethdebug_output::{
     Output, cases, compile, decode, for_each_in_parallel, immediate_len, opcode_name,

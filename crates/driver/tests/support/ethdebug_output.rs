@@ -10,9 +10,11 @@
 #![allow(dead_code)]
 
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
     process::Command,
+    sync::{Arc, Mutex, OnceLock},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -180,7 +182,11 @@ impl Drop for Case {
 
 /// Runs the driver in `source_dir` on `main.sol` with `flags`, writing to a new
 /// output directory. Panics with the driver's stderr when it fails.
-pub fn compile(source_dir: &Path, flags: &[&str]) -> Output {
+///
+/// The result is shared: a program that is compiled with the same flags again,
+/// in this test or another test of the same binary, is not compiled again.
+/// [`compile_fresh`] is for a test that compiles on purpose more than once.
+pub fn compile(source_dir: &Path, flags: &[&str]) -> Arc<Output> {
     try_compile(source_dir, flags).unwrap_or_else(|stderr| {
         panic!(
             "driver failed on {}\nstderr:\n{stderr}",
@@ -190,27 +196,71 @@ pub fn compile(source_dir: &Path, flags: &[&str]) -> Output {
 }
 
 /// Like [`compile`], with the driver's stderr as the error when it fails.
-pub fn try_compile(source_dir: &Path, flags: &[&str]) -> Result<Output, String> {
-    try_compile_with_std(source_dir, flags, &std_root())
+pub fn try_compile(source_dir: &Path, flags: &[&str]) -> Result<Arc<Output>, String> {
+    try_compile_shared(source_dir, flags, &[])
 }
 
-/// Like [`try_compile`], with the standard library at `std_root`.
+/// Like [`compile`], with the environment variables `env` set for the driver.
+pub fn compile_with_env(source_dir: &Path, flags: &[&str], env: &[(&str, &str)]) -> Arc<Output> {
+    try_compile_shared(source_dir, flags, env).unwrap_or_else(|stderr| {
+        panic!(
+            "driver failed on {}\nstderr:\n{stderr}",
+            source_dir.display()
+        )
+    })
+}
+
+/// Like [`compile`], and each call runs the driver. For the test of a property
+/// of two runs, such as the same output from the same input.
+pub fn compile_fresh(source_dir: &Path, flags: &[&str]) -> Output {
+    try_compile_with_env(source_dir, flags, &std_root(), &[]).unwrap_or_else(|stderr| {
+        panic!(
+            "driver failed on {}\nstderr:\n{stderr}",
+            source_dir.display()
+        )
+    })
+}
+
+type Compiled = Arc<OnceLock<Result<Arc<Output>, String>>>;
+
+/// The compilations of this process, by what they depend on: the text of the
+/// files of the source directory, the flags and the environment. A second
+/// request for one waits for the first run and gets its result.
+static SHARED: Mutex<BTreeMap<String, Compiled>> = Mutex::new(BTreeMap::new());
+
+fn try_compile_shared(
+    source_dir: &Path,
+    flags: &[&str],
+    env: &[(&str, &str)],
+) -> Result<Arc<Output>, String> {
+    let mut key = format!("{flags:?} {env:?}");
+    let mut files: Vec<PathBuf> = fs::read_dir(source_dir)
+        .unwrap_or_else(|error| panic!("{}: {error}", source_dir.display()))
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file())
+        .collect();
+    files.sort();
+    for file in files {
+        key.push_str(&format!(
+            "\n{}\n{}",
+            file.file_name().unwrap().to_string_lossy(),
+            fs::read_to_string(&file).unwrap_or_default()
+        ));
+    }
+    let compiled = SHARED.lock().unwrap().entry(key).or_default().clone();
+    compiled
+        .get_or_init(|| try_compile_with_env(source_dir, flags, &std_root(), env).map(Arc::new))
+        .clone()
+}
+
+/// Like [`try_compile`], with the standard library at `std_root`. Each call runs
+/// the driver.
 pub fn try_compile_with_std(
     source_dir: &Path,
     flags: &[&str],
     std_root: &Path,
 ) -> Result<Output, String> {
     try_compile_with_env(source_dir, flags, std_root, &[])
-}
-
-/// Like [`compile`], with the environment variables `env` set for the driver.
-pub fn compile_with_env(source_dir: &Path, flags: &[&str], env: &[(&str, &str)]) -> Output {
-    try_compile_with_env(source_dir, flags, &std_root(), env).unwrap_or_else(|stderr| {
-        panic!(
-            "driver failed on {}\nstderr:\n{stderr}",
-            source_dir.display()
-        )
-    })
 }
 
 /// Like [`try_compile_with_std`], with the environment variables `env` set for
@@ -233,7 +283,8 @@ pub fn try_compile_with_env(
         .envs(env.iter().copied())
         .output()
         .expect("run driver");
-    let output = Output { dir };
+    let output = Output::read(&dir);
+    let _ = fs::remove_dir_all(&dir);
     if result.status.success() {
         Ok(output)
     } else {
@@ -241,20 +292,38 @@ pub fn try_compile_with_env(
     }
 }
 
-/// The files the driver wrote. The directory is removed when this is dropped.
+/// The files the driver wrote, read when the driver was done, so that an output
+/// can be shared by tests without a directory that stays behind.
 pub struct Output {
-    pub dir: PathBuf,
-}
-
-impl Drop for Output {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
-    }
+    files: BTreeMap<String, Vec<u8>>,
 }
 
 impl Output {
+    /// The files of the directory `dir`.
+    pub fn read(dir: &Path) -> Output {
+        let files = fs::read_dir(dir)
+            .map(|entries| {
+                entries
+                    .map(|entry| entry.unwrap())
+                    .filter(|entry| entry.path().is_file())
+                    .map(|entry| {
+                        (
+                            entry.file_name().into_string().unwrap(),
+                            fs::read(entry.path()).unwrap(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Output { files }
+    }
+
     pub fn text(&self, name: &str) -> String {
-        fs::read_to_string(self.dir.join(name)).unwrap_or_else(|error| panic!("{name}: {error}"))
+        let bytes = self
+            .files
+            .get(name)
+            .unwrap_or_else(|| panic!("{name}: the driver wrote no such file"));
+        String::from_utf8(bytes.clone()).unwrap_or_else(|error| panic!("{name}: {error}"))
     }
 
     pub fn json(&self, name: &str) -> Value {
@@ -276,12 +345,7 @@ impl Output {
 
     /// The names of the files in the directory, sorted.
     pub fn files(&self) -> Vec<String> {
-        let mut names: Vec<String> = fs::read_dir(&self.dir)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .collect();
-        names.sort();
-        names
+        self.files.keys().cloned().collect()
     }
 
     /// The contracts that have an ethdebug program, sorted.
@@ -441,8 +505,6 @@ pub fn opcode_name(opcode: u8) -> String {
 }
 
 // Execution in revm.
-
-use std::collections::BTreeMap;
 
 use revm::{
     Context, InspectCommitEvm, Inspector, MainBuilder, MainContext,

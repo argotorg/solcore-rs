@@ -17,12 +17,12 @@
 //!
 //! The default run compares the programs of `FIXED`, which hold storage fields of
 //! several kinds, loops, assembly, ABI coding, strings and reverts. The fixtures
-//! of `tests/ethdebug` are compared by `ethdebug_conformance` and
-//! `ethdebug_case_types`. The ignored test compares every program of `tests/e2e`
+//! of `tests/ethdebug` are compared by the `conformance` and
+//! `case_types` tests. The ignored test compares every program of `tests/e2e`
 //! and `tests/ethdebug` (about 400 compilations, minutes of CPU time):
 //!
 //! ```text
-//! cargo test -p solcore-driver --test ethdebug_storage_corpus --locked -- --ignored --nocapture
+//! cargo test -p solcore-driver --test ethdebug --locked -- --ignored --nocapture storage_corpus::
 //! ```
 
 use std::{
@@ -31,8 +31,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-#[path = "support/ethdebug_output.rs"]
-mod ethdebug_output;
+use crate::ethdebug_output;
 
 use ethdebug_output::{Output, for_each_in_parallel, repo_root, try_compile, variant_variables};
 

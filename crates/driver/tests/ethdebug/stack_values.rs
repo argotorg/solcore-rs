@@ -28,11 +28,11 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     rc::Rc,
+    sync::Arc,
 };
 
+use crate::ethdebug_output;
 use revm::primitives::U256;
-#[path = "support/ethdebug_output.rs"]
-mod ethdebug_output;
 
 use ethdebug_output::{
     CALLER, Output, Step, call_data, compile_with_env, execute, repo_root, source_number,
@@ -124,7 +124,7 @@ fn run_calls(fixture: &str, contract: &str, calls: &[(&str, &[u64])]) -> Vec<Run
     run_calls_from(&text, &output, contract, calls, false)
 }
 
-fn compile_fixture(fixture: &str, explain: bool) -> (String, Output) {
+fn compile_fixture(fixture: &str, explain: bool) -> (String, Arc<Output>) {
     let dir = repo_root().join("tests/ethdebug").join(fixture);
     let text = std::fs::read_to_string(dir.join("main.sol")).unwrap();
     // The tests look up multi-line passages of the text, which have `\n` line
@@ -2385,7 +2385,20 @@ fn every_fixture_with_an_entry_point_has_stack_locations_that_match_the_running_
         .collect();
     assert_eq!(fixtures, covered, "every fixture needs an entry");
 
-    let mut compiled: HashMap<&str, (String, Output)> = HashMap::new();
+    // Each fixture is compiled once, whichever test asks first; the programs are
+    // compiled side by side, and the runs that follow need none of them again.
+    ethdebug_output::for_each_in_parallel(
+        ENTRIES
+            .iter()
+            .map(|entry| entry.fixture)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect(),
+        |fixture| {
+            compile_fixture(fixture, false);
+        },
+    );
+    let mut compiled: HashMap<&str, (String, Arc<Output>)> = HashMap::new();
     let (mut total_steps, mut total_pointers, mut total_observations, mut total_checked) =
         (0, 0, 0, 0);
     for entry in ENTRIES {
@@ -2843,7 +2856,7 @@ fn print_row(label: &str, row: &Row) {
 fn how_many_steps_of_each_local_have_a_location() {
     let mut total = Row::default();
     let mut other = (0usize, BTreeMap::<String, usize>::new());
-    let mut compiled: HashMap<&str, (String, Output)> = HashMap::new();
+    let mut compiled: HashMap<&str, (String, Arc<Output>)> = HashMap::new();
     for entry in ENTRIES {
         let (text, output) = compiled
             .entry(entry.fixture)

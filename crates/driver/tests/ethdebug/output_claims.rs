@@ -3,10 +3,9 @@
 
 use std::{collections::BTreeSet, process::Command, sync::Mutex};
 
-#[path = "support/ethdebug_output.rs"]
-mod ethdebug_output;
+use crate::ethdebug_output;
 
-use ethdebug_output::{cases, compile, for_each_in_parallel, repo_root, std_root};
+use ethdebug_output::{cases, compile, compile_fresh, for_each_in_parallel, repo_root, std_root};
 
 /// The compilation id as the README states it: `solcore-` and the keccak hash of
 /// the compiler version, the optimization level and the path and text of each
@@ -42,6 +41,42 @@ fn id_of_the_inputs(compilation: &serde_json::Value) -> String {
 /// `--ethdebug`.
 #[test]
 fn the_yul_output_carries_no_debug_information() {
+    // The Yul backend does not look at the program it translates for debug
+    // information, so the default run takes the inline programs and the fixtures
+    // that hold the most kinds of code: functions and lambdas, storage
+    // helpers, and variants and enumerations. The ignored test below takes
+    // every program.
+    const DEFAULT: [&str; 3] = [
+        "tests/ethdebug/calls",
+        "tests/ethdebug/case-types",
+        "tests/ethdebug/storage-custom",
+    ];
+    let chosen = cases()
+        .into_iter()
+        .filter(|case| case.temporary || DEFAULT.contains(&case.name.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        chosen.len(),
+        DEFAULT.len() + 3,
+        "a program of the default run is missing"
+    );
+    check_yul_output(chosen);
+}
+
+/// The Yul output of every program of `tests/ethdebug` and of the inline
+/// programs; run it after a change to the Yul backend or to what `--ethdebug`
+/// writes:
+///
+/// ```text
+/// cargo test -p solcore-driver --test ethdebug --locked -- --ignored every_program_has_yul_output
+/// ```
+#[test]
+#[ignore = "compiles every program four times; takes a minute"]
+fn every_program_has_yul_output_without_debug_information() {
+    check_yul_output(cases());
+}
+
+fn check_yul_output(cases: Vec<ethdebug_output::Case>) {
     let yul = |case: &ethdebug_output::Case,
                object: &str,
                flags: &[&str],
@@ -66,7 +101,7 @@ fn the_yul_output_carries_no_debug_information() {
         );
         String::from_utf8(result.stdout).unwrap()
     };
-    for_each_in_parallel(cases(), |case| {
+    for_each_in_parallel(cases, |case| {
         // One contract of each program is enough: the others differ in the code
         // they translate, not in what the output may carry.
         for contract in compile(&case.dir, &["--ethdebug"])
@@ -194,8 +229,10 @@ fn the_compilation_id_does_not_depend_on_the_generated_sources() {
         .into_iter()
         .find(|case| case.name == "inline cross-file")
         .unwrap();
+    // The output of another run of the driver: `compile` would give the first
+    // output twice.
     let first = compile(&case.dir, &["--ethdebug"]).compilation();
-    let second = compile(&case.dir, &["--ethdebug"]).compilation();
+    let second = compile_fresh(&case.dir, &["--ethdebug"]).compilation();
     assert_eq!(first["id"], second["id"]);
     let sources = first["sources"].as_array().unwrap();
     let generated = sources

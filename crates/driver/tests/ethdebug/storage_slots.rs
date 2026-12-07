@@ -29,8 +29,7 @@ use std::collections::BTreeSet;
 use revm::primitives::{U256, keccak256};
 use serde_json::Value;
 
-#[path = "support/ethdebug_output.rs"]
-mod ethdebug_output;
+use crate::ethdebug_output;
 
 use ethdebug_output::{CALLER, call_data, compile, execute, for_each_in_parallel, repo_root};
 
