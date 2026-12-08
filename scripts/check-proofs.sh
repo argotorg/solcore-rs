@@ -1,0 +1,313 @@
+#!/usr/bin/env bash
+# Check std's proofs, the std-laws tests and the two ERC20 example projects from clean copies.
+#
+# Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [solcore]
+#
+# The compiler is the argument, else `SOLCORE`, else this checkout's `target/debug/solcore`.
+# Every project reads std from this checkout's `std/`.
+set -euo pipefail
+
+root=$(cd -- "$(dirname -- "$0")/.." && pwd)
+compiler=${1:-${SOLCORE:-$root/target/debug/solcore}}
+compiler=$(command -v -- "$compiler") || {
+    echo "Pass the built solcore binary as the argument or set SOLCORE" >&2; exit 1; }
+compiler=$(cd -- "$(dirname -- "$compiler")" && pwd)/$(basename -- "$compiler")
+[[ -n ${SOLCORE_LEAN:-} ]] || { echo "Set SOLCORE_LEAN to the solcore-lean checkout to check against" >&2; exit 1; }
+SOLCORE_LEAN=$(cd -- "$SOLCORE_LEAN" && pwd)
+export SOLCORE_LEAN LAKE_NO_CACHE=true
+unset SOLCORE_STD
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/check-proofs.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+std_root="$work/std"
+std_generated="$std_root/proofs/.solcore/SolStd"
+
+unexpected() { cat "$log" >&2; echo "$*" >&2; exit 1; }
+
+# Copy a directory without Lake's and the driver's output.
+export_clean() {
+    mkdir -p "$2"
+    (cd "$1" && tar --exclude './proofs/.lake' --exclude './proofs/.solcore' \
+        --exclude './proofs/lake-manifest.json' -cf - .) | (cd "$2" && tar -xf -)
+}
+
+# Seed a project's copy of std's proofs with std's own build: Lake rebuilds only what its traces reject.
+seed_copy() {
+    mkdir -p "$1/.lake"
+    cp -cR "$std_root/proofs/.lake/build" "$1/.lake/build" 2>/dev/null ||
+        cp -R "$std_root/proofs/.lake/build" "$1/.lake/build"
+}
+
+check_std() (
+    echo 'Checking std/proofs'
+    export_clean "$root/std" "$std_root"
+    log="$work/std.log"
+    TIMEFORMAT='clean solcore prove in std/proofs: %3R s'
+    time { (cd "$std_root/proofs" && "$compiler" prove) >"$log" 2>&1 || unexpected "std's proofs failed"; }
+    test -s "$std_generated/Std.lean"
+    test -s "$std_generated/std.sail.json"
+    test -s "$std_root/proofs/.lake/build/lib/lean/SolStd/Std.olean"
+    echo "std's loader written and std's proofs built"
+)
+
+prove() { (cd "$scratch" && "$compiler" prove --std-root "$std_root") >"$log" 2>&1; }
+
+check_theorems() {
+    local -a results theorems
+    results=(approve_returns mint_returns transferFrom_holder transferFrom_allowed transferFrom_insufficient)
+    theorems=("${results[@]}" approve_every mint_every transferFrom_holder_every transferFrom_allowed_every transferFrom_insufficient_every)
+    if [[ $1 == erc20-public ]]; then
+        theorems+=(ERC20.fallback_zero ERC20.nonpayable ERC20.run_head_complete
+            ERC20.mint_truncated ERC20.approve_truncated ERC20.transferFrom_truncated
+            ERC20.approve_dirty ERC20.transferFrom_dirty
+            approve_entry mint_entry transferFrom_holder_entry transferFrom_allowed_entry transferFrom_insufficient_entry run_entry)
+    fi
+    {
+        echo 'import Main'
+        if [[ $1 == erc20-public ]]; then printf '%s\n' 'import Main.EntryGuards' 'import Main.Runtime'; fi
+        printf '#print axioms MiniERC20.%s\n' "${theorems[@]}"
+    } | (cd "$proofs" && lake env lean --stdin) > "$scratch/axioms" || { cat "$scratch/axioms" >&2; exit 1; }
+    python3 - "$scratch/axioms" "${theorems[@]}" <<'PY'
+import re, sys
+from pathlib import Path
+
+report = Path(sys.argv[1]).read_text()
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+for name in sys.argv[2:]:
+    head = re.escape("'MiniERC20." + name + "'")
+    rows = re.findall("^" + head + r" (?:depends on axioms:\s*\[([^\]]*)\]|does not depend on any axioms)\s*$", report, re.M)
+    if len(rows) != 1:
+        sys.exit(f"missing or ambiguous axiom report for {name}\n{report}")
+    used = {s.strip() for s in rows[0].split(",") if s.strip()}
+    if used - allowed:
+        sys.exit(f"{name}: unexpected axioms {sorted(used - allowed)}")
+print(f"{len(sys.argv) - 2} theorem axiom lists checked: propext, Classical.choice, Quot.sound only")
+PY
+
+    # Compare the complete binder telescope and result of each entry theorem to its
+    # method theorem specialized at the loaded program.
+    (cd "$proofs" && lake env lean --stdin) <<'LEAN'
+import Main
+open Lean Meta Elab Command Solcore Solcore.Prove
+
+elab "check_entry_statement " method:ident every:ident : command => liftTermElabM do
+  let methodTerm := mkConst (← realizeGlobalConstNoOverloadWithInfo method)
+  let everyTerm := mkConst (← realizeGlobalConstNoOverloadWithInfo every)
+  let program := mkConst ``Sol.Main.program
+  let atMain := mkApp2 methodTerm program (mkApp (mkConst ``SourceSemantics.Program.Extends.refl) program)
+  let expected ← forallTelescope (← inferType atMain) fun args result => do
+    let head ← if result.isAppOf ``Returns then pure ``EntryReturns
+      else if result.isAppOf ``Reverts then pure ``EntryRevertsExact
+      else throwError "unexpected method conclusion {result}"
+    mkForallFVars args (mkAppN (mkConst head) result.getAppArgs)
+  unless ← isDefEq (← inferType everyTerm) expected do
+    throwErrorAt every "entry statement differs from the specialized method statement"
+
+check_entry_statement MiniERC20.approve_returns MiniERC20.approve_every
+check_entry_statement MiniERC20.mint_returns MiniERC20.mint_every
+check_entry_statement MiniERC20.transferFrom_holder MiniERC20.transferFrom_holder_every
+check_entry_statement MiniERC20.transferFrom_allowed MiniERC20.transferFrom_allowed_every
+check_entry_statement MiniERC20.transferFrom_insufficient MiniERC20.transferFrom_insufficient_every
+LEAN
+    echo 'five entry statements match the method hypotheses and outcomes'
+}
+
+check_runtime_entries() {
+    local check="$root/scripts/check-runtime-entries.lean"
+    (cd "$proofs" && lake env lean "$check")
+    echo 'six runtime entry statements match their method hypotheses, ABI, and final states'
+
+    # Change only the externally observed bool in the handwritten approve theorem.
+    python3 - "$check" "$proofs/PlantedEntry.lean" <<'PYPLANT'
+from pathlib import Path
+import sys
+text = Path(sys.argv[1]).read_text()
+old = "(Evm.wordBytes (flagWord true))"
+assert text.count(old) == 1
+Path(sys.argv[2]).write_text(text.replace(old, "(Evm.wordBytes (flagWord false))"))
+PYPLANT
+    if (cd "$proofs" && lake env lean PlantedEntry.lean) > "$log" 2>&1; then
+        unexpected 'approve with false output unexpectedly built'
+    fi
+    grep -Eq '^PlantedEntry.lean:[0-9]+:[0-9]+: error: .*runtime entry statement' "$log" ||
+        unexpected 'approve output plant did not fail at the dispatch tactic'
+    echo 'public approve output plant rejected at solcore_dispatch'
+}
+
+# Make one edit to a clean input, then require a Lean error inside the named
+# public theorem. A frontend error, a stale import or an unrelated failure fails the check.
+plant() {
+    local kind=$1 name=$2 module=$3 old=$4 new=$5
+    local file="Main/$module.lean" input location
+    cp "$project/src/main.sol" "$scratch/src/main.sol"
+    cp "$project/proofs/Main/"*.lean "$proofs/Main/"
+    if [[ $kind == source ]]; then input=src/main.sol; else input=proofs/$file; fi
+    location=$(python3 - "$scratch/$input" "$kind" "$name" "$old" "$new" <<'PY'
+import re, sys
+from pathlib import Path
+
+path, kind, name, old, new = sys.argv[1:]
+f = Path(path)
+text = f.read_text()
+start, end = 0, len(text)
+if kind == "statement":
+    match = re.search(r"^theorem " + re.escape(name) + r"\b", text, re.M)
+    if not match:
+        sys.exit(f"missing theorem {name}")
+    start, end = match.start(), text.index(" := by", match.end())
+part = text[start:end]
+if part.count(old) != 1 or old == new:
+    sys.exit(f"{f.name}: expected one distinct edit for {name}")
+index = start + part.index(old)
+first = next((i for i, (a, b) in enumerate(zip(old, new)) if a != b), min(len(old), len(new)))
+print(text.count("\n", 0, index + first) + 1)
+f.write_text(text[:index] + new + text[index + len(old):])
+PY
+)
+    if prove; then unexpected "$kind plant for $name unexpectedly built"; fi
+    if [[ $kind == source ]]; then
+        cmp -s "$expected/Sol/main.sail.json" "$generated/Sol/main.sail.json" && unexpected 'main document stayed unchanged'
+        cmp -s "$expected/Sol/Main.lean" "$generated/Sol/Main.lean" && unexpected 'main import stayed unchanged'
+        check_std_copy
+    else
+        diff -ru --exclude StdProofs "$expected" "$generated"
+    fi
+    python3 - "$log" "$proofs" "$file" "$name" "$kind" "$input:$location" <<'PY'
+import re, sys
+from pathlib import Path
+
+log, proofs, file, name, kind, edit = sys.argv[1:]
+lines = (Path(proofs) / file).read_text().splitlines()
+start = next(i for i, line in enumerate(lines, 1) if re.match(r"^theorem " + re.escape(name) + r"\b", line))
+end = next((i for i in range(start + 1, len(lines) + 1) if re.match(r"^\S", lines[i - 1])), len(lines) + 1)
+output = Path(log).read_text()
+for line in output.splitlines():
+    m = re.match(r"^error: (?:.*/)?" + re.escape(file) + r":(\d+):(\d+): (.*)", line)
+    if m and start <= int(m[1]) < end and m[3] == "unsolved goals":
+        print(f"{kind:9} {edit} -> MiniERC20.{name} at {file}:{m[1]}:{m[2]} ({m[3]})")
+        break
+else:
+    sys.exit(f"{kind} plant did not fail with an unproved goal in {file}'s {name}\n{output}")
+PY
+}
+
+check_plants() {
+    plant source approve_returns Approve 'allowance[msg_sender][usr] = amt;' 'allowance[msg_sender][usr] = uint256(0);'
+    plant source mint_returns Mint 'totalSupply = Num.add(totalSupply, amount);' 'totalSupply = totalSupply;'
+    plant source transferFrom_holder Transfer $'balances[dst] = balances[dst] + amt;\n        return true;' \
+        $'balances[dst] = balances[dst] + amt;\n        return src != msg_sender;'
+    plant source transferFrom_allowed Transfer $'            allowance[src][msg_sender] -= amt;' \
+        '            allowance[src][msg_sender] -= uint256(0);'
+    plant source transferFrom_insufficient Transfer '0x746f6b656e2f696e73756666696369656e742d62616c616e6365' \
+        '0x746f6b656e2f696e73756666696369656e742d62616c616e6364'
+
+    plant statement approve_returns Approve '(.bool true)' '(.bool false)'
+    plant statement mint_returns Mint '(afterMint s amount)' 's'
+    plant statement transferFrom_holder Transfer '(.bool true)' '(.bool false)'
+    plant statement transferFrom_allowed Transfer '(afterAllowed s src dst caller amount)' '(afterTransfer s src dst amount)'
+    plant statement transferFrom_insufficient Transfer '(Evm.wordBytes insufficientBalance)' '(Evm.wordBytes Word.zero)'
+    echo 'all ten plants rejected at their theorems'
+}
+
+# The project's copy of std's loader and document is the one std's own run wrote.
+check_std_copy() {
+    cmp "$std_generated/std.sail.json" "$generated/StdProofs/.solcore/SolStd/std.sail.json"
+    cmp "$std_generated/Std.lean" "$generated/StdProofs/.solcore/SolStd/Std.lean"
+}
+
+# A main document written against another std fails at its loader's hash check.
+check_std_hash_plant() {
+    cp "$project/src/main.sol" "$scratch/src/main.sol"
+    cp "$project/proofs/Main/"*.lean "$proofs/Main/"
+    prove || unexpected 'restored project failed'
+    local hash zeros
+    hash=$(python3 - "$generated/Sol/main.sail.json" "$std_generated/std.sail.json" <<'PY'
+import json, sys
+from pathlib import Path
+
+main_path, std_path = map(Path, sys.argv[1:])
+std_hash = json.loads(std_path.read_text())["hash"]
+text = main_path.read_text()
+if text.count(std_hash) != 1:
+    sys.exit(f"expected std's hash {std_hash} once in {main_path.name}")
+main_path.write_text(text.replace(std_hash, "0" * len(std_hash)))
+print(std_hash)
+PY
+)
+    if (cd "$proofs" && lake build) > "$log" 2>&1; then
+        unexpected 'main document with a planted std hash unexpectedly built'
+    fi
+    zeros=$(printf '%*s' "${#hash}" '' | tr ' ' 0)
+    grep -Fq "main.sail.json: it was written against library std of hash $zeros; the one loaded has hash $hash" "$log" ||
+        unexpected 'planted std hash did not fail at the loader'
+    echo 'planted std hash rejected at the main loader'
+}
+
+# The tests of std's entry commands, over three contracts that are copies of sources kept elsewhere.
+check_std_laws() (
+    echo 'Checking tests/proofs/std-laws'
+    project="$root/tests/proofs/std-laws"
+    scratch="$work/std-laws"
+    generated="$scratch/proofs/.solcore"
+    log="$scratch/prove.log"
+
+    export_clean "$project" "$scratch"
+    seed_copy "$generated/StdProofs"
+    TIMEFORMAT='clean solcore prove in tests/proofs/std-laws: %3R s'
+    time { prove || unexpected 'std-laws project failed'; }
+    check_std_copy
+    test -s "$scratch/proofs/.lake/build/lib/lean/Sol/Main.olean"
+    local test count=0
+    for test in "$project"/proofs/StdProofsTest/*.lean; do
+        test -s "$scratch/proofs/.lake/build/lib/lean/StdProofsTest/$(basename -- "$test" .lean).olean"
+        count=$((count + 1))
+    done
+    echo "the std-laws project and its $count tests built"
+)
+
+check_project() (
+    project="$root/examples/$1"
+    test_module=$2
+    echo "Checking examples/$1"
+    scratch="$work/$1"
+    proofs="$scratch/proofs"
+    expected="$project/proofs/.solcore"
+    generated="$proofs/.solcore"
+    log="$scratch/prove.log"
+
+    export_clean "$project" "$scratch"
+    seed_copy "$generated/StdProofs"
+
+    TIMEFORMAT='clean solcore prove: %3R s'
+    time { prove || unexpected 'clean project failed'; }
+    diff -ru --exclude StdProofs "$expected" "$generated"
+    check_std_copy
+    for module in Sol/Main Main Main/Every Main/Regression "Main/$test_module"; do
+        test -s "$proofs/.lake/build/lib/lean/$module.olean"
+    done
+    test -s "$generated/StdProofs/.lake/build/lib/lean/SolStd/Std.olean"
+    # Search authored and generated inputs, including hidden files, independently of Lean warnings.
+    if grep -rnw --exclude-dir=.lake --exclude-dir=StdProofs -- sorry "$project"; then
+        echo 'unfinished proof in the project' >&2; exit 1
+    else
+        status=$?; [[ $status == 1 ]] || exit "$status"
+    fi
+    echo 'generated files match and all project proofs built'
+    check_theorems "$1"
+    if [[ $1 == erc20 ]]; then check_plants; check_std_hash_plant; else check_runtime_entries; fi
+)
+
+start=$SECONDS
+# Both packages elaborate these same proofs against their own generated Sol.Main.
+for file in Main.lean Main/{Approve,Calls,Every,Fields,Mint,Regression,State,Transfer}.lean; do
+    cmp "$root/examples/erc20/proofs/$file" "$root/examples/erc20-public/proofs/$file"
+done
+# The std-laws project's contracts are copies, each equal to its source.
+cmp "$root/tests/e2e/ownable/main.sol" "$root/tests/proofs/std-laws/src/ownable.sol"
+cmp "$root/examples/erc20/src/main.sol" "$root/tests/proofs/std-laws/src/minierc20.sol"
+cmp "$root/crates/driver/tests/fixtures/sail/returning/main.sol" "$root/tests/proofs/std-laws/src/returning.sol"
+check_std
+check_std_laws
+check_project erc20-public Surface
+check_project erc20 Fallback
+echo "all proof checks passed in $((SECONDS - start)) s"
