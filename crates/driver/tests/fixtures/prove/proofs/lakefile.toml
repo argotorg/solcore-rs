@@ -15,4 +15,4 @@ name = "Main"
 [[lean_lib]]
 name = "Sol"
 srcDir = ".solcore"
-globs = ["Sol.Main"]
+globs = ["Sol.+"]

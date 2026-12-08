@@ -6,7 +6,7 @@ defaultTargets = ["Main", "Sol"]
 name = "solcore-lean"
 path = "../../solcore-lean"
 
-# std's loader `Sol.Std` and std's laws: `solcore prove` copies them from the compiler's std.
+# std's loader `SolStd.Std` and std's laws: `solcore prove` copies them from the compiler's std.
 [[require]]
 name = "StdProofs"
 path = ".solcore/StdProofs"
@@ -14,13 +14,10 @@ path = ".solcore/StdProofs"
 [[lean_lib]]
 name = "Main"
 
-# The generated loaders: one entry per library of the project, its module `Sol.<Name>`.
-# `solcore prove` names a missing one. Name a module nowhere else in this file, comments
-# included: `solcore prove` finds the names by a text search.
 [[lean_lib]]
 name = "Sol"
 srcDir = ".solcore"
-globs = ["Sol.Main"]
+globs = ["Sol.+"]
 needs = ["solcoreDocuments"]
 
 # The documents the generated loaders read, so that a changed document rebuilds them.

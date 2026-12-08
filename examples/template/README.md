@@ -7,9 +7,6 @@
 3. Run `solcore prove` from the project root.
 
 `solcore prove` writes the project's loaders to `proofs/.solcore/Sol/`, copies the compiler's
-`std/proofs` to `proofs/.solcore/StdProofs/` (std's loader and laws), and runs `lake build`.
-The first build of `StdProofs` takes a minute or two. After changing only Lean proofs, run
-`lake build` in `proofs/`.
-
-For each library in `solcore.toml`'s `[libraries]`, add its module (`Sol.<Name>`) to the
-`Sol` library's `globs`; `solcore prove` names a missing one.
+`std/proofs` to `proofs/.solcore/StdProofs/` (std's loader `SolStd.Std` and std's laws), and
+runs `lake build`. The first build of `StdProofs` takes a minute or two. After changing only
+Lean proofs, run `lake build` in `proofs/`.

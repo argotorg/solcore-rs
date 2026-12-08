@@ -18,17 +18,18 @@ lean_lib StdProofs where
 /-- The documents the generated loader reads: an input of each of its modules, so that a
 changed document rebuilds them. -/
 input_dir solcoreDocuments where
-  path := ".solcore/Sol"
+  path := ".solcore/SolStd"
   filter := .extension "json"
 
-/-- std's generated loader `Sol.Std`; `solcore prove` writes it, here and in a project's copy
-of this directory (`.solcore/StdProofs`). The project's own library `Sol` holds the project's
-loaders, and Lake gives a module to the first library whose globs match it, so this library
-globs `Sol.Std` alone. -/
+/-- std's generated loader `SolStd.Std`, which loads std as the namespace `Sol.Std`;
+`solcore prove` writes it, here and in a project's copy of this directory
+(`.solcore/StdProofs`). A project's loaders are under the root `Sol`. Lean finds a module root
+in the first `LEAN_PATH` entry that has it, so a root shared by the project and the copy would
+hide one of them from `lake env lean`: std's loader has the root `SolStd` to itself. -/
 @[default_target]
-lean_lib Sol where
+lean_lib SolStd where
   srcDir := ".solcore"
-  globs := #[.one `Sol.Std]
+  globs := #[.one `SolStd.Std]
   needs := #[solcoreDocuments]
 
 /-- The contract documents the entry tests load: an input of each test module, so that a

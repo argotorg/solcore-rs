@@ -1,4 +1,4 @@
-import Sol.Std
+import SolStd.Std
 import Solcore.Prove.Tactic
 
 /-! The frame of a loaded std body, needed to lift a law to every run at an entry: solcore-lean's

@@ -1,4 +1,4 @@
-import Sol.Std
+import SolStd.Std
 import Solcore.Prove.Tactic.Opcode
 
 /-! Call laws of the loaded std assembly wrappers. -/

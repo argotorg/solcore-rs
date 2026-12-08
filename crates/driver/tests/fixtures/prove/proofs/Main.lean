@@ -1,2 +1,2 @@
-import Sol.Std
+import SolStd.Std
 import Sol.Main

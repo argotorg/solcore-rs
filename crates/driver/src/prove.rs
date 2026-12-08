@@ -21,8 +21,38 @@ pub(crate) struct ProofBuild {
 }
 
 /// The copy of `<std_root>/proofs` in a project's `.solcore`, required as the Lake package
-/// `StdProofs`: it holds std's loader `Sol.Std` and std's laws.
+/// `StdProofs`: it holds std's loader `SolStd.Std` and std's laws.
 const STD_PROOFS: &str = "StdProofs";
+
+/// The module root of std's loader `SolStd.Std`, which loads std as the namespace `Sol.Std`.
+/// A project's loaders are under `Sol`. Lean finds a module root in the first `LEAN_PATH` entry
+/// that has it, so a root shared by the project's package and the copy would hide one of them
+/// from `lake env lean`.
+const STD_ROOT: &str = "SolStd";
+
+/// What one `.solcore` directory holds.
+#[derive(Clone, Copy)]
+enum Generated {
+    /// A project's documents and loaders in `Sol`, beside the copy `StdProofs`.
+    Project,
+    /// std's document and loader in `SolStd`: std's own package, or a project's copy.
+    Std,
+}
+
+impl Generated {
+    fn root(self) -> &'static str {
+        match self {
+            Generated::Project => "Sol",
+            Generated::Std => STD_ROOT,
+        }
+    }
+
+    /// The entries of `.solcore` that stay: the generated directory, and a project's copy.
+    fn keeps(self, name: &OsStr, kind: fs::FileType) -> bool {
+        kind.is_dir()
+            && (name == self.root() || matches!(self, Generated::Project) && name == STD_PROOFS)
+    }
+}
 
 /// The entries of `<std_root>/proofs` that are not copied: Lake's and the driver's output, and
 /// `StdProofsTest`, which tests std's tools over its own documents (left out until it moves out
@@ -72,7 +102,7 @@ impl ProofBuild {
     pub(crate) fn run_std(&self, std_root: &Path) -> Result<i32, String> {
         let args = Args::for_std_prove(std_root.to_owned());
         let document = crate::emit::sail_std_document(std_root, &args)?;
-        let written = generate(&self.dir, vec![document], false)?;
+        let written = generate(&self.dir, vec![document], Generated::Std)?;
         eprintln!("solcore prove: {written} files written");
         if self.no_build {
             return Ok(0);
@@ -81,10 +111,10 @@ impl ProofBuild {
     }
 
     /// Write a project's documents and loaders, copy `<std_root>/proofs` into the project as
-    /// `StdProofs` with std's loader, check the project's toolchain and lakefile, then build.
+    /// `StdProofs` with std's loader, check the project's toolchain, then build.
     ///
-    /// The project gets no std loader of its own: its loaders' `import Sol.Std` is the copy's,
-    /// and each loader checks the hash of the std it was written against.
+    /// The project gets no std loader of its own: its loaders' `import SolStd.Std` is the
+    /// copy's, and each loader checks the hash of the std it was written against.
     pub(crate) fn run(
         &self,
         documents: Vec<specialize::SailDocument>,
@@ -100,13 +130,9 @@ impl ProofBuild {
         }
         let (std, documents): (Vec<_>, Vec<_>) =
             documents.into_iter().partition(|doc| doc.library == "std");
-        let modules: Vec<_> = documents
-            .iter()
-            .map(|doc| format!("Sol.{}", module_segment(&doc.library)))
-            .collect();
 
         // The copy comes after the project's own files, whose pruning keeps it.
-        let mut written = generate(&self.dir, documents, true)?;
+        let mut written = generate(&self.dir, documents, Generated::Project)?;
         let copy = self.dir.join(".solcore").join(STD_PROOFS);
         written += copy_std_proofs(&source, &copy).map_err(|err| {
             format!(
@@ -115,11 +141,10 @@ impl ProofBuild {
                 copy.display()
             )
         })?;
-        written += generate(&copy, std, false)?;
+        written += generate(&copy, std, Generated::Std)?;
         eprintln!("solcore prove: {written} files written");
 
         check_toolchain(&copy, &self.dir)?;
-        check_lakefile(&self.dir, &modules)?;
         if self.no_build {
             return Ok(0);
         }
@@ -127,7 +152,15 @@ impl ProofBuild {
     }
 
     fn lake_build(&self) -> Result<i32, String> {
-        lakefile(&self.dir)?;
+        if !["lakefile.toml", "lakefile.lean"]
+            .iter()
+            .any(|file| self.dir.join(file).is_file())
+        {
+            return Err(format!(
+                "no lakefile found in `{}` (expected lakefile.toml or lakefile.lean)",
+                self.dir.display()
+            ));
+        }
         let status = Command::new("lake")
             .arg("build")
             .current_dir(&self.dir)
@@ -145,33 +178,19 @@ impl ProofBuild {
     }
 }
 
-/// Write `documents` and their loaders to `proof_dir`'s `.solcore/Sol`.
+/// Write `documents` and their loaders to `proof_dir`'s `.solcore/Sol` or `.solcore/SolStd`.
 fn generate(
     proof_dir: &Path,
     documents: Vec<specialize::SailDocument>,
-    keep_std_proofs: bool,
+    generated: Generated,
 ) -> Result<usize, String> {
     let generated_dir = proof_dir.join(".solcore");
-    sync_generated_files(&generated_dir, documents, keep_std_proofs).map_err(|err| {
+    sync_generated_files(&generated_dir, documents, generated).map_err(|err| {
         format!(
             "failed to update generated proofs in `{}`: {err}",
             generated_dir.display()
         )
     })
-}
-
-/// The lakefile Lake reads in `dir`: `lakefile.lean` when both are present.
-fn lakefile(dir: &Path) -> Result<PathBuf, String> {
-    ["lakefile.lean", "lakefile.toml"]
-        .into_iter()
-        .map(|file| dir.join(file))
-        .find(|path| path.is_file())
-        .ok_or_else(|| {
-            format!(
-                "no lakefile found in `{}` (expected lakefile.toml or lakefile.lean)",
-                dir.display()
-            )
-        })
 }
 
 /// Lake builds the copy with the project's toolchain, so std's proofs must have been written
@@ -194,52 +213,6 @@ fn check_toolchain(copy: &Path, proof_dir: &Path) -> Result<(), String> {
         ));
     }
     Ok(())
-}
-
-/// Each generated loader must belong to the project's `Sol` library. Both the project and
-/// `StdProofs` have a library `Sol`, and Lake gives a module to the first library whose globs
-/// match it, so each library globs exactly its own modules (`StdProofs`'s `Sol.Std` alone).
-///
-/// The check is a text search, not a parse: the lakefile names a module where the module's
-/// name stands alone (not inside a longer name such as `Sol.MainX` or `Sol.Main.Extra`). So a
-/// name in a comment or in another library's globs also counts, a glob that covers the module
-/// without naming it (`Sol.+`) does not, and a glob that also covers `Sol.Std` is not seen.
-fn check_lakefile(proof_dir: &Path, modules: &[String]) -> Result<(), String> {
-    let path = lakefile(proof_dir)?;
-    let text = fs::read_to_string(&path)
-        .map_err(|err| format!("failed to read `{}`: {err}", path.display()))?;
-    let missing: Vec<_> = modules
-        .iter()
-        .filter(|module| !names_module(&text, module))
-        .map(|module| format!("`{module}`"))
-        .collect();
-    if missing.is_empty() {
-        return Ok(());
-    }
-    let globs = if path.extension().is_some_and(|ext| ext == "lean") {
-        let globs: Vec<_> = modules.iter().map(|m| format!(".one `{m}")).collect();
-        format!("globs := #[{}]", globs.join(", "))
-    } else {
-        let globs: Vec<_> = modules.iter().map(|m| format!("\"{m}\"")).collect();
-        format!("globs = [{}]", globs.join(", "))
-    };
-    Err(format!(
-        "`{}` does not name the generated module{} {}: list each generated module in the `Sol` library's globs, as `{globs}`",
-        path.display(),
-        if missing.len() == 1 { "" } else { "s" },
-        missing.join(", ")
-    ))
-}
-
-fn names_module(text: &str, module: &str) -> bool {
-    let continues = |ch: char| ch == '.' || ch == '_' || ch.is_alphanumeric();
-    text.match_indices(module).any(|(start, _)| {
-        !text[..start].chars().next_back().is_some_and(continues)
-            && !text[start + module.len()..]
-                .chars()
-                .next()
-                .is_some_and(continues)
-    })
 }
 
 /// Make `copy` a copy of std's proofs `source`, writing only the files whose bytes changed.
@@ -328,6 +301,11 @@ fn module_segment(library: &str) -> String {
     }
 }
 
+/// The module root of `library`'s loader: `SolStd` for std, `Sol` for a project's library.
+fn module_root(library: &str) -> &'static str {
+    if library == "std" { STD_ROOT } else { "Sol" }
+}
+
 fn validate_library_names<'a>(names: impl Iterator<Item = &'a str>) -> Result<(), String> {
     let mut modules = BTreeMap::new();
     for library in ["main", "std"].into_iter().chain(names) {
@@ -406,7 +384,11 @@ fn lean_loader(doc: &specialize::SailDocument, json: &str, segment: &str) -> io:
         }
     };
     if let Some(dependency) = dependency {
-        loader.push_str(&format!("import Sol.{}\n", module_segment(dependency)));
+        loader.push_str(&format!(
+            "import {}.{}\n",
+            module_root(dependency),
+            module_segment(dependency)
+        ));
     }
     loader.push_str(&format!(
         "\nsolcore_load_project Sol.{segment} from \"{json}\" hash \"{}\"\n",
@@ -415,15 +397,16 @@ fn lean_loader(doc: &specialize::SailDocument, json: &str, segment: &str) -> io:
     Ok(loader)
 }
 
-/// Write `documents` and their loaders to `dir/Sol` and remove everything else in `dir`, except
-/// the copy of std's proofs when `keep_std_proofs` holds.
+/// Write `documents` and their loaders to `dir/Sol` (a project's) or `dir/SolStd` (std's), and
+/// remove everything else in `dir` but a project's copy of std's proofs.
 fn sync_generated_files(
     dir: &Path,
     documents: Vec<specialize::SailDocument>,
-    keep_std_proofs: bool,
+    generated: Generated,
 ) -> io::Result<usize> {
     let mut files = Vec::with_capacity(documents.len() * 2);
     for doc in documents {
+        debug_assert_eq!(module_root(&doc.library), generated.root());
         let segment = module_segment(&doc.library);
         let json = format!("{}.sail.json", doc.library);
         let loader = lean_loader(&doc, &json, &segment)?;
@@ -434,10 +417,8 @@ fn sync_generated_files(
 
     fs::create_dir_all(dir.parent().expect("generated directory has a parent"))?;
     ensure_generated_dir(dir)?;
-    prune(dir, |name, kind| {
-        kind.is_dir() && (name == "Sol" || (keep_std_proofs && name == STD_PROOFS))
-    })?;
-    let sol = dir.join("Sol");
+    prune(dir, |name, kind| generated.keeps(name, kind))?;
+    let sol = dir.join(generated.root());
     ensure_generated_dir(&sol)?;
     prune(&sol, |name, kind| {
         let keep = kind.is_file() && expected.contains(name);
@@ -540,74 +521,108 @@ mod tests {
         assert!(error.to_string().contains("solcore.sail/1"));
     }
 
-    #[test]
-    fn std_loader_loads_std_and_checks_no_shipped_std() {
-        let doc = specialize::SailDocument {
-            library: "std".into(),
+    fn document(library: &str, depends: &[&str], hash: &str) -> specialize::SailDocument {
+        let depends: Vec<_> = depends
+            .iter()
+            .map(|library| serde_json::json!({ "library": library }))
+            .collect();
+        specialize::SailDocument {
+            library: library.into(),
             text: serde_json::json!({
                 "format": specialize::SailDocument::FORMAT,
-                "depends": [],
+                "depends": depends,
             })
             .to_string(),
-            hash: "ab12".into(),
+            hash: hash.into(),
             written: 0,
             without_body: 0,
             refused: Vec::new(),
-        };
+        }
+    }
+
+    #[test]
+    fn std_loader_loads_std_and_checks_no_shipped_std() {
         assert_eq!(
-            lean_loader(&doc, "std.sail.json", "Std").unwrap(),
+            lean_loader(&document("std", &[], "ab12"), "std.sail.json", "Std").unwrap(),
             "import Solcore.Prove.Project.Load\n\nsolcore_load_project Sol.Std from \"std.sail.json\" hash \"ab12\"\n"
         );
     }
 
     #[test]
-    fn lakefile_names_a_module_only_as_a_whole_name() {
-        for text in [
-            "globs = [\"Sol.Main\"]",
-            "globs = ['Sol.Extra', 'Sol.Main']",
-            "globs := #[.one `Sol.Main]",
-            "-- Sol.Main\n",
-            "Sol.Main",
-        ] {
-            assert!(names_module(text, "Sol.Main"), "{text}");
-        }
-        for text in [
-            "globs = [\"Sol.+\"]",
-            "globs = [\"Sol.MainX\"]",
-            "globs = [\"Sol.Main.Extra\"]",
-            "globs = [\"Sol.Main_\"]",
-            "globs = [\"Lib.Sol.Main\"]",
-            "globs = [\"MySol.Main\"]",
-        ] {
-            assert!(!names_module(text, "Sol.Main"), "{text}");
-        }
+    fn loaders_import_std_from_its_own_root_and_a_library_from_sol() {
+        assert_eq!(
+            lean_loader(
+                &document("main", &["std"], "cd34"),
+                "main.sail.json",
+                "Main"
+            )
+            .unwrap(),
+            "import Solcore.Prove.Project.Load\nimport SolStd.Std\n\nsolcore_load_project Sol.Main from \"main.sail.json\" hash \"cd34\"\n"
+        );
+        assert_eq!(
+            lean_loader(
+                &document("main", &["extra"], "cd34"),
+                "main.sail.json",
+                "Main"
+            )
+            .unwrap(),
+            "import Solcore.Prove.Project.Load\nimport Sol.Extra\n\nsolcore_load_project Sol.Main from \"main.sail.json\" hash \"cd34\"\n"
+        );
     }
 
     #[test]
-    fn lakefile_check_names_the_missing_modules_and_the_globs() {
+    fn std_generation_writes_sol_std_and_removes_an_old_sol() {
         let dir = tempfile::tempdir().unwrap();
-        let modules = ["Sol.Extra".to_owned(), "Sol.Main".to_owned()];
-        let error = check_lakefile(dir.path(), &modules).unwrap_err();
-        assert!(error.contains("no lakefile found"), "{error}");
+        let generated = dir.path().join(".solcore");
+        for file in [
+            "Sol/Std.lean",
+            "Sol/std.sail.json",
+            "StdProofs/lakefile.lean",
+        ] {
+            let path = generated.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "old").unwrap();
+        }
+        let std = || vec![document("std", &[], "ab12")];
 
-        fs::write(dir.path().join("lakefile.toml"), "globs = [\"Sol.Main\"]\n").unwrap();
-        let error = check_lakefile(dir.path(), &modules).unwrap_err();
-        assert!(
-            error.ends_with(
-                "lakefile.toml` does not name the generated module `Sol.Extra`: list each generated module in the `Sol` library's globs, as `globs = [\"Sol.Extra\", \"Sol.Main\"]`"
-            ),
-            "{error}"
+        assert_eq!(
+            sync_generated_files(&generated, std(), Generated::Std).unwrap(),
+            2
         );
-        check_lakefile(dir.path(), &modules[1..]).unwrap();
-
-        // Lake reads lakefile.lean when both are present.
-        fs::write(dir.path().join("lakefile.lean"), "import Lake\n").unwrap();
-        let error = check_lakefile(dir.path(), &modules).unwrap_err();
+        let names = |dir: &Path| {
+            let mut names: Vec<_> = fs::read_dir(dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(names(&generated), ["SolStd"]);
+        assert_eq!(
+            names(&generated.join("SolStd")),
+            ["Std.lean", "std.sail.json"]
+        );
         assert!(
-            error.ends_with(
-                "lakefile.lean` does not name the generated modules `Sol.Extra`, `Sol.Main`: list each generated module in the `Sol` library's globs, as `globs := #[.one `Sol.Extra, .one `Sol.Main]`"
-            ),
-            "{error}"
+            fs::read_to_string(generated.join("SolStd/Std.lean"))
+                .unwrap()
+                .contains("solcore_load_project Sol.Std from \"std.sail.json\" hash \"ab12\"")
+        );
+        assert_eq!(
+            sync_generated_files(&generated, std(), Generated::Std).unwrap(),
+            0
+        );
+
+        // A project's `.solcore` keeps its copy of std's proofs and drops a stale `SolStd`.
+        fs::create_dir(generated.join(STD_PROOFS)).unwrap();
+        let main = vec![document("main", &["std"], "cd34")];
+        assert_eq!(
+            sync_generated_files(&generated, main, Generated::Project).unwrap(),
+            2
+        );
+        assert_eq!(names(&generated), ["Sol", "StdProofs"]);
+        assert_eq!(
+            names(&generated.join("Sol")),
+            ["Main.lean", "main.sail.json"]
         );
     }
 
@@ -647,7 +662,7 @@ mod tests {
             ("StdProofs/Law.lean", "theorem law : True := trivial\n"),
             ("StdProofs/ABI/Encode.lean", "-- encode\n"),
             (".lake/build/trace", "source build"),
-            (".solcore/Sol/Std.lean", "source loader"),
+            (".solcore/SolStd/Std.lean", "source loader"),
             ("lake-manifest.json", "{}"),
             ("StdProofsTest/fixtures/main.sail.json", "{}"),
         ] {
@@ -672,7 +687,7 @@ mod tests {
 
         // The copy's own build and manifest stay; what left the source leaves the copy.
         write(copy.join(".lake/build/trace"), "copy build");
-        write(copy.join(".solcore/Sol/Std.lean"), "copy loader");
+        write(copy.join(".solcore/SolStd/Std.lean"), "copy loader");
         write(copy.join("lake-manifest.json"), "copy manifest");
         write(copy.join("StdProofsTest/Main.lean"), "stale");
         write(copy.join("StdProofs/ABI.lean"), "stale");
@@ -703,7 +718,7 @@ mod tests {
             "copy build"
         );
         assert_eq!(
-            fs::read_to_string(copy.join(".solcore/Sol/Std.lean")).unwrap(),
+            fs::read_to_string(copy.join(".solcore/SolStd/Std.lean")).unwrap(),
             "copy loader"
         );
     }

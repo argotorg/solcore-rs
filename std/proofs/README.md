@@ -8,12 +8,15 @@ solcore prove
 ```
 
 `solcore prove` reads `std/solcore.toml` (`library = "std"`), writes std's document and its
-loader to `.solcore/Sol/`, and runs `lake build`. solcore-lean is the sibling checkout
-`../solcore-lean` of this repository, or the directory `SOLCORE_LEAN` names.
+loader `SolStd.Std` to `.solcore/SolStd/`, and runs `lake build`. The loader loads std as the
+namespace `Sol.Std`. solcore-lean is the sibling checkout `../solcore-lean` of this
+repository, or the directory `SOLCORE_LEAN` names.
 
 In a user's project, `solcore prove` copies this directory to `proofs/.solcore/StdProofs/`
 (without `.lake`, `.solcore`, `lake-manifest.json` and `StdProofsTest`) and writes the copy's
-loader the same way; the project requires it as `StdProofs` (`examples/template`).
+loader the same way; the project requires it as `StdProofs` (`examples/template`). The
+project's own loaders are under `Sol`, and std's root `SolStd` is std's alone, because Lean
+finds a module root in the first `LEAN_PATH` entry that has it.
 
 `StdProofs.lean` imports every module. A theorem named `*_every` states what every run of a
 call does: its result and final state, or its revert data.
