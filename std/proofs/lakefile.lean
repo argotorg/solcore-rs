@@ -21,11 +21,14 @@ input_dir solcoreDocuments where
   path := ".solcore/Sol"
   filter := .extension "json"
 
--- The generated loader; `solcore prove` writes it.
+/-- std's generated loader `Sol.Std`; `solcore prove` writes it, here and in a project's copy
+of this directory (`.solcore/StdProofs`). The project's own library `Sol` holds the project's
+loaders, and Lake gives a module to the first library whose globs match it, so this library
+globs `Sol.Std` alone. -/
 @[default_target]
 lean_lib Sol where
   srcDir := ".solcore"
-  globs := #[.submodules `Sol]
+  globs := #[.one `Sol.Std]
   needs := #[solcoreDocuments]
 
 /-- The contract documents the entry tests load: an input of each test module, so that a

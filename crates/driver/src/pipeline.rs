@@ -189,7 +189,8 @@ pub(crate) fn run_compiler() {
             }
         }
         if let Some(build) = proof_build {
-            match sail_documents(&db, entry_file, &args).and_then(|docs| build.run(docs)) {
+            match sail_documents(&db, entry_file, &args).and_then(|docs| build.run(docs, &std_root))
+            {
                 Ok(code) => std::process::exit(code),
                 Err(message) => {
                     eprintln!("{message}");

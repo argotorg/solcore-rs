@@ -11,6 +11,10 @@ solcore prove
 loader to `.solcore/Sol/`, and runs `lake build`. solcore-lean is the sibling checkout
 `../solcore-lean` of this repository, or the directory `SOLCORE_LEAN` names.
 
+In a user's project, `solcore prove` copies this directory to `proofs/.solcore/StdProofs/`
+(without `.lake`, `.solcore`, `lake-manifest.json` and `StdProofsTest`) and writes the copy's
+loader the same way; the project requires it as `StdProofs` (`examples/template`).
+
 `StdProofs.lean` imports every module. A theorem named `*_every` states what every run of a
 call does: its result and final state, or its revert data.
 

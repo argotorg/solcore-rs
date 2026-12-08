@@ -5,10 +5,14 @@ defaultTargets = ["Main", "Sol"]
 name = "solcore-lean"
 path = "../../solcore-lean"
 
+[[require]]
+name = "StdProofs"
+path = ".solcore/StdProofs"
+
 [[lean_lib]]
 name = "Main"
 
 [[lean_lib]]
 name = "Sol"
 srcDir = ".solcore"
-globs = ["Sol.+"]
+globs = ["Sol.Main"]

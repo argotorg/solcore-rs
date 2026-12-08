@@ -879,7 +879,8 @@ pub(crate) fn prove_help_text(program: &str) -> String {
 Usage: {program} prove [OPTIONS]
 
 Generate SAIL documents and Lean loaders in the proof directory's .solcore folder,
-then run lake build.
+then run lake build. A project's folder also gets a copy of <std root>/proofs as
+StdProofs, which provides Sol.Std; the project's lakefile requires it.
 
 Options:
   --manifest-path PATH   Use PATH instead of searching for solcore.toml from the current directory up

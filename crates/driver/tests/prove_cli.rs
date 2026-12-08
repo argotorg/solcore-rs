@@ -23,30 +23,40 @@ fn prove_refreshes_generated_files_without_rewriting_unchanged_files() {
     let proofs = root.join("proofs");
     let generated = proofs.join(".solcore");
     let sol = generated.join("Sol");
+    let std_sol = generated.join("StdProofs/.solcore/Sol");
 
     // Start in a subdirectory and use the driver's default std resolution.
     let output = run(prove(&proofs).arg("--no-build"));
     assert_success(&output);
-    assert_eq!(stderr(&output), "solcore prove: 4 files written\n");
-    assert_names(&generated, &["Sol"]);
-    assert_names(
-        &sol,
-        &["Main.lean", "Std.lean", "main.sail.json", "std.sail.json"],
+    // The project's two files and every file of the copy, std's two included.
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "solcore prove: {} files written\n",
+            2 + count_files(&generated.join("StdProofs"))
+        )
     );
+    assert_names(&generated, &["Sol", "StdProofs"]);
+    assert_names(&sol, &["Main.lean", "main.sail.json"]);
+    assert_names(&std_sol, &["Std.lean", "std.sail.json"]);
     let main = check_loader(&sol, "main", "Main", Some(("std", "Std")));
-    let std = check_loader(&sol, "std", "Std", None);
+    let std = check_loader(&std_sol, "std", "Std", None);
     assert_eq!(
         fs::read_to_string(sol.join("main.sail.json")).unwrap(),
         include_str!("fixtures/sail/128minierc20.sail.json"),
     );
     assert_eq!(
-        fs::read_to_string(sol.join("std.sail.json")).unwrap(),
+        fs::read_to_string(std_sol.join("std.sail.json")).unwrap(),
         include_str!("fixtures/sail/std.sail.json"),
     );
 
     let old_time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
-    let files =
-        ["Main.lean", "Std.lean", "main.sail.json", "std.sail.json"].map(|name| sol.join(name));
+    let files = [
+        sol.join("Main.lean"),
+        std_sol.join("Std.lean"),
+        sol.join("main.sail.json"),
+        std_sol.join("std.sail.json"),
+    ];
     for file in &files {
         File::options()
             .write(true)
@@ -62,15 +72,12 @@ fn prove_refreshes_generated_files_without_rewriting_unchanged_files() {
 
     let output = run(prove(root).arg("--no-build"));
     assert_success(&output);
-    assert!(stderr(&output).contains("0 files written"));
+    assert_eq!(stderr(&output), "solcore prove: 0 files written\n");
     for file in &files {
         assert_eq!(fs::metadata(file).unwrap().modified().unwrap(), old_time);
     }
-    assert_names(&generated, &["Sol"]);
-    assert_names(
-        &sol,
-        &["Main.lean", "Std.lean", "main.sail.json", "std.sail.json"],
-    );
+    assert_names(&generated, &["Sol", "StdProofs"]);
+    assert_names(&sol, &["Main.lean", "main.sail.json"]);
 
     fs::write(
         root.join("src/main.sol"),
@@ -79,12 +86,12 @@ fn prove_refreshes_generated_files_without_rewriting_unchanged_files() {
     .unwrap();
     let output = run(prove(root).args(["--no-build", "--std-root", STD_ROOT]));
     assert_success(&output);
-    assert!(stderr(&output).contains("2 files written"));
+    assert_eq!(stderr(&output), "solcore prove: 2 files written\n");
     assert_ne!(
         check_loader(&sol, "main", "Main", Some(("std", "Std"))),
         main
     );
-    assert_eq!(check_loader(&sol, "std", "Std", None), std);
+    assert_eq!(check_loader(&std_sol, "std", "Std", None), std);
     for file in [&files[1], &files[3]] {
         assert_eq!(fs::metadata(file).unwrap().modified().unwrap(), old_time);
     }
@@ -115,7 +122,12 @@ fn prove_omits_the_dependency_import_when_the_document_has_none() {
     assert_success(&run(prove(root).arg("--no-build")));
     let sol = root.join("proofs/.solcore/Sol");
     check_loader(&sol, "main", "Main", None);
-    check_loader(&sol, "std", "Std", None);
+    check_loader(
+        &root.join("proofs/.solcore/StdProofs/.solcore/Sol"),
+        "std",
+        "Std",
+        None,
+    );
 }
 
 #[test]
@@ -149,35 +161,39 @@ dir = 'unused/../lean'
         "pragma solcore;\nexport { g };\nfunction g() returns (word) { return 1; }\n",
     )
     .unwrap();
+    let lean = root.join("lean");
+    fs::create_dir(&lean).unwrap();
+    fs::write(
+        lean.join("lakefile.toml"),
+        LAKEFILE.replace(r#"["Sol.Main"]"#, r#"["Sol.Main", "Sol.Extra"]"#),
+    )
+    .unwrap();
+    fs::write(lean.join("lean-toolchain"), LEAN_TOOLCHAIN).unwrap();
 
     let invoke =
         || run(prove(&root.join("proofs")).args(["--manifest-path=../custom.toml", "--no-build"]));
     assert_success(&invoke());
     assert!(!root.join("proofs/.solcore").exists());
     assert!(!root.join("unused").exists());
-    let sol = root.join("lean/.solcore/Sol");
+    let sol = lean.join(".solcore/Sol");
+    let std_sol = lean.join(".solcore/StdProofs/.solcore/Sol");
     assert_names(
         &sol,
         &[
             "Extra.lean",
             "Main.lean",
-            "Std.lean",
             "extra.sail.json",
             "main.sail.json",
-            "std.sail.json",
         ],
     );
     check_loader(&sol, "extra", "Extra", None);
     check_loader(&sol, "main", "Main", Some(("extra", "Extra")));
-    let std = check_loader(&sol, "std", "Std", None);
+    let std = check_loader(&std_sol, "std", "Std", None);
 
     fs::write(entry, source).unwrap();
     assert_success(&invoke());
-    assert_names(
-        &sol,
-        &["Main.lean", "Std.lean", "main.sail.json", "std.sail.json"],
-    );
-    assert_eq!(check_loader(&sol, "std", "Std", None), std);
+    assert_names(&sol, &["Main.lean", "main.sail.json"]);
+    assert_eq!(check_loader(&std_sol, "std", "Std", None), std);
 }
 
 #[test]
@@ -305,7 +321,11 @@ fn prove_runs_lake_in_the_proofs_directory_and_forwards_output_and_status() {
     for code in [0, 37] {
         if code != 0 {
             fs::remove_file(root.join("proofs/lakefile.toml")).unwrap();
-            fs::write(root.join("proofs/lakefile.lean"), "import Lake\n").unwrap();
+            fs::write(
+                root.join("proofs/lakefile.lean"),
+                "import Lake\nopen Lake DSL\n\nlean_lib Sol where\n  srcDir := \".solcore\"\n  globs := #[.one `Sol.Main]\n",
+            )
+            .unwrap();
         }
         fs::write(
             &lake,
@@ -314,6 +334,7 @@ fn prove_runs_lake_in_the_proofs_directory_and_forwards_output_and_status() {
 #!/bin/sh
 [ \"$#\" -eq 1 ] && [ \"$1\" = build ] || exit 90
 [ -f Main.lean ] && [ -f .solcore/Sol/Main.lean ] || exit 91
+[ -f .solcore/StdProofs/lakefile.lean ] && [ -f .solcore/StdProofs/.solcore/Sol/Std.lean ] || exit 92
 echo 'lake stdout'
 echo 'lake stderr' >&2
 exit {code}
@@ -327,6 +348,129 @@ exit {code}
         assert_eq!(output.stdout, b"lake stdout\n");
         assert!(stderr(&output).ends_with("lake stderr\n"));
     }
+}
+
+#[test]
+fn prove_copies_std_proofs_into_a_project_and_checks_its_toolchain_and_lakefile() {
+    // A std root whose proofs hold files to copy and each entry the copy leaves out.
+    let dir = tempfile::tempdir().unwrap();
+    let std = dir.path().join("std");
+    copy_sol_files(Path::new(STD_ROOT), &std);
+    let source = std.join("proofs");
+    let copied = [
+        ("lean-toolchain", LEAN_TOOLCHAIN),
+        ("lakefile.lean", "import Lake\n"),
+        ("StdProofs.lean", "import StdProofs.Law\n"),
+        ("StdProofs/Law.lean", "theorem law : True := trivial\n"),
+    ];
+    let left_out = [
+        (".lake/build/trace", "built"),
+        (".solcore/Sol/Std.lean", "stale"),
+        ("lake-manifest.json", "{}"),
+        ("StdProofsTest/fixtures/main.sail.json", "{}"),
+    ];
+    for (file, text) in copied.iter().chain(&left_out) {
+        write_file(&source.join(file), text);
+    }
+
+    let project = project();
+    let root = project.path();
+    let proofs = root.join("proofs");
+    let copy = proofs.join(".solcore/StdProofs");
+    let invoke = || run(prove(root).arg("--no-build").arg("--std-root").arg(&std));
+
+    let output = invoke();
+    assert_success(&output);
+    assert_eq!(stderr(&output), "solcore prove: 8 files written\n");
+    // The project has no std loader of its own: `import Sol.Std` is the copy's.
+    assert_names(&proofs.join(".solcore"), &["Sol", "StdProofs"]);
+    assert_names(
+        &proofs.join(".solcore/Sol"),
+        &["Main.lean", "main.sail.json"],
+    );
+    check_loader(
+        &proofs.join(".solcore/Sol"),
+        "main",
+        "Main",
+        Some(("std", "Std")),
+    );
+    assert_names(
+        &copy,
+        &[
+            ".solcore",
+            "StdProofs",
+            "StdProofs.lean",
+            "lakefile.lean",
+            "lean-toolchain",
+        ],
+    );
+    for (file, text) in copied {
+        assert_eq!(fs::read_to_string(copy.join(file)).unwrap(), text, "{file}");
+    }
+    let std_sol = copy.join(".solcore/Sol");
+    assert_names(&copy.join(".solcore"), &["Sol"]);
+    assert_names(&std_sol, &["Std.lean", "std.sail.json"]);
+    check_loader(&std_sol, "std", "Std", None);
+    let read_json =
+        |path: PathBuf| -> Value { serde_json::from_slice(&fs::read(path).unwrap()).unwrap() };
+    assert_eq!(
+        read_json(proofs.join(".solcore/Sol/main.sail.json"))["depends"][0]["hash"],
+        read_json(std_sol.join("std.sail.json"))["hash"],
+    );
+
+    let output = invoke();
+    assert_success(&output);
+    assert_eq!(stderr(&output), "solcore prove: 0 files written\n");
+
+    // The copy's build stays, and a file that is not in std's proofs leaves.
+    write_file(&copy.join(".lake/build/trace"), "the copy's build");
+    write_file(&copy.join("StdProofs/Stale.lean"), "stale");
+    let output = invoke();
+    assert_success(&output);
+    assert_eq!(stderr(&output), "solcore prove: 0 files written\n");
+    assert_names(&copy.join("StdProofs"), &["Law.lean"]);
+    assert_eq!(
+        fs::read_to_string(copy.join(".lake/build/trace")).unwrap(),
+        "the copy's build"
+    );
+
+    fs::write(proofs.join("lean-toolchain"), "leanprover/lean4:v4.0.0\n").unwrap();
+    let output = invoke();
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    for part in [
+        "StdProofs/lean-toolchain` use Lean toolchain `leanprover/lean4:v4.33.1`",
+        "proofs/lean-toolchain` is `leanprover/lean4:v4.0.0`",
+    ] {
+        assert!(error.contains(part), "{error}");
+    }
+    fs::write(proofs.join("lean-toolchain"), LEAN_TOOLCHAIN).unwrap();
+
+    fs::write(
+        proofs.join("lakefile.toml"),
+        LAKEFILE.replace(r#"["Sol.Main"]"#, r#"["Sol.+"]"#),
+    )
+    .unwrap();
+    let output = invoke();
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    assert!(
+        error.contains(
+            "lakefile.toml` does not name the generated module `Sol.Main`: list each generated module in the `Sol` library's globs, as `globs = [\"Sol.Main\"]`"
+        ),
+        "{error}"
+    );
+    fs::write(proofs.join("lakefile.toml"), LAKEFILE).unwrap();
+    assert_success(&invoke());
+
+    fs::remove_dir_all(&source).unwrap();
+    let output = invoke();
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    assert!(
+        error.contains(&format!("has no proofs directory `{}`", source.display())),
+        "{error}"
+    );
 }
 
 #[test]
@@ -507,17 +651,30 @@ fn check_loader(
         .map(|dep| dep["library"].as_str().unwrap())
         .collect();
     assert_eq!(dependencies, dependency.map(|(name, _)| name).as_slice());
-    let expected = if library == "std" {
-        format!(
-            "import Solcore.Prove.Project.Load\nimport Solcore.Prove.Std\n\nsolcore_check_std hash \"{hash}\"\n"
-        )
-    } else {
-        let import =
-            dependency.map_or_else(String::new, |(_, module)| format!("import Sol.{module}\n"));
-        format!(
-            "import Solcore.Prove.Project.Load\n{import}\nsolcore_load_project Sol.{segment} from \"{json}\" hash \"{hash}\"\n"
-        )
-    };
+    let import =
+        dependency.map_or_else(String::new, |(_, module)| format!("import Sol.{module}\n"));
+    let expected = format!(
+        "import Solcore.Prove.Project.Load\n{import}\nsolcore_load_project Sol.{segment} from \"{json}\" hash \"{hash}\"\n"
+    );
     assert_eq!(loader, expected, "{segment}.lean");
     loader
+}
+
+fn count_files(dir: &Path) -> usize {
+    fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_dir() {
+                count_files(&entry.path())
+            } else {
+                1
+            }
+        })
+        .sum()
+}
+
+fn write_file(path: &Path, text: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
 }
