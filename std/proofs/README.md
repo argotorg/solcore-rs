@@ -18,6 +18,10 @@ way; the project requires it as `StdProofs` (`examples/template`). The project's
 are under `Sol`, and std's root `SolStd` is std's alone, because Lean finds a module root in
 the first `LEAN_PATH` entry that has it.
 
+These proofs are checked with the solcore-lean commit in `solcore-lean.commit` and the Lean
+toolchain in `lean-toolchain`: a project's solcore-lean checkout must be at that commit, and its
+`lean-toolchain` must be that toolchain.
+
 `StdProofs.lean` imports every module. A theorem named `*_every` states what every run of a
 call does: its result and final state, or its revert data.
 

@@ -102,6 +102,13 @@ header of `editors/emacs-solcore/solcore-mode.el` equal to the compiler version,
 which also names the Vim and Emacs archives, and update the version in the
 installation commands of `README.md` and the editor package READMEs.
 
+`std/proofs/solcore-lean.commit` names the solcore-lean commit that std's proofs
+were checked with, beside the Lean toolchain in `std/proofs/lean-toolchain`. If
+the proofs were checked with another commit, update that file. State both in the
+release notes: proving with `solcore prove` needs a solcore-lean checkout at that
+commit and that toolchain. The commit must be public in solcore-lean before the
+release is published.
+
 Review and commit all release sources, scripts, lockfiles and notes. `prepare`
 requires tracked changes to be committed and builds a `git archive` snapshot of
 HEAD. Untracked local files, `.env` files, cached WASM and old build outputs are
@@ -117,10 +124,12 @@ python3 scripts/release.py prepare --output target/releases/primary
 
 The command runs formatting, Clippy, workspace tests including native LSP
 protocol tests, and documentation checks. It builds native release executables
-with `--locked` and tests the actual package layout outside the checkout. It
-also installs locked npm dependencies, tests and builds both WASM workers,
-runs browser execution tests, validates a Cloudflare deployment with
-`--dry-run`, tests the VS Code client and builds a VSIX. No upload is performed.
+with `--locked` and tests the actual package layout outside the checkout,
+including `solcore prove --no-build` on `examples/template` with the archive's
+`std/`, which needs no Lean. It also installs locked npm dependencies, tests and
+builds both WASM workers, runs browser execution tests, validates a Cloudflare
+deployment with `--dry-run`, tests the VS Code client and builds a VSIX. No
+upload is performed.
 `check` runs the Rust gates directly on the current working tree while developing.
 
 Use `prepare --e2e ...` or `check --e2e` to additionally require the external
@@ -132,6 +141,9 @@ part of the portable host build command.
 
 Each native archive includes `solcore`, `solcore-fmt`, the compatibility commands
 `solcore-driver`/`solcore-lsp`, adjacent `std/`, license, README and provenance.
+Users keep `std/` next to the executable; `solcore prove` also copies
+`std/proofs` from there. The provenance `release.json` records
+`solcore_lean_commit` and `lean_toolchain` from `std/proofs`.
 Unix hosts produce `.tar.gz`; Windows produces `.zip`. The host triple is in
 the filename. Supported build hosts are macOS (Apple Silicon/Intel), Linux
 (x86_64/aarch64 GNU), and Windows (x86_64/aarch64 MSVC). A host is **available in
