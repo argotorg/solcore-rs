@@ -1,0 +1,3 @@
+# The origin tests look up multi-line passages of these programs, so checkout
+# must not turn the line ends into CRLF (core.autocrlf is on for Git for Windows).
+*.sol -text

@@ -23,16 +23,19 @@ use hir_ty::{
 };
 use parser::parse_file_to_hir;
 use specialize::{
-    MonoArm, MonoBuiltinCtor, MonoCallOrigin, MonoContract, MonoEntry, MonoExpr, MonoExprArm,
-    MonoExprKind, MonoFunction, MonoId, MonoIntrinsic, MonoItem, MonoModule, MonoPat, MonoPatKind,
+    LIFTED_LAMBDA_BASE, MonoArm, MonoBuiltinCtor, MonoCallOrigin, MonoContract, MonoEntry,
+    MonoExpr, MonoExprArm, MonoExprKind, MonoFieldSlots, MonoFunction, MonoFunctionOrigin, MonoId,
+    MonoIntrinsic, MonoItem, MonoModule, MonoParam, MonoPat, MonoPatKind, MonoRuntimeMainOrigin,
     MonoStmt, MonoStmtKind, MonoStorageIndexKind, collect_leaking_let_stmts, decode_string_literal,
 };
 
 use crate::{
     ir::{
-        Alt, Arg, CodeBlock, Con, Expr, ExprKind, Function, Object, Pat, PatKind, Program, Stmt,
+        Alt, Arg, BinderId, CodeBlock, Con, DebugBinder, DebugCondition, DebugTables, Expr,
+        ExprKind, FieldFacts, Function, Object, Pat, PatKind, Program, SourceBinder, Stmt,
         StmtKind, Ty, TyKind,
     },
+    origin::GeneratedReason,
     scope_stack::ScopeStack,
     word::{canonical_word_literal, wrap_word_literal},
 };
@@ -89,6 +92,17 @@ struct Emitter<'db> {
     next_revert_literal: usize,
     storage_array_index_used: bool,
     fresh: usize,
+    /// The source bindings that statements mark for debug information.
+    binders: Vec<SourceBinder<'db>>,
+    /// The span of the function being emitted when its bindings are the source's
+    /// own; `None` inside generated functions.
+    binder_scope: Option<Span<'db>>,
+    /// The name that the source gives each function that has one, by the name
+    /// of the Hull function.
+    source_names: BTreeMap<String, String>,
+    /// The Hull functions that the compiler made for no source text and that are
+    /// neither generated code nor lifted lambdas.
+    helper_names: BTreeSet<String>,
 }
 
 /// Identity of a declaration occurrence in the immutable Mono tree currently

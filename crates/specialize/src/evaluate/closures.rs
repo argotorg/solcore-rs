@@ -12,7 +12,7 @@ use crate::evaluate::{
     erasure::{strip_comptime, ty_is_function},
     known::collect_pat_binders,
 };
-use crate::ir::{MonoFunctionOrigin, MonoParam, ParamMode, visit::walk_expr};
+use crate::ir::{LIFTED_LAMBDA_BASE, MonoFunctionOrigin, MonoParam, ParamMode, visit::walk_expr};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) struct ClosureCloneKey<'db> {
@@ -393,6 +393,11 @@ impl<'db> Evaluator<'db> {
             values.push(value);
             bindings.append(&mut capture_bindings);
         }
+        // The bindings run when the lambda expression is evaluated, so they
+        // are located at the lambda, not at the captured variable.
+        for binding in &mut bindings {
+            locate_capture_binding(binding, expr.span);
+        }
         // Capture the value at closure construction, before a later assignment
         // or shadowing declaration can change what its free variable denotes.
         (
@@ -707,7 +712,7 @@ impl<'db> Evaluator<'db> {
             origin: MonoFunctionOrigin::Source,
             source: None,
             shadowed_top_level: None,
-            name: self.fresh_clone_name("__lambda"),
+            name: self.fresh_clone_name(LIFTED_LAMBDA_BASE),
             span: expr.span,
             params: lifted_params,
             ret,
@@ -999,6 +1004,14 @@ pub(super) fn function_ty<'db>(
         params.iter().map(|param| param.ty.ty()).collect(),
         ret.ty(),
     ))
+}
+
+/// Locates a capture binding, and the name it declares, at `span`.
+fn locate_capture_binding<'db>(binding: &mut MonoStmt<'db>, span: Span<'db>) {
+    binding.span = span;
+    if let MonoStmtKind::Let { id, .. } = &mut binding.kind {
+        id.span = span;
+    }
 }
 
 pub(super) fn var_expr(id: MonoId<'_>) -> MonoExpr<'_> {

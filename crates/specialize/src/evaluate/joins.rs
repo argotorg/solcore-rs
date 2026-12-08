@@ -1331,7 +1331,7 @@ impl<'db> Evaluator<'db> {
         }
         let name = self.fresh_dispatcher_name();
         let function = MonoFunction {
-            origin: MonoFunctionOrigin::Source,
+            origin: MonoFunctionOrigin::JoinDispatcher,
             source: None,
             shadowed_top_level: None,
             name: name.clone(),
