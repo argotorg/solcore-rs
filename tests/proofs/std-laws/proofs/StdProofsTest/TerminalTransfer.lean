@@ -9,8 +9,8 @@ open StdLaws SourceSemantics Dynamic Eval Determinism
 open Core (Word)
 local instance terminalTransferAdmission : FormAdmission := .withFaults
 
-solcore_prepare Sol.Main.main.caller.definition as Caller
-solcore_prepare Sol.Main.main.myrevert.definition as Myrevert
+solcore_prepare Sol.Main.minierc20.caller.definition as Caller
+solcore_prepare Sol.Main.minierc20.myrevert.definition as Myrevert
 
 /-- The contract writes the message at offset zero before reverting with those 32 bytes. -/
 def messageState (msg : Word) (s : Evm.State) : Evm.State :=
@@ -43,7 +43,7 @@ private theorem revertMessage (msg : Word) (s : Evm.State) :
       (.error (.fault (.halted (.revert (Evm.wordBytes msg))))) (messageState msg h.evm) := by
   solcore_opcode Myrevert at 0 [storeMessage, revertMessage]
 
-solcore_prepare Sol.Main.main.myrequire.definition as Require
+solcore_prepare Sol.Main.minierc20.myrequire.definition as Require
 
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Main.program.Extends p)
@@ -57,14 +57,14 @@ include ext
 
 end
 
-solcore_field Sol.Main.main.MiniERC20.contract["balances"] as Balances, balancesSlot
+solcore_field Sol.Main.minierc20.MiniERC20.contract["balances"] as Balances, balancesSlot
 
 def balanceOf (s : Evm.State) (account : Word) := s.storage (mapSlot balancesSlot account)
 
 /-- The source literal for "token/insufficient-balance" as one big-endian word. -/
 def insufficientBalance := Word.ofNatModulo 0x746f6b656e2f696e73756666696369656e742d62616c616e6365
 
-solcore_prepare Sol.Main.main.MiniERC20.contract["transferFrom"] as Transfer
+solcore_prepare Sol.Main.minierc20.MiniERC20.contract["transferFrom"] as Transfer
 
 private theorem insufficient {p : SourceSemantics.Program} (ext : Sol.Main.program.Extends p)
     (src dst amount : Word) (s : Evm.State) (low : balanceOf s src < amount) :

@@ -9,11 +9,11 @@ namespace Solcore.Prove.StdProofsTest.Ownable
 open StdLaws SourceSemantics Dynamic Eval StdProofsTest.SecondContract
 open Core (Word)
 
-solcore_prepare Sol.Ownable.main.Ownable.contract["changeOwner"] as ChangeOwner
-solcore_prepare Sol.Ownable.main.caller.definition as Caller
+solcore_prepare Sol.Main.ownable.Ownable.contract["changeOwner"] as ChangeOwner
+solcore_prepare Sol.Main.ownable.caller.definition as Caller
 
 section
-variable {p : Program} (ext : Sol.Ownable.program.Extends p)
+variable {p : Program} (ext : Sol.Main.program.Extends p)
 include ext
 
 /-- The contract's `caller()` returns `address(res)`, which checks its word; the model's caller
@@ -45,7 +45,7 @@ solcore_entry_frame changeOwner_returns using changeOwner_framed
 solcore_entry Token["getOwner"] using getOwner_returns as getOwner_entry
 solcore_entry Token["changeOwner"] using changeOwner_returns as changeOwner_entry
 
-local notation "AtRuntime" => EntryOutputs Sol.Ownable.program (Token.Runtime.body Sol.Ownable.program) [] []
+local notation "AtRuntime" => EntryOutputs Sol.Main.program (Token.Runtime.body Sol.Main.program) [] []
 
 example (s : Evm.State) (clean : AddressClean (s.storage ownerSlot))
     (wire : s.call.calldata = callBytes Token.Methods.getOwner.word [])

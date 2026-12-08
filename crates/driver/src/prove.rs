@@ -54,14 +54,10 @@ impl Generated {
     }
 }
 
-/// The entries of `<std_root>/proofs` that are not copied: Lake's and the driver's output, and
-/// `StdProofsTest`, which tests std's tools over its own documents (left out until it moves out
-/// of std/proofs).
-const STD_PROOFS_LEFT_OUT: [&str; 4] = [".lake", ".solcore", "lake-manifest.json", "StdProofsTest"];
-
-/// The copy's own entries, which the copy never touches: its build, its generated loader
-/// (written after the copy) and its Lake manifest.
-const STD_PROOFS_OWN: [&str; 3] = [".lake", ".solcore", "lake-manifest.json"];
+/// Lake's and the driver's output in `<std_root>/proofs` and in the copy: the build, the
+/// generated loader and the Lake manifest. The copy leaves out the source's and never touches
+/// its own (its loader is written after the copy).
+const STD_PROOFS_OUTPUT: [&str; 3] = [".lake", ".solcore", "lake-manifest.json"];
 
 /// What `solcore prove` compiles before it writes the proofs' generated files.
 pub(crate) enum ProveTarget {
@@ -227,7 +223,7 @@ fn copy_dir(source: &Path, target: &Path, top: bool) -> io::Result<usize> {
     for entry in fs::read_dir(source)? {
         let entry = entry?;
         let name = entry.file_name();
-        if top && STD_PROOFS_LEFT_OUT.iter().any(|left| name == *left) {
+        if top && is_output(&name) {
             continue;
         }
         let kind = entry.file_type()?;
@@ -243,7 +239,7 @@ fn copy_dir(source: &Path, target: &Path, top: bool) -> io::Result<usize> {
         entries.insert(name, kind.is_dir());
     }
     prune(target, |name, kind| {
-        (top && STD_PROOFS_OWN.iter().any(|own| name == *own))
+        (top && is_output(name))
             || entries
                 .get(name)
                 .is_some_and(|&dir| if dir { kind.is_dir() } else { kind.is_file() })
@@ -269,6 +265,10 @@ fn copy_dir(source: &Path, target: &Path, top: bool) -> io::Result<usize> {
         }
     }
     Ok(written)
+}
+
+fn is_output(name: &OsStr) -> bool {
+    STD_PROOFS_OUTPUT.iter().any(|output| name == *output)
 }
 
 /// Replace `path` in `dir` by `content` at once.
@@ -664,7 +664,6 @@ mod tests {
             (".lake/build/trace", "source build"),
             (".solcore/SolStd/Std.lean", "source loader"),
             ("lake-manifest.json", "{}"),
-            ("StdProofsTest/fixtures/main.sail.json", "{}"),
         ] {
             write(source.join(file), text);
         }
@@ -689,7 +688,7 @@ mod tests {
         write(copy.join(".lake/build/trace"), "copy build");
         write(copy.join(".solcore/SolStd/Std.lean"), "copy loader");
         write(copy.join("lake-manifest.json"), "copy manifest");
-        write(copy.join("StdProofsTest/Main.lean"), "stale");
+        write(copy.join("Retired/Main.lean"), "stale");
         write(copy.join("StdProofs/ABI.lean"), "stale");
         fs::remove_dir_all(source.join("StdProofs/ABI")).unwrap();
         write(source.join("StdProofs/ABI.lean"), "-- ABI\n");

@@ -6,7 +6,7 @@ fallback (moved from solcore-lean's `Project/Test/Original.lean`; unchanged). -/
 namespace Solcore.Prove.StdProofsTest.Original
 open SourceSemantics Dynamic Eval StdLaws.Entry
 
-solcore_prepare_entry Sol.Main.main.MiniERC20.contract as ERC20
+solcore_prepare_entry Sol.Main.minierc20.MiniERC20.contract as ERC20
 
 /-- All tails following approve's selector miss the original one-method chain. -/
 theorem approve_reverts {p : Program} (ext : Sol.Main.program.Extends p) (s : Evm.State)

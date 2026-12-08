@@ -360,7 +360,6 @@ fn prove_copies_std_proofs_into_a_project_and_checks_its_toolchain() {
         (".lake/build/trace", "built"),
         (".solcore/SolStd/Std.lean", "stale"),
         ("lake-manifest.json", "{}"),
-        ("StdProofsTest/fixtures/main.sail.json", "{}"),
     ];
     for (file, text) in copied.iter().chain(&left_out) {
         write_file(&source.join(file), text);

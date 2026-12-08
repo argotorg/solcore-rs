@@ -13,10 +13,10 @@ namespace `Sol.Std`. solcore-lean is the sibling checkout `../solcore-lean` of t
 repository, or the directory `SOLCORE_LEAN` names.
 
 In a user's project, `solcore prove` copies this directory to `proofs/.solcore/StdProofs/`
-(without `.lake`, `.solcore`, `lake-manifest.json` and `StdProofsTest`) and writes the copy's
-loader the same way; the project requires it as `StdProofs` (`examples/template`). The
-project's own loaders are under `Sol`, and std's root `SolStd` is std's alone, because Lean
-finds a module root in the first `LEAN_PATH` entry that has it.
+(without `.lake`, `.solcore` and `lake-manifest.json`) and writes the copy's loader the same
+way; the project requires it as `StdProofs` (`examples/template`). The project's own loaders
+are under `Sol`, and std's root `SolStd` is std's alone, because Lean finds a module root in
+the first `LEAN_PATH` entry that has it.
 
 `StdProofs.lean` imports every module. A theorem named `*_every` states what every run of a
 call does: its result and final state, or its revert data.
@@ -66,8 +66,4 @@ A proofs project imports two tools from here, moved from solcore-lean with their
   certify a contract's runtime over the dispatch family and lift a method's theorem to it.
   `Entry/Observation` holds the certificate's every-run revert.
 
-`StdProofsTest` tests these tools over three contracts compiled at this std, whose documents are
-in `StdProofsTest/fixtures`. Each test pins its document's hash, and each document pins std's:
-after a change to std's `.sol` files, run `StdProofsTest/fixtures/regenerate.sh` with the
-compiler. The ERC20's source is kept there as `minierc20.sol.txt`, because a `.sol` file under
-`std/` joins std's library.
+These tools are tested in the project `tests/proofs/std-laws`.

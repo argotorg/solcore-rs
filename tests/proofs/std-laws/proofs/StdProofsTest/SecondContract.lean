@@ -1,25 +1,23 @@
 import StdProofs
+import Sol.Main
 
-/-! An independently loaded contract using std: a field, a method, a key type it declares and
-a selector composed from its name dictionary (moved from solcore-lean's
+/-! A second contract using std, the module `ownable` of `Sol.Main`: a field, a method, a key
+type it declares and a selector composed from its name dictionary (moved from solcore-lean's
 `Tactic/Test/SecondContract.lean`). -/
-
-solcore_load_project Sol.Ownable from "fixtures/ownable.sail.json"
-  hash "b1eabde38344251c4d6b393662ecda981e2225f00fd266b0a156392a58b5e17a"
 
 namespace Solcore.Prove.StdProofsTest.SecondContract
 open StdLaws SourceSemantics Dynamic Eval
 
-solcore_field Sol.Ownable.main.Ownable.contract["owner"] as Owner, ownerSlot
-solcore_prepare Sol.Ownable.main.Ownable.contract["getOwner"] as GetOwner
+solcore_field Sol.Main.ownable.Ownable.contract["owner"] as Owner, ownerSlot
+solcore_prepare Sol.Main.ownable.Ownable.contract["getOwner"] as GetOwner
 
 /-- At this std `address(w)` checks its word, so the owner slot must hold a clean address. -/
-theorem getOwner_framed {p : Program} (ext : Sol.Ownable.program.Extends p) (h : Heap)
+theorem getOwner_framed {p : Program} (ext : Sol.Main.program.Extends p) (h : Heap)
     (clean : AddressClean (h.evm.storage ownerSlot)) :
     CallOutcome (applyFunction p GetOwner.instantiation [] []) h (.ok (addressValue (h.evm.storage ownerSlot))) h.evm := by
   solcore_run GetOwner [guardedResult, guardedState, AddressClean, clean]
 
-theorem getOwner_returns {p : Program} (ext : Sol.Ownable.program.Extends p) (s : Evm.State)
+theorem getOwner_returns {p : Program} (ext : Sol.Main.program.Extends p) (s : Evm.State)
     (clean : AddressClean (s.storage ownerSlot)) :
     Returns p (GetOwner.body p) [] [] s (addressValue (s.storage ownerSlot)) s := by
   apply returns_of_outcome
@@ -30,14 +28,14 @@ theorem getOwner_returns {p : Program} (ext : Sol.Ownable.program.Extends p) (s 
 #print axioms getOwner_returns
 
 -- A key type declared by this document is admitted in the extended catalog.
-solcore_size_mapping (.nominal Sol.Ownable.main.DispatchNameTy_Ownable_getOwner.id []) .word
-  as LocalKeyMap in Sol.Ownable.program
+solcore_size_mapping (.nominal Sol.Main.ownable.DispatchNameTy_Ownable_getOwner.id []) .word
+  as LocalKeyMap in Sol.Main.program
 #print axioms LocalKeyMap.law
 
 -- The name dictionary comes from this contract and composes with std's empty argument fields.
-solcore_sig_leaf Sol.Ownable.main.«impl#SigString<DispatchNameTy_Ownable_getOwner>» as OwnerName
-  in Sol.Ownable.program := "getOwner"
-solcore_selector OwnerName FieldsUnit as OwnerSelector in Sol.Ownable.program at
+solcore_sig_leaf Sol.Main.ownable.«impl#SigString<DispatchNameTy_Ownable_getOwner>» as OwnerName
+  in Sol.Main.program := "getOwner"
+solcore_selector OwnerName FieldsUnit as OwnerSelector in Sol.Main.program at
   [TypeSystem.Ty.nominal Sol.Std.dispatch.NonPayable.id [], addressTy, .function .unit addressTy]
 
 #guard (methodSelector OwnerName.bytes FieldsUnit.bytes).val == 0x893d20e8
