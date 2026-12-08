@@ -72,12 +72,12 @@ zero through three. Apply the codec's `.wire`, then `.outputs` with the method's
 the callback's final state. `OutputSpace` bounds its free pointer. When the
 callback supplies a cell-prefix equation, `.framedOutput` and `.framedFault`
 supply the dispatch spine's terminal equation. `framedDispatch` gives it at the
-direct call used by the selected method. The public ERC20 exercises both forms
-in `Main/Selected.lean`.
+direct call used by the selected method. solcore-rs's public ERC20
+(`examples/erc20-public`) exercises both forms in `Main/Selected.lean`.
 
 ## Contract results
 
-The user project in `examples/erc20` imports its generated `Sol.Main` and supplies
+The user project in solcore-rs's `examples/erc20` imports its generated `Sol.Main` and supplies
 its fields, state updates and method specifications. `Returns.atEntry` and
 `Reverts.atEntry` give the every-run forms using the load's `faultCatalog`,
 frame admission and argument admission. `Tactic/Test/SecondContract.lean`

@@ -1,10 +1,8 @@
-# Solcore proof project
+# Solcore proof project templates
 
-Copy `project/` to your project and set `proofs/lakefile.toml`'s `path` relative to
-`proofs/`. Use the Lean toolchain pinned by that solcore-lean checkout and a compiler
-that emits `solcore.sail/1` with matching std. Run
-`solcore prove` from the project root to generate `proofs/.solcore/Sol/` and build
-`proofs/Main.lean`. After changing Lean proofs alone, run `lake build` in `proofs/`.
+The template for a project over `solcore prove`'s SAIL documents is in solcore-rs:
+`examples/template`, beside the two ERC20 projects in `examples/`. solcore-rs's
+`scripts/check-proofs.sh` builds them against a solcore-lean checkout.
 
 `source-project/` uses stable loaders in `proofs/Sol/`. Set the local dependency in
 `proofs/lakefile.lean` and run `lake build` in `proofs/`. The native checker resolves

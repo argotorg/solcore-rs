@@ -433,7 +433,9 @@ def main (args : List String) : IO Unit := do
   PreparedTest.testRuntimeMain
   PreparedTest.testGeneric rs
   for (name, path) in [("ownable", rs / "tests/e2e/ownable/main.sol"),
-      ("erc20", "examples/erc20/src/main.sol"), ("public", "examples/erc20-public/src/main.sol"),
+      -- Copies of the former examples, now in solcore-rs (`Tests/Fixtures/MiniERC20/README.md`).
+      ("erc20", "Tests/Fixtures/MiniERC20/erc20/main.sol"),
+      ("public", "Tests/Fixtures/MiniERC20/erc20-public/main.sol"),
       ("returning", "Solcore/Prove/Project/Test/fixtures/returning/main.sol")] do
     PreparedTest.observeContract name path
   for name in ["asm-scope", "asm-string-escapes", "ignored-call-effects", "proxy-variant"] do

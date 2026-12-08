@@ -41,9 +41,13 @@ def request(compiler_root, generated):
     cases = json.loads((TEST / "cases.json").read_text())
     projects = []
     for label, calls in cases.items():
-        if label in ("erc20", "erc20-public"):
-            base = ROOT / "examples" / label
-            src, doc = base / "src/main.sol", base / "proofs/.solcore/Sol/main.sail.json"
+        if label == "erc20":
+            # Copies of the former examples, now in solcore-rs (Tests/Fixtures/MiniERC20/README.md).
+            src = ROOT / "Tests/Fixtures/MiniERC20/erc20/main.sol"
+            doc = ROOT / "Solcore/Prove/Load/Test/fixtures/128minierc20.sail.json"
+        elif label == "erc20-public":
+            base = ROOT / "Tests/Fixtures/MiniERC20/erc20-public"
+            src, doc = base / "main.sol", base / "main.sail.json"
         elif label == "ownable":
             src = compiler_root / "tests/e2e/ownable/main.sol"
             doc = ROOT / "Solcore/Prove/Load/Test/fixtures/ownable.sail.json"

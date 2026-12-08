@@ -7,6 +7,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RS = Path(os.environ["SOLCORE"]).resolve().parents[2]
 LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
+# Copies of the former examples, now in solcore-rs (Tests/Fixtures/MiniERC20/README.md).
+ERC20 = ROOT / "Tests/Fixtures/MiniERC20"
 RETURNING = ROOT / "Solcore/Prove/Project/Test/fixtures/returning"
 
 
@@ -46,9 +48,8 @@ def cases():
          [invoke("Ownable.constructor"), invoke("Ownable.$solcore$constructor$start"), invoke("Ownable.owner.ref"), invoke("Ownable.getOwner", storage=[[0, 11]]),
           invoke("Ownable.changeOwner", nominal("address", 22), storage=[[0, 11]]),
           invoke("Ownable.changeOwner", nominal("address", 22), storage=[[0, 99]])]),
-        ("erc20", ROOT / "examples/erc20/src/main.sol", LOAD / "128minierc20.sail.json", erc20()),
-        ("public", ROOT / "examples/erc20-public/src/main.sol",
-         ROOT / "examples/erc20-public/proofs/.solcore/Sol/main.sail.json", erc20()),
+        ("erc20", ERC20 / "erc20/main.sol", LOAD / "128minierc20.sail.json", erc20()),
+        ("public", ERC20 / "erc20-public/main.sol", ERC20 / "erc20-public/main.sail.json", erc20()),
         ("returning", RETURNING / "main.sol", RETURNING / "main.sail.json",
          [invoke("Returning.constructor"), invoke("Returning.fallback"),
           invoke("Returning.$solcore$constructor$copy_arguments_for_constructor"), invoke("Returning.$solcore$constructor$start")])]

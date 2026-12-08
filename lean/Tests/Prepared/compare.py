@@ -14,7 +14,8 @@ RS = SOLCORE.parents[2]
 STD = ROOT / "Solcore/Prove/Std/std.sail.json"
 LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
 RETURNING = ROOT / "Solcore/Prove/Project/Test/fixtures/returning"
-EXAMPLES = ROOT / "examples"
+# Copies of the former examples, now in solcore-rs (Tests/Fixtures/MiniERC20/README.md).
+ERC20 = ROOT / "Tests/Fixtures/MiniERC20"
 
 
 def same(label, actual, expected):
@@ -148,8 +149,8 @@ def main():
         raise SystemExit(run.stdout or run.returncode)
     rows = [json.loads(line) for line in run.stdout.splitlines()]
     docs = {
-        "erc20": (LOAD / "128minierc20.sail.json", EXAMPLES / "erc20/src/main.sol"),
-        "public": (EXAMPLES / "erc20-public/proofs/.solcore/Sol/main.sail.json", EXAMPLES / "erc20-public/src/main.sol"),
+        "erc20": (LOAD / "128minierc20.sail.json", ERC20 / "erc20/main.sol"),
+        "public": (ERC20 / "erc20-public/main.sail.json", ERC20 / "erc20-public/main.sol"),
         "ownable": (LOAD / "ownable.sail.json", RS / "tests/e2e/ownable/main.sol"),
         "returning": (RETURNING / "main.sail.json", RETURNING / "main.sol"),
     }

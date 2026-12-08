@@ -134,6 +134,6 @@ input includes builtin `Str` dictionaries passed outside conversions, unapplied
 methods and constructor values with fields. A lambda needs its function type in
 the document. The reader compares the supplied document hash with the header's,
 which it does not recompute, and supports a single dependency chain. A document
-is a Lake input only where a project's lakefile names it (`templates/project`). The loader tests cover the real
+is a Lake input only where a project's lakefile names it (solcore-rs's `examples/template`). The loader tests cover the real
 documents and individual refusals. Execution and typing judgments belong to
 the semantics.
