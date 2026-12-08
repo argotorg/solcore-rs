@@ -1,4 +1,5 @@
-import Solcore.Prove.Std.Laws.EntryDispatch
+import Solcore.Prove.Tactic
+import Solcore.Prove.Project.Load
 
 namespace Solcore.Prove.Project.Entry
 open Lean Meta Elab Command
@@ -79,9 +80,10 @@ private def index (id : Expr) : MetaM Nat := do
   let some i ← getNatValue? id.appArg!.appArg! | throwError "invalid expression index"
   return i
 
-/-- Reconstruct the constructor argument at the actual RunContract call. The emitted
-forwarding theorem checks this value against evaluation of the typed entry. -/
-def rootArgument (runtime : Name) (prepared : Ident) : CommandElabM Expr := liftTermElabM do
+/-- Reconstruct the constructor argument at the actual call of `exec` of the trait `entry`
+(std's `RunContract`). The emitted forwarding theorem checks this value against evaluation
+of the typed entry. -/
+def rootArgument (entry runtime : Name) (prepared : Ident) : CommandElabM Expr := liftTermElabM do
   let nodes ← Load.nodeTerms (runtime ++ `source)
   let ns := (← getCurrNamespace) ++ prepared.getId
   let mut vals : Std.HashMap Nat Expr := {}
@@ -101,7 +103,7 @@ def rootArgument (runtime : Name) (prepared : Ident) : CommandElabM Expr := lift
         let dict ← rhsOf (ns.str ("produces" ++ toString i)) pure
         pure (mkApp (mkConst ``Value.global) (mkApp2 (mkConst ``GlobalFunction.mk) inst dict))
       | ExpressionForm.methodCall trait name _ args => do
-        unless trait.isConstOf ``Sol.Std.dispatch.RunContract.id && getStringValue? name == some "exec" do
+        unless trait.isConstOf entry && getStringValue? name == some "exec" do
           throwError "expected RunContract.exec at the runtime entry"
         let #[v] ← children args | throwError "expected a single contract descriptor"
         return v

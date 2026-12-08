@@ -68,7 +68,7 @@ elab "solcore_prepare_entry " contract:ident " as " label:ident : command => do
   elabCommand (← `(theorem $(field label `runtime_eq) : ($contract).runtime =
     some ($(field root `instantiation)).declaration := rfl))
   let descriptor := field label `descriptor
-  let v ← rootArgument runtime root
+  let v ← rootArgument ``Sol.Std.dispatch.RunContract.id runtime root
   let #[ms, fb] ← liftTermElabM (payload v ``Sol.Std.dispatch.Contract.id) | throwError "expected Contract(methods, fallback)"
   data descriptor v
   let exec := field label `RunContract

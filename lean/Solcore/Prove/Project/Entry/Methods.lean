@@ -1,4 +1,5 @@
 import Solcore.Prove.Project.Entry.Prepare
+import Solcore.Prove.Std.Laws.EntryDispatch
 
 namespace Solcore.Prove.Project.Entry
 open Lean Meta Elab Command
