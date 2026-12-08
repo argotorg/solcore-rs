@@ -17,10 +17,10 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 smallvec = "1"
 # The branch of fe-lang/sonatina#620 (value labels and stack plans), on upstream main.
-sonatina-codegen = { git = "https://github.com/micahscopes/sonatina.git", rev = "aa388b912a8c250332cb2d7a1dbe983de9e89efb" }
-sonatina-ir = { git = "https://github.com/micahscopes/sonatina.git", rev = "aa388b912a8c250332cb2d7a1dbe983de9e89efb" }
-sonatina-triple = { git = "https://github.com/micahscopes/sonatina.git", rev = "aa388b912a8c250332cb2d7a1dbe983de9e89efb" }
-sonatina-verifier = { git = "https://github.com/micahscopes/sonatina.git", rev = "aa388b912a8c250332cb2d7a1dbe983de9e89efb" }
+sonatina-codegen = { git = "https://github.com/micahscopes/sonatina.git", rev = "ffebcae3af2baa47f8920f3b7303287f94326525" }
+sonatina-ir = { git = "https://github.com/micahscopes/sonatina.git", rev = "ffebcae3af2baa47f8920f3b7303287f94326525" }
+sonatina-triple = { git = "https://github.com/micahscopes/sonatina.git", rev = "ffebcae3af2baa47f8920f3b7303287f94326525" }
+sonatina-verifier = { git = "https://github.com/micahscopes/sonatina.git", rev = "ffebcae3af2baa47f8920f3b7303287f94326525" }
 parser = { path = "crates/parser", package = "solcore-parser" }
 hir = { path = "crates/hir", package = "solcore-hir" }
 nameres = { path = "crates/nameres", package = "solcore-nameres" }
