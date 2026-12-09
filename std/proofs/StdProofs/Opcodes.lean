@@ -8,10 +8,21 @@ open Core (Word)
 
 solcore_prepare Sol.Std.opcodes.add.definition as Add
 solcore_prepare Sol.Std.opcodes.and.definition as AndOp
+solcore_prepare Sol.Std.opcodes.caller.definition as Caller
+solcore_prepare Sol.Std.opcodes.div.definition as Div
 solcore_prepare Sol.Std.opcodes.eq.definition as Eq
 solcore_prepare Sol.Std.opcodes.gt.definition as Gt
+solcore_prepare Sol.Std.opcodes.invalid.definition as Invalid
+solcore_prepare Sol.Std.opcodes.iszero.definition as IsZero
 solcore_prepare Sol.Std.opcodes.keccak256.definition as Keccak
+solcore_prepare Sol.Std.opcodes.log0.definition as Log0
+solcore_prepare Sol.Std.opcodes.log1.definition as Log1
+solcore_prepare Sol.Std.opcodes.log2.definition as Log2
+solcore_prepare Sol.Std.opcodes.log3.definition as Log3
+solcore_prepare Sol.Std.opcodes.log4.definition as Log4
+solcore_prepare Sol.Std.opcodes.mod.definition as Mod
 solcore_prepare Sol.Std.opcodes.mstore.definition as Mstore
+solcore_prepare Sol.Std.opcodes.mul.definition as Mul
 solcore_prepare Sol.Std.opcodes.not.definition as Not
 solcore_prepare Sol.Std.opcodes.or.definition as Or
 solcore_prepare Sol.Std.opcodes.revert_.definition as RevertOp
@@ -145,6 +156,70 @@ include ext
     CallOutcome (applyFunction p Shr.instantiation [] [.word n, .word x]) h
       (.ok (.word (x.shiftRight n))) h.evm := by
   solcore_opcode Shr at 0 [Evm.shr]
+
+@[solcore_law] theorem mul_op (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p Mul.instantiation [] [.word a, .word b]) h
+      (.ok (.word (a.mul b))) h.evm := by
+  solcore_opcode Mul at 0 [Evm.mul]
+
+@[solcore_law] theorem div_op (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p Div.instantiation [] [.word a, .word b]) h
+      (.ok (.word (a.udiv b))) h.evm := by
+  solcore_opcode Div at 0 [Evm.div]
+
+@[solcore_law] theorem mod_op (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p Mod.instantiation [] [.word a, .word b]) h
+      (.ok (.word (a.umod b))) h.evm := by
+  solcore_opcode Mod at 0 [Evm.mod]
+
+@[solcore_law] theorem iszero_op (v : Word) (h : Heap) :
+    CallOutcome (applyFunction p IsZero.instantiation [] [.word v]) h
+      (.ok (.word (Evm.iszero v h.evm))) h.evm := by
+  solcore_opcode IsZero at 0
+
+@[solcore_law] theorem caller_op (h : Heap) :
+    CallOutcome (applyFunction p Caller.instantiation [] []) h
+      (.ok (.word (Evm.caller h.evm))) h.evm := by
+  solcore_opcode Caller at 0
+
+@[solcore_law] theorem invalid_op (h : Heap) :
+    CallOutcome (applyFunction p Invalid.instantiation [] []) h
+      (.error (.fault (.halted .invalid))) h.evm := by
+  solcore_opcode Invalid at 0 [Evm.invalid]
+
+@[solcore_law] theorem log0_op (o n : Word) (h : Heap) final :
+    Evm.log0 o n h.evm = .next none final →
+    CallOutcome (applyFunction p Log0.instantiation [] [.word o, .word n]) h (.ok .unit) final := by
+  intro step
+  solcore_opcode Log0 at 0 [step]
+
+@[solcore_law] theorem log1_op (o n t₁ : Word) (h : Heap) final :
+    Evm.log1 o n t₁ h.evm = .next none final →
+    CallOutcome (applyFunction p Log1.instantiation [] [.word o, .word n, .word t₁]) h
+      (.ok .unit) final := by
+  intro step
+  solcore_opcode Log1 at 0 [step]
+
+@[solcore_law] theorem log2_op (o n t₁ t₂ : Word) (h : Heap) final :
+    Evm.log2 o n t₁ t₂ h.evm = .next none final →
+    CallOutcome (applyFunction p Log2.instantiation [] [.word o, .word n, .word t₁, .word t₂]) h
+      (.ok .unit) final := by
+  intro step
+  solcore_opcode Log2 at 0 [step]
+
+@[solcore_law] theorem log3_op (o n t₁ t₂ t₃ : Word) (h : Heap) final :
+    Evm.log3 o n t₁ t₂ t₃ h.evm = .next none final →
+    CallOutcome (applyFunction p Log3.instantiation []
+      [.word o, .word n, .word t₁, .word t₂, .word t₃]) h (.ok .unit) final := by
+  intro step
+  solcore_opcode Log3 at 0 [step]
+
+@[solcore_law] theorem log4_op (o n t₁ t₂ t₃ t₄ : Word) (h : Heap) final :
+    Evm.log4 o n t₁ t₂ t₃ t₄ h.evm = .next none final →
+    CallOutcome (applyFunction p Log4.instantiation []
+      [.word o, .word n, .word t₁, .word t₂, .word t₃, .word t₄]) h (.ok .unit) final := by
+  intro step
+  solcore_opcode Log4 at 0 [step]
 end
 
 end Solcore.Prove.StdLaws
