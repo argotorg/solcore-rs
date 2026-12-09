@@ -39,7 +39,8 @@ The arithmetic family is `Pure`, `Scalar`, `Comparison`, `Panic`, `Arithmetic` a
 `MulDiv` adds checked `*`, `/` and `%` to the family.
 `Basics` adds `gt`, `maxVal`, `toWord`, `assert`, `revertEmpty`, `fst` and `snd`, and `Context` `msgSender` and `msgValue`.
 
-`Strings` holds std's string literals, `revertLit` and `Error` from a string. `Signatures` holds
+`Strings` holds std's string literals, `revertLit` and `Error` from a string. `Messages` keeps
+such a message folded in a run, from a method's premise `FreeMemory s n`. `Signatures` holds
 method spellings and selectors. A selector's arguments are spelled through `MethodFields`:
 `solcore_fields_leaf`, `solcore_fields_pair` and `solcore_fields_tuple` build the arguments'
 package for `solcore_selector`.
