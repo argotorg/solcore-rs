@@ -50,3 +50,4 @@ import StdProofs.Entry.Observation
 import StdProofs.Entry.Command
 import StdProofs.Events
 import StdProofs.Messages
+import StdProofs.MessageReverts
