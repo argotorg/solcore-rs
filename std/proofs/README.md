@@ -35,6 +35,7 @@ names, in namespace `Solcore.Prove.StdLaws`. The base layers are `Opcodes`, `Out
 `solcore_word_rep`. Each assembly wrapper of `std.opcodes` is prepared
 once and has one law tagged `@[solcore_law]`.
 The arithmetic family is `Pure`, `Scalar`, `Comparison`, `Panic`, `Arithmetic` and `Conversion`.
+`MulDiv` adds checked `*`, `/` and `%` to the family.
 `Basics` adds `gt`, `maxVal`, `toWord`, `assert`, `revertEmpty`, `fst` and `snd`, and `Context` `msgSender` and `msgValue`.
 
 `Strings` holds std's string literals, `revertLit` and `Error` from a string. `Signatures` holds

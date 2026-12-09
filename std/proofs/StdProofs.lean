@@ -10,6 +10,7 @@ import StdProofs.Scalar
 import StdProofs.Comparison
 import StdProofs.Panic
 import StdProofs.Arithmetic
+import StdProofs.MulDiv
 import StdProofs.Conversion
 import StdProofs.Generic
 import StdProofs.Basics
