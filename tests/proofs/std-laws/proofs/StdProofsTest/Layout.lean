@@ -8,6 +8,7 @@ import StdProofs.Storage
 namespace Solcore.Prove.StdProofsTest.Layout
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
+open Solcore.Prove.Tactic (discharge evidenceDictionary)
 
 solcore_size_leaf Sol.Std.signed.«impl#StorageSize<int8>» : 1 as SignedByteSize
 

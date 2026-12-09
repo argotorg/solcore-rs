@@ -6,6 +6,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+open Tactic (discharge evidenceDictionary)
 
 solcore_data UnitHead.member : TraitEvidence := discharge Sol.Std.std.«impl#ABIAttribs<()>».signature [] []
 abbrev UnitHead.width : Word := Word.zero

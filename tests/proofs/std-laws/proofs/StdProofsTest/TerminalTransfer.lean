@@ -7,6 +7,7 @@ solcore-lean's `Tactic/Test/TerminalTransfer.lean`). -/
 namespace Solcore.Prove.StdProofsTest.TerminalTransfer
 open StdLaws SourceSemantics Dynamic Eval Determinism
 open Core (Word)
+open Solcore.Prove.Tactic (wrapped)
 local instance terminalTransferAdmission : FormAdmission := .withFaults
 
 solcore_prepare Sol.Main.minierc20.caller.definition as Caller

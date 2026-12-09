@@ -8,6 +8,7 @@ selector's revert data and state here are `Conversion`'s `errorBytes` and `error
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+open Tactic (wrapped)
 
 solcore_prepare Sol.Std.opcodes.callvalue.definition as CallValue
 solcore_prepare Sol.Std.dispatch.«impl#MethodLevelCallvalueCheck<NonPayable>».checkCallvalue.definition as Nonpayable

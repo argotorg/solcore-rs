@@ -1,5 +1,5 @@
 import StdProofs.Derive
-import StdProofs.StringAllocation
+import Solcore.Prove.Tactic.StringAllocation
 
 /-! The string literals, `revertLit` and `Error` from a string (ported from solcore-lean's
 `Std/Laws/Strings.lean`; unchanged against the head std). -/
@@ -7,6 +7,7 @@ import StdProofs.StringAllocation
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+open Tactic (storageRef stringAllocation allocWord_eq_stringAllocation)
 
 solcore_derive Sol.Std.std.concatLit.definition as ConcatLit
   | (a b : Evm.Bytes) => [.string a, .string b] yields (.ok (.string (a ++ b))) leaving id

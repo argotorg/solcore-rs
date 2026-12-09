@@ -10,6 +10,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+open Tactic (discharge evidenceDictionary wrapped)
 
 /-- The word kept by the bytes4 constructor for a method with these signature bytes. -/
 def methodSelector (name args : Evm.Bytes) : Word :=

@@ -5,6 +5,7 @@ import StdProofs.UnitDispatch
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
+open Tactic (discharge evidenceDictionary storageRef)
 local notation "w32" => Word.ofNatModulo 32
 local notation "memBytes" => storageRef Sol.Std.std.memory.id (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id))
 

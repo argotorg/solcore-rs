@@ -6,6 +6,7 @@ open Solcore Solcore.Prove
 namespace MiniERC20
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
+open Solcore.Prove.Tactic (wrapped)
 
 solcore_prepare Sol.Main.main.caller.definition as Caller
 solcore_prepare Sol.Main.main.myrevert.definition as Myrevert

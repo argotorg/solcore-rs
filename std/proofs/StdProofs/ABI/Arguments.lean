@@ -5,6 +5,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+open Tactic (evidenceDictionary storageRef)
 
 solcore_data calldataAt : Word → Value := storageRef Sol.Std.std.calldata.id abiBytesTy
 

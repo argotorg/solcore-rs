@@ -4,6 +4,7 @@ import StdProofs.Comparison
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+open Tactic (discharge evidenceDictionary)
 
 set_option quotPrecheck false
 local notation "wordEq" => discharge Sol.Std.std.«impl#Eq<word>».signature [] []

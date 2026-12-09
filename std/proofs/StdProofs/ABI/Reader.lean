@@ -5,6 +5,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
+open Tactic (discharge evidenceDictionary wrapped)
 
 solcore_data calldataReaderTy : TypeSystem.Ty := .nominal Sol.Std.std.CalldataWordReader.id []
 solcore_data abiBytesTy : TypeSystem.Ty := .constructor (.declaration Sol.Std.std.bytes.id)

@@ -8,6 +8,7 @@ import StdProofs.Signatures
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
+open Tactic (discharge evidenceDictionary)
 
 inductive FlatArgs where
   | unit | uint | address | pair (left right : FlatArgs)

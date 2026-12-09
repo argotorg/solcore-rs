@@ -6,6 +6,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+open Tactic (discharge wrapped storageRef)
 
 /-- Describe a call with argument values, an outcome and a state transformer. The command prepares the
 loaded body and proves the stated result from the registered callee laws. -/

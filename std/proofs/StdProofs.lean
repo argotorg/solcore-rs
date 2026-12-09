@@ -1,5 +1,4 @@
 import StdProofs.Opcodes
-import StdProofs.StringAllocation
 import StdProofs.Outside
 import StdProofs.Values
 import StdProofs.Derive

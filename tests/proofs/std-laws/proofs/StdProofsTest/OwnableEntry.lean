@@ -8,6 +8,7 @@ hold a clean address. The model's caller always is one (`caller_clean`). -/
 namespace Solcore.Prove.StdProofsTest.Ownable
 open StdLaws SourceSemantics Dynamic Eval StdProofsTest.SecondContract
 open Core (Word)
+open Solcore.Prove.Tactic (wrapped)
 
 solcore_prepare Sol.Main.ownable.Ownable.contract["changeOwner"] as ChangeOwner
 solcore_prepare Sol.Main.ownable.caller.definition as Caller

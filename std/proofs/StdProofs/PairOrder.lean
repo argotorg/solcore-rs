@@ -6,6 +6,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Meta Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+open Tactic (discharge evidenceDictionary)
 
 /-- Runtime encoding and pure observations of a component's chosen Eq and Ord methods. -/
 structure OrderView (α : Type) where

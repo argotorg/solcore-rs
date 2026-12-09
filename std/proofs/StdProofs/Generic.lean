@@ -6,6 +6,7 @@ import StdProofs.Scalar
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+open Tactic (storageRef)
 
 /-- The lexical context after the source parameters, in declaration order. -/
 def inputContext (body : BodyInstance) : SourceSemantics.Context :=

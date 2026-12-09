@@ -4,6 +4,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
+open Tactic (discharge evidenceDictionary)
 
 solcore_data UintDecode.type : TypeSystem.Ty := uintTy
 solcore_data AddressDecode.type : TypeSystem.Ty := addressTy

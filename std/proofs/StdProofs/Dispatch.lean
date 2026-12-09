@@ -7,6 +7,7 @@ prepared once, as `Conversion`'s `Require`. -/
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+open Tactic (discharge evidenceDictionary wrapped storageRef)
 set_option quotPrecheck false
 local notation "wordEq" => discharge Sol.Std.std.«impl#Eq<word>».signature [] []
 local notation "wordOrd" => discharge Sol.Std.std.«impl#Ord<word>».signature [] [wordEq]

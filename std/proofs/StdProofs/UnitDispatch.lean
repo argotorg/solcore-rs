@@ -6,6 +6,7 @@ solcore-lean's `Std/Laws/UnitDispatch.lean`; unchanged against the head std). -/
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
+open Tactic (discharge evidenceDictionary storageRef)
 
 local notation "bytesTy" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)
 local notation "memBytes" => storageRef Sol.Std.std.memory.id bytesTy

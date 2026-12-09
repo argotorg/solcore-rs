@@ -5,6 +5,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+open Tactic (discharge evidenceDictionary)
 
 private def field (x : Ident) (k : Name) := mkIdentFrom x (x.getId ++ k)
 
