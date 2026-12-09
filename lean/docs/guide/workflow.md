@@ -49,6 +49,15 @@ lake test
 Keep each commit to one logical change with its verification. Do not mix an unrelated proof change
 into a change to the differential harness.
 
+## std's proofs in solcore-rs
+
+std's laws live in solcore-rs `std/proofs`.
+[`scripts/std-proofs.commit`](../../scripts/std-proofs.commit) names the solcore-rs commit they are
+checked at, and `SOLCORE_RS=<solcore-rs checkout> scripts/check-std-proofs.sh` checks them, with the
+std-laws tests and the ERC20 examples, against this tree after `lake build`. A change that breaks
+them goes in two steps: it lands here first, and a solcore-rs commit adapts the proofs and names it
+in `std/proofs/solcore-lean.commit`; then `scripts/std-proofs.commit` moves to that commit.
+
 ## When you touch the differential tests
 
 - **Prepare and verify the tools.**
