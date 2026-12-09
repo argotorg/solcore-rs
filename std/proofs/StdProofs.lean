@@ -48,3 +48,4 @@ import StdProofs.Field
 import StdProofs.Entry
 import StdProofs.Entry.Observation
 import StdProofs.Entry.Command
+import StdProofs.Events
