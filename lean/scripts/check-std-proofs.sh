@@ -5,7 +5,7 @@
 #
 # Build this tree first (`lake build`). The check runs that commit's scripts/check-proofs.sh,
 # without --pinned, with SOLCORE_LEAN set to this checkout: std's proofs, the std-laws tests and
-# the ERC20 examples. It takes about 9 minutes after the first compiler build.
+# the ERC20 examples. It takes about 7 minutes after the first compiler build.
 #
 # SOLCORE_RS is a local solcore-rs checkout whose object store holds the commit; no network is
 # used. The commit is exported with `git archive` under TMPDIR. Its compiler is built once,
