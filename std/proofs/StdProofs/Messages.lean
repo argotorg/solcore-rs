@@ -1,5 +1,6 @@
 import StdProofs.Strings
 import StdProofs.ABI.MemoryGuard
+import StdProofs.MessageReverts
 
 /-! `Error` messages from strings in a run. `Str<Error>.fromString` writes its message at the free
 pointer while a method runs, on the success path too, as `stringAllocation`. A run keeps that
@@ -8,7 +9,8 @@ allocation, the kernel compared whole states for Values' `rfl` laws and took min
 
 A method states `[FreeMemory s n]` on its initial state `s`; instance search on `Allocated` then
 places each later free pointer, and `errorFromString_free` and the `hashMemory` laws below find
-their premises from it. -/
+their premises from it. When a `require` fails, instance search on `Message` places the message
+on top, and `requireFalse_message_law` finds `HoldsString` from it. -/
 
 namespace Solcore.Prove.StdLaws
 open SourceSemantics Dynamic Eval
@@ -136,6 +138,50 @@ instance Allocated.nextMessage (bs : Evm.Bytes) (t s : Evm.State) (c : Nat) :
     Allocated (stringAllocation bs (Word.ofNatModulo ((freePtr t).val + c)) s) t (c + 32 * (1 + slots bs)) :=
   ⟨(freePtr_stringAllocation ..).trans (word_plus_plus _ c _)⟩
 
+/-! A message on top of a run's state, for the reverts. -/
+
+/-- An allocation's memory does not read the word at 64, which it overwrites. -/
+private theorem stringAllocation_memory (bs : Evm.Bytes) (ptr : Word) (s : Evm.State) :
+    (stringAllocation bs ptr s).memory =
+      (stringAllocation bs ptr { s with memory := Evm.writeWord s.memory 64 ptr }).memory := by
+  funext i
+  simp only [stringAllocation, Evm.writeWord, Evm.writeBytes, Evm.wordBytes_length]
+  by_cases word : 64 ≤ i ∧ i < 64 + 32
+  · simp only [word, and_self, dite_true]
+  · simp only [word, dite_false]
+
+/-- An allocation of `bs` at `ptr` holds `bs` there, whatever `s`'s free pointer. -/
+theorem holdsString_allocation (bs : Evm.Bytes) (ptr : Word) (s : Evm.State) (above : 96 ≤ ptr.val)
+    (fits : ptr.val + 32 * (1 + slots bs) < Core.wordModulus) :
+    HoldsString (stringAllocation bs ptr s).memory ptr bs := by
+  rw [stringAllocation_memory bs ptr s]
+  exact holdsString_stringAllocation bs _ ptr (Evm.readWord_writeWord ..) above fits
+
+/-- `s` is `bs`'s allocation at `ptr`, `c` bytes above `t`'s free pointer. A run finds `bs`, `t`
+and `c` by instance search, from the pointer's form. -/
+class Message (s : Evm.State) (ptr : Word) (bs : outParam Evm.Bytes) (t : outParam Evm.State)
+    (c : outParam Nat) : Prop where
+  top : ∃ rest, s = stringAllocation bs ptr rest
+  placed : ptr = Word.ofNatModulo ((freePtr t).val + c)
+
+instance Message.first (bs : Evm.Bytes) (t rest : Evm.State) :
+    Message (stringAllocation bs (freePtr t) rest) (freePtr t) bs t 0 :=
+  ⟨⟨rest, rfl⟩, word_plus_zero _⟩
+
+instance Message.next (bs : Evm.Bytes) (t rest : Evm.State) (c : Nat) :
+    Message (stringAllocation bs (Word.ofNatModulo ((freePtr t).val + c)) rest)
+      (Word.ofNatModulo ((freePtr t).val + c)) bs t c :=
+  ⟨⟨rest, rfl⟩, rfl⟩
+
+/-- Memory holds a message that instance search places above a state with `FreeMemory`. -/
+theorem holdsString_message {s : Evm.State} {ptr : Word} {bs : Evm.Bytes} {t : Evm.State} {c n : Nat}
+    [m : Message s ptr bs t c] [free : FreeMemory t n] (room : c + 32 * (1 + slots bs) ≤ n) :
+    HoldsString s.memory ptr bs := by
+  obtain ⟨rest, top⟩ := m.top
+  have fit := word_room _ _ c n _ m.placed free.above free.fits room
+  subst top
+  exact holdsString_allocation bs ptr rest fit.1 fit.2
+
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
 
@@ -147,5 +193,21 @@ that of a state with `FreeMemory`: the message is written at the free pointer. -
       (.ok (errorMsg (freePtr h.evm))) (stringAllocation bs (freePtr h.evm) h.evm) :=
   have fit := word_room _ _ c n _ at_.ptr free.above free.fits room
   errorFromString_law ext bs h fit.1 fit.2
+
+/-- The run's form of `requireFalse_msg_law`, for a message on top of the state. -/
+@[solcore_law] theorem requireFalse_message_law (ptr : Word) (bs : Evm.Bytes) (h : Heap)
+    {t : Evm.State} {c n : Nat} [Message h.evm ptr bs t c] [FreeMemory t n]
+    (room : c + 32 * (1 + slots bs) ≤ n) :
+    CallOutcome (applyFunction p Require.instantiation [] [.bool false, errorMsg ptr]) h
+      (.error (.fault (.halted (.revert bs)))) (messageState ptr bs h.evm) :=
+  requireFalse_msg_law ext ptr bs h (holdsString_message room)
+
+/-- The run's form of `revertWithError_msg_law`, for a message on top of the state. -/
+@[solcore_law] theorem revertWithError_message_law (ptr : Word) (bs : Evm.Bytes) (h : Heap)
+    {t : Evm.State} {c n : Nat} [Message h.evm ptr bs t c] [FreeMemory t n]
+    (room : c + 32 * (1 + slots bs) ≤ n) :
+    CallOutcome (applyFunction p RevertWithError.instantiation [] [errorMsg ptr]) h
+      (.error (.fault (.halted (.revert bs)))) (messageState ptr bs h.evm) :=
+  revertWithError_msg_law ext ptr bs h (holdsString_message room)
 
 end Solcore.Prove.StdLaws
