@@ -33,7 +33,9 @@ class Allocated (s : Evm.State) (t : outParam Evm.State) (c : outParam Nat) : Pr
 private theorem word_plus_zero (w : Word) : w = Word.ofNatModulo (w.val + 0) :=
   Fin.ext (Nat.mod_eq_of_lt w.isLt).symm
 
-private theorem word_plus_plus (f : Word) (c k : Nat) :
+/-- A pointer `c` bytes above `f`, then `k` more, is `c + k` above `f`. A run's later free pointers
+stay in this flat form, so `Allocated`, `Message` and the `hashMemory` laws place every message. -/
+@[solcore_eval] theorem ofNatModulo_add_add (f : Word) (c k : Nat) :
     Word.ofNatModulo ((Word.ofNatModulo (f.val + c)).val + k) = Word.ofNatModulo (f.val + (c + k)) := by
   apply Fin.ext
   show ((f.val + c) % Core.wordModulus + k) % Core.wordModulus = (f.val + (c + k)) % Core.wordModulus
@@ -136,7 +138,7 @@ instance Allocated.message (bs : Evm.Bytes) (t s : Evm.State) :
 
 instance Allocated.nextMessage (bs : Evm.Bytes) (t s : Evm.State) (c : Nat) :
     Allocated (stringAllocation bs (Word.ofNatModulo ((freePtr t).val + c)) s) t (c + 32 * (1 + slots bs)) :=
-  ⟨(freePtr_stringAllocation ..).trans (word_plus_plus _ c _)⟩
+  ⟨(freePtr_stringAllocation ..).trans (ofNatModulo_add_add _ c _)⟩
 
 /-! A message on top of a run's state, for the reverts. -/
 
