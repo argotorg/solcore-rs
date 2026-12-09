@@ -27,7 +27,7 @@ lean_lib Sol where
   globs := #[.submodules `Sol]
   needs := #[solcoreDocuments]
 
-/-- The tests of std's entry commands, over the three contracts of `src/main.sol`. -/
+/-- The tests of std's entry commands, over the four contracts of `src/main.sol`. -/
 @[default_target]
 lean_lib StdProofsTest where
   globs := #[.submodules `StdProofsTest]
