@@ -34,6 +34,7 @@ names, in namespace `Solcore.Prove.StdLaws`. The base layers are `Opcodes`, `Out
 `storageRef`, `stringAllocation`) are solcore-lean's, in `Solcore.Prove.Tactic`. `Derive` adds the commands `solcore_derive` and
 `solcore_word_rep`. Each assembly wrapper of `std.opcodes` is prepared
 once and has one law tagged `@[solcore_law]`.
+`Events` holds what events need: a log of the 32 bytes at offset 0 with its final state, `log1<t>` and `bytes32`'s `Typedef`.
 The arithmetic family is `Pure`, `Scalar`, `Comparison`, `Panic`, `Arithmetic` and `Conversion`.
 
 `Strings` holds std's string literals, `revertLit` and `Error` from a string. `Signatures` holds
