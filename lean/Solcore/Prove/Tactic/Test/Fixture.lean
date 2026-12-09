@@ -2,7 +2,7 @@ import Solcore.Prove.Project.Load
 import Solcore.Prove.Tactic
 import Solcore.Prove.Tactic.Callback
 
-/-! The tactic tests' own library, independent of the std that solcore-lean ships.
+/-! The tactic tests' own library, independent of the pinned std fixture.
 
 `fixtures/base/std.sol` is a small std (library `std`, the only place the compiler admits its
 five string intrinsics) and `fixtures/main.sol` a library on it. Each item exists because a
@@ -21,17 +21,6 @@ solcore_load_project Sol.TestMain from "fixtures/main.sail.json"
 namespace Solcore.Prove.Tactic.Test.Fixture
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
-
-def discharge (sig : ProgramImplementationSignature) (types : List TypeSystem.Ty)
-    (children : List TraitEvidence) : TraitEvidence :=
-  .implementation (sig.head.applyParameters (sig.parameters.zip types)) (.declaration sig.id) children
-
-def evidenceDictionary (entries : List TraitEvidence) : EvidenceEnvironment :=
-  entries.map fun e => (e.goal, e)
-
-/-- The one-word constructor of a nullary nominal type. -/
-def wrapped (id : Resolved.DeclarationId) (w : Word) : Value :=
-  .constructed ⟨⟨id, 0⟩, [], [.word], TypeSystem.Ty.nominal id []⟩ [.word w]
 
 set_option quotPrecheck false
 scoped notation "slotValue" => wrapped Sol.TestStd.std.slot.id

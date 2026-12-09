@@ -1,7 +1,7 @@
-import Solcore.Prove.Std
+import Solcore.Prove.Load.Test.Std
 import Solcore.Prove.Tactic
 
-/-! The generic frame forms over the std that solcore-lean ships: a function's frame and a
+/-! The generic frame forms over the pinned std fixture (`Load/Test/Std.lean`): a function's frame and a
 method's frame, named by the library's namespace. -/
 
 namespace Solcore.Prove.Tactic.Test.Frame

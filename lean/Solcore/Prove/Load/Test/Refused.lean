@@ -19,7 +19,7 @@ solcore_load Planted from "fixtures/planted-format.sail.json" hash "planted-form
 error: the document's hash is 8d4bc183679b81843d1073acefc27399b54077f0749d4590f6fc0d470d83fd74
 -/
 #guard_msgs in
-solcore_load Planted from "../../Std/std.sail.json"
+solcore_load Planted from "fixtures/std.sail.json"
   hash "8d4bc183679b81843d1073acefc27399b54077f0749d4590f6fc0d470d83fd70"
 
 /-- error: fixtures/planted-dangling.sail.json: std:t.f: no definition is named std:t.missing -/

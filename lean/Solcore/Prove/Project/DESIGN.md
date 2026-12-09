@@ -1,32 +1,27 @@
 # Building a project's proofs
 
-`solcore prove` writes a SAIL document and a Lean module for each library under
-`proofs/.solcore/Sol/`. For the fixture, it writes `Std.lean` and `Main.lean` as follows.
+`solcore prove` writes a SAIL document and a Lean module for each library of the project
+under `proofs/.solcore/Sol/`. std's own document and loader are in the project's copy of
+solcore-rs `std/proofs`, `proofs/.solcore/StdProofs/`, as `SolStd/Std.lean`.
 
 ```lean
 import Solcore.Prove.Project.Load
-import Solcore.Prove.Std
 
-solcore_check_std hash "8d4bc183679b81843d1073acefc27399b54077f0749d4590f6fc0d470d83fd74"
+solcore_load_project Sol.Std from "std.sail.json" hash "…"
 ```
 
 ```lean
 import Solcore.Prove.Project.Load
-import Sol.Std
+import SolStd.Std
 
-solcore_load_project Sol.Main from "main.sail.json" hash "3dda22c301598d30bdbc1f504dda000564b6c82a3dc44c45cc43f62c7ff56b15"
+solcore_load_project Sol.Main from "main.sail.json" hash "…"
 ```
 
-For another library, substitute its module segment, document filename and hash,
-and import `Sol.<Dependency>` when the document has a dependency. For zero
-dependencies, omit that import. `Solcore.Prove.Project.Load` brings in the
-prelude and wraps the ordinary loader with regeneration guidance. The ordinary
-loader checks the document's format and hash and the dependency's name and hash.
-It accepts at most one dependency.
-
-`solcore_check_std` compares the generated hash with the imported `Sol.Std`.
-`Solcore.Prove.Std` ships the load of `Std/std.sail.json` and its kernel-checked
-`Sol.Std.faultCatalog`. The generated std module re-exports both.
+A library's loader imports its one dependency's loader, `SolStd.Std` for std and
+`Sol.<Dependency>` otherwise; with no dependency it imports none.
+`Solcore.Prove.Project.Load` brings in the prelude and wraps the ordinary loader with
+regeneration guidance. The ordinary loader checks the document's format and hash and the
+dependency's name and hash. It accepts at most one dependency.
 
 `solcore_load_project` states `<NS>.faultCatalog` for an admitted program.
 A refusal leaves the program available and reports the first failing body and
@@ -34,12 +29,12 @@ form. Replay the diagnostic with `#solcore_admission Sol.Main`. For a custom
 source layout, use `#solcore_admission Sol.Main from "../src"` with the root
 of the reported library's source files, relative to the Lean file.
 
-The PoC `proofs/lakefile.toml` has a local `[[require]]` on `solcore-lean`, with
-`path` relative to `proofs/`. The `Main` library owns the user's `Main.lean` in
-`proofs/`. A separate `Sol` library uses `srcDir = ".solcore"` and `globs = ["Sol.+"]`
-so all generated modules are importable without a `Sol.lean` root. Both are default
-targets so even a generated module the proofs never import is checked. The
-project's `lean-toolchain` matches solcore-lean's `leanprover/lean4:v4.33.1` pin.
+The project's lakefile requires `solcore-lean` and `StdProofs`. Its `Sol` library uses
+`srcDir = ".solcore"` and `globs = ["Sol.+"]`, so every generated module is importable
+without a `Sol.lean` root. For the files and their checks, see solcore-rs
+`examples/template`, `crates/driver/src/prove.rs` and `scripts/check-proofs.sh`;
+solcore-lean's `scripts/check-project.sh` checks the loader over the tactic tests' fixture
+library.
 
 A new document hash changes its generated `.lean` text, so Lake rebuilds that
 module and its importers. Updating `src/main.sol` alone leaves Lake's inputs

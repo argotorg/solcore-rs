@@ -45,7 +45,7 @@ def readFixtures : IO Fixtures := do
     | .error (.bad message) => throw (.userError message)
     | .error (.form form) => throw (.userError form)
   let prelude ← ofD readPrelude
-  let stdJson ← readDocument (documentPath% "../../Std/std.sail.json")
+  let stdJson ← readDocument (documentPath% "fixtures/std.sail.json")
   let std ← ofD (readLibrary (some prelude) stdJson)
   let erc20Json ← readDocument (documentPath% "fixtures/128minierc20.sail.json")
   let erc20 ← ofD (readLibrary (some std) erc20Json)

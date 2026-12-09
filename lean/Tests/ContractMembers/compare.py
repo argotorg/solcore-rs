@@ -60,7 +60,7 @@ def sail_cases(tmp, binary):
             assert [r["function"].rsplit(".", 1)[1] for r in contract["methods"]] == expected
             assert contract["fallback"]["function"].endswith(".fallback")
             continue
-        docs = [ROOT / "Solcore/Prove/Std/std.sail.json", pinned] if doc["depends"] else [pinned]
+        docs = [ROOT / "Solcore/Prove/Load/Test/fixtures/std.sail.json", pinned] if doc["depends"] else [pinned]
         write_json(tmp / (name + ".contracts"), doc["contracts"])
         rows = get_rows(binary, docs, [full_input(i) for i in inputs])
         write_json(tmp / (name + ".sail"), [r for r in rows if r["kind"] != "run"])

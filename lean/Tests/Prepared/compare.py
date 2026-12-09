@@ -11,9 +11,9 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[2]
 SOLCORE = Path(os.environ["SOLCORE"]).resolve()
 RS = SOLCORE.parents[2]
-STD = ROOT / "Solcore/Prove/Std/std.sail.json"
+STD = ROOT / "Solcore/Prove/Load/Test/fixtures/std.sail.json"
 LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
-RETURNING = ROOT / "Solcore/Prove/Project/Test/fixtures/returning"
+RETURNING = ROOT / "Solcore/Prove/Load/Test/fixtures/returning"
 # Copies of the former examples, now in solcore-rs (Tests/Fixtures/MiniERC20/README.md).
 ERC20 = ROOT / "Tests/Fixtures/MiniERC20"
 

@@ -23,7 +23,7 @@ theorem check_reverts (msg : Word) (s : Evm.State) :
 local instance : FormAdmission := .withFaults
 
 omit ext in
--- The function frame of a library other than the shipped std lifts the revert to every run.
+-- The function frame of a library other than the pinned std lifts the revert to every run.
 theorem check_reverts_exact (msg : Word) (s : Evm.State) :
     EntryRevertsExact Sol.TestStd.program (Check.body Sol.TestStd.program) [] [.bool false, .word msg] s
       (Evm.wordBytes msg) :=

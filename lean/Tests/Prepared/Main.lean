@@ -436,7 +436,7 @@ def main (args : List String) : IO Unit := do
       -- Copies of the former examples, now in solcore-rs (`Tests/Fixtures/MiniERC20/README.md`).
       ("erc20", "Tests/Fixtures/MiniERC20/erc20/main.sol"),
       ("public", "Tests/Fixtures/MiniERC20/erc20-public/main.sol"),
-      ("returning", "Solcore/Prove/Project/Test/fixtures/returning/main.sol")] do
+      ("returning", "Solcore/Prove/Load/Test/fixtures/returning/main.sol")] do
     PreparedTest.observeContract name path
   for name in ["asm-scope", "asm-string-escapes", "ignored-call-effects", "proxy-variant"] do
     PreparedTest.observeContract name (rs / "tests/e2e" / name / "main.sol")

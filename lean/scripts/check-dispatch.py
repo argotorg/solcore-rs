@@ -52,7 +52,7 @@ def request(compiler_root, generated):
             src = compiler_root / "tests/e2e/ownable/main.sol"
             doc = ROOT / "Solcore/Prove/Load/Test/fixtures/ownable.sail.json"
         elif label == "returning":
-            base = ROOT / "Solcore/Prove/Project/Test/fixtures/returning"
+            base = ROOT / "Solcore/Prove/Load/Test/fixtures/returning"
             src, doc = base / "main.sol", base / "main.sail.json"
         else:
             src, doc = FIX / label / "main.sol", generated[label]
@@ -91,7 +91,7 @@ def main():
         manifest = tmp / "request.json"
         manifest.write_text(json.dumps(request(compiler_root, docs)))
         subprocess.run([TEST / ".lake/build/bin/dispatchComparison", ROOT / "SolcoreSource/std",
-                        ROOT / "Solcore/Prove/Std/std.sail.json", manifest, FIX / "tuples/main.sol"],
+                        ROOT / "Solcore/Prove/Load/Test/fixtures/std.sail.json", manifest, FIX / "tuples/main.sol"],
                        cwd=ROOT, env=env, check=True)
 
 

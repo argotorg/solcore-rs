@@ -164,7 +164,7 @@ private def checkBlocks (text : String) : Except String Unit := do
 
 run_cmd
   let directory := (System.FilePath.mk (← Lean.getFileName)).parent.getD "."
-  let text ← IO.FS.readFile (directory / ".." / ".." / "Std" / "std.sail.json")
+  let text ← IO.FS.readFile (directory / ".." / ".." / "Load" / "Test" / "fixtures" / "std.sail.json")
   if let .error msg := checkBlocks text then throwError msg
 
 /-- info: some 42 -/

@@ -34,7 +34,7 @@ def report (label : String) (all : List (String × List Finding)) : IO Unit := d
   report "Sol.Std.program" std
   report "Sol.Main.program" (rows ps.main)
   let failed := own.filter fun (_, findings) => findings.contains (.failed "dictionary of a body")
-  -- rval requires RVA, which has no implementation in the shipped std.
+  -- rval requires RVA, which has no implementation in the pinned std.
   unless failed.map Prod.fst == ["std:std.rval"] do
     throwError "unexpected std bodies with unsatisfied dictionaries: {failed.map Prod.fst}"
 

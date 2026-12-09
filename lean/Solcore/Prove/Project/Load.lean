@@ -7,17 +7,6 @@ namespace Solcore.Prove.Project
 
 open Lean Elab Command
 
-/-- Check the compiler's std against the one imported from solcore-lean. -/
-elab "solcore_check_std " &"hash " stated:str : command => do
-  let loaded := Load.libraries.getState (← getEnv)
-  let some std := loaded.find? (fun entry =>
-      entry.namespaceName == `Sol.Std && entry.library.name == "std")
-    | throwErrorAt stated "The shipped Sol.Std is missing. Import Solcore.Prove.Std."
-  unless stated.getString = std.library.hash do
-    throwErrorAt stated "The project's std hash is {stated.getString}, but solcore-lean ships \
-      std with hash {std.library.hash}. Use a compiler std that matches this solcore-lean \
-      checkout, or a checkout that ships the project's std, then rerun `solcore prove`."
-
 /-- Register the program before checking admission, so a refused form still loads. -/
 def loadDocument (id : Ident) (doc : Load.Document) : CommandElabM Unit := do
   doc.register id

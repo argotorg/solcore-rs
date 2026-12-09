@@ -1,6 +1,9 @@
 import Solcore.Evm.StringMemory
 
-namespace Solcore.Prove.StdLaws
+/-! The memory a string allocation leaves: its length, its zero-padded payload and the next free
+pointer. -/
+
+namespace Solcore.Prove.Tactic
 open Evm Evm.StringMemory Core
 
 /-- State after the length, zero-padded payload and next free pointer have been written. -/
@@ -53,4 +56,4 @@ theorem stringAllocation_reads (bs : Bytes) (s : State) (ptr : Word)
   cases step
   exact ⟨header, payload, bump⟩
 
-end Solcore.Prove.StdLaws
+end Solcore.Prove.Tactic

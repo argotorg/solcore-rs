@@ -9,7 +9,7 @@ RS = Path(os.environ["SOLCORE"]).resolve().parents[2]
 LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
 # Copies of the former examples, now in solcore-rs (Tests/Fixtures/MiniERC20/README.md).
 ERC20 = ROOT / "Tests/Fixtures/MiniERC20"
-RETURNING = ROOT / "Solcore/Prove/Project/Test/fixtures/returning"
+RETURNING = ROOT / "Solcore/Prove/Load/Test/fixtures/returning"
 
 
 def word(n):
