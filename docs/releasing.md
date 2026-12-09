@@ -109,6 +109,15 @@ release notes: proving with `solcore prove` needs a solcore-lean checkout at tha
 commit and that toolchain. The commit must be public in solcore-lean before the
 release is published.
 
+Before tagging, check std's proofs on the release commit with a clean, built
+solcore-lean checkout at that commit. Lean is not on the release hosts, so this
+step is not part of `prepare` or `build_native`:
+
+```sh
+cargo build -p solcore-driver
+SOLCORE_LEAN=../solcore-lean scripts/check-proofs.sh --pinned
+```
+
 Review and commit all release sources, scripts, lockfiles and notes. `prepare`
 requires tracked changes to be committed and builds a `git archive` snapshot of
 HEAD. Untracked local files, `.env` files, cached WASM and old build outputs are

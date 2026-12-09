@@ -21,6 +21,8 @@ the first `LEAN_PATH` entry that has it.
 These proofs are checked with the solcore-lean commit in `solcore-lean.commit` and the Lean
 toolchain in `lean-toolchain`: a project's solcore-lean checkout must be at that commit, and its
 `lean-toolchain` must be that toolchain.
+A solcore-lean change that breaks these proofs lands first; a solcore-rs commit X adapts them and
+names it in `solcore-lean.commit`; solcore-lean's `scripts/std-proofs.commit` then names X.
 
 `StdProofs.lean` imports every module. A theorem named `*_every` states what every run of a
 call does: its result and final state, or its revert data.

@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # Check std's proofs, the std-laws tests and the two ERC20 example projects from clean copies.
 #
-# Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [solcore]
+# Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [--pinned] [solcore]
 #
 # The compiler is the argument, else `SOLCORE`, else this checkout's `target/debug/solcore`.
 # Every project reads std from this checkout's `std/`.
+# First it says whether `SOLCORE_LEAN` is a clean checkout at the commit in
+# `std/proofs/solcore-lean.commit`. With `--pinned`, anything else is an error before any build.
 set -euo pipefail
 
+usage='Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [--pinned] [solcore]'
+pinned=false
+if [[ ${1:-} == --pinned ]]; then pinned=true; shift; fi
+[[ $# -le 1 && ${1:-} != -* ]] || { echo "$usage" >&2; exit 1; }
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 compiler=${1:-${SOLCORE:-$root/target/debug/solcore}}
 compiler=$(command -v -- "$compiler") || {
@@ -16,6 +22,33 @@ compiler=$(cd -- "$(dirname -- "$compiler")" && pwd)/$(basename -- "$compiler")
 SOLCORE_LEAN=$(cd -- "$SOLCORE_LEAN" && pwd)
 export SOLCORE_LEAN LAKE_NO_CACHE=true
 unset SOLCORE_STD
+
+# Say which solcore-lean this run checks against, before anything is built. A folder inside
+# another repository is not a checkout; reading the status must not refresh the checkout's index.
+check_solcore_lean() {
+    local named actual=unknown changes='' reasons=() line
+    named=$(tr -d '[:space:]' < "$root/std/proofs/solcore-lean.commit")
+    if [[ $(git -C "$SOLCORE_LEAN" rev-parse --show-toplevel 2>/dev/null) == "$(cd -- "$SOLCORE_LEAN" && pwd -P)" ]] &&
+        actual=$(git -C "$SOLCORE_LEAN" rev-parse --verify --quiet HEAD); then
+        [[ $actual == "$named" ]] || reasons+=('another commit')
+        changes=$(git --no-optional-locks -C "$SOLCORE_LEAN" status --porcelain --untracked-files=normal)
+        [[ -z $changes ]] || reasons+=('uncommitted changes')
+    else
+        actual=unknown
+        reasons+=('not a git checkout')
+    fi
+    echo "solcore-lean $actual at $SOLCORE_LEAN; std/proofs/solcore-lean.commit names $named"
+    if [[ ${#reasons[@]} -eq 0 ]]; then echo 'match: a clean checkout at that commit'; return; fi
+    local joined
+    joined=$(printf '%s, ' "${reasons[@]}")
+    echo "no match: ${joined%, }"
+    [[ -z $changes ]] || while IFS= read -r line; do echo "  $line"; done <<< "$changes"
+    if $pinned; then
+        echo "error: --pinned needs a clean solcore-lean checkout at $named" >&2; exit 1
+    fi
+    echo 'going on without --pinned'
+}
+check_solcore_lean
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/check-proofs.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
