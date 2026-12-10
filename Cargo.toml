@@ -37,6 +37,16 @@ edition = "2024"
 rust-version = "1.97.0"
 license = "Apache-2.0"
 
+# This Sonatina revision provides the Bogota target and the draft frame and
+# delegation instructions.
+[patch."https://github.com/fe-lang/sonatina"]
+sonatina-codegen = { git = "https://github.com/micahscopes/sonatina", rev = "45378e8121bcb26bd2bcdd205cb6496d62a4be81" }
+sonatina-ir = { git = "https://github.com/micahscopes/sonatina", rev = "45378e8121bcb26bd2bcdd205cb6496d62a4be81" }
+sonatina-triple = { git = "https://github.com/micahscopes/sonatina", rev = "45378e8121bcb26bd2bcdd205cb6496d62a4be81" }
+sonatina-verifier = { git = "https://github.com/micahscopes/sonatina", rev = "45378e8121bcb26bd2bcdd205cb6496d62a4be81" }
+sonatina-macros = { git = "https://github.com/micahscopes/sonatina", rev = "45378e8121bcb26bd2bcdd205cb6496d62a4be81" }
+sonatina-parser = { git = "https://github.com/micahscopes/sonatina", rev = "45378e8121bcb26bd2bcdd205cb6496d62a4be81" }
+
 # Native release builds favor compiler throughput. Browser bundles use the
 # separate `wasm-release` profile below so native and wasm builds do not trade
 # off against one another.

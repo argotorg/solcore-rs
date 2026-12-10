@@ -759,12 +759,15 @@ contract InlineYulNamedReturns {
       let a, b, c := partialTriple(1)
       x, y, z := partialTriple(0)
 
-      mstore(0, a)
-      mstore(32, b)
-      mstore(64, c)
-      mstore(96, x)
-      mstore(128, y)
-      mstore(160, z)
+      // Allocate six words using the shared free pointer at 0x40.
+      let buf := mload(0x40)
+      mstore(0x40, add(buf, 192))
+      mstore(buf, a)
+      mstore(add(buf, 32), b)
+      mstore(add(buf, 64), c)
+      mstore(add(buf, 96), x)
+      mstore(add(buf, 128), y)
+      mstore(add(buf, 160), z)
       result := add(a, add(b, add(c, add(x, add(y, z)))))
     }
     return result;
@@ -816,18 +819,31 @@ contract InlineYulNamedReturns {
     assert_eq!(let_results.len(), 3, "{ir}");
     assert_eq!(assignment_results.len(), 3, "{ir}");
 
-    for (offset, value) in [0, 32, 64].into_iter().zip(let_results) {
+    let (_, stores) = ir.split_once(calls[1]).expect("second call");
+    let buffer = stores
+        .lines()
+        .find_map(|line| line.trim().strip_suffix(".i256 = evm_mload 64.i256;"))
+        .expect("load buffer base from the free pointer");
+    for (index, value) in let_results
+        .into_iter()
+        .chain(assignment_results)
+        .enumerate()
+    {
+        let offset = 32 * index;
+        let address = if offset == 0 {
+            buffer
+        } else {
+            let add = format!(".i256 = add {buffer} {offset}.i256;");
+            stores
+                .lines()
+                .find_map(|line| line.trim().strip_suffix(&add))
+                .unwrap_or_else(|| panic!("missing buffer address at offset {offset}:\n{ir}"))
+        };
         assert!(
-            ir.lines()
-                .any(|line| line.trim() == format!("evm_mstore {offset}.i256 {value};")),
-            "multi-return let position at offset {offset}:\n{ir}"
-        );
-    }
-    for (offset, value) in [96, 128, 160].into_iter().zip(assignment_results) {
-        assert!(
-            ir.lines()
-                .any(|line| line.trim() == format!("evm_mstore {offset}.i256 {value};")),
-            "multi-return assignment position at offset {offset}:\n{ir}"
+            stores
+                .lines()
+                .any(|line| line.trim() == format!("evm_mstore {address} {value};")),
+            "multi-return position at buffer offset {offset}:\n{ir}"
         );
     }
 }
