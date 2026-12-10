@@ -32,6 +32,11 @@ use salsa::Setter;
 use solcore_yul::ast::{Code, Data, DataValue, Expr, Inner, Literal, Object, Program, Stmt};
 use specialize::{SpecializeOptions, SpecializeOutput, specialize_module};
 
+#[path = "frame_tx/mod.rs"]
+mod frame_tx;
+#[path = "source_regressions/mod.rs"]
+mod source_regressions;
+
 #[salsa::db]
 #[derive(Default, Clone)]
 struct TestDb {
@@ -1131,8 +1136,12 @@ contract C {
 }
 
 fn render_source(name: &str, src: &str) -> String {
+    render_source_for(name, src, EvmVersion::Osaka.into())
+}
+
+fn render_source_for(name: &str, src: &str, target: EvmTarget) -> String {
     let (db, output) = specialize_src(name, src);
-    render_output(db, output)
+    render_output_with_object(db, output, None, target).expect("Yul translation")
 }
 
 fn render_fixture(path: &Path) -> String {
@@ -1532,6 +1541,3 @@ fn assert_solc_strict_assembly(solc: &Path, label: &str, yul: &str) {
         yul
     );
 }
-
-#[path = "source_regressions/mod.rs"]
-mod source_regressions;
