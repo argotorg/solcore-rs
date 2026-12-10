@@ -47,6 +47,8 @@ pub(crate) struct Args {
     pub(crate) emit_yul: Option<EmitTarget>,
     /// Optional Sonatina IR output target.
     pub(crate) emit_sonatina: Option<EmitTarget>,
+    /// Optional geas output file.
+    pub(crate) emit_geas: Option<PathBuf>,
     /// Fork and proposals targeted by backend output.
     pub(crate) evm_target: EvmTarget,
     /// Optional top-level Yul object selection for strict-assembly output.
@@ -117,11 +119,19 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
     let mut emit_hull = None;
     let mut emit_yul = None;
     let mut emit_sonatina = None;
+    let mut emit_geas = None;
     let mut evm_target = EvmTarget::from(EvmVersion::Osaka);
     let mut emit_yul_object = None;
     let mut specialize_options = specialize::SpecializeOptions::default();
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
+        if let Some(value) = strip_os_prefix(&arg, "--emit-geas=") {
+            if value.is_empty() {
+                return Err("--emit-geas= requires FILE".to_owned());
+            }
+            emit_geas = Some(PathBuf::from(value));
+            continue;
+        }
         if arg.to_str().is_none() {
             if let Some(value) = strip_os_prefix(&arg, "--file=") {
                 if value.as_os_str().is_empty() {
@@ -250,6 +260,9 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
             }
             Some("--emit-sonatina") => {
                 emit_sonatina = Some(EmitTarget::Stdout);
+            }
+            Some("--emit-geas") => {
+                emit_geas = Some(next_path_option_value(&mut iter, "--emit-geas", "FILE")?);
             }
             Some("--evm-version") => {
                 let value = next_string_option_value(&mut iter, "--evm-version", "VERSION")?;
@@ -416,6 +429,12 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
     if emit_yul_object.is_some() && emit_yul.is_none() {
         return Err("--emit-yul-object requires --emit-yul".to_owned());
     }
+    if emit_geas.is_some() && emit_yul.is_some() {
+        return Err(
+            "--emit-geas requires the Sonatina backend and cannot be used with --emit-yul"
+                .to_owned(),
+        );
+    }
     Ok(ParsedArgs::Run(Box::new(Args {
         input,
         main_root,
@@ -432,6 +451,7 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
         emit_hull,
         emit_yul,
         emit_sonatina,
+        emit_geas,
         evm_target,
         emit_yul_object,
         specialize_options,
@@ -649,6 +669,7 @@ Options:
   --emit-hull[=FILE]                 Emit Hull to stdout or FILE
   --emit-yul[=FILE]                  Emit Yul strict assembly to stdout or FILE
   --emit-sonatina[=FILE]             Emit Sonatina IR to stdout or FILE
+  --emit-geas=FILE                   Emit geas assembly for one Sonatina object
   --evm-version osaka|amsterdam|bogota[+EIP|-EIP]...  Select the EVM fork and proposals (default: osaka)
   --emit-yul-object NAME             Select one top-level Yul object for --emit-yul
   --pe-fuel N                        Set partial-evaluation total work fuel (default: 8192)

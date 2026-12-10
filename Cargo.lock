@@ -3537,6 +3537,7 @@ dependencies = [
  "solcore-specialize",
  "solcore-vfs",
  "solcore-yul",
+ "sonatina-codegen",
  "tracing",
  "tracing-subscriber",
  "url",
