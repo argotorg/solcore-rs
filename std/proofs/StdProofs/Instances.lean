@@ -44,6 +44,9 @@ solcore_data SizeUnit.layout : Layout := leaf Sol.Std.std.«impl#StorageSize<()>
 solcore_data SizeWord.layout : Layout := leaf Sol.Std.std.«impl#StorageSize<word>».signature 1
 solcore_data SizeAddress.layout : Layout := leaf Sol.Std.std.«impl#StorageSize<address>».signature 1
 solcore_data SizeUint.layout : Layout := leaf Sol.Std.std.«impl#StorageSize<uint256>».signature 1
+solcore_data SizeBool.layout : Layout :=
+  let bool := TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.bool)
+  ⟨bool, discharge Sol.Std.std.«impl#StorageSize<$0>».signature [bool] [], 1⟩
 
 /-- Register a concrete size law and the evidence a parent impl receives when it calls it. -/
 def sizeInstance (name sig base : Ident) (types children slots : Term) (mapping : Bool) :

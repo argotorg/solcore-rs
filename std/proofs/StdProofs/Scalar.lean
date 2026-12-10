@@ -1,7 +1,7 @@
 import StdProofs.Derive
 
-/-! Storage sizes of the one-word types, word addition, the one-word representations of
-`address`, `uint256` and `word`, and `hash2`. -/
+/-! Storage sizes of the one-word types (`bool`'s is std's default `StorageSize<self>`), word
+addition, the one-word representations of `address`, `uint256` and `word`, and `hash2`. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -11,6 +11,8 @@ solcore_prepare Sol.Std.std.«impl#StorageSize<()>».size.definition as SizeUnit
 solcore_prepare Sol.Std.std.«impl#StorageSize<word>».size.definition as SizeWord
 solcore_prepare Sol.Std.std.«impl#StorageSize<address>».size.definition as SizeAddress
 solcore_prepare Sol.Std.std.«impl#StorageSize<uint256>».size.definition as SizeUint
+solcore_prepare Sol.Std.std.«impl#StorageSize<$0>».size.definition as SizeBool
+  at [TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.bool)]
 solcore_prepare Sol.Std.std.addWord.definition as AddWord
 solcore_prepare Sol.Std.std.«impl#Add<word>».add.definition as PlusWord
 solcore_word_rep Sol.Std.std.«impl#Typedef<address,word>» as RepAddress using addressValue
@@ -35,6 +37,11 @@ include ext
     CallOutcome (invokeBody p (SizeUint.body p) [] [proxy]) h
       (.ok (.word (Word.ofNatModulo 1))) h.evm := by
   solcore_run SizeUint
+
+@[solcore_law] theorem sizeBool_law (proxy : Value) (h : Heap) :
+    CallOutcome (invokeBody p (SizeBool.body p) [] [proxy]) h
+      (.ok (.word (Word.ofNatModulo 1))) h.evm := by
+  solcore_run SizeBool
 
 @[solcore_law] theorem sizeUnit_law (proxy : Value) (h : Heap) :
     CallOutcome (invokeBody p (SizeUnit.body p) [] [proxy]) h

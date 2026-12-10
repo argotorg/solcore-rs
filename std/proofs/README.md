@@ -52,13 +52,15 @@ admitted type, and the commands `solcore_storage_rep`, `solcore_size_pair`, `sol
 `solcore_size_mapping`, `solcore_mapping` and `solcore_pair_order`.
 
 The storage family is `WordStorage`, `Storage`, `Layout`, `Mapping` and `Clear`: a word, a
-`uint256` and an `address` in storage, whose stores and assignments go through the write
+`uint256`, an `address` and a `bool` in storage, whose stores and assignments go through the write
 capability `CanWrite` (an address load reverts on a dirty word), `layoutFor` for a field's layout,
 the mappings from `address`, and `clearStorageSlots`.
 `StorageGeneric` adds `()` in storage and `solcore_storage_generic`, which proves `CanStore` and
-`CanWrite` at a type built from `()`, `word`, `uint256`, `address`, pairs and `sum`.
+`CanWrite` at a type built from `()`, `word`, `uint256`, `address`, `bool`, pairs and `sum`.
 `solcore_storage_derived` proves a data type's derived storage impls from its `Generic`
-representation's laws, and `layoutFor` sizes the type through its derived `StorageSize`.
+representation's laws, at type arguments too (`solcore_storage_derived Option<address> as N`) and
+over data types it holds, each given its own line first; `layoutFor` sizes the type through its
+derived `StorageSize`.
 
 The dispatch family starts with `Invoke`, `Dispatch` and `UnitDispatch`: the prelude's
 `invoke` at `panic`, and `do_exec` at a unit method whose callback faults or returns, ending in
