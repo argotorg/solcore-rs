@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Check std's proofs, the std-laws tests and the two ERC20 example projects from clean copies.
+# Check std's proofs, the std-laws and playground-token tests and the two ERC20 example projects
+# from clean copies.
 #
 # Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [--pinned] [solcore]
 #
@@ -298,6 +299,28 @@ check_std_laws() (
     echo "the std-laws project and its $count tests built"
 )
 
+# The method theorems of the playground's workshop token, a copy of its source.
+check_playground_token() (
+    echo 'Checking tests/proofs/playground-token'
+    project="$root/tests/proofs/playground-token"
+    scratch="$work/playground-token"
+    generated="$scratch/proofs/.solcore"
+    log="$scratch/prove.log"
+
+    export_clean "$project" "$scratch"
+    seed_copy "$generated/StdProofs"
+    TIMEFORMAT='clean solcore prove in tests/proofs/playground-token: %3R s'
+    time { prove || unexpected 'playground-token project failed'; }
+    check_std_copy
+    test -s "$scratch/proofs/.lake/build/lib/lean/Sol/Main.olean"
+    local test count=0
+    for test in "$project"/proofs/TokenTest/*.lean; do
+        test -s "$scratch/proofs/.lake/build/lib/lean/TokenTest/$(basename -- "$test" .lean).olean"
+        count=$((count + 1))
+    done
+    echo "the playground-token project and its $count tests built"
+)
+
 check_project() (
     project="$root/examples/$1"
     test_module=$2
@@ -335,12 +358,14 @@ start=$SECONDS
 for file in Main.lean Main/{Approve,Calls,Every,Fields,Mint,Regression,State,Transfer}.lean; do
     cmp "$root/examples/erc20/proofs/$file" "$root/examples/erc20-public/proofs/$file"
 done
-# The std-laws project's contracts are copies, each equal to its source.
+# The std-laws and playground-token projects' contracts are copies, each equal to its source.
 cmp "$root/tests/e2e/ownable/main.sol" "$root/tests/proofs/std-laws/src/ownable.sol"
 cmp "$root/examples/erc20/src/main.sol" "$root/tests/proofs/std-laws/src/minierc20.sol"
 cmp "$root/crates/driver/tests/fixtures/sail/returning/main.sol" "$root/tests/proofs/std-laws/src/returning.sol"
+cmp "$root/playground/src/examples/workshop-2-done/Token.sol" "$root/tests/proofs/playground-token/src/Token.sol"
 check_std
 check_std_laws
+check_playground_token
 check_project erc20-public Surface
 check_project erc20 Fallback
 echo "all proof checks passed in $((SECONDS - start)) s"
