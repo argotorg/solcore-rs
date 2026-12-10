@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Check std's proofs, the std-laws and playground-token tests and the two ERC20 example projects
-# from clean copies.
+# Check std's proofs, the std-laws, playground-token and playground-derived tests and the two ERC20
+# example projects from clean copies.
 #
 # Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [--pinned] [solcore]
 #
@@ -321,6 +321,29 @@ check_playground_token() (
     echo "the playground-token project and its $count tests built"
 )
 
+# The method theorems of workshop-solution's token and LightSwitch, copies of their sources, over
+# their data types' derived storage impls.
+check_playground_derived() (
+    echo 'Checking tests/proofs/playground-derived'
+    project="$root/tests/proofs/playground-derived"
+    scratch="$work/playground-derived"
+    generated="$scratch/proofs/.solcore"
+    log="$scratch/prove.log"
+
+    export_clean "$project" "$scratch"
+    seed_copy "$generated/StdProofs"
+    TIMEFORMAT='clean solcore prove in tests/proofs/playground-derived: %3R s'
+    time { prove || unexpected 'playground-derived project failed'; }
+    check_std_copy
+    test -s "$scratch/proofs/.lake/build/lib/lean/Sol/Main.olean"
+    local test count=0
+    for test in "$project"/proofs/DerivedTest/*.lean; do
+        test -s "$scratch/proofs/.lake/build/lib/lean/DerivedTest/$(basename -- "$test" .lean).olean"
+        count=$((count + 1))
+    done
+    echo "the playground-derived project and its $count tests built"
+)
+
 check_project() (
     project="$root/examples/$1"
     test_module=$2
@@ -363,9 +386,15 @@ cmp "$root/tests/e2e/ownable/main.sol" "$root/tests/proofs/std-laws/src/ownable.
 cmp "$root/examples/erc20/src/main.sol" "$root/tests/proofs/std-laws/src/minierc20.sol"
 cmp "$root/crates/driver/tests/fixtures/sail/returning/main.sol" "$root/tests/proofs/std-laws/src/returning.sol"
 cmp "$root/playground/src/examples/workshop-2-done/Token.sol" "$root/tests/proofs/playground-token/src/Token.sol"
+# So are the playground-derived project's.
+cmp "$root/playground/src/examples/workshop-solution/Token.sol" "$root/tests/proofs/playground-derived/src/Token.sol"
+cmp "$root/playground/src/examples/workshop-solution/events.sol" "$root/tests/proofs/playground-derived/src/events.sol"
+cmp "$root/playground/src/examples/workshop-solution/ownable.sol" "$root/tests/proofs/playground-derived/src/ownable.sol"
+cmp "$root/playground/src/examples/trait/LightSwitch.sol" "$root/tests/proofs/playground-derived/src/LightSwitch.sol"
 check_std
 check_std_laws
 check_playground_token
+check_playground_derived
 check_project erc20-public Surface
 check_project erc20 Fallback
 echo "all proof checks passed in $((SECONDS - start)) s"

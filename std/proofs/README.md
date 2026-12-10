@@ -86,3 +86,5 @@ A proofs project imports two tools from here, moved from solcore-lean with their
 These tools are tested in the project `tests/proofs/std-laws`.
 The message laws of `Messages` are tested on the playground's workshop token in
 `tests/proofs/playground-token`.
+The laws `solcore_storage_derived` gives are tested on workshop-solution's token and LightSwitch in
+`tests/proofs/playground-derived`.
