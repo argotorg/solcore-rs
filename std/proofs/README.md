@@ -38,6 +38,8 @@ once and has one law tagged `@[solcore_law]`.
 The arithmetic family is `Pure`, `Scalar`, `Comparison`, `Panic`, `Arithmetic` and `Conversion`.
 `MulDiv` adds checked `*`, `/` and `%` to the family.
 `Basics` adds `gt`, `maxVal`, `toWord`, `assert`, `revertEmpty`, `fst` and `snd`, and `Context` `msgSender` and `msgValue`.
+`Transient` holds `tload` and `tstore` and the order a run keeps their writes in. `Keccak` holds
+`hash1`, `erc7201` at a string, `bnotWord`, `BitNot` at `word` and `uint256`, and `%` at `word`.
 
 `Strings` holds std's string literals, `revertLit` and `Error` from a string. `Messages` keeps
 such a message folded in a run, from a method's premise `FreeMemory s n`. `MessageReverts`
