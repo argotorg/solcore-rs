@@ -92,3 +92,5 @@ The message laws of `Messages` are tested on the playground's workshop token in
 `tests/proofs/playground-token`.
 The laws `solcore_storage_derived` gives are tested on workshop-solution's token and LightSwitch in
 `tests/proofs/playground-derived`.
+At type arguments and nested, they are tested on workshop-bonus-done's token, whose stored hook is
+`Stacked<Stacked<MaxTransfer, Blocked>, NoBurn>`, in `tests/proofs/playground-bonus-done`.
