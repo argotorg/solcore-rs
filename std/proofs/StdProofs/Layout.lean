@@ -14,6 +14,23 @@ private initialize layouts : SimplePersistentEnvExtension KnownLayout (Array Kno
     addEntryFn := Array.push
     addImportedFn := fun modules => modules.foldl (· ++ ·) #[] }
 
+/-- The data types at an instance whose derived storage laws `solcore_storage_derived` gave, and
+the label of those laws, so a data type that holds one finds them. -/
+private structure KnownDerived where
+  type : Expr
+  label : Name
+
+private initialize derivedLabels : SimplePersistentEnvExtension KnownDerived (Array KnownDerived) ←
+  registerSimplePersistentEnvExtension {
+    addEntryFn := Array.push
+    addImportedFn := fun modules => modules.foldl (· ++ ·) #[] }
+
+def rememberDerived (ty : Expr) (label : Name) : CommandElabM Unit :=
+  modifyEnv (derivedLabels.addEntry · ⟨ty, label⟩)
+
+def derivedLabel? (ty : Expr) : CommandElabM (Option Name) := do
+  return (derivedLabels.getState (← getEnv)).find? (·.type == ty) |>.map (·.label)
+
 private def remember (base name : Ident) (ty : Expr) : CommandElabM Ident := do
   let pkg := (← getCurrNamespace) ++ name.getId
   modifyEnv (layouts.addEntry · ⟨base.getId, ty, pkg⟩)
@@ -24,7 +41,7 @@ private def existing (base : Name) (ty : Expr) : CommandElabM (Option Ident) := 
       (e.base == base || e.base == ``Sol.Std.program) && e.type == ty) then return some (mkIdent hit.package)
   liftTermElabM do
     for pkg in #[`Solcore.Prove.StdLaws.SizeUnit, `Solcore.Prove.StdLaws.SizeWord,
-        `Solcore.Prove.StdLaws.SizeUint, `Solcore.Prove.StdLaws.SizeAddress] do
+        `Solcore.Prove.StdLaws.SizeUint, `Solcore.Prove.StdLaws.SizeAddress, `Solcore.Prove.StdLaws.SizeBool] do
       if ← isDefEq ty (mkApp (mkConst ``Layout.type) (mkConst (pkg ++ `layout))) then return some (mkIdent pkg)
     return none
 
@@ -44,19 +61,53 @@ elab_rules : command
       Tactic.loadedTerm (mkApp (mkConst ``Layout.type) (mkConst pkg))
     discard <| remember base name ty
 
-/-- A data type `X` with the compiler's derived `StorageSize` (`X.impl#StorageSize`), and its
-`Generic` representation, the head argument of `X.impl#Generic`. -/
-def derivedStorage? (ty : Expr) : CommandElabM (Option (Name × Expr)) := do
-  let_expr TypeSystem.Ty.constructor id := ty | return none
+/-- A type's head and its type arguments. -/
+partial def typeSpine : Expr → Expr × Array Expr
+  | e => match e.app2? ``TypeSystem.Ty.application with
+    | some (f, a) => let (head, args) := typeSpine f; (head, args.push a)
+    | none => (e, #[])
+
+/-- Put `args` for an impl's or a data type's type parameters `params`. -/
+def substituteParameters (params args : Array Expr) (e : Expr) : Expr :=
+  e.replace fun x => do
+    let p ← x.app1? ``TypeSystem.Ty.parameter
+    let i ← params.findIdx? (· == p)
+    args[i]?
+
+/-- A closed list of loaded data, in constructor form. -/
+def loadedList (t : Term) : CommandElabM (Array Expr) := liftTermElabM do
+  let e ← Term.elabTermAndSynthesize t none
+  let some xs ← getListLit? (← Tactic.loadedTerm (← instantiateMVars e))
+    | throwError "expected a closed list{indentD t}"
+  return xs
+
+/-- The `where` premises of a loaded impl at `args`: each premise's trait and its subject. -/
+def whereSubjects (impl : Name) (args : Array Expr) : CommandElabM (Array (Name × Expr)) := do
+  let sig := mkCIdent (impl ++ `signature)
+  let params ← loadedList (← `(($sig).parameters))
+  let preds ← loadedList (← `(($sig).wherePredicates))
+  preds.mapM fun pred => do
+    let_expr Solcore.Frontend.TraitResolution.Predicate.mk _ _ trait subject _ := pred
+      | throwError "expected a premise of {impl}"
+    let_expr Solcore.Frontend.ProgramTraitId.declaration d := trait | throwError "expected a declared trait in {impl}"
+    let some (.str t "id") := d.constName? | throwError "expected a loaded trait in {impl}"
+    return (t, substituteParameters params args subject)
+
+/-- A data type `X`, or `X<a, …>` at type arguments, with the compiler's derived `StorageSize`
+(`X.impl#StorageSize`): `X`, the arguments and its `Generic` representation at them, the head
+argument of `X.impl#Generic`. -/
+def derivedStorage? (ty : Expr) : CommandElabM (Option (Name × Array Expr × Expr)) := do
+  let (head, args) := typeSpine ty
+  let_expr TypeSystem.Ty.constructor id := head | return none
   let_expr TypeSystem.TypeConstructorId.declaration decl := id | return none
   let some (.str adt "id") := decl.constName? | return none
   let generic := adt ++ `«impl#Generic» ++ `signature
   unless (← getEnv).contains (adt ++ `«impl#StorageSize» ++ `signature) && (← getEnv).contains generic do
     return none
-  liftTermElabM do
-    let args ← Term.elabTermAndSynthesize (← `(($(mkCIdent generic)).head.arguments)) none
-    let some #[rep] ← getListLit? (← Tactic.loadedTerm (← instantiateMVars args)) | return none
-    return some (adt, rep)
+  let params ← loadedList (← `(($(mkCIdent generic)).parameters))
+  unless params.size == args.size do return none
+  let #[rep] ← loadedList (← `(($(mkCIdent generic)).head.arguments)) | return none
+  return some (adt, args, substituteParameters params args rep)
 
 /-- A data type's size is its representation's, prepared with fuel for the representation's own
 depth, so the recursion is `partial`. -/
@@ -64,9 +115,15 @@ private partial def prepareLayout (base label : Ident) : Nat → Expr → Comman
   | 0, _ => throwErrorAt label "layout exceeds the source type depth"
   | fuel+1, ty => do
     if let some known ← existing base.getId ty then return known
-    if let some (adt, rep) ← derivedStorage? ty then
+    if let some (adt, args, rep) ← derivedStorage? ty then
       let inner ← prepareLayout base (mkIdent (label.getId ++ `Rep)) (rep.approxDepth.toNat + 1) rep
-      sizeInstance label (mkIdent (adt ++ `«impl#StorageSize»)) base (← `([])) (← `([]))
+      -- At type arguments, the derived size takes each argument's size, in its `where` order.
+      let impl := adt ++ `«impl#StorageSize»
+      let premises ← whereSubjects impl args
+      let children ← premises.mapIdxM fun i (_, a) => do
+        let pkg ← prepareLayout base (mkIdent (label.getId ++ .mkSimple s!"Arg{i}")) (a.approxDepth.toNat + 1) a
+        `(($(mkIdent (pkg.getId ++ `layout))).member)
+      sizeInstance label (mkIdent impl) base (← `([$(← args.mapM termOf),*])) (← `([$children,*]))
         (← `(($(mkIdent (inner.getId ++ `layout))).slots)) false
       return ← remember base label ty
     let composite (a b : Expr) (sum : Bool) : CommandElabM Ident := do

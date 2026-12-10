@@ -2,8 +2,8 @@ import StdProofs.Scalar
 import StdProofs.Pure
 
 /-! Comparison: the flag an EVM comparison gives and the wrapper laws in that form (`eq_op` to
-`sub_op`); `==`, `!=`, `>`, `>=`, `<=` at `word`, `uint256` and `address`; `maxWord`, `minWord`;
-and `frombool`, which writes a flag. -/
+`sub_op`); `==`, `!=`, `>`, `>=`, `<=` at `word`, `uint256` and `address`, and `<` at `uint256`;
+`maxWord`, `minWord`; and `frombool`, which writes a flag. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -20,6 +20,8 @@ local notation "eqAddress" => discharge Sol.Std.std.«impl#Eq<address>».signatu
 solcore_prepare Sol.Std.std.ge.definition as Ge at [Uint]
   with evidenceDictionary [ordUint, eqUint]
 solcore_prepare Sol.Std.std.le.definition as Le at [Uint]
+  with evidenceDictionary [ordUint, eqUint]
+solcore_prepare Sol.Std.std.lt.definition as LtUint at [Uint]
   with evidenceDictionary [ordUint, eqUint]
 solcore_prepare Sol.Std.std.«impl#Ord<uint256>».gt.definition as UintGt
   with evidenceDictionary [eqUint, eqUint]
@@ -126,6 +128,11 @@ include ext
     CallOutcome (applyFunction p Ge.instantiation Ge.evidence [uintValue a, uintValue b]) h
       (.ok (.bool (decide (a ≥ b)))) h.evm := by
   solcore_run Ge
+
+@[solcore_law] theorem ltUint_law (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p LtUint.instantiation LtUint.evidence [uintValue a, uintValue b]) h
+      (.ok (.bool (decide (a < b)))) h.evm := by
+  solcore_run LtUint
 
 @[solcore_law] theorem neUint_law (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p NeUint.instantiation NeUint.evidence [uintValue a, uintValue b]) h

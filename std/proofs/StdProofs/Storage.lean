@@ -2,10 +2,11 @@ import StdProofs.Instances
 import StdProofs.WordStorage
 import StdProofs.Conversion
 
-/-! `uint256` and `address` in storage. A store and an assignment go through the write
+/-! `uint256`, `address` and `bool` in storage. A store and an assignment go through the write
 capability `CanWrite`, so they run with the caller's evidence of `storage<t>: CanWrite<t>`. An
 address load calls the checking `address(w)`: a slot whose word has a bit above the low 160
-reverts with `DirtyHigherBitsForAddress()`. -/
+reverts with `DirtyHigherBitsForAddress()`. A `bool` load is `tobool` of the word, so it checks
+nothing: every word other than 0 reads `true`. A `bool` write stores `frombool`'s 1 or 0. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -99,5 +100,46 @@ solcore_derive Sol.Std.std.«impl#Assign<$0,$1>».assign.definition as AssignAdd
   at [Stored(addressTy), addressTy]
   with evidenceDictionary [canWriteAddress]
   | (k v : Word) => [storedAt addressTy k, addressValue v] yields (.ok .unit) leaving (Evm.sstore k v)
+
+local notation "boolTy" =>
+  TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.bool)
+local notation "canWriteBool" =>
+  discharge Sol.Std.std.«impl#CanWrite<storage(bool),bool>».signature [] []
+
+solcore_storage_rep at boolTy as RepStorageBool
+solcore_prepare Sol.Std.std.«impl#CanStore<storage(bool),bool>».load.definition as LoadBool
+solcore_prepare Sol.Std.std.«impl#CanWrite<storage(bool),bool>».write.definition as WriteBool
+solcore_prepare Sol.Std.std.«impl#CanStore<storage(bool),bool>».store.definition as StoreBool
+  with evidenceDictionary [canWriteBool]
+solcore_prepare Sol.Std.std.«impl#Assign<$0,$1>».assign.definition as AssignBool at [Stored(boolTy), boolTy]
+  with evidenceDictionary [canWriteBool]
+
+section
+variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
+include ext
+
+/-- `CanStore<storage<bool>, bool>.load(storage(k))` is `tobool` of slot `k`'s word: `false` for 0,
+`true` for every other word, a dirty one included. -/
+@[solcore_law] theorem loadBool_law (k : Word) (h : Heap) :
+    CallOutcome (invokeBody p (LoadBool.body p) [] [storedAt boolTy k]) h
+      (.ok (.bool (decide (h.evm.storage k ≠ Word.zero)))) h.evm := by
+  solcore_run LoadBool
+
+/-- `CanWrite<storage<bool>, bool>.write(storage(k), b)` writes `frombool(b)`, 1 or 0, to slot `k`. -/
+@[solcore_law] theorem writeBool_law (k : Word) (b : Bool) (h : Heap) :
+    CallOutcome (invokeBody p (WriteBool.body p) [] [storedAt boolTy k, .bool b]) h
+      (.ok .unit) (Evm.sstore k (flagWord b) h.evm) := by
+  solcore_run WriteBool
+
+@[solcore_law] theorem storeBool_law (k : Word) (b : Bool) (h : Heap) :
+    CallOutcome (invokeBody p (StoreBool.body p) StoreBool.evidence [storedAt boolTy k, .bool b]) h
+      (.ok .unit) (Evm.sstore k (flagWord b) h.evm) := by
+  solcore_run StoreBool
+
+@[solcore_law] theorem assignBool_law (k : Word) (b : Bool) (h : Heap) :
+    CallOutcome (invokeBody p (AssignBool.body p) AssignBool.evidence [storedAt boolTy k, .bool b]) h
+      (.ok .unit) (Evm.sstore k (flagWord b) h.evm) := by
+  solcore_run AssignBool
+end
 
 end Solcore.Prove.StdLaws
