@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Check std's proofs, the std-laws, playground-token, playground-derived and playground-bonus-done
-# tests and the two ERC20 example projects from clean copies.
+# Check std's proofs, the std-laws, playground-token, playground-derived, playground-bonus-done and
+# playground-vaults tests and the two ERC20 example projects from clean copies.
 #
 # Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [--pinned] [solcore]
 #
@@ -367,6 +367,29 @@ check_playground_bonus_done() (
     echo "the playground-bonus-done project and its $count tests built"
 )
 
+# The laws of composition's engine and the method theorems of its vaults, copies of their sources,
+# over std's call laws.
+check_playground_vaults() (
+    echo 'Checking tests/proofs/playground-vaults'
+    project="$root/tests/proofs/playground-vaults"
+    scratch="$work/playground-vaults"
+    generated="$scratch/proofs/.solcore"
+    log="$scratch/prove.log"
+
+    export_clean "$project" "$scratch"
+    seed_copy "$generated/StdProofs"
+    TIMEFORMAT='clean solcore prove in tests/proofs/playground-vaults: %3R s'
+    time { prove || unexpected 'playground-vaults project failed'; }
+    check_std_copy
+    test -s "$scratch/proofs/.lake/build/lib/lean/Sol/Main.olean"
+    local test count=0
+    for test in "$project"/proofs/VaultsTest/*.lean; do
+        test -s "$scratch/proofs/.lake/build/lib/lean/VaultsTest/$(basename -- "$test" .lean).olean"
+        count=$((count + 1))
+    done
+    echo "the playground-vaults project and its $count tests built"
+)
+
 check_project() (
     project="$root/examples/$1"
     test_module=$2
@@ -420,11 +443,15 @@ cmp "$root/playground/src/examples/workshop-bonus-done/change.sol" "$root/tests/
 cmp "$root/playground/src/examples/workshop-bonus-done/events.sol" "$root/tests/proofs/playground-bonus-done/src/events.sol"
 cmp "$root/playground/src/examples/workshop-bonus-done/hooks.sol" "$root/tests/proofs/playground-bonus-done/src/hooks.sol"
 cmp "$root/playground/src/examples/workshop-bonus-done/ownable.sol" "$root/tests/proofs/playground-bonus-done/src/ownable.sol"
+# And the playground-vaults project's.
+cmp "$root/playground/src/examples/composition/Vaults.sol" "$root/tests/proofs/playground-vaults/src/Vaults.sol"
+cmp "$root/playground/src/examples/composition/engine.sol" "$root/tests/proofs/playground-vaults/src/engine.sol"
 check_std
 check_std_laws
 check_playground_token
 check_playground_derived
 check_playground_bonus_done
+check_playground_vaults
 check_project erc20-public Surface
 check_project erc20 Fallback
 echo "all proof checks passed in $((SECONDS - start)) s"
