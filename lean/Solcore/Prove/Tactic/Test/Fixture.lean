@@ -16,7 +16,7 @@ solcore_load Sol.TestStd from "fixtures/base.sail.json"
 solcore_certify Sol.TestStd
 
 solcore_load_project Sol.TestMain from "fixtures/main.sail.json"
-  hash "0f1eaf6ccd07472f1f3c2881d5e5cd38cfbd3cd741a98198e75c1739add3d058"
+  hash "943fe3bc5b6267cf8b5de245f059f2ba9cd95a8b855ac20450a044bb8809cd78"
 
 namespace Solcore.Prove.Tactic.Test.Fixture
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval

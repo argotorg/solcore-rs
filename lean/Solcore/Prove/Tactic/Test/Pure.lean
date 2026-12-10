@@ -13,6 +13,9 @@ example (b : Bool) (s : Evm.State) :
 
 solcore_prepare Sol.TestMain.main.isSame.definition as IsSame
 
+-- At the default recursion depth: the preparation's depth does not grow with a body's nodes.
+solcore_prepare Sol.TestMain.main.steps.definition as Steps
+
 -- A body of the library on top runs through the base library's laws along the extension chain.
 theorem isSame_returns {q : Program} (ext : Sol.TestMain.program.Extends q) (a b : Word) (s : Evm.State) :
     Returns q (IsSame.body q) [] [.word a, .word b] s (.bool (!decide (Evm.eq a b s ≠ Word.zero))) s := by

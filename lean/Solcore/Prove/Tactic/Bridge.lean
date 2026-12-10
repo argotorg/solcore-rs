@@ -30,23 +30,45 @@ private def keep (e : Expr) : Bool :=
     e.isConstOf ``Load.emptySpan || ["id", "signature", "definition", "program", "module"].contains last
   | _ => false
 
+/-- One step of `small`: an expression it keeps, or its head in constructor form. -/
+private def smallStep (e : Expr) : MetaM TransformStep := do
+  if e.isLit || e.isFVar || keep e || (← isType e) || (← isProof e) then return .done e
+  let v ← whnfHeadPred e (fun x => return !keep x)
+  if v.isLit || v.isFVar || keep v then return .done v
+  -- Quote assembly literals at the public word type, independently of the Fin
+  -- modulus expression in the loader's quotation.
+  if v.isAppOf ``Evm.Yul.Literal.word then
+    let magnitude ← whnf (← mkAppM ``Fin.val #[v.appArg!])
+    if let some n ← getNatValue? magnitude then
+      return .done (mkApp (mkConst ``Evm.Yul.Literal.word)
+        (mkApp (mkConst ``Core.Word.ofNatModulo) (mkNatLit n)))
+  if v.isAppOf ``Nat.succ then
+    if let some n ← getNatValue? v then return .done (mkNatLit n)
+  return .continue (some v)
+
 /-- Materialize small data in constructor form, stopping at the loader's named entries.
 Kernel reduction of a discriminant can still inspect an identity to choose a branch. -/
 private def small (e : Expr) : MetaM Expr :=
-  Meta.transform e (pre := fun e => do
-    if e.isLit || e.isFVar || keep e || (← isType e) || (← isProof e) then return .done e
+  Meta.transform e (pre := smallStep) (skipConstInApp := true)
+
+/-- The elements of a list, each as `small` gives it, with one cache for all of them. The spine
+is walked in a loop: `small` of the whole list nests one level per element, and a body's nodes
+and sites grow with the body. -/
+private def smallElements (e : Expr) : MetaM (Array Expr) := do
+  let mut cache := {}
+  let mut xs := #[]
+  let mut e := e
+  repeat
     let v ← whnfHeadPred e (fun x => return !keep x)
-    if v.isLit || v.isFVar || keep v then return .done v
-    -- Quote assembly literals at the public word type, independently of the Fin
-    -- modulus expression in the loader's quotation.
-    if v.isAppOf ``Evm.Yul.Literal.word then
-      let magnitude ← whnf (← mkAppM ``Fin.val #[v.appArg!])
-      if let some n ← getNatValue? magnitude then
-        return .done (mkApp (mkConst ``Evm.Yul.Literal.word)
-          (mkApp (mkConst ``Core.Word.ofNatModulo) (mkNatLit n)))
-    if v.isAppOf ``Nat.succ then
-      if let some n ← getNatValue? v then return .done (mkNatLit n)
-    return .continue (some v)) (skipConstInApp := true)
+    match_expr v with
+    | List.cons _ x rest =>
+      let (x, next) ← Meta.transformWithCache x cache (pre := smallStep) (skipConstInApp := true)
+      xs := xs.push x
+      cache := next
+      e := rest
+    | List.nil _ => return xs
+    | _ => throwError "expected a list of loaded data, got {v}"
+  return xs
 
 /-- Constructor form of closed loader data, retaining the loader's named identities. -/
 def loadedTerm (e : Expr) : MetaM Expr := small e
@@ -447,13 +469,13 @@ private def prepareBody (name : Name) (p body dict specialized : Expr) (isFuncti
     #[← fact (name ++ `inputs) inputs inputData],
     #[← fact (name ++ `resultType) (field ``BodyInstance.resultType body)
       (← small (field ``BodyInstance.resultType body))]]
-  let nodes ← elements (← small (field ``TypedSource.nodes src))
+  let nodes ← smallElements (field ``TypedSource.nodes src)
   let mut b : Build := ⟨name, p, dict, src, parameters, nodes, rules, {}⟩
   let original := specialized.appArg!
   let subst := specialized.getAppArgs[0]!
   let oldNodes ← Load.nodeTerms original.constName!
   for i in [:nodes.size] do b ← lookup b original subst oldNodes[i]! nodes[i]! i
-  for site in ← elements (← small (field ``sites src)) do b ← prepareSite b site
+  for site in ← smallElements (field ``sites src) do b ← prepareSite b site
   return ⟨name, b.rules, isFunction, (← read).base.constName!⟩
 
 /-- The body in `FromIntegerMethodSelected`. Builtin Int contributes no trait

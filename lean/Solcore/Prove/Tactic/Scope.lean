@@ -45,14 +45,16 @@ private def children (src : TypedSource) (locals : List TypedBinder) : Node → 
     | .lambda params _ body => statements src (locals ++ params) body
     | form => form.references.map (·, locals)
 
-/-- The loader has checked the graph, so a path has at most as many nodes as the table. -/
+/-- The loader has checked the graph, so a path has at most as many nodes as the table. The
+table itself is the fuel: `whnf` would count a `Nat` fuel, the table's length, with one nested
+call per node. -/
 def sites (source : TypedSource) : List Site :=
-  let rec visit : Nat → Site → List Site
-    | 0, _ => []
-    | fuel + 1, site =>
+  let rec visit : List Node → Site → List Site
+    | [], _ => []
+    | _ :: fuel, site =>
       let node := source.nodes[site.1.occurrenceId.index]?
       site :: (node.toList.flatMap fun n => (children source site.2 n).flatMap (visit fuel))
-  (statements source [] ((statementRoots? source.roots).getD [])).flatMap (visit source.nodes.length)
+  (statements source [] ((statementRoots? source.roots).getD [])).flatMap (visit source.nodes)
 
 /-- Layout shared by a function declaration and all calls at these type arguments. -/
 def instantiate (sig : ProgramFunctionSignature) (types : List TypeSystem.Ty) :
