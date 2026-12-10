@@ -1,6 +1,6 @@
 # Solcore standard library
 
-The twelve `.sol` files in this directory (including `unchecked/`) are the standard library for the Rust
+The sixteen `.sol` files in this directory (including `unchecked/`) are the standard library for the Rust
 compiler. Format them with `solcore-fmt`. Parser, frontend, specialization, and
 backend tests read these same sources directly.
 
@@ -148,3 +148,59 @@ append regressions. Both Yul and Sonatina compile
 and execute the complete set against Osaka. See
 [`tests/e2e/README.md`](../tests/e2e/README.md) for the full validation
 commands.
+
+## Frame transactions
+
+### `std.eip8141`
+
+Selector constants for `TXPARAM` and `FRAMEPARAM`, approval scopes, frame
+modes, the entry point, and protocol verifier addresses. EIP-8141 is enabled
+by default at `--evm-version bogota`. Assembly and `std.opcodes` expose the raw
+frame instructions. Validation methods can return a `Grant` to approve the
+requested scope.
+
+### `std.eip7906`
+
+The ASSERT frame mode and selectors for the transaction trace instructions.
+`TXTRACE` and `EVENTDATACOPY` require `--evm-version bogota+7906` and execute
+in ASSERT frames.
+
+### `std.frame`
+
+`Verify<s>` describes a VERIFY frame in a transaction matching shape `s`.
+`SelfCall` describes a call from the account itself. Dispatch obtains these
+contexts through entry checks. `TxView`, `Shape`, and `Slot` are extension
+points for transaction views and shape policies. The standard shapes
+`SelfPaid`, `Sponsored`, and `SelfOrSponsored` match the whole frame list
+and refuse lists containing ASSERT frames.
+
+The standard context constructors are private. Dispatch supplies the contexts
+without decoding call data. An uninitialised `Verify<s>` local has a zero seal.
+Transaction view operations reject it with `NotInFrame()` before reading the
+frame. An uninitialised `SelfCall` local is also possible. Dispatch checks its
+caller when supplying it to a public method.
+
+### `std.delivery`
+
+A `Grant` approves execution, payment, or both. A marker `GrantContext`
+instance lets a public method's argument type be used with a `Grant` result.
+Delivery checks the entry point and VERIFY mode, reads the executing frame's
+requested scope, and approves that scope when it is nonzero and the grant covers it.
+A `Verdict` stops execution on success or reverts with `VerdictFailed()` on
+failure.
+
+### Entry types and targets
+
+An `EntryContext<T>` instance supplies a public method's context by calling
+`enter`. Declare context parameters before ABI parameters. Context parameters
+take no call data and are omitted from the signature and ABI inputs.
+
+For non-payable methods, a `Deliver<R, Args>` instance handles the result
+and the method arguments through `deliver`. A delivered result has no ABI
+outputs. Declare either instance in the module that defines its data type.
+A type that dispatch supplies or delivers cannot declare its own ABI instances.
+
+[Yul and Sonatina accept the same target options](../README.md#choose-an-evm-fork-and-proposals).
+The execution engine must support the enabled proposals. Opcode numbers
+and verifier addresses follow drafts, and the Bogota target name is
+provisional.
