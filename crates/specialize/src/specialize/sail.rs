@@ -48,6 +48,7 @@ use std::{
 };
 
 mod collections;
+mod derived_storage;
 mod generic;
 mod legacy_storage;
 mod member_write;
@@ -421,6 +422,7 @@ impl<'db> Writer<'db> {
             self.item(module, item, sections);
         }
         self.generic_instances(module, sections);
+        self.derived_storage_instances(module, sections);
         sections.written += self.accessors.len();
         sections
             .functions
@@ -1769,6 +1771,12 @@ impl<'a, 'db> BodyEvidence<'a, 'db> {
             } => {
                 if let DerivedClauseKind::Generic { adt } = kind
                     && let Some(proof) = self.w.generic_evidence(*adt, *pred)
+                {
+                    return proof;
+                }
+                if let Some(proof) = self
+                    .w
+                    .derived_storage_evidence(kind, *pred, || self.evidences(sub_evidence))
                 {
                     return proof;
                 }

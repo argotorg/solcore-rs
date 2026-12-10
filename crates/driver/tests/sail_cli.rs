@@ -404,7 +404,7 @@ fn constructor_field_initializers_are_field_writes_in_declaration_scope() {
         ("narrow", "std:unsigned.impl#CanWrite<storage(uint8),uint8>"),
         ("flag", "std:std.impl#CanWrite<storage(bool),bool>"),
         ("owner", "std:std.impl#CanWrite<storage(address),address>"),
-        ("point", "CanWrite"),
+        ("point", "main:main.Point.impl#CanWrite"),
     ];
     let (initializers, user_body) = body.split_at(writers.len());
     let written = &user_body[0];
@@ -431,13 +431,7 @@ fn constructor_field_initializers_are_field_writes_in_declaration_scope() {
         let [sub] = evidence["sub"].as_array().unwrap().as_slice() else {
             panic!("expected one writer for {field}");
         };
-        if name == "point" {
-            assert_eq!(sub["derived"], writer);
-            assert_eq!(sub["pred"]["trait"], "std:std.CanWrite");
-            assert_eq!(sub["pred"]["main"]["args"][0]["adt"], "main:main.Point");
-        } else {
-            assert_eq!(sub["impl"], writer);
-        }
+        assert_eq!(sub["impl"], writer);
         assert_eq!(call["args"][0]["callee"]["name"], format!("{field}.ref"));
     }
     for stmt in &initializers[..3] {
@@ -581,6 +575,310 @@ function concrete(x: Rep<word>) returns (Choice<word>) { return Generic.to(x); }
             serde_json::json!({"impl": instance["name"], "tyArgs": [ty], "sub": []})
         );
     }
+}
+
+#[test]
+fn derived_storage_of_a_struct_field_is_written_as_impls_with_bodies() {
+    let (docs, main) = derived_storage_documents(
+        "struct Point {
+    x: uint256;
+    y: address;
+}
+contract C {
+    point: Point;
+    count: uint256;
+    function setPoint(x: uint256, y: address) public {
+        point = Point(x, y);
+    }
+    function getX() public returns (uint256) {
+        match (point) {
+            case Point(x, _) {
+                return x;
+            }
+        }
+    }
+    function getCount() public returns (uint256) {
+        return count;
+    }
+}",
+    );
+    let point = serde_json::json!({"adt": "main:main.Point", "args": []});
+    let rep = serde_json::json!({"pair": [
+        {"adt": "std:std.uint256", "args": []}, {"adt": "std:std.address", "args": []}
+    ]});
+    check_derived_storage_impls(&main, "main:main.Point", &[], &point, &rep);
+    assert_eq!(docs.len(), 2);
+
+    // Each use names the ADT's impls, and no proof is left as `derived`.
+    let uses = |function: &str| impls_in(sail_function(&main, function));
+    let size =
+        serde_json::json!({"impl": "main:main.Point.impl#StorageSize", "tyArgs": [], "sub": []});
+    assert!(evidence_in(sail_function(&main, "main:main.C.count.ref")).contains(&size));
+    assert!(uses("main:main.C.setPoint").contains("main:main.Point.impl#CanWrite"));
+    assert!(uses("main:main.C.getX").contains("main:main.Point.impl#CanStore"));
+}
+
+#[test]
+fn derived_storage_of_enum_fields_is_written_as_impls_with_bodies() {
+    let (_, main) = derived_storage_documents(
+        "enum Switch {
+    Off,
+    On
+}
+enum Option<a> {
+    None,
+    Some(a)
+}
+contract C {
+    state: Switch;
+    value: Option<uint256>;
+    function flip() public {
+        match (state) {
+            case Switch.Off {
+                state = Switch.On;
+            }
+            case Switch.On {
+                state = Switch.Off;
+            }
+        }
+    }
+    function set(v: uint256) public {
+        value = Option.Some(v);
+    }
+    function isSome() public returns (bool) {
+        match (value) {
+            case Option.None {
+                return false;
+            }
+            case Option.Some(_) {
+                return true;
+            }
+        }
+    }
+}",
+    );
+    let unit = serde_json::json!({"builtin": "unit"});
+    let switch = serde_json::json!({"adt": "main:main.Switch", "args": []});
+    let rep = serde_json::json!({"sum": [unit, unit]});
+    check_derived_storage_impls(&main, "main:main.Switch", &[], &switch, &rep);
+    let option = serde_json::json!({"adt": "main:main.Option", "args": [{"var": 0}]});
+    let rep = serde_json::json!({"sum": [unit, {"var": 0}]});
+    check_derived_storage_impls(&main, "main:main.Option", &["a"], &option, &rep);
+
+    // A generic ADT's impl takes its parameters' storage impls as premises.
+    let uint256 = serde_json::json!({"adt": "std:std.uint256", "args": []});
+    let handle = |ty: &Value| serde_json::json!({"adt": "std:std.storage", "args": [ty]});
+    let premise = |class: &str, main: Value, args: Vec<Value>| serde_json::json!({"trait": format!("std:std.{class}"), "main": main, "args": args});
+    let size = premise("StorageSize", serde_json::json!({"var": 0}), vec![]);
+    for class in ["CanStore", "CanWrite"] {
+        let implementation = sail_impl(&main, &format!("main:main.Option.impl#{class}"));
+        let var = serde_json::json!({"var": 0});
+        assert_eq!(
+            implementation["preds"],
+            serde_json::json!([premise(class, handle(&var), vec![var.clone()]), size])
+        );
+    }
+    let writes = evidence_in(sail_function(&main, "main:main.C.set"));
+    assert!(writes.contains(&serde_json::json!({
+        "impl": "main:main.Option.impl#CanWrite",
+        "tyArgs": [uint256],
+        "sub": [
+            {"impl": "std:std.impl#CanWrite<storage(uint256),uint256>", "tyArgs": [], "sub": []},
+            {"impl": "std:std.impl#StorageSize<uint256>", "tyArgs": [], "sub": []}
+        ]
+    })));
+    // Inside, the parameter's reader is the impl's first premise.
+    let load = sail_function(&main, "main:main.Option.impl#CanStore.load");
+    let reader = &load["body"][0]["arms"][0]["body"][0]["value"]["args"][0]["callee"]["evidence"];
+    assert_eq!(
+        reader["impl"],
+        "std:StorageGeneric.impl#CanStore<storage(sum($0,$1)),sum($0,$1)>"
+    );
+    assert_eq!(reader["sub"][1], serde_json::json!({"given": 0}));
+    let uses = |function: &str| impls_in(sail_function(&main, function));
+    for function in ["main:main.C.flip", "main:main.C.isSome"] {
+        assert!(
+            uses(function)
+                .iter()
+                .any(|name| name.starts_with("main:main.") && name.contains(".impl#CanStore"))
+        );
+    }
+    assert!(uses("main:main.C.flip").contains("main:main.Switch.impl#CanWrite"));
+}
+
+/// A module importing `std.StorageGeneric` around `body`, and its main document.
+fn derived_storage_documents(body: &str) -> (BTreeMap<String, String>, Value) {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        format!(
+            "pragma solcore;
+import * from std;
+import * from std.dispatch;
+import * from std.Generic;
+import * from std.StorageGeneric;
+{body}
+"
+        ),
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    check_sail_documents(&docs, None);
+    for (file, text) in &docs {
+        assert!(
+            !text.contains(r#""derived""#),
+            "{file} has derived evidence"
+        );
+    }
+    let main = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    (docs, main)
+}
+
+/// The three derived storage impls of `adt`, each a generated impl whose
+/// methods have the specializer's delegations through `rep` as bodies.
+fn check_derived_storage_impls(main: &Value, adt: &str, params: &[&str], ty: &Value, rep: &Value) {
+    let generic = serde_json::json!({
+        "impl": format!("{adt}.impl#Generic"),
+        "tyArgs": (0..params.len()).map(|i| serde_json::json!({"var": i})).collect::<Vec<_>>(),
+        "sub": [],
+    });
+    let handle = |ty: &Value| serde_json::json!({"adt": "std:std.storage", "args": [ty]});
+    let fn_ty = |params: Vec<&Value>, ret: &Value| serde_json::json!({"fn": {"params": params, "ret": ret}});
+    let word = serde_json::json!({"builtin": "word"});
+    let unit = serde_json::json!({"builtin": "unit"});
+    for (class, methods) in [
+        ("StorageSize", &["size"][..]),
+        ("CanStore", &["store", "load"]),
+        ("CanWrite", &["write"]),
+    ] {
+        let name = format!("{adt}.impl#{class}");
+        let implementation = sail_impl(main, &name);
+        assert_eq!(implementation["typeParams"], serde_json::json!(params));
+        assert_eq!(
+            implementation["origin"],
+            serde_json::json!({"generated": {"kind": format!("Derived{class}"), "from": adt}})
+        );
+        let (subject, args) = if class == "StorageSize" {
+            (ty.clone(), vec![])
+        } else {
+            (handle(ty), vec![ty.clone()])
+        };
+        assert_eq!(
+            implementation["head"],
+            serde_json::json!({"trait": format!("std:std.{class}"), "main": subject, "args": args})
+        );
+        assert_eq!(implementation["supers"], serde_json::json!([]));
+        assert_eq!(implementation["default"], false);
+        let slots = implementation["methods"].as_array().unwrap();
+        assert_eq!(slots.len(), methods.len());
+        for (slot, method) in slots.iter().zip(methods) {
+            let function = format!("{name}.{method}");
+            assert_eq!(slot["method"], *method);
+            assert_eq!(slot["function"], function);
+            let function = sail_function(main, &function);
+            assert_eq!(function["origin"], implementation["origin"]);
+            assert_eq!(function["typeParams"], implementation["typeParams"]);
+            let body = function["body"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{}", function["refused"]));
+            let result = if *method == "size" || *method == "store" {
+                &body[0]["value"]
+            } else {
+                // The handle changes from storage<T> to storage<rep> at its slot.
+                let arm = &body[0]["arms"][0];
+                assert_eq!(body[0]["scrutinees"][0]["k"], "param");
+                assert_eq!(arm["pats"][0]["adt"], "std:std.storage");
+                assert_eq!(arm["pats"][0]["args"][0]["k"], "var");
+                &arm["body"][0]["value"]
+            };
+            let callee = &result["callee"];
+            let rep_slot = serde_json::json!({
+                "k": "call",
+                "callee": {"k": "ctor", "adt": "std:std.storage", "index": 0, "name": "storage",
+                           "ty": fn_ty(vec![&word], &handle(rep))},
+                "args": [{"k": "local", "local": 0, "name": "slot", "ty": word}],
+                "ty": handle(rep),
+            });
+            match *method {
+                "size" => {
+                    assert_eq!(callee["method"], "size");
+                    assert_eq!(result["args"][0]["ty"]["args"][0], *rep);
+                }
+                "store" => {
+                    // The caller's writer, as the specializer forwards it.
+                    assert_eq!(callee["trait"], "std:std.CanWrite");
+                    assert_eq!(
+                        callee["evidence"],
+                        serde_json::json!({"given": function["preds"].as_array().unwrap().len() - 1})
+                    );
+                }
+                "load" => {
+                    assert_eq!(callee["trait"], "std:Generic.Generic");
+                    assert_eq!(callee["method"], "to");
+                    assert_eq!(callee["evidence"], generic);
+                    let loaded = &result["args"][0];
+                    assert_eq!(loaded["callee"]["method"], "load");
+                    assert_eq!(loaded["callee"]["ty"], fn_ty(vec![&handle(rep)], rep));
+                    assert_eq!(loaded["args"][0], rep_slot);
+                }
+                "write" => {
+                    assert_eq!(callee["trait"], "std:std.CanWrite");
+                    assert_eq!(callee["ty"], fn_ty(vec![&handle(rep), rep], &unit));
+                    assert_eq!(result["args"][0], rep_slot);
+                    let from = &result["args"][1];
+                    assert_eq!(from["callee"]["method"], "from");
+                    assert_eq!(from["callee"]["evidence"], generic);
+                    assert_eq!(from["args"][0]["k"], "param");
+                }
+                _ => unreachable!(),
+            }
+        }
+    }
+}
+
+fn sail_impl<'a>(doc: &'a Value, name: &str) -> &'a Value {
+    doc["impls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["name"] == name)
+        .unwrap_or_else(|| panic!("no impl {name}"))
+}
+
+fn sail_function<'a>(doc: &'a Value, name: &str) -> &'a Value {
+    doc["functions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["name"] == name)
+        .unwrap_or_else(|| panic!("no function {name}"))
+}
+
+/// Every evidence object in `value` that names an impl.
+fn evidence_in(value: &Value) -> Vec<Value> {
+    let mut found = Vec::new();
+    let mut pending = vec![value];
+    while let Some(value) = pending.pop() {
+        match value {
+            Value::Object(object) => {
+                if object.contains_key("impl") {
+                    found.push(value.clone());
+                }
+                pending.extend(object.values());
+            }
+            Value::Array(items) => pending.extend(items),
+            _ => {}
+        }
+    }
+    found
+}
+
+fn impls_in(value: &Value) -> std::collections::BTreeSet<String> {
+    evidence_in(value)
+        .iter()
+        .map(|evidence| sail::string(&evidence["impl"]).to_owned())
+        .collect()
 }
 
 #[test]
