@@ -90,6 +90,17 @@ pub const STD_FILES: &[(&str, &str)] = &[
         )),
     ),
     (
+        "delivery.sol",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../std/delivery.sol"
+        )),
+    ),
+    (
+        "frame.sol",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../std/frame.sol")),
+    ),
+    (
         "eip7906.sol",
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -1495,7 +1506,7 @@ mod tests {
     }
 
     #[test]
-    fn embedded_std_file_set_is_exactly_the_expected_fourteen_files() {
+    fn embedded_std_file_set_is_exactly_the_expected_sixteen_files() {
         let names = STD_FILES
             .iter()
             .map(|(name, _)| *name)
@@ -1506,11 +1517,13 @@ mod tests {
                 "ABIGeneric.sol",
                 "Generic.sol",
                 "StorageGeneric.sol",
+                "delivery.sol",
                 "dispatch.sol",
                 "eip712.sol",
                 "eip7906.sol",
                 "eip7951.sol",
                 "eip8141.sol",
+                "frame.sol",
                 "opcodes.sol",
                 "signed.sol",
                 "std.sol",

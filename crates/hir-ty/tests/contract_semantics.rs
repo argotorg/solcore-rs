@@ -5,6 +5,11 @@ use std::{
 
 use dir_test::{Fixture, dir_test};
 
+#[path = "contract_semantics/fixtures.rs"]
+mod fixture_tests;
+#[path = "contract_semantics/frame_entry.rs"]
+mod frame_entry;
+
 use hir::{
     anchor::DefLocationTable,
     ast::item::{AdtDef, ContractDef, FunctionDef, Item, Module},
@@ -150,6 +155,12 @@ fn insert_module_source(db: &mut TestDb, key: ModuleKey, path: &str, src: &str) 
     db.sync_inputs();
 }
 
+fn db_with_std(source: &str) -> (TestDb, ModuleKey) {
+    let (mut db, key) = db_with_main(source);
+    insert_real_std_modules(&mut db);
+    (db, key)
+}
+
 fn insert_real_std_modules(db: &mut TestDb) {
     for (logical, path, source) in [
         ("std", "/std/std.sol", include_str!("../../../std/std.sol")),
@@ -197,6 +208,16 @@ fn insert_real_std_modules(db: &mut TestDb) {
             "eip8141",
             "/std/eip8141.sol",
             include_str!("../../../std/eip8141.sol"),
+        ),
+        (
+            "delivery",
+            "/std/delivery.sol",
+            include_str!("../../../std/delivery.sol"),
+        ),
+        (
+            "frame",
+            "/std/frame.sol",
+            include_str!("../../../std/frame.sol"),
         ),
         (
             "signed",
@@ -1984,6 +2005,3 @@ fn derived_generic_instance_plan_respects_excluded_and_manual_instances(fixture:
             .is_none()
     );
 }
-
-#[path = "contract_semantics/fixtures.rs"]
-mod fixture_tests;

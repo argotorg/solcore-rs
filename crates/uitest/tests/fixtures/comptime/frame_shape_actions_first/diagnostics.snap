@@ -1,0 +1,14 @@
+---
+source: crates/test-utils/src/lib.rs
+assertion_line: 432
+expression: rendered
+input_file: crates/uitest/tests/fixtures/comptime/frame_shape_actions_first/main.sol
+---
+error[SC0409]: comptime evaluation failed: comptime let 'shape_error_0x5301_proof_frames_come_first_then_validation_frames_then_actions' is bound to a runtime expression
+   --> /std/frame.sol:311:5
+    |
+310 |     let violation: comptime<word> = Shape.violation(@s);
+311 |     let shape_error_0x5301_proof_frames_come_first_then_validation_frames_then_actions: comptime<word> = shapeRule(violation, unorderedPhases());
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comptime evaluation failed here
+312 |     let shape_error_0x5302_the_handlers_own_frame_is_named_exactly_once: comptime<word> = shapeRule(violation, wrongHandlerCount());
+    |
