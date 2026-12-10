@@ -1,4 +1,5 @@
 use super::*;
+use crate::support::{is_canonical_std_def_named, is_canonical_std_module_def_named};
 
 /// One normalized condition attached to an instance declaration.
 ///
@@ -14,12 +15,12 @@ pub(super) struct InstanceConditionFact<'db> {
 
 /// Lowered, alias-normalized facts for one source instance.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, salsa::SalsaValue)]
-pub(super) struct InstanceFact<'db> {
-    pub(super) instance: InstanceDef<'db>,
+pub(crate) struct InstanceFact<'db> {
+    pub(crate) instance: InstanceDef<'db>,
     pub(super) def: DefId<'db>,
     pub(super) binder_count: u32,
-    pub(super) head: Pred<'db>,
-    pub(super) head_span: LabelSpan,
+    pub(crate) head: Pred<'db>,
+    pub(crate) head_span: LabelSpan,
     pub(super) head_alias_errors: Vec<AliasError>,
     pub(super) conditions: Vec<InstanceConditionFact<'db>>,
     pub(super) default: bool,
@@ -50,12 +51,12 @@ impl<'db> InstanceFact<'db> {
 /// Module-wide instance facts shared by trait-environment construction and
 /// soundness checking.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, salsa::SalsaValue)]
-pub(super) struct InstanceModuleFacts<'db> {
+pub(crate) struct InstanceModuleFacts<'db> {
     pub(super) module: Module<'db>,
     pub(super) imports: nameres::ModuleImportSurface<'db>,
     pub(super) item_resolutions: hir_nameres::ItemResolutionFacts<'db>,
     pub(super) has_resolution_diagnostics: bool,
-    pub(super) instances: Vec<InstanceFact<'db>>,
+    pub(crate) instances: Vec<InstanceFact<'db>>,
 }
 
 /// Lowers every instance in a module once.
@@ -65,7 +66,7 @@ pub(super) struct InstanceModuleFacts<'db> {
 /// normalization. A module query also makes imported std instances reusable
 /// when many of their origins are visible together.
 #[salsa::tracked(returns(ref))]
-pub(super) fn module_instance_facts<'db>(
+pub(crate) fn module_instance_facts<'db>(
     db: &'db dyn Db,
     module: ModuleId<'db>,
 ) -> Option<InstanceModuleFacts<'db>> {
@@ -138,4 +139,86 @@ fn lower_instance_fact<'db>(
         conditions,
         default: instance.default_kw(db).is_some(),
     }
+}
+
+pub(crate) fn ty_head_adt_def<'db>(db: &'db dyn Db, ty: Ty<'db>) -> Option<DefId<'db>> {
+    match ty.kind(db) {
+        TyKind::Named {
+            ctor:
+                TyCtor::User(crate::UserTyCtor {
+                    def,
+                    kind: crate::UserTyCtorKind::Adt,
+                }),
+            ..
+        } => Some(*def),
+        _ => None,
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum DispatchRoleClass {
+    EntryContext,
+    Deliver,
+}
+
+impl DispatchRoleClass {
+    pub(crate) fn from_def(db: &dyn Db, def: DefId<'_>) -> Option<Self> {
+        if is_canonical_std_def_named(db, def, "EntryContext") {
+            Some(Self::EntryContext)
+        } else if is_canonical_std_module_def_named(db, def, "dispatch", "Deliver") {
+            Some(Self::Deliver)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::EntryContext => "EntryContext",
+            Self::Deliver => "Deliver",
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, salsa::SalsaValue)]
+pub(crate) struct DispatchRole {
+    pub(crate) supplied: bool,
+    pub(crate) delivered: bool,
+}
+
+impl DispatchRole {
+    pub(crate) fn is_present(self) -> bool {
+        self.supplied || self.delivered
+    }
+}
+
+/// Dispatch roles belong to the nominal type. Its defining module supplies
+/// the instance heads, independently of which instantiations solve the bounds.
+#[salsa::tracked(returns(copy))]
+pub(crate) fn dispatch_role_of_adt<'db>(db: &'db dyn Db, def: DefId<'db>) -> DispatchRole {
+    let mut role = DispatchRole::default();
+    let Some(facts) = nameres::module_id_for_source_file(db, def.file(db))
+        .and_then(|module| module_instance_facts(db, module).as_ref())
+    else {
+        return role;
+    };
+    for fact in &facts.instances {
+        let PredKind::InClass {
+            class: ClassId::User(class),
+            main,
+            ..
+        } = fact.head.kind(db)
+        else {
+            continue;
+        };
+        if ty_head_adt_def(db, *main) != Some(def) {
+            continue;
+        }
+        match DispatchRoleClass::from_def(db, *class) {
+            Some(DispatchRoleClass::EntryContext) => role.supplied = true,
+            Some(DispatchRoleClass::Deliver) => role.delivered = true,
+            None => {}
+        }
+    }
+    role
 }

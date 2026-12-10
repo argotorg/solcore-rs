@@ -21,12 +21,17 @@ use solcore_sonatina::{
     translate_hull_program_for, translate_hull_program_returning_runtime_entry,
 };
 use solcore_test_utils::{
-    FrontendTestDb, define_frontend_test_db, load_main_source, load_reachable_modules,
-    load_reachable_modules_with_file_urls, module_fs_snapshot_for_roots, repo_root_from_manifest,
+    FrontendTestDb, define_frontend_test_db, e2e::encode_hex, load_main_source,
+    load_reachable_modules, load_reachable_modules_with_file_urls, module_fs_snapshot_for_roots,
+    repo_root_from_manifest,
 };
+use sonatina_codegen::{EvmCompile, OptLevel};
 use sonatina_ir::{Module, ir_writer::ModuleWriter};
 use sonatina_verifier::{VerificationLevel, VerifierConfig, verify_module};
 use specialize::{SpecializeOptions, specialize_module};
+
+#[path = "source_regressions/mod.rs"]
+mod source_regressions;
 
 #[salsa::db]
 #[derive(Default, Clone)]
@@ -1344,6 +1349,19 @@ fn yul_function<'db>(
     }
 }
 
+fn compile_section_bytes(module: Module, opt_level: OptLevel, section: &str) -> Vec<u8> {
+    let artifacts = EvmCompile::new(module)
+        .with_opt_level(opt_level)
+        .compile()
+        .unwrap_or_else(|errors| panic!("{opt_level:?} {section} compilation failed: {errors:?}"));
+    artifacts
+        .into_iter()
+        .flat_map(|artifact| artifact.sections)
+        .filter(|(name, _)| name.0.as_str() == section)
+        .flat_map(|(_, section)| section.bytes)
+        .collect()
+}
+
 fn lower_source(source: &str) -> (Module, String) {
     lower_source_inner(source, false)
 }
@@ -1428,5 +1446,74 @@ fn assert_verified(module: &Module) {
     );
 }
 
-#[path = "source_regressions/mod.rs"]
-mod source_regressions;
+const DISPATCH_BASIC_SHAPE: &str =
+    include_str!("../../test-utils/tests/fixtures/frame_tx/dispatch_basic_shape.sol");
+
+fn section_hex(source: &str, section: &str) -> String {
+    let (module, _) = lower_source_target(source, true, EvmVersion::Osaka);
+    encode_hex(&compile_section_bytes(module, OptLevel::O2, section))
+}
+
+// Pin ordinary dispatch bytecode across changes to frame entry and delivery.
+#[test]
+fn ordinary_dispatch_sections_are_pinned() {
+    for (snapshot, source, section) in [
+        (
+            "ordinary_dispatch_answer_o2",
+            include_str!("../../../tests/e2e/00answer/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_dispatch_basic_shape_o2",
+            DISPATCH_BASIC_SHAPE,
+            "runtime",
+        ),
+        (
+            "ordinary_payable_o2",
+            include_str!("../../../tests/e2e/payable/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_weth9_o2",
+            include_str!("../../../tests/e2e/weth9/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_fallback_o2",
+            include_str!("../../../tests/e2e/fallback/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_mini_erc20_o2",
+            include_str!("../../../tests/e2e/mini-erc20/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_mini_erc20_creation_o2",
+            include_str!("../../../tests/e2e/mini-erc20/main.sol"),
+            "init",
+        ),
+        (
+            "ordinary_payable_constructor_creation_o2",
+            include_str!("../../../tests/e2e/payable-ctor/main.sol"),
+            "init",
+        ),
+        (
+            "ordinary_abi_types_o2",
+            include_str!("../../../tests/e2e/abi-encode-types/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_abi_adt_o2",
+            include_str!("../../../tests/e2e/abi-batch-adt/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_abi_array_o2",
+            include_str!("../../../tests/e2e/abi-array-sum/main.sol"),
+            "runtime",
+        ),
+    ] {
+        insta::assert_snapshot!(snapshot, section_hex(source, section));
+    }
+}

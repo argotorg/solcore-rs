@@ -74,6 +74,7 @@ impl StdAbiModule {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum AbiClass {
     Generic,
+    MethodArgsSig,
     SigString,
     TypeString,
     Attribs,
@@ -86,6 +87,7 @@ impl AbiClass {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Generic => "Generic",
+            Self::MethodArgsSig => "MethodArgsSig",
             Self::SigString => "SigString",
             Self::TypeString => "ABITypeString",
             Self::Attribs => "ABIAttribs",
@@ -98,7 +100,7 @@ impl AbiClass {
     fn module(self) -> StdAbiModule {
         match self {
             Self::Generic => StdAbiModule::Generic,
-            Self::SigString | Self::TypeString => StdAbiModule::Dispatch,
+            Self::MethodArgsSig | Self::SigString | Self::TypeString => StdAbiModule::Dispatch,
             Self::Attribs | Self::ElementAttribs | Self::Encode | Self::Decode => StdAbiModule::Std,
         }
     }
@@ -106,7 +108,9 @@ impl AbiClass {
     pub(crate) fn evidence_role(self) -> Option<AbiEvidenceRole> {
         match self {
             Self::Generic => None,
-            Self::SigString | Self::TypeString => Some(AbiEvidenceRole::Signature),
+            Self::MethodArgsSig | Self::SigString | Self::TypeString => {
+                Some(AbiEvidenceRole::Signature)
+            }
             Self::Attribs | Self::ElementAttribs | Self::Encode | Self::Decode => {
                 Some(AbiEvidenceRole::Codec)
             }
@@ -125,6 +129,7 @@ impl AbiClass {
         let name = def.name(db)?;
         [
             Self::Generic,
+            Self::MethodArgsSig,
             Self::SigString,
             Self::TypeString,
             Self::Attribs,

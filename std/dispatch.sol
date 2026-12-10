@@ -2,6 +2,7 @@ pragma solcore;
 
 import * from std;
 import { callvalue, calldatasize, calldataload, shr, return_ } from std.opcodes;
+// Delivery instances are defined beside their result types.
 import * from std.Generic;
 
 export {
@@ -11,6 +12,7 @@ export {
     ExecMethod,
     Fallback(*),
     Method(*),
+    MethodArgsSig,
     MethodLevelCallvalueCheck,
     NonPayable,
     Payable,
@@ -175,9 +177,21 @@ default impl<a, rep> SigString<a> where a: Generic<rep>, rep: SigString {
     }
 }
 
-impl<name, f, args, rets, payability> SigString<Method<name, payability, args, rets, f>> where f: invokable<args, rets>, name: SigString, args: SigString, rets: SigString {
+impl<name, f, args, rets, payability> SigString<Method<name, payability, args, rets, f>> where f: invokable<args, rets>, name: SigString, args: MethodArgsSig, rets: SigString {
     function sigStr(x: Proxy<Method<name, payability, args, rets, f>>) returns (string) {
-        return sigStr(@name) + "(" + sigStr(@args) + ")";
+        return sigStr(@name) + "(" + MethodArgsSig.argsSig(@args) + ")";
+    }
+}
+
+// The ABI signature of a method's argument product, without the parameters
+// that the entry code supplies through EntryContext.
+trait MethodArgsSig<args> {
+    function argsSig(p: Proxy<args>) returns (string);
+}
+
+default impl<args> MethodArgsSig<args> where args: SigString {
+    function argsSig(p: Proxy<args>) returns (string) {
+        return SigString.sigStr(p);
     }
 }
 
@@ -188,10 +202,10 @@ trait Selector<ty> {
 // Computes the selector hash for a given method
 // this is a class with a single instance since it made some of the downstream definitions a bit cleaner to define
 // NOTE: for efficiency purposes this leaves dirty data past the end of the free memory pointer
-impl<name, payability, args, rets, fn> Selector<Method<name, payability, args, rets, fn>> where name: SigString, args: SigString {
+impl<name, payability, args, rets, fn> Selector<Method<name, payability, args, rets, fn>> where name: SigString, args: MethodArgsSig {
     function compute(prx: Proxy<Method<name, payability, args, rets, fn>>) returns (bytes4) {
         // let hash : word = keccakLit(sigStr(prx));
-        let hash = keccakLit(sigStr(@name) + "(" + sigStr(@args) + ")");
+        let hash = keccakLit(sigStr(@name) + "(" + MethodArgsSig.argsSig(@args) + ")");
         return bytes4(shr(224, hash));
     }
 }
@@ -204,7 +218,7 @@ trait ExecMethod<ty> {
 }
 
 // If fn matches the provided args/ret types, then we can execute any non-payable method
-impl<name, args, rets, fn> ExecMethod<Method<name, NonPayable, args, rets, fn>> where fn: invokable<args, rets>, args: ABIAttribs, rets: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: ABIEncode {
+default impl<name, args, rets, fn> ExecMethod<Method<name, NonPayable, args, rets, fn>> where fn: invokable<args, rets>, args: ABIAttribs, rets: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: ABIEncode {
     function exec(m: Method<name, NonPayable, args, rets, fn>) returns (()) {
         match (m) {
             case Method(pnm, ppayability, pargs, prets, fn) {
@@ -218,11 +232,42 @@ impl<name, args, rets, fn> ExecMethod<Method<name, NonPayable, args, rets, fn>> 
 
 // If fn matches the provided args/ret types, then we can execute any payable method
 // payable methods skip the callvalue check entirely
-impl<name, args, rets, fn> ExecMethod<Method<name, Payable, args, rets, fn>> where fn: invokable<args, rets>, args: ABIAttribs, rets: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: ABIEncode {
+default impl<name, args, rets, fn> ExecMethod<Method<name, Payable, args, rets, fn>> where fn: invokable<args, rets>, args: ABIAttribs, rets: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: ABIEncode {
     function exec(m: Method<name, Payable, args, rets, fn>) returns (()) {
         match (m) {
             case Method(pnm, ppayability, pargs, prets, fn) {
                 do_exec(pargs, prets, fn);
+            }
+        }
+    }
+}
+
+// Leading contexts take no part in the signature.
+default impl<c> MethodArgsSig<c> where c: EntryContext {
+    function argsSig(p: Proxy<c>) returns (string) {
+        return "";
+    }
+}
+
+default impl<c, rest> MethodArgsSig<(c, rest)> where c: EntryContext, rest: MethodArgsSig {
+    function argsSig(p: Proxy<(c, rest)>) returns (string) {
+        return MethodArgsSig.argsSig(@rest);
+    }
+}
+
+// Dispatch hands a delivered result and the method arguments to deliver.
+trait Deliver<r, args> {
+    function deliver(x: r, a: args) returns (());
+}
+
+default impl<name, args, rets, fn> ExecMethod<Method<name, NonPayable, args, rets, fn>> where fn: invokable<args, rets>, args: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: Deliver<args> {
+    function exec(m: Method<name, NonPayable, args, rets, fn>) returns (()) {
+        match (m) {
+            case Method(pnm, ppayability, pargs, prets, fn) {
+                MethodLevelCallvalueCheck.checkCallvalue(@NonPayable);
+                let a: args = decode_calldata_args(pargs);
+                let r: rets = fn(a);
+                Deliver.deliver(r, a);
             }
         }
     }
@@ -245,14 +290,15 @@ impl<payability, fn> ExecMethod<Fallback<payability, (), (), fn>> where fn: invo
     }
 }
 
-function do_exec<args, rets, fn>(pargs: Proxy<args>, prets: Proxy<rets>, fn: fn) returns (()) where fn: invokable<args, rets>, args: ABIAttribs, rets: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: ABIEncode {
-    // check we have enough calldata for the head of args
+function decode_calldata_args<args>(pargs: Proxy<args>) returns (args) where args: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args> {
     require(calldatasize() >= (ABIAttribs.headSize(pargs) + 4), Error(0x08638556)); // ABIInputTruncated()
-
-    // abi decode args from calldata
     let ptr: calldata<bytes> = calldata(4);
+    return abi_decode(ptr, pargs, @CalldataWordReader);
+}
 
-    // TODO: this needs entirely too many type annotations
+function do_exec<args, rets, fn>(pargs: Proxy<args>, prets: Proxy<rets>, fn: fn) returns (()) where fn: invokable<args, rets>, args: ABIAttribs, rets: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: ABIEncode {
+    require(calldatasize() >= (ABIAttribs.headSize(pargs) + 4), Error(0x08638556)); // ABIInputTruncated()
+    let ptr: calldata<bytes> = calldata(4);
     let args: args = abi_decode(ptr, pargs, @CalldataWordReader);
 
     // call fn with args
@@ -378,3 +424,5 @@ function fallback_default_implementation() returns (()) {
     let NoSelectorMatchedWithoutFallback = Error(0x4924aef0);
     revertWithError(NoSelectorMatchedWithoutFallback);
 }
+
+export { Deliver };

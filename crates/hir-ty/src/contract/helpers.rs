@@ -2,10 +2,7 @@ pub(super) use hir::nameres::{ident_text, type_var_bindings};
 use hir::{
     Db as HirDb,
     anchor::DefId,
-    ast::{
-        function::FuncParam,
-        item::{ContractDef, FunctionDef, Item, Module},
-    },
+    ast::item::{ContractDef, FunctionDef, Item, Module},
     nameres as hir_nameres,
     nameres::param_bindings,
 };
@@ -85,16 +82,4 @@ pub(super) fn function_type_vars<'db>(
     vars.extend(type_var_bindings(owner, &sig.type_vars));
     let _ = db;
     vars
-}
-
-pub(super) fn param_names<'db>(db: &'db dyn HirDb, params: &[FuncParam<'db>]) -> Vec<String> {
-    params
-        .iter()
-        .filter_map(|param| match param {
-            FuncParam::Typed { name, .. } | FuncParam::Untyped { name, .. } => {
-                Some(ident_text(db, name))
-            }
-            FuncParam::Error { .. } => None,
-        })
-        .collect()
 }

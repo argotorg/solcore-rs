@@ -179,21 +179,7 @@ fn dispatch_basic_shape_yul_snapshot() {
         "dispatch_basic_shape",
         render_source(
             "dispatch_basic_shape",
-            r#"
-pragma solcore;
-import * from std;
-import * from std.dispatch;
-
-contract DispatchBasicShape {
-  function id(x : uint256) public returns (uint256) {
-    return x;
-  }
-
-  function answer() public returns (uint256) {
-    return uint256(42);
-  }
-}
-"#,
+            include_str!("../../test-utils/tests/fixtures/frame_tx/dispatch_basic_shape.sol"),
         )
     );
 }
@@ -1470,21 +1456,7 @@ case Option.Some(x) { return x; }}
             "snapshot_dispatch_basic_shape".to_owned(),
             render_source(
                 "dispatch_basic_shape",
-                r#"
-pragma solcore;
-import * from std;
-import * from std.dispatch;
-
-contract DispatchBasicShape {
-  function id(x : uint256) public returns (uint256) {
-    return x;
-  }
-
-  function answer() public returns (uint256) {
-    return uint256(42);
-  }
-}
-"#,
+                include_str!("../../test-utils/tests/fixtures/frame_tx/dispatch_basic_shape.sol"),
             ),
         ),
         (

@@ -39,7 +39,10 @@ use crate::{
     UserTyCtorKind,
     alias::{AliasError, AliasNormalizer, AliasType, AliasTypeKind},
     builtin_scheme, canonical_goal_with_allowed, class_method_type_vars,
-    contract::{module_contract_diagnostics, module_manual_generic_abi_diagnostics},
+    contract::{
+        dispatch_role_diagnostics, module_contract_diagnostics,
+        module_manual_generic_abi_diagnostics,
+    },
     coverage::{BuiltinCoverageCtor, CoverageCtor, CoverageHead, CoveragePat},
     solver::{
         DerivedClauseKind, Evidence, Solution, Substitution, TraitEnvId,

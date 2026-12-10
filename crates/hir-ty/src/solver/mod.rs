@@ -91,7 +91,7 @@ use canonical::{
     GoalRenaming, RigidVar, TableKey, actualize_answer, canonicalize_goal, canonicalize_local_given,
 };
 pub(crate) use coherence::{
-    default_skipped_for_type_parameter, instance_head_source, without_comptime,
+    coherence_head, default_skipped_for_type_parameter, instance_head_source, without_comptime,
 };
 pub(crate) use derived_abi::{
     AbiEvidenceRole, definition_supports_derived_abi, derived_abi_delegated_evidence,
@@ -129,7 +129,10 @@ pub use env::{
     trait_env_from_module_resolution_and_imports, trait_env_with_givens,
 };
 use evidence::{apply_evidence, clause_evidence, solution_from_answers};
-use instance_facts::{InstanceFact, module_instance_facts};
+use instance_facts::InstanceFact;
+pub(crate) use instance_facts::{
+    DispatchRole, DispatchRoleClass, dispatch_role_of_adt, module_instance_facts, ty_head_adt_def,
+};
 use r#match::{
     InstantiatedClause, MatchSubst, instantiate_clause, match_head, max_pred_var, offset_pred_vars,
     ty_equal, unify_ty,
