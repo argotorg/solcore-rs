@@ -55,6 +55,8 @@ The storage family is `WordStorage`, `Storage`, `Layout`, `Mapping` and `Clear`:
 `uint256` and an `address` in storage, whose stores and assignments go through the write
 capability `CanWrite` (an address load reverts on a dirty word), `layoutFor` for a field's layout,
 the mappings from `address`, and `clearStorageSlots`.
+`StorageGeneric` adds `()` in storage and `solcore_storage_generic`, which proves `CanStore` and
+`CanWrite` at a type built from `()`, `word`, `uint256`, `address`, pairs and `sum`.
 
 The dispatch family starts with `Invoke`, `Dispatch` and `UnitDispatch`: the prelude's
 `invoke` at `panic`, and `do_exec` at a unit method whose callback faults or returns, ending in
