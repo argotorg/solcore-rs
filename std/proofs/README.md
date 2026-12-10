@@ -92,3 +92,6 @@ The message laws of `Messages` are tested on the playground's workshop token in
 `tests/proofs/playground-token`.
 The laws `solcore_storage_derived` gives are tested on workshop-solution's token and LightSwitch in
 `tests/proofs/playground-derived`.
+`Calls` holds `gas`, `staticcall` and `ecrecover`, whose reply is the outside's answer to its
+STATICCALL (`ecrecoverReply`), tested on the playground's composition vaults in
+`tests/proofs/playground-vaults`.
