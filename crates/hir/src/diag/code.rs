@@ -177,6 +177,11 @@ impl DiagnosticCode {
     pub const HULL_ASSEMBLY_EXPECTED_WORD_ASSIGNMENT: &'static str = "SC0448";
     pub const HULL_ASSEMBLY_VOID_ARGUMENT: &'static str = "SC0449";
 
+    pub const EVM_INSTRUCTION_FORK: &'static str = "SC0450";
+    pub const EVM_INSTRUCTION_PROPOSAL: &'static str = "SC0451";
+    pub const EVM_OPCODE_CONFLICT: &'static str = "SC0452";
+    pub const EVM_PROPOSAL_OPTION: &'static str = "SC0453";
+
     /// All named code constants. Tests enforce that duplicate values appear
     /// only in [`Self::INTENTIONAL_DUPLICATES`].
     pub const ALL: &'static [DiagnosticCodeEntry] = &[
@@ -517,6 +522,10 @@ impl DiagnosticCode {
             "HULL_ASSEMBLY_VOID_ARGUMENT",
             Self::HULL_ASSEMBLY_VOID_ARGUMENT,
         ),
+        DiagnosticCodeEntry::new("EVM_INSTRUCTION_FORK", Self::EVM_INSTRUCTION_FORK),
+        DiagnosticCodeEntry::new("EVM_INSTRUCTION_PROPOSAL", Self::EVM_INSTRUCTION_PROPOSAL),
+        DiagnosticCodeEntry::new("EVM_OPCODE_CONFLICT", Self::EVM_OPCODE_CONFLICT),
+        DiagnosticCodeEntry::new("EVM_PROPOSAL_OPTION", Self::EVM_PROPOSAL_OPTION),
     ];
 
     /// Duplicate code values that are intentional compatibility aliases.

@@ -20,6 +20,7 @@ use hull::{
     ExprKind as HullExprKind, Function as HullFunction, Object as HullObject, Pat as HullPat,
     PatKind as HullPatKind, Program as HullProgram, Stmt as HullStmt, StmtKind as HullStmtKind,
     Ty as HullTy,
+    evm::{EvmTarget, EvmVersion},
 };
 use nameres::{
     LibraryId, ModuleFileSnapshot, ModuleFsSnapshot, ModuleId, ModuleKey, ModuleTree,
@@ -1140,7 +1141,7 @@ fn render_fixture(path: &Path) -> String {
 }
 
 fn render_output(db: &'static TestDb, output: SpecializeOutput<'static>) -> String {
-    render_output_with_object(db, output, None).expect("Yul translation")
+    render_output_with_object(db, output, None, EvmVersion::Osaka.into()).expect("Yul translation")
 }
 
 fn render_source_with_object(
@@ -1149,7 +1150,7 @@ fn render_source_with_object(
     object_name: Option<&str>,
 ) -> Result<String, String> {
     let (db, output) = specialize_src(name, src);
-    render_output_with_object(db, output, object_name)
+    render_output_with_object(db, output, object_name, EvmVersion::Osaka.into())
 }
 
 fn render_source_error(name: &str, src: &str) -> String {
@@ -1160,6 +1161,7 @@ fn render_output_with_object(
     db: &'static TestDb,
     output: SpecializeOutput<'static>,
     object_name: Option<&str>,
+    target: EvmTarget,
 ) -> Result<String, String> {
     assert_eq!(output.diagnostics, Vec::new(), "specialization diagnostics");
     let emitted = hull::emit_module(db, &output.module, hull::EmitOptions::default());
@@ -1169,7 +1171,7 @@ fn render_output_with_object(
         Vec::new(),
         "Hull check diagnostics"
     );
-    solcore_yul::render_hull_program_object(db, &emitted.program, object_name)
+    solcore_yul::render_hull_program_object_for(db, &emitted.program, object_name, target)
         .map_err(|err| err.message().to_owned())
 }
 

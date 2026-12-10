@@ -411,6 +411,38 @@ fn yul_for_body_values_do_not_leak_into_the_post_block(fixture: Fixture<&str>) {
     );
 }
 
+#[test]
+fn eip7906_builtins_check_argument_counts() {
+    let source = |body: &str| {
+        format!(
+            "pragma solcore;\nfunction main() returns (word) {{\n  let a: word;\n  assembly {{\n{body}\n  }}\n  return a;\n}}\n"
+        )
+    };
+
+    let accepted = diagnostics(&source(
+        "    a := txtrace(1, 0)\n    eventdatacopy(0, 128, 64, 32)",
+    ));
+    assert!(accepted.is_empty(), "{accepted:?}");
+
+    for (body, name, expected, actual) in [
+        ("a := txtrace(1)", "txtrace", 2, 1),
+        ("a := txtrace(1, 0, 2)", "txtrace", 2, 3),
+        ("eventdatacopy(0, 128, 64)", "eventdatacopy", 4, 3),
+        ("eventdatacopy(0, 128, 64, 32, 1)", "eventdatacopy", 4, 5),
+    ] {
+        let diagnostics = diagnostics(&source(&format!("    {body}")));
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.code.as_deref() == Some(DiagnosticCode::TYPECK_WRONG_ARITY)
+                    && diagnostic.message.contains(&format!("`{name}`"))
+                    && diagnostic.message.contains(&format!("expects {expected} "))
+                    && diagnostic.message.contains(&format!("{actual} "))
+            }),
+            "{body}: {diagnostics:?}"
+        );
+    }
+}
+
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/generated_dispatch_is_synthesized_before_import_resolution", glob: "main.sol")]
 fn generated_dispatch_is_synthesized_before_import_resolution(fixture: Fixture<&str>) {
     let db = TestDb::default();

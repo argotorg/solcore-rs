@@ -12,12 +12,13 @@ use hir::{
 };
 use hull::{
     Alt, Arg, CodeBlock, Con, Expr, ExprKind, Function, Object, Pat, PatKind, Program, Stmt,
-    StmtKind, Ty,
+    StmtKind, Ty, evm::EvmTarget,
 };
 use nameres::{Db as _, ModuleTree, module_id_from_key};
 use parser::parse_file_to_hir;
 use solcore_sonatina::{
-    render_hull_program, translate_hull_program, translate_hull_program_returning_runtime_entry,
+    EvmVersion, TranslationError, render_hull_program, translate_hull_program,
+    translate_hull_program_for, translate_hull_program_returning_runtime_entry,
 };
 use solcore_test_utils::{
     FrontendTestDb, define_frontend_test_db, load_main_source, load_reachable_modules,
@@ -849,6 +850,36 @@ contract InlineYulNamedReturns {
 }
 
 #[test]
+fn inline_yul_rejects_stores_in_the_backend_slot_and_past_the_fixed_region() {
+    let error = try_lower_source_target(
+        r#"
+pragma solcore;
+contract C {
+  function main() returns (word) {
+    assembly {
+      mstore(0x80, 1)
+      mstore(0xa0, 2)
+    }
+    return 0;
+  }
+}
+"#,
+        false,
+        EvmVersion::Osaka,
+    )
+    .err()
+    .expect("Sonatina must reject both absolute stores");
+    let message = error.message();
+    assert_eq!(message.matches("IR0612").count(), 2, "{message}");
+    assert!(message.contains("touches backend-owned slot"), "{message}");
+    assert!(message.contains("access range [0x80, 0xa0)"), "{message}");
+    assert!(
+        message.contains("access range [0xa0, 0xc0) exceeds limit 0xa0"),
+        "{message}"
+    );
+}
+
+#[test]
 fn inline_yul_functions_support_forward_calls_and_mutual_recursion() {
     let (_, ir) = lower_source(
         r#"
@@ -1322,6 +1353,26 @@ fn lower_source_with_file_url_imports(source: &str) -> (Module, String) {
 }
 
 fn lower_source_inner(source: &str, file_url_imports: bool) -> (Module, String) {
+    lower_source_target(source, file_url_imports, EvmVersion::Osaka)
+}
+
+fn lower_source_target(
+    source: &str,
+    file_url_imports: bool,
+    target: impl Into<EvmTarget>,
+) -> (Module, String) {
+    let module =
+        try_lower_source_target(source, file_url_imports, target).expect("Sonatina lowering");
+    assert_verified(&module);
+    let ir = ModuleWriter::new(&module).dump_string();
+    (module, ir)
+}
+
+fn try_lower_source_target(
+    source: &str,
+    file_url_imports: bool,
+    target: impl Into<EvmTarget>,
+) -> Result<Module, TranslationError> {
     let db = Box::leak(Box::new(SourceTestDb::default()));
     let entry = load_main_source(db, source);
     let repo = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
@@ -1366,10 +1417,7 @@ fn lower_source_inner(source: &str, file_url_imports: bool) -> (Module, String) 
         "Hull check diagnostics"
     );
 
-    let module = translate_hull_program(&*db, &emitted.program).expect("Sonatina lowering");
-    assert_verified(&module);
-    let ir = ModuleWriter::new(&module).dump_string();
-    (module, ir)
+    translate_hull_program_for(&*db, &emitted.program, target)
 }
 
 fn assert_verified(module: &Module) {

@@ -3594,6 +3594,7 @@ dependencies = [
  "solcore-parser",
  "solcore-specialize",
  "solcore-test-utils",
+ "sonatina-triple",
  "url",
 ]
 

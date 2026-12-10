@@ -3,10 +3,11 @@ use std::collections::HashMap;
 use hir::{
     Db as HirDb,
     ast::function::{YulExpr, YulExprKind, YulLitKind, YulStmt, YulStmtKind},
+    span::Span,
 };
 use hull::{
     Con, Expr as HullExpr, ExprKind, Function as HullFunction, Object as HullObject, PatKind,
-    Program as HullProgram, Stmt as HullStmt, StmtKind, Ty as HullTy, TyKind,
+    Program as HullProgram, Stmt as HullStmt, StmtKind, Ty as HullTy, TyKind, evm::EvmTarget,
 };
 use smallvec::{SmallVec, smallvec};
 use sonatina_ir::{
@@ -23,17 +24,18 @@ use sonatina_ir::{
             SymAddr, SymSize, SymbolRef,
         },
         evm::{
-            EvmAddMod, EvmAddress, EvmBalance, EvmBaseFee, EvmBlobBaseFee, EvmBlobHash,
+            EvmAddMod, EvmAddress, EvmApprove, EvmBalance, EvmBaseFee, EvmBlobBaseFee, EvmBlobHash,
             EvmBlockHash, EvmByte, EvmCall, EvmCallCode, EvmCallValue, EvmCalldataCopy,
             EvmCalldataLoad, EvmCalldataSize, EvmCaller, EvmChainId, EvmCodeCopy, EvmCodeSize,
-            EvmCoinBase, EvmCreate, EvmCreate2, EvmDelegateCall, EvmExp, EvmExtCodeCopy,
-            EvmExtCodeHash, EvmExtCodeSize, EvmGas, EvmGasLimit, EvmGasPrice, EvmInvalid,
-            EvmKeccak256, EvmLog0, EvmLog1, EvmLog2, EvmLog3, EvmLog4, EvmMalloc, EvmMcopy,
-            EvmMload, EvmMsize, EvmMstore, EvmMstore8, EvmMulMod, EvmNumber, EvmOrigin,
-            EvmPrevRandao, EvmReturn, EvmReturnDataCopy, EvmReturnDataSize, EvmRevert, EvmSdiv,
-            EvmSelfBalance, EvmSelfDestruct, EvmSignExtend, EvmSload, EvmSmod, EvmSstore,
-            EvmStaticCall, EvmStop, EvmTimestamp, EvmTload, EvmTstore, EvmUdiv, EvmUmod,
-            inst_set::EvmInstSet,
+            EvmCoinBase, EvmCreate, EvmCreate2, EvmDelegateCall, EvmEventDataCopy, EvmExp,
+            EvmExtCodeCopy, EvmExtCodeHash, EvmExtCodeSize, EvmFrameDataCopy, EvmFrameDataLoad,
+            EvmFrameParam, EvmGas, EvmGasLimit, EvmGasPrice, EvmHasClaim, EvmInvalid, EvmKeccak256,
+            EvmLog0, EvmLog1, EvmLog2, EvmLog3, EvmLog4, EvmMalloc, EvmMcopy, EvmMload, EvmMsize,
+            EvmMstore, EvmMstore8, EvmMulMod, EvmNumber, EvmOrigin, EvmPrevRandao, EvmReturn,
+            EvmReturnDataCopy, EvmReturnDataSize, EvmRevert, EvmSdiv, EvmSelfBalance,
+            EvmSelfDestruct, EvmSetCodeFrom, EvmSetSelfDelegate, EvmSignExtend, EvmSload, EvmSmod,
+            EvmSstore, EvmStaticCall, EvmStop, EvmTimestamp, EvmTload, EvmTstore, EvmTxParam,
+            EvmTxTrace, EvmUdiv, EvmUmod, inst_set::EvmInstSet,
         },
         logic::{And, Clz, Not, Or, Xor},
     },
@@ -54,8 +56,9 @@ use reachability::Reachability;
 pub(super) fn translate_hull_program<'db>(
     db: &'db dyn HirDb,
     program: &HullProgram<'db>,
+    target: EvmTarget,
 ) -> Result<Module, TranslationError> {
-    Translator::new(db).translate(program)
+    Translator::new(db, target).translate(program)
 }
 
 pub(super) fn translate_hull_program_returning_runtime_entry<'db>(
@@ -75,18 +78,18 @@ pub(super) fn translate_hull_program_returning_runtime_entry<'db>(
             object.name
         )));
     }
-    let mut translator = Translator::new(db);
+    let mut translator = Translator::new(db, EvmVersion::Osaka.into());
     translator
         .returning_entries
         .insert("object0.inner0.init".to_owned(), entry.to_owned());
     translator.translate(program)
 }
 
-fn evm_isa() -> Evm {
+fn evm_isa(evm_version: EvmVersion) -> Evm {
     Evm::new(TargetTriple::new(
         Architecture::Evm,
         Vendor::Ethereum,
-        OperatingSystem::Evm(EvmVersion::Osaka),
+        OperatingSystem::Evm(evm_version),
     ))
 }
 
@@ -128,6 +131,7 @@ struct Translator<'db> {
     db: &'db dyn HirDb,
     builder: ModuleBuilder,
     isa: Evm,
+    target: EvmTarget,
     types: HashMap<TyKey, Type>,
     type_names: HashMap<TyKey, String>,
     functions: HashMap<String, FuncRef>,
@@ -140,13 +144,14 @@ struct Translator<'db> {
 }
 
 impl<'db> Translator<'db> {
-    fn new(db: &'db dyn HirDb) -> Self {
-        let isa = evm_isa();
+    fn new(db: &'db dyn HirDb, target: EvmTarget) -> Self {
+        let isa = evm_isa(target.fork());
         let builder = ModuleBuilder::new(ModuleCtx::new(&isa));
         Self {
             db,
             builder,
             isa,
+            target,
             types: HashMap::new(),
             type_names: HashMap::new(),
             functions: HashMap::new(),
@@ -762,7 +767,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                         .map(|arg| self.lower_expr(arg))
                         .collect::<Result<Vec<_>, _>>()?;
                     return Ok(matches!(
-                        self.lower_evm_builtin(callee.as_str(), &values)?,
+                        self.lower_evm_builtin(callee.as_str(), &values, expr.span)?,
                         BuiltinOutcome::Terminated
                     ));
                 }
@@ -927,7 +932,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                         Ok(self.fb.insert_inst(call, ret))
                     }
                 } else {
-                    self.lower_builtin_call(callee.as_str(), &values, &expr.ty)
+                    self.lower_builtin_call(callee.as_str(), &values, &expr.ty, expr.span)
                 }
             }
             ExprKind::If {
@@ -1442,12 +1447,13 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         name: &str,
         args: &[ValueId],
         result: &HullTy<'db>,
+        span: Span<'db>,
     ) -> Result<ValueId, TranslationError> {
         if is_primitive_name(name) {
             return self.lower_primitive_call(name, args, result);
         }
         let result_ty = self.module.lower_ty(result)?;
-        match self.lower_evm_builtin(name, args)? {
+        match self.lower_evm_builtin(name, args, span)? {
             BuiltinOutcome::Value(value) => self.coerce(value, result_ty),
             BuiltinOutcome::Unit => Ok(self.fb.make_zero_value(Type::Unit)),
             BuiltinOutcome::Terminated => Ok(self.fb.make_zero_value(Type::Unit)),
@@ -1903,7 +1909,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                         )))
                     };
                 }
-                match self.lower_evm_builtin(&name, &values)? {
+                match self.lower_evm_builtin(&name, &values, expr.span)? {
                     BuiltinOutcome::Value(value) => Ok(YulExprOutcome::Values(smallvec![
                         self.coerce(value, Type::I256)?
                     ])),
@@ -1945,7 +1951,12 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         &mut self,
         name: &str,
         args: &[ValueId],
+        span: Span<'db>,
     ) -> Result<BuiltinOutcome, TranslationError> {
+        self.module
+            .target
+            .proposal_opcode(name)
+            .map_err(|error| TranslationError::from_diagnostic(error.at(self.module.db, span)))?;
         let arg = |index: usize| {
             args.get(index).copied().ok_or_else(|| {
                 TranslationError::new(format!("EVM builtin `{name}` is missing argument {index}"))
@@ -2422,6 +2433,69 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                     .insert_inst_no_result(EvmSelfDestruct::new(self.module.inst_set(), arg(0)?));
                 BuiltinOutcome::Terminated
             }
+            "approve" => {
+                self.fb.insert_inst_no_result(EvmApprove::new(
+                    self.module.inst_set(),
+                    arg(0)?,
+                    arg(1)?,
+                    arg(2)?,
+                ));
+                BuiltinOutcome::Terminated
+            }
+            "txparam" => word(
+                self.fb
+                    .insert_inst(EvmTxParam::new(self.module.inst_set(), arg(0)?), Type::I256),
+            ),
+            "framedataload" => word(self.fb.insert_inst(
+                EvmFrameDataLoad::new(self.module.inst_set(), arg(0)?, arg(1)?),
+                Type::I256,
+            )),
+            "framedatacopy" => {
+                self.fb.insert_inst_no_result(EvmFrameDataCopy::new(
+                    self.module.inst_set(),
+                    arg(0)?,
+                    arg(1)?,
+                    arg(2)?,
+                    arg(3)?,
+                ));
+                BuiltinOutcome::Unit
+            }
+            "frameparam" => word(self.fb.insert_inst(
+                EvmFrameParam::new(self.module.inst_set(), arg(0)?, arg(1)?),
+                Type::I256,
+            )),
+            "hasclaim" => word(self.fb.insert_inst(
+                EvmHasClaim::new(self.module.inst_set(), arg(0)?, arg(1)?, arg(2)?),
+                Type::I256,
+            )),
+            "setcodefrom" => word(self.fb.insert_inst(
+                EvmSetCodeFrom::new(self.module.inst_set(), arg(0)?),
+                Type::I256,
+            )),
+            "setselfdelegate" => {
+                self.fb.insert_inst_no_result(EvmSetSelfDelegate::new(
+                    self.module.inst_set(),
+                    arg(0)?,
+                ));
+                BuiltinOutcome::Terminated
+            }
+            // EIP-7906 (Bogota). `txtrace(param, index)` has `param` on top of the stack.
+            "txtrace" => word(self.fb.insert_inst(
+                EvmTxTrace::new(self.module.inst_set(), arg(0)?, arg(1)?),
+                Type::I256,
+            )),
+            // `eventdatacopy(index, memStart, dataOffset, length)` has `index` on top of
+            // the stack, where `framedatacopy` has its frame index last.
+            "eventdatacopy" => {
+                self.fb.insert_inst_no_result(EvmEventDataCopy::new(
+                    self.module.inst_set(),
+                    arg(0)?,
+                    arg(1)?,
+                    arg(2)?,
+                    arg(3)?,
+                ));
+                BuiltinOutcome::Unit
+            }
             "pop" => BuiltinOutcome::Unit,
             _ => {
                 return Err(TranslationError::new(format!(
@@ -2667,7 +2741,7 @@ fn is_primitive_name(name: &str) -> bool {
 fn is_terminal_evm_builtin(name: &str) -> bool {
     matches!(
         name,
-        "return" | "revert" | "stop" | "invalid" | "selfdestruct"
+        "return" | "revert" | "stop" | "invalid" | "selfdestruct" | "approve" | "setselfdelegate"
     )
 }
 
