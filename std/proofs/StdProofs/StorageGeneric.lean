@@ -5,7 +5,8 @@ import StdProofs.Layout
 `()` has fixed laws. `solcore_storage_generic at T as N` prepares the impls at a type built
 from `()`, `word`, `uint256`, `address`, pairs and `sum`, children first, and proves each
 node's laws from its children's, so a caller runs them without opening a body.
-`StorageSize` at `sum` is `solcore_size_sum`'s. -/
+`StorageSize` at `sum` is `solcore_size_sum`'s. `solcore_storage_derived X as N` gives the laws of
+a data type's derived storage impls in its own values, from its representation's. -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Meta Elab Command
@@ -325,5 +326,183 @@ elab_rules : command
 -- A pair holding an `Option`-like sum: two nodes, a tag test and an address check.
 solcore_storage_generic at (TypeSystem.Ty.product uintTy (sumType addressTy TypeSystem.Ty.unit))
   as UintAndOption
+
+/-- A data type's constructor: its name and its fields' shapes. -/
+private structure Ctor where
+  name : String
+  fields : List Shape
+
+/-- The constructor that a representation's sum choices select, and the choices left for its
+fields. `Generic`'s representation of `n` constructors takes `inr` `i` times and then `inl` for the
+`i`th, and `inr` `n - 1` times for the last; a constructor's fields nest as pairs to the right,
+none is `()` and one is the field itself. -/
+private def ctorOf (ctors : Array Ctor) : Nat → List String → Option (Ctor × List String)
+  | i, path => if i + 1 ≥ ctors.size then ctors[i]?.map (·, path) else match path with
+    | "inl" :: rest => ctors[i]?.map (·, rest)
+    | "inr" :: rest => ctorOf ctors (i + 1) rest
+    | _ => none
+
+/-- A field's value, from its share of the sum choices and the leaf words, in the order the
+representation's walk meets them. -/
+private partial def fieldValue (s : Shape) : StateT (List String × List Term) CommandElabM Term := do
+  match s with
+  | .leaf _ _ .unit => `(Value.unit)
+  | .leaf _ _ kind =>
+    let (path, w :: words) ← get | throwError "a leaf without its word"
+    set (path, words)
+    match kind with
+    | .word => `(Value.word $w)
+    | .uint => `(uintValue $w)
+    | _ => `(addressValue $w)
+  | .pair _ _ a b => do
+    let va ← fieldValue a
+    `(Value.product $va $(← fieldValue b))
+  | .sum _ _ f g => do
+    let (choice :: path, words) ← get | throwError "a sum without its choice"
+    set (path, words)
+    if choice == "inl" then `(inlValue $(f.ty) $(g.ty) $(← fieldValue f))
+    else `(inrValue $(f.ty) $(g.ty) $(← fieldValue g))
+
+/-- The data type's value `N.C f…` at a representation's sum choices and leaf words. -/
+private def ctorValue (name : Ident) (ctors : Array Ctor) (path : List String) (words : List Term) :
+    CommandElabM (Ctor × List String × Term) := do
+  let some (c, rest) := ctorOf ctors 0 path | throwError "no constructor at the choices {path}"
+  let fs ← (c.fields.mapM fieldValue).run' (rest, words)
+  let f := child name (.mkSimple c.name)
+  return (c, rest, ← if fs.isEmpty then `($f) else `($f $(fs.toArray)*))
+
+/-- `loadTree`'s cases, keeping each outcome's sum choices and leaf words. -/
+private partial def loadPaths (h : Ident) (s : Shape) (slot : Term) (path : Array String)
+    (words guards : Array Term) (next : Array String → Array Term → Array Term → CommandElabM Tree) :
+    CommandElabM Tree := do
+  match s with
+  | .leaf _ _ .unit => next path words guards
+  | .leaf _ _ .address =>
+    let w ← `(($h).evm.storage $slot)
+    next path (words.push w) (guards.push (← `(AddressClean $w)))
+  | .leaf .. => next path (words.push (← `(($h).evm.storage $slot))) guards
+  | .pair _ _ a b =>
+    let right ← offset slot a.slots
+    loadPaths h a slot path words guards fun p ws gs => loadPaths h b right p ws gs next
+  | .sum _ _ f g =>
+    let payload ← offset slot 1
+    let yes ← loadPaths h f payload (path.push "inl") words guards next
+    let no ← loadPaths h g payload (path.push "inr") words guards next
+    return .branch (← `(($h).evm.storage $slot = Word.zero)) yes no
+
+/-- Laws for the storage impls the compiler derives for a data type `X` without type parameters
+(`X.impl#StorageSize`, `X.impl#CanStore`, `X.impl#CanWrite`), in `X`'s own values. Its
+representation is built from `()`, `word`, `uint256`, `address`, pairs and `sum`; its pairs and
+sums are prepared as `solcore_storage_generic` does, under `N.Rep`. It gives:
+- `N.C`, the value of each constructor `C` from its fields' values;
+- `N.To.law` and `N.From.law` for `X.impl#Generic`, one per constructor and choice of its
+  fields' sums (`law_C`, `law_C_inl`, …) when there are several;
+- `N.Load.law`, and `N.Write.law`, `N.Store.law` and `N.Assign.law` (std's `Assign` at
+  `storage<X>`), one per constructor and choice as above;
+- `N.Size.law`, `X`'s derived size, through `layoutFor`.
+
+The base is the library that loads `X`, unless `in` names another. -/
+syntax "solcore_storage_derived " ident " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_storage_derived $adt as $name $[in $base]?) => do
+    let (id, ctorData, params, base) ← liftTermElabM do
+      let id ← realizeGlobalConstNoOverloadWithInfo (mkIdentFrom adt (adt.getId ++ `id))
+      unless ((← getEnv).find? (id.getPrefix ++ `signature)).any (·.type.isConstOf ``ProgramDataSignature) do
+        throwErrorAt adt "{id.getPrefix} is not a loaded data type"
+      let sig := mkCIdent (id.getPrefix ++ `signature)
+      let read (t : Term) : TermElabM Expr := do
+        Tactic.loadedTerm (← instantiateMVars (← Term.elabTermAndSynthesize t none))
+      let ctors ← read (← `(($sig).constructors.map fun c => (c.name, c.payloadTypes)))
+      let params ← getListLit? (← read (← `(($sig).parameters)))
+      let base ← match base with
+        | some b => pure b
+        | none => do
+          let libs := (Load.libraries.getState (← getEnv)).filter (·.namespaceName.isPrefixOf id)
+          let some lib := libs.toList.mergeSort (fun a b => b.namespaceName.isPrefixOf a.namespaceName) |>.head?
+            | throwErrorAt adt "no loaded library owns {id}"
+          pure (mkIdent lib.program)
+      return (id, ctors, params, base)
+    let x := id.getPrefix
+    unless params.any (·.isEmpty) do throwErrorAt adt "{x} has type parameters"
+    let e := mkApp (mkConst ``TypeSystem.Ty.constructor)
+      (mkApp (mkConst ``TypeSystem.TypeConstructorId.declaration) (mkConst id))
+    let some (_, rep) ← derivedStorage? e | throwErrorAt adt "{x} has no derived storage impls"
+    let s ← shapeOf rep
+    let some rows ← liftTermElabM (getListLit? ctorData) | throwError "expected {x}'s constructors"
+    let mut ctors := #[]
+    let mut payloads := #[]
+    for row in rows do
+      let_expr Prod.mk _ _ n tys := row | throwError "expected a constructor of {x}"
+      let some n := getStringValue? n | throwError "expected a constructor name of {x}"
+      let some tys ← liftTermElabM (getListLit? tys) | throwError "expected the fields of {x}.{n}"
+      ctors := ctors.push ⟨n, ← tys.toList.mapM shapeOf⟩
+      payloads := payloads.push (← tys.mapM termOf)
+    let T ← termOf e
+    let k := mkIdent `k
+    let h := mkIdent `h
+    -- The constructors' values, at the instantiation the evaluator builds.
+    for (c, tys) in ctors.zip payloads, i in [0:ctors.size] do
+      let fs := (List.range c.fields.length).toArray.map fun j => mkIdent (Name.mkSimple s!"f{j}")
+      let index := Syntax.mkNumLit (toString i)
+      let value ← `(Value.constructed ⟨⟨$(mkCIdent id), $index⟩, [], [$tys,*], $T⟩ [$fs,*])
+      let type ← fs.foldrM (fun _ acc => `(Value → $acc)) (← `(Value))
+      let body ← if fs.isEmpty then pure value else `(fun $fs* => $value)
+      elabCommand (← `(solcore_data $(child name (.mkSimple c.name)) : $type := $body))
+    if !(s matches .leaf ..) then discard <| prepareNode base (child name `Rep) s #[]
+    discard <| layoutFor base (child name `Size) e
+    let impl (t : Name) (m : Name) := mkIdent (x ++ t ++ m ++ `definition)
+    let canWrite ← `(discharge $(mkIdent (x ++ `«impl#CanWrite» ++ `signature)) [] [])
+    let to := child name `To
+    let «from» := child name `From
+    let load := child name `Load
+    let write := child name `Write
+    let store := child name `Store
+    let assign := child name `Assign
+    elabCommand (← `(solcore_prepare $(impl `«impl#Generic» `to):ident as $to in $base))
+    elabCommand (← `(solcore_prepare $(impl `«impl#Generic» `from):ident as $«from» in $base))
+    elabCommand (← `(solcore_prepare $(impl `«impl#CanStore» `load):ident as $load in $base))
+    elabCommand (← `(solcore_prepare $(impl `«impl#CanWrite» `write):ident as $write in $base))
+    elabCommand (← `(solcore_prepare $(impl `«impl#CanStore» `store):ident as $store in $base
+      with evidenceDictionary [$canWrite]))
+    let assignDef := mkIdent `Sol.Std.std.«impl#Assign<$0,$1>».assign.definition
+    elabCommand (← `(solcore_prepare $assignDef:ident as $assign in $base
+      at [TypeSystem.Ty.nominal Sol.Std.std.storage.id [$T], $T] with evidenceDictionary [$canWrite]))
+    let ref ← `(storageRef Sol.Std.std.storage.id $T $k)
+    -- `Generic.to` and `from`, and the writes: one law per constructor and choice of its sums.
+    let alts ← (alternatives s k).run' 0
+    for alt in alts do
+      let (c, rest, v) ← ctorValue name ctors alt.path (alt.vars.toList.map (⟨·.raw⟩))
+      let suffix := if alts.size == 1 then `law else Name.mkSimple ("law_" ++ "_".intercalate (c.name :: rest))
+      let binders ← alt.vars.mapM fun x => `(bracketedBinder| ($x : Word))
+      elabCommand (← `(@[solcore_law] theorem $(child to suffix) {p : Program} (ext : Program.Extends $base p)
+          $binders* ($h : Heap) : CallOutcome (invokeBody p ($(child to `body) p) $(child to `evidence)
+            [$(alt.value)]) $h (.ok $v) ($h).evm := by solcore_run $to:ident))
+      elabCommand (← `(@[solcore_law] theorem $(child «from» suffix) {p : Program} (ext : Program.Extends $base p)
+          $binders* ($h : Heap) : CallOutcome (invokeBody p ($(child «from» `body) p) $(child «from» `evidence)
+            [$v]) $h (.ok $(alt.value)) ($h).evm := by solcore_run $«from»:ident))
+      let state ← alt.writes.foldlM (fun st (slot, w) => `(Evm.sstore $slot $w $st)) (← `(($h).evm))
+      let writeTac ← `(tactic| (simp only [storageRef]; solcore_run $write:ident [storage_constructed $(s.ty)]))
+      for (target, tac) in #[(write, writeTac), (store, ← `(tactic| solcore_run $store:ident)),
+          (assign, ← `(tactic| solcore_run $assign:ident))] do
+        elabCommand (← `(@[solcore_law] theorem $(child target suffix) {p : Program}
+            (ext : Program.Extends $base p) ($k : Word) $binders* ($h : Heap) :
+            CallOutcome (invokeBody p ($(child target `body) p) $(child target `evidence) [$ref, $v]) $h
+              (.ok .unit) $state := by $tac:tactic))
+    -- The load: one case per tag test and address check, each giving a constructor's value.
+    let tree ← loadPaths h s k #[] #[] #[] fun path words guards => do
+      let (_, _, v) ← ctorValue name ctors path.toList words.toList
+      return .leaf v guards
+    let conds := tree.conditions.foldl (fun acc c => if acc.any (·.raw.structEq c.raw) then acc else acc.push c) #[]
+    let names := (List.range conds.size).toArray.map fun i => mkIdent (Name.mkSimple s!"c{i}")
+    let mut extras : Array Term := #[← `(storage_constructed $(s.ty))]
+    if tree.guarded then
+      extras := extras ++ #[← `(guardedResult), ← `(guardedState), ← `(AddressClean)]
+    let mut tac ← `(tactic| solcore_run $load:ident [$(← lemmas (extras ++ names.map (⟨·.raw⟩))),*])
+    for (c, n) in (conds.zip names).reverse do
+      tac ← `(tactic| (by_cases $n:ident : $c <;> $tac))
+    elabCommand (← `(@[solcore_law] theorem $(child load `law) {p : Program} (ext : Program.Extends $base p)
+        ($k : Word) ($h : Heap) : CallOutcome (invokeBody p ($(child load `body) p) $(child load `evidence) [$ref]) $h
+          $(← tree.result) $(← tree.state h) := by (simp only [storageRef]; $tac:tactic)))
 
 end Solcore.Prove.StdLaws
