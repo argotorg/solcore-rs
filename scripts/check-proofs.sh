@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Check std's proofs, the std-laws, playground-token, playground-derived, playground-bonus-done and
-# playground-vaults tests and the two ERC20 example projects from clean copies.
+# Check std's proofs, the std-laws, playground-token, playground-derived, playground-bonus-done,
+# playground-bonus, playground-demo-hooks and playground-vaults tests and the two ERC20 example
+# projects from clean copies.
 #
 # Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [--pinned] [solcore]
 #
@@ -367,6 +368,52 @@ check_playground_bonus_done() (
     echo "the playground-bonus-done project and its $count tests built"
 )
 
+# The method theorems of workshop-bonus's token, a copy of its source, over its stored hook's derived
+# storage impls.
+check_playground_bonus() (
+    echo 'Checking tests/proofs/playground-bonus'
+    project="$root/tests/proofs/playground-bonus"
+    scratch="$work/playground-bonus"
+    generated="$scratch/proofs/.solcore"
+    log="$scratch/prove.log"
+
+    export_clean "$project" "$scratch"
+    seed_copy "$generated/StdProofs"
+    TIMEFORMAT='clean solcore prove in tests/proofs/playground-bonus: %3R s'
+    time { prove || unexpected 'playground-bonus project failed'; }
+    check_std_copy
+    test -s "$scratch/proofs/.lake/build/lib/lean/Sol/Main.olean"
+    local test count=0
+    for test in "$project"/proofs/BonusTest/*.lean; do
+        test -s "$scratch/proofs/.lake/build/lib/lean/BonusTest/$(basename -- "$test" .lean).olean"
+        count=$((count + 1))
+    done
+    echo "the playground-bonus project and its $count tests built"
+)
+
+# The method theorems of workshop-demo-hooks's token, a copy of its source, over its stored hook's
+# derived storage impls.
+check_playground_demo_hooks() (
+    echo 'Checking tests/proofs/playground-demo-hooks'
+    project="$root/tests/proofs/playground-demo-hooks"
+    scratch="$work/playground-demo-hooks"
+    generated="$scratch/proofs/.solcore"
+    log="$scratch/prove.log"
+
+    export_clean "$project" "$scratch"
+    seed_copy "$generated/StdProofs"
+    TIMEFORMAT='clean solcore prove in tests/proofs/playground-demo-hooks: %3R s'
+    time { prove || unexpected 'playground-demo-hooks project failed'; }
+    check_std_copy
+    test -s "$scratch/proofs/.lake/build/lib/lean/Sol/Main.olean"
+    local test count=0
+    for test in "$project"/proofs/DemoHooksTest/*.lean; do
+        test -s "$scratch/proofs/.lake/build/lib/lean/DemoHooksTest/$(basename -- "$test" .lean).olean"
+        count=$((count + 1))
+    done
+    echo "the playground-demo-hooks project and its $count tests built"
+)
+
 # The laws of composition's engine and the method theorems of its vaults, copies of their sources,
 # over std's call laws.
 check_playground_vaults() (
@@ -443,6 +490,17 @@ cmp "$root/playground/src/examples/workshop-bonus-done/change.sol" "$root/tests/
 cmp "$root/playground/src/examples/workshop-bonus-done/events.sol" "$root/tests/proofs/playground-bonus-done/src/events.sol"
 cmp "$root/playground/src/examples/workshop-bonus-done/hooks.sol" "$root/tests/proofs/playground-bonus-done/src/hooks.sol"
 cmp "$root/playground/src/examples/workshop-bonus-done/ownable.sol" "$root/tests/proofs/playground-bonus-done/src/ownable.sol"
+# And the playground-bonus and playground-demo-hooks projects'.
+cmp "$root/playground/src/examples/workshop-bonus/Token.sol" "$root/tests/proofs/playground-bonus/src/Token.sol"
+cmp "$root/playground/src/examples/workshop-bonus/change.sol" "$root/tests/proofs/playground-bonus/src/change.sol"
+cmp "$root/playground/src/examples/workshop-bonus/events.sol" "$root/tests/proofs/playground-bonus/src/events.sol"
+cmp "$root/playground/src/examples/workshop-bonus/hooks.sol" "$root/tests/proofs/playground-bonus/src/hooks.sol"
+cmp "$root/playground/src/examples/workshop-bonus/ownable.sol" "$root/tests/proofs/playground-bonus/src/ownable.sol"
+cmp "$root/playground/src/examples/workshop-demo-hooks/Token.sol" "$root/tests/proofs/playground-demo-hooks/src/Token.sol"
+cmp "$root/playground/src/examples/workshop-demo-hooks/change.sol" "$root/tests/proofs/playground-demo-hooks/src/change.sol"
+cmp "$root/playground/src/examples/workshop-demo-hooks/events.sol" "$root/tests/proofs/playground-demo-hooks/src/events.sol"
+cmp "$root/playground/src/examples/workshop-demo-hooks/hooks.sol" "$root/tests/proofs/playground-demo-hooks/src/hooks.sol"
+cmp "$root/playground/src/examples/workshop-demo-hooks/ownable.sol" "$root/tests/proofs/playground-demo-hooks/src/ownable.sol"
 # And the playground-vaults project's.
 cmp "$root/playground/src/examples/composition/Vaults.sol" "$root/tests/proofs/playground-vaults/src/Vaults.sol"
 cmp "$root/playground/src/examples/composition/engine.sol" "$root/tests/proofs/playground-vaults/src/engine.sol"
@@ -451,6 +509,8 @@ check_std_laws
 check_playground_token
 check_playground_derived
 check_playground_bonus_done
+check_playground_bonus
+check_playground_demo_hooks
 check_playground_vaults
 check_project erc20-public Surface
 check_project erc20 Fallback

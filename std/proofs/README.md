@@ -94,6 +94,9 @@ The laws `solcore_storage_derived` gives are tested on workshop-solution's token
 `tests/proofs/playground-derived`.
 At type arguments and nested, they are tested on workshop-bonus-done's token, whose stored hook is
 `Stacked<Stacked<MaxTransfer, Blocked>, NoBurn>`, in `tests/proofs/playground-bonus-done`.
+So are workshop-bonus's and workshop-demo-hooks' tokens, whose stored hook is
+`Stacked<MaxTransfer, Blocked>`, in `tests/proofs/playground-bonus` and
+`tests/proofs/playground-demo-hooks`.
 `Calls` holds `gas`, `staticcall` and `ecrecover`, whose reply is the outside's answer to its
 STATICCALL (`ecrecoverReply`), tested on the playground's composition vaults in
 `tests/proofs/playground-vaults`.
