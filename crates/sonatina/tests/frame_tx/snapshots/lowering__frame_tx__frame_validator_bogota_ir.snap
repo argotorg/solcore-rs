@@ -1,0 +1,163 @@
+---
+source: crates/sonatina/tests/frame_tx/mod.rs
+assertion_line: 51
+expression: ir
+---
+target = "evm-ethereum-bogota"
+
+func private %solcore_fn_12_object0_2einit_36_main_5fFrameValidator_5f_5fstart_5fdfe9b299e() {
+    block0:
+        v2.i256 = add 128.i256 31.i256;
+        v4.i256 = and v2 -32.i256;
+        v5.*i8 = evm_malloc v4;
+        v6.i256 = ptr_to_int v5 i256;
+        v7.i256 = add v6 v4;
+        evm_mstore 64.i256 v7;
+        v9.i256 = sym_size .;
+        v10.i256 = evm_code_size;
+        v11.i1 = lt v10 v9;
+        v12.i256 = zext v11 i256;
+        v14.i1 = eq v12 0.i256;
+        v15.i1 = is_zero v14;
+        br v15 block1 block2;
+
+    block1:
+        evm_revert 0.i256 0.i256;
+
+    block2:
+        v16.i256 = evm_call_value;
+        v17.i1 = eq v16 0.i256;
+        v18.i1 = is_zero v17;
+        br v18 block3 block4;
+
+    block3:
+        evm_mstore 0.i256 3046674083.i256;
+        evm_revert 28.i256 4.i256;
+
+    block4:
+        v23.i256 = sym_size &FrameValidator;
+        v24.i256 = sym_addr &FrameValidator;
+        evm_code_copy 0.i256 v24 v23;
+        evm_return 0.i256 v23;
+}
+
+func public %solcore_entry_12_object0_2einit() {
+    block0:
+        call %solcore_fn_12_object0_2einit_36_main_5fFrameValidator_5f_5fstart_5fdfe9b299e;
+        evm_stop;
+}
+
+func private %solcore_fn_19_object0_2einner0_2einit_78_CanStore_5fload_5fd439452e4_24storage_5fda801a38cLbytes32_5fdf8867aafJ_5fbytes32_5fdf8867aaf(v0.i256) -> i256 {
+    block0:
+        v1.i256 = call %solcore_fn_19_object0_2einner0_2einit_63_Typedef_5frep_5fd050560b4_24storage_5fda801a38cLbytes32_5fdf8867aafJ_5fword v0;
+        v2.i256 = call %solcore_fn_19_object0_2einner0_2einit_44_StorageType_5fload_5fde3c54975_24bytes32_5fdf8867aaf v1;
+        return v2;
+}
+
+func private %solcore_fn_19_object0_2einner0_2einit_31_StorageType_5fload_5fdb520978d_24word(v0.i256) -> i256 {
+    block0:
+        v1.i256 = call %solcore_fn_19_object0_2einner0_2einit_23_opcodes_5fsload_5fd563fc2e8 v0;
+        return v1;
+}
+
+func private %solcore_fn_19_object0_2einner0_2einit_44_StorageType_5fload_5fde3c54975_24bytes32_5fdf8867aaf(v0.i256) -> i256 {
+    block0:
+        v2.i256 = call %solcore_fn_19_object0_2einner0_2einit_31_StorageType_5fload_5fdb520978d_24word v0;
+        return v2;
+}
+
+func private %solcore_fn_19_object0_2einner0_2einit_63_Typedef_5frep_5fd050560b4_24storage_5fda801a38cLbytes32_5fdf8867aafJ_5fword(v0.i256) -> i256 {
+    block0:
+        return v0;
+}
+
+func private %solcore_fn_19_object0_2einner0_2einit_44_Typedef_5frep_5fd9c7746dd_24bytes32_5fdf8867aaf_5fword(v0.i256) -> i256 {
+    block0:
+        return v0;
+}
+
+func private %solcore_fn_19_object0_2einner0_2einit_34_main_5fFrameValidator_5fmain_5fd1e3b8cf8() -> i256 {
+    block0:
+        v0.i256 = call %solcore_fn_19_object0_2einner0_2einit_38_main_5fFrameValidator_5fvalidate_5fd6be9ec69;
+        return v0;
+}
+
+func private %solcore_fn_19_object0_2einner0_2einit_38_main_5fFrameValidator_5fvalidate_5fd6be9ec69() -> i256 {
+    block0:
+        v2.i256 = call %solcore_fn_19_object0_2einner0_2einit_78_CanStore_5fload_5fd439452e4_24storage_5fda801a38cLbytes32_5fdf8867aafJ_5fbytes32_5fdf8867aaf 0.i256;
+        v3.i256 = call %solcore_fn_19_object0_2einner0_2einit_44_Typedef_5frep_5fd9c7746dd_24bytes32_5fdf8867aaf_5fword v2;
+        v5.i256 = call %solcore_fn_19_object0_2einner0_2einit_25_opcodes_5ftxparam_5fdfe11db6c 8.i256;
+        v6.i256 = call %solcore_fn_19_object0_2einner0_2einit_26_opcodes_5fhasclaim_5fd0ae7f40f 33185.i256 v3 v5;
+        v7.i1 = call %solcore_fn_19_object0_2einner0_2einit_20_std_5ftobool_5fde86a7d7e v6;
+        v9.i1 = eq v7 1.i1;
+        br v9 block2 block3;
+
+    block1:
+        evm_revert 0.i256 0.i256;
+
+    block2:
+        evm_approve 0.i256 0.i256 3.i256;
+
+    block3:
+        v13.i1 = eq v7 0.i1;
+        br v13 block4 block5;
+
+    block4:
+        jump block1;
+
+    block5:
+        jump block1;
+}
+
+func private %solcore_fn_19_object0_2einner0_2einit_26_opcodes_5fhasclaim_5fd0ae7f40f(v0.i256, v1.i256, v2.i256) -> i256 {
+    block0:
+        v4.i256 = evm_has_claim v0 v1 v2;
+        return v4;
+}
+
+func private %solcore_fn_19_object0_2einner0_2einit_23_opcodes_5fsload_5fd563fc2e8(v0.i256) -> i256 {
+    block0:
+        v2.i256 = evm_sload v0;
+        return v2;
+}
+
+func private %solcore_fn_19_object0_2einner0_2einit_25_opcodes_5ftxparam_5fdfe11db6c(v0.i256) -> i256 {
+    block0:
+        v2.i256 = evm_tx_param v0;
+        return v2;
+}
+
+func private %solcore_fn_19_object0_2einner0_2einit_20_std_5ftobool_5fde86a7d7e(v0.i256) -> i1 {
+    block0:
+        v2.i1 = eq v0 0.i256;
+        br v2 block2 block3;
+
+    block1:
+        unreachable;
+
+    block2:
+        return 0.i1;
+
+    block3:
+        jump block4;
+
+    block4:
+        return 1.i1;
+}
+
+func public %solcore_entry_19_object0_2einner0_2einit() {
+    block0:
+        v0.i256 = call %solcore_fn_19_object0_2einner0_2einit_34_main_5fFrameValidator_5fmain_5fd1e3b8cf8;
+        evm_stop;
+}
+
+
+object @FrameValidatorDeploy {
+    section init {
+        entry %solcore_entry_12_object0_2einit;
+        embed .runtime as &FrameValidator;
+    }
+    section runtime {
+        entry %solcore_entry_19_object0_2einner0_2einit;
+    }
+}

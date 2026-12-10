@@ -30,6 +30,8 @@ use sonatina_ir::{Module, ir_writer::ModuleWriter};
 use sonatina_verifier::{VerificationLevel, VerifierConfig, verify_module};
 use specialize::{SpecializeOptions, specialize_module};
 
+#[path = "frame_tx/mod.rs"]
+mod frame_tx;
 #[path = "source_regressions/mod.rs"]
 mod source_regressions;
 
@@ -1364,6 +1366,10 @@ fn compile_section_bytes(module: Module, opt_level: OptLevel, section: &str) -> 
 
 fn lower_source(source: &str) -> (Module, String) {
     lower_source_inner(source, false)
+}
+
+fn lower_source_for(source: &str, target: impl Into<EvmTarget>) -> (Module, String) {
+    lower_source_target(source, false, target)
 }
 
 fn lower_source_with_file_url_imports(source: &str) -> (Module, String) {
