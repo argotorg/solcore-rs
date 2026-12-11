@@ -74,3 +74,4 @@ import StdProofs.ABI.Readers
 import StdProofs.ABI.Encoding
 import StdProofs.MemoryArrays
 import StdProofs.MemoryBytes
+import StdProofs.CalldataArrays
