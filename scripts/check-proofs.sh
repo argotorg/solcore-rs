@@ -638,6 +638,17 @@ cmp "$root/tests/e2e/nonpayable-ctor/main.sol" "$root/tests/proofs/std-e2e/src/n
 cmp "$root/tests/e2e/fallback/main.sol" "$root/tests/proofs/std-e2e/src/fallback_e2e.sol"
 cmp "$root/tests/e2e/ownable/main.sol" "$root/tests/proofs/std-e2e/src/ownable.sol"
 cmp "$root/tests/e2e/evm-word-boundaries/main.sol" "$root/tests/proofs/std-e2e/src/evm_word_boundaries.sol"
+cmp "$root/tests/e2e/abi-boundaries/main.sol" "$root/tests/proofs/std-e2e/src/abi_boundaries.sol"
+cmp "$root/tests/e2e/abi-sum-roundtrip/main.sol" "$root/tests/proofs/std-e2e/src/abi_sum_roundtrip.sol"
+cmp "$root/tests/e2e/abi-tuple-selector/main.sol" "$root/tests/proofs/std-e2e/src/abi_tuple_selector.sol"
+cmp "$root/tests/e2e/abi-tuple-wire/main.sol" "$root/tests/proofs/std-e2e/src/abi_tuple_wire.sol"
+cmp "$root/tests/e2e/abi-method-fields/main.sol" "$root/tests/proofs/std-e2e/src/abi_method_fields.sol"
+cmp "$root/tests/e2e/generic-sum/main.sol" "$root/tests/proofs/std-e2e/src/generic_sum.sol"
+cmp "$root/tests/e2e/generic-product/main.sol" "$root/tests/proofs/std-e2e/src/generic_product.sol"
+cmp "$root/tests/e2e/abi-encode-types/main.sol" "$root/tests/proofs/std-e2e/src/abi_encode_types.sol"
+cmp "$root/tests/e2e/abi-input-bounds/main.sol" "$root/tests/proofs/std-e2e/src/abi_input_bounds.sol"
+cmp "$root/tests/e2e/abi-word-memory/main.sol" "$root/tests/proofs/std-e2e/src/abi_word_memory.sol"
+cmp "$root/tests/e2e/abi-dyn-sum/main.sol" "$root/tests/proofs/std-e2e/src/abi_dyn_sum.sol"
 check_std
 check_std_laws
 check_playground_token
