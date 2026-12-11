@@ -1021,6 +1021,54 @@ function read(d: ABIDecoder<Row, CalldataWordReader>) returns (Row) { return ABI
 }
 
 #[test]
+fn derived_abi_attribs_of_a_sum_are_the_variant_codecs() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        "pragma solcore;
+import * from std;
+import * from std.dispatch;
+import * from std.Generic;
+import * from std.ABIGeneric;
+enum Choice { Small(uint256), Blob(memory<bytes>) }
+function size() returns (word) { return ABIAttribs.headSize(@Choice); }
+",
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    let size = sail_function(&main, "main:main.size");
+    assert_eq!(
+        size["body"][0]["value"]["callee"]["evidence"],
+        serde_json::json!({"impl": "main:main.Choice.impl#AbiAttribs", "tyArgs": [], "sub": []})
+    );
+    // isStatic is `and` of the payloads' isStatic, in constructor order.
+    let is_static = &sail_function(&main, "main:main.Choice.impl#AbiAttribs.isStatic")["body"][0];
+    let and = &is_static["value"];
+    assert_eq!(and["callee"]["name"], "std:std.and");
+    let payload = |call: &Value| call["args"][0]["ty"]["args"][0].clone();
+    assert_eq!(
+        payload(&and["args"][0]),
+        serde_json::json!({"adt": "std:std.uint256", "args": []})
+    );
+    assert_eq!(
+        payload(&and["args"][1]),
+        serde_json::json!({"adt": "std:std.memory", "args": [{"adt": "std:std.bytes", "args": []}]})
+    );
+    // headSize is 32 + the widest payload head when static, else 32.
+    let head = &sail_function(&main, "main:main.Choice.impl#AbiAttribs.headSize")["body"][0];
+    assert_eq!(head["k"], "if");
+    assert_eq!(head["cond"], *and);
+    let inner = &head["then"][0]["value"];
+    assert_eq!(inner["callee"]["trait"], "std:std.Add");
+    assert_eq!(inner["args"][0]["int"], "32");
+    assert_eq!(inner["args"][1]["callee"]["name"], "std:std.maxWord");
+    assert_eq!(head["else"][0]["value"]["int"], "32");
+    check_sail_documents(&docs, None);
+}
+
+#[test]
 fn std_definitions_and_intrinsic_bodies_are_complete() {
     let doc: Value = serde_json::from_str(include_str!("fixtures/sail/std.sail.json")).unwrap();
     let refused: Vec<_> = ["adts", "traits", "impls", "functions", "contracts"]

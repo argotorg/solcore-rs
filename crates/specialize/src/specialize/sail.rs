@@ -48,6 +48,7 @@ use std::{
 };
 
 mod collections;
+mod derived_abi_variants;
 mod derived_method_fields;
 mod derived_storage;
 mod generic;

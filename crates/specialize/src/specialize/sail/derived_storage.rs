@@ -18,11 +18,11 @@ fn storage_adt<'db>(kind: &DerivedClauseKind<'db>) -> Option<DefId<'db>> {
 }
 
 /// The ADT of a derived ABI clause the writer delegates through `Generic`.
-fn abi_adt<'db>(kind: &DerivedClauseKind<'db>) -> Option<DefId<'db>> {
+pub(super) fn abi_adt<'db>(kind: &DerivedClauseKind<'db>) -> Option<DefId<'db>> {
     match kind {
-        DerivedClauseKind::AbiAttribs { adt } | DerivedClauseKind::AbiDecode { adt, .. } => {
-            Some(*adt)
-        }
+        DerivedClauseKind::AbiAttribs { adt }
+        | DerivedClauseKind::AbiEncode { adt }
+        | DerivedClauseKind::AbiDecode { adt, .. } => Some(*adt),
         _ => None,
     }
 }
@@ -36,17 +36,17 @@ pub(super) struct Method<'db> {
     pub(super) own: Vec<Pred<'db>>,
 }
 
-/// What a derived storage body delegates through.
-struct Delegation<'db> {
+/// What a derived body delegates through.
+pub(super) struct Delegation<'db> {
     /// The trait environment of the ADT's module, with the function's assumptions.
-    env: hir_ty::TraitEnvId<'db>,
+    pub(super) env: hir_ty::TraitEnvId<'db>,
     /// The function's assumptions: the impl's, then the method's own.
-    givens: Vec<Pred<'db>>,
-    class: DefId<'db>,
-    main: Ty<'db>,
-    rep: Ty<'db>,
-    generic: Pred<'db>,
-    adt: DefId<'db>,
+    pub(super) givens: Vec<Pred<'db>>,
+    pub(super) class: DefId<'db>,
+    pub(super) main: Ty<'db>,
+    pub(super) rep: Ty<'db>,
+    pub(super) generic: Pred<'db>,
+    pub(super) adt: DefId<'db>,
 }
 
 impl<'db> Writer<'db> {
@@ -54,25 +54,15 @@ impl<'db> Writer<'db> {
         format!("{}.impl#{}", self.def_name(adt), derived_kind(kind))
     }
 
-    /// The ADT of a clause this file writes: a storage clause, or an ABI clause
-    /// of an ADT without the variant codec (no derived `ABIEncode`), whose
-    /// bodies delegate through `Generic` alone.
+    /// The ADT of a clause written as an impl: a storage clause, or an ABI
+    /// clause whose bodies delegate through `Generic` alone, or one of the
+    /// variant codec (`derived_abi_variants.rs`) of a kind it writes.
     fn delegated_adt(&self, kind: &DerivedClauseKind<'db>) -> Option<DefId<'db>> {
         if let Some(adt) = storage_adt(kind) {
             return Some(adt);
         }
         let adt = abi_adt(kind)?;
-        let db = self.db();
-        let module = self.driver.adts.get(&adt)?.module;
-        let env = self
-            .driver
-            .module_trait_envs
-            .get(&module.def_id_value(db))?;
-        let variant = env.clauses(db).iter().any(|clause| {
-            matches!(clause.origin,
-                hir_ty::ClauseOrigin::Derived(DerivedClauseKind::AbiEncode { adt: of }) if of == adt)
-        });
-        (!variant).then_some(adt)
+        (!self.abi_variant(adt) || self.variant_written(kind)).then_some(adt)
     }
 
     /// Evidence by a derived storage clause names the ADT's impl, with the
@@ -87,7 +77,9 @@ impl<'db> Writer<'db> {
         let db = self.db();
         let (subject, extra) = match (kind, pred.kind(db)) {
             (
-                DerivedClauseKind::StorageSize { .. } | DerivedClauseKind::AbiAttribs { .. },
+                DerivedClauseKind::StorageSize { .. }
+                | DerivedClauseKind::AbiAttribs { .. }
+                | DerivedClauseKind::AbiEncode { .. },
                 PredKind::InClass { main, .. },
             ) => (Some(*main), None),
             // ABIDecode<ABIDecoder<X, r>, X>: the reader is the impl's last binder.
@@ -217,7 +209,11 @@ impl<'db> Writer<'db> {
                         generic,
                         adt,
                     };
-                    self.derived_storage_body(&delegation, method)
+                    if abi_adt(&kind).is_some() && self.abi_variant(adt) {
+                        self.derived_variant_body(&delegation, &kind, method)
+                    } else {
+                        self.derived_storage_body(&delegation, method)
+                    }
                 })();
                 match body {
                     Ok(body) => {
