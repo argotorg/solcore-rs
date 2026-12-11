@@ -11,7 +11,9 @@ import StdProofs.DispatchSignatures
 `Attribs` (`solcore_abi_attribs_generic`). The default `ABIEncode.encodeInto`, `encode` and
 `decode` through `Generic`, and `TupleValue`'s `encodeInto` and `decode` through `ABITuple`, are
 commands whose laws take the laws of the bodies they call as premises: `Generic.from` or
-`Generic.to`, and the representation's or `ABITuple`'s encoder or decoder. -/
+`Generic.to`, and the representation's or `ABITuple`'s encoder or decoder. Each command takes an
+optional `in <program>`: a project whose own instance is among its nodes (its `Generic` impl, a
+branch type) names its program, and the laws then extend that program. -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command
@@ -20,6 +22,11 @@ open Core (Word wordModulus)
 open Tactic (discharge evidenceDictionary)
 
 private def part (x : Ident) (n : Name) := mkIdentFrom x (x.getId ++ n)
+
+/-- The program a command's bodies are prepared in and its laws extend: `in <program>`, or std's.
+A project whose own instance (a `Generic` impl, a branch type) is among the command's nodes names
+its program, as `solcore_word_rep … in` does. -/
+private def baseOf (base : Option Ident) : Ident := base.getD (mkIdent ``Sol.Std.program)
 
 /-! `abiSumReader` at the calldata reader: a static sum starts at the head, a dynamic sum where its
 head word points. -/
@@ -54,100 +61,142 @@ end
 /-! The default `ABIAttribs<a>` through `Generic<a, rep>`: `rep`'s attributes. A `Generic` node `G`
 names its type `G.type` and its evidence `G.member`; `R` is `rep`'s attribs node. -/
 
-elab "solcore_abi_attribs_generic " g:ident r:ident " as " label:ident : command => do
-  let types ← `([$(part g `type), $(part r `type)])
-  let children ← `([$(part g `member), $(part r `member)])
-  elabCommand (← `(solcore_data $(part label `type) : TypeSystem.Ty := $(part g `type)))
-  elabCommand (← `(solcore_data $(part label `member) : TraitEvidence :=
-    discharge Sol.Std.ABIGeneric.«impl#ABIAttribs<$0>».signature $types $children))
-  elabCommand (← `(abbrev $(part label `width) : Word := $(part r `width)))
-  elabCommand (← `(abbrev $(part label `static) : Bool := $(part r `static)))
-  elabCommand (← `(solcore_derive Sol.Std.ABIGeneric.«impl#ABIAttribs<$0>».headSize.definition as $(part label `Head)
-    at $types with evidenceDictionary $children
-    | (proxy : Value) => [proxy] yields (.ok (.word $(part label `width))) leaving id))
-  elabCommand (← `(solcore_derive Sol.Std.ABIGeneric.«impl#ABIAttribs<$0>».isStatic.definition as $(part label `Static)
-    at $types with evidenceDictionary $children
-    | (proxy : Value) => [proxy] yields (.ok (.bool $(part label `static))) leaving id))
+syntax "solcore_abi_attribs_generic " ident ident " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_abi_attribs_generic $g:ident $r:ident as $label:ident $[in $base]?) => do
+    let base := baseOf base
+    let types ← `([$(part g `type), $(part r `type)])
+    let children ← `([$(part g `member), $(part r `member)])
+    elabCommand (← `(solcore_data $(part label `type) : TypeSystem.Ty := $(part g `type)))
+    elabCommand (← `(solcore_data $(part label `member) : TraitEvidence :=
+      discharge Sol.Std.ABIGeneric.«impl#ABIAttribs<$0>».signature $types $children))
+    elabCommand (← `(abbrev $(part label `width) : Word := $(part r `width)))
+    elabCommand (← `(abbrev $(part label `static) : Bool := $(part r `static)))
+    elabCommand (← `(solcore_derive Sol.Std.ABIGeneric.«impl#ABIAttribs<$0>».headSize.definition as $(part label `Head) in $base
+      at $types with evidenceDictionary $children
+      | (proxy : Value) => [proxy] yields (.ok (.word $(part label `width))) leaving id))
+    elabCommand (← `(solcore_derive Sol.Std.ABIGeneric.«impl#ABIAttribs<$0>».isStatic.definition as $(part label `Static) in $base
+      at $types with evidenceDictionary $children
+      | (proxy : Value) => [proxy] yields (.ok (.bool $(part label `static))) leaving id))
 
 /-! The default `ABIEncode<a>.encodeInto` and `encode` through `Generic<a, rep>`: `rep`'s encoder at
 `Generic.from(x)`. `G` is a `Generic` node with its `From` body, `R` `rep`'s attribs node and `E`
 `rep`'s encoder (`E.member`, `E.body`, `E.evidence`). -/
 
-elab "solcore_abi_encode_generic " g:ident r:ident e:ident " as " label:ident : command => do
-  let types ← `([$(part g `type), $(part r `type)])
-  let children ← `([$(part g `member), $(part r `member), $(part e `member)])
-  elabCommand (← `(solcore_data $(part label `member) : TraitEvidence :=
-    discharge Sol.Std.ABIGeneric.«impl#ABIEncode<$0>».signature $types $children))
-  elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.«impl#ABIEncode<$0>».encodeInto.definition as $label
-    at $types with evidenceDictionary $children))
-  elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.encode.definition as $(part label `Encode)
-    at $types with evidenceDictionary $children))
-  for (body, law) in [(label, part label `law), (part label `Encode, part label `Encode.law)] do
-    elabCommand (← `(theorem $law {p : Program} (ext : Sol.Std.program.Extends p)
+syntax "solcore_abi_encode_generic " ident ident ident " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_abi_encode_generic $g:ident $r:ident $e:ident as $label:ident $[in $base]?) => do
+    let base := baseOf base
+    let types ← `([$(part g `type), $(part r `type)])
+    let children ← `([$(part g `member), $(part r `member), $(part e `member)])
+    elabCommand (← `(solcore_data $(part label `member) : TraitEvidence :=
+      discharge Sol.Std.ABIGeneric.«impl#ABIEncode<$0>».signature $types $children))
+    elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.«impl#ABIEncode<$0>».encodeInto.definition as $label in $base
+      at $types with evidenceDictionary $children))
+    elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.encode.definition as $(part label `Encode) in $base
+      at $types with evidenceDictionary $children))
+    for (body, law) in [(label, part label `law), (part label `Encode, part label `Encode.law)] do
+      elabCommand (← `(theorem $law {p : Program} (ext : Program.Extends $base p)
+          (x rep tail r : Value) (base off : Word) (h : Heap) (σ : Evm.State)
+          (fromRep : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part g `From.body) p) $(part g `From.evidence) [x])
+            ⟨cells, h.evm⟩ (.ok rep) h.evm)
+          (encodeRep : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part e `body) p) $(part e `evidence)
+            [rep, .word base, .word off, tail]) ⟨cells, h.evm⟩ (.ok r) σ) :
+          CallOutcome (invokeBody p ($(part body `body) p) $(part body `evidence) [x, .word base, .word off, tail]) h
+            (.ok r) σ := by
+        solcore_run $body:ident))
+    -- `encode` as a caller's run meets it: the function applied at its instantiation.
+    elabCommand (← `(theorem $(part label `Encode.call) {p : Program} (ext : Program.Extends $base p)
         (x rep tail r : Value) (base off : Word) (h : Heap) (σ : Evm.State)
         (fromRep : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part g `From.body) p) $(part g `From.evidence) [x])
           ⟨cells, h.evm⟩ (.ok rep) h.evm)
         (encodeRep : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part e `body) p) $(part e `evidence)
           [rep, .word base, .word off, tail]) ⟨cells, h.evm⟩ (.ok r) σ) :
-        CallOutcome (invokeBody p ($(part body `body) p) $(part body `evidence) [x, .word base, .word off, tail]) h
-          (.ok r) σ := by
-      solcore_run $body:ident))
+        CallOutcome (applyFunction p $(part label `Encode.instantiation) $(part label `Encode.evidence)
+          [x, .word base, .word off, tail]) h (.ok r) σ := by
+      rw [applyFunction_of_instance ($(part label `Encode.instance_eq) p ext)]
+      exact $(part label `Encode.law) ext x rep tail r base off h σ fromRep encodeRep))
 
 /-! `decode` through `Generic<a, rep>` at the calldata reader: `Generic.to` of `rep`'s decoding. `D`
 is `rep`'s decoder node (`D.type`, `D.member`, `D.body`, `D.evidence`). -/
 
-elab "solcore_abi_decode_generic " g:ident d:ident " as " label:ident : command => do
-  let types ← `([$(part g `type), $(part d `type), calldataReaderTy])
-  let children ← `([$(part g `member), readerMember, $(part d `member)])
-  elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.decode.definition as $label
-    at $types with evidenceDictionary $children))
-  elabCommand (← `(theorem $(part label `law) {p : Program} (ext : Sol.Std.program.Extends p)
-      (ptr off : Word) (rep x : Value) (h : Heap) (σ : Evm.State)
-      (decodeRep : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part d `body) p) $(part d `evidence)
-        [decoderValue $(part d `type) ptr, .word off]) ⟨cells, h.evm⟩ (.ok rep) σ)
-      (toX : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part g `To.body) p) $(part g `To.evidence) [rep])
-        ⟨cells, σ⟩ (.ok x) σ) :
-      CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence) [decoderValue $(part g `type) ptr, .word off]) h
-        (.ok x) σ := by
-    simp only [decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at decodeRep
-    solcore_run $label:ident [decoderValue]))
+syntax "solcore_abi_decode_generic " ident ident " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_abi_decode_generic $g:ident $d:ident as $label:ident $[in $base]?) => do
+    let base := baseOf base
+    let types ← `([$(part g `type), $(part d `type), calldataReaderTy])
+    let children ← `([$(part g `member), readerMember, $(part d `member)])
+    elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.decode.definition as $label in $base
+      at $types with evidenceDictionary $children))
+    elabCommand (← `(theorem $(part label `law) {p : Program} (ext : Program.Extends $base p)
+        (ptr off : Word) (rep x : Value) (h : Heap) (σ : Evm.State)
+        (decodeRep : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part d `body) p) $(part d `evidence)
+          [decoderValue $(part d `type) ptr, .word off]) ⟨cells, h.evm⟩ (.ok rep) σ)
+        (toX : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part g `To.body) p) $(part g `To.evidence) [rep])
+          ⟨cells, σ⟩ (.ok x) σ) :
+        CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence) [decoderValue $(part g `type) ptr, .word off]) h
+          (.ok x) σ := by
+      simp only [decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at decodeRep
+      solcore_run $label:ident [decoderValue]))
+    -- `decode` as a caller's run meets it: the function applied at its instantiation.
+    elabCommand (← `(theorem $(part label `call) {p : Program} (ext : Program.Extends $base p)
+        (ptr off : Word) (rep x : Value) (h : Heap) (σ : Evm.State)
+        (decodeRep : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part d `body) p) $(part d `evidence)
+          [decoderValue $(part d `type) ptr, .word off]) ⟨cells, h.evm⟩ (.ok rep) σ)
+        (toX : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part g `To.body) p) $(part g `To.evidence) [rep])
+          ⟨cells, σ⟩ (.ok x) σ) :
+        CallOutcome (applyFunction p $(part label `instantiation) $(part label `evidence)
+          [decoderValue $(part g `type) ptr, .word off]) h (.ok x) σ := by
+      rw [applyFunction_of_instance ($(part label `instance_eq) p ext)]
+      exact $(part label `law) ext ptr off rep x h σ decodeRep toX))
 
 /-! dispatch's `TupleValue<t>`: `encodeInto` is `ABITuple<t>`'s, and `decode` wraps `ABITuple<t>`'s
 decoding. `A` is `t`'s attribs node, `E` its encoder and `D` its decoder; `L.Tuple` is the
 `ABITuple<t>` body whose law the command's law takes as a premise. -/
 
-elab "solcore_abi_tuple_value_encode " a:ident e:ident " as " label:ident : command => do
-  let ty := part a `type
-  elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIEncode<ABITuple($0)>».encodeInto.definition as $(part label `Tuple)
-    at [$ty] with evidenceDictionary [$(part e `member), $(part a `member)]))
-  elabCommand (← `(solcore_prepare Sol.Std.dispatch.«impl#ABIEncode<TupleValue($0)>».encodeInto.definition as $label
-    at [$ty] with evidenceDictionary [$(part a `member), $(part e `member)]))
-  elabCommand (← `(theorem $(part label `law) {p : Program} (ext : Sol.Std.program.Extends p)
-      (v tail r : Value) (base off : Word) (h : Heap) (σ : Evm.State)
-      (tuple : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part label `Tuple.body) p) $(part label `Tuple.evidence)
-        [abiTuple $ty v, .word base, .word off, tail]) ⟨cells, h.evm⟩ (.ok r) σ) :
-      CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence) [tupleValue $ty v, .word base, .word off, tail]) h
-        (.ok r) σ := by
-    simp only [abiTuple, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at tuple
-    solcore_run $label:ident [tupleValue]))
+syntax "solcore_abi_tuple_value_encode " ident ident " as " ident (" in " ident)? : command
 
-elab "solcore_abi_tuple_value_decode " a:ident d:ident " as " label:ident : command => do
-  let ty := part a `type
-  elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABITuple($1),$0),$2>».decode.definition as $(part label `Tuple)
-    at [calldataReaderTy, $ty, $ty] with evidenceDictionary [readerMember, $(part d `member), $(part a `member)]))
-  elabCommand (← `(solcore_prepare Sol.Std.dispatch.«impl#ABIDecode<ABIDecoder(TupleValue($0),$1),TupleValue($0)>».decode.definition
-    as $label at [$ty, calldataReaderTy] with evidenceDictionary [readerMember, $(part a `member), $(part d `member)]))
-  elabCommand (← `(solcore_prepare Sol.Std.std.getReader.definition as $(part label `Reader)
-    at [TypeSystem.Ty.nominal Sol.Std.dispatch.TupleValue.id [$ty], calldataReaderTy]))
-  elabCommand (← `(theorem $(part label `law) {p : Program} (ext : Sol.Std.program.Extends p)
-      (ptr off : Word) (v : Value) (h : Heap) (σ : Evm.State)
-      (tuple : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part label `Tuple.body) p) $(part label `Tuple.evidence)
-        [decoderValue (TypeSystem.Ty.nominal Sol.Std.std.ABITuple.id [$ty]) ptr, .word off]) ⟨cells, h.evm⟩ (.ok v) σ) :
-      CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence)
-          [decoderValue (TypeSystem.Ty.nominal Sol.Std.dispatch.TupleValue.id [$ty]) ptr, .word off]) h
-        (.ok (tupleValue $ty v)) σ := by
-    simp only [decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at tuple
-    solcore_run $label:ident [$(part label `Reader):ident, decoderValue, tupleValue]))
+elab_rules : command
+  | `(solcore_abi_tuple_value_encode $a:ident $e:ident as $label:ident $[in $base]?) => do
+    let base := baseOf base
+    let ty := part a `type
+    elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIEncode<ABITuple($0)>».encodeInto.definition as $(part label `Tuple) in $base
+      at [$ty] with evidenceDictionary [$(part e `member), $(part a `member)]))
+    elabCommand (← `(solcore_prepare Sol.Std.dispatch.«impl#ABIEncode<TupleValue($0)>».encodeInto.definition as $label in $base
+      at [$ty] with evidenceDictionary [$(part a `member), $(part e `member)]))
+    elabCommand (← `(theorem $(part label `law) {p : Program} (ext : Program.Extends $base p)
+        (v tail r : Value) (base off : Word) (h : Heap) (σ : Evm.State)
+        (tuple : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part label `Tuple.body) p) $(part label `Tuple.evidence)
+          [abiTuple $ty v, .word base, .word off, tail]) ⟨cells, h.evm⟩ (.ok r) σ) :
+        CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence) [tupleValue $ty v, .word base, .word off, tail]) h
+          (.ok r) σ := by
+      simp only [abiTuple, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at tuple
+      solcore_run $label:ident [tupleValue]))
+
+syntax "solcore_abi_tuple_value_decode " ident ident " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_abi_tuple_value_decode $a:ident $d:ident as $label:ident $[in $base]?) => do
+    let base := baseOf base
+    let ty := part a `type
+    elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABITuple($1),$0),$2>».decode.definition as $(part label `Tuple) in $base
+      at [calldataReaderTy, $ty, $ty] with evidenceDictionary [readerMember, $(part d `member), $(part a `member)]))
+    elabCommand (← `(solcore_prepare Sol.Std.dispatch.«impl#ABIDecode<ABIDecoder(TupleValue($0),$1),TupleValue($0)>».decode.definition
+      as $label in $base at [$ty, calldataReaderTy] with evidenceDictionary [readerMember, $(part a `member), $(part d `member)]))
+    elabCommand (← `(solcore_prepare Sol.Std.std.getReader.definition as $(part label `Reader) in $base
+      at [TypeSystem.Ty.nominal Sol.Std.dispatch.TupleValue.id [$ty], calldataReaderTy]))
+    elabCommand (← `(theorem $(part label `law) {p : Program} (ext : Program.Extends $base p)
+        (ptr off : Word) (v : Value) (h : Heap) (σ : Evm.State)
+        (tuple : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part label `Tuple.body) p) $(part label `Tuple.evidence)
+          [decoderValue (TypeSystem.Ty.nominal Sol.Std.std.ABITuple.id [$ty]) ptr, .word off]) ⟨cells, h.evm⟩ (.ok v) σ) :
+        CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence)
+            [decoderValue (TypeSystem.Ty.nominal Sol.Std.dispatch.TupleValue.id [$ty]) ptr, .word off]) h
+          (.ok (tupleValue $ty v)) σ := by
+      simp only [decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at tuple
+      solcore_run $label:ident [$(part label `Reader):ident, decoderValue, tupleValue]))
 
 /-! The structural `sum<f, g>` encoder and decoder, and `encodeVariant`. `F` and `G` are the branches'
 attribs nodes, `EF` and `EG` their encoders, `DF` and `DG` their decoders, and `S` the sum's attribs
@@ -172,9 +221,9 @@ def dynamicSumState (s : Evm.State) (base off tail tag width inner : Word) : Evm
   zeroFill (storeAt (storeAt s (base.add off).val (tail.sub base)) tail.val tag)
     (tail.add (usedHead width)).val (inner.sub (usedHead width)).val
 
-private def staticBranch (label law : Ident) (value : Term) (branch : Ident) (tag : Term) (width : Term) (total : Term) :
+private def staticBranch (base label law : Ident) (value : Term) (branch : Ident) (tag : Term) (width : Term) (total : Term) :
     CommandElabM Unit := do
-  elabCommand (← `(theorem $law {p : Program} (ext : Sol.Std.program.Extends p)
+  elabCommand (← `(theorem $law {p : Program} (ext : Program.Extends $base p)
       (v tail r : Value) (base off : Word) (h : Heap) (σ : Evm.State)
       (short : h.evm.call.calldata.length < wordModulus)
       (fits : (base.add off).val + 32 ≤ wordModulus)
@@ -184,15 +233,18 @@ private def staticBranch (label law : Ident) (value : Term) (branch : Ident) (ta
         ⟨cells, staticSumState h.evm base off $tag $width $total⟩ (.ok r) σ) :
       CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence)
         [$value v, .word base, .word off, tail]) h (.ok r) σ := by
-    have tagStep (cells : List Cell) := mstore_law ext (base.add off) $tag ⟨cells, h.evm⟩ fits
-    have zero (cells : List Cell) := zeroizeMemory_law ext ((base.add off).add (usedHead $width)) (($total).sub (usedHead $width))
+    have stdExt : Sol.Std.program.Extends p := by solcore_extension
+    have tagStep (cells : List Cell) := mstore_law stdExt (base.add off) $tag ⟨cells, h.evm⟩ fits
+    have zero (cells : List Cell) := zeroizeMemory_law stdExt ((base.add off).add (usedHead $width)) (($total).sub (usedHead $width))
       ⟨cells, storeAt h.evm (base.add off).val $tag⟩ short clear
     simp only [staticSumState] at encode
+    -- A zero-width branch (`()`): the run reduces `32 + 0`, so the zeroing law must too.
+    try simp [usedHead] at zero encode
     solcore_run $label:ident [inlValue, inrValue]))
 
-private def dynamicBranch (label law : Ident) (value : Term) (branch : Ident) (tag : Term) (width : Term) (inner : Term) :
+private def dynamicBranch (base label law : Ident) (value : Term) (branch : Ident) (tag : Term) (width : Term) (inner : Term) :
     CommandElabM Unit := do
-  elabCommand (← `(theorem $law {p : Program} (ext : Sol.Std.program.Extends p)
+  elabCommand (← `(theorem $law {p : Program} (ext : Program.Extends $base p)
       (v r : Value) (base off tail : Word) (h : Heap) (σ : Evm.State)
       (short : h.evm.call.calldata.length < wordModulus)
       (fits : (base.add off).val + 32 ≤ wordModulus)
@@ -204,83 +256,98 @@ private def dynamicBranch (label law : Ident) (value : Term) (branch : Ident) (t
         ⟨cells, dynamicSumState h.evm base off tail $tag $width $inner⟩ (.ok r) σ) :
       CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence)
         [$value v, .word base, .word off, .word tail]) h (.ok r) σ := by
-    have offsetStep (cells : List Cell) := mstore_law ext (base.add off) (tail.sub base) ⟨cells, h.evm⟩ fits
-    have tagStep (cells : List Cell) := mstore_law ext tail $tag
+    have stdExt : Sol.Std.program.Extends p := by solcore_extension
+    have offsetStep (cells : List Cell) := mstore_law stdExt (base.add off) (tail.sub base) ⟨cells, h.evm⟩ fits
+    have tagStep (cells : List Cell) := mstore_law stdExt tail $tag
       ⟨cells, storeAt h.evm (base.add off).val (tail.sub base)⟩ tagFits
-    have zero (cells : List Cell) := zeroizeMemory_law ext (tail.add (usedHead $width)) (($inner).sub (usedHead $width))
+    have zero (cells : List Cell) := zeroizeMemory_law stdExt (tail.add (usedHead $width)) (($inner).sub (usedHead $width))
       ⟨cells, storeAt (storeAt h.evm (base.add off).val (tail.sub base)) tail.val $tag⟩ short clear
     simp only [dynamicSumState] at encode
     try simp [usedHead, innerHead] at zero encode
     solcore_run $label:ident [inlValue, inrValue]))
 
 /-- `sum<f, g>`'s `encodeInto` at static branches: `L.inl` and `L.inr`. -/
-elab "solcore_abi_encode_sum_static " f:ident ef:ident g:ident eg:ident " using " s:ident " as " label:ident : command => do
-  let types ← `([$(part f `type), $(part g `type)])
-  let children ← `([$(part f `member), $(part ef `member), $(part g `member), $(part eg `member)])
-  elabCommand (← `(solcore_data $(part label `member) : TraitEvidence :=
-    discharge Sol.Std.ABIGeneric.«impl#ABIEncode<sum($0,$1)>».signature $types $children))
-  elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.«impl#ABIEncode<sum($0,$1)>».encodeInto.definition as $label
-    at $types with evidenceDictionary $children))
-  staticBranch label (part label `inl) (← `(inlValue $(part f `type) $(part g `type))) ef
-    (← `(Word.zero)) (part f `width) (part s `width)
-  staticBranch label (part label `inr) (← `(inrValue $(part f `type) $(part g `type))) eg
-    (← `(Word.ofNatModulo 1)) (part g `width) (part s `width)
+syntax "solcore_abi_encode_sum_static " ident ident ident ident " using " ident " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_abi_encode_sum_static $f:ident $ef:ident $g:ident $eg:ident using $s:ident as $label:ident $[in $base]?) => do
+    let base := baseOf base
+    let types ← `([$(part f `type), $(part g `type)])
+    let children ← `([$(part f `member), $(part ef `member), $(part g `member), $(part eg `member)])
+    elabCommand (← `(solcore_data $(part label `member) : TraitEvidence :=
+      discharge Sol.Std.ABIGeneric.«impl#ABIEncode<sum($0,$1)>».signature $types $children))
+    elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.«impl#ABIEncode<sum($0,$1)>».encodeInto.definition as $label in $base
+      at $types with evidenceDictionary $children))
+    staticBranch base label (part label `inl) (← `(inlValue $(part f `type) $(part g `type))) ef
+      (← `(Word.zero)) (part f `width) (part s `width)
+    staticBranch base label (part label `inr) (← `(inrValue $(part f `type) $(part g `type))) eg
+      (← `(Word.ofNatModulo 1)) (part g `width) (part s `width)
 
 /-- `sum<f, g>`'s `encodeInto` when a branch is dynamic: `L.inl` and `L.inr`. -/
-elab "solcore_abi_encode_sum_dynamic " f:ident ef:ident g:ident eg:ident " as " label:ident : command => do
-  let types ← `([$(part f `type), $(part g `type)])
-  let children ← `([$(part f `member), $(part ef `member), $(part g `member), $(part eg `member)])
-  let inner ← `(innerHead $(part f `width) $(part g `width))
-  elabCommand (← `(solcore_data $(part label `member) : TraitEvidence :=
-    discharge Sol.Std.ABIGeneric.«impl#ABIEncode<sum($0,$1)>».signature $types $children))
-  elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.«impl#ABIEncode<sum($0,$1)>».encodeInto.definition as $label
-    at $types with evidenceDictionary $children))
-  dynamicBranch label (part label `inl) (← `(inlValue $(part f `type) $(part g `type))) ef
-    (← `(Word.zero)) (part f `width) inner
-  dynamicBranch label (part label `inr) (← `(inrValue $(part f `type) $(part g `type))) eg
-    (← `(Word.ofNatModulo 1)) (part g `width) inner
+syntax "solcore_abi_encode_sum_dynamic " ident ident ident ident " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_abi_encode_sum_dynamic $f:ident $ef:ident $g:ident $eg:ident as $label:ident $[in $base]?) => do
+    let base := baseOf base
+    let types ← `([$(part f `type), $(part g `type)])
+    let children ← `([$(part f `member), $(part ef `member), $(part g `member), $(part eg `member)])
+    let inner ← `(innerHead $(part f `width) $(part g `width))
+    elabCommand (← `(solcore_data $(part label `member) : TraitEvidence :=
+      discharge Sol.Std.ABIGeneric.«impl#ABIEncode<sum($0,$1)>».signature $types $children))
+    elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.«impl#ABIEncode<sum($0,$1)>».encodeInto.definition as $label in $base
+      at $types with evidenceDictionary $children))
+    dynamicBranch base label (part label `inl) (← `(inlValue $(part f `type) $(part g `type))) ef
+      (← `(Word.zero)) (part f `width) inner
+    dynamicBranch base label (part label `inr) (← `(inrValue $(part f `type) $(part g `type))) eg
+      (← `(Word.ofNatModulo 1)) (part g `width) inner
 
 /-- `encodeVariant<f>` at a branch type: `L.static` writes `[tag][fields]` at the head, `L.dynamic`
 an offset at the head and `[tag][fields]` at `tail`. -/
-elab "solcore_abi_encode_variant " f:ident e:ident " as " label:ident : command => do
-  elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.encodeVariant.definition as $label
-    at [$(part f `type)] with evidenceDictionary [$(part f `member), $(part e `member)]))
-  let width := part f `width
-  elabCommand (← `(theorem $(part label `static) {p : Program} (ext : Sol.Std.program.Extends p)
-      (tag inner : Word) (v tail r : Value) (base off : Word) (h : Heap) (σ : Evm.State)
-      (short : h.evm.call.calldata.length < wordModulus)
-      (fits : (base.add off).val + 32 ≤ wordModulus)
-      (clear : ((base.add off).add (usedHead $width)).val + (inner.sub (usedHead $width)).val ≤ wordModulus)
-      (encode : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part e `body) p) $(part e `evidence)
-          [v, .word base, .word (off.add (Word.ofNatModulo 32)), tail])
-        ⟨cells, staticSumState h.evm base off tag $width inner⟩ (.ok r) σ) :
-      CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence)
-        [.word tag, v, .bool true, .word inner, .word base, .word off, tail]) h (.ok r) σ := by
-    have tagStep (cells : List Cell) := mstore_law ext (base.add off) tag ⟨cells, h.evm⟩ fits
-    have zero (cells : List Cell) := zeroizeMemory_law ext ((base.add off).add (usedHead $width)) (inner.sub (usedHead $width))
-      ⟨cells, storeAt h.evm (base.add off).val tag⟩ short clear
-    simp only [staticSumState] at encode
-    solcore_run $label:ident))
-  elabCommand (← `(theorem $(part label `dynamic) {p : Program} (ext : Sol.Std.program.Extends p)
-      (tag inner : Word) (v r : Value) (base off tail : Word) (h : Heap) (σ : Evm.State)
-      (short : h.evm.call.calldata.length < wordModulus)
-      (fits : (base.add off).val + 32 ≤ wordModulus)
-      (tagFits : tail.val + 32 ≤ wordModulus)
-      (clear : (tail.add (usedHead $width)).val + (inner.sub (usedHead $width)).val ≤ wordModulus)
-      (encode : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part e `body) p) $(part e `evidence)
-          [v, .word tail, .word (Word.ofNatModulo 32), .word (tail.add inner)])
-        ⟨cells, dynamicSumState h.evm base off tail tag $width inner⟩ (.ok r) σ) :
-      CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence)
-        [.word tag, v, .bool false, .word inner, .word base, .word off, .word tail]) h (.ok r) σ := by
-    have offsetStep (cells : List Cell) := mstore_law ext (base.add off) (tail.sub base) ⟨cells, h.evm⟩ fits
-    have tagStep (cells : List Cell) := mstore_law ext tail tag
-      ⟨cells, storeAt h.evm (base.add off).val (tail.sub base)⟩ tagFits
-    have zero (cells : List Cell) := zeroizeMemory_law ext (tail.add (usedHead $width)) (inner.sub (usedHead $width))
-      ⟨cells, storeAt (storeAt h.evm (base.add off).val (tail.sub base)) tail.val tag⟩ short clear
-    simp only [dynamicSumState] at encode
-    solcore_run $label:ident))
+syntax "solcore_abi_encode_variant " ident ident " as " ident (" in " ident)? : command
 
-private def decodeBranch (label law : Ident) (value : Term) (branch : Ident) (branchTy sumTy : Term)
+elab_rules : command
+  | `(solcore_abi_encode_variant $f:ident $e:ident as $label:ident $[in $base]?) => do
+    let base := baseOf base
+    elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.encodeVariant.definition as $label in $base
+      at [$(part f `type)] with evidenceDictionary [$(part f `member), $(part e `member)]))
+    let width := part f `width
+    elabCommand (← `(theorem $(part label `static) {p : Program} (ext : Program.Extends $base p)
+        (tag inner : Word) (v tail r : Value) (base off : Word) (h : Heap) (σ : Evm.State)
+        (short : h.evm.call.calldata.length < wordModulus)
+        (fits : (base.add off).val + 32 ≤ wordModulus)
+        (clear : ((base.add off).add (usedHead $width)).val + (inner.sub (usedHead $width)).val ≤ wordModulus)
+        (encode : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part e `body) p) $(part e `evidence)
+            [v, .word base, .word (off.add (Word.ofNatModulo 32)), tail])
+          ⟨cells, staticSumState h.evm base off tag $width inner⟩ (.ok r) σ) :
+        CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence)
+          [.word tag, v, .bool true, .word inner, .word base, .word off, tail]) h (.ok r) σ := by
+      have stdExt : Sol.Std.program.Extends p := by solcore_extension
+      have tagStep (cells : List Cell) := mstore_law stdExt (base.add off) tag ⟨cells, h.evm⟩ fits
+      have zero (cells : List Cell) := zeroizeMemory_law stdExt ((base.add off).add (usedHead $width)) (inner.sub (usedHead $width))
+        ⟨cells, storeAt h.evm (base.add off).val tag⟩ short clear
+      simp only [staticSumState] at encode
+      solcore_run $label:ident))
+    elabCommand (← `(theorem $(part label `dynamic) {p : Program} (ext : Program.Extends $base p)
+        (tag inner : Word) (v r : Value) (base off tail : Word) (h : Heap) (σ : Evm.State)
+        (short : h.evm.call.calldata.length < wordModulus)
+        (fits : (base.add off).val + 32 ≤ wordModulus)
+        (tagFits : tail.val + 32 ≤ wordModulus)
+        (clear : (tail.add (usedHead $width)).val + (inner.sub (usedHead $width)).val ≤ wordModulus)
+        (encode : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part e `body) p) $(part e `evidence)
+            [v, .word tail, .word (Word.ofNatModulo 32), .word (tail.add inner)])
+          ⟨cells, dynamicSumState h.evm base off tail tag $width inner⟩ (.ok r) σ) :
+        CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence)
+          [.word tag, v, .bool false, .word inner, .word base, .word off, .word tail]) h (.ok r) σ := by
+      have stdExt : Sol.Std.program.Extends p := by solcore_extension
+      have offsetStep (cells : List Cell) := mstore_law stdExt (base.add off) (tail.sub base) ⟨cells, h.evm⟩ fits
+      have tagStep (cells : List Cell) := mstore_law stdExt tail tag
+        ⟨cells, storeAt h.evm (base.add off).val (tail.sub base)⟩ tagFits
+      have zero (cells : List Cell) := zeroizeMemory_law stdExt (tail.add (usedHead $width)) (inner.sub (usedHead $width))
+        ⟨cells, storeAt (storeAt h.evm (base.add off).val (tail.sub base)) tail.val tag⟩ short clear
+      simp only [dynamicSumState] at encode
+      solcore_run $label:ident))
+
+private def decodeBranch (base label law : Ident) (value : Term) (branch : Ident) (branchTy sumTy : Term)
     (dynamic zero : Bool) : CommandElabM Unit := do
   let size ← `((Evm.calldatasize h.evm).val)
   let start ← if dynamic then `(Evm.calldataload (ptr.add off) h.evm) else `(off)
@@ -291,10 +358,10 @@ private def decodeBranch (label law : Ident) (value : Term) (branch : Ident) (br
         ← `(bracketedBinder| (body : ptr.val + ($start).val ≤ $size))]
     else pure #[]
   let dynamicSteps ← if dynamic then
-      `(tactic| (have get (cells : List Cell) := reader_read ext (ptr.add off) ⟨cells, h.evm⟩ (by dsimp only; omega)
-                 have startStep (cells : List Cell) := reader_advance ext ptr $start ⟨cells, h.evm⟩ (by dsimp only; omega)))
+      `(tactic| (have get (cells : List Cell) := reader_read stdExt (ptr.add off) ⟨cells, h.evm⟩ (by dsimp only; omega)
+                 have startStep (cells : List Cell) := reader_advance stdExt ptr $start ⟨cells, h.evm⟩ (by dsimp only; omega)))
     else `(tactic| skip)
-  elabCommand (← `(theorem $law {p : Program} (ext : Sol.Std.program.Extends p)
+  elabCommand (← `(theorem $law {p : Program} (ext : Program.Extends $base p)
       (ptr off : Word) (v : Value) (h : Heap) (σ : Evm.State)
       (adv : ptr.val + off.val ≤ $size)
       $bounds*
@@ -304,8 +371,9 @@ private def decodeBranch (label law : Ident) (value : Term) (branch : Ident) (br
           [decoderValue $branchTy (ptr.add $start), .word (Word.ofNatModulo 32)]) ⟨cells, h.evm⟩ (.ok v) σ) :
       CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence)
         [decoderValue $sumTy ptr, .word off]) h (.ok ($value v)) σ := by
-    have step (cells : List Cell) := reader_advance ext ptr off ⟨cells, h.evm⟩ (by dsimp only; omega)
-    have tagRead (cells : List Cell) := reader_read ext (ptr.add $start) ⟨cells, h.evm⟩ (by dsimp only; omega)
+    have stdExt : Sol.Std.program.Extends p := by solcore_extension
+    have step (cells : List Cell) := reader_advance stdExt ptr off ⟨cells, h.evm⟩ (by dsimp only; omega)
+    have tagRead (cells : List Cell) := reader_read stdExt (ptr.add $start) ⟨cells, h.evm⟩ (by dsimp only; omega)
     $dynamicSteps:tactic
     simp only [decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at decode
     solcore_run $label:ident [decoderValue, inlValue, inrValue, tag]))
@@ -321,24 +389,30 @@ private def reducedType (t : Term) : CommandElabM Term := liftTermElabM do
   for _ in [0:8] do e ← Core.betaReduce (← Meta.deltaExpand e unfold)
   withOptions (fun o => (o.setBool `pp.fullNames true).setBool `pp.notation false) (PrettyPrinter.delab e)
 
-private def decodeSum (f df g dg label : Ident) (dynamic : Bool) : CommandElabM Unit := do
+private def decodeSum (f df g dg label : Ident) (dynamic : Bool) (base : Ident) : CommandElabM Unit := do
   let types ← `([$(part f `type), $(part g `type), calldataReaderTy])
   let children ← `([readerMember, $(part f `member), $(part g `member), $(part df `member), $(part dg `member)])
   elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.«impl#ABIDecode<ABIDecoder(sum($0,$1),$2),sum($0,$1)>».decode.definition
-    as $label at $types with evidenceDictionary $children))
+    as $label in $base at $types with evidenceDictionary $children))
   let sumTy ← `(sumType $(part f `type) $(part g `type))
-  decodeBranch label (part label `inl) (← `(inlValue $(part f `type) $(part g `type))) df (← reducedType (part f `type)) sumTy dynamic true
-  decodeBranch label (part label `inr) (← `(inrValue $(part f `type) $(part g `type))) dg (← reducedType (part g `type)) sumTy dynamic false
+  decodeBranch base label (part label `inl) (← `(inlValue $(part f `type) $(part g `type))) df (← reducedType (part f `type)) sumTy dynamic true
+  decodeBranch base label (part label `inr) (← `(inrValue $(part f `type) $(part g `type))) dg (← reducedType (part g `type)) sumTy dynamic false
 
 /-- `sum<f, g>`'s `decode` at the calldata reader for a static sum, whose tag word is at the head:
 `L.inl` when the tag is zero, `L.inr` otherwise. -/
-elab "solcore_abi_decode_sum_static " f:ident df:ident g:ident dg:ident " as " label:ident : command =>
-  decodeSum f df g dg label false
+syntax "solcore_abi_decode_sum_static " ident ident ident ident " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_abi_decode_sum_static $f:ident $df:ident $g:ident $dg:ident as $label:ident $[in $base]?) =>
+    decodeSum f df g dg label false (baseOf base)
 
 /-- The same for a dynamic sum, whose tag word is where its head word points: `head` bounds that
 word and `body` the start it names. -/
-elab "solcore_abi_decode_sum_dynamic " f:ident df:ident g:ident dg:ident " as " label:ident : command =>
-  decodeSum f df g dg label true
+syntax "solcore_abi_decode_sum_dynamic " ident ident ident ident " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_abi_decode_sum_dynamic $f:ident $df:ident $g:ident $dg:ident as $label:ident $[in $base]?) =>
+    decodeSum f df g dg label true (baseOf base)
 
 /-! At `TupleValue<uint256>`, whose representation is `uint256`. -/
 
