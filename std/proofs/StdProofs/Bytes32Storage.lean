@@ -15,7 +15,7 @@ local notation "canWriteB32" =>
   discharge Sol.Std.std.«impl#CanWrite<storage(bytes32),bytes32>».signature [] []
 
 solcore_storage_rep at B32 as RepStorageBytes32
-solcore_prepare Sol.Std.std.«impl#StorageSize<bytes32>».size.definition as SizeBytes32
+solcore_prepare Sol.Std.std.«impl#StorageSize<bytes32>».size.definition as Bytes32Size
 solcore_prepare Sol.Std.std.«impl#StorageType<bytes32>».load.definition as TypeLoadBytes32
 solcore_prepare Sol.Std.std.«impl#StorageType<bytes32>».store.definition as StoreTypeBytes32
 solcore_prepare Sol.Std.std.«impl#CanStore<storage(bytes32),bytes32>».load.definition as LoadBytes32
@@ -32,8 +32,8 @@ variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 @[solcore_law] theorem sizeBytes32_law (proxy : Value) (h : Heap) :
-    CallOutcome (invokeBody p (SizeBytes32.body p) [] [proxy]) h (.ok (.word (Word.ofNatModulo 1))) h.evm := by
-  solcore_run SizeBytes32
+    CallOutcome (invokeBody p (Bytes32Size.body p) [] [proxy]) h (.ok (.word (Word.ofNatModulo 1))) h.evm := by
+  solcore_run Bytes32Size
 
 @[solcore_law] theorem typeLoadBytes32_law (k : Word) (h : Heap) :
     CallOutcome (invokeBody p (TypeLoadBytes32.body p) [] [.word k]) h
