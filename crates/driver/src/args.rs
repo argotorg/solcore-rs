@@ -45,8 +45,12 @@ pub(crate) struct Args {
     pub(crate) emit_yul: Option<EmitTarget>,
     /// Optional Sonatina IR output target.
     pub(crate) emit_sonatina: Option<EmitTarget>,
+    /// Optional EVM creation bytecode output target.
+    pub(crate) emit_evm: Option<EmitTarget>,
     /// Optional top-level Yul object selection for strict-assembly output.
     pub(crate) emit_yul_object: Option<String>,
+    /// Optional top-level object selection for EVM bytecode output.
+    pub(crate) emit_evm_object: Option<String>,
     /// Resource limits used by monomorphization and partial evaluation.
     pub(crate) specialize_options: specialize::SpecializeOptions,
 }
@@ -113,7 +117,9 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
     let mut emit_hull = None;
     let mut emit_yul = None;
     let mut emit_sonatina = None;
+    let mut emit_evm = None;
     let mut emit_yul_object = None;
+    let mut emit_evm_object = None;
     let mut specialize_options = specialize::SpecializeOptions::default();
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
@@ -144,6 +150,13 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
                     return Err("--emit-sonatina= requires FILE".to_owned());
                 }
                 emit_sonatina = Some(EmitTarget::File(PathBuf::from(value)));
+                continue;
+            }
+            if let Some(value) = strip_os_prefix(&arg, "--emit-evm=") {
+                if value.as_os_str().is_empty() {
+                    return Err("--emit-evm= requires FILE".to_owned());
+                }
+                emit_evm = Some(EmitTarget::File(PathBuf::from(value)));
                 continue;
             }
             if let Some(value) = strip_os_prefix(&arg, "--root=") {
@@ -246,6 +259,13 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
             Some("--emit-sonatina") => {
                 emit_sonatina = Some(EmitTarget::Stdout);
             }
+            Some("--emit-evm") => {
+                emit_evm = Some(EmitTarget::Stdout);
+            }
+            Some("--emit-evm-object") => {
+                let value = next_string_option_value(&mut iter, "--emit-evm-object", "NAME")?;
+                emit_evm_object = Some(value);
+            }
             Some("--emit-yul-object") => {
                 let value = next_string_option_value(&mut iter, "--emit-yul-object", "NAME")?;
                 emit_yul_object = Some(value);
@@ -278,6 +298,13 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
                     return Err("--emit-yul-object= requires NAME".to_owned());
                 }
                 emit_yul_object = Some(value.to_owned());
+            }
+            Some(arg) if arg.starts_with("--emit-evm-object=") => {
+                let value = &arg["--emit-evm-object=".len()..];
+                if value.is_empty() {
+                    return Err("--emit-evm-object= requires NAME".to_owned());
+                }
+                emit_evm_object = Some(value.to_owned());
             }
             Some(arg) if arg.starts_with("--pe-fuel=") => {
                 specialize_options.eval_fuel =
@@ -343,6 +370,13 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
                 }
                 emit_sonatina = Some(EmitTarget::File(PathBuf::from(value)));
             }
+            Some(arg) if arg.starts_with("--emit-evm=") => {
+                let value = &arg["--emit-evm=".len()..];
+                if value.is_empty() {
+                    return Err("--emit-evm= requires FILE".to_owned());
+                }
+                emit_evm = Some(EmitTarget::File(PathBuf::from(value)));
+            }
             Some(arg) if arg.starts_with("--root=") => {
                 let value = &arg["--root=".len()..];
                 if value.is_empty() {
@@ -400,6 +434,9 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
     if emit_yul_object.is_some() && emit_yul.is_none() {
         return Err("--emit-yul-object requires --emit-yul".to_owned());
     }
+    if emit_evm_object.is_some() && emit_evm.is_none() {
+        return Err("--emit-evm-object requires --emit-evm".to_owned());
+    }
     Ok(ParsedArgs::Run(Box::new(Args {
         input,
         main_root,
@@ -416,7 +453,9 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
         emit_hull,
         emit_yul,
         emit_sonatina,
+        emit_evm,
         emit_yul_object,
+        emit_evm_object,
         specialize_options,
     })))
 }
@@ -632,7 +671,9 @@ Options:
   --emit-hull[=FILE]                 Emit Hull to stdout or FILE
   --emit-yul[=FILE]                  Emit Yul strict assembly to stdout or FILE
   --emit-sonatina[=FILE]             Emit Sonatina IR to stdout or FILE
+  --emit-evm[=FILE]                  Emit EVM creation bytecode as 0x-prefixed hex to stdout or FILE
   --emit-yul-object NAME             Select one top-level Yul object for --emit-yul
+  --emit-evm-object NAME             Select one top-level object for --emit-evm
   --pe-fuel N                        Set partial-evaluation total work fuel (default: 8192)
   --pe-depth N                       Set specialization/evaluator depth (default: 128)
   --pe-max-instantiations N          Set specialization instance limit (default: 2048)
