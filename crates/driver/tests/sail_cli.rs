@@ -1302,6 +1302,98 @@ contract Bank {
     }
 }
 
+/// Writes `source` as `module.sol` and a `main.sol` that imports it alone,
+/// and checks that each of `names` is written from `main.sol` as it is with
+/// `module.sol` as the entry. `main.sol` imports no std module, so an alias
+/// of `module.sol` naming std's or its own types expands only in its own
+/// module's scope.
+fn check_imported_module_writes(module: &str, source: &str, names: &[&str]) {
+    let dir = tempfile::tempdir().unwrap();
+    let own_entry = dir.path().join(format!("{module}.sol"));
+    fs::write(&own_entry, source).unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(&entry, format!("pragma solcore;\nimport {module};\n")).unwrap();
+    let docs = emit_sail_documents(&entry);
+    check_sail_documents(&docs, None);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    let own: Value =
+        serde_json::from_str(&emit_sail_documents(&own_entry)["main.sail.json"]).unwrap();
+    for name in names {
+        let written = sail_function(&main, name);
+        assert!(written["body"].is_array(), "{name}: {}", written["refused"]);
+        assert_eq!(written, sail_function(&own, name), "{name}");
+    }
+}
+
+#[test]
+fn an_imported_module_expands_a_proxy_alias_in_its_own_scope() {
+    // tests/e2e/abi-tuple-selector's `tupleSelector`: `Descriptor` names
+    // std.dispatch's `Method` and the module's own `F` and `Wrapped`.
+    check_imported_module_writes(
+        "pair",
+        "pragma solcore;
+import * from std;
+import * from std.dispatch;
+enum F {}
+impl SigString<F> {
+    function sigStr(p: Proxy<F>) returns (string) { return \"f\"; }
+}
+type Wrapped = TupleValue<(uint256, uint256)>;
+type Descriptor = Method<F, NonPayable, Wrapped, uint256, function (Wrapped) returns (uint256)>;
+contract Pair {
+    function tupleSelector() public returns (bytes4) { return Selector.compute(@Descriptor); }
+}
+",
+        &["main:pair.Pair.tupleSelector"],
+    );
+}
+
+#[test]
+fn an_imported_module_expands_a_proxy_alias_argument_in_its_own_scope() {
+    // tests/e2e/abi-method-fields's `descriptors`: the alias's proxy is a
+    // generic function's argument.
+    check_imported_module_writes(
+        "fields",
+        "pragma solcore;
+import * from std;
+import * from std.dispatch;
+enum O {}
+impl SigString<O> {
+    function sigStr(p: Proxy<O>) returns (string) { return \"o\"; }
+}
+type D = Method<O, NonPayable, uint256, uint256, function (uint256) returns (uint256)>;
+function selectorFor<t>(p: Proxy<t>) returns (word) where t: Selector {
+    return Typedef.rep(Selector.compute(p));
+}
+contract C {
+    function descriptor() public returns (uint256) { return uint256(selectorFor(@D)); }
+}
+",
+        &["main:fields.C.descriptor"],
+    );
+}
+
+#[test]
+fn an_imported_contract_dispatches_an_alias_parameter_in_its_own_scope() {
+    // tests/e2e/abi-tuple-wire's dispatcher: `PairAlias` names std's `memory`.
+    check_imported_module_writes(
+        "wire",
+        "pragma solcore;
+import * from std;
+import * from std.dispatch;
+type PairAlias = (uint256, memory<string>);
+contract Wire {
+    function aliasArg(x: PairAlias) public returns (uint256) {
+        match (x) {
+            case (a, b) { return a + uint256(strlen(b)); }
+        }
+    }
+}
+",
+        &["main:wire.Wire.$solcore$dispatch$main"],
+    );
+}
+
 fn check_sail_documents(docs: &BTreeMap<String, String>, unresolved: Option<&str>) {
     let docs: BTreeMap<_, _> = docs
         .iter()
