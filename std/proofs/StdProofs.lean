@@ -56,3 +56,4 @@ import StdProofs.Transient
 import StdProofs.Keccak
 import StdProofs.Calls
 import StdProofs.StorageArrays
+import StdProofs.StorageBytes

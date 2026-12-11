@@ -467,21 +467,4 @@ include ext
   solcore_run MapWordBool.Rvalue
 end
 
-/-! `StorageType` at `()`: no slots, so `load` returns `()` and `store` leaves the state. -/
-solcore_prepare Sol.Std.StorageGeneric.«impl#StorageType<()>».load.definition as UnitType.Load
-solcore_prepare Sol.Std.StorageGeneric.«impl#StorageType<()>».store.definition as UnitType.Store
-
-section
-variable {p : Program} (ext : Sol.Std.program.Extends p)
-include ext
-
-@[solcore_law] theorem UnitType.Load.law (k : Word) (h : Heap) :
-    CallOutcome (invokeBody p (UnitType.Load.body p) [] [.word k]) h (.ok .unit) h.evm := by
-  solcore_run UnitType.Load
-
-@[solcore_law] theorem UnitType.Store.law (k : Word) (h : Heap) :
-    CallOutcome (invokeBody p (UnitType.Store.body p) [] [.word k, .unit]) h (.ok .unit) h.evm := by
-  solcore_run UnitType.Store
-end
-
 end Solcore.Prove.StdLaws

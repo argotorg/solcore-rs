@@ -106,3 +106,4 @@ A mapping passed by its storage reference, `solcore_mapping`'s `Load`, is tested
 token, with a `bool` leaf in its stored `Pausable`, in `tests/proofs/playground-extensions`.
 `Option<address>`'s derived laws, as mapping entries, are tested on mini-nft's MiniNFT in
 `tests/proofs/playground-mini-nft`.
+`StorageArrays` and `StorageBytes` hold storage arrays of one-slot elements, mappings' reads, short storage strings and bytes and `memref` at `uint256`, tested in `StdProofsTest/TStorage.lean`, and `solcore_storage_generic_fns` gives `storeGeneric` and `loadGeneric` at a data type, tested on LightSwitch's `Switch` in `tests/proofs/playground-derived`.

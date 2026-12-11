@@ -621,4 +621,183 @@ elab_rules : command
           $(← tree.result) $(← tree.state h) := by (simp only [storageRef]; $tac:tactic)))
     rememberDerived e ((← getCurrNamespace) ++ name.getId)
 
+/-! `StorageType` at `()`, pairs and `sum`, and `storeGeneric`/`loadGeneric`. `StorageType` takes a
+raw slot word and has impls at `()`, `word`, `uint256`, `bytes32`, `address`, pairs and `sum`, with
+the layout of `CanStore`. `solcore_storage_type_laws at T as N` proves each pair and sum node of `T`
+(built from `()`, `word`, `uint256`, `address`, pairs and `sum`), children first, as
+`solcore_storage_generic` does: `N.TypeLoad.law`, and `N.TypeStore.law` per choice of sum
+alternatives. `solcore_storage_generic_fns X as N` does so at the `Generic` representation of a
+data type `X` with derived storage laws (`solcore_storage_derived`, run first), and proves
+`storeGeneric` and `loadGeneric` at `X` in `X`'s own values: `N.StoreGeneric.law` per constructor
+and choice, and `N.LoadGeneric.law`. -/
+
+solcore_prepare Sol.Std.StorageGeneric.«impl#StorageType<()>».load.definition as UnitType.Load
+solcore_prepare Sol.Std.StorageGeneric.«impl#StorageType<()>».store.definition as UnitType.Store
+
+section
+variable {p : Program} (ext : Sol.Std.program.Extends p)
+include ext
+
+/-- `StorageType<()>.load` returns `()` and reads nothing. -/
+@[solcore_law] theorem UnitType.Load.law (k : Word) (h : Heap) :
+    CallOutcome (invokeBody p (UnitType.Load.body p) [] [.word k]) h (.ok .unit) h.evm := by
+  solcore_run UnitType.Load
+
+/-- `StorageType<()>.store` leaves the state. -/
+@[solcore_law] theorem UnitType.Store.law (k : Word) (h : Heap) :
+    CallOutcome (invokeBody p (UnitType.Store.body p) [] [.word k, .unit]) h (.ok .unit) h.evm := by
+  solcore_run UnitType.Store
+end
+
+/-- The `StorageType` impl at a node; `bool` and data types have none. -/
+private def typeImplOf? : Shape → Option Name
+  | .leaf _ _ .unit => some `Sol.Std.StorageGeneric.«impl#StorageType<()>»
+  | .leaf _ _ .word => some `Sol.Std.std.«impl#StorageType<word>»
+  | .leaf _ _ .uint => some `Sol.Std.std.«impl#StorageType<uint256>»
+  | .leaf _ _ .address => some `Sol.Std.std.«impl#StorageType<address>»
+  | .leaf _ _ .bool => none
+  | .pair .. => some `Sol.Std.StorageGeneric.«impl#StorageType<($0,$1)>»
+  | .sum .. => some `Sol.Std.StorageGeneric.«impl#StorageType<sum($0,$1)>»
+  | .data .. => none
+
+mutual
+/-- The impl evidence a `StorageType` node's impl takes, in its `where` order: for a pair the first
+component's `StorageType` and size and the second's `StorageType`, for a sum both. -/
+private partial def typeChildren (base label : Ident) : Shape → CommandElabM (Array Term)
+  | .pair _ _ a b => do
+    let size ← layoutFor base (child label `LeftSize) a.type
+    return #[← typeEvidenceOf base (child label `Left) a, ← `(Layout.member $(child size `layout)),
+      ← typeEvidenceOf base (child label `Right) b]
+  | .sum _ _ f g => return #[← typeEvidenceOf base (child label `Left) f, ← typeEvidenceOf base (child label `Right) g]
+  | _ => return #[]
+
+/-- The `StorageType` evidence of a node. -/
+private partial def typeEvidenceOf (base label : Ident) (s : Shape) : CommandElabM Term := do
+  let some impl := typeImplOf? s | throwError "no StorageType impl at{indentExpr s.type}"
+  let sig := mkIdent (impl ++ `signature)
+  match s with
+  | .pair _ _ a b | .sum _ _ a b => `(discharge $sig [$(a.ty), $(b.ty)] [$(← typeChildren base label s),*])
+  | _ => `(discharge $sig [] [])
+end
+
+/-- Prepare and prove a `StorageType` node after its children. -/
+private partial def prepareTypeNode (base label : Ident) (s : Shape) (done : Array Expr) :
+    CommandElabM (Array Expr) := do
+  let (a, b) ← match s with
+    | .pair _ _ a b | .sum _ _ a b => pure (a, b)
+    | .leaf .. => do
+      if (typeImplOf? s).isNone then throwError "no StorageType impl at{indentExpr s.type}"
+      return done
+    | .data .. => throwError "no StorageType impl at the data type{indentExpr s.type}"
+  let done ← prepareTypeNode base (child label `Left) a done
+  let done ← prepareTypeNode base (child label `Right) b done
+  if done.contains s.type then return done
+  let some impl := typeImplOf? s | throwError "no StorageType impl at{indentExpr s.type}"
+  let types ← `([$(a.ty), $(b.ty)])
+  let kids ← typeChildren base label s
+  let load := child label `TypeLoad
+  let store := child label `TypeStore
+  elabCommand (← `(solcore_prepare $(mkIdent (impl ++ `load ++ `definition)):ident as $load in $base
+    at $types with evidenceDictionary [$kids,*]))
+  elabCommand (← `(solcore_prepare $(mkIdent (impl ++ `store ++ `definition)):ident as $store in $base
+    at $types with evidenceDictionary [$kids,*]))
+  let k := mkIdent `k
+  let h := mkIdent `h
+  let tree ← loadTree h s k #[] fun v gs => pure (.leaf v gs)
+  let conds := tree.conditions.foldl (fun acc c => if acc.any (·.raw.structEq c.raw) then acc else acc.push c) #[]
+  let names := (List.range conds.size).toArray.map fun i => mkIdent (Name.mkSimple s!"c{i}")
+  let mut extras : Array Term := #[]
+  if tree.guarded then
+    extras := extras ++ #[← `(guardedResult), ← `(guardedState), ← `(AddressClean)]
+  let mut tac ← `(tactic| solcore_run $load:ident [$(← lemmas (extras ++ names.map (⟨·.raw⟩))),*])
+  for (c, n) in (conds.zip names).reverse do
+    tac ← `(tactic| (by_cases $n:ident : $c <;> $tac))
+  elabCommand (← `(@[solcore_law] theorem $(child load `law) {p : Program} (ext : Program.Extends $base p)
+      ($k : Word) ($h : Heap) : CallOutcome (invokeBody p ($(child load `body) p) $(child load `evidence) [.word $k]) $h
+        $(← tree.result) $(← tree.state h) := by $tac:tactic))
+  let alts ← (alternatives s k).run' 0
+  for alt in alts do
+    let suffix := if alts.size == 1 then `law else Name.mkSimple ("law_" ++ "_".intercalate alt.path)
+    let state ← alt.writes.foldlM (fun st (slot, w) => `(Evm.sstore $slot $w $st)) (← `(($h).evm))
+    let binders ← binders alt
+    elabCommand (← `(@[solcore_law] theorem $(child store suffix) {p : Program} (ext : Program.Extends $base p)
+        ($k : Word) $binders* ($h : Heap) :
+        CallOutcome (invokeBody p ($(child store `body) p) $(child store `evidence) [.word $k, $(alt.value)]) $h
+          (.ok .unit) $state := by solcore_run $store:ident))
+  return done.push s.type
+
+syntax "solcore_storage_type_laws " "at " term " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_storage_type_laws at $ty as $name $[in $base]?) => do
+    let base := base.getD (mkIdent ``Sol.Std.program)
+    let e ← liftTermElabM do
+      let t ← Term.elabTermAndSynthesize ty (some (mkConst ``TypeSystem.Ty))
+      Tactic.loadedTerm (← instantiateMVars t)
+    let s ← shapeOf e
+    if s matches .leaf .. then throwErrorAt ty "a leaf's StorageType laws are std's own"
+    discard <| prepareTypeNode base name s #[]
+
+-- A pair of a word and a `sum` of an address and `()`: two nodes, a tag test and an address check.
+solcore_storage_type_laws at (TypeSystem.Ty.product (TypeSystem.Ty.constructor (.builtin .word))
+  (sumType addressTy TypeSystem.Ty.unit)) as WordAndOption
+
+syntax "solcore_storage_generic_fns " solcore_storage_type " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_storage_generic_fns $ty as $name $[in $base]?) => do
+    let e ← liftTermElabM (storageType ty)
+    let some (adt, args, rep) ← derivedStorage? e | throwErrorAt ty "{e} has no derived storage impls"
+    let some label ← derivedLabel? e |
+      throwErrorAt ty "no derived storage laws for{indentExpr e}\nrun `solcore_storage_derived` for it first"
+    let base ← match base with
+      | some b => pure b
+      | none => do
+        let libs := (Load.libraries.getState (← getEnv)).filter (·.namespaceName.isPrefixOf adt)
+        let some lib := libs.toList.mergeSort (fun a b => b.namespaceName.isPrefixOf a.namespaceName) |>.head?
+          | throwErrorAt ty "no loaded library owns {adt}"
+        pure (mkIdent lib.program)
+    let s ← shapeOf rep
+    let ctors ← (← dataConstructors adt args).mapM fun (n, tys) => do
+      return (⟨n, ← tys.toList.mapM shapeOf⟩ : Ctor)
+    let labelId := mkIdent label
+    discard <| prepareTypeNode base (child name `Rep) s #[]
+    let repEv ← typeEvidenceOf base (child name `Rep) s
+    let T ← termOf e
+    let R := s.ty
+    let genericEv ← `(discharge $(mkIdent (adt ++ `«impl#Generic» ++ `signature)) [$(← args.mapM termOf),*] [])
+    let storeG := child name `StoreGeneric
+    let loadG := child name `LoadGeneric
+    elabCommand (← `(solcore_prepare Sol.Std.StorageGeneric.storeGeneric.definition as $storeG in $base
+      at [$T, $R] with evidenceDictionary [$genericEv, $repEv]))
+    elabCommand (← `(solcore_prepare Sol.Std.StorageGeneric.loadGeneric.definition as $loadG in $base
+      at [$T, $R] with evidenceDictionary [$genericEv, $repEv]))
+    let k := mkIdent `k
+    let h := mkIdent `h
+    let alts ← (alternatives s k).run' 0
+    for alt in alts do
+      let (c, rest, v) ← ctorValue labelId ctors alt.path (alt.vars.toList.map (⟨·.raw⟩))
+      let suffix := if alts.size == 1 then `law else Name.mkSimple ("law_" ++ "_".intercalate (c.name :: rest))
+      let state ← alt.writes.foldlM (fun st (slot, w) => `(Evm.sstore $slot $w $st)) (← `(($h).evm))
+      let binders ← binders alt
+      elabCommand (← `(@[solcore_law] theorem $(child storeG suffix) {p : Program} (ext : Program.Extends $base p)
+          ($k : Word) $binders* ($h : Heap) :
+          CallOutcome (applyFunction p $(child storeG `instantiation) $(child storeG `evidence) [.word $k, $v]) $h
+            (.ok .unit) $state := by solcore_run $storeG:ident))
+    let tree ← loadPaths h s k #[] #[] #[] fun path words guards => do
+      let (_, _, v) ← ctorValue labelId ctors path.toList words.toList
+      return .leaf v guards
+    let conds := tree.conditions.foldl (fun acc c => if acc.any (·.raw.structEq c.raw) then acc else acc.push c) #[]
+    let names := (List.range conds.size).toArray.map fun i => mkIdent (Name.mkSimple s!"c{i}")
+    let mut extras : Array Term := #[]
+    if tree.guarded then
+      extras := extras ++ #[← `(guardedResult), ← `(guardedState), ← `(AddressClean)]
+    let mut tac ← `(tactic| solcore_run $loadG:ident [$(← lemmas (extras ++ names.map (⟨·.raw⟩))),*])
+    for (c, n) in (conds.zip names).reverse do
+      tac ← `(tactic| (by_cases $n:ident : $c <;> $tac))
+    elabCommand (← `(@[solcore_law] theorem $(child loadG `law) {p : Program} (ext : Program.Extends $base p)
+        ($k : Word) ($h : Heap) :
+        CallOutcome (applyFunction p $(child loadG `instantiation) $(child loadG `evidence) [.word $k]) $h
+          $(← tree.result) $(← tree.state h) := by $tac:tactic))
+
 end Solcore.Prove.StdLaws
