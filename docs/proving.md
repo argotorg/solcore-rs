@@ -12,7 +12,8 @@ You need a built `solcore`, a checkout of solcore-lean at the commit in
 
 1. Write the contract in `src/`.
 2. Run `solcore prove`: it compiles the contract and writes a Lean project that loads it.
-3. For each method, prove a **law** (its outcome from any heap) with `solcore_run`.
+3. For each method, prove a **law** (its outcome from any heap) with `solcore_run`. A loop
+   gets a law of its own (`solcore_loop`).
 4. Project each law to a **result** (`Returns` or `Reverts`) with `solcore_result`.
 5. State invariants over the results' final states.
 6. Lift results to **entry theorems** about a whole transaction with `solcore_entry`.
@@ -45,6 +46,10 @@ root:
 export SOLCORE_LEAN=/path/to/solcore-lean
 solcore prove
 ```
+
+Lake records the solcore-lean path in `proofs/lake-manifest.json` at the first build. After
+pointing `SOLCORE_LEAN` elsewhere, remove that file and run `lake build -R` once in `proofs/`;
+otherwise the old checkout stays in use.
 
 `solcore prove` compiles `src/main.sol`, writes `proofs/.solcore/Sol/main.sail.json` and its
 loader `proofs/.solcore/Sol/Main.lean`, copies std's proofs to `proofs/.solcore/StdProofs/`, and
@@ -339,9 +344,60 @@ or `address`, `(uint256)` or `(address)` returning nothing, and `(address, uint2
 
 ## 10. Loops
 
-<!-- TODO(plan U, lane L): `solcore_loop`. -->
-A body with a `for` or `while` loop needs a loop invariant. The command for it, `solcore_loop`,
-is being written; this section will show it on a loop of the example.
+`solcore_run` stops at a `for` or `while` loop. The loop gets a law of its own, proved by
+induction, and the body's run goes on past it by that law. std's `clearStorageSlots` is the
+example, in [`std/proofs/StdProofs/Clear.lean`](../std/proofs/StdProofs/Clear.lean):
+
+```text
+function clearStorageSlots(start: word, count: word) returns (()) {
+    for (let i: word = 0; i < count; i += 1) {
+        sstore(start + i, 0);
+    }
+}
+```
+
+`solcore_loop A as L` names the first loop of the body prepared as `A` (`solcore_loop A 1 as L`
+the second). `L.run p env` is the loop from its condition on, and `L.env l₀ l₁ l₂` its
+environment with the frame's locals (parameters first) at the cell indices `lᵢ`:
+
+```lean
+solcore_prepare Sol.Std.std.clearStorageSlots.definition as Clear
+solcore_loop Clear as ClearLoop
+```
+
+The loop's law holds from any cells: its premises are the frame's reads, and that the counter's
+cell differs from the others. Its conclusion is a `LoopOutcome`. The loop falls through with the
+counter's last value written (`cells.set l₂ …`) and a final state, here `clearFrom`, the slots
+zeroed one by one:
+
+```lean
+theorem clearLoop_law (cells : List Cell) (s : Evm.State) (l₀ l₁ l₂ : Nat) (start count : Word)
+    (atStart : cells[l₀]? = some (cell start)) (atCount : cells[l₁]? = some (cell count))
+    (atI : cells[l₂]? = some (cell Word.zero)) (ne₀ : l₂ ≠ l₀) (ne₁ : l₂ ≠ l₁) :
+    LoopOutcome (ClearLoop.run p (ClearLoop.env l₀ l₁ l₂)) ⟨cells, s⟩ (cells.set l₂ (cell count))
+      (.ok (ClearLoop.context p, .fallthrough (ClearLoop.env l₀ l₁ l₂)))
+      (clearFrom start count.val Word.zero s) := by
+```
+
+Its proof is `evalLoop_induction` with an invariant `Inv k h`: `k` rounds are left, at a heap
+`h` whose counter holds `i`, and the remaining rounds lead to the final state. Two goals remain,
+each one round, and `solcore_step Clear at p [facts]` runs it: `round` (the condition holds and
+the next heap satisfies `Inv k`) and `exit` (at `Inv 0` the condition is false). The steps are in
+solcore-lean's `Solcore/Prove/Tactic/DESIGN.md`, "A loop".
+
+The function's law runs the body to the loop, rewrites the loop by its law and runs on:
+
+```lean
+@[solcore_law] theorem clearSlots_law (start count : Word) (h : Heap) :
+    CallOutcome (applyFunction p Clear.instantiation [] [.word start, .word count]) h (.ok .unit)
+      (clearFrom start count.val Word.zero h.evm) := by
+  solcore_run Clear
+  rw [clearLoop_law ext _ _ _ _ _ start count]
+  · solcore_step Clear at p [List.set]
+  solcore_frame_facts
+```
+
+`solcore_frame_facts` closes the loop law's premises from the frame the run built.
 
 ## 11. Checking
 
