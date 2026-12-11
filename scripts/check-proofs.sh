@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check std's proofs, the std-laws, playground-token, playground-derived, playground-bonus-done,
-# playground-bonus, playground-demo-hooks and playground-vaults tests and the two ERC20 example
-# projects from clean copies.
+# playground-bonus, playground-demo-hooks, playground-vaults and playground-reentrancy tests and the
+# two ERC20 example projects from clean copies.
 #
 # Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [--pinned] [solcore]
 #
@@ -437,6 +437,29 @@ check_playground_vaults() (
     echo "the playground-vaults project and its $count tests built"
 )
 
+# The method theorems of reentrancy's vault, copies of its sources, whose methods pass lambdas to its
+# locks, over std's laws of a closure applied through the prelude's invoke.
+check_playground_reentrancy() (
+    echo 'Checking tests/proofs/playground-reentrancy'
+    project="$root/tests/proofs/playground-reentrancy"
+    scratch="$work/playground-reentrancy"
+    generated="$scratch/proofs/.solcore"
+    log="$scratch/prove.log"
+
+    export_clean "$project" "$scratch"
+    seed_copy "$generated/StdProofs"
+    TIMEFORMAT='clean solcore prove in tests/proofs/playground-reentrancy: %3R s'
+    time { prove || unexpected 'playground-reentrancy project failed'; }
+    check_std_copy
+    test -s "$scratch/proofs/.lake/build/lib/lean/Sol/Main.olean"
+    local test count=0
+    for test in "$project"/proofs/ReentrancyTest/*.lean; do
+        test -s "$scratch/proofs/.lake/build/lib/lean/ReentrancyTest/$(basename -- "$test" .lean).olean"
+        count=$((count + 1))
+    done
+    echo "the playground-reentrancy project and its $count tests built"
+)
+
 check_project() (
     project="$root/examples/$1"
     test_module=$2
@@ -504,6 +527,9 @@ cmp "$root/playground/src/examples/workshop-demo-hooks/ownable.sol" "$root/tests
 # And the playground-vaults project's.
 cmp "$root/playground/src/examples/composition/Vaults.sol" "$root/tests/proofs/playground-vaults/src/Vaults.sol"
 cmp "$root/playground/src/examples/composition/engine.sol" "$root/tests/proofs/playground-vaults/src/engine.sol"
+# And the playground-reentrancy project's.
+cmp "$root/playground/src/examples/reentrancy/Vault.sol" "$root/tests/proofs/playground-reentrancy/src/Vault.sol"
+cmp "$root/playground/src/examples/reentrancy/reentrancy.sol" "$root/tests/proofs/playground-reentrancy/src/reentrancy.sol"
 check_std
 check_std_laws
 check_playground_token
@@ -512,6 +538,7 @@ check_playground_bonus_done
 check_playground_bonus
 check_playground_demo_hooks
 check_playground_vaults
+check_playground_reentrancy
 check_project erc20-public Surface
 check_project erc20 Fallback
 echo "all proof checks passed in $((SECONDS - start)) s"

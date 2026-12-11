@@ -100,3 +100,5 @@ So are workshop-bonus's and workshop-demo-hooks' tokens, whose stored hook is
 `Calls` holds `gas`, `staticcall` and `ecrecover`, whose reply is the outside's answer to its
 STATICCALL (`ecrecoverReply`), tested on the playground's composition vaults in
 `tests/proofs/playground-vaults`.
+`Invoke`'s `invokable0.invoke` on a closure, at unit and `uint256`, is tested on the playground's
+reentrancy vault, whose methods pass lambdas to its locks, in `tests/proofs/playground-reentrancy`.
