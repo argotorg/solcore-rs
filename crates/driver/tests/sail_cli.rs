@@ -914,14 +914,35 @@ function spelling() returns (string) { return MethodFields.methodFields(@Choice)
         .iter()
         .find(|f| f["name"] == "main:main.spelling")
         .unwrap();
+    // The compiler's derived `MethodFields<Choice>` is the generated impl
+    // `Choice.impl#MethodFields`, whose one assumption is `MethodFields` of
+    // Choice's field shape and whose `methodFields` spells that shape.
     let evidence = &spelling["body"][0]["value"]["callee"]["evidence"];
-    assert_eq!(evidence["derived"], "MethodFields");
+    assert_eq!(evidence["impl"], "main:types.Choice.impl#MethodFields");
+    assert_eq!(evidence["tyArgs"], serde_json::json!([]));
+    let derived = sail_impl(&main, "main:types.Choice.impl#MethodFields");
     assert_eq!(
-        evidence["pred"],
+        derived["head"],
         serde_json::json!({
             "trait":"std:dispatch.MethodFields", "main":{"adt":"main:types.Choice","args":[]}, "args":[]
         })
     );
+    assert_eq!(
+        derived["origin"]["generated"],
+        serde_json::json!({"kind": "DerivedMethodFields", "from": "main:types.Choice"})
+    );
+    let method = sail_function(&main, "main:types.Choice.impl#MethodFields.methodFields");
+    let delegated = &method["body"][0]["value"];
+    assert_eq!(delegated["callee"]["method"], "methodFields");
+    assert_eq!(
+        delegated["callee"]["evidence"],
+        serde_json::json!({"given": 0})
+    );
+    assert_eq!(
+        derived["preds"][0]["main"],
+        delegated["args"][0]["ty"]["args"][0]
+    );
+    check_sail_documents(&docs, None);
     let shape = &evidence["sub"][0];
     assert_eq!(shape["impl"], "std:dispatch.impl#MethodFields<sum($0,$1)>");
     assert_eq!(

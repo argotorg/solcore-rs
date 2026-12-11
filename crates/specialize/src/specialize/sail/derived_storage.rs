@@ -15,13 +15,13 @@ fn storage_adt<'db>(kind: &DerivedClauseKind<'db>) -> Option<DefId<'db>> {
     }
 }
 
-/// A method of a derived storage impl at the impl's head.
-struct Method<'db> {
-    name: String,
-    params: Vec<(String, Ty<'db>)>,
-    ret: Ty<'db>,
+/// A method of a derived impl at the impl's head.
+pub(super) struct Method<'db> {
+    pub(super) name: String,
+    pub(super) params: Vec<(String, Ty<'db>)>,
+    pub(super) ret: Ty<'db>,
     /// The method's own assumptions, after the impl's.
-    own: Vec<Pred<'db>>,
+    pub(super) own: Vec<Pred<'db>>,
 }
 
 /// What a derived storage body delegates through.
@@ -196,8 +196,9 @@ impl<'db> Writer<'db> {
         }
     }
 
-    /// The methods of the head's trait at the head, in the trait's order.
-    fn derived_storage_methods(&self, head: Pred<'db>) -> R<Vec<Method<'db>>> {
+    /// The methods of the head's trait at the head, in the trait's order (also
+    /// the derived `MethodFields` impl's).
+    pub(super) fn derived_storage_methods(&self, head: Pred<'db>) -> R<Vec<Method<'db>>> {
         let db = self.db();
         let PredKind::InClass {
             class: ClassId::User(class),

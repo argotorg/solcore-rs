@@ -48,6 +48,7 @@ use std::{
 };
 
 mod collections;
+mod derived_method_fields;
 mod derived_storage;
 mod generic;
 mod legacy_storage;
@@ -423,6 +424,7 @@ impl<'db> Writer<'db> {
         }
         self.generic_instances(module, sections);
         self.derived_storage_instances(module, sections);
+        self.derived_method_fields_instances(module, sections);
         sections.written += self.accessors.len();
         sections
             .functions
@@ -1777,6 +1779,12 @@ impl<'a, 'db> BodyEvidence<'a, 'db> {
                 if let Some(proof) = self
                     .w
                     .derived_storage_evidence(kind, *pred, || self.evidences(sub_evidence))
+                {
+                    return proof;
+                }
+                if let Some(proof) = self
+                    .w
+                    .derived_method_fields_evidence(kind, *pred, || self.evidences(sub_evidence))
                 {
                     return proof;
                 }
