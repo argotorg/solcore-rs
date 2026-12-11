@@ -1,7 +1,9 @@
 import StdProofs.ABI.Attribs
 import StdProofs.ABI.Words
+import StdProofs.ABI.Encoding
 
-/-! Plan T, lane A: `ABIAttribs` composed at nested types and the one-word codecs. -/
+/-! Plan T, lane A: `ABIAttribs` composed at nested types, the one-word codecs, encoders composed at
+nested types, and calldata arrays' head checks. -/
 
 namespace Solcore.Prove.StdProofsTest.TABI
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
@@ -18,6 +20,12 @@ solcore_abi_attribs_pair UintAttribs UintStringSum as UintSumAttribs
 solcore_abi_attribs_tuple_value NestedAttribs using NestedTuple as NestedValue
 solcore_abi_element_pair UintBoolAttribs StringAttribs using NestedTuple as NestedElement
 solcore_abi_attribs_calldata Bytes32DynArrayAttribs as CalldataBytes32DynArray
+
+-- Encoders compose at a project's type: `((uint256, bool), memory<string>)` and its tuple.
+solcore_abi_attribs_pair UintBoolAttribs MemoryStringAttribs as NestedMemoryAttribs
+solcore_abi_attribs_tuple NestedMemoryAttribs as NestedMemoryTuple
+solcore_abi_encode_pair UintBoolEnc MemoryStringEnc from NestedMemoryAttribs as NestedMemoryEnc
+solcore_abi_encode_tuple NestedMemoryEnc from NestedMemoryTuple as NestedMemoryTupleEnc
 
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
@@ -71,5 +79,32 @@ example (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + 32 ≤ (Evm.cal
   have bytes : errorBytes dirtyBool = [0x05, 0x57, 0xdb, 0xbf] := by decide +kernel
   have dirty : ¬ BoolClean (Word.ofNatModulo 2) := by decide
   simpa only [two, guardedResult, guardedState, decide_eq_false dirty, bytes, Bool.false_eq_true, if_false] using law
+
+-- A static tuple encodes in place: `uint256` at the head, `bool` one word on.
+example (w base off tail : Word) (b : Bool) (s : Evm.State) :
+    UintBoolTupleEnc.run (w, b) base off tail s =
+      (tail, UnitABI.storeAt (UnitABI.storeAt s (base.add off).val w)
+        (base.add (off.add (Word.ofNatModulo 32))).val (flagWord b)) := rfl
+
+-- A dynamic tuple writes its offset at the head and encodes at `tail`, its own tail two words on.
+example (w src base off tail : Word) (s : Evm.State) :
+    UintMemoryStringTupleEnc.run (w, src) base off tail s =
+      bytesLikeRun src tail (Word.zero.add (Word.ofNatModulo 32)) (tail.add (Word.ofNatModulo 64))
+        (UnitABI.storeAt (UnitABI.storeAt s (base.add off).val (tail.sub base)) (tail.add Word.zero).val w) := rfl
+
+-- Its law, from the command.
+example (x : NestedMemoryTupleEnc.Val) (base off tail : Word) (h : Heap)
+    (fits : NestedMemoryTupleEnc.fits x base off tail h.evm) :
+    CallOutcome (invokeBody p (NestedMemoryTupleEnc.body p) NestedMemoryTupleEnc.evidence
+      [NestedMemoryTupleEnc.value x, .word base, .word off, .word tail]) h
+      (.ok (.word (NestedMemoryTupleEnc.run x base off tail h.evm).1)) (NestedMemoryTupleEnc.run x base off tail h.evm).2 :=
+  NestedMemoryTupleEnc.law ext x base off tail h fits
+
+-- An array head whose `length * 32` wraps a word reverts with `truncatedSelector`.
+example (ptr : Word) (h : Heap) :
+    CallOutcome (applyFunction p CheckArrayHead.instantiation CheckArrayHead.evidence
+      [calldataReader ptr, .word Word.maximum, .word (Word.ofNatModulo 32)]) h
+      (selectorFault truncatedSelector) (selectorState truncatedSelector h.evm) :=
+  checkArrayHead_wraps ext ptr Word.maximum (Word.ofNatModulo 32) h (by decide) (by decide)
 
 end Solcore.Prove.StdProofsTest.TABI
