@@ -179,10 +179,12 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
       room ← proveRoom space
       if room.isNone then
         inputs := inputs.push (`outputSpace, space)
+        let lemma := match (entered r[6]!).getAppFn.constName? with
+          | some f => m!"`freePtr ({.ofConstName f} s ..) = freePtr s` for `{.ofConstName f}`"
+          | none => m!"`freePtr (f s ..) = freePtr s` for the definition `f` of the final state"
         logInfoAt spec m!"the result's encoding needs room in memory, and {space} was not shown: \
-          the entry theorem takes it as the premise `outputSpace`. To drop it, prove that the final \
-          state keeps the free memory pointer, as `freePtr (f s ..) = freePtr s` for the definition \
-          `f` of the final state, and tag it `@[solcore_entry_memory]`"
+          the entry theorem takes it as the premise `outputSpace`. To drop it, prove {lemma} \
+          and tag it `@[solcore_entry_memory]`"
     withLocalDeclsDND inputs fun hs => do
       let pre ← exprToSyntax (← atGuard method xs s i)
       let state ← exprToSyntax s
