@@ -52,6 +52,21 @@ solcore-rs `std/proofs/StdProofs/Clear.lean` is the example to copy.
 
 `read_prefix` and `write_prefix` read and write a local below any append of cells.
 
+How to use, in a body's law (as `clearSlots_law` in `Clear.lean`):
+
+```lean
+  solcore_run A                            -- stops at the loop, whatever cells it reached
+  rw [loop_law ext _ _ _ _ _ start count]  -- rewrites the loop; cells and indices unify
+  · solcore_step A at p [List.set]         -- runs the body on to its end
+  solcore_frame_facts                      -- closes the law's reads and distinct indices
+```
+
+`Tactic/Loop.lean` is not imported by `Solcore.Prove.Tactic`; import it where a loop is proved.
+A proofs project (std's `std/proofs` included) finds solcore-lean through
+`lake-manifest.json`, which records the directory `SOLCORE_LEAN` named when the manifest was
+written: after pointing `SOLCORE_LEAN` at another checkout, change the manifest's `dir` (or
+remove the file and run `lake build -R` once), or Lake keeps building against the old one.
+
 ## Values and strings
 
 `Tactic/Values.lean` builds values and evidence from a loaded library's ids: `wrapped` and
