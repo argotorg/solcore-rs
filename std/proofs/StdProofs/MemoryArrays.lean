@@ -1,4 +1,5 @@
 import StdProofs.Memory
+import StdProofs.WordHelpers
 
 /-! Memory arrays of words, `memory(DynArray(t))` for a one-word `t`, laid out as `HoldsWords`
 says: allocation (`allocateDynamicArray`, `newArrayP`, `newArray`, `arrayLitNew`), the checked
@@ -37,8 +38,6 @@ theorem memRef_constructed (t : TypeSystem.Ty) (a : Word) :
     storageRef Sol.Std.std.memref.id t a = .constructed ⟨⟨Sol.Std.std.memref.id, 0⟩,
       [(⟨Sol.Std.std.memref.id, 0⟩, t)], [.word], TypeSystem.Ty.nominal Sol.Std.std.memref.id [t]⟩ [.word a] := rfl
 
-/-- Solidity's panic code of an index or slice bound outside an array. -/
-def boundsCode := Word.ofNatModulo 0x32
 /-- An index check's outcome: `v` inside the array, else `Panic(0x32)`. -/
 def indexResult (inside : Bool) (v : Value) : Except Stop Value :=
   if inside then .ok v else .error (.fault (.halted (.revert (panicBytes boundsCode))))
