@@ -1,7 +1,8 @@
 import StdProofs.StorageArrays
+import StdProofs.StorageBytes
 
-/-! Plan T, lane K: storage arrays at a type the project names, and the laws std's proofs give at
-std's own element types, keys and values. -/
+/-! Plan T, lane K: storage arrays at a type the project names, the laws std's proofs give at
+std's own element types, keys and values, and short storage strings. -/
 
 namespace Solcore.Prove.StdProofsTest.TStorage
 open StdLaws SourceSemantics Dynamic Eval
@@ -40,6 +41,19 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (m key : Word) (h : Heap
       (.ok (.bool (decide (h.evm.storage (mapSlot m key) ≠ Word.zero)))) (hashMemory m key h.evm) :=
   MapUintBool.Rvalue.law ext m key h
 
+-- `StorageType` at a `sum` of two words and `()`: a tag test, and a write per alternative.
+solcore_storage_type_laws at (sumType (TypeSystem.Ty.product (.constructor (.builtin .word)) uintTy) TypeSystem.Ty.unit)
+  as PairOrUnit
+
+example {p : Program} (ext : Sol.Std.program.Extends p) (k : Word) (h : Heap) :
+    CallOutcome (invokeBody p (PairOrUnit.TypeStore.body p) PairOrUnit.TypeStore.evidence
+      [.word k, inrValue (TypeSystem.Ty.product (.constructor (.builtin .word)) uintTy) TypeSystem.Ty.unit .unit]) h
+      (.ok .unit) (Evm.sstore k (Word.ofNatModulo 1) h.evm) :=
+  PairOrUnit.TypeStore.law_inr ext k h
+
+#print axioms PairOrUnit.TypeLoad.law
+#print axioms PairOrUnit.TypeStore.law_inl
+#print axioms WordAndOption.TypeLoad.law
 #print axioms Int8Array.SetLength.law
 #print axioms Int8Array.Pop.law
 #print axioms ArrayWord.Offset.law
@@ -48,5 +62,24 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (m key : Word) (h : Heap
 #print axioms ArrayString.Element.law
 #print axioms MapWordUint.Rvalue.law
 #print axioms UnitType.Store.law
+#print axioms UnitType.Load.law
 #print axioms SizeMemoryBytes.law
+
+-- Writing the empty string to a `storage(string)` zeroes its slot.
+example {p : Program} (ext : Sol.Std.program.Extends p) (k src : Word) (h : Heap)
+    (empty : Evm.readWord h.evm.memory src.val = Word.zero) (fits : src.val + 64 ≤ Core.wordModulus) :
+    CallOutcome (invokeBody p (StoredString.Write.body p) StoredString.Write.evidence
+        [storedAt (.constructor (.builtin .string)) k,
+          Tactic.storageRef Sol.Std.std.memory.id (.constructor (.builtin .string)) src]) h
+      (.ok .unit) (Evm.sstore k Word.zero (UnitABI.grow h.evm (src.val + 32))) := by
+  simpa [shortStored, empty] using StoredString.Write.law ext k src h (by rw [empty]; decide) fits
+
+#print axioms loadBytes_short
+#print axioms storeBytes_short
+#print axioms StoredBytes.Load.law
+#print axioms StoredMemoryString.Store.law
+#print axioms MemrefUint.Store.law
+#print axioms ArrayString.Rvalue.law
+#print axioms ArrayBytes.Push.law
+#print axioms MemoryBytes.Read.law
 end Solcore.Prove.StdProofsTest.TStorage

@@ -171,8 +171,8 @@ elab_rules : command
 
 set_option quotPrecheck false
 local notation "bytes32Ty" => TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id)
-scoped notation "stringTy" => TypeSystem.Ty.constructor (.builtin .string)
-scoped notation "bytesTy" => TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes.id)
+local notation "stringTy" => TypeSystem.Ty.constructor (.builtin .string)
+local notation "bytesTy" => TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes.id)
 
 -- The one-slot sizes of `bytes32`, `string`, `bytes` and their memory references, with their laws.
 solcore_size_leaf Sol.Std.std.«impl#StorageSize<bytes32>» : 1 as SizeBytes32
@@ -220,6 +220,12 @@ solcore_prepare Sol.Std.std.readStorage.definition as ArrayAddress.Read at [addr
   with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(address),address>».signature [] []]
 solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition as ArrayAddress.Load
   at [addressTy] with evidenceDictionary [discharge Sol.Std.std.«impl#StorageCopy<address>».signature [] [], SizeAddress.layout.member]
+solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition as ArrayString.Load
+  at [stringTy] with evidenceDictionary [discharge Sol.Std.std.«impl#StorageCopy<string>».signature [] [], SizeString.layout.member]
+solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition as ArrayBytes.Load
+  at [bytesTy] with evidenceDictionary [discharge Sol.Std.std.«impl#StorageCopy<bytes>».signature [] [], SizeBytes.layout.member]
+solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition as ArrayBytes32.Load
+  at [bytes32Ty] with evidenceDictionary [discharge Sol.Std.std.«impl#StorageCopy<bytes32>».signature [] [], SizeBytes32.layout.member]
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
@@ -373,6 +379,24 @@ address check of the element's word. -/
     CallOutcome (invokeBody p (ArrayAddress.Load.body p) ArrayAddress.Load.evidence [storedAt (arrayType addressTy) k]) h
       (.ok (storedAt (arrayType addressTy) k)) h.evm := by
   solcore_run ArrayAddress.Load
+
+/-- Loading a `storage<array<string>>` field gives its reference. -/
+@[solcore_law] theorem ArrayString.Load.law (k : Word) (h : Heap) :
+    CallOutcome (invokeBody p (ArrayString.Load.body p) ArrayString.Load.evidence [storedAt (arrayType stringTy) k]) h
+      (.ok (storedAt (arrayType stringTy) k)) h.evm := by
+  solcore_run ArrayString.Load
+
+/-- Loading a `storage<array<bytes>>` field gives its reference. -/
+@[solcore_law] theorem ArrayBytes.Load.law (k : Word) (h : Heap) :
+    CallOutcome (invokeBody p (ArrayBytes.Load.body p) ArrayBytes.Load.evidence [storedAt (arrayType bytesTy) k]) h
+      (.ok (storedAt (arrayType bytesTy) k)) h.evm := by
+  solcore_run ArrayBytes.Load
+
+/-- Loading a `storage<array<bytes32>>` field gives its reference. -/
+@[solcore_law] theorem ArrayBytes32.Load.law (k : Word) (h : Heap) :
+    CallOutcome (invokeBody p (ArrayBytes32.Load.body p) ArrayBytes32.Load.evidence [storedAt (arrayType bytes32Ty) k]) h
+      (.ok (storedAt (arrayType bytes32Ty) k)) h.evm := by
+  solcore_run ArrayBytes32.Load
 end
 
 
@@ -465,23 +489,6 @@ include ext
         [.product (storedAt (mapType (TypeSystem.Ty.constructor (.builtin .word)) (TypeSystem.Ty.constructor (.builtin .bool))) m) (Value.word key)]) h
       (.ok (Value.bool (decide (h.evm.storage (mapSlot m key) ≠ Word.zero)))) (hashMemory m key h.evm) := by
   solcore_run MapWordBool.Rvalue
-end
-
-/-! `StorageType` at `()`: no slots, so `load` returns `()` and `store` leaves the state. -/
-solcore_prepare Sol.Std.StorageGeneric.«impl#StorageType<()>».load.definition as UnitType.Load
-solcore_prepare Sol.Std.StorageGeneric.«impl#StorageType<()>».store.definition as UnitType.Store
-
-section
-variable {p : Program} (ext : Sol.Std.program.Extends p)
-include ext
-
-@[solcore_law] theorem UnitType.Load.law (k : Word) (h : Heap) :
-    CallOutcome (invokeBody p (UnitType.Load.body p) [] [.word k]) h (.ok .unit) h.evm := by
-  solcore_run UnitType.Load
-
-@[solcore_law] theorem UnitType.Store.law (k : Word) (h : Heap) :
-    CallOutcome (invokeBody p (UnitType.Store.body p) [] [.word k, .unit]) h (.ok .unit) h.evm := by
-  solcore_run UnitType.Store
 end
 
 end Solcore.Prove.StdLaws
