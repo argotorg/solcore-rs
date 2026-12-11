@@ -106,3 +106,5 @@ A mapping passed by its storage reference, `solcore_mapping`'s `Load`, is tested
 token, with a `bool` leaf in its stored `Pausable`, in `tests/proofs/playground-extensions`.
 `Option<address>`'s derived laws, as mapping entries, are tested on mini-nft's MiniNFT in
 `tests/proofs/playground-mini-nft`.
+`DispatchSignatures` gives dispatch's spellings at every shape and the `Generic` laws of its data
+types, tested in `tests/proofs/std-laws`' `StdProofsTest/TDispatch.lean`.
