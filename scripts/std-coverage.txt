@@ -13,6 +13,7 @@ dispatch.impl#RunDispatch<($0,$1)>.go	solcore_prepare_entry
 dispatch.impl#RunDispatch<()>.go	solcore_prepare_entry
 dispatch.impl#RunDispatch<Method($0,$1,$2,$3,$4)>.go	solcore_prepare_entry
 dispatch.selector_matches	solcore_prepare_entry
+std.rval	solcore_rval
 
 ## compile-time
 signed.impl#Int<int128>.fromInteger
@@ -43,6 +44,5 @@ std.impl#CanWrite<storage(array($0)),storage(array($0))>.write
 std.impl#StorageCopy<array($0)>.copySlot
 std.impl#StorageSize<($0,$1)>.size
 std.newNestedArray
-std.rval
 std.storeArrayLit
 std.toArray
