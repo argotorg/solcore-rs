@@ -4,7 +4,8 @@ import Sol.Main
 /-! dispatch's spellings at composite shapes, with a name type of `Sol.Main`'s `ownable`: two
 methods' selectors, whose arguments are a tuple and a calldata array, and a sum and a memory array
 of tuples, checked against the keccak of their signatures (`cast keccak`); the method's own
-`SigString`; and the `Generic` laws of dispatch's data types at the contract's types. -/
+`SigString`; and the `Generic` laws of dispatch's data types at the contract's types, from
+`solcore_generic` and from the laws at every type argument. -/
 
 namespace Solcore.Prove.StdProofsTest.TDispatch
 open StdLaws StdLaws.Entry SourceSemantics Dynamic Eval
@@ -91,6 +92,20 @@ example {p : Program} (ext : Sol.Main.program.Extends p) (n pay a r fn : Value) 
         [.product n (.product pay (.product a (.product r fn)))]) h
       (.ok (ChangeOwnerGeneric.C n pay a r fn)) h.evm :=
   ⟨ChangeOwnerGeneric.From.law ext n pay a r fn h, ChangeOwnerGeneric.To.law ext n pay a r fn h⟩
+
+/-- The laws at every type argument apply at the contract's own types, over `Sol.Main`'s extensions. -/
+example {p : Program} (ext : Sol.Main.program.Extends p) (n pay a r fn : Value) (fb : Value) (h : Heap) :
+    let name := (ChangeOwner.member).goal.subject
+    let methodTy := TypeSystem.Ty.nominal Sol.Std.dispatch.Method.id [name, nonPayable, addressTy, .unit, .function addressTy .unit]
+    let fallbackTy := TypeSystem.Ty.nominal Sol.Std.dispatch.Fallback.id [nonPayable, .unit, .unit, .function .unit .unit]
+    let m := methodValue name nonPayable addressTy .unit (.function addressTy .unit) n pay a r fn
+    CallOutcome (invokeBody p (contractFromBody p methodTy fallbackTy) [] [contractValue methodTy fallbackTy m fb]) h
+      (.ok (.product m fb)) h.evm ∧
+    CallOutcome (invokeBody p (methodFromBody p name nonPayable addressTy .unit (.function addressTy .unit)) [] [m]) h
+      (.ok (.product n (.product pay (.product a (.product r fn))))) h.evm := by
+  obtain ⟨tail, rfl⟩ := Tactic.exists_tail ext
+  exact ⟨contractFrom_law (by solcore_extension) _ _ rfl rfl _ _ h,
+    methodFrom_law (by solcore_extension) _ _ _ _ _ rfl rfl _ _ _ _ _ h⟩
 
 #print axioms TupleArraySelector.law
 #print axioms SumArraySelector.law
