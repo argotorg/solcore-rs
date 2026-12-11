@@ -113,3 +113,4 @@ are commands a project runs at its own types, as `StdProofsTest/TQ.lean` does.
 `DispatchSignatures` gives dispatch's spellings at every shape and the `Generic` laws of its data
 types, tested in `tests/proofs/std-laws`' `StdProofsTest/TDispatch.lean`.
 `std.signed`'s `int8` to `int256` have their laws from `solcore_signed_base` and `solcore_signed`, one line per width, in `StdProofs/Signed.lean`.
+`ABI/MemoryReader`'s `solcore_abi_memory_reader` and `solcore_abi_memory_word_decode` decode at std's `MemoryWordReader`, used in `WidthsMemory` at `uint8` to `uint128` and `int8` to `int256`, and `solcore_signed_shifts` gives the signed shifts at the amounts `uint8` to `uint128`.
