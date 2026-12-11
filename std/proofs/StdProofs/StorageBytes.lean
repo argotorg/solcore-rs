@@ -82,12 +82,12 @@ theorem shortLoadState_length (k : Word) (s : Evm.State) (above : 96 ≤ (freePt
   rw [Evm.readWord_writeWord_disjoint _ _ _ _ (.inr (by omega)),
     Evm.readWord_writeWord_disjoint _ _ _ _ (.inl (by rw [add32_val _ fits]; omega)), Evm.readWord_writeWord]
 
-private theorem memory_clearFrom (start : Word) :
+theorem memory_clearFrom (start : Word) :
     ∀ (n : Nat) (i : Word) (s : Evm.State), (clearFrom start n i s).memory = s.memory
   | 0, _, _ => rfl
   | n + 1, i, s => by simp only [clearFrom]; rw [memory_clearFrom start n]; rfl
 
-private theorem memory_resizeState (k n : Word) (s : Evm.State) :
+theorem memory_resizeState (k n : Word) (s : Evm.State) :
     (resizeState k n s).memory = (hashWordMemory k s).memory := by
   simp only [resizeState, Evm.sstore]
   split <;> simp only [memory_clearFrom]

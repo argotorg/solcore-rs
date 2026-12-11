@@ -1,5 +1,6 @@
 import StdProofs.StorageArrays
 import StdProofs.StorageBytes
+import StdProofs.StorageArrayLoops
 
 /-! Plan T, lane K: storage arrays at a type the project names, the laws std's proofs give at
 std's own element types, keys and values, and short storage strings. -/
@@ -51,7 +52,41 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (k : Word) (h : Heap) :
       (.ok .unit) (Evm.sstore k (Word.ofNatModulo 1) h.evm) :=
   PairOrUnit.TypeStore.law_inr ext k h
 
+-- `StorageSize` at pairs, nested: `solcore_size_pair` proves the size from the components' laws.
+solcore_size_pair SizeWord SizeUint as WordUintSize
+solcore_size_pair WordUintSize SizeAddress as WordUintAddressSize
+
+example {p : Program} (ext : Sol.Std.program.Extends p) (proxy : Value) (h : Heap) :
+    CallOutcome (invokeBody p (WordUintAddressSize.body p) WordUintAddressSize.evidence [proxy]) h
+      (.ok (.word (Word.ofNatModulo 3))) h.evm := WordUintAddressSize.law ext proxy h
+
 #print axioms PairOrUnit.TypeLoad.law
+#print axioms WordUintAddressSize.law
+
+-- `a = b` for storage arrays of `uint256`: nothing at the same slot, else the copy.
+example {p : Program} (ext : Sol.Std.program.Extends p) (d s : Word) (h : Heap) (ne : d ≠ s) :
+    CallOutcome (invokeBody p (ArrayUint.Store.body p) ArrayUint.Store.evidence
+      [storedAt (arrayType uintTy) d, storedAt (arrayType uintTy) s]) h (.ok .unit)
+      (copyElems d s (h.evm.storage s).val Word.zero (resizeState d (h.evm.storage s) h.evm)) := by
+  simpa [arrayCopyState, ne] using ArrayUint.Store.law ext d s h
+
+#print axioms ArrayWord.WriteLoop.law
+#print axioms ArrayUint.Write.law
+#print axioms ArrayAddress.CopySlot.law
+#print axioms ArrayBytes32.Store.law
+
+-- `xs = ys` from a memory array of `uint256` at 128 (the free memory pointer's start): `xs`'s length
+-- becomes `ys`'s length word, then the words.
+example {p : Program} (ext : Sol.Std.program.Extends p) (d : Word) (h : Heap)
+    (fits : 128 + 32 * (1 + (Evm.readWord h.evm.memory 128).val) ≤ Core.wordModulus) :
+    CallOutcome (applyFunction p ArrayUint.Lit.instantiation ArrayUint.Lit.evidence
+      [storedAt (arrayType uintTy) d, memArray uintTy (Word.ofNatModulo 128)]) h (.ok .unit)
+      (arrayLitState d (Word.ofNatModulo 128) h.evm) :=
+  ArrayUint.Lit.law ext d (Word.ofNatModulo 128) h (by decide) fits
+
+#print axioms ArrayUint.LitLoop.law
+#print axioms ArrayBytes32.Lit.law
+#print axioms ArrayWord.Lit.law
 #print axioms PairOrUnit.TypeStore.law_inl
 #print axioms WordAndOption.TypeLoad.law
 #print axioms Int8Array.SetLength.law
