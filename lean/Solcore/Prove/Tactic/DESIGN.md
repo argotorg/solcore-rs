@@ -39,6 +39,12 @@ step, and `solcore_result A` uses bounds stated on the initial state.
 `solcore_obtain_call` name the call, `Returns.callback` and `Reverts.callback` lift the
 callee's law, and `CallWitness` with `OutputsBytes` give the bytes a dispatch returns.
 
+A body that makes a lambda runs by `solcore_run` too: its preparation states the lambda's
+frame, parameters and copied binders, so a closure that the body passes on runs on those facts
+once a law of the callee gives the callee's outcome as the closure's
+(`closureStep evalFunctionStatements p fn args`) on the callee's cells.
+`Tactic/Test/Lambda.lean` states such laws through the prelude's `invoke`.
+
 ## Contract results
 
 `Returns.atEntry` and `Reverts.atEntry` give the every-run forms using the load's

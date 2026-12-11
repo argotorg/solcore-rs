@@ -196,7 +196,6 @@ private def expression (p : Program) (ctx : SourceSemantics.Context) (source : T
     | return [.failed "requirement layout"]
   let path := whenTrue (!n.coercions.isEmpty) (.refused "coercion")
   let form := match n.form with
-    | .lambda .. => [.refused "lambda"]
     | .index .. => [.refused "index"]
     | .newArray .. | .arrayLength .. | .arrayIndex .. | .arrayLiteral .. | .arraySlice .. |
       .toArray .. | .elementRef .. | .memrefLoad .. | .memrefStore .. => [.refused "memory array"]
@@ -235,12 +234,12 @@ private def expression (p : Program) (ctx : SourceSemantics.Context) (source : T
         whenTrue (!constructorInstantiationValid ctx i) (.failed "constructor instantiation")
     | .methodCall _ name types _ => method p ctx name types owned
     | .reference .. | .group _ | .tuple _ | .conditional .. | .member .. |
-      .proxy _ => []
+      .proxy _ | .lambda .. => []
   let badLayout := match n.form with
     | .integerLiteral _ r | .fromIntegerLiteral _ r => owned != [r.requirement]
     | .literal _ | .stringPrim .. | .reference _ (.local _) | .reference _ (.builtinFunction _) |
       .reference _ (.builtinBoolean _) | .group _ | .tuple _ | .conditional .. |
-      .constructor .. | .member .. | .proxy _ | .call _ _ (.builtinFunction _) |
+      .constructor .. | .member .. | .proxy _ | .lambda .. | .call _ _ (.builtinFunction _) |
       .call _ _ (.indirect _) => !owned.isEmpty
     | _ => false
   return path ++ whenTrue badLayout (.failed "requirement layout") ++ form

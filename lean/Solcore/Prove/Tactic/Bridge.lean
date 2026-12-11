@@ -289,7 +289,44 @@ private def declarationFacts (b : Build) (i : Nat) (ctx inst owned : Expr) : Gen
   let produced ← someFact (suffix b.name "produces" i) op (Load.listExpr entryType entries)
   return (valid, produced)
 
-private def expression (b : Build) (i : Nat) (ctx node : Expr) : GenM Build := do
+/-- The facts a lambda's closures need: the frame, the parameters' context, and for each
+binder in scope whether the closure copies it. A closure's frame does not depend on what it
+captured, so one fact covers every closure of the lambda. The signatures agree by `rfl`. -/
+private def lambdaFacts (b : Build) (i : Nat) (ctx params : Expr) (locals : Array Expr) :
+    GenM Build := do
+  let n := suffix b.name
+  let owner := field ``TypedSource.owner b.source
+  let target := mkApp4 (mkConst ``closureFrameOK) b.program ctx b.dict owner
+  let (hyps, _, conclusion) ← forallMetaTelescope (← inferType (mkConst ``closureFrameOK_of))
+  unless ← isDefEq conclusion (← mkEq target (mkConst ``Bool.true)) do
+    throwError "invalid closure frame at {ctx}"
+  for hyp in hyps.extract 4 hyps.size do
+    let type ← instantiateMVars (← inferType hyp)
+    let some (_, lhs, rhs) := type.eq? | hyp.mvarId!.assign (← mkDecideProof type)
+    hyp.mvarId!.assign (← mkExpectedTypeHint (← mkEqRefl lhs) (← mkEq lhs rhs))
+  let frame ← fact (n "closureFrame" i) target (mkConst ``Bool.true)
+    (witness := ← instantiateMVars (mkAppN (mkConst ``closureFrameOK_of) hyps))
+  let mut b := b
+  let mut extended := ctx
+  for binder in ← elements params do
+    let (next, context, _) ← bindOne b extended binder
+    b := next
+    extended := context
+  let extend := mkApp3 (mkConst ``extendBinders?) owner ctx params
+  let parameters ← someFact (n "closureParameters" i) extend extended
+  let mut rules := b.rules.push #[``closureStep_of_facts, frame, parameters]
+  let inputs ← elements (← small (field ``TypedSource.inputs b.source))
+  for binder in inputs ++ locals do
+    let id ← small (field ``TypedBinder.id binder)
+    let some index ← getNatValue? id.appArg! | throwError "invalid binder {binder}"
+    let name := suffix b.name "copied" index
+    if (← getEnv).contains name then continue
+    let op := mkApp2 (mkConst ``CaptureBinders.copiedBinder?) b.source id
+    rules := rules.push #[← fact name op (← small (← whnf op))]
+  return { b with rules }
+
+private def expression (b : Build) (i : Nat) (ctx node : Expr) (locals : Array Expr) :
+    GenM Build := do
   let form := node.getAppArgs[3]!
   let args := form.getAppArgs
   let n := suffix b.name
@@ -328,6 +365,7 @@ private def expression (b : Build) (i : Nat) (ctx node : Expr) : GenM Build := d
   | ``ExpressionForm.methodCall =>
     let f ← prepareMethod b i ctx args[1]! args[2]! owned
     rules := rules.push #[``evalForm_methodCall, f]
+  | ``ExpressionForm.lambda => return ← lambdaFacts b i ctx args[0]! locals
   | ``ExpressionForm.constructor =>
     rules := rules.push #[← boolFact (n "constructor" i)
       (mkApp2 (mkConst ``constructorInstantiationValid) ctx args[0]!)]
@@ -425,9 +463,10 @@ private def prepareMatch (b : Build) (i : Nat) (ctx m : Expr) : GenM Build := do
 private def prepareSite (b : Build) (site : Expr) : GenM Build := do
   let tag := site.getAppArgs[2]!
   let i ← indexOfId tag.appArg!
-  let (b, ctx) ← atScope b (← elements site.getAppArgs[3]!)
+  let locals ← elements site.getAppArgs[3]!
+  let (b, ctx) ← atScope b locals
   let node := b.nodes[i]!.appArg!
-  if tag.isAppOf ``NodeId.expression then return ← expression b i ctx node
+  if tag.isAppOf ``NodeId.expression then return ← expression b i ctx node locals
   let form := node.getAppArgs[3]!
   if form.isAppOf ``StatementForm.matchWith then return ← prepareMatch b i ctx form.appArg!
   if form.isAppOf ``StatementForm.letDecl then

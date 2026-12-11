@@ -8,6 +8,7 @@ attribute [solcore_eval] evalForm_literal evalForm_integerLiteral evalForm_fromI
   applyStringPrim_keccak applyStringPrim_keccakWord applyStringPrim_allocWord applyStringPrim_revert
   evalForm_reference evalForm_group evalForm_tuple evalForm_unary evalForm_binary
   evalForm_conditional evalForm_constructor evalForm_member evalForm_proxy evalForm_builtinCall
+  evalForm_lambda copyEnvironment
   evalExpressions_nil evalExpressions_cons evalStatements_nil evalStatements_cons
   evalFunctionStatements_nil evalFunctionStatements_cons evalForItems_nil evalForItems_cons
   evalForItem_expression evalForItem_assign evalStatementForm_returnUnit
