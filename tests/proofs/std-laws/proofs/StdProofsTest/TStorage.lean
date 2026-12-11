@@ -1,5 +1,6 @@
 import StdProofs.StorageArrays
 import StdProofs.StorageBytes
+import StdProofs.StorageArrayLoops
 
 /-! Plan T, lane K: storage arrays at a type the project names, the laws std's proofs give at
 std's own element types, keys and values, and short storage strings. -/
@@ -61,6 +62,18 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (proxy : Value) (h : Hea
 
 #print axioms PairOrUnit.TypeLoad.law
 #print axioms WordUintAddressSize.law
+
+-- `a = b` for storage arrays of `uint256`: nothing at the same slot, else the copy.
+example {p : Program} (ext : Sol.Std.program.Extends p) (d s : Word) (h : Heap) (ne : d ≠ s) :
+    CallOutcome (invokeBody p (ArrayUint.Store.body p) ArrayUint.Store.evidence
+      [storedAt (arrayType uintTy) d, storedAt (arrayType uintTy) s]) h (.ok .unit)
+      (copyElems d s (h.evm.storage s).val Word.zero (resizeState d (h.evm.storage s) h.evm)) := by
+  simpa [arrayCopyState, ne] using ArrayUint.Store.law ext d s h
+
+#print axioms ArrayWord.WriteLoop.law
+#print axioms ArrayUint.Write.law
+#print axioms ArrayAddress.CopySlot.law
+#print axioms ArrayBytes32.Store.law
 #print axioms PairOrUnit.TypeStore.law_inl
 #print axioms WordAndOption.TypeLoad.law
 #print axioms Int8Array.SetLength.law

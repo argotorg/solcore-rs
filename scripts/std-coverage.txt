@@ -42,9 +42,6 @@ std.impl#CanStore<storage(mapping($0,$1)),storage(mapping($0,$1))>.store	the com
 ## open
 std.impl#ABIDecode<ABIDecoder(memory(DynArray($1)),$0),memory(DynArray($2))>.decode
 std.impl#ABIEncode<memory(DynArray($0))>.encodeInto
-std.impl#CanStore<storage(array($0)),storage(array($0))>.store
-std.impl#CanWrite<storage(array($0)),storage(array($0))>.write
-std.impl#StorageCopy<array($0)>.copySlot
 std.newNestedArray
 std.rval
 std.storeArrayLit
