@@ -91,8 +91,10 @@ elab_rules : command
     sizeInstance name (mkIdent `Sol.Std.std.«impl#StorageSize<mapping($0,$1)>») (base.getD (mkIdent ``Sol.Std.program))
       (← `([$k, $v])) (← `([])) (← `(1)) true
 
-/-- Prepare the storage representation, mapping lookup and lvalue index laws together.
-The key representation names its impl evidence and its one-word value constructor. -/
+/-- Prepare the storage representation, the reference's load, mapping lookup and lvalue index laws
+together. The key representation names its impl evidence and its one-word value constructor.
+`CanStore<storage<mapping(k => v)>, storage<mapping(k => v)>>.load` returns the reference itself:
+a mapping field passed to a `storage<mapping(…)>` parameter is loaded so. -/
 syntax "solcore_mapping " term:max term:max " using " term:max term:max " as " ident (" in " ident)? : command
 
 elab_rules : command
@@ -105,6 +107,16 @@ elab_rules : command
     let lookup := child name `Lookup
     let index := child name `Index
     elabCommand (← `(solcore_storage_rep at $map as $storage in $base))
+    let load := child name `Load
+    elabCommand (← `(solcore_prepare
+      Sol.Std.std.«impl#CanStore<storage(mapping($0,$1)),storage(mapping($0,$1))>».load.definition
+      as $load in $base at [$k, $v]))
+    let body := child load `body
+    let law := child load `law
+    elabCommand (← `(@[solcore_law] theorem $law {p : Program} (ext : Program.Extends $base p)
+        (m : Word) (h : Heap) : CallOutcome (invokeBody p ($body p) [] [storageRef Sol.Std.std.storage.id $map m]) h
+          (.ok (storageRef Sol.Std.std.storage.id $map m)) h.evm := by
+          solcore_run $load:ident))
     let impl := mkIdent `Sol.Std.std.«impl#LValueIdxAccess<(storage(mapping($0,$1)),$0),storage($1)>»
     let method := child impl `lookup.definition
     let sig := child impl `signature
