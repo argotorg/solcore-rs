@@ -5,7 +5,10 @@ mod lower;
 
 use std::{error::Error, fmt};
 
-pub use evm::{EvmCompileError, EvmObject, compile_hull_program_to_evm, compile_module_to_evm};
+pub use evm::{
+    EvmCodegenOptions, EvmCompileError, EvmObject, EvmOptLevel, compile_hull_program_to_evm,
+    compile_module_to_evm,
+};
 use hir::Db as HirDb;
 use hull::Program as HullProgram;
 use sonatina_ir::{Module, ir_writer::ModuleWriter};

@@ -150,13 +150,17 @@ defines several, select one with `--emit-evm-object NAME` (for example
 `--emit-evm-object AnswerDeploy`). A source file without contracts yields its
 runtime code.
 
-By default the code is not optimized. `--optimize-runs N` optimizes it for
-about `N` executions of the runtime code: small values favor code size, and
-large values let Sonatina spend code size on run-time gas, for example by
-unrolling loops with a constant trip count. Like `solc --optimize-runs`, `N`
-is an estimate, not a limit. The option requires `--emit-evm`.
+By default the code is not optimized (`-O 0`). `-O LEVEL` selects the Sonatina
+optimization level, as in `sonatina build`: `0`, `1`, `2` or `s`. `--optimize-runs N`
+additionally optimizes for about `N` executions of the runtime code: small
+values favor code size, and large values let Sonatina spend code size on
+run-time gas, for example by unrolling loops with a constant trip count. Like
+`solc --optimize-runs`, `N` is an estimate, not a limit. Without `-O`,
+`--optimize-runs` selects `-O 2`; it cannot be combined with `-O 0` or `-O s`.
+Both options require `--emit-evm`.
 
 ```sh
+cargo run -p solcore-driver -- tests/e2e/00answer/main.sol --emit-evm -O 2
 cargo run -p solcore-driver -- tests/e2e/00answer/main.sol --emit-evm --optimize-runs 200
 ```
 

@@ -52,6 +52,8 @@ pub(crate) struct Args {
     /// Optional top-level object selection for EVM bytecode output.
     pub(crate) emit_evm_object: Option<String>,
     /// Expected number of runtime executions Sonatina optimizes EVM code for.
+    /// Optimization level for EVM code, as `sonatina build -O`.
+    pub(crate) opt_level: Option<sonatina::EvmOptLevel>,
     pub(crate) optimize_runs: Option<u64>,
     /// Resource limits used by monomorphization and partial evaluation.
     pub(crate) specialize_options: specialize::SpecializeOptions,
@@ -122,6 +124,7 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
     let mut emit_evm = None;
     let mut emit_yul_object = None;
     let mut emit_evm_object = None;
+    let mut opt_level = None;
     let mut optimize_runs = None;
     let mut specialize_options = specialize::SpecializeOptions::default();
     let mut iter = args.into_iter();
@@ -269,6 +272,10 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
                 let value = next_string_option_value(&mut iter, "--emit-evm-object", "NAME")?;
                 emit_evm_object = Some(value);
             }
+            Some(option @ ("-O" | "--opt-level")) => {
+                let value = next_string_option_value(&mut iter, option, "LEVEL")?;
+                opt_level = Some(parse_opt_level(&value)?);
+            }
             Some("--optimize-runs") => {
                 let value = next_string_option_value(&mut iter, "--optimize-runs", "N")?;
                 optimize_runs = Some(parse_optimize_runs(&value)?);
@@ -312,6 +319,12 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
                     return Err("--emit-evm-object= requires NAME".to_owned());
                 }
                 emit_evm_object = Some(value.to_owned());
+            }
+            Some(arg) if arg.starts_with("--opt-level=") => {
+                opt_level = Some(parse_opt_level(&arg["--opt-level=".len()..])?);
+            }
+            Some(arg) if arg.starts_with("-O") => {
+                opt_level = Some(parse_opt_level(&arg["-O".len()..])?);
             }
             Some(arg) if arg.starts_with("--optimize-runs=") => {
                 optimize_runs = Some(parse_optimize_runs(&arg["--optimize-runs=".len()..])?);
@@ -447,9 +460,17 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
     if emit_evm_object.is_some() && emit_evm.is_none() {
         return Err("--emit-evm-object requires --emit-evm".to_owned());
     }
+    if opt_level.is_some() && emit_evm.is_none() {
+        return Err("-O requires --emit-evm".to_owned());
+    }
     if optimize_runs.is_some() && emit_evm.is_none() {
         return Err("--optimize-runs requires --emit-evm".to_owned());
     }
+    sonatina::EvmCodegenOptions {
+        opt_level,
+        optimize_runs,
+    }
+    .resolve_opt_level()?;
     Ok(ParsedArgs::Run(Box::new(Args {
         input,
         main_root,
@@ -469,6 +490,7 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
         emit_evm,
         emit_yul_object,
         emit_evm_object,
+        opt_level,
         optimize_runs,
         specialize_options,
     })))
@@ -628,6 +650,12 @@ fn parse_positive_limit(option: &str, value: &str) -> Result<usize, String> {
     Ok(limit)
 }
 
+fn parse_opt_level(value: &str) -> Result<sonatina::EvmOptLevel, String> {
+    value
+        .parse()
+        .map_err(|message| format!("-O {value}: {message}"))
+}
+
 fn parse_optimize_runs(value: &str) -> Result<u64, String> {
     value
         .parse::<u64>()
@@ -694,6 +722,7 @@ Options:
   --emit-evm[=FILE]                  Emit EVM creation bytecode as 0x-prefixed hex to stdout or FILE
   --emit-yul-object NAME             Select one top-level Yul object for --emit-yul
   --emit-evm-object NAME             Select one top-level object for --emit-evm
+  -O, --opt-level LEVEL              Optimization level for --emit-evm: 0, 1, 2 or s (default: 0, or 2 with --optimize-runs)
   --optimize-runs N                  Optimize --emit-evm code for N expected executions (size vs gas)
   --pe-fuel N                        Set partial-evaluation total work fuel (default: 8192)
   --pe-depth N                       Set specialization/evaluator depth (default: 128)

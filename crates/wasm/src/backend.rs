@@ -93,8 +93,8 @@ fn compile_with_sonatina(
         None => sonatina::translate_hull_program(db, program),
     }
     .map_err(|error| format!("Sonatina translation failed: {error}"))?;
-    let objects =
-        sonatina::compile_module_to_evm(module, None).map_err(|error| error.to_string())?;
+    let objects = sonatina::compile_module_to_evm(module, &sonatina::EvmCodegenOptions::default())
+        .map_err(|error| error.to_string())?;
     Ok(objects
         .into_iter()
         .map(|object| ObjectCode {

@@ -17,14 +17,14 @@ use hull::{
 use nameres::{Db as _, ModuleTree, module_id_from_key};
 use parser::parse_file_to_hir;
 use solcore_sonatina::{
-    compile_module_to_evm, render_hull_program, translate_hull_program,
-    translate_hull_program_returning_runtime_entry,
+    EvmCodegenOptions, EvmOptLevel, compile_module_to_evm, render_hull_program,
+    translate_hull_program, translate_hull_program_returning_runtime_entry,
 };
 use solcore_test_utils::{
     FrontendTestDb, define_frontend_test_db, load_main_source, load_reachable_modules,
     load_reachable_modules_with_file_urls, module_fs_snapshot_for_roots, repo_root_from_manifest,
 };
-use sonatina_codegen::EvmCompile;
+use sonatina_codegen::{EvmCompile, OptLevel, object::ObjectArtifact};
 use sonatina_ir::{Module, ir_writer::ModuleWriter};
 use sonatina_verifier::{VerificationLevel, VerifierConfig, verify_module};
 use specialize::{SpecializeOptions, specialize_module};
@@ -1377,27 +1377,89 @@ contract Answer {
 }
 "#;
 
-#[test]
-fn evm_compile_without_optimize_runs_matches_the_sonatina_default() {
-    let (module, _) = lower_source(EVM_COMPILE_SOURCE);
-    let expected = EvmCompile::new(module).compile().expect("default compile");
-    let (module, _) = lower_source(EVM_COMPILE_SOURCE);
-    let actual = compile_module_to_evm(module, None).expect("shared compile");
-
+fn assert_same_objects(actual: &[solcore_sonatina::EvmObject], expected: &[ObjectArtifact]) {
     assert_eq!(actual.len(), expected.len());
-    for (actual, expected) in actual.iter().zip(&expected) {
+    for (actual, expected) in actual.iter().zip(expected) {
         let section = |name: &str| {
             expected
                 .sections
                 .iter()
                 .find(|(section, _)| section.0.as_str() == name)
                 .map(|(_, section)| section.bytes.clone())
-                .expect("section present in the Sonatina default output")
+                .expect("section present in the Sonatina output")
         };
         assert_eq!(actual.name, expected.object.0.as_str());
         assert_eq!(actual.init, section("init"));
         assert_eq!(actual.runtime, section("runtime"));
     }
+}
+
+#[test]
+fn evm_compile_without_options_matches_the_sonatina_default() {
+    let (module, _) = lower_source(EVM_COMPILE_SOURCE);
+    let expected = EvmCompile::new(module).compile().expect("default compile");
+    let (module, _) = lower_source(EVM_COMPILE_SOURCE);
+    let actual =
+        compile_module_to_evm(module, &EvmCodegenOptions::default()).expect("shared compile");
+    assert_same_objects(&actual, &expected);
+}
+
+#[test]
+fn evm_compile_at_o2_without_runs_matches_sonatina_o2() {
+    let (module, _) = lower_source(EVM_COMPILE_SOURCE);
+    let expected = EvmCompile::new(module)
+        .with_opt_level(OptLevel::O2)
+        .compile()
+        .expect("O2 compile");
+    let (module, _) = lower_source(EVM_COMPILE_SOURCE);
+    let options = EvmCodegenOptions {
+        opt_level: Some(EvmOptLevel::O2),
+        optimize_runs: None,
+    };
+    let actual = compile_module_to_evm(module, &options).expect("shared compile");
+    assert_same_objects(&actual, &expected);
+}
+
+#[test]
+fn evm_opt_level_resolution_follows_sonatina_build() {
+    use EvmOptLevel::{O0, O1, O2, Os};
+
+    let resolve = |opt_level, optimize_runs| {
+        EvmCodegenOptions {
+            opt_level,
+            optimize_runs,
+        }
+        .resolve_opt_level()
+    };
+    assert_eq!(resolve(None, None), Ok(O0));
+    assert_eq!(resolve(None, Some(200)), Ok(O2));
+    assert_eq!(resolve(Some(O1), Some(200)), Ok(O1));
+    assert_eq!(resolve(Some(Os), None), Ok(Os));
+    assert_eq!(
+        resolve(Some(O0), Some(1)),
+        Err("--optimize-runs cannot be used with -O 0".to_owned())
+    );
+    assert_eq!(
+        resolve(Some(Os), Some(1)),
+        Err(
+            "--optimize-runs cannot be used with -O s; use --optimize-runs 0 or 1 to minimize size"
+                .to_owned()
+        )
+    );
+    for (text, level) in [
+        ("0", O0),
+        ("1", O1),
+        ("2", O2),
+        ("s", Os),
+        ("O2", O2),
+        ("Os", Os),
+    ] {
+        assert_eq!(text.parse(), Ok(level), "{text}");
+    }
+    assert_eq!(
+        "3".parse::<EvmOptLevel>(),
+        Err("supported build optimization levels are 0, 1, 2, and s".to_owned())
+    );
 }
 
 #[path = "source_regressions/mod.rs"]

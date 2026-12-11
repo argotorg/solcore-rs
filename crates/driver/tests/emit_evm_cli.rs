@@ -282,6 +282,78 @@ fn optimize_runs_rejects_missing_emit_evm_and_bad_values() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn opt_level_selects_the_sonatina_level_without_expected_runs() {
+    let dir = temp_dir("opt-level");
+    let input = dir.join("main.sol");
+    fs::write(&input, CONSTANT_TRIP_LOOP).expect("write source");
+    let std_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std");
+    let emit = |level: &[&str]| {
+        let mut args: Vec<&dyn AsRef<std::ffi::OsStr>> =
+            vec![&"--std-root", &std_root, &"--emit-evm", &input];
+        args.extend(level.iter().map(|arg| arg as &dyn AsRef<std::ffi::OsStr>));
+        decode_hex_line(&stdout_of(&run_driver(&args)))
+    };
+
+    let default = emit(&[]);
+    let o2 = emit(&["-O", "2"]);
+    assert_ne!(default, o2, "-O 2 should optimize");
+    assert!(o2.len() < default.len(), "-O 2 should shrink this contract");
+    assert_eq!(emit(&["-O0"]), default, "-O 0 is the default");
+    for spelling in [["-O2"], ["--opt-level=2"]] {
+        assert_eq!(emit(&spelling), o2, "{spelling:?}");
+    }
+    assert_eq!(emit(&["--opt-level", "2"]), o2);
+    // Expected runs select -O 2 by default, so an explicit -O 2 changes nothing.
+    assert_eq!(
+        emit(&["--optimize-runs", "1"]),
+        emit(&["-O", "2", "--optimize-runs", "1"])
+    );
+    for level in ["1", "s"] {
+        assert!(!emit(&["-O", level]).is_empty(), "-O {level}");
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn opt_level_errors_follow_sonatina_build() {
+    let dir = temp_dir("opt-level-errors");
+    let input = dir.join("main.sol");
+    fs::write(&input, OBJECT_LESS_MAIN).expect("write source");
+
+    let cases: [(&[&str], &str); 6] = [
+        (
+            &["--emit-evm", "-O", "0", "--optimize-runs", "5"],
+            "--optimize-runs cannot be used with -O 0",
+        ),
+        (
+            &["--emit-evm", "--optimize-runs=5", "-O", "s"],
+            "--optimize-runs cannot be used with -O s; use --optimize-runs 0 or 1 to minimize size",
+        ),
+        (
+            &["--emit-evm", "-O", "3"],
+            "supported build optimization levels are 0, 1, 2, and s",
+        ),
+        (&["--emit-evm", "-O"], "-O requires LEVEL"),
+        (&["-O", "2"], "-O requires --emit-evm"),
+        (&["--emit-yul", "--opt-level=2"], "-O requires --emit-evm"),
+    ];
+    for (args, message) in cases {
+        let output = Command::new(env!("CARGO_BIN_EXE_solcore-driver"))
+            .arg(&input)
+            .args(args)
+            .output()
+            .expect("run driver");
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(message), "{args:?}: {stderr}");
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
 fn temp_dir(label: &str) -> PathBuf {
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
