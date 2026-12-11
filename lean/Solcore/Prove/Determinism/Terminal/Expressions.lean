@@ -38,13 +38,17 @@ theorem expressionsStep_exact {args : Frame → List ExpressionId → EvalM (Lis
 local macro "unpackFault " f:ident : tactic =>
   `(tactic| simp only [formStep, EvalM.faults_bind, EvalM.faults_test, EvalM.faults_require,
     EvalM.returns_test, EvalM.returns_require, EvalM.faults_pure, EvalM.faults_refuse,
-    evalIntegerLiteral_faults, evalReference_faults, false_or, and_false, exists_false, or_false] at $f:ident)
+    evalIntegerLiteral_faults, evalReference_faults, copyEnvironment_faults, false_or, and_false,
+    exists_false, or_false] at $f:ident)
 
 theorem formStep_exact {invoke : Program → BodyInstance → EvidenceEnvironment → List Value → EvalM Value}
+    {closure : Program → Closure → List Value → EvalM Value}
     (xs : ExpressionSound expr) (ls : ExpressionsSound args)
     (xi : ∀ f e, ExprExact f e (expr f e)) (li : ∀ f es, ArgsExact f es (args f es))
-    (bi : ∀ p b d vs, BodyExact p b d vs (invoke p b d vs)) :
-    FormExact fr own form (formStep fr (expr fr) (args fr) (invoke fr.program) own form) := by
+    (bi : ∀ p b d vs, BodyExact p b d vs (invoke p b d vs))
+    (ci : ∀ p fn vs, ClosureExact p fn vs (closure p fn vs)) :
+    FormExact fr own form
+      (formStep fr (expr fr) (args fr) (invoke fr.program) (closure fr.program) own form) := by
   intro h r k fault a ids path lo ok
   have xfail {e} {h' r' k'} (a' : Ready fr h') (f : (expr fr e).Faults h' r' k') :=
     a'.failedExpression ((xs ..).2 _ _ _ f) (xi _ _ f a')
@@ -140,6 +144,8 @@ theorem formStep_exact {invoke : Program → BodyInstance → EvidenceEnvironmen
             have body := functionInstance?_sound inst
             exact globalFault { a with heap := good.2 } body (bi _ _ _ _ bad a.catalog (function_frame a.catalog.bodies body) good.1 good.2) other
           · obtain ⟨raised, rfl⟩ := applyBuiltin_faults bad; exact builtinFault (fr := fr) (builtinFault?_sound raised) other
+          · exact ci _ _ _ bad a.catalog (expression_preserves a.catalog.bodies fn a.covered.source a.heap).1
+              good.1 good.2 other
           · exact (EvalM.faults_refuse.mp bad).elim
 
 end Solcore.Prove.Determinism.Terminal

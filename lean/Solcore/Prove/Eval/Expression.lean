@@ -14,12 +14,12 @@ the steps without recursion with what their runs show.
 
 Covered: literals, string primitives, resolved integer literals at the builtin integer types,
 references to locals, declarations and builtins, groups, tuples, unary and binary operators with their
-primitive and fixed-width meanings, conditionals, constructors, members, proxies, calls of a
-builtin function, direct calls of a function, calls of a trait's method by its name and
-indirect calls of a function's value or a builtin's without argument coercions. Refused with
-`Refusal.notCovered`: coercions, operator methods, generalized locals, lambdas, closures,
-indexing, memory arrays, a method call whose selection `selectMethod?` does not find, and
-literals at a program's type.
+primitive and fixed-width meanings, conditionals, constructors, members, proxies, lambdas, calls
+of a builtin function, direct calls of a function, calls of a trait's method by its name and
+indirect calls of a function's value, a builtin's or a closure without argument coercions.
+Refused with `Refusal.notCovered`: coercions, operator methods, generalized locals, indexing,
+memory arrays, a method call whose selection `selectMethod?` does not find, and literals at a
+program's type.
 
 A binary operator can panic, a builtin function can fault, and a string memory operation
 can halt with the EVM state it reached.
@@ -142,12 +142,29 @@ def directCallee (node : ExpressionNode) (instantiation : DeclarationInstantiati
       decide (found = instantiation) && node.requirements.isEmpty && node.coercions.isEmpty
   | _ => false
 
-/-- Whether a value is one that an indirect call applies here: a function of the program or
-a builtin function. A closure is not covered. -/
+/-- Whether a value is one that an indirect call applies here: a function of the program, a
+builtin function or a closure. -/
 def appliedCallable (value : Value) : Bool :=
   match value with
-  | .global _ | .builtin _ => true
+  | .global _ | .builtin _ | .closure _ => true
   | _ => false
+
+/-- Copy an environment by value, as `EnvironmentCopies` does, most recent binding first: a
+binding of a single monomorphic declaration of the source moves to a fresh copy of its cell,
+and every other binding keeps its location. -/
+def copyEnvironment (source : TypedSource) : Environment → EvalM Environment
+  | [] => pure []
+  | (id, location) :: rest =>
+      match CaptureBinders.copiedBinder? source id with
+      | none => do
+          let copies ← copyEnvironment source rest
+          pure ((id, location) :: copies)
+      | some _ => do
+          let heap ← get
+          let cell ← require (readCell? heap location) (.failed "captured cell")
+          set { heap with cells := heap.cells ++ [cell] }
+          let copies ← copyEnvironment source rest
+          pure ((id, ⟨heap.cells.length⟩) :: copies)
 
 /-! ## The step functions -/
 
@@ -162,10 +179,12 @@ def expressionStep (frame : Frame)
   evalCoercions node.coercions raw
 
 /-- One form, given the requirements it owns. A form's static tests come before its
-children. `invoke` runs the body of a function's instance under a dictionary. -/
+children. `invoke` runs the body of a function's instance under a dictionary, and
+`applyClosure` applies a closure. -/
 def formStep (frame : Frame) (evalExpression : ExpressionId → EvalM Value)
     (evalExpressions : List ExpressionId → EvalM (List Value))
     (invoke : BodyInstance → EvidenceEnvironment → List Value → EvalM Value)
+    (applyClosure : Closure → List Value → EvalM Value)
     (owned : List RequirementId) : ExpressionForm → EvalM Value
   | .literal literal => do
       test owned.isEmpty (.failed "requirement layout")
@@ -252,8 +271,14 @@ def formStep (frame : Frame) (evalExpression : ExpressionId → EvalM Value)
             (.failed "function instance")
           invoke bodyInstance function.evidence values
       | .builtin function => applyBuiltin function.id values
+      | .closure function => applyClosure function values
       | _ => refuse (.notCovered "callable value")
-  | .lambda _ _ _ => refuse (.notCovered "lambda")
+  | .lambda parameters returnType body => do
+      test owned.isEmpty (.failed "requirement layout")
+      let captured ← copyEnvironment frame.source frame.environment
+      pure (.closure {
+        parameters := parameters, resultType := returnType, body := body, source := frame.source,
+        captured := captured, context := frame.context, evidence := frame.evidence })
   | .index _ _ => refuse (.notCovered "index")
   | .newArray _ _ => refuse (.notCovered "memory array")
   | .arrayLength _ => refuse (.notCovered "memory array")
@@ -299,16 +324,19 @@ theorem monotone_formStep {γ : Type} [PartialOrder γ] (frame : Frame)
     (evalExpression : γ → ExpressionId → EvalM Value)
     (evalExpressions : γ → List ExpressionId → EvalM (List Value))
     (invoke : γ → BodyInstance → EvidenceEnvironment → List Value → EvalM Value)
+    (applyClosure : γ → Closure → List Value → EvalM Value)
     (expressionMonotone : monotone evalExpression)
-    (expressionsMonotone : monotone evalExpressions) (invokeMonotone : monotone invoke) :
+    (expressionsMonotone : monotone evalExpressions) (invokeMonotone : monotone invoke)
+    (closureMonotone : monotone applyClosure) :
     monotone (fun recursion =>
       formStep frame (evalExpression recursion) (evalExpressions recursion) (invoke recursion)
-        owned form) := by
+        (applyClosure recursion) owned form) := by
   unfold formStep
   repeat' first
     | exact monotone_apply _ _ expressionMonotone
     | exact monotone_apply _ _ expressionsMonotone
     | exact monotone_apply _ _ (monotone_apply _ _ (monotone_apply _ _ invokeMonotone))
+    | exact monotone_apply _ _ (monotone_apply _ _ closureMonotone)
     | monotonicity
 
 open Lean.Order in
@@ -519,6 +547,53 @@ theorem directCallee_sound {node : ExpressionNode} {instantiation : DeclarationI
       obtain ⟨⟨rfl, requirements⟩, coercions⟩ := accepted
       exact ⟨⟨name, formEq⟩, requirements, coercions⟩
   · cases accepted
+
+theorem copyEnvironment_sound {source : TypedSource} :
+    ∀ {environment copies : Environment} {before after : Heap},
+      (copyEnvironment source environment).Returns before copies after →
+        EnvironmentCopies source environment before copies after
+  | [], _, _, _, returns => by
+      simp only [copyEnvironment] at returns
+      obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+      exact .nil _
+  | (id, location) :: rest, _, _, _, returns => by
+      simp only [copyEnvironment] at returns
+      split at returns
+      · next uncopied =>
+          simp only [EvalM.returns_bind] at returns
+          obtain ⟨copies, middle, tail, returns⟩ := returns
+          obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+          exact .shared uncopied (copyEnvironment_sound tail)
+      · next binder copied =>
+          simp only [EvalM.returns_bind, EvalM.returns_get, EvalM.returns_require,
+            EvalM.returns_set] at returns
+          obtain ⟨heap, _, ⟨rfl, rfl⟩, cell, _, ⟨read, rfl⟩, _, _, rfl, copies, middle, tail,
+            returns⟩ := returns
+          obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+          exact .copied copied (readCell?_sound read) .append (copyEnvironment_sound tail)
+
+theorem copyEnvironment_never_faults {source : TypedSource} :
+    ∀ {environment : Environment} {before after : Heap} {reason : SemanticFault},
+      ¬ (copyEnvironment source environment).Faults before reason after
+  | [], _, _, _, faults => by
+      simp only [copyEnvironment] at faults
+      exact EvalM.faults_pure.mp faults
+  | (id, location) :: rest, _, _, _, faults => by
+      simp only [copyEnvironment] at faults
+      split at faults
+      · simp only [EvalM.faults_bind, EvalM.faults_pure, and_false, exists_false,
+          or_false] at faults
+        exact copyEnvironment_never_faults faults
+      · simp only [EvalM.faults_bind, EvalM.faults_get, EvalM.faults_require,
+          EvalM.faults_set, EvalM.faults_pure, false_or, and_false, exists_false,
+          or_false] at faults
+        obtain ⟨_, _, _, _, _, _, _, _, _, faults⟩ := faults
+        exact copyEnvironment_never_faults faults
+
+theorem copyEnvironment_faults {source : TypedSource} {environment : Environment}
+    {before after : Heap} {reason : SemanticFault} :
+    (copyEnvironment source environment).Faults before reason after ↔ False :=
+  iff_false_intro copyEnvironment_never_faults
 
 /-! ## The frame of a function's body -/
 

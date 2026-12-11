@@ -18,9 +18,29 @@ private structure Calls where
   loop : Frame → ExpressionId → List ForItemForm → List StatementId → EvalM Eval.StatementResult
   invoke : Program → BodyInstance → EvidenceEnvironment → List Value → EvalM Value
 
+/-- A computation without an outcome. -/
+private def stuck {α : Type} : EvalM α := fun _ => none
+
+private theorem stuck_ {α β : Type} (pad : List Cell) (f : α → β) (b : EvalM β) : Sim pad f stuck b := by
+  intro h r k run; cases run
+
+/-- The replay leaves lambdas and closures out: a closure holds locations, which the caller's
+prefix shifts. -/
+private def replayForm (fr : Frame) (x : ExpressionId → EvalM Value)
+    (xs : List ExpressionId → EvalM (List Value))
+    (iv : BodyInstance → EvidenceEnvironment → List Value → EvalM Value)
+    (own : List RequirementId) : ExpressionForm → EvalM Value
+  | .lambda .. => stuck
+  | form => formStep fr x xs iv (fun _ _ => stuck) own form
+
+private theorem replayForm_eq {fr x xs iv own} {form : ExpressionForm}
+    (notLambda : ∀ ps r b, form ≠ .lambda ps r b) :
+    replayForm fr x xs iv own form = formStep fr x xs iv (fun _ _ => stuck) own form := by
+  cases form <;> first | rfl | exact absurd rfl (notLambda _ _ _)
+
 private def step (rows : List Replay.HashRow) (n : Nat) (c : Calls) : Calls :=
   { expression := fun fr => expressionStep fr (c.form fr)
-    form := fun fr => formStep fr (c.expression fr) (c.arguments fr) (c.invoke fr.program)
+    form := fun fr => replayForm fr (c.expression fr) (c.arguments fr) (c.invoke fr.program)
     arguments := fun fr => expressionsStep (c.expression fr) (c.arguments fr)
     statement := fun fr i => do
       let node ← require (fr.source.lookupStatement? i) (.failed "statement occurrence")
@@ -57,7 +77,14 @@ private theorem sound (rows y depth) : Sound (layers rows y depth) := by
     · intro pad fr e; rw [evalExpression.eq_1]
       exact Prefix.expression pad fr _ _ e (ih.form pad fr)
     · intro pad fr rs f; rw [evalForm.eq_1]
-      exact form_ pad fr _ _ _ _ _ _ rs f (ih.expression pad fr) (ih.arguments pad fr) (ih.invoke pad fr.program)
+      by_cases isLambda : ∃ ps r b, f = .lambda ps r b
+      · obtain ⟨_, _, _, rfl⟩ := isLambda
+        exact stuck_ pad id _
+      · have notLambda : ∀ ps r b, f ≠ .lambda ps r b := fun ps r b e => isLambda ⟨ps, r, b, e⟩
+        dsimp only [layers, step]
+        rw [replayForm_eq notLambda]
+        exact form_ pad fr _ _ _ _ _ _ _ _ rs f (ih.expression pad fr) (ih.arguments pad fr)
+          (ih.invoke pad fr.program) (fun _ _ => stuck_ pad id _) notLambda
     · intro pad fr es; rw [evalExpressions.eq_1]
       exact Prefix.arguments pad _ _ _ _ es (ih.expression pad fr) (ih.arguments pad fr)
     · intro pad fr i; rw [evalStatement.eq_1]

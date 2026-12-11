@@ -5,8 +5,8 @@ import Solcore.Prove.Eval.Statement
 
 `evalExpression`, `evalForm`, `evalExpressions`, `evalStatement`, `evalStatements`,
 `evalLoop`, `evalFunctionStatements` and `invokeBody` are one `partial_fixpoint`, each the
-step function of `Expression` or `Statement` applied to the others. A run that does not end
-has no outcome.
+step function of `Expression` or `Statement` applied to the others. A closure applies by
+`closureStep` on `evalFunctionStatements`. A run that does not end has no outcome.
 
 The equations below are what a proof about a program rewrites with. Each fires on a known
 node, a known form or a known list only, so `simp` with them stops; the equations that
@@ -36,7 +36,7 @@ partial_fixpoint
 def evalForm (frame : Frame) (owned : List RequirementId) (form : ExpressionForm) :
     EvalM Value :=
   formStep frame (evalExpression frame) (evalExpressions frame) (invokeBody frame.program)
-    owned form
+    (closureStep evalFunctionStatements frame.program) owned form
 partial_fixpoint
 
 /-- The values of a list of expression occurrences, left to right. -/
@@ -100,13 +100,14 @@ def applyFunction (program : SourceSemantics.Program)
   invokeBody program bodyInstance evidence arguments
 
 /-- A callable value on argument values: a function of the program at its instantiation
-under its dictionary, or a builtin function. A closure is refused. -/
+under its dictionary, a builtin function, or a closure. -/
 def applyValue (program : SourceSemantics.Program) (callable : Value)
     (arguments : List Value) : EvalM Value :=
   match callable with
   | .global function =>
       applyFunction program function.instantiation function.evidence arguments
   | .builtin function => applyBuiltin function.id arguments
+  | .closure function => closureStep evalFunctionStatements program function arguments
   | _ => refuse (.notCovered "callable value")
 
 /-! ## Unfolding: expressions -/
@@ -290,6 +291,18 @@ theorem evalForm_proxy (frame : Frame) (owned : List RequirementId) (inner : Typ
     evalForm frame owned (.proxy inner) = (do
       test owned.isEmpty (.failed "requirement layout")
       pure (.proxy inner)) := by
+  rw [evalForm.eq_1]
+  rfl
+
+/-- A lambda: a copy of the frame's environment, and the closure that holds it. -/
+theorem evalForm_lambda (frame : Frame) (owned : List RequirementId)
+    (parameters : List TypedBinder) (returnType : TypeSystem.Ty) (body : List StatementId) :
+    evalForm frame owned (.lambda parameters returnType body) = (do
+      test owned.isEmpty (.failed "requirement layout")
+      let captured ← copyEnvironment frame.source frame.environment
+      pure (.closure {
+        parameters := parameters, resultType := returnType, body := body, source := frame.source,
+        captured := captured, context := frame.context, evidence := frame.evidence })) := by
   rw [evalForm.eq_1]
   rfl
 
@@ -699,6 +712,32 @@ theorem invokeBody_of_facts {program : SourceSemantics.Program} {bodyInstance : 
       | _ => refuse (.notCovered "control leaving a body")) := by
   rw [invokeBody.eq_1, bodyStep, covers, rootsFound, extends_]
   simp only [require_some, test_true, pure_bind]
+  rfl
+
+/-- A closure whose frame and parameters' context are known, on as many arguments as it has
+parameters: a copy of the captured environment, the parameters' cells, then the body. The
+closure is written out by its parts, so that the two facts about its lambda give it. -/
+theorem closureStep_of_facts {program : SourceSemantics.Program}
+    {parameters : List TypedBinder} {resultType : TypeSystem.Ty} {body : List StatementId}
+    {source : TypedSource} {captured : Environment} {context : SourceSemantics.Context}
+    {evidence : EvidenceEnvironment} {callContext : SourceSemantics.Context}
+    {arguments : List Value}
+    (frameOK : closureFrameOK program context evidence source.owner = true)
+    (extends_ : extendBinders? source.owner context parameters = some callContext)
+    (arity : parameters.length = arguments.length) :
+    closureStep evalFunctionStatements program
+        ⟨parameters, resultType, body, source, captured, context, evidence⟩ arguments = (do
+      let entry ← copyEnvironment source captured
+      let environment ← allocateBinders entry parameters arguments
+      let result ← evalFunctionStatements
+        ⟨program, callContext, evidence, source, environment⟩ body
+      match result.2 with
+      | .returned value => pure value
+      | .fallthrough _ => do
+          test (decide (resultType = .unit)) (.failed "result of a closure")
+          pure .unit
+      | _ => refuse (.notCovered "control leaving a closure")) := by
+  simp only [closureStep, arity, if_true, frameOK, extends_, require_some, test_true, pure_bind]
   rfl
 
 /-- The function of an instantiation whose instance is known. -/

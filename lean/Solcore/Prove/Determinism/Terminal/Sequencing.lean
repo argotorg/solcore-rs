@@ -101,4 +101,42 @@ theorem bodyStep_exact (fs : FunctionStatementsSound funs) (ih : ∀ f ids, FnEx
   · split at f <;> simp only [EvalM.faults_bind, EvalM.faults_test, EvalM.faults_pure,
       EvalM.faults_refuse, false_or, and_false, exists_false] at f
 
+theorem closureStep_exact (fs : FunctionStatementsSound funs) (ih : ∀ f ids, FnExact f ids (funs f ids)) :
+    ClosureExact p fn args (closureStep funs p fn args) := by
+  intro h r k fault cat fnOK argsOK hp _ _ _ _ _ bad
+  unfold closureStep at fault
+  split at fault
+  · simp only [EvalM.faults_bind, EvalM.faults_test, EvalM.faults_require, EvalM.returns_test,
+      EvalM.returns_require, copyEnvironment_faults, allocateBinders_faults, false_or] at fault
+    obtain ⟨_, _, ⟨ok, rfl⟩, ctx, _, ⟨ext, rfl⟩, entry, copied, copy, env, mid, alloc, failed⟩ := fault
+    rcases failed with f | ⟨_, _, _, f⟩
+    · have frame := closureFrameOK_sound ok
+      have be := extendBinders?_mono ext
+      have cp := copyEnvironment_sound copy
+      have ba := allocateBinders_sound alloc
+      have atBody : Ready ⟨p,ctx,fn.evidence,fn.source,env⟩ mid :=
+        ⟨cat, ⟨(closure_frame fnOK frame).bindInputs be,
+          (Dynamic.MonoBindersExtend.runtimeContextFields be).covers frame.evidence_covers⟩,
+          bind_heap ba (copy_heap cp hp) argsOK⟩
+      cases bad with
+      | notCallable no => exact (no trivial).elim
+      | closureArity wrong => exact (wrong ba.length_eq).elim
+      | closureBody _ _ be' cp' ba' other | closureControlEscape _ _ be' cp' ba' other _ =>
+        all_goals
+          cases Dynamic.MonoBindersExtend.functional be be'
+          obtain ⟨rfl, rfl⟩ := cp.functional cp'
+          obtain ⟨rfl, rfl⟩ := ba.functional ba'
+        first | exact ih _ _ f atBody other
+              | obtain ⟨_, stopped⟩ := (fs ..).2 _ _ _ f
+                exact ((functionStatements_determines cat other atBody.covered atBody.heap).safe stopped).elim
+    · split at f <;> simp only [EvalM.faults_bind, EvalM.faults_test, EvalM.faults_pure,
+        EvalM.faults_refuse, false_or, and_false, exists_false] at f
+  · next wrong =>
+    obtain ⟨rfl, rfl⟩ := EvalM.faults_fault.mp fault
+    cases bad with
+    | notCallable no => exact (no trivial).elim
+    | closureArity _ => exact ⟨rfl, rfl⟩
+    | closureBody _ _ _ _ ba' _ | closureControlEscape _ _ _ _ ba' _ _ =>
+      all_goals exact (wrong ba'.length_eq).elim
+
 end Solcore.Prove.Determinism.Terminal

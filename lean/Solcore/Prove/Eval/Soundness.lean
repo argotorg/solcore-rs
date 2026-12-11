@@ -16,7 +16,8 @@ about the program. Main declarations: `evalExpression_evaluates`, `evalStatement
 Each of the evaluator's eight functions has one statement, `EvalM.Sound` of its two
 judgments, since a fault rule asks for the derivations of what ran before the fault. The
 statements are proved together by `fixpoint_induct`, each step function from the statements of
-the functions it calls.
+the functions it calls. A closure's application, `closureStep`, is sound from the statement of
+`evalFunctionStatements`.
 -/
 
 set_option autoImplicit false
@@ -144,6 +145,18 @@ abbrev LoopSoundAt (frame : Frame) (condition : ExpressionId) (post : List ForIt
       ForLoopFaults frame.program frame.context frame.evidence frame.source
         frame.environment before condition post body reason after)
 
+/-- What a run of a closure's application shows, at every caller and under the closure's own
+dictionary. -/
+abbrev ClosureSoundAt (program : SourceSemantics.Program) (function : Closure)
+    (arguments : List Value) (action : EvalM Value) : Prop :=
+  action.Sound
+    (fun before result after => ∀ context callerEvidence,
+      CallableApplies program context callerEvidence function.evidence before
+        (.closure function) arguments result after)
+    (fun before reason after => ∀ context callerEvidence,
+      CallableFaults program context callerEvidence function.evidence before
+        (.closure function) arguments reason after)
+
 def LoopSound
     (eval : Frame → ExpressionId → List ForItemForm → List StatementId →
       EvalM StatementResult) : Prop :=
@@ -202,6 +215,64 @@ theorem bodyInvokes_covers {program : SourceSemantics.Program} {bodyInstance : B
   cases invokes with
   | returned covers => exact covers
   | unit covers => exact covers
+
+/-! ## Closures -/
+
+theorem closureStep_sound
+    {evalFunctionStatements : Frame → List StatementId → EvalM StatementResult}
+    (functionStatementsSound : FunctionStatementsSound evalFunctionStatements)
+    (program : SourceSemantics.Program) (function : Closure) (arguments : List Value) :
+    ClosureSoundAt program function arguments
+      (closureStep evalFunctionStatements program function arguments) := by
+  constructor
+  · intro before value after returns context callerEvidence
+    unfold closureStep at returns
+    split at returns
+    · simp only [EvalM.returns_bind, EvalM.returns_test, EvalM.returns_require] at returns
+      obtain ⟨_, _, ⟨frameOK, rfl⟩, callContext, _, ⟨extends_, rfl⟩, entry, copied, copies,
+        environment, bound, allocates, result, middle, statementsReturn, returns⟩ := returns
+      have executes :=
+        (functionStatementsSound
+          ⟨program, callContext, function.evidence, function.source, environment⟩
+          function.body).1 _ _ _ statementsReturn
+      have frame := closureFrameOK_sound frameOK
+      split at returns
+      · next returned outcomeEq =>
+          obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+          exact .closure rfl frame (extendBinders?_mono extends_) (copyEnvironment_sound copies)
+            (allocateBinders_sound allocates) executes outcomeEq
+      · next final outcomeEq =>
+          simp only [EvalM.returns_bind, EvalM.returns_test, decide_eq_true_eq] at returns
+          obtain ⟨_, _, ⟨unitResult, rfl⟩, returns⟩ := returns
+          obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+          exact .closureUnit rfl frame unitResult (extendBinders?_mono extends_)
+            (copyEnvironment_sound copies) (allocateBinders_sound allocates) executes
+            ⟨final, outcomeEq⟩
+      · exact (EvalM.returns_refuse returns).elim
+    · exact (EvalM.returns_fault.mp returns).elim
+  · intro before reason after faults context callerEvidence
+    unfold closureStep at faults
+    split at faults
+    · simp only [EvalM.faults_bind, EvalM.faults_test, EvalM.faults_require,
+        EvalM.returns_test, EvalM.returns_require, copyEnvironment_faults,
+        allocateBinders_faults, false_or] at faults
+      obtain ⟨_, _, ⟨frameOK, rfl⟩, callContext, _, ⟨extends_, rfl⟩, entry, copied, copies,
+        environment, bound, allocates, faults⟩ := faults
+      rcases faults with statementsFault | ⟨result, middle, _, faults⟩
+      · obtain ⟨finalContext, fault⟩ :=
+          (functionStatementsSound
+            ⟨program, callContext, function.evidence, function.source, environment⟩
+            function.body).2 _ _ _ statementsFault
+        exact .closureBody rfl (closureFrameOK_sound frameOK) (extendBinders?_mono extends_)
+          (copyEnvironment_sound copies) (allocateBinders_sound allocates) fault
+      · split at faults
+        · exact (EvalM.faults_pure.mp faults).elim
+        · simp only [EvalM.faults_bind, EvalM.faults_test, EvalM.faults_pure, false_or,
+            and_false, exists_false] at faults
+        · exact (EvalM.faults_refuse.mp faults).elim
+    · next mismatch =>
+        obtain ⟨rfl, rfl⟩ := EvalM.faults_fault.mp faults
+        exact .closureArity mismatch
 
 /-! ## Expressions -/
 
@@ -281,9 +352,12 @@ theorem formStep_returns {frame : Frame} {evalExpression : ExpressionId → Eval
     (invokeSound : ∀ bodyInstance evidence arguments,
       BodySoundAt frame.program bodyInstance evidence arguments
         (invoke bodyInstance evidence arguments))
+    {applyClosure : Closure → List Value → EvalM Value}
+    (closureSound : ∀ function arguments,
+      ClosureSoundAt frame.program function arguments (applyClosure function arguments))
     {owned : List RequirementId} {form : ExpressionForm} {before after : Heap} {value : Value}
-    (returns : (formStep frame evalExpression evalExpressions invoke owned form).Returns before
-      value after)
+    (returns : (formStep frame evalExpression evalExpressions invoke applyClosure owned
+      form).Returns before value after)
     {requirements : List RequirementId} {coercions : List CoercionStep}
     (layout : OrdinaryRequirementLayout requirements coercions owned) :
     ExpressionFormEvaluates frame.program frame.context frame.evidence frame.source
@@ -379,6 +453,12 @@ theorem formStep_returns {frame : Frame} {evalExpression : ExpressionId → Eval
     cases List.isEmpty_iff.mp empty
     obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
     exact .proxy layout
+  case lambda parameters returnType body =>
+    simp only [formStep, EvalM.returns_bind, EvalM.returns_test] at returns
+    obtain ⟨_, _, ⟨empty, rfl⟩, captured, middle, copies, returns⟩ := returns
+    cases List.isEmpty_iff.mp empty
+    obtain ⟨rfl, rfl⟩ := EvalM.returns_pure.mp returns
+    exact .lambda layout (copyEnvironment_sound copies)
   case call callee arguments resolution =>
     cases resolution with
     | indirect metadata =>
@@ -413,6 +493,12 @@ theorem formStep_returns {frame : Frame} {evalExpression : ExpressionId → Eval
               argumentsEvaluate (packValues_packs values)
               (by rw [List.isEmpty_iff.mp noCoercions]; exact .nil)
               (packValues_packs values) arity applied (.builtin (builtinValue?_sound found))
+        · next function =>
+            exact .indirectCall (invocationEvidence := function.evidence) requirementsEq
+              calleeEvaluates argumentsEvaluate (packValues_packs values)
+              (by rw [List.isEmpty_iff.mp noCoercions]; exact .nil)
+              (packValues_packs values) arity applied
+              ((closureSound function values).1 _ _ _ applies _ _)
         · exact (EvalM.returns_refuse applies).elim
     | builtinFunction function =>
         simp only [formStep, EvalM.returns_bind, EvalM.returns_test] at returns
@@ -455,10 +541,13 @@ theorem formStep_faults {frame : Frame} {evalExpression : ExpressionId → EvalM
     (invokeSound : ∀ bodyInstance evidence arguments,
       BodySoundAt frame.program bodyInstance evidence arguments
         (invoke bodyInstance evidence arguments))
+    {applyClosure : Closure → List Value → EvalM Value}
+    (closureSound : ∀ function arguments,
+      ClosureSoundAt frame.program function arguments (applyClosure function arguments))
     {owned : List RequirementId} {form : ExpressionForm} {before after : Heap}
     {reason : SemanticFault}
-    (faults : (formStep frame evalExpression evalExpressions invoke owned form).Faults before
-      reason after)
+    (faults : (formStep frame evalExpression evalExpressions invoke applyClosure owned
+      form).Faults before reason after)
     {requirements : List RequirementId} {coercions : List CoercionStep}
     (layout : OrdinaryRequirementLayout requirements coercions owned) :
     ExpressionFormFaults frame.program frame.context frame.evidence frame.source
@@ -552,6 +641,9 @@ theorem formStep_faults {frame : Frame} {evalExpression : ExpressionId → EvalM
   case proxy inner =>
     simp only [formStep, EvalM.faults_bind, EvalM.faults_test, EvalM.faults_pure, false_or,
       and_false, exists_false] at faults
+  case lambda parameters returnType body =>
+    simp only [formStep, EvalM.faults_bind, EvalM.faults_test, EvalM.returns_test,
+      copyEnvironment_faults, EvalM.faults_pure, and_false, exists_false, or_false] at faults
   case call callee arguments resolution =>
     cases resolution with
     | indirect metadata =>
@@ -587,6 +679,12 @@ theorem formStep_faults {frame : Frame} {evalExpression : ExpressionId → EvalM
                   (by rw [List.isEmpty_iff.mp noCoercions]; exact .nil)
                   (packValues_packs values) arity applied
                   (.builtinFaults (builtinFault?_sound found))
+            · next function =>
+                exact .indirectApply (invocationEvidence := function.evidence) calleeEvaluates
+                  argumentsEvaluate (packValues_packs values)
+                  (by rw [List.isEmpty_iff.mp noCoercions]; exact .nil)
+                  (packValues_packs values) arity applied
+                  ((closureSound function values).2 _ _ _ applyFaults _ _)
             · exact (EvalM.faults_refuse.mp applyFaults).elim
     | builtinFunction function =>
         simp only [formStep, EvalM.faults_bind, EvalM.faults_test, EvalM.returns_test,
@@ -630,18 +728,22 @@ theorem formStep_sound
     {evalExpressions : Frame → List ExpressionId → EvalM (List Value)}
     {invoke : SourceSemantics.Program → BodyInstance → EvidenceEnvironment → List Value →
       EvalM Value}
+    {evalFunctionStatements : Frame → List StatementId → EvalM StatementResult}
     (expressionSound : ExpressionSound evalExpression)
-    (expressionsSound : ExpressionsSound evalExpressions) (invokeSound : BodySound invoke) :
+    (expressionsSound : ExpressionsSound evalExpressions) (invokeSound : BodySound invoke)
+    (functionStatementsSound : FunctionStatementsSound evalFunctionStatements) :
     FormSound (fun frame owned form =>
       formStep frame (evalExpression frame) (evalExpressions frame) (invoke frame.program)
-        owned form) :=
+        (closureStep evalFunctionStatements frame.program) owned form) :=
   fun frame _ _ =>
     ⟨fun _ _ _ returns _ _ layout =>
         formStep_returns (expressionSound frame) (expressionsSound frame)
-          (invokeSound frame.program) returns layout,
+          (invokeSound frame.program) (closureStep_sound functionStatementsSound frame.program)
+          returns layout,
       fun _ _ _ faults _ _ layout =>
         formStep_faults (expressionSound frame) (expressionsSound frame)
-          (invokeSound frame.program) faults layout⟩
+          (invokeSound frame.program) (closureStep_sound functionStatementsSound frame.program)
+          faults layout⟩
 
 /-! ## Loops -/
 
@@ -1396,15 +1498,14 @@ theorem bodyStep_sound
 
 /-- `fixpoint_induct` of one of the evaluator's functions at the eight statements. -/
 local macro "evaluator_sound" principle:ident : term =>
-  `($principle ExpressionSound FormSound BodySound FunctionStatementsSound StatementSound
-      LoopSound StatementsSound ExpressionsSound
-      (admissible_sound₂ _ _) (admissible_sound₃ _ _) (admissible_sound₄ _ _)
-      (admissible_sound₂ _ _) (admissible_sound₂ _ _) (admissible_sound₄ _ _)
-      (admissible_sound₂ _ _) (admissible_sound₂ _ _)
+  `($principle ExpressionSound FormSound FunctionStatementsSound StatementSound LoopSound
+      StatementsSound BodySound ExpressionsSound
+      (admissible_sound₂ _ _) (admissible_sound₃ _ _) (admissible_sound₂ _ _)
+      (admissible_sound₂ _ _) (admissible_sound₄ _ _) (admissible_sound₂ _ _)
+      (admissible_sound₄ _ _) (admissible_sound₂ _ _)
       (fun _ formSound => expressionStep_sound formSound)
-      (fun _ _ _ expressionSound invokeSound expressionsSound =>
-        formStep_sound expressionSound expressionsSound invokeSound)
-      (fun _ functionStatementsSound => bodyStep_sound functionStatementsSound)
+      (fun _ _ _ _ expressionSound functionStatementsSound invokeSound expressionsSound =>
+        formStep_sound expressionSound expressionsSound invokeSound functionStatementsSound)
       (fun _ _ _ expressionSound functionStatementsSound statementSound =>
         functionStatementsStep_sound expressionSound functionStatementsSound statementSound)
       (fun _ _ _ expressionSound loopSound statementsSound =>
@@ -1413,6 +1514,7 @@ local macro "evaluator_sound" principle:ident : term =>
         loopStep_sound_all expressionSound statementsSound loopSound)
       (fun _ _ statementSound statementsSound =>
         statementsStep_sound statementSound statementsSound)
+      (fun _ functionStatementsSound => bodyStep_sound functionStatementsSound)
       (fun _ _ expressionSound expressionsSound frame ids =>
         expressionsStep_sound (expressionSound frame) (expressionsSound frame) ids))
 
@@ -1601,6 +1703,9 @@ theorem applyValue_applies {program : SourceSemantics.Program} {callable : Value
   · next function =>
       obtain ⟨found, rfl⟩ := applyBuiltin_returns returns
       exact ⟨[], .builtin (builtinValue?_sound found)⟩
+  · next function =>
+      exact ⟨function.evidence, (closureStep_sound evalFunctionStatements_sound program function
+        arguments).1 _ _ _ returns context callerEvidence⟩
   · exact (EvalM.returns_refuse returns).elim
 
 /-- A run of a callable value that stops with a fault: the application faults. -/
@@ -1617,6 +1722,9 @@ theorem applyValue_faults {program : SourceSemantics.Program} {callable : Value}
   · next function =>
       obtain ⟨found, rfl⟩ := applyBuiltin_faults faults
       exact ⟨[], .builtinFaults (builtinFault?_sound found)⟩
+  · next function =>
+      exact ⟨function.evidence, (closureStep_sound evalFunctionStatements_sound program function
+        arguments).2 _ _ _ faults context callerEvidence⟩
   · exact (EvalM.faults_refuse.mp faults).elim
 
 /-! ## Running with the derivation kept -/

@@ -73,6 +73,9 @@ abbrev FnExact fr ids (action : EvalM Eval.StatementResult) := ∀ {h r k}, acti
   Across (FnBad fr h ids) r k
 abbrev BodyExact p (b : BodyInstance) d args (action : EvalM Value) := ∀ {h r k}, action.Faults h r k →
   FaultCatalog p → FrameAdmitted p b.context b.source → valuesOK args → heapOK h → Agrees (BodyFaults p b d h args) r k
+abbrev ClosureExact p (fn : Closure) args (action : EvalM Value) := ∀ {h r k}, action.Faults h r k →
+  FaultCatalog p → valueOK (.closure fn) → valuesOK args → heapOK h →
+  ∀ {c d inv}, Agrees (CallableFaults p c d inv h (.closure fn) args) r k
 abbrev ItemExact fr item (action : EvalM ItemResult) := ∀ {h r k}, action.Faults h r k → Ready fr h →
   itemOK item → Agrees (ForItemFaults fr.program fr.context fr.evidence fr.source fr.environment h item) r k
 abbrev ItemsExact fr items (action : EvalM ItemResult) := ∀ {h r k}, action.Faults h r k → Ready fr h →

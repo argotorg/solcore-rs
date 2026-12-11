@@ -1,6 +1,7 @@
 import Solcore.Prove.Eval.Assembly
 import Solcore.Prove.Eval.Expression
 import Solcore.Prove.Eval.Pattern
+import Solcore.Prove.Eval.SignatureEquality
 
 /-!
 # The steps of statements and bodies
@@ -9,7 +10,7 @@ One step of the evaluator at a statement occurrence, at a list of statements, at
 statements of a function and at a body's instance, each a function of the evaluator's own
 functions, which `Evaluator` ties into a fixed point. Main declarations: `statementStep`,
 `statementFormStep`, `statementsStep`, `functionStatementsStep`, `loopStep`, `forItemsStep`,
-`bodyStep`, and the steps without recursion with what their runs show.
+`bodyStep`, `closureStep`, and the steps without recursion with what their runs show.
 
 Covered: `let` of a monomorphic binder with and without an initializer, `return`, an
 expression statement, `=` to a local, `if`, a block, `match` of one scrutinee over
@@ -73,6 +74,18 @@ def writeLocal (location : Location) (rootType : TypeSystem.Ty) (value : Value) 
   test (rootInitial? cell).isSome (.notCovered "assignment to a generalized local")
   let written ← require (writeValue? heap location (some value)) (.failed "cell write")
   set written
+
+/-- The frame of a closure's application, as `ClosureFrame` states it, from the closure's
+context, its dictionary and its source's owner: the context is at the program's signatures and
+at the owner, its requirement ledger has unique ids, and the dictionary covers it. The captured
+environment, the parameters and the body are not read, so one fact about a lambda covers every
+closure that it makes. -/
+def closureFrameOK (program : SourceSemantics.Program) (context : SourceSemantics.Context)
+    (evidence : EvidenceEnvironment) (owner : Resolved.DeclarationId) : Bool :=
+  decide (context.signatures = program.signatures) &&
+    decide (context.currentDeclaration = some owner) &&
+    decide ((context.solvedRequirements.map (·.id)).Nodup) &&
+    evidenceCovers context evidence
 
 /-- The result of a statement that ran a nested list of statements: the statement's own
 context, and the list's outcome with the environment as it was before the statement. -/
@@ -290,6 +303,33 @@ def bodyStep
       pure .unit
   | _ => refuse (.notCovered "control leaving a body")
 
+/-- A closure on argument values, as the closure rules apply it: the arity, the frame, the
+parameters' context, a copy of the captured environment with a cell for each parameter on top,
+then the body's statements under the closure's dictionary. A body that falls through returns
+unit. -/
+def closureStep
+    (evalFunctionStatements : Frame → List StatementId → EvalM StatementResult)
+    (program : SourceSemantics.Program) (function : Closure) (arguments : List Value) :
+    EvalM Value :=
+  if function.parameters.length = arguments.length then do
+    test (closureFrameOK program function.context function.evidence function.source.owner)
+      (.failed "frame of a closure")
+    let callContext ← require
+      (extendBinders? function.source.owner function.context function.parameters)
+      (.notCovered "parameters of a closure")
+    let entry ← copyEnvironment function.source function.captured
+    let environment ← allocateBinders entry function.parameters arguments
+    let result ← evalFunctionStatements
+      ⟨program, callContext, function.evidence, function.source, environment⟩ function.body
+    match result.2 with
+    | .returned value => pure value
+    | .fallthrough _ => do
+        test (decide (function.resultType = .unit)) (.failed "result of a closure")
+        pure .unit
+    | _ => refuse (.notCovered "control leaving a closure")
+  else
+    fault (.argumentArityMismatch function.parameters.length arguments.length)
+
 open Lean.Order in
 @[partial_fixpoint_monotone]
 theorem monotone_forItemStep {γ : Type} [PartialOrder γ] (frame : Frame) (item : ForItemForm)
@@ -439,7 +479,42 @@ theorem monotone_bodyStep {γ : Type} [PartialOrder γ] (program : SourceSemanti
     | exact monotone_apply _ _ (monotone_apply _ _ functionStatementsMonotone)
     | monotonicity
 
+open Lean.Order in
+@[partial_fixpoint_monotone]
+theorem monotone_closureStep {γ : Type} [PartialOrder γ] (program : SourceSemantics.Program)
+    (evalFunctionStatements : γ → Frame → List StatementId → EvalM StatementResult)
+    (functionStatementsMonotone : monotone evalFunctionStatements) :
+    monotone (fun recursion => closureStep (evalFunctionStatements recursion) program) := by
+  apply monotone_of_monotone_apply
+  intro function
+  apply monotone_of_monotone_apply
+  intro arguments
+  unfold closureStep
+  repeat' first
+    | exact monotone_apply _ _ (monotone_apply _ _ functionStatementsMonotone)
+    | monotonicity
+
 /-! ## What the steps without recursion show -/
+
+/-- A closure's frame, from its test. -/
+theorem closureFrameOK_sound {program : SourceSemantics.Program} {function : Closure}
+    (accepted : closureFrameOK program function.context function.evidence
+      function.source.owner = true) :
+    ClosureFrame program function := by
+  simp only [closureFrameOK, Bool.and_eq_true, decide_eq_true_eq] at accepted
+  obtain ⟨⟨⟨signatures, owner⟩, requirements⟩, covers⟩ := accepted
+  exact ⟨signatures, owner, requirements, evidenceCovers_sound covers⟩
+
+/-- The test of a closure's frame from its four facts. A proof about a program states the
+signatures by `rfl`, so that no equality of signatures is decided. -/
+theorem closureFrameOK_of {program : SourceSemantics.Program} {context : SourceSemantics.Context}
+    {evidence : EvidenceEnvironment} {owner : Resolved.DeclarationId}
+    (signatures : context.signatures = program.signatures)
+    (owned : context.currentDeclaration = some owner)
+    (ledger : (context.solvedRequirements.map (·.id)).Nodup)
+    (covers : evidenceCovers context evidence = true) :
+    closureFrameOK program context evidence owner = true := by
+  simp only [closureFrameOK, signatures, owned, ledger, covers, decide_true, Bool.and_self]
 
 theorem allocate_sound {type : TypeSystem.Ty} {value : Option Value} {before after : Heap}
     {location : Location} (returns : (allocate type value).Returns before location after) :

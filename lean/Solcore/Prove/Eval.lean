@@ -3,6 +3,7 @@ import Solcore.Prove.Eval.Evidence
 import Solcore.Prove.Eval.Static
 import Solcore.Prove.Eval.Primitive
 import Solcore.Prove.Eval.Pattern
+import Solcore.Prove.Eval.SignatureEquality
 import Solcore.Prove.Eval.Method
 import Solcore.Prove.Eval.Expression
 import Solcore.Prove.Eval.Statement

@@ -40,19 +40,19 @@ private abbrev AllStatementsLaw f := StatementsSound f ∧ ∀ fr is, StmtsExact
 private abbrev AllArgumentsLaw f := ExpressionsSound f ∧ ∀ fr es, ArgsExact fr es (f fr es)
 
 private theorem body_agrees : InvokeLaw invokeBody :=
-  invokeBody.fixpoint_induct ExpressionLaw ExpressionFormLaw InvokeLaw FunctionBlockLaw StatementLaw LoopLaw AllStatementsLaw AllArgumentsLaw
+  invokeBody.fixpoint_induct ExpressionLaw ExpressionFormLaw FunctionBlockLaw StatementLaw LoopLaw
+      AllStatementsLaw InvokeLaw AllArgumentsLaw
     (admissible_and _ _ (admissible_sound₂ _ _) (admissible₂ _))
     (admissible_and _ _ (admissible_sound₃ _ _) (admissible₃ _))
-    (admissible_and _ _ (admissible_sound₄ _ _) (admissible₄ _))
     (admissible_and _ _ (admissible_sound₂ _ _) (admissible₂ _))
     (admissible_and _ _ (admissible_sound₂ _ _) (admissible₂ _))
     (admissible_and _ _ (admissible_sound₄ _ _) (admissible₄ _))
     (admissible_and _ _ (admissible_sound₂ _ _) (admissible₂ _))
+    (admissible_and _ _ (admissible_sound₄ _ _) (admissible₄ _))
     (admissible_and _ _ (admissible_sound₂ _ _) (admissible₂ _))
     (fun _ f => ⟨expressionStep_sound f.1, fun _ _ => expressionStep_exact f.1 f.2⟩)
-    (fun _ _ _ x b xs => ⟨formStep_sound x.1 xs.1 b.1,
-      fun _ _ _ => formStep_exact x.1 xs.1 x.2 xs.2 b.2⟩)
-    (fun _ fn => ⟨bodyStep_sound fn.1, fun _ _ _ _ => bodyStep_exact fn.1 fn.2⟩)
+    (fun _ _ _ _ x fn b xs => ⟨formStep_sound x.1 xs.1 b.1 fn.1,
+      fun _ _ _ => formStep_exact x.1 xs.1 x.2 xs.2 b.2 fun _ _ _ => closureStep_exact fn.1 fn.2⟩)
     (fun _ _ _ x fn s => ⟨functionStatementsStep_sound x.1 fn.1 s.1,
       fun _ _ => functionStatementsStep_exact s.1 x.2 s.2 fn.2⟩)
     (fun _ _ _ x l ss => ⟨statementStep_sound x.1 ss.1 l.1,
@@ -60,6 +60,7 @@ private theorem body_agrees : InvokeLaw invokeBody :=
     (fun _ _ _ x l ss => ⟨loopStep_sound_all x.1 ss.1 l.1,
       fun fr e ps bs => loopStep_exact x.1 ss.1 x.2 ss.2 (l.2 fr e ps bs)⟩)
     (fun _ _ s ss => ⟨statementsStep_sound s.1 ss.1, fun _ _ => statementsStep_exact s.1 s.2 ss.2⟩)
+    (fun _ fn => ⟨bodyStep_sound fn.1, fun _ _ _ _ => bodyStep_exact fn.1 fn.2⟩)
     (fun _ _ x xs => ⟨fun fr ids => expressionsStep_sound (x.1 fr) (xs.1 fr) ids,
       fun _ _ => expressionsStep_exact x.1 x.2 xs.2⟩)
 

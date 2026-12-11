@@ -68,11 +68,15 @@ theorem expression (p : List Cell) (fr : Frame) (f g) (i : ExpressionId)
   unfold expressionStep
   exact bind (require_ p _ _) fun _ => bind (require_ p _ _) fun _ => bind (child _ _) fun _ => coercions p _ _
 
-theorem form_ (p : List Cell) (fr : Frame) (x y xs ys iv jv own op)
+/-- Every form but a lambda: a closure holds locations, which the prefix shifts. -/
+theorem form_ (p : List Cell) (fr : Frame) (x y xs ys iv jv ic jc own op)
     (one : ∀ e, Sim p id (x e) (y e)) (many : ∀ es, Sim p id (xs es) (ys es))
-    (body : ∀ b d vs, Sim p id (iv b d vs) (jv b d vs)) :
-    Sim p id (formStep fr x xs iv own op) (formStep (frame p.length fr) y ys jv own op) := by
+    (body : ∀ b d vs, Sim p id (iv b d vs) (jv b d vs))
+    (closure : ∀ fn vs, Sim p id (ic fn vs) (jc fn vs))
+    (notLambda : ∀ ps r b, op ≠ .lambda ps r b) :
+    Sim p id (formStep fr x xs iv ic own op) (formStep (frame p.length fr) y ys jv jc own op) := by
   cases op
+  case lambda => exact absurd rfl (notLambda _ _ _)
   case literal => exact bind (test_ p _ _) fun _ => require_ p _ _
   case integerLiteral | fromIntegerLiteral => exact integer p fr _ _ _
   case reference => exact reference p fr _ _
@@ -123,6 +127,10 @@ theorem form_ (p : List Cell) (fr : Frame) (x y xs ys iv jv own op)
       dsimp only [id]
       apply bind (test_ p _ _)
       intro _
-      cases callable <;> first | exact refuse_ p id _ | exact builtin p _ _ | exact bind (require_ p _ _) fun _ => body _ _ _
+      cases callable <;> first
+        | exact refuse_ p id _
+        | exact builtin p _ _
+        | exact bind (require_ p _ _) fun _ => body _ _ _
+        | exact closure _ _
   all_goals exact refuse_ p id _
 end Solcore.Prove.Determinism.Test.Prefix

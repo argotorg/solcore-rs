@@ -111,9 +111,12 @@ imported constant. [Survey](Survey.lean) · [Runs](Test/StdRuns.lean)
 
 ## Scope
 
-The evaluator covers the expression and control forms in its step functions. Generalized
-local binders, closure application, assignments through projections, compound assignments
-and bitwise-not assignments still have refusal paths. A non-Boolean condition is refused.
+The evaluator covers the expression and control forms in its step functions. A lambda
+evaluates to a closure that copies the frame's environment; a closure applies as the closure
+rules do, after a test of its frame, whose equality of signatures
+[SignatureEquality](SignatureEquality.lean) decides. Generalized local binders, assignments
+through projections, compound assignments and bitwise-not assignments still have refusal
+paths. A non-Boolean condition is refused.
 Constructor matching skips the whole pattern when the constructor or its arity differs.
 Assembly propagates a Yul refusal and a block can exhaust every fuel.
 
