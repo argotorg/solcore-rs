@@ -118,3 +118,4 @@ types, tested in `tests/proofs/std-laws`' `StdProofsTest/TDispatch.lean`.
 ABI encoding composes at pairs, `ABITuple` and `TupleValue` in `ABI/Encoding`, where a node's `run`
 gives the heads written in place, the offset word and the tail with its length word and zeroed
 padding; the calldata readers' copies and array heads are in `ABI/Readers`.
+`ABIGeneric` holds ABIGeneric's sum codecs, `encodeVariant`, `abiSumReader` and `Generic`'s ABI defaults, and `TupleValue`'s ABI impls, as commands whose laws take their callees' laws as premises, tested in `StdProofsTest/TABIGeneric.lean`.
