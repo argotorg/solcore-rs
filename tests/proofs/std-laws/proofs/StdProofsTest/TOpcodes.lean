@@ -1,10 +1,12 @@
 import StdProofs
 
-/-! Plan T, lane O: a law of each group of `std.opcodes`' wrappers, at arguments a caller writes. -/
+/-! Plan T, lane O: a law of each group of `std.opcodes`' wrappers, of `std.eip712` and of std's
+hashes, at arguments a caller writes. -/
 
 namespace Solcore.Prove.StdProofsTest.TOpcodes
 open StdLaws SourceSemantics Dynamic Eval
-open Core (Word)
+open Core (Word wordModulus)
+open Solcore.Prove.Tactic (wrapped)
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
@@ -56,6 +58,29 @@ example (v : Word) (h : Heap) (deep : 1024 ≤ h.evm.call.depth) :
     simp [Evm.CreateArgs.blocked, deep]
   rw [prepared, Evm.CreateArgs.attempt_unasked _ h.evm h.evm (by simp [Evm.CreateArgs.entry, blocked])] at law
   exact law
+
+/-- `addmod` by a zero modulus reverts with `AddModWithZero()`. -/
+example (x y : Word) (h : Heap) :
+    CallOutcome (applyFunction p StdAddmod.instantiation [] [uintValue x, uintValue y, uintValue Word.zero]) h
+      (.error (.fault (.halted (.revert (errorBytes addModWithZero))))) (errorState addModWithZero h.evm) := by
+  simpa [guardedResult, guardedState] using std_addmod_law ext x y Word.zero h
+
+/-- keccak256 of an empty `memory_ref` is the hash of no bytes, wherever it points. -/
+example (ptr : Word) (h : Heap) :
+    CallOutcome (applyFunction p KeccakRef.instantiation KeccakRef.evidence [memoryRefValue ptr Word.zero]) h
+      (.ok (wrapped Sol.Std.std.bytes32.id (Evm.hashBytes []))) (UnitABI.grow h.evm 0) := by
+  have law := keccak_ref_law ext ptr Word.zero h (by have := ptr.isLt; exact Nat.le_of_lt this)
+  rw [show (Word.zero : Word).val = 0 from rfl, Evm.readBytes_zero,
+    show Evm.rangeEnd ptr.val 0 = 0 from if_pos rfl] at law
+  exact law
+
+/-- The EIP-712 domain separator, from a free pointer with 160 bytes above it. -/
+example (name version chainId contract : Word) (h : Heap) (fits : (freePtr h.evm).val + 160 ≤ wordModulus) :
+    CallOutcome (applyFunction p Eip712Domain.instantiation [] [wrapped Sol.Std.std.bytes32.id name,
+      wrapped Sol.Std.std.bytes32.id version, uintValue chainId, addressValue contract]) h
+      (.ok (wrapped Sol.Std.std.bytes32.id (domainSeparator name version chainId contract)))
+      (domainState name version chainId contract h.evm) :=
+  eip712DomainSeparator_fits ext name version chainId contract h fits
 end
 
 end Solcore.Prove.StdProofsTest.TOpcodes

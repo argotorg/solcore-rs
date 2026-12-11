@@ -58,3 +58,5 @@ import StdProofs.Calls
 import StdProofs.OpcodesMore
 import StdProofs.OpcodesMemory
 import StdProofs.OpcodesCalls
+import StdProofs.Eip712
+import StdProofs.Hashes
