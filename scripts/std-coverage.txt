@@ -265,7 +265,6 @@ std.arrayLitNew
 std.concat
 std.impl#ABIDecode<ABIDecoder(calldata(DynArray($0)),CalldataWordReader),calldata(DynArray($1))>.decode
 std.impl#ABIDecode<ABIDecoder(calldata(array($0)),CalldataWordReader),calldata(array($1))>.decode
-std.impl#ABIDecode<ABIDecoder(memory(ABITuple($1)),$0),memory($2)>.decode
 std.impl#ABIDecode<ABIDecoder(memory(DynArray($1)),$0),memory(DynArray($2))>.decode
 std.impl#ABIEncode<memory(DynArray($0))>.encodeInto
 std.impl#CanStore<memref($0),$0>.load

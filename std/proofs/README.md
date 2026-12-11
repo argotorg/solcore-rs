@@ -118,3 +118,5 @@ padding; the calldata readers' copies and array heads are in `ABI/Readers`.
 Decoding composes at `ABITuple` and `ABIElement` in `ABI/Decoding`, which also has std's raw-word
 decoder at `word` and `byte` and `memory<string>` and `memory<bytes>` decoded from calldata by
 `decodeBytesLike`.
+`memory<ABITuple<string>>` and `memory<ABITuple<bytes>>` decode through the offset word at the head in
+`ABI/Decoding` too.
