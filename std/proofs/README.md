@@ -100,3 +100,5 @@ So are workshop-bonus's and workshop-demo-hooks' tokens, whose stored hook is
 `Calls` holds `gas`, `staticcall` and `ecrecover`, whose reply is the outside's answer to its
 STATICCALL (`ecrecoverReply`), tested on the playground's composition vaults in
 `tests/proofs/playground-vaults`.
+`Option<address>`'s derived laws, as mapping entries, are tested on mini-nft's MiniNFT in
+`tests/proofs/playground-mini-nft`.

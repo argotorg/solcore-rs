@@ -89,6 +89,9 @@ theorem hash_input (mem : Nat → Evm.Byte) (x y : Word) :
 @[solcore_eval] theorem caller_hashMemory (a b : Word) (s : Evm.State) :
     Evm.caller (hashMemory a b s) = Evm.caller s := rfl
 
+@[solcore_eval] theorem caller_sstore (k v : Word) (s : Evm.State) :
+    Evm.caller (Evm.sstore k v s) = Evm.caller s := rfl
+
 @[solcore_eval] theorem storage_same (k v : Word) (s : Evm.State) :
     (Evm.sstore k v s).storage k = v := Evm.sload_sstore_same k v s
 
