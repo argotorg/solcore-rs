@@ -8,13 +8,15 @@ through a parameter of function type, which calls the prelude's `invoke` with th
 laws below carry a closure's own outcome through `invoke` and through `apply1`, `run0` and
 `call0`; then a body that makes a lambda and passes it runs by one `solcore_run` on its prepared
 facts: `addTo`'s closure has a parameter and captures an argument, `storeLater`'s returns unit,
-and `copyOnCall` calls one closure twice, each call on its own copy of the captured local. To
+and `copyOnCall` calls one closure twice, each call on its own copy of the captured local.
+`around` reads its own local after the closure it was passed returns, so `aroundAdd`'s run opens it
+inline: a law of `around` could not know that the closure kept `around`'s cells. To
 regenerate, run the pinned compiler in `fixtures/`:
 `solcore --std-root base --lib lambdas=lambdas --emit-sail -o OUT lambdas.sol`; copy
 `OUT/lambdas.sail.json` to `lambdas.sail.json` and update the hash below. -/
 
 solcore_load_project Sol.TestLambda from "fixtures/lambdas.sail.json"
-  hash "1ce49f0759b393222293c89f9feae970ed0750f691fb63b9d1d4e0f05964fbb4"
+  hash "30412f2f7cc730c298b52be1c07e04ec314581156542004f5dca8dd6ddbb86d7"
 
 namespace Solcore.Prove.Tactic.Test.Lambda
 open Fixture Frontend SourceInference SourceSemantics Dynamic Eval
@@ -26,6 +28,8 @@ solcore_prepare Sol.TestLambda.lambda.call0.definition as Call0
 solcore_prepare Sol.TestLambda.lambda.addTo.definition as AddTo
 solcore_prepare Sol.TestLambda.lambda.storeLater.definition as StoreLater
 solcore_prepare Sol.TestLambda.lambda.copyOnCall.definition as CopyOnCall
+solcore_prepare Sol.TestLambda.lambda.around.definition as Around
+solcore_prepare Sol.TestLambda.lambda.aroundAdd.definition as AroundAdd
 solcore_prepare Sol.Prelude.invokable0.invoke.definition as InvokeUnit in Sol.TestStd.program
   at [.unit]
 solcore_prepare Sol.Prelude.invokable0.invoke.definition as InvokeNone in Sol.TestStd.program
@@ -122,6 +126,14 @@ theorem copyOnCall_law (x : Word) (h : Heap) :
   have applied := call0_closure ext
   solcore_run CopyOnCall
 
+/-- `around` runs inline: it reads `y` after the closure returns, and the closure reads its copy of
+`x`. -/
+theorem aroundAdd_law (x : Word) (h : Heap) :
+    CallOutcome (applyFunction p AroundAdd.instantiation [] [.word x]) h
+      (.ok (.word (((x.add (Word.ofNatModulo 1)).add x).add (x.add (Word.ofNatModulo 1))))) h.evm := by
+  have invoked := invokeWord_closure ext
+  solcore_run AroundAdd [Around]
+
 #print axioms invokeWord_closure
 #print axioms invokeUnit_closure
 #print axioms invokeNone_closure
@@ -131,5 +143,6 @@ theorem copyOnCall_law (x : Word) (h : Heap) :
 #print axioms addTo_law
 #print axioms storeLater_law
 #print axioms copyOnCall_law
+#print axioms aroundAdd_law
 
 end Solcore.Prove.Tactic.Test.Lambda

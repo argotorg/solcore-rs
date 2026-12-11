@@ -43,7 +43,9 @@ A body that makes a lambda runs by `solcore_run` too: its preparation states the
 frame, parameters and copied binders, so a closure that the body passes on runs on those facts
 once a law of the callee gives the callee's outcome as the closure's
 (`closureStep evalFunctionStatements p fn args`) on the callee's cells.
-`Tactic/Test/Lambda.lean` states such laws through the prelude's `invoke`.
+`Tactic/Test/Lambda.lean` states such laws through the prelude's `invoke`. Such a law cannot
+show that the closure kept the callee's cells, so a callee that reads its own locals after the
+closure returns runs inline instead: a prepared body named among `solcore_run`'s facts opens there.
 
 ## Contract results
 

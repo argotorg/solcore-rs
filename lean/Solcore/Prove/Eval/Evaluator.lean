@@ -714,30 +714,32 @@ theorem invokeBody_of_facts {program : SourceSemantics.Program} {bodyInstance : 
   simp only [require_some, test_true, pure_bind]
   rfl
 
-/-- A closure whose frame and parameters' context are known, on as many arguments as it has
-parameters: a copy of the captured environment, the parameters' cells, then the body. The
-closure is written out by its parts, so that the two facts about its lambda give it. -/
+/-- A closure whose frame and parameters' context are known: on as many arguments as it has
+parameters, a copy of the captured environment, the parameters' cells, then the body. The
+closure is written out by its parts, so that the two facts about its lambda give it. The arity
+test stays, for a run to decide from the two lists' lengths whatever the arguments hold. -/
 theorem closureStep_of_facts {program : SourceSemantics.Program}
     {parameters : List TypedBinder} {resultType : TypeSystem.Ty} {body : List StatementId}
     {source : TypedSource} {captured : Environment} {context : SourceSemantics.Context}
     {evidence : EvidenceEnvironment} {callContext : SourceSemantics.Context}
     {arguments : List Value}
     (frameOK : closureFrameOK program context evidence source.owner = true)
-    (extends_ : extendBinders? source.owner context parameters = some callContext)
-    (arity : parameters.length = arguments.length) :
+    (extends_ : extendBinders? source.owner context parameters = some callContext) :
     closureStep evalFunctionStatements program
-        ⟨parameters, resultType, body, source, captured, context, evidence⟩ arguments = (do
-      let entry ← copyEnvironment source captured
-      let environment ← allocateBinders entry parameters arguments
-      let result ← evalFunctionStatements
-        ⟨program, callContext, evidence, source, environment⟩ body
-      match result.2 with
-      | .returned value => pure value
-      | .fallthrough _ => do
-          test (decide (resultType = .unit)) (.failed "result of a closure")
-          pure .unit
-      | _ => refuse (.notCovered "control leaving a closure")) := by
-  simp only [closureStep, arity, if_true, frameOK, extends_, require_some, test_true, pure_bind]
+        ⟨parameters, resultType, body, source, captured, context, evidence⟩ arguments =
+      if parameters.length = arguments.length then do
+        let entry ← copyEnvironment source captured
+        let environment ← allocateBinders entry parameters arguments
+        let result ← evalFunctionStatements
+          ⟨program, callContext, evidence, source, environment⟩ body
+        match result.2 with
+        | .returned value => pure value
+        | .fallthrough _ => do
+            test (decide (resultType = .unit)) (.failed "result of a closure")
+            pure .unit
+        | _ => refuse (.notCovered "control leaving a closure")
+      else fault (.argumentArityMismatch parameters.length arguments.length) := by
+  simp only [closureStep, frameOK, extends_, require_some, test_true, pure_bind]
   rfl
 
 /-- The function of an instantiation whose instance is known. -/

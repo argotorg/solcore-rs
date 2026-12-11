@@ -53,13 +53,15 @@ private def atProgram (alias : Ident) (p : Expr) : TacticM AtProgram := do
   let ext ← extensionProof base p
   return ⟨entry, ← Term.exprToSyntax p, ← Term.exprToSyntax ext⟩
 
-private def atGoal (alias : Ident) : TacticM AtProgram := withMainContext do
+private def goalProgram : TacticM Expr := withMainContext do
   let some call := (← getMainTarget).find? fun e =>
     [``invokeBody, ``applyFunction, ``Returns, ``Reverts].contains (e.getAppFn.constName?.getD .anonymous) &&
       e.getAppNumArgs >= 4
     | throwError "expected a body or function outcome, Returns, or Reverts"
-  let p := call.getAppArgs[0]!
-  atProgram alias p
+  return call.getAppArgs[0]!
+
+private def atGoal (alias : Ident) : TacticM AtProgram := do
+  atProgram alias (← goalProgram)
 
 private def argument (atP : AtProgram) (n : Name) : TacticM Term := do
   let id := mkCIdent n
@@ -84,6 +86,31 @@ private def simpRule (atP : AtProgram) (names : Array Name) :
   else
     `(Parser.Tactic.simpLemma| $head:term $args:term*)
 
+private def bodyOf? (alias : Ident) : TacticM (Option Name) := do
+  try
+    return some (← realizeGlobalConstNoOverload (mkIdentFrom alias (alias.getId ++ `body)))
+  catch _ =>
+    return none
+
+/-- A prepared body named among a run's facts runs inline: its entry equations open its calls and
+its facts run its nodes. A callee that reads its own locals after a closure it was passed returns
+needs this, since a law cannot know that the closure kept the callee's cells. -/
+private def inlined (p : Expr) (fact : TSyntax ``Parser.Tactic.simpLemma) :
+    TacticM (Option (Array (TSyntax ``Parser.Tactic.simpLemma))) := do
+  let `(Parser.Tactic.simpLemma| $alias:ident) := fact | return none
+  let some body ← bodyOf? alias | return none
+  unless (prepared.getState (← getEnv)).contains body.getPrefix do return none
+  let atB ← withMainContext (atProgram alias p)
+  let token (n : Name) := argument atB (atB.entry.body ++ n)
+  let mut facts ← atB.entry.rules.mapM (simpRule atB)
+  if atB.entry.function then
+    let inst ← token `instance_eq
+    facts := facts.push (← `(Parser.Tactic.simpLemma| applyFunction_of_instance $inst))
+  let covers ← token `covers
+  let roots ← token `roots
+  let params ← token `extendsInputs
+  return facts.push (← `(Parser.Tactic.simpLemma| invokeBody_of_facts $covers $roots $params))
+
 /-- Use local callee laws and known allocator transitions when running a body. -/
 private def localLaws : TacticM (Array (TSyntax ``Parser.Tactic.simpLemma)) := withMainContext do
   let mut laws := #[]
@@ -101,7 +128,8 @@ private def localLaws : TacticM (Array (TSyntax ``Parser.Tactic.simpLemma)) := w
       laws := laws.push (← `(Parser.Tactic.simpLemma| $term:term))
   return laws
 
-/-- Open the requested body once and run its nodes with the registered callee laws. -/
+/-- Open the requested body once and run its nodes with the registered callee laws. A prepared
+body named among the facts runs inline. -/
 syntax "solcore_run " Parser.Tactic.optConfig ident (" [" Parser.Tactic.simpLemma,* "]")? : tactic
 
 elab_rules : tactic
@@ -120,7 +148,10 @@ elab_rules : tactic
     let roots ← token `roots
     let params ← token `extendsInputs
     let facts ← atP.entry.rules.mapM (simpRule atP)
-    let more := (← localLaws) ++ (extra.map (·.getElems) |>.getD #[])
+    let p ← goalProgram
+    let mut more ← localLaws
+    for fact in extra.map (·.getElems) |>.getD #[] do
+      more := more ++ ((← inlined p fact).getD #[fact])
     if atP.entry.function then
       let inst ← token `instance_eq
       evalTactic (← `(tactic| try rw [applyFunction_of_instance $inst]))
