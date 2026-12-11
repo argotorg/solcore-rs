@@ -330,6 +330,9 @@ free memory pointer. For a final state you defined, state it and tag it:
   simp only [afterDeposit, freePtr_sstore, freePtr_hashMemory]
 ```
 
+Without such a lemma, `solcore_entry` says so and the entry theorem takes the room as a premise
+`outputSpace`.
+
 `solcore_entry` supports the ABI shapes std's proofs have codecs for: `()` returning `uint256`
 or `address`, `(uint256)` or `(address)` returning nothing, and `(address, uint256)` or
 `(address, address, uint256)` returning `bool`.
