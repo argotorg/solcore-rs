@@ -1,8 +1,10 @@
 import StdProofs.StorageArrays
 import StdProofs.UnitDispatch
 import StdProofs.MessageReverts
+import StdProofs.Events
 
-/-! Storage `bytes` and `string` in Solidity's short (in-place) encoding, and `memref` at `uint256`.
+/-! Storage `bytes` and `string` in Solidity's short (in-place) encoding, and `memref` at `uint256`
+and `bytes32`.
 
 A short value (fewer than 32 bytes) sits in its slot: its bytes from the top, and twice its
 length in the low byte. `storeBytesFromMemory` and `loadBytesFromStorage` have laws for that
@@ -11,7 +13,7 @@ clear. Their long case (the data from the keccak of the slot) runs a loop and ha
 The `CanStore`/`CanWrite` impls at `storage(string)`, `storage(bytes)` and StorageGeneric's
 `storage(memory(string))`, `storage(memory(bytes))` call them, so their laws carry the same
 premises, and so do `push` and `RValueIdxAccess` at an array of `string` or `bytes` and `readStorage` at
-`memory(string)` and `memory(bytes)`. `memref` at `uint256` reads and writes the word at its address. -/
+`memory(string)` and `memory(bytes)`. `memref` at `uint256` and `bytes32` reads and writes the word at its address. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -147,6 +149,13 @@ solcore_prepare Sol.Std.std.«impl#CanStore<memref($0),$0>».load.definition as 
 solcore_prepare Sol.Std.std.«impl#CanStore<memref($0),$0>».store.definition as MemrefUint.Store at [uintTy]
   with evidenceDictionary [RepUint.member,
     discharge Sol.Std.std.«impl#CanWrite<memref($0),$0>».signature [uintTy] [RepUint.member]]
+solcore_prepare Sol.Std.std.«impl#CanWrite<memref($0),$0>».write.definition as MemrefBytes32.Write at [(TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id))]
+  with evidenceDictionary [RepBytes32.member]
+solcore_prepare Sol.Std.std.«impl#CanStore<memref($0),$0>».load.definition as MemrefBytes32.Load at [(TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id))]
+  with evidenceDictionary [RepBytes32.member]
+solcore_prepare Sol.Std.std.«impl#CanStore<memref($0),$0>».store.definition as MemrefBytes32.Store at [(TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id))]
+  with evidenceDictionary [RepBytes32.member,
+    discharge Sol.Std.std.«impl#CanWrite<memref($0),$0>».signature [(TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id))] [RepBytes32.member]]
 
 solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(array($0)),$2),$1>».lookup.definition as ArrayString.Rvalue
   at [stringTy, memStringTy, uintTy] with evidenceDictionary
@@ -351,6 +360,27 @@ theorem MemrefUint.Write.law (a v : Word) (h : Heap) (fits : a.val + 32 ≤ word
       [storageRef Sol.Std.std.memref.id uintTy a, uintValue v]) h (.ok .unit) (storeAt h.evm a.val v) := by
   have w (h : Heap) := MemrefUint.Write.law ext a v h fits
   solcore_run MemrefUint.Store
+
+/-- `CanWrite<memref>.write` is lane M's body: its law here is not registered. -/
+theorem MemrefBytes32.Write.law (a v : Word) (h : Heap) (fits : a.val + 32 ≤ wordModulus) :
+    CallOutcome (invokeBody p (MemrefBytes32.Write.body p) MemrefBytes32.Write.evidence
+      [storageRef Sol.Std.std.memref.id (TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id)) a, RepBytes32.encode v]) h (.ok .unit) (storeAt h.evm a.val v) := by
+  have st (o v : Word) (h : Heap) (fits : o.val + 32 ≤ wordModulus) := mstore_law ext o v h fits
+  solcore_run MemrefBytes32.Write [storageRef, fits]
+
+@[solcore_law] theorem MemrefBytes32.Load.law (a : Word) (h : Heap) (fits : a.val + 32 ≤ wordModulus) :
+    CallOutcome (invokeBody p (MemrefBytes32.Load.body p) MemrefBytes32.Load.evidence
+      [storageRef Sol.Std.std.memref.id (TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id)) a]) h
+      (.ok (RepBytes32.encode (Evm.readWord h.evm.memory a.val)))
+      (grow h.evm (a.val + 32)) := by
+  have ld (o : Word) (h : Heap) (fits : o.val + 32 ≤ wordModulus) := mload_law ext o h fits
+  solcore_run MemrefBytes32.Load [storageRef, fits]
+
+@[solcore_law] theorem MemrefBytes32.Store.law (a v : Word) (h : Heap) (fits : a.val + 32 ≤ wordModulus) :
+    CallOutcome (invokeBody p (MemrefBytes32.Store.body p) MemrefBytes32.Store.evidence
+      [storageRef Sol.Std.std.memref.id (TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id)) a, RepBytes32.encode v]) h (.ok .unit) (storeAt h.evm a.val v) := by
+  have w (h : Heap) := MemrefBytes32.Write.law ext a v h fits
+  solcore_run MemrefBytes32.Store
 
 /-- `arr[i]` read at a `string` element and a `uint256` index: `Panic(0x32)` unless `i` is below the
 length, else the element's short value loaded to the free pointer. -/

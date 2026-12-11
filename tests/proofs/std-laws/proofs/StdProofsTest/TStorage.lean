@@ -79,6 +79,7 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (k src : Word) (h : Heap
 #print axioms StoredBytes.Load.law
 #print axioms StoredMemoryString.Store.law
 #print axioms MemrefUint.Store.law
+#print axioms MemrefBytes32.Load.law
 #print axioms ArrayString.Rvalue.law
 #print axioms ArrayBytes.Push.law
 #print axioms MemoryBytes.Read.law
