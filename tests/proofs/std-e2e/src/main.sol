@@ -21,7 +21,7 @@ pragma solcore;
 // - nonpayable_ctor.sol: tests/e2e/nonpayable-ctor/main.sol;
 // - fallback_e2e.sol: tests/e2e/fallback/main.sol;
 // - ownable.sol: tests/e2e/ownable/main.sol;
-// - evm_word_boundaries.sol: tests/e2e/evm-word-boundaries/main.sol.
+// - evm_word_boundaries.sol: tests/e2e/evm-word-boundaries/main.sol;
 // - abi_boundaries.sol: tests/e2e/abi-boundaries/main.sol;
 // - abi_sum_roundtrip.sol: tests/e2e/abi-sum-roundtrip/main.sol;
 // - abi_tuple_selector.sol: tests/e2e/abi-tuple-selector/main.sol;
