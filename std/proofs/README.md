@@ -115,3 +115,6 @@ types, tested in `tests/proofs/std-laws`' `StdProofsTest/TDispatch.lean`.
 ABI encoding composes at pairs, `ABITuple` and `TupleValue` in `ABI/Encoding`, where a node's `run`
 gives the heads written in place, the offset word and the tail with its length word and zeroed
 padding; the calldata readers' copies and array heads are in `ABI/Readers`.
+Decoding composes at `ABITuple` and `ABIElement` in `ABI/Decoding`, which also has std's raw-word
+decoder at `word` and `byte` and `memory<string>` and `memory<bytes>` decoded from calldata by
+`decodeBytesLike`.

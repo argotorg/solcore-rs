@@ -191,8 +191,12 @@ solcore_abi_calldata_array uintTy as UintCalldataArray
 solcore_abi_calldata_array addressTy as AddressCalldataArray
 solcore_abi_calldata_array boolTy as BoolCalldataArray
 solcore_abi_calldata_array abiBytes32Ty as Bytes32CalldataArray
-solcore_abi_decoder_copy (TypeSystem.Ty.nominal Sol.Std.std.memory.id [.string]) as StringDecoderCopy
-solcore_abi_decoder_copy (TypeSystem.Ty.nominal Sol.Std.std.memory.id [abiBytesTy]) as BytesDecoderCopy
+solcore_abi_decoder_copy (TypeSystem.Ty.application
+  (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.memory.id))
+  (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.string))) as StringDecoderCopy
+solcore_abi_decoder_copy (TypeSystem.Ty.application
+  (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.memory.id))
+  (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id))) as BytesDecoderCopy
 solcore_abi_get_reader (TypeSystem.Ty.nominal Sol.Std.std.ABITuple.id [uintTy]) as UintTupleGetReader
 solcore_abi_get_reader (TypeSystem.Ty.nominal Sol.Std.std.ABITuple.id [.product uintTy boolTy]) as UintBoolTupleGetReader
 
