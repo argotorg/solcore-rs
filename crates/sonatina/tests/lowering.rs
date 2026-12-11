@@ -759,12 +759,12 @@ contract InlineYulNamedReturns {
       let a, b, c := partialTriple(1)
       x, y, z := partialTriple(0)
 
-      mstore(0, a)
-      mstore(32, b)
-      mstore(64, c)
-      mstore(96, x)
-      mstore(128, y)
-      mstore(160, z)
+      sstore(0, a)
+      sstore(1, b)
+      sstore(2, c)
+      sstore(3, x)
+      sstore(4, y)
+      sstore(5, z)
       result := add(a, add(b, add(c, add(x, add(y, z)))))
     }
     return result;
@@ -816,17 +816,17 @@ contract InlineYulNamedReturns {
     assert_eq!(let_results.len(), 3, "{ir}");
     assert_eq!(assignment_results.len(), 3, "{ir}");
 
-    for (offset, value) in [0, 32, 64].into_iter().zip(let_results) {
+    for (offset, value) in [0, 1, 2].into_iter().zip(let_results) {
         assert!(
             ir.lines()
-                .any(|line| line.trim() == format!("evm_mstore {offset}.i256 {value};")),
+                .any(|line| line.trim() == format!("evm_sstore {offset}.i256 {value};")),
             "multi-return let position at offset {offset}:\n{ir}"
         );
     }
-    for (offset, value) in [96, 128, 160].into_iter().zip(assignment_results) {
+    for (offset, value) in [3, 4, 5].into_iter().zip(assignment_results) {
         assert!(
             ir.lines()
-                .any(|line| line.trim() == format!("evm_mstore {offset}.i256 {value};")),
+                .any(|line| line.trim() == format!("evm_sstore {offset}.i256 {value};")),
             "multi-return assignment position at offset {offset}:\n{ir}"
         );
     }
