@@ -620,6 +620,9 @@ cmp "$root/playground/src/examples/mini-nft/option.sol" "$root/tests/proofs/play
 cmp "$root/tests/e2e/checked-arith/main.sol" "$root/tests/proofs/std-e2e/src/checked_arith.sol"
 cmp "$root/tests/e2e/shift-operators/main.sol" "$root/tests/proofs/std-e2e/src/shift_operators.sol"
 cmp "$root/tests/e2e/basic/main.sol" "$root/tests/proofs/std-e2e/src/basic.sol"
+cmp "$root/tests/e2e/121counter/main.sol" "$root/tests/proofs/std-e2e/src/counter.sol"
+cmp "$root/tests/e2e/122counters/main.sol" "$root/tests/proofs/std-e2e/src/counters.sol"
+cmp "$root/tests/e2e/123stackAndStorage/main.sol" "$root/tests/proofs/std-e2e/src/stack_and_storage.sol"
 check_std
 check_std_laws
 check_playground_token
