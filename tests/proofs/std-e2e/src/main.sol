@@ -8,7 +8,8 @@ pragma solcore;
 // - counters.sol: tests/e2e/122counters/main.sol;
 // - stack_and_storage.sol: tests/e2e/123stackAndStorage/main.sol;
 // - std_word_correctness.sol: tests/e2e/std-word-correctness/main.sol;
-// - unchecked_scope.sol: tests/e2e/unchecked-scope/main.sol.
+// - unchecked_scope.sol: tests/e2e/unchecked-scope/main.sol;
+// - msg_context.sol: tests/e2e/msg-context/main.sol.
 
 import checked_arith;
 import shift_operators;
@@ -18,3 +19,4 @@ import counters;
 import stack_and_storage;
 import std_word_correctness;
 import unchecked_scope;
+import msg_context;

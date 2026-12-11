@@ -625,6 +625,7 @@ cmp "$root/tests/e2e/122counters/main.sol" "$root/tests/proofs/std-e2e/src/count
 cmp "$root/tests/e2e/123stackAndStorage/main.sol" "$root/tests/proofs/std-e2e/src/stack_and_storage.sol"
 cmp "$root/tests/e2e/std-word-correctness/main.sol" "$root/tests/proofs/std-e2e/src/std_word_correctness.sol"
 cmp "$root/tests/e2e/unchecked-scope/main.sol" "$root/tests/proofs/std-e2e/src/unchecked_scope.sol"
+cmp "$root/tests/e2e/msg-context/main.sol" "$root/tests/proofs/std-e2e/src/msg_context.sol"
 check_std
 check_std_laws
 check_playground_token
