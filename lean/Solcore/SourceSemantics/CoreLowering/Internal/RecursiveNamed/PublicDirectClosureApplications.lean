@@ -160,7 +160,7 @@ theorem reflects_unit [FunctionCalls.FaultTokens semanticFaults] {invocation : S
   have raw := CallableIndexedOwnedStoredClosureSourceArguments.at_arguments runtime calleeTyped heapTyped
     (arguments := []) (types := []) (.nil) (.nil) rfl (by simp [parameters])
   obtain ⟨_parameter, resultEq, signatures, code, covers, _captures⟩ := calleeTyped.closure_function_inv
-  have valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function :=
+  have valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function :=
     ⟨signatures.trans runtime.signatures, code.owner, code, code.requirement_ledger.idsUnique, covers⟩
   have evaluation : EvaluationSize size [native, DataPatternValues.packValues []] store
       CallableIndexedLambdaCalls.applyPayload value finalStore := application_tail completed

@@ -505,7 +505,7 @@ private theorem parameter_projections {checked : SourceCoreCompatibleCatalog.Che
     · exact ih (fun binder h => monomorphic binder (List.mem_cons_of_mem _ h)) binding member
 
 private theorem frame_monomorphic {program : Program} {function : Dynamic.Closure}
-    (frame : Dynamic.ClosureFrame program function) :
+    (frame : Dynamic.TypedClosureFrame program function) :
     ∀ binder ∈ function.parameters, binder.scheme.quantified = [] := by
   obtain ⟨id, node, contains, form, raw, typing⟩ := frame.code.occurrence
   rw [form] at typing
@@ -555,11 +555,13 @@ private theorem scope_declarations {source : TypedSource} {scope : SourceCoreLoc
   fun binder declared index type selected accepted =>
     full binder declared index type selected (CompatibleMatchArmScopes.rootBinder_filter accepted)
 
-private theorem parameters_declared {program : Program} {function : Dynamic.Closure}
-    (frame : Dynamic.ClosureFrame program function) {bindings : List (TypedBinder × Core.Ty)}
+private theorem parameters_declared {function : Dynamic.Closure} {id : ExpressionId} {node : ExpressionNode}
+    (found : function.source.lookupExpression? id = some node)
+    (form : node.form = .lambda function.parameters function.resultType function.body)
+    {bindings : List (TypedBinder × Core.Ty)}
     (binders : function.parameters = bindings.map Prod.fst) :
     ∀ binding ∈ bindings, binding.1 ∈ SourceCoreDataPlaces.declaredBinders function.source := by
-  obtain ⟨_id, node, contains, form, _raw, _typing⟩ := frame.code.occurrence
+  have contains := lookupExpression?_sound found
   intro binding member
   have present : binding.1 ∈ function.parameters := by
     rw [binders]
@@ -575,7 +577,7 @@ private theorem body_heap_typed {program : Program} {function : Dynamic.Closure}
     {context bodyContext : SourceSemantics.Context} {source : TypedSource}
     {before copied heap : Dynamic.Heap} {copies environment : Dynamic.Environment}
     {arguments : List Dynamic.Value} {types : List TypeSystem.Ty}
-    (frame : Dynamic.ClosureFrame program function)
+    (frame : Dynamic.TypedClosureFrame program function)
     (runtime : Dynamic.SourceRuntimeValid program context source)
     (heapTyped : Dynamic.HeapWellTyped context before)
     (argumentsTyped : Dynamic.ValuesHaveTypes context before arguments
@@ -655,8 +657,7 @@ def frame {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {admi
 private theorem full_scope {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope}
     {administrative : Core.Context}
     {code : CallableIndexedLambdaValues.Code whole.indexed function scope administrative}
-    (site : CellAwarePhysicalFunctionOrigins.AcceptedCode code) {program : Program}
-    (frameValid : Dynamic.ClosureFrame program function)
+    (site : CellAwarePhysicalFunctionOrigins.AcceptedCode code)
     (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial whole.compatible.checked) code) :
     CellAwareScopeDeclarations.Full function.source
       (code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ scope)
@@ -664,7 +665,7 @@ private theorem full_scope {function : Dynamic.Closure} {scope : SourceCoreLocal
   have extended := inputs.extended
   rw [CallableIndexedLambdaEntryPrefix.parameters (values := .initial whole.compatible.checked) code] at extended
   have full := CellAwareScopeDeclarations.parameters
-    (parameters_declared frameValid
+    (parameters_declared code.sourceFound code.sourceForm
       (CallableIndexedLambdaEntryPrefix.parameters (values := .initial whole.compatible.checked) code))
     extended site.declarations
   rwa [reversed_scope] at full
@@ -691,7 +692,7 @@ def physical {program : Program} {function : Dynamic.Closure} {scope : SourceCor
     {location : Location} {current : NativeFrame}
     (entry : CellAwareLambdaOrdinaryEntry.Entry (values := .initial whole.compatible.checked) captured code history
       inputs functions registry cells arguments nativeArguments before store location current)
-    (frameValid : Dynamic.ClosureFrame program function) (ownership : LocalIdentityOwnership function.source)
+    (_frameValid : Dynamic.ClosureFrame program function) (ownership : LocalIdentityOwnership function.source)
     (heapTyped : Dynamic.HeapWellTyped inputs.context entry.entry.heap) :
     CellAwareInvocationPhysical.Physical (attachment := fun _ _ _ => True) whole (lambdaIndex site)
       inputs.context (code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ scope)
@@ -699,7 +700,7 @@ def physical {program : Program} {function : Dynamic.Closure} {scope : SourceCor
       entry.entry.environment :=
   CellAwareInvocationPhysical.Physical.of_monomorphic (attachment := fun _ _ _ => True)
     (frame site history paired entry.nextHistory) history.source
-    (scope_declarations (full_scope site frameValid inputs)) ownership (full_scope site frameValid inputs) location
+    (scope_declarations (full_scope site inputs)) ownership (full_scope site inputs) location
     (bundle_at entry.entry.environments prefixContext) entry.entry.reference entry.entry.read entry.entry.unmapped
     entry.entry.locals heapTyped (monomorphic_context inputs.extended site.monomorphicLocals)
 
@@ -731,7 +732,7 @@ private theorem body_signatures {function : Dynamic.Closure} {scope : SourceCore
       (RecursiveNamedPreparedHeaderPolicies.Prepared.header_signatures (header := site.caller)))
 
 private theorem parameters_extend {program : Program} {function : Dynamic.Closure}
-    (frame : Dynamic.ClosureFrame program function) :
+    (frame : Dynamic.TypedClosureFrame program function) :
     ∃ types bodyContext,
       MonoBindersExtend function.source.owner function.context function.parameters types bodyContext := by
   obtain ⟨_id, _node, _contains, form, _raw, typing⟩ := frame.code.occurrence
@@ -815,7 +816,7 @@ private theorem prepare
     {context : SourceSemantics.Context} {source : TypedSource}
     (runtime : Dynamic.SourceRuntimeValid (Program.ofChecked whole.sourceProgram) context source)
     (heapTyped : Dynamic.HeapWellTyped context before)
-    {function : Dynamic.Closure} (valid : Dynamic.ClosureFrame (Program.ofChecked whole.sourceProgram) function)
+    {function : Dynamic.Closure} (valid : Dynamic.TypedClosureFrame (Program.ofChecked whole.sourceProgram) function)
     (captures : Dynamic.EnvironmentAgrees before function.context.locals function.captured)
     {capturedScope : SourceCoreLocalCell.Scope} {capturedActual : Environment}
     (owner : OwnedKey keys)
@@ -991,26 +992,27 @@ theorem preserves (size : Nat)
   | closureArity mismatch => exact absurd arity.closure_count mismatch
   | @closure bodySize _ _ _ copied bound _ _ _ copies environment _ _ _ child bodyOutcome _ selected valid
       parameters copy allocate bodyTrace resultRule =>
-  obtain ⟨parameterEq, resultEq, _sameSignatures, _codeValid, _evidenceCovers, captures⟩ :=
+  obtain ⟨parameterEq, resultEq, _sameSignatures, codeValid, _evidenceCovers, captures⟩ :=
     calleeTyped.closure_function_inv
   subst parameterEq resultEq
+  have typedValid := valid.typed codeValid
   have ownership := site_ownership support site
-  obtain ⟨_occurrence, _node, contains, form, _raw, _typing⟩ := valid.code.occurrence
+  obtain ⟨_occurrence, _node, contains, form, _raw, _typing⟩ := codeValid.occurrence
   let inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial whole.compatible.checked) code :=
     ⟨_, _, parameters, CallableIndexedOwnedLocalIdentityFreshness.lowered_parameter_kinds
       (values := .initial whole.compatible.checked) code ownership contains form, referenceIndex⟩
   obtain ⟨entry, reached, related, rows, slotsFact, bodyHeap, prefixEffect, ready⟩ :=
-    prepare profile caller stable runtime heapTyped valid captures owner captured code history site globals slots
-      inputs bundle nativeBundle sourcesTyped values arity heaps
+    prepare profile caller stable runtime heapTyped typedValid captures owner captured code history
+      site globals slots inputs bundle nativeBundle sourcesTyped values arity heaps
   -- the staged copies and parameter cells are the entry's
   obtain ⟨sameCopies, sameCopied⟩ := Dynamic.EnvironmentCopies.functional entry.entry.copy copy
   rw [← sameCopies, ← sameCopied] at allocate
   obtain ⟨sameEnvironment, sameHeap⟩ := FunctionCallBody.allocations_same entry.entry.allocation allocate
   rw [← sameEnvironment, ← sameHeap] at bodyTrace
   -- the body at its lambda index on the slot-retaining protocol
-  have bodyRuntime := CallableIndexedOwnedLambdaSourceAdmission.runtime_at_parameters valid inputs.extended
+  have bodyRuntime := CallableIndexedOwnedLambdaSourceAdmission.runtime_at_parameters typedValid inputs.extended
   obtain ⟨typingFinal, typingFacts, functionTyped, _completes⟩ :=
-    CallableIndexedOwnedLambdaSourceAdmission.body_typed_at_parameters valid inputs.extended
+    CallableIndexedOwnedLambdaSourceAdmission.body_typed_at_parameters typedValid inputs.extended
   have sourceEq : child.source = function.source := (stages).source selected
   have covers : child.evidence.Covers inputs.context := by
     simpa only [(stages).evidence selected] using bodyRuntime.2
@@ -1128,7 +1130,7 @@ theorem reflects (size : Nat)
   obtain ⟨parameterEq, resultEq, sameSignatures, codeValid, evidenceCovers, captures⟩ :=
     calleeTyped.closure_function_inv
   subst parameterEq resultEq
-  have valid : Dynamic.ClosureFrame (Program.ofChecked whole.sourceProgram) function :=
+  have valid : Dynamic.TypedClosureFrame (Program.ofChecked whole.sourceProgram) function :=
     ⟨sameSignatures.trans runtime.signatures, codeValid.owner, codeValid, codeValid.requirement_ledger.idsUnique,
       evidenceCovers⟩
   have ownership := site_ownership support site
@@ -1179,7 +1181,7 @@ theorem reflects (size : Nat)
         site.ledger) ⟨_, typingFinal, typingFacts, functionTyped⟩ initial ⟨bodyHeap, rows⟩
       (CellAwareScopeAuthority.At.of_monomorphic entry.entry.locals bodyHeap
         (monomorphic_context inputs.extended site.monomorphicLocals))
-      (physical site paired prefixContext entry valid ownership bodyHeap) owner rfl ready bodyEvaluation
+      (physical site paired prefixContext entry valid.toFrame ownership bodyHeap) owner rfl ready bodyEvaluation
   have applies : Staging.Recursive.Size.Applies (Program.ofChecked whole.sourceProgram) stages _ invocation context
       before (.closure function) sources _ after :=
     .closure selected valid inputs.extended entry.entry.copy entry.entry.allocation bodyTrace matched

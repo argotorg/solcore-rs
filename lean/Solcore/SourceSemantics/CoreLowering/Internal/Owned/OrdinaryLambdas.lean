@@ -65,7 +65,7 @@ theorem of_typed (unique : NodeOccurrencesUnique function.source)
 No body execution or native-code equality is used to construct the frame. -/
 theorem Facts.frame (facts : Facts function id node) {program : Program}
     (runtime : Dynamic.SourceRuntimeValid program function.context function.source)
-    (covers : function.evidence.Covers function.context) : Dynamic.ClosureFrame program function := by
+    (covers : function.evidence.Covers function.context) : Dynamic.TypedClosureFrame program function := by
   refine ⟨runtime.signatures, runtime.owner, ?_, runtime.requirements.idsUnique, covers⟩
   exact {
     owner := runtime.owner
@@ -106,7 +106,7 @@ theorem Produced.frame_of_typed
     (covers : evidence.Covers sourceContext)
     (typed : ExpressionHasType (source caller.named) sourceContext id produced.site.code.sourceNode.type)
     (coercions : produced.site.code.sourceNode.coercions = []) :
-    Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram)
+    Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram)
       (closure caller.named parameters result statements sourceContext evidence []) :=
   (Produced.source_facts caller produced runtime.graph.nodeOccurrencesUnique typed coercions).frame runtime covers
 

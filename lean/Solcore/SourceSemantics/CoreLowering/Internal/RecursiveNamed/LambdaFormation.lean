@@ -37,8 +37,8 @@ def recaptureContext (code : Code indexed function scope administrative)
     CallableIndexedLambdaEntryPrefix.Context (recaptureCode code environment) :=
   {inputs with context := inputs.context}
 
-theorem recaptureFrame (frame : Dynamic.ClosureFrame program function) (environment : Dynamic.Environment) :
-    Dynamic.ClosureFrame program {function with captured := environment} :=
+theorem recaptureFrame (frame : Dynamic.TypedClosureFrame program function) (environment : Dynamic.Environment) :
+    Dynamic.TypedClosureFrame program {function with captured := environment} :=
   {frame with code := {frame.code with occurrence := frame.code.occurrence}}
 
 /-- Recapture changes only the source capture environment. The generic

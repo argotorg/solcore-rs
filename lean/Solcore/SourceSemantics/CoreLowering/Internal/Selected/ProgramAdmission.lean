@@ -2190,7 +2190,7 @@ theorem closure_at (selectedBodies : Staging.Recursive.SelectedPreservation.Sele
     (trace : Staging.Recursive.Size.Expressions program stages size invocation context
       environment before ids (.values values) index.heap) :
     CallableIndexedOwnedStoredClosureSourceArguments.SourceArguments function index.heap values ∧
-      Dynamic.ClosureFrame program function := by
+      Dynamic.TypedClosureFrame program function := by
   obtain ⟨argumentsTyped, _finalHeap, extension⟩ :=
     values_at selectedBodies runtime covers locals heap typing trace
   obtain ⟨packed, packing⟩ := Dynamic.ValuesPack.exists_pack values

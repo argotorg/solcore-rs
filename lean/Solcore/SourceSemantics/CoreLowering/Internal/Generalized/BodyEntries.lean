@@ -876,7 +876,7 @@ theorem source_admission
     (entry : GeneralizedLocalBodyEntry.Entry (values := .initial compiled.compatible.checked)
       origin captured code inputs functions registry cells arguments nativeArguments before store
       owner.key.frameLocation callerNative callerGhost caller id recipe)
-    (frame : Dynamic.ClosureFrame program function)
+    (frame : Dynamic.TypedClosureFrame program function)
     (beforeTyped : Dynamic.HeapWellTyped function.context before)
     (argumentsTyped : Dynamic.ValuesHaveTypes function.context before arguments inputs.types) :
     Dynamic.SourceRuntimeValid program inputs.context function.source ∧
@@ -1106,7 +1106,7 @@ theorem terminal_receipt {expression : ExpressionId}
 
 /-- Complete Source lambda typing supplies the actual parameter context.
 The real global layout fixes the native reference slot independently of types. -/
-theorem entry_context {program : Program} (frame : Dynamic.ClosureFrame program function)
+theorem entry_context {program : Program} (frame : Dynamic.TypedClosureFrame program function)
     (ownership : LocalIdentityOwnership function.source)
 :
     Nonempty (CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) material.code) := by
@@ -1582,7 +1582,7 @@ private theorem parameter_projections {checked : SourceCoreCompatibleCatalog.Che
     · exact ih (fun binder h => monomorphic binder (List.mem_cons_of_mem _ h)) binding member
 
 private theorem frame_monomorphic {program : Program} {function : Dynamic.Closure}
-    (frame : Dynamic.ClosureFrame program function) :
+    (frame : Dynamic.TypedClosureFrame program function) :
     ∀ binder ∈ function.parameters, binder.scheme.quantified = [] := by
   obtain ⟨id, node, contains, form, raw, typing⟩ := frame.code.occurrence
   rw [form] at typing
@@ -1598,7 +1598,7 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled} {mapping : LocationM
   {bindings : List CallableIndexedParameterCertificates.Binding} {parameter result : Ty}
 
 theorem projected_bindings (member : Association compiled mapping world function native bindings parameter result)
-    {program : Program} (frame : Dynamic.ClosureFrame program function) :
+    {program : Program} (frame : Dynamic.TypedClosureFrame program function) :
     ∀ binding ∈ bindings, compiled.compatible.checked.catalog.project binding.1.scheme.body = .ok binding.2 := by
   cases member with
   | viewed material _ _ =>
@@ -1611,7 +1611,7 @@ theorem projected_bindings (member : Association compiled mapping world function
     · exact frame_monomorphic frame
 
 theorem parameter_core (member : Association compiled mapping world function native bindings parameter result)
-    {program : Program} (frame : Dynamic.ClosureFrame program function)
+    {program : Program} (frame : Dynamic.TypedClosureFrame program function)
     (profile : compiled.compatible.checked.catalog.callableContracts = true) :
     parameter = SourceCoreCompatibleCatalog.packTypes (bindings.map Prod.snd) := by
   have projections := projected_bindings member frame
@@ -1635,7 +1635,7 @@ Both raw and native ordered bundles then align with the actual binder list. -/
 theorem arguments {catalog : SourceCoreDataCatalog.Catalog} {projects : GenericHeap.Projection}
     {definitions : DataEnvironment} {model : GenericHeap.PayloadModel catalog projects definitions}
     (member : Association compiled mapping world function native bindings parameter result)
-    {program : Program} (frame : Dynamic.ClosureFrame program function)
+    {program : Program} (frame : Dynamic.TypedClosureFrame program function)
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
     {sourceTypes : List TypeSystem.Ty} {types : List Ty} {sources : List Dynamic.Value} {values : List Value}
     (represented : DataExpressionSequence.Values model mapping world sourceTypes types sources values)

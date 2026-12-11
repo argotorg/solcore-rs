@@ -412,7 +412,7 @@ theorem closure_frame
       context principal.sourceBody.source)
     (covers : principal.dictionary.Covers context)
     (typed : ExpressionHasType principal.sourceBody.source context site.code.id site.code.sourceNode.type) :
-    Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram)
+    Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram)
       (closure principal.named parameters result statements context principal.dictionary environment) := by
   have runtime : Dynamic.SourceRuntimeValid (Program.ofChecked compiled.sourceProgram)
       context (CallableIndexedNamedGeneration.source principal.named) := by

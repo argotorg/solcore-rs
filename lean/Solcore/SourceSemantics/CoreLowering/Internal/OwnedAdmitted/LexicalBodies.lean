@@ -90,7 +90,7 @@ theorem of_lambda {program : Program} {function : Dynamic.Closure} {compiled : S
     {before : Dynamic.Heap} {store : Store} {location : Location} {current : NativeFrame} {ghost : GhostFrame}
     (entry : CallableIndexedLambdaEntryPrefix.EntryFor (values := .initial compiled.compatible.checked)
       captured code history inputs functions registry arguments nativeArguments before store location current ghost)
-    (frame : Dynamic.ClosureFrame program function)
+    (frame : Dynamic.TypedClosureFrame program function)
     (beforeTyped : Dynamic.HeapWellTyped function.context before)
     (argumentsTyped : Dynamic.ValuesHaveTypes function.context before arguments inputs.types) :
     SourceReceipt program function inputs.context entry.entry.environment entry.entry.heap := by

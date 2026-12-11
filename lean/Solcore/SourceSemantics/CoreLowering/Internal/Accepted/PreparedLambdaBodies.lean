@@ -357,7 +357,7 @@ structure Formation (caller : CallableIndexedOwnedFunctionValues.Header compiled
     (typing : EmittedDiagnosticTokenPlan.UnaryTyped (source caller.named) ∧
       AssignmentDiagnosticOrigins.OperandsTyped (source caller.named))
     (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) original.site.code)
-    (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram)
+    (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram)
       (closure caller.named parameters result statements sourceContext evidence []))
     (sameLedger : sourceContext.solvedRequirements = original.site.code.compilation.solvedRequirements)
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
@@ -499,7 +499,7 @@ theorem at_site {parameters : List TypedBinder} {result : TypeSystem.Ty} {statem
     (site : Site compiled.indexed named parameters result statements sourceContext evidence captured scope administrative)
     (recipe : BodyRecipe namedCompilation site.code)
     (program : Program) (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) site.code)
-    (frame : Dynamic.ClosureFrame program (CallableIndexedLambdaGeneration.closure named parameters result statements sourceContext evidence captured))
+    (frame : Dynamic.TypedClosureFrame program (CallableIndexedLambdaGeneration.closure named parameters result statements sourceContext evidence captured))
     (invalidOperand : SourceCoreElaboration.ErrorSite → Resolved.LocalId → Syntax.ValueAssignOp → Word)
     (invalidUnary : SourceCoreElaboration.ErrorSite → Resolved.LocalId → Word)
     (invalidProjection : SourceCoreElaboration.ErrorSite → Resolved.LocalId → Word)
@@ -614,7 +614,7 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled}
     (typing : EmittedDiagnosticTokenPlan.UnaryTyped (source caller.named) ∧
       AssignmentDiagnosticOrigins.OperandsTyped (source caller.named))
     (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) original.site.code)
-    (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram)
+    (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram)
       (closure caller.named parameters result statements sourceContext evidence []))
     (sameLedger : sourceContext.solvedRequirements = original.site.code.compilation.solvedRequirements)
     (profile : compiled.compatible.checked.catalog.callableContracts = true)

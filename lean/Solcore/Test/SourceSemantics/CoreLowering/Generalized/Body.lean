@@ -546,7 +546,7 @@ theorem LambdaShape.body_applies {source : TypedSource} (shape : LambdaShape sou
     (capturedValue : StoredValue shape.flag captured before (.bool flag))
     {entry : Dynamic.Environment} {copied : Dynamic.Heap}
     (copy : Dynamic.EnvironmentCopies (source.applySubstitution substitution) captured before entry copied)
-    (frame : Dynamic.ClosureFrame program
+    (frame : Dynamic.TypedClosureFrame program
       ((shape.descriptor definitionContext captured).instantiate substitution evidence)) :
     Dynamic.CallableApplies program context callerEvidence evidence before
       (.closure ((shape.descriptor definitionContext captured).instantiate substitution evidence))
@@ -628,7 +628,7 @@ theorem LambdaShape.invoke {source : TypedSource} (shape : LambdaShape source)
     (fields : Dynamic.RuntimeContextFields definitionContext context)
     (instantiation : Dynamic.LocalSchemeRuntimeInstantiation context evidence shape.binder
       (.function type (resultType type)) [] substitution produced)
-    (frame : Dynamic.ClosureFrame program
+    (frame : Dynamic.TypedClosureFrame program
       ((shape.descriptor definitionContext captured).instantiate substitution
         (produced ++ evidence.applySubstitution substitution)))
     (argumentTrace : Dynamic.ExpressionEvaluates program context evidence source environment
@@ -688,7 +688,7 @@ theorem LambdaShape.frame {source : TypedSource} (shape : LambdaShape source)
     (covers : evidence.Covers nextContext)
     (wellformed : SchemeWellFormed nextContext shape.binder.scheme)
     (ground : TypeWellFormed nextContext type) :
-    Dynamic.ClosureFrame program
+    Dynamic.TypedClosureFrame program
       ((shape.descriptor context environment).instantiate [(shape.typeVariable, type)]
         (evidence.applySubstitution [(shape.typeVariable, type)])) := by
   have materialized := Dynamic.GeneralizedClosureWellTyped.instantiateHasType
@@ -2163,7 +2163,7 @@ theorem LambdaShape.body_applies {source : TypedSource} (shape : LambdaShape sou
     (capturedValue : StoredValue shape.flag captured before (.bool flag))
     {entry : Dynamic.Environment} {copiedHeap : Dynamic.Heap}
     (copy : Dynamic.EnvironmentCopies (source.applySubstitution substitution) captured before entry copiedHeap)
-    (frame : Dynamic.ClosureFrame program
+    (frame : Dynamic.TypedClosureFrame program
       ((shape.descriptor definitionContext captured).instantiate substitution evidence)) :
     ∃ after, Dynamic.CallableApplies program context callerEvidence evidence before
       (.closure ((shape.descriptor definitionContext captured).instantiate substitution evidence))
@@ -2340,7 +2340,7 @@ theorem LambdaShape.invoke {source : TypedSource} (shape : LambdaShape source)
     (fields : Dynamic.RuntimeContextFields definitionContext context)
     (instantiation : Dynamic.LocalSchemeRuntimeInstantiation context evidence shape.binder
       (.function type (resultType type)) [] substitution produced)
-    (frame : Dynamic.ClosureFrame program
+    (frame : Dynamic.TypedClosureFrame program
       ((shape.descriptor definitionContext captured).instantiate substitution
         (produced ++ evidence.applySubstitution substitution)))
     (argumentTrace : Dynamic.ExpressionEvaluates program context evidence source environment
@@ -2403,7 +2403,7 @@ theorem LambdaShape.frame {source : TypedSource} (shape : LambdaShape source)
     (covers : evidence.Covers nextContext)
     (wellformed : SchemeWellFormed nextContext shape.binder.scheme)
     (ground : TypeWellFormed nextContext type) :
-    Dynamic.ClosureFrame program
+    Dynamic.TypedClosureFrame program
       ((shape.descriptor context environment).instantiate [(shape.typeVariable, type)]
         (evidence.applySubstitution [(shape.typeVariable, type)])) := by
   have materialized := Dynamic.GeneralizedClosureWellTyped.instantiateHasType

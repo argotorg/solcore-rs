@@ -847,7 +847,7 @@ theorem body_receipt : Nonempty (AcceptedNamedBodyFlow.Body (policy material)
 
 /-- Complete Source lambda typing supplies the actual parameter context.
 The real global layout fixes the native reference slot independently of types. -/
-theorem entry_context {program : Program} (frame : Dynamic.ClosureFrame program function)
+theorem entry_context {program : Program} (frame : Dynamic.TypedClosureFrame program function)
     (ownership : LocalIdentityOwnership function.source)
 :
     Nonempty (CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) material.code) := by

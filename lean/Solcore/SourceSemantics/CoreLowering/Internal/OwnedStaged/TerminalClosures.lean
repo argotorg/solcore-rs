@@ -113,7 +113,7 @@ theorem native_body_at
       ⟨code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ scope,
         entry.mapping, entry.world, entry.heap, entry.store, entry.canonical⟩)
     (child : Staging.Recursive.Scope) (selected : stages.Closure function child)
-    (valid : Dynamic.ClosureFrame program function)
+    (valid : Dynamic.TypedClosureFrame program function)
     (budget nativeSize : Nat) (within : nativeSize ≤ budget)
     (children : CallableIndexedOwnedAdmittedStagedExpressionBounds.ReflectsBelow
       (CallableIndexedOwnedBodyRestorationAdmission.bridge (compiled := compiled) (program := program)
@@ -234,7 +234,7 @@ variable (represented : CallableIndexedParameterMeaning.Arguments
 include stable beforeTyped argumentsTyped terminal certifies represented heaps locals reference currentCarried allowed callerRuntime in
 /-- The strict body port is manufactured at the genuine parameter entry.
 The Source application and both native prefixes run once. -/
-theorem application_preserves (budget : Nat)
+theorem application_preserves (codeValid : Dynamic.ClosureCodeValid function.context function) (budget : Nat)
     (children : ∀ (child : Staging.Recursive.Scope), stages.Closure function child →
       CallableIndexedOwnedAdmittedStagedExpressionBounds.PreservesBelow
         (CallableIndexedOwnedBodyRestorationAdmission.bridge (compiled := compiled) (program := program)
@@ -253,7 +253,7 @@ theorem application_preserves (budget : Nat)
         captured code functions caller outcome after value finalStore := by
   exact CallableIndexedOwnedPreparedStagedClosureInvocationPostBounds.application_preserves
     captured code history inputs functions represented owner caller heaps locals reference currentCarried
-    allowed callerRuntime stable budget
+    allowed callerRuntime stable codeValid budget
     (fun entry reached childSize strict =>
       CallableIndexedOwnedPreparedStagedTerminalLambdaBodyBounds.source_body_at
         captured code history inputs functions owner caller stable beforeTyped argumentsTyped terminal certifies
@@ -264,7 +264,7 @@ include stable beforeTyped argumentsTyped terminal certifies represented heaps l
 /-- Reflection selects the authentic strict native body child and constructs
 its independently graded Source body from the expression hypothesis. -/
 theorem application_reflects (child : Staging.Recursive.Scope)
-    (selected : stages.Closure function child) (valid : Dynamic.ClosureFrame program function)
+    (selected : stages.Closure function child) (valid : Dynamic.TypedClosureFrame program function)
     (budget : Nat)
     (children : CallableIndexedOwnedAdmittedStagedExpressionBounds.ReflectsBelow
       (CallableIndexedOwnedBodyRestorationAdmission.bridge (compiled := compiled) (program := program)
@@ -401,7 +401,7 @@ variable (association : Association headers keys bodyRegistry semanticFaults map
 include raw represented heaps stable runtime in
 /-- The contextual branch exposes its exact Code, captures and owner before
 running the existing terminal application producer once. -/
-theorem application_reflects (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+theorem application_reflects (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (budget : Nat) (children : ReflectsBelowFor (registry := registry) (faults := faults)
       association terminal functions budget)
     {invocation : Staging.Recursive.Scope} {size : Nat} {value : Value} {finalStore : Store}
@@ -934,7 +934,7 @@ theorem application_preserves (budget : Nat)
         captured code history support.body.toContext functions owner caller stable raw.heaps typed
         terminal.receipt terminal.certifies represented heaps raw.captures reference carried
         (CallableIndexedLambdaTemplatePermission.lambda_allowed code history) runtime
-        budget children trace within
+        support.body.frame.code budget children trace within
     obtain ⟨finalMap, finalWorld, representedResult, finalHeaps, maps, worlds, frame,
       metadata, returned, related, post⟩ := result
     exact ⟨value, finalStore, finalMap, finalWorld, evaluated, representedResult,
@@ -952,7 +952,7 @@ theorem application_preserves (budget : Nat)
         captured code history support.body.toContext functions owner caller stable raw.heaps typed
         terminal.receipt terminal.certifies represented heaps raw.captures reference carried
         (CallableIndexedLambdaTemplatePermission.lambda_allowed code history) runtime
-        budget children trace within
+        support.body.frame.code budget children trace within
     obtain ⟨finalMap, finalWorld, representedResult, finalHeaps, maps, worlds, frame,
       metadata, returned, related, post⟩ := result
     exact ⟨value, finalStore, finalMap, finalWorld, evaluated, representedResult,

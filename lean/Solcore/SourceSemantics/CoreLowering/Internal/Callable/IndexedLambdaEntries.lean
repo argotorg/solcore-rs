@@ -1340,7 +1340,7 @@ theorem context_valid {values : SourceCoreCompatibleValues.Context} {prepared : 
     {function : Dynamic.Closure} {scope : Scope} {administrative : Core.Context}
     (code : Code prepared function scope administrative) {program : Program}
     (inputs : CallableIndexedLambdaEntryPrefix.Context code)
-    (frame : Dynamic.ClosureFrame program function)
+    (frame : Dynamic.TypedClosureFrame program function)
     (sameLedger : function.context.solvedRequirements = code.compilation.solvedRequirements) :
     CompatibleRuntimeContextValidity.Valid code.compilation.solvedRequirements inputs.context function.evidence := by
   exact (CompatibleRuntimeContextValidity.Valid.mk sameLedger frame.code.requirement_ledger frame.evidence_covers).mono inputs.extended
@@ -1352,7 +1352,7 @@ structure BodyWith
     (code : Code prepared function scope administrative) (program : Program)
     (registry : SourceCoreRawMetadata.Registry) (faults : FunctionCalls.FaultRep)
     extends CallableIndexedLambdaEntryPrefix.Context code where
-  frame : Dynamic.ClosureFrame program function
+  frame : Dynamic.TypedClosureFrame program function
   readFuel : Nat
   policy : SourceCoreLoops.Policy
   callback : code.lowerBody (FunctionCode.children code.policy code.lowerBody code.fuel code.compilation) =
@@ -1390,7 +1390,7 @@ theorem BodyWith.of_tree
     {function : Dynamic.Closure} {scope : Scope} {administrative : Core.Context}
     (code : Code prepared function scope administrative) {program : Program}
     (inputs : CallableIndexedLambdaEntryPrefix.Context code)
-    (frame : Dynamic.ClosureFrame program function) (readFuel : Nat) (policy : SourceCoreLoops.Policy)
+    (frame : Dynamic.TypedClosureFrame program function) (readFuel : Nat) (policy : SourceCoreLoops.Policy)
     (callback : code.lowerBody (FunctionCode.children code.policy code.lowerBody code.fuel code.compilation) =
       SourceCoreLoops.lowerStatementsWithPolicy policy)
     {changed : List ExpressionId}
@@ -1540,7 +1540,7 @@ theorem context_valid {values : SourceCoreCompatibleValues.Context} {prepared : 
     {function : Dynamic.Closure} {scope : Scope} {administrative : Core.Context}
     (code : Code prepared function scope administrative) {program : Program}
     (inputs : CallableIndexedLambdaEntryPrefix.Context code)
-    (frame : Dynamic.ClosureFrame program function)
+    (frame : Dynamic.TypedClosureFrame program function)
     (sameLedger : function.context.solvedRequirements = code.compilation.solvedRequirements) :
     CompatibleRuntimeContextValidity.Valid code.compilation.solvedRequirements inputs.context function.evidence :=
   CallableIndexedLambdaStaticBodySupport.context_valid code inputs frame sameLedger
@@ -1550,7 +1550,7 @@ structure Body {values : SourceCoreCompatibleValues.Context} {prepared : Prepare
     (code : Code prepared function scope administrative) (program : Program)
     (registry : SourceCoreRawMetadata.Registry) (faults : FunctionCalls.FaultRep)
     extends CallableIndexedLambdaEntryPrefix.Context code where private mk ::
-  frame : Dynamic.ClosureFrame program function
+  frame : Dynamic.TypedClosureFrame program function
   readFuel : Nat
   policy : SourceCoreLoops.Policy
   callback : code.lowerBody (FunctionCode.children code.policy code.lowerBody code.fuel code.compilation) =
@@ -1627,7 +1627,7 @@ theorem Body.of_tree {values : SourceCoreCompatibleValues.Context} {prepared : P
     {function : Dynamic.Closure} {scope : Scope} {administrative : Core.Context}
     (code : Code prepared function scope administrative) {program : Program}
     (inputs : CallableIndexedLambdaEntryPrefix.Context code)
-    (frame : Dynamic.ClosureFrame program function) (readFuel : Nat) (policy : SourceCoreLoops.Policy)
+    (frame : Dynamic.TypedClosureFrame program function) (readFuel : Nat) (policy : SourceCoreLoops.Policy)
     (callback : code.lowerBody (FunctionCode.children code.policy code.lowerBody code.fuel code.compilation) =
       SourceCoreLoops.lowerStatementsWithPolicy policy)
     {changed : List ExpressionId}
@@ -2047,7 +2047,7 @@ theorem Represents.closure_frame {mapping : LocationMap} {world : StoreTyping}
     (related : Represents prepared program bodyRegistry faults mapping world sourceType (.closure function) native type) :
     Dynamic.ClosureFrame program function := by
   obtain ⟨_, _, _, _, _, ⟨body⟩, _⟩ := Represents.closure_inv prepared program bodyRegistry faults related
-  exact body.frame
+  exact body.frame.toFrame
 
 section Formation
 variable {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope}

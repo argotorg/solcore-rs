@@ -645,7 +645,7 @@ def ClosureLiftsBelow (budget : Nat) : Prop :=
   ∀ initial : (CallableIndexedOwnedPhysicalCanonicalState.protocol headers keys code.compilation.administrativePrefix).State
       ⟨(parameterScope code), mapping, world, before, store, canonical⟩,
     Admission physicalBridge inputs.context initial →
-    Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function →
+    Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function →
   ∀ {size finalContext outcome after},
     RecursiveNamedCallBounds.FunctionOutcome (Program.ofChecked compiled.sourceProgram) size inputs.context
       child.evidence child.source environment before function.body finalContext outcome after →
@@ -736,7 +736,7 @@ def EntryLiftsBelow (budget : Nat) : Prop :=
   ∀ initial : (CallableIndexedOwnedPhysicalCanonicalState.protocol headers keys code.compilation.administrativePrefix).State
       ⟨(parameterScope code), mapping, world, before, store, canonical⟩,
     Admission physicalBridge inputs.context initial →
-    Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function →
+    Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function →
   ∀ {size finalContext outcome after},
     RecursiveNamedCallBounds.FunctionOutcome (Program.ofChecked compiled.sourceProgram) size inputs.context
       child.evidence child.source environment before function.body finalContext outcome after →
@@ -829,6 +829,7 @@ private theorem capturedSlots_after_prefix
 
 include represented heaps locals reference currentCarried allowed capturedSlots physical savedRows beforeTyped argumentsTyped in
 theorem lifts_application {child invocation : Scope} (selected : stages.Closure function child)
+    (codeValid : Dynamic.ClosureCodeValid function.context function)
     {callContext : SourceSemantics.Context} {callerEvidence invocationEvidence : Dynamic.EvidenceEnvironment}
     (budget : Nat)
     (bodies : EntryLiftsBelow (headers := headers) (keys := keys) code inputs model stages child budget)
@@ -854,7 +855,7 @@ theorem lifts_application {child invocation : Scope} (selected : stages.Closure 
   obtain ⟨sameEnvironment, sameHeap⟩ := FunctionCallBody.allocations_same entry.entry.allocation allocated
   rw [← sameEnvironment, ← sameHeap] at bodyTrace
   have admitted := CallableIndexedOwnedPreparedLambdaParameterAdmission.at_parameters
-    captured code history inputs functions owner caller entry parameterState valid beforeTyped argumentsTyped savedRows
+    captured code history inputs functions owner caller entry parameterState (valid.typed codeValid) beforeTyped argumentsTyped savedRows
   have slots := capturedSlots_after_prefix capturedSlots added length copied spine kept
   let initial : (CallableIndexedOwnedPhysicalCanonicalState.protocol headers keys code.compilation.administrativePrefix).State
       ⟨code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ scope,
@@ -866,7 +867,7 @@ theorem lifts_application {child invocation : Scope} (selected : stages.Closure 
   have conditioned := CallableIndexedOwnedAllocationProducer.stableOwner_selected owner.position entry.nextHistory
   have lifted := bodies entry.entry.environments entry.entry.heaps entry.entry.locals entry.entry.lookups
     entry.entry.actualTyped entry.entry.reference entry.entry.read entry.entry.unmapped conditioned
-    initial canonicalAdmitted valid
+    initial canonicalAdmitted (valid.typed codeValid)
     (by simpa only [stages.source selected, stages.evidence selected] using bodyTrace)
     (Nat.le_of_lt (Nat.lt_of_lt_of_le smaller within))
   exact BodyLift.closure selected valid inputs.extended entry.entry.copy entry.entry.allocation lifted converted
@@ -991,7 +992,7 @@ theorem application_lifts (budget : Nat)
         cases packet with
         | terminal terminal => exact ⟨terminal.child, terminal.selected, bodies⟩
         | branching branching => exact ⟨branching.child, branching.selected, bodies⟩
-      exact SelectedCompilationStageClosureEntryApplicationLifting.lifts_application
+      exact SelectedCompilationStageClosureEntryApplicationLifting.lifts_application (codeValid := support.body.frame.code)
         captured code history support.body.toContext functions represented owner caller heaps raw.captures reference
         carried (CallableIndexedLambdaTemplatePermission.lambda_allowed code history) observed physical stable raw.heaps typed
         selected budget body called within
@@ -1012,7 +1013,7 @@ theorem application_lifts (budget : Nat)
         cases packet with
         | terminal terminal => exact ⟨terminal.child, terminal.selected, bodies⟩
         | branching branching => exact ⟨branching.child, branching.selected, bodies⟩
-      exact SelectedCompilationStageClosureEntryApplicationLifting.lifts_application
+      exact SelectedCompilationStageClosureEntryApplicationLifting.lifts_application (codeValid := support.body.frame.code)
         captured code history support.body.toContext functions represented owner caller heaps raw.captures reference
         carried (CallableIndexedLambdaTemplatePermission.lambda_allowed code history) observed physical stable raw.heaps typed
         selected budget body called within
@@ -1033,7 +1034,7 @@ theorem application_lifts (budget : Nat)
       cases packet with
       | terminal terminal => exact ⟨terminal.child, terminal.selected, bodies⟩
       | branching branching => exact ⟨branching.child, branching.selected, bodies⟩
-    exact SelectedCompilationStageClosureEntryApplicationLifting.lifts_application
+    exact SelectedCompilationStageClosureEntryApplicationLifting.lifts_application (codeValid := support.body.frame.code)
       captured code history support.body.toContext functions represented owner caller heaps raw.captures reference
       carried (CallableIndexedLambdaTemplatePermission.lambda_allowed code history) observed physical stable raw.heaps typed
       selected budget body called within
@@ -1055,7 +1056,7 @@ theorem application_lifts (budget : Nat)
       cases packet with
       | terminal terminal => exact ⟨terminal.child, terminal.selected, bodies⟩
       | branching branching => exact ⟨branching.child, branching.selected, bodies⟩
-    exact SelectedCompilationStageClosureEntryApplicationLifting.lifts_application
+    exact SelectedCompilationStageClosureEntryApplicationLifting.lifts_application (codeValid := support.body.frame.code)
       captured code history support.body.toContext functions represented owner caller heaps raw.captures reference
       carried (CallableIndexedLambdaTemplatePermission.lambda_allowed code history) observed physical stable raw.heaps typed
       selected budget body called within

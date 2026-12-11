@@ -805,7 +805,7 @@ theorem Shape.identity_applies {source : TypedSource} (shape : Shape source)
     (before : Dynamic.Heap) (argument : Dynamic.Value)
     {entry : Dynamic.Environment} {copied : Dynamic.Heap}
     (copy : Dynamic.EnvironmentCopies (source.applySubstitution substitution) captured before entry copied)
-    (frame : Dynamic.ClosureFrame program
+    (frame : Dynamic.TypedClosureFrame program
       ((shape.descriptor definitionContext captured).instantiate substitution evidence)) :
     Dynamic.CallableApplies program context callerEvidence evidence before
       (.closure ((shape.descriptor definitionContext captured).instantiate substitution evidence))
@@ -856,7 +856,7 @@ theorem Shape.identity_applies {source : TypedSource} (shape : Shape source)
     cases tail
     cases extended with
     | intro wellformed fresh =>
-      apply Dynamic.CallableApplies.closure rfl frame
+      apply Dynamic.CallableApplies.closure rfl frame.toFrame
         (parameterList.symm ▸ MonoBindersExtend.cons scheme (.intro wellformed fresh) (.nil _)) copy
       · exact .cons allocation (.nil _ _)
       · apply Dynamic.FunctionStatementsExecute.singleton
@@ -886,7 +886,7 @@ theorem Shape.invoke {source : TypedSource} (shape : Shape source)
     (fields : Dynamic.RuntimeContextFields definitionContext context)
     (instantiation : Dynamic.LocalSchemeRuntimeInstantiation context evidence shape.binder
       (.function type type) [] substitution produced)
-    (frame : Dynamic.ClosureFrame program
+    (frame : Dynamic.TypedClosureFrame program
       ((shape.descriptor definitionContext captured).instantiate substitution
         (produced ++ evidence.applySubstitution substitution)))
     (argumentTrace : Dynamic.ExpressionEvaluates program context evidence source environment
@@ -948,7 +948,7 @@ theorem Shape.frame {source : TypedSource} (shape : Shape source)
     (covers : evidence.Covers nextContext)
     (wellformed : SchemeWellFormed nextContext shape.binder.scheme)
     (ground : TypeWellFormed nextContext type) :
-    Dynamic.ClosureFrame program
+    Dynamic.TypedClosureFrame program
       ((shape.descriptor context environment).instantiate [(shape.typeVariable, type)]
         (evidence.applySubstitution [(shape.typeVariable, type)])) := by
   have materialized := Dynamic.GeneralizedClosureWellTyped.instantiateHasType
@@ -1006,7 +1006,7 @@ theorem Shape.body_trace {source : TypedSource} (shape : Shape source)
     {literalType : TypeSystem.Ty}
     (literal : ExpressionHasType source nextContext shape.literal.node.id literalType)
     (readable : Readable before environment)
-    (wordFrame : Dynamic.ClosureFrame program
+    (wordFrame : Dynamic.TypedClosureFrame program
       ((shape.descriptor context (copies source environment before).1).instantiate [(shape.typeVariable, .word)]
         (evidence.applySubstitution [(shape.typeVariable, .word)]))) :
     Dynamic.FunctionStatementsFault program context evidence source environment before

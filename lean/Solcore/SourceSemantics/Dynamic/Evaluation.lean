@@ -555,13 +555,14 @@ inductive DirectCallProducesEvidence (context : Context)
         predicates calleeEvidence
 
 /-- A closure invocation frame recovers the static source context needed to
-interpret retained requirement identities and closes all of its generic
-assumptions.  Dynamic dispatch only needs identity uniqueness here; evidence
-validity is supplied by the typing derivation at each use site. -/
+interpret retained requirement identities.  Dynamic dispatch only needs
+identity uniqueness here; evidence validity is supplied by the typing
+derivation at each use site.  As for a catalog body (`BodyInvokes`), the
+static typing of the closure's code is no premise of its application: value
+typing carries it (`ValueHasType.closure`). -/
 structure ClosureFrame (program : Program) (function : Closure) : Prop where
   signatures : function.context.signatures = program.signatures
   owner : function.context.currentDeclaration = some function.source.owner
-  code : ClosureCodeValid function.context function
   requirements : RequirementIdsUnique function.context
   evidence_covers : function.evidence.Covers function.context
 

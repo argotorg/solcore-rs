@@ -1326,7 +1326,7 @@ local notation "cells" => GeneralizedLocalDescriptorHeap.cellModel payload insta
 /-- The current authority and actual Source frame construct the complete body
 entry. No finite body profile, body execution, or future heap is supplied. -/
 theorem enters
-    (frame : Dynamic.ClosureFrame program function)
+    (frame : Dynamic.TypedClosureFrame program function)
     (represented : Arguments payload mapping world material.code.receipt.loweredParameters arguments nativeArguments)
     (heaps : GenericHeap.CellHeapRepresents cells mapping world before store)
     (locals : Dynamic.EnvironmentAgrees before function.context.locals function.captured)

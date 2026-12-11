@@ -264,7 +264,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (child 
     CallableIndexedOwnedPreparedTerminalClosureFactories.of_actual_body_exact
       body expression shape reader child selected
   let narrowed := CallableIndexedOwnedPreparedTerminalClosureUsedChildBounds.narrow packet
-  exact CallableIndexedOwnedPreparedStagedTerminalLambdaApplicationBounds.application_preserves
+  exact CallableIndexedOwnedPreparedStagedTerminalLambdaApplicationBounds.application_preserves (codeValid := body.frame.code)
     captured code history body.toContext functions owner caller stable beforeTyped argumentsTyped
     narrowed.receipt narrowed.certifies represented heaps locals reference currentCarried allowed callerRuntime
     budget (fun actualChild actualSelected =>
@@ -275,7 +275,7 @@ include stable beforeTyped argumentsTyped extension uninitialized semantic wellF
 /-- Reflection selects the authentic strict native body child and constructs
 its independently graded Source body from the expression hypothesis. -/
 theorem application_reflects [FunctionCalls.FaultTokens semanticFaults] (child : Staging.Recursive.Scope)
-    (selected : stages.Closure function child) (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (selected : stages.Closure function child) (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (budget : Nat)
     {invocation : Staging.Recursive.Scope} {callContext : SourceSemantics.Context} {size : Nat}
     {value : Value} {finalStore : Store}
@@ -432,7 +432,7 @@ theorem of_tree {compiled : SourceCoreUnifiedCompilation.Compiled}
     {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
     (code : Code compiled.indexed function scope administrative)
     (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) code)
-    (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (readFuel : Nat) (policy : SourceCoreLoops.Policy)
     (callback : code.lowerBody (FunctionCode.children code.policy code.lowerBody code.fuel code.compilation) =
       SourceCoreLoops.lowerStatementsWithPolicy policy)
@@ -624,7 +624,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
 include association packet raw represented heaps stable runtime extension semantic wellFormed in
 /-- The contextual branch exposes its exact Code, captures and owner before
 running the finite terminal application producer once. -/
-theorem application_reflects [FunctionCalls.FaultTokens semanticFaults] (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+theorem application_reflects [FunctionCalls.FaultTokens semanticFaults] (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (budget : Nat)
     {invocation : Staging.Recursive.Scope} {size : Nat} {value : Value} {finalStore : Store}
     (completed : EvaluationSize size [native, DataPatternValues.packValues values] store
@@ -1337,7 +1337,7 @@ theorem of_tree {compiled : SourceCoreUnifiedCompilation.Compiled}
     {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
     (code : Code compiled.indexed function scope administrative)
     (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) code)
-    (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (readFuel : Nat) (policy : SourceCoreLoops.Policy)
     (callback : code.lowerBody (FunctionCode.children code.policy code.lowerBody code.fuel code.compilation) =
       SourceCoreLoops.lowerStatementsWithPolicy policy)

@@ -114,7 +114,7 @@ theorem native_body_at
       owner.key.frameLocation (caller.rows owner.position).authority.current)
     (reached : State headers keys
       ⟨parameterScope code, entry.mapping, entry.world, entry.heap, entry.store, entry.canonical⟩)
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.ReflectsRootsAt
@@ -220,7 +220,7 @@ local notation "callFaults" => CallableIndexedOwnedPublicDecodedStagedCallFaults
 include support stable beforeTyped argumentsTyped represented heaps locals reference currentCarried allowed callerRuntime in
 /-- The genuine Source application chooses its own scope and parameter entry.
 The same internally constructed body port returns through the saved caller. -/
-theorem application_preserves {budget : Nat}
+theorem application_preserves (codeValid : Dynamic.ClosureCodeValid function.context function) {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.PreservesRootsAt
         (completion := completion) (stages := stages) (headers := headers) (keys := keys)
@@ -238,7 +238,7 @@ theorem application_preserves {budget : Nat}
         captured code functions caller outcome after value finalStore := by
   exact CallableIndexedOwnedPreparedStagedClosureInvocationPostBounds.application_preserves
     captured code history inputs functions represented owner caller heaps locals reference currentCarried
-    allowed callerRuntime stable budget
+    allowed callerRuntime stable codeValid budget
     (fun entry reached childSize strict =>
       CallableIndexedOwnedPreparedStagedMixedDiscardLambdaBodyBounds.source_body_at
         (profile := profile) (captured := captured) (code := code) (history := history)
@@ -251,7 +251,7 @@ include support stable beforeTyped argumentsTyped represented heaps locals refer
 /-- Native application selects its real strict body child. The packet's
 chosen Source scope supplies that body and the original returned caller post. -/
 theorem application_reflects
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.ReflectsRootsAt
@@ -404,7 +404,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         exact canonicalChildren childSize smaller (supported.rootAt child selected) owner
           (CallableIndexedOwnedExpressionHeads.canonicalCaller (headers := headers) owner code.compilation.administrativePrefix) point
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedCanonicalTerminalLambdaApplicationBounds.application_preserves
+        CallableIndexedOwnedPreparedStagedCanonicalTerminalLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           captured code history support.body.toContext functions owner caller code.compilation.administrativePrefix observed
           stable raw.heaps typed terminal.receipt terminal.certifies represented heaps raw.captures reference carried
           (CallableIndexedLambdaTemplatePermission.lambda_allowed code history) runtime
@@ -417,7 +417,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
       have below := CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.selected_body_preserves_below
         supported children (Nat.le_refl budget)
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedTerminalLambdaApplicationBounds.application_preserves
+        CallableIndexedOwnedPreparedStagedTerminalLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           captured code history support.body.toContext functions owner caller stable raw.heaps typed
           terminal.receipt terminal.certifies represented heaps raw.captures reference carried
           (CallableIndexedLambdaTemplatePermission.lambda_allowed code history) runtime
@@ -428,7 +428,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         finalHeaps, maps, worlds, frame, metadata, returned, related, post⟩
     | discard discard =>
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedMixedDiscardLambdaApplicationBounds.application_preserves
+        CallableIndexedOwnedPreparedStagedMixedDiscardLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (inputs := support.body.toContext) (packet := discard) (support := supported)
           (owner := owner) (caller := caller) (stable := stable)
@@ -443,7 +443,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         finalHeaps, maps, worlds, frame, metadata, returned, related, post⟩
     | sequence sequence =>
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedDiscardSequenceLambdaApplicationBounds.application_preserves
+        CallableIndexedOwnedPreparedStagedDiscardSequenceLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (inputs := support.body.toContext) (packet := sequence) (support := supported)
           (owner := owner) (caller := caller) (stable := stable)
@@ -458,7 +458,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         finalHeaps, maps, worlds, frame, metadata, returned, related, post⟩
     | lexical lexical =>
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedLexicalLambdaApplicationBounds.application_preserves
+        CallableIndexedOwnedPreparedStagedLexicalLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (inputs := support.body.toContext) (packet := lexical) (support := supported)
           (owner := owner) (caller := caller) (stable := stable)
@@ -473,7 +473,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         finalHeaps, maps, worlds, frame, metadata, returned, related, post⟩
     | imperative imperative =>
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedImperativeLambdaApplicationBounds.application_preserves
+        CallableIndexedOwnedPreparedStagedImperativeLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (inputs := support.body.toContext) (packet := imperative) (support := supported)
           (owner := owner) (caller := caller) (stable := stable)
@@ -488,7 +488,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         finalHeaps, maps, worlds, frame, metadata, returned, related, post⟩
     | nestedBranching branching =>
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedNestedBranchingLambdaApplicationBounds.application_preserves (semantic := semantic)
+        CallableIndexedOwnedPreparedStagedNestedBranchingLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code) (semantic := semantic)
           (assignmentInterpretation := assignmentInterpretation)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (ordinary := support) (origin := origin) (prefixContext := prefixContext)
@@ -510,7 +510,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         rw [supported.prefix]
         exact globals
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedCanonicalBranchingLambdaApplicationBounds.application_preserves (semantic := semantic)
+        CallableIndexedOwnedPreparedStagedCanonicalBranchingLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code) (semantic := semantic)
           (assignmentInterpretation := assignmentInterpretation)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (inputs := support.body.toContext) (packet := branching) (support := supported)
@@ -526,7 +526,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         finalHeaps, maps, worlds, frame, metadata, returned, related, post⟩
     | branching branching =>
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedBranchingLambdaApplicationBounds.application_preserves (semantic := semantic)
+        CallableIndexedOwnedPreparedStagedBranchingLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code) (semantic := semantic)
           (assignmentInterpretation := assignmentInterpretation)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (inputs := support.body.toContext) (packet := branching) (support := supported)
@@ -542,7 +542,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         finalHeaps, maps, worlds, frame, metadata, returned, related, post⟩
     | empty empty =>
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedEmptyLambdaApplicationBounds.application_preserves
+        CallableIndexedOwnedPreparedStagedEmptyLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (inputs := support.body.toContext) (packet := empty)
           (owner := owner) (caller := caller) (stable := stable)
@@ -583,7 +583,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         exact canonicalChildren childSize smaller (supported.rootAt child selected) owner
           (CallableIndexedOwnedExpressionHeads.canonicalCaller (headers := headers) owner code.compilation.administrativePrefix) point
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedCanonicalTerminalLambdaApplicationBounds.application_preserves
+        CallableIndexedOwnedPreparedStagedCanonicalTerminalLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           captured code history support.body.toContext functions owner caller code.compilation.administrativePrefix observed
           stable raw.heaps typed terminal.receipt terminal.certifies represented heaps raw.captures reference carried
           (CallableIndexedLambdaTemplatePermission.lambda_allowed code history) runtime
@@ -596,7 +596,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
       have below := CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.selected_body_preserves_below
         supported children (Nat.le_refl budget)
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedTerminalLambdaApplicationBounds.application_preserves
+        CallableIndexedOwnedPreparedStagedTerminalLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           captured code history support.body.toContext functions owner caller stable raw.heaps typed
           terminal.receipt terminal.certifies represented heaps raw.captures reference carried
           (CallableIndexedLambdaTemplatePermission.lambda_allowed code history) runtime
@@ -607,7 +607,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         finalHeaps, maps, worlds, frame, metadata, returned, related, post⟩
     | discard discard =>
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedMixedDiscardLambdaApplicationBounds.application_preserves
+        CallableIndexedOwnedPreparedStagedMixedDiscardLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (inputs := support.body.toContext) (packet := discard) (support := supported)
           (owner := owner) (caller := caller) (stable := stable)
@@ -623,7 +623,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
 
     | sequence sequence =>
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedDiscardSequenceLambdaApplicationBounds.application_preserves
+        CallableIndexedOwnedPreparedStagedDiscardSequenceLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (inputs := support.body.toContext) (packet := sequence) (support := supported)
           (owner := owner) (caller := caller) (stable := stable)
@@ -638,7 +638,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         finalHeaps, maps, worlds, frame, metadata, returned, related, post⟩
     | lexical lexical =>
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedLexicalLambdaApplicationBounds.application_preserves
+        CallableIndexedOwnedPreparedStagedLexicalLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (inputs := support.body.toContext) (packet := lexical) (support := supported)
           (owner := owner) (caller := caller) (stable := stable)
@@ -653,7 +653,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         finalHeaps, maps, worlds, frame, metadata, returned, related, post⟩
     | imperative imperative =>
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedImperativeLambdaApplicationBounds.application_preserves
+        CallableIndexedOwnedPreparedStagedImperativeLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (inputs := support.body.toContext) (packet := imperative) (support := supported)
           (owner := owner) (caller := caller) (stable := stable)
@@ -674,7 +674,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         rw [supported.prefix]
         exact globals
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedCanonicalBranchingLambdaApplicationBounds.application_preserves (semantic := semantic)
+        CallableIndexedOwnedPreparedStagedCanonicalBranchingLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code) (semantic := semantic)
           (assignmentInterpretation := assignmentInterpretation)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (inputs := support.body.toContext) (packet := branching) (support := supported)
@@ -690,7 +690,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         finalHeaps, maps, worlds, frame, metadata, returned, related, post⟩
     | branching branching =>
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedBranchingLambdaApplicationBounds.application_preserves (semantic := semantic)
+        CallableIndexedOwnedPreparedStagedBranchingLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code) (semantic := semantic)
           (assignmentInterpretation := assignmentInterpretation)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (inputs := support.body.toContext) (packet := branching) (support := supported)
@@ -706,7 +706,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         finalHeaps, maps, worlds, frame, metadata, returned, related, post⟩
     | empty empty =>
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        CallableIndexedOwnedPreparedStagedEmptyLambdaApplicationBounds.application_preserves
+        CallableIndexedOwnedPreparedStagedEmptyLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           (profile := profile) (captured := captured) (code := code) (history := history)
           (inputs := support.body.toContext) (packet := empty)
           (owner := owner) (caller := caller) (stable := stable)
@@ -723,7 +723,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
 include supported raw represented heaps stable runtime semantic assignmentInterpretation in
 /-- Reflection uses the packet-selected Source scope. The original parameter
 installation, independent Source grade and literal returned caller are preserved. -/
-theorem application_reflects [FunctionCalls.FaultTokens semanticFaults] (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+theorem application_reflects [FunctionCalls.FaultTokens semanticFaults] (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (budget : Nat)
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.ReflectsRootsAt

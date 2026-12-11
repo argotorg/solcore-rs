@@ -281,7 +281,7 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled}
   {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
   (code : Code compiled.indexed function scope administrative)
   (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) code)
-  (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+  (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
   {stages : Staging.Recursive.Registry} (choice : Choice code (stages := stages))
 
 include frame in
@@ -524,7 +524,7 @@ theorem native_body_at [FunctionCalls.FaultTokens semanticFaults]
       owner.key.frameLocation (caller.rows owner.position).authority.current)
     (reached : State headers keys
       ⟨parameterScope code, entry.mapping, entry.world, entry.heap, entry.store, entry.canonical⟩)
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {budget : Nat}
     (recursiveChildren : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.ReflectsRootsAt
@@ -706,7 +706,7 @@ variable (semantic : ∀ reason token, semanticFaults reason token → CallableI
 include support observed origin prefixContext stable beforeTyped argumentsTyped represented heaps locals reference currentCarried allowed callerRuntime semantic assignmentInterpretation in
 /-- The genuine Source application chooses its own scope and parameter entry.
 The same internally constructed body port returns through the saved caller. -/
-theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] {budget : Nat}
+theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (codeValid : Dynamic.ClosureCodeValid function.context function) {budget : Nat}
     (recursiveChildren : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.PreservesRootsAt
         (completion := completion) (stages := stages) (headers := headers) (keys := keys)
@@ -729,7 +729,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] {budget
         captured code functions caller outcome after value finalStore := by
   exact CallableIndexedOwnedPreparedStagedClosureInvocationSpineBounds.application_preserves
     captured code history inputs functions represented owner caller heaps locals reference currentCarried
-    allowed callerRuntime stable budget
+    allowed callerRuntime stable codeValid budget
     (fun entry added length copied spine kept reached childSize strict =>
       CallableIndexedOwnedPreparedStagedNestedBranchingLambdaBodyBounds.source_body_at (semantic := semantic)
         (assignmentInterpretation := assignmentInterpretation)
@@ -746,7 +746,7 @@ include support observed origin prefixContext stable beforeTyped argumentsTyped 
 /-- Native application selects its real strict body child. The packet's
 chosen Source scope supplies that body and the original returned caller post. -/
 theorem application_reflects [FunctionCalls.FaultTokens semanticFaults]
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {budget : Nat}
     (recursiveChildren : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.ReflectsRootsAt
@@ -964,7 +964,7 @@ theorem native_body_at [FunctionCalls.FaultTokens semanticFaults]
       owner.key.frameLocation (caller.rows owner.position).authority.current)
     (reached : State headers keys
       ⟨parameterScope code, entry.mapping, entry.world, entry.heap, entry.store, entry.canonical⟩)
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedCanonicalBodyStaticSupport.ReflectsRootsAt
@@ -1136,7 +1136,7 @@ variable (semantic : ∀ reason token, semanticFaults reason token → CallableI
 include support observed stable beforeTyped argumentsTyped represented heaps locals reference currentCarried allowed callerRuntime semantic assignmentInterpretation in
 /-- The genuine Source application chooses its own scope and parameter entry.
 The same internally constructed body port returns through the saved caller. -/
-theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] {budget : Nat}
+theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (codeValid : Dynamic.ClosureCodeValid function.context function) {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedCanonicalBodyStaticSupport.PreservesRootsAt
         (headers := headers) (keys := keys)
@@ -1155,7 +1155,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] {budget
         captured code functions caller outcome after value finalStore := by
   exact CallableIndexedOwnedPreparedStagedClosureInvocationSpineBounds.application_preserves
     captured code history inputs functions represented owner caller heaps locals reference currentCarried
-    allowed callerRuntime stable budget
+    allowed callerRuntime stable codeValid budget
     (fun entry added length copied spine kept reached childSize strict =>
       CallableIndexedOwnedPreparedStagedCanonicalBranchingLambdaBodyBounds.source_body_at (semantic := semantic)
         (assignmentInterpretation := assignmentInterpretation)
@@ -1171,7 +1171,7 @@ include support observed stable beforeTyped argumentsTyped represented heaps loc
 /-- Native application selects its real strict body child. The packet's
 chosen Source scope supplies that body and the original returned caller post. -/
 theorem application_reflects [FunctionCalls.FaultTokens semanticFaults]
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedCanonicalBodyStaticSupport.ReflectsRootsAt
@@ -1340,7 +1340,7 @@ theorem native_body_at
       ⟨code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ scope,
         entry.mapping, entry.world, entry.heap, entry.store, entry.canonical⟩)
     (child : Staging.Recursive.Scope) (selected : stages.Closure function child)
-    (valid : Dynamic.ClosureFrame program function)
+    (valid : Dynamic.TypedClosureFrame program function)
     (budget nativeSize : Nat) (within : nativeSize ≤ budget)
     (children : CallableIndexedOwnedAdmittedStagedExpressionBounds.ReflectsBelow
       (CallableIndexedOwnedExpressionHeads.canonicalCaller (headers := headers) owner callerPrefix).forgetSlots inputs.context
@@ -1467,7 +1467,7 @@ variable (represented : CallableIndexedParameterMeaning.Arguments
 include observed stable beforeTyped argumentsTyped terminal certifies represented heaps locals reference currentCarried allowed callerRuntime in
 /-- The strict body port is manufactured at the genuine parameter entry.
 The Source application and both native prefixes run once. -/
-theorem application_preserves (budget : Nat)
+theorem application_preserves (codeValid : Dynamic.ClosureCodeValid function.context function) (budget : Nat)
     (children : ∀ (child : Staging.Recursive.Scope), stages.Closure function child →
       CallableIndexedOwnedAdmittedStagedExpressionBounds.PreservesBelow
         (CallableIndexedOwnedExpressionHeads.canonicalCaller (headers := headers) owner callerPrefix).forgetSlots inputs.context
@@ -1485,7 +1485,7 @@ theorem application_preserves (budget : Nat)
         captured code functions caller outcome after value finalStore := by
   exact CallableIndexedOwnedPreparedStagedClosureInvocationSpineBounds.application_preserves
     captured code history inputs functions represented owner caller heaps locals reference currentCarried
-    allowed callerRuntime stable budget
+    allowed callerRuntime stable codeValid budget
     (fun entry added length copied spine kept reached childSize strict =>
       CallableIndexedOwnedPreparedStagedCanonicalTerminalLambdaBodyBounds.source_body_at
         captured code history inputs functions owner caller callerPrefix observed stable beforeTyped argumentsTyped terminal certifies
@@ -1496,7 +1496,7 @@ include observed stable beforeTyped argumentsTyped terminal certifies represente
 /-- Reflection selects the authentic strict native body child and constructs
 its independently graded Source body from the expression hypothesis. -/
 theorem application_reflects (child : Staging.Recursive.Scope)
-    (selected : stages.Closure function child) (valid : Dynamic.ClosureFrame program function)
+    (selected : stages.Closure function child) (valid : Dynamic.TypedClosureFrame program function)
     (budget : Nat)
     (children : CallableIndexedOwnedAdmittedStagedExpressionBounds.ReflectsBelow
       (CallableIndexedOwnedExpressionHeads.canonicalCaller (headers := headers) owner callerPrefix).forgetSlots inputs.context
@@ -1665,7 +1665,7 @@ theorem native_body_at [FunctionCalls.FaultTokens semanticFaults]
       owner.key.frameLocation (caller.rows owner.position).authority.current)
     (reached : State headers keys
       ⟨parameterScope code, entry.mapping, entry.world, entry.heap, entry.store, entry.canonical⟩)
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.ReflectsRootsAt
@@ -1822,7 +1822,7 @@ variable (semantic : ∀ reason token, semanticFaults reason token → CallableI
 include support stable beforeTyped argumentsTyped represented heaps locals reference currentCarried allowed callerRuntime semantic assignmentInterpretation in
 /-- The genuine Source application chooses its own scope and parameter entry.
 The same internally constructed body port returns through the saved caller. -/
-theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] {budget : Nat}
+theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (codeValid : Dynamic.ClosureCodeValid function.context function) {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.PreservesRootsAt
         (completion := completion) (stages := stages) (headers := headers) (keys := keys)
@@ -1840,7 +1840,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] {budget
         captured code functions caller outcome after value finalStore := by
   exact CallableIndexedOwnedPreparedStagedClosureInvocationPostBounds.application_preserves
     captured code history inputs functions represented owner caller heaps locals reference currentCarried
-    allowed callerRuntime stable budget
+    allowed callerRuntime stable codeValid budget
     (fun entry reached childSize strict =>
       CallableIndexedOwnedPreparedStagedBranchingLambdaBodyBounds.source_body_at (semantic := semantic)
         (assignmentInterpretation := assignmentInterpretation)
@@ -1856,7 +1856,7 @@ include support stable beforeTyped argumentsTyped represented heaps locals refer
 /-- Native application selects its real strict body child. The packet's
 chosen Source scope supplies that body and the original returned caller post. -/
 theorem application_reflects [FunctionCalls.FaultTokens semanticFaults]
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.ReflectsRootsAt
@@ -2013,7 +2013,7 @@ theorem native_body_at
       owner.key.frameLocation (caller.rows owner.position).authority.current)
     (reached : State headers keys
       ⟨parameterScope code, entry.mapping, entry.world, entry.heap, entry.store, entry.canonical⟩)
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.ReflectsRootsAt
@@ -2153,7 +2153,7 @@ local notation "callFaults" => CallableIndexedOwnedPublicDecodedStagedCallFaults
 include support stable beforeTyped argumentsTyped represented heaps locals reference currentCarried allowed callerRuntime in
 /-- The genuine Source application chooses its own scope and parameter entry.
 The same internally constructed body port returns through the saved caller. -/
-theorem application_preserves {budget : Nat}
+theorem application_preserves (codeValid : Dynamic.ClosureCodeValid function.context function) {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.PreservesRootsAt
         (completion := completion) (stages := stages) (headers := headers) (keys := keys)
@@ -2171,7 +2171,7 @@ theorem application_preserves {budget : Nat}
         captured code functions caller outcome after value finalStore := by
   exact CallableIndexedOwnedPreparedStagedClosureInvocationPostBounds.application_preserves
     captured code history inputs functions represented owner caller heaps locals reference currentCarried
-    allowed callerRuntime stable budget
+    allowed callerRuntime stable codeValid budget
     (fun entry reached childSize strict =>
       CallableIndexedOwnedPreparedStagedImperativeLambdaBodyBounds.source_body_at
         (profile := profile) (captured := captured) (code := code) (history := history)
@@ -2185,7 +2185,7 @@ include support stable beforeTyped argumentsTyped represented heaps locals refer
 chosen Source scope supplies that body and the original returned caller post. -/
 theorem application_reflects
     [RecursiveStageMeaning.FaultTokens (CallableIndexedOwnedPublicDecodedStagedCallFaults.faults completion.result.diagnostics)] [FunctionCalls.FaultTokens semanticFaults]
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.ReflectsRootsAt
@@ -2331,7 +2331,7 @@ theorem native_body_at
       owner.key.frameLocation (caller.rows owner.position).authority.current)
     (reached : State headers keys
       ⟨parameterScope code, entry.mapping, entry.world, entry.heap, entry.store, entry.canonical⟩)
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.ReflectsRootsAt
@@ -2462,7 +2462,7 @@ local notation "callFaults" => CallableIndexedOwnedPublicDecodedStagedCallFaults
 include support stable beforeTyped argumentsTyped represented heaps locals reference currentCarried allowed callerRuntime in
 /-- The genuine Source application chooses its own scope and parameter entry.
 The same internally constructed body port returns through the saved caller. -/
-theorem application_preserves {budget : Nat}
+theorem application_preserves (codeValid : Dynamic.ClosureCodeValid function.context function) {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.PreservesRootsAt
         (completion := completion) (stages := stages) (headers := headers) (keys := keys)
@@ -2480,7 +2480,7 @@ theorem application_preserves {budget : Nat}
         captured code functions caller outcome after value finalStore := by
   exact CallableIndexedOwnedPreparedStagedClosureInvocationPostBounds.application_preserves
     captured code history inputs functions represented owner caller heaps locals reference currentCarried
-    allowed callerRuntime stable budget
+    allowed callerRuntime stable codeValid budget
     (fun entry reached childSize strict =>
       CallableIndexedOwnedPreparedStagedLexicalLambdaBodyBounds.source_body_at
         (profile := profile) (captured := captured) (code := code) (history := history)
@@ -2493,7 +2493,7 @@ include support stable beforeTyped argumentsTyped represented heaps locals refer
 /-- Native application selects its real strict body child. The packet's
 chosen Source scope supplies that body and the original returned caller post. -/
 theorem application_reflects
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       CallableIndexedOwnedPreparedStagedSelectedRecursiveBodyBounds.ReflectsRootsAt
@@ -2675,7 +2675,7 @@ private theorem native_body_at
     (reached : State headers keys
       ⟨code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ scope,
         entry.mapping, entry.world, entry.heap, entry.store, entry.canonical⟩)
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (nativeSize : Nat) :
     CallableIndexedOwnedPreparedStagedClosureInvocationPostBounds.NativeBodyAt
       (stages := stages) (faults := callFaults)
@@ -2717,7 +2717,7 @@ private theorem native_body_at
 include packet stable beforeTyped argumentsTyped represented heaps locals reference currentCarried allowed callerRuntime in
 /-- The real Source call allocates its parameters before the empty body and
 restores the actual saved caller after its unit result. -/
-theorem application_preserves
+theorem application_preserves (codeValid : Dynamic.ClosureCodeValid function.context function)
     {invocation : Staging.Recursive.Scope} {callContext : SourceSemantics.Context} {size : Nat}
     {outcome : Staging.Recursive.Outcome} {after : Dynamic.Heap}
     (trace : Staging.Recursive.Size.Applies (Program.ofChecked compiled.sourceProgram) stages size
@@ -2730,7 +2730,7 @@ theorem application_preserves
         captured code functions caller outcome after value finalStore := by
   exact CallableIndexedOwnedPreparedStagedClosureInvocationPostBounds.application_preserves
     captured code history inputs functions represented owner caller heaps locals reference currentCarried
-    allowed callerRuntime stable size
+    allowed callerRuntime stable codeValid size
     (fun entry reached childSize _strict =>
       source_body_at (profile := profile) (captured := captured) (code := code) (history := history)
         (inputs := inputs) (packet := packet) (owner := owner) (caller := caller)
@@ -2742,7 +2742,7 @@ include packet stable beforeTyped argumentsTyped represented heaps locals refere
 /-- Native completion determines the unchanged body store and unit result;
 reflection reconstructs the original empty Source body with its own grade. -/
 theorem application_reflects
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {invocation : Staging.Recursive.Scope} {callContext : SourceSemantics.Context} {size : Nat}
     {value : Value} {finalStore : Store}
     (completed : EvaluationSize size
@@ -2924,7 +2924,7 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled}
   {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
   (code : Code compiled.indexed function scope administrative)
   (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) code)
-  (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+  (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
   {stages : Staging.Recursive.Registry} (choice : Choice code (stages := stages))
 
 /-- Static declarations are insensitive to the exact allowed metadata edit. -/
@@ -3519,7 +3519,7 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled}
   {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
   (code : Code compiled.indexed function scope administrative)
   (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) code)
-  (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+  (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
   {stages : Staging.Recursive.Registry} (choice : Choice code (stages := stages))
 
 include frame in

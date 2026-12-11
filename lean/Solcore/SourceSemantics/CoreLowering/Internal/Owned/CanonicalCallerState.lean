@@ -378,12 +378,12 @@ open CallableIndexedLambdaValues
 
 variable {program : Program} {function : Dynamic.Closure}
 
-theorem runtime_of_frame (frame : Dynamic.ClosureFrame program function) :
+theorem runtime_of_frame (frame : Dynamic.TypedClosureFrame program function) :
     Dynamic.SourceRuntimeValid program function.context function.source :=
   ⟨frame.signatures, frame.code.graph, frame.code.owner, frame.code.closed,
     frame.code.variables_closed, frame.code.residual_variables_open, frame.code.requirement_ledger⟩
 
-theorem runtime_at_parameters (frame : Dynamic.ClosureFrame program function)
+theorem runtime_at_parameters (frame : Dynamic.TypedClosureFrame program function)
     {context : SourceSemantics.Context} {types : List TypeSystem.Ty}
     (extended : MonoBindersExtend function.source.owner function.context function.parameters types context) :
     Dynamic.SourceRuntimeValid program context function.source ∧ function.evidence.Covers context := by
@@ -392,7 +392,7 @@ theorem runtime_at_parameters (frame : Dynamic.ClosureFrame program function)
 
 /-- Inverting the same original lambda occurrence recovers body typing at the
 actual parameter context. The whole body and its control summary are retained. -/
-theorem body_typed_at_parameters (frame : Dynamic.ClosureFrame program function)
+theorem body_typed_at_parameters (frame : Dynamic.TypedClosureFrame program function)
     {context : SourceSemantics.Context} {types : List TypeSystem.Ty}
     (extended : MonoBindersExtend function.source.owner function.context function.parameters types context) :
     ∃ finalContext facts,
@@ -424,7 +424,7 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled}
 
 /-- Source heap typing follows the genuine allocation in the same prefix.
 The Source argument types are supplied before native projection. -/
-theorem heap_typed_at_parameters (frame : Dynamic.ClosureFrame program function)
+theorem heap_typed_at_parameters (frame : Dynamic.TypedClosureFrame program function)
     (beforeTyped : Dynamic.HeapWellTyped function.context before)
     (argumentsTyped : Dynamic.ValuesHaveTypes function.context before arguments inputs.types) :
     Dynamic.HeapWellTyped inputs.context entry.entry.heap := by
@@ -440,7 +440,7 @@ theorem heap_typed_at_parameters (frame : Dynamic.ClosureFrame program function)
 
 /-- All Source admission fields describe the same original body and actual
 parameter heap/environment returned by the prefix. -/
-theorem admission_at_parameters (frame : Dynamic.ClosureFrame program function)
+theorem admission_at_parameters (frame : Dynamic.TypedClosureFrame program function)
     (beforeTyped : Dynamic.HeapWellTyped function.context before)
     (argumentsTyped : Dynamic.ValuesHaveTypes function.context before arguments inputs.types) :
     Dynamic.SourceRuntimeValid program inputs.context function.source ∧
@@ -491,7 +491,7 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled} {program : Program}
 structure BodyFields
     (code : Code compiled.indexed function scope captured.administrative)
     (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) code) : Prop where
-  frame : Dynamic.ClosureFrame program function
+  frame : Dynamic.TypedClosureFrame program function
 
 /-- Complete meaning at one actual Source-produced parameter receipt. The
 body callback retains the original exit and the same actual reached pool. -/
@@ -604,7 +604,7 @@ structure BodyOrigin {compiled : SourceCoreUnifiedCompilation.Compiled}
     (registry : SourceCoreRawMetadata.Registry) (faults : FunctionCalls.FaultRep) where
   origin : CallableRuntimeBodyOrigins.StaticOrigin (.initial compiled.compatible.checked)
     (CallableIndexedAmbient.ambientDefinitions compiled.indexed) registry faults
-  frame : Dynamic.ClosureFrame program function
+  frame : Dynamic.TypedClosureFrame program function
   function_eq : origin.function = function
   context_eq : origin.context = inputs.context
   administrative_eq : origin.administrative = administrative
@@ -850,7 +850,7 @@ private theorem call_of_body {size : Nat} {callContext : SourceSemantics.Context
     (trace : RecursiveNamedCallBounds.BodyTrace program size function inputs.context environment heap outcome after) :
     RecursiveNamedCallBounds.CallOutcome program (SourceExecutionSize.stepSize [size]) callContext callerEvidence function.evidence before
       (.closure function) arguments outcome after := by
-  exact call_of_body_with_frame captured code inputs body.frame copy allocated trace
+  exact call_of_body_with_frame captured code inputs body.frame.toFrame copy allocated trace
 
 /-- The source-produced entry is packaged without changing its reached pool,
 captured canonical spine or selected physical frame. -/
@@ -1106,7 +1106,7 @@ theorem invocation_reflects_bounded_at (budget : Nat)
       ProtectedStateTransition.Transition (protocol headers keys) caller
         ⟨callerScope, finalMap, finalWorld, after, finalStore, callerCanonical⟩ := by
   apply invocation_reflects_bounded_at_with_continuation captured code history inputs functions represented
-    owner caller heaps locals reference currentCarried allowed body.frame budget
+    owner caller heaps locals reference currentCarried allowed body.frame.toFrame budget
   · intro entry reached child strict value finalStore completed
     have actualCompleted : EvaluationSize child
         (native_entry captured code history inputs functions owner caller body entry reached).actual

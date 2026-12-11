@@ -89,9 +89,9 @@ private theorem arguments :
       packedNative = DataPatternValues.packValues values ∧
       CallableIndexedParameterMeaning.Arguments model mapping world bindings sources values ∧
       CallableIndexedOwnedStoredClosureSourceArguments.SourceArguments function before sources ∧
-      Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function := by
+      Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function := by
   obtain ⟨parameterEq, _resultEq, signatures, code, covers, _captures⟩ := calleeTyped.closure_function_inv
-  have frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function :=
+  have frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function :=
     ⟨signatures.trans runtime.signatures, code.owner, code, code.requirement_ledger.idsUnique, covers⟩
   have sourceBundle : parameter = TypeSystem.Ty.productMany (bindings.map (fun binding => binding.1.scheme.body)) := by
     rw [member.source_binders]

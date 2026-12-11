@@ -151,7 +151,7 @@ theorem reflects_packed [FunctionCalls.FaultTokens semanticFaults] {invocation :
     (parameterEq ▸ packedTyped) (by simpa only [List.length_map] using arity)
   have raw := CallableIndexedOwnedStoredClosureSourceArguments.at_arguments runtime calleeTyped heapTyped
     argumentsTyped packing parameterEq.symm arity
-  have valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function :=
+  have valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function :=
     ⟨signatures.trans runtime.signatures, code.owner, code, code.requirement_ledger.idsUnique, covers⟩
   have evaluation : EvaluationSize size [native, DataPatternValues.packValues values] store
       CallableIndexedLambdaCalls.applyPayload value finalStore := by

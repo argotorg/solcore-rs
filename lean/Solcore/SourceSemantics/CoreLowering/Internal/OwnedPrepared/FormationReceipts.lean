@@ -1125,7 +1125,7 @@ structure SiteShell where
   issued : IssuedSource compiled site.code.compilation.owner (source principal.named)
   diagnosticPolicy : AssignmentDiagnosticPolicy
   entry : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) site.code
-  frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram)
+  frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram)
     (closure principal.named parameters result statements sourceContext principal.dictionary [])
   readFuel : Nat
   canonical : site.code.view = source principal.named

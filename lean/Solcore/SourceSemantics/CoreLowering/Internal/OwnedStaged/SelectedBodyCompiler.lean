@@ -1420,7 +1420,7 @@ structure ClosureAuthority
     (inputs : CallableIndexedLambdaEntryPrefix.Context
       (values := .initial compiled.compatible.checked) (prepared := compiled.indexed) code)
     (packet : CallableIndexedOwnedPreparedStagedTerminalClosureParentBounds.Terminal code stages) where
-  frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function
+  frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function
   readFuel : Nat
   changed : List ExpressionId
   edited : ∀ child, stages.Closure function child → LocalView child.source code.view changed

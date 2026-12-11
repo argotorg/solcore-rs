@@ -212,7 +212,7 @@ structure SequenceSupport {compiled : SourceCoreUnifiedCompilation.Compiled}
       (values := .initial compiled.compatible.checked) (prepared := compiled.indexed) code)
     (stages : Staging.Recursive.Registry) (packet : Sequence code stages)
     (semanticFaults : FunctionCalls.FaultRep) : Type where
-  frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function
+  frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function
   roots : ∀ (child : Staging.Recursive.Scope), stages.Closure function child →
     ∀ expression childCode, packet.receipt.tree.Children expression childCode →
       Nonempty (RootAt compiled inputs.context child (parameterScope code)
@@ -227,7 +227,7 @@ structure EmptySupport {compiled : SourceCoreUnifiedCompilation.Compiled}
       (values := .initial compiled.compatible.checked) (prepared := compiled.indexed) code)
     (stages : Staging.Recursive.Registry) (_packet : Empty code stages)
     (_semanticFaults : FunctionCalls.FaultRep) : Type where
-  frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function
+  frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function
 
 /-- Every expression keeps its real lexical context and scope after local
 allocation. The compiler tree stores syntax and accepted allocations only. -/
@@ -239,7 +239,7 @@ structure LexicalSupport {compiled : SourceCoreUnifiedCompilation.Compiled}
       (values := .initial compiled.compatible.checked) (prepared := compiled.indexed) code)
     (stages : Staging.Recursive.Registry) (packet : Lexical code stages)
     (semanticFaults : FunctionCalls.FaultRep) : Type where
-  frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function
+  frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function
   projection : compiled.compatible.checked.catalog.project function.resultType = .ok code.receipt.resultCore
   tree : ∀ child, stages.Closure function child →
     GenericLexicalStatements.Tree compiled.indexed.layouts packet.allocationOwner packet.active
@@ -259,7 +259,7 @@ structure ImperativeSupport {compiled : SourceCoreUnifiedCompilation.Compiled}
       (values := .initial compiled.compatible.checked) (prepared := compiled.indexed) code)
     (stages : Staging.Recursive.Registry) (packet : Imperative code stages)
     (semanticFaults : FunctionCalls.FaultRep) : Type where
-  frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function
+  frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function
   projection : compiled.compatible.checked.catalog.project function.resultType = .ok code.receipt.resultCore
   tree : ∀ child, stages.Closure function child →
     GenericImperativeMatch.Tree compiled.indexed.layouts packet.allocationOwner packet.active
@@ -279,7 +279,7 @@ structure BranchingSupport {compiled : SourceCoreUnifiedCompilation.Compiled}
       (values := .initial compiled.compatible.checked) (prepared := compiled.indexed) code)
     (stages : Staging.Recursive.Registry) (packet : Branching code stages)
     (semanticFaults : FunctionCalls.FaultRep) : Type where
-  frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function
+  frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function
   projection : compiled.compatible.checked.catalog.project function.resultType = .ok code.receipt.resultCore
   invalidProjection : SourceCoreElaboration.ErrorSite → Resolved.LocalId → Word
   missingDefault : SourceCoreElaboration.ErrorSite → Resolved.LocalId → TypeSystem.Ty → Word
@@ -318,7 +318,7 @@ structure CanonicalBranchingSupport {compiled : SourceCoreUnifiedCompilation.Com
       (values := .initial compiled.compatible.checked) (prepared := compiled.indexed) code)
     (stages : Staging.Recursive.Registry) (packet : Branching code stages)
     (semanticFaults : FunctionCalls.FaultRep) : Type where
-  frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function
+  frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function
   projection : compiled.compatible.checked.catalog.project function.resultType = .ok code.receipt.resultCore
   readFuel : Nat
   «prefix» : code.compilation.administrativePrefix = 1

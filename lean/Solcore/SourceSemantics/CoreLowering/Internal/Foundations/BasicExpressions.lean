@@ -1817,7 +1817,7 @@ def closureCode
       scope id node function.parameters function.resultType function.body reportedType lowered)
     (owner : compilation.owner.declaration = function.source.owner)
     (descriptor : SourceCoreCallableContracts.Descriptor native.table (.lambda compilation.owner id active))
-    (frame : Dynamic.ClosureFrame program function)
+    (frame : Dynamic.TypedClosureFrame program function)
     (projection : catalog.project (FunctionValues.sourceType function) = .ok
       (Core.CallableContract.functionType artifact.raw.parameterCore artifact.raw.resultCore))
     (typed : Core.HasType (SourceCoreLocalCell.coreContext scope ++ administrativeContext)

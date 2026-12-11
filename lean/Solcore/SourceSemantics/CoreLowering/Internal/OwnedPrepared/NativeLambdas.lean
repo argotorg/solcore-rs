@@ -935,7 +935,7 @@ structure SiteShell where
   issued : IssuedSource compiled site.code.compilation.owner (source named)
   diagnosticPolicy : AssignmentDiagnosticPolicy
   entry : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) site.code
-  frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram)
+  frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram)
     (closure named parameters result statements sourceContext evidence [])
   readFuel : Nat
   canonical : site.code.view = source named
@@ -1333,7 +1333,7 @@ theorem of_certificate
       site.code.id = id → site.code.lowered = lowered → site.code.policy = root.selected.policy →
       site.code.lowerBody = root.selected.lowerBody → site.code.fuel = childFuel →
       site.code.view = source named → site.code.reasonAt = rootReasonAt →
-      Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram)
+      Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram)
         (closure named parameters result statements sourceContext evidence []) →
       Nonempty (SiteShell (compilation := compilation) expressionSyntax site)) :
     Nonempty (Receipt root expressionSyntax certificate
@@ -2563,7 +2563,7 @@ theorem of_certificate_with_shell_property
       site.code.id = id → site.code.lowered = lowered → site.code.policy = root.selected.policy →
       site.code.lowerBody = root.selected.lowerBody → site.code.fuel = childFuel →
       site.code.view = source named → site.code.reasonAt = rootReasonAt →
-      Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram)
+      Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram)
         (closure named parameters result statements sourceContext evidence []) →
       ∃ shell : SiteShell (compilation := compilation) expressionSyntax site,
         Tag site shell) :

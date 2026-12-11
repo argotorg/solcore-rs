@@ -889,7 +889,7 @@ structure SiteInputs
   issued : IssuedSource compiled produced.site.code.compilation.owner (source caller.named)
   diagnosticPolicy : AssignmentDiagnosticPolicy
   entry : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) produced.site.code
-  frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram)
+  frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram)
     (closure caller.named parameters result statements sourceContext evidence [])
   readFuel : Nat
   changed : List ExpressionId

@@ -586,7 +586,7 @@ structure Body {compiled : SourceCoreUnifiedCompilation.Compiled}
     (expressionSyntax : TypedSource → ExpressionId → Prop)
     (certificates : Nat → TypedSource → SourceSemantics.Context → GenericExpressionMeaning.Certificate)
     extends CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) code where
-  frame : Dynamic.ClosureFrame program function
+  frame : Dynamic.TypedClosureFrame program function
   readFuel : Nat
   flow : Expr
   projection : compiled.compatible.checked.catalog.project function.resultType = .ok code.receipt.resultCore

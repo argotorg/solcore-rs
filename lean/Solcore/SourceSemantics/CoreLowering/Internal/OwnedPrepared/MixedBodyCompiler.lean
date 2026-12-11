@@ -163,7 +163,7 @@ structure LambdaStatic (admitted : ExpressionId → Prop) : Prop where
       produced.site.code.policy = root.selected.policy → produced.site.code.lowerBody = root.selected.lowerBody →
       produced.site.code.fuel = childFuel → produced.site.code.view = source caller.named →
       produced.site.code.reasonAt = reasonAt →
-      Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram)
+      Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram)
         (closure caller.named parameters result statements sourceContext evidence []) →
       Nonempty (CallableIndexedOwnedPreparedOrdinaryLambdaCompilerReceipts.SiteInputs caller produced)
 
@@ -371,7 +371,7 @@ structure SiteShell (expressionSyntax : TypedSource → ExpressionId → Prop)
   issued : IssuedSource compiled produced.site.code.compilation.owner (source caller.named)
   diagnosticPolicy : AssignmentDiagnosticPolicy
   entry : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) produced.site.code
-  frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram)
+  frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram)
     (closure caller.named parameters result statements sourceContext evidence [])
   readFuel : Nat
   canonical : produced.site.code.view = source caller.named
@@ -460,7 +460,7 @@ structure DomainAt (expressionSyntax : TypedSource → ExpressionId → Prop)
       produced.site.code.policy = root.selected.policy → produced.site.code.lowerBody = root.selected.lowerBody →
       produced.site.code.fuel = childFuel → produced.site.code.view = source caller.named →
       produced.site.code.reasonAt = rootReasonAt →
-      Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram)
+      Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram)
         (closure caller.named parameters result statements sourceContext evidence []) →
       Nonempty (SiteShell expressionSyntax produced)
 

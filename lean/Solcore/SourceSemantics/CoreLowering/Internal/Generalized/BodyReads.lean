@@ -1012,7 +1012,7 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled} {mapping : LocationM
   (profile : GeneralizedLocalOrdinaryExpressionProfile.Tree material.inputs.locals material.inputs.current.owner material.code.view expression)
   (expressionSite : GeneralizedLocalBodyExpressionCertificate.Site material.inputs material.code.view expression)
   (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) material.code)
-  {program : Program} (frame : Dynamic.ClosureFrame program function)
+  {program : Program} (frame : Dynamic.TypedClosureFrame program function)
   {invocation : Staging.Recursive.Scope} (source : invocation.source = function.source)
   (receipt : Receipt (GeneralizedLocalBodyCompiler.policy material) material.code.fuel material.code.view
     (material.code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ material.inputs.scope)
@@ -1073,7 +1073,7 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled} {mapping : LocationM
   {expression : ExpressionId}
   (readSite : GeneralizedLocalBodyReadCertificate.Site material.inputs material.code.view expression)
   (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) material.code)
-  {program : Program} (frame : Dynamic.ClosureFrame program function)
+  {program : Program} (frame : Dynamic.TypedClosureFrame program function)
   {invocation : Staging.Recursive.Scope} (source : invocation.source = function.source)
   (receipt : Receipt (GeneralizedLocalBodyCompiler.policy material) material.code.fuel material.code.view
     (material.code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ material.inputs.scope)

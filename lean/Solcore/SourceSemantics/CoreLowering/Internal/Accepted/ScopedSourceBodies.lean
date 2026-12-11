@@ -113,7 +113,7 @@ structure Body {named : Named} {diagnostics : SourceCoreDataPlaceFaultSites.Prog
     (invalidUnary invalidProjection : SourceCoreElaboration.ErrorSite → Resolved.LocalId → Word)
     (missingDefault : SourceCoreElaboration.ErrorSite → Resolved.LocalId → TypeSystem.Ty → Word)
     extends CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) code where
-  frame : Dynamic.ClosureFrame program function
+  frame : Dynamic.TypedClosureFrame program function
   readFuel : Nat
   flow : Expr
   projection : compiled.compatible.checked.catalog.project function.resultType = .ok code.receipt.resultCore

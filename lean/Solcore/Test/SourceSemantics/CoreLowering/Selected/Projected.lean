@@ -2653,7 +2653,7 @@ theorem closure_plain (before : Dynamic.Heap) (key previous : Word)
       (.closure (function header shape before)) [.word key] (.word previous.bitNot)
       (heap before ((.word key, .word previous) :: tail) (suffix ++ callCells key previous tail)) := by
   obtain ⟨_parameters, _result, sameSignatures, code, covers, _captures⟩ := typed.closure_function_inv
-  have frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) (function header shape before) :=
+  have frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) (function header shape before) :=
     ⟨sameSignatures.trans signatures, code.owner, code, code.requirement_ledger.idsUnique, covers⟩
   obtain ⟨id, node, _contains, form, _rawType, formTyped⟩ := code.occurrence
   rw [form] at formTyped

@@ -1130,7 +1130,7 @@ include raw represented heaps stable runtime in
 before the original application reflection port runs once. -/
 theorem application_reflects
     (expression : ExpressionId) (shape : TerminalShapeFor association expression)
-    (reader : ReadPolicyFor association) (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (reader : ReadPolicyFor association) (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (budget : Nat) (children : ReflectsUsedChildBelow (registry := registry) (faults := faults)
       (stages := preparedStages compiled) association expression functions budget)
     {invocation : Staging.Recursive.Scope} {size : Nat} {value : Value} {finalStore : Store}
@@ -1976,7 +1976,7 @@ include raw represented heaps stable runtime in
 application reflection port runs once at the literal native completion. -/
 theorem application_reflects
     (expression : ExpressionId) (shape : TerminalShapeFor association expression)
-    (reader : ReadPolicyFor association) (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (reader : ReadPolicyFor association) (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (budget : Nat) (children : ReflectsActualBodyBelow (registry := registry) (faults := faults)
       (stages := preparedStages compiled) association functions budget)
     {invocation : Staging.Recursive.Scope} {size : Nat} {value : Value} {finalStore : Store}

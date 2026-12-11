@@ -1,3 +1,4 @@
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.TypedClosureFrames
 import Solcore.SourceSemantics.CoreLowering.Internal.Statements.GenericMatches
 import Solcore.Frontend.SourceCore.Lowering
 import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.CaptureCopies
@@ -653,7 +654,7 @@ structure Code (catalog : SourceCoreDataCatalog.Catalog) (program : Program)
   lowered : SourceCoreBasic.LoweredExpr
   artifact : LambdaCertificate bodyCertificate policy function.source scope id node
     function.parameters function.resultType function.body reportedType lowered
-  frame : Dynamic.ClosureFrame program function
+  frame : Dynamic.TypedClosureFrame program function
   projection : catalog.project (sourceType function) = .ok
     (Core.TaggedFunction.functionType artifact.parameterCore artifact.resultCore)
   outputTyped : Core.HasType (SourceCoreLocalCell.coreContext scope ++ administrativeContext)
@@ -982,7 +983,7 @@ theorem mono_binders {owner : Resolved.DeclarationId} {context finalContext : So
 
 /-- Static body and parameter typing are recovered from independent code
 validity. They are not inferred from Core typing or successful execution. -/
-theorem frame_body (frame : Dynamic.ClosureFrame program function) :
+theorem frame_body (frame : Dynamic.TypedClosureFrame program function) :
     ∃ types context finalContext facts,
       MonoBindersExtend function.source.owner function.context function.parameters types context ∧
       StatementsHaveType function.source {returnType := function.resultType, loopDepth := 0}
@@ -996,7 +997,7 @@ theorem frame_body (frame : Dynamic.ClosureFrame program function) :
 
 /-- Every independently valid parameter installation reaches the statically
 certified lambda body context. -/
-theorem frame_body_at (frame : Dynamic.ClosureFrame program function)
+theorem frame_body_at (frame : Dynamic.TypedClosureFrame program function)
     {types : List TypeSystem.Ty} {context : SourceSemantics.Context}
     (extension : MonoBindersExtend function.source.owner function.context function.parameters types context) :
     ∃ finalContext facts,
@@ -1246,7 +1247,7 @@ theorem reflects
   obtain ⟨outcome, after, finalMap, finalWorld, trace, result, finalHeaps, maps, worlds, frame, metadata⟩ :=
     bodyMeaning code.artifact.bodyTree typed entry.environments entry.heaps entry.locals entry.lookups
       (entry.agreement.unwrap evaluated)
-  exact ⟨outcome, after, finalMap, finalWorld, trace.call code.frame extension entry.copy entry.allocation,
+  exact ⟨outcome, after, finalMap, finalWorld, trace.call code.frame.toFrame extension entry.copy entry.allocation,
     result, finalHeaps, entry.maps.trans maps, entry.worlds.trans worlds,
     entry.frame.trans frame, entry.metadata.trans metadata⟩
 
@@ -1433,7 +1434,7 @@ structure Code (catalog : SourceCoreDataCatalog.Catalog) (program : Program)
   decoration : ∀ value, policy.callables.decorateCallable compilation function.source node (.lambda id)
     artifact.raw.parameterCore artifact.raw.resultCore (Core.LanguageResult.success value) =
       .ok (Core.LanguageResult.success (descriptor.wrap value))
-  frame : Dynamic.ClosureFrame program function
+  frame : Dynamic.TypedClosureFrame program function
   projection : catalog.project (FunctionValues.sourceType function) = .ok
     (Core.CallableContract.functionType artifact.raw.parameterCore artifact.raw.resultCore)
   outputTyped : Core.HasType (SourceCoreLocalCell.coreContext scope ++ administrativeContext)
@@ -2064,7 +2065,7 @@ theorem reflects
   obtain ⟨outcome, after, finalMap, finalWorld, trace, result, finalHeaps, maps, worlds, frame, metadata⟩ :=
     bodyMeaning code.artifact.raw.bodyTree typed entry.environments entry.heaps entry.locals entry.lookups
       (entry.agreement.unwrap evaluated)
-  exact ⟨outcome, after, finalMap, finalWorld, trace.call code.frame extension entry.copy entry.allocation,
+  exact ⟨outcome, after, finalMap, finalWorld, trace.call code.frame.toFrame extension entry.copy entry.allocation,
     result, finalHeaps, entry.maps.trans maps, entry.worlds.trans worlds,
     entry.frame.trans frame, entry.metadata.trans metadata⟩
 

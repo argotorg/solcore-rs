@@ -636,7 +636,7 @@ variable {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope}
 /-- Full body admission is derived at the literal parameter entry. The real
 ClosureFrame and Source-typed arguments supply heap typing; entry.nextHistory
 and entry.frame supply every reached stable row. -/
-theorem at_parameters (frame : Dynamic.ClosureFrame program function)
+theorem at_parameters (frame : Dynamic.TypedClosureFrame program function)
     (beforeTyped : Dynamic.HeapWellTyped function.context before)
     (argumentsTyped : Dynamic.ValuesHaveTypes function.context before arguments inputs.types)
     (stable : StableRows caller) :
@@ -1705,7 +1705,7 @@ open CallableIndexedLambdaValues
 /-- The original typed lambda, rather than a native type projection, locates
 its parameter declarations in the full source node table. -/
 theorem parameters_declared {program : Program} {function : Dynamic.Closure}
-    (frame : Dynamic.ClosureFrame program function) :
+    (frame : Dynamic.TypedClosureFrame program function) :
     ∀ binder ∈ function.parameters, binder ∈ SourceCoreDataPlaces.declaredBinders function.source := by
   intro binder member
   obtain ⟨id, node, contains, form, raw, typing⟩ := frame.code.occurrence
@@ -1732,7 +1732,7 @@ theorem at_parameters {values : SourceCoreCompatibleValues.Context}
     {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
     (code : Code prepared function scope administrative) {program : Program}
     (inputs : CallableIndexedLambdaEntryPrefix.Context code)
-    (frame : Dynamic.ClosureFrame program function)
+    (frame : Dynamic.TypedClosureFrame program function)
     (captured : CompatibleExpressionReads.ScopeDeclarations function.source scope function.context) :
     CompatibleExpressionReads.ScopeDeclarations function.source
       (code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ scope)
@@ -1755,7 +1755,7 @@ theorem at_selected_scope {values : SourceCoreCompatibleValues.Context}
     {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
     (code : Code prepared function scope administrative) {program : Program}
     (inputs : CallableIndexedLambdaEntryPrefix.Context code)
-    (frame : Dynamic.ClosureFrame program function)
+    (frame : Dynamic.TypedClosureFrame program function)
     (captured : CompatibleExpressionReads.ScopeDeclarations function.source scope function.context)
     {stages : Staging.Recursive.Registry} {child : Staging.Recursive.Scope}
     (selected : stages.Closure function child) :

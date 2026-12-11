@@ -98,7 +98,7 @@ theorem entry_runtime
     {function : Dynamic.Closure} {scope : SourceCoreLocalCell.Scope} {administrative : Core.Context}
     {code : CallableIndexedLambdaValues.Code prepared function scope administrative}
     (entry : CallableIndexedLambdaEntryPrefix.Context code) {program : Program}
-    (frame : Dynamic.ClosureFrame program function) :
+    (frame : Dynamic.TypedClosureFrame program function) :
     Dynamic.RuntimeContextFields function.context entry.context ∧
       Dynamic.SourceRuntimeValid program entry.context function.source ∧
       function.evidence.Covers entry.context := by

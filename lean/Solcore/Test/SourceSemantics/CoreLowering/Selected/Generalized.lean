@@ -154,7 +154,7 @@ theorem closure_plain (word : Word) {context : SourceSemantics.Context} (invocat
       (capturedFunction header shape).evidence (capturedHeap word)
       (.closure (capturedFunction header shape)) [] (.word word) (calledHeap word) := by
   obtain ⟨_parameters, _result, sameSignatures, code, covers, _captures⟩ := typed.closure_function_inv
-  have frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) (capturedFunction header shape) :=
+  have frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) (capturedFunction header shape) :=
     ⟨sameSignatures.trans signatures, code.owner, code, code.requirement_ledger.idsUnique, covers⟩
   have copy : Dynamic.EnvironmentCopies header.function.source [(shape.binder.id, ⟨1⟩)] (capturedHeap word)
       [(shape.binder.id, ⟨2⟩)] (calledHeap word) :=
@@ -1107,7 +1107,7 @@ theorem Fixture.closure_plain (fixture : Fixture) (issued : Profiled fixture.rec
       (.closure (capturedFunction makeHeader (fixture.shapeAt makeFacts))) []
       (.word (converted flag)) (convertedHeap flag) := by
   obtain ⟨_parameters, _result, sameSignatures, code, covers, _captures⟩ := typed.closure_function_inv
-  have frame : Dynamic.ClosureFrame (Program.ofChecked fixture.recipe.compiled.sourceProgram)
+  have frame : Dynamic.TypedClosureFrame (Program.ofChecked fixture.recipe.compiled.sourceProgram)
       (capturedFunction makeHeader (fixture.shapeAt makeFacts)) :=
     ⟨sameSignatures.trans signatures, code.owner, code, code.requirement_ledger.idsUnique, covers⟩
   have certified := SelectedCompilationHeaderCertificates.certified issued.support.bodyTyping makeHeader
@@ -1821,7 +1821,7 @@ theorem Shape.identity_applies {source : TypedSource} (shape : Shape source)
     (before : Dynamic.Heap) (argument : Dynamic.Value)
     {entry : Dynamic.Environment} {copied : Dynamic.Heap}
     (copy : Dynamic.EnvironmentCopies (source.applySubstitution substitution) captured before entry copied)
-    (frame : Dynamic.ClosureFrame program
+    (frame : Dynamic.TypedClosureFrame program
       ((shape.descriptor definitionContext captured).instantiate substitution evidence)) :
     Dynamic.CallableApplies program context callerEvidence evidence before
       (.closure ((shape.descriptor definitionContext captured).instantiate substitution evidence))
@@ -1872,7 +1872,7 @@ theorem Shape.identity_applies {source : TypedSource} (shape : Shape source)
     cases tail
     cases extended with
     | intro wellformed fresh =>
-      apply Dynamic.CallableApplies.closure rfl frame
+      apply Dynamic.CallableApplies.closure rfl frame.toFrame
         (parameterList.symm ▸ MonoBindersExtend.cons scheme (.intro wellformed fresh) (.nil _)) copy
       · exact .cons allocation (.nil _ _)
       · apply Dynamic.FunctionStatementsExecute.singleton
@@ -1902,7 +1902,7 @@ theorem Shape.invoke {source : TypedSource} (shape : Shape source)
     (fields : Dynamic.RuntimeContextFields definitionContext context)
     (instantiation : Dynamic.LocalSchemeRuntimeInstantiation context evidence shape.binder
       (.function type type) [] substitution produced)
-    (frame : Dynamic.ClosureFrame program
+    (frame : Dynamic.TypedClosureFrame program
       ((shape.descriptor definitionContext captured).instantiate substitution
         (produced ++ evidence.applySubstitution substitution)))
     (argumentTrace : Dynamic.ExpressionEvaluates program context evidence source environment
@@ -1964,7 +1964,7 @@ theorem Shape.frame {source : TypedSource} (shape : Shape source)
     (covers : evidence.Covers nextContext)
     (wellformed : SchemeWellFormed nextContext shape.binder.scheme)
     (ground : TypeWellFormed nextContext type) :
-    Dynamic.ClosureFrame program
+    Dynamic.TypedClosureFrame program
       ((shape.descriptor context environment).instantiate [(shape.typeVariable, type)]
         (evidence.applySubstitution [(shape.typeVariable, type)])) := by
   have materialized := Dynamic.GeneralizedClosureWellTyped.instantiateHasType
@@ -2018,10 +2018,10 @@ theorem Shape.body_trace {source : TypedSource} (shape : Shape source)
     (flagRead : Dynamic.Heap.Reads before location cell)
     (flagDescriptor : cell.generalized = none) (flagValue : cell.value = some (.bool flag))
     (readable : Readable before environment)
-    (wordFrame : Dynamic.ClosureFrame program
+    (wordFrame : Dynamic.TypedClosureFrame program
       ((shape.descriptor context (copies source environment before).1).instantiate [(shape.typeVariable, .word)]
         (evidence.applySubstitution [(shape.typeVariable, .word)])))
-    (boolFrame : Dynamic.ClosureFrame program
+    (boolFrame : Dynamic.TypedClosureFrame program
       ((shape.descriptor context (copies source environment before).1).instantiate [(shape.typeVariable, .bool)]
         (evidence.applySubstitution [(shape.typeVariable, .bool)]))) :
     Dynamic.FunctionStatementsExecute program context evidence source environment before

@@ -1783,7 +1783,7 @@ theorem at_arguments
     (trace : Staging.Recursive.Size.Expressions (Program.ofChecked compiled.sourceProgram) stages size
       invocation context environment calleeHeap ids (.values sources) index.heap) :
     CallableIndexedOwnedStoredClosureSourceArguments.SourceArguments function index.heap sources ∧
-    Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function ∧
+    Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function ∧
     compiler.parameterType = parameterCore ∧ compiler.resultType = resultCore ∧
     CallableIndexedParameterMeaning.Arguments model index.mapping index.world bindings sources values := by
   have arity := SelectedCompilationPhysicalClosureArgumentRows.source_arity dispatch selected count trace
@@ -1791,7 +1791,7 @@ theorem at_arguments
   obtain ⟨raw, _rows⟩ := CallableIndexedOwnedStoredClosureSourceArguments.after_argument_extension
     bridge reached runtime admitted calleeTyped extension argumentsTyped packing bundle arity
   obtain ⟨parameters, sourceResult, signatures, code, evidence, _captures⟩ := calleeTyped.closure_function_inv
-  have valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function :=
+  have valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function :=
     ⟨signatures.trans runtime.signatures, code.owner, code, code.requirement_ledger.idsUnique, evidence⟩
   have nativeType : compiler.calleeCode.type = CallableContract.functionType parameterCore resultCore :=
     (GenericHeap.PayloadModel.runtime_hasType model calleeRelated).type_eq.symm.trans member.runtime_hasType.type_eq
@@ -1840,7 +1840,7 @@ def PreservesAt (size : Nat) : Prop :=
   ∀ {scope mapping world environment canonical before store function native bindings parameter result sources values},
   ∀ association : Association compiled mapping world function native bindings parameter result,
     SourceArguments function before sources →
-    Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function →
+    Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function →
     CallableIndexedParameterMeaning.Arguments model mapping world bindings sources values →
     GenericHeap.CellHeapRepresents (GeneralizedLocalDescriptorHeap.cellModel model
       (GeneralizedLocalInstanceValues.model compiled.indexed)) mapping world before store →
@@ -1872,7 +1872,7 @@ def ReflectsAt (size : Nat) : Prop :=
   ∀ {scope mapping world environment canonical before store function native bindings parameter result sources values},
   ∀ association : Association compiled mapping world function native bindings parameter result,
     SourceArguments function before sources →
-    Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function →
+    Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function →
     CallableIndexedParameterMeaning.Arguments model mapping world bindings sources values →
     GenericHeap.CellHeapRepresents (GeneralizedLocalDescriptorHeap.cellModel model
       (GeneralizedLocalInstanceValues.model compiled.indexed)) mapping world before store →
@@ -3536,7 +3536,7 @@ theorem indirect_selected {children : GenericExpressionMeaning.Certificate} {fau
             (.function rawParameter rawResult) := by
           simpa only [functionType] using calleeTyped
         obtain ⟨_parameters, _sourceResult, signatures, sourceCode, evidence, _captures⟩ := rawCallee.closure_function_inv
-        have frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function :=
+        have frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function :=
           ⟨signatures.trans runtime.signatures, sourceCode.owner, sourceCode,
             sourceCode.requirement_ledger.idsUnique, evidence⟩
         obtain ⟨_parameter, _result, _calleeType, argumentsTyped, _bundle, _resultType⟩ :=

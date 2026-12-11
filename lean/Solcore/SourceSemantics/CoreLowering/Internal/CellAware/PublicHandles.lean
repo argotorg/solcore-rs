@@ -508,7 +508,7 @@ theorem source_has_sufficient_fuel {invocation : Staging.Recursive.Scope}
     current_inputs functions history entry inHistory entryType sourceEq input started parameterView metadata
   have runtime := anchor_runtime (anchor := anchor) bodyTyping
   obtain ⟨_parameters, _result, signatures, sourceCode, evidence, _captures⟩ := calleeTyped.closure_function_inv
-  have frame : Dynamic.ClosureFrame (Program.ofChecked recipe.compiled.sourceProgram) function :=
+  have frame : Dynamic.TypedClosureFrame (Program.ofChecked recipe.compiled.sourceProgram) function :=
     ⟨signatures.trans runtime.signatures, sourceCode.owner, sourceCode,
       sourceCode.requirement_ledger.idsUnique, evidence⟩
   have staged : Staging.Recursive.Applies (Program.ofChecked recipe.compiled.sourceProgram) callStages invocation
@@ -586,7 +586,7 @@ local notation "callFaults" => CallableIndexedOwnedPublicDecodedStagedCallFaults
 include bodyTyping history inHistory entryType sourceEq in
 /-- Current retained typing identifies the actual Source frame before the
 independent call trace is constructed. No completed target call is needed. -/
-theorem source_frame : Dynamic.ClosureFrame (Program.ofChecked recipe.compiled.sourceProgram) function := by
+theorem source_frame : Dynamic.TypedClosureFrame (Program.ofChecked recipe.compiled.sourceProgram) function := by
   obtain ⟨_imported, _represented, typed⟩ := history.current.2.2.2.2 entry inHistory
   rw [entryType, sourceEq] at typed
   obtain ⟨_facts, certificate⟩ := SelectedCompilationHeaderCertificates.certified bodyTyping anchor
@@ -2320,7 +2320,7 @@ theorem source_has_sufficient_fuel {invocation : Staging.Recursive.Scope}
     current_inputs functions history entry inHistory entryType sourceEq input started parameterView metadata
   have runtime := anchor_runtime (anchor := anchor) bodyTyping
   obtain ⟨_parameters, _result, signatures, sourceCode, evidence, _captures⟩ := calleeTyped.closure_function_inv
-  have frame : Dynamic.ClosureFrame (Program.ofChecked recipe.compiled.sourceProgram) function :=
+  have frame : Dynamic.TypedClosureFrame (Program.ofChecked recipe.compiled.sourceProgram) function :=
     ⟨signatures.trans runtime.signatures, sourceCode.owner, sourceCode,
       sourceCode.requirement_ledger.idsUnique, evidence⟩
   have staged : Staging.Recursive.Applies (Program.ofChecked recipe.compiled.sourceProgram) callStages invocation
@@ -2883,7 +2883,7 @@ local notation "callFaults" => CallableIndexedOwnedPublicDecodedStagedCallFaults
 include bodyTyping history inHistory entryType sourceEq in
 /-- Current retained typing identifies the actual Source frame before the
 independent call trace is constructed. No completed target call is needed. -/
-theorem source_frame : Dynamic.ClosureFrame (Program.ofChecked recipe.compiled.sourceProgram) function := by
+theorem source_frame : Dynamic.TypedClosureFrame (Program.ofChecked recipe.compiled.sourceProgram) function := by
   obtain ⟨_imported, _represented, typed⟩ := history.current.2.2.2.2 entry inHistory
   rw [entryType, sourceEq] at typed
   obtain ⟨_facts, certificate⟩ := SelectedCompilationHeaderCertificates.certified bodyTyping anchor

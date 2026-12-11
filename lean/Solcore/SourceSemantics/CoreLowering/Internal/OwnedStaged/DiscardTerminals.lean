@@ -194,7 +194,7 @@ theorem at_parameters {program : Program} {function : Dynamic.Closure}
     {context : SourceSemantics.Context} {types : List TypeSystem.Ty}
     {invocation : Scope} {id next : StatementId} {rest : List StatementId}
     {node : StatementNode} {expression terminal : ExpressionId}
-    (frame : Dynamic.ClosureFrame program function)
+    (frame : Dynamic.TypedClosureFrame program function)
     (extended : MonoBindersExtend function.source.owner function.context function.parameters types context)
     (source : invocation.source = function.source)
     (body : function.body = id :: next :: rest)
@@ -882,7 +882,7 @@ structure Static
   expressionCallback : statementPolicy.lowerExpression = fun childFuel source current id token =>
     SourceCoreFunctions.lowerExpressionWithPolicy policy lowerBody (min childFuel bodyFuel)
       compilation source current id token
-  frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function
+  frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function
   parameters : MonoBindersExtend function.source.owner function.context function.parameters types context
   sameSource : invocation.source = function.source
   body : function.body = statement :: next :: rest
@@ -1524,7 +1524,7 @@ theorem at_parameters {policy : SourceCoreLoops.Policy} {view : TypedSource}
     {types : List TypeSystem.Ty} {invocation : Staging.Recursive.Scope}
     (receipt : FlowReceipt policy view scope result reasonAt fellThrough escaped fuel statements flow)
     (metadata : LambdaMetadataViews.MetadataView invocation.source view)
-    (frame : Dynamic.ClosureFrame program function)
+    (frame : Dynamic.TypedClosureFrame program function)
     (extended : MonoBindersExtend function.source.owner function.context function.parameters types context)
     (source : invocation.source = function.source) (body : function.body = statements) :
     ∀ expression child, receipt.Children expression child →

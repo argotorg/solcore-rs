@@ -1884,7 +1884,7 @@ child node/type, independently of its projected native result. -/
 theorem terminal_raw_type (inputs : CallableIndexedLambdaEntryPrefix.Context
       (values := SourceCoreCompatibleValues.Context.initial compiled.compatible.checked)
       (prepared := compiled.indexed) code)
-    (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (child : Staging.Recursive.Scope) (selected : stages.Closure function child) :
     ∃ node, child.source.lookupExpression? packet.expression = some node ∧
       node.type = function.resultType ∧

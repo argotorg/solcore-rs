@@ -1668,7 +1668,7 @@ private theorem graph : OccurrenceGraphWellFormed source := by
     simp only [source, List.mem_singleton] at member
     subst selected; cases childMember
 
-private theorem frame : Dynamic.ClosureFrame program function := by
+private theorem frame : Dynamic.TypedClosureFrame program function := by
   have unique : RequirementIdsUnique context := by simp [RequirementIdsUnique, context, Context.ofSignatures]
   have covers : Dynamic.EvidenceEnvironment.Covers context [] := by
     constructor
@@ -3230,7 +3230,7 @@ private theorem graph : OccurrenceGraphWellFormed source := by
     subst selected
     cases childMember
 
-private theorem frame : Dynamic.ClosureFrame program function := by
+private theorem frame : Dynamic.TypedClosureFrame program function := by
   have unique : RequirementIdsUnique context := by
     simp [RequirementIdsUnique, context, Context.withLocal, Context.ofSignatures]
   have covers : Dynamic.EvidenceEnvironment.Covers context [] := by

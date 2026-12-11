@@ -34,7 +34,7 @@ open GeneralizedLocalMaterializedAssociation
 variable {compiled : SourceCoreUnifiedCompilation.Compiled} {mapping : LocationMap} {world : StoreTyping}
   {function : Dynamic.Closure} (material : Materialization compiled mapping world function)
   (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) material.code)
-  {program : Program} (frame : Dynamic.ClosureFrame program function)
+  {program : Program} (frame : Dynamic.TypedClosureFrame program function)
 
 def scope : SourceCoreLocalCell.Scope :=
   material.code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id,binding.2)) ++ material.inputs.scope
@@ -124,7 +124,7 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled} {mapping : LocationM
       (CompatibleAmbientHeap.payloadModel compiled.compatible.checked rawRegistry functions)
       (GeneralizedLocalInstanceValues.model compiled.indexed))
     arguments nativeArguments before store location view.callerNative view.callerGhost view.caller view.id view.recipe)
-  {program : Program} (frame : Dynamic.ClosureFrame program function)
+  {program : Program} (frame : Dynamic.TypedClosureFrame program function)
   (raw : CallableIndexedOwnedStoredClosureSourceArguments.SourceArguments function before arguments)
   {registry : Staging.Recursive.Registry} {invocation : Staging.Recursive.Scope}
   (selected : registry.Closure function invocation)
@@ -331,7 +331,7 @@ variable {compiled : SourceCoreUnifiedCompilation.Compiled} {program : Program}
   (owner : CallableIndexedOwnedFunctionValues.OwnedKey keys)
   (caller : State headers keys ⟨scope, mapping, world, before, store, canonical⟩)
   (atFrame : view.location = owner.key.frameLocation)
-  (frame : Dynamic.ClosureFrame program function)
+  (frame : Dynamic.TypedClosureFrame program function)
   (raw : CallableIndexedOwnedStoredClosureSourceArguments.SourceArguments function before arguments)
   (stable : StableRows caller)
   {callerContext : SourceSemantics.Context} {callerSource : TypedSource}
@@ -544,7 +544,7 @@ include inputs in
 the complete Source state at the body boundary. -/
 theorem parameter_state {registry : Registry} {child : Scope}
     (selected : registry.Closure function child)
-    (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {arguments : List Dynamic.Value} {before copied bound : Dynamic.Heap} {entry environment : Dynamic.Environment}
     (raw : CallableIndexedOwnedStoredClosureSourceArguments.SourceArguments function before arguments)
     (copy : Dynamic.EnvironmentCopies function.source function.captured before entry copied)
@@ -581,7 +581,8 @@ theorem application_exact {registry : Registry} {child caller : Scope}
     SelectedCompilationStageClosureSourceTrace.source_prefix inputs.extended arity trace
   obtain ⟨finalContext, bodyOutcome, bodyTrace, converted⟩ :=
     SelectedCompilationStageNamedInvocationLifting.body_control sourceTrace
-  obtain ⟨flow,_emitted,tree⟩ := GeneralizedLocalOrdinaryBodyAdmission.tree material inputs valid
+  have typed := valid.typed raw.code
+  obtain ⟨flow,_emitted,tree⟩ := GeneralizedLocalOrdinaryBodyAdmission.tree material inputs typed
   have source := registry.source selected
   rw [← source] at tree
   have plain : SelectedCompilationStageScopedLiftBounds.PlainStatements
@@ -589,7 +590,7 @@ theorem application_exact {registry : Registry} {child caller : Scope}
       function.body finalContext bodyOutcome after := by
     simpa only [SelectedCompilationStageScopedLiftBounds.PlainStatements, Bool.true_eq, ↓reduceIte, source,registry.evidence selected] using bodyTrace
   obtain ⟨lifted,_post⟩ := CellAwareOrdinaryBodySourceLifting.lifts selectedBodies tree
-    (parameter_state material inputs selected valid raw copy allocated) plain
+    (parameter_state material inputs selected typed raw copy allocated) plain
   have matched : BodyResult function.resultType (CellAwareOrdinaryBodySourceState.embed bodyOutcome)
       (Lifting.embed outcome) := by
     cases converted with
@@ -658,7 +659,7 @@ theorem selected_association_exact
     {native : Value} {bindings : List CallableIndexedParameterCertificates.Binding}
     {parameter result : Core.Ty}
     (association : Association compiled mapping world function native bindings parameter result)
-    (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {caller : Scope} {callContext : SourceSemantics.Context}
     {callerEvidence invocationEvidence : Dynamic.EvidenceEnvironment}
     {arguments : List Dynamic.Value} {before after : Dynamic.Heap}
@@ -697,7 +698,7 @@ theorem entry_exists_with_spine
     {viewRelation : TypedSource → TypedSource → Prop}
     (material : Materialization compiled mapping world function viewRelation)
     (view : View material)
-    (frame : Dynamic.ClosureFrame program function)
+    (frame : Dynamic.TypedClosureFrame program function)
     (functions : FunctionModel compiled.compatible.checked.catalog
       (CallableIndexedAmbient.ambientDefinitions compiled.indexed))
     {registry : SourceCoreRawMetadata.Registry}

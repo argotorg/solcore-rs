@@ -3049,7 +3049,7 @@ theorem actual_source :
   have called : RecursiveNamedCallBounds.CallOutcome program
       (SourceExecutionSize.stepSize [SourceExecutionSize.stepSize []]) context evidence
       function.evidence formedRecord.finalHeap (.closure function) [] (.value .unit) after :=
-    .value (.closureUnit rfl (closure.bodyOrigin (head.selected environment).escaped).frame result
+    .value (.closureUnit rfl (closure.bodyOrigin (head.selected environment).escaped).frame.toFrame result
       closure.inputs.extended callCopy allocated executed ⟨_, rfl⟩)
   obtain ⟨size, sourceTrace⟩ := SourceSuffix.to_expression head.compiler.found head.compiler.originalForm
     head.parent.requirements head.parent.coercions head.compiler.argumentCoercions head.parent.arity wellFormed runtime

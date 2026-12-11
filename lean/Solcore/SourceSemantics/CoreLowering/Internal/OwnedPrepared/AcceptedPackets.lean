@@ -1697,7 +1697,7 @@ independent Source syntax at the real parameter context. -/
 theorem of_lexical
     (retained : CallableIndexedOwnedContextualLambdaBodyRecipes.Retained named code)
     (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) code)
-    (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (sameLedger : function.context.solvedRequirements = code.compilation.solvedRequirements)
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
     (view : code.view = function.source)

@@ -475,7 +475,7 @@ theorem closure_at (wellFormed : ProgramWellFormed program)
     (trace : Staging.Recursive.Size.Expressions program stages size invocation context
       environment before ids (.values values) index.heap) :
     CallableIndexedOwnedStoredClosureSourceArguments.SourceArguments function index.heap values ∧
-      Dynamic.ClosureFrame program function := by
+      Dynamic.TypedClosureFrame program function := by
   obtain ⟨argumentsTyped, _finalHeap, extension⟩ :=
     values_at wellFormed runtime covers locals heap typing trace
   obtain ⟨packed, packing⟩ := Dynamic.ValuesPack.exists_pack values
@@ -572,7 +572,7 @@ theorem at_arguments
     (trace : Staging.Recursive.Size.Expressions (Program.ofChecked compiled.sourceProgram) stages size
       invocation context environment calleeHeap ids (.values sources) index.heap) :
     CallableIndexedOwnedStoredClosureSourceArguments.SourceArguments function index.heap sources ∧
-    Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function ∧
+    Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function ∧
     ∃ bindings parameterCore resultCore,
       CallableIndexedOwnedContextualTypedClosureReceipts.StaticMember headers keys bodyRegistry semanticFaults
         index.mapping index.world function carrier bindings parameterCore resultCore ∧
@@ -685,7 +685,7 @@ actual parameter context before selecting the terminal child. -/
 theorem at_parameters {program : Program} {function : Dynamic.Closure}
     {context : SourceSemantics.Context} {types : List TypeSystem.Ty}
     {invocation : Staging.Recursive.Scope} {expression : ExpressionId}
-    (frame : Dynamic.ClosureFrame program function)
+    (frame : Dynamic.TypedClosureFrame program function)
     (extended : MonoBindersExtend function.source.owner function.context function.parameters types context)
     (source : invocation.source = function.source)
     (head : Head invocation expression function.body) :
@@ -1306,7 +1306,7 @@ def SourceBodyAt
     (bodySize : Nat) : Prop :=
   ∀ {child : Scope} {finalContext : SourceSemantics.Context} {bodyOutcome : BodyOutcome}
     {outcome : Outcome} {after : Dynamic.Heap},
-    stages.Closure function child → Dynamic.ClosureFrame program function →
+    stages.Closure function child → Dynamic.TypedClosureFrame program function →
     Size.Statements program stages bodySize child inputs.context entry.entry.environment entry.entry.heap
       function.body finalContext bodyOutcome after → BodyResult function.resultType bodyOutcome outcome →
     ∃ value bodyStore finalMap finalWorld,
@@ -1346,7 +1346,7 @@ include represented heaps locals reference currentCarried allowed callerRuntime 
 /-- The strict staged body is selected by the actual Source closure rule.
 Installation, marked parameter allocation and physical caller restoration
 are the original producers, each used once at the argument-post pool. -/
-theorem invocation_preserves (budget : Nat)
+theorem invocation_preserves (codeValid : Dynamic.ClosureCodeValid function.context function) (budget : Nat)
     (bodies : ∀ (entry : CallableIndexedLambdaEntryPrefix.EntryFor
         (values := .initial compiled.compatible.checked) captured code history inputs functions registry
         arguments nativeArguments before store owner.key.frameLocation
@@ -1382,7 +1382,7 @@ theorem invocation_preserves (budget : Nat)
   obtain ⟨value, bodyStore, finalMap, finalWorld, bodyEvaluation, result, finalHeaps,
     bodyMaps, bodyWorlds, bodyFrame, bodyMetadata, bodyTransition⟩ :=
     bodies entry parameterState childSize (Nat.lt_of_lt_of_le smaller within)
-      selected valid bodyTrace resultRule
+      selected (valid.typed codeValid) bodyTrace resultRule
   obtain ⟨bodyState, bodyRelated, bodyPost⟩ := bodyTransition
   have maps := entry.entry.maps.trans bodyMaps
   have worlds := entry.entry.worlds.trans bodyWorlds
@@ -1392,7 +1392,7 @@ theorem invocation_preserves (budget : Nat)
   obtain ⟨restoredHeaps, restoredFrame, _cell, _bodyRelated, callerRelated, _records, _returned⟩ :=
     CallableIndexedOwnedBodyRestoration.restore_return caller bodyState owner.position
       (CallableIndexedAmbient.frame_registered compiled.indexed) finalHeaps worlds frame related
-  have bodyRuntime := (CallableIndexedOwnedLambdaSourceAdmission.runtime_at_parameters valid inputs.extended).1
+  have bodyRuntime := (CallableIndexedOwnedLambdaSourceAdmission.runtime_at_parameters (valid.typed codeValid) inputs.extended).1
   have supports := Dynamic.TypeContextSupports.ofClosed
     (callerRuntime.signatures.trans bodyRuntime.signatures.symm)
     bodyRuntime.closed callerRuntime.closed bodyRuntime.variables_closed callerRuntime.residual_variables_open
@@ -1439,7 +1439,7 @@ include represented heaps locals reference currentCarried allowed callerRuntime 
 IH reconstructs an independently graded staged Source body, then the literal
 closure rule and physical saved-caller restoration run once. -/
 theorem invocation_reflects (child : Scope) (selected : stages.Closure function child)
-    (valid : Dynamic.ClosureFrame program function) (budget : Nat)
+    (valid : Dynamic.TypedClosureFrame program function) (budget : Nat)
     (bodies : ∀ (entry : CallableIndexedLambdaEntryBounds.PrefixFor
         (values := .initial compiled.compatible.checked) captured code history inputs functions registry
         arguments before store owner.key.frameLocation (caller.rows owner.position).authority.current),
@@ -1492,7 +1492,7 @@ theorem invocation_reflects (child : Scope) (selected : stages.Closure function 
 include represented heaps locals reference currentCarried allowed callerRuntime savedRows in
 /-- Applying the actual retained closure payload preserves the full staged
 result. Its one native apply edge encloses the real invocation producer. -/
-theorem application_preserves (budget : Nat)
+theorem application_preserves (codeValid : Dynamic.ClosureCodeValid function.context function) (budget : Nat)
     (bodies : ∀ (entry : CallableIndexedLambdaEntryPrefix.EntryFor
         (values := .initial compiled.compatible.checked) captured code history inputs functions registry
         arguments nativeArguments before store owner.key.frameLocation
@@ -1513,14 +1513,14 @@ theorem application_preserves (budget : Nat)
         outcome after value finalStore := by
   obtain ⟨value, finalStore, evaluated, result⟩ :=
     invocation_preserves captured code history inputs functions represented owner caller heaps locals
-      reference currentCarried allowed callerRuntime savedRows budget bodies trace within
+      reference currentCarried allowed callerRuntime savedRows codeValid budget bodies trace within
   exact ⟨value, finalStore, .apply (.second (.first (.var rfl))) (.var rfl) evaluated, result⟩
 
 include represented heaps locals reference currentCarried allowed callerRuntime savedRows in
 /-- The literal payload apply exposes a strict native invocation child.
 Its Source closure application is reconstructed with an independent grade. -/
 theorem application_reflects (child : Scope) (selected : stages.Closure function child)
-    (valid : Dynamic.ClosureFrame program function) (budget : Nat)
+    (valid : Dynamic.TypedClosureFrame program function) (budget : Nat)
     (bodies : ∀ (entry : CallableIndexedLambdaEntryBounds.PrefixFor
         (values := .initial compiled.compatible.checked) captured code history inputs functions registry
         arguments before store owner.key.frameLocation (caller.rows owner.position).authority.current),
@@ -2557,7 +2557,7 @@ include represented heaps locals reference currentCarried allowed callerRuntime 
 /-- The strict staged body is selected by the actual Source closure rule.
 Installation, marked parameter allocation and physical caller restoration
 are the original producers, each used once at the argument-post pool. -/
-theorem invocation_preserves (budget : Nat)
+theorem invocation_preserves (codeValid : Dynamic.ClosureCodeValid function.context function) (budget : Nat)
     (bodies : ∀ (entry : CallableIndexedLambdaEntryPrefix.EntryFor
         (values := .initial compiled.compatible.checked) captured code history inputs functions registry
         arguments nativeArguments before store owner.key.frameLocation
@@ -2596,7 +2596,7 @@ theorem invocation_preserves (budget : Nat)
   obtain ⟨value, bodyStore, finalMap, finalWorld, bodyEvaluation, result, finalHeaps,
     bodyMaps, bodyWorlds, bodyFrame, bodyMetadata, bodyTransition⟩ :=
     bodies entry added length copied spine kept parameterState childSize (Nat.lt_of_lt_of_le smaller within)
-      selected valid bodyTrace resultRule
+      selected (valid.typed codeValid) bodyTrace resultRule
   obtain ⟨bodyState, bodyRelated, bodyPost⟩ := bodyTransition
   have maps := entry.entry.maps.trans bodyMaps
   have worlds := entry.entry.worlds.trans bodyWorlds
@@ -2606,7 +2606,7 @@ theorem invocation_preserves (budget : Nat)
   obtain ⟨restoredHeaps, restoredFrame, _cell, _bodyRelated, callerRelated, _records, _returned⟩ :=
     CallableIndexedOwnedBodyRestoration.restore_return caller bodyState owner.position
       (CallableIndexedAmbient.frame_registered compiled.indexed) finalHeaps worlds frame related
-  have bodyRuntime := (CallableIndexedOwnedLambdaSourceAdmission.runtime_at_parameters valid inputs.extended).1
+  have bodyRuntime := (CallableIndexedOwnedLambdaSourceAdmission.runtime_at_parameters (valid.typed codeValid) inputs.extended).1
   have supports := Dynamic.TypeContextSupports.ofClosed
     (callerRuntime.signatures.trans bodyRuntime.signatures.symm)
     bodyRuntime.closed callerRuntime.closed bodyRuntime.variables_closed callerRuntime.residual_variables_open
@@ -2620,7 +2620,7 @@ theorem invocation_preserves (budget : Nat)
 include represented heaps locals reference currentCarried allowed callerRuntime savedRows in
 /-- Applying the actual retained closure payload preserves the full staged
 result. Its one native apply edge encloses the real invocation producer. -/
-theorem application_preserves (budget : Nat)
+theorem application_preserves (codeValid : Dynamic.ClosureCodeValid function.context function) (budget : Nat)
     (bodies : ∀ (entry : CallableIndexedLambdaEntryPrefix.EntryFor
         (values := .initial compiled.compatible.checked) captured code history inputs functions registry
         arguments nativeArguments before store owner.key.frameLocation
@@ -2644,7 +2644,7 @@ theorem application_preserves (budget : Nat)
         outcome after value finalStore := by
   obtain ⟨value, finalStore, evaluated, result⟩ :=
     invocation_preserves captured code history inputs functions represented owner caller heaps locals
-      reference currentCarried allowed callerRuntime savedRows budget bodies trace within
+      reference currentCarried allowed callerRuntime savedRows codeValid budget bodies trace within
   exact ⟨value, finalStore, .apply (.second (.first (.var rfl))) (.var rfl) evaluated, result⟩
 
 end Invocation

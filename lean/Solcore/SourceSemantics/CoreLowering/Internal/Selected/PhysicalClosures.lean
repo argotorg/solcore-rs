@@ -1097,7 +1097,7 @@ theorem at_arguments
     (trace : Staging.Recursive.Size.Expressions (Program.ofChecked compiled.sourceProgram) stages size
       invocation context environment calleeHeap ids (.values sources) index.heap) :
     CallableIndexedOwnedStoredClosureSourceArguments.SourceArguments function index.heap sources ∧
-    Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function ∧
+    Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function ∧
     ∃ bindings parameterCore resultCore,
       CallableIndexedOwnedPreparedPhysicalClosureAssociation.StaticMember headers keys bodyRegistry semanticFaults
         index.mapping index.world function carrier bindings parameterCore resultCore ∧
@@ -1108,7 +1108,7 @@ theorem at_arguments
   obtain ⟨raw, _rows⟩ := CallableIndexedOwnedStoredClosureSourceArguments.after_argument_extension
     bridge reached runtime admitted calleeTyped extension argumentsTyped packing bundle arity
   obtain ⟨_parameters, _result, signatures, code, evidence, _captures⟩ := calleeTyped.closure_function_inv
-  have valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function :=
+  have valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function :=
     ⟨signatures.trans runtime.signatures, code.owner, code, code.requirement_ledger.idsUnique, evidence⟩
   obtain ⟨bindings, parameterCore, resultCore, member, nativeType⟩ :=
     CallableIndexedOwnedPreparedPhysicalCellOrigins.PayloadOrigins.closure_member profile calleeRelated function rfl
@@ -1154,7 +1154,7 @@ structure SelectedBody {compiled : SourceCoreUnifiedCompilation.Compiled}
       (values := .initial compiled.compatible.checked) (prepared := compiled.indexed) code)
     (stages : Staging.Recursive.Registry) (packet : Branching code stages)
     (semanticFaults : FunctionCalls.FaultRep) : Type where
-  frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function
+  frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function
   projection : compiled.compatible.checked.catalog.project function.resultType = .ok code.receipt.resultCore
   readFuel : Nat
   «prefix» : code.compilation.administrativePrefix = 1
@@ -1385,7 +1385,7 @@ theorem native_body_at [FunctionCalls.FaultTokens semanticFaults]
       owner.key.frameLocation (caller.rows owner.position).authority.current)
     (reached : State headers keys
       ⟨parameterScope code, entry.mapping, entry.world, entry.heap, entry.store, entry.canonical⟩)
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       SelectedCompilationMixedRootBounds.ReflectsRootsAt
@@ -1563,7 +1563,7 @@ variable (semantic : ∀ reason token, semanticFaults reason token →
 include support capturedSlots physical ownerPhysical stable beforeTyped argumentsTyped represented heaps locals reference currentCarried allowed callerRuntime semantic faithful observations assignmentInterpretation in
 /-- The genuine Source application chooses its own scope and parameter entry.
 The same internally constructed body port returns through the saved caller. -/
-theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] {budget : Nat}
+theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (codeValid : Dynamic.ClosureCodeValid function.context function) {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       SelectedCompilationMixedRootBounds.PreservesRootsAt
         (headers := headers) (keys := keys)
@@ -1582,7 +1582,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] {budget
         captured code functions caller outcome after value finalStore := by
   exact CallableIndexedOwnedPreparedStagedClosureInvocationSpineBounds.application_preserves
     captured code history inputs functions represented owner caller heaps locals reference currentCarried
-    allowed callerRuntime stable budget
+    allowed callerRuntime stable codeValid budget
     (fun entry added length copied spine kept reached childSize strict =>
       SelectedCompilationPhysicalBranchingLambdaBodyBounds.source_body_at (semantic := semantic)
         (faithful := faithful) (observations := observations) (assignmentInterpretation := assignmentInterpretation)
@@ -1596,7 +1596,7 @@ include support capturedSlots physical ownerPhysical stable beforeTyped argument
 /-- Native application selects its real strict body child. The packet's
 chosen Source scope supplies that body and the original returned caller post. -/
 theorem application_reflects [FunctionCalls.FaultTokens semanticFaults]
-    (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     {budget : Nat}
     (children : ∀ childSize, childSize < budget →
       SelectedCompilationMixedRootBounds.ReflectsRootsAt
@@ -1776,7 +1776,7 @@ theorem native_body_at
       ⟨code.receipt.loweredParameters.reverse.map (fun binding => (binding.1.id, binding.2)) ++ scope,
         entry.mapping, entry.world, entry.heap, entry.store, entry.canonical⟩)
     (child : Staging.Recursive.Scope) (selected : stages.Closure function child)
-    (valid : Dynamic.ClosureFrame program function)
+    (valid : Dynamic.TypedClosureFrame program function)
     (budget nativeSize : Nat) (within : nativeSize ≤ budget)
     (children : CallableIndexedOwnedAdmittedStagedExpressionBounds.ReflectsBelow
       (CallableIndexedOwnedPhysicalCanonicalState.caller (headers := headers) (keys := keys) callerPrefix).forgetSlots inputs.context
@@ -1903,7 +1903,7 @@ variable (represented : CallableIndexedParameterMeaning.Arguments
 include capturedSlots physical stable beforeTyped argumentsTyped terminal certifies represented heaps locals reference currentCarried allowed callerRuntime in
 /-- The strict body port is manufactured at the genuine parameter entry.
 The Source application and both native prefixes run once. -/
-theorem application_preserves (budget : Nat)
+theorem application_preserves (codeValid : Dynamic.ClosureCodeValid function.context function) (budget : Nat)
     (children : ∀ (child : Staging.Recursive.Scope), stages.Closure function child →
       CallableIndexedOwnedAdmittedStagedExpressionBounds.PreservesBelow
         (CallableIndexedOwnedPhysicalCanonicalState.caller (headers := headers) (keys := keys) callerPrefix).forgetSlots inputs.context
@@ -1921,7 +1921,7 @@ theorem application_preserves (budget : Nat)
         captured code functions caller outcome after value finalStore := by
   exact CallableIndexedOwnedPreparedStagedClosureInvocationSpineBounds.application_preserves
     captured code history inputs functions represented owner caller heaps locals reference currentCarried
-    allowed callerRuntime stable budget
+    allowed callerRuntime stable codeValid budget
     (fun entry added length copied spine kept reached childSize strict =>
       SelectedCompilationPhysicalTerminalLambdaBodyBounds.source_body_at
         captured code history inputs functions owner caller callerPrefix capturedSlots physical stable beforeTyped argumentsTyped terminal certifies
@@ -1932,7 +1932,7 @@ include capturedSlots physical stable beforeTyped argumentsTyped terminal certif
 /-- Reflection selects the authentic strict native body child and constructs
 its independently graded Source body from the expression hypothesis. -/
 theorem application_reflects (child : Staging.Recursive.Scope)
-    (selected : stages.Closure function child) (valid : Dynamic.ClosureFrame program function)
+    (selected : stages.Closure function child) (valid : Dynamic.TypedClosureFrame program function)
     (budget : Nat)
     (children : CallableIndexedOwnedAdmittedStagedExpressionBounds.ReflectsBelow
       (CallableIndexedOwnedPhysicalCanonicalState.caller (headers := headers) (keys := keys) callerPrefix).forgetSlots inputs.context
@@ -2222,7 +2222,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
           exact children childSize smaller (supported.rootAt child selected) owner
             (owners owner) point
         obtain ⟨value, finalStore, evaluated, result⟩ :=
-          SelectedCompilationPhysicalTerminalLambdaApplicationBounds.application_preserves
+          SelectedCompilationPhysicalTerminalLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
             captured code history support.body.toContext functions owner caller code.compilation.administrativePrefix observed physical
             stable raw.heaps typed terminal.receipt terminal.certifies represented heaps raw.captures reference carried
             (CallableIndexedLambdaTemplatePermission.lambda_allowed code history) runtime
@@ -2238,7 +2238,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
           rw [supported.prefix]
           exact slots
         obtain ⟨value, finalStore, evaluated, result⟩ :=
-          SelectedCompilationPhysicalBranchingLambdaApplicationBounds.application_preserves (semantic := semantic)
+          SelectedCompilationPhysicalBranchingLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code) (semantic := semantic)
             (assignmentInterpretation := assignmentInterpretation)
             (faithful := CallableIndexedLambdaValues.identity_faithful compiled.indexed)
             (observations := CallableIndexedOwnedPreparedPhysicalCellOrigins.observations profile)
@@ -2281,7 +2281,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
           exact children childSize smaller (supported.rootAt child selected) owner
             (owners owner) point
         obtain ⟨value, finalStore, evaluated, result⟩ :=
-          SelectedCompilationPhysicalTerminalLambdaApplicationBounds.application_preserves
+          SelectedCompilationPhysicalTerminalLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
             captured code history support.body.toContext functions owner caller code.compilation.administrativePrefix observed physical
             stable raw.heaps typed terminal.receipt terminal.certifies represented heaps raw.captures reference carried
             (CallableIndexedLambdaTemplatePermission.lambda_allowed code history) runtime
@@ -2297,7 +2297,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
           rw [supported.prefix]
           exact slots
         obtain ⟨value, finalStore, evaluated, result⟩ :=
-          SelectedCompilationPhysicalBranchingLambdaApplicationBounds.application_preserves (semantic := semantic)
+          SelectedCompilationPhysicalBranchingLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code) (semantic := semantic)
             (assignmentInterpretation := assignmentInterpretation)
             (faithful := CallableIndexedLambdaValues.identity_faithful compiled.indexed)
             (observations := CallableIndexedOwnedPreparedPhysicalCellOrigins.observations profile)
@@ -2340,7 +2340,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         exact children childSize smaller (supported.rootAt child selected) owner
           (owners owner) point
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        SelectedCompilationPhysicalTerminalLambdaApplicationBounds.application_preserves
+        SelectedCompilationPhysicalTerminalLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           captured code history support.body.toContext functions owner caller code.compilation.administrativePrefix observed physical
           stable raw.heaps typed terminal.receipt terminal.certifies represented heaps raw.captures reference carried
           (CallableIndexedLambdaTemplatePermission.lambda_allowed code history) runtime
@@ -2356,7 +2356,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         rw [supported.prefix]
         exact slots
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        SelectedCompilationPhysicalBranchingLambdaApplicationBounds.application_preserves (semantic := semantic)
+        SelectedCompilationPhysicalBranchingLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code) (semantic := semantic)
           (assignmentInterpretation := assignmentInterpretation)
           (faithful := CallableIndexedLambdaValues.identity_faithful compiled.indexed)
           (observations := CallableIndexedOwnedPreparedPhysicalCellOrigins.observations profile)
@@ -2399,7 +2399,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         exact children childSize smaller (supported.rootAt child selected) owner
           (owners owner) point
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        SelectedCompilationPhysicalTerminalLambdaApplicationBounds.application_preserves
+        SelectedCompilationPhysicalTerminalLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code)
           captured code history support.body.toContext functions owner caller code.compilation.administrativePrefix observed physical
           stable raw.heaps typed terminal.receipt terminal.certifies represented heaps raw.captures reference carried
           (CallableIndexedLambdaTemplatePermission.lambda_allowed code history) runtime
@@ -2415,7 +2415,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
         rw [supported.prefix]
         exact slots
       obtain ⟨value, finalStore, evaluated, result⟩ :=
-        SelectedCompilationPhysicalBranchingLambdaApplicationBounds.application_preserves (semantic := semantic)
+        SelectedCompilationPhysicalBranchingLambdaApplicationBounds.application_preserves (codeValid := support.body.frame.code) (semantic := semantic)
           (assignmentInterpretation := assignmentInterpretation)
           (faithful := CallableIndexedLambdaValues.identity_faithful compiled.indexed)
           (observations := CallableIndexedOwnedPreparedPhysicalCellOrigins.observations profile)
@@ -2435,7 +2435,7 @@ theorem application_preserves [FunctionCalls.FaultTokens semanticFaults] (budget
 include physical owners supported raw represented heaps stable runtime semantic assignmentInterpretation in
 /-- Reflection uses the packet-selected Source scope. The original parameter
 installation, independent Source grade and literal returned caller are preserved. -/
-theorem application_reflects [FunctionCalls.FaultTokens semanticFaults] (valid : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+theorem application_reflects [FunctionCalls.FaultTokens semanticFaults] (valid : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (budget : Nat)
     (children : ∀ childSize, childSize < budget →
       SelectedCompilationMixedRootBounds.ReflectsRootsAt

@@ -204,7 +204,7 @@ original Source. The accepted Code determines the output and footer. -/
 theorem of_empty
     (retained : CallableIndexedOwnedContextualLambdaBodyRecipes.Retained named code)
     (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) code)
-    (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (sameLedger : function.context.solvedRequirements = code.compilation.solvedRequirements)
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
     (empty : function.body = []) (unit : function.resultType = .unit) :
@@ -334,7 +334,7 @@ at the actual Source and parameter context. No child execution law is assumed. -
 theorem of_return_view
     (retained : CallableIndexedOwnedContextualLambdaBodyRecipes.Retained named code)
     (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) code)
-    (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (sameLedger : function.context.solvedRequirements = code.compilation.solvedRequirements)
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
     {statement : StatementId} {node : StatementNode} {expression : ExpressionId} {expressionNode : ExpressionNode}
@@ -409,7 +409,7 @@ theorem of_return_view
 theorem of_return
     (retained : CallableIndexedOwnedContextualLambdaBodyRecipes.Retained named code)
     (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) code)
-    (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (sameLedger : function.context.solvedRequirements = code.compilation.solvedRequirements)
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
     (view : code.view = function.source)
@@ -758,7 +758,7 @@ theorem of_branching
       CallableIndexedOwnedPublicDecodedCallFaults.faults completion.result.diagnostics reason token → faults reason token)
     (sameCompilation : code.compilation = context compiled.indexed named)
     (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) code)
-    (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (sameLedger : function.context.solvedRequirements = code.compilation.solvedRequirements)
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
     (view : code.view = function.source)
@@ -1651,7 +1651,7 @@ independent Source syntax at the real parameter context. -/
 theorem of_imperative
     (retained : CallableIndexedOwnedContextualLambdaBodyRecipes.Retained named code)
     (inputs : CallableIndexedLambdaEntryPrefix.Context (values := .initial compiled.compatible.checked) code)
-    (frame : Dynamic.ClosureFrame (Program.ofChecked compiled.sourceProgram) function)
+    (frame : Dynamic.TypedClosureFrame (Program.ofChecked compiled.sourceProgram) function)
     (sameLedger : function.context.solvedRequirements = code.compilation.solvedRequirements)
     (profile : compiled.compatible.checked.catalog.callableContracts = true)
     (view : code.view = function.source)

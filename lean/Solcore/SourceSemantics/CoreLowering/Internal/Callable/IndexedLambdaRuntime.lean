@@ -278,7 +278,7 @@ Original emissions and Direct acceptance retain the actual ordered child action;
 only reached node lookup and static typing return to the canonical source. -/
 theorem of_tree
     (inputs : CallableIndexedLambdaEntryPrefix.Context code)
-    (frame : Dynamic.ClosureFrame program function) (readFuel : Nat) (policy : SourceCoreLoops.Policy)
+    (frame : Dynamic.TypedClosureFrame program function) (readFuel : Nat) (policy : SourceCoreLoops.Policy)
     (callback : code.lowerBody (FunctionCode.children code.policy code.lowerBody code.fuel code.compilation) =
       SourceCoreLoops.lowerStatementsWithPolicy policy)
     {changed : List ExpressionId}
@@ -1072,7 +1072,7 @@ theorem Body.of_tree
     (sameCompilation : code.compilation = CallableIndexedNamedGeneration.context indexed caller.named)
     (sameActive : code.active = []) (sameAdministrative : administrative = nativePrefix caller)
     (inputs : CallableIndexedLambdaEntryPrefix.Context code)
-    (frame : Dynamic.ClosureFrame program function) (readFuel : Nat) (policy : SourceCoreLoops.Policy)
+    (frame : Dynamic.TypedClosureFrame program function) (readFuel : Nat) (policy : SourceCoreLoops.Policy)
     (callback : code.lowerBody (FunctionCode.children code.policy code.lowerBody code.fuel code.compilation) =
       SourceCoreLoops.lowerStatementsWithPolicy policy)
     {changed : List ExpressionId}
@@ -1299,7 +1299,7 @@ open SourceCoreCallableIndexedFrames
 structure Body {values : SourceCoreCompatibleValues.Context} {prepared : Prepared values.checked}
     {function : Dynamic.Closure} {scope : Scope} {administrative : Core.Context}
     (code : Code prepared function scope administrative) (program : Program) where
-  frame : Dynamic.ClosureFrame program function
+  frame : Dynamic.TypedClosureFrame program function
   context : SourceSemantics.Context
   types : List TypeSystem.Ty
   extended : MonoBindersExtend function.source.owner function.context function.parameters types context
@@ -1325,7 +1325,7 @@ def Body.semantic {values : SourceCoreCompatibleValues.Context} {prepared : Prep
     {code : Code prepared function scope administrative} {program : Program}
     (body : Body code program) : CallableIndexedLambdaSemanticInvocation.Body code program :=
   { context := body.context, types := body.types, extended := body.extended,
-    kinds := body.kinds, referenceIndex := body.referenceIndex, frame := body.frame,
+    kinds := body.kinds, referenceIndex := body.referenceIndex, frame := body.frame.toFrame,
     readFuel := body.readFuel, certificate := body.certificate.semantic, valid := body.valid, unique := body.unique }
 
 abbrev parameters := @CallableIndexedLambdaEntryPrefix.parameters
