@@ -115,3 +115,6 @@ types, tested in `tests/proofs/std-laws`' `StdProofsTest/TDispatch.lean`.
 ABI encoding composes at pairs, `ABITuple` and `TupleValue` in `ABI/Encoding`, where a node's `run`
 gives the heads written in place, the offset word and the tail with its length word and zeroed
 padding; the calldata readers' copies and array heads are in `ABI/Readers`.
+Calldata arrays' decode and reads by index (`solcore_calldata_array`, `solcore_calldata_dynarray`) and slices
+(`solcore_slices`) are commands a project runs at its own element and base types, as `StdProofsTest/TCalldataArrays.lean`
+and `StdProofsTest/TSlices.lean` do.

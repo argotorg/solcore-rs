@@ -75,3 +75,4 @@ import StdProofs.ABI.Encoding
 import StdProofs.MemoryArrays
 import StdProofs.MemoryBytes
 import StdProofs.CalldataArrays
+import StdProofs.Slices

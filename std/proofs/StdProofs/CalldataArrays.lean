@@ -69,14 +69,16 @@ elab_rules : command
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(calldata(array($0)),$2),$1>».lookup.definition
       as $(part L `Lookup) at [$t, $d, uintTy] with evidenceDictionary [$(part E `member), $(part L `elemMember), memTypedefUint]))
     elabCommand (← `(@[solcore_law] theorem $(part L `Decode.law) {p : Program} (ext : Sol.Std.program.Extends p)
-        (p0 head : Word) (h : Heap) :
-        let off := Evm.calldataload (p0.add head) h.evm
-        let len := Evm.calldataload (p0.add off) h.evm
-        p0.val + head.val + 32 ≤ $cds → p0.val + off.val + 32 ≤ $cds → HeadFits len $(part E `width) →
-        ((p0.add off).add $w32).val + (len.mul $(part E `width)).val ≤ $cds →
+        (p0 head : Word) (h : Heap) (headIn : p0.val + head.val + 32 ≤ $cds)
+        (dataIn : p0.val + (Evm.calldataload (p0.add head) h.evm).val + 32 ≤ $cds)
+        (fits : HeadFits (Evm.calldataload (p0.add (Evm.calldataload (p0.add head) h.evm)) h.evm) $(part E `width))
+        (elems : ((p0.add (Evm.calldataload (p0.add head) h.evm)).add $w32).val
+          + ((Evm.calldataload (p0.add (Evm.calldataload (p0.add head) h.evm)) h.evm).mul $(part E `width)).val ≤ $cds) :
         CallOutcome (invokeBody p ($(part L `Decode.body) p) $(part L `Decode.evidence)
-          [decoderValue $(part L `decoderType) p0, .word head]) h (.ok (calldataArray $d (p0.add off))) h.evm := by
-      intro off len headIn dataIn fits elems
+          [decoderValue $(part L `decoderType) p0, .word head]) h
+          (.ok (calldataArray $d (p0.add (Evm.calldataload (p0.add head) h.evm)))) h.evm := by
+      let off := Evm.calldataload (p0.add head) h.evm
+      let len := Evm.calldataload (p0.add off) h.evm
       obtain ⟨a1, b1⟩ := cursor_bounds headIn
       obtain ⟨a2, b2⟩ := cursor_bounds dataIn
       have a3 : (p0.add off).val + ($w32).val ≤ $cds := b2
@@ -150,14 +152,16 @@ elab_rules : command
       Sol.Std.std.«impl#ABIDecode<ABIDecoder(calldata(DynArray($0)),CalldataWordReader),calldata(DynArray($1))>».decode.definition
       as $(part L `Decode) at [$t, $d] with evidenceDictionary [$child, $(part A `member)]))
     elabCommand (← `(@[solcore_law] theorem $(part L `Decode.law) {p : Program} (ext : Sol.Std.program.Extends p)
-        (p0 head : Word) (h : Heap) :
-        let off := Evm.calldataload (p0.add head) h.evm
-        let len := Evm.calldataload (p0.add off) h.evm
-        p0.val + head.val + 32 ≤ $cds → p0.val + off.val + 32 ≤ $cds → HeadFits len $(part A `width) →
-        ((p0.add off).add $w32).val + (len.mul $(part A `width)).val ≤ $cds →
+        (p0 head : Word) (h : Heap) (headIn : p0.val + head.val + 32 ≤ $cds)
+        (dataIn : p0.val + (Evm.calldataload (p0.add head) h.evm).val + 32 ≤ $cds)
+        (fits : HeadFits (Evm.calldataload (p0.add (Evm.calldataload (p0.add head) h.evm)) h.evm) $(part A `width))
+        (elems : ((p0.add (Evm.calldataload (p0.add head) h.evm)).add $w32).val
+          + ((Evm.calldataload (p0.add (Evm.calldataload (p0.add head) h.evm)) h.evm).mul $(part A `width)).val ≤ $cds) :
         CallOutcome (invokeBody p ($(part L `Decode.body) p) $(part L `Decode.evidence)
-          [decoderValue $(part L `decoderType) p0, .word head]) h (.ok (calldataDynArray $d (p0.add off))) h.evm := by
-      intro off len headIn dataIn fits elems
+          [decoderValue $(part L `decoderType) p0, .word head]) h
+          (.ok (calldataDynArray $d (p0.add (Evm.calldataload (p0.add head) h.evm)))) h.evm := by
+      let off := Evm.calldataload (p0.add head) h.evm
+      let len := Evm.calldataload (p0.add off) h.evm
       obtain ⟨a1, b1⟩ := cursor_bounds headIn
       obtain ⟨a2, b2⟩ := cursor_bounds dataIn
       have a3 : (p0.add off).val + ($w32).val ≤ $cds := b2
