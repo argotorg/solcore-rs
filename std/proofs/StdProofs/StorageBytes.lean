@@ -10,7 +10,7 @@ case: the store when the length memory holds is at most 31, the load when the sl
 clear. Their long case (the data from the keccak of the slot) runs a loop and has no law here.
 The `CanStore`/`CanWrite` impls at `storage(string)`, `storage(bytes)` and StorageGeneric's
 `storage(memory(string))`, `storage(memory(bytes))` call them, so their laws carry the same
-premises, and so do `RValueIdxAccess` at an array of `string` or `bytes` and `readStorage` at
+premises, and so do `push` and `RValueIdxAccess` at an array of `string` or `bytes` and `readStorage` at
 `memory(string)` and `memory(bytes)`. `memref` at `uint256` reads and writes the word at its address. -/
 
 namespace Solcore.Prove.StdLaws
@@ -80,6 +80,30 @@ theorem shortLoadState_length (k : Word) (s : Evm.State) (above : 96 ≤ (freePt
   rw [Evm.readWord_writeWord_disjoint _ _ _ _ (.inr (by omega)),
     Evm.readWord_writeWord_disjoint _ _ _ _ (.inl (by rw [add32_val _ fits]; omega)), Evm.readWord_writeWord]
 
+private theorem memory_clearFrom (start : Word) :
+    ∀ (n : Nat) (i : Word) (s : Evm.State), (clearFrom start n i s).memory = s.memory
+  | 0, _, _ => rfl
+  | n + 1, i, s => by simp only [clearFrom]; rw [memory_clearFrom start n]; rfl
+
+private theorem memory_resizeState (k n : Word) (s : Evm.State) :
+    (resizeState k n s).memory = (hashWordMemory k s).memory := by
+  simp only [resizeState, Evm.sstore]
+  split <;> simp only [memory_clearFrom]
+
+/-- `push` at an element of `string` or `bytes` leaves memory from 32 on as it was. -/
+private theorem readWord_pushed (k n : Word) (s : Evm.State) (o : Nat) (above : 32 ≤ o) :
+    Evm.readWord (hashWordMemory k (resizeState k n s)).memory o = Evm.readWord s.memory o := by
+  simp only [hashWordMemory]
+  rw [Evm.readWord_writeWord_disjoint _ _ _ _ (.inr (by omega)), memory_resizeState]
+  simp only [hashWordMemory]
+  rw [Evm.readWord_writeWord_disjoint _ _ _ _ (.inr (by omega))]
+
+/-- The state after `push` stores the short value memory holds at `src` as a new last element of
+the array at `k`: the length grows by one, then the element's slot gets the value. -/
+def pushStoredState (k src : Word) (s : Evm.State) : Evm.State :=
+  let n := s.storage k
+  shortStored ((arrayData k).add n) src (hashWordMemory k (resizeState k (n.add (Word.ofNatModulo 1)) s))
+
 solcore_prepare Sol.Std.std.borWord.definition as BytesBorWord
 solcore_prepare Sol.Std.std.«impl#BitOr<word>».bor.definition as BytesBor
 solcore_prepare Sol.Std.std.loadBytesFromStorage.definition as LoadBytes
@@ -134,6 +158,13 @@ solcore_prepare Sol.Std.std.readStorage.definition as MemoryString.Read at [memS
   [discharge Sol.Std.StorageGeneric.«impl#CanStore<storage(memory(string)),memory(string)>».signature [] []]
 solcore_prepare Sol.Std.std.readStorage.definition as MemoryBytes.Read at [memBytesTy] with evidenceDictionary
   [discharge Sol.Std.StorageGeneric.«impl#CanStore<storage(memory(bytes)),memory(bytes)>».signature [] []]
+
+solcore_prepare Sol.Std.std.«impl#ArrayPush<storage(array($0)),$1>».push.definition as ArrayString.Push
+  at [stringTy, memStringTy] with evidenceDictionary
+  [discharge Sol.Std.std.«impl#CanWrite<storage(string),memory(string)>».signature [] [], SizeString.layout.member]
+solcore_prepare Sol.Std.std.«impl#ArrayPush<storage(array($0)),$1>».push.definition as ArrayBytes.Push
+  at [bytesTy, memBytesTy] with evidenceDictionary
+  [discharge Sol.Std.std.«impl#CanWrite<storage(bytes),memory(bytes)>».signature [] [], SizeBytes.layout.member]
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
@@ -376,5 +407,39 @@ length, else the element's short value loaded to the free pointer. -/
     CallOutcome (applyFunction p MemoryBytes.Read.instantiation MemoryBytes.Read.evidence [storedAt memBytesTy k]) h
       (.ok (memBytes (freePtr h.evm))) (shortLoadState k h.evm) := by
   solcore_run MemoryBytes.Read
+
+/-- `push` at a `string` element: `Panic(0x41)` at the largest length, else the length grows and the
+short value memory holds at `src` goes to the new last element. -/
+@[solcore_law] theorem ArrayString.Push.law (k src : Word) (h : Heap)
+    (short : ¬ (Word.ofNatModulo 31 < Evm.readWord h.evm.memory src.val))
+    (above : 32 ≤ src.val) (fits : src.val + 64 ≤ wordModulus) :
+    let ok := decide (h.evm.storage k ≠ Word.maximum)
+    CallOutcome (invokeBody p (ArrayString.Push.body p) ArrayString.Push.evidence
+        [storedAt (arrayType stringTy) k, memString src]) h
+      (panicUnless ok (Word.ofNatModulo 0x41) .unit)
+      (panicStateUnless ok (Word.ofNatModulo 0x41) h.evm (pushStoredState k src h.evm)) := by
+  dsimp only
+  have write (cells : List Cell) := StoredString.Write.law ext ((arrayData k).add (h.evm.storage k)) src
+    ⟨cells, hashWordMemory k (resizeState k ((h.evm.storage k).add (Word.ofNatModulo 1)) h.evm)⟩
+    (by simpa only [readWord_pushed _ _ _ _ above] using short) fits
+  by_cases full : h.evm.storage k = Word.maximum <;>
+    solcore_run ArrayString.Push [panicUnless, panicStateUnless, pushStoredState, full, uint_constructed]
+
+/-- `push` at a `bytes` element: `Panic(0x41)` at the largest length, else the length grows and the
+short value memory holds at `src` goes to the new last element. -/
+@[solcore_law] theorem ArrayBytes.Push.law (k src : Word) (h : Heap)
+    (short : ¬ (Word.ofNatModulo 31 < Evm.readWord h.evm.memory src.val))
+    (above : 32 ≤ src.val) (fits : src.val + 64 ≤ wordModulus) :
+    let ok := decide (h.evm.storage k ≠ Word.maximum)
+    CallOutcome (invokeBody p (ArrayBytes.Push.body p) ArrayBytes.Push.evidence
+        [storedAt (arrayType bytesTy) k, memBytes src]) h
+      (panicUnless ok (Word.ofNatModulo 0x41) .unit)
+      (panicStateUnless ok (Word.ofNatModulo 0x41) h.evm (pushStoredState k src h.evm)) := by
+  dsimp only
+  have write (cells : List Cell) := StoredBytes.Write.law ext ((arrayData k).add (h.evm.storage k)) src
+    ⟨cells, hashWordMemory k (resizeState k ((h.evm.storage k).add (Word.ofNatModulo 1)) h.evm)⟩
+    (by simpa only [readWord_pushed _ _ _ _ above] using short) fits
+  by_cases full : h.evm.storage k = Word.maximum <;>
+    solcore_run ArrayBytes.Push [panicUnless, panicStateUnless, pushStoredState, full, uint_constructed]
 end
 end Solcore.Prove.StdLaws

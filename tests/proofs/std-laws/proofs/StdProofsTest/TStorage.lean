@@ -80,5 +80,6 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (k src : Word) (h : Heap
 #print axioms StoredMemoryString.Store.law
 #print axioms MemrefUint.Store.law
 #print axioms ArrayString.Rvalue.law
+#print axioms ArrayBytes.Push.law
 #print axioms MemoryBytes.Read.law
 end Solcore.Prove.StdProofsTest.TStorage
