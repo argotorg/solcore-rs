@@ -239,11 +239,28 @@ private def guards (base label : Ident) (args rets callback : Expr) (payable : B
       change CallOutcome (invokeBody p ($(field exec `body) p) $(field exec `evidence) [$desc]) _ _ _
       solcore_run $exec:ident [$desc:term, paid, selectorFault, nonpayableSelector_bytes]))
 
+/-- The constant of the compiler's adapter for a method: the SAIL function
+`<contract>.$solcore$dispatch$adapter$<method>`, next to the method's own `<contract>.<method>.id`. -/
+def adapterConstant (methodId : Name) (method : String) : Name :=
+  methodId.getPrefix.getPrefix ++ Name.mkSimple ("$solcore$dispatch$adapter$" ++ method) ++ `id
+
 /-- Prepare the actual ExecMethod and its closed codec dictionary and certify the loaded signature. -/
-def arm (base go label : Ident) (descriptor : Expr) (m : Load.ContractMethod) : CommandElabM Ident := do
+def arm (lib : Load.Loaded) (base go label : Ident) (descriptor : Expr) (m : Load.ContractMethod) :
+    CommandElabM Ident := do
   let #[_,_,args,rets,callback] ← liftTermElabM (payload descriptor ``Sol.Std.dispatch.Method.id)
     | throwError "expected the five fields of dispatch.Method"
   let_expr Value.global fn := callback | throwError "expected a global callback for {m.name}"
+  let some (_, methodId) := lib.ids.find? (·.1 == Load.idPlaceholder m.function)
+    | throwError "missing the identity of {m.name}"
+  let called := fn.getUsedConstants
+  let adapter ← if called.contains methodId then pure none else do
+    let adapterId := adapterConstant methodId m.name
+    unless called.contains adapterId do
+      throwError "the callback of {m.name} is neither {methodId} nor its adapter {adapterId}"
+    pure (some adapterId)
+  let adapterTerm ← match adapter with
+    | none => `(none)
+    | some k => `(some $(mkCIdent k))
   let desc := field label `descriptor
   let global := field label `callback
   data desc descriptor
@@ -257,11 +274,13 @@ def arm (base go label : Ident) (descriptor : Expr) (m : Load.ContractMethod) : 
   selector base label go m
   let row := field label `row
   elabCommand (← `(solcore_data $row : Arm :=
-    ⟨⟨$(Syntax.mkStrLit m.name), ($global).instantiation.declaration, $(Syntax.mkStrLit m.selector),
+    ⟨⟨$(Syntax.mkStrLit m.name), $(mkCIdent methodId), $(Syntax.mkStrLit m.selector),
       $(Syntax.mkStrLit m.signature), $(mkIdent (if m.payable then `true else `false))⟩,
-     $(field label `wire), $(field label `word), $global, $desc, $(field exec `body), $(field exec `evidence)⟩))
+     $(field label `wire), $(field label `word), $global, $adapterTerm, $desc, $(field exec `body),
+     $(field exec `evidence)⟩))
   elabCommand (← `(theorem $(field label `valid) : Arm.Valid $row := by
-    refine ⟨by decide +kernel, by decide +kernel, $(field label `wire_eq), ?_, rfl, ?_⟩
+    refine ⟨by decide +kernel, by decide +kernel, $(field label `wire_eq), ?_, $(← if adapter.isSome
+      then `(Or.inr rfl) else `(Or.inl rfl)), ?_⟩
     · change (Evm.hashBytes ($(Syntax.mkStrLit m.signature)).toUTF8.data.toList).shiftRight (Word.ofNatModulo 224) = _
       rw [← $(field label `signature_eq):term]
       exact $(field label `selector_eq)

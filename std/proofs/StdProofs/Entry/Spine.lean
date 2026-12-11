@@ -8,7 +8,7 @@ open Lean Meta Elab Command
 open SourceSemantics Dynamic Eval StdLaws StdLaws.Entry
 
 /-- Follow the selected go methods and specialize each edge to its actual descriptor. -/
-def spine (base table label : Ident) (goSpec : Selected) (value : Expr) :
+def spine (lib : Load.Loaded) (base table label : Ident) (goSpec : Selected) (value : Expr) :
     List Load.ContractMethod → CommandElabM (List Ident × Ident)
   | [] => do
     unless goSpec.owner == `Sol.Std.dispatch.«impl#RunDispatch<()>».go do
@@ -43,7 +43,7 @@ def spine (base table label : Ident) (goSpec : Selected) (value : Expr) :
     if ms.isEmpty then
       unless goSpec.owner == `Sol.Std.dispatch.«impl#RunDispatch<Method($0,$1,$2,$3,$4)>».go do
         throwError "expected a single-method dispatch leaf at {m.name}"
-      let row ← arm base label rowLabel value m
+      let row ← arm lib base label rowLabel value m
       elabCommand (← `(theorem $law {p : Program} (ext : Program.Extends $base p) :
           Walk p (invokeBody p ($goBody p) $goDict [$ds]) [$row] := by
         apply walk_single
@@ -57,9 +57,9 @@ def spine (base table label : Ident) (goSpec : Selected) (value : Expr) :
       unless goSpec.owner == `Sol.Std.dispatch.«impl#RunDispatch<($0,$1)>».go do
         throwError "expected a method pair at {m.name}"
       let_expr Value.product head rest := value | throwError "expected method pair at {m.name}"
-      let row ← arm base label rowLabel head m
+      let row ← arm lib base label rowLabel head m
       let tailLabel := field label `Tail
-      let (later, tailLaw) ← spine base table tailLabel (← selected label "go") rest ms
+      let (later, tailLaw) ← spine lib base table tailLabel (← selected label "go") rest ms
       let rows := (row :: later).toArray
       let pass ← `(tacticSeq|
         change selectorWord s.call.calldata ≠ $word at neq

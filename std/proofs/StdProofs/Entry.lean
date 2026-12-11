@@ -81,7 +81,7 @@ elab "solcore_prepare_entry " contract:ident " as " label:ident : command => do
     throwErrorAt contract "runtime does not delegate to RunContract.exec"
   prepare exec base execSpec
   let go := field label `RunDispatch
-  let (rowNames, walk) ← spine base (field label `Methods) go (← selected exec "go") ms info.methods
+  let (rowNames, walk) ← spine lib base (field label `Methods) go (← selected exec "go") ms info.methods
   let members := rowNames.toArray
   let rows := field label `rows
   elabCommand (← `(solcore_data $rows : List Arm := [$members:ident,*]))

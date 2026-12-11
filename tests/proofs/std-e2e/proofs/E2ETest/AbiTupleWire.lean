@@ -5,9 +5,9 @@ import Sol.Main
 the methods that add the words of their arguments, tuples matched, with `strlen` of a
 `memory<string>` component (returns, and `f`'s checked addition's revert), and `staticResult`.
 `twoResults` and `oneResult` build a `memory<string>` from a literal, and `arr` and `arrayNested`
-index a calldata array, which have no laws yet. `Wire`'s dispatcher is loaded, but the entry
-command has no spelling of a `memory<string>` argument (`SigString<memory(string)>`), so there is no
-entry theorem. -/
+index a calldata array, which have no laws yet. Wire's entry: a miss reverts exactly, and every
+method and the default fallback reject payment. Seven of its rows reach their method through the
+compiler's adapter, which the certificate names; no law of an adapter's body is proved here. -/
 namespace Solcore.Prove.E2ETest.AbiTupleWire
 open StdLaws SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
@@ -95,4 +95,41 @@ theorem staticResult_returns (s : Evm.State) :
   solcore_run StaticResult [uint_constructed]
 
 end
+
+section Entry
+open StdLaws.Entry
+
+solcore_prepare_entry Sol.Main.abi_tuple_wire.Wire.contract as Wire
+
+local notation "main" => Sol.Main.program
+local notation "AtRuntime" => EntryRevertsExact main (Wire.Runtime.body main) [] []
+
+/-- A selector no row matches, without payment, reverts with the default fallback's selector. -/
+theorem fallback_zero (s : Evm.State) (fits : s.call.calldata.length < wordModulus)
+    (miss : Misses Wire.rows s) (zero : Evm.callvalue s = Word.zero) :
+    AtRuntime s [0x49, 0x24, 0xae, 0xf0] :=
+  Wire.certificate.revertsExact (.refl _) Sol.Main.faultCatalog (Wire.default_zero (.refl _) s fits miss zero)
+
+/-- Every method and the default fallback reject payment, for every calldata prefix. -/
+theorem nonpayable (s : Evm.State) (fits : s.call.calldata.length < wordModulus)
+    (paid : Evm.callvalue s ≠ Word.zero) : AtRuntime s [0xb5, 0x98, 0x8e, 0xa3] := by
+  apply Wire.certificate.allRevert (.refl _) Sol.Main.faultCatalog fits
+    (Wire.Fallback.rejects_value (.refl _) (enter s) paid)
+  intro row member
+  change row ∈ Wire.rows at member
+  simp only [Wire.rows, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact Wire.Methods.f.rejects_value (.refl _) (enter s) paid
+  · exact Wire.Methods.g.rejects_value (.refl _) (enter s) paid
+  · exact Wire.Methods.flat.rejects_value (.refl _) (enter s) paid
+  · exact Wire.Methods.aliasArg.rejects_value (.refl _) (enter s) paid
+  · exact Wire.Methods.mid.rejects_value (.refl _) (enter s) paid
+  · exact Wire.Methods.nested.rejects_value (.refl _) (enter s) paid
+  · exact Wire.Methods.twoResults.rejects_value (.refl _) (enter s) paid
+  · exact Wire.Methods.oneResult.rejects_value (.refl _) (enter s) paid
+  · exact Wire.Methods.staticResult.rejects_value (.refl _) (enter s) paid
+  · exact Wire.Methods.arr.rejects_value (.refl _) (enter s) paid
+  · exact Wire.Methods.arrayNested.rejects_value (.refl _) (enter s) paid
+
+end Entry
 end Solcore.Prove.E2ETest.AbiTupleWire
