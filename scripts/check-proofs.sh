@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Check std's proofs, the std-laws, playground-token, playground-derived, playground-bonus-done,
 # playground-bonus, playground-demo-hooks, playground-vaults, playground-reentrancy,
-# playground-extensions and playground-mini-nft tests, the two ERC20 example projects and the std-e2e
-# tests from clean copies, and that each body of std has a law in std's proofs or is listed in
-# `scripts/std-coverage.txt`.
+# playground-extensions and playground-mini-nft tests, the two ERC20 example projects, the tutorial's
+# example project and the std-e2e tests from clean copies, and that each body of std has a law in
+# std's proofs or is listed in `scripts/std-coverage.txt`.
 #
 # Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [--pinned] [solcore]
 #
@@ -569,6 +569,56 @@ check_project() (
     if [[ $1 == erc20 ]]; then check_plants; check_std_hash_plant; else check_runtime_entries; fi
 )
 
+# The example project of docs/proving.md: the tutorial quotes it exactly, its generated files are
+# current, every module builds, and the theorems the tutorial names use only the standard axioms.
+check_tutorial() (
+    project="$root/examples/tutorial"
+    echo 'Checking examples/tutorial'
+    python3 "$root/scripts/check-tutorial-excerpts.py" "$root/docs/proving.md" "$project" "$root/std/proofs"
+    scratch="$work/tutorial"
+    proofs="$scratch/proofs"
+    generated="$proofs/.solcore"
+    log="$scratch/prove.log"
+
+    export_clean "$project" "$scratch"
+    seed_copy "$generated/StdProofs"
+    TIMEFORMAT='clean solcore prove in examples/tutorial: %3R s'
+    time { prove || unexpected 'tutorial project failed'; }
+    diff -ru --exclude StdProofs "$project/proofs/.solcore" "$generated"
+    check_std_copy
+    local module
+    for module in "$project"/proofs/Vault/*.lean; do
+        test -s "$proofs/.lake/build/lib/lean/Vault/$(basename -- "$module" .lean).olean"
+    done
+    if grep -rnw --exclude-dir=.lake --exclude-dir=StdProofs -- sorry "$project"; then
+        echo 'unfinished proof in the tutorial' >&2; exit 1
+    else
+        status=$?; [[ $status == 1 ]] || exit "$status"
+    fi
+    local -a theorems=(deposit_returns deposit_overflow deposit_past_cap withdraw_returns withdraw_low
+        totalDeposits_returns capped_reachable Step.runs deposit_entry withdraw_low_entry totalDeposits_entry)
+    {
+        echo 'import Vault'
+        printf '#print axioms Vault.%s\n' "${theorems[@]}"
+    } | (cd "$proofs" && lake env lean --stdin) > "$scratch/axioms" || { cat "$scratch/axioms" >&2; exit 1; }
+    python3 - "$scratch/axioms" "${theorems[@]}" <<'PY'
+import re, sys
+from pathlib import Path
+
+report = Path(sys.argv[1]).read_text()
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+for name in sys.argv[2:]:
+    head = re.escape("'Vault." + name + "'")
+    rows = re.findall("^" + head + r" (?:depends on axioms:\s*\[([^\]]*)\]|does not depend on any axioms)\s*$", report, re.M)
+    if len(rows) != 1:
+        sys.exit(f"missing or ambiguous axiom report for {name}\n{report}")
+    used = {s.strip() for s in rows[0].split(",") if s.strip()}
+    if used - allowed:
+        sys.exit(f"{name}: unexpected axioms {sorted(used - allowed)}")
+PY
+    echo "the tutorial project built and ${#theorems[@]} of its theorems use the standard axioms only"
+)
+
 start=$SECONDS
 # Both packages elaborate these same proofs against their own generated Sol.Main.
 for file in Main.lean Main/{Approve,Calls,Every,Fields,Mint,Regression,State,Transfer}.lean; do
@@ -662,5 +712,6 @@ check_playground_extensions
 check_playground_mini_nft
 check_project erc20-public Surface
 check_project erc20 Fallback
+check_tutorial
 check_std_e2e
 echo "all proof checks passed in $((SECONDS - start)) s"
