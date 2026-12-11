@@ -13,7 +13,7 @@ open Core (Word wordModulus)
 open Tactic (discharge evidenceDictionary wrapped)
 
 solcore_data bytes32Value : Word → Value := wrapped Sol.Std.std.bytes32.id
-scoped notation "bytes32Ty" =>
+scoped notation "abiBytes32Ty" =>
   TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes32.id)
 scoped notation "boolTy" =>
   TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.bool)
@@ -36,7 +36,7 @@ solcore_prepare Sol.Std.std.«impl#ABIEncode<bytes4>».encodeInto.definition as 
 solcore_data Bytes32Into.member : TraitEvidence := discharge Sol.Std.std.«impl#ABIEncode<bytes32>».signature [] []
 solcore_data Bytes4Into.member : TraitEvidence := discharge Sol.Std.std.«impl#ABIEncode<bytes4>».signature [] []
 
-solcore_abi_reader bytes32Ty as Bytes32Reader
+solcore_abi_reader abiBytes32Ty as Bytes32Reader
 solcore_abi_reader bytes4Ty as Bytes4Reader
 solcore_abi_reader boolTy as BoolReader
 
@@ -98,7 +98,7 @@ include ext
 
 @[solcore_law] theorem Bytes32Decode.law (ptr off : Word) (h : Heap)
     (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val) :
-    CallOutcome (invokeBody p (Bytes32Decode.body p) Bytes32Decode.evidence [decoderValue bytes32Ty ptr, .word off]) h
+    CallOutcome (invokeBody p (Bytes32Decode.body p) Bytes32Decode.evidence [decoderValue abiBytes32Ty ptr, .word off]) h
       (.ok (bytes32Value (wordAt h.evm (ptr.val + off.val)))) h.evm := by
   obtain ⟨a,b⟩ := bounds bound
   have step (cells : List Cell) := Bytes32Reader.advance ext ptr off ⟨cells,h.evm⟩ a
