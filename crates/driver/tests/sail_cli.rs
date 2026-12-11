@@ -1069,6 +1069,63 @@ function size() returns (word) { return ABIAttribs.headSize(@Choice); }
 }
 
 #[test]
+fn derived_abi_encode_of_a_sum_frames_each_constructor_with_its_tag() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        "pragma solcore;
+import * from std;
+import * from std.dispatch;
+import * from std.Generic;
+import * from std.ABIGeneric;
+enum Choice { Small(uint256), Pair(uint256, bool) }
+function enc(c: Choice, p: word) returns (word) { return ABIEncode.encodeInto(c, p, 0, p); }
+",
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    let enc = sail_function(&main, "main:main.enc");
+    assert_eq!(
+        enc["body"][0]["value"]["callee"]["evidence"],
+        serde_json::json!({"impl": "main:main.Choice.impl#AbiEncode", "tyArgs": [], "sub": []})
+    );
+    let encode = sail_impl(&main, "main:main.Choice.impl#AbiEncode");
+    assert_eq!(
+        encode["origin"]["generated"],
+        serde_json::json!({"kind": "DerivedAbiEncode", "from": "main:main.Choice"})
+    );
+    // encodeInto matches the constructor and frames its fields' product with
+    // the tag keccakLit("C(" + sigStr(@rep) + ")").
+    let body = &sail_function(&main, "main:main.Choice.impl#AbiEncode.encodeInto")["body"][0];
+    assert_eq!(body["k"], "match");
+    let arms = body["arms"].as_array().unwrap();
+    assert_eq!(arms.len(), 2);
+    for (arm, ctor, fields) in [(&arms[0], "Small", 1), (&arms[1], "Pair", 2)] {
+        assert_eq!(arm["pats"][0]["name"], ctor);
+        assert_eq!(arm["pats"][0]["args"].as_array().unwrap().len(), fields);
+        let framed = &arm["body"][0]["value"];
+        assert_eq!(framed["callee"]["name"], "std:ABIGeneric.encodeVariant");
+        let tag = &framed["args"][0];
+        assert_eq!(tag["callee"]["name"], "std:std.keccakLit");
+        let text = &tag["args"][0];
+        assert_eq!(text["args"][1]["value"], ")");
+        assert_eq!(text["args"][0]["args"][0]["value"], format!("{ctor}("));
+        assert_eq!(text["args"][0]["args"][1]["callee"]["method"], "sigStr");
+        // The rest: the payload, isStatic, the inner head and the three words.
+        assert_eq!(framed["args"].as_array().unwrap().len(), 7);
+        assert_eq!(framed["args"][2]["callee"]["name"], "std:std.and");
+        assert_eq!(framed["args"][4]["k"], "param");
+    }
+    assert_eq!(
+        arms[1]["body"][0]["value"]["args"][1]["callee"]["name"],
+        "pair"
+    );
+    check_sail_documents(&docs, None);
+}
+
+#[test]
 fn std_definitions_and_intrinsic_bodies_are_complete() {
     let doc: Value = serde_json::from_str(include_str!("fixtures/sail/std.sail.json")).unwrap();
     let refused: Vec<_> = ["adts", "traits", "impls", "functions", "contracts"]

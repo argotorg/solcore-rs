@@ -5,7 +5,13 @@
 //! `rep_i` (`derived_generic_plan`'s arms):
 //! - `isStatic` is `and` of the payloads', and `headSize` is `32 +` the widest
 //!   payload head when static, else 32.
-use super::{derived_storage::Delegation, derived_storage::Method, *};
+//! - `encodeInto` matches the constructor and calls std's `encodeVariant` with
+//!   its tag `keccakLit("C(" + sigStr(@rep) + ")")` and its fields' product.
+use super::{
+    derived_storage::{Delegation, Method},
+    generic::{Term, TermKind},
+    *,
+};
 
 impl<'db> Writer<'db> {
     /// Whether the ADT has the variant codec: its module has a derived
@@ -30,7 +36,10 @@ impl<'db> Writer<'db> {
 
     /// The variant codec's clauses written as impls.
     pub(super) fn variant_written(&self, kind: &DerivedClauseKind<'db>) -> bool {
-        matches!(kind, DerivedClauseKind::AbiAttribs { .. })
+        matches!(
+            kind,
+            DerivedClauseKind::AbiAttribs { .. } | DerivedClauseKind::AbiEncode { .. }
+        )
     }
 
     /// A trait method's call with its evidence.
@@ -125,6 +134,29 @@ impl<'db> Writer<'db> {
             .ok_or_else(|| format!("std's trait {name}, not reachable"))
     }
 
+    /// A string literal, by the builtin `Str` of `string`.
+    fn string_lit(&self, value: &str, string: Ty<'db>) -> R<SailJson> {
+        let ty = self.ty(string)?;
+        Ok(node(
+            "str",
+            vec![
+                ("value", s(value)),
+                (
+                    "via",
+                    o(vec![(
+                        "builtin",
+                        o(vec![
+                            ("trait", o(vec![("builtin", s("Str"))])),
+                            ("main", ty.clone()),
+                            ("args", a(vec![])),
+                        ]),
+                    )]),
+                ),
+                ("ty", ty),
+            ],
+        ))
+    }
+
     fn word_lit(&self, value: u64) -> R<SailJson> {
         Ok(node(
             "lit",
@@ -214,6 +246,50 @@ impl<'db> Writer<'db> {
             word,
         )?;
         let ret = |value: SailJson| node("return", vec![("value", value)]);
+        let param = |index: usize| -> R<SailJson> {
+            let (name, ty) = &method.params[index];
+            Ok(node(
+                "param",
+                vec![
+                    ("index", n(index)),
+                    ("name", s(name)),
+                    ("ty", self.ty(*ty)?),
+                ],
+            ))
+        };
+        // A constructor's tag: keccakLit("C(" + sigStr(@rep) + ")").
+        let tag = |ctor: &str, rep: Ty<'db>| -> R<SailJson> {
+            let sig = self.variant_std_class("dispatch", "SigString")?;
+            let (_, string) = self.std_adt_ty("string", vec![])?;
+            let value = self.ctor_node(proxy, 0, self.ty(proxy_of(rep))?);
+            let spelled = self.variant_method_call(
+                sig,
+                "sigStr",
+                proof(sig, rep, vec![])?,
+                vec![(value, proxy_of(rep))],
+                string,
+            )?;
+            let concat = |lhs: SailJson, rhs: SailJson| -> R<SailJson> {
+                self.variant_method_call(
+                    add,
+                    "add",
+                    proof(add, string, vec![])?,
+                    vec![(lhs, string), (rhs, string)],
+                    string,
+                )
+            };
+            let text = concat(
+                concat(self.string_lit(&format!("{ctor}("), string)?, spelled)?,
+                self.string_lit(")", string)?,
+            )?;
+            self.variant_std_call(
+                "std",
+                "keccakLit",
+                vec![(text, Ty::comptime(db, string))],
+                word,
+                &std_proof,
+            )
+        };
         match (kind, method.name.as_str()) {
             (DerivedClauseKind::AbiAttribs { .. }, "isStatic") => Ok(a(vec![ret(is_static)])),
             (DerivedClauseKind::AbiAttribs { .. }, "headSize") => Ok(a(vec![node(
@@ -224,6 +300,59 @@ impl<'db> Writer<'db> {
                     ("else", a(vec![ret(self.word_lit(32)?)])),
                 ],
             )])),
+            (DerivedClauseKind::AbiEncode { .. }, "encodeInto") => {
+                // match x { C(f…) => return encodeVariant(tag, (f…), isStatic,
+                //   innerHead, basePtr, offset, tail) }
+                let mut next_local = 0;
+                let mut arms = Vec::new();
+                for arm in &plan.from_arms {
+                    let types = products::product_fields_exact(
+                        db,
+                        arm.product_rep,
+                        arm.field_count as usize,
+                    )
+                    .ok_or("a Generic product inconsistent with its constructor arity")?;
+                    let fields: Vec<_> = types
+                        .into_iter()
+                        .map(|ty| {
+                            let id = next_local;
+                            next_local += 1;
+                            Term {
+                                ty,
+                                kind: TermKind::Field(id),
+                            }
+                        })
+                        .collect();
+                    let pattern = Term {
+                        ty: d.main,
+                        kind: TermKind::Adt(d.adt, arm.ctor_index as usize, fields.clone()),
+                    };
+                    let payload = Term::product(db, fields).write(self, false)?;
+                    let encoded = self.variant_std_call(
+                        "ABIGeneric",
+                        "encodeVariant",
+                        vec![
+                            (tag(&arm.ctor_name, arm.product_rep)?, word),
+                            (payload, arm.product_rep),
+                            (is_static.clone(), boolean),
+                            (inner_head.clone(), word),
+                            (param(1)?, word),
+                            (param(2)?, word),
+                            (param(3)?, word),
+                        ],
+                        word,
+                        &std_proof,
+                    )?;
+                    arms.push(o(vec![
+                        ("pats", a(vec![pattern.write(self, true)?])),
+                        ("body", a(vec![ret(encoded)])),
+                    ]));
+                }
+                Ok(a(vec![node(
+                    "match",
+                    vec![("scrutinees", a(vec![param(0)?])), ("arms", a(arms))],
+                )]))
+            }
             (_, other) => refuse(format!("the variant codec's method {other}")),
         }
     }

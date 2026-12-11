@@ -202,13 +202,13 @@ impl<'db> Writer<'db> {
 
 // The same constructor tree is a pattern in one direction and a value in the other.
 #[derive(Clone)]
-struct Term<'db> {
-    ty: Ty<'db>,
-    kind: TermKind<'db>,
+pub(super) struct Term<'db> {
+    pub(super) ty: Ty<'db>,
+    pub(super) kind: TermKind<'db>,
 }
 
 #[derive(Clone)]
-enum TermKind<'db> {
+pub(super) enum TermKind<'db> {
     Field(usize),
     Adt(DefId<'db>, usize, Vec<Term<'db>>),
     Builtin(&'static str, Vec<Term<'db>>),
@@ -222,7 +222,7 @@ impl<'db> Term<'db> {
         }
     }
 
-    fn product(db: &'db dyn Db, fields: Vec<Self>) -> Self {
+    pub(super) fn product(db: &'db dyn Db, fields: Vec<Self>) -> Self {
         let mut fields = fields.into_iter().rev();
         let Some(last) = fields.next() else {
             return Self::builtin("unit", Ty::unit(db), vec![]);
@@ -265,7 +265,7 @@ impl<'db> Term<'db> {
             .fold(self, |term, ty| Self::builtin("inr", ty, vec![term])))
     }
 
-    fn write(&self, w: &Writer<'db>, pattern: bool) -> R<SailJson> {
+    pub(super) fn write(&self, w: &Writer<'db>, pattern: bool) -> R<SailJson> {
         let ty = w.ty(self.ty)?;
         let (kind, mut members, children) = match &self.kind {
             TermKind::Field(id) => {
