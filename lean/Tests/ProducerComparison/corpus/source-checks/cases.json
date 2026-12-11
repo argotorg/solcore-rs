@@ -228,7 +228,7 @@
     "nativeProfile": "fullSource",
     "inspectCapturedRead": true,
     "input": {"entry": "main:main.captured"},
-    "expect": {"native": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"", "capturedRead": "unit"}, "sail": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"", "capturedRead": "unit"}, "verdict": {"kind": "evaluatorRefusal"}}
+    "expect": {"native": {"status": "executed", "outcome": {"returned": "unit"}}, "sail": {"status": "executed", "outcome": {"returned": "unit"}}, "verdict": {"kind": "agree"}}
   },
   {
     "id": "exempt-aliasUnit",

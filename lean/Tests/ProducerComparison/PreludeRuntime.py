@@ -55,6 +55,5 @@ def check(fixture, count, refusals):
 
 if __name__ == "__main__":
     build_resolver()
-    closure = 'Solcore.Prove.Eval.Refusal.notCovered "lambda"'
-    check("callables", 6, {"firstClosure()": closure, "secondClosure()": closure})
+    check("callables", 6, {})
     check("equal-givens", 1, {"example()": 'Solcore.Prove.Eval.Refusal.failed "binder arity"'})

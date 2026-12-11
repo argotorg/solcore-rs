@@ -6,8 +6,8 @@ compiler. `upstream` identifies a separate header or inference refusal that can
 precede publication of an otherwise checked form.
 The `pin` ranges are the pinned compiler's frontend errors for the same input.
 The full-source execution cases read unit and fieldless constructors from declarations
-with no written initializer. The capture case records the value read in the copied
-environment alongside the whole-function evaluator's lambda refusal. Alias cases keep
+with no written initializer. The capture case returns the value read in the copied
+environment, in both producers. Alias cases keep
 the SAIL writer's reason when it omits the body.
 
 Assembly controls, binding lists, shared variable/function names and word literals

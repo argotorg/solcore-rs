@@ -132,117 +132,6 @@
       ]
     }
   },
-  "closure-reassignment": {
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12,
-        13,
-        14,
-        15,
-        16,
-        17,
-        18,
-        19,
-        20,
-        21,
-        22,
-        23,
-        24,
-        25,
-        26,
-        27,
-        28,
-        29,
-        30,
-        31,
-        32,
-        33,
-        34,
-        35,
-        36,
-        37,
-        38,
-        39,
-        40,
-        41,
-        42,
-        43,
-        44,
-        45,
-        46,
-        47,
-        48,
-        49,
-        50,
-        51,
-        52,
-        53,
-        54,
-        55,
-        56,
-        57,
-        58,
-        59,
-        60,
-        61,
-        62,
-        63,
-        64,
-        65,
-        66,
-        67,
-        68,
-        69,
-        70,
-        71,
-        72,
-        73,
-        74,
-        75,
-        76,
-        77,
-        78,
-        79,
-        80,
-        81,
-        82,
-        83,
-        84,
-        85,
-        86,
-        87,
-        88,
-        90,
-        91,
-        92,
-        93,
-        94,
-        95,
-        96,
-        97,
-        98,
-        99,
-        100,
-        101,
-        102,
-        103,
-        104,
-        105,
-        106
-      ]
-    }
-  },
   "composite-values": {
     "differences": [
       {
@@ -303,18 +192,6 @@
       }
     ]
   },
-  "comptime-pattern-scopes": {
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
-        11,
-        12,
-        13,
-        14,
-        15,
-        16
-      ]
-    }
-  },
   "constructor-named-like-qualified": {
     "unavailable": {
       "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
@@ -332,18 +209,6 @@
       ]
     }
   },
-  "control-flow-capture-identity": {
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
-        1,
-        2,
-        5,
-        6,
-        7,
-        8
-      ]
-    }
-  },
   "control-flow-local-lifetimes": {
     "unavailable": {
       "Solcore.Prove.Eval.Refusal.failed \"Yul: Solcore.Evm.Yul.Reason.duplicate (Solcore.Evm.Yul.Var.yul \\\"x\\\")\"": [
@@ -354,25 +219,8 @@
         23,
         25
       ],
-      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
-        5,
-        6,
-        7,
-        8,
-        9,
-        30,
-        31
-      ],
       "Solcore.Prove.Eval.Refusal.notCovered \"local without a value\"": [
         27
-      ]
-    }
-  },
-  "control-flow-scope-restoration": {
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
-        17,
-        18
       ]
     }
   },
@@ -662,18 +510,8 @@
       ]
     }
   },
-  "folded-match-scope": {
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
-        13
-      ]
-    }
-  },
   "function-value-conditional": {
     "unavailable": {
-      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
-        8
-      ],
       "Solcore.Prove.Eval.Refusal.notCovered \"literal outside a builtin integer type\"": [
         1,
         2,
@@ -758,14 +596,6 @@
       ]
     }
   },
-  "known-if-binding-order": {
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
-        5,
-        6
-      ]
-    }
-  },
   "loop-post-reachability": {
     "unavailable": {
       "Solcore.Prove.Eval.Refusal.notCovered \"local without a value\"": [
@@ -773,57 +603,6 @@
       ],
       "Solcore.Prove.Eval.Refusal.failed \"Yul: Solcore.Evm.Yul.Reason.unknownVar (Solcore.Evm.Yul.Var.source 1)\"": [
         21
-      ]
-    }
-  },
-  "loop-static-bindings": {
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
-        6,
-        7
-      ]
-    }
-  },
-  "mutable-pattern-bindings": {
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
-        22,
-        23,
-        24
-      ]
-    }
-  },
-  "returned-closure-assembly-capture": {
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
-        1,
-        2
-      ]
-    }
-  },
-  "returned-closure-assembly-substitution": {
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-      ]
-    }
-  },
-  "returned-closure-binding-collision": {
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
-        1,
-        2
       ]
     }
   },
@@ -1383,13 +1162,6 @@
         4,
         5,
         6
-      ]
-    }
-  },
-  "unchecked-scope": {
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.notCovered \"lambda\"": [
-        7
       ]
     }
   }
