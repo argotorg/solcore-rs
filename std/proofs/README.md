@@ -100,3 +100,5 @@ So are workshop-bonus's and workshop-demo-hooks' tokens, whose stored hook is
 `Calls` holds `gas`, `staticcall` and `ecrecover`, whose reply is the outside's answer to its
 STATICCALL (`ecrecoverReply`), tested on the playground's composition vaults in
 `tests/proofs/playground-vaults`.
+A mapping passed by its storage reference, `solcore_mapping`'s `Load`, is tested on extensions'
+token, with a `bool` leaf in its stored `Pausable`, in `tests/proofs/playground-extensions`.
