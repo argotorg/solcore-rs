@@ -109,3 +109,4 @@ token, with a `bool` leaf in its stored `Pausable`, in `tests/proofs/playground-
 Shifts by an amount type (`solcore_shifts_by`), `Typedef.abs` at a reference type (`solcore_word_abs`),
 `ABITuple` (`solcore_abi_tuple`) and `Eq`/`Ord` on sums and pairs (`solcore_sum_order`, `solcore_pair_eq`)
 are commands a project runs at its own types, as `StdProofsTest/TQ.lean` does.
+`Unsigned` holds `std.unsigned`'s laws at `uint8` to `uint128`, proved by its commands `solcore_unsigned_base`, `solcore_unsigned` and `solcore_unsigned_shifts` and tested in `tests/proofs/std-laws` (`TUnsigned`).
