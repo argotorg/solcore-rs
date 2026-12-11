@@ -104,3 +104,5 @@ STATICCALL (`ecrecoverReply`), tested on the playground's composition vaults in
 reentrancy vault, whose methods pass lambdas to its locks, in `tests/proofs/playground-reentrancy`.
 A mapping passed by its storage reference, `solcore_mapping`'s `Load`, is tested on extensions'
 token, with a `bool` leaf in its stored `Pausable`, in `tests/proofs/playground-extensions`.
+`Option<address>`'s derived laws, as mapping entries, are tested on mini-nft's MiniNFT in
+`tests/proofs/playground-mini-nft`.

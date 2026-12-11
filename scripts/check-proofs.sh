@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Check std's proofs, the std-laws, playground-token, playground-derived, playground-bonus-done,
-# playground-bonus, playground-demo-hooks, playground-vaults, playground-reentrancy and
-# playground-extensions tests and the two ERC20 example projects from clean copies.
+# playground-bonus, playground-demo-hooks, playground-vaults, playground-reentrancy,
+# playground-extensions and playground-mini-nft tests and the two ERC20 example projects from clean
+# copies.
 #
 # Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [--pinned] [solcore]
 #
@@ -483,6 +484,29 @@ check_playground_extensions() (
     echo "the playground-extensions project and its $count tests built"
 )
 
+# The method theorems of mini-nft's MiniNFT, a copy of its source, over its stored Option<address>
+# entries' derived laws.
+check_playground_mini_nft() (
+    echo 'Checking tests/proofs/playground-mini-nft'
+    project="$root/tests/proofs/playground-mini-nft"
+    scratch="$work/playground-mini-nft"
+    generated="$scratch/proofs/.solcore"
+    log="$scratch/prove.log"
+
+    export_clean "$project" "$scratch"
+    seed_copy "$generated/StdProofs"
+    TIMEFORMAT='clean solcore prove in tests/proofs/playground-mini-nft: %3R s'
+    time { prove || unexpected 'playground-mini-nft project failed'; }
+    check_std_copy
+    test -s "$scratch/proofs/.lake/build/lib/lean/Sol/Main.olean"
+    local test count=0
+    for test in "$project"/proofs/MiniNftTest/*.lean; do
+        test -s "$scratch/proofs/.lake/build/lib/lean/MiniNftTest/$(basename -- "$test" .lean).olean"
+        count=$((count + 1))
+    done
+    echo "the playground-mini-nft project and its $count tests built"
+)
+
 check_project() (
     project="$root/examples/$1"
     test_module=$2
@@ -559,6 +583,9 @@ cmp "$root/playground/src/examples/extensions/capped.sol" "$root/tests/proofs/pl
 cmp "$root/playground/src/examples/extensions/erc20core.sol" "$root/tests/proofs/playground-extensions/src/erc20core.sol"
 cmp "$root/playground/src/examples/extensions/ownable.sol" "$root/tests/proofs/playground-extensions/src/ownable.sol"
 cmp "$root/playground/src/examples/extensions/pausable.sol" "$root/tests/proofs/playground-extensions/src/pausable.sol"
+# And the playground-mini-nft project's.
+cmp "$root/playground/src/examples/mini-nft/MiniNFT.sol" "$root/tests/proofs/playground-mini-nft/src/MiniNFT.sol"
+cmp "$root/playground/src/examples/mini-nft/option.sol" "$root/tests/proofs/playground-mini-nft/src/option.sol"
 check_std
 check_std_laws
 check_playground_token
@@ -569,6 +596,7 @@ check_playground_demo_hooks
 check_playground_vaults
 check_playground_reentrancy
 check_playground_extensions
+check_playground_mini_nft
 check_project erc20-public Surface
 check_project erc20 Fallback
 echo "all proof checks passed in $((SECONDS - start)) s"
