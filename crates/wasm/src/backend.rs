@@ -8,7 +8,6 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sonatina_codegen::{EvmCompile, OptLevel};
 use vfs::AnalysisHost;
 
 /// The EVM version used for both compilation and execution.
@@ -94,26 +93,14 @@ fn compile_with_sonatina(
         None => sonatina::translate_hull_program(db, program),
     }
     .map_err(|error| format!("Sonatina translation failed: {error}"))?;
-    let artifacts = EvmCompile::new(module)
-        .with_opt_level(OptLevel::O0)
-        .compile()
-        .map_err(|errors| format!("EVM bytecode generation failed: {errors:?}"))?;
-    Ok(artifacts
+    let objects =
+        sonatina::compile_module_to_evm(module, None).map_err(|error| error.to_string())?;
+    Ok(objects
         .into_iter()
-        .map(|artifact| {
-            let mut code = ObjectCode {
-                name: artifact.object.0.to_string(),
-                init: Vec::new(),
-                runtime: Vec::new(),
-            };
-            for (name, section) in artifact.sections {
-                match name.0.as_str() {
-                    "init" => code.init = section.bytes,
-                    "runtime" => code.runtime = section.bytes,
-                    _ => {}
-                }
-            }
-            code
+        .map(|object| ObjectCode {
+            name: object.name,
+            init: object.init,
+            runtime: object.runtime,
         })
         .collect())
 }

@@ -3759,7 +3759,6 @@ dependencies = [
  "solcore-test-directives",
  "solcore-vfs",
  "solcore-yul",
- "sonatina-codegen",
  "wasm-bindgen",
 ]
 
