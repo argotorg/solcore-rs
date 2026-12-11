@@ -2,11 +2,24 @@ import StdProofs
 import Sol.Main
 
 /-! Lane N2's laws in use: the signed opcodes, std's checked signed arithmetic and
-`std.unchecked`. -/
+`std.unchecked`; and `std.signed`'s laws at `int16` and `int64`: std's generic `gt` runs on
+`int16`'s, and a few laws read at literal words (an overflowing sum, an arithmetic shift of a
+negative word, a dirty word in storage). -/
 
 namespace Solcore.Prove.StdProofsTest.TSigned
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
+open Solcore.Prove.Tactic (discharge evidenceDictionary)
+
+set_option quotPrecheck false
+local notation "I16" => TypeSystem.Ty.nominal Sol.Std.signed.int16.id []
+local notation "i64Ty" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.signed.int64.id)
+local notation "eqI16" => discharge Sol.Std.signed.«impl#Eq<int16>».signature [] []
+local notation "ordI16" => discharge Sol.Std.signed.«impl#Ord<int16>».signature [] [eqI16]
+
+-- std's generic `gt` runs on `int16`'s `Ord` law: signed order on the words' integers.
+solcore_derive Sol.Std.std.gt.definition as GtI16 at [I16] with evidenceDictionary [ordI16, eqI16]
+  | (a b : Word) => [i16Value a, i16Value b] yields (.ok (.bool (decide (signedInt b < signedInt a)))) leaving id
 
 /-- The word of `-128`, the least `int8`. -/
 private def m128 : Word := Word.ofNatModulo (2 ^ 256 - 128)
@@ -72,6 +85,33 @@ example (a : Word) (h : Heap) :
       (.error (.fault (.halted (.revert (panicBytes divisionCode))))) (panicState divisionCode h.evm) := by
   have run := uncheckedDivInt256_law ext a Word.zero h
   simpa [divCheckedResult, divCheckedState] using run
+
+-- `int16`'s `+`: `32767 + 1` does not fit and reverts with `Panic(0x11)`.
+example (h : Heap) :
+    CallOutcome (invokeBody p (I16Add.body p) [] [i16Value (Word.ofNatModulo 32767), i16Value (Word.ofNatModulo 1)]) h
+      (.error (.fault (.halted (.revert (panicBytes arithmeticCode))))) (panicState arithmeticCode h.evm) := by
+  have run := i16Add_law ext (Word.ofNatModulo 32767) (Word.ofNatModulo 1) h
+  have over : ¬ SAddFits (Word.ofNatModulo 32767) (Word.ofNatModulo 1) (signedMin 16) (signedMax 16) := by
+    decide
+  simpa [StdLaws.checkedResult, checkedState, over] using run
+
+-- `int64`'s `>>` is arithmetic: `-8 >> 1` is `-4`.
+example (h : Heap) :
+    CallOutcome (invokeBody p (I64ShrWord.body p) I64ShrWord.evidence
+      [i64Value (Word.ofNatModulo (2 ^ 256 - 8)), .word (Word.ofNatModulo 1)]) h
+      (.ok (i64Value (Word.ofNatModulo (2 ^ 256 - 4)))) h.evm := by
+  have run := i64ShrWord_law ext (Word.ofNatModulo (2 ^ 256 - 8)) (Word.ofNatModulo 1) h
+  rwa [show (Word.ofNatModulo (2 ^ 256 - 8)).shiftArithmeticRight (Word.ofNatModulo 1)
+    = Word.ofNatModulo (2 ^ 256 - 4) by decide] at run
+
+-- `int64`'s load reverts with `DirtyHigherBitsForInteger()` on a slot holding `2^63`, which is
+-- not its own sign extension from 64 bits.
+example (k : Word) (h : Heap) (slot : h.evm.storage k = Word.ofNatModulo (2 ^ 63)) :
+    CallOutcome (invokeBody p (I64Load.body p) [] [storedAt i64Ty k]) h
+      (.error (.fault (.halted (.revert (errorBytes dirtyInteger))))) (errorState dirtyInteger h.evm) := by
+  have run := i64Load_law ext k h
+  have dirty : ¬ I64Clean (Word.ofNatModulo (2 ^ 63)) := by decide
+  simpa [guardedResult, guardedState, slot, dirty] using run
 end
 
 end Solcore.Prove.StdProofsTest.TSigned
