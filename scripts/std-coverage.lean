@@ -5,8 +5,9 @@ open Lean Elab Command
 
 A law is a theorem declared in a `StdProofs` module whose conclusion, under its binders and
 `let`s, is an outcome of `Solcore.Prove` (`CallOutcome`, `Returns`, `Reverts`, `EntryReturns`, …).
-Its bodies are the `Sol.Std.….definition` constants its statement reaches through the definitions
-of std's proofs (prepared labels such as `UintAdd.body`), or their `.id`. The helper equations that
+Its bodies are the `Sol.Std.….definition` constants its conclusion reaches through the definitions
+of std's proofs (prepared labels such as `UintAdd.body`), or their `.id`; a body that only a
+premise names does not count. The helper equations that
 `solcore_prepare` generates conclude with `Eq` and do not count. `scripts/std-coverage.py` reads
 the output; `scripts/check-proofs.sh` runs both in std's proofs. -/
 
@@ -55,6 +56,10 @@ partial def stripLets (e : Expr) : Expr :=
 def conclusionHead (type : Expr) : MetaM (Option Name) :=
   Meta.forallTelescope type fun _ body => pure (stripLets body).getAppFn.constName?
 
+/-- The constants of a statement's conclusion, under its binders and `let`s. -/
+def conclusionConstants (type : Expr) : MetaM (Array Name) :=
+  Meta.forallTelescope type fun _ body => pure (stripLets body).getUsedConstants
+
 def isOutcome (head : Option Name) : Bool :=
   match head with
   | some h => (`Solcore.Prove).isPrefixOf h
@@ -72,7 +77,7 @@ open StdCoverage in
   for (n, ci) in env.constants.map₁.toList do
     unless ci matches .thmInfo _ do continue
     if n.isInternalDetail || !inStdProofs env n then continue
-    let found := bodies env ci.type.getUsedConstants 4
+    let found := bodies env (← liftCoreM <| Meta.MetaM.run' <| conclusionConstants ci.type) 4
     if found.isEmpty then continue
     unless isOutcome (← liftCoreM <| Meta.MetaM.run' <| conclusionHead ci.type) do continue
     for b in found.toList do
