@@ -52,6 +52,14 @@ solcore-rs `std/proofs/StdProofs/Clear.lean` is the example to copy.
 
 `read_prefix` and `write_prefix` read and write a local below any append of cells.
 
+A loop that writes several locals states its result and invariant with
+`written cells [(l₁, c₁), …, (lₙ, cₙ)]` (`cells` with each `lᵢ` set to `cᵢ`, the indices
+distinct) instead of `cells.set l c`, and its premises add that the written indices differ from
+each other and from the read ones. Rounds use `read_written`, `write_written` (a write keeps the
+list's order, through `updateAt`), `getElem?_written_cons` and `getElem_written_cons` with the
+distinct-index facts; at the use site, `solcore_step A at p [List.set, written]`. `clearLoop_written`
+in `Tactic/Test/Loop.lean` is the one-local case.
+
 How to use, in a body's law (as `clearSlots_law` in `Clear.lean`):
 
 ```lean

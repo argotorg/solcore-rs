@@ -134,6 +134,75 @@ theorem write_set (cells tail : List Cell) (s : Evm.State) (i j : Nat) (c : Cell
       (cells.set j c)[i]?.map (fun prev => ⟨(cells.set j c).set i {prev with value := v} ++ tail, s⟩) :=
   write_prefix _ _ _ _ _ (by simpa using bound)
 
+/-! ### A loop that writes several locals
+
+`written cells [(l₁, c₁), …, (lₙ, cₙ)]` is `cells` with cell `cᵢ` at each index `lᵢ` (indices
+that differ). A round reads and writes its frame through `read_written` and `write_written`; a
+write at `lᵢ` replaces `cᵢ` in place (`set_written`, `updateAt`), so the list keeps its order and
+the next heap matches the invariant's. The `if`s that `updateAt` and `getElem?_written_cons`
+leave close by the law's premises that the indices differ, passed as facts. -/
+
+/-- `cells` with cell `c` at index `l` for each `(l, c)` of `writes`. -/
+def written (cells : List Cell) : List (Nat × Cell) → List Cell
+  | [] => cells
+  | (l, c) :: rest => (written cells rest).set l c
+
+/-- `writes` with the cell at index `l` replaced by `c`, in place; at the end if `l` is new. -/
+def updateAt (l : Nat) (c : Cell) : List (Nat × Cell) → List (Nat × Cell)
+  | [] => [(l, c)]
+  | (l', c') :: rest => if l' = l then (l', c) :: rest else (l', c') :: updateAt l c rest
+
+@[simp] theorem written_nil (cells : List Cell) : written cells [] = cells := rfl
+
+@[simp] theorem length_written (cells : List Cell) (writes : List (Nat × Cell)) :
+    (written cells writes).length = cells.length := by
+  induction writes with
+  | nil => rfl
+  | cons w rest more => simp [written, more]
+
+@[simp] theorem updateAt_nil (l : Nat) (c : Cell) : updateAt l c [] = [(l, c)] := rfl
+
+@[simp] theorem updateAt_cons (l l' : Nat) (c c' : Cell) (rest : List (Nat × Cell)) :
+    updateAt l c ((l', c') :: rest) = if l' = l then (l', c) :: rest else (l', c') :: updateAt l c rest :=
+  rfl
+
+theorem getElem?_written_cons (cells : List Cell) (l i : Nat) (c : Cell)
+    (rest : List (Nat × Cell)) (bound : l < cells.length) :
+    (written cells ((l, c) :: rest))[i]? = if l = i then some c else (written cells rest)[i]? := by
+  simp only [written, List.getElem?_set, length_written, bound, if_true]
+
+/-- `getElem?_written_cons` in the form `simp` reaches when it knows the index's bound. -/
+theorem getElem_written_cons (cells : List Cell) (l i : Nat) (c : Cell)
+    (rest : List (Nat × Cell)) (inside : i < (written cells ((l, c) :: rest)).length) :
+    (written cells ((l, c) :: rest))[i] =
+      if l = i then c else (written cells rest)[i]'(by simpa using inside) := by
+  simp only [written, List.getElem_set]
+
+theorem set_written (cells : List Cell) (writes : List (Nat × Cell)) (l : Nat) (c : Cell) :
+    (written cells writes).set l c = written cells (updateAt l c writes) := by
+  induction writes with
+  | nil => rfl
+  | cons w rest more =>
+    obtain ⟨l', c'⟩ := w
+    by_cases same : l' = l
+    · subst same; simp [written, updateAt]
+    · simp only [written, updateAt, same, if_false]
+      rw [List.set_comm _ _ same, more]
+
+/-- A frame's local inside a round, whose heap is the written cells followed by callee cells. -/
+theorem read_written (cells tail : List Cell) (writes : List (Nat × Cell)) (s : Evm.State)
+    (i : Nat) (bound : i < cells.length) :
+    readCell? ⟨written cells writes ++ tail, s⟩ ⟨i⟩ = (written cells writes)[i]? :=
+  read_prefix _ _ _ _ (by simpa using bound)
+
+theorem write_written (cells tail : List Cell) (writes : List (Nat × Cell)) (s : Evm.State)
+    (i : Nat) (v : Option Value) (bound : i < cells.length) :
+    writeValue? ⟨written cells writes ++ tail, s⟩ ⟨i⟩ v =
+      (written cells writes)[i]?.map (fun prev =>
+        ⟨written cells (updateAt i {prev with value := v} writes) ++ tail, s⟩) := by
+  rw [write_prefix _ _ _ _ _ (by simpa using bound)]
+  simp only [set_written]
+
 /-- A law's read premise gives the index's bound and the cell, the two forms `simp` meets. -/
 theorem bound_of_at {cells : List Cell} {l : Nat} {c : Cell} (found : cells[l]? = some c) :
     l < cells.length :=
