@@ -93,3 +93,4 @@ import StdProofs.StorageArrayLoops
 import StdProofs.Rval
 import StdProofs.MemoryNested
 import StdProofs.ToArray
+import StdProofs.ConcatBytes32
