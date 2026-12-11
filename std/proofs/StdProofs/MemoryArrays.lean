@@ -38,7 +38,8 @@ theorem memRef_constructed (t : TypeSystem.Ty) (a : Word) :
     storageRef Sol.Std.std.memref.id t a = .constructed ⟨⟨Sol.Std.std.memref.id, 0⟩,
       [(⟨Sol.Std.std.memref.id, 0⟩, t)], [.word], TypeSystem.Ty.nominal Sol.Std.std.memref.id [t]⟩ [.word a] := rfl
 
-/-- An index check's outcome: `v` inside the array, else `Panic(0x32)`. -/
+/-- An index check's outcome: `v` inside the array, else `Panic(0x32)` (`boundsCode`, the code of
+`out_of_bounds`). -/
 def indexResult (inside : Bool) (v : Value) : Except Stop Value :=
   if inside then .ok v else .error (.fault (.halted (.revert (panicBytes boundsCode))))
 /-- An index check's state: `t` inside the array, else the panic over `s`, the state of the check. -/
@@ -81,39 +82,6 @@ solcore_data memTypedefUint : TraitEvidence := discharge Sol.Std.std.«impl#Type
 evidence `td`), indexed by `uint256`. The `T` in each name tells the instances apart: `MemGetT`
 and `memGetT_law`, and so on. -/
 syntax "solcore_memory_array " ident " at " term " using " term " with " term : command
-
-/-! The helpers the array bodies call, proved here for this file's runs only: their own laws
-belong to std's word helpers. -/
-
-solcore_prepare Sol.Std.std.out_of_bounds.definition as MemOutOfBounds
-solcore_prepare Sol.Std.std.mulWord.definition as MemMulWord
-solcore_prepare Sol.Std.std.«impl#Mul<word>».mul.definition as MemTimesWord
-solcore_prepare Sol.Std.std.«impl#Div<word>».div.definition as MemDivWord
-
-section
-variable {p : Program} (ext : Sol.Std.program.Extends p)
-include ext
-
-theorem memOutOfBounds_law (h : Heap) :
-    CallOutcome (applyFunction p MemOutOfBounds.instantiation [] []) h
-      (.error (.fault (.halted (.revert (panicBytes boundsCode))))) (panicState boundsCode h.evm) := by
-  solcore_run MemOutOfBounds [boundsCode]
-
-theorem memMulWord_law (x y : Word) (h : Heap) :
-    CallOutcome (applyFunction p MemMulWord.instantiation [] [.word x, .word y]) h (.ok (.word (x.mul y))) h.evm := by
-  solcore_run MemMulWord
-
-theorem memTimesWord_law (x y : Word) (h : Heap) :
-    CallOutcome (invokeBody p (MemTimesWord.body p) [] [.word x, .word y]) h (.ok (.word (x.mul y))) h.evm := by
-  have m := memMulWord_law ext x y
-  solcore_run MemTimesWord
-
-theorem memDivWord_law (x y : Word) (h : Heap) :
-    CallOutcome (invokeBody p (MemDivWord.body p) [] [.word x, .word y]) h (.ok (.word (x.udiv y))) h.evm := by
-  solcore_run MemDivWord
-end
-
-attribute [local solcore_law] memOutOfBounds_law memTimesWord_law memDivWord_law
 
 /-- The names `solcore_memory_array T` gives: the prepared bodies `MemLookupT`, …, their laws
 `memLookupT_law`, …. -/
