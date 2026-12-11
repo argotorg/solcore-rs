@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check std's proofs, the std-laws, playground-token, playground-derived, playground-bonus-done,
-# playground-bonus, playground-demo-hooks, playground-vaults and playground-reentrancy tests and the
-# two ERC20 example projects from clean copies.
+# playground-bonus, playground-demo-hooks, playground-vaults, playground-reentrancy and
+# playground-extensions tests and the two ERC20 example projects from clean copies.
 #
 # Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [--pinned] [solcore]
 #
@@ -460,6 +460,29 @@ check_playground_reentrancy() (
     echo "the playground-reentrancy project and its $count tests built"
 )
 
+# The method theorems of extensions' token, copies of its five sources, over its stored data types'
+# derived storage impls and the balances' mapping passed by its storage reference.
+check_playground_extensions() (
+    echo 'Checking tests/proofs/playground-extensions'
+    project="$root/tests/proofs/playground-extensions"
+    scratch="$work/playground-extensions"
+    generated="$scratch/proofs/.solcore"
+    log="$scratch/prove.log"
+
+    export_clean "$project" "$scratch"
+    seed_copy "$generated/StdProofs"
+    TIMEFORMAT='clean solcore prove in tests/proofs/playground-extensions: %3R s'
+    time { prove || unexpected 'playground-extensions project failed'; }
+    check_std_copy
+    test -s "$scratch/proofs/.lake/build/lib/lean/Sol/Main.olean"
+    local test count=0
+    for test in "$project"/proofs/ExtensionsTest/*.lean; do
+        test -s "$scratch/proofs/.lake/build/lib/lean/ExtensionsTest/$(basename -- "$test" .lean).olean"
+        count=$((count + 1))
+    done
+    echo "the playground-extensions project and its $count tests built"
+)
+
 check_project() (
     project="$root/examples/$1"
     test_module=$2
@@ -530,6 +553,12 @@ cmp "$root/playground/src/examples/composition/engine.sol" "$root/tests/proofs/p
 # And the playground-reentrancy project's.
 cmp "$root/playground/src/examples/reentrancy/Vault.sol" "$root/tests/proofs/playground-reentrancy/src/Vault.sol"
 cmp "$root/playground/src/examples/reentrancy/reentrancy.sol" "$root/tests/proofs/playground-reentrancy/src/reentrancy.sol"
+# And the playground-extensions project's.
+cmp "$root/playground/src/examples/extensions/Token.sol" "$root/tests/proofs/playground-extensions/src/Token.sol"
+cmp "$root/playground/src/examples/extensions/capped.sol" "$root/tests/proofs/playground-extensions/src/capped.sol"
+cmp "$root/playground/src/examples/extensions/erc20core.sol" "$root/tests/proofs/playground-extensions/src/erc20core.sol"
+cmp "$root/playground/src/examples/extensions/ownable.sol" "$root/tests/proofs/playground-extensions/src/ownable.sol"
+cmp "$root/playground/src/examples/extensions/pausable.sol" "$root/tests/proofs/playground-extensions/src/pausable.sol"
 check_std
 check_std_laws
 check_playground_token
@@ -539,6 +568,7 @@ check_playground_bonus
 check_playground_demo_hooks
 check_playground_vaults
 check_playground_reentrancy
+check_playground_extensions
 check_project erc20-public Surface
 check_project erc20 Fallback
 echo "all proof checks passed in $((SECONDS - start)) s"

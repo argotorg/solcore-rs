@@ -102,3 +102,5 @@ STATICCALL (`ecrecoverReply`), tested on the playground's composition vaults in
 `tests/proofs/playground-vaults`.
 `Invoke`'s `invokable0.invoke` on a closure, at unit and `uint256`, is tested on the playground's
 reentrancy vault, whose methods pass lambdas to its locks, in `tests/proofs/playground-reentrancy`.
+A mapping passed by its storage reference, `solcore_mapping`'s `Load`, is tested on extensions'
+token, with a `bool` leaf in its stored `Pausable`, in `tests/proofs/playground-extensions`.
