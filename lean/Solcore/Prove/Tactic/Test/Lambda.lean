@@ -1,0 +1,135 @@
+import Solcore.Prove.Tactic.Test.Fixture
+
+/-! Lambdas and closures, on the tactic tests' std.
+
+`fixtures/lambdas/lambda.sol` is the library `lambdas` (a second library `main` would not load
+beside the fixture's). The compiler refuses to call a local closure, so a closure is applied
+through a parameter of function type, which calls the prelude's `invoke` with the closure. The
+laws below carry a closure's own outcome through `invoke` and through `apply1`, `run0` and
+`call0`; then a body that makes a lambda and passes it runs by one `solcore_run` on its prepared
+facts: `addTo`'s closure has a parameter and captures an argument, `storeLater`'s returns unit,
+and `copyOnCall` calls one closure twice, each call on its own copy of the captured local. To
+regenerate, run the pinned compiler in `fixtures/`:
+`solcore --std-root base --lib lambdas=lambdas --emit-sail -o OUT lambdas.sol`; copy
+`OUT/lambdas.sail.json` to `lambdas.sail.json` and update the hash below. -/
+
+solcore_load_project Sol.TestLambda from "fixtures/lambdas.sail.json"
+  hash "1ce49f0759b393222293c89f9feae970ed0750f691fb63b9d1d4e0f05964fbb4"
+
+namespace Solcore.Prove.Tactic.Test.Lambda
+open Fixture Frontend SourceInference SourceSemantics Dynamic Eval
+open Core (Word)
+
+solcore_prepare Sol.TestLambda.lambda.apply1.definition as Apply1
+solcore_prepare Sol.TestLambda.lambda.run0.definition as Run0
+solcore_prepare Sol.TestLambda.lambda.call0.definition as Call0
+solcore_prepare Sol.TestLambda.lambda.addTo.definition as AddTo
+solcore_prepare Sol.TestLambda.lambda.storeLater.definition as StoreLater
+solcore_prepare Sol.TestLambda.lambda.copyOnCall.definition as CopyOnCall
+solcore_prepare Sol.Prelude.invokable0.invoke.definition as InvokeUnit in Sol.TestStd.program
+  at [.unit]
+solcore_prepare Sol.Prelude.invokable0.invoke.definition as InvokeNone in Sol.TestStd.program
+  at [.word]
+
+/-- A cell that holds a value. -/
+local macro "cell " t:term:max v:term:max : term => `(({ type := $t, value := some $v } : Cell))
+
+variable {p : Program} (ext : Sol.TestLambda.program.Extends p)
+include ext
+
+/-! ## A closure's outcome through `invoke` and the functions that call their parameter -/
+
+theorem invokeWord_closure (fn : Closure) (x : Word) (h : Heap) :
+    (invokeBody p (InvokeWord.body p) [] [.closure fn, .word x]).outcome h =
+      (closureStep evalFunctionStatements p fn [.word x]).outcome
+        ⟨h.cells ++ [cell (.function .word .word) (.closure fn), cell .word (.word x)], h.evm⟩ := by
+  solcore_run InvokeWord
+  generalize (closureStep evalFunctionStatements p fn [.word x]).outcome _ = o
+  rcases o with _ | ⟨_ | _, _⟩ <;> rfl
+
+theorem invokeUnit_closure (fn : Closure) (h : Heap) :
+    (invokeBody p (InvokeUnit.body p) [] [.closure fn, .unit]).outcome h =
+      (closureStep evalFunctionStatements p fn []).outcome
+        ⟨h.cells ++ [cell (.function .unit .unit) (.closure fn), cell .unit .unit], h.evm⟩ := by
+  solcore_run InvokeUnit
+  generalize (closureStep evalFunctionStatements p fn []).outcome _ = o
+  rcases o with _ | ⟨_ | _, _⟩ <;> rfl
+
+theorem invokeNone_closure (fn : Closure) (h : Heap) :
+    (invokeBody p (InvokeNone.body p) [] [.closure fn, .unit]).outcome h =
+      (closureStep evalFunctionStatements p fn []).outcome
+        ⟨h.cells ++ [cell (.function .unit .word) (.closure fn), cell .unit .unit], h.evm⟩ := by
+  solcore_run InvokeNone
+  generalize (closureStep evalFunctionStatements p fn []).outcome _ = o
+  rcases o with _ | ⟨_ | _, _⟩ <;> rfl
+
+theorem apply1_closure (fn : Closure) (x : Word) (h : Heap) :
+    (applyFunction p Apply1.instantiation [] [.closure fn, .word x]).outcome h =
+      (closureStep evalFunctionStatements p fn [.word x]).outcome
+        ⟨h.cells ++ [cell (.function .word .word) (.closure fn), cell .word (.word x),
+          cell (.function .word .word) (.closure fn), cell .word (.word x)], h.evm⟩ := by
+  have invoked := invokeWord_closure ext
+  solcore_run Apply1
+  generalize (closureStep evalFunctionStatements p fn [.word x]).outcome _ = o
+  rcases o with _ | ⟨_ | _, _⟩ <;> rfl
+
+/-- `run0` falls through, so it returns unit whatever unit value the closure returns. -/
+theorem run0_closure (fn : Closure) (h : Heap) :
+    (applyFunction p Run0.instantiation [] [.closure fn]).outcome h =
+      match (closureStep evalFunctionStatements p fn []).outcome
+          ⟨h.cells ++ [cell (.function .unit .unit) (.closure fn),
+            cell (.function .unit .unit) (.closure fn), cell .unit .unit], h.evm⟩ with
+      | some (.ok _, k) => some (.ok .unit, k)
+      | other => other := by
+  have invoked := invokeUnit_closure ext
+  solcore_run Run0
+  generalize (closureStep evalFunctionStatements p fn []).outcome _ = o
+  rcases o with _ | ⟨_ | _, _⟩ <;> rfl
+
+theorem call0_closure (fn : Closure) (h : Heap) :
+    (applyFunction p Call0.instantiation [] [.closure fn]).outcome h =
+      (closureStep evalFunctionStatements p fn []).outcome
+        ⟨h.cells ++ [cell (.function .unit .word) (.closure fn),
+          cell (.function .unit .word) (.closure fn), cell .unit .unit], h.evm⟩ := by
+  have invoked := invokeNone_closure ext
+  solcore_run Call0
+  generalize (closureStep evalFunctionStatements p fn []).outcome _ = o
+  rcases o with _ | ⟨_ | _, _⟩ <;> rfl
+
+/-! ## Bodies that make a lambda, each by one `solcore_run` -/
+
+/-- A closure with a parameter, which captures the argument `x`. -/
+theorem addTo_law (x : Word) (h : Heap) :
+    CallOutcome (applyFunction p AddTo.instantiation [] [.word x]) h
+      (.ok (.word (x.add (Word.ofNatModulo 1)))) h.evm := by
+  have applied := apply1_closure ext
+  solcore_run AddTo
+
+/-- A closure that returns unit: its body falls through. -/
+theorem storeLater_law (k v : Word) (h : Heap) :
+    CallOutcome (applyFunction p StoreLater.instantiation [] [.word k, .word v]) h
+      (.ok (.word v)) (Evm.sstore k v h.evm) := by
+  have applied := run0_closure ext
+  solcore_run StoreLater
+  exact Evm.sload_sstore_same k v h.evm
+
+/-- A closure copies the captured local when it is made and again at each call, so both calls
+see `x` and the caller's local stays `x`. -/
+theorem copyOnCall_law (x : Word) (h : Heap) :
+    CallOutcome (applyFunction p CopyOnCall.instantiation [] [.word x]) h
+      (.ok (.word (((x.add (Word.ofNatModulo 1)).add (x.add (Word.ofNatModulo 1))).add x)))
+      h.evm := by
+  have applied := call0_closure ext
+  solcore_run CopyOnCall
+
+#print axioms invokeWord_closure
+#print axioms invokeUnit_closure
+#print axioms invokeNone_closure
+#print axioms apply1_closure
+#print axioms run0_closure
+#print axioms call0_closure
+#print axioms addTo_law
+#print axioms storeLater_law
+#print axioms copyOnCall_law
+
+end Solcore.Prove.Tactic.Test.Lambda
