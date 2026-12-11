@@ -10,8 +10,7 @@ pragma solcore;
 // - std_word_correctness.sol: tests/e2e/std-word-correctness/main.sol;
 // - unchecked_scope.sol: tests/e2e/unchecked-scope/main.sol;
 // - msg_context.sol: tests/e2e/msg-context/main.sol;
-// - persistent_storage.sol: tests/e2e/persistent-storage/main.sol.
-// - basic.sol: tests/e2e/basic/main.sol.
+// - persistent_storage.sol: tests/e2e/persistent-storage/main.sol;
 // - hashes.sol: tests/e2e/hashes/main.sol;
 // - ecrecover.sol: tests/e2e/ecrecover/main.sol;
 // - eip712.sol: tests/e2e/eip712/main.sol;
@@ -22,7 +21,7 @@ pragma solcore;
 // - nonpayable_ctor.sol: tests/e2e/nonpayable-ctor/main.sol;
 // - fallback_e2e.sol: tests/e2e/fallback/main.sol;
 // - ownable.sol: tests/e2e/ownable/main.sol;
-// - evm_word_boundaries.sol: tests/e2e/evm-word-boundaries/main.sol;
+// - evm_word_boundaries.sol: tests/e2e/evm-word-boundaries/main.sol.
 
 import checked_arith;
 import shift_operators;
