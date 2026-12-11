@@ -101,6 +101,15 @@ private def localLaws : TacticM (Array (TSyntax ``Parser.Tactic.simpLemma)) := w
       laws := laws.push (← `(Parser.Tactic.simpLemma| $term:term))
   return laws
 
+/-- `cfg` with `-implicitDefEqProofs` first, so that a rewrite by an `rfl` law keeps the law as
+its proof. Without it the kernel checks each such step by unfolding both sides, and a run's states
+through storage writes at hashed slots took it minutes. -/
+private def withExplicitRfl (cfg : TSyntax ``Parser.Tactic.optConfig) :
+    TSyntax ``Parser.Tactic.optConfig :=
+  let item := mkNode ``Parser.Tactic.configItem
+    #[mkNode ``Parser.Tactic.negConfigItem #[mkAtom "-", mkIdent `implicitDefEqProofs]]
+  ⟨cfg.raw.setArg 0 (mkNullNode (#[item] ++ cfg.raw[0].getArgs))⟩
+
 /-- Open the requested body once and run its nodes with the registered callee laws. -/
 syntax "solcore_run " Parser.Tactic.optConfig ident (" [" Parser.Tactic.simpLemma,* "]")? : tactic
 
@@ -125,6 +134,7 @@ elab_rules : tactic
       let inst ← token `instance_eq
       evalTactic (← `(tactic| try rw [applyFunction_of_instance $inst]))
     evalTactic (← `(tactic| rw [invokeBody_of_facts $covers $roots $params]))
+    let cfg := withExplicitRfl cfg
     evalTactic (← `(tactic| simp $cfg:optConfig (disch := first | assumption | exact $(atP.extension):term | solcore_extension | decide)
       [solcore_eval, solcore_law, $facts,*, $more,*] <;> try rfl))
     if observed then evalTactic (← `(tactic| all_goals try simp [$hs:ident]))
@@ -138,7 +148,8 @@ elab_rules : tactic
     let atP ← atProgram alias p
     let facts ← atP.entry.rules.mapM (simpRule atP)
     let more := (← localLaws) ++ (extra.map (·.getElems) |>.getD #[])
-    evalTactic (← `(tactic| simp (disch := first | assumption | exact $(atP.extension):term | solcore_extension | decide)
+    let cfg := withExplicitRfl ⟨mkNode ``Parser.Tactic.optConfig #[mkNullNode]⟩
+    evalTactic (← `(tactic| simp $cfg:optConfig (disch := first | assumption | exact $(atP.extension):term | solcore_extension | decide)
       [solcore_eval, solcore_law, $facts,*, $more,*] <;> try rfl))
 
 /-- Project a registered outcome law to a public result without opening the body again. -/
