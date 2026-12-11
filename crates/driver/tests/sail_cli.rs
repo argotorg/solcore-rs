@@ -914,14 +914,35 @@ function spelling() returns (string) { return MethodFields.methodFields(@Choice)
         .iter()
         .find(|f| f["name"] == "main:main.spelling")
         .unwrap();
+    // The compiler's derived `MethodFields<Choice>` is the generated impl
+    // `Choice.impl#MethodFields`, whose one assumption is `MethodFields` of
+    // Choice's field shape and whose `methodFields` spells that shape.
     let evidence = &spelling["body"][0]["value"]["callee"]["evidence"];
-    assert_eq!(evidence["derived"], "MethodFields");
+    assert_eq!(evidence["impl"], "main:types.Choice.impl#MethodFields");
+    assert_eq!(evidence["tyArgs"], serde_json::json!([]));
+    let derived = sail_impl(&main, "main:types.Choice.impl#MethodFields");
     assert_eq!(
-        evidence["pred"],
+        derived["head"],
         serde_json::json!({
             "trait":"std:dispatch.MethodFields", "main":{"adt":"main:types.Choice","args":[]}, "args":[]
         })
     );
+    assert_eq!(
+        derived["origin"]["generated"],
+        serde_json::json!({"kind": "DerivedMethodFields", "from": "main:types.Choice"})
+    );
+    let method = sail_function(&main, "main:types.Choice.impl#MethodFields.methodFields");
+    let delegated = &method["body"][0]["value"];
+    assert_eq!(delegated["callee"]["method"], "methodFields");
+    assert_eq!(
+        delegated["callee"]["evidence"],
+        serde_json::json!({"given": 0})
+    );
+    assert_eq!(
+        derived["preds"][0]["main"],
+        delegated["args"][0]["ty"]["args"][0]
+    );
+    check_sail_documents(&docs, None);
     let shape = &evidence["sub"][0];
     assert_eq!(shape["impl"], "std:dispatch.impl#MethodFields<sum($0,$1)>");
     assert_eq!(
@@ -930,6 +951,238 @@ function spelling() returns (string) { return MethodFields.methodFields(@Choice)
             {"builtin":"unit"}, {"adt":"std:dispatch.TupleValue","args":[{"builtin":"unit"}]}
         ])
     );
+}
+
+#[test]
+fn derived_abi_codecs_of_a_one_constructor_adt_are_generated_impls() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        "pragma solcore;
+import * from std;
+import * from std.Generic;
+import * from std.ABIGeneric;
+type U = ();
+enum Row { Row(uint256, U) }
+function size() returns (word) { return ABIAttribs.headSize(@Row); }
+function read(d: ABIDecoder<Row, CalldataWordReader>) returns (Row) { return ABIDecode.decode(d, 0); }
+",
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    // The compiler's derived `ABIAttribs<Row>` and `ABIDecode<ABIDecoder<Row, r>, Row>`
+    // are generated impls; a body's evidence names them, with the reader as the
+    // decoder impl's last type argument.
+    let size = sail_function(&main, "main:main.size");
+    assert_eq!(
+        size["body"][0]["value"]["callee"]["evidence"],
+        serde_json::json!({"impl": "main:main.Row.impl#AbiAttribs", "tyArgs": [], "sub": []})
+    );
+    let read = sail_function(&main, "main:main.read");
+    let evidence = &read["body"][0]["value"]["callee"]["evidence"];
+    assert_eq!(evidence["impl"], "main:main.Row.impl#AbiDecode");
+    assert_eq!(
+        evidence["tyArgs"],
+        serde_json::json!([{"adt": "std:std.CalldataWordReader", "args": []}])
+    );
+    let attribs = sail_impl(&main, "main:main.Row.impl#AbiAttribs");
+    assert_eq!(
+        attribs["origin"]["generated"],
+        serde_json::json!({"kind": "DerivedAbiAttribs", "from": "main:main.Row"})
+    );
+    let decode = sail_impl(&main, "main:main.Row.impl#AbiDecode");
+    assert_eq!(decode["typeParams"], serde_json::json!(["reader"]));
+    assert_eq!(decode["preds"][0]["trait"], "std:std.WordReader");
+    // headSize and isStatic are the representation's, `(uint256, ())`.
+    for method in ["headSize", "isStatic"] {
+        let body =
+            &sail_function(&main, &format!("main:main.Row.impl#AbiAttribs.{method}"))["body"];
+        let delegated = &body[0]["value"];
+        assert_eq!(delegated["callee"]["method"], method);
+        assert_eq!(
+            delegated["args"][0]["ty"]["args"][0],
+            serde_json::json!({"pair": [{"adt": "std:std.uint256", "args": []}, {"builtin": "unit"}]})
+        );
+    }
+    // decode is Generic.to of the representation's decode at the same reader.
+    let body = &sail_function(&main, "main:main.Row.impl#AbiDecode.decode")["body"];
+    let arm = &body[0]["arms"][0];
+    assert_eq!(arm["pats"][0]["name"], "ABIDecoder");
+    let to = &arm["body"][0]["value"];
+    assert_eq!(to["callee"]["trait"], "std:Generic.Generic");
+    assert_eq!(to["callee"]["method"], "to");
+    let inner = &to["args"][0];
+    assert_eq!(inner["callee"]["method"], "decode");
+    assert_eq!(inner["args"][0]["callee"]["name"], "ABIDecoder");
+    assert_eq!(inner["args"][1]["k"], "param");
+    check_sail_documents(&docs, None);
+}
+
+#[test]
+fn derived_abi_attribs_of_a_sum_are_the_variant_codecs() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        "pragma solcore;
+import * from std;
+import * from std.dispatch;
+import * from std.Generic;
+import * from std.ABIGeneric;
+enum Choice { Small(uint256), Blob(memory<bytes>) }
+function size() returns (word) { return ABIAttribs.headSize(@Choice); }
+",
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    let size = sail_function(&main, "main:main.size");
+    assert_eq!(
+        size["body"][0]["value"]["callee"]["evidence"],
+        serde_json::json!({"impl": "main:main.Choice.impl#AbiAttribs", "tyArgs": [], "sub": []})
+    );
+    // isStatic is `and` of the payloads' isStatic, in constructor order.
+    let is_static = &sail_function(&main, "main:main.Choice.impl#AbiAttribs.isStatic")["body"][0];
+    let and = &is_static["value"];
+    assert_eq!(and["callee"]["name"], "std:std.and");
+    let payload = |call: &Value| call["args"][0]["ty"]["args"][0].clone();
+    assert_eq!(
+        payload(&and["args"][0]),
+        serde_json::json!({"adt": "std:std.uint256", "args": []})
+    );
+    assert_eq!(
+        payload(&and["args"][1]),
+        serde_json::json!({"adt": "std:std.memory", "args": [{"adt": "std:std.bytes", "args": []}]})
+    );
+    // headSize is 32 + the widest payload head when static, else 32.
+    let head = &sail_function(&main, "main:main.Choice.impl#AbiAttribs.headSize")["body"][0];
+    assert_eq!(head["k"], "if");
+    assert_eq!(head["cond"], *and);
+    let inner = &head["then"][0]["value"];
+    assert_eq!(inner["callee"]["trait"], "std:std.Add");
+    assert_eq!(inner["args"][0]["int"], "32");
+    assert_eq!(inner["args"][1]["callee"]["name"], "std:std.maxWord");
+    assert_eq!(head["else"][0]["value"]["int"], "32");
+    check_sail_documents(&docs, None);
+}
+
+#[test]
+fn derived_abi_encode_of_a_sum_frames_each_constructor_with_its_tag() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        "pragma solcore;
+import * from std;
+import * from std.dispatch;
+import * from std.Generic;
+import * from std.ABIGeneric;
+enum Choice { Small(uint256), Pair(uint256, bool) }
+function enc(c: Choice, p: word) returns (word) { return ABIEncode.encodeInto(c, p, 0, p); }
+",
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    let enc = sail_function(&main, "main:main.enc");
+    assert_eq!(
+        enc["body"][0]["value"]["callee"]["evidence"],
+        serde_json::json!({"impl": "main:main.Choice.impl#AbiEncode", "tyArgs": [], "sub": []})
+    );
+    let encode = sail_impl(&main, "main:main.Choice.impl#AbiEncode");
+    assert_eq!(
+        encode["origin"]["generated"],
+        serde_json::json!({"kind": "DerivedAbiEncode", "from": "main:main.Choice"})
+    );
+    // encodeInto matches the constructor and frames its fields' product with
+    // the tag keccakLit("C(" + sigStr(@rep) + ")").
+    let body = &sail_function(&main, "main:main.Choice.impl#AbiEncode.encodeInto")["body"][0];
+    assert_eq!(body["k"], "match");
+    let arms = body["arms"].as_array().unwrap();
+    assert_eq!(arms.len(), 2);
+    for (arm, ctor, fields) in [(&arms[0], "Small", 1), (&arms[1], "Pair", 2)] {
+        assert_eq!(arm["pats"][0]["name"], ctor);
+        assert_eq!(arm["pats"][0]["args"].as_array().unwrap().len(), fields);
+        let framed = &arm["body"][0]["value"];
+        assert_eq!(framed["callee"]["name"], "std:ABIGeneric.encodeVariant");
+        let tag = &framed["args"][0];
+        assert_eq!(tag["callee"]["name"], "std:std.keccakLit");
+        let text = &tag["args"][0];
+        assert_eq!(text["args"][1]["value"], ")");
+        assert_eq!(text["args"][0]["args"][0]["value"], format!("{ctor}("));
+        assert_eq!(text["args"][0]["args"][1]["callee"]["method"], "sigStr");
+        // The rest: the payload, isStatic, the inner head and the three words.
+        assert_eq!(framed["args"].as_array().unwrap().len(), 7);
+        assert_eq!(framed["args"][2]["callee"]["name"], "std:std.and");
+        assert_eq!(framed["args"][4]["k"], "param");
+    }
+    assert_eq!(
+        arms[1]["body"][0]["value"]["args"][1]["callee"]["name"],
+        "pair"
+    );
+    check_sail_documents(&docs, None);
+}
+
+#[test]
+fn derived_abi_decode_of_a_sum_selects_the_constructor_by_its_tag() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        "pragma solcore;
+import * from std;
+import * from std.dispatch;
+import * from std.Generic;
+import * from std.ABIGeneric;
+enum Choice { Small(uint256), Pair(uint256, bool) }
+function read(d: ABIDecoder<Choice, CalldataWordReader>) returns (Choice) { return ABIDecode.decode(d, 0); }
+",
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    let read = sail_function(&main, "main:main.read");
+    let evidence = &read["body"][0]["value"]["callee"]["evidence"];
+    assert_eq!(evidence["impl"], "main:main.Choice.impl#AbiDecode");
+    assert_eq!(
+        evidence["tyArgs"],
+        serde_json::json!([{"adt": "std:std.CalldataWordReader", "args": []}])
+    );
+    // decode reads the tag at abiSumReader's reader, then decodes the payload
+    // of the constructor whose tag it is at 32, injected into Generic's sum.
+    let body = &sail_function(&main, "main:main.Choice.impl#AbiDecode.decode")["body"][0];
+    let arm = &body["arms"][0];
+    assert_eq!(arm["pats"][0]["name"], "ABIDecoder");
+    let stmts = arm["body"].as_array().unwrap();
+    assert_eq!(stmts[0]["k"], "let");
+    assert_eq!(
+        stmts[0]["init"]["callee"]["name"],
+        "std:ABIGeneric.abiSumReader"
+    );
+    assert_eq!(stmts[1]["init"]["callee"]["method"], "read");
+    let mut branch = &stmts[2];
+    for (ctor, injection) in [("Small", "inl"), ("Pair", "inr")] {
+        assert_eq!(branch["k"], "if");
+        let tag = &branch["cond"]["args"][1];
+        assert_eq!(tag["callee"]["name"], "std:std.keccakLit");
+        assert_eq!(
+            tag["args"][0]["args"][0]["args"][0]["value"],
+            format!("{ctor}(")
+        );
+        let to = &branch["then"][0]["value"];
+        assert_eq!(to["callee"]["method"], "to");
+        let injected = &to["args"][0];
+        assert_eq!(injected["callee"]["name"], injection);
+        let payload = &injected["args"][0];
+        assert_eq!(payload["callee"]["method"], "decode");
+        assert_eq!(payload["args"][1]["int"], "32");
+        branch = &branch["else"][0];
+    }
+    // Another tag is absurd.
+    assert_eq!(branch["value"]["callee"]["name"], "std:std.absurd");
+    check_sail_documents(&docs, None);
 }
 
 #[test]
@@ -1300,6 +1553,98 @@ contract Bank {
             "{name}"
         );
     }
+}
+
+/// Writes `source` as `module.sol` and a `main.sol` that imports it alone,
+/// and checks that each of `names` is written from `main.sol` as it is with
+/// `module.sol` as the entry. `main.sol` imports no std module, so an alias
+/// of `module.sol` naming std's or its own types expands only in its own
+/// module's scope.
+fn check_imported_module_writes(module: &str, source: &str, names: &[&str]) {
+    let dir = tempfile::tempdir().unwrap();
+    let own_entry = dir.path().join(format!("{module}.sol"));
+    fs::write(&own_entry, source).unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(&entry, format!("pragma solcore;\nimport {module};\n")).unwrap();
+    let docs = emit_sail_documents(&entry);
+    check_sail_documents(&docs, None);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    let own: Value =
+        serde_json::from_str(&emit_sail_documents(&own_entry)["main.sail.json"]).unwrap();
+    for name in names {
+        let written = sail_function(&main, name);
+        assert!(written["body"].is_array(), "{name}: {}", written["refused"]);
+        assert_eq!(written, sail_function(&own, name), "{name}");
+    }
+}
+
+#[test]
+fn an_imported_module_expands_a_proxy_alias_in_its_own_scope() {
+    // tests/e2e/abi-tuple-selector's `tupleSelector`: `Descriptor` names
+    // std.dispatch's `Method` and the module's own `F` and `Wrapped`.
+    check_imported_module_writes(
+        "pair",
+        "pragma solcore;
+import * from std;
+import * from std.dispatch;
+enum F {}
+impl SigString<F> {
+    function sigStr(p: Proxy<F>) returns (string) { return \"f\"; }
+}
+type Wrapped = TupleValue<(uint256, uint256)>;
+type Descriptor = Method<F, NonPayable, Wrapped, uint256, function (Wrapped) returns (uint256)>;
+contract Pair {
+    function tupleSelector() public returns (bytes4) { return Selector.compute(@Descriptor); }
+}
+",
+        &["main:pair.Pair.tupleSelector"],
+    );
+}
+
+#[test]
+fn an_imported_module_expands_a_proxy_alias_argument_in_its_own_scope() {
+    // tests/e2e/abi-method-fields's `descriptors`: the alias's proxy is a
+    // generic function's argument.
+    check_imported_module_writes(
+        "fields",
+        "pragma solcore;
+import * from std;
+import * from std.dispatch;
+enum O {}
+impl SigString<O> {
+    function sigStr(p: Proxy<O>) returns (string) { return \"o\"; }
+}
+type D = Method<O, NonPayable, uint256, uint256, function (uint256) returns (uint256)>;
+function selectorFor<t>(p: Proxy<t>) returns (word) where t: Selector {
+    return Typedef.rep(Selector.compute(p));
+}
+contract C {
+    function descriptor() public returns (uint256) { return uint256(selectorFor(@D)); }
+}
+",
+        &["main:fields.C.descriptor"],
+    );
+}
+
+#[test]
+fn an_imported_contract_dispatches_an_alias_parameter_in_its_own_scope() {
+    // tests/e2e/abi-tuple-wire's dispatcher: `PairAlias` names std's `memory`.
+    check_imported_module_writes(
+        "wire",
+        "pragma solcore;
+import * from std;
+import * from std.dispatch;
+type PairAlias = (uint256, memory<string>);
+contract Wire {
+    function aliasArg(x: PairAlias) public returns (uint256) {
+        match (x) {
+            case (a, b) { return a + uint256(strlen(b)); }
+        }
+    }
+}
+",
+        &["main:wire.Wire.$solcore$dispatch$main"],
+    );
 }
 
 fn check_sail_documents(docs: &BTreeMap<String, String>, unresolved: Option<&str>) {

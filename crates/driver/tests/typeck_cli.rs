@@ -1326,6 +1326,55 @@ fn tuple_value_imports_follow_the_ordinary_type_namespace() {
     );
 }
 
+#[test]
+fn an_imported_function_expands_its_module_aliases_in_its_own_scope() {
+    // `Descriptor` names std.dispatch's `Method` and `helper`'s own `F`, which
+    // `main.sol` does not import: the body of `sel` must still expand it.
+    let dir = temp_dir("imported-alias-scope");
+    fs::create_dir_all(&dir).expect("create temp dir");
+    fs::write(
+        dir.join("helper.sol"),
+        r#"pragma solcore;
+import * from std;
+import * from std.dispatch;
+export { sel };
+enum F {}
+impl SigString<F> {
+    function sigStr(p: Proxy<F>) returns (string) { return "f"; }
+}
+type Descriptor = Method<F, NonPayable, uint256, uint256, function (uint256) returns (uint256)>;
+function sel() returns (bytes4) { return Selector.compute(@Descriptor); }
+"#,
+    )
+    .expect("write helper");
+    let input = dir.join("main.sol");
+    fs::write(
+        &input,
+        r#"pragma solcore;
+import * from std;
+import * from std.dispatch;
+import { sel } from helper;
+contract Z {
+    function z() public returns (bytes4) { return sel(); }
+}
+"#,
+    )
+    .expect("write source");
+    let yul = Command::new(env!("CARGO_BIN_EXE_solcore-driver"))
+        .arg("--emit-yul")
+        .arg(&input)
+        .output()
+        .expect("run driver yul");
+    let _ = fs::remove_dir_all(&dir);
+    assert!(
+        yul.status.success(),
+        "driver failed\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&yul.stdout),
+        String::from_utf8_lossy(&yul.stderr)
+    );
+    assert!(String::from_utf8_lossy(&yul.stdout).contains("object \"ZDeploy\""));
+}
+
 fn driver_stderr(label: &str, source: &str) -> String {
     let dir = temp_dir(label);
     fs::create_dir_all(&dir).expect("create temp dir");

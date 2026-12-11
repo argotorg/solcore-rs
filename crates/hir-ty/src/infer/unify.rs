@@ -205,9 +205,13 @@ impl<'db> InferCtx<'db> {
         value
     }
 
+    /// The item resolutions an alias in the checked module is expanded with:
+    /// the checked module's own items and imports, not the entry module's, so
+    /// a body of an imported module sees the names its module declares and
+    /// imports.
     fn item_resolutions_for_aliases(&self) -> hir_nameres::ItemResolutionFacts<'db> {
-        if let Some(entry_module) = self.entry_module {
-            let env = nameres::module_import_surface(self.db, entry_module);
+        if let Some(module) = self.checked_module_id().or(self.entry_module) {
+            let env = nameres::module_import_surface(self.db, module);
             if let Some(scope) = env.item_scope.as_ref() {
                 return hir_nameres::resolve_item_type_facts_with_imports(
                     self.db,

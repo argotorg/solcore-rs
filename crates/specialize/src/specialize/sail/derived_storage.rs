@@ -1,8 +1,10 @@
-//! Write the solver's declaration-side storage clauses of an ADT whose module
-//! imports `std.StorageGeneric`: `StorageSize`, `CanStore` and `CanWrite`. Each
-//! is an impl under the ADT's binders whose methods delegate through the ADT's
-//! `Generic` representation, as the specializer builds them
-//! (`specialize/derived_storage.rs`).
+//! Write the solver's declaration-side clauses of an ADT whose methods delegate
+//! through the ADT's `Generic` representation: the storage clauses of a module
+//! that imports `std.StorageGeneric` (`StorageSize`, `CanStore` and `CanWrite`,
+//! as `specialize/derived_storage.rs` builds them), and the ABI clauses
+//! `ABIAttribs` and `ABIDecode` of a one-constructor ADT (as
+//! `specialize/derived_abi.rs` builds them). Each is an impl under the clause's
+//! binders.
 use super::*;
 
 /// The ADT of a derived storage clause.
@@ -15,31 +17,52 @@ fn storage_adt<'db>(kind: &DerivedClauseKind<'db>) -> Option<DefId<'db>> {
     }
 }
 
-/// A method of a derived storage impl at the impl's head.
-struct Method<'db> {
-    name: String,
-    params: Vec<(String, Ty<'db>)>,
-    ret: Ty<'db>,
-    /// The method's own assumptions, after the impl's.
-    own: Vec<Pred<'db>>,
+/// The ADT of a derived ABI clause the writer delegates through `Generic`.
+pub(super) fn abi_adt<'db>(kind: &DerivedClauseKind<'db>) -> Option<DefId<'db>> {
+    match kind {
+        DerivedClauseKind::AbiAttribs { adt }
+        | DerivedClauseKind::AbiEncode { adt }
+        | DerivedClauseKind::AbiDecode { adt, .. } => Some(*adt),
+        _ => None,
+    }
 }
 
-/// What a derived storage body delegates through.
-struct Delegation<'db> {
+/// A method of a derived impl at the impl's head.
+pub(super) struct Method<'db> {
+    pub(super) name: String,
+    pub(super) params: Vec<(String, Ty<'db>)>,
+    pub(super) ret: Ty<'db>,
+    /// The method's own assumptions, after the impl's.
+    pub(super) own: Vec<Pred<'db>>,
+}
+
+/// What a derived body delegates through.
+pub(super) struct Delegation<'db> {
     /// The trait environment of the ADT's module, with the function's assumptions.
-    env: hir_ty::TraitEnvId<'db>,
+    pub(super) env: hir_ty::TraitEnvId<'db>,
     /// The function's assumptions: the impl's, then the method's own.
-    givens: Vec<Pred<'db>>,
-    class: DefId<'db>,
-    main: Ty<'db>,
-    rep: Ty<'db>,
-    generic: Pred<'db>,
-    adt: DefId<'db>,
+    pub(super) givens: Vec<Pred<'db>>,
+    pub(super) class: DefId<'db>,
+    pub(super) main: Ty<'db>,
+    pub(super) rep: Ty<'db>,
+    pub(super) generic: Pred<'db>,
+    pub(super) adt: DefId<'db>,
 }
 
 impl<'db> Writer<'db> {
     fn derived_storage_name(&self, adt: DefId<'db>, kind: &DerivedClauseKind<'db>) -> String {
         format!("{}.impl#{}", self.def_name(adt), derived_kind(kind))
+    }
+
+    /// The ADT of a clause written as an impl: a storage clause, or an ABI
+    /// clause whose bodies delegate through `Generic` alone, or one of the
+    /// variant codec (`derived_abi_variants.rs`) of a kind it writes.
+    fn delegated_adt(&self, kind: &DerivedClauseKind<'db>) -> Option<DefId<'db>> {
+        if let Some(adt) = storage_adt(kind) {
+            return Some(adt);
+        }
+        let adt = abi_adt(kind)?;
+        (!self.abi_variant(adt) || self.variant_written(kind)).then_some(adt)
     }
 
     /// Evidence by a derived storage clause names the ADT's impl, with the
@@ -50,25 +73,43 @@ impl<'db> Writer<'db> {
         pred: Pred<'db>,
         sub: impl FnOnce() -> R<SailJson>,
     ) -> Option<R<SailJson>> {
-        let adt = storage_adt(kind)?;
+        let adt = self.delegated_adt(kind)?;
         let db = self.db();
-        let subject = match (kind, pred.kind(db)) {
-            (DerivedClauseKind::StorageSize { .. }, PredKind::InClass { main, .. }) => Some(*main),
-            (_, PredKind::InClass { args, .. }) => args.first().copied(),
-            _ => None,
+        let (subject, extra) = match (kind, pred.kind(db)) {
+            (
+                DerivedClauseKind::StorageSize { .. }
+                | DerivedClauseKind::AbiAttribs { .. }
+                | DerivedClauseKind::AbiEncode { .. },
+                PredKind::InClass { main, .. },
+            ) => (Some(*main), None),
+            // ABIDecode<ABIDecoder<X, r>, X>: the reader is the impl's last binder.
+            (DerivedClauseKind::AbiDecode { .. }, PredKind::InClass { main, args, .. }) => {
+                let reader = match main.kind(db) {
+                    TyKind::Named { args, .. } => args.get(1).copied(),
+                    _ => None,
+                };
+                (args.first().copied(), reader)
+            }
+            (_, PredKind::InClass { args, .. }) => (args.first().copied(), None),
+            _ => (None, None),
         };
+        if matches!(kind, DerivedClauseKind::AbiDecode { .. }) && extra.is_none() {
+            return Some(refuse("a derived ABIDecode proof without its reader"));
+        }
         Some(match subject.map(|ty| ty.kind(db)) {
             Some(TyKind::Named {
                 ctor: TyCtor::User(user),
                 args,
             }) if user.def == adt => (|| {
+                let mut ty_args = args.clone();
+                ty_args.extend(extra);
                 Ok(o(vec![
                     ("impl", s(self.derived_storage_name(adt, kind))),
-                    ("tyArgs", self.tys(args)?),
+                    ("tyArgs", self.tys(&ty_args)?),
                     ("sub", sub()?),
                 ]))
             })(),
-            _ => refuse("a derived storage proof without its ADT"),
+            _ => refuse("a derived proof without its ADT"),
         })
     }
 
@@ -80,7 +121,7 @@ impl<'db> Writer<'db> {
             let hir_ty::ClauseOrigin::Derived(kind) = clause.origin else {
                 continue;
             };
-            let Some(adt) = storage_adt(&kind) else {
+            let Some(adt) = self.delegated_adt(&kind) else {
                 continue;
             };
             if adt.file(db) != module.def_id_value(db).file(db) {
@@ -89,7 +130,13 @@ impl<'db> Writer<'db> {
             let info = &self.driver.adts[&adt];
             let name = self.derived_storage_name(adt, &kind);
             let vars = type_var_bindings(adt, info.adt.ty_param_elems(db));
-            let type_params = self.type_var_names(&vars);
+            let mut type_params = self.type_var_names(&vars);
+            // ABIDecode's reader is a binder after the ADT's.
+            if let SailJson::Arr(names) = &mut type_params
+                && (clause.binder_count as usize) == names.len() + 1
+            {
+                names.push(s("reader"));
+            }
             let origin = o(vec![(
                 "generated",
                 o(vec![
@@ -162,7 +209,11 @@ impl<'db> Writer<'db> {
                         generic,
                         adt,
                     };
-                    self.derived_storage_body(&delegation, method)
+                    if abi_adt(&kind).is_some() && self.abi_variant(adt) {
+                        self.derived_variant_body(&delegation, &kind, method)
+                    } else {
+                        self.derived_storage_body(&delegation, method)
+                    }
                 })();
                 match body {
                     Ok(body) => {
@@ -196,8 +247,9 @@ impl<'db> Writer<'db> {
         }
     }
 
-    /// The methods of the head's trait at the head, in the trait's order.
-    fn derived_storage_methods(&self, head: Pred<'db>) -> R<Vec<Method<'db>>> {
+    /// The methods of the head's trait at the head, in the trait's order (also
+    /// the derived `MethodFields` impl's).
+    pub(super) fn derived_storage_methods(&self, head: Pred<'db>) -> R<Vec<Method<'db>>> {
         let db = self.db();
         let PredKind::InClass {
             class: ClassId::User(class),
@@ -343,8 +395,9 @@ impl<'db> Writer<'db> {
         };
         let ret = |value: SailJson| node("return", vec![("value", value)]);
 
-        if method.name == "size" {
-            // size(x: Proxy<T>) = StorageSize.size(Proxy<rep>)
+        if matches!(method.name.as_str(), "size" | "headSize" | "isStatic") {
+            // size(x: Proxy<T>) = StorageSize.size(Proxy<rep>), and the same for
+            // ABIAttribs' headSize and isStatic.
             let [(_, proxy)] = method.params.as_slice() else {
                 return refuse("a derived size without its proxy");
             };
@@ -359,7 +412,7 @@ impl<'db> Writer<'db> {
             let value = self.ctor_node(proxy_adt.def, 0, self.ty(proxy_rep)?);
             let size = call(
                 d.class,
-                "size",
+                &method.name,
                 rep_proof(d.rep, vec![])?,
                 vec![(value, proxy_rep)],
                 method.ret,
@@ -385,6 +438,81 @@ impl<'db> Writer<'db> {
             let proof = o(vec![("given", n(d.givens.len() - 1))]);
             let write = call(*writer_class, "write", proof, args, method.ret)?;
             return Ok(a(vec![ret(write)]));
+        }
+
+        if method.name == "decode" {
+            // decode(ptr, h) = match ptr { ABIDecoder(rdr) =>
+            //   return Generic.to(ABIDecode.decode(ABIDecoder<rep, r>(rdr), h)) }
+            let TyKind::Named {
+                ctor: decoder_ctor @ TyCtor::User(decoder_adt),
+                args: decoder_args,
+            } = d.main.kind(db)
+            else {
+                return refuse("a derived decode whose decoder is not a type of the program");
+            };
+            let ([(_, decoder), (_, head)], [decoded, reader]) =
+                (method.params.as_slice(), decoder_args.as_slice())
+            else {
+                return refuse("a derived decode without its decoder and head offset");
+            };
+            let rep_decoder = Ty::named(db, *decoder_ctor, vec![d.rep, *reader]);
+            let rdr = |pattern: bool| -> R<SailJson> {
+                Ok(node(
+                    if pattern { "var" } else { "local" },
+                    vec![
+                        ("local", n(0)),
+                        ("name", s("rdr")),
+                        ("ty", self.ty(*reader)?),
+                    ],
+                ))
+            };
+            let SailJson::Obj(mut pat) = self.ctor_node(decoder_adt.def, 0, self.ty(*decoder)?)
+            else {
+                unreachable!("a constructor is written as an object");
+            };
+            pat.insert(pat.len() - 1, ("args".to_owned(), a(vec![rdr(true)?])));
+            let rep_ptr = node(
+                "call",
+                vec![
+                    (
+                        "callee",
+                        self.ctor_node(
+                            decoder_adt.def,
+                            0,
+                            self.ty(Ty::function(db, vec![*reader], rep_decoder))?,
+                        ),
+                    ),
+                    ("args", a(vec![rdr(false)?])),
+                    ("ty", self.ty(rep_decoder)?),
+                ],
+            );
+            let decoded_rep = call(
+                d.class,
+                "decode",
+                rep_proof(rep_decoder, vec![d.rep])?,
+                vec![(rep_ptr, rep_decoder), (param(1)?, *head)],
+                d.rep,
+            )?;
+            let result = call(
+                *generic,
+                "to",
+                generic_proof()?,
+                vec![(decoded_rep, d.rep)],
+                *decoded,
+            )?;
+            return Ok(a(vec![node(
+                "match",
+                vec![
+                    ("scrutinees", a(vec![param(0)?])),
+                    (
+                        "arms",
+                        a(vec![o(vec![
+                            ("pats", a(vec![SailJson::Obj(pat)])),
+                            ("body", a(vec![ret(result)])),
+                        ])]),
+                    ),
+                ],
+            )]));
         }
 
         // The handle changes from storage<T> to storage<rep> at the same slot.

@@ -57,7 +57,7 @@ impl<'db> InferCtx<'db> {
         })
     }
 
-    fn checked_module_id(&self) -> Option<nameres::ModuleId<'db>> {
+    pub(super) fn checked_module_id(&self) -> Option<nameres::ModuleId<'db>> {
         nameres::module_id_for_source_file(self.db, self.module.def_id_value(self.db).file(self.db))
     }
 

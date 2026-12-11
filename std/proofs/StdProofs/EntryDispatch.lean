@@ -36,6 +36,9 @@ structure Arm where
   wire : Evm.Bytes
   selector : Word
   callback : GlobalFunction
+  /-- The compiler's adapter for this method when the descriptor's callback is the adapter, the
+  constant of the SAIL function `<contract>.$solcore$dispatch$adapter$<method>`. -/
+  adapter : Option Solcore.Resolved.DeclarationId
   descriptor : Value
   exec : Program → BodyInstance
   dictionary : EvidenceEnvironment
@@ -49,7 +52,13 @@ structure Arm.Valid (r : Arm) : Prop where
   spelling : ContractRuntime.encodeBytesText r.wire.toByteArray = r.method.selector
   word : selectorWord r.wire = r.selector
   signature : (Evm.hashBytes r.method.signature.toUTF8.data.toList).shiftRight (Word.ofNatModulo 224) = r.selector
-  function : r.method.function = r.callback.instantiation.declaration
+  /-- The callback is the method itself, or the compiler's adapter for this method: the command
+  sets `adapter` only to the constant of the function named `<contract>.$solcore$dispatch$adapter$<method>`
+  and fails otherwise. That the adapter's body unpacks the arguments and calls the method is not
+  proved here: a theorem about a call that reaches the method through an adapter needs the
+  adapter's own law. -/
+  function : r.method.function = r.callback.instantiation.declaration ∨
+    r.adapter = some r.callback.instantiation.declaration
   descriptor : ∃ inst name pay args rets, r.descriptor = .constructed inst [name, pay, args, rets, .global r.callback]
     ∧ inst.constructor.dataType = Sol.Std.dispatch.Method.id
 
