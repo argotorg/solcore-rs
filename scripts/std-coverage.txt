@@ -43,6 +43,5 @@ std.impl#CanStore<storage(mapping($0,$1)),storage(mapping($0,$1))>.store
 std.impl#CanWrite<storage(array($0)),storage(array($0))>.write
 std.impl#StorageCopy<array($0)>.copySlot
 std.impl#StorageSize<($0,$1)>.size
-std.newNestedArray
 std.storeArrayLit
 std.toArray

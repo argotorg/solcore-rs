@@ -90,3 +90,4 @@ import StdProofs.MemoryBytes
 import StdProofs.CalldataArrays
 import StdProofs.Slices
 import StdProofs.Rval
+import StdProofs.MemoryNested

@@ -2,8 +2,9 @@ import StdProofs
 import Sol.Main
 
 /-! std's memory laws over a program that extends std: an allocation's two outcomes, a zeroed
-allocation, an array's element and length read through the layout `HoldsWords`, a member access's
-base, a memory reader's read, a `slice_` past the end, and `HoldsWords` under a write. -/
+allocation, an array's element and length read through the layout `HoldsWords`, a new nested array's
+elements, a member access's base, a memory reader's read, a `slice_` past the end, and `HoldsWords`
+under a write. -/
 
 namespace Solcore.Prove.StdProofsTest.TMemory
 open StdLaws SourceSemantics Dynamic Eval
@@ -58,6 +59,25 @@ theorem length_holds (ptr : Word) (xs : List Word) (s : Evm.State) (holds : Hold
   have room : ptr.val + 32 ≤ wordModulus := by have := holds.fits; omega
   rw [← holds.length]
   solcore_result MemLengthUint []
+
+/-- `newNestedArray(n)` that allocates returns the new array, whose `n` elements all hold `0x60`. -/
+theorem nested_holds (n : Word) (h : Heap) (calldata : h.evm.call.calldata.length < wordModulus)
+    (short : n < arrayLimit) (ok : AddFits (freePtr h.evm) (arraySize n)) :
+    let s := nestedFill (freePtr h.evm) n.val Word.zero (newArrayState true true n h.evm)
+    CallOutcome (applyFunction p MemNestedArrayUint.instantiation [] [uintValue n]) h
+        (.ok (memArray (TypeSystem.Ty.application
+          (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.memory.id))
+          (TypeSystem.Ty.application
+            (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.DynArray.id))
+            uintTy)) (freePtr h.evm))) s ∧
+      HoldsWords s.memory (freePtr h.evm) (List.replicate n.val (Word.ofNatModulo 0x60)) := by
+  have std : Sol.Std.program.Extends p := by solcore_extension
+  have law := memNestedArrayUint_law std n h calldata
+  simp only [short, ok, decide_true, Bool.and_self, if_true, arrayResult] at law
+  have size := arraySize_val n short
+  have fits := (addFits_iff _ _).mp ok
+  refine ⟨law, nestedFill_all _ _ _ ?_ (by omega)⟩
+  simp [newArrayState, storeAt]
 
 /-- `memberAccessBase` returns the proxy's base. -/
 theorem memberBase_returns (y z : Value) (s : Evm.State) :
