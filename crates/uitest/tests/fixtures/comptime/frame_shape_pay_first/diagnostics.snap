@@ -1,0 +1,14 @@
+---
+source: crates/test-utils/src/lib.rs
+assertion_line: 432
+expression: rendered
+input_file: crates/uitest/tests/fixtures/comptime/frame_shape_pay_first/main.sol
+---
+error[SC0409]: comptime evaluation failed: comptime let 'shape_error_0x5304_payment_is_approved_before_execution' is bound to a runtime expression
+   --> /std/frame.sol:314:5
+    |
+313 |     let shape_error_0x5303_a_scope_is_approved_twice: comptime<word> = shapeRule(violation, repeatedApproval());
+314 |     let shape_error_0x5304_payment_is_approved_before_execution: comptime<word> = shapeRule(violation, paymentBeforeExecution());
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comptime evaluation failed here
+315 |     let shape_error_0x5305_the_frames_do_not_approve_both_execution_and_payment: comptime<word> = shapeRule(violation, incompleteApp...
+    |

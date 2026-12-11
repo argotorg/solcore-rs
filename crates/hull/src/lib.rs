@@ -9,6 +9,7 @@
 
 mod check;
 mod emit;
+pub mod evm;
 mod ir;
 mod pretty;
 mod scope_stack;

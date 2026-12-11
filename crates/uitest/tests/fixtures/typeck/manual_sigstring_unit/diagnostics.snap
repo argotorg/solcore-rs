@@ -8,20 +8,20 @@ error[SC0218]: Overlapping impls are not supported
                (): SigString
                overlaps with:
                (): SigString
-  --> /main/main.sol:6:6
-   |
- 5 |
- 6 | impl SigString<()> {
-   |      ^^^^^^^^^^^^^ overlapping impl
- 7 |     function sigStr(p: Proxy<()>) returns (string) {
-   |
-  ::: /std/dispatch.sol:97
-   |
-97 | }
-98 | impl SigString<()> {
-   |      ------------- previous overlapping impl
-99 |     function sigStr(x: Proxy<()>) returns (string) {
-   |
+   --> /main/main.sol:6:6
+    |
+  5 |
+  6 | impl SigString<()> {
+    |      ^^^^^^^^^^^^^ overlapping impl
+  7 |     function sigStr(p: Proxy<()>) returns (string) {
+    |
+   ::: /std/dispatch.sol:99
+    |
+ 99 | }
+100 | impl SigString<()> {
+    |      ------------- previous overlapping impl
+101 |     function sigStr(x: Proxy<()>) returns (string) {
+    |
 ---
 
 error[SC0246]: impl `(): SigString` must be defined next to its trait or its type

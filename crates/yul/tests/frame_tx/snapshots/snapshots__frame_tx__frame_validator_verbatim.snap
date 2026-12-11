@@ -1,0 +1,135 @@
+---
+source: crates/yul/tests/frame_tx/mod.rs
+assertion_line: 14
+expression: yul
+---
+object "FrameValidatorDeploy" {
+  code {
+    function usr$frame_validator_FrameValidator__start_d8b5c66ec() {
+      mstore(64, memoryguard(128))
+      if lt(codesize(), datasize("FrameValidatorDeploy")) {
+        revert(0, 0)
+      }
+      if callvalue() {
+        mstore(0, 0xb5988ea3)
+        revert(28, 4)
+      }
+      let asm$size_0 := datasize("FrameValidator")
+      codecopy(0, dataoffset("FrameValidator"), asm$size_0)
+      return(0, asm$size_0)
+    }
+    usr$frame_validator_FrameValidator__start_d8b5c66ec()
+  }
+  object "FrameValidator" {
+    code {
+      function usr$CanStore_load_d439452e4$storage_da801a38cLbytes32_df8867aafJ_bytes32_df8867aaf(src$l_1) -> gen$result_2 {
+        let _v0
+        _v0 := usr$Typedef_rep_d050560b4$storage_da801a38cLbytes32_df8867aafJ_word(src$l_1)
+        let _v1
+        _v1 := usr$StorageType_load_de3c54975$bytes32_df8867aaf(_v0)
+        gen$result_2 := _v1
+        leave
+      }
+      function usr$StorageType_load_db520978d$word(src$ptr_3) -> gen$result_4 {
+        let _v2
+        _v2 := usr$opcodes_sload_d563fc2e8(src$ptr_3)
+        gen$result_4 := _v2
+        leave
+      }
+      function usr$StorageType_load_de3c54975$bytes32_df8867aaf(src$ptr_5) -> gen$result_6 {
+        let src$syntaxValue7_7
+        let _v3
+        _v3 := usr$StorageType_load_db520978d$word(src$ptr_5)
+        src$syntaxValue7_7 := _v3
+        gen$result_6 := src$syntaxValue7_7
+        leave
+      }
+      function usr$Typedef_rep_d050560b4$storage_da801a38cLbytes32_df8867aafJ_word(src$x_8) -> gen$result_9 {
+        {
+          let src$$match_bind5_10
+          src$$match_bind5_10 := src$x_8
+          let src$w_11
+          src$w_11 := src$$match_bind5_10
+          gen$result_9 := src$w_11
+          leave
+        }
+      }
+      function usr$Typedef_rep_d9c7746dd$bytes32_df8867aaf_word(src$b_12) -> gen$result_13 {
+        {
+          let src$$match_bind2_14
+          src$$match_bind2_14 := src$b_12
+          let src$w_15
+          src$w_15 := src$$match_bind2_14
+          gen$result_13 := src$w_15
+          leave
+        }
+      }
+      function usr$frame_validator_FrameValidator_main_de7680756() -> gen$result_16 {
+        let _v4
+        _v4 := usr$frame_validator_FrameValidator_validate_d72bdbf9c()
+        gen$result_16 := _v4
+        leave
+      }
+      function usr$frame_validator_FrameValidator_validate_d72bdbf9c() -> gen$result_17 {
+        let _v5
+        _v5 := usr$CanStore_load_d439452e4$storage_da801a38cLbytes32_df8867aafJ_bytes32_df8867aaf(0)
+        let _v6
+        _v6 := usr$Typedef_rep_d9c7746dd$bytes32_df8867aaf_word(_v5)
+        let _v7
+        _v7 := usr$opcodes_txparam_dfe11db6c(8)
+        let _v8
+        _v8 := usr$opcodes_hasclaim_d0ae7f40f(33185, _v6, _v7)
+        let _v9
+        _v9 := usr$std_tobool_de86a7d7e(_v8)
+        switch _v9
+          case true {
+            {
+              let src$scope_18
+              src$scope_18 := 3
+              verbatim_3i_0o(hex"aa", 0, 0, 3)
+            }
+          }
+          case false {
+          }
+        revert(0, 0)
+        gen$result_17 := 0
+        leave
+      }
+      function usr$opcodes_hasclaim_d0ae7f40f(src$verifier_19, src$key_20, src$digest_21) -> gen$result_22 {
+        let src$res_23
+        src$res_23 := verbatim_3i_1o(hex"b4", src$verifier_19, src$key_20, src$digest_21)
+        gen$result_22 := src$res_23
+        leave
+      }
+      function usr$opcodes_sload_d563fc2e8(src$a_24) -> gen$result_25 {
+        let src$res_26
+        src$res_26 := sload(src$a_24)
+        gen$result_25 := src$res_26
+        leave
+      }
+      function usr$opcodes_txparam_dfe11db6c(src$selector_27) -> gen$result_28 {
+        let src$res_29
+        src$res_29 := verbatim_1i_1o(hex"b0", src$selector_27)
+        gen$result_28 := src$res_29
+        leave
+      }
+      function usr$std_tobool_de86a7d7e(src$x_30) -> _v10 {
+        switch src$x_30
+          case 0 {
+            {
+              _v10 := false
+              leave
+            }
+          }
+          default {
+            {
+              _v10 := true
+              leave
+            }
+          }
+      }
+      let _v11
+      _v11 := usr$frame_validator_FrameValidator_main_de7680756()
+    }
+  }
+}

@@ -111,6 +111,7 @@ impl DiagnosticCode {
     pub const TYPECK_CLASS_AS_TYPE: &'static str = "SC0229";
     pub const TYPECK_DUPLICATE_TYPE: &'static str = "SC0229";
     pub const TYPECK_INVALID_DERIVE: &'static str = "SC0230";
+    pub const TYPECK_CONTRACT_ENTRY_PARAMETER: &'static str = "SC0234";
     pub const TYPECK_CONTRACT_SELECTOR_COLLISION: &'static str = "SC0235";
     pub const TYPECK_CONTRACT_RUNTIME_MAIN_ARITY: &'static str = "SC0236";
     pub const TYPECK_RUNTIME_TO_COMPTIME_PARAM: &'static str = "SC0240";
@@ -128,6 +129,7 @@ impl DiagnosticCode {
     pub const EMIT_NON_EXHAUSTIVE_MATCH: &'static str = "SC0302";
     pub const TYPECK_UNREACHABLE_MATCH_ARM: &'static str = "SC0303";
     pub const EMIT_EMPTY_MATCH: &'static str = "SC0303";
+    pub const TYPECK_DISPATCH_ROLE_INSTANCE: &'static str = "SC0305";
 
     pub const SPECIALIZE_FREE_TYPE_VARIABLE: &'static str = "SC0401";
     pub const SPECIALIZE_INSTANTIATION_FUEL_EXHAUSTED: &'static str = "SC0402";
@@ -176,6 +178,11 @@ impl DiagnosticCode {
     pub const HULL_ASSEMBLY_EXPECTED_WORD_ARGUMENT: &'static str = "SC0447";
     pub const HULL_ASSEMBLY_EXPECTED_WORD_ASSIGNMENT: &'static str = "SC0448";
     pub const HULL_ASSEMBLY_VOID_ARGUMENT: &'static str = "SC0449";
+
+    pub const EVM_INSTRUCTION_FORK: &'static str = "SC0450";
+    pub const EVM_INSTRUCTION_PROPOSAL: &'static str = "SC0451";
+    pub const EVM_OPCODE_CONFLICT: &'static str = "SC0452";
+    pub const EVM_PROPOSAL_OPTION: &'static str = "SC0453";
 
     /// All named code constants. Tests enforce that duplicate values appear
     /// only in [`Self::INTENTIONAL_DUPLICATES`].
@@ -355,6 +362,10 @@ impl DiagnosticCode {
         DiagnosticCodeEntry::new("TYPECK_DUPLICATE_TYPE", Self::TYPECK_DUPLICATE_TYPE),
         DiagnosticCodeEntry::new("TYPECK_INVALID_DERIVE", Self::TYPECK_INVALID_DERIVE),
         DiagnosticCodeEntry::new(
+            "TYPECK_CONTRACT_ENTRY_PARAMETER",
+            Self::TYPECK_CONTRACT_ENTRY_PARAMETER,
+        ),
+        DiagnosticCodeEntry::new(
             "TYPECK_CONTRACT_SELECTOR_COLLISION",
             Self::TYPECK_CONTRACT_SELECTOR_COLLISION,
         ),
@@ -388,6 +399,10 @@ impl DiagnosticCode {
             Self::TYPECK_UNREACHABLE_MATCH_ARM,
         ),
         DiagnosticCodeEntry::new("EMIT_EMPTY_MATCH", Self::EMIT_EMPTY_MATCH),
+        DiagnosticCodeEntry::new(
+            "TYPECK_DISPATCH_ROLE_INSTANCE",
+            Self::TYPECK_DISPATCH_ROLE_INSTANCE,
+        ),
         DiagnosticCodeEntry::new(
             "SPECIALIZE_FREE_TYPE_VARIABLE",
             Self::SPECIALIZE_FREE_TYPE_VARIABLE,
@@ -517,6 +532,10 @@ impl DiagnosticCode {
             "HULL_ASSEMBLY_VOID_ARGUMENT",
             Self::HULL_ASSEMBLY_VOID_ARGUMENT,
         ),
+        DiagnosticCodeEntry::new("EVM_INSTRUCTION_FORK", Self::EVM_INSTRUCTION_FORK),
+        DiagnosticCodeEntry::new("EVM_INSTRUCTION_PROPOSAL", Self::EVM_INSTRUCTION_PROPOSAL),
+        DiagnosticCodeEntry::new("EVM_OPCODE_CONFLICT", Self::EVM_OPCODE_CONFLICT),
+        DiagnosticCodeEntry::new("EVM_PROPOSAL_OPTION", Self::EVM_PROPOSAL_OPTION),
     ];
 
     /// Duplicate code values that are intentional compatibility aliases.

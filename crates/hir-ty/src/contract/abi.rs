@@ -10,10 +10,15 @@ use rustc_hash::FxHashSet;
 
 use crate::{
     BuiltinTyCtor, Db, Ty, TyCtor, TyKind, UserTyCtor,
+    solver::{DispatchRole, dispatch_role_of_adt, ty_head_adt_def},
     support::{is_canonical_std_def_named, is_canonical_std_module_def_named},
 };
 
 type AbiAdtStack<'db> = Vec<Ty<'db>>;
+
+pub(super) fn dispatch_role<'db>(db: &'db dyn Db, ty: Ty<'db>) -> DispatchRole {
+    ty_head_adt_def(db, ty).map_or_else(DispatchRole::default, |def| dispatch_role_of_adt(db, def))
+}
 
 /// Consumer-visible evidence relevant to compiler-owned ADT ABI lowering.
 ///
@@ -701,7 +706,7 @@ fn compiler_owned_generic_sig_string<'db>(
     }
     let module = parse_file_to_hir(db, user.def.file(db)).module(db);
     if abi_evidence.has_manual_generic(user.def)
-        || generic_derivation_is_excluded(db, module, &name)
+        || generic_derivation_is_excluded(db, module, user.def, &name)
         || has_local_manual_generic_instance(db, module, user.def)
     {
         return Err(format!(
@@ -999,7 +1004,7 @@ fn user_adt_product_fields<'db>(
         .def
         .name(db)
         .unwrap_or_else(|| "<anonymous ADT>".to_owned());
-    if generic_derivation_is_excluded(db, module, &name) {
+    if generic_derivation_is_excluded(db, module, user.def, &name) {
         return Err(format!(
             "{name} (manual or excluded Generic representations are not canonical ABI layouts)"
         ));
@@ -1059,7 +1064,15 @@ fn user_adt_product_fields<'db>(
     Ok(fields)
 }
 
-fn generic_derivation_is_excluded(db: &dyn Db, module: Module<'_>, adt_name: &str) -> bool {
+fn generic_derivation_is_excluded<'db>(
+    db: &'db dyn Db,
+    module: Module<'db>,
+    def: DefId<'db>,
+    adt_name: &str,
+) -> bool {
+    if dispatch_role_of_adt(db, def).is_present() {
+        return true;
+    }
     module.items(db).iter().any(|item| {
         let Item::Pragma(pragma) = item else {
             return false;

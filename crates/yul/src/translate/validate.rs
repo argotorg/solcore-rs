@@ -188,7 +188,18 @@ fn validate_lit(lit: &Literal) -> Result<(), TranslationError> {
     match lit {
         Literal::Number(value) => canonical_numeric_lit(value).map(|_| ()),
         Literal::Hex(value) => canonical_hex_lit(value).map(|_| ()),
+        Literal::HexString(value) => validate_hex_string(value),
         Literal::String(_) | Literal::Bool(_) => Ok(()),
+    }
+}
+
+fn validate_hex_string(value: &str) -> Result<(), TranslationError> {
+    if value.len().is_multiple_of(2) && value.chars().all(|ch| ch.is_ascii_hexdigit()) {
+        Ok(())
+    } else {
+        Err(TranslationError::new(format!(
+            "invalid hex string literal `{value}`"
+        )))
     }
 }
 
