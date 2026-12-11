@@ -75,6 +75,30 @@ A proofs project (std's `std/proofs` included) finds solcore-lean through
 written: after pointing `SOLCORE_LEAN` at another checkout, change the manifest's `dir` (or
 remove the file and run `lake build -R` once), or Lake keeps building against the old one.
 
+## A body at type variables
+
+`solcore_prepare` runs a body at closed type arguments. A law for every admitted type argument
+states its body as a term over type variables (`fooBody p t`, a `solcore_data` of
+`functionBodyInstance` or `methodBodyInstance`), and `solcore_trace [facts]`
+(`Tactic/Trace.lean`, imported directly) closes its goal
+`CallOutcome (invokeBody p (fooBody p t) ev args) h result state`. It reads the body's nodes, match
+arms and binders from the body, states each lookup, each pattern's code and each static check,
+and runs the body in one `simp` with `solcore_eval`, `solcore_law` and `facts` (the definitions
+that build the arguments, such as `storageRef`). A `base.Extends p` hypothesis first takes `p` to
+`base.extend tail`.
+
+A check that reduces at the type variables is proved by reduction. One that does not, typically
+a binder or constructor at a type variable, comes from a premise: `StaticChecks (fooBody p t)`
+covers all of them; the evaluator's own statement (`extendBinders? … = some …`, its `.isSome`,
+`constructorInstantiationValid … = true`) also serves. At closed types each premise is `rfl`. A
+call in such a body needs the callee's law among `facts`.
+
+```lean
+theorem unbox_law (a : Ty) (checks : StaticChecks (unboxBody p a)) (v : Value) (h : Heap) :
+    CallOutcome (invokeBody p (unboxBody p a) [] [boxed a v]) h (.ok v) h.evm := by
+  solcore_trace [boxed]
+```
+
 ## Values and strings
 
 `Tactic/Values.lean` builds values and evidence from a loaded library's ids: `wrapped` and

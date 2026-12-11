@@ -4,7 +4,7 @@ pragma solcore;
 // The five string functions are the compiler's intrinsics, which it admits only here.
 export {string, memory(*), concatLit, strlenLit, keccakLit, keccakWordLit, revertLit, int8(*), Same, Put, slot(*),
     box(*), eqWord, ltWord, addWord, sload_, sstore_, flip, nonzero, both, differ, putAt, clear,
-    checked, fail, check, relay};
+    checked, fail, check, relay, unbox, first};
 
 enum string {}
 enum memory<t> { memory(word) }
@@ -100,3 +100,15 @@ function check(c: bool, msg: word) returns (()) {
 }
 
 function relay<f>(g: f, x: word) returns (word) where f: invokable<word, word> { return g(x); }
+
+function unbox<a>(x: box<a>) returns (a) {
+    match (x) {
+        case box(y) { return y; }
+    }
+}
+
+function first<a, b>(p: (a, b)) returns (a) {
+    match (p) {
+        case (x, _) { return x; }
+    }
+}

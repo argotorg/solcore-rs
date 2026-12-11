@@ -12,11 +12,11 @@ copy `OUT/std.sail.json` to `base.sail.json`, `OUT/main.sail.json` to `main.sail
 update both hashes below. -/
 
 solcore_load Sol.TestStd from "fixtures/base.sail.json"
-  hash "d223d2e7205d94e1becc7a116cf2795a8724620526b0c90efc3710cc105fe6c0"
+  hash "e6ae694d296787f1955de8d1c653eed2bf6acfbacfb64cd664aaa656ecce8543"
 solcore_certify Sol.TestStd
 
 solcore_load_project Sol.TestMain from "fixtures/main.sail.json"
-  hash "f2499b9482fc4acc6c34592e8a4add7633810200164a08337b0a6c6606901f46"
+  hash "af5f90d1076f325f3b27e47dc1fa6657733502428379cf04d3b9d635cf65dd10"
 
 namespace Solcore.Prove.Tactic.Test.Fixture
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
