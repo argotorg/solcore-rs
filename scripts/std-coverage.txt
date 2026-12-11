@@ -36,7 +36,6 @@ unsigned.impl#Int<uint8>.fromInteger
 StorageGeneric.loadGeneric
 StorageGeneric.storeGeneric
 std.impl#ABIDecode<ABIDecoder(memory(DynArray($1)),$0),memory(DynArray($2))>.decode
-std.impl#ABIEncode<memory(DynArray($0))>.encodeInto
 std.impl#CanStore<storage(array($0)),storage(array($0))>.store
 std.impl#CanStore<storage(mapping($0,$1)),storage(mapping($0,$1))>.store
 std.impl#CanWrite<storage(array($0)),storage(array($0))>.write
