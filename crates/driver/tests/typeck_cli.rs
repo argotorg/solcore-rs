@@ -29,6 +29,10 @@ fn cli_prints_help_and_version() {
     assert!(stdout.contains("-o, --output-dir DIR"), "{stdout}");
     assert!(stdout.contains("--abi"), "{stdout}");
     assert!(stdout.contains("--emit-sonatina[=FILE]"), "{stdout}");
+    assert!(stdout.contains("--emit-evm[=FILE]"), "{stdout}");
+    assert!(stdout.contains("--emit-evm-object NAME"), "{stdout}");
+    assert!(stdout.contains("--optimize-runs N"), "{stdout}");
+    assert!(stdout.contains("-O, --opt-level LEVEL"), "{stdout}");
     assert!(
         stdout
             .lines()
