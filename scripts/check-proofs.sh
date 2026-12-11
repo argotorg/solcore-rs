@@ -620,6 +620,17 @@ cmp "$root/playground/src/examples/mini-nft/option.sol" "$root/tests/proofs/play
 cmp "$root/tests/e2e/checked-arith/main.sol" "$root/tests/proofs/std-e2e/src/checked_arith.sol"
 cmp "$root/tests/e2e/shift-operators/main.sol" "$root/tests/proofs/std-e2e/src/shift_operators.sol"
 cmp "$root/tests/e2e/basic/main.sol" "$root/tests/proofs/std-e2e/src/basic.sol"
+cmp "$root/tests/e2e/hashes/main.sol" "$root/tests/proofs/std-e2e/src/hashes.sol"
+cmp "$root/tests/e2e/ecrecover/main.sol" "$root/tests/proofs/std-e2e/src/ecrecover.sol"
+cmp "$root/tests/e2e/eip712/main.sol" "$root/tests/proofs/std-e2e/src/eip712.sol"
+cmp "$root/tests/e2e/p256verify/main.sol" "$root/tests/proofs/std-e2e/src/p256verify.sol"
+cmp "$root/tests/e2e/revert/main.sol" "$root/tests/proofs/std-e2e/src/revert.sol"
+cmp "$root/tests/e2e/revert-raw/main.sol" "$root/tests/proofs/std-e2e/src/revert_raw.sol"
+cmp "$root/tests/e2e/payable/main.sol" "$root/tests/proofs/std-e2e/src/payable_e2e.sol"
+cmp "$root/tests/e2e/nonpayable-ctor/main.sol" "$root/tests/proofs/std-e2e/src/nonpayable_ctor.sol"
+cmp "$root/tests/e2e/fallback/main.sol" "$root/tests/proofs/std-e2e/src/fallback_e2e.sol"
+cmp "$root/tests/e2e/ownable/main.sol" "$root/tests/proofs/std-e2e/src/ownable.sol"
+cmp "$root/tests/e2e/evm-word-boundaries/main.sol" "$root/tests/proofs/std-e2e/src/evm_word_boundaries.sol"
 check_std
 check_std_laws
 check_playground_token
