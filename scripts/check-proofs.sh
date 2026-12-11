@@ -618,6 +618,7 @@ cmp "$root/playground/src/examples/mini-nft/MiniNFT.sol" "$root/tests/proofs/pla
 cmp "$root/playground/src/examples/mini-nft/option.sol" "$root/tests/proofs/playground-mini-nft/src/option.sol"
 # And the std-e2e project's, each a copy of a tests/e2e contract.
 cmp "$root/tests/e2e/checked-arith/main.sol" "$root/tests/proofs/std-e2e/src/checked_arith.sol"
+cmp "$root/tests/e2e/shift-operators/main.sol" "$root/tests/proofs/std-e2e/src/shift_operators.sol"
 check_std
 check_std_laws
 check_playground_token
