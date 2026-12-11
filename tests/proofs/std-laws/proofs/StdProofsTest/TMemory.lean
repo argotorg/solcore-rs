@@ -2,8 +2,8 @@ import StdProofs
 import Sol.Main
 
 /-! std's memory laws over a program that extends std: an allocation's two outcomes, a zeroed
-allocation, an array's element and length read through the layout `HoldsWords`, and `HoldsWords`
-under a write. -/
+allocation, an array's element and length read through the layout `HoldsWords`, a member access's
+base, and `HoldsWords` under a write. -/
 
 namespace Solcore.Prove.StdProofsTest.TMemory
 open StdLaws SourceSemantics Dynamic Eval
@@ -58,6 +58,11 @@ theorem length_holds (ptr : Word) (xs : List Word) (s : Evm.State) (holds : Hold
   have room : ptr.val + 32 ≤ wordModulus := by have := holds.fits; omega
   rw [← holds.length]
   solcore_result MemLengthUint []
+
+/-- `memberAccessBase` returns the proxy's base. -/
+theorem memberBase_returns (y z : Value) (s : Evm.State) :
+    Returns p (MemMemberBaseUint.body p) [] [memberProxy uintTy uintTy uintTy uintTy y z] s y s := by
+  solcore_result MemMemberBaseUint []
 end
 
 /-- After a write of element `i`, the array holds the new word there and keeps its length. -/
