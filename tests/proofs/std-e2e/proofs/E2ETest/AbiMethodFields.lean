@@ -3,8 +3,10 @@ import Sol.Main
 
 /-! `tests/e2e/abi-method-fields`, the module `abi_method_fields` of `Sol.Main` (its contract `C`):
 the methods that return their argument, any value of its type, `o`, which returns `One(())`
-through the derived `Generic.from` and `Generic.to`, and `envelope`, which returns `.Hit(One(()))`. `a` indexes a calldata array, which has no law
-yet, and `descriptors` is not in the SAIL document (its type is not known to the writer). -/
+through the derived `Generic.from` and `Generic.to`, and `envelope`, which returns `.Hit(One(()))`. `a` and
+`descriptors` are not loaded: their bodies use impls the compiler derives (`ABIAttribs` of `Row` and
+its decoder in `a`, `MethodFields` of `One` in `descriptors`), and the loader leaves out a body with
+evidence of a derived impl. -/
 namespace Solcore.Prove.E2ETest.AbiMethodFields
 open StdLaws SourceSemantics Dynamic Eval
 

@@ -5,7 +5,9 @@ import Sol.Main
 the methods that add the words of their arguments, tuples matched, with `strlen` of a
 `memory<string>` component (returns, and `f`'s checked addition's revert), and `staticResult`.
 `twoResults` and `oneResult` build a `memory<string>` from a literal, and `arr` and `arrayNested`
-index a calldata array, which have no laws yet; `Wire`'s dispatcher is not in the SAIL document. -/
+index a calldata array, which have no laws yet. `Wire`'s dispatcher is loaded, but the entry
+command has no spelling of a `memory<string>` argument (`SigString<memory(string)>`), so there is no
+entry theorem. -/
 namespace Solcore.Prove.E2ETest.AbiTupleWire
 open StdLaws SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
