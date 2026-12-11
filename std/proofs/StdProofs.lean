@@ -72,3 +72,4 @@ import StdProofs.ABI.Words
 import StdProofs.DispatchSignatures
 import StdProofs.MemoryArrays
 import StdProofs.MemoryAccess
+import StdProofs.MemoryBytes
