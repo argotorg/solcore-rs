@@ -262,7 +262,6 @@ std.abiArrayGet
 std.abiArrayLength
 std.addmod
 std.checkArrayHead
-std.concat
 std.decodeBytesLike
 std.encodeIntoFromBytesLike
 std.getReader
@@ -291,17 +290,8 @@ std.impl#CanStore<storage(string),memory(string)>.store
 std.impl#CanWrite<storage(array($0)),storage(array($0))>.write
 std.impl#CanWrite<storage(bytes),memory(bytes)>.write
 std.impl#CanWrite<storage(string),memory(string)>.write
-std.impl#HasWordReader<memory(bytes),MemoryWordReader>.getWordReader
 std.impl#Length<arraySlice($0)>.length
 std.impl#Length<calldata(array($0))>.length
-std.impl#MemoryEncode<bytes32>.encodeInto
-std.impl#MemoryEncode<empty>.encodeInto
-std.impl#MemoryEncode<memory(bytes)>.encodeInto
-std.impl#MemoryEncode<memory_ref>.encodeInto
-std.impl#MemoryPointer<memory_ref>.ptr
-std.impl#MemorySize<bytes32>.len
-std.impl#MemorySize<empty>.len
-std.impl#MemorySize<memory_ref>.len
 std.impl#RValueIdxAccess<(arraySlice($0),$2),$1>.lookup
 std.impl#RValueIdxAccess<(calldata(array($0)),$2),$1>.lookup
 std.impl#StorageCopy<array($0)>.copySlot
@@ -310,9 +300,6 @@ std.impl#StorageCopy<string>.copySlot
 std.impl#StorageSize<($0,$1)>.size
 std.impl#WordReader<ABIDecoder($0,$1)>.copyToMem
 std.impl#WordReader<CalldataWordReader>.copyToMem
-std.impl#WordReader<MemoryWordReader>.advance
-std.impl#WordReader<MemoryWordReader>.copyToMem
-std.impl#WordReader<MemoryWordReader>.read
 std.keccak256_
 std.loadBytesFromStorage
 std.mulmod
@@ -325,10 +312,6 @@ std.sliceAll
 std.sliceFrom
 std.sliceRange
 std.sliceTo
-std.slice_
 std.storeArrayLit
 std.storeBytesFromMemory
-std.strlen
 std.toArray
-std.to_bytes
-std.truncate
