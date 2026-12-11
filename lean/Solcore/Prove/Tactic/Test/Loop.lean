@@ -1,0 +1,78 @@
+import Solcore.Prove.Tactic.Test.Fixture
+import Solcore.Prove.Tactic.Loop
+
+/-! The fixture's `clear` (a `while` loop over `i`) proved again through `solcore_loop`: the loop's
+law from any cells that hold `start`, `count` and `i = 0` at the frame's indices, by
+`evalLoop_induction`; then the function's law, by `solcore_run` up to the loop, the loop's law,
+and `solcore_step` to the end. -/
+namespace Solcore.Prove.Tactic.Test.Loop
+open Fixture Frontend SourceInference SourceSemantics Dynamic Eval Tactic
+open Core (Word)
+
+solcore_loop Clear as ClearLoop
+
+-- The command reads the loop's frame from the document: `start`, `count` and `i`, in that order.
+example (a b c : Nat) : ClearLoop.env a b c =
+    [(⟨Sol.TestStd.std.clear.id, 2⟩, ⟨c⟩), (⟨Sol.TestStd.std.clear.id, 1⟩, ⟨b⟩),
+      (⟨Sol.TestStd.std.clear.id, 0⟩, ⟨a⟩)] := rfl
+example (p : Program) : ClearLoop.context p = Clear.context2 p := rfl
+
+private abbrev cell (x : Word) : Cell := ⟨.word, some (.word x), none⟩
+
+variable {p : Program} (ext : Sol.TestStd.program.Extends p)
+include ext
+
+/-- From cells holding `start`, `count` and `i = 0` at the frame's indices, the loop zeroes
+`count` slots from `start` and leaves `i = count`. -/
+theorem clearLoop_law (cells : List Cell) (s : Evm.State) (l₀ l₁ l₂ : Nat) (start count : Word)
+    (atStart : cells[l₀]? = some (cell start)) (atCount : cells[l₁]? = some (cell count))
+    (atI : cells[l₂]? = some (cell Word.zero)) (ne₀ : l₂ ≠ l₀) (ne₁ : l₂ ≠ l₁) :
+    LoopOutcome (ClearLoop.run p (ClearLoop.env l₀ l₁ l₂)) ⟨cells, s⟩ (cells.set l₂ (cell count))
+      (.ok (ClearLoop.context p, .fallthrough (ClearLoop.env l₀ l₁ l₂)))
+      (clearFrom start count.val Word.zero s) := by
+  have b₀ := bound_of_at atStart
+  have b₁ := bound_of_at atCount
+  have b₂ := bound_of_at atI
+  have g₀ := getElem_of_at atStart
+  have g₁ := getElem_of_at atCount
+  apply loopOutcome_of_append (by simp)
+  -- `k` rounds are left at `i`; the slots those rounds clear lead to the final state.
+  refine evalLoop_induction (cells.set l₂ (cell count)) (clearFrom start count.val Word.zero s)
+    (fun k h => ∃ i tail s', i.val + k = count.val ∧ h = ⟨cells.set l₂ (cell i) ++ tail, s'⟩ ∧
+      clearFrom start k i s' = clearFrom start count.val Word.zero s)
+    ?round ?exit count.val _
+    ⟨Word.zero, [], s, by change 0 + count.val = _; omega, by rw [List.append_nil, set_at atI], rfl⟩
+  case round =>
+    rintro k _ ⟨i, tail, s', bound, rfl, target⟩ again
+    have less : i < count := by change i.val < count.val; omega
+    have one : Word.ofNatModulo 1 ≠ Word.zero := by decide
+    have next : (i.add (Word.ofNatModulo 1)).val + k = count.val := by
+      have room : i.val + 1 < Core.wordModulus := Nat.lt_of_le_of_lt (Nat.succ_le_of_lt less) count.isLt
+      simp only [Word.add, Word.ofNatModulo, Fin.val_add]
+      rw [Nat.mod_eq_of_lt (a := 1) (by decide), Nat.mod_eq_of_lt room]
+      omega
+    refine ⟨_, ?_, _, ?_, _, next, rfl, target⟩
+    solcore_step Clear at p [less, cell, one, read_set, write_set, List.getElem?_set_ne,
+      List.getElem?_set_self, List.set_set, atStart, atCount, g₀, g₁]
+  case exit =>
+    rintro _ ⟨i, tail, s', bound, rfl, target⟩ again
+    have done_ : ¬ i < count := by change ¬ i.val < count.val; omega
+    obtain rfl : i = count := Fin.ext (by omega)
+    rw [← target]
+    solcore_step Clear at p [clearFrom, done_, cell, read_set, List.getElem?_set_ne,
+      List.getElem?_set_self, atStart, atCount, g₀, g₁]
+
+/-- The fixture's `clear_law`, through the loop's law. -/
+theorem clear_by_loop (start count : Word) (h : Heap) :
+    CallOutcome (applyFunction p Clear.instantiation [] [.word start, .word count]) h (.ok .unit)
+      (clearFrom start count.val Word.zero h.evm) := by
+  solcore_run Clear
+  rw [clearLoop_law ext _ _ _ _ _ start count]
+  · solcore_step Clear at p [List.set]
+  solcore_frame_facts
+
+#print axioms evalLoop_induction
+#print axioms clearLoop_law
+#print axioms clear_by_loop
+
+end Solcore.Prove.Tactic.Test.Loop

@@ -18,9 +18,39 @@ for a function and `invokeBody p (A.body p)` for an impl. `solcore_run A [facts]
 unfolds the body and applies the registered callee laws. Its heap retains the caller's
 cells followed by the opaque suffix `freshCells`. `solcore_result A` projects the law to
 `Returns` or `Reverts` for every heap with the given EVM state. Direct proofs of these
-predicates can also use `solcore_run`. For a loop invariant use `rw [evalLoop_round]`
-and `solcore_step A at p [facts]`. For a straight-line Yul block use
-`solcore_opcode A at 0 [step]`. A Yul loop can supply its fuel and run.
+predicates can also use `solcore_run`. A loop is proved apart from its body (below). For a
+straight-line Yul block use `solcore_opcode A at 0 [step]`. A Yul loop can supply its fuel and
+run.
+
+## A loop
+
+`solcore_run` stops at a `for` or `while` loop. The loop gets a law of its own, proved by
+induction, and the run goes on past it by that law. `Tactic/Loop.lean` gives the pieces;
+solcore-rs `std/proofs/StdProofs/Clear.lean` is the example to copy.
+
+1. `solcore_loop A as L` names the first loop of the body prepared as `A` (`solcore_loop A i as L`
+   its `i`-th, from 0, in source order). `L.run p env` is the loop from its condition on,
+   `L.env l₀ … lₙ` its environment with the frame's locals (parameters first) at cells `lᵢ`,
+   `L.context p` its frame's context.
+2. State the loop's law from any `cells` and indices: premises are the frame's reads
+   (`cells[lᵢ]? = some c`) and that the counter's index differs from the others; the conclusion
+   is a `LoopOutcome` of `L.run p (L.env l₀ … lₙ)` at `⟨cells, s⟩`, falling through at
+   `(L.context p, .fallthrough env)` with `cells.set l c` (the counter's last value) and a final
+   state. Such a law holds at any heap the body reaches the loop with, callee cells included.
+3. Prove it with `loopOutcome_of_append` and `evalLoop_induction written final Inv`, where
+   `Inv k h` says that `k` rounds are left at `h = ⟨cells.set l c ++ tail, s⟩` and that the
+   remaining rounds lead to `final`. Two goals remain, each one round, unfolded by
+   `solcore_step A at p [facts]` with `read_set`, `write_set`, `List.getElem?_set_ne`,
+   `List.getElem?_set_self`, `List.set_set` and the read premises in both forms
+   (`getElem_of_at`):
+   * `round`: from `Inv (k + 1)` the round goes on, `again.outcome next`, with `Inv k next`.
+     Give `next` as `_` and the parts the run computes as `?_`; `solcore_step` closes the run
+     by `rfl` and so fixes them.
+   * `exit`: from `Inv 0` the condition is false and the loop falls through.
+4. In the body's law: `solcore_run A`, then `rw [law …]` at the loop it stopped at, then
+   `solcore_step A at p [facts]` to the end; `solcore_frame_facts` closes the law's premises.
+
+`read_prefix` and `write_prefix` read and write a local below any append of cells.
 
 ## Values and strings
 
