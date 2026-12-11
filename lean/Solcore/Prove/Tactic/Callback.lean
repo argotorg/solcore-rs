@@ -75,7 +75,7 @@ namespace Tactic
 open Lean Meta Elab Tactic
 
 /-- Instantiate a callee witness at the heap supplied by the unfolded caller. -/
-elab "solcore_obtain_call " witness:ident " preserving " prior:ident " as " result:ident heap:ident eqn:ident post:ident : tactic => withMainContext do
+elab "solcore_obtain_call " witness:ident &" preserving " prior:ident " as " result:ident heap:ident eqn:ident post:ident : tactic => withMainContext do
   let proof ← getFVarId witness
   let t := (← instantiateMVars (← inferType (mkFVar proof))).consumeMData.headBeta
   let_expr CallFrom _ call state _ := t | throwErrorAt witness "expected a CallFrom witness"
