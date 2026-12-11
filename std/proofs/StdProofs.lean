@@ -55,3 +55,6 @@ import StdProofs.MessageReverts
 import StdProofs.Transient
 import StdProofs.Keccak
 import StdProofs.Calls
+import StdProofs.OpcodesMore
+import StdProofs.OpcodesMemory
+import StdProofs.OpcodesCalls
