@@ -136,7 +136,7 @@ fn emit_evm_code<'db>(
     program: &hull::Program<'db>,
     args: &Args,
 ) -> Result<String, BackendFailure> {
-    let objects = sonatina::compile_hull_program_to_evm(db, program, None)
+    let objects = sonatina::compile_hull_program_to_evm(db, program, args.optimize_runs)
         .map_err(|err| BackendFailure::Message(format!("{err}")))?;
     let object = if program.objects.is_empty() {
         objects.first()

@@ -1,6 +1,6 @@
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Output},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -156,6 +156,127 @@ fn emit_evm_object_requires_emit_evm_and_evm_conflicts_with_other_stdout_outputs
         );
         assert!(stderr.contains("--emit-evm"), "{stderr}");
         assert!(stderr.contains(other), "{stderr}");
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// A loop with a constant trip count and a body large enough that unrolling
+/// is a size-for-gas trade rather than a clear win in either direction.
+const CONSTANT_TRIP_LOOP: &str = r#"
+pragma solcore;
+
+import * from std;
+import * from std.dispatch;
+
+contract Looper {
+    function run(n: uint256) public returns (uint256) {
+        let acc: uint256 = n;
+        for (let i: uint256 = uint256(0); i < uint256(8); i = i + uint256(1)) {
+            acc = acc * uint256(3) + i;
+        }
+        return acc;
+    }
+}
+"#;
+
+fn emit_looper(input: &Path, optimize_runs: Option<&str>) -> Vec<u8> {
+    let std_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std");
+    let mut args: Vec<&dyn AsRef<std::ffi::OsStr>> =
+        vec![&"--std-root", &std_root, &"--emit-evm", &input];
+    if let Some(runs) = &optimize_runs {
+        args.push(&"--optimize-runs");
+        args.push(runs);
+    }
+    decode_hex_line(&stdout_of(&run_driver(&args)))
+}
+
+#[test]
+fn optimize_runs_trades_code_size_for_expected_executions() {
+    let dir = temp_dir("optimize-runs-size");
+    let input = dir.join("main.sol");
+    fs::write(&input, CONSTANT_TRIP_LOOP).expect("write source");
+
+    let default = emit_looper(&input, None);
+    assert_eq!(default, emit_looper(&input, None), "output is not stable");
+
+    let low = emit_looper(&input, Some("1"));
+    let high = emit_looper(&input, Some("1000000"));
+    assert!(
+        high.len() > low.len(),
+        "many expected runs should unroll the loop: low={}, high={}",
+        low.len(),
+        high.len()
+    );
+    assert_eq!(
+        low,
+        emit_looper(&input, Some("0")),
+        "0 and 1 both minimize size"
+    );
+    assert_ne!(default, low);
+    assert_ne!(default, high);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn optimize_runs_accepts_the_equals_form() {
+    let dir = temp_dir("optimize-runs-equals");
+    let input = dir.join("main.sol");
+    fs::write(&input, OBJECT_LESS_MAIN).expect("write source");
+
+    let spaced = stdout_of(&run_driver(&[
+        &"--emit-evm",
+        &"--optimize-runs",
+        &"200",
+        &input,
+    ]));
+    let equals = stdout_of(&run_driver(&[
+        &"--emit-evm",
+        &"--optimize-runs=200",
+        &input,
+    ]));
+    assert_eq!(spaced, equals);
+    decode_hex_line(&spaced);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn optimize_runs_rejects_missing_emit_evm_and_bad_values() {
+    let dir = temp_dir("optimize-runs-errors");
+    let input = dir.join("main.sol");
+    fs::write(&input, OBJECT_LESS_MAIN).expect("write source");
+
+    let cases: [(&[&str], &str); 5] = [
+        (
+            &["--optimize-runs", "200"],
+            "--optimize-runs requires --emit-evm",
+        ),
+        (
+            &["--emit-yul", "--optimize-runs=200"],
+            "--optimize-runs requires --emit-evm",
+        ),
+        (
+            &["--emit-evm", "--optimize-runs", "many"],
+            "--optimize-runs requires a non-negative integer, got `many`",
+        ),
+        (
+            &["--emit-evm", "--optimize-runs=-1"],
+            "--optimize-runs requires a non-negative integer, got `-1`",
+        ),
+        (
+            &["--emit-evm", "--optimize-runs"],
+            "--optimize-runs requires N",
+        ),
+    ];
+    for (args, message) in cases {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_solcore-driver"));
+        let output = command.arg(&input).args(args).output().expect("run driver");
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(message), "{args:?}: {stderr}");
     }
 
     let _ = fs::remove_dir_all(&dir);

@@ -17,12 +17,14 @@ use hull::{
 use nameres::{Db as _, ModuleTree, module_id_from_key};
 use parser::parse_file_to_hir;
 use solcore_sonatina::{
-    render_hull_program, translate_hull_program, translate_hull_program_returning_runtime_entry,
+    compile_module_to_evm, render_hull_program, translate_hull_program,
+    translate_hull_program_returning_runtime_entry,
 };
 use solcore_test_utils::{
     FrontendTestDb, define_frontend_test_db, load_main_source, load_reachable_modules,
     load_reachable_modules_with_file_urls, module_fs_snapshot_for_roots, repo_root_from_manifest,
 };
+use sonatina_codegen::EvmCompile;
 use sonatina_ir::{Module, ir_writer::ModuleWriter};
 use sonatina_verifier::{VerificationLevel, VerifierConfig, verify_module};
 use specialize::{SpecializeOptions, specialize_module};
@@ -1362,6 +1364,40 @@ fn assert_verified(module: &Module) {
         !report.has_errors(),
         "Sonatina verification failed:\n{report}"
     );
+}
+
+const EVM_COMPILE_SOURCE: &str = r#"
+pragma solcore;
+contract Answer {
+  function main() public returns (word) {
+    let value: word;
+    assembly { value := calldataload(0) }
+    return value;
+  }
+}
+"#;
+
+#[test]
+fn evm_compile_without_optimize_runs_matches_the_sonatina_default() {
+    let (module, _) = lower_source(EVM_COMPILE_SOURCE);
+    let expected = EvmCompile::new(module).compile().expect("default compile");
+    let (module, _) = lower_source(EVM_COMPILE_SOURCE);
+    let actual = compile_module_to_evm(module, None).expect("shared compile");
+
+    assert_eq!(actual.len(), expected.len());
+    for (actual, expected) in actual.iter().zip(&expected) {
+        let section = |name: &str| {
+            expected
+                .sections
+                .iter()
+                .find(|(section, _)| section.0.as_str() == name)
+                .map(|(_, section)| section.bytes.clone())
+                .expect("section present in the Sonatina default output")
+        };
+        assert_eq!(actual.name, expected.object.0.as_str());
+        assert_eq!(actual.init, section("init"));
+        assert_eq!(actual.runtime, section("runtime"));
+    }
 }
 
 #[path = "source_regressions/mod.rs"]
