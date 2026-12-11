@@ -110,3 +110,5 @@ Shifts by an amount type (`solcore_shifts_by`), `Typedef.abs` at a reference typ
 `ABITuple` (`solcore_abi_tuple`) and `Eq`/`Ord` on sums and pairs (`solcore_sum_order`, `solcore_pair_eq`)
 are commands a project runs at its own types, as `StdProofsTest/TQ.lean` does.
 `Unsigned` holds `std.unsigned`'s laws at `uint8` to `uint128`, proved by its commands `solcore_unsigned_base`, `solcore_unsigned` and `solcore_unsigned_shifts` and tested in `tests/proofs/std-laws` (`TUnsigned`).
+`DispatchSignatures` gives dispatch's spellings at every shape and the `Generic` laws of its data
+types, tested in `tests/proofs/std-laws`' `StdProofsTest/TDispatch.lean`.

@@ -69,3 +69,4 @@ import StdProofs.Memory
 import StdProofs.StorageArrays
 import StdProofs.ABI.Attribs
 import StdProofs.ABI.Words
+import StdProofs.DispatchSignatures
