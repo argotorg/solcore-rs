@@ -85,8 +85,6 @@ import StdProofs.ABI.Readers
 import StdProofs.ABI.Encoding
 import StdProofs.ABIGeneric
 import StdProofs.ABI.Decoding
-import StdProofs.MemoryArrays
-import StdProofs.MemoryBytes
 import StdProofs.CalldataArrays
 import StdProofs.Slices
 import StdProofs.StorageArrayLoops
