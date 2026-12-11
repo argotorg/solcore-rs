@@ -620,6 +620,17 @@ cmp "$root/playground/src/examples/mini-nft/option.sol" "$root/tests/proofs/play
 cmp "$root/tests/e2e/checked-arith/main.sol" "$root/tests/proofs/std-e2e/src/checked_arith.sol"
 cmp "$root/tests/e2e/shift-operators/main.sol" "$root/tests/proofs/std-e2e/src/shift_operators.sol"
 cmp "$root/tests/e2e/basic/main.sol" "$root/tests/proofs/std-e2e/src/basic.sol"
+cmp "$root/tests/e2e/abi-boundaries/main.sol" "$root/tests/proofs/std-e2e/src/abi_boundaries.sol"
+cmp "$root/tests/e2e/abi-sum-roundtrip/main.sol" "$root/tests/proofs/std-e2e/src/abi_sum_roundtrip.sol"
+cmp "$root/tests/e2e/abi-tuple-selector/main.sol" "$root/tests/proofs/std-e2e/src/abi_tuple_selector.sol"
+cmp "$root/tests/e2e/abi-tuple-wire/main.sol" "$root/tests/proofs/std-e2e/src/abi_tuple_wire.sol"
+cmp "$root/tests/e2e/abi-method-fields/main.sol" "$root/tests/proofs/std-e2e/src/abi_method_fields.sol"
+cmp "$root/tests/e2e/generic-sum/main.sol" "$root/tests/proofs/std-e2e/src/generic_sum.sol"
+cmp "$root/tests/e2e/generic-product/main.sol" "$root/tests/proofs/std-e2e/src/generic_product.sol"
+cmp "$root/tests/e2e/abi-encode-types/main.sol" "$root/tests/proofs/std-e2e/src/abi_encode_types.sol"
+cmp "$root/tests/e2e/abi-input-bounds/main.sol" "$root/tests/proofs/std-e2e/src/abi_input_bounds.sol"
+cmp "$root/tests/e2e/abi-word-memory/main.sol" "$root/tests/proofs/std-e2e/src/abi_word_memory.sol"
+cmp "$root/tests/e2e/abi-dyn-sum/main.sol" "$root/tests/proofs/std-e2e/src/abi_dyn_sum.sol"
 check_std
 check_std_laws
 check_playground_token
