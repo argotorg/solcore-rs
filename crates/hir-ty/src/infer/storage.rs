@@ -835,9 +835,8 @@ impl<'db> InferCtx<'db> {
     }
 
     fn lookup_type_resolution(&self, name: &str) -> Option<hir_nameres::Resolution<'db>> {
-        if let Some(module_id) = self
-            .entry_module
-            .or_else(|| module_id_for_hir_module(self.db, self.module))
+        if let Some(module_id) =
+            module_id_for_hir_module(self.db, self.module).or(self.entry_module)
         {
             let env = nameres::module_import_surface(self.db, module_id);
             let local = env

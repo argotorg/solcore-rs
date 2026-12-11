@@ -840,6 +840,36 @@ fn compound_storage_array_index_recognizes_parameter_handles(fixture: Fixture<&s
     }
 }
 
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/storage_names_resolve_in_the_body_module_not_the_entry", glob: "main.sol")]
+fn storage_names_resolve_in_the_body_module_not_the_entry(fixture: Fixture<&str>) {
+    // `main` imports `bank` alone, so std's `storage`, `CanStore` and
+    // `CanWrite` are not in the entry's scope. `bump` is `bank`'s, and `bank`
+    // imports them: its index is a storage place, as with `bank` as the entry.
+    let (mut db, main_key, _) = db_with_std(
+        include_str!("../../../tests/fixtures/inference/support/array_std.sol"),
+        fixture.content(),
+    );
+    let bank_path = PathBuf::from("/main/bank.sol");
+    let bank_file = source_file_at_path(&db, &bank_path, &companion_source(&fixture, "bank.sol"));
+    let bank_key =
+        module_key_for_path(LibraryId::Main, &PathBuf::from("/main"), &bank_path).unwrap();
+    db.insert_module_file(bank_key.clone(), bank_file);
+    let bank = module_id_from_key(&db, &bank_key);
+    let main = module_id_from_key(&db, &main_key);
+    let (_, result) = infer_module_function_at_entry(&db, bank, main, "bump");
+    assert_no_typeck(&result);
+
+    let uint256 = canonical_std_adt_ty(&db, "uint256", Vec::new());
+    let storage_uint256 = canonical_std_adt_ty(&db, "storage", vec![uint256]);
+    for class in ["CanStore", "CanWrite"] {
+        assert!(
+            has_user_obligation(&db, &result, class, storage_uint256, &[uint256]),
+            "{:?}",
+            result.obligations
+        );
+    }
+}
+
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/storage_index_numeric_guard_rejects_shadowed_uint_names", glob: "main.sol")]
 fn storage_index_numeric_guard_rejects_shadowed_uint_names(fixture: Fixture<&str>) {
     let (db, key) = db_with_array_std(fixture.content());

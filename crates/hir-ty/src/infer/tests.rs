@@ -341,7 +341,7 @@ fn infer_module_function<'db>(
     module_id: ModuleId<'db>,
     name: &str,
 ) -> (FuncBody<'db>, InferenceResult<'db>) {
-    infer_module_function_impl(db, module_id, name, false)
+    infer_module_function_impl(db, module_id, module_id, name, false)
 }
 
 fn infer_module_function_with_solver<'db>(
@@ -349,12 +349,24 @@ fn infer_module_function_with_solver<'db>(
     module_id: ModuleId<'db>,
     name: &str,
 ) -> (FuncBody<'db>, InferenceResult<'db>) {
-    infer_module_function_impl(db, module_id, name, true)
+    infer_module_function_impl(db, module_id, module_id, name, true)
+}
+
+/// As `infer_module_function_with_solver`, with `entry_module` as the
+/// compilation's entry, as the specializer infers a body of another module.
+fn infer_module_function_at_entry<'db>(
+    db: &'db TestDb,
+    module_id: ModuleId<'db>,
+    entry_module: ModuleId<'db>,
+    name: &str,
+) -> (FuncBody<'db>, InferenceResult<'db>) {
+    infer_module_function_impl(db, module_id, entry_module, name, true)
 }
 
 fn infer_module_function_impl<'db>(
     db: &'db TestDb,
     module_id: ModuleId<'db>,
+    entry_module: ModuleId<'db>,
     name: &str,
     solve_obligations: bool,
 ) -> (FuncBody<'db>, InferenceResult<'db>) {
@@ -393,7 +405,7 @@ fn infer_module_function_impl<'db>(
         Some(lowered.ret),
     )
     .with_param_names(param_names(db, function.sig(db).params.atom()))
-    .with_entry_module(module_id);
+    .with_entry_module(entry_module);
     if solve_obligations {
         let base_trait_env = crate::solver::trait_env_from_module_resolution_and_imports(
             db,

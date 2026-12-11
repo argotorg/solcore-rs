@@ -1259,6 +1259,49 @@ contract Example {
     check_sail_documents(&docs, None);
 }
 
+#[test]
+fn an_imported_module_indexes_a_storage_parameter_in_its_own_scope() {
+    // `main.sol` imports `bank` alone, so std's `storage` and its index traits
+    // are not in the entry's scope. `bank`'s bodies are still inferred in
+    // `bank`'s scope: each is written, as it is with `bank.sol` as the entry.
+    let dir = tempfile::tempdir().unwrap();
+    let bank = dir.path().join("bank.sol");
+    fs::write(
+        &bank,
+        "pragma solcore;
+import * from std;
+import * from std.dispatch;
+export { credit };
+function credit(balances: storage<mapping(address => uint256)>, to: address, amount: uint256) {
+    balances[to] = balances[to] + amount;
+}
+contract Bank {
+    balances: mapping(address => uint256);
+    function deposit(to: address, amount: uint256) {
+        credit(balances, to, amount);
+    }
+}
+",
+    )
+    .unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(&entry, "pragma solcore;\nimport bank;\n").unwrap();
+    let docs = emit_sail_documents(&entry);
+    check_sail_documents(&docs, None);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    for f in main["functions"].as_array().unwrap() {
+        assert!(f["body"].is_array(), "{}: {}", f["name"], f["refused"]);
+    }
+    let own: Value = serde_json::from_str(&emit_sail_documents(&bank)["main.sail.json"]).unwrap();
+    for name in ["main:bank.credit", "main:bank.Bank.deposit"] {
+        assert_eq!(
+            sail_function(&main, name),
+            sail_function(&own, name),
+            "{name}"
+        );
+    }
+}
+
 fn check_sail_documents(docs: &BTreeMap<String, String>, unresolved: Option<&str>) {
     let docs: BTreeMap<_, _> = docs
         .iter()
