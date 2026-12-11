@@ -106,3 +106,4 @@ A mapping passed by its storage reference, `solcore_mapping`'s `Load`, is tested
 token, with a `bool` leaf in its stored `Pausable`, in `tests/proofs/playground-extensions`.
 `Option<address>`'s derived laws, as mapping entries, are tested on mini-nft's MiniNFT in
 `tests/proofs/playground-mini-nft`.
+`Unsigned` holds `std.unsigned`'s laws at `uint8` to `uint128`, proved by its commands `solcore_unsigned_base`, `solcore_unsigned` and `solcore_unsigned_shifts` and tested in `tests/proofs/std-laws` (`TUnsigned`).
