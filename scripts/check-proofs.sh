@@ -2,7 +2,8 @@
 # Check std's proofs, the std-laws, playground-token, playground-derived, playground-bonus-done,
 # playground-bonus, playground-demo-hooks, playground-vaults, playground-reentrancy,
 # playground-extensions and playground-mini-nft tests and the two ERC20 example projects from clean
-# copies.
+# copies, and that each body of std has a law in std's proofs or is listed in
+# `scripts/std-coverage.txt`.
 #
 # Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [--pinned] [solcore]
 #
@@ -84,6 +85,13 @@ check_std() (
     test -s "$std_generated/std.sail.json"
     test -s "$std_root/proofs/.lake/build/lib/lean/SolStd/Std.olean"
     echo "std's loader written and std's proofs built"
+    # Each body of std has a law, or is listed in scripts/std-coverage.txt.
+    (cd "$std_root/proofs" && lake env lean "$root/scripts/std-coverage.lean") >"$work/std-laws.json" 2>"$log" ||
+        unexpected "std's coverage did not run"
+    log="$work/std-coverage.log"
+    python3 "$root/scripts/std-coverage.py" "$work/std-laws.json" "$std_generated/std.sail.json" \
+        "$root/scripts/std-coverage.txt" >"$log" 2>&1 || unexpected "scripts/std-coverage.txt differs from std's proofs"
+    tail -1 "$log"
 )
 
 prove() { (cd "$scratch" && "$compiler" prove --std-root "$std_root") >"$log" 2>&1; }
