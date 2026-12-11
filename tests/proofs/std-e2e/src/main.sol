@@ -6,7 +6,8 @@ pragma solcore;
 // - basic.sol: tests/e2e/basic/main.sol;
 // - counter.sol: tests/e2e/121counter/main.sol;
 // - counters.sol: tests/e2e/122counters/main.sol;
-// - stack_and_storage.sol: tests/e2e/123stackAndStorage/main.sol.
+// - stack_and_storage.sol: tests/e2e/123stackAndStorage/main.sol;
+// - std_word_correctness.sol: tests/e2e/std-word-correctness/main.sol.
 
 import checked_arith;
 import shift_operators;
@@ -14,3 +15,4 @@ import basic;
 import counter;
 import counters;
 import stack_and_storage;
+import std_word_correctness;
