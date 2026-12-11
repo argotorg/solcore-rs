@@ -66,3 +66,4 @@ import StdProofs.OpcodesMemory
 import StdProofs.OpcodesCalls
 import StdProofs.Unsigned
 import StdProofs.Memory
+import StdProofs.StorageArrays
