@@ -1,8 +1,9 @@
 import StdProofs
 import Sol.Main
 
-/-! std's memory laws over a program that extends std: an allocation's two outcomes and a zeroed
-allocation, from the registered laws alone, and the array layout `HoldsWords` under a write. -/
+/-! std's memory laws over a program that extends std: an allocation's two outcomes, a zeroed
+allocation, an array's element and length read through the layout `HoldsWords`, a member access's
+base, a memory reader's read, a `slice_` past the end, and `HoldsWords` under a write. -/
 
 namespace Solcore.Prove.StdProofsTest.TMemory
 open StdLaws SourceSemantics Dynamic Eval
@@ -30,6 +31,50 @@ theorem allocateZeroed_returns (size : Word) (s : Evm.State) (ok : AddFits (free
     Returns p (AllocateZeroed.body p) [] [.word size] s (.word (freePtr s))
       (zeroFill (storeAt (grow s 96) 64 ((freePtr s).add size)) (freePtr s).val size.val) := by
   solcore_result AllocateZeroed [allocResult, zeroedState, ok]
+
+/-- Element `i` of an array of `uint256` that holds `xs` reads as `xs[i]`. -/
+theorem get_holds (ptr : Word) (xs : List Word) (s : Evm.State) (holds : HoldsWords s.memory ptr xs)
+    (i : Nat) (lt : i < xs.length) :
+    Returns p (MemGetUint.body p) MemGetUint.evidence [memArray uintTy ptr, uintValue (Word.ofNatModulo i)] s
+      (uintValue xs[i])
+      (grow (grow s (ptr.val + 32)) (ptr.val + 32 + 32 * (Word.ofNatModulo i).val + 32)) := by
+  have fits := holds.room
+  have inside := holds.inside i lt
+  rw [← holds.read i lt]
+  solcore_result MemGetUint [indexResult, indexState, inside]
+
+/-- An index at or past the length reverts with `Panic(0x32)`. -/
+theorem get_reverts (ptr : Word) (xs : List Word) (s : Evm.State) (holds : HoldsWords s.memory ptr xs)
+    (i : Word) (ge : xs.length ≤ i.val) :
+    Reverts p (MemGetUint.body p) MemGetUint.evidence [memArray uintTy ptr, uintValue i] s (panicBytes boundsCode) := by
+  have fits := holds.room
+  have out := holds.outside i ge
+  solcore_result MemGetUint [indexResult, indexState, out]
+
+/-- The length of an array that holds `xs` is `xs.length`. -/
+theorem length_holds (ptr : Word) (xs : List Word) (s : Evm.State) (holds : HoldsWords s.memory ptr xs) :
+    Returns p (MemLengthUint.body p) [] [memArray uintTy ptr] s (uintValue (Word.ofNatModulo xs.length))
+      (grow s (ptr.val + 32)) := by
+  have room : ptr.val + 32 ≤ wordModulus := by have := holds.fits; omega
+  rw [← holds.length]
+  solcore_result MemLengthUint []
+
+/-- `memberAccessBase` returns the proxy's base. -/
+theorem memberBase_returns (y z : Value) (s : Evm.State) :
+    Returns p (MemMemberBaseUint.body p) [] [memberProxy uintTy uintTy uintTy uintTy y z] s y s := by
+  solcore_result MemMemberBaseUint []
+
+/-- A memory reader within its end reads the word at its pointer. -/
+theorem reader_reads (ptr last : Word) (s : Evm.State) (bound : ptr.val + 32 ≤ last.val) :
+    Returns p (MemReaderRead.body p) [] [memoryReader ptr last] s
+      (.word (Evm.readWord s.memory ptr.val)) (grow s (ptr.val + 32)) := by
+  solcore_result MemReaderRead []
+
+/-- `slice_` of a `memory_ref` past its length reverts with `OutOfBounds()`. -/
+theorem slice_reverts (ptr len start : Word) (s : Evm.State) (over : ¬ len ≥ start) :
+    Reverts p (MemSliceRef.body p) MemSliceRef.evidence [memoryRef ptr len, .word start] s
+      (errorBytes outOfBoundsSelector) := by
+  solcore_result MemSliceRef [guardedResult, guardedState, over]
 end
 
 /-- After a write of element `i`, the array holds the new word there and keeps its length. -/
