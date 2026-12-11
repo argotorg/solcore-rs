@@ -7,6 +7,9 @@
 //!   payload head when static, else 32.
 //! - `encodeInto` matches the constructor and calls std's `encodeVariant` with
 //!   its tag `keccakLit("C(" + sigStr(@rep) + ")")` and its fields' product.
+//! - `decode` reads the tag at std's `abiSumReader`, and for the constructor
+//!   whose tag it is, `Generic.to` of the payload decoded at 32 in its place of
+//!   the representation's sum; another tag is `absurd()`.
 use super::{
     derived_storage::{Delegation, Method},
     generic::{Term, TermKind},
@@ -38,7 +41,9 @@ impl<'db> Writer<'db> {
     pub(super) fn variant_written(&self, kind: &DerivedClauseKind<'db>) -> bool {
         matches!(
             kind,
-            DerivedClauseKind::AbiAttribs { .. } | DerivedClauseKind::AbiEncode { .. }
+            DerivedClauseKind::AbiAttribs { .. }
+                | DerivedClauseKind::AbiEncode { .. }
+                | DerivedClauseKind::AbiDecode { .. }
         )
     }
 
@@ -351,6 +356,164 @@ impl<'db> Writer<'db> {
                 Ok(a(vec![node(
                     "match",
                     vec![("scrutinees", a(vec![param(0)?])), ("arms", a(arms))],
+                )]))
+            }
+            (DerivedClauseKind::AbiDecode { .. }, "decode") => {
+                // match ptr { ABIDecoder(rdr) =>
+                //   let sumRdr = abiSumReader(rdr, offset, isStatic);
+                //   let tag = WordReader.read(sumRdr);
+                //   if tag == tag_0 { return Generic.to(inj_0(decode(ABIDecoder<rep_0, r>(sumRdr), 32))) }
+                //   else … else { return absurd() } }
+                let TyKind::Named {
+                    ctor: decoder_ctor @ TyCtor::User(decoder_adt),
+                    args: decoder_args,
+                } = d.main.kind(db)
+                else {
+                    return refuse("a derived decode whose decoder is not a type of the program");
+                };
+                let ([(_, decoder), _], [decoded, reader]) =
+                    (method.params.as_slice(), decoder_args.as_slice())
+                else {
+                    return refuse("a derived decode without its decoder and head offset");
+                };
+                let local = |index: usize, name: &str, ty: Ty<'db>, pattern: bool| -> R<SailJson> {
+                    Ok(node(
+                        if pattern { "var" } else { "local" },
+                        vec![("local", n(index)), ("name", s(name)), ("ty", self.ty(ty)?)],
+                    ))
+                };
+                let sum_reader = self.variant_std_call(
+                    "ABIGeneric",
+                    "abiSumReader",
+                    vec![
+                        (local(0, "rdr", *reader, false)?, *reader),
+                        (param(1)?, word),
+                        (is_static, boolean),
+                    ],
+                    *reader,
+                    &std_proof,
+                )?;
+                let word_reader = self.variant_std_class("std", "WordReader")?;
+                let read = self.variant_method_call(
+                    word_reader,
+                    "read",
+                    proof(word_reader, *reader, vec![])?,
+                    vec![(local(1, "sumRdr", *reader, false)?, *reader)],
+                    word,
+                )?;
+                let generic_proof = self
+                    .generic_evidence(d.adt, d.generic)
+                    .unwrap_or_else(|| refuse("a variant codec without its Generic"))?;
+                let PredKind::InClass {
+                    class: ClassId::User(generic),
+                    ..
+                } = d.generic.kind(db)
+                else {
+                    return refuse("a derived Generic whose head is not a trait's");
+                };
+                let eq = self.variant_std_class("std", "Eq")?;
+                let mut dispatch = vec![ret(self.variant_std_call(
+                    "std",
+                    "absurd",
+                    vec![],
+                    *decoded,
+                    &std_proof,
+                )?)];
+                for arm in plan.from_arms.iter().rev() {
+                    let rep = arm.product_rep;
+                    let rep_decoder = Ty::named(db, *decoder_ctor, vec![rep, *reader]);
+                    let at_sum = node(
+                        "call",
+                        vec![
+                            (
+                                "callee",
+                                self.ctor_node(
+                                    decoder_adt.def,
+                                    0,
+                                    self.ty(Ty::function(db, vec![*reader], rep_decoder))?,
+                                ),
+                            ),
+                            ("args", a(vec![local(1, "sumRdr", *reader, false)?])),
+                            ("ty", self.ty(rep_decoder)?),
+                        ],
+                    );
+                    let payload = self.variant_method_call(
+                        d.class,
+                        "decode",
+                        proof(d.class, rep_decoder, vec![rep])?,
+                        vec![(at_sum, rep_decoder), (self.word_lit(32)?, word)],
+                        rep,
+                    )?;
+                    let injected = Term {
+                        ty: rep,
+                        kind: TermKind::Value(payload),
+                    }
+                    .wrap_sum(db, d.rep, arm.inr_depth, arm.wraps_inl)?
+                    .write(self, false)?;
+                    let value = self.variant_method_call(
+                        *generic,
+                        "to",
+                        generic_proof.clone(),
+                        vec![(injected, d.rep)],
+                        *decoded,
+                    )?;
+                    let cond = self.variant_method_call(
+                        eq,
+                        "eq",
+                        proof(eq, word, vec![])?,
+                        vec![
+                            (local(2, "tag", word, false)?, word),
+                            (tag(&arm.ctor_name, rep)?, word),
+                        ],
+                        boolean,
+                    )?;
+                    dispatch = vec![node(
+                        "if",
+                        vec![
+                            ("cond", cond),
+                            ("then", a(vec![ret(value)])),
+                            ("else", a(dispatch)),
+                        ],
+                    )];
+                }
+                let let_local =
+                    |index: usize, name: &str, ty: Ty<'db>, init: SailJson| -> R<SailJson> {
+                        Ok(node(
+                            "let",
+                            vec![
+                                ("local", n(index)),
+                                ("name", s(name)),
+                                ("ty", self.ty(ty)?),
+                                ("init", init),
+                                ("comptime", SailJson::Bool(false)),
+                            ],
+                        ))
+                    };
+                let mut body = vec![
+                    let_local(1, "sumRdr", *reader, sum_reader)?,
+                    let_local(2, "tag", word, read)?,
+                ];
+                body.extend(dispatch);
+                let SailJson::Obj(mut pat) = self.ctor_node(decoder_adt.def, 0, self.ty(*decoder)?)
+                else {
+                    unreachable!("a constructor is written as an object");
+                };
+                pat.insert(
+                    pat.len() - 1,
+                    ("args".to_owned(), a(vec![local(0, "rdr", *reader, true)?])),
+                );
+                Ok(a(vec![node(
+                    "match",
+                    vec![
+                        ("scrutinees", a(vec![param(0)?])),
+                        (
+                            "arms",
+                            a(vec![o(vec![
+                                ("pats", a(vec![SailJson::Obj(pat)])),
+                                ("body", a(body)),
+                            ])]),
+                        ),
+                    ],
                 )]))
             }
             (_, other) => refuse(format!("the variant codec's method {other}")),

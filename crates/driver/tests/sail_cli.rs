@@ -1126,6 +1126,66 @@ function enc(c: Choice, p: word) returns (word) { return ABIEncode.encodeInto(c,
 }
 
 #[test]
+fn derived_abi_decode_of_a_sum_selects_the_constructor_by_its_tag() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        "pragma solcore;
+import * from std;
+import * from std.dispatch;
+import * from std.Generic;
+import * from std.ABIGeneric;
+enum Choice { Small(uint256), Pair(uint256, bool) }
+function read(d: ABIDecoder<Choice, CalldataWordReader>) returns (Choice) { return ABIDecode.decode(d, 0); }
+",
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    let read = sail_function(&main, "main:main.read");
+    let evidence = &read["body"][0]["value"]["callee"]["evidence"];
+    assert_eq!(evidence["impl"], "main:main.Choice.impl#AbiDecode");
+    assert_eq!(
+        evidence["tyArgs"],
+        serde_json::json!([{"adt": "std:std.CalldataWordReader", "args": []}])
+    );
+    // decode reads the tag at abiSumReader's reader, then decodes the payload
+    // of the constructor whose tag it is at 32, injected into Generic's sum.
+    let body = &sail_function(&main, "main:main.Choice.impl#AbiDecode.decode")["body"][0];
+    let arm = &body["arms"][0];
+    assert_eq!(arm["pats"][0]["name"], "ABIDecoder");
+    let stmts = arm["body"].as_array().unwrap();
+    assert_eq!(stmts[0]["k"], "let");
+    assert_eq!(
+        stmts[0]["init"]["callee"]["name"],
+        "std:ABIGeneric.abiSumReader"
+    );
+    assert_eq!(stmts[1]["init"]["callee"]["method"], "read");
+    let mut branch = &stmts[2];
+    for (ctor, injection) in [("Small", "inl"), ("Pair", "inr")] {
+        assert_eq!(branch["k"], "if");
+        let tag = &branch["cond"]["args"][1];
+        assert_eq!(tag["callee"]["name"], "std:std.keccakLit");
+        assert_eq!(
+            tag["args"][0]["args"][0]["args"][0]["value"],
+            format!("{ctor}(")
+        );
+        let to = &branch["then"][0]["value"];
+        assert_eq!(to["callee"]["method"], "to");
+        let injected = &to["args"][0];
+        assert_eq!(injected["callee"]["name"], injection);
+        let payload = &injected["args"][0];
+        assert_eq!(payload["callee"]["method"], "decode");
+        assert_eq!(payload["args"][1]["int"], "32");
+        branch = &branch["else"][0];
+    }
+    // Another tag is absurd.
+    assert_eq!(branch["value"]["callee"]["name"], "std:std.absurd");
+    check_sail_documents(&docs, None);
+}
+
+#[test]
 fn std_definitions_and_intrinsic_bodies_are_complete() {
     let doc: Value = serde_json::from_str(include_str!("fixtures/sail/std.sail.json")).unwrap();
     let refused: Vec<_> = ["adts", "traits", "impls", "functions", "contracts"]

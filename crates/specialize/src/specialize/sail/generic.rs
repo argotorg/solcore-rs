@@ -210,6 +210,8 @@ pub(super) struct Term<'db> {
 #[derive(Clone)]
 pub(super) enum TermKind<'db> {
     Field(usize),
+    /// A value already written (a value, never a pattern).
+    Value(SailJson),
     Adt(DefId<'db>, usize, Vec<Term<'db>>),
     Builtin(&'static str, Vec<Term<'db>>),
 }
@@ -237,7 +239,7 @@ impl<'db> Term<'db> {
         })
     }
 
-    fn wrap_sum(
+    pub(super) fn wrap_sum(
         mut self,
         db: &'db dyn Db,
         mut rep: Ty<'db>,
@@ -273,6 +275,12 @@ impl<'db> Term<'db> {
                     if pattern { "var" } else { "local" },
                     vec![("local", n(*id)), ("name", s(format!("f{id}"))), ("ty", ty)],
                 ));
+            }
+            TermKind::Value(value) => {
+                if pattern {
+                    return refuse("a written value as a pattern");
+                }
+                return Ok(value.clone());
             }
             TermKind::Adt(adt, index, children) => {
                 let ctor = &w.driver.adts[adt].adt.ctors(w.db())[*index];
