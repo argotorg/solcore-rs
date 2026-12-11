@@ -61,3 +61,6 @@ import StdProofs.Orders
 import StdProofs.Bytes32Storage
 import StdProofs.SignedBasics
 import StdProofs.Unchecked
+import StdProofs.OpcodesMore
+import StdProofs.OpcodesMemory
+import StdProofs.OpcodesCalls
