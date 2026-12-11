@@ -127,3 +127,4 @@ decoder at `word` and `byte` and `memory<string>` and `memory<bytes>` decoded fr
 Calldata arrays' decode and reads by index (`solcore_calldata_array`, `solcore_calldata_dynarray`) and slices
 (`solcore_slices`) are commands a project runs at its own element and base types, as `StdProofsTest/TCalldataArrays.lean`
 and `StdProofsTest/TSlices.lean` do.
+`StorageArrayLoops` proves a storage array's whole-array assignment (`write`, `store`, `copySlot`) and `storeArrayLit` by `solcore_loop` and `evalLoop_induction`, as commands run at word, `uint256`, `address` and `bytes32`.

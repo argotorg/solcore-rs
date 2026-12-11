@@ -44,5 +44,4 @@ std.impl#ABIDecode<ABIDecoder(memory(DynArray($1)),$0),memory(DynArray($2))>.dec
 std.impl#ABIEncode<memory(DynArray($0))>.encodeInto
 std.newNestedArray
 std.rval
-std.storeArrayLit
 std.toArray
