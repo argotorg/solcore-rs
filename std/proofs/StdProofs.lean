@@ -92,3 +92,4 @@ import StdProofs.Slices
 import StdProofs.StorageArrayLoops
 import StdProofs.Rval
 import StdProofs.MemoryNested
+import StdProofs.ToArray

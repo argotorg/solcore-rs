@@ -128,3 +128,5 @@ Calldata arrays' decode and reads by index (`solcore_calldata_array`, `solcore_c
 (`solcore_slices`) are commands a project runs at its own element and base types, as `StdProofsTest/TCalldataArrays.lean`
 and `StdProofsTest/TSlices.lean` do.
 `StorageArrayLoops` proves a storage array's whole-array assignment (`write`, `store`, `copySlot`) and `storeArrayLit` by `solcore_loop` and `evalLoop_induction`, as commands run at word, `uint256`, `address` and `bytes32`.
+`toArray`, a loop copying a slice into a new memory array, is `solcore_to_array` in `ToArray`, run in a
+project in `StdProofsTest/TToArray.lean`.
