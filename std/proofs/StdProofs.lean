@@ -77,3 +77,7 @@ import StdProofs.Signed
 import StdProofs.ABI.MemoryReader
 import StdProofs.WidthsMemory
 import StdProofs.StorageBytes
+import StdProofs.Eip712
+import StdProofs.Hashes
+import StdProofs.RawCall
+import StdProofs.Eip7951
