@@ -2,7 +2,8 @@ import StdProofs
 import Sol.Main
 
 /-! Lane Q's laws in use: the panics, the word helpers, shifts by each amount type, `toWord` and
-`absurd` at a project's program; `Typedef`'s `abs` and `rep` at every type and at a project's. -/
+`absurd` at a project's program; `Typedef`'s `abs` and `rep` at every type and at a project's;
+`Eq` and `Ord` on sums and pairs; `bytes32` in storage. -/
 
 namespace Solcore.Prove.StdProofsTest.TQ
 open StdLaws SourceSemantics Dynamic Eval
@@ -80,6 +81,32 @@ example (h : Heap) :
       (.error (.fault (.halted (.revert ([0x4e, 0x48, 0x7b, 0x71] ++ Evm.wordBytes (Word.ofNatModulo 0x32))))))
       (panicState boundsCode h.evm) :=
   outOfBounds_law ext h
+-- An enum of two unit constructors, as `sum<(), ()>`: the second is above the first, and they differ.
+example (h : Heap) :
+    CallOutcome (invokeBody p (SumUnitUnit.Gt.body p) SumUnitUnit.Gt.evidence
+      [sumEncode .unit .unit unitEncode unitEncode (.inr ()), sumEncode .unit .unit unitEncode unitEncode (.inl ())]) h
+      (.ok (.bool true)) h.evm :=
+  SumUnitUnit.Gt.law ext (.inr ()) (.inl ()) h
+
+example (h : Heap) :
+    CallOutcome (invokeBody p (SumUnitUnit.Eq.body p) SumUnitUnit.Eq.evidence
+      [sumEncode .unit .unit unitEncode unitEncode (.inl ()), sumEncode .unit .unit unitEncode unitEncode (.inr ())]) h
+      (.ok (.bool false)) h.evm :=
+  SumUnitUnit.Eq.law ext (.inl ()) (.inr ()) h
+
+-- A pair whose first components differ is unequal, whatever its second components.
+example (a b c d : Word) (differ : a ≠ b) (h : Heap) :
+    CallOutcome (invokeBody p (PairEqWord.body p) PairEqWord.evidence [.product (.word a) (.word c), .product (.word b) (.word d)]) h
+      (.ok (.bool false)) h.evm := by
+  simpa [differ] using PairEqWord.law ext a b c d h
+
+-- `copySlot` then a load of the destination reads the source's word.
+example (d s : Word) (h : Heap) :
+    CallOutcome (invokeBody p (CopyBytes32.body p) [] [storedAt (TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id)) d,
+      storedAt (TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id)) s]) h
+      (.ok .unit) (Evm.sstore d (h.evm.storage s) h.evm) ∧
+    (Evm.sstore d (h.evm.storage s) h.evm).storage d = h.evm.storage s :=
+  ⟨copyBytes32_law ext d s h, sstore_slot _ _ _⟩
 end
 
 section

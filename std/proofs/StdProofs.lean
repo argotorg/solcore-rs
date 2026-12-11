@@ -57,3 +57,5 @@ import StdProofs.Keccak
 import StdProofs.Calls
 import StdProofs.WordHelpers
 import StdProofs.Reps
+import StdProofs.Orders
+import StdProofs.Bytes32Storage
