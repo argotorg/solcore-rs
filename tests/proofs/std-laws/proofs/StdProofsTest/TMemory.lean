@@ -2,7 +2,8 @@ import StdProofs
 import Sol.Main
 
 /-! std's memory laws over a program that extends std: an allocation's two outcomes and a zeroed
-allocation, from the registered laws alone, and the array layout `HoldsWords` under a write. -/
+allocation, from the registered laws alone, a memory reader's read, a `slice_` past the end, and
+the array layout `HoldsWords` under a write. -/
 
 namespace Solcore.Prove.StdProofsTest.TMemory
 open StdLaws SourceSemantics Dynamic Eval
@@ -30,6 +31,18 @@ theorem allocateZeroed_returns (size : Word) (s : Evm.State) (ok : AddFits (free
     Returns p (AllocateZeroed.body p) [] [.word size] s (.word (freePtr s))
       (zeroFill (storeAt (grow s 96) 64 ((freePtr s).add size)) (freePtr s).val size.val) := by
   solcore_result AllocateZeroed [allocResult, zeroedState, ok]
+
+/-- A memory reader within its end reads the word at its pointer. -/
+theorem reader_reads (ptr last : Word) (s : Evm.State) (bound : ptr.val + 32 ≤ last.val) :
+    Returns p (MemReaderRead.body p) [] [memoryReader ptr last] s
+      (.word (Evm.readWord s.memory ptr.val)) (grow s (ptr.val + 32)) := by
+  solcore_result MemReaderRead []
+
+/-- `slice_` of a `memory_ref` past its length reverts with `OutOfBounds()`. -/
+theorem slice_reverts (ptr len start : Word) (s : Evm.State) (over : ¬ len ≥ start) :
+    Reverts p (MemSliceRef.body p) MemSliceRef.evidence [memoryRef ptr len, .word start] s
+      (errorBytes outOfBoundsSelector) := by
+  solcore_result MemSliceRef [guardedResult, guardedState, over]
 end
 
 /-- After a write of element `i`, the array holds the new word there and keeps its length. -/
