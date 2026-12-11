@@ -170,7 +170,7 @@ elab_rules : command
         (← `(tactic| (dsimp only; by_cases inside : $i < ($h).evm.storage $k <;> first | (have ge : ¬ (($h).evm.storage $k ≤ $i) := Fin.not_le.mpr inside; solcore_run $(child N label):ident [panicUnless, panicStateUnless, inside, ge]) | (have ge : ($h).evm.storage $k ≤ $i := Fin.not_lt.mp inside; have hoob := arrayOutOfBounds_law $ext; solcore_run $(child N label):ident [panicUnless, panicStateUnless, inside, ge]))))
 
 set_option quotPrecheck false
-scoped notation "bytes32Ty" => TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id)
+local notation "bytes32Ty" => TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id)
 scoped notation "stringTy" => TypeSystem.Ty.constructor (.builtin .string)
 scoped notation "bytesTy" => TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes.id)
 
