@@ -40,7 +40,9 @@ private def codec (args : List Name) (result : Expr) : MetaM (Name × Name) := d
   | [`address], some `unit => return ((``DispatchAddressUnit.wire).getPrefix, `unit)
   | [`address, `uint], some `bool => return ((``Dispatch2Bool.wire).getPrefix, `bool)
   | [`address, `address, `uint], some `bool => return ((``Dispatch3Bool.wire).getPrefix, `bool)
-  | _, _ => throwError "no checked entry codec for arguments {args} and result {result}"
+  | _, _ => throwError "no checked entry codec for arguments {args} and result {result}. \
+      The codecs are: () returning uint256 or address; (uint256) or (address) returning (); \
+      (address, uint256) or (address, address, uint256) returning bool"
 
 private def wordArg (v : Expr) : MetaM (Name × Expr) := do
   if v.isAppOf ``addressValue then return (`address, v.appArg!)
@@ -96,7 +98,9 @@ private def frameAt (frame : Expr) (binders values : Array Expr) (initial : Expr
     if uniform then return call
     return ← mkLambdaFVars #[cells] call
 
-/-- Expose room as an entry premise only when the callback state does not already prove it. -/
+/-- Expose room as an entry premise only when the callback state does not already prove it.
+`solve_by_elim` sees only the labelled premises: with the method's own hypotheses it unfolds a
+final state built of storage writes until the heartbeat limit. -/
 private def proveRoom (type : Expr) : TermElabM (Option Expr) := do
   let memory := mkIdent `solcore_entry_memory
   let premises := mkIdent `solcore_entry_premise
@@ -106,7 +110,8 @@ private def proveRoom (type : Expr) : TermElabM (Option Expr) := do
     let rest ← Elab.Tactic.run goal.mvarId! <| Elab.Tactic.withoutRecover do
       evalTactic (← `(tactic| first
         | exact OutputSpace.of_guard (by simp only [freePtr_sstore, freePtr_hashMemory, entryMemory_freePtr, $memory:ident]) (by decide)
-        | solve_by_elim using $premises:ident))
+        | with_reducible assumption
+        | solve_by_elim only using $premises:ident))
     if rest.isEmpty then return some (← instantiateMVars goal)
   catch e => if e.isInterrupt then throw e
   checkpoint.restore
@@ -172,7 +177,14 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
     if success then
       let space := mkApp2 (Lean.mkConst ``OutputSpace) (toExpr (if ret == `unit then 32 else 64 : Nat)) (entered r[6]!)
       room ← proveRoom space
-      if room.isNone then inputs := inputs.push (`outputSpace, space)
+      if room.isNone then
+        inputs := inputs.push (`outputSpace, space)
+        let lemma := match (entered r[6]!).getAppFn.constName? with
+          | some f => m!"`freePtr ({.ofConstName f} s ..) = freePtr s` for `{.ofConstName f}`"
+          | none => m!"`freePtr (f s ..) = freePtr s` for the definition `f` of the final state"
+        logInfoAt spec m!"the result's encoding needs room in memory, and {space} was not shown: \
+          the entry theorem takes it as the premise `outputSpace`. To drop it, prove {lemma} \
+          and tag it `@[solcore_entry_memory]`"
     withLocalDeclsDND inputs fun hs => do
       let pre ← exprToSyntax (← atGuard method xs s i)
       let state ← exprToSyntax s

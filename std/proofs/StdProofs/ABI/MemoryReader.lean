@@ -54,8 +54,8 @@ elab "solcore_abi_memory_reader " ty:term " as " label:ident : command => do
 memory reader, with its reader `L.Reader`: the word at `ptr + off` through the type's constructor
 `value`, checked by `clean` (a revert with `DirtyHigherBitsForInteger()` on a dirty word), or
 unchecked without `checking`. -/
-syntax "solcore_abi_memory_word_decode " ident " as " ident " giving " ident (" checking " ident)?
-  " named " ident : command
+syntax "solcore_abi_memory_word_decode " ident " as " ident &" giving " ident (&" checking " ident)?
+  &" named " ident : command
 
 elab_rules : command
   | `(solcore_abi_memory_word_decode $decl:ident as $label:ident giving $v:ident $[checking $c?]? named $law:ident) => do
