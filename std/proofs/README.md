@@ -127,3 +127,5 @@ decoder at `word` and `byte` and `memory<string>` and `memory<bytes>` decoded fr
 Calldata arrays' decode and reads by index (`solcore_calldata_array`, `solcore_calldata_dynarray`) and slices
 (`solcore_slices`) are commands a project runs at its own element and base types, as `StdProofsTest/TCalldataArrays.lean`
 and `StdProofsTest/TSlices.lean` do.
+`toArray`, a loop copying a slice into a new memory array, is `solcore_to_array` in `ToArray`, run in a
+project in `StdProofsTest/TToArray.lean`.

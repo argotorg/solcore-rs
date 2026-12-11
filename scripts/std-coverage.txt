@@ -45,4 +45,3 @@ std.impl#StorageSize<($0,$1)>.size
 std.newNestedArray
 std.rval
 std.storeArrayLit
-std.toArray
