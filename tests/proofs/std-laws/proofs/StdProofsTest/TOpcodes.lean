@@ -1,12 +1,12 @@
 import StdProofs
 
 /-! Plan T, lane O: a law of each group of `std.opcodes`' wrappers, of `std.eip712` and of std's
-hashes, at arguments a caller writes. -/
+hashes and of `raw_call`, at arguments a caller writes. -/
 
 namespace Solcore.Prove.StdProofsTest.TOpcodes
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
-open Solcore.Prove.Tactic (wrapped)
+open Solcore.Prove.Tactic (wrapped storageRef)
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
@@ -81,6 +81,19 @@ example (name version chainId contract : Word) (h : Heap) (fits : (freePtr h.evm
       (.ok (wrapped Sol.Std.std.bytes32.id (domainSeparator name version chainId contract)))
       (domainState name version chainId contract h.evm) :=
   eip712DomainSeparator_fits ext name version chainId contract h fits
+/-- `raw_call` with a `memory_ref` payload gives whether the outside's reply word is not zero, and
+the return data as a `memory<bytes>` at the free pointer the call started from. -/
+example (target value ptr len : Word) (h : Heap) (fits : ptr.val + len.val ≤ wordModulus)
+    (room : (freePtr h.evm).val + 32 + (rawCallReply (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len
+      (advanced h.evm)).bytes.length < wordModulus) :
+    CallOutcome (applyFunction p RawCallRef.instantiation RawCallRef.evidence
+      [addressValue target, uintValue value, memoryRefValue ptr len]) h
+      (.ok (.product (.bool (decide ((rawCallReply (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len
+          (advanced h.evm)).word ≠ Word.zero)))
+        (storageRef Sol.Std.std.memory.id
+          (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)) (freePtr h.evm))))
+      (rawCallState (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)) :=
+  rawCall_ref_law ext target value ptr len h fits room
 end
 
 end Solcore.Prove.StdProofsTest.TOpcodes
