@@ -1,9 +1,11 @@
 import StdProofs.ABI.Attribs
 import StdProofs.ABI.Words
 import StdProofs.ABI.Encoding
+import StdProofs.ABI.Decoding
 
 /-! Plan T, lane A: `ABIAttribs` composed at nested types, the one-word codecs, encoders composed at
-nested types, and calldata arrays' head checks. -/
+nested types, calldata arrays' head checks, decoders composed at `ABIElement`, and `memory<string>`
+decoded from calldata, also inside `memory<ABITuple<…>>`. -/
 
 namespace Solcore.Prove.StdProofsTest.TABI
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
@@ -106,5 +108,48 @@ example (ptr : Word) (h : Heap) :
       [calldataReader ptr, .word Word.maximum, .word (Word.ofNatModulo 32)]) h
       (selectorFault truncatedSelector) (selectorState truncatedSelector h.evm) :=
   checkArrayHead_wraps ext ptr Word.maximum (Word.ofNatModulo 32) h (by decide) (by decide)
+
+-- `ABIElement<(address, uint256)>` opens the pair's `ABITuple` in place: the pair, or a dirty
+-- address's revert.
+example (ptr off : Word) (h : Heap)
+    (bound : ptr.val + off.val + AddressUintElementDecode.shape.width ≤ (Evm.calldatasize h.evm).val) :
+    let val := AddressUintElementDecode.shape.read h.evm (ptr.val + off.val)
+    CallOutcome (invokeBody p (AddressUintElementDecode.body p) AddressUintElementDecode.evidence
+      [decoderValue AddressUintElementDecode.type ptr, .word off]) h (decodedResult val) (decodedState val h.evm) :=
+  AddressUintElementDecode.model ext ptr off h bound
+
+-- A `string` argument decodes to a fresh memory string at the free pointer.
+example (ptr off : Word) (h : Heap) (ok : BytesLikeDecodes ptr off h.evm) :
+    CallOutcome (invokeBody p (MemoryStringDecode.body p) MemoryStringDecode.evidence
+      [decoderValue (TypeSystem.Ty.application
+        (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.memory.id))
+        (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.string))) ptr,
+       .word off]) h
+      (.ok (Tactic.storageRef Sol.Std.std.memory.id
+        (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.string))
+        (freePtr h.evm)))
+      (bytesLikeDecodeState ptr off h.evm) :=
+  MemoryStringDecode.law ext ptr off h ok
+
+-- Three bytes and their length word take 35 bytes, allocated as 64.
+example : roundUp32 (Word.ofNatModulo 35) = Word.ofNatModulo 64 := by decide
+
+-- `memory<ABITuple<string>>` follows the offset word at the head and decodes the string behind it.
+example (ptr off : Word) (h : Heap)
+    (head : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val)
+    (tail : ptr.val + (Evm.calldataload (ptr.add off) h.evm).val ≤ (Evm.calldatasize h.evm).val)
+    (ok : BytesLikeDecodes (ptr.add (Evm.calldataload (ptr.add off) h.evm)) Word.zero h.evm) :
+    CallOutcome (invokeBody p (MemoryStringTupleDecode.body p) MemoryStringTupleDecode.evidence
+      [decoderValue (TypeSystem.Ty.application
+        (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.memory.id))
+        (TypeSystem.Ty.application
+          (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.ABITuple.id))
+          (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.string)))) ptr,
+       .word off]) h
+      (.ok (Tactic.storageRef Sol.Std.std.memory.id
+        (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.string))
+        (freePtr h.evm)))
+      (bytesLikeDecodeState (ptr.add (Evm.calldataload (ptr.add off) h.evm)) Word.zero h.evm) :=
+  MemoryStringTupleDecode.law ext ptr off h head tail ok
 
 end Solcore.Prove.StdProofsTest.TABI

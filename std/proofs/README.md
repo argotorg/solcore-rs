@@ -119,3 +119,8 @@ ABI encoding composes at pairs, `ABITuple` and `TupleValue` in `ABI/Encoding`, w
 gives the heads written in place, the offset word and the tail with its length word and zeroed
 padding; the calldata readers' copies and array heads are in `ABI/Readers`.
 `ABIGeneric` holds ABIGeneric's sum codecs, `encodeVariant`, `abiSumReader` and `Generic`'s ABI defaults, and `TupleValue`'s ABI impls, as commands whose laws take their callees' laws as premises, tested in `StdProofsTest/TABIGeneric.lean`.
+Decoding composes at `ABITuple` and `ABIElement` in `ABI/Decoding`, which also has std's raw-word
+decoder at `word` and `byte` and `memory<string>` and `memory<bytes>` decoded from calldata by
+`decodeBytesLike`.
+`memory<ABITuple<string>>` and `memory<ABITuple<bytes>>` decode through the offset word at the head in
+`ABI/Decoding` too.
