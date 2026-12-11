@@ -73,3 +73,6 @@ import StdProofs.DispatchSignatures
 import StdProofs.MemoryArrays
 import StdProofs.MemoryAccess
 import StdProofs.MemoryBytes
+import StdProofs.Signed
+import StdProofs.ABI.MemoryReader
+import StdProofs.WidthsMemory
