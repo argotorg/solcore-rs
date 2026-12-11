@@ -5,6 +5,8 @@
 # After adding laws, run the check with --write to drop the bodies that have one.
 
 ## command
+StorageGeneric.loadGeneric	solcore_storage_generic_fns
+StorageGeneric.storeGeneric	solcore_storage_generic_fns
 dispatch.impl#ExecMethod<Fallback($0,(),(),$1)>.exec	solcore_prepare_entry
 dispatch.impl#ExecMethod<Method($0,NonPayable,$1,$2,$3)>.exec	solcore_prepare_entry
 dispatch.impl#ExecMethod<Method($0,Payable,$1,$2,$3)>.exec	solcore_prepare_entry
@@ -13,6 +15,7 @@ dispatch.impl#RunDispatch<($0,$1)>.go	solcore_prepare_entry
 dispatch.impl#RunDispatch<()>.go	solcore_prepare_entry
 dispatch.impl#RunDispatch<Method($0,$1,$2,$3,$4)>.go	solcore_prepare_entry
 dispatch.selector_matches	solcore_prepare_entry
+std.impl#StorageSize<($0,$1)>.size	solcore_size_pair
 
 ## compile-time
 signed.impl#Int<int128>.fromInteger
@@ -33,15 +36,12 @@ unsigned.impl#Int<uint64>.fromInteger
 unsigned.impl#Int<uint8>.fromInteger
 
 ## open
-StorageGeneric.loadGeneric
-StorageGeneric.storeGeneric
 std.impl#ABIDecode<ABIDecoder(memory(DynArray($1)),$0),memory(DynArray($2))>.decode
 std.impl#ABIEncode<memory(DynArray($0))>.encodeInto
 std.impl#CanStore<storage(array($0)),storage(array($0))>.store
 std.impl#CanStore<storage(mapping($0,$1)),storage(mapping($0,$1))>.store
 std.impl#CanWrite<storage(array($0)),storage(array($0))>.write
 std.impl#StorageCopy<array($0)>.copySlot
-std.impl#StorageSize<($0,$1)>.size
 std.newNestedArray
 std.rval
 std.storeArrayLit

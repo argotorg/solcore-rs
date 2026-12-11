@@ -51,7 +51,16 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (k : Word) (h : Heap) :
       (.ok .unit) (Evm.sstore k (Word.ofNatModulo 1) h.evm) :=
   PairOrUnit.TypeStore.law_inr ext k h
 
+-- `StorageSize` at pairs, nested: `solcore_size_pair` proves the size from the components' laws.
+solcore_size_pair SizeWord SizeUint as WordUintSize
+solcore_size_pair WordUintSize SizeAddress as WordUintAddressSize
+
+example {p : Program} (ext : Sol.Std.program.Extends p) (proxy : Value) (h : Heap) :
+    CallOutcome (invokeBody p (WordUintAddressSize.body p) WordUintAddressSize.evidence [proxy]) h
+      (.ok (.word (Word.ofNatModulo 3))) h.evm := WordUintAddressSize.law ext proxy h
+
 #print axioms PairOrUnit.TypeLoad.law
+#print axioms WordUintAddressSize.law
 #print axioms PairOrUnit.TypeStore.law_inl
 #print axioms WordAndOption.TypeLoad.law
 #print axioms Int8Array.SetLength.law
