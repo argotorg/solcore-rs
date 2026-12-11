@@ -73,7 +73,7 @@ theorem recoverFail_returns (s : Evm.State) (fits : (freePtr s).val + 128 ≤ wo
   intro h start
   subst s
   have bound := ecS_bounded
-  simp only [ecDigest, ecR, ecS] at called nonzero bound
+  simp only [ecDigest, ecS] at called nonzero bound
   solcore_run RecoverFail [bytes32_constructed, uint_constructed, fits, bound, called, nonzero, ecrecoverResult,
     ecrecoverState, ecDigest, ecR, ecS]
 
@@ -85,7 +85,7 @@ theorem recoverFail_zero (s : Evm.State) (fits : (freePtr s).val + 128 ≤ wordM
   intro h start
   subst s
   have bound := ecS_bounded
-  simp only [ecDigest, ecR, ecS] at called zero bound
+  simp only [ecDigest, ecS] at called zero bound
   solcore_run RecoverFail [bytes32_constructed, uint_constructed, fits, bound, called, zero, ecrecoverResult,
     ecrecoverState, ecDigest, ecR, ecS]
 
@@ -96,7 +96,7 @@ theorem recoverFail_callFailed (s : Evm.State) (fits : (freePtr s).val + 128 ≤
   intro h start
   subst s
   have bound := ecS_bounded
-  simp only [ecDigest, ecR, ecS] at failed bound
+  simp only [ecDigest, ecS] at failed bound
   solcore_run RecoverFail [bytes32_constructed, uint_constructed, fits, bound, failed, ecrecoverResult,
     ecrecoverState, ecDigest, ecR, ecS]
 
