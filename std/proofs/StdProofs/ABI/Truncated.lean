@@ -10,8 +10,8 @@ open Tactic (discharge evidenceDictionary)
 private def field (x : Ident) (k : Name) := mkIdentFrom x (x.getId ++ k)
 
 /-- The actual do_exec specialization. Its initial guard is independent of the callback value. -/
-elab "solcore_abi_dispatch " args:ident decoder:ident " returning " rets:ident encoder:ident
-    " via " sig:ident " at " types:term " as " label:ident : command => do
+elab "solcore_abi_dispatch " args:ident decoder:ident &" returning " rets:ident encoder:ident
+    &" via " sig:ident " at " types:term " as " label:ident : command => do
   let a := field args `member
   let b := field rets `member
   let shape := field decoder `shape

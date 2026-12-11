@@ -620,6 +620,8 @@ PY
 )
 
 start=$SECONDS
+# No command of std's proofs or of solcore-lean's tactics reserves an ordinary word for a project.
+python3 "$root/scripts/check-syntax-atoms.py" "$root/std/proofs/StdProofs" "$SOLCORE_LEAN/Solcore/Prove/Tactic"
 # Both packages elaborate these same proofs against their own generated Sol.Main.
 for file in Main.lean Main/{Approve,Calls,Every,Fields,Mint,Regression,State,Transfer}.lean; do
     cmp "$root/examples/erc20/proofs/$file" "$root/examples/erc20-public/proofs/$file"
