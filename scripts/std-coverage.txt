@@ -1,6 +1,7 @@
 # std's bodies without a law in std's proofs, as `scripts/std-coverage.py` checks it.
 # `command`: a command proves the law where a project uses the body (body, a tab, the command).
 # `compile-time`: the compiler folds the body; no run reaches it.
+# `unreachable`: no program can call the body (body, a tab, why).
 # `open`: no law yet.
 # After adding laws, run the check with --write to drop the bodies that have one.
 
@@ -31,6 +32,8 @@ unsigned.impl#Int<uint16>.fromInteger
 unsigned.impl#Int<uint32>.fromInteger
 unsigned.impl#Int<uint64>.fromInteger
 unsigned.impl#Int<uint8>.fromInteger
+
+## unreachable
 
 ## open
 StorageGeneric.loadGeneric

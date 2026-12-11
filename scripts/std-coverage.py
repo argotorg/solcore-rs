@@ -8,6 +8,8 @@ reaches, with the laws. The list sorts the bodies without a law into three secti
 - `command`: a command proves the law at each type or contract a project names (a tab, then
   the command), so std's proofs alone have none;
 - `compile-time`: the compiler folds the body and no run reaches it;
+- `unreachable`: no program can call the body (a tab, then why: the compiler refuses every
+  instance its `where` needs);
 - `open`: no law yet.
 
 The check fails when a body without a law is missing from the list (a law was lost, or std
@@ -21,11 +23,12 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-SECTIONS = ("command", "compile-time", "open")
+SECTIONS = ("command", "compile-time", "unreachable", "open")
 HEADER = """\
 # std's bodies without a law in std's proofs, as `scripts/std-coverage.py` checks it.
 # `command`: a command proves the law where a project uses the body (body, a tab, the command).
 # `compile-time`: the compiler folds the body; no run reaches it.
+# `unreachable`: no program can call the body (body, a tab, why).
 # `open`: no law yet.
 # After adding laws, run the check with --write to drop the bodies that have one.
 """
@@ -95,13 +98,13 @@ def main():
             row["law"] += 1
         else:
             row[listed.get(body, ("open", ""))[0]] += 1
-    print(f"{'module':16} {'bodies':>6} {'law':>5} {'command':>7} {'compile':>7} {'open':>5}")
+    print(f"{'module':16} {'bodies':>6} {'law':>5} {'command':>7} {'compile':>7} {'unreach':>7} {'open':>5}")
     total = Counter()
     for module in sorted(by_module, key=lambda m: -by_module[m]["bodies"]):
         row = by_module[module]
         total.update(row)
-        print(f"{module:16} {row['bodies']:6} {row['law']:5} {row['command']:7} {row['compile-time']:7} {row['open']:5}")
-    print(f"{'all':16} {total['bodies']:6} {total['law']:5} {total['command']:7} {total['compile-time']:7} {total['open']:5}")
+        print(f"{module:16} {row['bodies']:6} {row['law']:5} {row['command']:7} {row['compile-time']:7} {row['unreachable']:7} {row['open']:5}")
+    print(f"{'all':16} {total['bodies']:6} {total['law']:5} {total['command']:7} {total['compile-time']:7} {total['unreachable']:7} {total['open']:5}")
 
     if write:
         entries = {b: listed.get(b, ("open", "")) for b in without}
