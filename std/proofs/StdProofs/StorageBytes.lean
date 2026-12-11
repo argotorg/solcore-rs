@@ -10,13 +10,16 @@ case: the store when the length memory holds is at most 31, the load when the sl
 clear. Their long case (the data from the keccak of the slot) runs a loop and has no law here.
 The `CanStore`/`CanWrite` impls at `storage(string)`, `storage(bytes)` and StorageGeneric's
 `storage(memory(string))`, `storage(memory(bytes))` call them, so their laws carry the same
-premises. `memref` at `uint256` reads and writes the word at its address. -/
+premises, and so do `RValueIdxAccess` at an array of `string` or `bytes` and `readStorage` at
+`memory(string)` and `memory(bytes)`. `memref` at `uint256` reads and writes the word at its address. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI
 
+local notation "stringTy" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.string)
+local notation "bytesTy" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)
 local notation "memStringTy" =>
   TypeSystem.Ty.application (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.memory.id)) stringTy
 local notation "memBytesTy" =>
@@ -120,6 +123,17 @@ solcore_prepare Sol.Std.std.«impl#CanStore<memref($0),$0>».load.definition as 
 solcore_prepare Sol.Std.std.«impl#CanStore<memref($0),$0>».store.definition as MemrefUint.Store at [uintTy]
   with evidenceDictionary [RepUint.member,
     discharge Sol.Std.std.«impl#CanWrite<memref($0),$0>».signature [uintTy] [RepUint.member]]
+
+solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(array($0)),$2),$1>».lookup.definition as ArrayString.Rvalue
+  at [stringTy, memStringTy, uintTy] with evidenceDictionary
+  [discharge Sol.Std.std.«impl#CanStore<storage(string),memory(string)>».signature [] [], RepUint.member, SizeString.layout.member]
+solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(array($0)),$2),$1>».lookup.definition as ArrayBytes.Rvalue
+  at [bytesTy, memBytesTy, uintTy] with evidenceDictionary
+  [discharge Sol.Std.std.«impl#CanStore<storage(bytes),memory(bytes)>».signature [] [], RepUint.member, SizeBytes.layout.member]
+solcore_prepare Sol.Std.std.readStorage.definition as MemoryString.Read at [memStringTy] with evidenceDictionary
+  [discharge Sol.Std.StorageGeneric.«impl#CanStore<storage(memory(string)),memory(string)>».signature [] []]
+solcore_prepare Sol.Std.std.readStorage.definition as MemoryBytes.Read at [memBytesTy] with evidenceDictionary
+  [discharge Sol.Std.StorageGeneric.«impl#CanStore<storage(memory(bytes)),memory(bytes)>».signature [] []]
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
@@ -306,5 +320,61 @@ theorem MemrefUint.Write.law (a v : Word) (h : Heap) (fits : a.val + 32 ≤ word
       [storageRef Sol.Std.std.memref.id uintTy a, uintValue v]) h (.ok .unit) (storeAt h.evm a.val v) := by
   have w (h : Heap) := MemrefUint.Write.law ext a v h fits
   solcore_run MemrefUint.Store
+
+/-- `arr[i]` read at a `string` element and a `uint256` index: `Panic(0x32)` unless `i` is below the
+length, else the element's short value loaded to the free pointer. -/
+@[solcore_law] theorem ArrayString.Rvalue.law (k i : Word) (h : Heap)
+    (short : (h.evm.storage ((arrayData k).add i)).bitAnd (Word.ofNatModulo 1) = Word.zero)
+    (fits : (freePtr h.evm).val + 64 ≤ wordModulus) :
+    let ok := decide (i < h.evm.storage k)
+    CallOutcome (invokeBody p (ArrayString.Rvalue.body p) ArrayString.Rvalue.evidence
+        [.product (storedAt (arrayType stringTy) k) (uintValue i)]) h
+      (panicUnless ok (Word.ofNatModulo 0x32) (memString (freePtr h.evm)))
+      (panicStateUnless ok (Word.ofNatModulo 0x32) h.evm (shortLoadState ((arrayData k).add i) (hashWordMemory k h.evm))) := by
+  dsimp only
+  have load (cells : List Cell) := StoredString.Load.law ext ((arrayData k).add i) ⟨cells, hashWordMemory k h.evm⟩ short
+    (by simp only [freePtr_hashWordMemory]; exact fits)
+  by_cases inside : i < h.evm.storage k
+  · have ge : ¬ (h.evm.storage k ≤ i) := Fin.not_le.mpr inside
+    solcore_run ArrayString.Rvalue [panicUnless, panicStateUnless, inside, ge, freePtr_hashWordMemory]
+  · have ge : h.evm.storage k ≤ i := Fin.not_lt.mp inside
+    have := arrayOutOfBounds_law ext
+    solcore_run ArrayString.Rvalue [panicUnless, panicStateUnless, inside, ge]
+
+/-- `readStorage` at `memory(string)`, StorageGeneric's handle: the short value loaded to the free pointer. -/
+@[solcore_law] theorem MemoryString.Read.law (k : Word) (h : Heap)
+    (short : (h.evm.storage k).bitAnd (Word.ofNatModulo 1) = Word.zero)
+    (fits : (freePtr h.evm).val + 64 ≤ wordModulus) :
+    CallOutcome (applyFunction p MemoryString.Read.instantiation MemoryString.Read.evidence [storedAt memStringTy k]) h
+      (.ok (memString (freePtr h.evm))) (shortLoadState k h.evm) := by
+  solcore_run MemoryString.Read
+
+/-- `arr[i]` read at a `bytes` element and a `uint256` index: `Panic(0x32)` unless `i` is below the
+length, else the element's short value loaded to the free pointer. -/
+@[solcore_law] theorem ArrayBytes.Rvalue.law (k i : Word) (h : Heap)
+    (short : (h.evm.storage ((arrayData k).add i)).bitAnd (Word.ofNatModulo 1) = Word.zero)
+    (fits : (freePtr h.evm).val + 64 ≤ wordModulus) :
+    let ok := decide (i < h.evm.storage k)
+    CallOutcome (invokeBody p (ArrayBytes.Rvalue.body p) ArrayBytes.Rvalue.evidence
+        [.product (storedAt (arrayType bytesTy) k) (uintValue i)]) h
+      (panicUnless ok (Word.ofNatModulo 0x32) (memBytes (freePtr h.evm)))
+      (panicStateUnless ok (Word.ofNatModulo 0x32) h.evm (shortLoadState ((arrayData k).add i) (hashWordMemory k h.evm))) := by
+  dsimp only
+  have load (cells : List Cell) := StoredBytes.Load.law ext ((arrayData k).add i) ⟨cells, hashWordMemory k h.evm⟩ short
+    (by simp only [freePtr_hashWordMemory]; exact fits)
+  by_cases inside : i < h.evm.storage k
+  · have ge : ¬ (h.evm.storage k ≤ i) := Fin.not_le.mpr inside
+    solcore_run ArrayBytes.Rvalue [panicUnless, panicStateUnless, inside, ge, freePtr_hashWordMemory]
+  · have ge : h.evm.storage k ≤ i := Fin.not_lt.mp inside
+    have := arrayOutOfBounds_law ext
+    solcore_run ArrayBytes.Rvalue [panicUnless, panicStateUnless, inside, ge]
+
+/-- `readStorage` at `memory(bytes)`, StorageGeneric's handle: the short value loaded to the free pointer. -/
+@[solcore_law] theorem MemoryBytes.Read.law (k : Word) (h : Heap)
+    (short : (h.evm.storage k).bitAnd (Word.ofNatModulo 1) = Word.zero)
+    (fits : (freePtr h.evm).val + 64 ≤ wordModulus) :
+    CallOutcome (applyFunction p MemoryBytes.Read.instantiation MemoryBytes.Read.evidence [storedAt memBytesTy k]) h
+      (.ok (memBytes (freePtr h.evm))) (shortLoadState k h.evm) := by
+  solcore_run MemoryBytes.Read
 end
 end Solcore.Prove.StdLaws

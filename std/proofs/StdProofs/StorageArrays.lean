@@ -170,9 +170,9 @@ elab_rules : command
         (← `(tactic| (dsimp only; by_cases inside : $i < ($h).evm.storage $k <;> first | (have ge : ¬ (($h).evm.storage $k ≤ $i) := Fin.not_le.mpr inside; solcore_run $(child N label):ident [panicUnless, panicStateUnless, inside, ge]) | (have ge : ($h).evm.storage $k ≤ $i := Fin.not_lt.mp inside; have hoob := arrayOutOfBounds_law $ext; solcore_run $(child N label):ident [panicUnless, panicStateUnless, inside, ge]))))
 
 set_option quotPrecheck false
-scoped notation "bytes32Ty" => TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id)
-scoped notation "stringTy" => TypeSystem.Ty.constructor (.builtin .string)
-scoped notation "bytesTy" => TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes.id)
+local notation "bytes32Ty" => TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id)
+local notation "stringTy" => TypeSystem.Ty.constructor (.builtin .string)
+local notation "bytesTy" => TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes.id)
 
 -- The one-slot sizes of `bytes32`, `string`, `bytes` and their memory references, with their laws.
 solcore_size_leaf Sol.Std.std.«impl#StorageSize<bytes32>» : 1 as SizeBytes32
@@ -220,6 +220,12 @@ solcore_prepare Sol.Std.std.readStorage.definition as ArrayAddress.Read at [addr
   with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(address),address>».signature [] []]
 solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition as ArrayAddress.Load
   at [addressTy] with evidenceDictionary [discharge Sol.Std.std.«impl#StorageCopy<address>».signature [] [], SizeAddress.layout.member]
+solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition as ArrayString.Load
+  at [stringTy] with evidenceDictionary [discharge Sol.Std.std.«impl#StorageCopy<string>».signature [] [], SizeString.layout.member]
+solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition as ArrayBytes.Load
+  at [bytesTy] with evidenceDictionary [discharge Sol.Std.std.«impl#StorageCopy<bytes>».signature [] [], SizeBytes.layout.member]
+solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition as ArrayBytes32.Load
+  at [bytes32Ty] with evidenceDictionary [discharge Sol.Std.std.«impl#StorageCopy<bytes32>».signature [] [], SizeBytes32.layout.member]
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
@@ -373,6 +379,24 @@ address check of the element's word. -/
     CallOutcome (invokeBody p (ArrayAddress.Load.body p) ArrayAddress.Load.evidence [storedAt (arrayType addressTy) k]) h
       (.ok (storedAt (arrayType addressTy) k)) h.evm := by
   solcore_run ArrayAddress.Load
+
+/-- Loading a `storage<array<string>>` field gives its reference. -/
+@[solcore_law] theorem ArrayString.Load.law (k : Word) (h : Heap) :
+    CallOutcome (invokeBody p (ArrayString.Load.body p) ArrayString.Load.evidence [storedAt (arrayType stringTy) k]) h
+      (.ok (storedAt (arrayType stringTy) k)) h.evm := by
+  solcore_run ArrayString.Load
+
+/-- Loading a `storage<array<bytes>>` field gives its reference. -/
+@[solcore_law] theorem ArrayBytes.Load.law (k : Word) (h : Heap) :
+    CallOutcome (invokeBody p (ArrayBytes.Load.body p) ArrayBytes.Load.evidence [storedAt (arrayType bytesTy) k]) h
+      (.ok (storedAt (arrayType bytesTy) k)) h.evm := by
+  solcore_run ArrayBytes.Load
+
+/-- Loading a `storage<array<bytes32>>` field gives its reference. -/
+@[solcore_law] theorem ArrayBytes32.Load.law (k : Word) (h : Heap) :
+    CallOutcome (invokeBody p (ArrayBytes32.Load.body p) ArrayBytes32.Load.evidence [storedAt (arrayType bytes32Ty) k]) h
+      (.ok (storedAt (arrayType bytes32Ty) k)) h.evm := by
+  solcore_run ArrayBytes32.Load
 end
 
 
