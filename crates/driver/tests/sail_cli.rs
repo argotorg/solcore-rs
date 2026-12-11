@@ -954,6 +954,73 @@ function spelling() returns (string) { return MethodFields.methodFields(@Choice)
 }
 
 #[test]
+fn derived_abi_codecs_of_a_one_constructor_adt_are_generated_impls() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        "pragma solcore;
+import * from std;
+import * from std.Generic;
+import * from std.ABIGeneric;
+type U = ();
+enum Row { Row(uint256, U) }
+function size() returns (word) { return ABIAttribs.headSize(@Row); }
+function read(d: ABIDecoder<Row, CalldataWordReader>) returns (Row) { return ABIDecode.decode(d, 0); }
+",
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    // The compiler's derived `ABIAttribs<Row>` and `ABIDecode<ABIDecoder<Row, r>, Row>`
+    // are generated impls; a body's evidence names them, with the reader as the
+    // decoder impl's last type argument.
+    let size = sail_function(&main, "main:main.size");
+    assert_eq!(
+        size["body"][0]["value"]["callee"]["evidence"],
+        serde_json::json!({"impl": "main:main.Row.impl#AbiAttribs", "tyArgs": [], "sub": []})
+    );
+    let read = sail_function(&main, "main:main.read");
+    let evidence = &read["body"][0]["value"]["callee"]["evidence"];
+    assert_eq!(evidence["impl"], "main:main.Row.impl#AbiDecode");
+    assert_eq!(
+        evidence["tyArgs"],
+        serde_json::json!([{"adt": "std:std.CalldataWordReader", "args": []}])
+    );
+    let attribs = sail_impl(&main, "main:main.Row.impl#AbiAttribs");
+    assert_eq!(
+        attribs["origin"]["generated"],
+        serde_json::json!({"kind": "DerivedAbiAttribs", "from": "main:main.Row"})
+    );
+    let decode = sail_impl(&main, "main:main.Row.impl#AbiDecode");
+    assert_eq!(decode["typeParams"], serde_json::json!(["reader"]));
+    assert_eq!(decode["preds"][0]["trait"], "std:std.WordReader");
+    // headSize and isStatic are the representation's, `(uint256, ())`.
+    for method in ["headSize", "isStatic"] {
+        let body =
+            &sail_function(&main, &format!("main:main.Row.impl#AbiAttribs.{method}"))["body"];
+        let delegated = &body[0]["value"];
+        assert_eq!(delegated["callee"]["method"], method);
+        assert_eq!(
+            delegated["args"][0]["ty"]["args"][0],
+            serde_json::json!({"pair": [{"adt": "std:std.uint256", "args": []}, {"builtin": "unit"}]})
+        );
+    }
+    // decode is Generic.to of the representation's decode at the same reader.
+    let body = &sail_function(&main, "main:main.Row.impl#AbiDecode.decode")["body"];
+    let arm = &body[0]["arms"][0];
+    assert_eq!(arm["pats"][0]["name"], "ABIDecoder");
+    let to = &arm["body"][0]["value"];
+    assert_eq!(to["callee"]["trait"], "std:Generic.Generic");
+    assert_eq!(to["callee"]["method"], "to");
+    let inner = &to["args"][0];
+    assert_eq!(inner["callee"]["method"], "decode");
+    assert_eq!(inner["args"][0]["callee"]["name"], "ABIDecoder");
+    assert_eq!(inner["args"][1]["k"], "param");
+    check_sail_documents(&docs, None);
+}
+
+#[test]
 fn std_definitions_and_intrinsic_bodies_are_complete() {
     let doc: Value = serde_json::from_str(include_str!("fixtures/sail/std.sail.json")).unwrap();
     let refused: Vec<_> = ["adts", "traits", "impls", "functions", "contracts"]
