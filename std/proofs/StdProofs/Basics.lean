@@ -1,5 +1,6 @@
 import StdProofs.Arithmetic
 import StdProofs.Generic
+import Solcore.Prove.Tactic.Trace
 
 /-! Small bodies next to existing laws: `gt` at `uint256` and `word`, `maxVal` and `Num.toWord` at
 `uint256`, `assert`, `revertEmpty`, and `fst` and `snd` at every admitted pair of types. -/
@@ -119,41 +120,7 @@ theorem fst_law {p : Program} (_ext : Sol.Std.program.Extends p) (a b : TypeSyst
     (bound : (extendBinder? fstId (inputContext (fstBody p a b)) (fstBinder a)).isSome)
     (x y : Value) (h : Heap) :
     CallOutcome (invokeBody p (fstBody p a b) [] [.product x y]) h (.ok x) h.evm := by
-  let body := fstBody p a b
-  let input : TypedBinder := { id := ⟨fstId, 0⟩, name := "p", scheme := .mono (.product a b) }
-  let first := fstBinder a
-  let stmt (i : Nat) : StatementId := ⟨⟨fstId, i⟩⟩
-  let expr (i : Nat) : ExpressionId := ⟨⟨fstId, i⟩⟩
-  let arm : TypedMatchCase :=
-    { span := Load.emptySpan
-      pattern := ⟨.tuple Load.emptySpan 2, .product a b, .tuple [.binder first, .wildcard], []⟩
-      body := [stmt 2] }
-  let m : MatchResolution := ⟨expr 1, ⟨fstId, 2⟩, [arm], none, [], []⟩
-  have root : body.source.lookupStatement? (stmt 0) = some ⟨stmt 0, Load.emptySpan, _, .matchWith m⟩ := rfl
-  have ret : body.source.lookupStatement? (stmt 2) =
-      some ⟨stmt 2, Load.emptySpan, _, .returnStmt (some (expr 3))⟩ := rfl
-  have lhs : body.source.lookupExpression? (expr 1) =
-      some { id := expr 1, span := Load.emptySpan, type := .product a b, form := .reference "p" (.local input.id) } := rfl
-  have rhs : body.source.lookupExpression? (expr 3) =
-      some { id := expr 3, span := Load.emptySpan, type := a, form := .reference "a" (.local first.id) } := rfl
-  let ctx := inputContext body
-  have matched : selectCase? ctx (.product x y) m.cases m.defaultBody = some (.arm [stmt 2] [(first, x)]) := by
-    have arity : rootArity? ctx arm.pattern.source arm.pattern.resolution = some 2 := rfl
-    change (selectCase? ctx (.product x y) [arm] none) = _
-    simp only [selectCase?, matchPattern?, arity]
-    simp [arm, matchPatternResolutionInstructions, matchValues, matchHead, unpackValues]
-  obtain ⟨ctx', bind⟩ := Option.isSome_iff_exists.mp bound
-  have binds : extendBinders? body.source.owner ctx [first] = some ctx' := by
-    have one : extendBinder? body.source.owner ctx first = some ctx' := bind
-    simp only [extendBinders?, one]
-  have inputs : body.source.inputs = [input] := rfl
-  have scrutinee : m.scrutinee = expr 1 := rfl
-  change extendBinders? body.source.owner body.context body.source.inputs = some ctx at valid
-  apply callOutcome_of_append
-  rw [invokeBody_of_facts (bodyInstance := body) (by rfl) (roots := [stmt 0]) (by rfl) valid]
-  simp [inputs, evalFunctionStatements_last root, evalStatement_of_lookup root,
-    evalStatementForm_match (resolution := m) lhs, evalExpression_of_lookup lhs, scrutinee, matched, binds,
-    evalStatement_of_lookup ret, evalExpression_of_lookup rhs, solcore_eval]
+  solcore_trace
 
 /-- `snd` returns the second component, under the same two admissions as `fst_law`. -/
 theorem snd_law {p : Program} (_ext : Sol.Std.program.Extends p) (a b : TypeSystem.Ty)
@@ -161,40 +128,6 @@ theorem snd_law {p : Program} (_ext : Sol.Std.program.Extends p) (a b : TypeSyst
     (bound : (extendBinder? sndId (inputContext (sndBody p a b)) (sndBinder b)).isSome)
     (x y : Value) (h : Heap) :
     CallOutcome (invokeBody p (sndBody p a b) [] [.product x y]) h (.ok y) h.evm := by
-  let body := sndBody p a b
-  let input : TypedBinder := { id := ⟨sndId, 0⟩, name := "p", scheme := .mono (.product a b) }
-  let second := sndBinder b
-  let stmt (i : Nat) : StatementId := ⟨⟨sndId, i⟩⟩
-  let expr (i : Nat) : ExpressionId := ⟨⟨sndId, i⟩⟩
-  let arm : TypedMatchCase :=
-    { span := Load.emptySpan
-      pattern := ⟨.tuple Load.emptySpan 2, .product a b, .tuple [.wildcard, .binder second], []⟩
-      body := [stmt 2] }
-  let m : MatchResolution := ⟨expr 1, ⟨sndId, 2⟩, [arm], none, [], []⟩
-  have root : body.source.lookupStatement? (stmt 0) = some ⟨stmt 0, Load.emptySpan, _, .matchWith m⟩ := rfl
-  have ret : body.source.lookupStatement? (stmt 2) =
-      some ⟨stmt 2, Load.emptySpan, _, .returnStmt (some (expr 3))⟩ := rfl
-  have lhs : body.source.lookupExpression? (expr 1) =
-      some { id := expr 1, span := Load.emptySpan, type := .product a b, form := .reference "p" (.local input.id) } := rfl
-  have rhs : body.source.lookupExpression? (expr 3) =
-      some { id := expr 3, span := Load.emptySpan, type := b, form := .reference "b" (.local second.id) } := rfl
-  let ctx := inputContext body
-  have matched : selectCase? ctx (.product x y) m.cases m.defaultBody = some (.arm [stmt 2] [(second, y)]) := by
-    have arity : rootArity? ctx arm.pattern.source arm.pattern.resolution = some 2 := rfl
-    change (selectCase? ctx (.product x y) [arm] none) = _
-    simp only [selectCase?, matchPattern?, arity]
-    simp [arm, matchPatternResolutionInstructions, matchValues, matchHead, unpackValues]
-  obtain ⟨ctx', bind⟩ := Option.isSome_iff_exists.mp bound
-  have binds : extendBinders? body.source.owner ctx [second] = some ctx' := by
-    have one : extendBinder? body.source.owner ctx second = some ctx' := bind
-    simp only [extendBinders?, one]
-  have inputs : body.source.inputs = [input] := rfl
-  have scrutinee : m.scrutinee = expr 1 := rfl
-  change extendBinders? body.source.owner body.context body.source.inputs = some ctx at valid
-  apply callOutcome_of_append
-  rw [invokeBody_of_facts (bodyInstance := body) (by rfl) (roots := [stmt 0]) (by rfl) valid]
-  simp [inputs, evalFunctionStatements_last root, evalStatement_of_lookup root,
-    evalStatementForm_match (resolution := m) lhs, evalExpression_of_lookup lhs, scrutinee, matched, binds,
-    evalStatement_of_lookup ret, evalExpression_of_lookup rhs, solcore_eval]
+  solcore_trace
 
 end Solcore.Prove.StdLaws
