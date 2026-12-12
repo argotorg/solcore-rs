@@ -26,10 +26,7 @@ open Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
 open Tactic (implEvidence evidenceDictionary nominalWord storageRef)
 
--- `ABITuple(v)` and `TupleValue(v)` at the content type `t`.
-solcore_data abiTupleValue : TypeSystem.Ty → Value → Value := fun t v =>
-  .constructed ⟨⟨Sol.Std.std.ABITuple.id, 0⟩, [(⟨Sol.Std.std.ABITuple.id, 0⟩, t)], [t],
-    TypeSystem.Ty.nominal Sol.Std.std.ABITuple.id [t]⟩ [v]
+-- `TupleValue(v)` at the content type `t`.
 solcore_data tupleValueValue : TypeSystem.Ty → Value → Value := fun t v =>
   .constructed ⟨⟨Sol.Std.dispatch.TupleValue.id, 0⟩, [(⟨Sol.Std.dispatch.TupleValue.id, 0⟩, t)], [t],
     TypeSystem.Ty.nominal Sol.Std.dispatch.TupleValue.id [t]⟩ [v]

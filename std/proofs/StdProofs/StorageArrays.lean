@@ -32,7 +32,7 @@ open StdTypes
 open Project.Entry (field)
 
 -- `array<t>` as a source type.
-solcore_data arrayType : TypeSystem.Ty → TypeSystem.Ty := fun t =>
+solcore_data arrayTy : TypeSystem.Ty → TypeSystem.Ty := fun t =>
   TypeSystem.Ty.application
     (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.array.id)) t
 
@@ -107,7 +107,7 @@ elab_rules : command
     let T ← typeSyntax T
     let base := mkIdent ``Sol.Std.program
     let size ← `($(field S `layout).member)
-    let arr ← `(arrayType $T)
+    let arr ← `(arrayTy $T)
     elabCommand (← `(solcore_storage_rep at $arr as $(field N `Rep)))
     let prep (def_ : Name) (label : Name) (types : Term) (ev : Option Term) : CommandElabM Unit := do
       let dict ← ev.mapM fun e => `(evidenceDictionary $e)
@@ -209,7 +209,7 @@ elab_rules : command
           ($ext : Program.Extends $base $p) $binders* ($h : Heap) : $stmt := by $tac:tactic))
     let body (label : Name) : Term := Syntax.mkApp (field (field N label) `body) #[p]
     let ev (label : Name) : Ident := field (field N label) `evidence
-    let arr ← `(storedAt (arrayType $T) $k)
+    let arr ← `(storedAt (arrayTy $T) $k)
     let kBinder ← `(bracketedBinder| ($k : Word))
     if let (some x, some X, some v, some w) := (x, X, v, w) then
       prep `Sol.Std.std.«impl#ArrayPush<storage(array($0)),$1>».push.definition `Push (← `([$T, $T]))
@@ -292,7 +292,7 @@ address check of the element's word. -/
 @[solcore_law] theorem ArrayAddress.Rvalue.law (k i : Word) (h : Heap) :
     let ok := decide (i < h.evm.storage k)
     let w := h.evm.storage ((arrayData k).add i)
-    CallOutcome (invokeBody p (ArrayAddress.Rvalue.body p) ArrayAddress.Rvalue.evidence [.product (storedAt (arrayType addressTy) k) (uintValue i)]) h
+    CallOutcome (invokeBody p (ArrayAddress.Rvalue.body p) ArrayAddress.Rvalue.evidence [.product (storedAt (arrayTy addressTy) k) (uintValue i)]) h
       (if ok then guardedResult (decide (AddressClean w)) (addressValue w) dirtyAddress
         else .error (.fault (.halted (.revert (panicBytes (Word.ofNatModulo 0x32))))))
       (if ok then guardedState (decide (AddressClean w)) dirtyAddress (hashWordMemory k h.evm)

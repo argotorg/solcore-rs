@@ -171,10 +171,10 @@ elab_rules : command
     elabCommand (← `(theorem $(field label `law) {p : Program} (ext : Program.Extends $base p)
         (v tail r : Value) (base off : Word) (h : Heap) (σ : Evm.State)
         (tuple : ∀ cells : List Cell, CallOutcome (invokeBody p ($(field label `Tuple.body) p) $(field label `Tuple.evidence)
-          [abiTuple $ty v, .word base, .word off, tail]) ⟨cells, h.evm⟩ (.ok r) σ) :
+          [abiTupleValue $ty v, .word base, .word off, tail]) ⟨cells, h.evm⟩ (.ok r) σ) :
         CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence) [tupleValue $ty v, .word base, .word off, tail]) h
           (.ok r) σ := by
-      simp only [abiTuple, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at tuple
+      simp only [abiTupleValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at tuple
       solcore_run $label:ident [tupleValue]))
 
 syntax "solcore_abi_tuple_value_decode " ident ident " as " ident (" in " ident)? : command

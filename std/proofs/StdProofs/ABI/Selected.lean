@@ -51,7 +51,7 @@ local macro "finish_dispatch " D:ident " at " p:ident s:ident width:term:arg
 
 /-- Use the selected body's terminal equation at the direct call made by ExecMethod. -/
 theorem framedDispatch {p inst body dict fn s why t} (resolve : functionInstance? p inst = some body)
-    (k : ∀ a b, Framed (invokeBody p body dict [a,b,fn]) s (.error (.fault why)) t) :
+    (k : ∀ a b, Runs (invokeBody p body dict [a,b,fn]) s (.error (.fault why)) t) :
     ∀ a b cs, CallOutcome (applyFunction p inst dict [a,b,fn]) ⟨cs,s⟩ (.error (.fault why)) t := by
   intro a b cs
   rw [applyFunction_of_instance resolve]

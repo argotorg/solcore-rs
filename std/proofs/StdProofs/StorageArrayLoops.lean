@@ -55,7 +55,7 @@ abbrev loopWordCell (x : Word) : Cell := ⟨.word, some (.word x), none⟩
 noncomputable abbrev arrayRefCell (T : TypeSystem.Ty) (x : Word) : Cell :=
   ⟨(TypeSystem.Ty.constructor (.declaration Sol.Std.std.storage.id)).application
     ((TypeSystem.Ty.constructor (.declaration Sol.Std.std.array.id)).application T),
-   some (storedAt (arrayType T) x), none⟩
+   some (storedAt (arrayTy T) x), none⟩
 
 /-- Store `n` words of the memory array at `src` into the storage array at `dst`, from index `i`:
 each round hashes `dst`'s slot in memory (`storageArrayElement`), reads element `i` of `src`
@@ -161,7 +161,7 @@ elab_rules : command
           rw [← target]
           solcore_step $write in p [copyElems, done_, loopWordCell, arrayRefCell, read_set,
             List.getElem?_set_ne, List.getElem?_set_self, atL, atR, atN, gL, gR, gN]))
-    let args ← `([storedAt (arrayType $T) d, storedAt (arrayType $T) s])
+    let args ← `([storedAt (arrayTy $T) d, storedAt (arrayTy $T) s])
     elabCommand (← `(
       /-- `a = b`: `arrayCopyState`. -/
       @[solcore_law] theorem $(child write `law) {p : Program} (ext : Program.Extends $base p)
@@ -266,7 +266,7 @@ elab_rules : command
           (d src : Word) (h : Heap) (above : 32 ≤ src.val)
           (fits : src.val + 32 * (1 + (Evm.readWord h.evm.memory src.val).val) ≤ wordModulus) :
           CallOutcome (applyFunction p $(child lit `instantiation) $(child lit `evidence)
-            [storedAt (arrayType $T) d, memArray $T src]) h (.ok .unit) (arrayLitState d src h.evm) := by
+            [storedAt (arrayTy $T) d, memArray $T src]) h (.ok .unit) (arrayLitState d src h.evm) := by
         have room : src.val + 32 ≤ wordModulus := by omega
         have ld (h : Heap) := mload_law ext src h room
         have len := readWord_resized d (Evm.readWord h.evm.memory src.val) (grow h.evm (src.val + 32)) src.val above

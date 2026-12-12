@@ -234,7 +234,7 @@ elab_rules : command
           (fits : (freePtr h.evm).val + 64 ≤ wordModulus) :
           let ok := decide (i < h.evm.storage k)
           CallOutcome (invokeBody p $(← body array `Rvalue) $(ev array `Rvalue)
-              [.product (storedAt (arrayType $T) k) (uintValue i)]) h
+              [.product (storedAt (arrayTy $T) k) (uintValue i)]) h
             (panicUnless ok (Word.ofNatModulo 0x32) $(← value (← `(freePtr h.evm))))
             (panicStateUnless ok (Word.ofNatModulo 0x32) h.evm (shortLoadState ((arrayData k).add i) (hashWordMemory k h.evm))) := by
         dsimp only
@@ -258,7 +258,7 @@ elab_rules : command
           (above : 32 ≤ src.val) (fits : src.val + 64 ≤ wordModulus) :
           let ok := decide (h.evm.storage k ≠ Word.maximum)
           CallOutcome (invokeBody p $(← body array `Push) $(ev array `Push)
-              [storedAt (arrayType $T) k, $(← value (← `(src)))]) h
+              [storedAt (arrayTy $T) k, $(← value (← `(src)))]) h
             (panicUnless ok (Word.ofNatModulo 0x41) .unit)
             (panicStateUnless ok (Word.ofNatModulo 0x41) h.evm (pushStoredState k src h.evm)) := by
         dsimp only

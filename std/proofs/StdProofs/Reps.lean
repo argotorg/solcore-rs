@@ -28,7 +28,7 @@ solcore_data mappingRef : TypeSystem.Ty → TypeSystem.Ty → Word → Value := 
     [.word], mapType k v⟩ [.word w]
 
 -- `ABITuple(v)` at payload type `t`.
-solcore_data abiTuple : TypeSystem.Ty → Value → Value := fun t v =>
+solcore_data abiTupleValue : TypeSystem.Ty → Value → Value := fun t v =>
   .constructed ⟨⟨Sol.Std.std.ABITuple.id, 0⟩, [(⟨Sol.Std.std.ABITuple.id, 0⟩, t)], [t],
     TypeSystem.Ty.nominal Sol.Std.std.ABITuple.id [t]⟩ [v]
 
@@ -119,12 +119,12 @@ elab_rules : command
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#Typedef<ABITuple($0),$0>».rep.definition as $repName in $base at [$ty]))
     elabCommand (← `(@[solcore_law] theorem $(mkIdentFrom absName (absName.getId ++ `law)) {p : Program}
         (ext : Program.Extends $base p) (v : Value) (h : Heap) :
-        CallOutcome (invokeBody p ($(mkIdent (absName.getId ++ `body)) p) [] [v]) h (.ok (abiTuple $ty v)) h.evm := by
-      solcore_run $absName:ident [abiTuple]))
+        CallOutcome (invokeBody p ($(mkIdent (absName.getId ++ `body)) p) [] [v]) h (.ok (abiTupleValue $ty v)) h.evm := by
+      solcore_run $absName:ident [abiTupleValue]))
     elabCommand (← `(@[solcore_law] theorem $(mkIdentFrom repName (repName.getId ++ `law)) {p : Program}
         (ext : Program.Extends $base p) (v : Value) (h : Heap) :
-        CallOutcome (invokeBody p ($(mkIdent (repName.getId ++ `body)) p) [] [abiTuple $ty v]) h (.ok v) h.evm := by
-      solcore_run $repName:ident [abiTuple]))
+        CallOutcome (invokeBody p ($(mkIdent (repName.getId ++ `body)) p) [] [abiTupleValue $ty v]) h (.ok v) h.evm := by
+      solcore_run $repName:ident [abiTupleValue]))
 
 solcore_word_rep Sol.Std.std.«impl#Typedef<byte,word>» as RepByte using (nominalWord Sol.Std.std.byte.id)
 solcore_word_abs Sol.Std.std.«impl#Typedef<byte,word>» as AbsByte using (nominalWord Sol.Std.std.byte.id)
