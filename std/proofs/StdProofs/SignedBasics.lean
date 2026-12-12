@@ -12,8 +12,8 @@ namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
-solcore_prepare Sol.Std.opcodes.slt.definition as SltOp
-solcore_prepare Sol.Std.opcodes.sgt.definition as SgtOp
+solcore_prepare Sol.Std.opcodes.slt.definition as OpSlt
+solcore_prepare Sol.Std.opcodes.sgt.definition as OpSgt
 solcore_prepare Sol.Std.std.sAddChecked.definition as SAddChecked
 solcore_prepare Sol.Std.std.sSubChecked.definition as SSubChecked
 solcore_prepare Sol.Std.std.sMulChecked.definition as SMulChecked
@@ -111,16 +111,16 @@ variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 @[solcore_law] theorem sgt_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p SgtOp.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpSgt.instantiation [] [.word a, .word b]) h
       (.ok (.word (flagWord (decide (signedInt b < signedInt a))))) h.evm := by
   rw [← signedGt_eq]
-  solcore_opcode SgtOp fuel 0
+  solcore_opcode OpSgt fuel 0
 
 @[solcore_law] theorem slt_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p SltOp.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpSlt.instantiation [] [.word a, .word b]) h
       (.ok (.word (flagWord (decide (signedInt a < signedInt b))))) h.evm := by
   rw [← signedGt_eq]
-  solcore_opcode SltOp fuel 0
+  solcore_opcode OpSlt fuel 0
 
 @[solcore_law] theorem sAddChecked_law (a b lo hi : Word) (h : Heap) :
     let fits := decide (SAddFits a b lo hi)

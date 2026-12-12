@@ -127,7 +127,7 @@ theorem int8_fromInteger_reverts (n : Int) (s : Evm.State) (out : n < -128 ∨ 1
   solcore_run WordBand
 
 @[solcore_law] theorem revert_28_4 (h : Heap) :
-    CallOutcome (applyFunction p RevertOp.instantiation [] [.word (Word.ofNatModulo 28), .word (Word.ofNatModulo 4)]) h
+    CallOutcome (applyFunction p OpRevert.instantiation [] [.word (Word.ofNatModulo 28), .word (Word.ofNatModulo 4)]) h
       (.error (.fault (.halted (.revert (Evm.readBytes h.evm.memory 28 4)))))
       {h.evm with memorySize := max h.evm.memorySize 32} := by
   apply OpcodeLaw.revertOp ext

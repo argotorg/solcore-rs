@@ -22,7 +22,6 @@ solcore_data abiArrayTy : TypeSystem.Ty → TypeSystem.Ty := fun t => .nominal S
 solcore_data calldataArray : TypeSystem.Ty → Word → Value := fun t =>
   storageRef Sol.Std.std.calldata.id (abiArrayTy t)
 
-solcore_prepare Sol.Std.opcodes.calldatacopy.definition as ReaderCalldataCopy
 solcore_prepare Sol.Std.std.«impl#WordReader<CalldataWordReader>».copyToMem.definition as CalldataCopyToMem
 solcore_prepare Sol.Std.std.«impl#Mul<word>».mul.definition as HeadMulWord
 solcore_prepare Sol.Std.std.mulWord.definition as HeadMulWordFn
@@ -51,8 +50,8 @@ include ext
   have checked (cells : List Cell) := checkReaderRange_law ext ptr (Evm.calldatasize h.evm) cnt ⟨cells,h.evm⟩ bound
   obtain ⟨t, copy⟩ := calldatacopy_next dst ptr cnt h.evm fits
   rw [nextState_of copy]
-  have copied (cells : List Cell) : CallOutcome (applyFunction p ReaderCalldataCopy.instantiation [] [.word dst, .word ptr, .word cnt])
-      ⟨cells,h.evm⟩ (.ok .unit) t := by solcore_opcode ReaderCalldataCopy fuel 0 [copy]
+  have copied (cells : List Cell) : CallOutcome (applyFunction p OpCalldatacopy.instantiation [] [.word dst, .word ptr, .word cnt])
+      ⟨cells,h.evm⟩ (.ok .unit) t := by solcore_opcode OpCalldatacopy fuel 0 [copy]
   solcore_run CalldataCopyToMem [calldataReader, wrapped]
 
 @[solcore_law] theorem readerCopy_truncated (ptr dst cnt : Word) (h : Heap)

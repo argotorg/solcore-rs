@@ -34,13 +34,13 @@ private theorem panic_read (mem : Nat → Evm.Byte) (code : Word) :
       simp [Evm.readBytes, Evm.writeWord, Evm.writeBytes, Nat.le_of_not_gt firstFour, inside]
 
 @[solcore_law] theorem mstore_four {p} (ext : Sol.Std.program.Extends p) (v : Word) (h : Heap) :
-    CallOutcome (applyFunction p Mstore.instantiation [] [.word (Word.ofNatModulo 4), .word v]) h
+    CallOutcome (applyFunction p OpMstore.instantiation [] [.word (Word.ofNatModulo 4), .word v]) h
       (.ok .unit) { h.evm with memory := Evm.writeWord h.evm.memory 4 v, memorySize := max h.evm.memorySize 64 } := by
   apply OpcodeLaw.mstore ext
   rfl
 
 @[solcore_law] theorem revert_36 {p} (ext : Sol.Std.program.Extends p) (h : Heap) :
-    CallOutcome (applyFunction p RevertOp.instantiation [] [.word Word.zero, .word (Word.ofNatModulo 36)]) h
+    CallOutcome (applyFunction p OpRevert.instantiation [] [.word Word.zero, .word (Word.ofNatModulo 36)]) h
       (.error (.fault (.halted (.revert (Evm.readBytes h.evm.memory 0 36)))))
       {h.evm with memorySize := max h.evm.memorySize 64} := by
   apply OpcodeLaw.revertOp ext

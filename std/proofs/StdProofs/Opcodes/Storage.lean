@@ -7,24 +7,24 @@ namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 
-solcore_prepare Sol.Std.opcodes.sload.definition as Sload
-solcore_prepare Sol.Std.opcodes.sstore.definition as Sstore
-solcore_prepare Sol.Std.opcodes.tload.definition as Tload
-solcore_prepare Sol.Std.opcodes.tstore.definition as Tstore
+solcore_prepare Sol.Std.opcodes.sload.definition as OpSload
+solcore_prepare Sol.Std.opcodes.sstore.definition as OpSstore
+solcore_prepare Sol.Std.opcodes.tload.definition as OpTload
+solcore_prepare Sol.Std.opcodes.tstore.definition as OpTstore
 
 namespace OpcodeLaw
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 @[solcore_law] theorem sload (k : Word) (h : Heap) :
-    CallOutcome (applyFunction p Sload.instantiation [] [.word k]) h
+    CallOutcome (applyFunction p OpSload.instantiation [] [.word k]) h
       (.ok (.word (h.evm.storage k))) h.evm := by
-  solcore_opcode Sload fuel 0 [Evm.sload]
+  solcore_opcode OpSload fuel 0 [Evm.sload]
 
 @[solcore_law] theorem sstore (k v : Word) (h : Heap) :
-    CallOutcome (applyFunction p Sstore.instantiation [] [.word k, .word v]) h
+    CallOutcome (applyFunction p OpSstore.instantiation [] [.word k, .word v]) h
       (.ok .unit) (Evm.sstore k v h.evm) := by
-  solcore_opcode Sstore fuel 0
+  solcore_opcode OpSstore fuel 0
 
 end OpcodeLaw
 
@@ -33,14 +33,14 @@ variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 @[solcore_law] theorem tload_op (k : Word) (h : Heap) :
-    CallOutcome (applyFunction p Tload.instantiation [] [.word k]) h
+    CallOutcome (applyFunction p OpTload.instantiation [] [.word k]) h
       (.ok (.word (h.evm.transient k))) h.evm := by
-  solcore_opcode Tload fuel 0 [Evm.tload]
+  solcore_opcode OpTload fuel 0 [Evm.tload]
 
 @[solcore_law] theorem tstore_op (k v : Word) (h : Heap) :
-    CallOutcome (applyFunction p Tstore.instantiation [] [.word k, .word v]) h
+    CallOutcome (applyFunction p OpTstore.instantiation [] [.word k, .word v]) h
       (.ok .unit) (Evm.tstore k v h.evm) := by
-  solcore_opcode Tstore fuel 0
+  solcore_opcode OpTstore fuel 0
 end
 
 end Solcore.Prove.StdLaws

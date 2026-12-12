@@ -29,7 +29,7 @@ final state: memory grows to at least 32 bytes and one entry is appended. Other 
 `log0_op` to `log4_op` with the step. -/
 
 @[solcore_law] theorem log0_wordAtZero (h : Heap) :
-    CallOutcome (applyFunction p Log0.instantiation [] [.word Word.zero, .word (Word.ofNatModulo 32)]) h
+    CallOutcome (applyFunction p OpLog0.instantiation [] [.word Word.zero, .word (Word.ofNatModulo 32)]) h
       (.ok .unit)
       { h.evm with memorySize := max h.evm.memorySize 32,
                    logs := h.evm.logs ++ [⟨[], Evm.readBytes h.evm.memory 0 32⟩] } := by
@@ -37,7 +37,7 @@ final state: memory grows to at least 32 bytes and one entry is appended. Other 
   rfl
 
 @[solcore_law] theorem log1_wordAtZero (t₁ : Word) (h : Heap) :
-    CallOutcome (applyFunction p Log1.instantiation []
+    CallOutcome (applyFunction p OpLog1.instantiation []
       [.word Word.zero, .word (Word.ofNatModulo 32), .word t₁]) h
       (.ok .unit)
       { h.evm with memorySize := max h.evm.memorySize 32,
@@ -46,7 +46,7 @@ final state: memory grows to at least 32 bytes and one entry is appended. Other 
   rfl
 
 @[solcore_law] theorem log2_wordAtZero (t₁ t₂ : Word) (h : Heap) :
-    CallOutcome (applyFunction p Log2.instantiation []
+    CallOutcome (applyFunction p OpLog2.instantiation []
       [.word Word.zero, .word (Word.ofNatModulo 32), .word t₁, .word t₂]) h
       (.ok .unit)
       { h.evm with memorySize := max h.evm.memorySize 32,
@@ -55,7 +55,7 @@ final state: memory grows to at least 32 bytes and one entry is appended. Other 
   rfl
 
 @[solcore_law] theorem log3_wordAtZero (t₁ t₂ t₃ : Word) (h : Heap) :
-    CallOutcome (applyFunction p Log3.instantiation []
+    CallOutcome (applyFunction p OpLog3.instantiation []
       [.word Word.zero, .word (Word.ofNatModulo 32), .word t₁, .word t₂, .word t₃]) h
       (.ok .unit)
       { h.evm with memorySize := max h.evm.memorySize 32,
@@ -64,7 +64,7 @@ final state: memory grows to at least 32 bytes and one entry is appended. Other 
   rfl
 
 @[solcore_law] theorem log4_wordAtZero (t₁ t₂ t₃ t₄ : Word) (h : Heap) :
-    CallOutcome (applyFunction p Log4.instantiation []
+    CallOutcome (applyFunction p OpLog4.instantiation []
       [.word Word.zero, .word (Word.ofNatModulo 32), .word t₁, .word t₂, .word t₃, .word t₄]) h
       (.ok .unit)
       { h.evm with memorySize := max h.evm.memorySize 32,

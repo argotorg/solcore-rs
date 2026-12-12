@@ -199,8 +199,6 @@ def roundUp32 (v : Word) : Word := (v.add (Word.ofNatModulo 31)).bitAnd (Word.of
 solcore_prepare Sol.Std.std.encodeIntoFromBytesLike.definition as BytesLikeInto
 solcore_prepare Sol.Std.std.round_up_to_mul_of_32.definition as BytesLikeRound
 solcore_prepare Sol.Std.std.zeroize_memory.definition as BytesLikeZero
-solcore_prepare Sol.Std.opcodes.mcopy.definition as BytesLikeMcopy
-solcore_prepare Sol.Std.opcodes.calldatacopy.definition as BytesLikeCalldatacopy
 
 /-- `encodeIntoFromBytesLike src base off tail`: the new tail and state. -/
 def bytesLikeRun (src base off tail : Word) (s : Evm.State) : Word × Evm.State :=
@@ -222,22 +220,22 @@ variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 theorem bytesLikeMcopy_law (a b c : Word) (h : Heap) (fits : max a.val b.val + c.val ≤ wordModulus) :
-    CallOutcome (applyFunction p BytesLikeMcopy.instantiation [] [.word a, .word b, .word c]) h
+    CallOutcome (applyFunction p OpMcopy.instantiation [] [.word a, .word b, .word c]) h
       (.ok .unit) (nextState (Evm.mcopy a b c h.evm) h.evm) := by
   obtain ⟨t, step⟩ := mcopy_next a b c h.evm fits
   rw [nextState_of step]
-  solcore_opcode BytesLikeMcopy fuel 0 [step]
+  solcore_opcode OpMcopy fuel 0 [step]
 
 /-- `zeroize_memory d n`: CALLDATACOPY of `n` bytes from calldata's end, which reads zeros. -/
 theorem bytesLikeZero_law (d n : Word) (h : Heap) (fits : d.val + n.val ≤ wordModulus) :
     CallOutcome (applyFunction p BytesLikeZero.instantiation [] [.word d, .word n]) h
       (.ok .unit) (nextState (Evm.calldatacopy d (Evm.calldatasize h.evm) n h.evm) h.evm) := by
-  have zero (cells : List Cell) : CallOutcome (applyFunction p BytesLikeCalldatacopy.instantiation []
+  have zero (cells : List Cell) : CallOutcome (applyFunction p OpCalldatacopy.instantiation []
       [.word d, .word (Evm.calldatasize h.evm), .word n]) ⟨cells, h.evm⟩
       (.ok .unit) (nextState (Evm.calldatacopy d (Evm.calldatasize h.evm) n h.evm) h.evm) := by
     obtain ⟨t, step⟩ := calldatacopy_next d (Evm.calldatasize h.evm) n h.evm fits
     rw [nextState_of step]
-    solcore_opcode BytesLikeCalldatacopy fuel 0 [step]
+    solcore_opcode OpCalldatacopy fuel 0 [step]
   solcore_run BytesLikeZero
 
 @[solcore_law] theorem bytesLikeInto_law (src base off tail : Word) (h : Heap)

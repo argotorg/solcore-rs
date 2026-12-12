@@ -9,20 +9,20 @@ namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 
-solcore_prepare Sol.Std.opcodes.add.definition as Add
-solcore_prepare Sol.Std.opcodes.and.definition as AndOp
-solcore_prepare Sol.Std.opcodes.div.definition as Div
-solcore_prepare Sol.Std.opcodes.eq.definition as Eq
-solcore_prepare Sol.Std.opcodes.gt.definition as Gt
-solcore_prepare Sol.Std.opcodes.iszero.definition as IsZero
-solcore_prepare Sol.Std.opcodes.mod.definition as Mod
-solcore_prepare Sol.Std.opcodes.mul.definition as Mul
-solcore_prepare Sol.Std.opcodes.not.definition as Not
-solcore_prepare Sol.Std.opcodes.or.definition as Or
-solcore_prepare Sol.Std.opcodes.shl.definition as Shl
-solcore_prepare Sol.Std.opcodes.shr.definition as Shr
-solcore_prepare Sol.Std.opcodes.signextend.definition as SignExtendOp
-solcore_prepare Sol.Std.opcodes.sub.definition as Sub
+solcore_prepare Sol.Std.opcodes.add.definition as OpAdd
+solcore_prepare Sol.Std.opcodes.and.definition as OpAnd
+solcore_prepare Sol.Std.opcodes.div.definition as OpDiv
+solcore_prepare Sol.Std.opcodes.eq.definition as OpEq
+solcore_prepare Sol.Std.opcodes.gt.definition as OpGt
+solcore_prepare Sol.Std.opcodes.iszero.definition as OpIszero
+solcore_prepare Sol.Std.opcodes.mod.definition as OpMod
+solcore_prepare Sol.Std.opcodes.mul.definition as OpMul
+solcore_prepare Sol.Std.opcodes.not.definition as OpNot
+solcore_prepare Sol.Std.opcodes.or.definition as OpOr
+solcore_prepare Sol.Std.opcodes.shl.definition as OpShl
+solcore_prepare Sol.Std.opcodes.shr.definition as OpShr
+solcore_prepare Sol.Std.opcodes.signextend.definition as OpSignextend
+solcore_prepare Sol.Std.opcodes.sub.definition as OpSub
 solcore_prepare Sol.Std.opcodes.addmod.definition as OpAddmod
 solcore_prepare Sol.Std.opcodes.mulmod.definition as OpMulmod
 solcore_prepare Sol.Std.opcodes.exp.definition as OpExp
@@ -30,9 +30,9 @@ solcore_prepare Sol.Std.opcodes.byte.definition as OpByte
 solcore_prepare Sol.Std.opcodes.clz.definition as OpClz
 solcore_prepare Sol.Std.opcodes.lt.definition as OpLt
 solcore_prepare Sol.Std.opcodes.xor.definition as OpXor
-solcore_prepare Sol.Std.opcodes.sdiv.definition as SDivOp
-solcore_prepare Sol.Std.opcodes.smod.definition as SModOp
-solcore_prepare Sol.Std.opcodes.sar.definition as SarOp
+solcore_prepare Sol.Std.opcodes.sdiv.definition as OpSdiv
+solcore_prepare Sol.Std.opcodes.smod.definition as OpSmod
+solcore_prepare Sol.Std.opcodes.sar.definition as OpSar
 
 /-- The word an EVM comparison gives: 1 for true, 0 for false. -/
 def flagWord (b : Bool) : Word := if b then Word.ofNatModulo 1 else Word.zero
@@ -55,39 +55,39 @@ variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 @[solcore_law] theorem add (x y : Word) (h : Heap) :
-    CallOutcome (applyFunction p Add.instantiation [] [.word x, .word y]) h
+    CallOutcome (applyFunction p OpAdd.instantiation [] [.word x, .word y]) h
       (.ok (.word (x.add y))) h.evm := by
-  solcore_opcode Add fuel 0 [Evm.add]
+  solcore_opcode OpAdd fuel 0 [Evm.add]
 
 theorem eq (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Eq.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpEq.instantiation [] [.word a, .word b]) h
       (.ok (.word (Evm.eq a b h.evm))) h.evm := by
-  solcore_opcode Eq fuel 0
+  solcore_opcode OpEq fuel 0
 
 theorem gt (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Gt.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpGt.instantiation [] [.word a, .word b]) h
       (.ok (.word (Evm.gt a b h.evm))) h.evm := by
-  solcore_opcode Gt fuel 0
+  solcore_opcode OpGt fuel 0
 
 theorem bitOr (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Or.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpOr.instantiation [] [.word a, .word b]) h
       (.ok (.word (Evm.or a b h.evm))) h.evm := by
-  solcore_opcode Or fuel 0
+  solcore_opcode OpOr fuel 0
 
 theorem shl (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Shl.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpShl.instantiation [] [.word a, .word b]) h
       (.ok (.word (Evm.shl a b h.evm))) h.evm := by
-  solcore_opcode Shl fuel 0
+  solcore_opcode OpShl fuel 0
 
 theorem sub (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Sub.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpSub.instantiation [] [.word a, .word b]) h
       (.ok (.word (Evm.sub a b h.evm))) h.evm := by
-  solcore_opcode Sub fuel 0
+  solcore_opcode OpSub fuel 0
 
 theorem bitNot (v : Word) (h : Heap) :
-    CallOutcome (applyFunction p Not.instantiation [] [.word v]) h
+    CallOutcome (applyFunction p OpNot.instantiation [] [.word v]) h
       (.ok (.word (Evm.not v h.evm))) h.evm := by
-  solcore_opcode Not fuel 0
+  solcore_opcode OpNot fuel 0
 
 end OpcodeLaw
 
@@ -96,39 +96,39 @@ variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 @[solcore_law] theorem and_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p AndOp.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpAnd.instantiation [] [.word a, .word b]) h
       (.ok (.word (a.bitAnd b))) h.evm := by
-  solcore_opcode AndOp fuel 0
+  solcore_opcode OpAnd fuel 0
 
 @[solcore_law] theorem signextend_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p SignExtendOp.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpSignextend.instantiation [] [.word a, .word b]) h
       (.ok (.word (a.signExtend b))) h.evm := by
-  solcore_opcode SignExtendOp fuel 0
+  solcore_opcode OpSignextend fuel 0
 
 @[solcore_law] theorem shr_law (n x : Word) (h : Heap) :
-    CallOutcome (applyFunction p Shr.instantiation [] [.word n, .word x]) h
+    CallOutcome (applyFunction p OpShr.instantiation [] [.word n, .word x]) h
       (.ok (.word (x.shiftRight n))) h.evm := by
-  solcore_opcode Shr fuel 0 [Evm.shr]
+  solcore_opcode OpShr fuel 0 [Evm.shr]
 
 @[solcore_law] theorem mul_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Mul.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpMul.instantiation [] [.word a, .word b]) h
       (.ok (.word (a.mul b))) h.evm := by
-  solcore_opcode Mul fuel 0 [Evm.mul]
+  solcore_opcode OpMul fuel 0 [Evm.mul]
 
 @[solcore_law] theorem div_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Div.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpDiv.instantiation [] [.word a, .word b]) h
       (.ok (.word (a.udiv b))) h.evm := by
-  solcore_opcode Div fuel 0 [Evm.div]
+  solcore_opcode OpDiv fuel 0 [Evm.div]
 
 @[solcore_law] theorem mod_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Mod.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpMod.instantiation [] [.word a, .word b]) h
       (.ok (.word (a.umod b))) h.evm := by
-  solcore_opcode Mod fuel 0 [Evm.mod]
+  solcore_opcode OpMod fuel 0 [Evm.mod]
 
 @[solcore_law] theorem iszero_op (v : Word) (h : Heap) :
-    CallOutcome (applyFunction p IsZero.instantiation [] [.word v]) h
+    CallOutcome (applyFunction p OpIszero.instantiation [] [.word v]) h
       (.ok (.word (Evm.iszero v h.evm))) h.evm := by
-  solcore_opcode IsZero fuel 0
+  solcore_opcode OpIszero fuel 0
 
 @[solcore_law] theorem addmod_op (a b c : Word) (h : Heap) :
     CallOutcome (applyFunction p OpAddmod.instantiation [] [.word a, .word b, .word c]) h
@@ -156,47 +156,47 @@ include ext
   solcore_opcode OpClz fuel 0 [Evm.clz]
 
 @[solcore_law] theorem eq_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Eq.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpEq.instantiation [] [.word a, .word b]) h
       (.ok (.word (flagWord (decide (a = b))))) h.evm := by
   have run := OpcodeLaw.eq ext a b h
-  change CallOutcome (applyFunction p Eq.instantiation [] [.word a, .word b]) h
+  change CallOutcome (applyFunction p OpEq.instantiation [] [.word a, .word b]) h
     (.ok (.word (flagWord (a == b)))) h.evm at run
   simpa only [Bool.beq_eq_decide_eq] using run
 
 @[solcore_law] theorem gt_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Gt.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpGt.instantiation [] [.word a, .word b]) h
       (.ok (.word (flagWord (decide (a > b))))) h.evm := OpcodeLaw.gt ext a b h
 
 @[solcore_law] theorem or_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Or.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpOr.instantiation [] [.word a, .word b]) h
       (.ok (.word (a.bitOr b))) h.evm := OpcodeLaw.bitOr ext a b h
 
 @[solcore_law] theorem not_op (a : Word) (h : Heap) :
-    CallOutcome (applyFunction p Not.instantiation [] [.word a]) h
+    CallOutcome (applyFunction p OpNot.instantiation [] [.word a]) h
       (.ok (.word a.bitNot)) h.evm := OpcodeLaw.bitNot ext a h
 
 @[solcore_law] theorem shl_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Shl.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpShl.instantiation [] [.word a, .word b]) h
       (.ok (.word (b.shiftLeft a))) h.evm := OpcodeLaw.shl ext a b h
 
 @[solcore_law] theorem sub_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Sub.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpSub.instantiation [] [.word a, .word b]) h
       (.ok (.word (a.sub b))) h.evm := OpcodeLaw.sub ext a b h
 
 @[solcore_law] theorem sdiv_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p SDivOp.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpSdiv.instantiation [] [.word a, .word b]) h
       (.ok (.word (a.sdiv b))) h.evm := by
-  solcore_opcode SDivOp fuel 0 [Evm.sdiv]
+  solcore_opcode OpSdiv fuel 0 [Evm.sdiv]
 
 @[solcore_law] theorem smod_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p SModOp.instantiation [] [.word a, .word b]) h
+    CallOutcome (applyFunction p OpSmod.instantiation [] [.word a, .word b]) h
       (.ok (.word (a.smod b))) h.evm := by
-  solcore_opcode SModOp fuel 0 [Evm.smod]
+  solcore_opcode OpSmod fuel 0 [Evm.smod]
 
 @[solcore_law] theorem sar_op (n x : Word) (h : Heap) :
-    CallOutcome (applyFunction p SarOp.instantiation [] [.word n, .word x]) h
+    CallOutcome (applyFunction p OpSar.instantiation [] [.word n, .word x]) h
       (.ok (.word (x.shiftArithmeticRight n))) h.evm := by
-  solcore_opcode SarOp fuel 0 [Evm.sar]
+  solcore_opcode OpSar fuel 0 [Evm.sar]
 
 @[solcore_law] theorem lt_op (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p OpLt.instantiation [] [.word a, .word b]) h

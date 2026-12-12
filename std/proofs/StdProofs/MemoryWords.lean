@@ -9,8 +9,8 @@ namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 
-solcore_prepare Sol.Std.opcodes.mload.definition as Mload
-solcore_prepare Sol.Std.opcodes.return_.definition as ReturnOp
+solcore_prepare Sol.Std.opcodes.mload.definition as OpMload
+solcore_prepare Sol.Std.opcodes.return_.definition as OpReturn
 solcore_prepare Sol.Std.std.get_free_memory.definition as GetFree
 solcore_prepare Sol.Std.std.set_free_memory.definition as SetFree
 
@@ -40,22 +40,22 @@ variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 @[solcore_law] theorem mload_law (o : Word) (h : Heap) (fits : o.val + 32 ≤ wordModulus) :
-    CallOutcome (applyFunction p Mload.instantiation [] [.word o]) h
+    CallOutcome (applyFunction p OpMload.instantiation [] [.word o]) h
       (.ok (.word (Evm.readWord h.evm.memory o.val))) (grow h.evm (o.val + 32)) := by
   have step : Evm.mload o h.evm = .next (some (Evm.readWord h.evm.memory o.val)) (grow h.evm (o.val + 32)) := by
     simp [Evm.mload, Evm.withMemory, fits, grow]
-  solcore_opcode Mload fuel 0 [step]
+  solcore_opcode OpMload fuel 0 [step]
 
 theorem mstore_law (o v : Word) (h : Heap) (fits : o.val + 32 ≤ wordModulus) :
-    CallOutcome (applyFunction p Mstore.instantiation [] [.word o, .word v]) h (.ok .unit) (storeAt h.evm o.val v) := by
+    CallOutcome (applyFunction p OpMstore.instantiation [] [.word o, .word v]) h (.ok .unit) (storeAt h.evm o.val v) := by
   apply OpcodeLaw.mstore ext
   simp [Evm.mstore, Evm.withMemory, fits, storeAt]
 
 theorem mstore_invalid (o v : Word) (h : Heap) (outside : ¬ o.val + 32 ≤ wordModulus) :
-    CallOutcome (applyFunction p Mstore.instantiation [] [.word o, .word v]) h
+    CallOutcome (applyFunction p OpMstore.instantiation [] [.word o, .word v]) h
       (.error (.fault (.halted .invalid))) h.evm := by
   have step : Evm.mstore o v h.evm = .halt .invalid h.evm := by simp [Evm.mstore, Evm.withMemory, outside]
-  solcore_opcode Mstore fuel 0 [step]
+  solcore_opcode OpMstore fuel 0 [step]
 
 @[solcore_law] theorem getFree_law (h : Heap) :
     CallOutcome (applyFunction p GetFree.instantiation [] []) h (.ok (.word (freePtr h.evm))) (grow h.evm 96) := by
@@ -68,12 +68,12 @@ theorem mstore_invalid (o v : Word) (h : Heap) (outside : ¬ o.val + 32 ≤ word
   solcore_run SetFree
 
 @[solcore_law] theorem return_law (o n : Word) (h : Heap) :
-    CallOutcome (applyFunction p ReturnOp.instantiation [] [.word o, .word n]) h
+    CallOutcome (applyFunction p OpReturn.instantiation [] [.word o, .word n]) h
       (.error (.fault (.halted (frameOutput o n h.evm).1))) (frameOutput o n h.evm).2 := by
   have step : Evm.«return» o n h.evm = .halt (frameOutput o n h.evm).1 (frameOutput o n h.evm).2 := by
     by_cases empty : n.val = 0
     · simp [Evm.«return», Evm.withMemory, frameOutput, empty]
     · by_cases fits : o.val + n.val ≤ wordModulus <;> simp [Evm.«return», Evm.withMemory, frameOutput, empty, fits, grow]
-  solcore_opcode ReturnOp fuel 0 [step]
+  solcore_opcode OpReturn fuel 0 [step]
 
 end Solcore.Prove.StdLaws

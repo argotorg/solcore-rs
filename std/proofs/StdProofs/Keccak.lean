@@ -49,7 +49,7 @@ include ext
     CallOutcome (applyFunction p Hash1.instantiation [] [.word x]) h
       (.ok (.word (Evm.hashBytes (Evm.wordBytes x)))) (hashWordMemory x h.evm) := by
   have keccak (h : Heap) : CallOutcome
-      (applyFunction p Keccak.instantiation [] [.word Word.zero, .word (Word.ofNatModulo 32)]) h
+      (applyFunction p OpKeccak256.instantiation [] [.word Word.zero, .word (Word.ofNatModulo 32)]) h
       (.ok (.word (Evm.hashBytes (Evm.readBytes h.evm.memory 0 32))))
       { h.evm with memorySize := max h.evm.memorySize 32 } :=
     OpcodeLaw.keccak256 ext _ _ h _ _ rfl

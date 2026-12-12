@@ -13,14 +13,14 @@ namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 
-solcore_prepare Sol.Std.opcodes.mstore.definition as Mstore
-solcore_prepare Sol.Std.opcodes.keccak256.definition as Keccak
-solcore_prepare Sol.Std.opcodes.log0.definition as Log0
-solcore_prepare Sol.Std.opcodes.log1.definition as Log1
-solcore_prepare Sol.Std.opcodes.log2.definition as Log2
-solcore_prepare Sol.Std.opcodes.log3.definition as Log3
-solcore_prepare Sol.Std.opcodes.log4.definition as Log4
-solcore_prepare Sol.Std.opcodes.revert_.definition as RevertOp
+solcore_prepare Sol.Std.opcodes.mstore.definition as OpMstore
+solcore_prepare Sol.Std.opcodes.keccak256.definition as OpKeccak256
+solcore_prepare Sol.Std.opcodes.log0.definition as OpLog0
+solcore_prepare Sol.Std.opcodes.log1.definition as OpLog1
+solcore_prepare Sol.Std.opcodes.log2.definition as OpLog2
+solcore_prepare Sol.Std.opcodes.log3.definition as OpLog3
+solcore_prepare Sol.Std.opcodes.log4.definition as OpLog4
+solcore_prepare Sol.Std.opcodes.revert_.definition as OpRevert
 solcore_prepare Sol.Std.opcodes.calldatacopy.definition as OpCalldatacopy
 solcore_prepare Sol.Std.opcodes.codecopy.definition as OpCodecopy
 solcore_prepare Sol.Std.opcodes.extcodecopy.definition as OpExtcodecopy
@@ -63,17 +63,17 @@ variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 theorem mstore (o x : Word) (h : Heap) final (step : Evm.mstore o x h.evm = .next none final) :
-    CallOutcome (applyFunction p Mstore.instantiation [] [.word o, .word x]) h (.ok .unit) final := by
-  solcore_opcode Mstore fuel 0 [step]
+    CallOutcome (applyFunction p OpMstore.instantiation [] [.word o, .word x]) h (.ok .unit) final := by
+  solcore_opcode OpMstore fuel 0 [step]
 
 theorem keccak256 (o n : Word) (h : Heap) hash final (step : Evm.keccak256 o n h.evm = .next (some hash) final) :
-    CallOutcome (applyFunction p Keccak.instantiation [] [.word o, .word n]) h (.ok (.word hash)) final := by
-  solcore_opcode Keccak fuel 0 [step]
+    CallOutcome (applyFunction p OpKeccak256.instantiation [] [.word o, .word n]) h (.ok (.word hash)) final := by
+  solcore_opcode OpKeccak256 fuel 0 [step]
 
 theorem revertOp (o n : Word) (h : Heap) bytes final (step : Evm.revert o n h.evm = .halt (.revert bytes) final) :
-    CallOutcome (applyFunction p RevertOp.instantiation [] [.word o, .word n]) h
+    CallOutcome (applyFunction p OpRevert.instantiation [] [.word o, .word n]) h
       (.error (.fault (.halted (.revert bytes)))) final := by
-  solcore_opcode RevertOp fuel 0 [step]
+  solcore_opcode OpRevert fuel 0 [step]
 
 end OpcodeLaw
 
@@ -83,37 +83,37 @@ include ext
 
 @[solcore_law] theorem log0_op (o n : Word) (h : Heap) final :
     Evm.log0 o n h.evm = .next none final →
-    CallOutcome (applyFunction p Log0.instantiation [] [.word o, .word n]) h (.ok .unit) final := by
+    CallOutcome (applyFunction p OpLog0.instantiation [] [.word o, .word n]) h (.ok .unit) final := by
   intro step
-  solcore_opcode Log0 fuel 0 [step]
+  solcore_opcode OpLog0 fuel 0 [step]
 
 @[solcore_law] theorem log1_op (o n t₁ : Word) (h : Heap) final :
     Evm.log1 o n t₁ h.evm = .next none final →
-    CallOutcome (applyFunction p Log1.instantiation [] [.word o, .word n, .word t₁]) h
+    CallOutcome (applyFunction p OpLog1.instantiation [] [.word o, .word n, .word t₁]) h
       (.ok .unit) final := by
   intro step
-  solcore_opcode Log1 fuel 0 [step]
+  solcore_opcode OpLog1 fuel 0 [step]
 
 @[solcore_law] theorem log2_op (o n t₁ t₂ : Word) (h : Heap) final :
     Evm.log2 o n t₁ t₂ h.evm = .next none final →
-    CallOutcome (applyFunction p Log2.instantiation [] [.word o, .word n, .word t₁, .word t₂]) h
+    CallOutcome (applyFunction p OpLog2.instantiation [] [.word o, .word n, .word t₁, .word t₂]) h
       (.ok .unit) final := by
   intro step
-  solcore_opcode Log2 fuel 0 [step]
+  solcore_opcode OpLog2 fuel 0 [step]
 
 @[solcore_law] theorem log3_op (o n t₁ t₂ t₃ : Word) (h : Heap) final :
     Evm.log3 o n t₁ t₂ t₃ h.evm = .next none final →
-    CallOutcome (applyFunction p Log3.instantiation []
+    CallOutcome (applyFunction p OpLog3.instantiation []
       [.word o, .word n, .word t₁, .word t₂, .word t₃]) h (.ok .unit) final := by
   intro step
-  solcore_opcode Log3 fuel 0 [step]
+  solcore_opcode OpLog3 fuel 0 [step]
 
 @[solcore_law] theorem log4_op (o n t₁ t₂ t₃ t₄ : Word) (h : Heap) final :
     Evm.log4 o n t₁ t₂ t₃ t₄ h.evm = .next none final →
-    CallOutcome (applyFunction p Log4.instantiation []
+    CallOutcome (applyFunction p OpLog4.instantiation []
       [.word o, .word n, .word t₁, .word t₂, .word t₃, .word t₄]) h (.ok .unit) final := by
   intro step
-  solcore_opcode Log4 fuel 0 [step]
+  solcore_opcode OpLog4 fuel 0 [step]
 
 @[solcore_law] theorem calldatacopy_op (a b c : Word) (h : Heap) (fits : a.val + c.val ≤ wordModulus) :
     CallOutcome (applyFunction p OpCalldatacopy.instantiation [] [.word a, .word b, .word c]) h (.ok .unit)
