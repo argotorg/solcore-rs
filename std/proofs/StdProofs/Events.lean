@@ -1,8 +1,9 @@
 import StdProofs.Scalar
 
-/-! Events, which contracts write with the `log` opcodes while Core Solidity has none: a log of
-the memory word at offset 0 (`log0_32` to `log4_32`), `log1<t>` at `uint256` and `address`,
-and `bytes32`'s `Typedef` representation. -/
+/-! Events, which contracts write with the `log` opcodes while Core Solidity has none, by
+`solcore_run` and `Opcodes/Memory`'s `log0_op` to `log4_op`: a log of the word at memory offset 0
+(`log0_wordAtZero` to `log4_wordAtZero`), `log1<t>` at `uint256` and `address`, and `bytes32`'s
+`Typedef` representation. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -30,7 +31,7 @@ include ext
 final state: memory grows to at least 32 bytes and one entry is appended. Other ranges use
 `log0_op` to `log4_op` with the step. -/
 
-@[solcore_law] theorem log0_32 (h : Heap) :
+@[solcore_law] theorem log0_wordAtZero (h : Heap) :
     CallOutcome (applyFunction p Log0.instantiation [] [.word Word.zero, .word (Word.ofNatModulo 32)]) h
       (.ok .unit)
       { h.evm with memorySize := max h.evm.memorySize 32,
@@ -38,7 +39,7 @@ final state: memory grows to at least 32 bytes and one entry is appended. Other 
   apply log0_op ext
   rfl
 
-@[solcore_law] theorem log1_32 (t₁ : Word) (h : Heap) :
+@[solcore_law] theorem log1_wordAtZero (t₁ : Word) (h : Heap) :
     CallOutcome (applyFunction p Log1.instantiation []
       [.word Word.zero, .word (Word.ofNatModulo 32), .word t₁]) h
       (.ok .unit)
@@ -47,7 +48,7 @@ final state: memory grows to at least 32 bytes and one entry is appended. Other 
   apply log1_op ext
   rfl
 
-@[solcore_law] theorem log2_32 (t₁ t₂ : Word) (h : Heap) :
+@[solcore_law] theorem log2_wordAtZero (t₁ t₂ : Word) (h : Heap) :
     CallOutcome (applyFunction p Log2.instantiation []
       [.word Word.zero, .word (Word.ofNatModulo 32), .word t₁, .word t₂]) h
       (.ok .unit)
@@ -56,7 +57,7 @@ final state: memory grows to at least 32 bytes and one entry is appended. Other 
   apply log2_op ext
   rfl
 
-@[solcore_law] theorem log3_32 (t₁ t₂ t₃ : Word) (h : Heap) :
+@[solcore_law] theorem log3_wordAtZero (t₁ t₂ t₃ : Word) (h : Heap) :
     CallOutcome (applyFunction p Log3.instantiation []
       [.word Word.zero, .word (Word.ofNatModulo 32), .word t₁, .word t₂, .word t₃]) h
       (.ok .unit)
@@ -65,7 +66,7 @@ final state: memory grows to at least 32 bytes and one entry is appended. Other 
   apply log3_op ext
   rfl
 
-@[solcore_law] theorem log4_32 (t₁ t₂ t₃ t₄ : Word) (h : Heap) :
+@[solcore_law] theorem log4_wordAtZero (t₁ t₂ t₃ t₄ : Word) (h : Heap) :
     CallOutcome (applyFunction p Log4.instantiation []
       [.word Word.zero, .word (Word.ofNatModulo 32), .word t₁, .word t₂, .word t₃, .word t₄]) h
       (.ok .unit)
@@ -97,5 +98,11 @@ one topic. -/
   solcore_run Log1Address
 
 end
+
+@[deprecated log0_wordAtZero (since := "2026-12-12")] theorem log0_32 : type_of% @log0_wordAtZero := @log0_wordAtZero
+@[deprecated log1_wordAtZero (since := "2026-12-12")] theorem log1_32 : type_of% @log1_wordAtZero := @log1_wordAtZero
+@[deprecated log2_wordAtZero (since := "2026-12-12")] theorem log2_32 : type_of% @log2_wordAtZero := @log2_wordAtZero
+@[deprecated log3_wordAtZero (since := "2026-12-12")] theorem log3_32 : type_of% @log3_wordAtZero := @log3_wordAtZero
+@[deprecated log4_wordAtZero (since := "2026-12-12")] theorem log4_32 : type_of% @log4_wordAtZero := @log4_wordAtZero
 
 end Solcore.Prove.StdLaws

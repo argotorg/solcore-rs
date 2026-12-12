@@ -1,16 +1,19 @@
 import StdProofs.Strings
 import StdProofs.Opcodes
+import Solcore.Prove.Project.Entry.Prepare
 
-/-! Method signatures and selectors (ported from solcore-lean's `Std/Laws/Signatures.lean`).
-At the head std `Selector<Method…>.compute` spells the arguments with `MethodFields` and keeps
-the hash's first four bytes with `firstBytes4`, so a selector's arguments are a `MethodFields`
-package (`solcore_fields_leaf`, `solcore_fields_pair`, `solcore_fields_tuple`). The tagged law
-of `opcodes.shr` is `Opcodes`' `shr_law`. -/
+/-! Method signatures and selectors, by `solcore_derive` and the commands below. std's
+`Selector<Method…>.compute` spells the arguments with `MethodFields` and keeps the hash's first
+four bytes with `firstBytes4`, so a selector's arguments are a `MethodFields` package
+(`solcore_fields_leaf`, `solcore_fields_pair`, `solcore_fields_tuple`); `solcore_sig_leaf` and
+`solcore_sig_pair` give a type's signature string. The law of `opcodes.shr` it uses is
+`Opcodes/Pure`'s `shr_law`. -/
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 open Tactic (discharge evidenceDictionary wrapped)
+open Project.Entry (field)
 
 /-- The word kept by the bytes4 constructor for a method with these signature bytes. -/
 def methodSelector (name args : Evm.Bytes) : Word :=
@@ -19,8 +22,6 @@ def methodSelector (name args : Evm.Bytes) : Word :=
 solcore_derive Sol.Std.std.firstBytes4.definition as FirstBytes4
   | (w : Word) => [.word w] yields (.ok (wrapped Sol.Std.std.bytes4.id (w.shiftRight (Word.ofNatModulo 224))))
     leaving id
-
-private def field (label : Ident) (suffix : Name) := mkIdentFrom label (label.getId ++ suffix)
 
 /-- Register the implementation and its public function with the same result and dictionary. -/
 private def sigInstance (impl name base : Ident) (types members bytes : Term) : CommandElabM Unit := do

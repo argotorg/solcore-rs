@@ -197,7 +197,7 @@ that of a state with `FreeMemory`: the message is written at the free pointer. -
   errorFromString_law ext bs h fit.1 fit.2
 
 /-- The run's form of `requireFalse_msg_law`, for a message on top of the state. -/
-@[solcore_law] theorem requireFalse_message_law (ptr : Word) (bs : Evm.Bytes) (h : Heap)
+@[solcore_law] theorem requireFalse_msgOnTop_law (ptr : Word) (bs : Evm.Bytes) (h : Heap)
     {t : Evm.State} {c n : Nat} [Message h.evm ptr bs t c] [FreeMemory t n]
     (room : c + 32 * (1 + slots bs) ≤ n) :
     CallOutcome (applyFunction p Require.instantiation [] [.bool false, errorMsg ptr]) h
@@ -205,11 +205,18 @@ that of a state with `FreeMemory`: the message is written at the free pointer. -
   requireFalse_msg_law ext ptr bs h (holdsString_message room)
 
 /-- The run's form of `revertWithError_msg_law`, for a message on top of the state. -/
-@[solcore_law] theorem revertWithError_message_law (ptr : Word) (bs : Evm.Bytes) (h : Heap)
+@[solcore_law] theorem revertWithError_msgOnTop_law (ptr : Word) (bs : Evm.Bytes) (h : Heap)
     {t : Evm.State} {c n : Nat} [Message h.evm ptr bs t c] [FreeMemory t n]
     (room : c + 32 * (1 + slots bs) ≤ n) :
     CallOutcome (applyFunction p RevertWithError.instantiation [] [errorMsg ptr]) h
       (.error (.fault (.halted (.revert bs)))) (messageState ptr bs h.evm) :=
   revertWithError_msg_law ext ptr bs h (holdsString_message room)
+
+omit ext in
+@[deprecated requireFalse_msgOnTop_law (since := "2026-12-12")]
+theorem requireFalse_message_law : type_of% @requireFalse_msgOnTop_law := @requireFalse_msgOnTop_law
+omit ext in
+@[deprecated revertWithError_msgOnTop_law (since := "2026-12-12")]
+theorem revertWithError_message_law : type_of% @revertWithError_msgOnTop_law := @revertWithError_msgOnTop_law
 
 end Solcore.Prove.StdLaws
