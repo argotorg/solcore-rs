@@ -1,8 +1,9 @@
 import StdProofs
 import Sol.Main
 
-/-! What each method of `Vault` (`src/main.sol`) does: one theorem per outcome, each proved by
-one `solcore_run` over the method's body with std's laws. -/
+/-! What each method of `Vault` (`src/main.sol`) does: one law per outcome, each proved by one
+`solcore_run` over the method's body with std's laws, and one result per law, by
+`solcore_project`. -/
 
 open Solcore Solcore.Prove
 
@@ -104,30 +105,30 @@ theorem deposit_returns (amount : Word) (s : Evm.State)
     (fits : AddFits (totalOf s) amount) (capped : (totalOf s).add amount ≤ capOf s)
     (room : AddFits (depositOf s (Evm.caller s)) amount) :
     Returns p (Deposit.body p) [] [uintValue amount] s .unit (afterDeposit s (Evm.caller s) amount) := by
-  solcore_result Deposit [deposit_law ext]
+  solcore_project Deposit [deposit_law ext]
 
 theorem deposit_overflow (amount : Word) (s : Evm.State) (over : ¬ AddFits (totalOf s) amount) :
     Reverts p (Deposit.body p) [] [uintValue amount] s (panicBytes arithmeticCode) := by
-  solcore_result Deposit [deposit_overflow_law ext]
+  solcore_project Deposit [deposit_overflow_law ext]
 
 theorem deposit_past_cap (amount : Word) (s : Evm.State) (fits : AddFits (totalOf s) amount)
     (past : ¬ (totalOf s).add amount ≤ capOf s) :
     Reverts p (Deposit.body p) [] [uintValue amount] s (errorBytes capExceeded) := by
-  solcore_result Deposit [deposit_cap_law ext]
+  solcore_project Deposit [deposit_cap_law ext]
 
 theorem withdraw_returns (amount : Word) (s : Evm.State)
     (apart : depositSlot (Evm.caller s) ≠ totalSlot)
     (covered : amount ≤ depositOf s (Evm.caller s)) (fits : SubFits (totalOf s) amount) :
     Returns p (Withdraw.body p) [] [uintValue amount] s .unit (afterWithdraw s (Evm.caller s) amount) := by
-  solcore_result Withdraw [withdraw_law ext]
+  solcore_project Withdraw [withdraw_law ext]
 
 theorem withdraw_low (amount : Word) (s : Evm.State) (low : depositOf s (Evm.caller s) < amount) :
     Reverts p (Withdraw.body p) [] [uintValue amount] s (errorBytes insufficientDeposit) := by
-  solcore_result Withdraw [withdraw_low_law ext]
+  solcore_project Withdraw [withdraw_low_law ext]
 
 theorem totalDeposits_returns (s : Evm.State) :
     Returns p (TotalDeposits.body p) [] [] s (uintValue (totalOf s)) s := by
-  solcore_result TotalDeposits [totalDeposits_law ext]
+  solcore_project TotalDeposits [totalDeposits_law ext]
 
 end
 
