@@ -31,19 +31,19 @@ theorem hash_input (mem : Nat → Evm.Byte) (x y : Word) :
       simp [Evm.readBytes, Evm.writeWord, Evm.writeBytes, ge, hi]
 
 @[solcore_law] theorem mstore_zero {p} (ext : Sol.Std.program.Extends p) (v : Word) (h : Heap) :
-    CallOutcome (applyFunction p Mstore.instantiation [] [.word Word.zero, .word v]) h (.ok .unit)
+    CallOutcome (applyFunction p OpMstore.instantiation [] [.word Word.zero, .word v]) h (.ok .unit)
       { h.evm with memory := Evm.writeWord h.evm.memory 0 v, memorySize := max h.evm.memorySize 32 } := by
   apply OpcodeLaw.mstore ext
   rfl
 
 @[solcore_law] theorem mstore_32 {p} (ext : Sol.Std.program.Extends p) (v : Word) (h : Heap) :
-    CallOutcome (applyFunction p Mstore.instantiation [] [.word (Word.ofNatModulo 32), .word v]) h (.ok .unit)
+    CallOutcome (applyFunction p OpMstore.instantiation [] [.word (Word.ofNatModulo 32), .word v]) h (.ok .unit)
       { h.evm with memory := Evm.writeWord h.evm.memory 32 v, memorySize := max h.evm.memorySize 64 } := by
   apply OpcodeLaw.mstore ext
   rfl
 
 @[solcore_law] theorem keccak_64 {p} (ext : Sol.Std.program.Extends p) (h : Heap) :
-    CallOutcome (applyFunction p Keccak.instantiation [] [.word Word.zero, .word (Word.ofNatModulo 64)]) h
+    CallOutcome (applyFunction p OpKeccak256.instantiation [] [.word Word.zero, .word (Word.ofNatModulo 64)]) h
       (.ok (.word (Evm.hashBytes (Evm.readBytes h.evm.memory 0 64))))
       { h.evm with memorySize := max h.evm.memorySize 64 } := by
   apply OpcodeLaw.keccak256 ext

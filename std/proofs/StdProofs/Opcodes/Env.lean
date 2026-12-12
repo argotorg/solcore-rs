@@ -8,8 +8,8 @@ namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 
-solcore_prepare Sol.Std.opcodes.caller.definition as Caller
-solcore_prepare Sol.Std.opcodes.invalid.definition as Invalid
+solcore_prepare Sol.Std.opcodes.caller.definition as OpCaller
+solcore_prepare Sol.Std.opcodes.invalid.definition as OpInvalid
 solcore_prepare Sol.Std.opcodes.address.definition as OpAddress
 solcore_prepare Sol.Std.opcodes.balance.definition as OpBalance
 solcore_prepare Sol.Std.opcodes.origin.definition as OpOrigin
@@ -38,14 +38,14 @@ variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 @[solcore_law] theorem caller_op (h : Heap) :
-    CallOutcome (applyFunction p Caller.instantiation [] []) h
+    CallOutcome (applyFunction p OpCaller.instantiation [] []) h
       (.ok (.word (Evm.caller h.evm))) h.evm := by
-  solcore_opcode Caller fuel 0
+  solcore_opcode OpCaller fuel 0
 
 @[solcore_law] theorem invalid_op (h : Heap) :
-    CallOutcome (applyFunction p Invalid.instantiation [] []) h
+    CallOutcome (applyFunction p OpInvalid.instantiation [] []) h
       (.error (.fault (.halted .invalid))) h.evm := by
-  solcore_opcode Invalid fuel 0 [Evm.invalid]
+  solcore_opcode OpInvalid fuel 0 [Evm.invalid]
 
 @[solcore_law] theorem address_op (h : Heap) :
     CallOutcome (applyFunction p OpAddress.instantiation [] []) h

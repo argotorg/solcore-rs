@@ -19,7 +19,7 @@ solcore_data decoderValue : TypeSystem.Ty → Word → Value := fun ty ptr =>
   .constructed ⟨⟨id, 0⟩, [(⟨id, 0⟩, ty), (⟨id, 1⟩, calldataReaderTy)], [calldataReaderTy],
     TypeSystem.Ty.nominal id [ty, calldataReaderTy]⟩ [calldataReader ptr]
 
-solcore_prepare Sol.Std.opcodes.calldataload.definition as CalldataLoad
+solcore_prepare Sol.Std.opcodes.calldataload.definition as OpCalldataload
 solcore_prepare Sol.Std.std.«impl#WordReader<CalldataWordReader>».read.definition as ReaderRead
 solcore_prepare Sol.Std.std.«impl#WordReader<CalldataWordReader>».advance.definition as ReaderAdvance
 
@@ -31,8 +31,8 @@ variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 @[solcore_law] theorem calldataload_law (ptr : Word) (h : Heap) :
-    CallOutcome (applyFunction p CalldataLoad.instantiation [] [.word ptr]) h
-      (.ok (.word (Evm.calldataload ptr h.evm))) h.evm := by solcore_opcode CalldataLoad fuel 0
+    CallOutcome (applyFunction p OpCalldataload.instantiation [] [.word ptr]) h
+      (.ok (.word (Evm.calldataload ptr h.evm))) h.evm := by solcore_opcode OpCalldataload fuel 0
 
 @[solcore_law] theorem reader_read (ptr : Word) (h : Heap) (bound : ptr.val + 32 ≤ (Evm.calldatasize h.evm).val) :
     CallOutcome (invokeBody p (ReaderRead.body p) [] [calldataReader ptr]) h

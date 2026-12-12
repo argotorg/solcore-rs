@@ -31,7 +31,7 @@ include ext
 
 -- `slt(-1, 0)` is 1: the maximum word holds -1.
 example (h : Heap) :
-    CallOutcome (applyFunction p SltOp.instantiation [] [.word Word.maximum, .word Word.zero]) h
+    CallOutcome (applyFunction p OpSlt.instantiation [] [.word Word.maximum, .word Word.zero]) h
       (.ok (.word (Word.ofNatModulo 1))) h.evm := by
   have run := slt_op ext Word.maximum Word.zero h
   have lt : signedInt Word.maximum < signedInt Word.zero := by decide

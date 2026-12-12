@@ -103,7 +103,7 @@ theorem eip712DomainSeparator_fits (name version chainId contract : Word) (h : H
     (by rw [add_val _ 96 (by omega)]; omega)
   have p128 (v : Word) (h' : Heap) := mstore_law ext ((freePtr h.evm).add w128) v h'
     (by rw [add_val _ 128 (by omega)]; omega)
-  have keccak (cells : List Cell) : CallOutcome (applyFunction p Keccak.instantiation []
+  have keccak (cells : List Cell) : CallOutcome (applyFunction p OpKeccak256.instantiation []
       [.word (freePtr h.evm), .word (Word.ofNatModulo 160)])
       ⟨cells, fiveWords eip712DomainTypeHash name version chainId contract h.evm⟩
       (.ok (.word (domainSeparator name version chainId contract))) (domainState name version chainId contract h.evm) := by
@@ -183,7 +183,7 @@ theorem eip712Digest_fits (separator structHash : Word) (h : Heap)
     (by rw [add_val _ 2 (by omega)]; omega)
   have p34 (v : Word) (h' : Heap) := mstore_law ext ((freePtr h.evm).add (Word.ofNatModulo 34)) v h'
     (by rw [add_val _ 34 (by omega)]; omega)
-  have keccak (cells : List Cell) : CallOutcome (applyFunction p Keccak.instantiation []
+  have keccak (cells : List Cell) : CallOutcome (applyFunction p OpKeccak256.instantiation []
       [.word (freePtr h.evm), .word (Word.ofNatModulo 66)]) ⟨cells, digestWrites separator structHash h.evm⟩
       (.ok (.word (eip712DigestOf separator structHash))) (digestState separator structHash h.evm) := by
     apply OpcodeLaw.keccak256 ext

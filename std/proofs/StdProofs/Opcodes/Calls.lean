@@ -15,9 +15,9 @@ namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 
-solcore_prepare Sol.Std.opcodes.call.definition as Call
-solcore_prepare Sol.Std.opcodes.gas.definition as Gas
-solcore_prepare Sol.Std.opcodes.staticcall.definition as Staticcall
+solcore_prepare Sol.Std.opcodes.call.definition as OpCall
+solcore_prepare Sol.Std.opcodes.gas.definition as OpGas
+solcore_prepare Sol.Std.opcodes.staticcall.definition as OpStaticcall
 solcore_prepare Sol.Std.opcodes.callcode.definition as OpCallcode
 solcore_prepare Sol.Std.opcodes.delegatecall.definition as OpDelegatecall
 solcore_prepare Sol.Std.opcodes.create.definition as OpCreate
@@ -125,16 +125,16 @@ variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 @[solcore_law] theorem gas_op (h : Heap) :
-    CallOutcome (applyFunction p Gas.instantiation [] []) h
+    CallOutcome (applyFunction p OpGas.instantiation [] []) h
       (.ok (.word (h.evm.outside.gasAt h.evm.outside.cursor))) (advanced h.evm) := by
-  solcore_opcode Gas fuel 0 [advanced]
+  solcore_opcode OpGas fuel 0 [advanced]
 
 /-! CALL, STATICCALL, CALLCODE and DELEGATECALL: each one's word is its reply's, and its state
 the model's `after`: the reply's bytes copied to the output range, `returndata`, and the cursor
 advanced when the call is admitted. CALLCODE and DELEGATECALL also halt past addressable memory. -/
 
-solcore_call_kind call for Call (gas target value i n o k) := Evm.CallArgs.mk .call gas target value i n o k
-solcore_call_kind staticcall for Staticcall (gas target i n o k) :=
+solcore_call_kind call for OpCall (gas target value i n o k) := Evm.CallArgs.mk .call gas target value i n o k
+solcore_call_kind staticcall for OpStaticcall (gas target i n o k) :=
   Evm.CallArgs.mk .staticcall gas target Word.zero i n o k
 solcore_call_kind callcode for OpCallcode (gas target value i n o k) :=
   Evm.CallArgs.mk .callcode gas target value i n o k
@@ -151,7 +151,7 @@ example (gas target i n o k : Word) (h : Heap) (answer : Evm.Answer)
     (asked : (Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).admitted h.evm = true)
     (response : h.evm.outside.callAt h.evm.outside.cursor
       ((Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).question h.evm) = answer) :
-    CallOutcome (applyFunction p Staticcall.instantiation []
+    CallOutcome (applyFunction p OpStaticcall.instantiation []
       [.word gas, .word target, .word i, .word n, .word o, .word k]) h
       (.ok (.word answer.word))
       ((Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).applyReply h.evm answer) := by

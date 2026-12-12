@@ -14,7 +14,7 @@ solcore_data encodeAndReturn : Program → EvalM Value → EvalM Value := fun p 
   let buf ← encode
   let ptr ← invokeBody p (MemBytesPtr.body p) [] [buf]
   let len ← invokeBody p (MemBytesLen.body p) [] [buf]
-  applyFunction p ReturnOp.instantiation [] [ptr, len]
+  applyFunction p OpReturn.instantiation [] [ptr, len]
 
 private def returnedBuffer : Option Word × Evm.State → Evm.Halt × Evm.State
   | (none, final) => (.invalid, final)
