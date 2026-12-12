@@ -3,9 +3,24 @@ import StdProofs.ABI.Heads
 import StdProofs.Arithmetic
 import StdProofs.Conversion
 import StdProofs.Signatures
+import StdProofs.Base.Words
 
-/-! Flat ABI arguments. The read position is a byte offset into the original calldata. -/
+/-! One-word ABI values decoded from calldata, and flat argument lists.
+
+`solcore_abi_word_decode L at ty reading R giving v` states `L.law`: the `decode` of a one-word
+type `ty`, prepared as `L` at the calldata reader with its reader `R` (`solcore_abi_reader`), returns
+`v` of the word at `ptr + off`; with `checking C reverting d` before `giving`, a word that fails
+`C` reverts with the selector `d`. It gives `uint256`'s law here, and `bytes32`'s, `bytes4`'s,
+`bool`'s (`ABI/Words`), `word`'s and `byte`'s (`ABI/Decoding`). `address`'s is by hand: it reverts
+through `decodedResult`, the form `FlatArgs` composes.
+
+`cleanAddress w` (`w < 2^160`) is the predicate the decoder and entry laws state;
+`cleanAddress_iff` relates it to std's own test, `Conversion`'s `AddressClean` (the shift by 160).
+
+`FlatArgs` reads a static argument list: the read position is a byte offset into the original
+calldata. -/
 namespace Solcore.Prove.StdLaws
+open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open Tactic (discharge evidenceDictionary)
@@ -64,24 +79,56 @@ abbrev UintDecode.shape := FlatArgs.uint
 abbrev AddressDecode.shape := FlatArgs.address
 abbrev UnitDecode.shape := FlatArgs.unit
 
-private theorem readBounds {ptr off last : Word} (bound : ptr.val + off.val + 32 ≤ last.val) :
-    ptr.val + off.val ≤ last.val ∧ (ptr.add off).val + 32 ≤ last.val := by
-  have := last.isLt
-  rw [cursor_add_val ptr off (by omega)]
-  omega
+/-- `L.law`: the one-word `decode` prepared as `L` at the calldata reader, through its reader `R`.
+Unchecked, it returns `v` of the word at `ptr + off`. With `checking C reverting d`, a word that
+fails `C` reverts with the selector `d`, and `v` may be written `fun raw => …`. `facts`
+are what the run needs to see through the type's constructor. -/
+syntax "solcore_abi_word_decode " ident " at " term:max &" reading " ident
+  (&" checking " ident &" reverting " ident)? &" giving " term (" using " "[" Lean.Parser.Tactic.simpLemma,* "]")? :
+  command
+
+elab_rules : command
+  | `(solcore_abi_word_decode $label:ident at $ty reading $reader:ident $[checking $c reverting $d]?
+      giving $v $[using [$facts,*]]?) => do
+    let sub (x : Ident) (n : Name) := mkIdentFrom x (x.getId ++ n)
+    let plain := plainBinders [`p, `ext, `ptr, `off, `h, `bound]
+    let facts := facts.getD ⟨#[]⟩
+    let word ← `(wordAt h.evm (ptr.val + off.val))
+    let reads ← `(tactic| (
+      obtain ⟨a, b⟩ := wordRead_fits bound
+      have step (cells : List Cell) := $(sub reader `advance) ext ptr off ⟨cells, h.evm⟩ a
+      have get (cells : List Cell) := $(sub reader `read) ext (ptr.add off) ⟨cells, h.evm⟩ b))
+    let outcome (result state : Term) : CommandElabM Term :=
+      `(CallOutcome (invokeBody p ($(sub label `body) p) $(sub label `evidence) [decoderValue $ty ptr, .word off]) h
+        $result $state)
+    match c, d with
+    | some c, some d =>
+      let (raw, value) ← match v with
+        | `(fun $x:ident => $b) => pure (x, b)
+        | _ => do let x := mkIdent `raw; pure (x, ← `($v $x))
+      let stmt ← outcome (← `(guardedResult (decide ($c $raw)) $value $d)) (← `(guardedState (decide ($c $raw)) $d h.evm))
+      elabCommand <| plain (← `(@[solcore_law] theorem $(sub label `law) {p : Program} (ext : Sol.Std.program.Extends p)
+          (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val) :
+          let $raw := $word
+          $stmt := by
+        dsimp only
+        $reads:tactic
+        have atWord : wordAt h.evm (ptr.val + off.val) = Evm.calldataload (ptr.add off) h.evm := rfl
+        by_cases clean : $c (Evm.calldataload (ptr.add off) h.evm) <;>
+          solcore_run $label:ident [atWord, clean, guardedResult, guardedState, $d:ident, $facts,*]))
+    | _, _ =>
+      let stmt ← outcome (← `(.ok ($v $word))) (← `(h.evm))
+      elabCommand <| plain (← `(@[solcore_law] theorem $(sub label `law) {p : Program} (ext : Sol.Std.program.Extends p)
+          (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val) :
+          $stmt := by
+        $reads:tactic
+        solcore_run $label:ident [wordAt, $facts,*]))
+
+solcore_abi_word_decode UintDecode at uintTy reading UintReader giving uintValue
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
-
-@[solcore_law] theorem UintDecode.law (ptr off : Word) (h : Heap)
-    (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val) :
-    CallOutcome (invokeBody p (UintDecode.body p) UintDecode.evidence [decoderValue uintTy ptr, .word off]) h
-      (.ok (uintValue (wordAt h.evm (ptr.val + off.val)))) h.evm := by
-  obtain ⟨a,b⟩ := readBounds bound
-  have step (cells : List Cell) := UintReader.advance ext ptr off ⟨cells,h.evm⟩ a
-  have get (cells : List Cell) := UintReader.read ext (ptr.add off) ⟨cells,h.evm⟩ b
-  solcore_run UintDecode [wordAt]
 
 @[solcore_law] theorem AddressDecode.law (ptr off : Word) (h : Heap)
     (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val) :
@@ -89,7 +136,7 @@ include ext
     CallOutcome (invokeBody p (AddressDecode.body p) AddressDecode.evidence [decoderValue addressTy ptr, .word off]) h
       (decodedResult val) (decodedState val h.evm) := by
   dsimp only
-  obtain ⟨a,b⟩ := readBounds bound
+  obtain ⟨a,b⟩ := wordRead_fits bound
   have step (cells : List Cell) := AddressReader.advance ext ptr off ⟨cells,h.evm⟩ a
   have get (cells : List Cell) := AddressReader.read ext (ptr.add off) ⟨cells,h.evm⟩ b
   let raw := Evm.calldataload (ptr.add off) h.evm

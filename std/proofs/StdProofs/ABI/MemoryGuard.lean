@@ -1,5 +1,8 @@
 import StdProofs.UnitDispatch
 
+/-! The runtime's first write, `mstore(0x40, memoryguard(128))`, as `entryMemory`, and the free
+pointer after it, after `hashMemory` and after `sstore`. -/
+
 namespace Solcore.Prove.StdLaws
 open Core (Word)
 

@@ -1,4 +1,11 @@
 import StdProofs.ABI.Decode
+import Solcore.Prove.Project.Entry.Prepare
+
+/-! Static pairs of flat arguments decoded from calldata. Each decoder `D` has a uniform law
+`D.model`: it returns `decodedResult` of `D.shape.read` (`FlatArgs`), so a dirty address anywhere
+reverts. `solcore_abi_decode_pair A B using H as L` prepares the pair decoder at `A`'s and `B`'s
+types, where `H` is `A`'s `ABIAttribs` node (its head width places `B`), and proves `L.model`
+from `A.model` and `B.model`. -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command
@@ -34,29 +41,29 @@ theorem FlatArgs.read_pair (a b : FlatArgs) (s : Evm.State) (i : Nat) :
   change (a.read s i >>= fun x => b.read s (i + a.width) >>= fun y => some (Value.product x y)) = _
   cases a.read s i <;> cases b.read s (i + a.width) <;> rfl
 
-private def part (x : Ident) (field : Name) := mkIdentFrom x (x.getId ++ field)
+open Solcore.Prove.Project.Entry (field)
 
 /-- Prepare the loaded pair decoder and compose both child laws, including early failure. -/
 elab "solcore_abi_decode_pair " a:ident b:ident " using " head:ident " as " label:ident : command => do
-  let tyA := part a `type
-  let tyB := part b `type
-  let sa := part a `shape
-  let sb := part b `shape
-  let shape := part label `shape
-  let ty := part label `type
-  let width := part head `width
-  let children ← `([readerMember, $(part b `member), $(part a `member), $(part head `member)])
+  let tyA := field a `type
+  let tyB := field b `type
+  let sa := field a `shape
+  let sb := field b `shape
+  let shape := field label `shape
+  let ty := field label `type
+  let width := field head `width
+  let children ← `([readerMember, $(field b `member), $(field a `member), $(field head `member)])
   let types ← `([$tyA, $tyB, $tyA, $tyB, calldataReaderTy])
   elabCommand (← `(solcore_data $ty : TypeSystem.Ty := .product $tyA $tyB))
   elabCommand (← `(abbrev $shape := FlatArgs.pair $sa $sb))
-  elabCommand (← `(solcore_data $(part label `member) : TraitEvidence :=
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
     discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(($0,$1),$4),($2,$3)>».signature $types $children))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(($0,$1),$4),($2,$3)>».decode.definition
     as $label at $types with evidenceDictionary $children))
-  elabCommand (← `(@[solcore_law] theorem $(part label `model) {p : Program} (ext : Sol.Std.program.Extends p)
+  elabCommand (← `(@[solcore_law] theorem $(field label `model) {p : Program} (ext : Sol.Std.program.Extends p)
       (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + ($shape).width ≤ (Evm.calldatasize h.evm).val) :
       let val := ($shape).read h.evm (ptr.val + off.val)
-      CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence) [decoderValue $ty ptr, .word off]) h
+      CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence) [decoderValue $ty ptr, .word off]) h
         (decodedResult val) (decodedState val h.evm) := by
     dsimp only
     change ptr.val + off.val + (($sa).width + ($sb).width) ≤ _ at bound
@@ -67,8 +74,8 @@ elab "solcore_abi_decode_pair " a:ident b:ident " using " head:ident " as " labe
       rw [cursor_add_val _ _ (by rw [size]; omega), size]
     have rightPos : ptr.val + (off.add $width).val = ptr.val + off.val + ($sa).width := by rw [rightOff, Nat.add_assoc]
     have rightBound : ptr.val + (off.add $width).val + ($sb).width ≤ (Evm.calldatasize h.evm).val := by rw [rightPos]; omega
-    have left (cells : List Cell) := $(part a `model) ext ptr off ⟨cells,h.evm⟩ leftBound
-    have right (cells : List Cell) := $(part b `model) ext ptr (off.add $width) ⟨cells,h.evm⟩ rightBound
+    have left (cells : List Cell) := $(field a `model) ext ptr off ⟨cells,h.evm⟩ leftBound
+    have right (cells : List Cell) := $(field b `model) ext ptr (off.add $width) ⟨cells,h.evm⟩ rightBound
     dsimp only at left right
     rw [rightPos] at right
     simp only [decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at left right
@@ -83,8 +90,8 @@ elab "solcore_abi_decode_pair " a:ident b:ident " using " head:ident " as " labe
         simp only [second, decodedResult, decodedState, Option.isSome, Bool.false_eq_true, if_false, if_true] at right <;>
         solcore_run $label:ident [decoderValue, decodedResult, decodedState]))
 
-solcore_abi_decode_pair AddressDecode UintDecode using AddressHead as AddressUintDecode
-solcore_abi_decode_pair AddressDecode AddressUintDecode using AddressHead as AddressAddressUintDecode
+solcore_abi_decode_pair AddressDecode UintDecode using AddressAttribs as AddressUintDecode
+solcore_abi_decode_pair AddressDecode AddressUintDecode using AddressAttribs as AddressAddressUintDecode
 
 end Solcore.Prove.StdLaws
 

@@ -1,5 +1,8 @@
 import StdProofs.Values
 
+/-! `bool`'s `isStatic` (`bool_static_law`) and `memory<bool>`'s (`memory_static_returns`), by
+`solcore_run`. `ABI/Heads`' `bool` node leaves its `isStatic` law to this file. -/
+
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)

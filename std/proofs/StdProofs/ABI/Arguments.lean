@@ -1,4 +1,5 @@
 import StdProofs.ABI.Pairs
+import Solcore.Prove.Project.Entry.Prepare
 
 /-! Top-level calldata decoding starts immediately after the selector. -/
 namespace Solcore.Prove.StdLaws
@@ -15,21 +16,21 @@ theorem calldataAt_constructed (ptr : Word) :
       [.constructor (.builtin .word)], .application (.constructor (.declaration Sol.Std.std.calldata.id)) abiBytesTy⟩
       [.word ptr] = calldataAt ptr := rfl
 
-private def part (x : Ident) (field : Name) := mkIdentFrom x (x.getId ++ field)
+open Solcore.Prove.Project.Entry (field)
 
 /-- Lift a flat decoder to the actual abi_decode function at byte four. -/
 elab "solcore_abi_arguments " decoder:ident " as " label:ident : command => do
-  let ty := part decoder `type
-  let shape := part decoder `shape
+  let ty := field decoder `type
+  let shape := field decoder `shape
   elabCommand (← `(solcore_prepare Sol.Std.std.abi_decode.definition as $label at [calldataBytesTy, calldataReaderTy, $ty, $ty]
-    with evidenceDictionary [getReaderMember, $(part decoder `member)]))
-  elabCommand (← `(@[solcore_law] theorem $(part label `law) {p : Program} (ext : Sol.Std.program.Extends p)
+    with evidenceDictionary [getReaderMember, $(field decoder `member)]))
+  elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p)
       (args reader : Value) (h : Heap) (bound : 4 + ($shape).width ≤ (Evm.calldatasize h.evm).val) :
       let val := ($shape).read h.evm 4
-      CallOutcome (applyFunction p $(part label `instantiation) $(part label `evidence)
+      CallOutcome (applyFunction p $(field label `instantiation) $(field label `evidence)
         [calldataAt (Word.ofNatModulo 4), args, reader]) h (decodedResult val) (decodedState val h.evm) := by
     dsimp only
-    have inner (cells : List Cell) := $(part decoder `model) ext (Word.ofNatModulo 4) Word.zero ⟨cells,h.evm⟩ bound
+    have inner (cells : List Cell) := $(field decoder `model) ext (Word.ofNatModulo 4) Word.zero ⟨cells,h.evm⟩ bound
     dsimp only at inner
     change ∀ cells, CallOutcome _ (Heap.mk cells h.evm) (decodedResult (($shape).read h.evm 4))
       (decodedState (($shape).read h.evm 4) h.evm) at inner

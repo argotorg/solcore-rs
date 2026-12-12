@@ -1,6 +1,10 @@
 import StdProofs.Values
 import Solcore.Prove.Tactic.Callback
 
+/-! The prelude's `invokable0` to `invokable3` `invoke` at the selected codecs' types: `ForwardN.call`
+says the call to a global callback through `invoke` ends as the callback does (`CallFrom`).
+`ABI/Selected` uses them after `do_exec` has decoded the arguments. -/
+
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 
