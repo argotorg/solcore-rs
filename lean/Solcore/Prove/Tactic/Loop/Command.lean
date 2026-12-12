@@ -117,7 +117,7 @@ elab_rules : command
 
 /-- The distinct `freshCells` terms in `e`, outermost first; a term inside a collected one is not
 entered (it has its own outer occurrences where the goal names it). -/
-private partial def freshTerms (e : Expr) (acc : Array Expr) : Array Expr :=
+private def freshTerms (e : Expr) (acc : Array Expr) : Array Expr :=
   if e.isAppOf ``freshCells && !e.hasLooseBVars then
     if acc.contains e then acc else acc.push e
   else match e with
