@@ -1,8 +1,15 @@
 import StdProofs.Outside
 import StdProofs.Keccak
 
-/-! `std.ecrecover`, a STATICCALL to precompile 1 whose reply is the outside's answer, as every
-call's is (`Opcodes/Calls`). A method's premise names that reply as `ecrecoverReply`. -/
+/-! The precompile calls std makes, and `std.ecrecover`, by `solcore_run`.
+
+A precompile call is a STATICCALL to a fixed address (`ecrecoverAddress`, `sha256Address`,
+`ripemd160Address`, `p256VerifyAddress`) with the outside's gas answer, its input in memory and
+32 bytes at 0 out (`precompileCall`); its reply is the outside's answer, as every call's is
+(`Opcodes/Calls`). `precompileCall_extent` gives the call's range premise from the input's,
+`freePtr_room` the input's from a method's `FreeMemory` premise, and `solcore_mstore_laws` the
+`mstore` laws at the words that write the input. `ecrecover_law` is `std.ecrecover`'s law; a
+method's premise names its reply as `ecrecoverReply`. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -14,6 +21,65 @@ solcore_prepare Sol.Std.std.ecrecover.definition as Ecrecover
 local notation "w32" => Word.ofNatModulo 32
 local notation "w64" => Word.ofNatModulo 64
 local notation "w96" => Word.ofNatModulo 96
+
+/-! ## Precompile calls -/
+
+/-- The precompiles std calls: `ecrecover` (1), `sha256` (2), `ripemd160` (3), `p256verify` (0x100). -/
+abbrev ecrecoverAddress : Word := Word.ofNatModulo 1
+abbrev sha256Address : Word := Word.ofNatModulo 2
+abbrev ripemd160Address : Word := Word.ofNatModulo 3
+abbrev p256VerifyAddress : Word := Word.ofNatModulo 0x100
+
+/-- The STATICCALL std makes to the precompile at `target`, with the outside's gas answer at the
+cursor of `s`: `len` bytes at `ptr` in, 32 bytes at 0 out. -/
+def precompileCall (target ptr len : Word) (s : Evm.State) : Evm.CallArgs :=
+  ⟨.staticcall, s.outside.gasAt s.outside.cursor, target, Word.zero, ptr, len, Word.zero, w32⟩
+
+/-- `s` with its scratch word at 0 cleared, active memory over it: the state `ecrecover` and
+`p256verify` call from. -/
+def scratchCleared (s : Evm.State) : Evm.State :=
+  { s with memory := Evm.writeWord s.memory 0 Word.zero, memorySize := max s.memorySize 32 }
+
+/-- A precompile STATICCALL's ranges fit when its input does: the output is the scratch word. -/
+theorem precompileCall_extent (g target ptr len : Word) (fits : ptr.val + len.val ≤ wordModulus) :
+    (Evm.CallArgs.mk .staticcall g target Word.zero ptr len Word.zero w32).extent ≤ wordModulus := by
+  simp [Evm.CallArgs.extent, Evm.rangeEnd, show (w32).val = 32 from rfl, show Word.zero.val = 0 from rfl]
+  have big : 32 < wordModulus := by decide
+  split <;> omega
+
+/-- A free pointer that instance search places `c` bytes above that of a state with
+`FreeMemory t n` leaves `k` bytes above it when `c + k ≤ n`. -/
+theorem freePtr_room (k : Nat) (s t : Evm.State) (c n : Nat) [at_ : Allocated s t c] [free : FreeMemory t n]
+    (room : c + k ≤ n) : (freePtr s).val + k ≤ wordModulus := by
+  have above := free.fits
+  rw [at_.ptr]
+  show (_ % wordModulus) + k ≤ wordModulus
+  rw [Nat.mod_eq_of_lt (by omega)]
+  omega
+
+/-- A word plus `k` that does not wrap. -/
+theorem add_val (w : Word) (k : Nat) (fits : w.val + k < wordModulus) :
+    (w.add (Word.ofNatModulo k)).val = w.val + k := by
+  simp only [Word.add, Word.ofNatModulo, Fin.val_add]
+  rw [Nat.mod_eq_of_lt (show k < wordModulus by omega)]
+  exact Nat.mod_eq_of_lt fits
+
+open Lean in
+/-- `solcore_mstore_laws ext at base [k₁, …]`: `mstore_law` at `base` (for `0`) and at `base + k`
+(for each other `k`), as laws a run takes from the context; `omega` discharges each word's range
+from the context, which bounds `base`. -/
+macro "solcore_mstore_laws " ext:term:max " at " base:term:max " [" ks:num,* "]" : tactic => do
+  let haves ← ks.getElems.mapM fun k => do
+    let offset := k.raw.isNatLit?.getD 0
+    let name := mkIdent (Name.mkSimple s!"mstoreAt{offset}")
+    if offset == 0 then
+      `(tactic| have $name:ident (v : Word) (h' : Heap) := mstore_law $ext $base v h' (by omega))
+    else
+      `(tactic| have $name:ident (v : Word) (h' : Heap) :=
+          mstore_law $ext (($base).add (Word.ofNatModulo $k)) v h' (by rw [add_val _ $k (by omega)]; omega))
+  `(tactic| ($[$haves]*))
+
+/-! ## `std.ecrecover` -/
 
 /-- The largest `s` that `ecrecover` admits, `secp256k1n / 2`. -/
 def malleableBound : Word :=
@@ -31,15 +97,11 @@ def ecrecoverWrites (digest v r sig : Word) (s : Evm.State) : Evm.State :=
 
 /-- Then the scratch word at 0 cleared: the state `ecrecover` calls from. -/
 def ecrecoverInput (digest v r sig : Word) (s : Evm.State) : Evm.State :=
-  { ecrecoverWrites digest v r sig s with
-    memory := Evm.writeWord (ecrecoverWrites digest v r sig s).memory 0 Word.zero
-    memorySize := max (ecrecoverWrites digest v r sig s).memorySize 32 }
+  scratchCleared (ecrecoverWrites digest v r sig s)
 
-/-- The STATICCALL to address 1 with the outside's gas answer at the cursor: 128 bytes from the
-free pointer in, 32 bytes at 0 out. -/
+/-- The STATICCALL to `ecrecoverAddress`: 128 bytes from the free pointer in. -/
 def ecrecoverCall (digest v r sig : Word) (s : Evm.State) : Evm.CallArgs :=
-  ⟨.staticcall, (ecrecoverWrites digest v r sig s).outside.gasAt (ecrecoverWrites digest v r sig s).outside.cursor,
-    Word.ofNatModulo 1, Word.zero, freePtr s, Word.ofNatModulo 128, Word.zero, w32⟩
+  precompileCall ecrecoverAddress (freePtr s) (Word.ofNatModulo 128) (ecrecoverWrites digest v r sig s)
 
 /-- The outside's reply to that call: `callAt` at the cursor after `gas`, if the call is admitted. -/
 def ecrecoverReply (digest v r sig : Word) (s : Evm.State) : Evm.Answer :=
@@ -61,12 +123,6 @@ def recoveredWord (out : Evm.Bytes) : Word :=
 def ecrecoverSigner (digest v r sig : Word) (s : Evm.State) : Word :=
   recoveredWord (ecrecoverReply digest v r sig s).bytes
 
-theorem add_val (w : Word) (k : Nat) (fits : w.val + k < wordModulus) :
-    (w.add (Word.ofNatModulo k)).val = w.val + k := by
-  simp only [Word.add, Word.ofNatModulo, Fin.val_add]
-  rw [Nat.mod_eq_of_lt (show k < wordModulus by omega)]
-  exact Nat.mod_eq_of_lt fits
-
 theorem wordBytes_zero : Evm.wordBytes Word.zero = List.replicate 32 0 := by decide +kernel
 
 /-- The word at 0 after the reply's bytes are copied over the cleared word. -/
@@ -81,16 +137,6 @@ theorem readWord_cleared (m : Nat → Evm.Byte) (out : Evm.Bytes) :
   split
   · rfl
   · rw [dif_pos (by omega), List.getElem_replicate]
-
-/-- An admitted call's reply is the outside's answer at the cursor. -/
-theorem ecrecoverReply_asked (digest v r sig : Word) (s : Evm.State)
-    (asked : (ecrecoverCall digest v r sig s).admitted (advanced (ecrecoverInput digest v r sig s)) = true) :
-    ecrecoverReply digest v r sig s =
-      (advanced (ecrecoverInput digest v r sig s)).outside.callAt
-        (advanced (ecrecoverInput digest v r sig s)).outside.cursor
-        ((ecrecoverCall digest v r sig s).question (advanced (ecrecoverInput digest v r sig s))) := by
-  rw [ecrecoverReply]
-  exact Evm.CallArgs.reply_asked _ _ asked
 
 theorem ecrecoverCalled_read (digest v r sig : Word) (s : Evm.State) :
     Evm.readWord (ecrecoverCalled digest v r sig s).memory (Word.zero : Word).val =
@@ -131,7 +177,7 @@ compares their memories, which does not finish. -/
 @[solcore_eval] theorem storage_ecrecoverAfter (digest v r sig : Word) (s : Evm.State) :
     (ecrecoverAfter digest v r sig s).storage = s.storage := by
   rw [ecrecoverAfter, storage_grow, ecrecoverCalled, Evm.CallArgs.static_storage (ecrecoverCall digest v r sig s)
-    (advanced (ecrecoverInput digest v r sig s)) rfl, storage_advanced, ecrecoverInput, storage_memory,
+    (advanced (ecrecoverInput digest v r sig s)) rfl, storage_advanced, ecrecoverInput, scratchCleared, storage_memory,
     ecrecoverWrites, storage_storeAt, storage_storeAt, storage_storeAt, storage_storeAt, storage_grow]
 
 @[solcore_eval] theorem storage_hashWordMemory (x : Word) (s : Evm.State) :
@@ -153,15 +199,10 @@ theorem bytes32_constructed (w : Word) :
     Value.constructed ⟨⟨Sol.Std.std.bytes32.id, 0⟩, [], [.constructor (.builtin .word)],
       .constructor (.declaration Sol.Std.std.bytes32.id)⟩ [.word w] = wrapped Sol.Std.std.bytes32.id w := rfl
 
-/-- A free pointer that instance search places `c` bytes above that of a state with
-`FreeMemory t n` leaves `ecrecover` its 128 bytes when `c + 128 ≤ n`. -/
-theorem ecrecover_room (s t : Evm.State) (c n : Nat) [at_ : Allocated s t c] [free : FreeMemory t n]
-    (room : c + 128 ≤ n) : (freePtr s).val + 128 ≤ wordModulus := by
-  have above := free.fits
-  rw [at_.ptr]
-  show (_ % wordModulus) + 128 ≤ wordModulus
-  rw [Nat.mod_eq_of_lt (by omega)]
-  omega
+@[deprecated freePtr_room (since := "2026-12-12")]
+theorem ecrecover_room (s t : Evm.State) (c n : Nat) [Allocated s t c] [FreeMemory t n]
+    (room : c + 128 ≤ n) : (freePtr s).val + 128 ≤ wordModulus :=
+  freePtr_room 128 s t c n room
 
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
@@ -172,40 +213,35 @@ theorem ecrecover_fits (digest v r sig : Word) (h : Heap) (fits : (freePtr h.evm
     CallOutcome (applyFunction p Ecrecover.instantiation [] [wrapped Sol.Std.std.bytes32.id digest,
       uintValue v, wrapped Sol.Std.std.bytes32.id r, wrapped Sol.Std.std.bytes32.id sig]) h
       (ecrecoverResult digest v r sig h.evm) (ecrecoverState digest v r sig h.evm) := by
-  have p0 (v : Word) (h' : Heap) := mstore_law ext (freePtr h.evm) v h' (by omega)
-  have p32 (v : Word) (h' : Heap) := mstore_law ext ((freePtr h.evm).add w32) v h'
-    (by rw [add_val _ 32 (by omega)]; omega)
-  have p64 (v : Word) (h' : Heap) := mstore_law ext ((freePtr h.evm).add w64) v h'
-    (by rw [add_val _ 64 (by omega)]; omega)
-  have p96 (v : Word) (h' : Heap) := mstore_law ext ((freePtr h.evm).add w96) v h'
-    (by rw [add_val _ 96 (by omega)]; omega)
-  have call (g : Word) (h' : Heap) := staticcall_law ext g (Word.ofNatModulo 1) (freePtr h.evm)
-    (Word.ofNatModulo 128) Word.zero w32 h' (by
-      simp [Evm.CallArgs.extent, Evm.rangeEnd, show (Word.ofNatModulo 128).val = 128 from rfl,
-        show (w32).val = 32 from rfl, show Word.zero.val = 0 from rfl]
-      omega)
+  solcore_mstore_laws ext at (freePtr h.evm) [0, 32, 64, 96]
+  have call (g : Word) (h' : Heap) := staticcall_law ext g ecrecoverAddress (freePtr h.evm) (Word.ofNatModulo 128)
+    Word.zero w32 h' (precompileCall_extent _ _ _ _
+      (by rw [show (Word.ofNatModulo 128 : Word).val = 128 from rfl]; omega))
   have read := ecrecoverCalled_read digest v r sig h.evm
-  simp only [ecrecoverCalled, ecrecoverCall, ecrecoverInput, ecrecoverWrites] at read
+  simp only [ecrecoverCalled, ecrecoverCall, ecrecoverInput, ecrecoverWrites, precompileCall, scratchCleared] at read
   by_cases bound : sig ≤ malleableBound
-  · have bound' : sig ≤ Word.ofNatModulo
-        57896044618658097711785492504343953926418782139537452191302581570759080747168 := bound
+  · have bound' := bound
+    unfold malleableBound at bound'
     by_cases called : (ecrecoverReply digest v r sig h.evm).word = Word.zero
     · have called' := called
-      simp only [ecrecoverReply, ecrecoverCall, ecrecoverInput, ecrecoverWrites] at called'
+      simp only [ecrecoverReply, ecrecoverCall, ecrecoverInput, ecrecoverWrites, precompileCall,
+        scratchCleared] at called'
       solcore_run Ecrecover [bound, bound', guardedResult, guardedState, called', called, ecrecoverResult,
-        ecrecoverState, ecrecoverCalled, ecrecoverCall, ecrecoverInput, ecrecoverWrites, recoverCallFailed]
+        ecrecoverState, ecrecoverCalled, ecrecoverCall, ecrecoverInput, ecrecoverWrites, precompileCall,
+        scratchCleared, recoverCallFailed]
     · have called' := called
-      simp only [ecrecoverReply, ecrecoverCall, ecrecoverInput, ecrecoverWrites] at called'
+      simp only [ecrecoverReply, ecrecoverCall, ecrecoverInput, ecrecoverWrites, precompileCall,
+        scratchCleared] at called'
       have word0 : (Word.zero : Word).val + 32 = 32 := rfl
       by_cases zero : ecrecoverSigner digest v r sig h.evm = Word.zero
       · solcore_run Ecrecover [bound, bound', guardedResult, guardedState, called', called, read, zero,
           ecrecoverResult, ecrecoverState, ecrecoverAfter, ecrecoverCalled, ecrecoverCall, ecrecoverInput,
-          ecrecoverWrites, recoverFailed, word0]
+          ecrecoverWrites, precompileCall, scratchCleared, recoverFailed, word0]
       · solcore_run Ecrecover [bound, bound', guardedResult, guardedState, called', called, read, zero,
           ecrecoverResult, ecrecoverState, ecrecoverAfter, ecrecoverCalled, ecrecoverCall, ecrecoverInput,
-          ecrecoverWrites, address_constructed, word0]
-  · have bound' : ¬ sig ≤ Word.ofNatModulo
-        57896044618658097711785492504343953926418782139537452191302581570759080747168 := bound
+          ecrecoverWrites, precompileCall, scratchCleared, address_constructed, word0]
+  · have bound' := bound
+    unfold malleableBound at bound'
     solcore_run Ecrecover [bound, bound', guardedResult, guardedState, ecrecoverResult, ecrecoverState,
       malleableSignature]
 
@@ -215,6 +251,6 @@ theorem ecrecover_fits (digest v r sig : Word) (h : Heap) (fits : (freePtr h.evm
     CallOutcome (applyFunction p Ecrecover.instantiation [] [wrapped Sol.Std.std.bytes32.id digest,
       uintValue v, wrapped Sol.Std.std.bytes32.id r, wrapped Sol.Std.std.bytes32.id sig]) h
       (ecrecoverResult digest v r sig h.evm) (ecrecoverState digest v r sig h.evm) :=
-  ecrecover_fits ext digest v r sig h (ecrecover_room h.evm t c n room)
+  ecrecover_fits ext digest v r sig h (freePtr_room 128 h.evm t c n room)
 end
 end Solcore.Prove.StdLaws

@@ -1,10 +1,12 @@
 import StdProofs.Calls
 import StdProofs.OpcodesMore
 
-/-! std's hashes and modular arithmetic: `keccak256_`, `sha256` and `ripemd160` at the two types
-that are both `MemorySize` and `MemoryPointer`, `memory_ref` and `memory<bytes>`; `sha256` and
-`ripemd160` STATICCALL precompiles 2 and 3, whose reply is the outside's answer, and read the word
-the reply leaves at 0. `addmod` and `mulmod` at `uint256` revert on a zero modulus. -/
+/-! std's hashes and modular arithmetic, by `solcore_run`: `keccak256_`, `sha256` and `ripemd160`
+at the two types that are both `MemorySize` and `MemoryPointer`, `memory_ref` and `memory<bytes>`.
+`sha256` and `ripemd160` make a `precompileCall` to `sha256Address` and `ripemd160Address`, whose
+reply is the outside's answer, and read the word the reply leaves at 0; the local tactic
+`precompile_hash_run` proves their four laws. `addmod` and `mulmod` at `uint256` revert on a zero
+modulus. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
@@ -40,23 +42,20 @@ solcore_prepare Sol.Std.std.keccak256_.definition as KeccakBytes at [memBytesTy]
 solcore_prepare Sol.Std.std.addmod.definition as StdAddmod
 solcore_prepare Sol.Std.std.mulmod.definition as StdMulmod
 
-/-- The STATICCALL a hashing precompile gets: `len` bytes at `ptr` in, 32 bytes at 0 out, with the
-outside's gas answer at the cursor. -/
-def hashCall (target ptr len : Word) (s : Evm.State) : Evm.CallArgs :=
-  ⟨.staticcall, s.outside.gasAt s.outside.cursor, target, Word.zero, ptr, len, Word.zero, w32⟩
+@[deprecated precompileCall (since := "2026-12-12")] abbrev hashCall := @precompileCall
 
 /-- The parent after that call, from the state before `gas()`. -/
 def hashCalled (target ptr len : Word) (s : Evm.State) : Evm.State :=
-  (hashCall target ptr len s).after (advanced s)
+  (precompileCall target ptr len s).after (advanced s)
 
 /-- What a precompile hash gives: a failed call reverts with `selector`; else the word at 0. -/
 noncomputable def hashResult (target selector ptr len : Word) (s : Evm.State) : Except Stop Value :=
-  if ((hashCall target ptr len s).reply (advanced s)).word = Word.zero then
+  if ((precompileCall target ptr len s).reply (advanced s)).word = Word.zero then
     .error (.fault (.halted (.revert (errorBytes selector))))
   else .ok (wrapped Sol.Std.std.bytes32.id (Evm.readWord (hashCalled target ptr len s).memory 0))
 
 def hashState (target selector ptr len : Word) (s : Evm.State) : Evm.State :=
-  if ((hashCall target ptr len s).reply (advanced s)).word = Word.zero then
+  if ((precompileCall target ptr len s).reply (advanced s)).word = Word.zero then
     errorState selector (hashCalled target ptr len s)
   else grow (hashCalled target ptr len s) 32
 
@@ -77,6 +76,30 @@ theorem keccak_fits (ptr len : Word) (s : Evm.State) (fits : ptr.val + len.val �
   · simp [Evm.keccak256, Evm.withMemory, z, grow, Evm.rangeEnd]
   · simp [Evm.keccak256, Evm.withMemory, z, fits, grow, Evm.rangeEnd]
 
+open Lean in
+/-- A precompile hash's law at the body prepared as `x`: the STATICCALL's law at `target` over
+`len` bytes at `ptr` from `s`, then a run in each case of the reply's word, `extras` added to
+each run. `omega` discharges the input's range from the context. -/
+local macro "precompile_hash_run " x:ident target:term:max ptr:term:max len:term:max s:term:max
+    selector:ident " [" extras:term,* "]" : tactic => do
+  let ext := mkIdent `ext
+  let common : Array Term := extras.getElems ++ #[← `(guardedResult), ← `(guardedState), ← `(hashResult),
+    ← `(hashState), ← `(hashCalled), ← `(precompileCall)]
+  let lemmas (ts : Array Term) : MacroM (Array (TSyntax ``Lean.Parser.Tactic.simpLemma)) :=
+    ts.mapM fun t => `(Lean.Parser.Tactic.simpLemma| $t:term)
+  let failed ← lemmas (common.push selector)
+  let answered ← lemmas (common ++ #[← `(bytes32_constructed), ← `(show (Word.zero : Word).val = 0 from rfl)])
+  `(tactic| (
+    have _call (g : Word) (h' : Heap) := staticcall_law $ext g $target $ptr $len Word.zero w32 h'
+      (precompileCall_extent _ _ _ _ (by omega))
+    by_cases called : ((precompileCall $target $ptr $len $s).reply (advanced $s)).word = Word.zero
+    · have called' := called
+      simp only [precompileCall] at called'
+      solcore_run $x:ident [called', called, $failed,*]
+    · have called' := called
+      simp only [precompileCall] at called'
+      solcore_run $x:ident [called', called, $answered,*]))
+
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
@@ -91,37 +114,15 @@ include ext
 
 @[solcore_law] theorem sha256_ref_law (ptr len : Word) (h : Heap) (fits : ptr.val + len.val ≤ wordModulus) :
     CallOutcome (applyFunction p Sha256Ref.instantiation Sha256Ref.evidence [memoryRefValue ptr len]) h
-      (hashResult (Word.ofNatModulo 2) sha256CallFailed ptr len h.evm)
-      (hashState (Word.ofNatModulo 2) sha256CallFailed ptr len h.evm) := by
-  have call (g : Word) (h' : Heap) := staticcall_law ext g (Word.ofNatModulo 2) ptr len Word.zero w32 h' (by
-      simp [Evm.CallArgs.extent, Evm.rangeEnd, show (w32).val = 32 from rfl, show Word.zero.val = 0 from rfl]
-      have big : 32 < wordModulus := by decide
-      split <;> omega)
-  by_cases called : ((hashCall (Word.ofNatModulo 2) ptr len h.evm).reply (advanced h.evm)).word = Word.zero
-  · have called' := called
-    simp only [hashCall] at called'
-    solcore_run Sha256Ref [guardedResult, guardedState, called', called, hashResult, hashState, hashCalled, hashCall, sha256CallFailed]
-  · have called' := called
-    simp only [hashCall] at called'
-    solcore_run Sha256Ref [guardedResult, guardedState, called', called, hashResult, hashState, hashCalled, hashCall,
-      bytes32_constructed, show (Word.zero : Word).val = 0 from rfl]
+      (hashResult sha256Address sha256CallFailed ptr len h.evm)
+      (hashState sha256Address sha256CallFailed ptr len h.evm) := by
+  precompile_hash_run Sha256Ref sha256Address ptr len h.evm sha256CallFailed []
+
 @[solcore_law] theorem ripemd160_ref_law (ptr len : Word) (h : Heap) (fits : ptr.val + len.val ≤ wordModulus) :
     CallOutcome (applyFunction p Ripemd160Ref.instantiation Ripemd160Ref.evidence [memoryRefValue ptr len]) h
-      (hashResult (Word.ofNatModulo 3) ripemd160CallFailed ptr len h.evm)
-      (hashState (Word.ofNatModulo 3) ripemd160CallFailed ptr len h.evm) := by
-  have call (g : Word) (h' : Heap) := staticcall_law ext g (Word.ofNatModulo 3) ptr len Word.zero w32 h' (by
-      simp [Evm.CallArgs.extent, Evm.rangeEnd, show (w32).val = 32 from rfl, show Word.zero.val = 0 from rfl]
-      have big : 32 < wordModulus := by decide
-      split <;> omega)
-  by_cases called : ((hashCall (Word.ofNatModulo 3) ptr len h.evm).reply (advanced h.evm)).word = Word.zero
-  · have called' := called
-    simp only [hashCall] at called'
-    solcore_run Ripemd160Ref [guardedResult, guardedState, called', called, hashResult, hashState, hashCalled,
-      hashCall, ripemd160CallFailed]
-  · have called' := called
-    simp only [hashCall] at called'
-    solcore_run Ripemd160Ref [guardedResult, guardedState, called', called, hashResult, hashState, hashCalled,
-      hashCall, bytes32_constructed, show (Word.zero : Word).val = 0 from rfl]
+      (hashResult ripemd160Address ripemd160CallFailed ptr len h.evm)
+      (hashState ripemd160Address ripemd160CallFailed ptr len h.evm) := by
+  precompile_hash_run Ripemd160Ref ripemd160Address ptr len h.evm ripemd160CallFailed []
 
 @[solcore_law] theorem keccak_ref_law (ptr len : Word) (h : Heap) (fits : ptr.val + len.val ≤ wordModulus) :
     CallOutcome (applyFunction p KeccakRef.instantiation KeccakRef.evidence [memoryRefValue ptr len]) h
@@ -146,7 +147,9 @@ include ext
   by_cases zero : k = Word.zero
   · solcore_run StdMulmod [uint_constructed, zero, guardedResult, guardedState, mulModWithZero]
   · solcore_run StdMulmod [uint_constructed, zero, guardedResult, guardedState]
+
 /-- keccak256 of the bytes a `memory<bytes>` at `o` holds: the length word at `o`, the bytes after it. -/
+
 @[solcore_law] theorem keccak_bytes_law (o : Word) (h : Heap)
     (fits : o.val + 32 + (Evm.readWord h.evm.memory o.val).val < wordModulus) :
     CallOutcome (applyFunction p KeccakBytes.instantiation KeccakBytes.evidence [memBytes o]) h
@@ -163,51 +166,26 @@ include ext
 @[solcore_law] theorem sha256_bytes_law (o : Word) (h : Heap)
     (fits : o.val + 32 + (Evm.readWord h.evm.memory o.val).val < wordModulus) :
     CallOutcome (applyFunction p Sha256Bytes.instantiation Sha256Bytes.evidence [memBytes o]) h
-      (hashResult (Word.ofNatModulo 2) sha256CallFailed (o.add w32) (Evm.readWord h.evm.memory o.val)
+      (hashResult sha256Address sha256CallFailed (o.add w32) (Evm.readWord h.evm.memory o.val)
         (grow h.evm (o.val + 32)))
-      (hashState (Word.ofNatModulo 2) sha256CallFailed (o.add w32) (Evm.readWord h.evm.memory o.val)
+      (hashState sha256Address sha256CallFailed (o.add w32) (Evm.readWord h.evm.memory o.val)
         (grow h.evm (o.val + 32))) := by
   have head : o.val + 32 ≤ wordModulus := by omega
   have start : (o.add w32).val = o.val + 32 := add_val o 32 (by omega)
-  have call (g : Word) (h' : Heap) := staticcall_law ext g (Word.ofNatModulo 2) (o.add w32)
-      (Evm.readWord h.evm.memory o.val) Word.zero w32 h' (by
-      simp [Evm.CallArgs.extent, Evm.rangeEnd, show (w32).val = 32 from rfl, show Word.zero.val = 0 from rfl, start]
-      have big : 32 < wordModulus := by decide
-      split <;> omega)
-  by_cases called : ((hashCall (Word.ofNatModulo 2) (o.add w32) (Evm.readWord h.evm.memory o.val)
-      (grow h.evm (o.val + 32))).reply (advanced (grow h.evm (o.val + 32)))).word = Word.zero
-  · have called' := called
-    simp only [hashCall] at called'
-    solcore_run Sha256Bytes [head, guardedResult, guardedState, called', called, hashResult, hashState, hashCalled,
-      hashCall, sha256CallFailed]
-  · have called' := called
-    simp only [hashCall] at called'
-    solcore_run Sha256Bytes [head, guardedResult, guardedState, called', called, hashResult, hashState, hashCalled,
-      hashCall, bytes32_constructed, show (Word.zero : Word).val = 0 from rfl]
+  precompile_hash_run Sha256Bytes sha256Address (o.add w32) (Evm.readWord h.evm.memory o.val)
+    (grow h.evm (o.val + 32)) sha256CallFailed [head]
+
 @[solcore_law] theorem ripemd160_bytes_law (o : Word) (h : Heap)
     (fits : o.val + 32 + (Evm.readWord h.evm.memory o.val).val < wordModulus) :
     CallOutcome (applyFunction p Ripemd160Bytes.instantiation Ripemd160Bytes.evidence [memBytes o]) h
-      (hashResult (Word.ofNatModulo 3) ripemd160CallFailed (o.add w32) (Evm.readWord h.evm.memory o.val)
+      (hashResult ripemd160Address ripemd160CallFailed (o.add w32) (Evm.readWord h.evm.memory o.val)
         (grow h.evm (o.val + 32)))
-      (hashState (Word.ofNatModulo 3) ripemd160CallFailed (o.add w32) (Evm.readWord h.evm.memory o.val)
+      (hashState ripemd160Address ripemd160CallFailed (o.add w32) (Evm.readWord h.evm.memory o.val)
         (grow h.evm (o.val + 32))) := by
   have head : o.val + 32 ≤ wordModulus := by omega
   have start : (o.add w32).val = o.val + 32 := add_val o 32 (by omega)
-  have call (g : Word) (h' : Heap) := staticcall_law ext g (Word.ofNatModulo 3) (o.add w32)
-      (Evm.readWord h.evm.memory o.val) Word.zero w32 h' (by
-      simp [Evm.CallArgs.extent, Evm.rangeEnd, show (w32).val = 32 from rfl, show Word.zero.val = 0 from rfl, start]
-      have big : 32 < wordModulus := by decide
-      split <;> omega)
-  by_cases called : ((hashCall (Word.ofNatModulo 3) (o.add w32) (Evm.readWord h.evm.memory o.val)
-      (grow h.evm (o.val + 32))).reply (advanced (grow h.evm (o.val + 32)))).word = Word.zero
-  · have called' := called
-    simp only [hashCall] at called'
-    solcore_run Ripemd160Bytes [head, guardedResult, guardedState, called', called, hashResult, hashState, hashCalled,
-      hashCall, ripemd160CallFailed]
-  · have called' := called
-    simp only [hashCall] at called'
-    solcore_run Ripemd160Bytes [head, guardedResult, guardedState, called', called, hashResult, hashState, hashCalled,
-      hashCall, bytes32_constructed, show (Word.zero : Word).val = 0 from rfl]
+  precompile_hash_run Ripemd160Bytes ripemd160Address (o.add w32) (Evm.readWord h.evm.memory o.val)
+    (grow h.evm (o.val + 32)) ripemd160CallFailed [head]
 end
 
 end Solcore.Prove.StdLaws

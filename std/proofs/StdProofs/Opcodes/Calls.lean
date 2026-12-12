@@ -4,11 +4,12 @@ import Solcore.Evm.OutsideLaws
 /-! The calls, creates and halts of `std.opcodes` over the EVM's outside model, by `solcore_opcode`.
 `gas` reads the outside's gas answer at the cursor and advances it. `call`, `callcode`,
 `delegatecall` and `staticcall` give their reply's word and the model's `after`: the reply's bytes
-copied to the output range, `returndata`, and the cursor advanced when the call is admitted; an
-`_answer` law names the outside's answer at the cursor. `create` and `create2` give the attempt
-from the prepared state, the new address or zero; `selfdestruct` halts the frame. The model has no
-static flag for the running frame, so `create` and `selfdestruct` in a static frame are not
-refused. -/
+copied to the output range, `returndata`, and the cursor advanced when the call is admitted;
+`callReply_answer` and `callAfter_answer` name the outside's answer at the cursor. The four are
+written once, by the local commands `solcore_call_kind` and `solcore_call_invalid`. `create` and
+`create2` give the attempt from the prepared state, the new address or zero, at most
+`maxInitcodeSize` bytes of init code; `selfdestruct` halts the frame. The model has no static flag
+for the running frame, so `create` and `selfdestruct` in a static frame are not refused. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -22,6 +23,9 @@ solcore_prepare Sol.Std.opcodes.delegatecall.definition as OpDelegatecall
 solcore_prepare Sol.Std.opcodes.create.definition as OpCreate
 solcore_prepare Sol.Std.opcodes.create2.definition as OpCreate2
 solcore_prepare Sol.Std.opcodes.selfdestruct.definition as OpSelfdestruct
+
+/-- The most init code CREATE and CREATE2 take, EIP-3860's 49152 bytes. -/
+abbrev maxInitcodeSize : Nat := 49152
 
 /-- A state whose outside cursor moved to the next answer. -/
 def advanced (s : Evm.State) : Evm.State := { s with outside := s.outside.advance }
@@ -65,6 +69,57 @@ theorem create_attempt (m : Evm.CreateArgs) (s : Evm.State) :
   obtain ⟨w, t, eq⟩ := shape
   exact step_shape s w t eq
 
+open Lean Elab Command in
+private def suffixed (i : Ident) (s : String) : Ident := mkIdentFrom i (i.getId.appendAfter s)
+
+open Lean Elab Command in
+/-- `solcore_call_kind k for Prep (xs…) := m`, in a section with `ext : Sol.Std.program.Extends p`:
+the laws of the call wrapper prepared as `Prep`, whose words are `xs` and whose call is `m`.
+`k_step` gives its outcome from a step of `Evm.k` that continues with a word; `k_law`, at a valid
+extent, the reply's word and the model's `after`. -/
+local elab "solcore_call_kind " k:ident " for " prep:ident " (" xs:ident* ")" " := " m:term : command => do
+  let ws ← xs.mapM fun x => `(.word $x)
+  let (p, ext) := (mkIdent `p, mkIdent `ext)
+  let inst := mkIdentFrom prep (prep.getId ++ `instantiation)
+  let run := mkIdentFrom k (`Evm.Opcode ++ k.getId ++ `run)
+  let op := mkIdentFrom k (`Evm ++ k.getId)
+  let step := suffixed k "_step"
+  let law := suffixed k "_law"
+  elabCommand (← `(theorem $step:ident $[($xs : Word)]* (h : Heap) (flag : Word) (final : Evm.State)
+      (step : $op:ident $xs* h.evm = .next (some flag) final) :
+      CallOutcome (applyFunction $p $inst [] [$ws,*]) h (.ok (.word flag)) final := by
+    have run : $run [$xs,*] h.evm = .next (some flag) final := step
+    solcore_opcode (maxSteps := 240000) $prep:ident at 0 [↓run]))
+  elabCommand (← `(@[solcore_law] theorem $law:ident $[($xs : Word)]* (h : Heap)
+      (valid : ($m).extent ≤ wordModulus) :
+      CallOutcome (applyFunction $p $inst [] [$ws,*]) h (.ok (.word (($m).reply h.evm).word)) (($m).after h.evm) :=
+    $step:ident $ext $xs* h _ _ (Evm.CallArgs.run_valid _ _ valid)))
+
+open Lean Elab Command in
+/-- `solcore_call_invalid k for Prep (xs…) := m`: `k_invalid`, the wrapper's halt when the call's
+extent passes addressable memory. -/
+local elab "solcore_call_invalid " k:ident " for " prep:ident " (" xs:ident* ")" " := " m:term : command => do
+  let ws ← xs.mapM fun x => `(.word $x)
+  let inst := mkIdentFrom prep (prep.getId ++ `instantiation)
+  let run := mkIdentFrom k (`Evm.Opcode ++ k.getId ++ `run)
+  let invalid := suffixed k "_invalid"
+  elabCommand (← `(@[solcore_law] theorem $invalid:ident $[($xs : Word)]* (h : Heap)
+      (invalid : wordModulus < ($m).extent) :
+      CallOutcome (applyFunction $(mkIdent `p) $inst [] [$ws,*]) h (.error (.fault (.halted .invalid))) h.evm := by
+    have run : $run [$xs,*] h.evm = .halt .invalid h.evm := Evm.CallArgs.run_invalid _ _ invalid
+    solcore_opcode (maxSteps := 240000) $prep:ident at 0 [↓run]))
+
+/-- An admitted call's reply is the outside's answer at the cursor: with a `_law` above, the law
+at that answer (see the example below). -/
+theorem callReply_answer (m : Evm.CallArgs) (s : Evm.State) (answer : Evm.Answer) (asked : m.admitted s = true)
+    (response : s.outside.callAt s.outside.cursor (m.question s) = answer) : m.reply s = answer :=
+  (m.reply_asked s asked).trans response
+
+/-- The parent after an admitted call is that answer applied. -/
+theorem callAfter_answer (m : Evm.CallArgs) (s : Evm.State) (answer : Evm.Answer) (asked : m.admitted s = true)
+    (response : s.outside.callAt s.outside.cursor (m.question s) = answer) : m.after s = m.applyReply s answer := by
+  rw [Evm.CallArgs.after, callReply_answer m s answer asked response]
+
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
@@ -74,156 +129,34 @@ include ext
       (.ok (.word (h.evm.outside.gasAt h.evm.outside.cursor))) (advanced h.evm) := by
   solcore_opcode Gas at 0 [advanced]
 
-theorem call_step (gas target value inOffset inSize outOffset outSize : Word) (h : Heap) (flag : Word) (final : Evm.State)
-    (step : Evm.call gas target value inOffset inSize outOffset outSize h.evm = .next (some flag) final) :
-    CallOutcome (applyFunction p Call.instantiation []
-      [.word gas, .word target, .word value, .word inOffset, .word inSize, .word outOffset, .word outSize]) h
-      (.ok (.word flag)) final := by
-  have run : Evm.Opcode.call.run [gas, target, value, inOffset, inSize, outOffset, outSize] h.evm =
-      .next (some flag) final := step
-  solcore_opcode (maxSteps := 240000) Call at 0 [↓run]
+/-! CALL, STATICCALL, CALLCODE and DELEGATECALL: each one's word is its reply's, and its state
+the model's `after`: the reply's bytes copied to the output range, `returndata`, and the cursor
+advanced when the call is admitted. CALLCODE and DELEGATECALL also halt past addressable memory. -/
 
-/-- The general successful step reads its flag and final state from the EVM call model. -/
-@[solcore_law] theorem call_law (gas target value i n o k : Word) (h : Heap)
-    (valid : (Evm.CallArgs.mk .call gas target value i n o k).extent ≤ wordModulus) :
-    let m := Evm.CallArgs.mk .call gas target value i n o k
-    CallOutcome (applyFunction p Call.instantiation []
-      [.word gas, .word target, .word value, .word i, .word n, .word o, .word k]) h
-      (.ok (.word (m.reply h.evm).word)) (m.after h.evm) :=
-  call_step ext _ _ _ _ _ _ _ h _ _ (Evm.CallArgs.run_valid _ _ valid)
+solcore_call_kind call for Call (gas target value i n o k) := Evm.CallArgs.mk .call gas target value i n o k
+solcore_call_kind staticcall for Staticcall (gas target i n o k) :=
+  Evm.CallArgs.mk .staticcall gas target Word.zero i n o k
+solcore_call_kind callcode for OpCallcode (gas target value i n o k) :=
+  Evm.CallArgs.mk .callcode gas target value i n o k
+solcore_call_invalid callcode for OpCallcode (gas target value i n o k) :=
+  Evm.CallArgs.mk .callcode gas target value i n o k
+solcore_call_kind delegatecall for OpDelegatecall (gas target i n o k) :=
+  Evm.CallArgs.mk .delegatecall gas target Word.zero i n o k
+solcore_call_invalid delegatecall for OpDelegatecall (gas target i n o k) :=
+  Evm.CallArgs.mk .delegatecall gas target Word.zero i n o k
 
-/-- CALL at an admitted question. The outside response determines the result flag,
-return buffer, accounts, logs and storage committed to the parent. -/
-theorem call_answer (gas target value inOffset inSize outOffset outSize : Word) (h : Heap) (answer : Evm.Answer)
-    (valid : (Evm.CallArgs.mk .call gas target value inOffset inSize outOffset outSize).extent ≤ wordModulus)
-    (asked : (Evm.CallArgs.mk .call gas target value inOffset inSize outOffset outSize).admitted h.evm = true)
-    (response : h.evm.outside.callAt h.evm.outside.cursor
-      ((Evm.CallArgs.mk .call gas target value inOffset inSize outOffset outSize).question h.evm) = answer) :
-    CallOutcome (applyFunction p Call.instantiation []
-      [.word gas, .word target, .word value, .word inOffset, .word inSize, .word outOffset, .word outSize]) h
-      (.ok (.word answer.word))
-      ((Evm.CallArgs.mk .call gas target value inOffset inSize outOffset outSize).applyReply h.evm answer) := by
-  let m := Evm.CallArgs.mk .call gas target value inOffset inSize outOffset outSize
-  have step : Evm.call gas target value inOffset inSize outOffset outSize h.evm =
-      .next (some answer.word) (m.applyReply h.evm answer) := by
-    change m.run h.evm = _
-    rw [m.run_answer h.evm answer valid asked response, Evm.CallArgs.after,
-      m.reply_asked h.evm asked, response]
-  exact call_step ext _ _ _ _ _ _ _ h _ _ step
-
-theorem staticcall_step (gas target i n o k : Word) (h : Heap) (flag : Word) (final : Evm.State)
-    (step : Evm.staticcall gas target i n o k h.evm = .next (some flag) final) :
-    CallOutcome (applyFunction p Staticcall.instantiation []
-      [.word gas, .word target, .word i, .word n, .word o, .word k]) h (.ok (.word flag)) final := by
-  have run : Evm.Opcode.staticcall.run [gas, target, i, n, o, k] h.evm = .next (some flag) final := step
-  solcore_opcode (maxSteps := 240000) Staticcall at 0 [↓run]
-
-/-- STATICCALL's word is its reply's, and its state the model's `after`: the reply's bytes copied
-to the output range, `returndata`, and the cursor advanced when admitted. -/
-@[solcore_law] theorem staticcall_law (gas target i n o k : Word) (h : Heap)
-    (valid : (Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).extent ≤ wordModulus) :
-    CallOutcome (applyFunction p Staticcall.instantiation []
-      [.word gas, .word target, .word i, .word n, .word o, .word k]) h
-      (.ok (.word ((Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).reply h.evm).word))
-      ((Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).after h.evm) :=
-  staticcall_step ext _ _ _ _ _ _ h _ _ (Evm.CallArgs.run_valid _ _ valid)
-
-/-- STATICCALL at an admitted question: the outside's answer at the cursor gives its word, the
-bytes copied to the output range, `returndata` and the advanced cursor. -/
-theorem staticcall_answer (gas target i n o k : Word) (h : Heap) (answer : Evm.Answer)
+/-- A call kind's law at the outside's answer, here STATICCALL's. -/
+example (gas target i n o k : Word) (h : Heap) (answer : Evm.Answer)
     (valid : (Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).extent ≤ wordModulus)
     (asked : (Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).admitted h.evm = true)
     (response : h.evm.outside.callAt h.evm.outside.cursor
       ((Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).question h.evm) = answer) :
     CallOutcome (applyFunction p Staticcall.instantiation []
       [.word gas, .word target, .word i, .word n, .word o, .word k]) h
-      (.ok (.word answer.word)) ((Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).applyReply h.evm answer) := by
-  let m := Evm.CallArgs.mk .staticcall gas target Word.zero i n o k
-  have step : Evm.staticcall gas target i n o k h.evm = .next (some answer.word) (m.applyReply h.evm answer) := by
-    change m.run h.evm = _
-    rw [m.run_answer h.evm answer valid asked response, Evm.CallArgs.after, m.reply_asked h.evm asked, response]
-  exact staticcall_step ext _ _ _ _ _ _ h _ _ step
-
-theorem callcode_step (gas target value i n o k : Word) (h : Heap) (flag : Word) (final : Evm.State)
-    (step : Evm.callcode gas target value i n o k h.evm = .next (some flag) final) :
-    CallOutcome (applyFunction p OpCallcode.instantiation []
-      [.word gas, .word target, .word value, .word i, .word n, .word o, .word k]) h (.ok (.word flag)) final := by
-  have run : Evm.Opcode.callcode.run [gas, target, value, i, n, o, k] h.evm = .next (some flag) final := step
-  solcore_opcode (maxSteps := 240000) OpCallcode at 0 [↓run]
-
-/-- CALLCODE's word is its reply's, and its state the model's `after`. -/
-@[solcore_law] theorem callcode_law (gas target value i n o k : Word) (h : Heap)
-    (valid : (Evm.CallArgs.mk .callcode gas target value i n o k).extent ≤ wordModulus) :
-    CallOutcome (applyFunction p OpCallcode.instantiation []
-      [.word gas, .word target, .word value, .word i, .word n, .word o, .word k]) h
-      (.ok (.word ((Evm.CallArgs.mk .callcode gas target value i n o k).reply h.evm).word))
-      ((Evm.CallArgs.mk .callcode gas target value i n o k).after h.evm) :=
-  callcode_step ext _ _ _ _ _ _ _ h _ _ (Evm.CallArgs.run_valid _ _ valid)
-
-@[solcore_law] theorem callcode_invalid (gas target value i n o k : Word) (h : Heap)
-    (invalid : wordModulus < (Evm.CallArgs.mk .callcode gas target value i n o k).extent) :
-    CallOutcome (applyFunction p OpCallcode.instantiation []
-      [.word gas, .word target, .word value, .word i, .word n, .word o, .word k]) h
-      (.error (.fault (.halted .invalid))) h.evm := by
-  have run : Evm.Opcode.callcode.run [gas, target, value, i, n, o, k] h.evm = .halt .invalid h.evm :=
-    Evm.CallArgs.run_invalid _ _ invalid
-  solcore_opcode (maxSteps := 240000) OpCallcode at 0 [↓run]
-
-/-- CALLCODE at an admitted question: the outside's answer at the cursor. -/
-theorem callcode_answer (gas target value i n o k : Word) (h : Heap) (answer : Evm.Answer)
-    (valid : (Evm.CallArgs.mk .callcode gas target value i n o k).extent ≤ wordModulus)
-    (asked : (Evm.CallArgs.mk .callcode gas target value i n o k).admitted h.evm = true)
-    (response : h.evm.outside.callAt h.evm.outside.cursor
-      ((Evm.CallArgs.mk .callcode gas target value i n o k).question h.evm) = answer) :
-    CallOutcome (applyFunction p OpCallcode.instantiation []
-      [.word gas, .word target, .word value, .word i, .word n, .word o, .word k]) h
-      (.ok (.word answer.word)) ((Evm.CallArgs.mk .callcode gas target value i n o k).applyReply h.evm answer) := by
-  let m := Evm.CallArgs.mk .callcode gas target value i n o k
-  have step : Evm.callcode gas target value i n o k h.evm = .next (some answer.word) (m.applyReply h.evm answer) := by
-    change m.run h.evm = _
-    rw [m.run_answer h.evm answer valid asked response, Evm.CallArgs.after, m.reply_asked h.evm asked, response]
-  exact callcode_step ext _ _ _ _ _ _ _ h _ _ step
-
-theorem delegatecall_step (gas target i n o k : Word) (h : Heap) (flag : Word) (final : Evm.State)
-    (step : Evm.delegatecall gas target i n o k h.evm = .next (some flag) final) :
-    CallOutcome (applyFunction p OpDelegatecall.instantiation []
-      [.word gas, .word target, .word i, .word n, .word o, .word k]) h (.ok (.word flag)) final := by
-  have run : Evm.Opcode.delegatecall.run [gas, target, i, n, o, k] h.evm = .next (some flag) final := step
-  solcore_opcode (maxSteps := 240000) OpDelegatecall at 0 [↓run]
-
-/-- DELEGATECALL's word is its reply's, and its state the model's `after`. -/
-@[solcore_law] theorem delegatecall_law (gas target i n o k : Word) (h : Heap)
-    (valid : (Evm.CallArgs.mk .delegatecall gas target Word.zero i n o k).extent ≤ wordModulus) :
-    CallOutcome (applyFunction p OpDelegatecall.instantiation []
-      [.word gas, .word target, .word i, .word n, .word o, .word k]) h
-      (.ok (.word ((Evm.CallArgs.mk .delegatecall gas target Word.zero i n o k).reply h.evm).word))
-      ((Evm.CallArgs.mk .delegatecall gas target Word.zero i n o k).after h.evm) :=
-  delegatecall_step ext _ _ _ _ _ _ h _ _ (Evm.CallArgs.run_valid _ _ valid)
-
-@[solcore_law] theorem delegatecall_invalid (gas target i n o k : Word) (h : Heap)
-    (invalid : wordModulus < (Evm.CallArgs.mk .delegatecall gas target Word.zero i n o k).extent) :
-    CallOutcome (applyFunction p OpDelegatecall.instantiation []
-      [.word gas, .word target, .word i, .word n, .word o, .word k]) h
-      (.error (.fault (.halted .invalid))) h.evm := by
-  have run : Evm.Opcode.delegatecall.run [gas, target, i, n, o, k] h.evm = .halt .invalid h.evm :=
-    Evm.CallArgs.run_invalid _ _ invalid
-  solcore_opcode (maxSteps := 240000) OpDelegatecall at 0 [↓run]
-
-/-- DELEGATECALL at an admitted question: the outside's answer at the cursor. -/
-theorem delegatecall_answer (gas target i n o k : Word) (h : Heap) (answer : Evm.Answer)
-    (valid : (Evm.CallArgs.mk .delegatecall gas target Word.zero i n o k).extent ≤ wordModulus)
-    (asked : (Evm.CallArgs.mk .delegatecall gas target Word.zero i n o k).admitted h.evm = true)
-    (response : h.evm.outside.callAt h.evm.outside.cursor
-      ((Evm.CallArgs.mk .delegatecall gas target Word.zero i n o k).question h.evm) = answer) :
-    CallOutcome (applyFunction p OpDelegatecall.instantiation []
-      [.word gas, .word target, .word i, .word n, .word o, .word k]) h
       (.ok (.word answer.word))
-      ((Evm.CallArgs.mk .delegatecall gas target Word.zero i n o k).applyReply h.evm answer) := by
-  let m := Evm.CallArgs.mk .delegatecall gas target Word.zero i n o k
-  have step : Evm.delegatecall gas target i n o k h.evm = .next (some answer.word) (m.applyReply h.evm answer) := by
-    change m.run h.evm = _
-    rw [m.run_answer h.evm answer valid asked response, Evm.CallArgs.after, m.reply_asked h.evm asked, response]
-  exact delegatecall_step ext _ _ _ _ _ _ h _ _ step
+      ((Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).applyReply h.evm answer) := by
+  have law := staticcall_law ext gas target i n o k h valid
+  rwa [callAfter_answer _ _ _ asked response, callReply_answer _ _ _ asked response] at law
 
 theorem create_step (v i n : Word) (h : Heap) (w : Word) (final : Evm.State)
     (step : Evm.create v i n h.evm = .next (some w) final) :
@@ -232,10 +165,10 @@ theorem create_step (v i n : Word) (h : Heap) (w : Word) (final : Evm.State)
   have run : Evm.Opcode.create.run [v, i, n] h.evm = .next (some w) final := step
   solcore_opcode (maxSteps := 240000) OpCreate at 0 [↓run]
 
-/-- CREATE with at most 49152 bytes of init code in addressable memory: the attempt from the
+/-- CREATE with at most `maxInitcodeSize` bytes of init code in addressable memory: the attempt from the
 prepared state gives the new address or zero. `CreateArgs.attempt_asked` and `complete_*` give the
 outside's answer. -/
-@[solcore_law] theorem create_law (v i n : Word) (h : Heap) (small : n.val ≤ 49152)
+@[solcore_law] theorem create_law (v i n : Word) (h : Heap) (small : n.val ≤ maxInitcodeSize)
     (valid : Evm.rangeEnd i.val n.val ≤ wordModulus) :
     CallOutcome (applyFunction p OpCreate.instantiation [] [.word v, .word i, .word n]) h
       (.ok (.word (stepWord ((Evm.CreateArgs.mk v i n none).attempt ((Evm.CreateArgs.mk v i n none).prepared h.evm)))))
@@ -246,8 +179,8 @@ outside's answer. -/
   rw [Evm.CreateArgs.run_valid _ _ small valid]
   exact create_attempt _ _
 
-/-- More than 49152 bytes of init code halt. -/
-@[solcore_law] theorem create_oversized (v i n : Word) (h : Heap) (large : 49152 < n.val) :
+/-- More than `maxInitcodeSize` bytes of init code halt. -/
+@[solcore_law] theorem create_oversized (v i n : Word) (h : Heap) (large : maxInitcodeSize < n.val) :
     CallOutcome (applyFunction p OpCreate.instantiation [] [.word v, .word i, .word n]) h
       (.error (.fault (.halted .invalid))) h.evm := by
   have run : Evm.Opcode.create.run [v, i, n] h.evm = .halt .invalid h.evm := by
@@ -271,7 +204,7 @@ theorem create2_step (v i n salt : Word) (h : Heap) (w : Word) (final : Evm.Stat
   solcore_opcode (maxSteps := 240000) OpCreate2 at 0 [↓run]
 
 /-- CREATE2, as `create_law` with the salt in the address. -/
-@[solcore_law] theorem create2_law (v i n salt : Word) (h : Heap) (small : n.val ≤ 49152)
+@[solcore_law] theorem create2_law (v i n salt : Word) (h : Heap) (small : n.val ≤ maxInitcodeSize)
     (valid : Evm.rangeEnd i.val n.val ≤ wordModulus) :
     CallOutcome (applyFunction p OpCreate2.instantiation [] [.word v, .word i, .word n, .word salt]) h
       (.ok (.word (stepWord ((Evm.CreateArgs.mk v i n (some salt)).attempt
@@ -283,7 +216,7 @@ theorem create2_step (v i n salt : Word) (h : Heap) (w : Word) (final : Evm.Stat
   rw [Evm.CreateArgs.run_valid _ _ small valid]
   exact create_attempt _ _
 
-@[solcore_law] theorem create2_oversized (v i n salt : Word) (h : Heap) (large : 49152 < n.val) :
+@[solcore_law] theorem create2_oversized (v i n salt : Word) (h : Heap) (large : maxInitcodeSize < n.val) :
     CallOutcome (applyFunction p OpCreate2.instantiation [] [.word v, .word i, .word n, .word salt]) h
       (.error (.fault (.halted .invalid))) h.evm := by
   have run : Evm.Opcode.create2.run [v, i, n, salt] h.evm = .halt .invalid h.evm := by

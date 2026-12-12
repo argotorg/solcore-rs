@@ -7,8 +7,9 @@ import StdProofs.OpcodesMemory
 
 `std.raw_call` at its two payload types, `memory_ref` and `memory<bytes>`: a CALL with the
 outside's gas answer at the cursor, the payload in and nothing out, then the return data copied
-into a fresh `memory<bytes>` at the free pointer. `rawCallAlloc_law` is the `allocate_memory`
-step it takes, kept unregistered.
+into a fresh `memory<bytes>` at the free pointer, by `solcore_run`. The two laws share their
+steps' laws (`raw_call_steps`); `rawCallAlloc_law` is the `allocate_memory` step it takes, kept
+unregistered.
 -/
 
 namespace Solcore.Prove.StdLaws
@@ -70,6 +71,47 @@ theorem freePtr_rawCalled (g target value ptr len : Word) (t : Evm.State) :
     freePtr (rawCalled g target value ptr len t) = freePtr t := by
   simp [freePtr, rawCalled, rawCallArgs, Evm.CallArgs.after, Evm.CallArgs.applyReply, show (Word.zero : Word).val = 0 from rfl]
 
+set_option hygiene false in
+/-- The laws of `raw_call`'s steps after its CALL, `rawCallArgs g target value ptr len` from `t`,
+with the free pointer of `base` (which `t` keeps) and the premise `room` for the return data:
+`fp`, `size`, `lengthVal`, `sizeVal`, `startVal`, `alloc`, `store` and `copy`, the call's
+arguments unfolded in them. -/
+local macro "raw_call_steps " g:term:max target:term:max value:term:max ptr:term:max len:term:max
+    t:term:max base:term:max : tactic =>
+  `(tactic| (
+    have fp := freePtr_rawCalled $g $target $value $ptr $len $t
+    have size : Evm.returndatasize (rawCalled $g $target $value $ptr $len $t) =
+        rawCallLength $g $target $value $ptr $len $t := rfl
+    have lengthVal : (rawCallLength $g $target $value $ptr $len $t).val =
+        (rawCallReply $g $target $value $ptr $len $t).bytes.length := Nat.mod_eq_of_lt (by omega)
+    have sizeVal : ((w32).add (rawCallLength $g $target $value $ptr $len $t)).val =
+        32 + (rawCallReply $g $target $value $ptr $len $t).bytes.length := by
+      have lv := lengthVal
+      generalize rawCallLength $g $target $value $ptr $len $t = L at lv ⊢
+      rw [← lv]
+      simp only [Word.add, Word.ofNatModulo, Fin.val_add]
+      rw [Nat.mod_eq_of_lt (show 32 < wordModulus by decide)]
+      exact Nat.mod_eq_of_lt (by rw [lv]; omega)
+    have startVal : ((freePtr $base).add w32).val = (freePtr $base).val + 32 := add_val _ 32 (by omega)
+    have alloc (cells : List Cell) := rawCallAlloc_law ext ((w32).add (rawCallLength $g $target $value $ptr $len $t))
+      ⟨cells, rawCalled $g $target $value $ptr $len $t⟩ (by
+        show (freePtr (rawCalled $g $target $value $ptr $len $t)).val + _ < _
+        rw [fp, sizeVal]
+        show (freePtr $base).val + _ < _
+        omega)
+    have store (v : Word) (h' : Heap) := mstore_law ext (freePtr $base) v h' (by omega)
+    have copy (cells : List Cell) := returndatacopy_op ext ((freePtr $base).add w32) Word.zero
+      (rawCallLength $g $target $value $ptr $len $t)
+      ⟨cells, storeAt (storeAt (grow (rawCalled $g $target $value $ptr $len $t) 96) 64
+        ((freePtr $base).add ((w32).add (rawCallLength $g $target $value $ptr $len $t))))
+        (freePtr $base).val (rawCallLength $g $target $value $ptr $len $t)⟩
+      (by
+        show 0 + _ ≤ (rawCallReply $g $target $value $ptr $len $t).bytes.length
+        omega)
+      (by rw [startVal]; omega)
+    simp only [fp] at alloc
+    simp only [rawCalled, rawCallArgs] at alloc copy size fp))
+
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
@@ -96,37 +138,7 @@ pointer for the return data. -/
   have call (g : Word) (h' : Heap) := call_law ext g target value ptr len Word.zero Word.zero h' (by
       simp [Evm.CallArgs.extent, Evm.rangeEnd, show Word.zero.val = 0 from rfl]
       split <;> omega)
-  dsimp only at call
-  have fp := freePtr_rawCalled (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)
-  have size : Evm.returndatasize (rawCalled (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)) =
-      rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm) := rfl
-  have lengthVal : (rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)).val =
-      (rawCallReply (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)).bytes.length := Nat.mod_eq_of_lt (by omega)
-  have sizeVal : ((w32).add (rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm))).val =
-      32 + (rawCallReply (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)).bytes.length := by
-    rw [← lengthVal]
-    simp only [Word.add, Word.ofNatModulo, Fin.val_add]
-    rw [Nat.mod_eq_of_lt (show 32 < wordModulus by decide)]
-    exact Nat.mod_eq_of_lt (by rw [lengthVal]; omega)
-  have startVal : ((freePtr h.evm).add w32).val = (freePtr h.evm).val + 32 := add_val _ 32 (by omega)
-  have alloc (cells : List Cell) := rawCallAlloc_law ext ((w32).add (rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)))
-    ⟨cells, rawCalled (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)⟩ (by
-      show (freePtr (rawCalled (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm))).val + _ < _
-      rw [fp, sizeVal]
-      show (freePtr h.evm).val + _ < _
-      omega)
-  have store (v : Word) (h' : Heap) := mstore_law ext (freePtr h.evm) v h' (by omega)
-  have copy (cells : List Cell) := returndatacopy_op ext ((freePtr h.evm).add w32) Word.zero
-    (rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm))
-    ⟨cells, storeAt (storeAt (grow (rawCalled (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)) 96) 64
-      ((freePtr h.evm).add ((w32).add (rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)))))
-      (freePtr h.evm).val (rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm))⟩
-    (by
-      show 0 + _ ≤ (rawCallReply (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)).bytes.length
-      omega)
-    (by rw [startVal]; omega)
-  simp only [fp] at alloc
-  simp only [rawCalled, rawCallArgs] at alloc copy size fp
+  raw_call_steps (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm) h.evm
   solcore_run RawCallRef [size, fp, memoryBytes_constructed, returndata_storeAt, returndata_grow,
     Evm.CallArgs.after_returndata, rawCallResult, rawCallState, rawCalled, rawCallArgs, rawCallReply,
     show (freePtr (advanced h.evm)) = freePtr h.evm from rfl]
@@ -135,50 +147,22 @@ pointer for the return data. -/
 pointer for the return data. Reading the payload's length grows memory over its length word. -/
 @[solcore_law] theorem rawCall_bytes_law (target value o : Word) (h : Heap)
     (fits : o.val + 32 + (Evm.readWord h.evm.memory o.val).val < wordModulus)
-    (room : (freePtr h.evm).val + 32 + (rawCallReply (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))).bytes.length < wordModulus) :
+    (room : (freePtr h.evm).val + 32 + (rawCallReply (h.evm.outside.gasAt h.evm.outside.cursor) target value
+      (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))).bytes.length < wordModulus) :
     CallOutcome (applyFunction p RawCallBytes.instantiation RawCallBytes.evidence
       [addressValue target, uintValue value, memBytes o]) h
-      (.ok (rawCallResult (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))))
-      (rawCallState (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))) := by
+      (.ok (rawCallResult (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32)
+        (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))))
+      (rawCallState (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32)
+        (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))) := by
   have head : o.val + 32 ≤ wordModulus := by omega
   have start : (o.add w32).val = o.val + 32 := add_val o 32 (by omega)
   have call (g : Word) (h' : Heap) := call_law ext g target value (o.add w32) (Evm.readWord h.evm.memory o.val)
     Word.zero Word.zero h' (by
       simp [Evm.CallArgs.extent, Evm.rangeEnd, show Word.zero.val = 0 from rfl, start]
       split <;> omega)
-  dsimp only at call
-  have fp := freePtr_rawCalled (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))
-  have size : Evm.returndatasize (rawCalled (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))) =
-      rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32)) := rfl
-  have lengthVal : (rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))).val =
-      (rawCallReply (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))).bytes.length := Nat.mod_eq_of_lt (by omega)
-  have sizeVal : ((w32).add (rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32)))).val =
-      32 + (rawCallReply (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))).bytes.length := by
-    have lv := lengthVal
-    generalize rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32)) = L at lv ⊢
-    rw [← lv]
-    simp only [Word.add, Word.ofNatModulo, Fin.val_add]
-    rw [Nat.mod_eq_of_lt (show 32 < wordModulus by decide)]
-    exact Nat.mod_eq_of_lt (by rw [lv]; omega)
-  have startVal : ((freePtr h.evm).add w32).val = (freePtr h.evm).val + 32 := add_val _ 32 (by omega)
-  have alloc (cells : List Cell) := rawCallAlloc_law ext ((w32).add (rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))))
-    ⟨cells, rawCalled (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))⟩ (by
-      show (freePtr (rawCalled (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32)))).val + _ < _
-      rw [fp, sizeVal]
-      show (freePtr h.evm).val + _ < _
-      omega)
-  have store (v : Word) (h' : Heap) := mstore_law ext (freePtr h.evm) v h' (by omega)
-  have copy (cells : List Cell) := returndatacopy_op ext ((freePtr h.evm).add w32) Word.zero
-    (rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32)))
-    ⟨cells, storeAt (storeAt (grow (rawCalled (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))) 96) 64
-      ((freePtr h.evm).add ((w32).add (rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))))))
-      (freePtr h.evm).val (rawCallLength (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32)))⟩
-    (by
-      show 0 + _ ≤ (rawCallReply (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32) (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))).bytes.length
-      omega)
-    (by rw [startVal]; omega)
-  simp only [fp] at alloc
-  simp only [rawCalled, rawCallArgs] at alloc copy size fp
+  raw_call_steps (h.evm.outside.gasAt h.evm.outside.cursor) target value (o.add w32)
+    (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32)) h.evm
   solcore_run RawCallBytes [size, fp, memoryBytes_constructed, returndata_storeAt, returndata_grow,
     Evm.CallArgs.after_returndata, rawCallResult, rawCallState, rawCalled, rawCallArgs, rawCallReply,
     show freePtr (grow (advanced h.evm) (o.val + 32)) = freePtr h.evm from rfl, head,
