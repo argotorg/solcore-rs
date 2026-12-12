@@ -143,9 +143,11 @@ closure returns runs inline instead: a prepared body named among `solcore_run`'s
 `Returns.atEntry` and `Reverts.atEntry` give the every-run forms using the load's
 `faultCatalog`, frame admission and argument admission. solcore-rs's `examples/erc20`
 uses them over its generated `Sol.Main`. `solcore_function_frame L A` and
-`solcore_method_frame L I M T D k` (`Tactic/Frame.lean`) give the frame of a body
+`solcore_method_frame L M` (`Tactic/Frame.lean`) give the frame of a body
 prepared from library `L`, so a proofs project of any library lifts its laws the same
-way; `Tactic/Test/Frame.lean` uses them over the pinned std fixture.
+way; `Tactic/Test/Frame.lean` uses them over the pinned std fixture. The method form reads
+`M`'s impl, the impl's trait, the trait's definition and `M`'s position among the impl's
+methods from what `L` loaded.
 
 `solcore_prepare` also prepares a builtin Int implementation's `fromInteger`
 body directly, with the context specified by `FromIntegerMethodSelected`.

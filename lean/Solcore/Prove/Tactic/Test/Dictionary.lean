@@ -17,9 +17,7 @@ theorem sameWord_entry (a b : Word) (s : Evm.State) :
     EntryReturns Sol.TestStd.program (SameWord.body Sol.TestStd.program) [] [.word a, .word b] s
       (.bool (decide (Evm.eq a b s ≠ Word.zero))) s :=
   Returns.atEntry Sol.TestStd.faultCatalog
-    (solcore_method_frame Sol.TestStd Sol.TestStd.std.«impl#Same<word>».signature
-      Sol.TestStd.std.«impl#Same<word>».same.signature Sol.TestStd.std.Same.signature
-      Sol.TestStd.std.«impl#Same<word>».same.definition 0)
+    (solcore_method_frame Sol.TestStd Sol.TestStd.std.«impl#Same<word>».same)
     rfl (by solcore_project SameWord)
 
 #solcore_check_axioms sameWord_law sameBox_returns sameWord_entry
