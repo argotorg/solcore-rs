@@ -108,14 +108,6 @@ attribute [solcore_eval ↓] EvalM.outcome_bind EvalM.outcome_map
       if narrowBitNot t op then some (.word (v.bitNot.bitAnd (fixedLowMask t)))
       else unaryPrimitiveValue? op (.word v) := rfl
 
-/-- A callee can change the EVM state while the caller keeps reading its own locals. -/
-@[solcore_eval] theorem read_append (cells fresh : List Cell) (s : Evm.State) (i : Nat) :
-    readCell? ⟨cells ++ fresh, s⟩ ⟨cells.length + i⟩ = fresh[i]? := by
-  exact readCell?_fresh ⟨cells, s⟩ fresh i
-
-@[solcore_eval] theorem read_append_zero (cells fresh : List Cell) (s : Evm.State) :
-    readCell? ⟨cells ++ fresh, s⟩ ⟨cells.length⟩ = fresh[0]? := read_append cells fresh s 0
-
 attribute [solcore_eval] binaryPrimitiveValue? wordBinaryValue? integerBinaryValue?
   unaryPrimitiveValue? binaryPanic? primitivePanic? fixedType? narrowBitNot fixedBinaryOwn
   fixedWordValue? fixedChecked fixedDivision fixedUnchecked fixedUncheckedDivision

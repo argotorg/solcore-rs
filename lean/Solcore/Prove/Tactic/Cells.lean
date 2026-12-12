@@ -1,5 +1,12 @@
 import Solcore.Prove.Tactic.Outcome
 
+/-! A call's cells: the caller's cells stay a prefix, and the callee's are a suffix appended after
+them (`freshCells`). `CallOutcome` is a law's shape: the result and EVM state, with the caller's
+cells kept. The rest lets a run read and write the caller's locals past a callee's suffix of any
+length, at two levels: the list (`get_after_cells`, `set_after_cells`) and the heap (`read_append`,
+`write_append`, over the evaluator's `readCell?_fresh` and `writeValue?_fresh`). All are
+`solcore_eval`. -/
+
 namespace Solcore.Prove
 open SourceSemantics.Dynamic Eval
 
@@ -36,5 +43,28 @@ theorem callOutcome_of_append {α : Type} {call : EvalM α} {h result state}
 @[solcore_eval] theorem set_after_cells_zero (before after : List Cell) (cell : Cell) :
     (before ++ after).set before.length cell = before ++ after.set 0 cell :=
   set_after_cells before after 0 cell
+
+/-- A callee can change the EVM state while the caller keeps reading its own locals. -/
+@[solcore_eval] theorem read_append (cells fresh : List Cell) (s : Evm.State) (i : Nat) :
+    readCell? ⟨cells ++ fresh, s⟩ ⟨cells.length + i⟩ = fresh[i]? := by
+  exact readCell?_fresh ⟨cells, s⟩ fresh i
+
+@[solcore_eval] theorem read_append_zero (cells fresh : List Cell) (s : Evm.State) :
+    readCell? ⟨cells ++ fresh, s⟩ ⟨cells.length⟩ = fresh[0]? := read_append cells fresh s 0
+
+namespace Tactic
+
+/-- A caller writes its own local past a callee's suffix; the suffix is kept. -/
+@[solcore_eval] theorem write_append (cells fresh : List Cell) (s : Evm.State) (i : Nat) (v : Option Value) :
+    writeValue? ⟨cells ++ fresh, s⟩ ⟨cells.length + i⟩ v =
+      fresh[i]?.map (fun prev => ⟨cells ++ fresh.set i {prev with value := v}, s⟩) :=
+  writeValue?_fresh ⟨cells, s⟩ fresh i v
+
+@[solcore_eval] theorem write_append_zero (cells fresh : List Cell) (s : Evm.State) (v : Option Value) :
+    writeValue? ⟨cells ++ fresh, s⟩ ⟨cells.length⟩ v =
+      fresh[0]?.map (fun prev => ⟨cells ++ fresh.set 0 {prev with value := v}, s⟩) :=
+  write_append cells fresh s 0 v
+
+end Tactic
 
 end Solcore.Prove
