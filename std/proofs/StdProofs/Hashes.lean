@@ -1,12 +1,11 @@
 import StdProofs.Calls
 import StdProofs.OpcodesMore
 
-/-! std's hashes and modular arithmetic, by `solcore_run`: `keccak256_`, `sha256` and `ripemd160`
+/-! std's hashes, by `solcore_run`: `keccak256_`, `sha256` and `ripemd160`
 at the two types that are both `MemorySize` and `MemoryPointer`, `memory_ref` and `memory<bytes>`.
 `sha256` and `ripemd160` make a `precompileCall` to `sha256Address` and `ripemd160Address`, whose
 reply is the outside's answer, and read the word the reply leaves at 0; the local tactic
-`precompile_hash_run` proves their four laws. `addmod` and `mulmod` at `uint256` revert on a zero
-modulus. -/
+`precompile_hash_run` proves their four laws. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
@@ -39,10 +38,8 @@ solcore_prepare Sol.Std.std.ripemd160.definition as Ripemd160Bytes at [memBytesT
   with evidenceDictionary [sizeMemBytes, ptrMemBytes]
 solcore_prepare Sol.Std.std.keccak256_.definition as KeccakBytes at [memBytesTy]
   with evidenceDictionary [sizeMemBytes, ptrMemBytes]
-solcore_prepare Sol.Std.std.addmod.definition as StdAddmod
-solcore_prepare Sol.Std.std.mulmod.definition as StdMulmod
 
-/-- `precompileCall`'s former name, which `E2ETest/Hashes` still uses. -/
+/-- `precompileCall`'s former name, kept as an alias. -/
 abbrev hashCall := @precompileCall
 
 /-- The parent after that call, from the state before `gas()`. -/
@@ -63,10 +60,6 @@ def hashState (target selector ptr len : Word) (s : Evm.State) : Evm.State :=
 /-- `SHA256CallFailed()`, `RIPEMD160CallFailed()`. -/
 def sha256CallFailed : Word := Word.ofNatModulo 0x68c071bb
 def ripemd160CallFailed : Word := Word.ofNatModulo 0x31a72d92
-
-/-- `AddModWithZero()` and `MulModWithZero()`. -/
-def addModWithZero : Word := Word.ofNatModulo 0x7125cbb9
-def mulModWithZero : Word := Word.ofNatModulo 0xdaea23b9
 
 /-- KECCAK256 over `len` bytes at `ptr`, which fit in memory: the hash of those bytes, active memory
 grown over them. -/
@@ -132,22 +125,6 @@ include ext
   have keccak (cells : List Cell) :=
     OpcodeLaw.keccak256 ext ptr len ⟨cells, h.evm⟩ _ _ (keccak_fits ptr len h.evm fits)
   solcore_run KeccakRef [bytes32_constructed]
-
-@[solcore_law] theorem std_addmod_law (x y k : Word) (h : Heap) :
-    CallOutcome (applyFunction p StdAddmod.instantiation [] [uintValue x, uintValue y, uintValue k]) h
-      (guardedResult (decide (k ≠ Word.zero)) (uintValue (x.addMod y k)) addModWithZero)
-      (guardedState (decide (k ≠ Word.zero)) addModWithZero h.evm) := by
-  by_cases zero : k = Word.zero
-  · solcore_run StdAddmod [uint_constructed, zero, guardedResult, guardedState, addModWithZero]
-  · solcore_run StdAddmod [uint_constructed, zero, guardedResult, guardedState]
-
-@[solcore_law] theorem std_mulmod_law (x y k : Word) (h : Heap) :
-    CallOutcome (applyFunction p StdMulmod.instantiation [] [uintValue x, uintValue y, uintValue k]) h
-      (guardedResult (decide (k ≠ Word.zero)) (uintValue (x.mulMod y k)) mulModWithZero)
-      (guardedState (decide (k ≠ Word.zero)) mulModWithZero h.evm) := by
-  by_cases zero : k = Word.zero
-  · solcore_run StdMulmod [uint_constructed, zero, guardedResult, guardedState, mulModWithZero]
-  · solcore_run StdMulmod [uint_constructed, zero, guardedResult, guardedState]
 
 /-- keccak256 of the bytes a `memory<bytes>` at `o` holds: the length word at `o`, the bytes after it. -/
 

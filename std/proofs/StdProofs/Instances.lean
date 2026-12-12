@@ -13,7 +13,9 @@ import Solcore.Prove.Project.Entry.Prepare
   (`sizeInstance`). `Layout.lean` finds or prepares a layout for any type built from these.
 - `solcore_mapping K V using rep encode as N` proves a mapping's storage laws at `K => V`: the
   reference's word (`N.StorageRep`), its load (`N.Load`), the lookup of a key (`N.Lookup`) and the
-  lvalue index (`N.Index`).
+  lvalue index (`N.Index`). With `reading S decode`, where `S` is `storage<V>: CanStore<V>`'s
+  evidence and `decode` gives the value a slot's word loads (`fun w => e` or a function), it also
+  proves `m[key]`'s read (`N.Rvalue`, `RValueIdxAccess`).
 
 `loadedType`, `loadedSyntax` and `typeSyntax` put a source type in the constructor form the
 evaluator passes to a callee, as an expression or as syntax for a generated command. -/
@@ -121,10 +123,11 @@ elab_rules : command
 together. The key representation names its impl evidence and its one-word value constructor.
 `CanStore<storage<mapping(k => v)>, storage<mapping(k => v)>>.load` returns the reference itself:
 a mapping field passed to a `storage<mapping(…)>` parameter is loaded so. -/
-syntax "solcore_mapping " term:max term:max " using " term:max term:max " as " ident (" in " ident)? : command
+syntax "solcore_mapping " term:max term:max " using " term:max term:max " as " ident (" in " ident)?
+  (" reading " term:max term:max)? : command
 
 elab_rules : command
-  | `(solcore_mapping $k $v using $rep $encode as $name $[in $base]?) => do
+  | `(solcore_mapping $k $v using $rep $encode as $name $[in $base]? $[reading $store $decode]?) => do
     let base := base.getD (mkIdent ``Sol.Std.program)
     let k ← typeSyntax k
     let v ← typeSyntax v
@@ -165,5 +168,24 @@ elab_rules : command
         (m key : Word) (h : Heap) : CallOutcome (applyFunction p $inst $ev [storageRef Sol.Std.std.storage.id $map m, $encode key]) h
           (.ok (storageRef Sol.Std.std.storage.id $v (mapSlot m key))) (hashMemory m key h.evm) := by
           solcore_run $index:ident))
+    let (some store, some decode) := (store, decode) | return
+    let rvalue := field name `Rvalue
+    elabCommand (← `(solcore_prepare
+      Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
+      as $rvalue in $base at [$k, $v] with evidenceDictionary [$store, $rep]))
+    let word ← `(h.evm.storage (mapSlot m key))
+    -- A `fun w => e` decoder is written out at the slot's word, so the law has no beta redex.
+    let value ← match decode with
+      | `(fun $w:ident => $e) =>
+        pure ⟨e.raw.rewriteBottomUp fun s => if s.isIdent && s.getId == w.getId then word.raw else s⟩
+      | _ => `($decode $word)
+    let body := field rvalue `body
+    let ev := field rvalue `evidence
+    let law := field rvalue `law
+    elabCommand (← `(@[solcore_law] theorem $law {p : Program} (ext : Program.Extends $base p)
+        (m key : Word) (h : Heap) : CallOutcome (invokeBody p ($body p) $ev
+          [.product (storageRef Sol.Std.std.storage.id $map m) ($encode key)]) h (.ok $value)
+            (hashMemory m key h.evm) := by
+          solcore_run $rvalue:ident))
 
 end Solcore.Prove.StdLaws

@@ -180,20 +180,6 @@ compares their memories, which does not finish. -/
     (advanced (ecrecoverInput digest v r sig s)) rfl, storage_advanced, ecrecoverInput, scratchCleared, storage_memory,
     ecrecoverWrites, storage_storeAt, storage_storeAt, storage_storeAt, storage_storeAt, storage_grow]
 
-@[solcore_eval] theorem storage_hashWordMemory (x : Word) (s : Evm.State) :
-    (hashWordMemory x s).storage = s.storage := rfl
-
-@[solcore_eval] theorem caller_hashWordMemory (x : Word) (s : Evm.State) :
-    Evm.caller (hashWordMemory x s) = Evm.caller s := rfl
-
-@[solcore_eval] theorem freePtr_hashWordMemory (x : Word) (s : Evm.State) :
-    freePtr (hashWordMemory x s) = freePtr s :=
-  Evm.readWord_writeWord_disjoint _ 64 0 x (Or.inr (by decide))
-
-instance Allocated.hashWordMemory {s t : Evm.State} {c : Nat} [at_ : Allocated s t c] (x : Word) :
-    Allocated (hashWordMemory x s) t c :=
-  ⟨(freePtr_hashWordMemory x s).trans at_.ptr⟩
-
 /-- Name a `bytes32` a body builds, as `ecrecover`'s law takes it. -/
 theorem bytes32_constructed (w : Word) :
     Value.constructed ⟨⟨Sol.Std.std.bytes32.id, 0⟩, [], [.constructor (.builtin .word)],

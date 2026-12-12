@@ -1,9 +1,11 @@
 import StdProofs.Arithmetic
 import StdProofs.Base.AtEntry
 import StdProofs.Base.Words
+import StdProofs.Conversion
 
 /-! Checked `*`, `/` and `%`: `uMulChecked` at any bound, `uDivChecked`, `uModChecked`, and
-`uint256`'s `*`, `/` and `%`. -/
+`uint256`'s `*`, `/` and `%`; and `addmod` and `mulmod` at `uint256`, which revert on a zero
+modulus. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -15,6 +17,12 @@ solcore_prepare Sol.Std.std.uModChecked.definition as CheckedMod
 solcore_prepare Sol.Std.std.«impl#Mul<uint256>».mul.definition as UintMul
 solcore_prepare Sol.Std.std.«impl#Div<uint256>».div.definition as UintDiv
 solcore_prepare Sol.Std.std.«impl#Mod<uint256>».mod.definition as UintMod
+solcore_prepare Sol.Std.std.addmod.definition as StdAddmod
+solcore_prepare Sol.Std.std.mulmod.definition as StdMulmod
+
+/-- `AddModWithZero()` and `MulModWithZero()`. -/
+def addModWithZero : Word := Word.ofNatModulo 0x7125cbb9
+def mulModWithZero : Word := Word.ofNatModulo 0xdaea23b9
 
 /-- The product is at most `m`. Since `m < 2^256`, it did not wrap. -/
 abbrev MulFits (a b m : Word) : Prop := a.val * b.val ≤ m.val
@@ -97,6 +105,22 @@ include ext
       (divCheckedResult (decide (b ≠ Word.zero)) (uintValue (a.umod b)))
       (divCheckedState (decide (b ≠ Word.zero)) h.evm) := by
   by_cases zero : b = Word.zero <;> solcore_run UintMod [divCheckedResult, divCheckedState, zero]
+
+@[solcore_law] theorem std_addmod_law (x y k : Word) (h : Heap) :
+    CallOutcome (applyFunction p StdAddmod.instantiation [] [uintValue x, uintValue y, uintValue k]) h
+      (guardedResult (decide (k ≠ Word.zero)) (uintValue (x.addMod y k)) addModWithZero)
+      (guardedState (decide (k ≠ Word.zero)) addModWithZero h.evm) := by
+  by_cases zero : k = Word.zero
+  · solcore_run StdAddmod [uint_constructed, zero, guardedResult, guardedState, addModWithZero]
+  · solcore_run StdAddmod [uint_constructed, zero, guardedResult, guardedState]
+
+@[solcore_law] theorem std_mulmod_law (x y k : Word) (h : Heap) :
+    CallOutcome (applyFunction p StdMulmod.instantiation [] [uintValue x, uintValue y, uintValue k]) h
+      (guardedResult (decide (k ≠ Word.zero)) (uintValue (x.mulMod y k)) mulModWithZero)
+      (guardedState (decide (k ≠ Word.zero)) mulModWithZero h.evm) := by
+  by_cases zero : k = Word.zero
+  · solcore_run StdMulmod [uint_constructed, zero, guardedResult, guardedState, mulModWithZero]
+  · solcore_run StdMulmod [uint_constructed, zero, guardedResult, guardedState]
 
 theorem uintMul_returns (a b : Word) (s : Evm.State) (ok : MulFits a b Word.maximum) :
     Returns p (UintMul.body p) [] [uintValue a, uintValue b] s (uintValue (a.mul b)) s := by

@@ -2,7 +2,7 @@ import StdProofs.MulDiv
 import StdProofs.Base.Words
 
 /-! Signed words: `signedInt`, the integer a word holds in two's complement (`BitVec.toInt`); the
-opcode wrappers `sdiv`, `smod`, `slt`, `sgt` and `sar`; std's checked signed arithmetic
+opcode wrappers `slt` and `sgt` (`sdiv`, `smod` and `sar` are in `Opcodes/Pure`); std's checked signed arithmetic
 `sAddChecked`, `sSubChecked`, `sMulChecked`, `sDivChecked` and `sModChecked` at any bounds; and
 `int256`'s constructor and `Typedef`. A checked sum or difference fits when the integers' result
 lies within the bounds (`SAddFits`, `SSubFits`); a product when `sMulChecked`'s own test passes
@@ -12,11 +12,8 @@ namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
-solcore_prepare Sol.Std.opcodes.sdiv.definition as SDivOp
-solcore_prepare Sol.Std.opcodes.smod.definition as SModOp
 solcore_prepare Sol.Std.opcodes.slt.definition as SltOp
 solcore_prepare Sol.Std.opcodes.sgt.definition as SgtOp
-solcore_prepare Sol.Std.opcodes.sar.definition as SarOp
 solcore_prepare Sol.Std.std.sAddChecked.definition as SAddChecked
 solcore_prepare Sol.Std.std.sSubChecked.definition as SSubChecked
 solcore_prepare Sol.Std.std.sMulChecked.definition as SMulChecked
@@ -118,21 +115,6 @@ theorem sMul_branch (a b lo hi : Word) (nonzero : ¬ a = Word.zero) :
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
-
-@[solcore_law] theorem sdiv_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p SDivOp.instantiation [] [.word a, .word b]) h
-      (.ok (.word (a.sdiv b))) h.evm := by
-  solcore_opcode SDivOp fuel 0 [Evm.sdiv]
-
-@[solcore_law] theorem smod_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p SModOp.instantiation [] [.word a, .word b]) h
-      (.ok (.word (a.smod b))) h.evm := by
-  solcore_opcode SModOp fuel 0 [Evm.smod]
-
-@[solcore_law] theorem sar_op (n x : Word) (h : Heap) :
-    CallOutcome (applyFunction p SarOp.instantiation [] [.word n, .word x]) h
-      (.ok (.word (x.shiftArithmeticRight n))) h.evm := by
-  solcore_opcode SarOp fuel 0 [Evm.sar]
 
 @[solcore_law] theorem sgt_op (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p SgtOp.instantiation [] [.word a, .word b]) h

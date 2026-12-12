@@ -1,31 +1,13 @@
 import StdProofs.Messages
 
-/-! Transient storage: the wrappers `tload` and `tstore` of `std.opcodes`, and how a run reads and
-orders their writes. A run keeps transient writes above storage writes and mapping hashes, and
-below a message's allocation, which stays on top as in `Messages`. -/
+/-! Transient storage: how a run reads and orders the writes of `std.opcodes`' `tstore` (its and
+`tload`'s laws are in `Opcodes/Storage`). A run keeps transient writes above storage writes and
+mapping hashes, and below a message's allocation, which stays on top as in `Messages`. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 open Tactic (stringAllocation)
-
-solcore_prepare Sol.Std.opcodes.tload.definition as Tload
-solcore_prepare Sol.Std.opcodes.tstore.definition as Tstore
-
-section
-variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
-include ext
-
-@[solcore_law] theorem tload_op (k : Word) (h : Heap) :
-    CallOutcome (applyFunction p Tload.instantiation [] [.word k]) h
-      (.ok (.word (h.evm.transient k))) h.evm := by
-  solcore_opcode Tload fuel 0 [Evm.tload]
-
-@[solcore_law] theorem tstore_op (k v : Word) (h : Heap) :
-    CallOutcome (applyFunction p Tstore.instantiation [] [.word k, .word v]) h
-      (.ok .unit) (Evm.tstore k v h.evm) := by
-  solcore_opcode Tstore fuel 0
-end
 
 /-! What a run reads after a transient write. -/
 

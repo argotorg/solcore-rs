@@ -10,20 +10,12 @@ body up to the loop, rewrites the loop by its law and runs on to the end. -/
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (discharge evidenceDictionary bound_of_at getElem_of_at set_at read_set write_set)
+open Tactic (bound_of_at getElem_of_at set_at read_set write_set)
 
-set_option quotPrecheck false
-local notation "wordEq" => discharge Sol.Std.std.«impl#Eq<word>».signature [] []
-local notation "wordOrd" => discharge Sol.Std.std.«impl#Ord<word>».signature [] [wordEq]
-solcore_prepare Sol.Std.std.lt.definition as WordLt at [.word] with evidenceDictionary [wordOrd, wordEq]
 solcore_prepare Sol.Std.std.clearStorageSlots.definition as Clear
 solcore_loop Clear as ClearLoop
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
-
-@[solcore_law] theorem wordLt_law (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p WordLt.instantiation WordLt.evidence [.word a, .word b]) h
-      (.ok (.bool (decide (a < b)))) h.evm := by solcore_run WordLt
 
 /-- Zero the next `n` slots, beginning at `start + i` modulo the word width. -/
 def clearFrom (start : Word) : Nat → Word → Evm.State → Evm.State

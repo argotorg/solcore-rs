@@ -314,95 +314,37 @@ end
 
 /-! `RValueIdxAccess` at a mapping, `m[key]` read: `readStorage` at the key's hash slot, after
 `hash2` wrote the slot and the key at 0 and 32. At keys `address`, `uint256` and `word`, and
-values `word`, `uint256` and `bool`; `m[key]`'s reference is `solcore_mapping`'s. -/
--- The reference, load and `LValueIdxAccess` laws at each pair (`AddressUintMap` is `Mapping`'s).
+values `word`, `uint256` and `bool`, each by `solcore_mapping … reading`. -/
+local notation "storeWord" => discharge Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] []
+local notation "storeUint" => discharge Sol.Std.std.«impl#CanStore<storage(uint256),uint256>».signature [] []
+local notation "storeBool" => discharge Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] []
 solcore_mapping addressTy wordTy using RepAddress.member RepAddress.encode as MapAddressWord
+  reading storeWord Value.word
 solcore_mapping addressTy boolTy using RepAddress.member RepAddress.encode as MapAddressBool
+  reading storeBool (fun w => Value.bool (decide (w ≠ Word.zero)))
 solcore_mapping uintTy wordTy using RepUint.member RepUint.encode as MapUintWord
+  reading storeWord Value.word
 solcore_mapping uintTy uintTy using RepUint.member RepUint.encode as MapUintUint
+  reading storeUint uintValue
 solcore_mapping uintTy boolTy using RepUint.member RepUint.encode as MapUintBool
+  reading storeBool (fun w => Value.bool (decide (w ≠ Word.zero)))
 solcore_mapping wordTy wordTy using RepWord.member RepWord.encode as MapWordWord
+  reading storeWord Value.word
 solcore_mapping wordTy uintTy using RepWord.member RepWord.encode as MapWordUint
+  reading storeUint uintValue
 solcore_mapping wordTy boolTy using RepWord.member RepWord.encode as MapWordBool
+  reading storeBool (fun w => Value.bool (decide (w ≠ Word.zero)))
 
+-- `Mapping`'s `AddressUintMap` is prepared before the storage read's law, so its read is here.
 solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapAddressWord.Rvalue at [addressTy, wordTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] [], RepAddress.member]
-solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapAddressUint.Rvalue at [addressTy, uintTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(uint256),uint256>».signature [] [], RepAddress.member]
-solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapAddressBool.Rvalue at [addressTy, boolTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] [], RepAddress.member]
-solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapUintWord.Rvalue at [uintTy, wordTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] [], RepUint.member]
-solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapUintUint.Rvalue at [uintTy, uintTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(uint256),uint256>».signature [] [], RepUint.member]
-solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapUintBool.Rvalue at [uintTy, boolTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] [], RepUint.member]
-solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapWordWord.Rvalue at [wordTy, wordTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] [], RepWord.member]
-solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapWordUint.Rvalue at [wordTy, uintTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(uint256),uint256>».signature [] [], RepWord.member]
-solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapWordBool.Rvalue at [wordTy, boolTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] [], RepWord.member]
+  as MapAddressUint.Rvalue at [addressTy, uintTy] with evidenceDictionary [storeUint, RepAddress.member]
 
-section
-variable {p : Program} (ext : Sol.Std.program.Extends p)
-include ext
-
-@[solcore_law] theorem MapAddressWord.Rvalue.law (m key : Word) (h : Heap) :
-    CallOutcome (invokeBody p (MapAddressWord.Rvalue.body p) MapAddressWord.Rvalue.evidence
-        [.product (storedAt (mapType addressTy wordTy) m) (addressValue key)]) h
-      (.ok (.word (h.evm.storage (mapSlot m key)))) (hashMemory m key h.evm) := by
-  solcore_run MapAddressWord.Rvalue
-
-@[solcore_law] theorem MapAddressUint.Rvalue.law (m key : Word) (h : Heap) :
+@[solcore_law] theorem MapAddressUint.Rvalue.law {p : Program} (ext : Sol.Std.program.Extends p)
+    (m key : Word) (h : Heap) :
     CallOutcome (invokeBody p (MapAddressUint.Rvalue.body p) MapAddressUint.Rvalue.evidence
         [.product (storedAt (mapType addressTy uintTy) m) (addressValue key)]) h
       (.ok (uintValue (h.evm.storage (mapSlot m key)))) (hashMemory m key h.evm) := by
   solcore_run MapAddressUint.Rvalue
-
-@[solcore_law] theorem MapAddressBool.Rvalue.law (m key : Word) (h : Heap) :
-    CallOutcome (invokeBody p (MapAddressBool.Rvalue.body p) MapAddressBool.Rvalue.evidence
-        [.product (storedAt (mapType addressTy boolTy) m) (addressValue key)]) h
-      (.ok (Value.bool (decide (h.evm.storage (mapSlot m key) ≠ Word.zero)))) (hashMemory m key h.evm) := by
-  solcore_run MapAddressBool.Rvalue
-
-@[solcore_law] theorem MapUintWord.Rvalue.law (m key : Word) (h : Heap) :
-    CallOutcome (invokeBody p (MapUintWord.Rvalue.body p) MapUintWord.Rvalue.evidence
-        [.product (storedAt (mapType uintTy wordTy) m) (uintValue key)]) h
-      (.ok (.word (h.evm.storage (mapSlot m key)))) (hashMemory m key h.evm) := by
-  solcore_run MapUintWord.Rvalue
-
-@[solcore_law] theorem MapUintUint.Rvalue.law (m key : Word) (h : Heap) :
-    CallOutcome (invokeBody p (MapUintUint.Rvalue.body p) MapUintUint.Rvalue.evidence
-        [.product (storedAt (mapType uintTy uintTy) m) (uintValue key)]) h
-      (.ok (uintValue (h.evm.storage (mapSlot m key)))) (hashMemory m key h.evm) := by
-  solcore_run MapUintUint.Rvalue
-
-@[solcore_law] theorem MapUintBool.Rvalue.law (m key : Word) (h : Heap) :
-    CallOutcome (invokeBody p (MapUintBool.Rvalue.body p) MapUintBool.Rvalue.evidence
-        [.product (storedAt (mapType uintTy boolTy) m) (uintValue key)]) h
-      (.ok (Value.bool (decide (h.evm.storage (mapSlot m key) ≠ Word.zero)))) (hashMemory m key h.evm) := by
-  solcore_run MapUintBool.Rvalue
-
-@[solcore_law] theorem MapWordWord.Rvalue.law (m key : Word) (h : Heap) :
-    CallOutcome (invokeBody p (MapWordWord.Rvalue.body p) MapWordWord.Rvalue.evidence
-        [.product (storedAt (mapType wordTy wordTy) m) (Value.word key)]) h
-      (.ok (.word (h.evm.storage (mapSlot m key)))) (hashMemory m key h.evm) := by
-  solcore_run MapWordWord.Rvalue
-
-@[solcore_law] theorem MapWordUint.Rvalue.law (m key : Word) (h : Heap) :
-    CallOutcome (invokeBody p (MapWordUint.Rvalue.body p) MapWordUint.Rvalue.evidence
-        [.product (storedAt (mapType wordTy uintTy) m) (Value.word key)]) h
-      (.ok (uintValue (h.evm.storage (mapSlot m key)))) (hashMemory m key h.evm) := by
-  solcore_run MapWordUint.Rvalue
-
-@[solcore_law] theorem MapWordBool.Rvalue.law (m key : Word) (h : Heap) :
-    CallOutcome (invokeBody p (MapWordBool.Rvalue.body p) MapWordBool.Rvalue.evidence
-        [.product (storedAt (mapType wordTy boolTy) m) (Value.word key)]) h
-      (.ok (Value.bool (decide (h.evm.storage (mapSlot m key) ≠ Word.zero)))) (hashMemory m key h.evm) := by
-  solcore_run MapWordBool.Rvalue
-end
-
 
 /-! The word helpers' laws before plan V, now `WordHelpers`' registered ones; kept until V10. -/
 

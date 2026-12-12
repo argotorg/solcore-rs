@@ -2,7 +2,8 @@ import SolStd.Std
 import Solcore.Prove.Tactic.Opcode
 
 /-! The word wrappers of `std.opcodes`: each gives a `Word` function of its arguments and leaves the
-state, by `solcore_opcode`. `lt` and `xor` are in `Opcodes/Compare`. -/
+state, by `solcore_opcode`. A comparison (`eq_op`, `gt_op`, `lt_op`) gives `flagWord` of its
+result, which `toBool_flag`, `flag_eq_zero`, `or_flags` and `and_flags` read back. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -27,6 +28,27 @@ solcore_prepare Sol.Std.opcodes.mulmod.definition as OpMulmod
 solcore_prepare Sol.Std.opcodes.exp.definition as OpExp
 solcore_prepare Sol.Std.opcodes.byte.definition as OpByte
 solcore_prepare Sol.Std.opcodes.clz.definition as OpClz
+solcore_prepare Sol.Std.opcodes.lt.definition as OpLt
+solcore_prepare Sol.Std.opcodes.xor.definition as OpXor
+solcore_prepare Sol.Std.opcodes.sdiv.definition as SDivOp
+solcore_prepare Sol.Std.opcodes.smod.definition as SModOp
+solcore_prepare Sol.Std.opcodes.sar.definition as SarOp
+
+/-- The word an EVM comparison gives: 1 for true, 0 for false. -/
+def flagWord (b : Bool) : Word := if b then Word.ofNatModulo 1 else Word.zero
+
+@[solcore_eval] theorem toBool_flag (b : Bool) : decide (flagWord b ≠ Word.zero) = b := by
+  cases b <;> decide
+
+@[solcore_eval] theorem flag_eq_zero (b : Bool) : decide (flagWord b = Word.zero) = !b := by
+  cases b <;> decide
+
+@[solcore_eval] theorem or_flags (a b : Bool) :
+    (flagWord a).bitOr (flagWord b) = flagWord (a || b) := by cases a <;> cases b <;> rfl
+
+/-- `and` of two flags is the flag of both. -/
+@[solcore_eval] theorem and_flags (a b : Bool) :
+    (flagWord a).bitAnd (flagWord b) = flagWord (a && b) := by cases a <;> cases b <;> rfl
 
 namespace OpcodeLaw
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
@@ -132,6 +154,59 @@ include ext
     CallOutcome (applyFunction p OpClz.instantiation [] [.word a]) h
       (.ok (.word a.clz)) h.evm := by
   solcore_opcode OpClz fuel 0 [Evm.clz]
+
+@[solcore_law] theorem eq_op (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p Eq.instantiation [] [.word a, .word b]) h
+      (.ok (.word (flagWord (decide (a = b))))) h.evm := by
+  have run := OpcodeLaw.eq ext a b h
+  change CallOutcome (applyFunction p Eq.instantiation [] [.word a, .word b]) h
+    (.ok (.word (flagWord (a == b)))) h.evm at run
+  simpa only [Bool.beq_eq_decide_eq] using run
+
+@[solcore_law] theorem gt_op (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p Gt.instantiation [] [.word a, .word b]) h
+      (.ok (.word (flagWord (decide (a > b))))) h.evm := OpcodeLaw.gt ext a b h
+
+@[solcore_law] theorem or_op (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p Or.instantiation [] [.word a, .word b]) h
+      (.ok (.word (a.bitOr b))) h.evm := OpcodeLaw.bitOr ext a b h
+
+@[solcore_law] theorem not_op (a : Word) (h : Heap) :
+    CallOutcome (applyFunction p Not.instantiation [] [.word a]) h
+      (.ok (.word a.bitNot)) h.evm := OpcodeLaw.bitNot ext a h
+
+@[solcore_law] theorem shl_op (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p Shl.instantiation [] [.word a, .word b]) h
+      (.ok (.word (b.shiftLeft a))) h.evm := OpcodeLaw.shl ext a b h
+
+@[solcore_law] theorem sub_op (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p Sub.instantiation [] [.word a, .word b]) h
+      (.ok (.word (a.sub b))) h.evm := OpcodeLaw.sub ext a b h
+
+@[solcore_law] theorem sdiv_op (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p SDivOp.instantiation [] [.word a, .word b]) h
+      (.ok (.word (a.sdiv b))) h.evm := by
+  solcore_opcode SDivOp fuel 0 [Evm.sdiv]
+
+@[solcore_law] theorem smod_op (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p SModOp.instantiation [] [.word a, .word b]) h
+      (.ok (.word (a.smod b))) h.evm := by
+  solcore_opcode SModOp fuel 0 [Evm.smod]
+
+@[solcore_law] theorem sar_op (n x : Word) (h : Heap) :
+    CallOutcome (applyFunction p SarOp.instantiation [] [.word n, .word x]) h
+      (.ok (.word (x.shiftArithmeticRight n))) h.evm := by
+  solcore_opcode SarOp fuel 0 [Evm.sar]
+
+@[solcore_law] theorem lt_op (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p OpLt.instantiation [] [.word a, .word b]) h
+      (.ok (.word (flagWord (decide (a < b))))) h.evm := by
+  solcore_opcode OpLt fuel 0 [Evm.lt]
+
+@[solcore_law] theorem xor_op (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p OpXor.instantiation [] [.word a, .word b]) h
+      (.ok (.word (a.bitXor b))) h.evm := by
+  solcore_opcode OpXor fuel 0 [Evm.xor]
 end
 
 end Solcore.Prove.StdLaws

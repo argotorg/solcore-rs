@@ -6,7 +6,6 @@ import StdProofs.Opcodes.Pure
 import StdProofs.Opcodes.Storage
 import StdProofs.Opcodes.Memory
 import StdProofs.Opcodes.Env
-import StdProofs.Opcodes.Compare
 import StdProofs.Opcodes.Calls
 import StdProofs.Values
 import StdProofs.MappingHash
@@ -25,6 +24,7 @@ import StdProofs.Conversion
 import StdProofs.SignedBasics
 import StdProofs.Signed
 import StdProofs.Unsigned
+import StdProofs.Widths
 import StdProofs.WordHelpers
 import StdProofs.Orders
 import StdProofs.PairOrder

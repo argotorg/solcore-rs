@@ -38,7 +38,7 @@ def abcGrown (s : Evm.State) : Evm.State := grow (abcState s) ((freePtr s).val +
 
 /-- The call a precompile hash makes on "abc". -/
 def abcCall (target : Word) (s : Evm.State) : Evm.CallArgs :=
-  hashCall target ((freePtr s).add (Word.ofNatModulo 32)) (Word.ofNatModulo 3) (abcGrown s)
+  precompileCall target ((freePtr s).add (Word.ofNatModulo 32)) (Word.ofNatModulo 3) (abcGrown s)
 
 /-- The word the precompile's call returns (zero when it fails). -/
 def abcAnswer (target : Word) (s : Evm.State) : Word :=

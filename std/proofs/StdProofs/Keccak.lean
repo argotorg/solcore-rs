@@ -21,6 +21,20 @@ solcore_prepare Sol.Std.std.«impl#Mod<word>».mod.definition as WordMod
 def hashWordMemory (x : Word) (s : Evm.State) : Evm.State :=
   { s with memory := Evm.writeWord s.memory 0 x, memorySize := max s.memorySize 32 }
 
+@[solcore_eval] theorem storage_hashWordMemory (x : Word) (s : Evm.State) :
+    (hashWordMemory x s).storage = s.storage := rfl
+
+@[solcore_eval] theorem caller_hashWordMemory (x : Word) (s : Evm.State) :
+    Evm.caller (hashWordMemory x s) = Evm.caller s := rfl
+
+@[solcore_eval] theorem freePtr_hashWordMemory (x : Word) (s : Evm.State) :
+    freePtr (hashWordMemory x s) = freePtr s :=
+  Evm.readWord_writeWord_disjoint _ 64 0 x (Or.inr (by decide))
+
+instance Allocated.hashWordMemory {s t : Evm.State} {c : Nat} [at_ : Allocated s t c] (x : Word) :
+    Allocated (hashWordMemory x s) t c :=
+  ⟨(freePtr_hashWordMemory x s).trans at_.ptr⟩
+
 /-- The ERC-7201 slot of a namespace id's bytes:
 `keccak256(abi.encode(uint256(keccak256(id)) - 1)) & ~bytes32(uint256(0xff))`. -/
 def erc7201Slot (id : Evm.Bytes) : Word :=

@@ -2,8 +2,8 @@ import StdProofs.Arithmetic
 import StdProofs.Generic
 import Solcore.Prove.Tactic.Trace
 
-/-! Small bodies next to existing laws: `gt` at `uint256` and `word`, `maxVal` and `Num.toWord` at
-`uint256`, `assert`, `revertEmpty`, and `fst` and `snd` at every admitted pair of types. -/
+/-! Small bodies next to existing laws: `maxVal` and `Num.toWord` at `uint256`, `assert`,
+`revertEmpty`, and `fst` and `snd` at every admitted pair of types. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -12,16 +12,12 @@ open Core (Word)
 local notation "Uint" => TypeSystem.Ty.nominal Sol.Std.std.uint256.id []
 local notation "eqUint" => discharge Sol.Std.std.«impl#Eq<uint256>».signature [] []
 local notation "ordUint" => discharge Sol.Std.std.«impl#Ord<uint256>».signature [] [eqUint]
-local notation "eqWord" => discharge Sol.Std.std.«impl#Eq<word>».signature [] []
-local notation "ordWord" => discharge Sol.Std.std.«impl#Ord<word>».signature [] [eqWord]
 local notation "boundedUint" => discharge Sol.Std.std.«impl#Bounded<uint256>».signature [] []
 -- `Num`'s superclass evidence at `uint256`, as `Arithmetic` gives it for `NumAdd`.
 local notation "numSupers" => [discharge Sol.Std.std.«impl#Add<uint256>».signature [] [],
   discharge Sol.Std.std.«impl#Sub<uint256>».signature [] [], boundedUint, eqUint, ordUint,
   discharge Sol.Std.std.«impl#Typedef<uint256,word>».signature [] []]
 
-solcore_prepare Sol.Std.std.gt.definition as StdGtUint at [Uint] with evidenceDictionary [ordUint, eqUint]
-solcore_prepare Sol.Std.std.gt.definition as StdGtWord at [.word] with evidenceDictionary [ordWord, eqWord]
 solcore_prepare Sol.Std.std.maxVal.definition as MaxValUint at [Uint] with evidenceDictionary [boundedUint]
 solcore_prepare Sol.Std.std.«impl#Num<$0>».toWord.definition as NumToWord at [Uint]
   with evidenceDictionary (numSupers ++ numSupers ++ numSupers)
@@ -31,16 +27,6 @@ solcore_prepare Sol.Std.std.revertEmpty.definition as RevertEmpty
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
-
-@[solcore_law] theorem stdGtUint_law (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p StdGtUint.instantiation StdGtUint.evidence [uintValue a, uintValue b]) h
-      (.ok (.bool (decide (a > b)))) h.evm := by
-  solcore_run StdGtUint
-
-@[solcore_law] theorem stdGtWord_law (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p StdGtWord.instantiation StdGtWord.evidence [.word a, .word b]) h
-      (.ok (.bool (decide (a > b)))) h.evm := by
-  solcore_run StdGtWord
 
 @[solcore_law] theorem maxValUint_law (h : Heap) :
     CallOutcome (applyFunction p MaxValUint.instantiation MaxValUint.evidence []) h

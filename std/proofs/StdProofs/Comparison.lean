@@ -2,10 +2,9 @@ import StdProofs.Scalar
 import StdProofs.Pure
 import StdProofs.Base.AtEntry
 
-/-! Comparison: the flag an EVM comparison gives (`flagWord`, with `and_flags` and `or_flags`) and
-the wrapper laws in that form (`eq_op` to `sub_op`); `==`, `!=`, `>`, `>=`, `<=` at `word`,
-`uint256` and `address`, and `<` at `uint256`; `maxWord`, `minWord`; and `frombool`, which writes
-a flag. -/
+/-! Comparison: `==`, `!=`, `>`, `>=`, `<=` at `word`,
+`uint256` and `address`, `<` at `uint256` and `word`, and `std.gt` at `uint256` and `word`;
+`maxWord`, `minWord`; and `frombool`, which writes a flag. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -15,6 +14,7 @@ set_option quotPrecheck false
 local notation "eqUint" => discharge Sol.Std.std.«impl#Eq<uint256>».signature [] []
 local notation "ordUint" => discharge Sol.Std.std.«impl#Ord<uint256>».signature [] [eqUint]
 local notation "eqWord" => discharge Sol.Std.std.«impl#Eq<word>».signature [] []
+local notation "ordWord" => discharge Sol.Std.std.«impl#Ord<word>».signature [] [eqWord]
 local notation "eqAddress" => discharge Sol.Std.std.«impl#Eq<address>».signature [] []
 
 solcore_prepare Sol.Std.std.ge.definition as Ge at [uintTy]
@@ -23,6 +23,9 @@ solcore_prepare Sol.Std.std.le.definition as Le at [uintTy]
   with evidenceDictionary [ordUint, eqUint]
 solcore_prepare Sol.Std.std.lt.definition as LtUint at [uintTy]
   with evidenceDictionary [ordUint, eqUint]
+solcore_prepare Sol.Std.std.lt.definition as WordLt at [.word] with evidenceDictionary [ordWord, eqWord]
+solcore_prepare Sol.Std.std.gt.definition as StdGtUint at [uintTy] with evidenceDictionary [ordUint, eqUint]
+solcore_prepare Sol.Std.std.gt.definition as StdGtWord at [.word] with evidenceDictionary [ordWord, eqWord]
 solcore_prepare Sol.Std.std.«impl#Ord<uint256>».gt.definition as UintGt
   with evidenceDictionary [eqUint, eqUint]
 solcore_prepare Sol.Std.std.«impl#Ord<word>».gt.definition as WordGt
@@ -41,52 +44,9 @@ solcore_prepare Sol.Std.std.maxWord.definition as MaxWord
 solcore_prepare Sol.Std.std.minWord.definition as MinWord
 solcore_prepare Sol.Std.std.frombool.definition as FromBool
 
-def flagWord (b : Bool) : Word := if b then Word.ofNatModulo 1 else Word.zero
-
-@[solcore_eval] theorem toBool_flag (b : Bool) : decide (flagWord b ≠ Word.zero) = b := by
-  cases b <;> decide
-
-@[solcore_eval] theorem flag_eq_zero (b : Bool) : decide (flagWord b = Word.zero) = !b := by
-  cases b <;> decide
-
-@[solcore_eval] theorem or_flags (a b : Bool) :
-    (flagWord a).bitOr (flagWord b) = flagWord (a || b) := by cases a <;> cases b <;> rfl
-
-/-- `and` of two flags is the flag of both. -/
-@[solcore_eval] theorem and_flags (a b : Bool) :
-    (flagWord a).bitAnd (flagWord b) = flagWord (a && b) := by cases a <;> cases b <;> rfl
-
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
-
-@[solcore_law] theorem eq_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Eq.instantiation [] [.word a, .word b]) h
-      (.ok (.word (flagWord (decide (a = b))))) h.evm := by
-  have run := OpcodeLaw.eq ext a b h
-  change CallOutcome (applyFunction p Eq.instantiation [] [.word a, .word b]) h
-    (.ok (.word (flagWord (a == b)))) h.evm at run
-  simpa only [Bool.beq_eq_decide_eq] using run
-
-@[solcore_law] theorem gt_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Gt.instantiation [] [.word a, .word b]) h
-      (.ok (.word (flagWord (decide (a > b))))) h.evm := OpcodeLaw.gt ext a b h
-
-@[solcore_law] theorem or_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Or.instantiation [] [.word a, .word b]) h
-      (.ok (.word (a.bitOr b))) h.evm := OpcodeLaw.bitOr ext a b h
-
-@[solcore_law] theorem not_op (a : Word) (h : Heap) :
-    CallOutcome (applyFunction p Not.instantiation [] [.word a]) h
-      (.ok (.word a.bitNot)) h.evm := OpcodeLaw.bitNot ext a h
-
-@[solcore_law] theorem shl_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Shl.instantiation [] [.word a, .word b]) h
-      (.ok (.word (b.shiftLeft a))) h.evm := OpcodeLaw.shl ext a b h
-
-@[solcore_law] theorem sub_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p Sub.instantiation [] [.word a, .word b]) h
-      (.ok (.word (a.sub b))) h.evm := OpcodeLaw.sub ext a b h
 
 @[solcore_law] theorem eqWord_law (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p EqWord.instantiation [] [.word a, .word b]) h
@@ -137,6 +97,21 @@ include ext
     CallOutcome (applyFunction p LtUint.instantiation LtUint.evidence [uintValue a, uintValue b]) h
       (.ok (.bool (decide (a < b)))) h.evm := by
   solcore_run LtUint
+
+@[solcore_law] theorem wordLt_law (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p WordLt.instantiation WordLt.evidence [.word a, .word b]) h
+      (.ok (.bool (decide (a < b)))) h.evm := by
+  solcore_run WordLt
+
+@[solcore_law] theorem stdGtUint_law (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p StdGtUint.instantiation StdGtUint.evidence [uintValue a, uintValue b]) h
+      (.ok (.bool (decide (a > b)))) h.evm := by
+  solcore_run StdGtUint
+
+@[solcore_law] theorem stdGtWord_law (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p StdGtWord.instantiation StdGtWord.evidence [.word a, .word b]) h
+      (.ok (.bool (decide (a > b)))) h.evm := by
+  solcore_run StdGtWord
 
 @[solcore_law] theorem neUint_law (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p NeUint.instantiation NeUint.evidence [uintValue a, uintValue b]) h
