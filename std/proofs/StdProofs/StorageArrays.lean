@@ -5,19 +5,31 @@ import StdProofs.Storage
 import StdProofs.Mapping
 import StdProofs.StorageGeneric
 import StdProofs.Calls
+import StdProofs.WordHelpers
+import Solcore.Prove.Project.Entry.Prepare
 
 /-! Storage arrays (`storage<array<t>>`): the length at the array's slot, the elements from the
-keccak of the slot (`arrayData`), and the generic bodies over them. `solcore_storage_array at T as
-N with S` proves, at an element type `T` of one slot whose size package is `S`, the laws of
-`StorageSize<array<T>>`, `Length`, `storageArrayOffset`, `storageArrayElement`, `setLength`, `pop`
-and `LValueIdxAccess` at a `uint256` and a `word` index. `solcore_storage_array_values` adds, at a
-leaf `T` given its storage evidence and how its value is written and read, `push`,
-`RValueIdxAccess`, `readStorage` and the array reference's `CanStore.load`. -/
+keccak of the slot (`arrayData`), and the generic bodies over them.
+
+- `solcore_storage_array at T as N with S` proves, at an element type `T` of one slot whose size
+  package is `S`, the laws of `StorageSize<array<T>>`, `Length`, `storageArrayOffset`,
+  `storageArrayElement`, `setLength`, `pop` and `LValueIdxAccess` at a `uint256` and a `word` index.
+- `solcore_storage_array_values "t" at T as N with S` proves the laws of the array reference's
+  `CanStore.load`, and, given how an element is written and read, of `push`, `RValueIdxAccess` at a
+  `uint256` index and `readStorage`.
+- `solcore_index_run` runs a body that checks an index against a length, which reverts with
+  `Panic(0x32)` out of bounds.
+
+An `address` element's read checks its word (`address(w)`), so `RValueIdxAccess` and `readStorage`
+at `address` are written out; so are `push` and `RValueIdxAccess` at `string` and `bytes`
+(`StorageBytes`). The file ends with `RValueIdxAccess` at a mapping. -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Meta Elab Command
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+open StdTypes
+open Project.Entry (field)
 
 -- `array<t>` as a source type.
 solcore_data arrayType : TypeSystem.Ty → TypeSystem.Ty := fun t =>
@@ -58,39 +70,24 @@ theorem offset_one_fits (i : Word) : ¬ (Word.maximum.udiv (Word.ofNatModulo 1) 
   have : Word.maximum.udiv (Word.ofNatModulo 1) = Word.maximum := by decide
   rw [this]; exact Fin.not_lt.mpr (atMostMax i)
 
--- The word helpers `storageArrayOffset` and the index check call. Their registered laws are
--- lane Q's; these unregistered ones are passed as facts.
-solcore_prepare Sol.Std.std.«impl#Div<word>».div.definition as ArrayWordDiv
-solcore_prepare Sol.Std.std.mulWord.definition as ArrayMulWord
-solcore_prepare Sol.Std.std.«impl#Mul<word>».mul.definition as ArrayWordMul
-solcore_prepare Sol.Std.std.out_of_bounds.definition as ArrayOutOfBounds
+/-- `solcore_index_run N [facts] at i < n` runs `N`, a body that checks the index `i` against the
+length `n` before it reads: when `i < n`, `solcore_run N` with `facts`; else `out_of_bounds()`
+reverts with `Panic(0x32)`. The goal states the outcome by `panicUnless` and `panicStateUnless`, or
+by an `if` on the check. -/
+syntax "solcore_index_run " ident (" [" Parser.Tactic.simpLemma,* "]")? " at " term : tactic
 
-section
-variable {p : Program} (ext : Sol.Std.program.Extends p)
-include ext
-
-theorem arrayWordDiv_law (a b : Word) (h : Heap) :
-    CallOutcome (invokeBody p (ArrayWordDiv.body p) [] [.word a, .word b]) h (.ok (.word (a.udiv b))) h.evm := by
-  solcore_run ArrayWordDiv
-
-theorem arrayMulWord_law (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p ArrayMulWord.instantiation [] [.word a, .word b]) h
-      (.ok (.word (a.mul b))) h.evm := by
-  solcore_run ArrayMulWord
-
-theorem arrayWordMul_law (a b : Word) (h : Heap) :
-    CallOutcome (invokeBody p (ArrayWordMul.body p) [] [.word a, .word b]) h (.ok (.word (a.mul b))) h.evm := by
-  have := arrayMulWord_law ext
-  solcore_run ArrayWordMul
-
-theorem arrayOutOfBounds_law (h : Heap) :
-    CallOutcome (applyFunction p ArrayOutOfBounds.instantiation [] []) h
-      (.error (.fault (.halted (.revert (panicBytes (Word.ofNatModulo 0x32))))))
-      (panicState (Word.ofNatModulo 0x32) h.evm) := by
-  solcore_run ArrayOutOfBounds
-end
-
-private def child (label : Ident) (field : Name) : Ident := mkIdentFrom label (label.getId ++ field)
+macro_rules
+  | `(tactic| solcore_index_run $N:ident $[[$facts,*]]? at $check) => do
+    let `($i < $n) := check | Macro.throwErrorAt check "expected an index check `i < n`"
+    let inBounds ← match facts with
+      | none => `(tactic| solcore_run $N:ident [panicUnless, panicStateUnless, inside, ge])
+      | some facts => `(tactic| solcore_run $N:ident [panicUnless, panicStateUnless, inside, ge, $facts,*])
+    `(tactic| (
+      by_cases inside : $i < $n
+      · have ge : ¬ ($n ≤ $i) := Fin.not_le.mpr inside
+        $inBounds:tactic
+      · have ge : $n ≤ $i := Fin.not_lt.mp inside
+        solcore_run $N:ident [panicUnless, panicStateUnless, boundsCode, inside, ge]))
 
 /-- Laws of a storage array of `T`, an element of one slot whose size package is `S` (as
 `layoutFor` or `SizeWord` names it):
@@ -109,12 +106,12 @@ elab_rules : command
   | `(solcore_storage_array at $T as $N with $S) => do
     let T ← typeSyntax T
     let base := mkIdent ``Sol.Std.program
-    let size ← `($(child S `layout).member)
+    let size ← `($(field S `layout).member)
     let arr ← `(arrayType $T)
-    elabCommand (← `(solcore_storage_rep at $arr as $(child N `Rep)))
+    elabCommand (← `(solcore_storage_rep at $arr as $(field N `Rep)))
     let prep (def_ : Name) (label : Name) (types : Term) (ev : Option Term) : CommandElabM Unit := do
       let dict ← ev.mapM fun e => `(evidenceDictionary $e)
-      elabCommand (← `(solcore_prepare $(mkIdent def_):ident as $(child N label) in $base at $types $[with $dict]?))
+      elabCommand (← `(solcore_prepare $(mkIdent def_):ident as $(field N label) in $base at $types $[with $dict]?))
     let one ← `([$T])
     prep `Sol.Std.std.«impl#StorageSize<array($0)>».size.definition `Size one none
     prep `Sol.Std.std.«impl#Length<storage(array($0))>».length.definition `Length one none
@@ -124,8 +121,7 @@ elab_rules : command
     prep `Sol.Std.std.«impl#Array<storage(array($0))>».pop.definition `Pop one (some (← `([$size])))
     let lval := `Sol.Std.std.«impl#LValueIdxAccess<(storage(array($0)),$1),storage($0)>».lookup.definition
     prep lval `Lvalue (← `([$T, uintTy])) (some (← `([RepUint.member, $size])))
-    prep lval `LvalueWord (← `([$T, TypeSystem.Ty.constructor (.builtin .word)]))
-      (some (← `([RepWord.member, $size])))
+    prep lval `LvalueWord (← `([$T, TypeSystem.Ty.constructor (.builtin .word)])) (some (← `([RepWord.member, $size])))
     let p := mkIdent `p
     let ext := mkIdent `ext
     let k := mkIdent `k
@@ -137,42 +133,120 @@ elab_rules : command
         CommandElabM Unit := do
       let bs ← xs.mapM fun x => `(bracketedBinder| ($x : Word))
       let vs ← ys.mapM fun y => `(bracketedBinder| ($y : Value))
-      elabCommand (← `(@[solcore_law] theorem $(child (child N label) `law) {$p : Program}
+      elabCommand (← `(@[solcore_law] theorem $(field (field N label) `law) {$p : Program}
           ($ext : Program.Extends $base $p) $bs* $vs* ($h : Heap) : $stmt := by $tac:tactic))
-    let body (label : Name) : CommandElabM Term := `($(child (child N label) `body) $p)
-    let ev (label : Name) : Ident := child (child N label) `evidence
-    let inst (label : Name) : Ident := child (child N label) `instantiation
+    let body (label : Name) : CommandElabM Term := `($(field (field N label) `body) $p)
+    let ev (label : Name) : Ident := field (field N label) `evidence
+    let inst (label : Name) : Ident := field (field N label) `instantiation
     let ref ← `(storedAt $arr)
     law `Size #[] #[proxy] (← `(CallOutcome (invokeBody $p $(← body `Size) [] [$proxy]) $h
-        (.ok (.word (Word.ofNatModulo 1))) ($h).evm)) (← `(tactic| solcore_run $(child N `Size):ident))
+        (.ok (.word (Word.ofNatModulo 1))) ($h).evm)) (← `(tactic| solcore_run $(field N `Size):ident))
     law `Length #[k] #[] (← `(CallOutcome (invokeBody $p $(← body `Length) [] [$ref $k]) $h
-        (.ok (uintValue (($h).evm.storage $k))) ($h).evm)) (← `(tactic| solcore_run $(child N `Length):ident))
+        (.ok (uintValue (($h).evm.storage $k))) ($h).evm)) (← `(tactic| solcore_run $(field N `Length):ident))
     law `Offset #[i] #[proxy] (← `(CallOutcome (applyFunction $p $(inst `Offset) $(ev `Offset) [.word $i, $proxy]) $h
         (.ok (.word $i)) ($h).evm))
-      (← `(tactic| (have hdiv := arrayWordDiv_law $ext; have hmul := arrayWordMul_law $ext; solcore_run $(child N `Offset):ident [one_ne_zero_word, offset_one_fits, word_mul_one])))
+      (← `(tactic| solcore_run $(field N `Offset):ident [one_ne_zero_word, offset_one_fits, word_mul_one]))
     law `Element #[k, i] #[] (← `(CallOutcome (applyFunction $p $(inst `Element) $(ev `Element) [$ref $k, .word $i]) $h
           (.ok (storedAt $T ((arrayData $k).add $i))) (hashWordMemory $k ($h).evm)))
-      (← `(tactic| solcore_run $(child N `Element):ident [arrayData]))
+      (← `(tactic| solcore_run $(field N `Element):ident [arrayData]))
     law `SetLength #[k, n] #[] (← `(CallOutcome (invokeBody $p $(← body `SetLength) $(ev `SetLength) [$ref $k, uintValue $n]) $h
           (.ok .unit) (resizeState $k $n ($h).evm)))
-      (← `(tactic| (by_cases less : $n < ($h).evm.storage $k <;> solcore_run $(child N `SetLength):ident [resizeState, arrayData, less])))
+      (← `(tactic| (by_cases less : $n < ($h).evm.storage $k <;> solcore_run $(field N `SetLength):ident [resizeState, arrayData, less])))
     law `Pop #[k] #[] (← `(let ok := decide (($h).evm.storage $k ≠ Word.zero)
         CallOutcome (invokeBody $p $(← body `Pop) $(ev `Pop) [$ref $k]) $h
           (panicUnless ok (Word.ofNatModulo 0x31) .unit)
           (panicStateUnless ok (Word.ofNatModulo 0x31) ($h).evm
             (resizeState $k ((($h).evm.storage $k).sub (Word.ofNatModulo 1)) ($h).evm))))
-      (← `(tactic| (dsimp only; by_cases zero : ($h).evm.storage $k = Word.zero <;> solcore_run $(child N `Pop):ident [panicUnless, panicStateUnless, zero, uint_constructed])))
+      (← `(tactic| (dsimp only; by_cases zero : ($h).evm.storage $k = Word.zero <;> solcore_run $(field N `Pop):ident [panicUnless, panicStateUnless, zero, uint_constructed])))
     for (label, index) in [(`Lvalue, ← `(uintValue)), (`LvalueWord, ← `(Value.word))] do
       law label #[k, i] #[] (← `(let ok := decide ($i < ($h).evm.storage $k)
           CallOutcome (invokeBody $p $(← body label) $(ev label) [.product ($ref $k) ($index $i)]) $h
             (panicUnless ok (Word.ofNatModulo 0x32) (storedAt $T ((arrayData $k).add $i)))
             (panicStateUnless ok (Word.ofNatModulo 0x32) ($h).evm (hashWordMemory $k ($h).evm))))
-        (← `(tactic| (dsimp only; by_cases inside : $i < ($h).evm.storage $k <;> first | (have ge : ¬ (($h).evm.storage $k ≤ $i) := Fin.not_le.mpr inside; solcore_run $(child N label):ident [panicUnless, panicStateUnless, inside, ge]) | (have ge : ($h).evm.storage $k ≤ $i := Fin.not_lt.mp inside; have hoob := arrayOutOfBounds_law $ext; solcore_run $(child N label):ident [panicUnless, panicStateUnless, inside, ge]))))
+        (← `(tactic| (dsimp only; solcore_index_run $(field N label):ident at $i < ($h).evm.storage $k)))
+
+/-- Laws of the values of a storage array of `T` (std's spelling `"t"`), whose arrays
+`solcore_storage_array at T as N with S` named:
+- `N.Load.law`, when std has `StorageCopy<t>` (not at `bool`): loading a `storage<array<T>>` field
+  gives its reference;
+- with `push (x : X) => (v, w)`, `N.Push.law`: `push` of the value `v` is `Panic(0x41)` at the
+  largest length, else the length grows by one and the word `w` goes to the new element
+  (`pushState`);
+- with `reads w => r`, `N.Rvalue.law`: `arr[i]` at a `uint256` index is `Panic(0x32)` unless `i` is
+  below the length, else the value `r` of the element's word `w`; and `N.Read.law`:
+  `readStorage(storage(k))` is the value `r` of slot `k`'s word. -/
+syntax "solcore_storage_array_values " str " at " term " as " ident " with " ident
+    (&" push " "(" ident " : " term ")" " => " "(" term ", " term ")")?
+    (&" reads " ident " => " term)? : command
+
+/-- The member `member` of the impl `impl` of the module `module`, `impl` as std spells it
+(`"CanWrite<storage(bool),bool>"`): `module.«impl#impl».member`. -/
+def implIdent (module : Name) (impl : String) (member : Name) : Ident :=
+  mkIdent (module ++ Name.mkSimple s!"impl#{impl}" ++ member)
+
+elab_rules : command
+  | `(solcore_storage_array_values $t:str at $T as $N with $S
+        $[push ($x : $X) => ($v, $w)]? $[reads $r => $read]?) => do
+    let t := t.getString
+    let T ← typeSyntax T
+    let base := mkIdent ``Sol.Std.program
+    let size ← `($(field S `layout).member)
+    let member (impl : String) : CommandElabM Term := `(discharge $(implIdent `Sol.Std.std impl `signature) [] [])
+    let canWrite ← member s!"CanWrite<storage({t}),{t}>"
+    let canStore ← member s!"CanStore<storage({t}),{t}>"
+    let copy ← member s!"StorageCopy<{t}>"
+    let prep (def_ : Name) (label : Name) (types : Term) (ev : Term) : CommandElabM Unit := do
+      elabCommand (← `(solcore_prepare $(mkIdent def_):ident as $(field N label) in $base at $types
+        with evidenceDictionary $ev))
+    let p := mkIdent `p
+    let ext := mkIdent `ext
+    let k := mkIdent `k
+    let i := mkIdent `i
+    let h := mkIdent `h
+    let law (label : Name) (binders : Array (TSyntax ``Parser.Term.bracketedBinder)) (stmt : Term)
+        (tac : TSyntax `tactic) : CommandElabM Unit := do
+      elabCommand (← `(@[solcore_law] theorem $(field (field N label) `law) {$p : Program}
+          ($ext : Program.Extends $base $p) $binders* ($h : Heap) : $stmt := by $tac:tactic))
+    let body (label : Name) : Term := Syntax.mkApp (field (field N label) `body) #[p]
+    let ev (label : Name) : Ident := field (field N label) `evidence
+    let arr ← `(storedAt (arrayType $T) $k)
+    let kBinder ← `(bracketedBinder| ($k : Word))
+    if let (some x, some X, some v, some w) := (x, X, v, w) then
+      prep `Sol.Std.std.«impl#ArrayPush<storage(array($0)),$1>».push.definition `Push (← `([$T, $T]))
+        (← `([$canWrite, $size]))
+      law `Push #[kBinder, ← `(bracketedBinder| ($x : $X))]
+        (← `(let ok := decide (($h).evm.storage $k ≠ Word.maximum)
+          CallOutcome (invokeBody $p $(body `Push) $(ev `Push) [$arr, $v]) $h
+            (panicUnless ok (Word.ofNatModulo 0x41) .unit)
+            (panicStateUnless ok (Word.ofNatModulo 0x41) ($h).evm (pushState $k ($w) ($h).evm))))
+        (← `(tactic| (dsimp only; by_cases full : ($h).evm.storage $k = Word.maximum <;>
+          solcore_run $(field N `Push):ident [panicUnless, panicStateUnless, pushState, full, uint_constructed])))
+    if let (some r, some read) := (r, read) then
+      -- The value of a word: `read` with the word in place of `r`.
+      let valueOf (word : Term) : Term := ⟨read.raw.rewriteBottomUp fun s =>
+        if s.isIdent && s.getId == r.getId then word.raw else s⟩
+      prep `Sol.Std.std.«impl#RValueIdxAccess<(storage(array($0)),$2),$1>».lookup.definition `Rvalue
+        (← `([$T, $T, uintTy])) (← `([$canStore, RepUint.member, $size]))
+      law `Rvalue #[kBinder, ← `(bracketedBinder| ($i : Word))]
+        (← `(let ok := decide ($i < ($h).evm.storage $k)
+          CallOutcome (invokeBody $p $(body `Rvalue) $(ev `Rvalue) [.product $arr (uintValue $i)]) $h
+            (panicUnless ok (Word.ofNatModulo 0x32) $(valueOf (← `(($h).evm.storage ((arrayData $k).add $i)))))
+            (panicStateUnless ok (Word.ofNatModulo 0x32) ($h).evm (hashWordMemory $k ($h).evm))))
+        (← `(tactic| (dsimp only; solcore_index_run $(field N `Rvalue):ident at $i < ($h).evm.storage $k)))
+      prep `Sol.Std.std.readStorage.definition `Read (← `([$T])) (← `([$canStore]))
+      law `Read #[kBinder]
+        (← `(CallOutcome (applyFunction $p $(field (field N `Read) `instantiation) $(ev `Read) [storedAt $T $k]) $h
+            (.ok $(valueOf (← `(($h).evm.storage $k)))) ($h).evm))
+        (← `(tactic| solcore_run $(field N `Read):ident))
+    unless (← getEnv).contains (implIdent `Sol.Std.std s!"StorageCopy<{t}>" `signature).getId do return
+    prep `Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition `Load (← `([$T]))
+      (← `([$copy, $size]))
+    law `Load #[kBinder] (← `(CallOutcome (invokeBody $p $(body `Load) $(ev `Load) [$arr]) $h (.ok $arr) ($h).evm))
+      (← `(tactic| solcore_run $(field N `Load):ident))
 
 set_option quotPrecheck false
-local notation "bytes32Ty" => TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id)
-local notation "stringTy" => TypeSystem.Ty.constructor (.builtin .string)
-local notation "bytesTy" => TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes.id)
+local notation "boolTy" =>
+  TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.bool)
 
 -- The one-slot sizes of `bytes32`, `string`, `bytes` and their memory references, with their laws.
 solcore_size_leaf Sol.Std.std.«impl#StorageSize<bytes32>» : 1 as SizeBytes32
@@ -182,170 +256,38 @@ solcore_size_leaf Sol.Std.std.«impl#StorageSize<memory(string)>» : 1 as SizeMe
 solcore_size_leaf Sol.Std.std.«impl#StorageSize<memory(bytes)>» : 1 as SizeMemoryBytes
 
 -- At std's one-slot element types.
-solcore_storage_array at TypeSystem.Ty.constructor (.builtin .word) as ArrayWord with SizeWord
+solcore_storage_array at wordTy as ArrayWord with SizeWord
 solcore_storage_array at uintTy as ArrayUint with SizeUint
 solcore_storage_array at addressTy as ArrayAddress with SizeAddress
-solcore_storage_array at TypeSystem.Ty.constructor (.builtin .bool) as ArrayBool with SizeBool
+solcore_storage_array at boolTy as ArrayBool with SizeBool
 solcore_storage_array at bytes32Ty as ArrayBytes32 with SizeBytes32
 solcore_storage_array at stringTy as ArrayString with SizeString
 solcore_storage_array at bytesTy as ArrayBytes with SizeBytes
 
-solcore_prepare Sol.Std.std.«impl#ArrayPush<storage(array($0)),$1>».push.definition as ArrayWord.Push
-  at [TypeSystem.Ty.constructor (.builtin .word), TypeSystem.Ty.constructor (.builtin .word)] with evidenceDictionary [discharge Sol.Std.std.«impl#CanWrite<storage(word),word>».signature [] [], SizeWord.layout.member]
-solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(array($0)),$2),$1>».lookup.definition as ArrayWord.Rvalue
-  at [TypeSystem.Ty.constructor (.builtin .word), TypeSystem.Ty.constructor (.builtin .word), uintTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] [], RepUint.member, SizeWord.layout.member]
-solcore_prepare Sol.Std.std.readStorage.definition as ArrayWord.Read at [TypeSystem.Ty.constructor (.builtin .word)]
-  with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] []]
-solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition as ArrayWord.Load
-  at [TypeSystem.Ty.constructor (.builtin .word)] with evidenceDictionary [discharge Sol.Std.std.«impl#StorageCopy<word>».signature [] [], SizeWord.layout.member]
-solcore_prepare Sol.Std.std.«impl#ArrayPush<storage(array($0)),$1>».push.definition as ArrayUint.Push
-  at [uintTy, uintTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanWrite<storage(uint256),uint256>».signature [] [], SizeUint.layout.member]
-solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(array($0)),$2),$1>».lookup.definition as ArrayUint.Rvalue
-  at [uintTy, uintTy, uintTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(uint256),uint256>».signature [] [], RepUint.member, SizeUint.layout.member]
-solcore_prepare Sol.Std.std.readStorage.definition as ArrayUint.Read at [uintTy]
-  with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(uint256),uint256>».signature [] []]
-solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition as ArrayUint.Load
-  at [uintTy] with evidenceDictionary [discharge Sol.Std.std.«impl#StorageCopy<uint256>».signature [] [], SizeUint.layout.member]
-solcore_prepare Sol.Std.std.«impl#ArrayPush<storage(array($0)),$1>».push.definition as ArrayBool.Push
-  at [TypeSystem.Ty.constructor (.builtin .bool), TypeSystem.Ty.constructor (.builtin .bool)] with evidenceDictionary [discharge Sol.Std.std.«impl#CanWrite<storage(bool),bool>».signature [] [], SizeBool.layout.member]
-solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(array($0)),$2),$1>».lookup.definition as ArrayBool.Rvalue
-  at [TypeSystem.Ty.constructor (.builtin .bool), TypeSystem.Ty.constructor (.builtin .bool), uintTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] [], RepUint.member, SizeBool.layout.member]
-solcore_prepare Sol.Std.std.readStorage.definition as ArrayBool.Read at [TypeSystem.Ty.constructor (.builtin .bool)]
-  with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] []]
-solcore_prepare Sol.Std.std.«impl#ArrayPush<storage(array($0)),$1>».push.definition as ArrayAddress.Push
-  at [addressTy, addressTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanWrite<storage(address),address>».signature [] [], SizeAddress.layout.member]
+solcore_storage_array_values "word" at wordTy as ArrayWord with SizeWord
+  push (x : Word) => (.word x, x)
+  reads w => .word w
+solcore_storage_array_values "uint256" at uintTy as ArrayUint with SizeUint
+  push (x : Word) => (uintValue x, x)
+  reads w => uintValue w
+solcore_storage_array_values "bool" at boolTy as ArrayBool with SizeBool
+  push (x : Bool) => (.bool x, flagWord x)
+  reads w => Value.bool (decide (w ≠ Word.zero))
+solcore_storage_array_values "address" at addressTy as ArrayAddress with SizeAddress
+  push (x : Word) => (addressValue x, x)
+solcore_storage_array_values "string" at stringTy as ArrayString with SizeString
+solcore_storage_array_values "bytes" at bytesTy as ArrayBytes with SizeBytes
+solcore_storage_array_values "bytes32" at bytes32Ty as ArrayBytes32 with SizeBytes32
+
 solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(array($0)),$2),$1>».lookup.definition as ArrayAddress.Rvalue
-  at [addressTy, addressTy, uintTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(address),address>».signature [] [], RepUint.member, SizeAddress.layout.member]
+  at [addressTy, addressTy, uintTy] with evidenceDictionary
+  [discharge Sol.Std.std.«impl#CanStore<storage(address),address>».signature [] [], RepUint.member, SizeAddress.layout.member]
 solcore_prepare Sol.Std.std.readStorage.definition as ArrayAddress.Read at [addressTy]
   with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(address),address>».signature [] []]
-solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition as ArrayAddress.Load
-  at [addressTy] with evidenceDictionary [discharge Sol.Std.std.«impl#StorageCopy<address>».signature [] [], SizeAddress.layout.member]
-solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition as ArrayString.Load
-  at [stringTy] with evidenceDictionary [discharge Sol.Std.std.«impl#StorageCopy<string>».signature [] [], SizeString.layout.member]
-solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition as ArrayBytes.Load
-  at [bytesTy] with evidenceDictionary [discharge Sol.Std.std.«impl#StorageCopy<bytes>».signature [] [], SizeBytes.layout.member]
-solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».load.definition as ArrayBytes32.Load
-  at [bytes32Ty] with evidenceDictionary [discharge Sol.Std.std.«impl#StorageCopy<bytes32>».signature [] [], SizeBytes32.layout.member]
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
-
-/-- `push` at a `word` element: `Panic(0x41)` at the largest length, else the length grows and the
-value's word goes to the new element. -/
-@[solcore_law] theorem ArrayWord.Push.law (k : Word) (x : Word) (h : Heap) :
-    let ok := decide (h.evm.storage k ≠ Word.maximum)
-    CallOutcome (invokeBody p (ArrayWord.Push.body p) ArrayWord.Push.evidence [storedAt (arrayType (TypeSystem.Ty.constructor (.builtin .word))) k, .word x]) h
-      (panicUnless ok (Word.ofNatModulo 0x41) .unit)
-      (panicStateUnless ok (Word.ofNatModulo 0x41) h.evm (pushState k (x) h.evm)) := by
-  dsimp only
-  by_cases full : h.evm.storage k = Word.maximum <;>
-    solcore_run ArrayWord.Push [panicUnless, panicStateUnless, pushState, full, uint_constructed]
-
-/-- `arr[i]` read at a `word` element and a `uint256` index: `Panic(0x32)` unless `i` is below the length. -/
-@[solcore_law] theorem ArrayWord.Rvalue.law (k i : Word) (h : Heap) :
-    let ok := decide (i < h.evm.storage k)
-    CallOutcome (invokeBody p (ArrayWord.Rvalue.body p) ArrayWord.Rvalue.evidence [.product (storedAt (arrayType (TypeSystem.Ty.constructor (.builtin .word))) k) (uintValue i)]) h
-      (panicUnless ok (Word.ofNatModulo 0x32) (.word (h.evm.storage ((arrayData k).add i))))
-      (panicStateUnless ok (Word.ofNatModulo 0x32) h.evm (hashWordMemory k h.evm)) := by
-  dsimp only
-  by_cases inside : i < h.evm.storage k
-  · have ge : ¬ (h.evm.storage k ≤ i) := Fin.not_le.mpr inside
-    solcore_run ArrayWord.Rvalue [panicUnless, panicStateUnless, inside, ge]
-  · have ge : h.evm.storage k ≤ i := Fin.not_lt.mp inside
-    have := arrayOutOfBounds_law ext
-    solcore_run ArrayWord.Rvalue [panicUnless, panicStateUnless, inside, ge]
-
-/-- `readStorage(storage(k))` at `word`. -/
-@[solcore_law] theorem ArrayWord.Read.law (k : Word) (h : Heap) :
-    CallOutcome (applyFunction p ArrayWord.Read.instantiation ArrayWord.Read.evidence [storedAt (TypeSystem.Ty.constructor (.builtin .word)) k]) h
-      (.ok (.word (h.evm.storage k))) h.evm := by
-  solcore_run ArrayWord.Read
-
-/-- Loading a `storage<array<word>>` field gives its reference. -/
-@[solcore_law] theorem ArrayWord.Load.law (k : Word) (h : Heap) :
-    CallOutcome (invokeBody p (ArrayWord.Load.body p) ArrayWord.Load.evidence [storedAt (arrayType (TypeSystem.Ty.constructor (.builtin .word))) k]) h
-      (.ok (storedAt (arrayType (TypeSystem.Ty.constructor (.builtin .word))) k)) h.evm := by
-  solcore_run ArrayWord.Load
-
-/-- `push` at a `uint256` element: `Panic(0x41)` at the largest length, else the length grows and the
-value's word goes to the new element. -/
-@[solcore_law] theorem ArrayUint.Push.law (k : Word) (x : Word) (h : Heap) :
-    let ok := decide (h.evm.storage k ≠ Word.maximum)
-    CallOutcome (invokeBody p (ArrayUint.Push.body p) ArrayUint.Push.evidence [storedAt (arrayType uintTy) k, uintValue x]) h
-      (panicUnless ok (Word.ofNatModulo 0x41) .unit)
-      (panicStateUnless ok (Word.ofNatModulo 0x41) h.evm (pushState k (x) h.evm)) := by
-  dsimp only
-  by_cases full : h.evm.storage k = Word.maximum <;>
-    solcore_run ArrayUint.Push [panicUnless, panicStateUnless, pushState, full, uint_constructed]
-
-/-- `arr[i]` read at a `uint256` element and a `uint256` index: `Panic(0x32)` unless `i` is below the length. -/
-@[solcore_law] theorem ArrayUint.Rvalue.law (k i : Word) (h : Heap) :
-    let ok := decide (i < h.evm.storage k)
-    CallOutcome (invokeBody p (ArrayUint.Rvalue.body p) ArrayUint.Rvalue.evidence [.product (storedAt (arrayType uintTy) k) (uintValue i)]) h
-      (panicUnless ok (Word.ofNatModulo 0x32) (uintValue (h.evm.storage ((arrayData k).add i))))
-      (panicStateUnless ok (Word.ofNatModulo 0x32) h.evm (hashWordMemory k h.evm)) := by
-  dsimp only
-  by_cases inside : i < h.evm.storage k
-  · have ge : ¬ (h.evm.storage k ≤ i) := Fin.not_le.mpr inside
-    solcore_run ArrayUint.Rvalue [panicUnless, panicStateUnless, inside, ge]
-  · have ge : h.evm.storage k ≤ i := Fin.not_lt.mp inside
-    have := arrayOutOfBounds_law ext
-    solcore_run ArrayUint.Rvalue [panicUnless, panicStateUnless, inside, ge]
-
-/-- `readStorage(storage(k))` at `uint256`. -/
-@[solcore_law] theorem ArrayUint.Read.law (k : Word) (h : Heap) :
-    CallOutcome (applyFunction p ArrayUint.Read.instantiation ArrayUint.Read.evidence [storedAt uintTy k]) h
-      (.ok (uintValue (h.evm.storage k))) h.evm := by
-  solcore_run ArrayUint.Read
-
-/-- Loading a `storage<array<uint256>>` field gives its reference. -/
-@[solcore_law] theorem ArrayUint.Load.law (k : Word) (h : Heap) :
-    CallOutcome (invokeBody p (ArrayUint.Load.body p) ArrayUint.Load.evidence [storedAt (arrayType uintTy) k]) h
-      (.ok (storedAt (arrayType uintTy) k)) h.evm := by
-  solcore_run ArrayUint.Load
-
-/-- `push` at a `bool` element: `Panic(0x41)` at the largest length, else the length grows and the
-value's word goes to the new element. -/
-@[solcore_law] theorem ArrayBool.Push.law (k : Word) (x : Bool) (h : Heap) :
-    let ok := decide (h.evm.storage k ≠ Word.maximum)
-    CallOutcome (invokeBody p (ArrayBool.Push.body p) ArrayBool.Push.evidence [storedAt (arrayType (TypeSystem.Ty.constructor (.builtin .bool))) k, .bool x]) h
-      (panicUnless ok (Word.ofNatModulo 0x41) .unit)
-      (panicStateUnless ok (Word.ofNatModulo 0x41) h.evm (pushState k (flagWord x) h.evm)) := by
-  dsimp only
-  by_cases full : h.evm.storage k = Word.maximum <;>
-    solcore_run ArrayBool.Push [panicUnless, panicStateUnless, pushState, full, uint_constructed]
-
-/-- `arr[i]` read at a `bool` element and a `uint256` index: `Panic(0x32)` unless `i` is below the length. -/
-@[solcore_law] theorem ArrayBool.Rvalue.law (k i : Word) (h : Heap) :
-    let ok := decide (i < h.evm.storage k)
-    CallOutcome (invokeBody p (ArrayBool.Rvalue.body p) ArrayBool.Rvalue.evidence [.product (storedAt (arrayType (TypeSystem.Ty.constructor (.builtin .bool))) k) (uintValue i)]) h
-      (panicUnless ok (Word.ofNatModulo 0x32) (Value.bool (decide (h.evm.storage ((arrayData k).add i) ≠ Word.zero))))
-      (panicStateUnless ok (Word.ofNatModulo 0x32) h.evm (hashWordMemory k h.evm)) := by
-  dsimp only
-  by_cases inside : i < h.evm.storage k
-  · have ge : ¬ (h.evm.storage k ≤ i) := Fin.not_le.mpr inside
-    solcore_run ArrayBool.Rvalue [panicUnless, panicStateUnless, inside, ge]
-  · have ge : h.evm.storage k ≤ i := Fin.not_lt.mp inside
-    have := arrayOutOfBounds_law ext
-    solcore_run ArrayBool.Rvalue [panicUnless, panicStateUnless, inside, ge]
-
-/-- `readStorage(storage(k))` at `bool`. -/
-@[solcore_law] theorem ArrayBool.Read.law (k : Word) (h : Heap) :
-    CallOutcome (applyFunction p ArrayBool.Read.instantiation ArrayBool.Read.evidence [storedAt (TypeSystem.Ty.constructor (.builtin .bool)) k]) h
-      (.ok (Value.bool (decide (h.evm.storage k ≠ Word.zero)))) h.evm := by
-  solcore_run ArrayBool.Read
-
-/-- `push` at a `address` element: `Panic(0x41)` at the largest length, else the length grows and the
-value's word goes to the new element. -/
-@[solcore_law] theorem ArrayAddress.Push.law (k : Word) (x : Word) (h : Heap) :
-    let ok := decide (h.evm.storage k ≠ Word.maximum)
-    CallOutcome (invokeBody p (ArrayAddress.Push.body p) ArrayAddress.Push.evidence [storedAt (arrayType addressTy) k, addressValue x]) h
-      (panicUnless ok (Word.ofNatModulo 0x41) .unit)
-      (panicStateUnless ok (Word.ofNatModulo 0x41) h.evm (pushState k (x) h.evm)) := by
-  dsimp only
-  by_cases full : h.evm.storage k = Word.maximum <;>
-    solcore_run ArrayAddress.Push [panicUnless, panicStateUnless, pushState, full, uint_constructed]
 
 /-- `arr[i]` read at an `address` element: `Panic(0x32)` unless `i` is below the length, then the
 address check of the element's word. -/
@@ -358,13 +300,8 @@ address check of the element's word. -/
       (if ok then guardedState (decide (AddressClean w)) dirtyAddress (hashWordMemory k h.evm)
         else panicState (Word.ofNatModulo 0x32) h.evm) := by
   dsimp only
-  by_cases inside : i < h.evm.storage k
-  · have ge : ¬ (h.evm.storage k ≤ i) := Fin.not_le.mpr inside
-    by_cases clean : AddressClean (h.evm.storage ((arrayData k).add i)) <;>
-      solcore_run ArrayAddress.Rvalue [panicUnless, panicStateUnless, guardedResult, guardedState, AddressClean, clean, inside, ge]
-  · have ge : h.evm.storage k ≤ i := Fin.not_lt.mp inside
-    have := arrayOutOfBounds_law ext
-    solcore_run ArrayAddress.Rvalue [panicUnless, panicStateUnless, inside, ge]
+  by_cases clean : AddressClean (h.evm.storage ((arrayData k).add i)) <;>
+    solcore_index_run ArrayAddress.Rvalue [guardedResult, guardedState, AddressClean, clean] at i < h.evm.storage k
 
 /-- `readStorage(storage(k))` at `address`: the address check of the slot's word. -/
 @[solcore_law] theorem ArrayAddress.Read.law (k : Word) (h : Heap) :
@@ -373,64 +310,39 @@ address check of the element's word. -/
       (guardedState (decide (AddressClean (h.evm.storage k))) dirtyAddress h.evm) := by
   by_cases clean : AddressClean (h.evm.storage k) <;>
     solcore_run ArrayAddress.Read [guardedResult, guardedState, AddressClean, clean]
-
-/-- Loading a `storage<array<address>>` field gives its reference. -/
-@[solcore_law] theorem ArrayAddress.Load.law (k : Word) (h : Heap) :
-    CallOutcome (invokeBody p (ArrayAddress.Load.body p) ArrayAddress.Load.evidence [storedAt (arrayType addressTy) k]) h
-      (.ok (storedAt (arrayType addressTy) k)) h.evm := by
-  solcore_run ArrayAddress.Load
-
-/-- Loading a `storage<array<string>>` field gives its reference. -/
-@[solcore_law] theorem ArrayString.Load.law (k : Word) (h : Heap) :
-    CallOutcome (invokeBody p (ArrayString.Load.body p) ArrayString.Load.evidence [storedAt (arrayType stringTy) k]) h
-      (.ok (storedAt (arrayType stringTy) k)) h.evm := by
-  solcore_run ArrayString.Load
-
-/-- Loading a `storage<array<bytes>>` field gives its reference. -/
-@[solcore_law] theorem ArrayBytes.Load.law (k : Word) (h : Heap) :
-    CallOutcome (invokeBody p (ArrayBytes.Load.body p) ArrayBytes.Load.evidence [storedAt (arrayType bytesTy) k]) h
-      (.ok (storedAt (arrayType bytesTy) k)) h.evm := by
-  solcore_run ArrayBytes.Load
-
-/-- Loading a `storage<array<bytes32>>` field gives its reference. -/
-@[solcore_law] theorem ArrayBytes32.Load.law (k : Word) (h : Heap) :
-    CallOutcome (invokeBody p (ArrayBytes32.Load.body p) ArrayBytes32.Load.evidence [storedAt (arrayType bytes32Ty) k]) h
-      (.ok (storedAt (arrayType bytes32Ty) k)) h.evm := by
-  solcore_run ArrayBytes32.Load
 end
-
 
 /-! `RValueIdxAccess` at a mapping, `m[key]` read: `readStorage` at the key's hash slot, after
 `hash2` wrote the slot and the key at 0 and 32. At keys `address`, `uint256` and `word`, and
 values `word`, `uint256` and `bool`; `m[key]`'s reference is `solcore_mapping`'s. -/
 -- The reference, load and `LValueIdxAccess` laws at each pair (`AddressUintMap` is `Mapping`'s).
-solcore_mapping addressTy (TypeSystem.Ty.constructor (.builtin .word)) using RepAddress.member RepAddress.encode as MapAddressWord
-solcore_mapping addressTy (TypeSystem.Ty.constructor (.builtin .bool)) using RepAddress.member RepAddress.encode as MapAddressBool
-solcore_mapping uintTy (TypeSystem.Ty.constructor (.builtin .word)) using RepUint.member RepUint.encode as MapUintWord
+solcore_mapping addressTy wordTy using RepAddress.member RepAddress.encode as MapAddressWord
+solcore_mapping addressTy boolTy using RepAddress.member RepAddress.encode as MapAddressBool
+solcore_mapping uintTy wordTy using RepUint.member RepUint.encode as MapUintWord
 solcore_mapping uintTy uintTy using RepUint.member RepUint.encode as MapUintUint
-solcore_mapping uintTy (TypeSystem.Ty.constructor (.builtin .bool)) using RepUint.member RepUint.encode as MapUintBool
-solcore_mapping (TypeSystem.Ty.constructor (.builtin .word)) (TypeSystem.Ty.constructor (.builtin .word)) using RepWord.member RepWord.encode as MapWordWord
-solcore_mapping (TypeSystem.Ty.constructor (.builtin .word)) uintTy using RepWord.member RepWord.encode as MapWordUint
-solcore_mapping (TypeSystem.Ty.constructor (.builtin .word)) (TypeSystem.Ty.constructor (.builtin .bool)) using RepWord.member RepWord.encode as MapWordBool
+solcore_mapping uintTy boolTy using RepUint.member RepUint.encode as MapUintBool
+solcore_mapping wordTy wordTy using RepWord.member RepWord.encode as MapWordWord
+solcore_mapping wordTy uintTy using RepWord.member RepWord.encode as MapWordUint
+solcore_mapping wordTy boolTy using RepWord.member RepWord.encode as MapWordBool
 
 solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapAddressWord.Rvalue at [addressTy, (TypeSystem.Ty.constructor (.builtin .word))] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] [], RepAddress.member]
+  as MapAddressWord.Rvalue at [addressTy, wordTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] [], RepAddress.member]
 solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
   as MapAddressUint.Rvalue at [addressTy, uintTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(uint256),uint256>».signature [] [], RepAddress.member]
 solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapAddressBool.Rvalue at [addressTy, (TypeSystem.Ty.constructor (.builtin .bool))] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] [], RepAddress.member]
+  as MapAddressBool.Rvalue at [addressTy, boolTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] [], RepAddress.member]
 solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapUintWord.Rvalue at [uintTy, (TypeSystem.Ty.constructor (.builtin .word))] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] [], RepUint.member]
+  as MapUintWord.Rvalue at [uintTy, wordTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] [], RepUint.member]
 solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
   as MapUintUint.Rvalue at [uintTy, uintTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(uint256),uint256>».signature [] [], RepUint.member]
 solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapUintBool.Rvalue at [uintTy, (TypeSystem.Ty.constructor (.builtin .bool))] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] [], RepUint.member]
+  as MapUintBool.Rvalue at [uintTy, boolTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] [], RepUint.member]
 solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapWordWord.Rvalue at [(TypeSystem.Ty.constructor (.builtin .word)), (TypeSystem.Ty.constructor (.builtin .word))] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] [], RepWord.member]
+  as MapWordWord.Rvalue at [wordTy, wordTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] [], RepWord.member]
 solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapWordUint.Rvalue at [(TypeSystem.Ty.constructor (.builtin .word)), uintTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(uint256),uint256>».signature [] [], RepWord.member]
+  as MapWordUint.Rvalue at [wordTy, uintTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(uint256),uint256>».signature [] [], RepWord.member]
 solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>».lookup.definition
-  as MapWordBool.Rvalue at [(TypeSystem.Ty.constructor (.builtin .word)), (TypeSystem.Ty.constructor (.builtin .bool))] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] [], RepWord.member]
+  as MapWordBool.Rvalue at [wordTy, boolTy] with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] [], RepWord.member]
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
@@ -438,7 +350,7 @@ include ext
 
 @[solcore_law] theorem MapAddressWord.Rvalue.law (m key : Word) (h : Heap) :
     CallOutcome (invokeBody p (MapAddressWord.Rvalue.body p) MapAddressWord.Rvalue.evidence
-        [.product (storedAt (mapType addressTy (TypeSystem.Ty.constructor (.builtin .word))) m) (addressValue key)]) h
+        [.product (storedAt (mapType addressTy wordTy) m) (addressValue key)]) h
       (.ok (.word (h.evm.storage (mapSlot m key)))) (hashMemory m key h.evm) := by
   solcore_run MapAddressWord.Rvalue
 
@@ -450,13 +362,13 @@ include ext
 
 @[solcore_law] theorem MapAddressBool.Rvalue.law (m key : Word) (h : Heap) :
     CallOutcome (invokeBody p (MapAddressBool.Rvalue.body p) MapAddressBool.Rvalue.evidence
-        [.product (storedAt (mapType addressTy (TypeSystem.Ty.constructor (.builtin .bool))) m) (addressValue key)]) h
+        [.product (storedAt (mapType addressTy boolTy) m) (addressValue key)]) h
       (.ok (Value.bool (decide (h.evm.storage (mapSlot m key) ≠ Word.zero)))) (hashMemory m key h.evm) := by
   solcore_run MapAddressBool.Rvalue
 
 @[solcore_law] theorem MapUintWord.Rvalue.law (m key : Word) (h : Heap) :
     CallOutcome (invokeBody p (MapUintWord.Rvalue.body p) MapUintWord.Rvalue.evidence
-        [.product (storedAt (mapType uintTy (TypeSystem.Ty.constructor (.builtin .word))) m) (uintValue key)]) h
+        [.product (storedAt (mapType uintTy wordTy) m) (uintValue key)]) h
       (.ok (.word (h.evm.storage (mapSlot m key)))) (hashMemory m key h.evm) := by
   solcore_run MapUintWord.Rvalue
 
@@ -468,27 +380,39 @@ include ext
 
 @[solcore_law] theorem MapUintBool.Rvalue.law (m key : Word) (h : Heap) :
     CallOutcome (invokeBody p (MapUintBool.Rvalue.body p) MapUintBool.Rvalue.evidence
-        [.product (storedAt (mapType uintTy (TypeSystem.Ty.constructor (.builtin .bool))) m) (uintValue key)]) h
+        [.product (storedAt (mapType uintTy boolTy) m) (uintValue key)]) h
       (.ok (Value.bool (decide (h.evm.storage (mapSlot m key) ≠ Word.zero)))) (hashMemory m key h.evm) := by
   solcore_run MapUintBool.Rvalue
 
 @[solcore_law] theorem MapWordWord.Rvalue.law (m key : Word) (h : Heap) :
     CallOutcome (invokeBody p (MapWordWord.Rvalue.body p) MapWordWord.Rvalue.evidence
-        [.product (storedAt (mapType (TypeSystem.Ty.constructor (.builtin .word)) (TypeSystem.Ty.constructor (.builtin .word))) m) (Value.word key)]) h
+        [.product (storedAt (mapType wordTy wordTy) m) (Value.word key)]) h
       (.ok (.word (h.evm.storage (mapSlot m key)))) (hashMemory m key h.evm) := by
   solcore_run MapWordWord.Rvalue
 
 @[solcore_law] theorem MapWordUint.Rvalue.law (m key : Word) (h : Heap) :
     CallOutcome (invokeBody p (MapWordUint.Rvalue.body p) MapWordUint.Rvalue.evidence
-        [.product (storedAt (mapType (TypeSystem.Ty.constructor (.builtin .word)) uintTy) m) (Value.word key)]) h
+        [.product (storedAt (mapType wordTy uintTy) m) (Value.word key)]) h
       (.ok (uintValue (h.evm.storage (mapSlot m key)))) (hashMemory m key h.evm) := by
   solcore_run MapWordUint.Rvalue
 
 @[solcore_law] theorem MapWordBool.Rvalue.law (m key : Word) (h : Heap) :
     CallOutcome (invokeBody p (MapWordBool.Rvalue.body p) MapWordBool.Rvalue.evidence
-        [.product (storedAt (mapType (TypeSystem.Ty.constructor (.builtin .word)) (TypeSystem.Ty.constructor (.builtin .bool))) m) (Value.word key)]) h
+        [.product (storedAt (mapType wordTy boolTy) m) (Value.word key)]) h
       (.ok (Value.bool (decide (h.evm.storage (mapSlot m key) ≠ Word.zero)))) (hashMemory m key h.evm) := by
   solcore_run MapWordBool.Rvalue
 end
+
+
+/-! The word helpers' laws before plan V, now `WordHelpers`' registered ones; kept until V10. -/
+
+@[deprecated wordDiv_law (since := "2026-12-12")]
+theorem arrayWordDiv_law : type_of% @wordDiv_law := @wordDiv_law
+@[deprecated mulWord_law (since := "2026-12-12")]
+theorem arrayMulWord_law : type_of% @mulWord_law := @mulWord_law
+@[deprecated wordMul_law (since := "2026-12-12")]
+theorem arrayWordMul_law : type_of% @wordMul_law := @wordMul_law
+@[deprecated outOfBounds_law (since := "2026-12-12")]
+theorem arrayOutOfBounds_law : type_of% @outOfBounds_law := @outOfBounds_law
 
 end Solcore.Prove.StdLaws

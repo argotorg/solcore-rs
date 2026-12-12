@@ -106,7 +106,7 @@ example (d s : Word) (h : Heap) :
       storedAt (TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes32.id)) s]) h
       (.ok .unit) (Evm.sstore d (h.evm.storage s) h.evm) ∧
     (Evm.sstore d (h.evm.storage s) h.evm).storage d = h.evm.storage s :=
-  ⟨copyBytes32_law ext d s h, sstore_slot _ _ _⟩
+  ⟨CopyBytes32.law ext d s h, storage_same _ _ _⟩
 end
 
 section
