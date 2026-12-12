@@ -406,7 +406,7 @@ theorem UintArrayDecodeLoop.law (cells : List Cell) (s : Evm.State) (l₀ l₁ l
     have cds : Evm.calldatasize t = Evm.calldatasize s := by simp only [Evm.calldatasize, call]
     have dec (c : List Cell) := UintDecode.law ext el (i.mul w32) ⟨c, t⟩
       (by show _ ≤ (Evm.calldatasize t).val; rw [cds, mul]; omega)
-    have st (c : List Cell) := memSetUint_law ext arr i (wordAt t (el.val + (i.mul w32).val)) ⟨c, t⟩ room
+    have st (c : List Cell) := MemSetUint.law ext arr i (wordAt t (el.val + (i.mul w32).val)) ⟨c, t⟩ room
     simp only [mul, wordAt_of_call call, inside, decide_true, indexResult, indexState, if_true] at dec st
     have x : (calldataWordsAt el len.val s).drop i.val =
         wordAt s (el.val + 32 * i.val) :: (calldataWordsAt el len.val s).drop (i.val + 1) := by
@@ -570,7 +570,7 @@ theorem UintArrayEncLoop.law (cells : List Cell) (s : Evm.State) (l₀ l₁ l₂
     simp only [encodeElements] at target
     simp only [ofNatModulo_self] at efit rest target
     have inside : i < Evm.readWord st.memory src.val := held.inside' i lt
-    have get (c : List Cell) := memGetUint_law ext src i ⟨c, st⟩ held.room
+    have get (c : List Cell) := MemGetUint.law ext src i ⟨c, st⟩ held.room
     have enc (c : List Cell) := UintEnc.law ext xs[i.val] el (i.mul w32) t ⟨c, elementRead src i.val st⟩ efit
     simp only [inside, decide_true, indexResult, indexState, if_true, held.read' i lt] at get
     simp only [elementRead] at enc

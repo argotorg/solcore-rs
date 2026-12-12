@@ -152,8 +152,6 @@ abbrev toArrayCell (t : TypeSystem.Ty) (v : Value) : Cell := ⟨t, some v, none�
 /-! The command. -/
 
 private def part (x : Ident) (n : Name) := mkIdentFrom x (x.getId ++ n)
-private def memLaw (m : Ident) (what : String) : Ident :=
-  mkIdentFrom m (Name.mkSimple ("mem" ++ what ++ m.getId.toString ++ "_law"))
 
 syntax "solcore_to_array " ident ", " ident " at " term:max ", " term:max " using " term:max ", " term:max ", "
   term:max ", " ident " as " ident : command
@@ -190,7 +188,7 @@ elab_rules : command
         (a v : Word) (h : Heap) (room : a.val + 32 ≤ wordModulus) :
         CallOutcome (applyFunction p $(part L `AssignRef.instantiation) $(part L `AssignRef.evidence)
           [memRef $t a, $enc v]) h (.ok .unit) (storeAt h.evm a.val v) := by
-      have w (cells : List Cell) := $(memLaw M "Write") ext a v ⟨cells, h.evm⟩ room
+      have w (cells : List Cell) := $(part (memArrayNames M).write `law) ext a v ⟨cells, h.evm⟩ room
       have asg (cells : List Cell) : CallOutcome (invokeBody p ($(part L `Assign.body) p) $(part L `Assign.evidence)
           [memRef $t a, $enc v]) ⟨cells, h.evm⟩ (.ok .unit) (storeAt h.evm a.val v) := by
         solcore_run $(part L `Assign):ident
@@ -240,7 +238,7 @@ elab_rules : command
           rw [holdsK.length, count, word_n]; exact less
         have room : ptr.val + 32 ≤ wordModulus := by omega
         have grown := copyPrefix_grow s ptr xs i.val extent
-        have lidx (c : List Cell) := $(memLaw M "Lidx") ext ptr i ⟨c, copyPrefix s ptr xs i.val⟩ room
+        have lidx (c : List Cell) := $(part (memArrayNames M).lidx `law) ext ptr i ⟨c, copyPrefix s ptr xs i.val⟩ room
         simp only [inside, decide_true, indexResult, indexState, if_true, grown] at lidx
         have elem := elementAt_val ptr i n.val less fits
         have roomE : (elementAt ptr i).val + 32 ≤ wordModulus := by rw [elem]; omega
@@ -283,7 +281,7 @@ in any state with the same call, copies into a new array at the free pointer. -/
         CallOutcome (applyFunction p $(part L `instantiation) $(part L `evidence) [sliceValue $coll base start n]) h
           (.ok (memArray $t (freePtr h.evm)))
           (copyPrefix (newArrayState true true n h.evm) (freePtr h.evm) xs n.val) := by
-      have new (cells : List Cell) := $(memLaw M "NewArray") ext n ⟨cells, h.evm⟩ calldata
+      have new (cells : List Cell) := $(part (memArrayNames M).new `law) ext n ⟨cells, h.evm⟩ calldata
       have ok' : decide (AddFits (freePtr h.evm) (arraySize n)) = true := decide_eq_true fits
       simp only [short, ok', decide_true, Bool.true_and, arrayResult, newArrayState, if_true] at new
       have holds := newArray_holdsPrefix n h.evm short fits
@@ -301,7 +299,7 @@ in any state with the same call, copies into a new array at the free pointer. -/
         (calldata : h.evm.call.calldata.length < wordModulus) (long : ¬ n < arrayLimit) :
         CallOutcome (applyFunction p $(part L `instantiation) $(part L `evidence) [sliceValue $coll base start n]) h
           $panicked (panicState allocationCode h.evm) := by
-      have new (cells : List Cell) := $(memLaw M "NewArray") ext n ⟨cells, h.evm⟩ calldata
+      have new (cells : List Cell) := $(part (memArrayNames M).new `law) ext n ⟨cells, h.evm⟩ calldata
       simp only [long, decide_false, Bool.false_and, arrayResult, newArrayState] at new
       solcore_run $L:ident [sliceValue]))
     elabCommand (← `(/-- A slice whose array would wrap memory's end panics with `0x41` before the loop. -/
@@ -311,7 +309,7 @@ in any state with the same call, copies into a new array at the free pointer. -/
         (wraps : ¬ AddFits (freePtr h.evm) (arraySize n)) :
         CallOutcome (applyFunction p $(part L `instantiation) $(part L `evidence) [sliceValue $coll base start n]) h
           $panicked (panicState allocationCode (grow h.evm 96)) := by
-      have new (cells : List Cell) := $(memLaw M "NewArray") ext n ⟨cells, h.evm⟩ calldata
+      have new (cells : List Cell) := $(part (memArrayNames M).new `law) ext n ⟨cells, h.evm⟩ calldata
       simp only [short, wraps, decide_true, decide_false, Bool.true_and, arrayResult, newArrayState, if_true] at new
       solcore_run $L:ident [sliceValue]))
 
