@@ -1,4 +1,5 @@
 import StdProofs.SignedBasics
+import StdProofs.Base.Words
 import StdProofs.WordHelpers
 import StdProofs.UnitDispatch
 
@@ -36,7 +37,7 @@ include ext
       (divCheckedResult (decide (b ≠ Word.zero)) (.word b))
       (divCheckedState (decide (b ≠ Word.zero)) h.evm) := by
   by_cases zero : b = Word.zero <;>
-    solcore_run NonZeroDivisor [iszero_flagWord, zero, divCheckedResult, divCheckedState, divisionCode]
+    solcore_run NonZeroDivisor [iszero_eq_flagWord, zero, divCheckedResult, divCheckedState, divisionCode]
 
 @[solcore_law] theorem uncheckedAddWord_law (a b : Word) (h : Heap) :
     CallOutcome (invokeBody p (UncheckedAddWord.body p) [] [.word a, .word b]) h

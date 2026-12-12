@@ -1,4 +1,5 @@
 import StdProofs.Panic
+import StdProofs.Base.AtEntry
 
 /-! Checked arithmetic: `uAddChecked`, `uSubChecked`, `uint256`'s `Typedef` round trip, `+`, `-`,
 `maxVal` (also through `Num`); the bound `AddFits` and the outcome `checkedResult` of a checked
@@ -10,7 +11,6 @@ open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
 set_option quotPrecheck false
-local notation "Uint" => TypeSystem.Ty.nominal Sol.Std.std.uint256.id []
 local notation "addUint" => discharge Sol.Std.std.«impl#Add<uint256>».signature [] []
 local notation "subUint" => discharge Sol.Std.std.«impl#Sub<uint256>».signature [] []
 local notation "boundedUint" => discharge Sol.Std.std.«impl#Bounded<uint256>».signature [] []
@@ -20,12 +20,12 @@ local notation "typedefUint" => discharge Sol.Std.std.«impl#Typedef<uint256,wor
 -- Dispatch supplies the trait superclasses, the written impl premises and their superclass evidence.
 local notation "numSupers" => [addUint, subUint, boundedUint, eqUint, ordUint, typedefUint]
 
-solcore_prepare Sol.Std.std.«impl#Num<$0>».add.definition as NumAdd at [Uint]
+solcore_prepare Sol.Std.std.«impl#Num<$0>».add.definition as NumAdd at [uintTy]
   with evidenceDictionary (numSupers ++ numSupers ++ numSupers)
 solcore_prepare Sol.Std.std.«impl#Add<uint256>».add.definition as UintAdd
 solcore_prepare Sol.Std.std.«impl#Typedef<uint256,word>».abs.definition as UintAbs
 solcore_prepare Sol.Std.std.uAddChecked.definition as CheckedAdd
-solcore_prepare Sol.Std.std.«impl#Num<$0>».maxVal.definition as NumMax at [Uint]
+solcore_prepare Sol.Std.std.«impl#Num<$0>».maxVal.definition as NumMax at [uintTy]
   with evidenceDictionary (numSupers ++ numSupers ++ numSupers)
 solcore_prepare Sol.Std.std.«impl#Bounded<uint256>».maxVal.definition as UintMax
 solcore_prepare Sol.Std.std.«impl#Sub<uint256>».sub.definition as UintSub
@@ -134,11 +134,7 @@ theorem uintAbs_returns (x : Word) (s : Evm.State) :
   solcore_result UintAbs
 end
 
-open Determinism in
-local instance arithmeticAdmission : FormAdmission := .withFaults
-open Determinism
-local notation "std" => Sol.Std.program
-private abbrev catalog := Sol.Std.faultCatalog
+open Determinism AtEntry
 
 private theorem addFrame : FrameAdmitted std (UintAdd.body std).context (UintAdd.body std).source :=
   std_method_frame Sol.Std.std.«impl#Add<uint256>».signature Sol.Std.std.«impl#Add<uint256>».add.signature

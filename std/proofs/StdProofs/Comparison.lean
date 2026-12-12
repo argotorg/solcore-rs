@@ -1,39 +1,39 @@
 import StdProofs.Scalar
 import StdProofs.Pure
+import StdProofs.Base.AtEntry
 
-/-! Comparison: the flag an EVM comparison gives and the wrapper laws in that form (`eq_op` to
-`sub_op`); `==`, `!=`, `>`, `>=`, `<=` at `word`, `uint256` and `address`, and `<` at `uint256`;
-`maxWord`, `minWord`; and `frombool`, which writes a flag. -/
+/-! Comparison: the flag an EVM comparison gives (`flagWord`, with `and_flags` and `or_flags`) and
+the wrapper laws in that form (`eq_op` to `sub_op`); `==`, `!=`, `>`, `>=`, `<=` at `word`,
+`uint256` and `address`, and `<` at `uint256`; `maxWord`, `minWord`; and `frombool`, which writes
+a flag. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
 set_option quotPrecheck false
-local notation "Uint" => TypeSystem.Ty.nominal Sol.Std.std.uint256.id []
-local notation "Addr" => TypeSystem.Ty.nominal Sol.Std.std.address.id []
 local notation "eqUint" => discharge Sol.Std.std.«impl#Eq<uint256>».signature [] []
 local notation "ordUint" => discharge Sol.Std.std.«impl#Ord<uint256>».signature [] [eqUint]
 local notation "eqWord" => discharge Sol.Std.std.«impl#Eq<word>».signature [] []
 local notation "eqAddress" => discharge Sol.Std.std.«impl#Eq<address>».signature [] []
 
-solcore_prepare Sol.Std.std.ge.definition as Ge at [Uint]
+solcore_prepare Sol.Std.std.ge.definition as Ge at [uintTy]
   with evidenceDictionary [ordUint, eqUint]
-solcore_prepare Sol.Std.std.le.definition as Le at [Uint]
+solcore_prepare Sol.Std.std.le.definition as Le at [uintTy]
   with evidenceDictionary [ordUint, eqUint]
-solcore_prepare Sol.Std.std.lt.definition as LtUint at [Uint]
+solcore_prepare Sol.Std.std.lt.definition as LtUint at [uintTy]
   with evidenceDictionary [ordUint, eqUint]
 solcore_prepare Sol.Std.std.«impl#Ord<uint256>».gt.definition as UintGt
   with evidenceDictionary [eqUint, eqUint]
 solcore_prepare Sol.Std.std.«impl#Ord<word>».gt.definition as WordGt
   with evidenceDictionary [eqWord, eqWord]
 solcore_prepare Sol.Std.std.gtWord.definition as GtWord
-solcore_prepare Sol.Std.std.ne.definition as NeAddress at [Addr]
+solcore_prepare Sol.Std.std.ne.definition as NeAddress at [addressTy]
   with evidenceDictionary [eqAddress]
 solcore_prepare Sol.Std.std.«impl#Eq<address>».eq.definition as AddressEq
 solcore_prepare Sol.Std.std.«impl#Eq<word>».eq.definition as WordEq
 solcore_prepare Sol.Std.std.eqWord.definition as EqWord
-solcore_prepare Sol.Std.std.ne.definition as NeUint at [Uint]
+solcore_prepare Sol.Std.std.ne.definition as NeUint at [uintTy]
   with evidenceDictionary [eqUint]
 solcore_prepare Sol.Std.std.«impl#Eq<uint256>».eq.definition as UintEq
 solcore_prepare Sol.Std.std.ne.definition as NeWord at [.word] with evidenceDictionary [eqWord]
@@ -51,6 +51,10 @@ def flagWord (b : Bool) : Word := if b then Word.ofNatModulo 1 else Word.zero
 
 @[solcore_eval] theorem or_flags (a b : Bool) :
     (flagWord a).bitOr (flagWord b) = flagWord (a || b) := by cases a <;> cases b <;> rfl
+
+/-- `and` of two flags is the flag of both. -/
+@[solcore_eval] theorem and_flags (a b : Bool) :
+    (flagWord a).bitAnd (flagWord b) = flagWord (a && b) := by cases a <;> cases b <;> rfl
 
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
@@ -178,24 +182,21 @@ theorem frombool_returns (b : Bool) (s : Evm.State) :
 
 end
 
-open Determinism in
-local instance comparisonAdmission : FormAdmission := .withFaults
-open Determinism
-local notation "std" => Sol.Std.program
+open Determinism AtEntry
 
 /-- Every run of `maxWord(a, b)` returns the larger word, unsigned, and leaves the state. -/
 theorem maxWord_every (a b : Word) (s : Evm.State) :
     EntryReturns std (MaxWord.body std) [] [.word a, .word b] s (.word (if a > b then a else b)) s :=
-  Returns.atEntry Sol.Std.faultCatalog (std_function_frame MaxWord) rfl (maxWord_returns (.refl _) a b s)
+  Returns.atEntry catalog (std_function_frame MaxWord) rfl (maxWord_returns (.refl _) a b s)
 
 /-- Every run of `minWord(a, b)` returns the smaller word, unsigned, and leaves the state. -/
 theorem minWord_every (a b : Word) (s : Evm.State) :
     EntryReturns std (MinWord.body std) [] [.word a, .word b] s (.word (if a > b then b else a)) s :=
-  Returns.atEntry Sol.Std.faultCatalog (std_function_frame MinWord) rfl (minWord_returns (.refl _) a b s)
+  Returns.atEntry catalog (std_function_frame MinWord) rfl (minWord_returns (.refl _) a b s)
 
 /-- Every run of `frombool(b)` returns 1 for `true` and 0 for `false`. -/
 theorem frombool_every (b : Bool) (s : Evm.State) :
     EntryReturns std (FromBool.body std) [] [.bool b] s (.word (flagWord b)) s :=
-  Returns.atEntry Sol.Std.faultCatalog (std_function_frame FromBool) rfl (frombool_returns (.refl _) b s)
+  Returns.atEntry catalog (std_function_frame FromBool) rfl (frombool_returns (.refl _) b s)
 
 end Solcore.Prove.StdLaws

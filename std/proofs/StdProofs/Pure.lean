@@ -1,5 +1,6 @@
 import StdProofs.Values
 import StdProofs.Frame
+import StdProofs.Base.AtEntry
 
 /-! The booleans and integers of `std` that touch no state: `not`, `or`, `tobool`, and `==`, `!=`
 at `integer`. `and` is in `Conversion` and `frombool` in `Comparison`. -/
@@ -64,24 +65,21 @@ theorem ne_returns (a b : Int) (s : Evm.State) :
   solcore_result NeInt
 end
 
-open Determinism in
-local instance pureAdmission : FormAdmission := .withFaults
-open Determinism
-local notation "std" => Sol.Std.program
+open Determinism AtEntry
 
 /-- Every run of `not(b)` returns `!b` and leaves the state as it was. -/
 theorem not_every (b : Bool) (s : Evm.State) :
     EntryReturns std (NotB.body std) [] [.bool b] s (.bool (!b)) s :=
-  Returns.atEntry Sol.Std.faultCatalog (std_function_frame NotB) rfl (not_returns (.refl _) b s)
+  Returns.atEntry catalog (std_function_frame NotB) rfl (not_returns (.refl _) b s)
 
 /-- Every run of `or(x, y)` returns `x || y` and leaves the state as it was. -/
 theorem or_every (x y : Bool) (s : Evm.State) :
     EntryReturns std (OrB.body std) [] [.bool x, .bool y] s (.bool (x || y)) s :=
-  Returns.atEntry Sol.Std.faultCatalog (std_function_frame OrB) rfl (or_returns (.refl _) x y s)
+  Returns.atEntry catalog (std_function_frame OrB) rfl (or_returns (.refl _) x y s)
 
 /-- Every run of `tobool(w)` returns whether `w` is not zero. -/
 theorem tobool_every (w : Word) (s : Evm.State) :
     EntryReturns std (ToBool.body std) [] [.word w] s (.bool (decide (w ≠ Word.zero))) s :=
-  Returns.atEntry Sol.Std.faultCatalog (std_function_frame ToBool) rfl (tobool_returns (.refl _) w s)
+  Returns.atEntry catalog (std_function_frame ToBool) rfl (tobool_returns (.refl _) w s)
 
 end Solcore.Prove.StdLaws
