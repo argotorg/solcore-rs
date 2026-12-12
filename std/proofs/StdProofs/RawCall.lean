@@ -1,6 +1,6 @@
 import StdProofs.Clear
 import StdProofs.Hashes
-import StdProofs.OpcodesMemory
+import StdProofs.Opcodes.Memory
 
 /-!
 # `raw_call`

@@ -1,6 +1,6 @@
 import Main.Entry
 import StdProofs.Entry.Observation
-import StdProofs.ABI.Truncated
+import StdProofs.ABI.DoExec
 
 open Solcore Solcore.Prove
 

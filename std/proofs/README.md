@@ -83,7 +83,7 @@ from calldata (a dirty address reverts through the checking `address(w)`).
 
 A proofs project imports two tools from here, moved from solcore-lean with their command names:
 - `Field` gives `solcore_field`, a contract field's accessor and its storage reference.
-- `Entry/Command` gives `solcore_prepare_entry`, `solcore_entry` and `solcore_dispatch`. They
+- `Entry/Command` gives `solcore_prepare_entry`, `solcore_entry` and `solcore_entry_apply`. They
   certify a contract's runtime over the dispatch family and lift a method's theorem to it.
   `Entry/Observation` holds the certificate's every-run revert.
 

@@ -44,7 +44,7 @@ include ext
       (.ok (.word (Evm.readWord h.evm.memory o.val))) (grow h.evm (o.val + 32)) := by
   have step : Evm.mload o h.evm = .next (some (Evm.readWord h.evm.memory o.val)) (grow h.evm (o.val + 32)) := by
     simp [Evm.mload, Evm.withMemory, fits, grow]
-  solcore_opcode Mload at 0 [step]
+  solcore_opcode Mload fuel 0 [step]
 
 theorem mstore_law (o v : Word) (h : Heap) (fits : o.val + 32 ≤ wordModulus) :
     CallOutcome (applyFunction p Mstore.instantiation [] [.word o, .word v]) h (.ok .unit) (storeAt h.evm o.val v) := by
@@ -55,7 +55,7 @@ theorem mstore_invalid (o v : Word) (h : Heap) (outside : ¬ o.val + 32 ≤ word
     CallOutcome (applyFunction p Mstore.instantiation [] [.word o, .word v]) h
       (.error (.fault (.halted .invalid))) h.evm := by
   have step : Evm.mstore o v h.evm = .halt .invalid h.evm := by simp [Evm.mstore, Evm.withMemory, outside]
-  solcore_opcode Mstore at 0 [step]
+  solcore_opcode Mstore fuel 0 [step]
 
 @[solcore_law] theorem getFree_law (h : Heap) :
     CallOutcome (applyFunction p GetFree.instantiation [] []) h (.ok (.word (freePtr h.evm))) (grow h.evm 96) := by
@@ -74,6 +74,6 @@ theorem mstore_invalid (o v : Word) (h : Heap) (outside : ¬ o.val + 32 ≤ word
     by_cases empty : n.val = 0
     · simp [Evm.«return», Evm.withMemory, frameOutput, empty]
     · by_cases fits : o.val + n.val ≤ wordModulus <;> simp [Evm.«return», Evm.withMemory, frameOutput, empty, fits, grow]
-  solcore_opcode ReturnOp at 0 [step]
+  solcore_opcode ReturnOp fuel 0 [step]
 
 end Solcore.Prove.StdLaws

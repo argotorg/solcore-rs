@@ -23,7 +23,7 @@ local macro "forward_global " F:ident cb:ident : tactic =>
   `(tactic|
     (intro cells prior
      solcore_run $F:ident
-     solcore_obtain_call $cb preserving prior as r k eqn post
+     solcore_obtain_call $cb preserving prior as ⟨r, k, eqn, post⟩
      rw [eqn]
      cases r <;> exact ⟨_,_,rfl,post⟩))
 

@@ -1,4 +1,5 @@
-import StdProofs.Outside
+import StdProofs.Opcodes
+import StdProofs.Opcodes.Calls
 import StdProofs.Keccak
 
 /-! The precompile calls std makes, and `std.ecrecover`, by `solcore_run`.

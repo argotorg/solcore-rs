@@ -86,7 +86,7 @@ import StdProofs.ABI.Decoding
 import StdProofs.ABI.Pairs
 import StdProofs.ABI.Arguments
 import StdProofs.ABI.Wire
-import StdProofs.ABI.Truncated
+import StdProofs.ABI.DoExec
 import StdProofs.ABI.Selected
 import StdProofs.ABI.Attribs
 import StdProofs.ABI.Words

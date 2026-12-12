@@ -1,5 +1,5 @@
 import StdProofs.ABI.Wire
-import StdProofs.ABI.Truncated
+import StdProofs.ABI.DoExec
 import StdProofs.ABI.Output
 
 /-! std's flat argument decoders, the truncated and dirty-address reverts, the nonpayable check and

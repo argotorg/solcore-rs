@@ -3,7 +3,7 @@ import StdProofs.Instances
 import StdProofs.Conversion
 import StdProofs.Events
 import StdProofs.EntryWire
-import StdProofs.OpcodesMore
+import StdProofs.Opcodes
 import Solcore.Prove.Project.Entry.Prepare
 
 /-! std's word helpers, in three parts:

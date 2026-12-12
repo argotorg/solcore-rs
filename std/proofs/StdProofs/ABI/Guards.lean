@@ -41,7 +41,7 @@ variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 @[solcore_law] theorem callvalue_law (h : Heap) : CallOutcome (applyFunction p CallValue.instantiation [] []) h
-    (.ok (.word (Evm.callvalue h.evm))) h.evm := by solcore_opcode CallValue at 0
+    (.ok (.word (Evm.callvalue h.evm))) h.evm := by solcore_opcode CallValue fuel 0
 
 omit ext in
 theorem error_constructed (k : Word) : Value.constructed

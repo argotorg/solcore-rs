@@ -22,7 +22,7 @@ include ext
 
 theorem bool_static_returns (arg : Value) (s : Evm.State) :
     Returns p (BoolStatic.body p) [] [arg] s (.bool true) s := by
-  solcore_result BoolStatic
+  solcore_project BoolStatic
 
 theorem memory_static_returns (arg : Value) (s : Evm.State) :
     Returns p (MemoryStatic.body p) MemoryStatic.evidence [arg] s (.bool true) s := by

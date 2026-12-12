@@ -240,7 +240,7 @@ theorem bytesLikeMcopy_law (a b c : Word) (h : Heap) (fits : max a.val b.val + c
       (.ok .unit) (nextState (Evm.mcopy a b c h.evm) h.evm) := by
   obtain ⟨t, step⟩ := mcopy_next a b c h.evm fits
   rw [nextState_of step]
-  solcore_opcode BytesLikeMcopy at 0 [step]
+  solcore_opcode BytesLikeMcopy fuel 0 [step]
 
 /-- `zeroize_memory d n`: CALLDATACOPY of `n` bytes from calldata's end, which reads zeros. -/
 theorem bytesLikeZero_law (d n : Word) (h : Heap) (fits : d.val + n.val ≤ wordModulus) :
@@ -251,7 +251,7 @@ theorem bytesLikeZero_law (d n : Word) (h : Heap) (fits : d.val + n.val ≤ word
       (.ok .unit) (nextState (Evm.calldatacopy d (Evm.calldatasize h.evm) n h.evm) h.evm) := by
     obtain ⟨t, step⟩ := calldatacopy_next d (Evm.calldatasize h.evm) n h.evm fits
     rw [nextState_of step]
-    solcore_opcode BytesLikeCalldatacopy at 0 [step]
+    solcore_opcode BytesLikeCalldatacopy fuel 0 [step]
   solcore_run BytesLikeZero
 
 @[solcore_law] theorem bytesLikeInto_law (src base off tail : Word) (h : Heap)

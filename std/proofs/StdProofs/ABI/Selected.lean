@@ -34,7 +34,7 @@ local macro "finish_dispatch " D:ident " at " p:ident s:ident width:term:arg
        simp only [List.length_cons, List.length_nil]
        decide
      solcore_run $D:ident [enough, calldataAt_constructed, guardedResult, guardedState]
-     solcore_obtain_call $forward preserving $prior as result k applied next
+     solcore_obtain_call $forward preserving $prior as ⟨result, k, applied, next⟩
      rw [applied]
      cases next with
      | stopped stop k done => exact ⟨_,_,rfl,done⟩
@@ -46,7 +46,7 @@ local macro "finish_dispatch " D:ident " at " p:ident s:ident width:term:arg
        have ret (cells : List Cell) := return_law $ext (ptr.add (Word.ofNatModulo 32)) (Evm.readWord final.memory ptr.val)
          ⟨cells,grow final (ptr.val + 32)⟩
        simp only [finish] at ret
-       solcore_step $D at $p
+       solcore_step $D in $p
        exact ⟨_,_,⟨rfl,rfl⟩,done _⟩))
 
 /-- Use the selected body's terminal equation at the direct call made by ExecMethod. -/

@@ -50,4 +50,4 @@ theorem approve_wire_check (caller spender amount : Core.Word) (s : Evm.State)
     (zero : Evm.callvalue s = Core.Word.zero) (clean : cleanAddress spender) :
     EntryOutputs Sol.Main.program (ERC20.Runtime.body Sol.Main.program) [] [] s
       (Evm.wordBytes (flagWord true)) (wordEncoded (afterApprove (entryMemory s) caller spender amount) (flagWord true)) := by
-  solcore_dispatch ERC20["approve"] using approve_returns
+  solcore_entry_apply ERC20["approve"] using approve_returns

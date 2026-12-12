@@ -1,6 +1,7 @@
 import Sol.Main
 import Solcore.Abi.StaticWord
-import Solcore.Prove.Tactic.Scope
+import Solcore.Prove.Tactic.Sites
+import Solcore.Prove.Tactic.Match
 
 namespace MiniERC20
 open Solcore Prove SourceSemantics Dynamic Eval

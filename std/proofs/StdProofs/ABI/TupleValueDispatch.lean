@@ -75,7 +75,7 @@ theorem ForwardUintPairValue.call (fn : GlobalFunction) (x : Value) (s : Evm.Sta
     CallFrom saved (invokeBody p (ForwardUintPairValue.body p) [] [.global fn, x]) s post := by
   intro cells prior
   solcore_run ForwardUintPairValue
-  solcore_obtain_call cb preserving prior as r k eqn post
+  solcore_obtain_call cb preserving prior as ⟨r, k, eqn, post⟩
   rw [eqn]
   cases r <;> exact ⟨_,_,rfl,post⟩
 
@@ -93,7 +93,7 @@ theorem DispatchUintPairValue.wire (fn : GlobalFunction) (args rets : Value) (s 
     simp only [List.length_cons, List.length_nil]
     decide
   solcore_run DispatchUintPairValue [enough, calldataAt_constructed, guardedResult, guardedState]
-  solcore_obtain_call forward preserving prior as result k applied next
+  solcore_obtain_call forward preserving prior as ⟨result, k, applied, next⟩
   rw [applied]
   cases next with
   | stopped stop k done => exact ⟨_,_,rfl,done⟩
@@ -105,7 +105,7 @@ theorem DispatchUintPairValue.wire (fn : GlobalFunction) (args rets : Value) (s 
     have ret (cells : List Cell) := return_law ext (ptr.add (Word.ofNatModulo 32))
       (Evm.readWord final.memory ptr.val) ⟨cells,grow final (ptr.val + 32)⟩
     simp only [finish] at ret
-    solcore_step DispatchUintPairValue at p
+    solcore_step DispatchUintPairValue in p
     exact ⟨_,_,⟨rfl,rfl⟩,done _⟩
 
 end

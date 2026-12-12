@@ -81,7 +81,7 @@ include ext
   obtain ⟨t, copy⟩ := calldatacopy_next dst ptr cnt h.evm fits
   rw [nextState_of copy]
   have copied (cells : List Cell) : CallOutcome (applyFunction p ReaderCalldataCopy.instantiation [] [.word dst, .word ptr, .word cnt])
-      ⟨cells,h.evm⟩ (.ok .unit) t := by solcore_opcode ReaderCalldataCopy at 0 [copy]
+      ⟨cells,h.evm⟩ (.ok .unit) t := by solcore_opcode ReaderCalldataCopy fuel 0 [copy]
   solcore_run CalldataCopyToMem [calldataReader, wrapped]
 
 @[solcore_law] theorem readerCopy_truncated (ptr dst cnt : Word) (h : Heap)

@@ -32,7 +32,7 @@ include ext
 
 @[solcore_law] theorem calldataload_law (ptr : Word) (h : Heap) :
     CallOutcome (applyFunction p CalldataLoad.instantiation [] [.word ptr]) h
-      (.ok (.word (Evm.calldataload ptr h.evm))) h.evm := by solcore_opcode CalldataLoad at 0
+      (.ok (.word (Evm.calldataload ptr h.evm))) h.evm := by solcore_opcode CalldataLoad fuel 0
 
 @[solcore_law] theorem reader_read (ptr : Word) (h : Heap) (bound : ptr.val + 32 ≤ (Evm.calldatasize h.evm).val) :
     CallOutcome (invokeBody p (ReaderRead.body p) [] [calldataReader ptr]) h

@@ -417,7 +417,7 @@ theorem UintArrayDecodeLoop.law (cells : List Cell) (s : Evm.State) (l₀ l₁ l
       storeAt (grow t (arr.val + 32)) (arr.val + 32 + 32 * i.val) (wordAt s (el.val + 32 * i.val)),
       zs.set i.val (wordAt s (el.val + 32 * i.val)),
       next, rfl, call, held.write i.val (by omega) _, by simp [zlen], ?_⟩
-    · solcore_step UintArrayDecode at p [less, wordCell, read_set, write_set, read_after_set, List.getElem?_set_ne,
+    · solcore_step UintArrayDecode in p [less, wordCell, read_set, write_set, read_after_set, List.getElem?_set_ne,
         List.getElem?_set_self, List.set_set, atLen, atStride, atResult, atDec, g₅, g₇, g₈, g₉, dec, st,
         uint_constructed]
     all_goals (rw [succ_val i (by omega)]; exact target)
@@ -427,7 +427,7 @@ theorem UintArrayDecodeLoop.law (cells : List Cell) (s : Evm.State) (l₀ l₁ l
     obtain rfl : i = len := Fin.ext (by omega)
     rw [List.drop_of_length_le (by simp [calldataWordsAt])] at target
     rw [← target]
-    solcore_step UintArrayDecode at p [writeElements, done_, wordCell, read_set, List.getElem?_set_ne,
+    solcore_step UintArrayDecode in p [writeElements, done_, wordCell, read_set, List.getElem?_set_ne,
       List.getElem?_set_self, atLen, atStride, atResult, atDec, g₅, g₇, g₈, g₉]
 
 /-- `decode` of `memory<uint256[]>` from calldata: the array at the old free pointer, holding the
@@ -497,7 +497,7 @@ calldata's element words (`decodeArrayState_holds`). -/
   solcore_run UintArrayDecode [ln, lnA, al, guardedResult, guardedState, arrayResult]
   solcore_generalize_fresh
   rw [UintArrayDecodeLoop.law ext (lenAt := lenAt) (room := roomA) (bound := boundA)]
-  · solcore_step UintArrayDecode at p [List.set, decodeArrayState, calldataWords, calldataWordsAt, arrayElementsAt,
+  · solcore_step UintArrayDecode in p [List.set, decodeArrayState, calldataWords, calldataWordsAt, arrayElementsAt,
       arrayLengthAt, arrayTailAt, wordAt_of_call callD]
   solcore_frame_facts
   all_goals exact ⟨rfl, rfl⟩
@@ -576,7 +576,7 @@ theorem UintArrayEncLoop.law (cells : List Cell) (s : Evm.State) (l₀ l₁ l₂
     simp only [elementRead] at enc
     refine ⟨_, ?_, i.add (Word.ofNatModulo 1), (UintEnc.run xs[i.val] el (i.mul w32) t (elementRead src i.val st)).1,
       ?_, (UintEnc.run xs[i.val] el (i.mul w32) t (elementRead src i.val st)).2, next, rfl, ?_, ?_⟩
-    · solcore_step UintArrayEnc at p [less, wordCell, elementRead, read_written, write_written, read_after_written,
+    · solcore_step UintArrayEnc in p [less, wordCell, elementRead, read_written, write_written, read_after_written,
         getElem?_written_cons, getElem_written_cons, updateAt_cons, updateAt_nil, ne₀, ne₅, ne₆, ne₇, ne₈, te₀, te₅,
         te₆, te₇, Ne.symm ne₈, atX, atLen, atEl, atStride, g₀, g₅, g₆, g₇, get, enc, uint_constructed]
     · rw [succ_val i (by omega)]; exact rest
@@ -587,7 +587,7 @@ theorem UintArrayEncLoop.law (cells : List Cell) (s : Evm.State) (l₀ l₁ l₂
     obtain rfl : i = Word.ofNatModulo xs.length := Fin.ext (by rw [nval]; omega)
     rw [nval, List.drop_of_length_le (Nat.le_refl _)] at target
     rw [← target]
-    solcore_step UintArrayEnc at p [encodeElements, done_, wordCell, read_written, getElem?_written_cons,
+    solcore_step UintArrayEnc in p [encodeElements, done_, wordCell, read_written, getElem?_written_cons,
       ne₀, ne₅, ne₆, ne₇, ne₈, te₀, te₅, te₆, te₇, atX, atLen, atEl, atStride, g₀, g₅, g₆, g₇]
 end
 
@@ -612,7 +612,7 @@ theorem UintArrayEnc.holds (src base off tail : Word) (xs : List Word) (h : Heap
   rw [UintArrayEncLoop.law ext]
   case rounds => exact rounds
   case short => omega
-  · solcore_step UintArrayEnc at p [List.set, written, encodeArray, encodeArrayHead, UintEnc.width]
+  · solcore_step UintArrayEnc in p [List.set, written, encodeArray, encodeArrayHead, UintEnc.width]
   solcore_frame_facts
 end
 

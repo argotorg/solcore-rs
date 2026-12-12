@@ -1,5 +1,5 @@
 import StdProofs.Calls
-import StdProofs.OpcodesMore
+import StdProofs.Opcodes
 
 /-! std's hashes, by `solcore_run`: `keccak256_`, `sha256` and `ripemd160`
 at the two types that are both `MemorySize` and `MemoryPointer`, `memory_ref` and `memory<bytes>`.

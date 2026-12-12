@@ -2,7 +2,7 @@ import StdProofs.Widths
 import StdProofs.Base.AtEntry
 import StdProofs.MulDiv
 import StdProofs.Keccak
-import StdProofs.OpcodesMore
+import StdProofs.Opcodes
 import StdProofs.WordHelpers
 
 /-! `std.unsigned`: the widths `uint8` to `uint128`, each a struct over a word, with the same

@@ -42,7 +42,7 @@ include ext
 
 @[solcore_law] theorem calldataSize_law (h : Heap) :
     CallOutcome (applyFunction p CalldataSize.instantiation [] []) h
-      (.ok (.word (Evm.calldatasize h.evm))) h.evm := by solcore_opcode CalldataSize at 0
+      (.ok (.word (Evm.calldatasize h.evm))) h.evm := by solcore_opcode CalldataSize fuel 0
 
 @[solcore_law] theorem wordLe_law (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p WordLe.instantiation WordLe.evidence [.word a, .word b]) h

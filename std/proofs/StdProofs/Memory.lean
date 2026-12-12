@@ -11,7 +11,7 @@ import StdProofs.StorageGeneric
 import StdProofs.Transient
 import StdProofs.PairOrder
 import StdProofs.Entry.Command
-import StdProofs.OpcodesMemory
+import StdProofs.Opcodes.Memory
 
 /-! Memory: the free pointer's allocations (`allocate_memory`, `allocate_zeroed_memory`,
 `zeroize_memory`, `round_up_to_mul_of_32`) and the layout of a memory array of words
