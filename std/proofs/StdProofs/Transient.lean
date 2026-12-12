@@ -51,8 +51,7 @@ end
     Evm.caller (Evm.tstore k v s) = Evm.caller s := rfl
 
 @[solcore_eval] theorem freePtr_tstore (k v : Word) (s : Evm.State) :
-    freePtr (Evm.tstore k v s) = freePtr s :=
-  (rfl : freePtr (Evm.tstore k v s) = freePtr s).trans rfl
+    freePtr (Evm.tstore k v s) = freePtr s := rfl
 
 @[solcore_eval] theorem transient_sstore (k v : Word) (s : Evm.State) :
     (Evm.sstore k v s).transient = s.transient := rfl
@@ -61,8 +60,7 @@ end
     (hashMemory a b s).transient = s.transient := rfl
 
 @[solcore_eval] theorem transient_stringAllocation (bs : Evm.Bytes) (ptr : Word) (s : Evm.State) :
-    (stringAllocation bs ptr s).transient = s.transient :=
-  (rfl : (stringAllocation bs ptr s).transient = s.transient).trans rfl
+    (stringAllocation bs ptr s).transient = s.transient := rfl
 
 /-! The order of a run's writes: transient writes move above storage writes and mapping hashes,
 and below an allocation. -/
@@ -74,8 +72,7 @@ and below an allocation. -/
     hashMemory a b (Evm.tstore k v s) = Evm.tstore k v (hashMemory a b s) := rfl
 
 @[solcore_eval] theorem tstore_stringAllocation (k v : Word) (bs : Evm.Bytes) (ptr : Word) (s : Evm.State) :
-    Evm.tstore k v (stringAllocation bs ptr s) = stringAllocation bs ptr (Evm.tstore k v s) :=
-  (rfl : Evm.tstore k v (stringAllocation bs ptr s) = stringAllocation bs ptr (Evm.tstore k v s)).trans rfl
+    Evm.tstore k v (stringAllocation bs ptr s) = stringAllocation bs ptr (Evm.tstore k v s) := rfl
 
 instance Allocated.tstore {s t : Evm.State} {c : Nat} [at_ : Allocated s t c] (k v : Word) :
     Allocated (Evm.tstore k v s) t c :=
