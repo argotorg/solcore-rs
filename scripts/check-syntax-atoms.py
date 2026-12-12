@@ -26,9 +26,11 @@ KEYWORDS = {
 # `as` ends a term in most commands (`solcore_prepare <term> as <name>`), where only a reserved
 # atom stops the term parser; it is not a variable name in practice.
 KEYWORDS.add("as")
-# std's scoped notations for its types, used as names by projects that open `StdLaws`. A project
-# declaring the same name gets an ambiguity; a new notation is `local` unless files share it.
-NOTATIONS = {"uintTy", "addressTy", "storedAt", "abiBytes32Ty", "boolTy", "bytes4Ty"}
+# std's scoped notations for its types, used as names by projects that open `StdLaws` (or
+# `StdLaws.StdTypes`), and `AtEntry`'s `std`. A project declaring the same name gets an ambiguity; a
+# new notation is `local` unless files share it.
+NOTATIONS = {"uintTy", "addressTy", "storedAt", "abiBytes32Ty", "boolTy", "bytes4Ty",
+             "wordTy", "stringTy", "bytes32Ty", "bytesTy", "std"}
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_']*")
 HEAD = re.compile(
     r"^(?P<indent>\s*)(?:@\[[^\]]*\]\s*)?(?P<mods>(?:(?:scoped|local|private|protected)\s+)*)"

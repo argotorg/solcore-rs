@@ -1,7 +1,8 @@
 import StdProofs.Derive
 
-/-! Storage sizes of the one-word types (`bool`'s is std's default `StorageSize<self>`), word
-addition, the one-word representations of `address`, `uint256` and `word`, and `hash2`. -/
+/-! The one-word types' basic laws, each by `solcore_run` or `solcore_word_rep`: their storage sizes
+(`bool`'s is std's default `StorageSize<self>`), word addition, the one-word representations of
+`address`, `uint256` and `word`, and `hash2`. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval

@@ -1,9 +1,10 @@
 import StdProofs.Messages
 import StdProofs.Events
 
-/-! Keccak and the word operators of a lock: `hash1`, `erc7201` at a string, `bnotWord`, `BitNot`
-at `word` and `uint256`, and `%` at `word`. A hash keeps its input's bytes, so it stays symbolic on
-a variable and the run's `concreteKeccak` computes it on literal bytes. -/
+/-! Keccak, and the word operators a lock contract uses, each law by `solcore_run`: `hash1`,
+`erc7201` at a string, `bnotWord`, `BitNot` at `word` and `uint256`, and `%` at `word`. A hash keeps
+its input's bytes, so it stays symbolic on a variable and the run's `concreteKeccak` computes it on
+literal bytes. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval

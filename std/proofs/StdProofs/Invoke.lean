@@ -1,9 +1,9 @@
 import StdProofs.Values
 
-/-! The prelude's `invokable1.invoke` at the builtin `panic` (ported from solcore-lean's
-`Std/Laws/Invoke.lean`; unchanged against the head std), and `invokable0.invoke` on a closure with
-no parameter that returns unit or a `uint256`: the closure's own application, on the caller's cells
-and the two that `invoke`'s parameters take. -/
+/-! The prelude's `invoke`, each law by `solcore_run`: `invokable1.invoke` at the builtin `panic`
+faults with the panic code, and `invokable0.invoke` on a closure with no parameter that returns unit
+or a `uint256` is the closure's own application, on the caller's cells and the two that `invoke`'s
+parameters take. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval

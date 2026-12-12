@@ -1,8 +1,9 @@
 import StdProofs.Layout
 import StdProofs.Values
 
-/-! `solcore_field`: a contract field's accessor and its storage reference (moved from
-solcore-lean's `Tactic/Field.lean`). The layout is `Layout`'s `layoutFor` over std's size laws. -/
+/-! `solcore_field C["f"] as F, fSlot`: the law of a contract field's accessor, which returns the
+field's storage reference, and `fSlot`, the field's slot. The slot is the sum of the preceding
+fields' sizes, by `Layout`'s `layoutFor` over std's size laws. -/
 
 namespace Solcore.Prove.Tactic
 open Lean Meta Elab Command
