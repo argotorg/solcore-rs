@@ -1,8 +1,11 @@
 import StdProofs.Derive
 import Solcore.Prove.Tactic.StringAllocation
 
-/-! The string literals, `revertLit` and `Error` from a string (ported from solcore-lean's
-`Std/Laws/Strings.lean`; unchanged against the head std). -/
+/-! Strings: the compiler's string intrinsics (`concatLit`, `strlenLit`, `keccakLit`,
+`keccakWordLit`, an indirect `keccakLit` through the prelude's `invoke`), `string`'s `Add`, `revertLit`
+and `Error.fromString`. Each intrinsic's law is one `solcore_derive`; `revertLit` reverts with the
+literal's bytes from scratch memory (`revertScratch`), and `Error.fromString` allocates the string at
+the free pointer (`stringAllocation`), by `solcore_run`. -/
 
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
