@@ -1,25 +1,19 @@
 import StdProofs.Outside
 import StdProofs.Keccak
 
-/-! Calls to the outside: `gas`, the outside's gas answer at the cursor, `staticcall` over the EVM
-call model, and `ecrecover`, a STATICCALL to precompile 1 whose reply is the outside's answer, as
-every call's is. A method's premise names that reply as `ecrecoverReply`. -/
+/-! `std.ecrecover`, a STATICCALL to precompile 1 whose reply is the outside's answer, as every
+call's is (`Opcodes/Calls`). A method's premise names that reply as `ecrecoverReply`. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI (storeAt grow)
 
-solcore_prepare Sol.Std.opcodes.gas.definition as Gas
-solcore_prepare Sol.Std.opcodes.staticcall.definition as Staticcall
 solcore_prepare Sol.Std.std.ecrecover.definition as Ecrecover
 
 local notation "w32" => Word.ofNatModulo 32
 local notation "w64" => Word.ofNatModulo 64
 local notation "w96" => Word.ofNatModulo 96
-
-/-- A state whose outside cursor moved to the next answer. -/
-def advanced (s : Evm.State) : Evm.State := { s with outside := s.outside.advance }
 
 /-- The largest `s` that `ecrecover` admits, `secp256k1n / 2`. -/
 def malleableBound : Word :=
@@ -172,44 +166,6 @@ theorem ecrecover_room (s t : Evm.State) (c n : Nat) [at_ : Allocated s t c] [fr
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
-
-@[solcore_law] theorem gas_op (h : Heap) :
-    CallOutcome (applyFunction p Gas.instantiation [] []) h
-      (.ok (.word (h.evm.outside.gasAt h.evm.outside.cursor))) (advanced h.evm) := by
-  solcore_opcode Gas at 0 [advanced]
-
-theorem staticcall_step (gas target i n o k : Word) (h : Heap) (flag : Word) (final : Evm.State)
-    (step : Evm.staticcall gas target i n o k h.evm = .next (some flag) final) :
-    CallOutcome (applyFunction p Staticcall.instantiation []
-      [.word gas, .word target, .word i, .word n, .word o, .word k]) h (.ok (.word flag)) final := by
-  have run : Evm.Opcode.staticcall.run [gas, target, i, n, o, k] h.evm = .next (some flag) final := step
-  solcore_opcode (maxSteps := 240000) Staticcall at 0 [↓run]
-
-/-- STATICCALL's word is its reply's, and its state the model's `after`: the reply's bytes copied
-to the output range, `returndata`, and the cursor advanced when admitted. -/
-@[solcore_law] theorem staticcall_law (gas target i n o k : Word) (h : Heap)
-    (valid : (Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).extent ≤ wordModulus) :
-    CallOutcome (applyFunction p Staticcall.instantiation []
-      [.word gas, .word target, .word i, .word n, .word o, .word k]) h
-      (.ok (.word ((Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).reply h.evm).word))
-      ((Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).after h.evm) :=
-  staticcall_step ext _ _ _ _ _ _ h _ _ (Evm.CallArgs.run_valid _ _ valid)
-
-/-- STATICCALL at an admitted question: the outside's answer at the cursor gives its word, the
-bytes copied to the output range, `returndata` and the advanced cursor. -/
-theorem staticcall_answer (gas target i n o k : Word) (h : Heap) (answer : Evm.Answer)
-    (valid : (Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).extent ≤ wordModulus)
-    (asked : (Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).admitted h.evm = true)
-    (response : h.evm.outside.callAt h.evm.outside.cursor
-      ((Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).question h.evm) = answer) :
-    CallOutcome (applyFunction p Staticcall.instantiation []
-      [.word gas, .word target, .word i, .word n, .word o, .word k]) h
-      (.ok (.word answer.word)) ((Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).applyReply h.evm answer) := by
-  let m := Evm.CallArgs.mk .staticcall gas target Word.zero i n o k
-  have step : Evm.staticcall gas target i n o k h.evm = .next (some answer.word) (m.applyReply h.evm answer) := by
-    change m.run h.evm = _
-    rw [m.run_answer h.evm answer valid asked response, Evm.CallArgs.after, m.reply_asked h.evm asked, response]
-  exact staticcall_step ext _ _ _ _ _ _ h _ _ step
 
 /-- `ecrecover` from a state whose free pointer has 128 bytes above it. -/
 theorem ecrecover_fits (digest v r sig : Word) (h : Heap) (fits : (freePtr h.evm).val + 128 ≤ wordModulus) :
