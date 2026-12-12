@@ -13,7 +13,7 @@ include ext
 
 @[solcore_law] theorem putSlot_law (k v : Word) (h : Heap) :
     CallOutcome (invokeBody p (PutSlot.body p) [] [slotValue k, .word v]) h (.ok .unit) (Evm.sstore k v h.evm) := by
-  solcore_run PutSlot [wrapped]
+  solcore_run PutSlot [nominalWord]
 
 end
 
