@@ -6,6 +6,26 @@ namespace Solcore.Prove.Tactic.Test.Pure
 open Fixture SourceSemantics Dynamic Eval
 open Core (Word)
 
+section
+open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
+variable {p : Program} (ext : Sol.TestStd.program.Extends p)
+include ext
+
+@[solcore_law] theorem flip_law (b : Bool) (h : Heap) :
+    CallOutcome (applyFunction p Flip.instantiation [] [.bool b]) h (.ok (.bool (!b))) h.evm := by
+  cases b <;> solcore_run Flip
+
+@[solcore_law] theorem both_law (a b : Bool) (h : Heap) :
+    CallOutcome (applyFunction p Both.instantiation [] [.bool a, .bool b]) h (.ok (.bool (a && b))) h.evm := by
+  cases a <;> cases b <;> solcore_run Both
+
+@[solcore_law] theorem differ_law (a b : Word) (h : Heap) :
+    CallOutcome (applyFunction p Differ.instantiation Differ.evidence [.word a, .word b]) h
+      (.ok (.bool (!decide (Evm.eq a b h.evm ≠ Word.zero)))) h.evm := by
+  solcore_run Differ
+
+end
+
 -- Projecting a registered law at the closed program, where the extension is the identity.
 example (b : Bool) (s : Evm.State) :
     Returns Sol.TestStd.program (Flip.body Sol.TestStd.program) [] [.bool b] s (.bool (!b)) s := by
@@ -41,11 +61,7 @@ theorem differ_returns (a b : Word) (s : Evm.State) :
     Returns p (Differ.body p) Differ.evidence [.word a, .word b] s (.bool (!decide (Evm.eq a b s ≠ Word.zero))) s := by
   solcore_result Differ
 
-#print axioms flip_returns
-#print axioms nonzero_returns
-#print axioms both_returns
-#print axioms sameWord_returns
-#print axioms differ_returns
-#print axioms isSame_returns
+#solcore_check_axioms flip_returns nonzero_returns both_law both_returns sameWord_returns
+  differ_returns isSame_returns
 
 end Solcore.Prove.Tactic.Test.Pure

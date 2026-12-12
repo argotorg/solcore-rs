@@ -1,5 +1,16 @@
 import Solcore.Prove.Tactic.Run
 
+/-! A callee passed to a caller as a value (a callback): what its call does, for any incoming cells.
+
+- `CallWitness call s post`: from state `s`, `call` ends with a result and heap satisfying `post`,
+  whatever the incoming cells; `CallFrom saved …` asks only for cells that extend `saved`.
+- `Returns.callback`, `Reverts.callback`: a function's `Returns`/`Reverts` as a witness;
+  `CallWitness.map` weakens its postcondition.
+- `OutputsBytes`, `CallWitness.outputs`, `CallWitness.reverts`: a terminal witness (RETURN, revert)
+  back to the entry's shapes.
+- `solcore_obtain_call w preserving prior as ⟨r, k, eqn, post⟩`: in a caller's run, find the call
+  that `w` describes and obtain its result `r`, heap `k`, outcome equation `eqn` and `post`. -/
+
 namespace Solcore.Prove
 open Frontend SourceInference SourceSemantics Dynamic Eval
 
@@ -17,6 +28,7 @@ theorem CallWitness.fromPrefix {call s post} (run : CallWitness call s post) (sa
 theorem CallFrom.all {call s post} (run : CallFrom [] call s post) : CallWitness call s post :=
   fun cells => run cells List.nil_prefix
 
+/-- A witness for a weaker postcondition (std's `ABI/Compose` uses it). -/
 theorem CallWitness.map {call s} {P Q : Except Stop Value → Heap → Prop}
     (run : CallWitness call s P) (weaken : ∀ r k, P r k → Q r k) : CallWitness call s Q := by
   intro cells
@@ -51,17 +63,6 @@ theorem CallWitness.outputs {call s bs t} (run : CallWitness call s
   rintro ⟨cells,_⟩ rfl
   obtain ⟨_,k,eq,rfl,state⟩ := run cells
   exact ⟨k,EvalM.faults_iff_outcome.mpr eq,state⟩
-
-/-- Pass a terminal body witness to a dispatch arm that invokes it as a direct function. -/
-theorem OutputsBytes.function {p body dict args s bytes t inst}
-    (spec : OutputsBytes (invokeBody p body dict args) s bytes t)
-    (resolve : functionInstance? p inst = some body) :
-    CallWitness (applyFunction p inst dict args) s
-      (fun r k => r = .error (.fault (.halted (.output bytes))) ∧ k.evm = t) := by
-  rw [applyFunction_of_instance resolve]
-  intro cells
-  obtain ⟨k,halt,state⟩ := spec ⟨cells,s⟩ rfl
-  exact ⟨_,k,EvalM.faults_iff_outcome.mp halt,rfl,state⟩
 
 theorem CallWitness.reverts {p body dict args s bs} (run : CallWitness (invokeBody p body dict args) s
     (fun r _ => ∃ reason, r = .error (.fault reason) ∧ revertData? reason = some bs)) :
@@ -100,6 +101,12 @@ elab "solcore_obtain_call " witness:ident &" preserving " prior:ident " as " res
     let asserted ← goal.assert named.getId (← inferType observed) observed
     return (← asserted.intro1P).2
   evalTactic (← `(tactic| obtain ⟨$result:ident,$heap:ident,$eqn:ident,$post:ident⟩ := $named (by first | exact $prior | exact List.prefix_append_of_prefix $prior)))
+
+/-- `solcore_obtain_call w preserving prior as ⟨r, k, eqn, post⟩`: the four names as a pattern, the
+same as `… as r k eqn post`. -/
+macro "solcore_obtain_call " witness:ident &" preserving " prior:ident " as " "⟨" result:ident ", "
+    heap:ident ", " eqn:ident ", " post:ident "⟩" : tactic =>
+  `(tactic| solcore_obtain_call $witness preserving $prior as $result $heap $eqn $post)
 
 end Tactic
 end Solcore.Prove

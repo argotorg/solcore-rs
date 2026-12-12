@@ -1,5 +1,39 @@
+import Solcore.Prove.Tactic.Attr
+import Solcore.Prove.Tactic.Outcome
+import Solcore.Prove.Tactic.Cells
+import Solcore.Prove.Tactic.Equations
+import Solcore.Prove.Tactic.Extension
+import Solcore.Prove.Tactic.Scope
+import Solcore.Prove.Tactic.Bridge
+import Solcore.Prove.Tactic.Run
+import Solcore.Prove.Tactic.Loop
+import Solcore.Prove.Tactic.Trace
 import Solcore.Prove.Tactic.Opcode
+import Solcore.Prove.Tactic.Callback
 import Solcore.Prove.Tactic.Every
 import Solcore.Prove.Tactic.Frame
 import Solcore.Prove.Tactic.Values
 import Solcore.Prove.Tactic.StringAllocation
+
+/-! The evaluator tactics: proving what a loaded body does, by running it.
+
+A law states a body's outcome from any heap (`CallOutcome`); a result states it from every heap at
+an EVM state (`Returns`, `Reverts`); an entry theorem lifts a result to every run from an external
+entry (`EntryReturns`, `EntryRevertsExact`). The files, in the order a proof meets them:
+
+- `Attr`: the simp sets `solcore_eval` (the evaluator's equations) and `solcore_law` (laws).
+- `Outcome`: `Returns` and `Reverts`, and how to prove them from an outcome.
+- `Cells`: `CallOutcome`, and the caller's cells past a callee's suffix.
+- `Equations`: the evaluator's equations in `solcore_eval`.
+- `Extension`, `Scope`, `Bridge`: `solcore_prepare`, which reads a loaded body and states the facts
+  a run needs (its lookups, static checks, binders and match arms).
+- `Run`: `solcore_run` (a law, by running a prepared body), `solcore_step` (the same, inside a
+  larger proof) and `solcore_result` (a result, from a law).
+- `Loop`: `solcore_loop`, a loop's law by induction over its rounds.
+- `Trace`: `solcore_trace`, a law of a body at type variables.
+- `Opcode`: `solcore_opcode`, a law of a wrapper around an EVM opcode, by running its Yul block.
+- `Callback`: a callee passed as a value, and `solcore_obtain_call`.
+- `Every`: `Returns.atEntry` and the other lifts to every run from an entry.
+- `Frame`: `solcore_method_frame` and `solcore_function_frame`, the frame `Every` takes.
+- `Values`: `solcore_data`, `discharge`, `wrapped`, `storageRef`: values and evidence from ids.
+- `StringAllocation`: the memory a string allocation leaves. -/

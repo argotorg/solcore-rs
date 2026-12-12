@@ -6,6 +6,76 @@ namespace Solcore.Prove.Tactic.Test.Library
 open Fixture Frontend SourceInference SourceSemantics Dynamic Eval Lean Elab Command
 open Core (Word)
 
+section
+open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
+variable {p : Program} (ext : Sol.TestStd.program.Extends p)
+include ext
+
+@[solcore_law] theorem checked_law (n lo hi : Int) (h : Heap) (lower : lo ≤ n) (upper : n ≤ hi) :
+    CallOutcome (applyFunction p Checked.instantiation [] [.integer n, .integer lo, .integer hi]) h
+      (.ok (.word (Word.ofIntModulo n))) h.evm := by
+  solcore_run Checked [Int.not_lt.mpr lower, Int.not_lt.mpr upper]
+
+@[solcore_law] theorem checked_overflow (n lo hi : Int) (h : Heap) (out : n < lo ∨ hi < n) :
+    CallOutcome (applyFunction p Checked.instantiation [] [.integer n, .integer lo, .integer hi]) h
+      (.error (.fault (.halted (.revert (Evm.wordBytes (Word.ofNatModulo 0x11))))))
+      (messageState (Word.ofNatModulo 0x11) h.evm) := by
+  by_cases below : n < lo
+  · solcore_run Checked [below]
+  · solcore_run Checked [below, out.resolve_left below]
+
+@[solcore_law] theorem int8_fromInteger_law (n : Int) (h : Heap) (lo : -128 ≤ n) (hi : n ≤ 127) :
+    CallOutcome (invokeBody p (Int8FromInteger.body p) [] [.integer n]) h
+      (.ok (wrapped Sol.TestStd.std.int8.id (Word.ofIntModulo n))) h.evm := by
+  solcore_run Int8FromInteger [lo, hi, wrapped]
+
+@[solcore_law] theorem int8_fromInteger_overflow (n : Int) (h : Heap) (out : n < -128 ∨ 127 < n) :
+    CallOutcome (invokeBody p (Int8FromInteger.body p) [] [.integer n]) h
+      (.error (.fault (.halted (.revert (Evm.wordBytes (Word.ofNatModulo 0x11))))))
+      (messageState (Word.ofNatModulo 0x11) h.evm) := by
+  solcore_run Int8FromInteger [out]
+
+@[solcore_law] theorem invokeWord_law (fn : GlobalFunction) (x v : Word) (effect : Evm.State → Evm.State)
+    (callback : ∀ h : Heap, CallOutcome (applyFunction p fn.instantiation fn.evidence [.word x]) h
+      (.ok (.word v)) (effect h.evm)) (h : Heap) :
+    CallOutcome (invokeBody p (InvokeWord.body p) [] [.global fn, .word x]) h (.ok (.word v)) (effect h.evm) := by
+  solcore_run InvokeWord
+
+@[solcore_law] theorem invokeWord_fault (fn : GlobalFunction) (x : Word) (reason : SemanticFault)
+    (effect : Evm.State → Evm.State) (callback : ∀ h : Heap, CallOutcome
+      (applyFunction p fn.instantiation fn.evidence [.word x]) h (.error (.fault reason)) (effect h.evm)) (h : Heap) :
+    CallOutcome (invokeBody p (InvokeWord.body p) [] [.global fn, .word x]) h (.error (.fault reason)) (effect h.evm) := by
+  solcore_run InvokeWord
+
+/-- The callback's result passes through in whatever state the callback leaves. -/
+theorem relay_law (fn : GlobalFunction) (x v : Word) (effect : Evm.State → Evm.State)
+    (callback : ∀ h : Heap, CallOutcome (applyFunction p fn.instantiation fn.evidence [.word x]) h
+      (.ok (.word v)) (effect h.evm)) (h : Heap) :
+    CallOutcome (applyFunction p Relay.instantiation Relay.evidence [.global fn, .word x]) h
+      (.ok (.word v)) (effect h.evm) := by
+  have invoked := invokeWord_law ext fn x v effect callback
+  solcore_run Relay
+
+theorem relay_fault (fn : GlobalFunction) (x : Word) (reason : SemanticFault) (effect : Evm.State → Evm.State)
+    (callback : ∀ h : Heap, CallOutcome (applyFunction p fn.instantiation fn.evidence [.word x]) h
+      (.error (.fault reason)) (effect h.evm)) (h : Heap) :
+    CallOutcome (applyFunction p Relay.instantiation Relay.evidence [.global fn, .word x]) h
+      (.error (.fault reason)) (effect h.evm) := by
+  have invoked := invokeWord_fault ext fn x reason effect callback
+  solcore_run Relay
+
+/-- The forwarding call keeps any postcondition the callback meets from the caller's cells on. -/
+theorem InvokeWord.call (fn : GlobalFunction) (x : Value) (s : Evm.State) (post : Except Stop Value → Heap → Prop)
+    {saved : List Cell} (cb : CallFrom saved (applyFunction p fn.instantiation fn.evidence [x]) s post) :
+    CallFrom saved (invokeBody p (InvokeWord.body p) [] [.global fn, x]) s post := by
+  intro cells prior
+  solcore_run InvokeWord
+  solcore_obtain_call cb preserving prior as r k eqn post
+  rw [eqn]
+  cases r <;> exact ⟨_, _, rfl, post⟩
+
+end
+
 run_cmd
   for name in [`Sol.Main.program, `Sol.Std.program] do
     if (← getEnv).contains name then
@@ -43,16 +113,7 @@ theorem forward_reverts (fn : GlobalFunction) (body : BodyInstance) (x : Word) (
     Reverts p (InvokeWord.body p) [] [.global fn, .word x] s bs :=
   CallWitness.reverts (InvokeWord.call ext fn (.word x) s _ ((Reverts.callback resolve spec).fromPrefix [])).all
 
-#print axioms clear_law
-#print axioms both_law
-#print axioms checked_law
-#print axioms checked_overflow
-#print axioms int8_fromInteger_returns
-#print axioms int8_fromInteger_reverts
-#print axioms int8_fromInteger_entry
-#print axioms relay_law
-#print axioms relay_fault
-#print axioms forward_returns
-#print axioms forward_reverts
+#solcore_check_axioms checked_law checked_overflow int8_fromInteger_returns int8_fromInteger_reverts
+  int8_fromInteger_entry relay_law relay_fault forward_returns forward_reverts
 
 end Solcore.Prove.Tactic.Test.Library

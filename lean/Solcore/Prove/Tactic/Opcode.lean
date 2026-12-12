@@ -1,6 +1,11 @@
 import Solcore.Prove.Tactic.Run
 import Solcore.Evm.Yul.Equations
 
+/-! `solcore_opcode`: a law of a std wrapper around an EVM opcode, by running the wrapper's Yul
+assembly block at a fuel (`assembly_atFuel`), with the Yul frame's equations and the caller's
+cells (`Cells`' `write_append`). `opcodeDispatch` opens an opcode's transition once the opcode and
+its argument list are known. -/
+
 namespace Solcore.Prove.Tactic
 open Frontend SourceInference SourceSemantics Dynamic Eval
 
@@ -47,16 +52,6 @@ theorem assembly_atFuel (fuel : Nat) (frame : Frame) (locals : List Resolved.Loc
       | halt _ _ => exact evalStatementForm_assembly_halt frame locs reads run
       | refused _ | outOfFuel => exact fallback
 
-theorem write_append (cells fresh : List Cell) (s : Evm.State) (i : Nat) (v : Option Value) :
-    writeValue? ⟨cells ++ fresh, s⟩ ⟨cells.length + i⟩ v =
-      fresh[i]?.map (fun prev => ⟨cells ++ fresh.set i {prev with value := v}, s⟩) :=
-  writeValue?_fresh ⟨cells, s⟩ fresh i v
-
-private theorem write_append_zero (cells fresh : List Cell) (s : Evm.State) (v : Option Value) :
-    writeValue? ⟨cells ++ fresh, s⟩ ⟨cells.length⟩ v =
-      fresh[0]?.map (fun prev => ⟨cells ++ fresh.set 0 {prev with value := v}, s⟩) :=
-  write_append cells fresh s 0 v
-
 -- Dispatch only after the opcode and argument-list spine are known. Keep the symbolic
 -- EVM operation visible so a caller can supply its transition.
 open Lean Meta in
@@ -66,13 +61,22 @@ dsimproc [solcore_eval] opcodeDispatch (Evm.Opcode.run _ _ _) := fun e => do
   let some body ← unfoldDefinition? e (ignoreTransparency := true) | return .continue
   return .visit ((← reduceRecMatcher? body).getD body)
 
-/-- Open one loaded wrapper and run its assembly blocks at the given fuel. Extra facts
-can specify a symbolic opcode transition, including its resulting memory or revert. -/
+/-- `solcore_opcode A fuel n [facts]`: open the loaded wrapper prepared as `A` and run its assembly
+blocks with `n` steps of Yul fuel. Extra facts can specify a symbolic opcode transition, including
+its resulting memory or revert. `solcore_opcode A at n` is the same (the older spelling). -/
+syntax "solcore_opcode " Lean.Parser.Tactic.optConfig ident &" fuel " term:arg
+    (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
+
+/-- `solcore_opcode A at n`: the older spelling of `solcore_opcode A fuel n`. -/
 syntax "solcore_opcode " Lean.Parser.Tactic.optConfig ident " at " term:arg
     (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
 
 macro_rules
-  | `(tactic| solcore_opcode $cfg:optConfig $name:ident at $n:term $[[$facts,*]]?) => do
+  | `(tactic| solcore_opcode $cfg:optConfig $name:ident at $n:term $[[$facts,*]]?) =>
+    `(tactic| solcore_opcode $cfg:optConfig $name fuel $n $[[$facts,*]]?)
+
+macro_rules
+  | `(tactic| solcore_opcode $cfg:optConfig $name:ident fuel $n:term $[[$facts,*]]?) => do
     let extra := facts.map (·.getElems) |>.getD #[]
     `(tactic| solcore_run $cfg:optConfig $name [assembly_atFuel $n, assemblyLocals?, assemblyReads?, assemblyCellWord?,
       assemblyStores?, Resolved.LocalId.mk.injEq, List.mapM_cons, ↓Option.bind_eq_bind, ↓Option.pure_def,

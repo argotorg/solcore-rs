@@ -1,6 +1,14 @@
 import Solcore.Prove.Tactic.Run
 
-/-! Values and evidence built from a loaded library's ids, for any library's laws. -/
+/-! Values and evidence built from a loaded library's ids, for any library's laws:
+
+- `solcore_data`: a definition from loaded data that the kernel reduces (no executable code);
+- `discharge sig types children`: the trait evidence that implementation `sig` gives at `types`,
+  with `children` the evidence of its own requirements;
+- `evidenceDictionary`: a dictionary of evidence, keyed by each entry's goal;
+- `wrapped id w`: the value of a one-word type `id` (`address`, `uint256`): its only constructor on
+  the word `w`;
+- `storageRef id t k`: a storage reference to a `t` at slot `k`. -/
 
 namespace Solcore.Prove.Tactic
 open Frontend SourceInference SourceSemantics Dynamic Eval
@@ -20,10 +28,13 @@ elab "solcore_data " label:ident " : " ty:term " := " rhs:term : command => lift
   Load.addData name type value
   setReducibleAttribute name
 
+/-- The trait evidence that implementation `sig` gives at `types`, with `children` the evidence of
+its own requirements. -/
 def discharge (sig : ProgramImplementationSignature) (types : List TypeSystem.Ty)
     (children : List TraitEvidence) : TraitEvidence :=
   .implementation (sig.head.applyParameters (sig.parameters.zip types)) (.declaration sig.id) children
 
+/-- A dictionary of evidence, keyed by each entry's goal. -/
 def evidenceDictionary (entries : List TraitEvidence) : EvidenceEnvironment :=
   entries.map fun e => (e.goal, e)
 

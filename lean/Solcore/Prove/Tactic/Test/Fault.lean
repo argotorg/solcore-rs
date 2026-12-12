@@ -6,6 +6,18 @@ namespace Solcore.Prove.Tactic.Test.Fault
 open Fixture Frontend SourceSemantics Dynamic Eval Determinism
 open Core (Word)
 
+section
+open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
+variable {p : Program} (ext : Sol.TestStd.program.Extends p)
+include ext
+
+@[solcore_law] theorem invoke_fault_law (code : Word) (small : code.val < 256) (h : Heap) :
+    CallOutcome (invokeBody p (Invoke.body p) [] [.builtin ⟨.panic⟩, .word code]) h
+      (.error (.fault (.panic (UInt8.ofNat code.val)))) h.evm := by
+  solcore_run Invoke [small]
+
+end
+
 variable {p : Program} (ext : Sol.TestStd.program.Extends p)
 include ext
 
@@ -30,9 +42,6 @@ theorem check_reverts_exact (msg : Word) (s : Evm.State) :
   Reverts.atEntryExact Sol.TestStd.faultCatalog (solcore_function_frame Sol.TestStd Check) rfl
     (check_reverts (.refl _) msg s)
 
-#print axioms invoke_fault_law
-#print axioms invoke_reverts
-#print axioms fail_law
-#print axioms check_reverts_exact
+#solcore_check_axioms invoke_fault_law invoke_reverts fail_law check_reverts_exact
 
 end Solcore.Prove.Tactic.Test.Fault

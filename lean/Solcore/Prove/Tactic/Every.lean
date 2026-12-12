@@ -1,7 +1,11 @@
 import Solcore.Prove.Determinism.Terminal.Agreement
 import Solcore.Prove.Determinism.Terminal.Observation
 
-/-! State-level outcomes for all source runs from an external entry. -/
+/-! What every run of a body does from an external entry (empty cells), lifted from one run by
+determinism: `EntryReturns` and `EntryReverts`, and `Returns.atEntry`, `Reverts.atEntry`,
+`Reverts.atEntryExact`, `Outputs.atEntry`, `Stops.atEntry` and `TerminalWitness.atEntry`. Each takes
+the library's fault catalog, the body's frame (`Frame`'s `solcore_method_frame` or
+`solcore_function_frame`) and admitted arguments. -/
 namespace Solcore.Prove
 
 open SourceSemantics Dynamic Eval Determinism
@@ -65,9 +69,4 @@ theorem Stops.atEntry (spec : Stops p body dict args initial final) :
     EntryStops p body dict args initial final := by
   obtain ⟨k, found, state⟩ := spec ⟨[], initial⟩ rfl
   exact TerminalWitness.atEntry catalog frame admitted ⟨_, k, found, rfl, state⟩
-
-namespace Tactic
-export Determinism (returns_every returns_every_heap returns_every_entry reverts_noSuccess reverts_at_heap
-  invokeBody_returns_every invokeBody_faults_noSuccess invokeBody_faults_every)
-end Tactic
 end Solcore.Prove
