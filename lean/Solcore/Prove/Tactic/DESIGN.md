@@ -10,8 +10,8 @@ solcore-rs `std/proofs`.
 
 `solcore_prepare F.definition as A` prepares one loaded body. For a contract method,
 use `solcore_prepare C.contract["method"] as A`. A specialization takes `at [types]`
-and `with dictionary`. The bridge checks the numbered nodes, binder contexts, direct
-calls, method dispatch and match decisions in that body.
+and `with dictionary`. It checks the numbered nodes, binder contexts, direct
+calls, method dispatch and match decisions in that body (`Tactic/Prepare/*`).
 
 Register a `CallOutcome` with `@[solcore_law]`. Use `applyFunction p A.instantiation`
 for a function and `invokeBody p (A.body p)` for an impl. `solcore_run A [facts]`
@@ -19,13 +19,14 @@ unfolds the body and applies the registered callee laws. Its heap retains the ca
 cells followed by the opaque suffix `freshCells`. `solcore_project A` projects the law to
 `Returns` or `Reverts` for every heap with the given EVM state. Direct proofs of these
 predicates can also use `solcore_run`. A loop is proved apart from its body (below). For a
-straight-line Yul block use `solcore_opcode A at 0 [step]`. A Yul loop can supply its fuel and
+straight-line Yul block use `solcore_opcode A fuel 0 [step]`. A Yul loop can supply its fuel and
 run.
 
 ## A loop
 
 `solcore_run` stops at a `for` or `while` loop. The loop gets a law of its own, proved by
-induction, and the run goes on past it by that law. `Tactic/Loop.lean` gives the pieces;
+induction, and the run goes on past it by that law. `Tactic/Loop/Laws.lean` (the lemmas) and
+`Tactic/Loop/Command.lean` (the commands) give the pieces;
 solcore-rs `std/proofs/StdProofs/Clear.lean` is the example to copy.
 
 1. `solcore_loop A as L` names the first loop of the body prepared as `A` (`solcore_loop A i as L`
@@ -83,9 +84,8 @@ by them, as `call_dynArrayState` in solcore-rs `std/proofs/StdProofs/ABI/Arrays.
 `:= rfl` at the whole function, or at the state a run reached, makes the kernel compare whole
 states and fail by deep recursion; so did `cases` on its flags with `simp only` by the same lemmas.
 
-`Tactic/Loop.lean` is not imported by `Solcore.Prove.Tactic`; import it where a loop is proved.
-`solcore_step A at p` and `solcore_result A` are the older spellings of `solcore_step A in p`
-and `solcore_project A`.
+The older spellings `solcore_step A at p`, `solcore_result A`, `solcore_opcode A at n` and
+`solcore_obtain_call w preserving prior as r k eqn post` remain as aliases.
 A proofs project (std's `std/proofs` included) finds solcore-lean through
 `lake-manifest.json`, which records the directory `SOLCORE_LEAN` named when the manifest was
 written: after pointing `SOLCORE_LEAN` at another checkout, change the manifest's `dir` (or
