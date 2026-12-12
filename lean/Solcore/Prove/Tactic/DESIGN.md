@@ -16,7 +16,7 @@ calls, method dispatch and match decisions in that body.
 Register a `CallOutcome` with `@[solcore_law]`. Use `applyFunction p A.instantiation`
 for a function and `invokeBody p (A.body p)` for an impl. `solcore_run A [facts]`
 unfolds the body and applies the registered callee laws. Its heap retains the caller's
-cells followed by the opaque suffix `freshCells`. `solcore_result A` projects the law to
+cells followed by the opaque suffix `freshCells`. `solcore_project A` projects the law to
 `Returns` or `Reverts` for every heap with the given EVM state. Direct proofs of these
 predicates can also use `solcore_run`. A loop is proved apart from its body (below). For a
 straight-line Yul block use `solcore_opcode A at 0 [step]`. A Yul loop can supply its fuel and
@@ -40,15 +40,15 @@ solcore-rs `std/proofs/StdProofs/Clear.lean` is the example to copy.
 3. Prove it with `loopOutcome_of_append` and `evalLoop_induction written final Inv`, where
    `Inv k h` says that `k` rounds are left at `h = ⟨cells.set l c ++ tail, s⟩` and that the
    remaining rounds lead to `final`. Two goals remain, each one round, unfolded by
-   `solcore_step A at p [facts]` with `read_set`, `write_set`, `List.getElem?_set_ne`,
-   `List.getElem?_set_self`, `List.set_set` and the read premises in both forms
-   (`getElem_of_at`):
+   `solcore_step A in p [solcore_loop_round, facts]` with the read premises in both forms
+   (`getElem_of_at`); the simp set `solcore_loop_round` holds `read_set`, `write_set`,
+   `List.getElem?_set_ne`, `List.getElem?_set_self`, `List.set_set` and the `written` lemmas:
    * `round`: from `Inv (k + 1)` the round goes on, `again.outcome next`, with `Inv k next`.
      Give `next` as `_` and the parts the run computes as `?_`; `solcore_step` closes the run
      by `rfl` and so fixes them.
    * `exit`: from `Inv 0` the condition is false and the loop falls through.
 4. In the body's law: `solcore_run A`, then `rw [law …]` at the loop it stopped at, then
-   `solcore_step A at p [facts]` to the end; `solcore_frame_facts` closes the law's premises.
+   `solcore_step A in p [facts]` to the end; `solcore_frame_facts` closes the law's premises.
 
 `read_prefix` and `write_prefix` read and write a local below any append of cells.
 
@@ -57,7 +57,7 @@ A loop that writes several locals states its result and invariant with
 distinct) instead of `cells.set l c`, and its premises add that the written indices differ from
 each other and from the read ones. Rounds use `read_written`, `write_written` (a write keeps the
 list's order, through `updateAt`), `getElem?_written_cons` and `getElem_written_cons` with the
-distinct-index facts; at the use site, `solcore_step A at p [List.set, written]`. `clearLoop_written`
+distinct-index facts; at the use site, `solcore_step A in p [List.set, written]`. `clearLoop_written`
 in `Tactic/Test/Loop.lean` is the one-local case.
 
 How to use, in a body's law (as `clearSlots_law` in `Clear.lean`):
@@ -66,7 +66,7 @@ How to use, in a body's law (as `clearSlots_law` in `Clear.lean`):
   solcore_run A                            -- stops at the loop, whatever cells it reached
   solcore_generalize_fresh                 -- only when callees ran before the loop
   rw [loop_law ext _ _ _ _ _ start count]  -- rewrites the loop; cells and indices unify
-  · solcore_step A at p [List.set]         -- runs the body on to its end
+  · solcore_step A in p [List.set]         -- runs the body on to its end
   solcore_frame_facts                      -- closes the law's reads and distinct indices
 ```
 
@@ -84,6 +84,8 @@ by them, as `call_dynArrayState` in solcore-rs `std/proofs/StdProofs/ABI/Arrays.
 states and fail by deep recursion; so did `cases` on its flags with `simp only` by the same lemmas.
 
 `Tactic/Loop.lean` is not imported by `Solcore.Prove.Tactic`; import it where a loop is proved.
+`solcore_step A at p` and `solcore_result A` are the older spellings of `solcore_step A in p`
+and `solcore_project A`.
 A proofs project (std's `std/proofs` included) finds solcore-lean through
 `lake-manifest.json`, which records the directory `SOLCORE_LEAN` named when the manifest was
 written: after pointing `SOLCORE_LEAN` at another checkout, change the manifest's `dir` (or
@@ -124,7 +126,7 @@ and reduce Keccak on literal bytes and concrete encoded words. A hash on variabl
 bytes stays symbolic. `stringAllocation` (`Tactic/StringAllocation.lean`) gives the
 complete state after allocation, and `stringAllocation_reads` reads back the header,
 padded payload and next free pointer. `solcore_run A` uses a local successful allocator
-step, and `solcore_result A` uses bounds stated on the initial state.
+step, and `solcore_project A` uses bounds stated on the initial state.
 
 `Tactic/Callback.lean` follows a body's call of a global callback: `CallFrom` and
 `solcore_obtain_call` name the call, `Returns.callback` and `Reverts.callback` lift the
