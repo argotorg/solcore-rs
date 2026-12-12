@@ -170,6 +170,17 @@ def methodBodyInstance (program : SourceSemantics.Program) (entry : MethodEntry)
   source := StructuralSubstitution.applyTypedSource substitution entry.definition.body.source
   resultType := substitution.apply entry.definition.body.resultType
 
+/-- The body in `FromIntegerMethodSelected`. Builtin Int contributes no trait
+assumptions. The implementation and method contribute their own predicates. -/
+def fromIntegerBodyInstance (p : SourceSemantics.Program) (impl : ProgramImplementationSignature)
+    (method : ProgramImplMethodSignature) (definition : MethodDefinition)
+    (subst : TypeSystem.ParameterSubstitution) : BodyInstance where
+  context := declarationContext p.signatures definition.body.owner []
+    ((impl.wherePredicates ++ method.wherePredicates).map (ProgramPredicate.applyParameters subst))
+    (definition.body.solvedRequirements.map (StructuralSubstitution.applySolvedRequirement subst))
+  source := StructuralSubstitution.applyTypedSource subst definition.body.source
+  resultType := subst.apply definition.body.resultType
+
 /-- The method dictionary has an entry for each of these assumptions, in order,
 including repeated predicates. The trait's parameters are instantiated at the impl head. -/
 theorem methodBodyInstance_assumptions (program : SourceSemantics.Program) (entry : MethodEntry)

@@ -38,8 +38,9 @@ def selected (parent : Ident) (method : String) : CommandElabM Selected := liftT
   let some info := (Tactic.prepared.getState (← getEnv)).find? name | throwError "unprepared body {parent}"
   let mut choices := #[]
   for rule in info.rules do
-    if rule[0]! == ``evalForm_methodCall then
-      let result ← rhsOf rule[1]! fun pair => do
+    let .apply lemma #[selection] := rule | continue
+    if lemma == ``evalForm_methodCall then
+      let result ← rhsOf selection fun pair => do
         let_expr Prod.mk _ _ body dict := pair | throwError "expected a method and its evidence"
         let some fn := (← getConstInfo body.getAppFn.constName!).value? | throwError "missing body"
         lambdaTelescope fn fun _ value => do
@@ -55,8 +56,8 @@ def directCall (parent : Ident) (callee : Name) : CommandElabM (Ident × Selecte
   let name := (← getCurrNamespace) ++ parent.getId
   let some info := (Tactic.prepared.getState (← getEnv)).find? name | throwError "unprepared body {parent}"
   for rule in info.rules do
-    if rule[0]! == ``evalForm_directApply then
-      let produced := rule[4]!
+    let .apply lemma #[_, _, _, produced] := rule | continue
+    if lemma == ``evalForm_directApply then
       let suffix := (produced.getString!.drop "produces".length).toString
       let instName := name.str ("instantiation" ++ suffix)
       let some inst := (← getConstInfo instName).value? | throwError "missing call"
