@@ -13,7 +13,7 @@ definitions and facts, and `FreeMemory s 64` is the only memory premise. -/
 namespace Solcore.Prove.MiniNftTest.MiniNFT
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (discharge evidenceDictionary stringAllocation)
+open Tactic (implEvidence evidenceDictionary stringAllocation)
 
 solcore_storage_derived Sol.Main.option.Option<address> as Opt
 
@@ -27,7 +27,7 @@ solcore_field Sol.Main.MiniNFT.MiniNFT.contract["owners"] as Owners, ownersSlot
 solcore_field Sol.Main.MiniNFT.MiniNFT.contract["approvals"] as Approvals, approvalsSlot
 solcore_field Sol.Main.MiniNFT.MiniNFT.contract["balances"] as Balances, balancesSlot
 solcore_prepare Sol.Main.option.contains.definition as Contains at [addressTy]
-  with evidenceDictionary [discharge Sol.Std.std.«impl#Eq<address>».signature [] []]
+  with evidenceDictionary [implEvidence Sol.Std.std.«impl#Eq<address>».signature [] []]
 solcore_prepare Sol.Main.MiniNFT.MiniNFT.contract["mint"] as Mint
 solcore_prepare Sol.Main.MiniNFT.MiniNFT.contract["ownerOf"] as OwnerOf
 solcore_prepare Sol.Main.MiniNFT.MiniNFT.contract["approve"] as Approve

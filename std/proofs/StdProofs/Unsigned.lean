@@ -154,7 +154,7 @@ elab_rules : command
     law "Eq" (← `(∀ (a b : Word) (h : Heap), CallOutcome (invokeBody p ($(body (L "Eq")) p) [] [$v a, $v b]) h
         (.ok (.bool (decide (a = b)))) h.evm))
       (← `(tacticSeq| intro a b h; solcore_run $(L "Eq"):ident))
-    let eqMember ← `(discharge $(suffixed (w.impl s!"Eq<{t}>") "signature") [] [])
+    let eqMember ← `(implEvidence $(suffixed (w.impl s!"Eq<{t}>") "signature") [] [])
     elabCommand (← `(solcore_prepare $(w.method s!"Ord<{t}>" "gt") as $(L "Gt")
       with evidenceDictionary [$eqMember, $eqMember]))
     law "Gt" (← `(∀ (a b : Word) (h : Heap),
@@ -180,7 +180,7 @@ elab_rules : command
       unfolding $m storing x => x.bitAnd $m))
     -- `<<` and `>>` at `word` and `uint256` by this width as the amount (`WordHelpers`).
     elabCommand (← `(solcore_shifts_by ($(← w.tyTerm))
-      (discharge $(suffixed (w.impl s!"ShiftAmount<{t}>") "signature") [] []) $v as $(nameOf s!"ShiftBy{w.short}")))
+      (implEvidence $(suffixed (w.impl s!"ShiftAmount<{t}>") "signature") [] []) $v as $(nameOf s!"ShiftBy{w.short}")))
 
 /-- `<<` and `>>` of a width at each of std's shift-amount types (`Widths.amounts`). Run after
 `solcore_unsigned` at every width, whose `ShiftAmount` and `ShiftBy…` laws it uses. -/

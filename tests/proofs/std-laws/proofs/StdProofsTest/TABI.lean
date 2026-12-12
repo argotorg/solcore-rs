@@ -10,7 +10,7 @@ decoded from calldata, also inside `memory<ABITuple<…>>`. -/
 namespace Solcore.Prove.StdProofsTest.TABI
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
-open Tactic (discharge)
+open Tactic (implEvidence)
 
 -- `((uint256, bool), string)`: a dynamic pair nested in a pair, its tuple, and that in memory.
 solcore_abi_attribs_pair UintBoolAttribs StringAttribs as NestedAttribs

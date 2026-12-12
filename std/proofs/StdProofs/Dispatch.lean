@@ -8,22 +8,22 @@ indirectly invoked callback out of `do_exec`; `UnitDispatch`'s `dispatch_return`
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (discharge evidenceDictionary wrapped storageRef)
+open Tactic (implEvidence evidenceDictionary nominalWord storageRef)
 set_option quotPrecheck false
-local notation "wordEq" => discharge Sol.Std.std.«impl#Eq<word>».signature [] []
-local notation "wordOrd" => discharge Sol.Std.std.«impl#Ord<word>».signature [] [wordEq]
-local notation "unitABI" => discharge Sol.Std.std.«impl#ABIAttribs<()>».signature [] []
-local notation "reader" => discharge Sol.Std.std.«impl#WordReader<CalldataWordReader>».signature [] []
-local notation "decode" => discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder((),$0),()>».signature
+local notation "wordEq" => implEvidence Sol.Std.std.«impl#Eq<word>».signature [] []
+local notation "wordOrd" => implEvidence Sol.Std.std.«impl#Ord<word>».signature [] [wordEq]
+local notation "unitABI" => implEvidence Sol.Std.std.«impl#ABIAttribs<()>».signature [] []
+local notation "reader" => implEvidence Sol.Std.std.«impl#WordReader<CalldataWordReader>».signature [] []
+local notation "decode" => implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder((),$0),()>».signature
   [TypeSystem.Ty.nominal Sol.Std.std.CalldataWordReader.id []] [reader]
-local notation "encode" => discharge Sol.Std.std.«impl#ABIEncode<()>».signature [] []
-local notation "callable" => discharge Sol.Prelude.invokable1.signature [.unit, .unit] []
+local notation "encode" => implEvidence Sol.Std.std.«impl#ABIEncode<()>».signature [] []
+local notation "callable" => implEvidence Sol.Prelude.invokable1.signature [.unit, .unit] []
 solcore_prepare Sol.Std.dispatch.do_exec.definition as Dispatch at [.unit, .unit, .function .unit .unit]
   with evidenceDictionary [callable, unitABI, unitABI, decode, encode]
 local notation "readerTy" => TypeSystem.Ty.nominal Sol.Std.std.CalldataWordReader.id []
 local notation "bytesTy" => TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes.id)
 local notation "cdBytes" => TypeSystem.Ty.nominal Sol.Std.std.calldata.id [bytesTy]
-local notation "getReader" => discharge Sol.Std.std.«impl#HasWordReader<calldata(bytes),CalldataWordReader>».signature [] []
+local notation "getReader" => implEvidence Sol.Std.std.«impl#HasWordReader<calldata(bytes),CalldataWordReader>».signature [] []
 solcore_prepare Sol.Std.opcodes.calldatasize.definition as CalldataSize
 solcore_prepare Sol.Std.std.ge.definition as WordGe at [.word] with evidenceDictionary [wordOrd, wordEq]
 solcore_prepare Sol.Std.std.le.definition as WordLe at [.word] with evidenceDictionary [wordOrd, wordEq]
@@ -68,8 +68,8 @@ include ext
 
 @[solcore_law] theorem getReader_law (key : Word) (h : Heap) :
     CallOutcome (invokeBody p (GetReader.body p) [] [storageRef Sol.Std.std.calldata.id bytesTy key]) h
-      (.ok (wrapped Sol.Std.std.CalldataWordReader.id key)) h.evm := by
-  solcore_run GetReader [wrapped]
+      (.ok (nominalWord Sol.Std.std.CalldataWordReader.id key)) h.evm := by
+  solcore_run GetReader [nominalWord]
 
 @[solcore_law] theorem abiDecodeUnit_law (key : Word) (a r : Value) (h : Heap) :
     CallOutcome (applyFunction p Decode.instantiation Decode.evidence

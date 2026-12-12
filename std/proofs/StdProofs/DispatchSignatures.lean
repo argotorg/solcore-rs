@@ -16,7 +16,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Meta Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (discharge evidenceDictionary)
+open Tactic (implEvidence evidenceDictionary)
 
 private def part (label : Ident) (suffix : Name) := mkIdentFrom label (label.getId ++ suffix)
 
@@ -26,7 +26,7 @@ private def spelling (impl : Ident) (method : Name) (name base : Ident) (types m
     (call : Bool := false) : CommandElabM Unit := do
   let member := part name `member
   elabCommand (← `(def $(part name `bytes) : Evm.Bytes := $bytes))
-  elabCommand (← `(solcore_data $member : TraitEvidence := discharge $(part impl `signature) $types $members))
+  elabCommand (← `(solcore_data $member : TraitEvidence := implEvidence $(part impl `signature) $types $members))
   elabCommand (← `(solcore_derive $(mkIdent (impl.getId ++ method ++ `definition)) as $name in $base
       at $types with evidenceDictionary $members
     | (proxy : Value) => [proxy] yields (.ok (.string $(part name `bytes))) leaving id))
@@ -72,7 +72,7 @@ elab_rules : command
       (← `([($a).goal.subject])) (← `([$a])) (← `($(part elem `bytes) ++ [91, 93])) true
   | `(solcore_sig_generic $generic at $types using $rep as $name $[in $base]?) => do
     let g := part name `generic
-    elabCommand (← `(solcore_data $g : TraitEvidence := discharge $(part generic `signature) $types []))
+    elabCommand (← `(solcore_data $g : TraitEvidence := implEvidence $(part generic `signature) $types []))
     let r := part rep `member
     spelling (dispatchImpl "SigString<$0>") `sigStr name (baseOf base)
       (← `([($g).goal.subject, ($r).goal.subject])) (← `([$g, $r])) (part rep `bytes) true
@@ -158,7 +158,7 @@ elab_rules : command
     let c := part rets `member
     let call ← match ev with
       | some ev => pure ev
-      | none => `(discharge Sol.Prelude.invokable1.signature [($b).goal.subject, ($c).goal.subject] [])
+      | none => `(implEvidence Sol.Prelude.invokable1.signature [($b).goal.subject, ($c).goal.subject] [])
     spelling (dispatchImpl "SigString<Method($0,$4,$2,$3,$1)>") `sigStr name (baseOf base)
       (← `([($a).goal.subject, $fn, ($b).goal.subject, ($c).goal.subject, $pay])) (← `([$call, $a, $b, $c]))
       (← `($(part n `bytes) ++ [40] ++ $(part args `bytes) ++ [41])) true

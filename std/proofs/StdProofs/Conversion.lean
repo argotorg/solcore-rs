@@ -99,8 +99,8 @@ include ext
 
 @[solcore_law] theorem int8_fromInteger_law (n : Int) (h : Heap) (lo : -128 ≤ n) (hi : n ≤ 127) :
     CallOutcome (invokeBody p (Int8FromInteger.body p) [] [.integer n]) h
-      (.ok (wrapped Sol.Std.signed.int8.id (Word.ofIntModulo n))) h.evm := by
-  solcore_run Int8FromInteger [lo, hi, wrapped]
+      (.ok (nominalWord Sol.Std.signed.int8.id (Word.ofIntModulo n))) h.evm := by
+  solcore_run Int8FromInteger [lo, hi, nominalWord]
 
 @[solcore_law] theorem int8_fromInteger_overflow (n : Int) (h : Heap) (out : n < -128 ∨ 127 < n) :
     CallOutcome (invokeBody p (Int8FromInteger.body p) [] [.integer n]) h
@@ -109,7 +109,7 @@ include ext
 
 theorem int8_fromInteger_returns (n : Int) (s : Evm.State) (lo : -128 ≤ n) (hi : n ≤ 127) :
     Returns p (Int8FromInteger.body p) [] [.integer n] s
-      (wrapped Sol.Std.signed.int8.id (Word.ofIntModulo n)) s := by
+      (nominalWord Sol.Std.signed.int8.id (Word.ofIntModulo n)) s := by
   solcore_project Int8FromInteger
 
 theorem int8_fromInteger_reverts (n : Int) (s : Evm.State) (out : n < -128 ∨ 127 < n) :
@@ -148,7 +148,7 @@ theorem int8_fromInteger_reverts (n : Int) (s : Evm.State) (out : n < -128 ∨ 1
       (guardedResult (decide (AddressClean w)) (addressValue w) dirtyAddress)
       (guardedState (decide (AddressClean w)) dirtyAddress h.evm) := by
   by_cases clean : AddressClean w <;>
-    solcore_run AddressOf [guardedResult, guardedState, AddressClean, clean, dirtyAddress, addressValue, wrapped]
+    solcore_run AddressOf [guardedResult, guardedState, AddressClean, clean, dirtyAddress, addressValue, nominalWord]
 
 @[solcore_law] theorem bytes4Of_law (w : Word) (h : Heap) :
     CallOutcome (applyFunction p Bytes4Of.instantiation [] [.word w]) h

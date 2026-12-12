@@ -175,9 +175,9 @@ def memArrayPrepare (tag : Ident) (ty td : Term) : CommandElabM Unit := do
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#CanStore<memref($0),$0>».load.definition as $(N.load)
     at [$ty] with evidenceDictionary [$td]))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#CanStore<memref($0),$0>».store.definition as $(N.store)
-    at [$ty] with evidenceDictionary [$td, discharge Sol.Std.std.«impl#CanWrite<memref($0),$0>».signature [$ty] [$td]]))
+    at [$ty] with evidenceDictionary [$td, implEvidence Sol.Std.std.«impl#CanWrite<memref($0),$0>».signature [$ty] [$td]]))
   elabCommand (← `(solcore_prepare Sol.Std.std.lidx.definition as $(N.lidx) at [memArrayTy $ty, uintTy, memrefTy $ty]
-    with evidenceDictionary [discharge Sol.Std.std.«impl#LValueIdxAccess<(memory(DynArray($0)),$1),memref($0)>».signature
+    with evidenceDictionary [implEvidence Sol.Std.std.«impl#LValueIdxAccess<(memory(DynArray($0)),$1),memref($0)>».signature
       [$ty, uintTy] [RepUint.member]]))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#IndexAccess<memory(DynArray($0)),$0>».get.definition as $(N.get)
     at [$ty] with evidenceDictionary [$td]))
@@ -187,7 +187,7 @@ def memArrayPrepare (tag : Ident) (ty td : Term) : CommandElabM Unit := do
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(memory(DynArray($0)),$1),$0>».lookup.definition
     as $(N.rlookup) at [$ty, uintTy] with evidenceDictionary [$td, RepUint.member]))
   elabCommand (← `(solcore_prepare Sol.Std.std.ridx.definition as $(N.ridx) at [memArrayTy $ty, uintTy, $ty]
-    with evidenceDictionary [discharge Sol.Std.std.«impl#RValueIdxAccess<(memory(DynArray($0)),$1),$0>».signature
+    with evidenceDictionary [implEvidence Sol.Std.std.«impl#RValueIdxAccess<(memory(DynArray($0)),$1),$0>».signature
       [$ty, uintTy] [$td, RepUint.member]]))
   elabCommand (← `(solcore_prepare Sol.Std.std.allocateDynamicArray.definition as $(N.alloc) at [$ty]))
   elabCommand (← `(solcore_prepare Sol.Std.std.newArrayP.definition as $(N.newP) at [$ty]))
@@ -379,9 +379,9 @@ the prepared bodies carry them. -/
 -- The `Typedef<word>` evidence of `memory(DynArray(uint256))`, `memory(string)` (`RepMemoryString.member`)
 -- and `memory(bytes)`.
 solcore_data memTypedefArrayUint : TraitEvidence :=
-  discharge Sol.Std.std.«impl#Typedef<memory($0),word>».signature [dynArrayTy uintTy] []
+  implEvidence Sol.Std.std.«impl#Typedef<memory($0),word>».signature [dynArrayTy uintTy] []
 solcore_data memTypedefBytes : TraitEvidence :=
-  discharge Sol.Std.std.«impl#Typedef<memory($0),word>».signature [bytesTy] []
+  implEvidence Sol.Std.std.«impl#Typedef<memory($0),word>».signature [bytesTy] []
 
 solcore_prepare Sol.Std.std.«impl#Typedef<memory($0),word>».abs.definition as MemStringAbs at [.string]
 solcore_prepare Sol.Std.std.«impl#Typedef<memory($0),word>».abs.definition as MemBytesAbs at [bytesTy]

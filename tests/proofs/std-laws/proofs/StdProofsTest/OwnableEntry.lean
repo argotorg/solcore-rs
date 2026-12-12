@@ -8,7 +8,7 @@ hold a clean address. The model's caller always is one (`caller_clean`). -/
 namespace Solcore.Prove.StdProofsTest.Ownable
 open StdLaws SourceSemantics Dynamic Eval StdProofsTest.SecondContract
 open Core (Word)
-open Solcore.Prove.Tactic (wrapped)
+open Solcore.Prove.Tactic (nominalWord)
 
 solcore_prepare Sol.Main.ownable.Ownable.contract["changeOwner"] as ChangeOwner
 solcore_prepare Sol.Main.ownable.caller.definition as Caller
@@ -22,7 +22,7 @@ is always clean (`caller_clean`). -/
 private theorem caller_law (h : Heap) : CallOutcome (applyFunction p Caller.instantiation [] []) h
     (.ok (addressValue (Evm.caller h.evm))) h.evm := by
   have clean := caller_clean h.evm
-  solcore_opcode Caller fuel 0 [wrapped, guardedResult, guardedState, AddressClean, clean]
+  solcore_opcode Caller fuel 0 [nominalWord, guardedResult, guardedState, AddressClean, clean]
 
 theorem changeOwner_framed (next : Word) (h : Heap) (owner : Evm.caller h.evm = h.evm.storage ownerSlot) :
     CallOutcome (applyFunction p ChangeOwner.instantiation [] [addressValue next]) h (.ok .unit)

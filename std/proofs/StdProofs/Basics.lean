@@ -10,13 +10,13 @@ open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
 local notation "Uint" => TypeSystem.Ty.nominal Sol.Std.std.uint256.id []
-local notation "eqUint" => discharge Sol.Std.std.«impl#Eq<uint256>».signature [] []
-local notation "ordUint" => discharge Sol.Std.std.«impl#Ord<uint256>».signature [] [eqUint]
-local notation "boundedUint" => discharge Sol.Std.std.«impl#Bounded<uint256>».signature [] []
+local notation "eqUint" => implEvidence Sol.Std.std.«impl#Eq<uint256>».signature [] []
+local notation "ordUint" => implEvidence Sol.Std.std.«impl#Ord<uint256>».signature [] [eqUint]
+local notation "boundedUint" => implEvidence Sol.Std.std.«impl#Bounded<uint256>».signature [] []
 -- `Num`'s superclass evidence at `uint256`, as `Arithmetic` gives it for `NumAdd`.
-local notation "numSupers" => [discharge Sol.Std.std.«impl#Add<uint256>».signature [] [],
-  discharge Sol.Std.std.«impl#Sub<uint256>».signature [] [], boundedUint, eqUint, ordUint,
-  discharge Sol.Std.std.«impl#Typedef<uint256,word>».signature [] []]
+local notation "numSupers" => [implEvidence Sol.Std.std.«impl#Add<uint256>».signature [] [],
+  implEvidence Sol.Std.std.«impl#Sub<uint256>».signature [] [], boundedUint, eqUint, ordUint,
+  implEvidence Sol.Std.std.«impl#Typedef<uint256,word>».signature [] []]
 
 solcore_prepare Sol.Std.std.maxVal.definition as MaxValUint at [Uint] with evidenceDictionary [boundedUint]
 solcore_prepare Sol.Std.std.«impl#Num<$0>».toWord.definition as NumToWord at [Uint]

@@ -296,7 +296,7 @@ The prepared bodies at `uint256` and their loops. The loops' laws start from any
 the locals at their indices; the body laws run up to the loop, rewrite it by its law and run on
 (the decoder first replaces its callees' fresh cells by variables, `solcore_generalize_fresh`). -/
 
-open Tactic (discharge evidenceDictionary wrapped storageRef)
+open Tactic (implEvidence evidenceDictionary nominalWord storageRef)
 solcore_prepare
   Sol.Std.std.«impl#ABIDecode<ABIDecoder(memory(DynArray($1)),$0),memory(DynArray($2))>».decode.definition
   as UintArrayDecode at [calldataReaderTy, uintTy, uintTy]

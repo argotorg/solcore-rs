@@ -29,9 +29,9 @@ local notation "memBytes" => storageRef Sol.Std.std.memory.id bytesTy
 local notation "b32Ty" => TypeSystem.Ty.nominal Sol.Std.std.bytes32.id []
 
 -- The `MemorySize` and `MemoryEncode` evidence of `bytes32`, and `MemoryEncode` of `memory(bytes)`.
-solcore_data bytes32Size : TraitEvidence := discharge Sol.Std.std.«impl#MemorySize<bytes32>».signature [] []
-solcore_data bytes32Encode : TraitEvidence := discharge Sol.Std.std.«impl#MemoryEncode<bytes32>».signature [] []
-solcore_data bytesEncode : TraitEvidence := discharge Sol.Std.std.«impl#MemoryEncode<memory(bytes)>».signature [] []
+solcore_data bytes32Size : TraitEvidence := implEvidence Sol.Std.std.«impl#MemorySize<bytes32>».signature [] []
+solcore_data bytes32Encode : TraitEvidence := implEvidence Sol.Std.std.«impl#MemoryEncode<bytes32>».signature [] []
+solcore_data bytesEncode : TraitEvidence := implEvidence Sol.Std.std.«impl#MemoryEncode<memory(bytes)>».signature [] []
 
 solcore_prepare Sol.Std.std.concat.definition as ConcatWords at [b32Ty, b32Ty]
   with evidenceDictionary [bytes32Size, bytes32Encode, bytes32Size, bytes32Encode]
@@ -156,7 +156,7 @@ include ext
 /-- `concat(a, b)` of two `bytes32`: the `memory<bytes>` at the old free pointer. -/
 theorem concatWords_law (a b : Word) (h : Heap) (ok : (freePtr h.evm).val + 96 < wordModulus) :
     CallOutcome (applyFunction p ConcatWords.instantiation ConcatWords.evidence
-      [wrapped Sol.Std.std.bytes32.id a, wrapped Sol.Std.std.bytes32.id b]) h
+      [nominalWord Sol.Std.std.bytes32.id a, nominalWord Sol.Std.std.bytes32.id b]) h
       (.ok (memBytes (freePtr h.evm))) (concatWordsState a b h.evm) := by
   have s64 : (Word.ofNatModulo 32 : Word).add (Word.ofNatModulo 32) = Word.ofNatModulo 64 := by decide
   have s96 : (Word.ofNatModulo 64 : Word).add (Word.ofNatModulo 32) = Word.ofNatModulo 96 := by decide
@@ -179,7 +179,7 @@ theorem concatWordBytes_law (a o : Word) (h : Heap) (low : 96 ≤ o.val)
     (below : o.val + 32 ≤ (freePtr h.evm).val)
     (ok : (freePtr h.evm).val + 64 + (Evm.readWord h.evm.memory o.val).val < wordModulus) :
     CallOutcome (applyFunction p ConcatWordBytes.instantiation ConcatWordBytes.evidence
-      [wrapped Sol.Std.std.bytes32.id a, memBytes o]) h
+      [nominalWord Sol.Std.std.bytes32.id a, memBytes o]) h
       (.ok (memBytes (freePtr h.evm))) (concatWordBytesState a o h.evm) := by
   have s64 : (Word.ofNatModulo 32 : Word).add (Word.ofNatModulo 32) = Word.ofNatModulo 64 := by decide
   have v64 : (Word.ofNatModulo 64 : Word).val = 64 := rfl
@@ -220,7 +220,7 @@ theorem concatWordBytes_law (a o : Word) (h : Heap) (low : 96 ≤ o.val)
 theorem keccakBytes_bytesAt (o : Word) (bs : Evm.Bytes) (h : Heap) (holds : BytesAt h.evm.memory o.val bs)
     (fits : o.val + 32 + bs.length < wordModulus) :
     CallOutcome (applyFunction p KeccakBytes.instantiation KeccakBytes.evidence [memBytes o]) h
-      (.ok (wrapped Sol.Std.std.bytes32.id (Evm.hashBytes bs)))
+      (.ok (nominalWord Sol.Std.std.bytes32.id (Evm.hashBytes bs)))
       (grow (grow h.evm (o.val + 32)) (Evm.rangeEnd (o.val + 32) bs.length)) := by
   have len : (Word.ofNatModulo bs.length : Word).val = bs.length := Nat.mod_eq_of_lt (by omega)
   have keccak := keccak_bytes_law ext o h (by rw [holds.length, len]; exact fits)

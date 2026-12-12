@@ -90,7 +90,7 @@ end
 section
 open StdLaws.Entry
 open Core (Word)
-open Tactic (discharge evidenceDictionary)
+open Tactic (implEvidence evidenceDictionary)
 
 local notation "nonPayable" => TypeSystem.Ty.nominal Sol.Std.dispatch.NonPayable.id []
 local notation "OneTy" => TypeSystem.Ty.nominal Sol.Main.abi_method_fields.One.id []
@@ -100,7 +100,7 @@ local notation "OneTy" => TypeSystem.Ty.nominal Sol.Main.abi_method_fields.One.i
 solcore_fields_tuple FieldsUnit as FieldsTupleUnit
 def FieldsOne.bytes : Evm.Bytes := FieldsTupleUnit.bytes
 solcore_data FieldsOne.member : TraitEvidence :=
-  discharge Sol.Main.abi_method_fields.One.«impl#MethodFields».signature [] [FieldsTupleUnit.member]
+  implEvidence Sol.Main.abi_method_fields.One.«impl#MethodFields».signature [] [FieldsTupleUnit.member]
 solcore_derive Sol.Main.abi_method_fields.One.«impl#MethodFields».methodFields.definition as FieldsOne
     in Sol.Main.program at [] with evidenceDictionary [FieldsTupleUnit.member]
   | (proxy : Value) => [proxy] yields (.ok (.string FieldsOne.bytes)) leaving id
@@ -120,13 +120,13 @@ solcore_sig_generic Sol.Main.abi_method_fields.One.«impl#Generic» at [] using 
 solcore_sig_method SigO FieldsOne SigOne as SigD in Sol.Main.program
   at [nonPayable, .function OneTy OneTy]
 
-solcore_data DSel.member : TraitEvidence := discharge selectorSig
+solcore_data DSel.member : TraitEvidence := implEvidence selectorSig
   [(SigO.member).goal.subject, nonPayable, (FieldsOne.member).goal.subject, OneTy, .function OneTy OneTy]
   [SigO.member, FieldsOne.member]
-solcore_data MSel.member : TraitEvidence := discharge selectorSig
+solcore_data MSel.member : TraitEvidence := implEvidence selectorSig
   [(SigO.member).goal.subject, nonPayable, (FieldsOne.member).goal.subject, .unit, .function OneTy .unit]
   [SigO.member, FieldsOne.member]
-solcore_data USel.member : TraitEvidence := discharge selectorSig
+solcore_data USel.member : TraitEvidence := implEvidence selectorSig
   [(SigO.member).goal.subject, nonPayable, uintTy, .unit, .function uintTy .unit]
   [SigO.member, FieldsUint.member]
 solcore_prepare Sol.Main.abi_method_fields.selectorFor.definition as SelForD in Sol.Main.program

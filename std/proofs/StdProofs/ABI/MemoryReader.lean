@@ -14,13 +14,13 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary)
+open Tactic (implEvidence evidenceDictionary)
 open UnitABI (grow)
 
 -- `MemoryWordReader` as a type, and its `WordReader` evidence.
 solcore_data memoryReaderTy : TypeSystem.Ty := .nominal Sol.Std.std.MemoryWordReader.id []
 solcore_data memoryReaderMember : TraitEvidence :=
-  discharge Sol.Std.std.«impl#WordReader<MemoryWordReader>».signature [] []
+  implEvidence Sol.Std.std.«impl#WordReader<MemoryWordReader>».signature [] []
 -- An `ABIDecoder` of `ty` over the memory reader `MemoryWordReader(ptr, last)`.
 solcore_data memoryDecoderValue : TypeSystem.Ty → Word → Word → Value := fun ty ptr last =>
   let id := Sol.Std.std.ABIDecoder.id

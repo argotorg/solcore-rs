@@ -9,7 +9,7 @@ namespace Solcore.Prove.StdLaws.Entry
 open SourceSemantics Dynamic Eval
 open Core (Word)
 open ContractRuntime RuntimeScalar.Internal Util
-open Tactic (wrapped)
+open Tactic (nominalWord)
 
 /-- Big-endian numeric value of the given bytes. -/
 def bytesNat (bs : Evm.Bytes) : Nat :=

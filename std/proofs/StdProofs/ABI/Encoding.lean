@@ -24,7 +24,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary wrapped storageRef)
+open Tactic (implEvidence evidenceDictionary nominalWord storageRef)
 
 -- `ABITuple(v)` and `TupleValue(v)` at the content type `t`.
 solcore_data abiTupleValue : TypeSystem.Ty → Value → Value := fun t v =>
@@ -84,7 +84,7 @@ elab "solcore_abi_encode_pair " a:ident b:ident " from " attribs:ident " as " la
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIEncode<($0,$1)>».encodeInto.definition as $label
     at $types with evidenceDictionary $children))
   elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
-    discharge Sol.Std.std.«impl#ABIEncode<($0,$1)>».signature $types $children))
+    implEvidence Sol.Std.std.«impl#ABIEncode<($0,$1)>».signature $types $children))
   elabCommand (← `(abbrev $(field label `Val) : Type := $(field a `Val) × $(field b `Val)))
   elabCommand (← `(noncomputable def $(field label `value) (x : $(field label `Val)) : Value :=
     .product ($(field a `value) x.1) ($(field b `value) x.2)))
@@ -128,7 +128,7 @@ elab "solcore_abi_encode_tuple " a:ident " from " attribs:ident " as " label:ide
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#Typedef<ABITuple($0),$0>».rep.definition as $(field label `Rep)
     at $types))
   elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
-    discharge Sol.Std.std.«impl#ABIEncode<ABITuple($0)>».signature $types $children))
+    implEvidence Sol.Std.std.«impl#ABIEncode<ABITuple($0)>».signature $types $children))
   elabCommand (← `(abbrev $(field label `Val) : Type := $(field a `Val)))
   elabCommand (← `(noncomputable def $(field label `value) (x : $(field label `Val)) : Value :=
     abiTupleValue $(field a `type) ($(field a `value) x)))
@@ -177,7 +177,7 @@ elab "solcore_abi_encode_tuple_value " a:ident " using " tuple:ident " from " at
   elabCommand (← `(solcore_prepare Sol.Std.dispatch.«impl#ABIEncode<TupleValue($0)>».encodeInto.definition as $label
     at $types with evidenceDictionary $children))
   elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
-    discharge Sol.Std.dispatch.«impl#ABIEncode<TupleValue($0)>».signature $types $children))
+    implEvidence Sol.Std.dispatch.«impl#ABIEncode<TupleValue($0)>».signature $types $children))
   elabCommand (← `(abbrev $(field label `Val) : Type := $(field a `Val)))
   elabCommand (← `(noncomputable def $(field label `value) (x : $(field label `Val)) : Value :=
     tupleValueValue $(field a `type) ($(field a `value) x)))
@@ -292,26 +292,26 @@ elab "solcore_abi_encode_bytes_like " label:ident " from " attribs:ident " by " 
 solcore_prepare Sol.Std.std.«impl#ABIEncode<memory(string)>».encodeInto.definition as MemoryStringInto
 solcore_prepare Sol.Std.std.«impl#ABIEncode<memory(bytes)>».encodeInto.definition as MemoryBytesInto
 solcore_data MemoryStringInto.member : TraitEvidence :=
-  discharge Sol.Std.std.«impl#ABIEncode<memory(string)>».signature [] []
+  implEvidence Sol.Std.std.«impl#ABIEncode<memory(string)>».signature [] []
 solcore_data MemoryBytesInto.member : TraitEvidence :=
-  discharge Sol.Std.std.«impl#ABIEncode<memory(bytes)>».signature [] []
+  implEvidence Sol.Std.std.«impl#ABIEncode<memory(bytes)>».signature [] []
 
 /-! std's default `ABIEncode<t>` for a raw ABI word: at `word` (its identity `Typedef`) and `byte`. -/
 
 solcore_prepare Sol.Std.std.«impl#ABIEncode<$0>».encodeInto.definition as WordInto at [.word]
-  with evidenceDictionary [discharge Sol.Std.std.«impl#RawABIWord<word>».signature [] [],
-    discharge Sol.Std.std.«impl#Typedef<$0,$0>».signature [.word] []]
+  with evidenceDictionary [implEvidence Sol.Std.std.«impl#RawABIWord<word>».signature [] [],
+    implEvidence Sol.Std.std.«impl#Typedef<$0,$0>».signature [.word] []]
 solcore_data WordInto.member : TraitEvidence :=
-  discharge Sol.Std.std.«impl#ABIEncode<$0>».signature [.word]
-    [discharge Sol.Std.std.«impl#RawABIWord<word>».signature [] [],
-      discharge Sol.Std.std.«impl#Typedef<$0,$0>».signature [.word] []]
+  implEvidence Sol.Std.std.«impl#ABIEncode<$0>».signature [.word]
+    [implEvidence Sol.Std.std.«impl#RawABIWord<word>».signature [] [],
+      implEvidence Sol.Std.std.«impl#Typedef<$0,$0>».signature [.word] []]
 solcore_prepare Sol.Std.std.«impl#ABIEncode<$0>».encodeInto.definition as ByteInto at [.nominal Sol.Std.std.byte.id []]
-  with evidenceDictionary [discharge Sol.Std.std.«impl#RawABIWord<byte>».signature [] [],
-    discharge Sol.Std.std.«impl#Typedef<byte,word>».signature [] []]
+  with evidenceDictionary [implEvidence Sol.Std.std.«impl#RawABIWord<byte>».signature [] [],
+    implEvidence Sol.Std.std.«impl#Typedef<byte,word>».signature [] []]
 solcore_data ByteInto.member : TraitEvidence :=
-  discharge Sol.Std.std.«impl#ABIEncode<$0>».signature [.nominal Sol.Std.std.byte.id []]
-    [discharge Sol.Std.std.«impl#RawABIWord<byte>».signature [] [],
-      discharge Sol.Std.std.«impl#Typedef<byte,word>».signature [] []]
+  implEvidence Sol.Std.std.«impl#ABIEncode<$0>».signature [.nominal Sol.Std.std.byte.id []]
+    [implEvidence Sol.Std.std.«impl#RawABIWord<byte>».signature [] [],
+      implEvidence Sol.Std.std.«impl#Typedef<byte,word>».signature [] []]
 solcore_prepare Sol.Std.std.«impl#Typedef<byte,word>».rep.definition as ByteIntoRep
 
 section
@@ -327,10 +327,10 @@ include ext
 
 @[solcore_law] theorem byteEncodeInto_law (w base off : Word) (tail : Value) (h : Heap)
     (fits : (base.add off).val + 32 ≤ wordModulus) :
-    CallOutcome (invokeBody p (ByteInto.body p) ByteInto.evidence [wrapped Sol.Std.std.byte.id w, .word base, .word off, tail]) h
+    CallOutcome (invokeBody p (ByteInto.body p) ByteInto.evidence [nominalWord Sol.Std.std.byte.id w, .word base, .word off, tail]) h
       (.ok tail) (storeAt h.evm (base.add off).val w) := by
   have store (h : Heap) := mstore_law ext (base.add off) w h fits
-  solcore_run ByteInto [ByteIntoRep, wrapped]
+  solcore_run ByteInto [ByteIntoRep, nominalWord]
 
 end
 
@@ -343,7 +343,7 @@ solcore_abi_encode_word Bytes32Enc from Bytes32Attribs by Bytes32Into bytes32Enc
 solcore_abi_encode_word Bytes4Enc from Bytes4Attribs by Bytes4Into bytes4EncodeInto_law for Word as bytes4Value
   with bytes4Wire
 solcore_abi_encode_word WordEnc from WordAttribs by WordInto wordEncodeInto_law for Word as Value.word with id
-solcore_abi_encode_word ByteEnc from ByteAttribs by ByteInto byteEncodeInto_law for Word as wrapped Sol.Std.std.byte.id
+solcore_abi_encode_word ByteEnc from ByteAttribs by ByteInto byteEncodeInto_law for Word as nominalWord Sol.Std.std.byte.id
   with id
 solcore_abi_encode_bytes_like MemoryStringEnc from MemoryStringAttribs by MemoryStringInto as
   storageRef Sol.Std.std.memory.id (.constructor (.builtin .string))

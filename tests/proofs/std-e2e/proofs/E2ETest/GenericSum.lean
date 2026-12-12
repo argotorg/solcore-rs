@@ -11,7 +11,7 @@ through the project's own `Generic<Option<uint256>, sum<(), uint256>>`
 namespace Solcore.Prove.E2ETest.GenericSum
 open StdLaws SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
-open Tactic (discharge)
+open Tactic (implEvidence)
 
 solcore_prepare Sol.Main.generic_sum.GenericSum.contract["encodeNone"] as EncodeNone
 solcore_prepare Sol.Main.generic_sum.GenericSum.contract["encodeSomeTag"] as EncodeSomeTag
@@ -20,7 +20,7 @@ solcore_prepare Sol.Main.generic_sum.GenericSum.contract["encodePayload"] as Enc
 solcore_data OptionGeneric.type : TypeSystem.Ty :=
   (TypeSystem.Ty.constructor (.declaration Sol.Main.generic_sum.Option.id)).application uintTy
 solcore_data OptionGeneric.member : TraitEvidence :=
-  discharge Sol.Main.generic_sum.«impl#Generic<Option(uint256),sum((),uint256)>».signature [] []
+  implEvidence Sol.Main.generic_sum.«impl#Generic<Option(uint256),sum((),uint256)>».signature [] []
 solcore_prepare Sol.Main.generic_sum.«impl#Generic<Option(uint256),sum((),uint256)>».from.definition as OptionGeneric.From
 
 /-- `Option.None` and `Option.Some(v)` at `uint256`. -/

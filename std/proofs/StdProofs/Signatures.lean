@@ -12,7 +12,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (discharge evidenceDictionary wrapped)
+open Tactic (implEvidence evidenceDictionary nominalWord)
 open Project.Entry (field)
 
 /-- The word kept by the bytes4 constructor for a method with these signature bytes. -/
@@ -20,7 +20,7 @@ def methodSelector (name args : Evm.Bytes) : Word :=
   (Evm.hashBytes (name ++ [40] ++ args ++ [41])).shiftRight (Word.ofNatModulo 224)
 
 solcore_derive Sol.Std.std.firstBytes4.definition as FirstBytes4
-  | (w : Word) => [.word w] yields (.ok (wrapped Sol.Std.std.bytes4.id (w.shiftRight (Word.ofNatModulo 224))))
+  | (w : Word) => [.word w] yields (.ok (nominalWord Sol.Std.std.bytes4.id (w.shiftRight (Word.ofNatModulo 224))))
     leaving id
 
 /-- Register the implementation and its public function with the same result and dictionary. -/
@@ -28,7 +28,7 @@ private def sigInstance (impl name base : Ident) (types members bytes : Term) : 
   let bs := field name `bytes
   let member := field name `member
   elabCommand (← `(def $bs : Evm.Bytes := $bytes))
-  elabCommand (← `(solcore_data $member : TraitEvidence := discharge $(field impl `signature) $types $members))
+  elabCommand (← `(solcore_data $member : TraitEvidence := implEvidence $(field impl `signature) $types $members))
   elabCommand (← `(solcore_derive $(field impl `sigStr.definition) as $name in $base
       at $types with evidenceDictionary $members
     | (proxy : Value) => [proxy] yields (.ok (.string $bs)) leaving id))
@@ -55,7 +55,7 @@ private def fieldsInstance (impl name base : Ident) (types members bytes : Term)
   let bs := field name `bytes
   let member := field name `member
   elabCommand (← `(def $bs : Evm.Bytes := $bytes))
-  elabCommand (← `(solcore_data $member : TraitEvidence := discharge $(field impl `signature) $types $members))
+  elabCommand (← `(solcore_data $member : TraitEvidence := implEvidence $(field impl `signature) $types $members))
   elabCommand (← `(solcore_derive $(field impl `methodFields.definition) as $name in $base
       at $types with evidenceDictionary $members
     | (proxy : Value) => [proxy] yields (.ok (.string $bs)) leaving id))
@@ -99,8 +99,8 @@ elab_rules : command
     elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Program.Extends $base p)
         (proxy : Value) (h : Heap) :
         CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence) [proxy]) h
-          (.ok (wrapped Sol.Std.std.bytes4.id (methodSelector $(field name `bytes) $(field args `bytes)))) h.evm := by
-      solcore_run $label:ident [methodSelector, wrapped]))
+          (.ok (nominalWord Sol.Std.std.bytes4.id (methodSelector $(field name `bytes) $(field args `bytes)))) h.evm := by
+      solcore_run $label:ident [methodSelector, nominalWord]))
 
 solcore_sig_leaf Sol.Std.dispatch.«impl#SigString<bool>» as SigBool := "bool"
 solcore_sig_leaf Sol.Std.dispatch.«impl#SigString<address>» as SigAddress := "address"
@@ -126,7 +126,7 @@ theorem boolSelector_word : methodSelector SigBool.bytes FieldsAddressBool.bytes
 
 theorem boolSelector_returns {p} (ext : Sol.Std.program.Extends p) (proxy : Value) (s : Evm.State) :
     Returns p (BoolSelector.body p) BoolSelector.evidence [proxy] s
-      (wrapped Sol.Std.std.bytes4.id (Word.ofNatModulo 0x56cbc2ce)) s := by
+      (nominalWord Sol.Std.std.bytes4.id (Word.ofNatModulo 0x56cbc2ce)) s := by
   solcore_project BoolSelector [boolSelector_word]
 
 /-- A tuple argument is spelled in parentheses. -/

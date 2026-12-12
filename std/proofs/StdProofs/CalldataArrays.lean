@@ -20,7 +20,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary wrapped storageRef)
+open Tactic (implEvidence evidenceDictionary nominalWord storageRef)
 open Project.Entry (field)
 
 theorem cursor_bounds {p0 off last : Word} (bound : p0.val + off.val + 32 ≤ last.val) :
@@ -91,7 +91,7 @@ elab_rules : command
     elabCommand (← `(solcore_word_abs $(mkIdent `Sol.Std.std.«impl#Typedef<calldata($0),word>») as $(part L `Abs)
       at [abiArrayTy $d] using calldataArray $d))
     elabCommand (← `(solcore_data $(part L `elemMember) : TraitEvidence :=
-      discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>».signature [$t, calldataReaderTy, $d] [$child]))
+      implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>».signature [$t, calldataReaderTy, $d] [$child]))
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>».decode.definition
       as $(part L `Elem) at [$t, calldataReaderTy, $d] with evidenceDictionary [$child]))
     elabCommand (← `(solcore_prepare

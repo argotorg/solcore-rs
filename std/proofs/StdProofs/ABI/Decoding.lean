@@ -23,7 +23,7 @@ open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI (grow storeAt)
-open Tactic (discharge evidenceDictionary wrapped storageRef)
+open Tactic (implEvidence evidenceDictionary nominalWord storageRef)
 
 open Solcore.Prove.Project.Entry (field)
 
@@ -70,7 +70,7 @@ elab "solcore_abi_decode_tuple " a:ident " from " attribs:ident " as " label:ide
   elabCommand (← `(solcore_data $ty : TypeSystem.Ty := .nominal Sol.Std.std.ABITuple.id [$(field a `type)]))
   elabCommand (← `(abbrev $(field label `shape) := $(field a `shape)))
   elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
-    discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABITuple($1),$0),$2>».signature $types $children))
+    implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABITuple($1),$0),$2>».signature $types $children))
   elabCommand (← `(solcore_abi_get_reader $ty as $(field label `GetReader)))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABITuple($1),$0),$2>».decode.definition
     as $label at $types with evidenceDictionary $children))
@@ -84,7 +84,7 @@ elab "solcore_abi_decode_element " a:ident " as " label:ident : command => do
   elabCommand (← `(solcore_data $ty : TypeSystem.Ty := .nominal Sol.Std.std.ABIElement.id [$(field a `type)]))
   elabCommand (← `(abbrev $(field label `shape) := $(field a `shape)))
   elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
-    discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>».signature $types $children))
+    implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>».signature $types $children))
   elabCommand (← `(solcore_abi_get_reader $ty as $(field label `GetReader)))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>».decode.definition
     as $label at $types with evidenceDictionary $children))
@@ -100,7 +100,7 @@ elab "solcore_abi_decode_element_pair " ab:ident " from " fa:ident fb:ident " us
   elabCommand (← `(solcore_data $ty : TypeSystem.Ty := .nominal Sol.Std.std.ABIElement.id [$(field ab `type)]))
   elabCommand (← `(abbrev $(field label `shape) := $(field ab `shape)))
   elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
-    discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement(($0,$1)),$2),$3>».signature $types $children))
+    implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement(($0,$1)),$2),$3>».signature $types $children))
   elabCommand (← `(solcore_abi_get_reader $ty as $(field label `GetReader)))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement(($0,$1)),$2),$3>».decode.definition
     as $label at $types with evidenceDictionary $children))
@@ -117,18 +117,18 @@ local notation "abiByteTy" =>
 solcore_abi_reader abiWordTy as WordReaderAt
 solcore_abi_reader abiByteTy as ByteReaderAt
 solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder($0,$1),$0>».decode.definition as WordDecode
-  at [abiWordTy, calldataReaderTy] with evidenceDictionary [discharge Sol.Std.std.«impl#RawABIWord<word>».signature [] [],
-    discharge Sol.Std.std.«impl#Typedef<$0,$0>».signature [abiWordTy] [], readerMember]
+  at [abiWordTy, calldataReaderTy] with evidenceDictionary [implEvidence Sol.Std.std.«impl#RawABIWord<word>».signature [] [],
+    implEvidence Sol.Std.std.«impl#Typedef<$0,$0>».signature [abiWordTy] [], readerMember]
 solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder($0,$1),$0>».decode.definition as ByteDecode
   at [abiByteTy, calldataReaderTy]
-  with evidenceDictionary [discharge Sol.Std.std.«impl#RawABIWord<byte>».signature [] [],
-    discharge Sol.Std.std.«impl#Typedef<byte,word>».signature [] [], readerMember]
+  with evidenceDictionary [implEvidence Sol.Std.std.«impl#RawABIWord<byte>».signature [] [],
+    implEvidence Sol.Std.std.«impl#Typedef<byte,word>».signature [] [], readerMember]
 solcore_prepare Sol.Std.std.«impl#Typedef<byte,word>».abs.definition as ByteDecodeAbs
 solcore_prepare Sol.Std.std.«impl#Typedef<$0,$0>».abs.definition as WordDecodeAbs at [abiWordTy]
 
 solcore_abi_word_decode WordDecode at abiWordTy reading WordReaderAt giving .word using [WordDecodeAbs]
-solcore_abi_word_decode ByteDecode at abiByteTy reading ByteReaderAt giving wrapped Sol.Std.std.byte.id
-  using [ByteDecodeAbs, wrapped]
+solcore_abi_word_decode ByteDecode at abiByteTy reading ByteReaderAt giving nominalWord Sol.Std.std.byte.id
+  using [ByteDecodeAbs, nominalWord]
 
 /-! `memory<string>` and `memory<bytes>` from calldata
 (`Sol.Std.std.«impl#ABIDecode<ABIDecoder(memory(string),$0),memory(string)>».decode`,
@@ -194,7 +194,7 @@ elab "solcore_abi_decode_bytes_like " label:ident " from " impl:ident " by " cop
   elabCommand (← `(solcore_prepare $impl as $label at [calldataReaderTy] with evidenceDictionary [readerMember]))
   let sig := mkIdentFrom impl (impl.getId.getPrefix.getPrefix ++ `signature)
   elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
-    discharge $sig [calldataReaderTy] [readerMember]))
+    implEvidence $sig [calldataReaderTy] [readerMember]))
   elabCommand (← `(@[solcore_law] theorem $(field label `bytesLike) {p : Program} (ext : Sol.Std.program.Extends p)
       (ptr off : Word) (h : Heap) (ok : BytesLikeDecodes ptr off h.evm) :
     CallOutcome (applyFunction p $(field label `BytesLike.instantiation) $(field label `BytesLike.evidence)

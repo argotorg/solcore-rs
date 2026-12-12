@@ -18,12 +18,12 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary storageRef)
+open Tactic (implEvidence evidenceDictionary storageRef)
 open Solcore.Prove.Project.Entry (field)
 local notation "w32" => Word.ofNatModulo 32
 local notation "memBytes" => storageRef Sol.Std.std.memory.id (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id))
 
-solcore_data UnitEncodeInto.member : TraitEvidence := discharge Sol.Std.std.«impl#ABIEncode<()>».signature [] []
+solcore_data UnitEncodeInto.member : TraitEvidence := implEvidence Sol.Std.std.«impl#ABIEncode<()>».signature [] []
 
 /-- The byte contents are three ordered writes. The payload precedes the length and the new free pointer. -/
 def wordBufferAt (ptr : Word) (s : Evm.State) (v : Word) : Evm.State :=
@@ -101,7 +101,7 @@ elab_rules : command
       | some r => `(tactic| rw [show $v = $r from rfl])
       | none => `(tactic| skip)
     elabCommand (← `(solcore_prepare $(field impl `encodeInto.definition) as $label))
-    elabCommand (← `(solcore_data $(field label `member) : TraitEvidence := discharge $(field impl `signature) [] []))
+    elabCommand (← `(solcore_data $(field label `member) : TraitEvidence := implEvidence $(field impl `signature) [] []))
     elabCommand <| plain (← `(@[solcore_law] theorem $law {p : Program} (ext : Sol.Std.program.Extends p)
         ($x : $t) (base off : Word) (tail : Value) (h : Heap) (fits : (base.add off).val + 32 ≤ wordModulus) :
         CallOutcome (invokeBody p ($(field label `body) p) [] [$v, .word base, .word off, tail]) h

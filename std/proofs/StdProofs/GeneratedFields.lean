@@ -13,7 +13,7 @@ type. -/
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
-open Tactic (discharge evidenceDictionary)
+open Tactic (implEvidence evidenceDictionary)
 open Project.Entry (field)
 
 /-- `MethodFields` of a project type `X` through its generated impl, from the representation's
@@ -30,7 +30,7 @@ elab_rules : command
     let r := field rep `member
     let member := field name `member
     elabCommand (← `(def $(field name `bytes) : Evm.Bytes := $(field rep `bytes)))
-    elabCommand (← `(solcore_data $member : TraitEvidence := discharge $(field impl `signature) $types [$r]))
+    elabCommand (← `(solcore_data $member : TraitEvidence := implEvidence $(field impl `signature) $types [$r]))
     elabCommand (← `(solcore_derive $(field impl `methodFields.definition) as $name in $base
         at $types with evidenceDictionary [$r]
       | (proxy : Value) => [proxy] yields (.ok (.string $(field name `bytes))) leaving id))

@@ -20,11 +20,11 @@ open StdTypes
 
 set_option quotPrecheck false
 local notation "canWriteUint" =>
-  discharge Sol.Std.std.«impl#CanWrite<storage(uint256),uint256>».signature [] []
+  implEvidence Sol.Std.std.«impl#CanWrite<storage(uint256),uint256>».signature [] []
 local notation "canWriteAddress" =>
-  discharge Sol.Std.std.«impl#CanWrite<storage(address),address>».signature [] []
+  implEvidence Sol.Std.std.«impl#CanWrite<storage(address),address>».signature [] []
 local notation "canWriteBool" =>
-  discharge Sol.Std.std.«impl#CanWrite<storage(bool),bool>».signature [] []
+  implEvidence Sol.Std.std.«impl#CanWrite<storage(bool),bool>».signature [] []
 
 solcore_storage_rep at addressTy as RepStorageAddress
 solcore_storage_rep at uintTy as RepStoredUint
@@ -57,7 +57,7 @@ include ext
 @[solcore_law] theorem TypeLoadUint.law (k : Word) (h : Heap) :
     CallOutcome (invokeBody p (TypeLoadUint.body p) [] [.word k]) h
       (.ok (uintValue (h.evm.storage k))) h.evm := by
-  solcore_run TypeLoadUint [wrapped]
+  solcore_run TypeLoadUint [nominalWord]
 
 @[solcore_law] theorem LoadUint.law (k : Word) (h : Heap) :
     CallOutcome (invokeBody p (LoadUint.body p) [] [storedAt uintTy k]) h

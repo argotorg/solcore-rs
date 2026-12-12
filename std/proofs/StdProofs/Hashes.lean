@@ -10,18 +10,18 @@ reply is the outside's answer, and read the word the reply leaves at 0; the loca
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary storageRef wrapped)
+open Tactic (implEvidence evidenceDictionary storageRef nominalWord)
 
 set_option quotPrecheck false
 local notation "refTy" => TypeSystem.Ty.nominal Sol.Std.std.memory_ref.id []
-local notation "sizeRef" => discharge Sol.Std.std.«impl#MemorySize<memory_ref>».signature [] []
-local notation "ptrRef" => discharge Sol.Std.std.«impl#MemoryPointer<memory_ref>».signature [] []
+local notation "sizeRef" => implEvidence Sol.Std.std.«impl#MemorySize<memory_ref>».signature [] []
+local notation "ptrRef" => implEvidence Sol.Std.std.«impl#MemoryPointer<memory_ref>».signature [] []
 local notation "w32" => Word.ofNatModulo 32
 local notation "bytesTy" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)
 local notation "memBytesTy" => TypeSystem.Ty.nominal Sol.Std.std.memory.id [bytesTy]
 local notation "memBytes" => storageRef Sol.Std.std.memory.id bytesTy
-local notation "sizeMemBytes" => discharge Sol.Std.std.«impl#MemorySize<memory(bytes)>».signature [] []
-local notation "ptrMemBytes" => discharge Sol.Std.std.«impl#MemoryPointer<memory(bytes)>».signature [] []
+local notation "sizeMemBytes" => implEvidence Sol.Std.std.«impl#MemorySize<memory(bytes)>».signature [] []
+local notation "ptrMemBytes" => implEvidence Sol.Std.std.«impl#MemoryPointer<memory(bytes)>».signature [] []
 
 /-- A `memory_ref` over `len` bytes at `ptr`. -/
 noncomputable abbrev memoryRefValue (ptr len : Word) : Value :=
@@ -47,7 +47,7 @@ def hashCalled (target ptr len : Word) (s : Evm.State) : Evm.State :=
 noncomputable def hashResult (target selector ptr len : Word) (s : Evm.State) : Except Stop Value :=
   if ((precompileCall target ptr len s).reply (advanced s)).word = Word.zero then
     .error (.fault (.halted (.revert (errorBytes selector))))
-  else .ok (wrapped Sol.Std.std.bytes32.id (Evm.readWord (hashCalled target ptr len s).memory 0))
+  else .ok (nominalWord Sol.Std.std.bytes32.id (Evm.readWord (hashCalled target ptr len s).memory 0))
 
 def hashState (target selector ptr len : Word) (s : Evm.State) : Evm.State :=
   if ((precompileCall target ptr len s).reply (advanced s)).word = Word.zero then
@@ -117,7 +117,7 @@ include ext
 
 @[solcore_law] theorem keccak_ref_law (ptr len : Word) (h : Heap) (fits : ptr.val + len.val ≤ wordModulus) :
     CallOutcome (applyFunction p KeccakRef.instantiation KeccakRef.evidence [memoryRefValue ptr len]) h
-      (.ok (wrapped Sol.Std.std.bytes32.id (Evm.hashBytes (Evm.readBytes h.evm.memory ptr.val len.val))))
+      (.ok (nominalWord Sol.Std.std.bytes32.id (Evm.hashBytes (Evm.readBytes h.evm.memory ptr.val len.val))))
       (grow h.evm (Evm.rangeEnd ptr.val len.val)) := by
   have keccak (cells : List Cell) :=
     OpcodeLaw.keccak256 ext ptr len ⟨cells, h.evm⟩ _ _ (keccak_fits ptr len h.evm fits)
@@ -128,7 +128,7 @@ include ext
 @[solcore_law] theorem keccak_bytes_law (o : Word) (h : Heap)
     (fits : o.val + 32 + (Evm.readWord h.evm.memory o.val).val < wordModulus) :
     CallOutcome (applyFunction p KeccakBytes.instantiation KeccakBytes.evidence [memBytes o]) h
-      (.ok (wrapped Sol.Std.std.bytes32.id
+      (.ok (nominalWord Sol.Std.std.bytes32.id
         (Evm.hashBytes (Evm.readBytes h.evm.memory (o.val + 32) (Evm.readWord h.evm.memory o.val).val))))
       (grow (grow h.evm (o.val + 32)) (Evm.rangeEnd (o.val + 32) (Evm.readWord h.evm.memory o.val).val)) := by
   have head : o.val + 32 ≤ wordModulus := by omega

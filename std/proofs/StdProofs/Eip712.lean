@@ -90,9 +90,9 @@ include ext
 
 theorem eip712DomainSeparator_fits (name version chainId contract : Word) (h : Heap)
     (fits : (freePtr h.evm).val + 160 ≤ wordModulus) :
-    CallOutcome (applyFunction p Eip712Domain.instantiation [] [wrapped Sol.Std.std.bytes32.id name,
-      wrapped Sol.Std.std.bytes32.id version, uintValue chainId, addressValue contract]) h
-      (.ok (wrapped Sol.Std.std.bytes32.id (domainSeparator name version chainId contract)))
+    CallOutcome (applyFunction p Eip712Domain.instantiation [] [nominalWord Sol.Std.std.bytes32.id name,
+      nominalWord Sol.Std.std.bytes32.id version, uintValue chainId, addressValue contract]) h
+      (.ok (nominalWord Sol.Std.std.bytes32.id (domainSeparator name version chainId contract)))
       (domainState name version chainId contract h.evm) := by
   have p0 (v : Word) (h' : Heap) := mstore_law ext (freePtr h.evm) v h' (by omega)
   have p32 (v : Word) (h' : Heap) := mstore_law ext ((freePtr h.evm).add w32) v h'
@@ -118,9 +118,9 @@ theorem eip712DomainSeparator_fits (name version chainId contract : Word) (h : H
 /-- The run's form of `eip712DomainSeparator_fits`, from a method's `FreeMemory` premise. -/
 @[solcore_law] theorem eip712DomainSeparator_law (name version chainId contract : Word) (h : Heap)
     {t : Evm.State} {c n : Nat} [Allocated h.evm t c] [FreeMemory t n] (room : c + 160 ≤ n) :
-    CallOutcome (applyFunction p Eip712Domain.instantiation [] [wrapped Sol.Std.std.bytes32.id name,
-      wrapped Sol.Std.std.bytes32.id version, uintValue chainId, addressValue contract]) h
-      (.ok (wrapped Sol.Std.std.bytes32.id (domainSeparator name version chainId contract)))
+    CallOutcome (applyFunction p Eip712Domain.instantiation [] [nominalWord Sol.Std.std.bytes32.id name,
+      nominalWord Sol.Std.std.bytes32.id version, uintValue chainId, addressValue contract]) h
+      (.ok (nominalWord Sol.Std.std.bytes32.id (domainSeparator name version chainId contract)))
       (domainState name version chainId contract h.evm) :=
   eip712DomainSeparator_fits ext name version chainId contract h (by
     have above := (inferInstance : FreeMemory t n).fits
@@ -174,9 +174,9 @@ include ext
 
 theorem eip712Digest_fits (separator structHash : Word) (h : Heap)
     (fits : (freePtr h.evm).val + 66 ≤ wordModulus) :
-    CallOutcome (applyFunction p Eip712Digest.instantiation [] [wrapped Sol.Std.std.bytes32.id separator,
-      wrapped Sol.Std.std.bytes32.id structHash]) h
-      (.ok (wrapped Sol.Std.std.bytes32.id (eip712DigestOf separator structHash)))
+    CallOutcome (applyFunction p Eip712Digest.instantiation [] [nominalWord Sol.Std.std.bytes32.id separator,
+      nominalWord Sol.Std.std.bytes32.id structHash]) h
+      (.ok (nominalWord Sol.Std.std.bytes32.id (eip712DigestOf separator structHash)))
       (digestState separator structHash h.evm) := by
   have p0 (v : Word) (h' : Heap) := mstore_law ext (freePtr h.evm) v h' (by omega)
   have p2 (v : Word) (h' : Heap) := mstore_law ext ((freePtr h.evm).add (Word.ofNatModulo 2)) v h'
@@ -196,9 +196,9 @@ theorem eip712Digest_fits (separator structHash : Word) (h : Heap)
 
 @[solcore_law] theorem eip712Digest_law (separator structHash : Word) (h : Heap)
     {t : Evm.State} {c n : Nat} [Allocated h.evm t c] [FreeMemory t n] (room : c + 66 ≤ n) :
-    CallOutcome (applyFunction p Eip712Digest.instantiation [] [wrapped Sol.Std.std.bytes32.id separator,
-      wrapped Sol.Std.std.bytes32.id structHash]) h
-      (.ok (wrapped Sol.Std.std.bytes32.id (eip712DigestOf separator structHash)))
+    CallOutcome (applyFunction p Eip712Digest.instantiation [] [nominalWord Sol.Std.std.bytes32.id separator,
+      nominalWord Sol.Std.std.bytes32.id structHash]) h
+      (.ok (nominalWord Sol.Std.std.bytes32.id (eip712DigestOf separator structHash)))
       (digestState separator structHash h.evm) :=
   eip712Digest_fits ext separator structHash h (by
     have above := (inferInstance : FreeMemory t n).fits

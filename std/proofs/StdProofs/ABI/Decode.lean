@@ -23,7 +23,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary)
+open Tactic (implEvidence evidenceDictionary)
 
 inductive FlatArgs where
   | unit | uint | address | pair (left right : FlatArgs)
@@ -69,11 +69,11 @@ solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(uint256,$0),uint256>».d
 solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(address,$0),address>».decode.definition as AddressDecode
   at [calldataReaderTy] with evidenceDictionary [readerMember]
 solcore_data UintDecode.member : TraitEvidence :=
-  discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(uint256,$0),uint256>».signature [calldataReaderTy] [readerMember]
+  implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder(uint256,$0),uint256>».signature [calldataReaderTy] [readerMember]
 solcore_data AddressDecode.member : TraitEvidence :=
-  discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(address,$0),address>».signature [calldataReaderTy] [readerMember]
+  implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder(address,$0),address>».signature [calldataReaderTy] [readerMember]
 solcore_data UnitDecode.member : TraitEvidence :=
-  discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder((),$0),()>».signature [calldataReaderTy] [readerMember]
+  implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder((),$0),()>».signature [calldataReaderTy] [readerMember]
 
 abbrev UintDecode.shape := FlatArgs.uint
 abbrev AddressDecode.shape := FlatArgs.address

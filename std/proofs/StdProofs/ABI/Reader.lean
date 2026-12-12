@@ -5,15 +5,15 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary wrapped)
+open Tactic (implEvidence evidenceDictionary nominalWord)
 
 solcore_data calldataReaderTy : TypeSystem.Ty := .nominal Sol.Std.std.CalldataWordReader.id []
 solcore_data abiBytesTy : TypeSystem.Ty := .constructor (.declaration Sol.Std.std.bytes.id)
 solcore_data calldataBytesTy : TypeSystem.Ty := .nominal Sol.Std.std.calldata.id [abiBytesTy]
-solcore_data readerMember : TraitEvidence := discharge Sol.Std.std.«impl#WordReader<CalldataWordReader>».signature [] []
+solcore_data readerMember : TraitEvidence := implEvidence Sol.Std.std.«impl#WordReader<CalldataWordReader>».signature [] []
 solcore_data getReaderMember : TraitEvidence :=
-  discharge Sol.Std.std.«impl#HasWordReader<calldata(bytes),CalldataWordReader>».signature [] []
-solcore_data calldataReader : Word → Value := wrapped Sol.Std.std.CalldataWordReader.id
+  implEvidence Sol.Std.std.«impl#HasWordReader<calldata(bytes),CalldataWordReader>».signature [] []
+solcore_data calldataReader : Word → Value := nominalWord Sol.Std.std.CalldataWordReader.id
 solcore_data decoderValue : TypeSystem.Ty → Word → Value := fun ty ptr =>
   let id := Sol.Std.std.ABIDecoder.id
   .constructed ⟨⟨id, 0⟩, [(⟨id, 0⟩, ty), (⟨id, 1⟩, calldataReaderTy)], [calldataReaderTy],
@@ -39,28 +39,28 @@ include ext
       (.ok (.word (Evm.calldataload ptr h.evm))) h.evm := by
   have checked (cells : List Cell) := checkReaderRange_law ext ptr (Evm.calldatasize h.evm)
     (Word.ofNatModulo 32) ⟨cells,h.evm⟩ bound
-  solcore_run ReaderRead [calldataReader, wrapped]
+  solcore_run ReaderRead [calldataReader, nominalWord]
 
 @[solcore_law] theorem reader_advance (ptr off : Word) (h : Heap)
     (bound : ptr.val + off.val ≤ (Evm.calldatasize h.evm).val) :
     CallOutcome (invokeBody p (ReaderAdvance.body p) [] [calldataReader ptr, .word off]) h
       (.ok (calldataReader (ptr.add off))) h.evm := by
   have checked (cells : List Cell) := checkReaderRange_law ext ptr (Evm.calldatasize h.evm) off ⟨cells,h.evm⟩ bound
-  solcore_run ReaderAdvance [calldataReader, wrapped]
+  solcore_run ReaderAdvance [calldataReader, nominalWord]
 
 @[solcore_law] theorem reader_read_truncated (ptr : Word) (h : Heap) (short : (Evm.calldatasize h.evm).val < ptr.val + 32) :
     CallOutcome (invokeBody p (ReaderRead.body p) [] [calldataReader ptr]) h
       (selectorFault truncatedSelector) (selectorState truncatedSelector h.evm) := by
   have checked (cells : List Cell) := checkReaderRange_truncated ext ptr (Evm.calldatasize h.evm)
     (Word.ofNatModulo 32) ⟨cells,h.evm⟩ short
-  solcore_run ReaderRead [calldataReader, wrapped]
+  solcore_run ReaderRead [calldataReader, nominalWord]
 
 @[solcore_law] theorem reader_advance_truncated (ptr off : Word) (h : Heap)
     (short : (Evm.calldatasize h.evm).val < ptr.val + off.val) :
     CallOutcome (invokeBody p (ReaderAdvance.body p) [] [calldataReader ptr, .word off]) h
       (selectorFault truncatedSelector) (selectorState truncatedSelector h.evm) := by
   have checked (cells : List Cell) := checkReaderRange_truncated ext ptr (Evm.calldatasize h.evm) off ⟨cells,h.evm⟩ short
-  solcore_run ReaderAdvance [calldataReader, wrapped]
+  solcore_run ReaderAdvance [calldataReader, nominalWord]
 
 end
 

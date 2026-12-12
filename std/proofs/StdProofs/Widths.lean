@@ -95,13 +95,13 @@ by an amount call `Shl<word, A>` or `Shr<word, A>`, whose laws `solcore_shifts_b
 def amounts : CommandElabM (List Amount) := do
   let word := Amount.mk "Word"
     (← `(TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.word)))
-    (← `(discharge Sol.Std.std.«impl#ShiftAmount<word>».signature [] [])) (← `(Value.word))
+    (← `(implEvidence Sol.Std.std.«impl#ShiftAmount<word>».signature [] [])) (← `(Value.word))
   let uint := Amount.mk "Uint" (← `(uintTy))
-    (← `(discharge Sol.Std.std.«impl#ShiftAmount<uint256>».signature [] [])) (← `(uintValue))
+    (← `(implEvidence Sol.Std.std.«impl#ShiftAmount<uint256>».signature [] [])) (← `(uintValue))
   let widths ← [8, 16, 32, 64, 128].mapM fun bits => do
     let w : Width := { bits, signed := false }
     return Amount.mk w.short (← w.tyTerm)
-      (← `(discharge $(suffixed (w.impl s!"ShiftAmount<{w.ty}>") "signature") [] [])) (← `($(w.value)))
+      (← `(implEvidence $(suffixed (w.impl s!"ShiftAmount<{w.ty}>") "signature") [] [])) (← `($(w.value)))
   return word :: uint :: widths
 
 /-- `solcore_word_struct_laws T as L value v [checking C] [unfolding u] storing x => e`: the laws
@@ -208,7 +208,7 @@ elab_rules : command
     lawOf "Write" (← `(∀ (k x : Word) (h : Heap),
         CallOutcome (invokeBody p ($(body (L "Write")) p) [] [storedAt $ty k, $v x]) h (.ok .unit) (Evm.sstore k x h.evm)))
       (← `(tacticSeq| intro k x h; solcore_run $(L "Write"):ident))
-    let writeMember ← `(discharge $(suffixed (impl s!"CanWrite<storage({t}),{t}>") "signature") [] [])
+    let writeMember ← `(implEvidence $(suffixed (impl s!"CanWrite<storage({t}),{t}>") "signature") [] [])
     elabCommand (← `(solcore_prepare $(method s!"CanStore<storage({t}),{t}>" "store") as $(L "Store")
       with evidenceDictionary [$writeMember]))
     lawOf "Store" (← `(∀ (k x : Word) (h : Heap),

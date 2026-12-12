@@ -11,7 +11,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary)
+open Tactic (implEvidence evidenceDictionary)
 
 solcore_data UintDecode.type : TypeSystem.Ty := uintTy
 solcore_data AddressDecode.type : TypeSystem.Ty := addressTy
@@ -57,7 +57,7 @@ elab "solcore_abi_decode_pair " a:ident b:ident " using " head:ident " as " labe
   elabCommand (← `(solcore_data $ty : TypeSystem.Ty := .product $tyA $tyB))
   elabCommand (← `(abbrev $shape := FlatArgs.pair $sa $sb))
   elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
-    discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(($0,$1),$4),($2,$3)>».signature $types $children))
+    implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder(($0,$1),$4),($2,$3)>».signature $types $children))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(($0,$1),$4),($2,$3)>».decode.definition
     as $label at $types with evidenceDictionary $children))
   elabCommand (← `(@[solcore_law] theorem $(field label `model) {p : Program} (ext : Sol.Std.program.Extends p)

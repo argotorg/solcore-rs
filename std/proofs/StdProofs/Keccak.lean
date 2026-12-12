@@ -75,7 +75,7 @@ include ext
 
 @[solcore_law] theorem erc7201_law (id : Evm.Bytes) (h : Heap) :
     CallOutcome (applyFunction p Erc7201.instantiation [] [.string id]) h
-      (.ok (wrapped Sol.Std.std.bytes32.id (erc7201Slot id))) h.evm := by
+      (.ok (nominalWord Sol.Std.std.bytes32.id (erc7201Slot id))) h.evm := by
   solcore_run Erc7201 [erc7201Slot]
 end
 

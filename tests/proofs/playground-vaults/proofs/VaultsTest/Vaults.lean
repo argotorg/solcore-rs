@@ -10,7 +10,7 @@ their slots. -/
 namespace Solcore.Prove.VaultsTest.Vaults
 open StdLaws SourceSemantics Dynamic Eval Engine
 open Core (Word)
-open Tactic (wrapped)
+open Tactic (nominalWord)
 
 solcore_field Sol.Main.Vaults.VaultDirect.contract["balances"] as DirectBalances, directBalancesSlot
 solcore_field Sol.Main.Vaults.VaultPremium.contract["balances"] as PremiumBalances, premiumBalancesSlot
@@ -108,8 +108,8 @@ theorem depositFor_returns (amount v r sig : Word) (s : Evm.State) [FreeMemory s
       (depositCredit amount s))
     (apart : mapSlot gaslessBalancesSlot (depositSigner amount v r sig s) ≠ collectedSlot)
     (fees : AddFits (s.storage collectedSlot) (amount.sub (depositCredit amount s))) :
-    Returns p (DepositFor.body p) [] [uintValue amount, uintValue v, wrapped Sol.Std.std.bytes32.id r,
-      wrapped Sol.Std.std.bytes32.id sig] s .unit (depositForState amount v r sig s) := by
+    Returns p (DepositFor.body p) [] [uintValue amount, uintValue v, nominalWord Sol.Std.std.bytes32.id r,
+      nominalWord Sol.Std.std.bytes32.id sig] s .unit (depositForState amount v r sig s) := by
   apply returns_of_outcome
   intro h start
   subst s
@@ -124,8 +124,8 @@ theorem depositFor_zero (amount v r sig : Word) (s : Evm.State) [FreeMemory s 12
     (bound : sig ≤ malleableBound)
     (called : (ecrecoverReply (depositDigest amount) v r sig (hashWordMemory amount s)).word ≠ Word.zero)
     (zero : depositSigner amount v r sig s = Word.zero) :
-    Reverts p (DepositFor.body p) [] [uintValue amount, uintValue v, wrapped Sol.Std.std.bytes32.id r,
-      wrapped Sol.Std.std.bytes32.id sig] s (errorBytes recoverFailed) := by
+    Reverts p (DepositFor.body p) [] [uintValue amount, uintValue v, nominalWord Sol.Std.std.bytes32.id r,
+      nominalWord Sol.Std.std.bytes32.id sig] s (errorBytes recoverFailed) := by
   apply reverts_of_found_fault
   intro h start
   subst s
@@ -135,8 +135,8 @@ theorem depositFor_zero (amount v r sig : Word) (s : Evm.State) [FreeMemory s 12
 /-- A malleable `s` reverts with `ecrecover`'s error before the call. -/
 theorem depositFor_malleable (amount v r sig : Word) (s : Evm.State) [FreeMemory s 128]
     (malleable : malleableBound < sig) :
-    Reverts p (DepositFor.body p) [] [uintValue amount, uintValue v, wrapped Sol.Std.std.bytes32.id r,
-      wrapped Sol.Std.std.bytes32.id sig] s (errorBytes malleableSignature) := by
+    Reverts p (DepositFor.body p) [] [uintValue amount, uintValue v, nominalWord Sol.Std.std.bytes32.id r,
+      nominalWord Sol.Std.std.bytes32.id sig] s (errorBytes malleableSignature) := by
   apply reverts_of_found_fault
   intro h start
   subst s

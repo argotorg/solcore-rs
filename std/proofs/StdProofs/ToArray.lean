@@ -27,7 +27,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary storageRef bound_of_at getElem_of_at set_at read_set write_set)
+open Tactic (implEvidence evidenceDictionary storageRef bound_of_at getElem_of_at set_at read_set write_set)
 open UnitABI (grow storeAt)
 
 /-! The state after `k` rounds, and what its memory holds. -/
@@ -164,18 +164,18 @@ elab_rules : command
     let outTy ← `((TypeSystem.Ty.constructor (.declaration Sol.Std.std.memory.id)).application
       ((TypeSystem.Ty.constructor (.declaration Sol.Std.std.DynArray.id)).application $t))
     let wordTy ← `(TypeSystem.Ty.constructor (.builtin .word))
-    let memWrite ← `(discharge Sol.Std.std.«impl#CanWrite<memref($0),$0>».signature [$t] [$td])
+    let memWrite ← `(implEvidence Sol.Std.std.«impl#CanWrite<memref($0),$0>».signature [$t] [$td])
     let panicked ← `(.error (.fault (.halted (.revert (panicBytes allocationCode)))))
     elabCommand (← `(solcore_prepare Sol.Std.std.toArray.definition as $L at [$coll, $t]
       with evidenceDictionary [$baseMember, $td]))
     elabCommand (← `(solcore_loop $L as $(part L `Loop)))
     elabCommand (← `(solcore_prepare Sol.Std.std.ridx.definition as $(part L `Ridx) at [$sliceTy, uintTy, $t]
-      with evidenceDictionary [discharge Sol.Std.std.«impl#RValueIdxAccess<(arraySlice($0),$2),$1>».signature
+      with evidenceDictionary [implEvidence Sol.Std.std.«impl#RValueIdxAccess<(arraySlice($0),$2),$1>».signature
         [$coll, $t, uintTy] [$baseMember, memTypedefUint]]))
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#Assign<$0,$1>».assign.definition as $(part L `Assign)
       at [memrefTy $t, $t] with evidenceDictionary [$memWrite]))
     elabCommand (← `(solcore_prepare Sol.Std.std.assignRef.definition as $(part L `AssignRef) at [memrefTy $t, $t]
-      with evidenceDictionary [discharge Sol.Std.std.«impl#Assign<$0,$1>».signature [memrefTy $t, $t] [$memWrite]]))
+      with evidenceDictionary [implEvidence Sol.Std.std.«impl#Assign<$0,$1>».signature [memrefTy $t, $t] [$memWrite]]))
     -- `s[i]` is the base's element `start + i`.
     elabCommand (← `(theorem $(part L `Ridx.law) {p : Program} (ext : Sol.Std.program.Extends p)
         (base : Value) (start len i : Word) (h : Heap) (v : Value) (s : Evm.State) (inside : i < len)
@@ -319,7 +319,7 @@ in any state with the same call, copies into a new array at the free pointer. -/
 
 solcore_to_array UintCalldataSlice, UintCalldata.Lookup at UintCalldata.decoderType, uintTy
   using uintValue, memTypedefUint,
-    (discharge Sol.Std.std.«impl#RValueIdxAccess<(calldata(array($0)),$2),$1>».signature [uintTy, uintTy, uintTy]
+    (implEvidence Sol.Std.std.«impl#RValueIdxAccess<(calldata(array($0)),$2),$1>».signature [uintTy, uintTy, uintTy]
       [UintElement.member, UintCalldata.elemMember, memTypedefUint]), Uint
   as UintCalldataToArray
 end Solcore.Prove.StdLaws

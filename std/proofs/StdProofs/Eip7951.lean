@@ -73,9 +73,9 @@ include ext
 /-- A STATICCALL that failed reverts with `P256VerifyCallFailed()`. -/
 theorem p256verify_failed (digest r sig qx qy : Word) (h : Heap) (fits : (freePtr h.evm).val + 160 ≤ wordModulus)
     (called : (p256Reply digest r sig qx qy h.evm).word = Word.zero) :
-    CallOutcome (applyFunction p P256Verify.instantiation [] [wrapped Sol.Std.std.bytes32.id digest,
-      wrapped Sol.Std.std.bytes32.id r, wrapped Sol.Std.std.bytes32.id sig, wrapped Sol.Std.std.bytes32.id qx,
-      wrapped Sol.Std.std.bytes32.id qy]) h
+    CallOutcome (applyFunction p P256Verify.instantiation [] [nominalWord Sol.Std.std.bytes32.id digest,
+      nominalWord Sol.Std.std.bytes32.id r, nominalWord Sol.Std.std.bytes32.id sig, nominalWord Sol.Std.std.bytes32.id qx,
+      nominalWord Sol.Std.std.bytes32.id qy]) h
       (p256Result digest r sig qx qy h.evm) (p256State digest r sig qx qy h.evm) := by
   solcore_mstore_laws ext at (freePtr h.evm) [0, 32, 64, 96, 128]
   have call (g : Word) (h' : Heap) := staticcall_law ext g p256VerifyAddress (freePtr h.evm) (Word.ofNatModulo 160)
@@ -93,9 +93,9 @@ theorem p256verify_failed (digest r sig qx qy : Word) (h : Heap) (fits : (freePt
 theorem p256verify_one (digest r sig qx qy : Word) (h : Heap) (fits : (freePtr h.evm).val + 160 ≤ wordModulus)
     (called : (p256Reply digest r sig qx qy h.evm).word ≠ Word.zero)
     (one : p256Word digest r sig qx qy h.evm = Word.ofNatModulo 1) :
-    CallOutcome (applyFunction p P256Verify.instantiation [] [wrapped Sol.Std.std.bytes32.id digest,
-      wrapped Sol.Std.std.bytes32.id r, wrapped Sol.Std.std.bytes32.id sig, wrapped Sol.Std.std.bytes32.id qx,
-      wrapped Sol.Std.std.bytes32.id qy]) h
+    CallOutcome (applyFunction p P256Verify.instantiation [] [nominalWord Sol.Std.std.bytes32.id digest,
+      nominalWord Sol.Std.std.bytes32.id r, nominalWord Sol.Std.std.bytes32.id sig, nominalWord Sol.Std.std.bytes32.id qx,
+      nominalWord Sol.Std.std.bytes32.id qy]) h
       (p256Result digest r sig qx qy h.evm) (p256State digest r sig qx qy h.evm) := by
   solcore_mstore_laws ext at (freePtr h.evm) [0, 32, 64, 96, 128]
   have call (g : Word) (h' : Heap) := staticcall_law ext g p256VerifyAddress (freePtr h.evm) (Word.ofNatModulo 160)
@@ -115,9 +115,9 @@ variable here, so that the kernel compares `w` with one without unfolding the re
 theorem p256verify_other (digest r sig qx qy w : Word) (h : Heap) (fits : (freePtr h.evm).val + 160 ≤ wordModulus)
     (called : (p256Reply digest r sig qx qy h.evm).word ≠ Word.zero)
     (word : p256Word digest r sig qx qy h.evm = w) (other : w ≠ Word.ofNatModulo 1) :
-    CallOutcome (applyFunction p P256Verify.instantiation [] [wrapped Sol.Std.std.bytes32.id digest,
-      wrapped Sol.Std.std.bytes32.id r, wrapped Sol.Std.std.bytes32.id sig, wrapped Sol.Std.std.bytes32.id qx,
-      wrapped Sol.Std.std.bytes32.id qy]) h
+    CallOutcome (applyFunction p P256Verify.instantiation [] [nominalWord Sol.Std.std.bytes32.id digest,
+      nominalWord Sol.Std.std.bytes32.id r, nominalWord Sol.Std.std.bytes32.id sig, nominalWord Sol.Std.std.bytes32.id qx,
+      nominalWord Sol.Std.std.bytes32.id qy]) h
       (.ok (.bool false)) (p256After digest r sig qx qy h.evm) := by
   solcore_mstore_laws ext at (freePtr h.evm) [0, 32, 64, 96, 128]
   have call (g : Word) (h' : Heap) := staticcall_law ext g p256VerifyAddress (freePtr h.evm) (Word.ofNatModulo 160)
@@ -135,9 +135,9 @@ theorem p256verify_other (digest r sig qx qy w : Word) (h : Heap) (fits : (freeP
 
 /-- All three cases at once: `p256verify`'s outcome is `p256Result` in the state `p256State`. -/
 theorem p256verify_fits (digest r sig qx qy : Word) (h : Heap) (fits : (freePtr h.evm).val + 160 ≤ wordModulus) :
-    CallOutcome (applyFunction p P256Verify.instantiation [] [wrapped Sol.Std.std.bytes32.id digest,
-      wrapped Sol.Std.std.bytes32.id r, wrapped Sol.Std.std.bytes32.id sig, wrapped Sol.Std.std.bytes32.id qx,
-      wrapped Sol.Std.std.bytes32.id qy]) h
+    CallOutcome (applyFunction p P256Verify.instantiation [] [nominalWord Sol.Std.std.bytes32.id digest,
+      nominalWord Sol.Std.std.bytes32.id r, nominalWord Sol.Std.std.bytes32.id sig, nominalWord Sol.Std.std.bytes32.id qx,
+      nominalWord Sol.Std.std.bytes32.id qy]) h
       (p256Result digest r sig qx qy h.evm) (p256State digest r sig qx qy h.evm) := by
   by_cases failed : (p256Reply digest r sig qx qy h.evm).word = Word.zero
   · exact p256verify_failed ext digest r sig qx qy h fits failed

@@ -15,7 +15,7 @@ noncomputable abbrev boxValue (v : Word) : Value :=
   .constructed ⟨⟨Sol.Main.rva.Box.id, 0⟩, [], [uintTy], boxTy⟩ [uintValue v]
 
 solcore_prepare Sol.Main.rva.«impl#RVA<Box,uint256>».acc.definition as BoxAcc
-solcore_data BoxAcc.member : TraitEvidence := discharge Sol.Main.rva.«impl#RVA<Box,uint256>».signature [] []
+solcore_data BoxAcc.member : TraitEvidence := implEvidence Sol.Main.rva.«impl#RVA<Box,uint256>».signature [] []
 
 /-- The instance's `acc(Box(v))` returns `v`. -/
 theorem BoxAcc.law {p : Program} (_ext : Sol.Main.program.Extends p) (v : Word) (h : Heap) :

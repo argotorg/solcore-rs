@@ -20,7 +20,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary)
+open Tactic (implEvidence evidenceDictionary)
 
 open Solcore.Prove.Project.Entry (field)
 
@@ -71,7 +71,7 @@ elab_rules : command
     let children ← `([$(field g `member), $(field r `member)])
     elabCommand (← `(solcore_data $(field label `type) : TypeSystem.Ty := $(field g `type)))
     elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
-      discharge Sol.Std.ABIGeneric.«impl#ABIAttribs<$0>».signature $types $children))
+      implEvidence Sol.Std.ABIGeneric.«impl#ABIAttribs<$0>».signature $types $children))
     elabCommand (← `(abbrev $(field label `width) : Word := $(field r `width)))
     elabCommand (← `(abbrev $(field label `static) : Bool := $(field r `static)))
     elabCommand (← `(solcore_derive Sol.Std.ABIGeneric.«impl#ABIAttribs<$0>».headSize.definition as $(field label `Head) in $base
@@ -93,7 +93,7 @@ elab_rules : command
     let types ← `([$(field g `type), $(field r `type)])
     let children ← `([$(field g `member), $(field r `member), $(field e `member)])
     elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
-      discharge Sol.Std.ABIGeneric.«impl#ABIEncode<$0>».signature $types $children))
+      implEvidence Sol.Std.ABIGeneric.«impl#ABIEncode<$0>».signature $types $children))
     elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.«impl#ABIEncode<$0>».encodeInto.definition as $label in $base
       at $types with evidenceDictionary $children))
     elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.encode.definition as $(field label `Encode) in $base
@@ -276,7 +276,7 @@ elab_rules : command
     let types ← `([$(field f `type), $(field g `type)])
     let children ← `([$(field f `member), $(field ef `member), $(field g `member), $(field eg `member)])
     elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
-      discharge Sol.Std.ABIGeneric.«impl#ABIEncode<sum($0,$1)>».signature $types $children))
+      implEvidence Sol.Std.ABIGeneric.«impl#ABIEncode<sum($0,$1)>».signature $types $children))
     elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.«impl#ABIEncode<sum($0,$1)>».encodeInto.definition as $label in $base
       at $types with evidenceDictionary $children))
     staticBranch base label (field label `inl) (← `(inlValue $(field f `type) $(field g `type))) ef
@@ -294,7 +294,7 @@ elab_rules : command
     let children ← `([$(field f `member), $(field ef `member), $(field g `member), $(field eg `member)])
     let inner ← `(innerHead $(field f `width) $(field g `width))
     elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
-      discharge Sol.Std.ABIGeneric.«impl#ABIEncode<sum($0,$1)>».signature $types $children))
+      implEvidence Sol.Std.ABIGeneric.«impl#ABIEncode<sum($0,$1)>».signature $types $children))
     elabCommand (← `(solcore_prepare Sol.Std.ABIGeneric.«impl#ABIEncode<sum($0,$1)>».encodeInto.definition as $label in $base
       at $types with evidenceDictionary $children))
     dynamicBranch base label (field label `inl) (← `(inlValue $(field f `type) $(field g `type))) ef
@@ -425,7 +425,7 @@ elab_rules : command
 
 solcore_data GenericTupleValue.type : TypeSystem.Ty := .nominal Sol.Std.dispatch.TupleValue.id [uintTy]
 solcore_data GenericTupleValue.member : TraitEvidence :=
-  discharge Sol.Std.dispatch.TupleValue.«impl#Generic».signature [uintTy] []
+  implEvidence Sol.Std.dispatch.TupleValue.«impl#Generic».signature [uintTy] []
 
 solcore_abi_attribs_generic GenericTupleValue UintAttribs as TupleValueRepAttribs
 solcore_abi_encode_generic GenericTupleValue UintAttribs UintInto as TupleValueRepInto

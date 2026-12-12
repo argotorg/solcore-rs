@@ -38,7 +38,7 @@ not a simp lemma, since other proofs unfold `storageRef`: the generated proofs p
 solcore_prepare Sol.Std.StorageGeneric.«impl#CanStore<storage(()),()>».load.definition as UnitLoad
 solcore_prepare Sol.Std.StorageGeneric.«impl#CanWrite<storage(()),()>».write.definition as UnitWrite
 solcore_prepare Sol.Std.StorageGeneric.«impl#CanStore<storage(()),()>».store.definition as UnitStore
-  with evidenceDictionary [discharge Sol.Std.StorageGeneric.«impl#CanWrite<storage(()),()>».signature [] []]
+  with evidenceDictionary [implEvidence Sol.Std.StorageGeneric.«impl#CanWrite<storage(()),()>».signature [] []]
 solcore_prepare Sol.Std.StorageGeneric.«impl#StorageType<()>».load.definition as UnitType.Load
 solcore_prepare Sol.Std.StorageGeneric.«impl#StorageType<()>».store.definition as UnitType.Store
 

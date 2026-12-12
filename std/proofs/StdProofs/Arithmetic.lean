@@ -11,12 +11,12 @@ open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
 set_option quotPrecheck false
-local notation "addUint" => discharge Sol.Std.std.«impl#Add<uint256>».signature [] []
-local notation "subUint" => discharge Sol.Std.std.«impl#Sub<uint256>».signature [] []
-local notation "boundedUint" => discharge Sol.Std.std.«impl#Bounded<uint256>».signature [] []
-local notation "eqUint" => discharge Sol.Std.std.«impl#Eq<uint256>».signature [] []
-local notation "ordUint" => discharge Sol.Std.std.«impl#Ord<uint256>».signature [] [eqUint]
-local notation "typedefUint" => discharge Sol.Std.std.«impl#Typedef<uint256,word>».signature [] []
+local notation "addUint" => implEvidence Sol.Std.std.«impl#Add<uint256>».signature [] []
+local notation "subUint" => implEvidence Sol.Std.std.«impl#Sub<uint256>».signature [] []
+local notation "boundedUint" => implEvidence Sol.Std.std.«impl#Bounded<uint256>».signature [] []
+local notation "eqUint" => implEvidence Sol.Std.std.«impl#Eq<uint256>».signature [] []
+local notation "ordUint" => implEvidence Sol.Std.std.«impl#Ord<uint256>».signature [] [eqUint]
+local notation "typedefUint" => implEvidence Sol.Std.std.«impl#Typedef<uint256,word>».signature [] []
 -- Dispatch supplies the trait superclasses, the written impl premises and their superclass evidence.
 local notation "numSupers" => [addUint, subUint, boundedUint, eqUint, ordUint, typedefUint]
 
@@ -64,11 +64,11 @@ include ext
 
 @[solcore_law] theorem uintAbs_law (x : Word) (h : Heap) :
     CallOutcome (invokeBody p (UintAbs.body p) [] [.word x]) h (.ok (uintValue x)) h.evm := by
-  solcore_run UintAbs [wrapped]
+  solcore_run UintAbs [nominalWord]
 
 @[solcore_law] theorem uintMax_law (h : Heap) :
     CallOutcome (invokeBody p (UintMax.body p) [] []) h (.ok (uintValue Word.maximum)) h.evm := by
-  solcore_run UintMax [wrapped]
+  solcore_run UintMax [nominalWord]
   exact ⟨rfl, [], by simp⟩
 
 @[solcore_law] theorem numMax_law (h : Heap) :

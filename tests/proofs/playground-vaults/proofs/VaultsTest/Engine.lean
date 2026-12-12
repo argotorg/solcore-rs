@@ -11,7 +11,7 @@ operators. -/
 namespace Solcore.Prove.VaultsTest.Engine
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (discharge evidenceDictionary wrapped)
+open Tactic (implEvidence evidenceDictionary nominalWord)
 
 local notation "engineTy" id => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration id)
 local notation "directTy" => engineTy Sol.Main.engine.Direct.id
@@ -22,9 +22,9 @@ local notation "flatTy" => engineTy Sol.Main.engine.FlatFee.id
 local notation "stackedTy" =>
   TypeSystem.Ty.application (TypeSystem.Ty.application (engineTy Sol.Main.engine.Stacked.id) basisTy) flatTy
 local notation "bytes32Ty" => engineTy Sol.Std.std.bytes32.id
-local notation "directContext" => discharge Sol.Main.engine.«impl#TxnContext<Direct>».signature [] []
-local notation "basisPolicy" => discharge Sol.Main.engine.«impl#FeePolicy<BasisFee>».signature [] []
-local notation "flatPolicy" => discharge Sol.Main.engine.«impl#FeePolicy<FlatFee>».signature [] []
+local notation "directContext" => implEvidence Sol.Main.engine.«impl#TxnContext<Direct>».signature [] []
+local notation "basisPolicy" => implEvidence Sol.Main.engine.«impl#FeePolicy<BasisFee>».signature [] []
+local notation "flatPolicy" => implEvidence Sol.Main.engine.«impl#FeePolicy<FlatFee>».signature [] []
 
 solcore_prepare Sol.Main.engine.«impl#TxnContext<Direct>».originator.definition as DirectOriginator
 solcore_prepare Sol.Main.engine.«impl#TxnContext<Signed>».originator.definition as SignedOriginator
@@ -34,13 +34,13 @@ solcore_prepare Sol.Main.engine.«impl#FeePolicy<FlatFee>».afterFee.definition 
 solcore_prepare Sol.Main.engine.«impl#FeePolicy<Stacked($0,$1)>».afterFee.definition as StackedAfter
   at [basisTy, flatTy] with evidenceDictionary [basisPolicy, flatPolicy]
 solcore_prepare Sol.Main.engine.settle.definition as SettleDirect at [directTy, noFeeTy]
-  with evidenceDictionary [directContext, discharge Sol.Main.engine.«impl#FeePolicy<NoFee>».signature [] []]
+  with evidenceDictionary [directContext, implEvidence Sol.Main.engine.«impl#FeePolicy<NoFee>».signature [] []]
 solcore_prepare Sol.Main.engine.settle.definition as SettlePremium at [directTy, stackedTy]
   with evidenceDictionary [directContext,
-    discharge Sol.Main.engine.«impl#FeePolicy<Stacked($0,$1)>».signature [basisTy, flatTy]
+    implEvidence Sol.Main.engine.«impl#FeePolicy<Stacked($0,$1)>».signature [basisTy, flatTy]
       [basisPolicy, flatPolicy]]
 solcore_prepare Sol.Main.engine.settle.definition as SettleSigned at [signedTy, flatTy]
-  with evidenceDictionary [discharge Sol.Main.engine.«impl#TxnContext<Signed>».signature [] [], flatPolicy]
+  with evidenceDictionary [implEvidence Sol.Main.engine.«impl#TxnContext<Signed>».signature [] [], flatPolicy]
 
 /-! The engine's values as a body builds them. -/
 
@@ -60,8 +60,8 @@ noncomputable abbrev stackedValue (first second : Value) : Value :=
 
 noncomputable abbrev signedValue (digest v r sig : Word) : Value :=
   .constructed ⟨⟨Sol.Main.engine.Signed.id, 0⟩, [], [bytes32Ty, uintTy, bytes32Ty, bytes32Ty], signedTy⟩
-    [wrapped Sol.Std.std.bytes32.id digest, uintValue v, wrapped Sol.Std.std.bytes32.id r,
-      wrapped Sol.Std.std.bytes32.id sig]
+    [nominalWord Sol.Std.std.bytes32.id digest, uintValue v, nominalWord Sol.Std.std.bytes32.id r,
+      nominalWord Sol.Std.std.bytes32.id sig]
 
 /-- `BasisFee(bps)`'s credit: the amount less `amount * bps / 10000`. -/
 def basisAfter (bps amount : Word) : Word :=

@@ -15,7 +15,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary wrapped storageRef)
+open Tactic (implEvidence evidenceDictionary nominalWord storageRef)
 
 solcore_data abiArrayTy : TypeSystem.Ty → TypeSystem.Ty := fun t => .nominal Sol.Std.std.array.id [t]
 -- A calldata array's handle: the calldata offset of its length word.
@@ -53,14 +53,14 @@ include ext
   rw [nextState_of copy]
   have copied (cells : List Cell) : CallOutcome (applyFunction p ReaderCalldataCopy.instantiation [] [.word dst, .word ptr, .word cnt])
       ⟨cells,h.evm⟩ (.ok .unit) t := by solcore_opcode ReaderCalldataCopy fuel 0 [copy]
-  solcore_run CalldataCopyToMem [calldataReader, wrapped]
+  solcore_run CalldataCopyToMem [calldataReader, nominalWord]
 
 @[solcore_law] theorem readerCopy_truncated (ptr dst cnt : Word) (h : Heap)
     (short : (Evm.calldatasize h.evm).val < ptr.val + cnt.val) :
     CallOutcome (invokeBody p (CalldataCopyToMem.body p) [] [calldataReader ptr, .word dst, .word cnt]) h
       (selectorFault truncatedSelector) (selectorState truncatedSelector h.evm) := by
   have checked (cells : List Cell) := checkReaderRange_truncated ext ptr (Evm.calldatasize h.evm) cnt ⟨cells,h.evm⟩ short
-  solcore_run CalldataCopyToMem [calldataReader, wrapped]
+  solcore_run CalldataCopyToMem [calldataReader, nominalWord]
 
 omit ext in
 /-- `checkArrayHead`'s two cases of the stride: zero, where the elements take no room, or

@@ -34,7 +34,7 @@ open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI (grow)
-open Tactic (discharge evidenceDictionary bound_of_at getElem_of_at set_at read_set write_set)
+open Tactic (implEvidence evidenceDictionary bound_of_at getElem_of_at set_at read_set write_set)
 
 /-- Copy `n` one-slot elements of the array at `src` to the array at `dst`, from index `i`: each
 round hashes `dst`'s slot, then `src`'s, in memory (`storageArrayElement`), and copies the source
@@ -100,7 +100,7 @@ elab_rules : command
   | `(solcore_storage_array_copy at $T as $N with $S using $C) => do
     let T ← typeSyntax T
     let base := mkIdent ``Sol.Std.program
-    let copyEv ← `(discharge $(child C `signature) [] [])
+    let copyEv ← `(implEvidence $(child C `signature) [] [])
     let size ← `($(child S `layout).member)
     let write := child N `Write
     let loop := child N `WriteLoop
@@ -111,7 +111,7 @@ elab_rules : command
     elabCommand (← `(solcore_loop $write as $loop))
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».store.definition
       as $store in $base at [$T] with evidenceDictionary [$copyEv, $size,
-        discharge Sol.Std.std.«impl#CanWrite<storage(array($0)),storage(array($0))>».signature [$T] [$copyEv, $size]]))
+        implEvidence Sol.Std.std.«impl#CanWrite<storage(array($0)),storage(array($0))>».signature [$T] [$copyEv, $size]]))
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#StorageCopy<array($0)>».copySlot.definition
       as $copy in $base at [$T] with evidenceDictionary [$copyEv, $size]))
     elabCommand (← `(
@@ -201,7 +201,7 @@ elab_rules : command
     let lit := child N `Lit
     let loop := child N `LitLoop
     elabCommand (← `(solcore_prepare Sol.Std.std.storeArrayLit.definition as $lit in $base at [$T, $T]
-      with evidenceDictionary [discharge $(child W `signature) [] [], $td, $size]))
+      with evidenceDictionary [implEvidence $(child W `signature) [] [], $td, $size]))
     elabCommand (← `(solcore_loop $lit as $loop))
     elabCommand (← `(
       /-- The literal's loop, from any cells holding the storage array at `d`, the memory array at

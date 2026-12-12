@@ -13,7 +13,7 @@ open StdTypes
 
 set_option quotPrecheck false
 local notation "canWriteBytes32" =>
-  discharge Sol.Std.std.«impl#CanWrite<storage(bytes32),bytes32>».signature [] []
+  implEvidence Sol.Std.std.«impl#CanWrite<storage(bytes32),bytes32>».signature [] []
 
 solcore_storage_rep at bytes32Ty as RepStorageBytes32
 
@@ -45,7 +45,7 @@ include ext
 @[solcore_law] theorem TypeLoadBytes32.law (k : Word) (h : Heap) :
     CallOutcome (invokeBody p (TypeLoadBytes32.body p) [] [.word k]) h
       (.ok (RepBytes32.encode (h.evm.storage k))) h.evm := by
-  solcore_run TypeLoadBytes32 [RepBytes32.encode, wrapped]
+  solcore_run TypeLoadBytes32 [RepBytes32.encode, nominalWord]
 
 @[solcore_law] theorem LoadBytes32.law (k : Word) (h : Heap) :
     CallOutcome (invokeBody p (LoadBytes32.body p) [] [storedAt bytes32Ty k]) h

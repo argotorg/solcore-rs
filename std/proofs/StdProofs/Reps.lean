@@ -14,7 +14,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (storageRef wrapped discharge)
+open Tactic (storageRef nominalWord implEvidence)
 
 set_option quotPrecheck false
 local notation "Uint" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.uint256.id)
@@ -103,7 +103,7 @@ elab_rules : command
     elabCommand (← `(solcore_prepare $fn as $name in $base at $types))
     elabCommand (← `(@[solcore_law] theorem $law {p : Program} (ext : Program.Extends $base p)
         (w : Word) (h : Heap) : CallOutcome (invokeBody p ($body p) [] [.word w]) h (.ok ($encode w)) h.evm := by
-      solcore_run $name:ident [$encode:term, storageRef, wrapped, mappingRef]))
+      solcore_run $name:ident [$encode:term, storageRef, nominalWord, mappingRef]))
 
 /-- `Typedef<ABITuple<t>, t>` at a payload type `t`: `abs(v)` is `ABITuple(v)` and `rep` takes it
 back, for every value `v`. The laws are `<name>.Abs.law` and `<name>.Rep.law`. -/
@@ -126,12 +126,12 @@ elab_rules : command
         CallOutcome (invokeBody p ($(mkIdent (repName.getId ++ `body)) p) [] [abiTuple $ty v]) h (.ok v) h.evm := by
       solcore_run $repName:ident [abiTuple]))
 
-solcore_word_rep Sol.Std.std.«impl#Typedef<byte,word>» as RepByte using (wrapped Sol.Std.std.byte.id)
-solcore_word_abs Sol.Std.std.«impl#Typedef<byte,word>» as AbsByte using (wrapped Sol.Std.std.byte.id)
+solcore_word_rep Sol.Std.std.«impl#Typedef<byte,word>» as RepByte using (nominalWord Sol.Std.std.byte.id)
+solcore_word_abs Sol.Std.std.«impl#Typedef<byte,word>» as AbsByte using (nominalWord Sol.Std.std.byte.id)
 solcore_word_rep Sol.Std.std.«impl#Typedef<CalldataWordReader,word>» as RepReader
-  using (wrapped Sol.Std.std.CalldataWordReader.id)
+  using (nominalWord Sol.Std.std.CalldataWordReader.id)
 solcore_word_abs Sol.Std.std.«impl#Typedef<CalldataWordReader,word>» as AbsReader
-  using (wrapped Sol.Std.std.CalldataWordReader.id)
+  using (nominalWord Sol.Std.std.CalldataWordReader.id)
 
 -- The references at the types std reads and writes them at.
 solcore_word_abs Sol.Std.std.«impl#Typedef<memory($0),word>» as AbsMemoryString at [.string]
@@ -176,9 +176,9 @@ reverts with `DirtyPaddingForBytes4()`. -/
       (guardedState (decide (Bytes4Clean w)) dirtyBytes4 h.evm) := by
   by_cases clean : Bytes4Clean w <;> solcore_run Bytes4Abs [guardedResult, guardedState, Bytes4Clean, clean]
 
-solcore_word_rep Sol.Std.std.«impl#Typedef<bytes32,word>» as RepBytes32 using (wrapped Sol.Std.std.bytes32.id)
+solcore_word_rep Sol.Std.std.«impl#Typedef<bytes32,word>» as RepBytes32 using (nominalWord Sol.Std.std.bytes32.id)
 solcore_prepare Sol.Std.std.«impl#Typedef<bytes32,word>».abs.definition as Bytes32Abs
-solcore_word_rep Sol.Std.std.«impl#Typedef<bytes4,word>» as RepBytes4 using (wrapped Sol.Std.std.bytes4.id)
+solcore_word_rep Sol.Std.std.«impl#Typedef<bytes4,word>» as RepBytes4 using (nominalWord Sol.Std.std.bytes4.id)
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
@@ -187,7 +187,7 @@ include ext
 /-- `Typedef.abs` at `bytes32` wraps the word; `RepBytes32.law` unwraps it. -/
 @[solcore_law] theorem bytes32Abs_law (x : Word) (h : Heap) :
     CallOutcome (invokeBody p (Bytes32Abs.body p) [] [.word x]) h (.ok (RepBytes32.encode x)) h.evm := by
-  solcore_run Bytes32Abs [RepBytes32.encode, wrapped]
+  solcore_run Bytes32Abs [RepBytes32.encode, nominalWord]
 
 end
 
