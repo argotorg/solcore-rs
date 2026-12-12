@@ -1,3 +1,4 @@
+import StdProofs.Base.AtEntry
 import StdProofs.Keccak
 import StdProofs.Unchecked
 import StdProofs.Unsigned
@@ -7,7 +8,7 @@ with the same impls at each width. Two commands prove them, run below at each wi
 
 - `solcore_signed_base N` declares the width's value `iNValue` and its clean-word premise
   `INClean`, and proves its checking constructor `intN(w)`, `Typedef.rep` and `Typedef.abs` (at
-  `int8` these are `Conversion`'s, at `int256` `SignedBasics`');
+  `int256` these are `SignedBasics`');
 - `solcore_signed N` proves the width's other impls: `<<` and `>>` by each of std's shift-amount
   types (`Widths.amounts`), and `solcore_word_struct_laws` (`Widths`) its signature spelling, ABI
   and storage.
@@ -20,7 +21,10 @@ computes it. The checked operations' bounds are over `signedInt`, the word's int
 holding a word that is not its own sign extension still runs, and each law says what it gives.
 A load from storage, a decode and `Typedef.abs` check the word with `intN(w)` and revert with
 `DirtyHigherBitsForInteger()` when it is dirty; at `int256` every word is clean and nothing is
-checked. -/
+checked.
+
+At `int8`, `int8(w)` also holds on every run from std's entry (`i8Of_every` and its reverting
+case, at the end). -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command Widths
@@ -32,12 +36,6 @@ open UnitABI (storeAt)
 def signedMin (bits : Nat) : Word := Word.ofNatModulo (2 ^ 256 - 2 ^ (bits - 1))
 /-- The greatest `intN`, `2^(N-1) - 1`, as a word. -/
 def signedMax (bits : Nat) : Word := Word.ofNatModulo (2 ^ (bits - 1) - 1)
-
-/-- `Typedef.rep` of `int8` at `i8Value`, the value form of the laws below; `RepInt8.law` is
-stated at `wrapped`. -/
-@[solcore_law] theorem i8Rep_law {p : Program} (ext : Sol.Std.program.Extends p) (x : Word) (h : Heap) :
-    CallOutcome (invokeBody p (RepInt8.body p) [] [i8Value x]) h (.ok (.word x)) h.evm :=
-  RepInt8.law ext x h
 
 /-! The commands. A width `N` names its type `intN`, its value `iNValue` (`int256Value` at 256),
 its clean-word premise `INClean`, and its preparations `IN…` with laws `iN…_law`
@@ -199,6 +197,7 @@ elab_rules : command
           (← `(tacticSeq| intro a b h; by_cases zero : b = Word.zero <;>
             solcore_run $(L x):ident [divCheckedResult, divCheckedState, zero]))
 
+solcore_signed_base 8
 solcore_signed_base 16
 solcore_signed_base 32
 solcore_signed_base 64
@@ -210,5 +209,51 @@ solcore_signed 32
 solcore_signed 64
 solcore_signed 128
 solcore_signed 256
+
+/-- `Typedef.rep` of `int8`: `i8Rep_law`. -/
+@[deprecated i8Rep_law (since := "2026-12-12")]
+theorem RepInt8.law {p : Program} (ext : Sol.Std.program.Extends p) (w : Word) (h : Heap) :
+    CallOutcome (invokeBody p (I8Rep.body p) [] [i8Value w]) h (.ok (.word w)) h.evm :=
+  i8Rep_law ext w h
+
+/-- `Typedef.abs` of `int8`: `i8Abs_law`. -/
+@[deprecated i8Abs_law (since := "2026-12-12")]
+theorem int8Abs_law {p : Program} (ext : Sol.Std.program.Extends p) (w : Word) (h : Heap) :
+    CallOutcome (invokeBody p (I8Abs.body p) [] [.word w]) h
+      (guardedResult (decide (I8Clean w)) (i8Value w) dirtyInteger)
+      (guardedState (decide (I8Clean w)) dirtyInteger h.evm) :=
+  i8Abs_law ext w h
+
+/-! `int8`'s checking constructor on every run from std's entry. -/
+
+section
+variable {p : Program} (ext : Sol.Std.program.Extends p)
+include ext
+
+theorem i8Of_returns (w : Word) (s : Evm.State) (clean : I8Clean w) :
+    Returns p (I8Of.body p) [] [.word w] s (i8Value w) s := by
+  solcore_result I8Of [guardedResult, guardedState, clean]
+
+theorem i8Of_reverts (w : Word) (s : Evm.State) (dirty : ¬ I8Clean w) :
+    Reverts p (I8Of.body p) [] [.word w] s (errorBytes dirtyInteger) := by
+  solcore_result I8Of [guardedResult, guardedState, dirty]
+
+end
+
+section
+open Determinism AtEntry
+
+/-- When `w` is the sign extension of its low byte, every run of `int8(w)` returns the value holding `w` and leaves the state. -/
+theorem i8Of_every (w : Word) (s : Evm.State) (clean : I8Clean w) :
+    EntryReturns std (I8Of.body std) [] [.word w] s (i8Value w) s :=
+  Returns.atEntry catalog (std_function_frame I8Of) rfl (i8Of_returns (.refl _) w s clean)
+
+/-- Otherwise every run of `int8(w)` reverts with the four bytes of `DirtyHigherBitsForInteger()`: `0x6cc54a63`. -/
+theorem i8Of_dirty_every (w : Word) (s : Evm.State) (dirty : ¬ I8Clean w) :
+    EntryRevertsExact std (I8Of.body std) [] [.word w] s [0x6c, 0xc5, 0x4a, 0x63] := by
+  have run := Reverts.atEntryExact catalog (std_function_frame I8Of) rfl (i8Of_reverts (.refl _) w s dirty)
+  rwa [dirtyInteger_bytes] at run
+
+end
 
 end Solcore.Prove.StdLaws

@@ -1,4 +1,5 @@
 import StdProofs.Widths
+import StdProofs.Base.AtEntry
 import StdProofs.MulDiv
 import StdProofs.Keccak
 import StdProofs.OpcodesMore
@@ -10,8 +11,7 @@ width:
 
 - `solcore_unsigned_base N` declares the width's value `uNValue`, its clean-word premise `UNClean`,
   its mask and largest value `uNMax` and its add bound `UNFits`, and proves its checking
-  constructor `uintN(w)`, `Typedef.rep` and `+` (at `uint8` these are `Arithmetic`'s and
-  `Conversion`'s);
+  constructor `uintN(w)`, `Typedef.rep` and `+`;
 - `solcore_unsigned N` proves the width's other impls: `solcore_word_struct_laws` (`Widths`) its
   signature spelling, ABI and storage, and `solcore_shifts_by` (`WordHelpers`) `<<` and `>>` at
   `word` and `uint256` by `uintN` as the amount, as `ShiftByUN`;
@@ -24,7 +24,10 @@ runs, and each law says what it gives. Checked `+ - * / %` revert with `Panic(0x
 `Panic(0x12)`; bit operations, `<<` and the wrapping (`Unchecked*`) operations mask the result;
 `>>` does not mask. A load from storage, a decode and `Typedef.abs` check the word with `uintN(w)`
 and revert with `DirtyHigherBitsForInteger()` when it is dirty. `ABIEncode.encodeInto` stores
-the masked word. -/
+the masked word.
+
+At `uint8`, `+` and `uint8(w)` also hold on every run from std's entry (`u8Add_every`,
+`u8Of_every` and their reverting cases, at the end). -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command Widths
@@ -207,6 +210,7 @@ elab_rules : command
               (.ok $result) h.evm := by
           solcore_run $label:ident [$m:ident]))
 
+solcore_unsigned_base 8
 solcore_unsigned_base 16
 solcore_unsigned_base 32
 solcore_unsigned_base 64
@@ -223,5 +227,59 @@ solcore_unsigned_shifts 16
 solcore_unsigned_shifts 32
 solcore_unsigned_shifts 64
 solcore_unsigned_shifts 128
+
+/-! `uint8`'s `+` and checking constructor on every run from std's entry. -/
+
+section
+variable {p : Program} (ext : Sol.Std.program.Extends p)
+include ext
+
+theorem u8Add_returns (a b : Word) (s : Evm.State) (ok : U8Fits a b) :
+    Returns p (U8Add.body p) [] [u8Value a, u8Value b] s (u8Value (a.add b)) s := by
+  solcore_result U8Add [checkedResult, checkedState, ok]
+
+theorem u8Add_reverts (a b : Word) (s : Evm.State) (over : ¬ U8Fits a b) :
+    Reverts p (U8Add.body p) [] [u8Value a, u8Value b] s (panicBytes arithmeticCode) := by
+  solcore_result U8Add [checkedResult, checkedState, over]
+
+theorem u8Of_returns (w : Word) (s : Evm.State) (clean : U8Clean w) :
+    Returns p (U8Of.body p) [] [.word w] s (u8Value w) s := by
+  solcore_result U8Of [guardedResult, guardedState, clean]
+
+theorem u8Of_reverts (w : Word) (s : Evm.State) (dirty : ¬ U8Clean w) :
+    Reverts p (U8Of.body p) [] [.word w] s (errorBytes dirtyInteger) := by
+  solcore_result U8Of [guardedResult, guardedState, dirty]
+
+end
+
+section
+open Determinism AtEntry
+
+private theorem u8AddFrame : FrameAdmitted std (U8Add.body std).context (U8Add.body std).source :=
+  std_method_frame Sol.Std.unsigned.«impl#Add<uint8>».signature Sol.Std.unsigned.«impl#Add<uint8>».add.signature
+    Sol.Std.std.Add.signature Sol.Std.unsigned.«impl#Add<uint8>».add.definition 0
+
+/-- When `a + b ≤ 255`, every run of `uint8`'s `+` returns the sum and leaves the state. -/
+theorem u8Add_every (a b : Word) (s : Evm.State) (ok : U8Fits a b) :
+    EntryReturns std (U8Add.body std) [] [u8Value a, u8Value b] s (u8Value (a.add b)) s :=
+  Returns.atEntry catalog u8AddFrame rfl (u8Add_returns (.refl _) a b s ok)
+
+/-- Otherwise every run of `uint8`'s `+` reverts with `Panic(0x11)`. -/
+theorem u8Add_overflow_every (a b : Word) (s : Evm.State) (over : ¬ U8Fits a b) :
+    EntryRevertsExact std (U8Add.body std) [] [u8Value a, u8Value b] s (panicBytes arithmeticCode) :=
+  Reverts.atEntryExact catalog u8AddFrame rfl (u8Add_reverts (.refl _) a b s over)
+
+/-- When no bit of `w` is above the low eight, every run of `uint8(w)` returns the value holding `w` and leaves the state. -/
+theorem u8Of_every (w : Word) (s : Evm.State) (clean : U8Clean w) :
+    EntryReturns std (U8Of.body std) [] [.word w] s (u8Value w) s :=
+  Returns.atEntry catalog (std_function_frame U8Of) rfl (u8Of_returns (.refl _) w s clean)
+
+/-- Otherwise every run of `uint8(w)` reverts with the four bytes of `DirtyHigherBitsForInteger()`: `0x6cc54a63`. -/
+theorem u8Of_dirty_every (w : Word) (s : Evm.State) (dirty : ¬ U8Clean w) :
+    EntryRevertsExact std (U8Of.body std) [] [.word w] s [0x6c, 0xc5, 0x4a, 0x63] := by
+  have run := Reverts.atEntryExact catalog (std_function_frame U8Of) rfl (u8Of_reverts (.refl _) w s dirty)
+  rwa [dirtyInteger_bytes] at run
+
+end
 
 end Solcore.Prove.StdLaws
