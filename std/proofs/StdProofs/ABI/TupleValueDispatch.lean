@@ -19,7 +19,7 @@ open Core (Word wordModulus)
 solcore_abi_attribs_pair UintAttribs UintAttribs as UintPairAttribs
 solcore_abi_attribs_tuple UintPairAttribs as UintPairTuple
 solcore_abi_attribs_tuple_value UintPairAttribs using UintPairTuple as UintPairValueAttribs
-solcore_abi_decode_pair UintDecode UintDecode using UintHead as UintPairDecode
+solcore_abi_decode_pair UintDecode UintDecode using UintAttribs as UintPairDecode
 solcore_abi_decode_tuple UintPairDecode from UintPairAttribs as UintPairTupleDecode
 solcore_abi_tuple_value_decode UintPairAttribs UintPairDecode as UintPairValueDecode
 solcore_data UintPairValueDecode.member : TraitEvidence :=
@@ -28,7 +28,7 @@ solcore_data UintPairValueDecode.member : TraitEvidence :=
 /-- The wire width the truncated-calldata law checks: two words. -/
 abbrev UintPairValueDecode.shape := UintPairDecode.shape
 
-solcore_abi_dispatch UintPairValueAttribs UintPairValueDecode returning UintHead UintInto
+solcore_abi_dispatch UintPairValueAttribs UintPairValueDecode returning UintAttribs UintInto
   via Sol.Prelude.invokable1.signature at [UintPairValueAttribs.type, uintTy] as DispatchUintPairValue
 
 solcore_prepare Sol.Std.std.abi_decode.definition as ArgsUintPairValue

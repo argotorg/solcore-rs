@@ -4,174 +4,108 @@ import StdProofs.ABI
 import StdProofs.Comparison
 import StdProofs.Conversion
 import StdProofs.StorageGeneric
+import Solcore.Prove.Project.Entry.Prepare
 
-/-! `ABIAttribs` (head width and staticness) at std's types and composed at pairs, `ABITuple`,
-`memory`, `calldata`, `sum`, `TupleValue` and `ABIElement`.
+/-! `ABIAttribs` (head width and staticness) at std's types and composed at `ABITuple`, `memory`,
+`calldata`, `sum`, `TupleValue`, `DynArray`, `array` and `ABIElement`.
 
-A node `L` names its source type `L.type`, its evidence `L.member`, its head width `L.width` and its
-staticness `L.static`; `L.Head.law` and `L.Static.law` give `headSize` and `isStatic`. A parent
-command prepares its impl at its children's types and dictionaries, children first, so a caller
-runs a node's laws without opening a body. `uint256`'s, `address`'s and `bool`'s `headSize` are
-`Heads`' `UintHead.law`, `AddressHead.law` and `BoolHead.law` (`Sol.Std.std.«impl#ABIAttribs<uint256>».headSize`,
-`Sol.Std.std.«impl#ABIAttribs<address>».headSize`, `Sol.Std.std.«impl#ABIAttribs<bool>».headSize`);
-`bool`'s `isStatic` is `ABI`'s `bool_static_law`; `()`'s `headSize` is `Dispatch`'s `unitHead_law`. -/
+The nodes are `ABI/Heads`' `abiAttribsNode`: a node `L` names `L.type`, `L.member`, `L.width` and
+`L.static`, and `L.Head.law` and `L.Static.law` give `headSize` and `isStatic`. Each command here
+takes its children's nodes and prepares its impl at their types and dictionaries, so a caller runs
+a node's laws without opening a body. `ABI/Heads` holds the nodes of `()`, `uint256`, `address` and
+`bool` and the pair command. An `ABIElement` node has no `static` and no `isStatic` law. -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 open Tactic (discharge evidenceDictionary)
-
-private def part (x : Ident) (n : Name) := mkIdentFrom x (x.getId ++ n)
-
-/-- The node's data and both laws, at an impl prepared at `types` with the dictionary `children`. -/
-private def attribsNode (label : Ident) (sig headDef staticDef : Ident) (type types children width static : Term) :
-    CommandElabM Unit := do
-  elabCommand (← `(solcore_data $(part label `type) : TypeSystem.Ty := $type))
-  elabCommand (← `(solcore_data $(part label `member) : TraitEvidence := discharge $sig $types $children))
-  elabCommand (← `(abbrev $(part label `width) : Word := $width))
-  elabCommand (← `(abbrev $(part label `static) : Bool := $static))
-  elabCommand (← `(solcore_derive $headDef as $(part label `Head) at $types with evidenceDictionary $children
-    | (proxy : Value) => [proxy] yields (.ok (.word $(part label `width))) leaving id))
-  elabCommand (← `(solcore_derive $staticDef as $(part label `Static) at $types with evidenceDictionary $children
-    | (proxy : Value) => [proxy] yields (.ok (.bool $(part label `static))) leaving id))
-
-/-- A node whose laws are already registered: its data only. -/
-private def attribsData (label : Ident) (sig : Ident) (type width static : Term) : CommandElabM Unit := do
-  elabCommand (← `(solcore_data $(part label `type) : TypeSystem.Ty := $type))
-  elabCommand (← `(solcore_data $(part label `member) : TraitEvidence := discharge $sig [] []))
-  elabCommand (← `(abbrev $(part label `width) : Word := $width))
-  elabCommand (← `(abbrev $(part label `static) : Bool := $static))
-
-local notation "w32" => Word.ofNatModulo 32
+open Solcore.Prove.Project.Entry (field)
 
 /-- `ABIAttribs<DynArray<t>>`: one offset word, never static. -/
 elab "solcore_abi_attribs_dynarray " t:term " as " label:ident : command => do
-  attribsNode label (mkIdent ``Sol.Std.std.«impl#ABIAttribs<DynArray($0)>».signature)
-    (mkIdent ``Sol.Std.std.«impl#ABIAttribs<DynArray($0)>».headSize.definition)
-    (mkIdent ``Sol.Std.std.«impl#ABIAttribs<DynArray($0)>».isStatic.definition)
+  abiAttribsNode label (mkIdent `Sol.Std.std.«impl#ABIAttribs<DynArray($0)>»)
     (← `(TypeSystem.Ty.nominal Sol.Std.std.DynArray.id [$t])) (← `([$t])) (← `([]))
     (← `(Word.ofNatModulo 32)) (← `(false))
 
 /-- `ABIAttribs<array<t>>`: one offset word, never static. -/
 elab "solcore_abi_attribs_array " t:term " as " label:ident : command => do
-  attribsNode label (mkIdent ``Sol.Std.std.«impl#ABIAttribs<array($0)>».signature)
-    (mkIdent ``Sol.Std.std.«impl#ABIAttribs<array($0)>».headSize.definition)
-    (mkIdent ``Sol.Std.std.«impl#ABIAttribs<array($0)>».isStatic.definition)
+  abiAttribsNode label (mkIdent `Sol.Std.std.«impl#ABIAttribs<array($0)>»)
     (← `(TypeSystem.Ty.nominal Sol.Std.std.array.id [$t])) (← `([$t])) (← `([]))
     (← `(Word.ofNatModulo 32)) (← `(false))
 
 /-- std's default `ABIAttribs<t>` for `t: Typedef<word>`: one word, static. `typedef` is `t`'s
 `Typedef<t, word>` evidence. -/
 elab "solcore_abi_attribs_word " t:term " using " typedef:term " as " label:ident : command => do
-  attribsNode label (mkIdent ``Sol.Std.std.«impl#ABIAttribs<$0>».signature)
-    (mkIdent ``Sol.Std.std.«impl#ABIAttribs<$0>».headSize.definition)
-    (mkIdent ``Sol.Std.std.«impl#ABIAttribs<$0>».isStatic.definition)
+  abiAttribsNode label (mkIdent `Sol.Std.std.«impl#ABIAttribs<$0>»)
     t (← `([$t])) (← `([$typedef])) (← `(Word.ofNatModulo 32)) (← `(true))
-
-/-- A pair: the heads side by side, static when both are. -/
-elab "solcore_abi_attribs_pair " a:ident b:ident " as " label:ident : command => do
-  attribsNode label (mkIdent ``Sol.Std.std.«impl#ABIAttribs<($0,$1)>».signature)
-    (mkIdent ``Sol.Std.std.«impl#ABIAttribs<($0,$1)>».headSize.definition)
-    (mkIdent ``Sol.Std.std.«impl#ABIAttribs<($0,$1)>».isStatic.definition)
-    (← `(TypeSystem.Ty.product $(part a `type) $(part b `type)))
-    (← `([$(part a `type), $(part b `type)])) (← `([$(part a `member), $(part b `member)]))
-    (← `(($(part a `width)).add $(part b `width))) (← `($(part a `static) && $(part b `static)))
 
 /-- `ABITuple<t>`: inline when `t` is static, else one offset word. -/
 elab "solcore_abi_attribs_tuple " a:ident " as " label:ident : command => do
-  attribsNode label (mkIdent ``Sol.Std.std.«impl#ABIAttribs<ABITuple($0)>».signature)
-    (mkIdent ``Sol.Std.std.«impl#ABIAttribs<ABITuple($0)>».headSize.definition)
-    (mkIdent ``Sol.Std.std.«impl#ABIAttribs<ABITuple($0)>».isStatic.definition)
-    (← `(TypeSystem.Ty.nominal Sol.Std.std.ABITuple.id [$(part a `type)]))
-    (← `([$(part a `type)])) (← `([$(part a `member)]))
-    (← `(if $(part a `static) then $(part a `width) else Word.ofNatModulo 32)) (← `($(part a `static)))
+  abiAttribsNode label (mkIdent `Sol.Std.std.«impl#ABIAttribs<ABITuple($0)>»)
+    (← `(TypeSystem.Ty.nominal Sol.Std.std.ABITuple.id [$(field a `type)]))
+    (← `([$(field a `type)])) (← `([$(field a `member)]))
+    (← `(if $(field a `static) then $(field a `width) else Word.ofNatModulo 32)) (← `($(field a `static)))
 
 /-- `memory<t>`: `t`'s attributes. -/
 elab "solcore_abi_attribs_memory " a:ident " as " label:ident : command => do
-  attribsNode label (mkIdent ``Sol.Std.std.«impl#ABIAttribs<memory($0)>».signature)
-    (mkIdent ``Sol.Std.std.«impl#ABIAttribs<memory($0)>».headSize.definition)
-    (mkIdent ``Sol.Std.std.«impl#ABIAttribs<memory($0)>».isStatic.definition)
-    (← `(TypeSystem.Ty.nominal Sol.Std.std.memory.id [$(part a `type)]))
-    (← `([$(part a `type)])) (← `([$(part a `member)])) (← `($(part a `width))) (← `($(part a `static)))
+  abiAttribsNode label (mkIdent `Sol.Std.std.«impl#ABIAttribs<memory($0)>»)
+    (← `(TypeSystem.Ty.nominal Sol.Std.std.memory.id [$(field a `type)]))
+    (← `([$(field a `type)])) (← `([$(field a `member)])) (← `($(field a `width))) (← `($(field a `static)))
 
 /-- `calldata<t>`: `t`'s attributes. -/
 elab "solcore_abi_attribs_calldata " a:ident " as " label:ident : command => do
-  attribsNode label (mkIdent ``Sol.Std.std.«impl#ABIAttribs<calldata($0)>».signature)
-    (mkIdent ``Sol.Std.std.«impl#ABIAttribs<calldata($0)>».headSize.definition)
-    (mkIdent ``Sol.Std.std.«impl#ABIAttribs<calldata($0)>».isStatic.definition)
-    (← `(TypeSystem.Ty.nominal Sol.Std.std.calldata.id [$(part a `type)]))
-    (← `([$(part a `type)])) (← `([$(part a `member)])) (← `($(part a `width))) (← `($(part a `static)))
+  abiAttribsNode label (mkIdent `Sol.Std.std.«impl#ABIAttribs<calldata($0)>»)
+    (← `(TypeSystem.Ty.nominal Sol.Std.std.calldata.id [$(field a `type)]))
+    (← `([$(field a `type)])) (← `([$(field a `member)])) (← `($(field a `width))) (← `($(field a `static)))
 
 /-- ABIGeneric's `sum<f, g>`: inline tag and wider branch when both are static, else one offset
 word. -/
 elab "solcore_abi_attribs_sum " f:ident g:ident " as " label:ident : command => do
-  attribsNode label (mkIdent ``Sol.Std.ABIGeneric.«impl#ABIAttribs<sum($0,$1)>».signature)
-    (mkIdent ``Sol.Std.ABIGeneric.«impl#ABIAttribs<sum($0,$1)>».headSize.definition)
-    (mkIdent ``Sol.Std.ABIGeneric.«impl#ABIAttribs<sum($0,$1)>».isStatic.definition)
-    (← `(sumType $(part f `type) $(part g `type)))
-    (← `([$(part f `type), $(part g `type)])) (← `([$(part f `member), $(part g `member)]))
-    (← `(if $(part f `static) && $(part g `static)
-          then (Word.ofNatModulo 32).add (if $(part f `width) > $(part g `width) then $(part f `width) else $(part g `width)) else Word.ofNatModulo 32))
-    (← `($(part f `static) && $(part g `static)))
+  abiAttribsNode label (mkIdent `Sol.Std.ABIGeneric.«impl#ABIAttribs<sum($0,$1)>»)
+    (← `(sumType $(field f `type) $(field g `type)))
+    (← `([$(field f `type), $(field g `type)])) (← `([$(field f `member), $(field g `member)]))
+    (← `(if $(field f `static) && $(field g `static)
+          then (Word.ofNatModulo 32).add (if $(field f `width) > $(field g `width) then $(field f `width) else $(field g `width)) else Word.ofNatModulo 32))
+    (← `($(field f `static) && $(field g `static)))
 
 /-- dispatch's `TupleValue<t>`: `ABITuple<t>`'s head width (from `t`'s tuple node `tuple`) and
 `t`'s staticness. -/
 elab "solcore_abi_attribs_tuple_value " a:ident " using " tuple:ident " as " label:ident : command => do
-  attribsNode label (mkIdent ``Sol.Std.dispatch.«impl#ABIAttribs<TupleValue($0)>».signature)
-    (mkIdent ``Sol.Std.dispatch.«impl#ABIAttribs<TupleValue($0)>».headSize.definition)
-    (mkIdent ``Sol.Std.dispatch.«impl#ABIAttribs<TupleValue($0)>».isStatic.definition)
-    (← `(TypeSystem.Ty.nominal Sol.Std.dispatch.TupleValue.id [$(part a `type)]))
-    (← `([$(part a `type)])) (← `([$(part a `member)])) (← `($(part tuple `width))) (← `($(part a `static)))
+  abiAttribsNode label (mkIdent `Sol.Std.dispatch.«impl#ABIAttribs<TupleValue($0)>»)
+    (← `(TypeSystem.Ty.nominal Sol.Std.dispatch.TupleValue.id [$(field a `type)]))
+    (← `([$(field a `type)])) (← `([$(field a `member)])) (← `($(field tuple `width))) (← `($(field a `static)))
 
 /-- An `ABIElementAttribs` node: `L.type` is `ABIElement<t>`, `L.member` its evidence, `L.width` its
 head width; `L.Head.law` gives `headSize`. -/
-private def elementNode (label : Ident) (sig headDef : Ident) (type types children width : Term) :
-    CommandElabM Unit := do
-  elabCommand (← `(solcore_data $(part label `type) : TypeSystem.Ty := $type))
-  elabCommand (← `(solcore_data $(part label `member) : TraitEvidence := discharge $sig $types $children))
-  elabCommand (← `(abbrev $(part label `width) : Word := $width))
-  elabCommand (← `(solcore_derive $headDef as $(part label `Head) at $types with evidenceDictionary $children
-    | (proxy : Value) => [proxy] yields (.ok (.word $(part label `width))) leaving id))
+private def elementNode (label impl : Ident) (type types children width : Term) : CommandElabM Unit := do
+  elabCommand (← `(solcore_data $(field label `type) : TypeSystem.Ty := $type))
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence := discharge $(field impl `signature) $types $children))
+  elabCommand (← `(abbrev $(field label `width) : Word := $width))
+  elabCommand (← `(solcore_derive $(field impl `headSize.definition) as $(field label `Head) at $types
+    with evidenceDictionary $children
+    | (proxy : Value) => [proxy] yields (.ok (.word $(field label `width))) leaving id))
 
 /-- `ABIElement<t>`: an array element takes `t`'s head width. -/
 elab "solcore_abi_element " a:ident " as " label:ident : command => do
-  elementNode label (mkIdent ``Sol.Std.std.«impl#ABIElementAttribs<ABIElement($0)>».signature)
-    (mkIdent ``Sol.Std.std.«impl#ABIElementAttribs<ABIElement($0)>».headSize.definition)
-    (← `(TypeSystem.Ty.nominal Sol.Std.std.ABIElement.id [$(part a `type)]))
-    (← `([$(part a `type)])) (← `([$(part a `member)])) (← `($(part a `width)))
+  elementNode label (mkIdent `Sol.Std.std.«impl#ABIElementAttribs<ABIElement($0)>»)
+    (← `(TypeSystem.Ty.nominal Sol.Std.std.ABIElement.id [$(field a `type)]))
+    (← `([$(field a `type)])) (← `([$(field a `member)])) (← `($(field a `width)))
 
 /-- `ABIElement<(a, b)>`: a pair element is laid out as `ABITuple<(a, b)>` (its tuple node `tuple`). -/
 elab "solcore_abi_element_pair " a:ident b:ident " using " tuple:ident " as " label:ident : command => do
-  elementNode label (mkIdent ``Sol.Std.std.«impl#ABIElementAttribs<ABIElement(($0,$1))>».signature)
-    (mkIdent ``Sol.Std.std.«impl#ABIElementAttribs<ABIElement(($0,$1))>».headSize.definition)
-    (← `(TypeSystem.Ty.nominal Sol.Std.std.ABIElement.id [TypeSystem.Ty.product $(part a `type) $(part b `type)]))
-    (← `([$(part a `type), $(part b `type)])) (← `([$(part a `member), $(part b `member)])) (← `($(part tuple `width)))
+  elementNode label (mkIdent `Sol.Std.std.«impl#ABIElementAttribs<ABIElement(($0,$1))>»)
+    (← `(TypeSystem.Ty.nominal Sol.Std.std.ABIElement.id [TypeSystem.Ty.product $(field a `type) $(field b `type)]))
+    (← `([$(field a `type), $(field b `type)])) (← `([$(field a `member), $(field b `member)])) (← `($(field tuple `width)))
 
-/-! The leaves. -/
-
-solcore_derive Sol.Std.std.«impl#ABIAttribs<()>».isStatic.definition as UnitAttribs.Static
-  | (proxy : Value) => [proxy] yields (.ok (.bool true)) leaving id
-solcore_derive Sol.Std.std.«impl#ABIAttribs<uint256>».isStatic.definition as UintAttribs.Static
-  | (proxy : Value) => [proxy] yields (.ok (.bool true)) leaving id
-solcore_derive Sol.Std.std.«impl#ABIAttribs<address>».isStatic.definition as AddressAttribs.Static
-  | (proxy : Value) => [proxy] yields (.ok (.bool true)) leaving id
-solcore_derive Sol.Std.std.«impl#ABIAttribs<string>».headSize.definition as StringAttribs.Head
-  | (proxy : Value) => [proxy] yields (.ok (.word (Word.ofNatModulo 32))) leaving id
-solcore_derive Sol.Std.std.«impl#ABIAttribs<string>».isStatic.definition as StringAttribs.Static
-  | (proxy : Value) => [proxy] yields (.ok (.bool false)) leaving id
-solcore_derive Sol.Std.std.«impl#ABIAttribs<bytes>».headSize.definition as BytesAttribs.Head
-  | (proxy : Value) => [proxy] yields (.ok (.word (Word.ofNatModulo 32))) leaving id
-solcore_derive Sol.Std.std.«impl#ABIAttribs<bytes>».isStatic.definition as BytesAttribs.Static
-  | (proxy : Value) => [proxy] yields (.ok (.bool false)) leaving id
+/-! `string` and `bytes`. -/
 
 run_cmd do
-  attribsData (mkIdent `UnitAttribs) (mkIdent ``Sol.Std.std.«impl#ABIAttribs<()>».signature) (← `(TypeSystem.Ty.unit)) (← `(Word.zero)) (← `(true))
-  attribsData (mkIdent `BoolAttribs) (mkIdent ``Sol.Std.std.«impl#ABIAttribs<bool>».signature) (← `(TypeSystem.Ty.bool)) (← `(Word.ofNatModulo 32)) (← `(true))
-  attribsData (mkIdent `UintAttribs) (mkIdent ``Sol.Std.std.«impl#ABIAttribs<uint256>».signature) (← `(uintTy)) (← `(Word.ofNatModulo 32)) (← `(true))
-  attribsData (mkIdent `AddressAttribs) (mkIdent ``Sol.Std.std.«impl#ABIAttribs<address>».signature) (← `(addressTy)) (← `(Word.ofNatModulo 32)) (← `(true))
-  attribsData (mkIdent `StringAttribs) (mkIdent ``Sol.Std.std.«impl#ABIAttribs<string>».signature) (← `(TypeSystem.Ty.string)) (← `(Word.ofNatModulo 32)) (← `(false))
-  attribsData (mkIdent `BytesAttribs) (mkIdent ``Sol.Std.std.«impl#ABIAttribs<bytes>».signature) (← `(abiBytesTy)) (← `(Word.ofNatModulo 32)) (← `(false))
+  abiAttribsNode (mkIdent `StringAttribs) (mkIdent `Sol.Std.std.«impl#ABIAttribs<string>») (← `(TypeSystem.Ty.string))
+    (← `([])) (← `([])) (← `(Word.ofNatModulo 32)) (← `(false)) (leaf := true)
+  abiAttribsNode (mkIdent `BytesAttribs) (mkIdent `Sol.Std.std.«impl#ABIAttribs<bytes>») (← `(abiBytesTy))
+    (← `([])) (← `([])) (← `(Word.ofNatModulo 32)) (← `(false)) (leaf := true)
+
 
 /-! `DynArray<t>` and `array<t>` at each of std's types. -/
 
@@ -241,6 +175,10 @@ solcore_abi_attribs_sum UintAttribs BoolAttribs as UintBoolSum
 solcore_abi_attribs_sum UintAttribs StringAttribs as UintStringSum
 solcore_abi_attribs_tuple_value UintBoolAttribs using UintBoolTuple as UintBoolValue
 solcore_abi_attribs_tuple_value UintStringAttribs using UintStringTuple as UintStringValue
+solcore_abi_attribs_pair UintAttribs MemoryStringAttribs as UintMemoryStringAttribs
+solcore_abi_attribs_tuple UintMemoryStringAttribs as UintMemoryStringTuple
+solcore_abi_attribs_tuple_value UintMemoryStringAttribs using UintMemoryStringTuple as UintMemoryStringValue
+solcore_abi_attribs_tuple AddressUintAttribs as AddressUintTuple
 solcore_abi_element UintAttribs as UintElement
 solcore_abi_element AddressAttribs as AddressElement
 solcore_abi_element BoolAttribs as BoolElement

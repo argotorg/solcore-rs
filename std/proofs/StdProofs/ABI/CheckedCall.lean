@@ -1,6 +1,11 @@
 import StdProofs.ABI.Guards
 import Solcore.Prove.Tactic.Callback
 
+/-! A nonpayable method's two calls, the callvalue check and then the method (`afterNonpayable`):
+`afterNonpayable_zero` passes the method's witness on when no value is sent, and
+`afterNonpayable_revert` reverts with `nonpayableSelector` otherwise. `selectorReverts` turns a
+selector-error law of a direct call into `Reverts` at the resolved body. -/
+
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)

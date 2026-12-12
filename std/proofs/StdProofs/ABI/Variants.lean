@@ -1,6 +1,7 @@
 import StdProofs.ABIGeneric
 import StdProofs.CalldataArrays
 import StdProofs.WordHelpers
+import Solcore.Prove.Project.Entry.Prepare
 
 /-! The SAIL writer's generated `AbiDecode.decode` for a project enum whose variants each carry
 one ABI value and whose payloads make it dynamic.
@@ -30,7 +31,7 @@ open Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
 open Tactic (discharge evidenceDictionary)
 
-private def part (x : Ident) (n : Name) := mkIdentFrom x (x.getId ++ n)
+open Solcore.Prove.Project.Entry (field)
 
 /-- A string's UTF-8 bytes, as a list literal. -/
 private def bytesLit (s : String) : CommandElabM Term := do
@@ -56,18 +57,18 @@ elab_rules : command
       $[| $cs:ident $ss:str : $ts by $ds:ident]* $[using [$facts,*]]?) => do
     let facts : Array Term := (facts.map (·.getElems)).getD #[]
     let arms := (cs.zip (ss.map (·.getString))).zip (ts.zip ds) |>.map fun ((c, s), (t, d)) => (c, s, t, d)
-    let adt := part x `id
+    let adt := field x `id
     let adtTy ← `(TypeSystem.Ty.nominal $adt [])
-    elabCommand (← `(solcore_prepare $(part x `«impl#AbiDecode».decode.definition) as $label
+    elabCommand (← `(solcore_prepare $(field x `«impl#AbiDecode».decode.definition) as $label
       at [calldataReaderTy] with evidenceDictionary [readerMember]))
-    elabCommand (← `(solcore_prepare $(part x `«impl#Generic».to.definition) as $(part label `To)))
+    elabCommand (← `(solcore_prepare $(field x `«impl#Generic».to.definition) as $(field label `To)))
     -- Each tag word, computed here, as a numeral and its hash.
     for (c, s, _, _) in arms do
       let n := (Evm.hashBytes s.toUTF8.data.toList).val
-      elabCommand (← `(abbrev $(part label (c.getId ++ `tag)) : Word := Word.ofNatModulo $(Syntax.mkNumLit (toString n))))
-      elabCommand (← `(theorem $(part label (c.getId ++ `tag_hash)) :
-          $(part label (c.getId ++ `tag)) = Evm.hashBytes $(← bytesLit s) := by decide +kernel))
-    let tags : Array Term := arms.map fun (c, _, _, _) => (part label (c.getId ++ `tag) : Term)
+      elabCommand (← `(abbrev $(field label (c.getId ++ `tag)) : Word := Word.ofNatModulo $(Syntax.mkNumLit (toString n))))
+      elabCommand (← `(theorem $(field label (c.getId ++ `tag_hash)) :
+          $(field label (c.getId ++ `tag)) = Evm.hashBytes $(← bytesLit s) := by decide +kernel))
+    let tags : Array Term := arms.map fun (c, _, _, _) => (field label (c.getId ++ `tag) : Term)
     -- The leaves' bytes, which the run needs to spell each compared string.
     let leafNames : Array Ident := (Array.range arms.size).map fun i => mkIdent (.mkSimple s!"leaf{i}")
     let leafFacts ← (arms.zip leafNames).mapM fun ((_, s, _, _), n) => do
@@ -89,16 +90,16 @@ elab_rules : command
       let differNames : Array Ident := (Array.range i).map fun j => mkIdent (.mkSimple s!"differ{j}")
       let differ ← (earlier.zip differNames).mapM fun (e, n) =>
         `(tactic| have $n:ident : $(tags[i]!) ≠ $e := by decide)
-      elabCommand (← `(theorem $(part label (c.getId ++ `law)) {p : Program} (ext : Program.Extends $base p)
+      elabCommand (← `(theorem $(field label (c.getId ++ `law)) {p : Program} (ext : Program.Extends $base p)
           (ptr off : Word) (v : Value) (h : Heap) (σ : Evm.State)
           (bound : ptr.val + off.val ≤ $size)
           (head : (ptr.add off).val + 32 ≤ $size)
           (body : ptr.val + ($start).val ≤ $size)
           (inner : ($tagAt).val + 32 ≤ $size)
           (tag : Evm.calldataload $tagAt h.evm = $(tags[i]!))
-          (decode : ∀ cells : List Cell, CallOutcome (invokeBody p ($(part d `body) p) $(part d `evidence)
+          (decode : ∀ cells : List Cell, CallOutcome (invokeBody p ($(field d `body) p) $(field d `evidence)
             [decoderValue $t $tagAt, .word (Word.ofNatModulo 32)]) ⟨cells, h.evm⟩ (.ok v) σ) :
-          CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence)
+          CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence)
             [decoderValue $adtTy ptr, .word off]) h
             (.ok (.constructed ⟨⟨$adt, $index⟩, [], [$t], $adtTy⟩ [v])) σ := by
         have std : Sol.Std.program.Extends p := by solcore_extension
@@ -106,20 +107,20 @@ elab_rules : command
         $readStep:tactic
         $(leafFacts ++ differ)*
         solcore_run $label:ident [$(← runFacts (#[← `(reader_constructed), ← `(decoder_constructed), ← `(tag),
-          (part label `To : Term)] ++ tags ++ leafNames.map (·) ++ differNames.map (·) ++ facts ++
+          (field label `To : Term)] ++ tags ++ leafNames.map (·) ++ differNames.map (·) ++ facts ++
           #[← `(List.cons_append), ← `(List.nil_append)])),*]))
     let missNames : Array Ident := (Array.range tags.size).map fun j => mkIdent (.mkSimple s!"miss{j}")
     let missBinders ← (tags.zip missNames).mapM fun (e, n) =>
       `(bracketedBinder| ($n : Evm.calldataload $tagAt h.evm ≠ $e))
-    elabCommand (← `(solcore_absurd at $adtTy as $(part label `Absurd) in $base))
-    elabCommand (← `(theorem $(part label `other) {p : Program} (ext : Program.Extends $base p)
+    elabCommand (← `(solcore_absurd at $adtTy as $(field label `Absurd) in $base))
+    elabCommand (← `(theorem $(field label `other) {p : Program} (ext : Program.Extends $base p)
         (ptr off : Word) (h : Heap)
         (bound : ptr.val + off.val ≤ $size)
         (head : (ptr.add off).val + 32 ≤ $size)
         (body : ptr.val + ($start).val ≤ $size)
         (inner : ($tagAt).val + 32 ≤ $size)
         $missBinders* :
-        CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence)
+        CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence)
           [decoderValue $adtTy ptr, .word off]) h (.error (.fault (.halted (.revert [])))) h.evm := by
       have std : Sol.Std.program.Extends p := by solcore_extension
       $sumStep:tactic
@@ -128,18 +129,18 @@ elab_rules : command
       solcore_run $label:ident [$(← runFacts (#[← `(reader_constructed), ← `(decoder_constructed)] ++
         missNames.map (·) ++ leafNames.map (·) ++ facts ++ #[← `(List.cons_append), ← `(List.nil_append)])),*]))
     -- `isStatic` and `headSize`: a dynamic enum takes one offset word.
-    elabCommand (← `(solcore_prepare $(part x `«impl#AbiAttribs».isStatic.definition) as $(part label `Static)))
-    elabCommand (← `(solcore_prepare $(part x `«impl#AbiAttribs».headSize.definition) as $(part label `Head)))
-    elabCommand (← `(theorem $(part label `Static.law) {p : Program} (ext : Program.Extends $base p)
+    elabCommand (← `(solcore_prepare $(field x `«impl#AbiAttribs».isStatic.definition) as $(field label `Static)))
+    elabCommand (← `(solcore_prepare $(field x `«impl#AbiAttribs».headSize.definition) as $(field label `Head)))
+    elabCommand (← `(theorem $(field label `Static.law) {p : Program} (ext : Program.Extends $base p)
         (proxy : Value) (h : Heap) :
-        CallOutcome (invokeBody p ($(part label `Static.body) p) $(part label `Static.evidence) [proxy]) h
+        CallOutcome (invokeBody p ($(field label `Static.body) p) $(field label `Static.evidence) [proxy]) h
           (.ok (.bool false)) h.evm := by
-      solcore_run $(part label `Static):ident [$(← runFacts facts),*]))
-    elabCommand (← `(theorem $(part label `Head.law) {p : Program} (ext : Program.Extends $base p)
+      solcore_run $(field label `Static):ident [$(← runFacts facts),*]))
+    elabCommand (← `(theorem $(field label `Head.law) {p : Program} (ext : Program.Extends $base p)
         (proxy : Value) (h : Heap) :
-        CallOutcome (invokeBody p ($(part label `Head.body) p) $(part label `Head.evidence) [proxy]) h
+        CallOutcome (invokeBody p ($(field label `Head.body) p) $(field label `Head.evidence) [proxy]) h
           (.ok (.word (Word.ofNatModulo 32))) h.evm := by
-      have static (cells : List Cell) (v : Value) := $(part label `Static.law) ext v ⟨cells, h.evm⟩
-      solcore_run $(part label `Head):ident [$(← runFacts facts),*]))
+      have static (cells : List Cell) (v : Value) := $(field label `Static.law) ext v ⟨cells, h.evm⟩
+      solcore_run $(field label `Head):ident [$(← runFacts facts),*]))
 
 end Solcore.Prove.StdLaws

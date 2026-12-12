@@ -3,6 +3,7 @@ import StdProofs.ABI.Readers
 import StdProofs.ABI.Pairs
 import StdProofs.ABI.Encoding
 import StdProofs.Memory
+import Solcore.Prove.Project.Entry.Prepare
 
 /-! Decoding composed at `ABITuple` (`Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABITuple($1),$0),$2>».decode`)
 and `ABIElement` (`Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>».decode`,
@@ -24,7 +25,7 @@ open Core (Word wordModulus)
 open UnitABI (grow storeAt)
 open Tactic (discharge evidenceDictionary wrapped storageRef)
 
-private def part (x : Ident) (n : Name) := mkIdentFrom x (x.getId ++ n)
+open Solcore.Prove.Project.Entry (field)
 
 /-- The decode node's proof: split on whether the content reads, then run with the child's law. -/
 private def decodeProof (label : Ident) (shape : Term) (facts : Array Term) : CommandElabM (TSyntax `tactic) := do
@@ -34,8 +35,8 @@ private def decodeProof (label : Ident) (shape : Term) (facts : Array Term) : Co
     dsimp only
     dsimp only at inner
     simp only [decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at inner
-    have rd (cells : List Cell) := $(part label `GetReader.law) ext ptr ⟨cells, h.evm⟩
-    simp only [decoderValue, $(part label `type):ident, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany,
+    have rd (cells : List Cell) := $(field label `GetReader.law) ext ptr ⟨cells, h.evm⟩
+    simp only [decoderValue, $(field label `type):ident, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany,
       List.foldl_cons, List.foldl_nil, id] at rd
     cases r : ($shape).read h.evm (ptr.val + off.val) with
     | none =>
@@ -45,75 +46,66 @@ private def decodeProof (label : Ident) (shape : Term) (facts : Array Term) : Co
       simp only [r, decodedResult, decodedState, Option.isSome, if_true, Option.map] at inner ⊢
       solcore_run $label:ident [$all,*]))
 
+/-- `L.model`, the law of a static decode node `L` of type `ty`: it returns `decodedResult` of its
+shape's read at `ptr + off`. The proof takes `inner` from the content's node `child`, then
+`setup`, then `decodeProof` with `facts`. -/
+private def modelLaw (label child ty : Ident) (setup : TSyntax `tactic) (facts : Array Term) :
+    CommandElabM Unit := do
+  let shape ← `($(field label `shape))
+  let proof ← decodeProof label shape facts
+  elabCommand (← `(@[solcore_law] theorem $(field label `model) {p : Program} (ext : Sol.Std.program.Extends p)
+      (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + ($shape).width ≤ (Evm.calldatasize h.evm).val) :
+      let val := ($shape).read h.evm (ptr.val + off.val)
+      CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence) [decoderValue $ty ptr, .word off]) h
+        (decodedResult val) (decodedState val h.evm) := by
+    have inner (cells : List Cell) := $(field child `model) ext ptr off ⟨cells, h.evm⟩ bound
+    $setup:tactic
+    $proof:tactic))
+
 /-- `ABITuple<t>` over `t`'s decode node `a` and attribs node `attribs`, when `t` is static. -/
 elab "solcore_abi_decode_tuple " a:ident " from " attribs:ident " as " label:ident : command => do
-  let ty := part label `type
-  let types ← `([calldataReaderTy, $(part a `type), $(part a `type)])
-  let children ← `([readerMember, $(part a `member), $(part attribs `member)])
-  elabCommand (← `(solcore_data $ty : TypeSystem.Ty := .nominal Sol.Std.std.ABITuple.id [$(part a `type)]))
-  elabCommand (← `(abbrev $(part label `shape) := $(part a `shape)))
-  elabCommand (← `(solcore_data $(part label `member) : TraitEvidence :=
+  let ty := field label `type
+  let types ← `([calldataReaderTy, $(field a `type), $(field a `type)])
+  let children ← `([readerMember, $(field a `member), $(field attribs `member)])
+  elabCommand (← `(solcore_data $ty : TypeSystem.Ty := .nominal Sol.Std.std.ABITuple.id [$(field a `type)]))
+  elabCommand (← `(abbrev $(field label `shape) := $(field a `shape)))
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
     discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABITuple($1),$0),$2>».signature $types $children))
-  elabCommand (← `(solcore_abi_get_reader $ty as $(part label `GetReader)))
+  elabCommand (← `(solcore_abi_get_reader $ty as $(field label `GetReader)))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABITuple($1),$0),$2>».decode.definition
     as $label at $types with evidenceDictionary $children))
-  let proof ← decodeProof label (← `($(part label `shape))) #[← `(st)]
-  elabCommand (← `(@[solcore_law] theorem $(part label `model) {p : Program} (ext : Sol.Std.program.Extends p)
-      (ptr off : Word) (h : Heap)
-      (bound : ptr.val + off.val + ($(part label `shape)).width ≤ (Evm.calldatasize h.evm).val) :
-      let val := ($(part label `shape)).read h.evm (ptr.val + off.val)
-      CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence) [decoderValue $ty ptr, .word off]) h
-        (decodedResult val) (decodedState val h.evm) := by
-    have inner (cells : List Cell) := $(part a `model) ext ptr off ⟨cells, h.evm⟩ bound
-    have st : $(part attribs `static) = true := rfl
-    $proof:tactic))
+  modelLaw label a ty (← `(tactic| have st : $(field attribs `static) = true := rfl)) #[← `(st)]
 
 /-- std's default `ABIElement<t>` over `t`'s decode node `a`: `t`'s decoder at the element's reader. -/
 elab "solcore_abi_decode_element " a:ident " as " label:ident : command => do
-  let ty := part label `type
-  let types ← `([$(part a `type), calldataReaderTy, $(part a `type)])
-  let children ← `([$(part a `member)])
-  elabCommand (← `(solcore_data $ty : TypeSystem.Ty := .nominal Sol.Std.std.ABIElement.id [$(part a `type)]))
-  elabCommand (← `(abbrev $(part label `shape) := $(part a `shape)))
-  elabCommand (← `(solcore_data $(part label `member) : TraitEvidence :=
+  let ty := field label `type
+  let types ← `([$(field a `type), calldataReaderTy, $(field a `type)])
+  let children ← `([$(field a `member)])
+  elabCommand (← `(solcore_data $ty : TypeSystem.Ty := .nominal Sol.Std.std.ABIElement.id [$(field a `type)]))
+  elabCommand (← `(abbrev $(field label `shape) := $(field a `shape)))
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
     discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>».signature $types $children))
-  elabCommand (← `(solcore_abi_get_reader $ty as $(part label `GetReader)))
+  elabCommand (← `(solcore_abi_get_reader $ty as $(field label `GetReader)))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>».decode.definition
     as $label at $types with evidenceDictionary $children))
-  let proof ← decodeProof label (← `($(part label `shape))) #[]
-  elabCommand (← `(@[solcore_law] theorem $(part label `model) {p : Program} (ext : Sol.Std.program.Extends p)
-      (ptr off : Word) (h : Heap)
-      (bound : ptr.val + off.val + ($(part label `shape)).width ≤ (Evm.calldatasize h.evm).val) :
-      let val := ($(part label `shape)).read h.evm (ptr.val + off.val)
-      CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence) [decoderValue $ty ptr, .word off]) h
-        (decodedResult val) (decodedState val h.evm) := by
-    have inner (cells : List Cell) := $(part a `model) ext ptr off ⟨cells, h.evm⟩ bound
-    $proof:tactic))
+  modelLaw label a ty (← `(tactic| skip)) #[]
 
 /-- `ABIElement<(a, b)>` over the pair's decode node `ab`, the attribs nodes `fa`, `fb` and the
 pair's `ABITuple` decode node `tuple`, whose body it opens. -/
 elab "solcore_abi_decode_element_pair " ab:ident " from " fa:ident fb:ident " using " tuple:ident " as "
     label:ident : command => do
-  let ty := part label `type
-  let types ← `([$(part fa `type), $(part fb `type), calldataReaderTy, $(part ab `type)])
-  let children ← `([readerMember, $(part fa `member), $(part fb `member), $(part ab `member)])
-  elabCommand (← `(solcore_data $ty : TypeSystem.Ty := .nominal Sol.Std.std.ABIElement.id [$(part ab `type)]))
-  elabCommand (← `(abbrev $(part label `shape) := $(part ab `shape)))
-  elabCommand (← `(solcore_data $(part label `member) : TraitEvidence :=
+  let ty := field label `type
+  let types ← `([$(field fa `type), $(field fb `type), calldataReaderTy, $(field ab `type)])
+  let children ← `([readerMember, $(field fa `member), $(field fb `member), $(field ab `member)])
+  elabCommand (← `(solcore_data $ty : TypeSystem.Ty := .nominal Sol.Std.std.ABIElement.id [$(field ab `type)]))
+  elabCommand (← `(abbrev $(field label `shape) := $(field ab `shape)))
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
     discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement(($0,$1)),$2),$3>».signature $types $children))
-  elabCommand (← `(solcore_abi_get_reader $ty as $(part label `GetReader)))
+  elabCommand (← `(solcore_abi_get_reader $ty as $(field label `GetReader)))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement(($0,$1)),$2),$3>».decode.definition
     as $label at $types with evidenceDictionary $children))
-  let proof ← decodeProof label (← `($(part label `shape))) #[← `($tuple:ident), ← `(st), ← `($(part tuple `GetReader):ident)]
-  elabCommand (← `(@[solcore_law] theorem $(part label `model) {p : Program} (ext : Sol.Std.program.Extends p)
-      (ptr off : Word) (h : Heap)
-      (bound : ptr.val + off.val + ($(part label `shape)).width ≤ (Evm.calldatasize h.evm).val) :
-      let val := ($(part label `shape)).read h.evm (ptr.val + off.val)
-      CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence) [decoderValue $ty ptr, .word off]) h
-        (decodedResult val) (decodedState val h.evm) := by
-    have inner (cells : List Cell) := $(part ab `model) ext ptr off ⟨cells, h.evm⟩ bound
-    have st : $(part fa `static) && $(part fb `static) = true := rfl
-    $proof:tactic))
+  modelLaw label ab ty (← `(tactic| have st : $(field fa `static) && $(field fb `static) = true := rfl))
+    #[← `($tuple:ident), ← `(st), ← `($(field tuple `GetReader):ident)]
 
 /-! std's default raw-word decoder at `word` and `byte`. -/
 
@@ -134,36 +126,9 @@ solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder($0,$1),$0>».decode.defi
 solcore_prepare Sol.Std.std.«impl#Typedef<byte,word>».abs.definition as ByteDecodeAbs
 solcore_prepare Sol.Std.std.«impl#Typedef<$0,$0>».abs.definition as WordDecodeAbs at [abiWordTy]
 
-private theorem readBounds' {ptr off last : Word} (bound : ptr.val + off.val + 32 ≤ last.val) :
-    ptr.val + off.val ≤ last.val ∧ (ptr.add off).val + 32 ≤ last.val := by
-  have := last.isLt
-  rw [cursor_add_val ptr off (by omega)]
-  omega
-
-section
-variable {p : Program} (ext : Sol.Std.program.Extends p)
-include ext
-
-@[solcore_law] theorem WordDecode.law (ptr off : Word) (h : Heap)
-    (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val) :
-    CallOutcome (invokeBody p (WordDecode.body p) WordDecode.evidence [decoderValue abiWordTy ptr, .word off]) h
-      (.ok (.word (wordAt h.evm (ptr.val + off.val)))) h.evm := by
-  obtain ⟨a,b⟩ := readBounds' bound
-  have step (cells : List Cell) := WordReaderAt.advance ext ptr off ⟨cells,h.evm⟩ a
-  have get (cells : List Cell) := WordReaderAt.read ext (ptr.add off) ⟨cells,h.evm⟩ b
-  solcore_run WordDecode [wordAt, WordDecodeAbs]
-
-@[solcore_law] theorem ByteDecode.law (ptr off : Word) (h : Heap)
-    (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val) :
-    CallOutcome (invokeBody p (ByteDecode.body p) ByteDecode.evidence
-      [decoderValue abiByteTy ptr, .word off]) h
-      (.ok (wrapped Sol.Std.std.byte.id (wordAt h.evm (ptr.val + off.val)))) h.evm := by
-  obtain ⟨a,b⟩ := readBounds' bound
-  have step (cells : List Cell) := ByteReaderAt.advance ext ptr off ⟨cells,h.evm⟩ a
-  have get (cells : List Cell) := ByteReaderAt.read ext (ptr.add off) ⟨cells,h.evm⟩ b
-  solcore_run ByteDecode [wordAt, ByteDecodeAbs, wrapped]
-
-end
+solcore_abi_word_decode WordDecode at abiWordTy reading WordReaderAt giving .word using [WordDecodeAbs]
+solcore_abi_word_decode ByteDecode at abiByteTy reading ByteReaderAt giving wrapped Sol.Std.std.byte.id
+  using [ByteDecodeAbs, wrapped]
 
 /-! `memory<string>` and `memory<bytes>` from calldata
 (`Sol.Std.std.«impl#ABIDecode<ABIDecoder(memory(string),$0),memory(string)>».decode`,
@@ -223,16 +188,16 @@ elab "solcore_abi_decode_bytes_like " label:ident " from " impl:ident " by " cop
     command => do
   let memTy ← `(TypeSystem.Ty.application
     (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.memory.id)) $elem)
-  elabCommand (← `(solcore_abi_reader $memTy as $(part label `Reader)))
-  elabCommand (← `(solcore_prepare Sol.Std.std.decodeBytesLike.definition as $(part label `BytesLike)
+  elabCommand (← `(solcore_abi_reader $memTy as $(field label `Reader)))
+  elabCommand (← `(solcore_prepare Sol.Std.std.decodeBytesLike.definition as $(field label `BytesLike)
     at [$elem, calldataReaderTy] with evidenceDictionary [readerMember]))
   elabCommand (← `(solcore_prepare $impl as $label at [calldataReaderTy] with evidenceDictionary [readerMember]))
   let sig := mkIdentFrom impl (impl.getId.getPrefix.getPrefix ++ `signature)
-  elabCommand (← `(solcore_data $(part label `member) : TraitEvidence :=
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
     discharge $sig [calldataReaderTy] [readerMember]))
-  elabCommand (← `(@[solcore_law] theorem $(part label `bytesLike) {p : Program} (ext : Sol.Std.program.Extends p)
+  elabCommand (← `(@[solcore_law] theorem $(field label `bytesLike) {p : Program} (ext : Sol.Std.program.Extends p)
       (ptr off : Word) (h : Heap) (ok : BytesLikeDecodes ptr off h.evm) :
-    CallOutcome (applyFunction p $(part label `BytesLike.instantiation) $(part label `BytesLike.evidence)
+    CallOutcome (applyFunction p $(field label `BytesLike.instantiation) $(field label `BytesLike.evidence)
       [decoderValue $memTy ptr, .word off]) h
       (.ok (storageRef Sol.Std.std.memory.id $elem (freePtr h.evm)))
       (bytesLikeDecodeState ptr off h.evm) := by
@@ -247,38 +212,38 @@ elab "solcore_abi_decode_bytes_like " label:ident " from " impl:ident " by " cop
     rw [cursor_add_val _ _ (by omega), tailAt, w32]
   have totAt : (bytesLikeTotal ptr off h.evm).val = (bytesLikeLength ptr off h.evm).val + 32 := by
     unfold bytesLikeTotal; rw [cursor_add_val _ _ (by omega), w32]
-  have b1 : ptr.val + off.val ≤ (Evm.calldatasize h.evm).val := by omega
-  have b2 : (ptr.add off).val + 32 ≤ (Evm.calldatasize h.evm).val := by omega
-  have b3 : ptr.val + (bytesLikeTail ptr off h.evm).val ≤ (Evm.calldatasize h.evm).val := by omega
-  have b4 : (ptr.add (bytesLikeTail ptr off h.evm)).val + 32 ≤ (Evm.calldatasize h.evm).val := by omega
-  have b5 : (ptr.add (bytesLikeTail ptr off h.evm)).val + (Word.ofNatModulo 32).val ≤
+  have headFits : ptr.val + off.val ≤ (Evm.calldatasize h.evm).val := by omega
+  have offsetFits : (ptr.add off).val + 32 ≤ (Evm.calldatasize h.evm).val := by omega
+  have tailFits : ptr.val + (bytesLikeTail ptr off h.evm).val ≤ (Evm.calldatasize h.evm).val := by omega
+  have lengthFits : (ptr.add (bytesLikeTail ptr off h.evm)).val + 32 ≤ (Evm.calldatasize h.evm).val := by omega
+  have payloadFits : (ptr.add (bytesLikeTail ptr off h.evm)).val + (Word.ofNatModulo 32).val ≤
       (Evm.calldatasize h.evm).val := by omega
-  have b6 : ((ptr.add (bytesLikeTail ptr off h.evm)).add (Word.ofNatModulo 32)).val +
+  have bytesFits : ((ptr.add (bytesLikeTail ptr off h.evm)).add (Word.ofNatModulo 32)).val +
       (bytesLikeLength ptr off h.evm).val ≤ (Evm.calldatasize h.evm).val := by omega
-  have b7 : (ptr.add (bytesLikeTail ptr off h.evm)).val + (bytesLikeTotal ptr off h.evm).val ≤
+  have copyFits : (ptr.add (bytesLikeTail ptr off h.evm)).val + (bytesLikeTotal ptr off h.evm).val ≤
       (Evm.calldatasize h.evm).val := by omega
-  have a1 (cells : List Cell) := $(part label `Reader.advance) ext ptr off ⟨cells, h.evm⟩ b1
-  have r1 (cells : List Cell) : CallOutcome (invokeBody p ($(part label `Reader.Read.body) p) $(part label `Reader.Read.evidence)
+  have toHead (cells : List Cell) := $(field label `Reader.advance) ext ptr off ⟨cells, h.evm⟩ headFits
+  have readOffset (cells : List Cell) : CallOutcome (invokeBody p ($(field label `Reader.Read.body) p) $(field label `Reader.Read.evidence)
       [decoderValue $memTy (ptr.add off)]) ⟨cells, h.evm⟩
       (.ok (.word (bytesLikeTail ptr off h.evm))) h.evm :=
-    $(part label `Reader.read) ext (ptr.add off) ⟨cells, h.evm⟩ b2
-  have a2 (cells : List Cell) := $(part label `Reader.advance) ext ptr (bytesLikeTail ptr off h.evm) ⟨cells, h.evm⟩ b3
-  have r2 (cells : List Cell) : CallOutcome (invokeBody p ($(part label `Reader.Read.body) p) $(part label `Reader.Read.evidence)
+    $(field label `Reader.read) ext (ptr.add off) ⟨cells, h.evm⟩ offsetFits
+  have toTail (cells : List Cell) := $(field label `Reader.advance) ext ptr (bytesLikeTail ptr off h.evm) ⟨cells, h.evm⟩ tailFits
+  have readLength (cells : List Cell) : CallOutcome (invokeBody p ($(field label `Reader.Read.body) p) $(field label `Reader.Read.evidence)
       [decoderValue $memTy (ptr.add (bytesLikeTail ptr off h.evm))]) ⟨cells, h.evm⟩
       (.ok (.word (bytesLikeLength ptr off h.evm))) h.evm :=
-    $(part label `Reader.read) ext _ ⟨cells, h.evm⟩ b4
-  have a3 (cells : List Cell) := $(part label `Reader.advance) ext (ptr.add (bytesLikeTail ptr off h.evm))
-    (Word.ofNatModulo 32) ⟨cells, h.evm⟩ b5
-  have a4 (cells : List Cell) := $(part label `Reader.advance) ext
+    $(field label `Reader.read) ext _ ⟨cells, h.evm⟩ lengthFits
+  have toPayload (cells : List Cell) := $(field label `Reader.advance) ext (ptr.add (bytesLikeTail ptr off h.evm))
+    (Word.ofNatModulo 32) ⟨cells, h.evm⟩ payloadFits
+  have pastBytes (cells : List Cell) := $(field label `Reader.advance) ext
     ((ptr.add (bytesLikeTail ptr off h.evm)).add (Word.ofNatModulo 32)) (bytesLikeLength ptr off h.evm)
-    ⟨cells, h.evm⟩ b6
+    ⟨cells, h.evm⟩ bytesFits
   have tot : (bytesLikeLength ptr off h.evm).add (Word.ofNatModulo 32) = bytesLikeTotal ptr off h.evm := rfl
   have rnd : ((bytesLikeTotal ptr off h.evm).add (Word.ofNatModulo 31)).bitAnd (Word.ofNatModulo 31).bitNot =
     roundUp32 (bytesLikeTotal ptr off h.evm) := rfl
-  have copy (cells : List Cell) := $(part copy `law) ext (ptr.add (bytesLikeTail ptr off h.evm)) (freePtr h.evm)
+  have copy (cells : List Cell) := $(field copy `law) ext (ptr.add (bytesLikeTail ptr off h.evm)) (freePtr h.evm)
     (bytesLikeTotal ptr off h.evm)
     ⟨cells, storeAt (grow h.evm 96) 64 ((freePtr h.evm).add (roundUp32 (bytesLikeTotal ptr off h.evm)))⟩
-    (by rw [calldatasize_storeAt_grow]; exact b7) cp
+    (by rw [calldatasize_storeAt_grow]; exact copyFits) cp
   have short (cells : List Cell) :
       ({ cells := cells, evm := bytesLikeCopied ptr off h.evm } : Heap).evm.call.calldata.length < wordModulus := by
     simp only [bytesLikeCopied, calldatacopy_call, storeAt, grow]; exact sh
@@ -290,12 +255,12 @@ elab "solcore_abi_decode_bytes_like " label:ident " from " impl:ident " by " cop
   have zero (cells : List Cell) := zeroizeMemory_law ext ((freePtr h.evm).add (bytesLikeTotal ptr off h.evm))
     ((roundUp32 (bytesLikeTotal ptr off h.evm)).sub (bytesLikeTotal ptr off h.evm))
     ⟨cells, bytesLikeCopied ptr off h.evm⟩ (short cells) zr
-  solcore_run $(part label `BytesLike):ident [tot, rnd, ln, al, allocResult, allocState, bytesLikeDecodeState, guardedResult, guardedState, cop]))
-  elabCommand (← `(@[solcore_law] theorem $(part label `law) {p : Program} (ext : Sol.Std.program.Extends p)
+  solcore_run $(field label `BytesLike):ident [tot, rnd, ln, al, allocResult, allocState, bytesLikeDecodeState, guardedResult, guardedState, cop]))
+  elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p)
       (ptr off : Word) (h : Heap) (ok : BytesLikeDecodes ptr off h.evm) :
-      CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence) [decoderValue $memTy ptr, .word off]) h
+      CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence) [decoderValue $memTy ptr, .word off]) h
         (.ok (storageRef Sol.Std.std.memory.id $elem (freePtr h.evm))) (bytesLikeDecodeState ptr off h.evm) := by
-    have inner (cells : List Cell) := $(part label `bytesLike) ext ptr off ⟨cells, h.evm⟩ ok
+    have inner (cells : List Cell) := $(field label `bytesLike) ext ptr off ⟨cells, h.evm⟩ ok
     solcore_run $label:ident))
 
 solcore_abi_decode_bytes_like MemoryStringDecode
@@ -316,28 +281,28 @@ elab "solcore_abi_decode_memory_tuple " a:ident " from " attribs:ident " with " 
     (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.memory.id))
     (TypeSystem.Ty.application
       (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.ABITuple.id)) $elem))
-  elabCommand (← `(solcore_abi_get_reader $memTy as $(part label `GetReader)))
+  elabCommand (← `(solcore_abi_get_reader $memTy as $(field label `GetReader)))
   elabCommand (← `(solcore_prepare
     Sol.Std.std.«impl#ABIDecode<ABIDecoder(memory(ABITuple($1)),$0),memory($2)>».decode.definition
     as $label at [calldataReaderTy, $elem, $elem]
-    with evidenceDictionary [readerMember, $(part a `member), $(part attribs `member)]))
-  elabCommand (← `(@[solcore_law] theorem $(part label `law) {p : Program} (ext : Sol.Std.program.Extends p)
+    with evidenceDictionary [readerMember, $(field a `member), $(field attribs `member)]))
+  elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p)
       (ptr off : Word) (h : Heap)
       (head : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val)
       (tail : ptr.val + (Evm.calldataload (ptr.add off) h.evm).val ≤ (Evm.calldatasize h.evm).val)
       (ok : BytesLikeDecodes (ptr.add (Evm.calldataload (ptr.add off) h.evm)) Word.zero h.evm) :
-      CallOutcome (invokeBody p ($(part label `body) p) $(part label `evidence) [decoderValue $memTy ptr, .word off]) h
+      CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence) [decoderValue $memTy ptr, .word off]) h
         (.ok (storageRef Sol.Std.std.memory.id $elem (freePtr h.evm)))
         (bytesLikeDecodeState (ptr.add (Evm.calldataload (ptr.add off) h.evm)) Word.zero h.evm) := by
     have size := (Evm.calldatasize h.evm).isLt
     have offAt : (ptr.add off).val = ptr.val + off.val := cursor_add_val _ _ (by omega)
-    have b1 : ptr.val + off.val ≤ (Evm.calldatasize h.evm).val := by omega
-    have b2 : (ptr.add off).val + 32 ≤ (Evm.calldatasize h.evm).val := by omega
-    have rd (cells : List Cell) := $(part label `GetReader.law) ext ptr ⟨cells, h.evm⟩
-    have a1 (cells : List Cell) := reader_advance ext ptr off ⟨cells, h.evm⟩ b1
-    have r1 (cells : List Cell) := reader_read ext (ptr.add off) ⟨cells, h.evm⟩ b2
-    have a2 (cells : List Cell) := reader_advance ext ptr (Evm.calldataload (ptr.add off) h.evm) ⟨cells, h.evm⟩ tail
-    have inner (cells : List Cell) := $(part a `law) ext (ptr.add (Evm.calldataload (ptr.add off) h.evm))
+    have headFits : ptr.val + off.val ≤ (Evm.calldatasize h.evm).val := by omega
+    have offsetFits : (ptr.add off).val + 32 ≤ (Evm.calldatasize h.evm).val := by omega
+    have rd (cells : List Cell) := $(field label `GetReader.law) ext ptr ⟨cells, h.evm⟩
+    have toHead (cells : List Cell) := reader_advance ext ptr off ⟨cells, h.evm⟩ headFits
+    have readOffset (cells : List Cell) := reader_read ext (ptr.add off) ⟨cells, h.evm⟩ offsetFits
+    have toTail (cells : List Cell) := reader_advance ext ptr (Evm.calldataload (ptr.add off) h.evm) ⟨cells, h.evm⟩ tail
+    have inner (cells : List Cell) := $(field a `law) ext (ptr.add (Evm.calldataload (ptr.add off) h.evm))
       Word.zero ⟨cells, h.evm⟩ ok
     simp only [decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil, id]
       at inner rd
@@ -350,9 +315,7 @@ solcore_abi_decode_memory_tuple MemoryBytesDecode from BytesAttribs
   with TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)
   as MemoryBytesTupleDecode
 
--- `(address, uint256)`: its attribs, `ABITuple` and `ABIElement`s.
-solcore_abi_attribs_pair AddressAttribs UintAttribs as AddressUintAttribs
-solcore_abi_attribs_tuple AddressUintAttribs as AddressUintTuple
+-- `(address, uint256)`: its `ABITuple` and `ABIElement`s (its nodes are `ABI/Heads`' and `ABI/Attribs`').
 solcore_abi_decode_tuple AddressUintDecode from AddressUintAttribs as AddressUintTupleDecode
 solcore_abi_decode_element UintDecode as UintElementDecode
 solcore_abi_decode_element AddressDecode as AddressElementDecode

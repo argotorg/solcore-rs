@@ -2,6 +2,7 @@ import StdProofs.ABI.Words
 import StdProofs.Panic
 import StdProofs.Scalar
 import StdProofs.Keccak
+import Solcore.Prove.Project.Entry.Prepare
 
 /-! The calldata readers' copy into memory (`Sol.Std.std.«impl#WordReader<CalldataWordReader>».copyToMem`
 and `Sol.Std.std.«impl#WordReader<ABIDecoder($0,$1)>».copyToMem`), `Sol.Std.std.getReader`,
@@ -90,23 +91,28 @@ include ext
   have checked (cells : List Cell) := checkReaderRange_truncated ext ptr (Evm.calldatasize h.evm) cnt ⟨cells,h.evm⟩ short
   solcore_run CalldataCopyToMem [calldataReader, wrapped]
 
+omit ext in
+/-- `checkArrayHead`'s two cases of the stride: zero, where the elements take no room, or
+positive, where `HeadFits` bounds the length. -/
+private theorem stride_cases {length stride : Word} (fits : HeadFits length stride) :
+    (stride = Word.zero ∧ length.mul stride = Word.zero) ∨
+      (Word.zero < stride ∧ length ≤ Word.maximum.udiv stride) := by
+  by_cases zero : stride = Word.zero
+  · subst zero
+    exact .inl ⟨rfl, Fin.ext (by change (length.val * 0) % _ = 0; simp)⟩
+  · exact .inr ⟨by rw [Fin.lt_def]; exact Nat.pos_of_ne_zero fun e => zero (Fin.ext e), fits.resolve_left zero⟩
+
 /-- With no wrap and the elements inside calldata, `checkArrayHead` passes. -/
 @[solcore_law] theorem checkArrayHead_law (ptr length stride : Word) (h : Heap) (fits : HeadFits length stride)
     (bound : ptr.val + (length.mul stride).val ≤ (Evm.calldatasize h.evm).val) :
     CallOutcome (applyFunction p CheckArrayHead.instantiation CheckArrayHead.evidence
       [calldataReader ptr, .word length, .word stride]) h (.ok .unit) h.evm := by
-  by_cases zero : stride = Word.zero
-  · subst zero
-    have mul : length.mul Word.zero = Word.zero := by
-      apply Fin.ext; change (length.val * 0) % _ = 0; simp
-    rw [mul] at bound
+  rcases stride_cases fits with ⟨rfl, mul⟩ | ⟨pos, le⟩
+  · rw [mul] at bound
     have step (cells : List Cell) := reader_advance ext ptr Word.zero ⟨cells,h.evm⟩ bound
     have notPos : ¬ Word.zero < Word.zero := by decide
     solcore_run CheckArrayHead [HeadMulWord, HeadMulWordFn, mul, notPos]
-  · have le : length ≤ Word.maximum.udiv stride := fits.resolve_left zero
-    have pos : Word.zero < stride := by
-      rw [Fin.lt_def]; exact Nat.pos_of_ne_zero fun e => zero (Fin.ext e)
-    have step (cells : List Cell) := reader_advance ext ptr (length.mul stride) ⟨cells,h.evm⟩ bound
+  · have step (cells : List Cell) := reader_advance ext ptr (length.mul stride) ⟨cells,h.evm⟩ bound
     solcore_run CheckArrayHead [HeadMulWord, HeadMulWordFn, HeadDivWord, le, pos, guardedResult, guardedState]
 
 /-- A length whose product with the stride wraps a word reverts with `truncatedSelector`. -/
@@ -123,18 +129,12 @@ include ext
     CallOutcome (applyFunction p CheckArrayHead.instantiation CheckArrayHead.evidence
       [calldataReader ptr, .word length, .word stride]) h
       (selectorFault truncatedSelector) (selectorState truncatedSelector h.evm) := by
-  by_cases zero : stride = Word.zero
-  · subst zero
-    have mul : length.mul Word.zero = Word.zero := by
-      apply Fin.ext; change (length.val * 0) % _ = 0; simp
-    rw [mul] at short
+  rcases stride_cases fits with ⟨rfl, mul⟩ | ⟨pos, le⟩
+  · rw [mul] at short
     have step (cells : List Cell) := reader_advance_truncated ext ptr Word.zero ⟨cells,h.evm⟩ short
     have notPos : ¬ Word.zero < Word.zero := by decide
     solcore_run CheckArrayHead [HeadMulWord, HeadMulWordFn, mul, notPos]
-  · have le : length ≤ Word.maximum.udiv stride := fits.resolve_left zero
-    have pos : Word.zero < stride := by
-      rw [Fin.lt_def]; exact Nat.pos_of_ne_zero fun e => zero (Fin.ext e)
-    have step (cells : List Cell) := reader_advance_truncated ext ptr (length.mul stride) ⟨cells,h.evm⟩ short
+  · have step (cells : List Cell) := reader_advance_truncated ext ptr (length.mul stride) ⟨cells,h.evm⟩ short
     solcore_run CheckArrayHead [HeadMulWord, HeadMulWordFn, HeadDivWord, le, pos, guardedResult, guardedState]
 
 end
@@ -144,22 +144,22 @@ elab "solcore_abi_get_reader " ty:term " as " label:ident : command => do
   elabCommand (← `(solcore_derive Sol.Std.std.getReader.definition as $label at [$ty, calldataReaderTy]
     | (ptr : Word) => [decoderValue $ty ptr] yields (.ok (calldataReader ptr)) leaving id))
 
-private def sub (label : Ident) (n : Name) := mkIdentFrom label (label.getId ++ n)
+open Solcore.Prove.Project.Entry (field)
 
 /-- `WordReader<ABIDecoder<ty, CalldataWordReader>>.copyToMem`: the calldata reader's copy. -/
 elab "solcore_abi_decoder_copy " ty:term " as " label:ident : command => do
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#WordReader<ABIDecoder($0,$1)>».copyToMem.definition
     as $label at [$ty, calldataReaderTy] with evidenceDictionary [readerMember]))
-  elabCommand (← `(@[solcore_law] theorem $(sub label `law) {p : Program} (ext : Sol.Std.program.Extends p)
+  elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p)
       (ptr dst cnt : Word) (h : Heap)
       (bound : ptr.val + cnt.val ≤ (Evm.calldatasize h.evm).val) (fits : dst.val + cnt.val ≤ wordModulus) :
-      CallOutcome (invokeBody p ($(sub label `body) p) $(sub label `evidence) [decoderValue $ty ptr, .word dst, .word cnt]) h
+      CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence) [decoderValue $ty ptr, .word dst, .word cnt]) h
         (.ok .unit) (nextState (Evm.calldatacopy dst ptr cnt h.evm) h.evm) := by
     have copied (cells : List Cell) := readerCopy_law ext ptr dst cnt ⟨cells,h.evm⟩ bound fits
     solcore_run $label:ident [decoderValue]))
-  elabCommand (← `(@[solcore_law] theorem $(sub label `truncated) {p : Program} (ext : Sol.Std.program.Extends p)
+  elabCommand (← `(@[solcore_law] theorem $(field label `truncated) {p : Program} (ext : Sol.Std.program.Extends p)
       (ptr dst cnt : Word) (h : Heap) (short : (Evm.calldatasize h.evm).val < ptr.val + cnt.val) :
-      CallOutcome (invokeBody p ($(sub label `body) p) $(sub label `evidence) [decoderValue $ty ptr, .word dst, .word cnt]) h
+      CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence) [decoderValue $ty ptr, .word dst, .word cnt]) h
         (selectorFault truncatedSelector) (selectorState truncatedSelector h.evm) := by
     have copied (cells : List Cell) := readerCopy_truncated ext ptr dst cnt ⟨cells,h.evm⟩ short
     solcore_run $label:ident [decoderValue]))
@@ -168,19 +168,19 @@ elab "solcore_abi_decoder_copy " ty:term " as " label:ident : command => do
 read the length word at the handle. -/
 elab "solcore_abi_calldata_array " t:term " as " label:ident : command => do
   let impl := mkIdent `Sol.Std.std.«impl#Typedef<calldata($0),word>»
-  elabCommand (← `(solcore_word_rep $impl as $(sub label `Rep) at [abiArrayTy $t] using calldataArray $t))
-  elabCommand (← `(solcore_prepare Sol.Std.std.abiArrayLength.definition as $(sub label `ArrayLength) at [$t]))
+  elabCommand (← `(solcore_word_rep $impl as $(field label `Rep) at [abiArrayTy $t] using calldataArray $t))
+  elabCommand (← `(solcore_prepare Sol.Std.std.abiArrayLength.definition as $(field label `ArrayLength) at [$t]))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#Length<calldata(array($0))>».length.definition
-    as $(sub label `Length) at [$t]))
-  for (fn, kind) in [(sub label `ArrayLength, `function), (sub label `Length, `method)] do
-    let call ← if kind == `function then `(applyFunction p $(sub fn `instantiation) [])
-      else `(invokeBody p ($(sub fn `body) p) [])
-    elabCommand (← `(@[solcore_law] theorem $(sub fn `law) {p : Program} (ext : Sol.Std.program.Extends p)
+    as $(field label `Length) at [$t]))
+  for (fn, kind) in [(field label `ArrayLength, `function), (field label `Length, `method)] do
+    let call ← if kind == `function then `(applyFunction p $(field fn `instantiation) [])
+      else `(invokeBody p ($(field fn `body) p) [])
+    elabCommand (← `(@[solcore_law] theorem $(field fn `law) {p : Program} (ext : Sol.Std.program.Extends p)
         (ptr : Word) (h : Heap) (bound : ptr.val + 32 ≤ (Evm.calldatasize h.evm).val) :
         CallOutcome ($call [calldataArray $t ptr]) h (.ok (uintValue (Evm.calldataload ptr h.evm))) h.evm := by
       have readAt (cells : List Cell) := reader_read ext ptr ⟨cells,h.evm⟩ bound
       solcore_run $fn:ident [reader_constructed]))
-    elabCommand (← `(@[solcore_law] theorem $(sub fn `truncated) {p : Program} (ext : Sol.Std.program.Extends p)
+    elabCommand (← `(@[solcore_law] theorem $(field fn `truncated) {p : Program} (ext : Sol.Std.program.Extends p)
         (ptr : Word) (h : Heap) (short : (Evm.calldatasize h.evm).val < ptr.val + 32) :
         CallOutcome ($call [calldataArray $t ptr]) h
           (selectorFault truncatedSelector) (selectorState truncatedSelector h.evm) := by
