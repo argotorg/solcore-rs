@@ -3,21 +3,24 @@ import StdProofs.Instances
 import StdProofs.Conversion
 import StdProofs.Events
 import StdProofs.EntryWire
+import StdProofs.OpcodesMore
+import Solcore.Prove.Project.Entry.Prepare
 
-/-! The panics `unimplemented`, `out_of_bounds` and `absurd`; the word helpers `borWord` to
-`mulWord` and their operators at `word`; `&`, `|`, `^` and `minVal` at `uint256`; `<<` and `>>`
-at `word` and `uint256` by each shift-amount type (`solcore_shifts_by`); `toWord`; and `Num`'s
-`fromWord`, `sub` and `gt` at `uint256`. -/
+/-! std's word helpers, in three parts:
+
+- the panics: `unimplemented`, `out_of_bounds`, and `absurd` at a type (`solcore_absurd`);
+- the word operators: the helpers `borWord` to `mulWord` and their operators at `word`; `&`, `|`,
+  `^` and `minVal` at `uint256`; and `Num`'s `fromWord`, `sub` and `gt` at `uint256`;
+- the commands for a type that a project names: `<<` and `>>` at `word` and `uint256` by a
+  shift-amount type (`solcore_shifts_by`), and `toWord` at a one-word type (`solcore_to_word`). -/
 
 namespace Solcore.Prove.StdLaws
-open Lean Elab Command
+open Lean Elab Command StdTypes
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+open Project.Entry (field)
 
 set_option quotPrecheck false
-local notation "Uint" => TypeSystem.Ty.nominal Sol.Std.std.uint256.id []
-local notation "Addr" => TypeSystem.Ty.nominal Sol.Std.std.address.id []
-local notation "B32" => TypeSystem.Ty.nominal Sol.Std.std.bytes32.id []
 local notation "B4" => TypeSystem.Ty.nominal Sol.Std.std.bytes4.id []
 local notation "eqUint" => discharge Sol.Std.std.«impl#Eq<uint256>».signature [] []
 local notation "ordUint" => discharge Sol.Std.std.«impl#Ord<uint256>».signature [] [eqUint]
@@ -28,32 +31,10 @@ local notation "numSupers" => [discharge Sol.Std.std.«impl#Add<uint256>».signa
 local notation "amountWord" => discharge Sol.Std.std.«impl#ShiftAmount<word>».signature [] []
 local notation "amountUint" => discharge Sol.Std.std.«impl#ShiftAmount<uint256>».signature [] []
 
+/-! ### The panics -/
+
 solcore_prepare Sol.Std.std.unimplemented.definition as Unimplemented
 solcore_prepare Sol.Std.std.out_of_bounds.definition as OutOfBounds
-solcore_prepare Sol.Std.opcodes.xor.definition as XorOp
-solcore_prepare Sol.Std.std.borWord.definition as BorWord
-solcore_prepare Sol.Std.std.bxorWord.definition as BxorWord
-solcore_prepare Sol.Std.std.bshlWord.definition as BshlWord
-solcore_prepare Sol.Std.std.bshrWord.definition as BshrWord
-solcore_prepare Sol.Std.std.mulWord.definition as MulWord
-solcore_prepare Sol.Std.std.«impl#Mul<word>».mul.definition as WordMul
-solcore_prepare Sol.Std.std.«impl#Div<word>».div.definition as WordDiv
-solcore_prepare Sol.Std.std.«impl#BitOr<word>».bor.definition as WordBor
-solcore_prepare Sol.Std.std.«impl#BitXor<word>».bxor.definition as WordBxor
-solcore_prepare Sol.Std.std.«impl#ShiftAmount<word>».amount.definition as WordAmount
-solcore_prepare Sol.Std.std.«impl#Bounded<word>».maxVal.definition as WordMax
-solcore_prepare Sol.Std.std.«impl#Bounded<word>».minVal.definition as WordMin
-solcore_prepare Sol.Std.std.«impl#ShiftAmount<uint256>».amount.definition as UintAmount
-solcore_prepare Sol.Std.std.«impl#BitAnd<uint256>».band.definition as UintBand
-solcore_prepare Sol.Std.std.«impl#BitOr<uint256>».bor.definition as UintBor
-solcore_prepare Sol.Std.std.«impl#BitXor<uint256>».bxor.definition as UintBxor
-solcore_prepare Sol.Std.std.«impl#Bounded<uint256>».minVal.definition as UintMin
-solcore_prepare Sol.Std.std.«impl#Num<$0>».fromWord.definition as NumFromWord at [Uint]
-  with evidenceDictionary (numSupers ++ numSupers ++ numSupers)
-solcore_prepare Sol.Std.std.«impl#Num<$0>».sub.definition as NumSub at [Uint]
-  with evidenceDictionary (numSupers ++ numSupers ++ numSupers)
-solcore_prepare Sol.Std.std.«impl#Num<$0>».gt.definition as NumGt at [Uint]
-  with evidenceDictionary (numSupers ++ numSupers ++ numSupers)
 
 /-- `Unimplemented()`, the error `unimplemented` reverts with. -/
 def unimplementedError : Word := Word.ofNatModulo 0x6e128399
@@ -75,13 +56,54 @@ include ext
     CallOutcome (applyFunction p OutOfBounds.instantiation [] []) h
       (.error (.fault (.halted (.revert (panicBytes boundsCode))))) (panicState boundsCode h.evm) := by
   solcore_run OutOfBounds [boundsCode]
+end
 
-/-- The `xor` wrapper, for `bxorWord`'s law only: the opcode wrappers' laws are registered with
-the other opcodes. -/
-private theorem xor_op (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p XorOp.instantiation [] [.word a, .word b]) h
-      (.ok (.word (a.bitXor b))) h.evm := by
-  solcore_opcode XorOp at 0 [Evm.xor]
+/-- `absurd()` at a type: it reverts with no data before its recursive `return`. -/
+syntax "solcore_absurd " "at " term " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_absurd at $ty as $name $[in $base]?) => do
+    let base := base.getD (mkIdent ``Sol.Std.program)
+    let ty ← typeSyntax ty
+    elabCommand (← `(solcore_derive Sol.Std.std.absurd.definition as $name in $base at [$ty]
+      | => [] yields .error (.fault (.halted (.revert []))) leaving id))
+
+solcore_absurd at TypeSystem.Ty.word as AbsurdWord
+solcore_absurd at uintTy as AbsurdUint
+solcore_absurd at addressTy as AbsurdAddress
+solcore_absurd at bytes32Ty as AbsurdBytes32
+solcore_absurd at TypeSystem.Ty.unit as AbsurdUnit
+solcore_absurd at (TypeSystem.Ty.constructor (.builtin .bool)) as AbsurdBool
+
+/-! ### The word operators -/
+
+solcore_prepare Sol.Std.std.borWord.definition as BorWord
+solcore_prepare Sol.Std.std.bxorWord.definition as BxorWord
+solcore_prepare Sol.Std.std.bshlWord.definition as BshlWord
+solcore_prepare Sol.Std.std.bshrWord.definition as BshrWord
+solcore_prepare Sol.Std.std.mulWord.definition as MulWord
+solcore_prepare Sol.Std.std.«impl#Mul<word>».mul.definition as WordMul
+solcore_prepare Sol.Std.std.«impl#Div<word>».div.definition as WordDiv
+solcore_prepare Sol.Std.std.«impl#BitOr<word>».bor.definition as WordBor
+solcore_prepare Sol.Std.std.«impl#BitXor<word>».bxor.definition as WordBxor
+solcore_prepare Sol.Std.std.«impl#ShiftAmount<word>».amount.definition as WordAmount
+solcore_prepare Sol.Std.std.«impl#Bounded<word>».maxVal.definition as WordMax
+solcore_prepare Sol.Std.std.«impl#Bounded<word>».minVal.definition as WordMin
+solcore_prepare Sol.Std.std.«impl#ShiftAmount<uint256>».amount.definition as UintAmount
+solcore_prepare Sol.Std.std.«impl#BitAnd<uint256>».band.definition as UintBand
+solcore_prepare Sol.Std.std.«impl#BitOr<uint256>».bor.definition as UintBor
+solcore_prepare Sol.Std.std.«impl#BitXor<uint256>».bxor.definition as UintBxor
+solcore_prepare Sol.Std.std.«impl#Bounded<uint256>».minVal.definition as UintMin
+solcore_prepare Sol.Std.std.«impl#Num<$0>».fromWord.definition as NumFromWord at [uintTy]
+  with evidenceDictionary (numSupers ++ numSupers ++ numSupers)
+solcore_prepare Sol.Std.std.«impl#Num<$0>».sub.definition as NumSub at [uintTy]
+  with evidenceDictionary (numSupers ++ numSupers ++ numSupers)
+solcore_prepare Sol.Std.std.«impl#Num<$0>».gt.definition as NumGt at [uintTy]
+  with evidenceDictionary (numSupers ++ numSupers ++ numSupers)
+
+section
+variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
+include ext
 
 @[solcore_law] theorem borWord_law (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p BorWord.instantiation [] [.word a, .word b]) h
@@ -91,7 +113,7 @@ private theorem xor_op (a b : Word) (h : Heap) :
 @[solcore_law] theorem bxorWord_law (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p BxorWord.instantiation [] [.word a, .word b]) h
       (.ok (.word (a.bitXor b))) h.evm := by
-  solcore_run BxorWord [xor_op ext]
+  solcore_run BxorWord
 
 /-- `bshlWord(n, x)` shifts `x` left by `n` bits. -/
 @[solcore_law] theorem bshlWord_law (n x : Word) (h : Heap) :
@@ -180,7 +202,7 @@ private theorem xor_op (a b : Word) (h : Heap) :
   solcore_run NumGt
 end
 
-private def child (label : Ident) (field : Name) : Ident := mkIdentFrom label (label.getId ++ field)
+/-! ### The commands -/
 
 /-- Prove `<<` and `>>` at `word` and at `uint256` by one shift-amount type `ty`: `amount` is
 its `ShiftAmount` evidence, and its value `encode n` gives the amount `n` through its registered
@@ -197,34 +219,17 @@ elab_rules : command
        (`UintShl, `Sol.Std.std.«impl#Shl<uint256,$0>».bshl.definition, ``Word.shiftLeft, true),
        (`UintShr, `Sol.Std.std.«impl#Shr<uint256,$0>».bshr.definition, ``Word.shiftRight, true)]
     for (label, method, op, uint) in shifts do
-      let prep := child name label
+      let prep := field name label
       elabCommand (← `(solcore_prepare $(mkIdent method) as $prep at [$ty] with evidenceDictionary [$amount]))
       let enc ← if uint then `(uintValue) else `(Value.word)
-      elabCommand (← `(@[solcore_law] theorem $(child prep `law) {p : Program} (ext : Sol.Std.program.Extends p)
+      elabCommand (← `(@[solcore_law] theorem $(field prep `law) {p : Program} (ext : Sol.Std.program.Extends p)
           (x n : Word) (h : Heap) :
-          CallOutcome (invokeBody p ($(child prep `body) p) $(child prep `evidence) [$enc x, $encode n]) h
+          CallOutcome (invokeBody p ($(field prep `body) p) $(field prep `evidence) [$enc x, $encode n]) h
             (.ok ($enc ($(mkIdent op) x n))) h.evm := by
         solcore_run $prep:ident))
 
 solcore_shifts_by TypeSystem.Ty.word amountWord Value.word as ShiftByWord
-solcore_shifts_by Uint amountUint uintValue as ShiftByUint
-
-/-- `absurd()` at a type: it reverts with no data before its recursive `return`. -/
-syntax "solcore_absurd " "at " term " as " ident (" in " ident)? : command
-
-elab_rules : command
-  | `(solcore_absurd at $ty as $name $[in $base]?) => do
-    let base := base.getD (mkIdent ``Sol.Std.program)
-    let ty ← typeSyntax ty
-    elabCommand (← `(solcore_derive Sol.Std.std.absurd.definition as $name in $base at [$ty]
-      | => [] yields .error (.fault (.halted (.revert []))) leaving id))
-
-solcore_absurd at TypeSystem.Ty.word as AbsurdWord
-solcore_absurd at Uint as AbsurdUint
-solcore_absurd at Addr as AbsurdAddress
-solcore_absurd at B32 as AbsurdBytes32
-solcore_absurd at TypeSystem.Ty.unit as AbsurdUnit
-solcore_absurd at (TypeSystem.Ty.constructor (.builtin .bool)) as AbsurdBool
+solcore_shifts_by uintTy amountUint uintValue as ShiftByUint
 
 /-- `toWord(x)` at a one-word type: its `Typedef<word>` evidence `rep` and its value `encode w`. -/
 syntax "solcore_to_word " "at " term " using " term:max term:max " as " ident (" in " ident)? : command
@@ -236,9 +241,9 @@ elab_rules : command
     elabCommand (← `(solcore_derive Sol.Std.std.toWord.definition as $name in $base at [$ty]
       with evidenceDictionary [$rep] | (w : Word) => [$encode w] yields .ok (.word w) leaving id))
 
-solcore_to_word at Uint using RepUint.member uintValue as ToWordUint
-solcore_to_word at Addr using RepAddress.member addressValue as ToWordAddress
-solcore_to_word at B32 using RepBytes32.member RepBytes32.encode as ToWordBytes32
+solcore_to_word at uintTy using RepUint.member uintValue as ToWordUint
+solcore_to_word at addressTy using RepAddress.member addressValue as ToWordAddress
+solcore_to_word at bytes32Ty using RepBytes32.member RepBytes32.encode as ToWordBytes32
 solcore_to_word at B4 using Entry.RepBytes4.member Entry.RepBytes4.encode as ToWordBytes4
 
 end Solcore.Prove.StdLaws

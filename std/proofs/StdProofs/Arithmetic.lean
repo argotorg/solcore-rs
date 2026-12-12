@@ -1,14 +1,16 @@
 import StdProofs.Panic
+import StdProofs.Base.AtEntry
 
 /-! Checked arithmetic: `uAddChecked`, `uSubChecked`, `uint256`'s `Typedef` round trip, `+`, `-`,
-`maxVal` (also through `Num`), and `uint8`'s field read and `+`. -/
+`maxVal` (also through `Num`); the bound `AddFits` and the outcome `checkedResult` of a checked
+operation, which reverts with `Panic(0x11)`. The other widths' arithmetic is `Unsigned`'s and
+`Signed`'s. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
 set_option quotPrecheck false
-local notation "Uint" => TypeSystem.Ty.nominal Sol.Std.std.uint256.id []
 local notation "addUint" => discharge Sol.Std.std.«impl#Add<uint256>».signature [] []
 local notation "subUint" => discharge Sol.Std.std.«impl#Sub<uint256>».signature [] []
 local notation "boundedUint" => discharge Sol.Std.std.«impl#Bounded<uint256>».signature [] []
@@ -18,18 +20,16 @@ local notation "typedefUint" => discharge Sol.Std.std.«impl#Typedef<uint256,wor
 -- Dispatch supplies the trait superclasses, the written impl premises and their superclass evidence.
 local notation "numSupers" => [addUint, subUint, boundedUint, eqUint, ordUint, typedefUint]
 
-solcore_prepare Sol.Std.std.«impl#Num<$0>».add.definition as NumAdd at [Uint]
+solcore_prepare Sol.Std.std.«impl#Num<$0>».add.definition as NumAdd at [uintTy]
   with evidenceDictionary (numSupers ++ numSupers ++ numSupers)
 solcore_prepare Sol.Std.std.«impl#Add<uint256>».add.definition as UintAdd
 solcore_prepare Sol.Std.std.«impl#Typedef<uint256,word>».abs.definition as UintAbs
 solcore_prepare Sol.Std.std.uAddChecked.definition as CheckedAdd
-solcore_prepare Sol.Std.std.«impl#Num<$0>».maxVal.definition as NumMax at [Uint]
+solcore_prepare Sol.Std.std.«impl#Num<$0>».maxVal.definition as NumMax at [uintTy]
   with evidenceDictionary (numSupers ++ numSupers ++ numSupers)
 solcore_prepare Sol.Std.std.«impl#Bounded<uint256>».maxVal.definition as UintMax
 solcore_prepare Sol.Std.std.«impl#Sub<uint256>».sub.definition as UintSub
 solcore_prepare Sol.Std.std.uSubChecked.definition as CheckedSub
-solcore_prepare Sol.Std.unsigned.«impl#Typedef<uint8,word>».rep.definition as U8Rep
-solcore_prepare Sol.Std.unsigned.«impl#Add<uint8>».add.definition as U8Add
 
 /-- The unsigned wrapped sum is at least its first addend exactly when addition fits. -/
 abbrev AddFits (a b : Word) : Prop := a ≤ a.add b
@@ -50,16 +50,6 @@ def checkedResult (fits : Bool) (v : Value) : Except Stop Value :=
   if fits then .ok v else .error (.fault (.halted (.revert (panicBytes arithmeticCode))))
 def checkedState (fits : Bool) (s : Evm.State) : Evm.State :=
   if fits then s else panicState arithmeticCode s
-
-/-- A `uint8` holding the word `w`. The public constructor `uint8(w)` checks the width; the
-private one, used here, does not. -/
-noncomputable abbrev u8Value (w : Word) : Value :=
-  .constructed ⟨⟨Sol.Std.unsigned.uint8.id, 0⟩, [], [.word], TypeSystem.Ty.nominal Sol.Std.unsigned.uint8.id []⟩ [.word w]
-
-def u8Max : Word := Word.ofNatModulo 0xff
-
-/-- The sum is at most 255 and did not wrap. -/
-abbrev U8Fits (a b : Word) : Prop := AddFits a b ∧ a.add b ≤ u8Max
 
 @[solcore_eval] theorem atMostMax (x : Word) : x ≤ Word.maximum := by
   have hx := x.isLt
@@ -119,20 +109,6 @@ include ext
       (checkedResult (decide (SubFits a b)) (uintValue (a.sub b))) (checkedState (decide (SubFits a b)) h.evm) := by
   by_cases ok : SubFits a b <;> solcore_run UintSub [checkedResult, checkedState, ok]
 
-
-@[solcore_law] theorem u8Rep_law (x : Word) (h : Heap) :
-    CallOutcome (invokeBody p (U8Rep.body p) [] [u8Value x]) h (.ok (.word x)) h.evm := by
-  solcore_run U8Rep
-
-@[solcore_law] theorem u8Add_law (a b : Word) (h : Heap) :
-    CallOutcome (invokeBody p (U8Add.body p) [] [u8Value a, u8Value b]) h
-      (checkedResult (decide (U8Fits a b)) (u8Value (a.add b))) (checkedState (decide (U8Fits a b)) h.evm) := by
-  by_cases ok : U8Fits a b
-  · have parts : AddFits a b ∧ a.add b ≤ Word.ofNatModulo 0xff := ok
-    solcore_run U8Add [checkedResult, checkedState, ok, parts, u8Max]
-  · have parts : ¬ (a ≤ a.add b ∧ a.add b ≤ Word.ofNatModulo 0xff) := ok
-    solcore_run U8Add [checkedResult, checkedState, ok, parts, u8Max]
-
 theorem uintAdd_returns (a b : Word) (s : Evm.State) (ok : AddFits a b) :
     Returns p (UintAdd.body p) [] [uintValue a, uintValue b] s (uintValue (a.add b)) s := by
   solcore_result UintAdd [checkedResult, checkedState, ok]
@@ -156,21 +132,9 @@ theorem uintRep_returns (x : Word) (s : Evm.State) :
 theorem uintAbs_returns (x : Word) (s : Evm.State) :
     Returns p (UintAbs.body p) [] [.word x] s (uintValue x) s := by
   solcore_result UintAbs
-
-theorem u8Add_returns (a b : Word) (s : Evm.State) (ok : U8Fits a b) :
-    Returns p (U8Add.body p) [] [u8Value a, u8Value b] s (u8Value (a.add b)) s := by
-  solcore_result U8Add [checkedResult, checkedState, ok]
-
-theorem u8Add_reverts (a b : Word) (s : Evm.State) (over : ¬ U8Fits a b) :
-    Reverts p (U8Add.body p) [] [u8Value a, u8Value b] s (panicBytes arithmeticCode) := by
-  solcore_result U8Add [checkedResult, checkedState, over]
 end
 
-open Determinism in
-local instance arithmeticAdmission : FormAdmission := .withFaults
-open Determinism
-local notation "std" => Sol.Std.program
-private abbrev catalog := Sol.Std.faultCatalog
+open Determinism AtEntry
 
 private theorem addFrame : FrameAdmitted std (UintAdd.body std).context (UintAdd.body std).source :=
   std_method_frame Sol.Std.std.«impl#Add<uint256>».signature Sol.Std.std.«impl#Add<uint256>».add.signature
@@ -189,10 +153,6 @@ private theorem absFrame : FrameAdmitted std (UintAbs.body std).context (UintAbs
   std_method_frame Sol.Std.std.«impl#Typedef<uint256,word>».signature
     Sol.Std.std.«impl#Typedef<uint256,word>».abs.signature Sol.Std.std.Typedef.signature
     Sol.Std.std.«impl#Typedef<uint256,word>».abs.definition 0
-
-private theorem u8AddFrame : FrameAdmitted std (U8Add.body std).context (U8Add.body std).source :=
-  std_method_frame Sol.Std.unsigned.«impl#Add<uint8>».signature Sol.Std.unsigned.«impl#Add<uint8>».add.signature
-    Sol.Std.std.Add.signature Sol.Std.unsigned.«impl#Add<uint8>».add.definition 0
 
 /-- When `a + b` fits in 256 bits, every run of `uint256`'s `+` returns the sum and leaves
 the state as it was. -/
@@ -225,15 +185,5 @@ theorem uintRep_every (x : Word) (s : Evm.State) :
 theorem uintAbs_every (x : Word) (s : Evm.State) :
     EntryReturns std (UintAbs.body std) [] [.word x] s (uintValue x) s :=
   Returns.atEntry catalog absFrame rfl (uintAbs_returns (.refl _) x s)
-
-/-- When `a + b ≤ 255`, every run of `uint8`'s `+` returns the sum and leaves the state. -/
-theorem u8Add_every (a b : Word) (s : Evm.State) (ok : U8Fits a b) :
-    EntryReturns std (U8Add.body std) [] [u8Value a, u8Value b] s (u8Value (a.add b)) s :=
-  Returns.atEntry catalog u8AddFrame rfl (u8Add_returns (.refl _) a b s ok)
-
-/-- Otherwise every run of `uint8`'s `+` reverts with `Panic(0x11)`. -/
-theorem u8Add_overflow_every (a b : Word) (s : Evm.State) (over : ¬ U8Fits a b) :
-    EntryRevertsExact std (U8Add.body std) [] [u8Value a, u8Value b] s (panicBytes arithmeticCode) :=
-  Reverts.atEntryExact catalog u8AddFrame rfl (u8Add_reverts (.refl _) a b s over)
 
 end Solcore.Prove.StdLaws

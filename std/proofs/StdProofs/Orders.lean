@@ -9,13 +9,12 @@ registered laws given as `OrderView`s; the pair's `>` is `PairOrder`'s `solcore_
 command takes the components' views, so it runs at every nesting a project derives. -/
 
 namespace Solcore.Prove.StdLaws
-open Lean Meta Elab Command
+open Lean Meta Elab Command StdTypes
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 open Tactic (discharge evidenceDictionary)
 
 set_option quotPrecheck false
-local notation "B32" => TypeSystem.Ty.nominal Sol.Std.std.bytes32.id []
 local notation "eqWord" => discharge Sol.Std.std.«impl#Eq<word>».signature [] []
 local notation "eqUnit" => discharge Sol.Std.std.«impl#Eq<()>».signature [] []
 local notation "eqB32" => discharge Sol.Std.std.«impl#Eq<bytes32>».signature [] []
@@ -66,21 +65,24 @@ noncomputable def sumEncode {α β : Type} (f g : TypeSystem.Ty) (ea : α → Va
   | .inl a => inlValue f g (ea a)
   | .inr b => inrValue f g (eb b)
 
+/-! How `sumEqual`, `sumGreater` and `sumEncode` reduce on each side: `solcore_run` uses them
+(`solcore_eval`). -/
+
 section
 variable {α β : Type} (x : α → α → Bool) (y : β → β → Bool) (a a' : α) (b b' : β)
-theorem sumEqual_inl_inl : sumEqual x y (.inl a) (.inl a') = x a a' := rfl
-theorem sumEqual_inl_inr : sumEqual x y (.inl a) (.inr b) = false := rfl
-theorem sumEqual_inr_inl : sumEqual x y (.inr b) (.inl a) = false := rfl
-theorem sumEqual_inr_inr : sumEqual x y (.inr b) (.inr b') = y b b' := rfl
-theorem sumGreater_inl_inl : sumGreater x y (.inl a) (.inl a') = x a a' := rfl
-theorem sumGreater_inl_inr : sumGreater x y (.inl a) (.inr b) = false := rfl
-theorem sumGreater_inr_inl : sumGreater x y (.inr b) (.inl a) = true := rfl
-theorem sumGreater_inr_inr : sumGreater x y (.inr b) (.inr b') = y b b' := rfl
+@[solcore_eval] theorem sumEqual_inl_inl : sumEqual x y (.inl a) (.inl a') = x a a' := rfl
+@[solcore_eval] theorem sumEqual_inl_inr : sumEqual x y (.inl a) (.inr b) = false := rfl
+@[solcore_eval] theorem sumEqual_inr_inl : sumEqual x y (.inr b) (.inl a) = false := rfl
+@[solcore_eval] theorem sumEqual_inr_inr : sumEqual x y (.inr b) (.inr b') = y b b' := rfl
+@[solcore_eval] theorem sumGreater_inl_inl : sumGreater x y (.inl a) (.inl a') = x a a' := rfl
+@[solcore_eval] theorem sumGreater_inl_inr : sumGreater x y (.inl a) (.inr b) = false := rfl
+@[solcore_eval] theorem sumGreater_inr_inl : sumGreater x y (.inr b) (.inl a) = true := rfl
+@[solcore_eval] theorem sumGreater_inr_inr : sumGreater x y (.inr b) (.inr b') = y b b' := rfl
 end
 
-theorem sumEncode_inl {α β : Type} (f g : TypeSystem.Ty) (ea : α → Value) (eb : β → Value) (a : α) :
+@[solcore_eval] theorem sumEncode_inl {α β : Type} (f g : TypeSystem.Ty) (ea : α → Value) (eb : β → Value) (a : α) :
     sumEncode f g ea eb (.inl a) = inlValue f g (ea a) := rfl
-theorem sumEncode_inr {α β : Type} (f g : TypeSystem.Ty) (ea : α → Value) (eb : β → Value) (b : β) :
+@[solcore_eval] theorem sumEncode_inr {α β : Type} (f g : TypeSystem.Ty) (ea : α → Value) (eb : β → Value) (b : β) :
     sumEncode f g ea eb (.inr b) = inrValue f g (eb b) := rfl
 
 /-- `()`'s value, and its `==` and `>`: always equal, never greater. -/
@@ -135,9 +137,7 @@ elab_rules : command
       elabCommand (← `(@[solcore_law] theorem $law {p : Program} (ext : Sol.Std.program.Extends p)
           (x y : $ca ⊕ $cb) (h : Heap) :
           CallOutcome (invokeBody p ($body p) $dict [$enc x, $enc y]) h (.ok (.bool ($result x y))) h.evm := by
-        cases x <;> cases y <;> solcore_run $prep:ident [sumEncode_inl, sumEncode_inr, sumEqual_inl_inl,
-          sumEqual_inl_inr, sumEqual_inr_inl, sumEqual_inr_inr, sumGreater_inl_inl, sumGreater_inl_inr,
-          sumGreater_inr_inl, sumGreater_inr_inr, unitEncode, unitEqual, unitGreater]))
+        cases x <;> cases y <;> solcore_run $prep:ident [unitEncode, unitEqual, unitGreater]))
 
 /-- Prove `Eq<(f, g)>.eq` from the components' registered `Eq` laws, given as their `OrderView`s:
 the pair is equal when both components are, and the second is compared only when the first is

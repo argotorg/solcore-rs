@@ -1,4 +1,6 @@
 import StdProofs.Arithmetic
+import StdProofs.Base.AtEntry
+import StdProofs.Base.Words
 
 /-! Checked `*`, `/` and `%`: `uMulChecked` at any bound, `uDivChecked`, `uModChecked`, and
 `uint256`'s `*`, `/` and `%`. -/
@@ -40,11 +42,6 @@ def divCheckedResult (nonzero : Bool) (v : Value) : Except Stop Value :=
 def divCheckedState (nonzero : Bool) (s : Evm.State) : Evm.State :=
   if nonzero then s else panicState divisionCode s
 
-private theorem iszero_flag (v : Word) (s : Evm.State) :
-    Evm.iszero v s = flagWord (decide (v = Word.zero)) := by
-  change flagWord (v == Word.zero) = _
-  rw [Bool.beq_eq_decide_eq]
-
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
@@ -56,9 +53,8 @@ include ext
   dsimp only
   by_cases zero : a = Word.zero
   · subst zero
-    have product : Word.zero.mul b = Word.zero := Fin.ext (by simp [Word.mul, Fin.val_mul, Word.zero])
     have fits : MulFits Word.zero b m := by simp [MulFits, Word.zero]
-    solcore_run CheckedMul [iszero_flag, product, fits, checkedResult, checkedState]
+    solcore_run CheckedMul [iszero_eq_flagWord, word_zero_mul, fits, checkedResult, checkedState]
   · have branch : (!decide ((a.mul b).udiv a = b) || decide (m < a.mul b)) = !decide (MulFits a b m) := by
       rcases Nat.lt_or_ge (a.val * b.val) Core.wordModulus with fits | over
       · have product : (a.mul b).val = a.val * b.val := by
@@ -68,21 +64,21 @@ include ext
           Nat.not_lt.mpr over ((mul_udiv_iff a b zero).mp same)
         simp [wrapped, MulFits, Nat.lt_of_lt_of_le m.isLt over]
     by_cases ok : MulFits a b m <;>
-      solcore_run CheckedMul [iszero_flag, zero, branch, ok, checkedResult, checkedState, arithmeticCode]
+      solcore_run CheckedMul [iszero_eq_flagWord, zero, branch, ok, checkedResult, checkedState, arithmeticCode]
 
 @[solcore_law] theorem checkedDiv_law (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p CheckedDiv.instantiation [] [.word a, .word b]) h
       (divCheckedResult (decide (b ≠ Word.zero)) (.word (a.udiv b)))
       (divCheckedState (decide (b ≠ Word.zero)) h.evm) := by
   by_cases zero : b = Word.zero <;>
-    solcore_run CheckedDiv [iszero_flag, zero, divCheckedResult, divCheckedState, divisionCode]
+    solcore_run CheckedDiv [iszero_eq_flagWord, zero, divCheckedResult, divCheckedState, divisionCode]
 
 @[solcore_law] theorem checkedMod_law (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p CheckedMod.instantiation [] [.word a, .word b]) h
       (divCheckedResult (decide (b ≠ Word.zero)) (.word (a.umod b)))
       (divCheckedState (decide (b ≠ Word.zero)) h.evm) := by
   by_cases zero : b = Word.zero <;>
-    solcore_run CheckedMod [iszero_flag, zero, divCheckedResult, divCheckedState, divisionCode]
+    solcore_run CheckedMod [iszero_eq_flagWord, zero, divCheckedResult, divCheckedState, divisionCode]
 
 @[solcore_law] theorem uintMul_law (a b : Word) (h : Heap) :
     CallOutcome (invokeBody p (UintMul.body p) [] [uintValue a, uintValue b]) h
@@ -127,10 +123,7 @@ theorem uintMod_reverts (a b : Word) (s : Evm.State) (zero : b = Word.zero) :
   solcore_result UintMod [divCheckedResult, divCheckedState, zero]
 end
 
-open Determinism in
-local instance mulDivAdmission : FormAdmission := .withFaults
-open Determinism
-local notation "std" => Sol.Std.program
+open Determinism AtEntry
 
 private theorem mulFrame : FrameAdmitted std (UintMul.body std).context (UintMul.body std).source :=
   std_method_frame Sol.Std.std.«impl#Mul<uint256>».signature Sol.Std.std.«impl#Mul<uint256>».mul.signature
@@ -148,32 +141,32 @@ private theorem modFrame : FrameAdmitted std (UintMod.body std).context (UintMod
 the state as it was. -/
 theorem uintMul_every (a b : Word) (s : Evm.State) (ok : MulFits a b Word.maximum) :
     EntryReturns std (UintMul.body std) [] [uintValue a, uintValue b] s (uintValue (a.mul b)) s :=
-  Returns.atEntry Sol.Std.faultCatalog mulFrame rfl (uintMul_returns (.refl _) a b s ok)
+  Returns.atEntry catalog mulFrame rfl (uintMul_returns (.refl _) a b s ok)
 
 /-- When `a * b` does not fit, every run of `uint256`'s `*` reverts with `Panic(0x11)`. -/
 theorem uintMul_overflow_every (a b : Word) (s : Evm.State) (over : ¬ MulFits a b Word.maximum) :
     EntryRevertsExact std (UintMul.body std) [] [uintValue a, uintValue b] s (panicBytes arithmeticCode) :=
-  Reverts.atEntryExact Sol.Std.faultCatalog mulFrame rfl (uintMul_reverts (.refl _) a b s over)
+  Reverts.atEntryExact catalog mulFrame rfl (uintMul_reverts (.refl _) a b s over)
 
 /-- When `b ≠ 0`, every run of `uint256`'s `/` returns `a / b`, rounded down, and leaves the
 state. -/
 theorem uintDiv_every (a b : Word) (s : Evm.State) (nonzero : b ≠ Word.zero) :
     EntryReturns std (UintDiv.body std) [] [uintValue a, uintValue b] s (uintValue (a.udiv b)) s :=
-  Returns.atEntry Sol.Std.faultCatalog divFrame rfl (uintDiv_returns (.refl _) a b s nonzero)
+  Returns.atEntry catalog divFrame rfl (uintDiv_returns (.refl _) a b s nonzero)
 
 /-- When `b = 0`, every run of `uint256`'s `/` reverts with `Panic(0x12)`. -/
 theorem uintDiv_zero_every (a b : Word) (s : Evm.State) (zero : b = Word.zero) :
     EntryRevertsExact std (UintDiv.body std) [] [uintValue a, uintValue b] s (panicBytes divisionCode) :=
-  Reverts.atEntryExact Sol.Std.faultCatalog divFrame rfl (uintDiv_reverts (.refl _) a b s zero)
+  Reverts.atEntryExact catalog divFrame rfl (uintDiv_reverts (.refl _) a b s zero)
 
 /-- When `b ≠ 0`, every run of `uint256`'s `%` returns `a % b` and leaves the state. -/
 theorem uintMod_every (a b : Word) (s : Evm.State) (nonzero : b ≠ Word.zero) :
     EntryReturns std (UintMod.body std) [] [uintValue a, uintValue b] s (uintValue (a.umod b)) s :=
-  Returns.atEntry Sol.Std.faultCatalog modFrame rfl (uintMod_returns (.refl _) a b s nonzero)
+  Returns.atEntry catalog modFrame rfl (uintMod_returns (.refl _) a b s nonzero)
 
 /-- When `b = 0`, every run of `uint256`'s `%` reverts with `Panic(0x12)`. -/
 theorem uintMod_zero_every (a b : Word) (s : Evm.State) (zero : b = Word.zero) :
     EntryRevertsExact std (UintMod.body std) [] [uintValue a, uintValue b] s (panicBytes divisionCode) :=
-  Reverts.atEntryExact Sol.Std.faultCatalog modFrame rfl (uintMod_reverts (.refl _) a b s zero)
+  Reverts.atEntryExact catalog modFrame rfl (uintMod_reverts (.refl _) a b s zero)
 
 end Solcore.Prove.StdLaws

@@ -1,4 +1,5 @@
 import StdProofs.Comparison
+import StdProofs.Base.AtEntry
 
 /-! `std.panic`: Solidity's `Panic(code)` revert data and the memory it writes. -/
 
@@ -50,19 +51,15 @@ private theorem panic_read (mem : Nat → Evm.Byte) (code : Word) :
       (.error (.fault (.halted (.revert (panicBytes code))))) (panicState code h.evm) := by
   solcore_run Panic [← panicSelector.eq_def, panic_read, panicState, Nat.max_assoc]
 
-
 theorem panic_reverts {p} (ext : Sol.Std.program.Extends p) (code : Word) (s : Evm.State) :
     Reverts p (Panic.body p) [] [.word code] s (panicBytes code) := by
   solcore_result Panic
 
-open Determinism in
-local instance panicAdmission : FormAdmission := .withFaults
-open Determinism
-local notation "std" => Sol.Std.program
+open Determinism AtEntry
 
 /-- Every run of `panic(code)` reverts with Solidity's `Panic(code)` data. -/
 theorem panic_every (code : Word) (s : Evm.State) :
     EntryRevertsExact std (Panic.body std) [] [.word code] s (panicBytes code) :=
-  Reverts.atEntryExact Sol.Std.faultCatalog (std_function_frame Panic) rfl (panic_reverts (.refl _) code s)
+  Reverts.atEntryExact catalog (std_function_frame Panic) rfl (panic_reverts (.refl _) code s)
 
 end Solcore.Prove.StdLaws

@@ -1,11 +1,12 @@
 import StdProofs.MulDiv
+import StdProofs.Base.Words
 
-/-! Signed words: `signedInt`, the integer a word holds in two's complement; the opcode wrappers
-`sdiv`, `smod`, `slt`, `sgt` and `sar`; std's checked signed arithmetic `sAddChecked`,
-`sSubChecked`, `sMulChecked`, `sDivChecked` and `sModChecked` at any bounds; and `int256`'s
-constructor and `Typedef`. A checked sum or difference fits when the integers' result lies within
-the bounds (`SAddFits`, `SSubFits`); a product when `sMulChecked`'s own test passes (`SMulFits`);
-a quotient unless it is the bound divided by `-1` (`SDivFits`). -/
+/-! Signed words: `signedInt`, the integer a word holds in two's complement (`BitVec.toInt`); the
+opcode wrappers `sdiv`, `smod`, `slt`, `sgt` and `sar`; std's checked signed arithmetic
+`sAddChecked`, `sSubChecked`, `sMulChecked`, `sDivChecked` and `sModChecked` at any bounds; and
+`int256`'s constructor and `Typedef`. A checked sum or difference fits when the integers' result
+lies within the bounds (`SAddFits`, `SSubFits`); a product when `sMulChecked`'s own test passes
+(`SMulFits`); a quotient unless it is the bound divided by `-1` (`SDivFits`). -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -22,36 +23,32 @@ solcore_prepare Sol.Std.std.sMulChecked.definition as SMulChecked
 solcore_prepare Sol.Std.std.sDivChecked.definition as SDivChecked
 solcore_prepare Sol.Std.std.sModChecked.definition as SModChecked
 
-/-- The integer a word holds in two's complement: its value below `2^255`, else its value
-minus `2^256`. -/
-def signedInt (w : Word) : Int := if w.val < 2 ^ 255 then w.val else (w.val : Int) - 2 ^ 256
+/-- The integer a word holds in two's complement: the word as a 256-bit vector, read as a signed
+integer. -/
+def signedInt (w : Word) : Int := (BitVec.ofNat 256 w.val).toInt
 
-/-- The two cases of `signedInt`. -/
+/-- The two cases of `signedInt`: the word's value below `2^255`, else its value minus `2^256`. -/
 theorem signedInt_spec (w : Word) :
     (w.val < 2 ^ 255 ∧ signedInt w = w.val) ∨
       (2 ^ 255 ≤ w.val ∧ w.val < 2 ^ 256 ∧ signedInt w = (w.val : Int) - 2 ^ 256) := by
   have hw := w.isLt
   simp only [Core.wordModulus] at hw
-  unfold signedInt; split <;> omega
+  rw [signedInt, BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hw]
+  split <;> omega
 
 /-- The EVM's signed comparison compares the integers the words hold. -/
 theorem signedGt_eq (a b : Word) : a.signedGt b = decide (signedInt b < signedInt a) := by
-  unfold Word.signedGt signedInt
-  have ha := a.isLt; have hb := b.isLt
-  simp only [Core.wordModulus] at ha hb
+  unfold Word.signedGt
+  have ha := signedInt_spec a; have hb := signedInt_spec b
   split <;> split <;> simp [Fin.lt_def] <;> omega
-
-/-- `and` of two flags is the flag of both. -/
-@[solcore_eval] theorem and_flags (a b : Bool) :
-    (flagWord a).bitAnd (flagWord b) = flagWord (a && b) := by cases a <;> cases b <;> rfl
 
 @[solcore_eval] theorem signedInt_zero : signedInt Word.zero = 0 := by decide
 
-/-- `iszero` gives `decide (v = 0)`'s flag. -/
+/-- `iszero` gives `decide (v = 0)`'s flag: `iszero_eq_flagWord`. -/
+@[deprecated iszero_eq_flagWord (since := "2026-12-12")]
 theorem iszero_flagWord (v : Word) (s : Evm.State) :
-    Evm.iszero v s = flagWord (decide (v = Word.zero)) := by
-  change flagWord (v == Word.zero) = _
-  rw [Bool.beq_eq_decide_eq]
+    Evm.iszero v s = flagWord (decide (v = Word.zero)) :=
+  iszero_eq_flagWord v s
 
 /-- The integers `a` and `b` hold add to one within `lo` and `hi`. -/
 abbrev SAddFits (a b lo hi : Word) : Prop :=
@@ -170,19 +167,19 @@ include ext
       (divCheckedResult (decide (b ≠ Word.zero)) (.word (a.smod b)))
       (divCheckedState (decide (b ≠ Word.zero)) h.evm) := by
   by_cases zero : b = Word.zero <;>
-    solcore_run SModChecked [iszero_flagWord, zero, divCheckedResult, divCheckedState, divisionCode]
+    solcore_run SModChecked [iszero_eq_flagWord, zero, divCheckedResult, divCheckedState, divisionCode]
 
 @[solcore_law] theorem sDivChecked_law (a b lo : Word) (h : Heap) :
     CallOutcome (applyFunction p SDivChecked.instantiation [] [.word a, .word b, .word lo]) h
       (sdivResult (decide (b ≠ Word.zero)) (decide (SDivFits a b lo)) (.word (a.sdiv b)))
       (sdivState (decide (b ≠ Word.zero)) (decide (SDivFits a b lo)) h.evm) := by
   by_cases zero : b = Word.zero
-  · solcore_run SDivChecked [iszero_flagWord, zero, sdivResult, sdivState, divisionCode]
+  · solcore_run SDivChecked [iszero_eq_flagWord, zero, sdivResult, sdivState, divisionCode]
   · have branch : (decide (a = lo) && decide (b = Word.maximum)) = !decide (SDivFits a b lo) := by
       show _ = !decide (¬ (a = lo ∧ b = Word.maximum))
       rw [decide_not, Bool.not_not, Bool.decide_and]
     cases d : decide (SDivFits a b lo) <;>
-      solcore_run SDivChecked [iszero_flagWord, zero, branch, d, sdivResult, sdivState, checkedResult,
+      solcore_run SDivChecked [iszero_eq_flagWord, zero, branch, d, sdivResult, sdivState, checkedResult,
         checkedState, arithmeticCode]
 
 @[solcore_law] theorem sMulChecked_law (a b lo hi : Word) (h : Heap) :
@@ -192,11 +189,10 @@ include ext
   dsimp only
   by_cases zero : a = Word.zero
   · subst zero
-    have product : Word.zero.mul b = Word.zero := Fin.ext (by simp [Word.mul, Fin.val_mul, Word.zero])
     have fits : SMulFits Word.zero b lo hi := Or.inl rfl
-    solcore_run SMulChecked [iszero_flagWord, product, fits, checkedResult, checkedState]
+    solcore_run SMulChecked [iszero_eq_flagWord, word_zero_mul, fits, checkedResult, checkedState]
   · by_cases ok : SMulFits a b lo hi <;>
-      solcore_run SMulChecked [iszero_flagWord, zero, sMul_branch a b lo hi zero, ok, checkedResult,
+      solcore_run SMulChecked [iszero_eq_flagWord, zero, sMul_branch a b lo hi zero, ok, checkedResult,
         checkedState, arithmeticCode]
 end
 
