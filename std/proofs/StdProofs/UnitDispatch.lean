@@ -8,7 +8,7 @@ it builds on are `MemoryWords`'. -/
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary storageRef)
+open Tactic (implEvidence evidenceDictionary storageRef)
 
 local notation "bytesTy" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)
 local notation "memBytes" => storageRef Sol.Std.std.memory.id bytesTy
@@ -18,7 +18,7 @@ solcore_prepare Sol.Std.std.subWord.definition as SubWord
 solcore_prepare Sol.Std.std.«impl#Sub<word>».sub.definition as MinusWord
 solcore_prepare Sol.Std.std.«impl#ABIEncode<()>».encodeInto.definition as UnitEncodeInto
 solcore_prepare Sol.Std.std.abi_encode.definition as EncodeUnit at [.unit] with evidenceDictionary
-  [discharge Sol.Std.std.«impl#ABIAttribs<()>».signature [] [], discharge Sol.Std.std.«impl#ABIEncode<()>».signature [] []]
+  [implEvidence Sol.Std.std.«impl#ABIAttribs<()>».signature [] [], implEvidence Sol.Std.std.«impl#ABIEncode<()>».signature [] []]
 solcore_word_rep Sol.Std.std.«impl#Typedef<memory($0),word>» as RepMemoryBytes at [bytesTy] using memBytes
 solcore_prepare Sol.Std.std.«impl#MemoryPointer<memory(bytes)>».ptr.definition as MemBytesPtr
 solcore_prepare Sol.Std.std.«impl#MemorySize<memory(bytes)>».len.definition as MemBytesLen

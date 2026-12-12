@@ -10,7 +10,7 @@ no std body is opened by hand. -/
 namespace Solcore.Prove.StdProofsTest.P1
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
-open Solcore.Prove.Tactic (wrapped)
+open Solcore.Prove.Tactic (nominalWord)
 
 solcore_field Sol.Main.p1.Token.contract["balances"] as Balances, balancesSlot
 solcore_prepare Sol.Main.p1.topic.definition as Topic
@@ -46,7 +46,7 @@ include ext
 @[solcore_law] theorem topic_law (bs : Evm.Bytes) (h : Heap) :
     CallOutcome (applyFunction p Topic.instantiation [] [.string bs]) h
       (.ok (RepBytes32.encode (Evm.hashBytes bs))) h.evm := by
-  solcore_run Topic [RepBytes32.encode, wrapped]
+  solcore_run Topic [RepBytes32.encode, nominalWord]
 
 /-- The sender's balance covers the amount and the recipient's has room for it: both balances
 move, and the `Transfer` log is appended. -/

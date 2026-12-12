@@ -9,14 +9,14 @@ negative word, a dirty word in storage); a shift by a `uint8` amount, and decodi
 namespace Solcore.Prove.StdProofsTest.TSigned
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
-open Solcore.Prove.Tactic (discharge evidenceDictionary)
+open Solcore.Prove.Tactic (implEvidence evidenceDictionary)
 open UnitABI (grow)
 
 set_option quotPrecheck false
 local notation "I16" => TypeSystem.Ty.nominal Sol.Std.signed.int16.id []
 local notation "i64Ty" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.signed.int64.id)
-local notation "eqI16" => discharge Sol.Std.signed.«impl#Eq<int16>».signature [] []
-local notation "ordI16" => discharge Sol.Std.signed.«impl#Ord<int16>».signature [] [eqI16]
+local notation "eqI16" => implEvidence Sol.Std.signed.«impl#Eq<int16>».signature [] []
+local notation "ordI16" => implEvidence Sol.Std.signed.«impl#Ord<int16>».signature [] [eqI16]
 
 -- std's generic `gt` runs on `int16`'s `Ord` law: signed order on the words' integers.
 solcore_derive Sol.Std.std.gt.definition as GtI16 at [I16] with evidenceDictionary [ordI16, eqI16]

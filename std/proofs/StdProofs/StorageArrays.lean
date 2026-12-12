@@ -32,7 +32,7 @@ open StdTypes
 open Project.Entry (field)
 
 -- `array<t>` as a source type.
-solcore_data arrayType : TypeSystem.Ty → TypeSystem.Ty := fun t =>
+solcore_data arrayTy : TypeSystem.Ty → TypeSystem.Ty := fun t =>
   TypeSystem.Ty.application
     (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.array.id)) t
 
@@ -107,7 +107,7 @@ elab_rules : command
     let T ← typeSyntax T
     let base := mkIdent ``Sol.Std.program
     let size ← `($(field S `layout).member)
-    let arr ← `(arrayType $T)
+    let arr ← `(arrayTy $T)
     elabCommand (← `(solcore_storage_rep at $arr as $(field N `Rep)))
     let prep (def_ : Name) (label : Name) (types : Term) (ev : Option Term) : CommandElabM Unit := do
       let dict ← ev.mapM fun e => `(evidenceDictionary $e)
@@ -191,7 +191,7 @@ elab_rules : command
     let T ← typeSyntax T
     let base := mkIdent ``Sol.Std.program
     let size ← `($(field S `layout).member)
-    let member (impl : String) : CommandElabM Term := `(discharge $(implIdent `Sol.Std.std impl `signature) [] [])
+    let member (impl : String) : CommandElabM Term := `(implEvidence $(implIdent `Sol.Std.std impl `signature) [] [])
     let canWrite ← member s!"CanWrite<storage({t}),{t}>"
     let canStore ← member s!"CanStore<storage({t}),{t}>"
     let copy ← member s!"StorageCopy<{t}>"
@@ -209,7 +209,7 @@ elab_rules : command
           ($ext : Program.Extends $base $p) $binders* ($h : Heap) : $stmt := by $tac:tactic))
     let body (label : Name) : Term := Syntax.mkApp (field (field N label) `body) #[p]
     let ev (label : Name) : Ident := field (field N label) `evidence
-    let arr ← `(storedAt (arrayType $T) $k)
+    let arr ← `(storedAt (arrayTy $T) $k)
     let kBinder ← `(bracketedBinder| ($k : Word))
     if let (some x, some X, some v, some w) := (x, X, v, w) then
       prep `Sol.Std.std.«impl#ArrayPush<storage(array($0)),$1>».push.definition `Push (← `([$T, $T]))
@@ -279,9 +279,9 @@ solcore_storage_array_values "bytes32" at bytes32Ty as ArrayBytes32 with SizeByt
 
 solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(array($0)),$2),$1>».lookup.definition as ArrayAddress.Rvalue
   at [addressTy, addressTy, uintTy] with evidenceDictionary
-  [discharge Sol.Std.std.«impl#CanStore<storage(address),address>».signature [] [], RepUint.member, SizeAddress.layout.member]
+  [implEvidence Sol.Std.std.«impl#CanStore<storage(address),address>».signature [] [], RepUint.member, SizeAddress.layout.member]
 solcore_prepare Sol.Std.std.readStorage.definition as ArrayAddress.Read at [addressTy]
-  with evidenceDictionary [discharge Sol.Std.std.«impl#CanStore<storage(address),address>».signature [] []]
+  with evidenceDictionary [implEvidence Sol.Std.std.«impl#CanStore<storage(address),address>».signature [] []]
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
@@ -292,7 +292,7 @@ address check of the element's word. -/
 @[solcore_law] theorem ArrayAddress.Rvalue.law (k i : Word) (h : Heap) :
     let ok := decide (i < h.evm.storage k)
     let w := h.evm.storage ((arrayData k).add i)
-    CallOutcome (invokeBody p (ArrayAddress.Rvalue.body p) ArrayAddress.Rvalue.evidence [.product (storedAt (arrayType addressTy) k) (uintValue i)]) h
+    CallOutcome (invokeBody p (ArrayAddress.Rvalue.body p) ArrayAddress.Rvalue.evidence [.product (storedAt (arrayTy addressTy) k) (uintValue i)]) h
       (if ok then guardedResult (decide (AddressClean w)) (addressValue w) dirtyAddress
         else .error (.fault (.halted (.revert (panicBytes (Word.ofNatModulo 0x32))))))
       (if ok then guardedState (decide (AddressClean w)) dirtyAddress (hashWordMemory k h.evm)
@@ -313,9 +313,9 @@ end
 /-! `RValueIdxAccess` at a mapping, `m[key]` read: `readStorage` at the key's hash slot, after
 `hash2` wrote the slot and the key at 0 and 32. At keys `address`, `uint256` and `word`, and
 values `word`, `uint256` and `bool`, each by `solcore_mapping … reading`. -/
-local notation "storeWord" => discharge Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] []
-local notation "storeUint" => discharge Sol.Std.std.«impl#CanStore<storage(uint256),uint256>».signature [] []
-local notation "storeBool" => discharge Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] []
+local notation "storeWord" => implEvidence Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] []
+local notation "storeUint" => implEvidence Sol.Std.std.«impl#CanStore<storage(uint256),uint256>».signature [] []
+local notation "storeBool" => implEvidence Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] []
 solcore_mapping addressTy wordTy using RepAddress.member RepAddress.encode as MapAddressWord
   reading storeWord Value.word
 solcore_mapping addressTy boolTy using RepAddress.member RepAddress.encode as MapAddressBool

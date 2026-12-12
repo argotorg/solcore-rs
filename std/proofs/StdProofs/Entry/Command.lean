@@ -92,9 +92,9 @@ private def frameAt (frame : Expr) (binders values : Array Expr) (initial : Expr
   withLocalDeclD `cells (Load.listType (Lean.mkConst ``Cell)) fun cells => do
     let (xs, _, result) ← forallMetaTelescope (← inferType frame)
     let (action, uniform) ← match_expr result with
-      | Framed action _ _ _ => pure (action, true)
+      | Runs action _ _ _ => pure (action, true)
       | CallOutcome _ action _ _ _ => pure (action, false)
-      | _ => throwError "expected a Framed or CallOutcome equation"
+      | _ => throwError "expected a Runs or CallOutcome equation"
     let_expr applyFunction _ _ _ flat := action
       | throwError "expected a cell-prefix equation on the global function"
     let some pattern ← getListLit? flat | throwError "expected flat callback arguments"
@@ -260,7 +260,7 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
         let final ← exprToSyntax final
         `(Composes.selectedOutput (bs := $bytes) (final := $final) $routeId ($resolve _ (.refl _)) $pre $frame ($buffer (by solcore_extension) $extra* $space))
       else `(Composes.selectedRevert (t := $after) (bs := $bytes) $routeId ($resolve _ (.refl _)) $pre $kept)
-      let close ← if success then `(tacticSeq| apply Outputs.atEntry $catalog (Certificate.frame $cert (.refl _) $catalog) rfl; apply Framed.outputs)
+      let close ← if success then `(tacticSeq| apply Outputs.atEntry $catalog (Certificate.frame $cert (.refl _) $catalog) rfl; apply Runs.outputs)
         else `(tacticSeq| apply Certificate.revertsExact $cert (.refl _) $catalog (t := $after))
       let pr ← elabTermEnsuringType (← `(by
         have $kept:ident := $frameTerm

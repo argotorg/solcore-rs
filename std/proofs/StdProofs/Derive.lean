@@ -6,7 +6,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (discharge wrapped storageRef)
+open Tactic (implEvidence nominalWord storageRef)
 
 /-- Describe a call with argument values, an outcome and a state transformer. The command prepares the
 loaded body and proves the stated result from the registered callee laws. -/
@@ -46,11 +46,11 @@ elab_rules : command
     let encode := mkIdentFrom name (name.getId ++ `encode)
     let body := mkIdent (name.getId ++ `body)
     let law := mkIdentFrom name (name.getId ++ `law)
-    elabCommand (← `(solcore_data $member : TraitEvidence := discharge $sig $types []))
+    elabCommand (← `(solcore_data $member : TraitEvidence := implEvidence $sig $types []))
     elabCommand (← `(solcore_data $encode : Word → Value := $encoder))
     elabCommand (← `(solcore_prepare $fn as $name in $base at $types))
     elabCommand (← `(@[solcore_law] theorem $law {p : Program} (ext : Program.Extends $base p)
         (w : Word) (h : Heap) : CallOutcome (invokeBody p ($body p) [] [$encode w]) h (.ok (.word w)) h.evm := by
-      solcore_run $name:ident [$encode:term, storageRef, wrapped]))
+      solcore_run $name:ident [$encode:term, storageRef, nominalWord]))
 
 end Solcore.Prove.StdLaws

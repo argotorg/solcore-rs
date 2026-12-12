@@ -9,9 +9,9 @@ open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
 solcore_prepare Sol.Std.std.log1.definition as Log1Uint at [uintTy]
-  with evidenceDictionary [discharge Sol.Std.std.«impl#Typedef<uint256,word>».signature [] []]
+  with evidenceDictionary [implEvidence Sol.Std.std.«impl#Typedef<uint256,word>».signature [] []]
 solcore_prepare Sol.Std.std.log1.definition as Log1Address at [addressTy]
-  with evidenceDictionary [discharge Sol.Std.std.«impl#Typedef<address,word>».signature [] []]
+  with evidenceDictionary [implEvidence Sol.Std.std.«impl#Typedef<address,word>».signature [] []]
 
 /-- The 32 bytes at a word just written are the word's encoding: a log after `mstore(0, w)`
 carries `wordBytes w`. -/

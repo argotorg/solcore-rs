@@ -124,7 +124,7 @@ example (w : Word) (h : Heap) :
 
 example (a u : Word) (h : Heap) :
     CallOutcome (invokeBody p (TupleAddressUint.Rep.body p) []
-      [abiTuple (.product Addr Uint) (.product (addressValue a) (uintValue u))]) h
+      [abiTupleValue (.product Addr Uint) (.product (addressValue a) (uintValue u))]) h
       (.ok (.product (addressValue a) (uintValue u))) h.evm :=
   TupleAddressUint.Rep.law ext _ h
 

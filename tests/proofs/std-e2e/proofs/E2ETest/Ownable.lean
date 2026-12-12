@@ -9,7 +9,7 @@ checks its word, so the owner slot must hold a clean address; the model's caller
 namespace Solcore.Prove.E2ETest.Ownable
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
-open Solcore.Prove.Tactic (wrapped)
+open Solcore.Prove.Tactic (nominalWord)
 
 solcore_field Sol.Main.ownable.Ownable.contract["owner"] as Owner, ownerSlot
 solcore_prepare Sol.Main.ownable.Ownable.contract["getOwner"] as GetOwner
@@ -27,7 +27,7 @@ include ext
 private theorem caller_law (h : Heap) : CallOutcome (applyFunction p Caller.instantiation [] []) h
     (.ok (addressValue (Evm.caller h.evm))) h.evm := by
   have clean := caller_clean h.evm
-  solcore_opcode Caller fuel 0 [wrapped, guardedResult, guardedState, AddressClean, clean]
+  solcore_opcode Caller fuel 0 [nominalWord, guardedResult, guardedState, AddressClean, clean]
 
 theorem getOwner_returns (s : Evm.State) (clean : AddressClean (s.storage ownerSlot)) :
     Returns p (GetOwner.body p) [] [] s (addressValue (s.storage ownerSlot)) s := by

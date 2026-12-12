@@ -11,7 +11,7 @@ the entry command's. -/
 namespace Solcore.Prove.E2ETest.AbiTupleSelector
 open StdLaws StdLaws.Entry SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (wrapped)
+open Tactic (nominalWord)
 
 local notation "nonPayable" => TypeSystem.Ty.nominal Sol.Std.dispatch.NonPayable.id []
 
@@ -52,7 +52,7 @@ theorem echo_returns (v : Value) (s : Evm.State) : Returns p (SelEcho.body p) []
 
 /-- `Selector.compute(@Descriptor)`: the bytes4 `0xd4362978`. -/
 theorem tupleSelector_returns (s : Evm.State) :
-    Returns p (SelTuple.body p) [] [] s (wrapped Sol.Std.std.bytes4.id (Word.ofNatModulo 0xd4362978)) s := by
+    Returns p (SelTuple.body p) [] [] s (nominalWord Sol.Std.std.bytes4.id (Word.ofNatModulo 0xd4362978)) s := by
   apply returns_of_outcome
   intro h start
   subst s

@@ -71,7 +71,7 @@ theorem transferFrom_truncated (s : Evm.State) (header : s.call.calldata.take 4 
 
 theorem approve_dirty (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
     (header : s.call.calldata.take 4 = Methods.approve.wire) (zero : Evm.callvalue s = Core.Word.zero)
-    (full : 68 ≤ s.call.calldata.length) (dirty : ¬ cleanAddress (wordAt s 4)) :
+    (full : 68 ≤ s.call.calldata.length) (dirty : ¬ AddressClean (wordAt s 4)) :
     AtRuntime s [0x7c, 0xc0, 0x4f, 0xa7] := by
   rw [← dirtyAddressSelector_bytes]
   apply certificate.revertsExact (.refl _) Sol.Main.faultCatalog (t := selectorState dirtyAddressSelector (enter s))
@@ -82,13 +82,13 @@ theorem approve_dirty (s : Evm.State) (fits : s.call.calldata.length < Core.word
   · change 68 ≤ s.call.calldata.length % Core.wordModulus
     rwa [Nat.mod_eq_of_lt fits]
   · change AddressUintDecode.shape.read s 4 = none
-    unfold cleanAddress at dirty
+    simp only [addressClean_iff] at dirty
     rw [FlatArgs.read_pair, FlatArgs.read_address, if_neg dirty]
     rfl
 
 theorem transferFrom_dirty (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
     (header : s.call.calldata.take 4 = Methods.transferFrom.wire) (zero : Evm.callvalue s = Core.Word.zero)
-    (full : 100 ≤ s.call.calldata.length) (dirty : ¬ cleanAddress (wordAt s 4) ∨ ¬ cleanAddress (wordAt s 36)) :
+    (full : 100 ≤ s.call.calldata.length) (dirty : ¬ AddressClean (wordAt s 4) ∨ ¬ AddressClean (wordAt s 36)) :
     AtRuntime s [0x7c, 0xc0, 0x4f, 0xa7] := by
   rw [← dirtyAddressSelector_bytes]
   apply certificate.revertsExact (.refl _) Sol.Main.faultCatalog (t := selectorState dirtyAddressSelector (enter s))
@@ -99,7 +99,7 @@ theorem transferFrom_dirty (s : Evm.State) (fits : s.call.calldata.length < Core
   · change 100 ≤ s.call.calldata.length % Core.wordModulus
     rwa [Nat.mod_eq_of_lt fits]
   · change AddressAddressUintDecode.shape.read s 4 = none
-    unfold cleanAddress at dirty
+    simp only [addressClean_iff] at dirty
     by_cases src : (wordAt s 4).val < 2^160
     · have dst := dirty.resolve_left (fun h => h src)
       rw [FlatArgs.read_pair, FlatArgs.read_address, if_pos src]

@@ -97,7 +97,7 @@ private theorem run_calls (s start minted funded moved : Evm.State)
       [addressValue (owner funded),addressValue (Evm.caller s),uintValue transferAmount]) ⟨cs,funded⟩ (.ok (.bool true)) moved)
     (mintedClean : AddressClean (owner minted)) (fundedClean : AddressClean (owner funded))
     (movedClean : AddressClean (owner moved)) :
-    Framed (applyFunction p Run.instantiation [] []) s (.ok (uintValue (allowanceOf moved (owner moved) (Evm.caller s))))
+    Runs (applyFunction p Run.instantiation [] []) s (.ok (uintValue (allowanceOf moved (owner moved) (Evm.caller s))))
       (hashMemory (mapSlot allowancesSlot (owner moved)) (Evm.caller s) moved) := by
   intro cs
   simp only [owner, allowanceSlot] at fund move mintedClean fundedClean movedClean
@@ -105,7 +105,7 @@ private theorem run_calls (s start minted funded moved : Evm.State)
     mintedClean, fundedClean, movedClean]
 
 theorem run_framed (s : Evm.State) (conditions : RunConditions s) :
-    Framed (applyFunction p Run.instantiation [] []) s (.ok (uintValue (runResult s))) (afterRun s) := by
+    Runs (applyFunction p Run.instantiation [] []) s (.ok (uintValue (runResult s))) (afterRun s) := by
   -- Mint's own owner read is at `initialized s`, which holds the clean constant owner.
   have initClean : AddressClean (owner (initialized s)) := by
     rw [owner, initialized, storage_other _ _ _ _ (by decide), storage_same]

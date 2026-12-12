@@ -19,7 +19,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (discharge evidenceDictionary)
+open Tactic (implEvidence evidenceDictionary)
 open Solcore.Prove.Project.Entry (field)
 
 /-- `stx` with the macro scopes erased from the identifiers rooted at a name in `names` (`h` and
@@ -38,7 +38,7 @@ laws state the terms `width` and `static` themselves and name their argument `pr
 def abiAttribsNode (label impl : Ident) (type types children width static : Term)
     (head : Bool := true) (static? : Bool := true) (leaf : Bool := false) : CommandElabM Unit := do
   elabCommand (← `(solcore_data $(field label `type) : TypeSystem.Ty := $type))
-  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence := discharge $(field impl `signature) $types $children))
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence := implEvidence $(field impl `signature) $types $children))
   elabCommand (← `(abbrev $(field label `width) : Word := $width))
   elabCommand (← `(abbrev $(field label `static) : Bool := $static))
   let (width, static) := if leaf then (width, static) else (field label `width, field label `static)
@@ -61,7 +61,7 @@ elab "solcore_abi_attribs_pair " a:ident b:ident " as " label:ident : command =>
 
 /-- A one-word type's evidence `L.member`, head width `L.width` (32) and `headSize` law `L.law`. -/
 elab "solcore_abi_word_head " impl:ident " as " label:ident : command => do
-  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence := discharge $(field impl `signature) [] []))
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence := implEvidence $(field impl `signature) [] []))
   elabCommand (← `(abbrev $(field label `width) : Word := Word.ofNatModulo 32))
   elabCommand (← `(solcore_derive $(field impl `headSize.definition) as $label
     | (proxy : Value) => [proxy] yields (.ok (.word $(field label `width))) leaving id))

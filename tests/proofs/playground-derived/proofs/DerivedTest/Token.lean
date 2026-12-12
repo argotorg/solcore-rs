@@ -14,7 +14,7 @@ premise. -/
 namespace Solcore.Prove.DerivedTest.Token
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (stringAllocation wrapped)
+open Tactic (stringAllocation nominalWord)
 
 solcore_storage_derived Sol.Main.ownable.Ownable as Own
 
@@ -128,7 +128,7 @@ include ext
 @[solcore_law] theorem topic_law (bs : Evm.Bytes) (h : Heap) :
     CallOutcome (applyFunction p Topic.instantiation [] [.string bs]) h
       (.ok (RepBytes32.encode (Evm.hashBytes bs))) h.evm := by
-  solcore_run Topic [RepBytes32.encode, wrapped]
+  solcore_run Topic [RepBytes32.encode, nominalWord]
 
 @[solcore_law] theorem emitTransfer_law (topic sender to amount : Word) (h : Heap) :
     CallOutcome (applyFunction p EmitTransfer.instantiation []

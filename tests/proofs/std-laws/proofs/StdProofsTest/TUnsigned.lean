@@ -7,18 +7,18 @@ the width, a dirty word). -/
 namespace Solcore.Prove.StdProofsTest.TUnsigned
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
-open Solcore.Prove.Tactic (discharge evidenceDictionary)
+open Solcore.Prove.Tactic (implEvidence evidenceDictionary)
 
 set_option quotPrecheck false
 local notation "U16" => TypeSystem.Ty.nominal Sol.Std.unsigned.uint16.id []
 local notation "U64" => TypeSystem.Ty.nominal Sol.Std.unsigned.uint64.id []
 local notation "U128" => TypeSystem.Ty.nominal Sol.Std.unsigned.uint128.id []
-local notation "eqU16" => discharge Sol.Std.unsigned.«impl#Eq<uint16>».signature [] []
-local notation "ordU16" => discharge Sol.Std.unsigned.«impl#Ord<uint16>».signature [] [eqU16]
-local notation "eqU64" => discharge Sol.Std.unsigned.«impl#Eq<uint64>».signature [] []
-local notation "ordU64" => discharge Sol.Std.unsigned.«impl#Ord<uint64>».signature [] [eqU64]
-local notation "eqU128" => discharge Sol.Std.unsigned.«impl#Eq<uint128>».signature [] []
-local notation "boundedU128" => discharge Sol.Std.unsigned.«impl#Bounded<uint128>».signature [] []
+local notation "eqU16" => implEvidence Sol.Std.unsigned.«impl#Eq<uint16>».signature [] []
+local notation "ordU16" => implEvidence Sol.Std.unsigned.«impl#Ord<uint16>».signature [] [eqU16]
+local notation "eqU64" => implEvidence Sol.Std.unsigned.«impl#Eq<uint64>».signature [] []
+local notation "ordU64" => implEvidence Sol.Std.unsigned.«impl#Ord<uint64>».signature [] [eqU64]
+local notation "eqU128" => implEvidence Sol.Std.unsigned.«impl#Eq<uint128>».signature [] []
+local notation "boundedU128" => implEvidence Sol.Std.unsigned.«impl#Bounded<uint128>».signature [] []
 
 -- std's generic callers run on the width's registered laws.
 solcore_derive Sol.Std.std.gt.definition as GtU16 at [U16] with evidenceDictionary [ordU16, eqU16]

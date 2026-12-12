@@ -27,7 +27,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary storageRef bound_of_at getElem_of_at set_at read_set write_set)
+open Tactic (implEvidence evidenceDictionary storageRef bound_of_at getElem_of_at set_at read_set write_set)
 open UnitABI (grow storeAt)
 
 /-! The state after `k` rounds, and what its memory holds. -/
@@ -152,8 +152,6 @@ abbrev toArrayCell (t : TypeSystem.Ty) (v : Value) : Cell := ⟨t, some v, none�
 /-! The command. -/
 
 private def part (x : Ident) (n : Name) := mkIdentFrom x (x.getId ++ n)
-private def memLaw (m : Ident) (what : String) : Ident :=
-  mkIdentFrom m (Name.mkSimple ("mem" ++ what ++ m.getId.toString ++ "_law"))
 
 syntax "solcore_to_array " ident ", " ident " at " term:max ", " term:max " using " term:max ", " term:max ", "
   term:max ", " ident " as " ident : command
@@ -164,18 +162,18 @@ elab_rules : command
     let outTy ← `((TypeSystem.Ty.constructor (.declaration Sol.Std.std.memory.id)).application
       ((TypeSystem.Ty.constructor (.declaration Sol.Std.std.DynArray.id)).application $t))
     let wordTy ← `(TypeSystem.Ty.constructor (.builtin .word))
-    let memWrite ← `(discharge Sol.Std.std.«impl#CanWrite<memref($0),$0>».signature [$t] [$td])
+    let memWrite ← `(implEvidence Sol.Std.std.«impl#CanWrite<memref($0),$0>».signature [$t] [$td])
     let panicked ← `(.error (.fault (.halted (.revert (panicBytes allocationCode)))))
     elabCommand (← `(solcore_prepare Sol.Std.std.toArray.definition as $L at [$coll, $t]
       with evidenceDictionary [$baseMember, $td]))
     elabCommand (← `(solcore_loop $L as $(part L `Loop)))
     elabCommand (← `(solcore_prepare Sol.Std.std.ridx.definition as $(part L `Ridx) at [$sliceTy, uintTy, $t]
-      with evidenceDictionary [discharge Sol.Std.std.«impl#RValueIdxAccess<(arraySlice($0),$2),$1>».signature
+      with evidenceDictionary [implEvidence Sol.Std.std.«impl#RValueIdxAccess<(arraySlice($0),$2),$1>».signature
         [$coll, $t, uintTy] [$baseMember, memTypedefUint]]))
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#Assign<$0,$1>».assign.definition as $(part L `Assign)
       at [memrefTy $t, $t] with evidenceDictionary [$memWrite]))
     elabCommand (← `(solcore_prepare Sol.Std.std.assignRef.definition as $(part L `AssignRef) at [memrefTy $t, $t]
-      with evidenceDictionary [discharge Sol.Std.std.«impl#Assign<$0,$1>».signature [memrefTy $t, $t] [$memWrite]]))
+      with evidenceDictionary [implEvidence Sol.Std.std.«impl#Assign<$0,$1>».signature [memrefTy $t, $t] [$memWrite]]))
     -- `s[i]` is the base's element `start + i`.
     elabCommand (← `(theorem $(part L `Ridx.law) {p : Program} (ext : Sol.Std.program.Extends p)
         (base : Value) (start len i : Word) (h : Heap) (v : Value) (s : Evm.State) (inside : i < len)
@@ -190,7 +188,7 @@ elab_rules : command
         (a v : Word) (h : Heap) (room : a.val + 32 ≤ wordModulus) :
         CallOutcome (applyFunction p $(part L `AssignRef.instantiation) $(part L `AssignRef.evidence)
           [memRef $t a, $enc v]) h (.ok .unit) (storeAt h.evm a.val v) := by
-      have w (cells : List Cell) := $(memLaw M "Write") ext a v ⟨cells, h.evm⟩ room
+      have w (cells : List Cell) := $(part (memArrayNames M).write `law) ext a v ⟨cells, h.evm⟩ room
       have asg (cells : List Cell) : CallOutcome (invokeBody p ($(part L `Assign.body) p) $(part L `Assign.evidence)
           [memRef $t a, $enc v]) ⟨cells, h.evm⟩ (.ok .unit) (storeAt h.evm a.val v) := by
         solcore_run $(part L `Assign):ident
@@ -240,7 +238,7 @@ elab_rules : command
           rw [holdsK.length, count, word_n]; exact less
         have room : ptr.val + 32 ≤ wordModulus := by omega
         have grown := copyPrefix_grow s ptr xs i.val extent
-        have lidx (c : List Cell) := $(memLaw M "Lidx") ext ptr i ⟨c, copyPrefix s ptr xs i.val⟩ room
+        have lidx (c : List Cell) := $(part (memArrayNames M).lidx `law) ext ptr i ⟨c, copyPrefix s ptr xs i.val⟩ room
         simp only [inside, decide_true, indexResult, indexState, if_true, grown] at lidx
         have elem := elementAt_val ptr i n.val less fits
         have roomE : (elementAt ptr i).val + 32 ≤ wordModulus := by rw [elem]; omega
@@ -283,7 +281,7 @@ in any state with the same call, copies into a new array at the free pointer. -/
         CallOutcome (applyFunction p $(part L `instantiation) $(part L `evidence) [sliceValue $coll base start n]) h
           (.ok (memArray $t (freePtr h.evm)))
           (copyPrefix (newArrayState true true n h.evm) (freePtr h.evm) xs n.val) := by
-      have new (cells : List Cell) := $(memLaw M "NewArray") ext n ⟨cells, h.evm⟩ calldata
+      have new (cells : List Cell) := $(part (memArrayNames M).new `law) ext n ⟨cells, h.evm⟩ calldata
       have ok' : decide (AddFits (freePtr h.evm) (arraySize n)) = true := decide_eq_true fits
       simp only [short, ok', decide_true, Bool.true_and, arrayResult, newArrayState, if_true] at new
       have holds := newArray_holdsPrefix n h.evm short fits
@@ -301,7 +299,7 @@ in any state with the same call, copies into a new array at the free pointer. -/
         (calldata : h.evm.call.calldata.length < wordModulus) (long : ¬ n < arrayLimit) :
         CallOutcome (applyFunction p $(part L `instantiation) $(part L `evidence) [sliceValue $coll base start n]) h
           $panicked (panicState allocationCode h.evm) := by
-      have new (cells : List Cell) := $(memLaw M "NewArray") ext n ⟨cells, h.evm⟩ calldata
+      have new (cells : List Cell) := $(part (memArrayNames M).new `law) ext n ⟨cells, h.evm⟩ calldata
       simp only [long, decide_false, Bool.false_and, arrayResult, newArrayState] at new
       solcore_run $L:ident [sliceValue]))
     elabCommand (← `(/-- A slice whose array would wrap memory's end panics with `0x41` before the loop. -/
@@ -311,7 +309,7 @@ in any state with the same call, copies into a new array at the free pointer. -/
         (wraps : ¬ AddFits (freePtr h.evm) (arraySize n)) :
         CallOutcome (applyFunction p $(part L `instantiation) $(part L `evidence) [sliceValue $coll base start n]) h
           $panicked (panicState allocationCode (grow h.evm 96)) := by
-      have new (cells : List Cell) := $(memLaw M "NewArray") ext n ⟨cells, h.evm⟩ calldata
+      have new (cells : List Cell) := $(part (memArrayNames M).new `law) ext n ⟨cells, h.evm⟩ calldata
       simp only [short, wraps, decide_true, decide_false, Bool.true_and, arrayResult, newArrayState, if_true] at new
       solcore_run $L:ident [sliceValue]))
 
@@ -319,7 +317,7 @@ in any state with the same call, copies into a new array at the free pointer. -/
 
 solcore_to_array UintCalldataSlice, UintCalldata.Lookup at UintCalldata.decoderType, uintTy
   using uintValue, memTypedefUint,
-    (discharge Sol.Std.std.«impl#RValueIdxAccess<(calldata(array($0)),$2),$1>».signature [uintTy, uintTy, uintTy]
+    (implEvidence Sol.Std.std.«impl#RValueIdxAccess<(calldata(array($0)),$2),$1>».signature [uintTy, uintTy, uintTy]
       [UintElement.member, UintCalldata.elemMember, memTypedefUint]), Uint
   as UintCalldataToArray
 end Solcore.Prove.StdLaws

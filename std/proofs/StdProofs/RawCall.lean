@@ -15,12 +15,12 @@ unregistered.
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary storageRef wrapped)
+open Tactic (implEvidence evidenceDictionary storageRef nominalWord)
 
 set_option quotPrecheck false
 local notation "refTy" => TypeSystem.Ty.nominal Sol.Std.std.memory_ref.id []
-local notation "sizeRef" => discharge Sol.Std.std.«impl#MemorySize<memory_ref>».signature [] []
-local notation "ptrRef" => discharge Sol.Std.std.«impl#MemoryPointer<memory_ref>».signature [] []
+local notation "sizeRef" => implEvidence Sol.Std.std.«impl#MemorySize<memory_ref>».signature [] []
+local notation "ptrRef" => implEvidence Sol.Std.std.«impl#MemoryPointer<memory_ref>».signature [] []
 local notation "w32" => Word.ofNatModulo 32
 local notation "bytesTy" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)
 local notation "memBytes" => storageRef Sol.Std.std.memory.id bytesTy
@@ -28,8 +28,8 @@ local notation "memBytes" => storageRef Sol.Std.std.memory.id bytesTy
 solcore_prepare Sol.Std.std.allocate_memory.definition as RawCallAlloc
 solcore_prepare Sol.Std.std.raw_call.definition as RawCallRef at [refTy] with evidenceDictionary [sizeRef, ptrRef]
 solcore_prepare Sol.Std.std.raw_call.definition as RawCallBytes at [TypeSystem.Ty.nominal Sol.Std.std.memory.id [bytesTy]]
-  with evidenceDictionary [discharge Sol.Std.std.«impl#MemorySize<memory(bytes)>».signature [] [],
-    discharge Sol.Std.std.«impl#MemoryPointer<memory(bytes)>».signature [] []]
+  with evidenceDictionary [implEvidence Sol.Std.std.«impl#MemorySize<memory(bytes)>».signature [] [],
+    implEvidence Sol.Std.std.«impl#MemoryPointer<memory(bytes)>».signature [] []]
 
 /-- The CALL `raw_call` makes: `len` bytes at `ptr` in, nothing out. -/
 def rawCallArgs (g target value ptr len : Word) : Evm.CallArgs :=

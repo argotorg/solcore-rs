@@ -28,12 +28,12 @@ example (sel w : Word) (s : Evm.State) (cells : List Cell) :
     CallOutcome (applyFunction p ArgsUint.instantiation ArgsUint.evidence [base,.unit,.unit]) h (.ok (uintValue w)) h.evm :=
   ArgsUint.wire ext _ _ _ sel w rfl
 
-example (sel addr w : Word) (ok : cleanAddress addr) (s : Evm.State) (cells : List Cell) :
+example (sel addr w : Word) (ok : AddressClean addr) (s : Evm.State) (cells : List Cell) :
     let h := heap cells s sel [addr,w]
     CallOutcome (applyFunction p ArgsAddressUint.instantiation ArgsAddressUint.evidence [base,.unit,.unit]) h
       (.ok (.product (addressValue addr) (uintValue w))) h.evm := ArgsAddressUint.wire ext _ _ _ sel addr w rfl ok
 
-example (sel a b w : Word) (ca : cleanAddress a) (cb : cleanAddress b) (s : Evm.State) (cells : List Cell) :
+example (sel a b w : Word) (ca : AddressClean a) (cb : AddressClean b) (s : Evm.State) (cells : List Cell) :
     let h := heap cells s sel [a,b,w]
     CallOutcome (applyFunction p ArgsAddressAddressUint.instantiation ArgsAddressAddressUint.evidence [base,.unit,.unit]) h
       (.ok (.product (addressValue a) (.product (addressValue b) (uintValue w)))) h.evm :=

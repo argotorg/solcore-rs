@@ -7,7 +7,7 @@ premises discharged by the leaf laws: `Generic`'s `from` and `to`, and `uint256`
 namespace Solcore.Prove.StdProofsTest.TABIGeneric
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary)
+open Tactic (implEvidence evidenceDictionary)
 
 local notation "w32" => Word.ofNatModulo 32
 
@@ -15,7 +15,7 @@ local notation "w32" => Word.ofNatModulo 32
 solcore_generic Sol.Std.dispatch.TupleValue at [addressTy] as AddressTupleValue
 solcore_data AddressTupleValue.type : TypeSystem.Ty := .nominal Sol.Std.dispatch.TupleValue.id [addressTy]
 solcore_data AddressTupleValue.member : TraitEvidence :=
-  discharge Sol.Std.dispatch.TupleValue.«impl#Generic».signature [addressTy] []
+  implEvidence Sol.Std.dispatch.TupleValue.«impl#Generic».signature [addressTy] []
 solcore_abi_attribs_generic AddressTupleValue AddressAttribs as AddressRepAttribs
 solcore_abi_encode_generic AddressTupleValue AddressAttribs AddressInto as AddressRepInto
 solcore_abi_decode_generic AddressTupleValue AddressDecode as AddressRepDecode
@@ -25,11 +25,11 @@ solcore_abi_tuple_value_decode AddressAttribs AddressDecode as TupleValueAddress
 -- A dynamic `sum<uint256, memory<string>>`, its `memory<string>` codec bodies named for the premises.
 solcore_prepare Sol.Std.std.«impl#ABIEncode<memory(string)>».encodeInto.definition as SumMemoryStringInto
 solcore_data SumMemoryStringInto.member : TraitEvidence :=
-  discharge Sol.Std.std.«impl#ABIEncode<memory(string)>».signature [] []
+  implEvidence Sol.Std.std.«impl#ABIEncode<memory(string)>».signature [] []
 solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(memory(string),$0),memory(string)>».decode.definition
   as SumMemoryStringDecode at [calldataReaderTy] with evidenceDictionary [readerMember]
 solcore_data SumMemoryStringDecode.member : TraitEvidence :=
-  discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(memory(string),$0),memory(string)>».signature [calldataReaderTy] [readerMember]
+  implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder(memory(string),$0),memory(string)>».signature [calldataReaderTy] [readerMember]
 
 solcore_abi_attribs_sum UintAttribs MemoryStringAttribs as UintMemoryStringSum
 solcore_abi_encode_sum_dynamic UintAttribs UintInto MemoryStringAttribs SumMemoryStringInto as UintMemoryStringSumInto
@@ -135,7 +135,7 @@ example (ptr off : Word) (h : Heap)
     (tagHead : (ptr.add off).val + 32 ≤ (Evm.calldatasize h.evm).val)
     (tag : Evm.calldataload (ptr.add off) h.evm ≠ Word.zero)
     (bound : (ptr.add off).val + (Word.ofNatModulo 32).val + 32 ≤ (Evm.calldatasize h.evm).val)
-    (clean : cleanAddress (wordAt h.evm ((ptr.add off).val + (Word.ofNatModulo 32).val))) :
+    (clean : AddressClean (wordAt h.evm ((ptr.add off).val + (Word.ofNatModulo 32).val))) :
     CallOutcome (invokeBody p (UintAddressSumDecode.body p) UintAddressSumDecode.evidence
         [decoderValue (sumType uintTy addressTy) ptr, .word off]) h
       (.ok (inrValue uintTy addressTy (addressValue (wordAt h.evm ((ptr.add off).val + (Word.ofNatModulo 32).val))))) h.evm :=

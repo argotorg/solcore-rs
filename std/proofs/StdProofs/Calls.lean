@@ -184,7 +184,7 @@ compares their memories, which does not finish. -/
 /-- Name a `bytes32` a body builds, as `ecrecover`'s law takes it. -/
 theorem bytes32_constructed (w : Word) :
     Value.constructed ⟨⟨Sol.Std.std.bytes32.id, 0⟩, [], [.constructor (.builtin .word)],
-      .constructor (.declaration Sol.Std.std.bytes32.id)⟩ [.word w] = wrapped Sol.Std.std.bytes32.id w := rfl
+      .constructor (.declaration Sol.Std.std.bytes32.id)⟩ [.word w] = nominalWord Sol.Std.std.bytes32.id w := rfl
 
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
@@ -192,8 +192,8 @@ include ext
 
 /-- `ecrecover` from a state whose free pointer has 128 bytes above it. -/
 theorem ecrecover_fits (digest v r sig : Word) (h : Heap) (fits : (freePtr h.evm).val + 128 ≤ wordModulus) :
-    CallOutcome (applyFunction p Ecrecover.instantiation [] [wrapped Sol.Std.std.bytes32.id digest,
-      uintValue v, wrapped Sol.Std.std.bytes32.id r, wrapped Sol.Std.std.bytes32.id sig]) h
+    CallOutcome (applyFunction p Ecrecover.instantiation [] [nominalWord Sol.Std.std.bytes32.id digest,
+      uintValue v, nominalWord Sol.Std.std.bytes32.id r, nominalWord Sol.Std.std.bytes32.id sig]) h
       (ecrecoverResult digest v r sig h.evm) (ecrecoverState digest v r sig h.evm) := by
   solcore_mstore_laws ext at (freePtr h.evm) [0, 32, 64, 96]
   have call (g : Word) (h' : Heap) := staticcall_law ext g ecrecoverAddress (freePtr h.evm) (Word.ofNatModulo 128)
@@ -230,8 +230,8 @@ theorem ecrecover_fits (digest v r sig : Word) (h : Heap) (fits : (freePtr h.evm
 /-- The run's form of `ecrecover_fits`, from a method's `FreeMemory` premise. -/
 @[solcore_law] theorem ecrecover_law (digest v r sig : Word) (h : Heap) {t : Evm.State} {c n : Nat}
     [Allocated h.evm t c] [FreeMemory t n] (room : c + 128 ≤ n) :
-    CallOutcome (applyFunction p Ecrecover.instantiation [] [wrapped Sol.Std.std.bytes32.id digest,
-      uintValue v, wrapped Sol.Std.std.bytes32.id r, wrapped Sol.Std.std.bytes32.id sig]) h
+    CallOutcome (applyFunction p Ecrecover.instantiation [] [nominalWord Sol.Std.std.bytes32.id digest,
+      uintValue v, nominalWord Sol.Std.std.bytes32.id r, nominalWord Sol.Std.std.bytes32.id sig]) h
       (ecrecoverResult digest v r sig h.evm) (ecrecoverState digest v r sig h.evm) :=
   ecrecover_fits ext digest v r sig h (freePtr_room 128 h.evm t c n room)
 end

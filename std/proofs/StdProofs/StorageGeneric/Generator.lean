@@ -188,9 +188,9 @@ private partial def children (base label : Ident) (store : Bool) : Shape → Com
 private partial def evidence (base label : Ident) (store : Bool) (s : Shape) : CommandElabM Term := do
   let sig := mkIdent (implOf store s ++ `signature)
   match s with
-  | .leaf .. => `(discharge $sig [] [])
-  | .pair _ _ a b | .sum _ _ a b => `(discharge $sig [$(a.ty), $(b.ty)] [$(← children base label store s),*])
-  | .data _ _ _ args .. => `(discharge $sig [$(← args.mapM loadedSyntax),*] [$(← children base label store s),*])
+  | .leaf .. => `(implEvidence $sig [] [])
+  | .pair _ _ a b | .sum _ _ a b => `(implEvidence $sig [$(a.ty), $(b.ty)] [$(← children base label store s),*])
+  | .data _ _ _ args .. => `(implEvidence $sig [$(← args.mapM loadedSyntax),*] [$(← children base label store s),*])
 end
 
 /-! ## Values
@@ -456,7 +456,7 @@ private partial def prepareNode (base label : Ident) (s : Shape) (done : Array E
   let writeImpl := implOf false s
   let storeKids ← children base label true s
   let writeKids ← children base label false s
-  let writeEv ← `(discharge $(mkIdent (writeImpl ++ `signature)) $types [$writeKids,*])
+  let writeEv ← `(implEvidence $(mkIdent (writeImpl ++ `signature)) $types [$writeKids,*])
   let load := field label `Load
   let write := field label `Write
   let store := field label `Store
@@ -663,8 +663,8 @@ private partial def typeEvidenceOf (base label : Ident) (s : Shape) : CommandEla
   let some impl := typeImplOf? s | throwError "no StorageType impl at{indentExpr s.type}"
   let sig := mkIdent (impl ++ `signature)
   match s with
-  | .pair _ _ a b | .sum _ _ a b => `(discharge $sig [$(a.ty), $(b.ty)] [$(← typeChildren base label s),*])
-  | _ => `(discharge $sig [] [])
+  | .pair _ _ a b | .sum _ _ a b => `(implEvidence $sig [$(a.ty), $(b.ty)] [$(← typeChildren base label s),*])
+  | _ => `(implEvidence $sig [] [])
 end
 
 /-- Prepare and prove a `StorageType` node after its children. -/
@@ -731,7 +731,7 @@ elab_rules : command
     let repEv ← typeEvidenceOf base (field name `Rep) s
     let T ← loadedSyntax e
     let R := s.ty
-    let genericEv ← `(discharge $(mkIdent (adt ++ `«impl#Generic» ++ `signature)) [$(← args.mapM loadedSyntax),*] [])
+    let genericEv ← `(implEvidence $(mkIdent (adt ++ `«impl#Generic» ++ `signature)) [$(← args.mapM loadedSyntax),*] [])
     let storeG := field name `StoreGeneric
     let loadG := field name `LoadGeneric
     elabCommand (← `(solcore_prepare Sol.Std.StorageGeneric.storeGeneric.definition as $storeG in $base

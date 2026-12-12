@@ -159,7 +159,7 @@ elab_rules : command
     law "Eq" (← `(∀ (a b : Word) (h : Heap), CallOutcome (invokeBody p ($(body (L "Eq")) p) [] [$v a, $v b]) h
         (.ok (.bool (decide (a = b)))) h.evm))
       (← `(tacticSeq| intro a b h; solcore_run $(L "Eq"):ident))
-    let eqMember ← `(discharge $(suffixed (w.impl s!"Eq<{t}>") "signature") [] [])
+    let eqMember ← `(implEvidence $(suffixed (w.impl s!"Eq<{t}>") "signature") [] [])
     elabCommand (← `(solcore_prepare $(w.method s!"Ord<{t}>" "gt") as $(L "Gt")
       with evidenceDictionary [$eqMember, $eqMember]))
     law "Gt" (← `(∀ (a b : Word) (h : Heap),

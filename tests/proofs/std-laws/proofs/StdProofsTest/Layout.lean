@@ -8,7 +8,7 @@ import StdProofs.Storage
 namespace Solcore.Prove.StdProofsTest.Layout
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
-open Solcore.Prove.Tactic (discharge evidenceDictionary)
+open Solcore.Prove.Tactic (implEvidence evidenceDictionary)
 
 solcore_size_leaf Sol.Std.signed.«impl#StorageSize<int8>» : 1 as SignedByteSize
 
@@ -28,7 +28,7 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (base key : Word) (h : H
       (.ok (storedAt .word (mapSlot base key))) (hashMemory base key h.evm) := WordMap.Index.law ext base key h
 
 solcore_derive Sol.Std.std.ne.definition as NeWord at [.word]
-  with evidenceDictionary [discharge Sol.Std.std.«impl#Eq<word>».signature [] []]
+  with evidenceDictionary [implEvidence Sol.Std.std.«impl#Eq<word>».signature [] []]
   | (a b : Word) => [.word a, .word b] yields (.ok (.bool (decide (a ≠ b)))) leaving id
 
 solcore_pair_order wordOrder uintOrder as WordAndUint

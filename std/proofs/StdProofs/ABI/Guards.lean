@@ -8,7 +8,7 @@ selector's revert data and state here are `Conversion`'s `errorBytes` and `error
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (wrapped)
+open Tactic (nominalWord)
 
 solcore_prepare Sol.Std.opcodes.callvalue.definition as OpCallvalue
 solcore_prepare Sol.Std.dispatch.«impl#MethodLevelCallvalueCheck<NonPayable>».checkCallvalue.definition as Nonpayable
@@ -46,7 +46,7 @@ include ext
 omit ext in
 theorem error_constructed (k : Word) : Value.constructed
     ⟨⟨Sol.Std.std.Error.id, 0⟩, [], [.constructor (.builtin .word)], .constructor (.declaration Sol.Std.std.Error.id)⟩
-    [.word k] = wrapped Sol.Std.std.Error.id k := rfl
+    [.word k] = nominalWord Sol.Std.std.Error.id k := rfl
 
 @[solcore_law] theorem nonpayable_zero (proxy : Value) (h : Heap) (zero : Evm.callvalue h.evm = Word.zero) :
     CallOutcome (invokeBody p (Nonpayable.body p) [] [proxy]) h (.ok .unit) h.evm := by

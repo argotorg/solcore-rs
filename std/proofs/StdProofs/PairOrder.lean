@@ -6,7 +6,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Meta Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (discharge evidenceDictionary)
+open Tactic (implEvidence evidenceDictionary)
 
 /-- Runtime encoding and pure observations of a component's chosen Eq and Ord methods. -/
 structure OrderView (α : Type) where
@@ -18,9 +18,9 @@ structure OrderView (α : Type) where
 
 private def wordOrderView (encode : Word → Value) (eqSig ordSig : ProgramImplementationSignature) :
     OrderView Word :=
-  let eqMem := discharge eqSig [] []
+  let eqMem := implEvidence eqSig [] []
   ⟨encode, fun a b => decide (a = b), fun a b => decide (a > b),
-    eqMem, discharge ordSig [] [eqMem]⟩
+    eqMem, implEvidence ordSig [] [eqMem]⟩
 
 solcore_data wordOrder : OrderView Word := wordOrderView Value.word
   Sol.Std.std.«impl#Eq<word>».signature Sol.Std.std.«impl#Ord<word>».signature
@@ -44,7 +44,7 @@ elab_rules : command
     let eqA ← `(OrderView.eqMember $a)
     let eqB ← `(OrderView.eqMember $b)
     let types ← `([($eqA).goal.subject, ($eqB).goal.subject])
-    let pair ← `(discharge Sol.Std.std.«impl#Eq<($0,$1)>».signature $types [$eqA, $eqB])
+    let pair ← `(implEvidence Sol.Std.std.«impl#Eq<($0,$1)>».signature $types [$eqA, $eqB])
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#Ord<($0,$1)>».gt.definition as $name in $base at $types
       with evidenceDictionary [$pair, OrderView.ordMember $a, OrderView.ordMember $b, $eqA, $eqB, $pair]))
     let body := mkIdent (name.getId ++ `body)

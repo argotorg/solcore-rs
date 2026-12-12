@@ -7,7 +7,7 @@ solcore-lean's `Tactic/Test/TerminalTransfer.lean`). -/
 namespace Solcore.Prove.StdProofsTest.TerminalTransfer
 open StdLaws SourceSemantics Dynamic Eval Determinism
 open Core (Word)
-open Solcore.Prove.Tactic (wrapped)
+open Solcore.Prove.Tactic (nominalWord)
 local instance terminalTransferAdmission : FormAdmission := .withFaults
 
 solcore_prepare Sol.Main.minierc20.caller.definition as Caller
@@ -23,7 +23,7 @@ is always clean (`caller_clean`). -/
     CallOutcome (applyFunction p Caller.instantiation [] []) h
       (.ok (addressValue (Evm.caller h.evm))) h.evm := by
   have clean := caller_clean h.evm
-  solcore_opcode Caller fuel 0 [wrapped, guardedResult, guardedState, AddressClean, clean]
+  solcore_opcode Caller fuel 0 [nominalWord, guardedResult, guardedState, AddressClean, clean]
 
 private theorem storeMessage (msg : Word) (s : Evm.State) :
     Evm.mstore Word.zero msg s = .next none (messageState msg s) := rfl

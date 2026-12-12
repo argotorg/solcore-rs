@@ -8,7 +8,7 @@ hold a clean address. The model's caller always is one (`caller_clean`). -/
 namespace Solcore.Prove.StdProofsTest.Ownable
 open StdLaws SourceSemantics Dynamic Eval StdProofsTest.SecondContract
 open Core (Word)
-open Solcore.Prove.Tactic (wrapped)
+open Solcore.Prove.Tactic (nominalWord)
 
 solcore_prepare Sol.Main.ownable.Ownable.contract["changeOwner"] as ChangeOwner
 solcore_prepare Sol.Main.ownable.caller.definition as Caller
@@ -22,7 +22,7 @@ is always clean (`caller_clean`). -/
 private theorem caller_law (h : Heap) : CallOutcome (applyFunction p Caller.instantiation [] []) h
     (.ok (addressValue (Evm.caller h.evm))) h.evm := by
   have clean := caller_clean h.evm
-  solcore_opcode Caller fuel 0 [wrapped, guardedResult, guardedState, AddressClean, clean]
+  solcore_opcode Caller fuel 0 [nominalWord, guardedResult, guardedState, AddressClean, clean]
 
 theorem changeOwner_framed (next : Word) (h : Heap) (owner : Evm.caller h.evm = h.evm.storage ownerSlot) :
     CallOutcome (applyFunction p ChangeOwner.instantiation [] [addressValue next]) h (.ok .unit)
@@ -56,7 +56,7 @@ example (s : Evm.State) (clean : AddressClean (s.storage ownerSlot))
 
 example (next : Word) (s : Evm.State) (owner : Evm.caller s = s.storage ownerSlot)
     (wire : s.call.calldata = callBytes Token.Methods.changeOwner.word [next])
-    (zero : Evm.callvalue s = Word.zero) (clean : cleanAddress next) :
+    (zero : Evm.callvalue s = Word.zero) (clean : AddressClean next) :
     AtRuntime s [] (unitEncoded (Evm.sstore ownerSlot next (entryMemory s))) :=
   changeOwner_entry next s owner wire zero clean
 
@@ -69,7 +69,7 @@ example (s : Evm.State) (clean : AddressClean (s.storage ownerSlot))
 
 example (next : Word) (s : Evm.State) (owner : Evm.caller s = s.storage ownerSlot)
     (wire : s.call.calldata = callBytes Token.Methods.changeOwner.word [next])
-    (zero : Evm.callvalue s = Word.zero) (arg : cleanAddress next) :
+    (zero : Evm.callvalue s = Word.zero) (arg : AddressClean next) :
     AtRuntime s [] (unitEncoded (Evm.sstore ownerSlot next (entryMemory s))) := by
   solcore_entry_apply Token["changeOwner"] using changeOwner_returns
 

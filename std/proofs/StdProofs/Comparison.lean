@@ -11,11 +11,11 @@ open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
 set_option quotPrecheck false
-local notation "eqUint" => discharge Sol.Std.std.«impl#Eq<uint256>».signature [] []
-local notation "ordUint" => discharge Sol.Std.std.«impl#Ord<uint256>».signature [] [eqUint]
-local notation "eqWord" => discharge Sol.Std.std.«impl#Eq<word>».signature [] []
-local notation "ordWord" => discharge Sol.Std.std.«impl#Ord<word>».signature [] [eqWord]
-local notation "eqAddress" => discharge Sol.Std.std.«impl#Eq<address>».signature [] []
+local notation "eqUint" => implEvidence Sol.Std.std.«impl#Eq<uint256>».signature [] []
+local notation "ordUint" => implEvidence Sol.Std.std.«impl#Ord<uint256>».signature [] [eqUint]
+local notation "eqWord" => implEvidence Sol.Std.std.«impl#Eq<word>».signature [] []
+local notation "ordWord" => implEvidence Sol.Std.std.«impl#Ord<word>».signature [] [eqWord]
+local notation "eqAddress" => implEvidence Sol.Std.std.«impl#Eq<address>».signature [] []
 
 solcore_prepare Sol.Std.std.ge.definition as Ge at [uintTy]
   with evidenceDictionary [ordUint, eqUint]

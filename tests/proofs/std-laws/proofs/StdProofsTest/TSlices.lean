@@ -9,8 +9,8 @@ open Core (Word wordModulus)
 
 -- The command runs at another base: a calldata array of `address`.
 solcore_slices AddressCalldata.decoderType => addressTy
-  length (Tactic.discharge Sol.Std.std.«impl#Length<calldata(array($0))>».signature [addressTy] []) AddressCalldataArray.Length
-  lookup (Tactic.discharge Sol.Std.std.«impl#RValueIdxAccess<(calldata(array($0)),$2),$1>».signature [addressTy, addressTy, uintTy]
+  length (Tactic.implEvidence Sol.Std.std.«impl#Length<calldata(array($0))>».signature [addressTy] []) AddressCalldataArray.Length
+  lookup (Tactic.implEvidence Sol.Std.std.«impl#RValueIdxAccess<(calldata(array($0)),$2),$1>».signature [addressTy, addressTy, uintTy]
     [AddressElement.member, AddressCalldata.elemMember, memTypedefUint]) AddressCalldata.Lookup as AddressCalldataSlice
 
 variable {p : Program} (ext : Sol.Std.program.Extends p)

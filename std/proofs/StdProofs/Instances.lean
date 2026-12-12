@@ -59,7 +59,7 @@ structure Layout where
   slots : Nat
 
 private def leaf (impl : ProgramImplementationSignature) (slots : Nat) : Layout :=
-  ⟨impl.head.subject, discharge impl [] [], slots⟩
+  ⟨impl.head.subject, implEvidence impl [] [], slots⟩
 
 solcore_data SizeUnit.layout : Layout := leaf Sol.Std.std.«impl#StorageSize<()>».signature 0
 solcore_data SizeWord.layout : Layout := leaf Sol.Std.std.«impl#StorageSize<word>».signature 1
@@ -67,7 +67,7 @@ solcore_data SizeAddress.layout : Layout := leaf Sol.Std.std.«impl#StorageSize<
 solcore_data SizeUint.layout : Layout := leaf Sol.Std.std.«impl#StorageSize<uint256>».signature 1
 solcore_data SizeBool.layout : Layout :=
   let bool := TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.bool)
-  ⟨bool, discharge Sol.Std.std.«impl#StorageSize<$0>».signature [bool] [], 1⟩
+  ⟨bool, implEvidence Sol.Std.std.«impl#StorageSize<$0>».signature [bool] [], 1⟩
 
 /-- std's leaf layouts above: `Layout.lean`'s `layoutFor` takes one of these for a type it
 matches before it prepares a size. -/
@@ -85,7 +85,7 @@ def sizeInstance (name sig base : Ident) (types children slots : Term) (mapping 
   let law := field name `law
   elabCommand (← `(solcore_prepare $method as $name in $base at $types with evidenceDictionary $children))
   elabCommand (← `(solcore_data $layout : Layout :=
-    let ev := discharge $signature $types $children
+    let ev := implEvidence $signature $types $children
     ⟨ev.goal.subject, ev, $slots⟩))
   -- Quote the magnitude so the simp index is independent of the names of child layouts.
   let n ← liftTermElabM do
@@ -160,7 +160,7 @@ elab_rules : command
           solcore_run $lookup:ident))
     elabCommand (← `(solcore_prepare Sol.Std.std.lidx.definition as $index in $base
       at [TypeSystem.Ty.nominal Sol.Std.std.storage.id [$map], $k, TypeSystem.Ty.nominal Sol.Std.std.storage.id [$v]]
-      with evidenceDictionary [discharge $sig [$k, $v] [$rep]]))
+      with evidenceDictionary [implEvidence $sig [$k, $v] [$rep]]))
     let inst := field index `instantiation
     let ev := field index `evidence
     let law := field index `law

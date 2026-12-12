@@ -34,7 +34,7 @@ theorem memoryRef_fold (a b : Word) :
       TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.memory_ref.id)⟩
       [.word a, .word b] = memoryRef a b := rfl
 -- `empty(size)`: `size` zero bytes.
-solcore_data emptyArea : Word → Value := wrapped Sol.Std.std.empty.id
+solcore_data emptyArea : Word → Value := nominalWord Sol.Std.std.empty.id
 
 local notation "memBytes" => storageRef Sol.Std.std.memory.id bytesTy
 
@@ -56,11 +56,11 @@ solcore_prepare Sol.Std.std.«impl#MemoryEncode<empty>».encodeInto.definition a
 solcore_data memoryRefTy : TypeSystem.Ty := .nominal Sol.Std.std.memory_ref.id []
 solcore_data memBytesTy : TypeSystem.Ty := .nominal Sol.Std.std.memory.id [bytesTy]
 -- The `MemorySize`, `MemoryPointer` and `MemoryEncode` evidence of `memory_ref` and `memory(bytes)`.
-solcore_data refSize : TraitEvidence := discharge Sol.Std.std.«impl#MemorySize<memory_ref>».signature [] []
-solcore_data refPointer : TraitEvidence := discharge Sol.Std.std.«impl#MemoryPointer<memory_ref>».signature [] []
-solcore_data refEncode : TraitEvidence := discharge Sol.Std.std.«impl#MemoryEncode<memory_ref>».signature [] []
-solcore_data bytesSize : TraitEvidence := discharge Sol.Std.std.«impl#MemorySize<memory(bytes)>».signature [] []
-solcore_data bytesPointer : TraitEvidence := discharge Sol.Std.std.«impl#MemoryPointer<memory(bytes)>».signature [] []
+solcore_data refSize : TraitEvidence := implEvidence Sol.Std.std.«impl#MemorySize<memory_ref>».signature [] []
+solcore_data refPointer : TraitEvidence := implEvidence Sol.Std.std.«impl#MemoryPointer<memory_ref>».signature [] []
+solcore_data refEncode : TraitEvidence := implEvidence Sol.Std.std.«impl#MemoryEncode<memory_ref>».signature [] []
+solcore_data bytesSize : TraitEvidence := implEvidence Sol.Std.std.«impl#MemorySize<memory(bytes)>».signature [] []
+solcore_data bytesPointer : TraitEvidence := implEvidence Sol.Std.std.«impl#MemoryPointer<memory(bytes)>».signature [] []
 
 solcore_prepare Sol.Std.std.slice_.definition as MemSliceRef at [memoryRefTy]
   with evidenceDictionary [refSize, refPointer]
@@ -248,14 +248,14 @@ theorem memMcopy_copies (d o n : Word) (h : Heap) (fits : max d.val o.val + n.va
 /-- `empty(size)` takes `size` bytes. -/
 @[solcore_law] theorem memEmptyLen_law (size : Word) (h : Heap) :
     CallOutcome (invokeBody p (MemEmptyLen.body p) [] [emptyArea size]) h (.ok (.word size)) h.evm := by
-  solcore_run MemEmptyLen [emptyArea, wrapped]
+  solcore_run MemEmptyLen [emptyArea, nominalWord]
 
 /-- Encoding `empty(size)` writes `size` zeros at the target. -/
 @[solcore_law] theorem memEmptyEncode_law (size target : Word) (h : Heap)
     (short : h.evm.call.calldata.length < wordModulus) (fits : target.val + size.val ≤ wordModulus) :
     CallOutcome (invokeBody p (MemEmptyEncode.body p) [] [emptyArea size, .word target]) h
       (.ok .unit) (zeroFill h.evm target.val size.val) := by
-  solcore_run MemEmptyEncode [emptyArea, wrapped]
+  solcore_run MemEmptyEncode [emptyArea, nominalWord]
 
 /-- `slice_(memory_ref(ptr, len), start)` drops the first `start` bytes; past `len` it fails with
 `OutOfBounds()`. -/

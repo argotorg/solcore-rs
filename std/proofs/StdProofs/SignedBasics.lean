@@ -174,7 +174,7 @@ end
 
 /-! `int256`, a word with no check: its constructor, `Typedef.abs` and `Typedef.rep`. -/
 
-solcore_data int256Value : Word → Value := wrapped Sol.Std.signed.int256.id
+solcore_data int256Value : Word → Value := nominalWord Sol.Std.signed.int256.id
 solcore_prepare Sol.Std.signed.int256.function.definition as I256Of
 solcore_word_rep Sol.Std.signed.«impl#Typedef<int256,word>» as RepInt256 using int256Value
 solcore_prepare Sol.Std.signed.«impl#Typedef<int256,word>».abs.definition as Int256Abs
@@ -186,7 +186,7 @@ include ext
 /-- `int256(w)` checks nothing: every word is an `int256`. -/
 @[solcore_law] theorem i256Of_law (w : Word) (h : Heap) :
     CallOutcome (applyFunction p I256Of.instantiation [] [.word w]) h (.ok (int256Value w)) h.evm := by
-  solcore_run I256Of [int256Value, wrapped]
+  solcore_run I256Of [int256Value, nominalWord]
 
 @[solcore_law] theorem int256Abs_law (w : Word) (h : Heap) :
     CallOutcome (invokeBody p (Int256Abs.body p) [] [.word w]) h (.ok (int256Value w)) h.evm := by

@@ -74,7 +74,7 @@ private abbrev wordCell (x : Word) : Cell := ⟨.word, some (.word x), none⟩
 
 /-- `solcore_memory_nested_array T at t` prepares `newNestedArray` at `t` as `MemNestedT`, names
 its loop `MemNestedT.Loop`, and proves the loop's law `MemNestedT.Loop.law` and the body's law
-`memNestedT_law`. `t` is written as the explicit type application the array laws use. -/
+`MemNestedT.law`. `t` is written as the explicit type application the array laws use. -/
 syntax "solcore_memory_nested_array " ident " at " term : command
 
 elab_rules : command
@@ -82,7 +82,7 @@ elab_rules : command
     let body := mkIdentFrom tag (Name.mkSimple ("MemNested" ++ tag.getId.toString))
     let loop := mkIdentFrom tag (body.getId ++ `Loop)
     let loopLaw := mkIdentFrom tag (loop.getId ++ `law)
-    let law := mkIdentFrom tag (Name.mkSimple ("memNested" ++ tag.getId.toString ++ "_law"))
+    let law := mkIdentFrom tag (body.getId ++ `law)
     let part (x : Ident) (s : Name) := mkIdentFrom x (x.getId ++ s)
     elabCommand (← `(solcore_prepare Sol.Std.std.newNestedArray.definition as $body at [$t]))
     elabCommand (← `(solcore_loop $body:ident as $loop:ident))

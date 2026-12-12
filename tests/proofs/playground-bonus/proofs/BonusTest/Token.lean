@@ -15,7 +15,7 @@ and `FreeMemory s n` is the only memory premise, `n` the bytes the path's messag
 namespace Solcore.Prove.BonusTest.Token
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (stringAllocation wrapped discharge evidenceDictionary)
+open Tactic (stringAllocation nominalWord implEvidence evidenceDictionary)
 open Evm.StringMemory (slots)
 open Sol.Main.hooks
 
@@ -35,8 +35,8 @@ local notation "MTy" =>
   TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Main.hooks.MaxTransfer.id)
 local notation "BTy" =>
   TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Main.hooks.Blocked.id)
-local notation "maxHook" => discharge Sol.Main.hooks.«impl#TransferHook<MaxTransfer>».signature [] []
-local notation "blockedHook" => discharge Sol.Main.hooks.«impl#TransferHook<Blocked>».signature [] []
+local notation "maxHook" => implEvidence Sol.Main.hooks.«impl#TransferHook<MaxTransfer>».signature [] []
+local notation "blockedHook" => implEvidence Sol.Main.hooks.«impl#TransferHook<Blocked>».signature [] []
 
 solcore_prepare Sol.Main.hooks.«impl#TransferHook<MaxTransfer>».check.definition as CheckMax
 solcore_prepare Sol.Main.hooks.«impl#TransferHook<Blocked>».check.definition as CheckBlocked
@@ -299,7 +299,7 @@ state `t`, `c` bytes below it. -/
 @[solcore_law] theorem topic_law (bs : Evm.Bytes) (h : Heap) :
     CallOutcome (applyFunction p Topic.instantiation [] [.string bs]) h
       (.ok (RepBytes32.encode (Evm.hashBytes bs))) h.evm := by
-  solcore_run Topic [RepBytes32.encode, wrapped]
+  solcore_run Topic [RepBytes32.encode, nominalWord]
 
 @[solcore_law] theorem emitTransfer_law (topic sender to amount : Word) (h : Heap) :
     CallOutcome (applyFunction p EmitTransfer.instantiation []

@@ -11,8 +11,8 @@ namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
-solcore_data addressValue : Word → Value := wrapped Sol.Std.std.address.id
-solcore_data uintValue : Word → Value := wrapped Sol.Std.std.uint256.id
+solcore_data addressValue : Word → Value := nominalWord Sol.Std.std.address.id
+solcore_data uintValue : Word → Value := nominalWord Sol.Std.std.uint256.id
 
 /-- Name constructor expressions when a callee law takes a wrapped value. -/
 @[solcore_constructed] theorem address_constructed (w : Word) :

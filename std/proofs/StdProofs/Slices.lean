@@ -15,7 +15,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary wrapped storageRef)
+open Tactic (implEvidence evidenceDictionary nominalWord storageRef)
 open Project.Entry (field)
 
 -- `arraySlice(base, start, len)` over a collection of type `coll`.
@@ -120,8 +120,8 @@ elab_rules : command
 /-! A calldata array of `uint256`. -/
 
 solcore_slices UintCalldata.decoderType => uintTy
-  length (discharge Sol.Std.std.«impl#Length<calldata(array($0))>».signature [uintTy] []) UintCalldataArray.Length
-  lookup (discharge Sol.Std.std.«impl#RValueIdxAccess<(calldata(array($0)),$2),$1>».signature [uintTy, uintTy, uintTy]
+  length (implEvidence Sol.Std.std.«impl#Length<calldata(array($0))>».signature [uintTy] []) UintCalldataArray.Length
+  lookup (implEvidence Sol.Std.std.«impl#RValueIdxAccess<(calldata(array($0)),$2),$1>».signature [uintTy, uintTy, uintTy]
     [UintElement.member, UintCalldata.elemMember, RepUint.member]) UintCalldata.Lookup
   as UintCalldataSlice
 end Solcore.Prove.StdLaws

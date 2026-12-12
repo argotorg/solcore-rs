@@ -6,7 +6,7 @@ hashes and of `raw_call`, at arguments a caller writes. -/
 namespace Solcore.Prove.StdProofsTest.TOpcodes
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
-open Solcore.Prove.Tactic (wrapped storageRef)
+open Solcore.Prove.Tactic (nominalWord storageRef)
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
@@ -68,7 +68,7 @@ example (x y : Word) (h : Heap) :
 /-- keccak256 of an empty `memory_ref` is the hash of no bytes, wherever it points. -/
 example (ptr : Word) (h : Heap) :
     CallOutcome (applyFunction p KeccakRef.instantiation KeccakRef.evidence [memoryRefValue ptr Word.zero]) h
-      (.ok (wrapped Sol.Std.std.bytes32.id (Evm.hashBytes []))) (UnitABI.grow h.evm 0) := by
+      (.ok (nominalWord Sol.Std.std.bytes32.id (Evm.hashBytes []))) (UnitABI.grow h.evm 0) := by
   have law := keccak_ref_law ext ptr Word.zero h (by have := ptr.isLt; exact Nat.le_of_lt this)
   rw [show (Word.zero : Word).val = 0 from rfl, Evm.readBytes_zero,
     show Evm.rangeEnd ptr.val 0 = 0 from if_pos rfl] at law
@@ -76,9 +76,9 @@ example (ptr : Word) (h : Heap) :
 
 /-- The EIP-712 domain separator, from a free pointer with 160 bytes above it. -/
 example (name version chainId contract : Word) (h : Heap) (fits : (freePtr h.evm).val + 160 ≤ wordModulus) :
-    CallOutcome (applyFunction p Eip712Domain.instantiation [] [wrapped Sol.Std.std.bytes32.id name,
-      wrapped Sol.Std.std.bytes32.id version, uintValue chainId, addressValue contract]) h
-      (.ok (wrapped Sol.Std.std.bytes32.id (domainSeparator name version chainId contract)))
+    CallOutcome (applyFunction p Eip712Domain.instantiation [] [nominalWord Sol.Std.std.bytes32.id name,
+      nominalWord Sol.Std.std.bytes32.id version, uintValue chainId, addressValue contract]) h
+      (.ok (nominalWord Sol.Std.std.bytes32.id (domainSeparator name version chainId contract)))
       (domainState name version chainId contract h.evm) :=
   eip712DomainSeparator_fits ext name version chainId contract h fits
 /-- `raw_call` with a `memory_ref` payload gives whether the outside's reply word is not zero, and

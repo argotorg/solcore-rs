@@ -11,14 +11,14 @@ it there, with the pair's encoder (`solcore_abi_encode_pair`) as `rep`'s encoder
 namespace Solcore.Prove.E2ETest.GenericProduct
 open StdLaws SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
-open Tactic (discharge)
+open Tactic (implEvidence)
 
 solcore_prepare Sol.Main.generic_product.GenericProduct.contract["encodeX"] as EncodeX
 solcore_prepare Sol.Main.generic_product.GenericProduct.contract["encodeY"] as EncodeY
 
 solcore_data PointGeneric.type : TypeSystem.Ty := .constructor (.declaration Sol.Main.generic_product.Point.id)
 solcore_data PointGeneric.member : TraitEvidence :=
-  discharge Sol.Main.generic_product.«impl#Generic<Point,(uint256,uint256)>».signature [] []
+  implEvidence Sol.Main.generic_product.«impl#Generic<Point,(uint256,uint256)>».signature [] []
 solcore_prepare Sol.Main.generic_product.«impl#Generic<Point,(uint256,uint256)>».from.definition as PointGeneric.From
 
 /-- `Point(a, b)`. -/

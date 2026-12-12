@@ -23,7 +23,7 @@ solcore_abi_decode_pair UintDecode UintDecode using UintAttribs as UintPairDecod
 solcore_abi_decode_tuple UintPairDecode from UintPairAttribs as UintPairTupleDecode
 solcore_abi_tuple_value_decode UintPairAttribs UintPairDecode as UintPairValueDecode
 solcore_data UintPairValueDecode.member : TraitEvidence :=
-  discharge Sol.Std.dispatch.«impl#ABIDecode<ABIDecoder(TupleValue($0),$1),TupleValue($0)>».signature
+  implEvidence Sol.Std.dispatch.«impl#ABIDecode<ABIDecoder(TupleValue($0),$1),TupleValue($0)>».signature
     [UintPairAttribs.type, calldataReaderTy] [readerMember, UintPairAttribs.member, UintPairDecode.member]
 /-- The wire width the truncated-calldata law checks: two words. -/
 abbrev UintPairValueDecode.shape := UintPairDecode.shape

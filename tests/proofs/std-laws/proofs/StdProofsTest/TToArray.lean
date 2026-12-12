@@ -12,7 +12,7 @@ open UnitABI (grow storeAt)
 -- The command run in a project, at the same types as std's instance.
 solcore_to_array UintCalldataSlice, UintCalldata.Lookup at UintCalldata.decoderType, uintTy
   using uintValue, memTypedefUint,
-    (Tactic.discharge Sol.Std.std.«impl#RValueIdxAccess<(calldata(array($0)),$2),$1>».signature
+    (Tactic.implEvidence Sol.Std.std.«impl#RValueIdxAccess<(calldata(array($0)),$2),$1>».signature
       [uintTy, uintTy, uintTy] [UintElement.member, UintCalldata.elemMember, memTypedefUint]), Uint
   as ProjectToArray
 

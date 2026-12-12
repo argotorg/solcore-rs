@@ -19,7 +19,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (discharge evidenceDictionary)
+open Tactic (implEvidence evidenceDictionary)
 open Solcore.Prove.Project.Entry (field)
 
 /-- `ABIAttribs<DynArray<t>>`: one offset word, never static. -/
@@ -80,7 +80,7 @@ elab "solcore_abi_attribs_tuple_value " a:ident " using " tuple:ident " as " lab
 head width; `L.Head.law` gives `headSize`. -/
 private def elementNode (label impl : Ident) (type types children width : Term) : CommandElabM Unit := do
   elabCommand (← `(solcore_data $(field label `type) : TypeSystem.Ty := $type))
-  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence := discharge $(field impl `signature) $types $children))
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence := implEvidence $(field impl `signature) $types $children))
   elabCommand (← `(abbrev $(field label `width) : Word := $width))
   elabCommand (← `(solcore_derive $(field impl `headSize.definition) as $(field label `Head) at $types
     with evidenceDictionary $children
@@ -152,10 +152,10 @@ solcore_abi_attribs_array (abiBytesTy) as BytesArrayAttribs
 
 /-! std's default `ABIAttribs<t>` at the types that take it: `word`, `byte`, `bytes4`, `bytes32`. -/
 
-solcore_abi_attribs_word .word using discharge Sol.Std.std.«impl#Typedef<$0,$0>».signature [.word] [] as WordAttribs
-solcore_abi_attribs_word (.nominal Sol.Std.std.byte.id []) using discharge Sol.Std.std.«impl#Typedef<byte,word>».signature [] [] as ByteAttribs
-solcore_abi_attribs_word (.nominal Sol.Std.std.bytes4.id []) using discharge Sol.Std.std.«impl#Typedef<bytes4,word>».signature [] [] as Bytes4Attribs
-solcore_abi_attribs_word (.nominal Sol.Std.std.bytes32.id []) using discharge Sol.Std.std.«impl#Typedef<bytes32,word>».signature [] [] as Bytes32Attribs
+solcore_abi_attribs_word .word using implEvidence Sol.Std.std.«impl#Typedef<$0,$0>».signature [.word] [] as WordAttribs
+solcore_abi_attribs_word (.nominal Sol.Std.std.byte.id []) using implEvidence Sol.Std.std.«impl#Typedef<byte,word>».signature [] [] as ByteAttribs
+solcore_abi_attribs_word (.nominal Sol.Std.std.bytes4.id []) using implEvidence Sol.Std.std.«impl#Typedef<bytes4,word>».signature [] [] as Bytes4Attribs
+solcore_abi_attribs_word (.nominal Sol.Std.std.bytes32.id []) using implEvidence Sol.Std.std.«impl#Typedef<bytes32,word>».signature [] [] as Bytes32Attribs
 
 /-! Composites at std's types, static and dynamic. -/
 

@@ -13,12 +13,12 @@ namespace Solcore.Prove.StdLaws
 open Lean Meta Elab Command StdTypes
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
-open Tactic (discharge evidenceDictionary)
+open Tactic (implEvidence evidenceDictionary)
 
 set_option quotPrecheck false
-local notation "eqWord" => discharge Sol.Std.std.«impl#Eq<word>».signature [] []
-local notation "eqUnit" => discharge Sol.Std.std.«impl#Eq<()>».signature [] []
-local notation "eqB32" => discharge Sol.Std.std.«impl#Eq<bytes32>».signature [] []
+local notation "eqWord" => implEvidence Sol.Std.std.«impl#Eq<word>».signature [] []
+local notation "eqUnit" => implEvidence Sol.Std.std.«impl#Eq<()>».signature [] []
+local notation "eqB32" => implEvidence Sol.Std.std.«impl#Eq<bytes32>».signature [] []
 
 solcore_prepare Sol.Std.std.«impl#Eq<()>».eq.definition as UnitEq
 solcore_prepare Sol.Std.std.«impl#Ord<()>».gt.definition as UnitGt with evidenceDictionary [eqUnit, eqUnit]
@@ -117,9 +117,9 @@ elab_rules : command
     let enc ← `(sumEncode $tf $tg $encA $encB)
     let equal ← `(sumEqual $eqA $eqB)
     let greater ← `(sumGreater $gtA $gtB)
-    let eqSum ← `(discharge Sol.Std.std.«impl#Eq<sum($0,$1)>».signature [$tf, $tg]
+    let eqSum ← `(implEvidence Sol.Std.std.«impl#Eq<sum($0,$1)>».signature [$tf, $tg]
       [OrderView.eqMember $a, OrderView.eqMember $b])
-    let ordSum ← `(discharge Sol.Std.std.«impl#Ord<sum($0,$1)>».signature [$tf, $tg]
+    let ordSum ← `(implEvidence Sol.Std.std.«impl#Ord<sum($0,$1)>».signature [$tf, $tg]
       [OrderView.ordMember $a, OrderView.ordMember $b, OrderView.eqMember $a, OrderView.eqMember $b, $eqSum])
     let viewName := mkIdentFrom name (name.getId ++ `view)
     elabCommand (← `(@[reducible] noncomputable def $viewName : OrderView ($ca ⊕ $cb) :=
@@ -164,8 +164,8 @@ elab_rules : command
       cases first : $eqA x x' <;> solcore_run $name:ident [first, unitEncode, unitEqual]))
 
 solcore_data unitOrder : OrderView Unit :=
-  let eqMem := discharge Sol.Std.std.«impl#Eq<()>».signature [] []
-  ⟨unitEncode, unitEqual, unitGreater, eqMem, discharge Sol.Std.std.«impl#Ord<()>».signature [] [eqMem]⟩
+  let eqMem := implEvidence Sol.Std.std.«impl#Eq<()>».signature [] []
+  ⟨unitEncode, unitEqual, unitGreater, eqMem, implEvidence Sol.Std.std.«impl#Ord<()>».signature [] [eqMem]⟩
 
 -- `sum<(), ()>`, the representation of an enum of two unit constructors, then sums and pairs
 -- around it and around words.

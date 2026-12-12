@@ -22,14 +22,14 @@ open Project.Entry (field)
 
 set_option quotPrecheck false
 local notation "B4" => TypeSystem.Ty.nominal Sol.Std.std.bytes4.id []
-local notation "eqUint" => discharge Sol.Std.std.«impl#Eq<uint256>».signature [] []
-local notation "ordUint" => discharge Sol.Std.std.«impl#Ord<uint256>».signature [] [eqUint]
-local notation "numSupers" => [discharge Sol.Std.std.«impl#Add<uint256>».signature [] [],
-  discharge Sol.Std.std.«impl#Sub<uint256>».signature [] [],
-  discharge Sol.Std.std.«impl#Bounded<uint256>».signature [] [], eqUint, ordUint,
-  discharge Sol.Std.std.«impl#Typedef<uint256,word>».signature [] []]
-local notation "amountWord" => discharge Sol.Std.std.«impl#ShiftAmount<word>».signature [] []
-local notation "amountUint" => discharge Sol.Std.std.«impl#ShiftAmount<uint256>».signature [] []
+local notation "eqUint" => implEvidence Sol.Std.std.«impl#Eq<uint256>».signature [] []
+local notation "ordUint" => implEvidence Sol.Std.std.«impl#Ord<uint256>».signature [] [eqUint]
+local notation "numSupers" => [implEvidence Sol.Std.std.«impl#Add<uint256>».signature [] [],
+  implEvidence Sol.Std.std.«impl#Sub<uint256>».signature [] [],
+  implEvidence Sol.Std.std.«impl#Bounded<uint256>».signature [] [], eqUint, ordUint,
+  implEvidence Sol.Std.std.«impl#Typedef<uint256,word>».signature [] []]
+local notation "amountWord" => implEvidence Sol.Std.std.«impl#ShiftAmount<word>».signature [] []
+local notation "amountUint" => implEvidence Sol.Std.std.«impl#ShiftAmount<uint256>».signature [] []
 
 /-! ### The panics -/
 

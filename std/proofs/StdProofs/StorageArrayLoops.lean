@@ -34,7 +34,7 @@ open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI (grow)
-open Tactic (discharge evidenceDictionary bound_of_at getElem_of_at set_at read_set write_set)
+open Tactic (implEvidence evidenceDictionary bound_of_at getElem_of_at set_at read_set write_set)
 
 /-- Copy `n` one-slot elements of the array at `src` to the array at `dst`, from index `i`: each
 round hashes `dst`'s slot, then `src`'s, in memory (`storageArrayElement`), and copies the source
@@ -55,7 +55,7 @@ abbrev loopWordCell (x : Word) : Cell := ⟨.word, some (.word x), none⟩
 noncomputable abbrev arrayRefCell (T : TypeSystem.Ty) (x : Word) : Cell :=
   ⟨(TypeSystem.Ty.constructor (.declaration Sol.Std.std.storage.id)).application
     ((TypeSystem.Ty.constructor (.declaration Sol.Std.std.array.id)).application T),
-   some (storedAt (arrayType T) x), none⟩
+   some (storedAt (arrayTy T) x), none⟩
 
 /-- Store `n` words of the memory array at `src` into the storage array at `dst`, from index `i`:
 each round hashes `dst`'s slot in memory (`storageArrayElement`), reads element `i` of `src`
@@ -100,7 +100,7 @@ elab_rules : command
   | `(solcore_storage_array_copy at $T as $N with $S using $C) => do
     let T ← typeSyntax T
     let base := mkIdent ``Sol.Std.program
-    let copyEv ← `(discharge $(child C `signature) [] [])
+    let copyEv ← `(implEvidence $(child C `signature) [] [])
     let size ← `($(child S `layout).member)
     let write := child N `Write
     let loop := child N `WriteLoop
@@ -111,7 +111,7 @@ elab_rules : command
     elabCommand (← `(solcore_loop $write as $loop))
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#CanStore<storage(array($0)),storage(array($0))>».store.definition
       as $store in $base at [$T] with evidenceDictionary [$copyEv, $size,
-        discharge Sol.Std.std.«impl#CanWrite<storage(array($0)),storage(array($0))>».signature [$T] [$copyEv, $size]]))
+        implEvidence Sol.Std.std.«impl#CanWrite<storage(array($0)),storage(array($0))>».signature [$T] [$copyEv, $size]]))
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#StorageCopy<array($0)>».copySlot.definition
       as $copy in $base at [$T] with evidenceDictionary [$copyEv, $size]))
     elabCommand (← `(
@@ -161,7 +161,7 @@ elab_rules : command
           rw [← target]
           solcore_step $write in p [copyElems, done_, loopWordCell, arrayRefCell, read_set,
             List.getElem?_set_ne, List.getElem?_set_self, atL, atR, atN, gL, gR, gN]))
-    let args ← `([storedAt (arrayType $T) d, storedAt (arrayType $T) s])
+    let args ← `([storedAt (arrayTy $T) d, storedAt (arrayTy $T) s])
     elabCommand (← `(
       /-- `a = b`: `arrayCopyState`. -/
       @[solcore_law] theorem $(child write `law) {p : Program} (ext : Program.Extends $base p)
@@ -201,7 +201,7 @@ elab_rules : command
     let lit := child N `Lit
     let loop := child N `LitLoop
     elabCommand (← `(solcore_prepare Sol.Std.std.storeArrayLit.definition as $lit in $base at [$T, $T]
-      with evidenceDictionary [discharge $(child W `signature) [] [], $td, $size]))
+      with evidenceDictionary [implEvidence $(child W `signature) [] [], $td, $size]))
     elabCommand (← `(solcore_loop $lit as $loop))
     elabCommand (← `(
       /-- The literal's loop, from any cells holding the storage array at `d`, the memory array at
@@ -266,7 +266,7 @@ elab_rules : command
           (d src : Word) (h : Heap) (above : 32 ≤ src.val)
           (fits : src.val + 32 * (1 + (Evm.readWord h.evm.memory src.val).val) ≤ wordModulus) :
           CallOutcome (applyFunction p $(child lit `instantiation) $(child lit `evidence)
-            [storedAt (arrayType $T) d, memArray $T src]) h (.ok .unit) (arrayLitState d src h.evm) := by
+            [storedAt (arrayTy $T) d, memArray $T src]) h (.ok .unit) (arrayLitState d src h.evm) := by
         have room : src.val + 32 ≤ wordModulus := by omega
         have ld (h : Heap) := mload_law ext src h room
         have len := readWord_resized d (Evm.readWord h.evm.memory src.val) (grow h.evm (src.val + 32)) src.val above

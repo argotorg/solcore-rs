@@ -15,14 +15,14 @@ solcore_storage_array at TypeSystem.Ty.constructor (.declaration Sol.Std.signed.
 
 example {p : Program} (ext : Sol.Std.program.Extends p) (k i : Word) (h : Heap) (inside : i < h.evm.storage k) :
     CallOutcome (invokeBody p (Int8Array.Lvalue.body p) Int8Array.Lvalue.evidence
-        [.product (storedAt (arrayType (.constructor (.declaration Sol.Std.signed.int8.id))) k) (uintValue i)]) h
+        [.product (storedAt (arrayTy (.constructor (.declaration Sol.Std.signed.int8.id))) k) (uintValue i)]) h
       (.ok (storedAt (.constructor (.declaration Sol.Std.signed.int8.id)) ((arrayData k).add i)))
       (hashWordMemory k h.evm) := by
   simpa [panicUnless, panicStateUnless, inside] using Int8Array.Lvalue.law ext k i h
 
 -- `pop` on an empty array panics with 0x31 and leaves storage alone.
 example {p : Program} (ext : Sol.Std.program.Extends p) (k : Word) (h : Heap) (empty : h.evm.storage k = Word.zero) :
-    CallOutcome (invokeBody p (ArrayUint.Pop.body p) ArrayUint.Pop.evidence [storedAt (arrayType uintTy) k]) h
+    CallOutcome (invokeBody p (ArrayUint.Pop.body p) ArrayUint.Pop.evidence [storedAt (arrayTy uintTy) k]) h
       (.error (.fault (.halted (.revert (panicBytes (Word.ofNatModulo 0x31))))))
       (panicState (Word.ofNatModulo 0x31) h.evm) := by
   simpa [panicUnless, panicStateUnless, empty] using ArrayUint.Pop.law ext k h
@@ -31,7 +31,7 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (k : Word) (h : Heap) (e
 example {p : Program} (ext : Sol.Std.program.Extends p) (k : Word) (b : Bool) (h : Heap)
     (room : h.evm.storage k ≠ Word.maximum) :
     CallOutcome (invokeBody p (ArrayBool.Push.body p) ArrayBool.Push.evidence
-        [storedAt (arrayType (.constructor (.builtin .bool))) k, .bool b]) h
+        [storedAt (arrayTy (.constructor (.builtin .bool))) k, .bool b]) h
       (.ok .unit) (pushState k (flagWord b) h.evm) := by
   simpa [panicUnless, panicStateUnless, room] using ArrayBool.Push.law ext k b h
 
@@ -66,7 +66,7 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (proxy : Value) (h : Hea
 -- `a = b` for storage arrays of `uint256`: nothing at the same slot, else the copy.
 example {p : Program} (ext : Sol.Std.program.Extends p) (d s : Word) (h : Heap) (ne : d ≠ s) :
     CallOutcome (invokeBody p (ArrayUint.Store.body p) ArrayUint.Store.evidence
-      [storedAt (arrayType uintTy) d, storedAt (arrayType uintTy) s]) h (.ok .unit)
+      [storedAt (arrayTy uintTy) d, storedAt (arrayTy uintTy) s]) h (.ok .unit)
       (copyElems d s (h.evm.storage s).val Word.zero (resizeState d (h.evm.storage s) h.evm)) := by
   simpa [arrayCopyState, ne] using ArrayUint.Store.law ext d s h
 
@@ -80,7 +80,7 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (d s : Word) (h : Heap) 
 example {p : Program} (ext : Sol.Std.program.Extends p) (d : Word) (h : Heap)
     (fits : 128 + 32 * (1 + (Evm.readWord h.evm.memory 128).val) ≤ Core.wordModulus) :
     CallOutcome (applyFunction p ArrayUint.Lit.instantiation ArrayUint.Lit.evidence
-      [storedAt (arrayType uintTy) d, memArray uintTy (Word.ofNatModulo 128)]) h (.ok .unit)
+      [storedAt (arrayTy uintTy) d, memArray uintTy (Word.ofNatModulo 128)]) h (.ok .unit)
       (arrayLitState d (Word.ofNatModulo 128) h.evm) :=
   ArrayUint.Lit.law ext d (Word.ofNatModulo 128) h (by decide) fits
 
@@ -113,8 +113,8 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (k src : Word) (h : Heap
 #print axioms storeBytes_short
 #print axioms StoredBytes.Load.law
 #print axioms StoredMemoryString.Store.law
-#print axioms memStoreUint_law
-#print axioms memLoadBytes32_law
+#print axioms MemStoreUint.law
+#print axioms MemLoadBytes32.law
 #print axioms ArrayString.Rvalue.law
 #print axioms ArrayBytes.Push.law
 #print axioms MemoryBytes.Read.law

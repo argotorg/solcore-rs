@@ -12,9 +12,9 @@ dirty word. -/
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
-open Tactic (discharge evidenceDictionary wrapped)
+open Tactic (implEvidence evidenceDictionary nominalWord)
 
-solcore_data bytes32Value : Word → Value := wrapped Sol.Std.std.bytes32.id
+solcore_data bytes32Value : Word → Value := nominalWord Sol.Std.std.bytes32.id
 scoped notation "abiBytes32Ty" =>
   TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes32.id)
 
@@ -48,16 +48,16 @@ solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(bytes4,$0),bytes4>».dec
 solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(bool,$0),bool>».decode.definition as BoolDecode
   at [calldataReaderTy] with evidenceDictionary [readerMember]
 solcore_data Bytes32Decode.member : TraitEvidence :=
-  discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(bytes32,$0),bytes32>».signature [calldataReaderTy] [readerMember]
+  implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder(bytes32,$0),bytes32>».signature [calldataReaderTy] [readerMember]
 solcore_data Bytes4Decode.member : TraitEvidence :=
-  discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(bytes4,$0),bytes4>».signature [calldataReaderTy] [readerMember]
+  implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder(bytes4,$0),bytes4>».signature [calldataReaderTy] [readerMember]
 solcore_data BoolDecode.member : TraitEvidence :=
-  discharge Sol.Std.std.«impl#ABIDecode<ABIDecoder(bool,$0),bool>».signature [calldataReaderTy] [readerMember]
+  implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder(bool,$0),bool>».signature [calldataReaderTy] [readerMember]
 
 solcore_abi_word_decode Bytes32Decode at abiBytes32Ty reading Bytes32Reader giving bytes32Value
   using [bytes32Value, RepBytes32.encode]
 solcore_abi_word_decode Bytes4Decode at bytes4Ty reading Bytes4Reader checking Bytes4Padded reverting dirtyBytes4
-  giving fun raw => wrapped Sol.Std.std.bytes4.id (raw.shiftRight (Word.ofNatModulo 224))
+  giving fun raw => nominalWord Sol.Std.std.bytes4.id (raw.shiftRight (Word.ofNatModulo 224))
 solcore_abi_word_decode BoolDecode at boolTy reading BoolReader checking BoolClean reverting dirtyBool
   giving fun raw => .bool (decide (raw ≠ Word.zero))
 

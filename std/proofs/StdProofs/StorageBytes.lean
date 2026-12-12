@@ -166,21 +166,21 @@ elab_rules : command
     elabCommand (← `(solcore_storage_rep at $memT as $(name "RepStoredMemory")))
     elabCommand (← `(solcore_prepare $(std canWrite `write.definition) as $(field stored `Write)))
     elabCommand (← `(solcore_prepare $(std canStore `store.definition) as $(field stored `Store)
-      with evidenceDictionary [discharge $(std canWrite `signature) [] []]))
+      with evidenceDictionary [implEvidence $(std canWrite `signature) [] []]))
     elabCommand (← `(solcore_prepare $(std canStore `load.definition) as $(field stored `Load)))
     elabCommand (← `(solcore_prepare $(std s!"StorageCopy<{t}>" `copySlot.definition) as $(field stored `Copy)))
     elabCommand (← `(solcore_prepare $(generic genericWrite `write.definition) as $(field storedMemory `Write)))
     elabCommand (← `(solcore_prepare $(generic genericStore `store.definition) as $(field storedMemory `Store)
-      with evidenceDictionary [discharge $(generic genericWrite `signature) [] []]))
+      with evidenceDictionary [implEvidence $(generic genericWrite `signature) [] []]))
     elabCommand (← `(solcore_prepare $(generic genericStore `load.definition) as $(field storedMemory `Load)))
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(array($0)),$2),$1>».lookup.definition
       as $(field array `Rvalue) at [$T, $memT, uintTy] with evidenceDictionary
-      [discharge $(std canStore `signature) [] [], RepUint.member, $(field size `layout).member]))
+      [implEvidence $(std canStore `signature) [] [], RepUint.member, $(field size `layout).member]))
     elabCommand (← `(solcore_prepare Sol.Std.std.readStorage.definition as $(field memory `Read) at [$memT]
-      with evidenceDictionary [discharge $(generic genericStore `signature) [] []]))
+      with evidenceDictionary [implEvidence $(generic genericStore `signature) [] []]))
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ArrayPush<storage(array($0)),$1>».push.definition
       as $(field array `Push) at [$T, $memT] with evidenceDictionary
-      [discharge $(std canWrite `signature) [] [], $(field size `layout).member]))
+      [implEvidence $(std canWrite `signature) [] [], $(field size `layout).member]))
     let body (n : Ident) (part : Name) : CommandElabM Term := `($(field (field n part) `body) p)
     let ev (n : Ident) (part : Name) : Ident := field (field n part) `evidence
     let value (ptr : Term) : CommandElabM Term := `(storageRef Sol.Std.std.memory.id $T $ptr)
@@ -234,7 +234,7 @@ elab_rules : command
           (fits : (freePtr h.evm).val + 64 ≤ wordModulus) :
           let ok := decide (i < h.evm.storage k)
           CallOutcome (invokeBody p $(← body array `Rvalue) $(ev array `Rvalue)
-              [.product (storedAt (arrayType $T) k) (uintValue i)]) h
+              [.product (storedAt (arrayTy $T) k) (uintValue i)]) h
             (panicUnless ok (Word.ofNatModulo 0x32) $(← value (← `(freePtr h.evm))))
             (panicStateUnless ok (Word.ofNatModulo 0x32) h.evm (shortLoadState ((arrayData k).add i) (hashWordMemory k h.evm))) := by
         dsimp only
@@ -258,7 +258,7 @@ elab_rules : command
           (above : 32 ≤ src.val) (fits : src.val + 64 ≤ wordModulus) :
           let ok := decide (h.evm.storage k ≠ Word.maximum)
           CallOutcome (invokeBody p $(← body array `Push) $(ev array `Push)
-              [storedAt (arrayType $T) k, $(← value (← `(src)))]) h
+              [storedAt (arrayTy $T) k, $(← value (← `(src)))]) h
             (panicUnless ok (Word.ofNatModulo 0x41) .unit)
             (panicStateUnless ok (Word.ofNatModulo 0x41) h.evm (pushStoredState k src h.evm)) := by
         dsimp only

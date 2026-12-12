@@ -72,7 +72,7 @@ theorem nested_holds (n : Word) (h : Heap) (calldata : h.evm.call.calldata.lengt
             uintTy)) (freePtr h.evm))) s ∧
       HoldsWords s.memory (freePtr h.evm) (List.replicate n.val (Word.ofNatModulo 0x60)) := by
   have std : Sol.Std.program.Extends p := by solcore_extension
-  have law := memNestedArrayUint_law std n h calldata
+  have law := MemNestedArrayUint.law std n h calldata
   simp only [short, ok, decide_true, Bool.and_self, if_true, arrayResult] at law
   have size := arraySize_val n short
   have fits := (addFits_iff _ _).mp ok

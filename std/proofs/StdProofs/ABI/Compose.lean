@@ -1,4 +1,5 @@
 import StdProofs.ABI.Output
+import StdProofs.Base.Runs
 import Solcore.Prove.Tactic.Callback
 
 /-! Composition at the callback selected by runtime dispatch. -/
@@ -95,25 +96,21 @@ theorem Composes.reverts {p d dict proxies fn flat s encode body bytes}
   rintro _ k ⟨why,rfl,data⟩
   exact .stopped (.fault why) k ⟨why,rfl,data⟩
 
-/-- E4's terminal continuation fixes the reason and state and preserves the incoming cell prefix. -/
-abbrev Framed (a : EvalM Value) (s : Evm.State) (r : Except Stop Value) (t : Evm.State) :=
-  ∀ cells : List Cell, CallOutcome a ⟨cells,s⟩ r t
-
 /-- Project the selected or enclosing frame's cell-prefix law to its terminal observation. -/
-theorem Framed.outputs {action s bytes t}
-    (law : Framed action s (.error (.fault (.halted (.output bytes)))) t) : OutputsBytes action s bytes t := by
+theorem Runs.outputs {action s bytes t}
+    (law : Runs action s (.error (.fault (.halted (.output bytes)))) t) : OutputsBytes action s bytes t := by
   rintro ⟨cells,_⟩ rfl
   exact ⟨_, EvalM.faults_iff_outcome.mpr (law cells), rfl⟩
 
-theorem Framed.reverts {p d dict args s why t bytes}
-    (law : Framed (invokeBody p d dict args) s (.error (.fault why)) t) (data : revertData? why = some bytes) :
+theorem Runs.reverts {p d dict args s why t bytes}
+    (law : Runs (invokeBody p d dict args) s (.error (.fault why)) t) (data : revertData? why = some bytes) :
     Reverts p d dict args s bytes := by
   apply reverts_of_outcome data
   rintro ⟨cells,_⟩ rfl
   exact ⟨_, law cells⟩
 
 private theorem framedEnd {a s r t} (run : ∀ saved, CallFrom saved a s
-    (fun out k => out = r ∧ k.evm = t ∧ saved <+: k.cells)) : Framed a s r t := by
+    (fun out k => out = r ∧ k.evm = t ∧ saved <+: k.cells)) : Runs a s r t := by
   intro cells
   apply callOutcome_of_append
   obtain ⟨_,⟨ks,st⟩,eq,rfl,rfl,more,kept⟩ := run cells cells (List.prefix_refl _)
@@ -122,9 +119,9 @@ private theorem framedEnd {a s r t} (run : ∀ saved, CallFrom saved a s
 
 theorem Composes.framedOutput {p d dict proxies fn flat s encode v t bytes final}
     (route : Composes p d dict proxies fn flat s encode)
-    (method : Framed (applyFunction p fn.instantiation fn.evidence flat) s (.ok v) t)
+    (method : Runs (applyFunction p fn.instantiation fn.evidence flat) s (.ok v) t)
     (buffer : BufferOutput encode v t bytes final) :
-    Framed (invokeBody p d dict (proxies ++ [.global fn])) s (.error (.fault (.halted (.output bytes)))) final := by
+    Runs (invokeBody p d dict (proxies ++ [.global fn])) s (.error (.fault (.halted (.output bytes)))) final := by
   apply framedEnd
   intro saved
   apply route
@@ -135,8 +132,8 @@ theorem Composes.framedOutput {p d dict proxies fn flat s encode v t bytes final
 
 theorem Composes.framedFault {p d dict proxies fn flat s encode why t}
     (route : Composes p d dict proxies fn flat s encode)
-    (method : Framed (applyFunction p fn.instantiation fn.evidence flat) s (.error (.fault why)) t) :
-    Framed (invokeBody p d dict (proxies ++ [.global fn])) s (.error (.fault why)) t := by
+    (method : Runs (applyFunction p fn.instantiation fn.evidence flat) s (.error (.fault why)) t) :
+    Runs (invokeBody p d dict (proxies ++ [.global fn])) s (.error (.fault why)) t := by
   apply framedEnd
   intro saved
   apply route
@@ -146,17 +143,17 @@ theorem Composes.framedFault {p d dict proxies fn flat s encode why t}
 /-- The witnessed observation and the cell-prefix equation consumed by the selector spine. -/
 structure SelectedOutput (a : EvalM Value) (s : Evm.State) (bytes : Evm.Bytes) (final : Evm.State) : Prop where
   outputs : OutputsBytes a s bytes final
-  framed : Framed a s (.error (.fault (.halted (.output bytes)))) final
+  framed : Runs a s (.error (.fault (.halted (.output bytes)))) final
 
 structure SelectedRevert (p : Program) (d : BodyInstance) (dict : EvidenceEnvironment) (args : List Value)
     (s : Evm.State) (bytes : Evm.Bytes) (final : Evm.State) : Prop where
   reverts : Reverts p d dict args s bytes
-  framed : Framed (invokeBody p d dict args) s (.error (.fault (.halted (.revert bytes)))) final
+  framed : Runs (invokeBody p d dict args) s (.error (.fault (.halted (.revert bytes)))) final
 
 theorem Composes.selectedOutput {p d dict proxies fn flat s encode body v t bs final}
     (route : Composes p d dict proxies fn flat s encode) (resolve : functionInstance? p fn.instantiation = some body)
     (method : Returns p body fn.evidence flat s v t)
-    (frame : Framed (applyFunction p fn.instantiation fn.evidence flat) s (.ok v) t)
+    (frame : Runs (applyFunction p fn.instantiation fn.evidence flat) s (.ok v) t)
     (buffer : BufferOutput encode v t bs final) :
     SelectedOutput (invokeBody p d dict (proxies ++ [.global fn])) s bs final :=
   ⟨route.outputs resolve method buffer, route.framedOutput frame buffer⟩
@@ -164,7 +161,7 @@ theorem Composes.selectedOutput {p d dict proxies fn flat s encode body v t bs f
 theorem Composes.selectedRevert {p d dict proxies fn flat s encode body bs t}
     (route : Composes p d dict proxies fn flat s encode) (resolve : functionInstance? p fn.instantiation = some body)
     (method : Reverts p body fn.evidence flat s bs)
-    (frame : Framed (applyFunction p fn.instantiation fn.evidence flat) s (.error (.fault (.halted (.revert bs)))) t) :
+    (frame : Runs (applyFunction p fn.instantiation fn.evidence flat) s (.error (.fault (.halted (.revert bs)))) t) :
     SelectedRevert p d dict (proxies ++ [.global fn]) s bs t :=
   ⟨route.reverts resolve method, route.framedFault frame⟩
 
