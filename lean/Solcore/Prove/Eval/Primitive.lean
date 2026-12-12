@@ -918,6 +918,21 @@ theorem writeValue?_fresh_zero (heap : Heap) (fresh : List Cell) (value : Option
         { heap with cells := heap.cells ++ fresh.set 0 { previous with value := value } } :=
   writeValue?_fresh heap fresh 0 value
 
+/-- `writeValue?_fresh` for a heap given by its cells and EVM state: a write to a body's own cell
+after a callee changed the state. -/
+theorem writeValue?_fresh_at (cells fresh : List Cell) (s : Evm.State) (offset : Nat)
+    (value : Option Value) :
+    writeValue? { cells := cells ++ fresh, evm := s } ⟨cells.length + offset⟩ value =
+      fresh[offset]?.map fun previous =>
+        { cells := cells ++ fresh.set offset { previous with value := value }, evm := s } :=
+  writeValue?_fresh ⟨cells, s⟩ fresh offset value
+
+theorem writeValue?_fresh_at_zero (cells fresh : List Cell) (s : Evm.State) (value : Option Value) :
+    writeValue? { cells := cells ++ fresh, evm := s } ⟨cells.length⟩ value =
+      fresh[0]?.map fun previous =>
+        { cells := cells ++ fresh.set 0 { previous with value := value }, evm := s } :=
+  writeValue?_fresh ⟨cells, s⟩ fresh 0 value
+
 theorem allocateCell_allocates (heap : Heap) (type : TypeSystem.Ty) (value : Option Value) :
     Heap.Allocates heap type value (allocateCell heap type value).1
       (allocateCell heap type value).2 :=
