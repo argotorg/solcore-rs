@@ -4,9 +4,11 @@ import StdProofs.CalldataArrays
 helpers the compiler lowers `a[s:e]`, `a[s:]`, `a[:e]` and `a[:]` to (`sliceRange`, `sliceFrom`,
 `sliceTo`, `sliceAll`), at a collection type (`solcore_slices`).
 
-The command takes the base's `Length` evidence and prepared body, and the evidence and prepared
-body of its lookup by a `uint256`; the laws take the base's length and element as premises, as
-outcomes that leave the state as it was (a calldata or storage read). `start > end` or
+`solcore_slices coll => v length lm Len lookup bm Base as L` takes the base's `Length` evidence
+`lm` and prepared body `Len`, and the evidence `bm` and prepared body `Base` of its lookup by a
+`uint256`; it proves `L.Length.law`, `L.Range.law`, … by `solcore_run`. The laws take the base's
+length and element as premises, as outcomes that leave the state as it was (a calldata or storage
+read). `start > end` or
 `end > length` panics with `0x32`, as does an index at or past the slice's length. -/
 
 namespace Solcore.Prove.StdLaws
@@ -14,6 +16,7 @@ open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open Tactic (discharge evidenceDictionary wrapped storageRef)
+open Project.Entry (field)
 
 -- `arraySlice(base, start, len)` over a collection of type `coll`.
 solcore_data sliceValue : TypeSystem.Ty → Value → Word → Word → Value := fun coll base start len =>
@@ -21,12 +24,17 @@ solcore_data sliceValue : TypeSystem.Ty → Value → Word → Word → Value :=
     (TypeSystem.Ty.constructor (.declaration Sol.Std.std.arraySlice.id)).application coll⟩
     [base, uintValue start, uintValue len]
 
-private def part (x : Ident) (n : Name) := mkIdentFrom x (x.getId ++ n)
-
-syntax "solcore_slices " term:max " => " term:max " using " term ", " ident ", " term ", " ident " as " ident : command
+/-- `solcore_slices coll => v length lm Len lookup bm Base as L`: the slices of a collection `coll`
+of `v`. The positional form `… using lm, Len, bm, Base as L` is the same command. -/
+syntax "solcore_slices " term:max " => " term:max &" length " term:max ident &" lookup " term:max ident
+  " as " ident : command
+macro "solcore_slices " coll:term:max " => " v:term:max " using " lm:term ", " Len:ident ", " bm:term ", "
+    Base:ident " as " L:ident : command =>
+  `(solcore_slices $coll => $v length ($lm) $Len lookup ($bm) $Base as $L)
 
 elab_rules : command
-  | `(solcore_slices $coll => $v using $lenMember, $Len, $baseMember, $Base as $L) => do
+  | `(solcore_slices $coll => $v length $lenMember $Len lookup $baseMember $Base as $L) => do
+    let part := field
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#Length<arraySlice($0)>».length.definition as $(part L `Length) at [$coll]))
     elabCommand (← `(solcore_prepare Sol.Std.std.sliceRange.definition as $(part L `Range) at [$coll]
       with evidenceDictionary [$lenMember]))
@@ -37,7 +45,7 @@ elab_rules : command
     elabCommand (← `(solcore_prepare Sol.Std.std.sliceAll.definition as $(part L `All) at [$coll]
       with evidenceDictionary [$lenMember]))
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(arraySlice($0),$2),$1>».lookup.definition
-      as $(part L `Lookup) at [$coll, $v, uintTy] with evidenceDictionary [$baseMember, memTypedefUint]))
+      as $(part L `Lookup) at [$coll, $v, uintTy] with evidenceDictionary [$baseMember, RepUint.member]))
     elabCommand (← `(solcore_prepare Sol.Std.std.ridx.definition as $(part L `Ridx) at [$coll, uintTy, $v]
       with evidenceDictionary [$baseMember]))
     elabCommand (← `(@[solcore_law] theorem $(part L `Length.law) {p : Program} (ext : Sol.Std.program.Extends p)
@@ -114,8 +122,9 @@ elab_rules : command
 
 /-! A calldata array of `uint256`. -/
 
-solcore_slices UintCalldata.decoderType => uintTy using
-  (Tactic.discharge Sol.Std.std.«impl#Length<calldata(array($0))>».signature [uintTy] []), UintCalldataArray.Length,
-  (Tactic.discharge Sol.Std.std.«impl#RValueIdxAccess<(calldata(array($0)),$2),$1>».signature [uintTy, uintTy, uintTy]
-    [UintElement.member, UintCalldata.elemMember, memTypedefUint]), UintCalldata.Lookup as UintCalldataSlice
+solcore_slices UintCalldata.decoderType => uintTy
+  length (discharge Sol.Std.std.«impl#Length<calldata(array($0))>».signature [uintTy] []) UintCalldataArray.Length
+  lookup (discharge Sol.Std.std.«impl#RValueIdxAccess<(calldata(array($0)),$2),$1>».signature [uintTy, uintTy, uintTy]
+    [UintElement.member, UintCalldata.elemMember, RepUint.member]) UintCalldata.Lookup
+  as UintCalldataSlice
 end Solcore.Prove.StdLaws
