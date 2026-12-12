@@ -8,8 +8,10 @@ writes (`IndexAccess`, `RValueIdxAccess`, `ridx`, `arrayLitInit`) and `Length`.
 
 `solcore_memory_array T at ty using enc with td` proves them at the element type `ty`, whose
 values are `enc w` and whose `Typedef<word>` evidence is `td`, from the registered laws of `ty`'s
-`Typedef` rep and abs; the index type is `uint256`. It runs below at `uint256`, `word` and
-`bytes32`, whose `Typedef.abs` returns the word unchecked, and at the memory references
+`Typedef` rep and abs; the index type is `uint256`. It prepares `MemGetT`, `MemSetT`, … and proves
+`memGetT_law`, `memSetT_law`, … (the names `ToArray` builds), each by `solcore_run`; a read by
+index and an allocation by length share one proof each (`memArrayRead`, `memArrayAlloc`). It runs
+below at `uint256`, `word` and `bytes32`, whose `Typedef.abs` returns the word unchecked, and at the memory references
 `memory(DynArray(uint256))`, `memory(string)` and `memory(bytes)`. An index at or past the
 length panics with `0x32`; a length at or past `arrayLimit`, or an allocation whose end wraps,
 with `0x41`. -/
@@ -19,22 +21,25 @@ open Lean Elab Command
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI (grow storeAt)
+open StdTypes
 
 -- The type `DynArray(t)`.
-solcore_data arrayTy : TypeSystem.Ty → TypeSystem.Ty := fun t => TypeSystem.Ty.nominal Sol.Std.std.DynArray.id [t]
+solcore_data dynArrayTy : TypeSystem.Ty → TypeSystem.Ty := fun t => TypeSystem.Ty.nominal Sol.Std.std.DynArray.id [t]
+@[deprecated dynArrayTy (since := "2026-12-12")]
+noncomputable abbrev arrayTy : TypeSystem.Ty → TypeSystem.Ty := dynArrayTy
 -- The type `memory(DynArray(t))`.
 solcore_data memArrayTy : TypeSystem.Ty → TypeSystem.Ty := fun t =>
-  TypeSystem.Ty.nominal Sol.Std.std.memory.id [arrayTy t]
+  TypeSystem.Ty.nominal Sol.Std.std.memory.id [dynArrayTy t]
 -- The type `memref(t)` of a checked element reference.
 solcore_data memrefTy : TypeSystem.Ty → TypeSystem.Ty := fun t => TypeSystem.Ty.nominal Sol.Std.std.memref.id [t]
 /-- The memory array of `t` at `ptr`. -/
-noncomputable abbrev memArray (t : TypeSystem.Ty) (ptr : Word) : Value := storageRef Sol.Std.std.memory.id (arrayTy t) ptr
+noncomputable abbrev memArray (t : TypeSystem.Ty) (ptr : Word) : Value := storageRef Sol.Std.std.memory.id (dynArrayTy t) ptr
 /-- The reference to the element of type `t` at address `a`. -/
 noncomputable abbrev memRef (t : TypeSystem.Ty) (a : Word) : Value := storageRef Sol.Std.std.memref.id t a
 
 /-- An element reference as the value it is; it opens a `memref` without opening the element
 values beside it. -/
-theorem memRef_constructed (t : TypeSystem.Ty) (a : Word) :
+@[solcore_constructed] theorem memRef_constructed (t : TypeSystem.Ty) (a : Word) :
     storageRef Sol.Std.std.memref.id t a = .constructed ⟨⟨Sol.Std.std.memref.id, 0⟩,
       [(⟨Sol.Std.std.memref.id, 0⟩, t)], [.word], TypeSystem.Ty.nominal Sol.Std.std.memref.id [t]⟩ [.word a] := rfl
 
@@ -73,8 +78,9 @@ def newArrayState (short fits : Bool) (n : Word) (s : Evm.State) : Evm.State :=
   if short then (if fits then storeAt (zeroedState true (arraySize n) s) (freePtr s).val n
     else panicState allocationCode (grow s 96)) else panicState allocationCode s
 
--- `uint256`'s `Typedef<word>` evidence, the index type's.
-solcore_data memTypedefUint : TraitEvidence := discharge Sol.Std.std.«impl#Typedef<uint256,word>».signature [] []
+-- `uint256`'s `Typedef<word>` evidence, the index type's: `RepUint.member`, by this name for the
+-- files that use it.
+solcore_data memTypedefUint : TraitEvidence := RepUint.member
 
 /-- Laws of `IndexAccess`, `LValueIdxAccess`, `RValueIdxAccess`, `lidx`, `ridx`, `memref`'s
 `CanWrite` and `CanStore`, `Length`, `allocateDynamicArray`, `newArrayP`, `newArray`,
@@ -100,14 +106,72 @@ def memBodyOf (i : Ident) : Ident := mkIdentFrom i (i.getId ++ `body)
 def memEvidenceOf (i : Ident) : Ident := mkIdentFrom i (i.getId ++ `evidence)
 def memInstOf (i : Ident) : Ident := mkIdentFrom i (i.getId ++ `instantiation)
 
-def memArrayPrepare (tag : Ident) (ty _enc td : Term) : CommandElabM Unit := do
+/-- The law of an element read by index, `IndexAccess.get(arr, i)` or (`pair`) the
+`RValueIdxAccess.lookup((arr, i))` that reads as it: element `i` through `load`'s law, or
+`Panic(0x32)` at or past the length. -/
+def memArrayRead (prep load : Ident) (ty enc : Term) (pair : Bool) : CommandElabM Unit := do
+  let args ← if pair then `([.product (memArray $ty ptr) (uintValue i)]) else `([memArray $ty ptr, uintValue i])
+  elabCommand (← `(
+    @[solcore_law] theorem $(memLawOf prep) {p : Program} (ext : Sol.Std.program.Extends p) (ptr i : Word) (h : Heap)
+        (fits : ptr.val + 32 * (1 + (Evm.readWord h.evm.memory ptr.val).val) ≤ wordModulus) :
+        let inside := decide (i < Evm.readWord h.evm.memory ptr.val)
+        CallOutcome (invokeBody p ($(memBodyOf prep) p) $(memEvidenceOf prep) $args) h
+          (indexResult inside ($enc (Evm.readWord h.evm.memory (ptr.val + 32 + 32 * i.val))))
+          (indexState inside (grow h.evm (ptr.val + 32))
+            (grow (grow h.evm (ptr.val + 32)) (ptr.val + 32 + 32 * i.val + 32))) := by
+      dsimp only
+      have room : ptr.val + 32 ≤ wordModulus := by omega
+      by_cases inside : i < Evm.readWord h.evm.memory ptr.val
+      · have lt : i.val < (Evm.readWord h.evm.memory ptr.val).val := inside
+        have addr := elementAt_val ptr i _ lt fits
+        have aroom : (elementAt ptr i).val + 32 ≤ wordModulus := by omega
+        have ld (cells : List Cell) := $(memLawOf load) ext (elementAt ptr i) ⟨cells, grow h.evm (ptr.val + 32)⟩ aroom
+        simp only [addr] at ld
+        solcore_run $prep:ident [inside, indexResult, indexState, room]
+      · solcore_run $prep:ident [inside, indexResult, indexState, room]))
+
+/-- The law of an allocation by length: `allocateDynamicArray(prx, n)` writes the length word at the
+free pointer and leaves the elements unwritten; `newArrayP(prx, n)` (`zeroed`) first zeroes them.
+A length at or past `arrayLimit`, or an end that wraps, panics with `0x41`. -/
+def memArrayAlloc (prep : Ident) (ty : Term) (zeroed : Bool) : CommandElabM Unit := do
+  let length ← if zeroed then `(uintValue n) else `(.word n)
+  let premises : Array (TSyntax ``Lean.Parser.Term.bracketedBinder) ← if zeroed then
+      pure #[← `(bracketedBinder| (calldata : h.evm.call.calldata.length < wordModulus))] else pure #[]
+  let after := mkIdent (if zeroed then `zeroedState else `allocState)
+  let state := mkIdent (if zeroed then `newArrayState else `dynArrayState)
+  elabCommand (← `(
+    @[solcore_law] theorem $(memLawOf prep) {p : Program} (ext : Sol.Std.program.Extends p) (prx : Value) (n : Word)
+        (h : Heap) $premises:bracketedBinder* :
+        let short := decide (n < arrayLimit)
+        let fits := decide (AddFits (freePtr h.evm) (arraySize n))
+        CallOutcome (applyFunction p $(memInstOf prep) [] [prx, $length]) h
+          (arrayResult short fits (memArray $ty (freePtr h.evm))) ($state short fits n h.evm) := by
+      dsimp only
+      by_cases short : n < arrayLimit
+      · have below : ¬ (Word.maximum.udiv (Word.ofNatModulo 32) ≤ n) := Fin.not_le.mpr short
+        have fold : (n.add (Word.ofNatModulo 1)).mul (Word.ofNatModulo 32) = arraySize n := rfl
+        have ok' : (freePtr h.evm ≤ (freePtr h.evm).add (arraySize n)) = AddFits (freePtr h.evm) (arraySize n) := rfl
+        by_cases ok : AddFits (freePtr h.evm) (arraySize n)
+        · have size := arraySize_val n short
+          have room : (freePtr h.evm).val + 32 ≤ wordModulus := by have := (addFits_iff _ _).mp ok; omega
+          have store (cells : List Cell) := mstore_law ext (freePtr h.evm) n
+            ⟨cells, $after true (arraySize n) h.evm⟩ room
+          simp only [$after:ident, if_true] at store
+          solcore_run $prep:ident [short, ok, below, arrayResult, $state:ident, allocResult, $after:ident, fold, ok',
+            allocationCode]
+        · solcore_run $prep:ident [short, ok, below, arrayResult, $state:ident, allocResult, $after:ident, fold, ok',
+            allocationCode]
+      · have above : Word.maximum.udiv (Word.ofNatModulo 32) ≤ n := Fin.not_lt.mp short
+        solcore_run $prep:ident [short, above, arrayResult, $state:ident, allocationCode]))
+
+def memArrayPrepare (tag : Ident) (ty td : Term) : CommandElabM Unit := do
   let N := memArrayNames tag
   let impl := mkIdent `Sol.Std.std.«impl#Typedef<memory($0),word>»
-  elabCommand (← `(solcore_word_rep $impl:ident as $(N.rep) at [arrayTy $ty]
+  elabCommand (← `(solcore_word_rep $impl:ident as $(N.rep) at [dynArrayTy $ty]
     using memArray $ty))
-  elabCommand (← `(solcore_prepare Sol.Std.std.«impl#Typedef<memory($0),word>».abs.definition as $(N.abs) at [arrayTy $ty]))
+  elabCommand (← `(solcore_prepare Sol.Std.std.«impl#Typedef<memory($0),word>».abs.definition as $(N.abs) at [dynArrayTy $ty]))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#LValueIdxAccess<(memory(DynArray($0)),$1),memref($0)>».lookup.definition
-    as $(N.lookup) at [$ty, uintTy] with evidenceDictionary [memTypedefUint]))
+    as $(N.lookup) at [$ty, uintTy] with evidenceDictionary [RepUint.member]))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#CanWrite<memref($0),$0>».write.definition as $(N.write)
     at [$ty] with evidenceDictionary [$td]))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#CanStore<memref($0),$0>».load.definition as $(N.load)
@@ -116,24 +180,24 @@ def memArrayPrepare (tag : Ident) (ty _enc td : Term) : CommandElabM Unit := do
     at [$ty] with evidenceDictionary [$td, discharge Sol.Std.std.«impl#CanWrite<memref($0),$0>».signature [$ty] [$td]]))
   elabCommand (← `(solcore_prepare Sol.Std.std.lidx.definition as $(N.lidx) at [memArrayTy $ty, uintTy, memrefTy $ty]
     with evidenceDictionary [discharge Sol.Std.std.«impl#LValueIdxAccess<(memory(DynArray($0)),$1),memref($0)>».signature
-      [$ty, uintTy] [memTypedefUint]]))
+      [$ty, uintTy] [RepUint.member]]))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#IndexAccess<memory(DynArray($0)),$0>».get.definition as $(N.get)
     at [$ty] with evidenceDictionary [$td]))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#IndexAccess<memory(DynArray($0)),$0>».set.definition as $(N.set)
     at [$ty] with evidenceDictionary [$td]))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#Length<memory(DynArray($0))>».length.definition as $(N.length) at [$ty]))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(memory(DynArray($0)),$1),$0>».lookup.definition
-    as $(N.rlookup) at [$ty, uintTy] with evidenceDictionary [$td, memTypedefUint]))
+    as $(N.rlookup) at [$ty, uintTy] with evidenceDictionary [$td, RepUint.member]))
   elabCommand (← `(solcore_prepare Sol.Std.std.ridx.definition as $(N.ridx) at [memArrayTy $ty, uintTy, $ty]
     with evidenceDictionary [discharge Sol.Std.std.«impl#RValueIdxAccess<(memory(DynArray($0)),$1),$0>».signature
-      [$ty, uintTy] [$td, memTypedefUint]]))
+      [$ty, uintTy] [$td, RepUint.member]]))
   elabCommand (← `(solcore_prepare Sol.Std.std.allocateDynamicArray.definition as $(N.alloc) at [$ty]))
   elabCommand (← `(solcore_prepare Sol.Std.std.newArrayP.definition as $(N.newP) at [$ty]))
   elabCommand (← `(solcore_prepare Sol.Std.std.newArray.definition as $(N.new) at [$ty] with evidenceDictionary [$td]))
   elabCommand (← `(solcore_prepare Sol.Std.std.arrayLitNew.definition as $(N.litNew) at [$ty] with evidenceDictionary [$td]))
   elabCommand (← `(solcore_prepare Sol.Std.std.arrayLitInit.definition as $(N.litInit) at [$ty] with evidenceDictionary [$td]))
 
-def memArrayRefs (tag : Ident) (ty enc _td : Term) : CommandElabM Unit := do
+def memArrayRefs (tag : Ident) (ty enc : Term) : CommandElabM Unit := do
   let N := memArrayNames tag
   -- The element reference: checked lookup, write, load and store.
   elabCommand (← `(
@@ -183,28 +247,10 @@ def memArrayRefs (tag : Ident) (ty enc _td : Term) : CommandElabM Unit := do
       by_cases inside : i < Evm.readWord h.evm.memory ptr.val <;>
         solcore_run $(N.lidx):ident [inside, indexResult, indexState]))
 
-def memArrayReads (tag : Ident) (ty enc _td : Term) : CommandElabM Unit := do
+def memArrayReads (tag : Ident) (ty enc : Term) : CommandElabM Unit := do
   let N := memArrayNames tag
   -- Reads and writes of element `i`.
-  elabCommand (← `(
-    /-- `IndexAccess.get(arr, i)`: element `i`, or `Panic(0x32)` at or past the length. -/
-    @[solcore_law] theorem $(memLawOf N.get) {p : Program} (ext : Sol.Std.program.Extends p) (ptr i : Word) (h : Heap)
-        (fits : ptr.val + 32 * (1 + (Evm.readWord h.evm.memory ptr.val).val) ≤ wordModulus) :
-        let inside := decide (i < Evm.readWord h.evm.memory ptr.val)
-        CallOutcome (invokeBody p ($(memBodyOf N.get) p) $(memEvidenceOf N.get) [memArray $ty ptr, uintValue i]) h
-          (indexResult inside ($enc (Evm.readWord h.evm.memory (ptr.val + 32 + 32 * i.val))))
-          (indexState inside (grow h.evm (ptr.val + 32))
-            (grow (grow h.evm (ptr.val + 32)) (ptr.val + 32 + 32 * i.val + 32))) := by
-      dsimp only
-      have room : ptr.val + 32 ≤ wordModulus := by omega
-      by_cases inside : i < Evm.readWord h.evm.memory ptr.val
-      · have lt : i.val < (Evm.readWord h.evm.memory ptr.val).val := inside
-        have addr := elementAt_val ptr i _ lt fits
-        have aroom : (elementAt ptr i).val + 32 ≤ wordModulus := by omega
-        have ld (cells : List Cell) := $(memLawOf N.load) ext (elementAt ptr i) ⟨cells, grow h.evm (ptr.val + 32)⟩ aroom
-        simp only [addr] at ld
-        solcore_run $(N.get):ident [inside, indexResult, indexState, room]
-      · solcore_run $(N.get):ident [inside, indexResult, indexState, room]))
+  memArrayRead N.get N.load ty enc false
   elabCommand (← `(
     /-- `IndexAccess.set(arr, i, v)`: element `i`'s word becomes `v`'s, or `Panic(0x32)`. -/
     @[solcore_law] theorem $(memLawOf N.set) {p : Program} (ext : Sol.Std.program.Extends p) (ptr i v : Word) (h : Heap)
@@ -232,25 +278,7 @@ def memArrayReads (tag : Ident) (ty enc _td : Term) : CommandElabM Unit := do
           (.ok (uintValue (Evm.readWord h.evm.memory ptr.val))) (grow h.evm (ptr.val + 32)) := by
       have load (h : Heap) := mload_law ext ptr h room
       solcore_run $(N.length):ident))
-  elabCommand (← `(
-    /-- `RValueIdxAccess.lookup((arr, i))`: element `i`, as `IndexAccess.get`. -/
-    @[solcore_law] theorem $(memLawOf N.rlookup) {p : Program} (ext : Sol.Std.program.Extends p) (ptr i : Word) (h : Heap)
-        (fits : ptr.val + 32 * (1 + (Evm.readWord h.evm.memory ptr.val).val) ≤ wordModulus) :
-        let inside := decide (i < Evm.readWord h.evm.memory ptr.val)
-        CallOutcome (invokeBody p ($(memBodyOf N.rlookup) p) $(memEvidenceOf N.rlookup) [.product (memArray $ty ptr) (uintValue i)]) h
-          (indexResult inside ($enc (Evm.readWord h.evm.memory (ptr.val + 32 + 32 * i.val))))
-          (indexState inside (grow h.evm (ptr.val + 32))
-            (grow (grow h.evm (ptr.val + 32)) (ptr.val + 32 + 32 * i.val + 32))) := by
-      dsimp only
-      have room : ptr.val + 32 ≤ wordModulus := by omega
-      by_cases inside : i < Evm.readWord h.evm.memory ptr.val
-      · have lt : i.val < (Evm.readWord h.evm.memory ptr.val).val := inside
-        have addr := elementAt_val ptr i _ lt fits
-        have aroom : (elementAt ptr i).val + 32 ≤ wordModulus := by omega
-        have ld (cells : List Cell) := $(memLawOf N.load) ext (elementAt ptr i) ⟨cells, grow h.evm (ptr.val + 32)⟩ aroom
-        simp only [addr] at ld
-        solcore_run $(N.rlookup):ident [inside, indexResult, indexState, room]
-      · solcore_run $(N.rlookup):ident [inside, indexResult, indexState, room]))
+  memArrayRead N.rlookup N.load ty enc true
   elabCommand (← `(
     /-- `ridx(arr, i)`: element `i`, as `IndexAccess.get`. -/
     @[solcore_law] theorem $(memLawOf N.ridx) {p : Program} (ext : Sol.Std.program.Extends p) (ptr i : Word) (h : Heap)
@@ -264,63 +292,15 @@ def memArrayReads (tag : Ident) (ty enc _td : Term) : CommandElabM Unit := do
       by_cases inside : i < Evm.readWord h.evm.memory ptr.val <;>
         solcore_run $(N.ridx):ident [inside, indexResult, indexState]))
 
-def memArrayAllocs (tag : Ident) (ty enc _td : Term) : CommandElabM Unit := do
+def memArrayAllocs (tag : Ident) (ty enc : Term) : CommandElabM Unit := do
   let N := memArrayNames tag
   -- Allocation.
   elabCommand (← `(
     @[solcore_law] theorem $(memLawOf N.abs) {p : Program} (ext : Sol.Std.program.Extends p) (x : Word) (h : Heap) :
         CallOutcome (invokeBody p ($(memBodyOf N.abs) p) [] [.word x]) h (.ok (memArray $ty x)) h.evm := by
       solcore_run $(N.abs):ident [storageRef]))
-  elabCommand (← `(
-    /-- `allocateDynamicArray(prx, n)`: the length word at the free pointer, the elements not written. -/
-    @[solcore_law] theorem $(memLawOf N.alloc) {p : Program} (ext : Sol.Std.program.Extends p) (prx : Value) (n : Word)
-        (h : Heap) :
-        let short := decide (n < arrayLimit)
-        let fits := decide (AddFits (freePtr h.evm) (arraySize n))
-        CallOutcome (applyFunction p $(memInstOf N.alloc) [] [prx, .word n]) h
-          (arrayResult short fits (memArray $ty (freePtr h.evm))) (dynArrayState short fits n h.evm) := by
-      dsimp only
-      by_cases short : n < arrayLimit
-      · have below : ¬ (Word.maximum.udiv (Word.ofNatModulo 32) ≤ n) := Fin.not_le.mpr short
-        have fold : (n.add (Word.ofNatModulo 1)).mul (Word.ofNatModulo 32) = arraySize n := rfl
-        have ok' : (freePtr h.evm ≤ (freePtr h.evm).add (arraySize n)) = AddFits (freePtr h.evm) (arraySize n) := rfl
-        by_cases ok : AddFits (freePtr h.evm) (arraySize n)
-        · have size := arraySize_val n short
-          have room : (freePtr h.evm).val + 32 ≤ wordModulus := by have := (addFits_iff _ _).mp ok; omega
-          have store (cells : List Cell) := mstore_law ext (freePtr h.evm) n
-            ⟨cells, allocState true (arraySize n) h.evm⟩ room
-          simp only [allocState, if_true] at store
-          solcore_run $(N.alloc):ident [short, ok, below, arrayResult, dynArrayState, allocResult, allocState, fold, ok',
-            allocationCode]
-        · solcore_run $(N.alloc):ident [short, ok, below, arrayResult, dynArrayState, allocResult, allocState, fold, ok',
-            allocationCode]
-      · have above : Word.maximum.udiv (Word.ofNatModulo 32) ≤ n := Fin.not_lt.mp short
-        solcore_run $(N.alloc):ident [short, above, arrayResult, dynArrayState, allocationCode]))
-  elabCommand (← `(
-    /-- `newArrayP(prx, n)`: the length word at the free pointer and `n` zero elements. -/
-    @[solcore_law] theorem $(memLawOf N.newP) {p : Program} (ext : Sol.Std.program.Extends p) (prx : Value) (n : Word)
-        (h : Heap) (calldata : h.evm.call.calldata.length < wordModulus) :
-        let short := decide (n < arrayLimit)
-        let fits := decide (AddFits (freePtr h.evm) (arraySize n))
-        CallOutcome (applyFunction p $(memInstOf N.newP) [] [prx, uintValue n]) h
-          (arrayResult short fits (memArray $ty (freePtr h.evm))) (newArrayState short fits n h.evm) := by
-      dsimp only
-      by_cases short : n < arrayLimit
-      · have below : ¬ (Word.maximum.udiv (Word.ofNatModulo 32) ≤ n) := Fin.not_le.mpr short
-        have fold : (n.add (Word.ofNatModulo 1)).mul (Word.ofNatModulo 32) = arraySize n := rfl
-        have ok' : (freePtr h.evm ≤ (freePtr h.evm).add (arraySize n)) = AddFits (freePtr h.evm) (arraySize n) := rfl
-        by_cases ok : AddFits (freePtr h.evm) (arraySize n)
-        · have size := arraySize_val n short
-          have room : (freePtr h.evm).val + 32 ≤ wordModulus := by have := (addFits_iff _ _).mp ok; omega
-          have store (cells : List Cell) := mstore_law ext (freePtr h.evm) n
-            ⟨cells, zeroedState true (arraySize n) h.evm⟩ room
-          simp only [zeroedState, if_true] at store
-          solcore_run $(N.newP):ident [short, ok, below, arrayResult, newArrayState, allocResult, zeroedState, fold, ok',
-            allocationCode]
-        · solcore_run $(N.newP):ident [short, ok, below, arrayResult, newArrayState, allocResult, zeroedState, fold, ok',
-            allocationCode]
-      · have above : Word.maximum.udiv (Word.ofNatModulo 32) ≤ n := Fin.not_lt.mp short
-        solcore_run $(N.newP):ident [short, above, arrayResult, newArrayState, allocationCode]))
+  memArrayAlloc N.alloc ty false
+  memArrayAlloc N.newP ty true
   elabCommand (← `(
     /-- `newArray(n)`: as `newArrayP`. -/
     @[solcore_law] theorem $(memLawOf N.new) {p : Program} (ext : Sol.Std.program.Extends p) (n : Word) (h : Heap)
@@ -359,12 +339,12 @@ def memArrayAllocs (tag : Ident) (ty enc _td : Term) : CommandElabM Unit := do
 
 elab_rules : command
   | `(solcore_memory_array $tag:ident at $ty using $enc with $td) => do
-    memArrayPrepare tag ty enc td
-    memArrayRefs tag ty enc td
-    memArrayReads tag ty enc td
-    memArrayAllocs tag ty enc td
+    memArrayPrepare tag ty td
+    memArrayRefs tag ty enc
+    memArrayReads tag ty enc
+    memArrayAllocs tag ty enc
 
-solcore_memory_array Uint at uintTy using uintValue with memTypedefUint
+solcore_memory_array Uint at uintTy using uintValue with RepUint.member
 
 /-! `MemoryType<uint256>.loadFromMemory`: a `uint256` read from memory. -/
 
@@ -384,32 +364,32 @@ solcore_prepare Sol.Std.std.«impl#Typedef<$0,$0>».abs.definition as MemWordAbs
     CallOutcome (invokeBody p (MemWordAbs.body p) [] [.word x]) h (.ok (.word x)) h.evm := by
   solcore_run MemWordAbs
 
--- The `Typedef<word>` evidence of `word` and `bytes32`.
-solcore_data memTypedefWord : TraitEvidence := discharge Sol.Std.std.«impl#Typedef<$0,$0>».signature [.word] []
-solcore_data memTypedefBytes32 : TraitEvidence := discharge Sol.Std.std.«impl#Typedef<bytes32,word>».signature [] []
+-- The `Typedef<word>` evidence of `word` and `bytes32`: `RepWord.member` and `RepBytes32.member`, by
+-- these names for the files that use them.
+solcore_data memTypedefWord : TraitEvidence := RepWord.member
+solcore_data memTypedefBytes32 : TraitEvidence := RepBytes32.member
 
 solcore_memory_array Word at (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.word))
-  using Value.word with memTypedefWord
+  using Value.word with RepWord.member
 solcore_memory_array Bytes32 at (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes32.id))
-  using RepBytes32.encode with memTypedefBytes32
+  using RepBytes32.encode with RepBytes32.member
 
 
 /-! Nested arrays: the elements are memory references, `memory(DynArray(uint256))` (the arrays
 `newNestedArray` builds), `memory(string)` and `memory(bytes)`. Their types are written out, as
 the prepared bodies carry them. -/
 
--- The `Typedef<word>` evidence of `memory(DynArray(uint256))`, `memory(string)` and `memory(bytes)`.
+-- The `Typedef<word>` evidence of `memory(DynArray(uint256))`, `memory(string)` (`RepMemoryString.member`)
+-- and `memory(bytes)`.
 solcore_data memTypedefArrayUint : TraitEvidence :=
-  discharge Sol.Std.std.«impl#Typedef<memory($0),word>».signature [arrayTy uintTy] []
-solcore_data memTypedefString : TraitEvidence :=
-  discharge Sol.Std.std.«impl#Typedef<memory($0),word>».signature [.string] []
+  discharge Sol.Std.std.«impl#Typedef<memory($0),word>».signature [dynArrayTy uintTy] []
+@[deprecated RepMemoryString.member (since := "2026-12-12")]
+noncomputable abbrev memTypedefString : TraitEvidence := RepMemoryString.member
 solcore_data memTypedefBytes : TraitEvidence :=
-  discharge Sol.Std.std.«impl#Typedef<memory($0),word>».signature
-    [TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)] []
+  discharge Sol.Std.std.«impl#Typedef<memory($0),word>».signature [bytesTy] []
 
 solcore_prepare Sol.Std.std.«impl#Typedef<memory($0),word>».abs.definition as MemStringAbs at [.string]
-solcore_prepare Sol.Std.std.«impl#Typedef<memory($0),word>».abs.definition as MemBytesAbs
-  at [TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)]
+solcore_prepare Sol.Std.std.«impl#Typedef<memory($0),word>».abs.definition as MemBytesAbs at [bytesTy]
 
 @[solcore_law] theorem memStringAbs_law {p : Program} (_ext : Sol.Std.program.Extends p) (x : Word) (h : Heap) :
     CallOutcome (invokeBody p (MemStringAbs.body p) [] [.word x]) h (.ok (RepMemoryString.encode x)) h.evm := by
@@ -417,8 +397,7 @@ solcore_prepare Sol.Std.std.«impl#Typedef<memory($0),word>».abs.definition as 
 
 @[solcore_law] theorem memBytesAbs_law {p : Program} (_ext : Sol.Std.program.Extends p) (x : Word) (h : Heap) :
     CallOutcome (invokeBody p (MemBytesAbs.body p) [] [.word x]) h
-      (.ok (storageRef Sol.Std.std.memory.id
-        (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)) x)) h.evm := by
+      (.ok (storageRef Sol.Std.std.memory.id bytesTy x)) h.evm := by
   solcore_run MemBytesAbs [storageRef]
 
 solcore_memory_array ArrayUint at (TypeSystem.Ty.application
@@ -429,11 +408,10 @@ solcore_memory_array ArrayUint at (TypeSystem.Ty.application
 solcore_memory_array String at (TypeSystem.Ty.application
     (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.memory.id))
     (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.string)))
-  using RepMemoryString.encode with memTypedefString
+  using RepMemoryString.encode with RepMemoryString.member
 solcore_memory_array Bytes at (TypeSystem.Ty.application
     (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.memory.id))
-    (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)))
-  using storageRef Sol.Std.std.memory.id
-    (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)) with memTypedefBytes
+    bytesTy)
+  using storageRef Sol.Std.std.memory.id bytesTy with memTypedefBytes
 
 end Solcore.Prove.StdLaws
