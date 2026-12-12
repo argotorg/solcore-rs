@@ -2,11 +2,12 @@
 import StdProofs.Base
 
 -- Opcodes, values and frames
-import StdProofs.Opcodes
-import StdProofs.OpcodesMore
-import StdProofs.OpcodesMemory
-import StdProofs.OpcodesCalls
-import StdProofs.Outside
+import StdProofs.Opcodes.Pure
+import StdProofs.Opcodes.Storage
+import StdProofs.Opcodes.Memory
+import StdProofs.Opcodes.Env
+import StdProofs.Opcodes.Compare
+import StdProofs.Opcodes.Calls
 import StdProofs.Values
 import StdProofs.MappingHash
 import StdProofs.Derive
