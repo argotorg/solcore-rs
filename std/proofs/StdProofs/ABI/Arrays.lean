@@ -473,7 +473,7 @@ calldata's element words (`decodeArrayState_holds`). -/
     ⟨cells, h.evm⟩ (Or.inr (Fin.le_of_lt ln)) b6
   simp only [decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil, id]
       at rd
-  simp only [memArrayTy, arrayTy, decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons,
+  simp only [memArrayTy, decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons,
     List.foldl_nil]
   have lnA := ln
   simp only [arrayLimit] at ln
