@@ -84,8 +84,6 @@ by them, as `call_dynArrayState` in solcore-rs `std/proofs/StdProofs/ABI/Arrays.
 `:= rfl` at the whole function, or at the state a run reached, makes the kernel compare whole
 states and fail by deep recursion; so did `cases` on its flags with `simp only` by the same lemmas.
 
-The older spellings `solcore_step A at p`, `solcore_result A`, `solcore_opcode A at n` and
-`solcore_obtain_call w preserving prior as r k eqn post` remain as aliases.
 A proofs project (std's `std/proofs` included) finds solcore-lean through
 `lake-manifest.json`, which records the directory `SOLCORE_LEAN` named when the manifest was
 written: after pointing `SOLCORE_LEAN` at another checkout, change the manifest's `dir` (or

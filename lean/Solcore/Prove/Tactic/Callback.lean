@@ -76,7 +76,8 @@ namespace Tactic
 open Lean Meta Elab Tactic
 
 /-- Instantiate a callee witness at the heap supplied by the unfolded caller. -/
-elab "solcore_obtain_call " witness:ident &" preserving " prior:ident " as " result:ident heap:ident eqn:ident post:ident : tactic => withMainContext do
+elab "solcore_obtain_call " witness:ident &" preserving " prior:ident " as " "⟨" result:ident ", "
+    heap:ident ", " eqn:ident ", " post:ident "⟩" : tactic => withMainContext do
   let proof ← getFVarId witness
   let t := (← instantiateMVars (← inferType (mkFVar proof))).consumeMData.headBeta
   let_expr CallFrom _ call state _ := t | throwErrorAt witness "expected a CallFrom witness"
@@ -101,12 +102,6 @@ elab "solcore_obtain_call " witness:ident &" preserving " prior:ident " as " res
     let asserted ← goal.assert named.getId (← inferType observed) observed
     return (← asserted.intro1P).2
   evalTactic (← `(tactic| obtain ⟨$result:ident,$heap:ident,$eqn:ident,$post:ident⟩ := $named (by first | exact $prior | exact List.prefix_append_of_prefix $prior)))
-
-/-- `solcore_obtain_call w preserving prior as ⟨r, k, eqn, post⟩`: the four names as a pattern, the
-same as `… as r k eqn post`. -/
-macro "solcore_obtain_call " witness:ident &" preserving " prior:ident " as " "⟨" result:ident ", "
-    heap:ident ", " eqn:ident ", " post:ident "⟩" : tactic =>
-  `(tactic| solcore_obtain_call $witness preserving $prior as $result $heap $eqn $post)
 
 end Tactic
 end Solcore.Prove

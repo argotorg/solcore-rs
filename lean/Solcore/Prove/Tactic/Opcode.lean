@@ -63,17 +63,9 @@ dsimproc [solcore_eval] opcodeDispatch (Evm.Opcode.run _ _ _) := fun e => do
 
 /-- `solcore_opcode A fuel n [facts]`: open the loaded wrapper prepared as `A` and run its assembly
 blocks with `n` steps of Yul fuel. Extra facts can specify a symbolic opcode transition, including
-its resulting memory or revert. `solcore_opcode A at n` is the same (the older spelling). -/
+its resulting memory or revert. -/
 syntax "solcore_opcode " Lean.Parser.Tactic.optConfig ident &" fuel " term:arg
     (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
-
-/-- `solcore_opcode A at n`: the older spelling of `solcore_opcode A fuel n`. -/
-syntax "solcore_opcode " Lean.Parser.Tactic.optConfig ident " at " term:arg
-    (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
-
-macro_rules
-  | `(tactic| solcore_opcode $cfg:optConfig $name:ident at $n:term $[[$facts,*]]?) =>
-    `(tactic| solcore_opcode $cfg:optConfig $name fuel $n $[[$facts,*]]?)
 
 macro_rules
   | `(tactic| solcore_opcode $cfg:optConfig $name:ident fuel $n:term $[[$facts,*]]?) => do

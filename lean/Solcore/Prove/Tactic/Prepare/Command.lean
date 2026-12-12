@@ -142,10 +142,3 @@ elab_rules : command
     if let some entry := entry then modifyEnv (Tactic.prepared.addEntry · entry)
 
 end Solcore.Prove.Tactic.Prepare
-
-namespace Solcore.Prove.Tactic
-
-@[deprecated Eval.fromIntegerBodyInstance (since := "2026-12-12")]
-abbrev fromIntegerBodyInstance := @Eval.fromIntegerBodyInstance
-
-end Solcore.Prove.Tactic

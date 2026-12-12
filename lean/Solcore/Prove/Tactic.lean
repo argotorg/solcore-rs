@@ -41,7 +41,4 @@ entry (`EntryReturns`, `EntryRevertsExact`). The files, in the order a proof mee
 - `Every`: `Returns.atEntry` and the other lifts to every run from an entry.
 - `Frame`: `solcore_method_frame` and `solcore_function_frame`, the frame `Every` takes.
 - `Values`: `solcore_data`, `discharge`, `wrapped`, `storageRef`: values and evidence from ids.
-- `StringAllocation`: the memory a string allocation leaves.
-
-`Scope`, `Bridge` and `Loop` are kept as modules that import their parts, and `solcore_step A at p`
-and `solcore_result A` as spellings of `solcore_step A in p` and `solcore_project A`. -/
+- `StringAllocation`: the memory a string allocation leaves. -/

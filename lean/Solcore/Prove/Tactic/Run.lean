@@ -16,8 +16,6 @@ A body prepared as `A` (`solcore_prepare`) is run by four tactics, which divide 
   law, without running it again.
 * `solcore_extension` closes `base.Extends p` from a hypothesis or the loaded libraries' chain;
   the three tactics above use it to discharge the rules' extension premises.
-
-`solcore_step A at p` and `solcore_result A` are the older spellings of the second and third.
 -/
 
 namespace Solcore.Prove.Tactic
@@ -216,9 +214,6 @@ elab_rules : tactic
 loop's law) with its rules, without opening the body. -/
 syntax "solcore_step " ident " in " term:arg (" [" Parser.Tactic.simpLemma,* "]")? : tactic
 
-/-- The older spelling of `solcore_step A in p`. -/
-syntax "solcore_step " ident " at " term:arg (" [" Parser.Tactic.simpLemma,* "]")? : tactic
-
 private def step (alias : Ident) (program : Term)
     (extra : Option (Syntax.TSepArray ``Parser.Tactic.simpLemma ",")) : TacticM Unit := withMainContext do
   let p ← Term.elabTerm program (some (mkConst ``SourceSemantics.Program))
@@ -229,14 +224,10 @@ private def step (alias : Ident) (program : Term)
 
 elab_rules : tactic
   | `(tactic| solcore_step $alias:ident in $program $[[$extra,*]]?) => step alias program extra
-  | `(tactic| solcore_step $alias:ident at $program $[[$extra,*]]?) => step alias program extra
 
 /-- Prove `Returns` or `Reverts` of the body prepared as `A` from its registered outcome law
 (`solcore_law`), without running the body again. -/
 syntax "solcore_project " ident (" [" Parser.Tactic.simpLemma,* "]")? : tactic
-
-/-- The older spelling of `solcore_project`. -/
-syntax "solcore_result " ident (" [" Parser.Tactic.simpLemma,* "]")? : tactic
 
 private def project (alias : Ident) (extra : Option (Syntax.TSepArray ``Parser.Tactic.simpLemma ",")) :
     TacticM Unit := do
@@ -259,6 +250,5 @@ private def project (alias : Ident) (extra : Option (Syntax.TSepArray ``Parser.T
 
 elab_rules : tactic
   | `(tactic| solcore_project $alias:ident $[[$extra,*]]?) => project alias extra
-  | `(tactic| solcore_result $alias:ident $[[$extra,*]]?) => project alias extra
 
 end Solcore.Prove.Tactic
