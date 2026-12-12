@@ -10,7 +10,8 @@ functions here:
   (`loaderIdentities`), so facts stay small and a kernel check can still unfold an identity;
 * `Helpers.loadedElements` and `Helpers.listLiteral` read a list, `Helpers.spine` reads only its
   spine;
-* `Helpers.valueOfSome` and `Helpers.someLoaded?` read an `Option` a static check returns;
+* `Helpers.valueOfSome` and `Helpers.someLoaded?` read an `Option` a static check returns, and
+  `Helpers.literalValue` an integer literal's value;
 * `Helpers.field`, `Helpers.occurrenceIndex`, `Helpers.binderIndex` and `Helpers.numbered` read
   a record's field, an id's index and name a body's generated constants;
 * `Helpers.applyProgram` applies a generated constant to the program when it varies with it.
@@ -60,6 +61,14 @@ def loadedTerm (e : Expr) : MetaM Expr :=
   Meta.transform e (pre := Helpers.loadedStep) (skipConstInApp := true)
 
 namespace Helpers
+
+/-- An integer literal's value `v`, a word keyed by its decoded numeral (`wordLiteral?`): the
+spelling can contain several digit operations, which are definitionally equal but have different
+simp discrimination keys. -/
+def literalValue (v : Expr) : MetaM Expr := do
+  let v ← whnf v
+  if let some w ← wordLiteral? ``Value.word v then return w
+  loadedTerm v
 
 /-- The elements of a list, each as `loadedTerm` gives it, with one cache for all of them. The
 spine is walked in a loop: `loadedTerm` of the whole list nests one level per element, and a

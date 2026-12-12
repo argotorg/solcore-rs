@@ -214,22 +214,20 @@ def lambdaFacts (b : Build) (i : Nat) (ctx params : Expr) (locals : Array Expr) 
     rules := rules.push (.fact (← fact name op (← loadedTerm (← whnf op))))
   return { b with rules }
 
-/-- An integer literal's value, keyed by its decoded numeral: the spelling can contain several
-digit operations, which are definitionally equal but have different simp discrimination keys. -/
-def literalValue (op : Expr) : MetaM Expr := do
-  let value ← whnf (← valueOfSome op)
-  if let some w ← wordLiteral? ``Value.word value then return w
-  loadedTerm value
-
 /-- `evidence`: the literal's `Int` requirement holds at `ctx`; and `name`: its value, when it
-reduces. -/
-def literalFacts (evidence name : Name) (ctx literal res : Expr) : GenM (Array Rule) := do
+reduces. A match arm's literal must reduce (`required`): the arm is selected by its value. -/
+def literalFacts (evidence name : Name) (ctx literal res : Expr) (required := false) :
+    GenM (Array Rule) := do
   let test := mkApp3 (mkConst ``requirementProves) ctx (field ``IntegerLiteralResolution.requirement res)
     (field ``ProgramSignatures.builtinIntPredicate (field ``IntegerLiteralResolution.targetType res))
   let mut rules := #[Rule.fact (← boolFact evidence test)]
   let op := mkApp2 (mkConst ``integerLiteralValue?) literal res
-  if (← whnf op).isAppOf ``Option.some then
-    rules := rules.push (.fact (← someFact name op (← literalValue op)))
+  let value ← whnf op
+  if value.isAppOf ``Option.some then
+    rules := rules.push (.fact (← someFact name op (← literalValue value.appArg!)))
+  else if required then
+    throwError "solcore_prepare: a match arm's integer literal has no value at this type:\
+      {indentExpr op}"
   return rules
 
 /-- The facts of the expression node `node` (index `i`) at the context `ctx` of its site, with
@@ -343,7 +341,7 @@ def prepareMatch (b : Build) (i : Nat) (ctx m : Expr) : GenM Build := do
     for (instruction, j) in (← listLiteral instructions).toList.zipIdx do
       let_expr MatchPatternInstruction.integerLiteral literal res := instruction | continue
       let name := numbered armName "literal" j
-      rules := rules ++ (← literalFacts (name ++ `evidence) name ctx literal res)
+      rules := rules ++ (← literalFacts (name ++ `evidence) name ctx literal res (required := true))
     let binders ← loadedTerm (field ``CaptureBinders.patternBinders pattern)
     let (next, extended) ← bindAll b ctx (← listLiteral binders)
     b := next
