@@ -220,7 +220,7 @@ def literalFacts (evidence name : Name) (ctx literal res : Expr) (required := fa
     GenM (Array Rule) := do
   let test := mkApp3 (mkConst ``requirementProves) ctx (field ``IntegerLiteralResolution.requirement res)
     (field ``ProgramSignatures.builtinIntPredicate (field ``IntegerLiteralResolution.targetType res))
-  let mut rules := #[Rule.fact (← boolFact evidence test)]
+  let mut rules : Array Rule := #[.fact (← boolFact evidence test)]
   let op := mkApp2 (mkConst ``integerLiteralValue?) literal res
   let value ← whnf op
   if value.isAppOf ``Option.some then

@@ -97,17 +97,22 @@ private def argument (atP : PreparedAt) (n : Name) : TacticM Term := do
         return ← `(($id $(atP.program)))
   return id
 
-/-- A rule as a `simp` argument. -/
-private def simpRule (atP : PreparedAt) : Rule → TacticM (TSyntax ``Parser.Tactic.simpLemma)
-  | .fact f => do `(Parser.Tactic.simpLemma| $(← argument atP f):term)
+/-- A rule as a `simp` argument, each fact as the term `arg` gives it. -/
+def RuleOf.simpArg {α : Type} (arg : α → TacticM Term) :
+    RuleOf α → TacticM (TSyntax ``Parser.Tactic.simpLemma)
+  | .fact f => do `(Parser.Tactic.simpLemma| $(← arg f):term)
   | .apply lemma facts => do
-    let args ← facts.mapM (argument atP)
+    let args ← facts.mapM arg
     `(Parser.Tactic.simpLemma| $(mkCIdent lemma):ident $args:term*)
   | .matchWith resolution scrutinee => do
-    `(Parser.Tactic.simpLemma| evalStatementForm_match (resolution := $(← argument atP resolution))
-      $(← argument atP scrutinee))
+    `(Parser.Tactic.simpLemma| evalStatementForm_match (resolution := $(← arg resolution))
+      $(← arg scrutinee))
   | .indirectCall noCoercions arity => do
-    `(Parser.Tactic.simpLemma| evalForm_indirectCall _ $(← argument atP noCoercions) $(← argument atP arity))
+    `(Parser.Tactic.simpLemma| evalForm_indirectCall _ $(← arg noCoercions) $(← arg arity))
+
+/-- A prepared body's rule as a `simp` argument. -/
+private def simpRule (atP : PreparedAt) : Rule → TacticM (TSyntax ``Parser.Tactic.simpLemma) :=
+  RuleOf.simpArg (argument atP)
 
 /-- The body's rules and its entry: `invokeBody_of_facts` with its `covers`, `roots` and
 `extendsInputs` facts, and for a function `applyFunction_of_instance` with its `instance_eq`. -/

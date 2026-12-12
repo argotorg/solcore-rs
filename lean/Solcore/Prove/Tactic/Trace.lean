@@ -25,6 +25,7 @@ types. -/
 namespace Solcore.Prove.Tactic
 open Lean Meta Elab Tactic
 open Frontend Frontend.SourceInference SourceSemantics SourceSemantics.Dynamic Eval
+open Helpers
 
 theorem extendBinder?_of_isSome {owner : Resolved.DeclarationId} {context : SourceSemantics.Context}
     {binder : TypedBinder} (admitted : (extendBinder? owner context binder).isSome = true) :
@@ -93,25 +94,6 @@ theorem extendBinders?_of_isSome {owner : Resolved.DeclarationId} :
       simp only [extendBinders?, one] at admitted ⊢
       exact extendBinders?_of_isSome admitted
 
-private def field (n : Name) (x : Expr) : Expr := mkApp (mkConst n) x
-
-private def elementsOf (e : Expr) : MetaM (Array Expr) := do
-  let mut xs := #[]
-  let mut e := e
-  repeat
-    match_expr ← whnf e with
-    | List.cons _ x rest =>
-      xs := xs.push (← loadedTerm x)
-      e := rest
-    | List.nil _ => return xs
-    | _ => throwError "expected a list of loaded data, got {e}"
-  return xs
-
-private def someValue (e : Expr) : MetaM (Option Expr) := do
-  let v ← whnf e
-  if v.isAppOf ``Option.some then return some (← loadedTerm v.appArg!)
-  return none
-
 /-- `ctx` after one binder, with the binder's parts in constructor form. -/
 private def withLocal (ctx binder : Expr) : MetaM Expr := do
   let part (n : Name) := loadedTerm (field n binder)
@@ -120,19 +102,6 @@ private def withLocal (ctx binder : Expr) : MetaM Expr := do
 
 private def withLocals (ctx : Expr) (binders : Array Expr) : MetaM Expr :=
   binders.foldlM withLocal ctx
-
-/-- The elements of a list term, reduced only at its spine. -/
-private def spine (e : Expr) : MetaM (Array Expr) := do
-  let mut xs := #[]
-  let mut e := e
-  repeat
-    match_expr ← whnf e with
-    | List.cons _ x rest =>
-      xs := xs.push x
-      e := rest
-    | List.nil _ => return xs
-    | _ => throwError "expected a list, got {e}"
-  return xs
 
 /-- The sites of the body source `src`, each as `loadedTerm` gives it. Meta's `whnf` caches no
 term with free variables, so at type variables each element of `sites src` reduces again what
@@ -149,7 +118,7 @@ private def sitesOf (src : Expr) : MetaM (Array Expr) := do
   try
     let xs ← spine (mkApp (mkConst ``sites) (data.replaceFVars (vars.map mkFVar) atoms))
     xs.mapM fun x => loadedTerm (back x)
-  catch _ => elementsOf (mkApp (mkConst ``sites) src)
+  catch _ => loadedElements (mkApp (mkConst ``sites) src)
 
 /-- `check = true` from a hypothesis `StaticChecks B` that lists `check`. -/
 private def fromStaticChecks? (check : Expr) : MetaM (Option Expr) := do
@@ -224,99 +193,92 @@ private def check (stmt : Expr) : MetaM Expr := do
   | some proof => return proof
   | none => checkError stmt
 
-private def indexOf (id : Expr) : MetaM Nat := do
-  let some i ← getNatValue? id.appArg!.appArg! | throwError "invalid occurrence id {id}"
-  return i
-
-/-- A literal's value, its word at `Word.ofNatModulo n` as `solcore_prepare` states it. -/
-private def literalValue (v : Expr) : MetaM Expr := do
-  let v ← whnf v
-  if v.isAppOf ``Value.word then
-    let magnitude ← whnf (← mkAppM ``Fin.val #[v.appArg!])
-    if let some n ← getNatValue? magnitude then
-      return mkApp (mkConst ``Value.word) (mkApp (mkConst ``Core.Word.ofNatModulo) (mkNatLit n))
-  loadedTerm v
-
+/-- What the run of a body needs: its rules, each fact a proof term. -/
 private structure Trace where
-  facts : Array Expr := #[]
-  /-- Rules: a theorem's name and the facts it takes. -/
-  rules : Array (Name × Array Expr) := #[]
-  /-- The `evalStatementForm_match` rules, with their resolutions. -/
-  arms : Array (Expr × Expr) := #[]
+  rules : Array (RuleOf Expr) := #[]
 
 /-- The facts of one body `B` at the context `ctx` after its inputs. -/
 private def traceBody (B ctx : Expr) : MetaM Trace := do
   let src := field ``BodyInstance.source B
   let owner := field ``TypedSource.owner src
-  let nodes ← elementsOf (field ``TypedSource.nodes src)
+  let nodes ← loadedElements (field ``TypedSource.nodes src)
   let mut t : Trace := {}
   let mut lookups : Std.HashMap Nat Expr := {}
   for node in nodes do
-    let raw := node.appArg!
-    let id := raw.getAppArgs[0]!
-    let expr := node.isAppOf ``Node.expression
+    let (expr, raw) ← match_expr node with
+      | Node.expression raw => pure (true, raw)
+      | Node.statement raw => pure (false, raw)
+      | _ => throwError "expected a node, got {node}"
+    let id ← match_expr raw with
+      | ExpressionNode.mk id _ _ _ _ _ _ => pure id
+      | StatementNode.mk id _ _ _ => pure id
+      | _ => throwError "expected a node in constructor form, got {raw}"
     let op := if expr then ``TypedSource.lookupExpression? else ``TypedSource.lookupStatement?
     let stmt ← mkEq (mkApp2 (mkConst op) src id) (← mkSome (← inferType raw) raw)
     let fact ← mkExpectedTypeHint (← mkEqRefl (← mkSome (← inferType raw) raw)) stmt
-    lookups := lookups.insert (← indexOf id) fact
+    lookups := lookups.insert (← occurrenceIndex id) fact
     if expr then
-      t := { t with rules := t.rules.push (``evalExpression_of_lookup, #[fact]) }
+      t := { t with rules := t.rules.push (.apply ``evalExpression_of_lookup #[fact]) }
     else
-      let rules := t.rules.push (``evalStatement_of_lookup, #[fact])
-      t := { t with rules := rules.push (``evalFunctionStatements_last, #[fact]) }
+      let rules := t.rules.push (.apply ``evalStatement_of_lookup #[fact])
+      t := { t with rules := rules.push (.apply ``evalFunctionStatements_last #[fact]) }
   for site in ← sitesOf src do
-    let tag := site.getAppArgs[2]!
-    let at_ ← withLocals ctx (← elementsOf site.getAppArgs[3]!)
-    let some node := nodes[← indexOf tag.appArg!]? | throwError "missing node {tag}"
-    let raw := node.appArg!
-    let form := raw.getAppArgs[3]!
-    let args := form.getAppArgs
+    let_expr Prod.mk _ _ tag scope := site | throwError "expected a site, got {site}"
+    let at_ ← withLocals ctx (← loadedElements scope)
+    let some node := nodes[← occurrenceIndex tag.appArg!]? | throwError "missing node {tag}"
+    let form ← match_expr node.appArg! with
+      | ExpressionNode.mk _ _ _ form _ _ _ => pure form
+      | StatementNode.mk _ _ _ form => pure form
+      | _ => throwError "expected a node in constructor form, got {node}"
     if tag.isAppOf ``NodeId.statement then
-      if form.isAppOf ``StatementForm.matchWith then
-        let m := form.appArg!
-        let some scrutinee := lookups[← indexOf (← loadedTerm (field ``MatchResolution.scrutinee m))]?
+      match_expr form with
+      | StatementForm.matchWith m =>
+        let some scrutinee := lookups[← occurrenceIndex (← loadedTerm (field ``MatchResolution.scrutinee m))]?
           | throwError "missing scrutinee of {m}"
-        t := { t with arms := t.arms.push (m, scrutinee) }
+        t := { t with rules := t.rules.push (.matchWith m scrutinee) }
         let cases ← loadedTerm (field ``MatchResolution.cases m)
         let fallback ← loadedTerm (field ``MatchResolution.defaultBody m)
         let mut compiled := #[]
-        for arm in ← elementsOf cases do
+        for arm in ← loadedElements cases do
           let pattern := field ``TypedMatchCase.pattern arm
-          let some code ← someValue (mkApp2 (mkConst ``patternCode) at_ pattern)
+          let some code ← someLoaded? (mkApp2 (mkConst ``patternCode) at_ pattern)
             | throwError "solcore_trace: the pattern's code does not reduce:{indentExpr pattern}"
           compiled := compiled.push (← mkAppM ``Prod.mk #[code, ← loadedTerm (field ``TypedMatchCase.body arm)])
           let list ← loadedTerm (field ``CaptureBinders.patternBinders pattern)
-          let (_, bind) ← bindAll owner at_ list (← elementsOf list)
-          t := { t with facts := t.facts.push bind }
+          let (_, bind) ← bindAll owner at_ list (← loadedElements list)
+          t := { t with rules := t.rules.push (.fact bind) }
         let select ← withLocalDeclD `value (mkConst ``Value) fun v => do
           let lhs := mkApp4 (mkConst ``selectCase?) at_ v cases fallback
           let rhs := mkApp4 (mkConst ``selectArms) at_ v
             (Load.listExpr (mkConst ``Arm) compiled) fallback
           let stmt ← mkForallFVars #[v] (← mkEq lhs rhs)
           mkExpectedTypeHint (← mkLambdaFVars #[v] (← mkEqRefl rhs)) stmt
-        t := { t with facts := t.facts.push select }
-      else if form.isAppOf ``StatementForm.letDecl then
-        let (_, bind) ← bindOne owner at_ args[0]!
-        let eq := if args[1]!.isAppOf ``Option.none then ``evalStatementForm_letUninitialized
+        t := { t with rules := t.rules.push (.fact select) }
+      | StatementForm.letDecl binder initializer =>
+        let (_, bind) ← bindOne owner at_ binder
+        let eq := if initializer.isAppOf ``Option.none then ``evalStatementForm_letUninitialized
           else ``evalStatementForm_letInitialized
-        t := { t with rules := t.rules.push (eq, #[bind]) }
+        t := { t with rules := t.rules.push (.apply eq #[bind]) }
+      | _ => pure ()
     else
-      match form.getAppFn.constName! with
-      | ``ExpressionForm.constructor =>
-        t := { t with facts := t.facts.push (← check (← mkEq
-          (mkApp2 (mkConst ``constructorInstantiationValid) at_ args[0]!) (mkConst ``Bool.true))) }
-      | ``ExpressionForm.integerLiteral | ``ExpressionForm.fromIntegerLiteral =>
-        let res := args[1]!
+      let literal (source res : Expr) : MetaM (Array (RuleOf Expr)) := do
         let test := mkApp3 (mkConst ``requirementProves) at_
           (field ``IntegerLiteralResolution.requirement res)
           (field ``ProgramSignatures.builtinIntPredicate (field ``IntegerLiteralResolution.targetType res))
-        t := { t with facts := t.facts.push (← check (← mkEq test (mkConst ``Bool.true))) }
-        let op := mkApp2 (mkConst ``integerLiteralValue?) args[0]! res
+        let mut rules := #[RuleOf.fact (← check (← mkEq test (mkConst ``Bool.true)))]
+        let op := mkApp2 (mkConst ``integerLiteralValue?) source res
         let v ← whnf op
         if v.isAppOf ``Option.some then
           let value ← literalValue v.appArg!
           let stmt ← mkEq op (← mkSome (mkConst ``Value) value)
-          t := { t with facts := t.facts.push (← mkExpectedTypeHint (← mkEqRefl (← mkSome (mkConst ``Value) value)) stmt) }
+          rules := rules.push (.fact (← mkExpectedTypeHint (← mkEqRefl (← mkSome (mkConst ``Value) value)) stmt))
+        return rules
+      match_expr form with
+      | ExpressionForm.constructor inst _ =>
+        t := { t with rules := t.rules.push (.fact (← check (← mkEq
+          (mkApp2 (mkConst ``constructorInstantiationValid) at_ inst) (mkConst ``Bool.true)))) }
+      | ExpressionForm.integerLiteral source res => t := { t with rules := t.rules ++ (← literal source res) }
+      | ExpressionForm.fromIntegerLiteral source res => t := { t with rules := t.rules ++ (← literal source res) }
       | _ => pure ()
   return t
 
@@ -324,7 +286,7 @@ private def traceBody (B ctx : Expr) : MetaM Trace := do
 `base.extend tail`: checks that read `base`'s signatures then reduce. -/
 private def atExtension : TacticM Unit := withMainContext do
   let some call := (← getMainTarget).find? (·.isAppOf ``invokeBody) | return
-  let p := call.getAppArgs[0]!
+  let_expr invokeBody p _ _ _ := call | return
   unless p.isFVar do return
   for d in ← getLCtx do
     let_expr Program.Extends base dest := d.type | continue
@@ -343,16 +305,16 @@ syntax "solcore_trace" (" [" Parser.Tactic.simpLemma,* "]")? : tactic
 private def trace (more : Array (TSyntax ``Parser.Tactic.simpLemma)) : TacticM Unit := withMainContext do
   let some call := (← getMainTarget).find? (·.isAppOf ``invokeBody)
     | throwError "solcore_trace: expected a goal about `invokeBody p body evidence arguments`"
-  let B := call.getAppArgs[1]!
-  let ev := call.getAppArgs[2]!
+  let_expr invokeBody _ B ev _ := call
+    | throwError "solcore_trace: expected a goal about `invokeBody p body evidence arguments`"
   let src := field ``BodyInstance.source B
   let context := field ``BodyInstance.context B
   let inputsList := field ``TypedSource.inputs src
-  let inputs ← elementsOf inputsList
+  let inputs ← loadedElements inputsList
   let (ctx, params) ← bindAll (field ``TypedSource.owner src) context inputsList inputs
   let covers ← check (← mkEq (mkApp2 (mkConst ``evidenceCovers) context ev) (mkConst ``Bool.true))
   let rootsOp := field ``statementRoots? (field ``TypedSource.roots src)
-  let some roots ← someValue rootsOp | throwError "solcore_trace: the body's roots do not reduce"
+  let some roots ← someLoaded? rootsOp | throwError "solcore_trace: the body's roots do not reduce"
   let rootsFact ← mkExpectedTypeHint (← mkEqRefl (← mkSome (← inferType roots) roots))
     (← mkEq rootsOp (← mkSome (← inferType roots) roots))
   let inputsData := Load.listExpr (mkConst ``TypedBinder) inputs
@@ -363,14 +325,8 @@ private def trace (more : Array (TSyntax ``Parser.Tactic.simpLemma)) : TacticM U
   let t ← traceBody B ctx
   let term (e : Expr) : TacticM Term := Term.exprToSyntax e
   let mut lemmas : Array (TSyntax ``Parser.Tactic.simpLemma) := #[]
-  for e in #[inputsFact, resultFact] ++ t.facts do
-    lemmas := lemmas.push (← `(Parser.Tactic.simpLemma| $(← term e):term))
-  for (rule, args) in t.rules do
-    let args ← args.mapM term
-    lemmas := lemmas.push (← `(Parser.Tactic.simpLemma| $(mkCIdent rule):ident $args:term*))
-  for (m, found) in t.arms do
-    lemmas := lemmas.push (← `(Parser.Tactic.simpLemma|
-      evalStatementForm_match (resolution := $(← term m)) $(← term found)))
+  for rule in #[RuleOf.fact inputsFact, .fact resultFact] ++ t.rules do
+    lemmas := lemmas.push (← rule.simpArg term)
   evalTactic (← `(tactic| apply callOutcome_of_append))
   evalTactic (← `(tactic| rw [invokeBody_of_facts $(← term covers) $(← term rootsFact) $(← term params)]))
   evalTactic (← `(tactic| simp (disch := first | assumption | solcore_extension | decide)
