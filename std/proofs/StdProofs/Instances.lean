@@ -124,7 +124,7 @@ together. The key representation names its impl evidence and its one-word value 
 `CanStore<storage<mapping(k => v)>, storage<mapping(k => v)>>.load` returns the reference itself:
 a mapping field passed to a `storage<mapping(…)>` parameter is loaded so. -/
 syntax "solcore_mapping " term:max term:max " using " term:max term:max " as " ident (" in " ident)?
-  (" reading " term:max term:max)? : command
+  (&" reading " term:max term:max)? : command
 
 elab_rules : command
   | `(solcore_mapping $k $v using $rep $encode as $name $[in $base]? $[reading $store $decode]?) => do
