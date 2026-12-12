@@ -2,6 +2,7 @@ import StdProofs.Generic
 import StdProofs.Instances
 import StdProofs.Conversion
 import StdProofs.Events
+import Solcore.Prove.Tactic.Trace
 
 /-! `Typedef`'s `abs` and `rep`: the identity `abs` and the `rep` of `returndata<t>`, `array<t>` and
 `mapping(k => v)` at every admitted type; `byte`, `CalldataWordReader` and the checking `bytes4`;
@@ -43,18 +44,7 @@ solcore_data identityAbsBody : Program → TypeSystem.Ty → BodyInstance := fun
 theorem identityAbs_law {p : Program} (_ext : Sol.Std.program.Extends p) (t : TypeSystem.Ty)
     (valid : InputsAdmitted (identityAbsBody p t)) (v : Value) (h : Heap) :
     CallOutcome (invokeBody p (identityAbsBody p t) [] [v]) h (.ok v) h.evm := by
-  let body := identityAbsBody p t
-  let root : StatementId := ⟨⟨identityImpl, 0⟩⟩
-  let id : ExpressionId := ⟨⟨identityImpl, 1⟩⟩
-  let x : TypedBinder := { id := ⟨identityImpl, 0⟩, name := "x", scheme := .mono t }
-  have inputs : body.source.inputs = [x] := rfl
-  have ret : body.source.lookupStatement? root =
-      some ⟨root, Load.emptySpan, _, .returnStmt (some id)⟩ := rfl
-  have ref : body.source.lookupExpression? id =
-      some { id, span := Load.emptySpan, type := t, form := .reference "x" (.local x.id) } := rfl
-  apply callOutcome_of_append
-  rw [invokeBody_of_facts (bodyInstance := body) (by rfl) (roots := [root]) (by rfl) valid]
-  simp [inputs, evalFunctionStatements_last ret, evalStatement_of_lookup ret, evalExpression_of_lookup ref, solcore_eval]
+  solcore_trace
 
 local notation "repImpl_returndata" => Sol.Std.std.«impl#Typedef<returndata($0),word>».id
 
@@ -68,44 +58,7 @@ solcore_data returndataRepBody : Program → TypeSystem.Ty → BodyInstance := f
 theorem returndataRepAll_law {p : Program} (ext : Sol.Std.program.Extends p) (t : TypeSystem.Ty)
     (valid : InputsAdmitted (returndataRepBody p t)) (w : Word) (h : Heap) :
     CallOutcome (invokeBody p (returndataRepBody p t) [] [storageRef Sol.Std.std.returndata.id t w]) h (.ok (.word w)) h.evm := by
-  obtain ⟨tail, rfl⟩ := Tactic.exists_tail ext
-  let p := Sol.Std.program.extend tail
-  let body := returndataRepBody p t
-  let x : TypedBinder := { id := ⟨repImpl_returndata, 0⟩, name := "x", scheme := .mono (TypeSystem.Ty.nominal Sol.Std.std.returndata.id [t]) }
-  let payload : TypedBinder := { id := ⟨repImpl_returndata, 1⟩, name := "w", scheme := .mono .word }
-  let stmt (i : Nat) : StatementId := ⟨⟨repImpl_returndata, i⟩⟩
-  let expr (i : Nat) : ExpressionId := ⟨⟨repImpl_returndata, i⟩⟩
-  let ctor : DataConstructorInstantiation := ⟨⟨Sol.Std.std.returndata.id, 0⟩,
-    [(⟨Sol.Std.std.returndata.id, 0⟩, t)], [.word], x.scheme.body⟩
-  let arm : TypedMatchCase :=
-    { span := Load.emptySpan
-      pattern := ⟨.constructor Load.emptySpan none [] "returndata" 1, x.scheme.body, .constructor ctor [.binder payload], []⟩
-      body := [stmt 2] }
-  let m : MatchResolution := ⟨expr 1, ⟨repImpl_returndata, 2⟩, [arm], none, [], []⟩
-  have root : body.source.lookupStatement? (stmt 0) = some ⟨stmt 0, Load.emptySpan, _, .matchWith m⟩ := rfl
-  have ret : body.source.lookupStatement? (stmt 2) = some ⟨stmt 2, Load.emptySpan, _, .returnStmt (some (expr 3))⟩ := rfl
-  have lhs : body.source.lookupExpression? (expr 1) =
-      some { id := expr 1, span := Load.emptySpan, type := x.scheme.body, form := .reference "x" (.local x.id) } := rfl
-  have rhs : body.source.lookupExpression? (expr 3) =
-      some { id := expr 3, span := Load.emptySpan, type := .word, form := .reference "w" (.local payload.id) } := rfl
-  let ctx := inputContext body
-  have arity : rootArity? ctx arm.pattern.source arm.pattern.resolution = some 1 := rfl
-  have matched : selectCase? ctx (storageRef Sol.Std.std.returndata.id t w) m.cases m.defaultBody =
-      some (.arm [stmt 2] [(payload, .word w)]) := by
-    change (selectCase? ctx (storageRef Sol.Std.std.returndata.id t w) [arm] none) = _
-    simp only [selectCase?, matchPattern?, arity]
-    simp [arm, ctor, matchPatternResolutionInstructions,
-      matchValues, matchHead, instantiationsAgree, storageRef, x, TypeSystem.Scheme.mono]
-  have bind : extendBinders? body.source.owner ctx [payload] =
-      some (ctx.withLocal payload.id payload.scheme payload.schemeRequirements) := rfl
-  have inputs : body.source.inputs = [x] := rfl
-  have scrutinee : m.scrutinee = expr 1 := rfl
-  change extendBinders? body.source.owner body.context body.source.inputs = some ctx at valid
-  apply callOutcome_of_append
-  rw [invokeBody_of_facts (bodyInstance := body) (by rfl) (roots := [stmt 0]) (by rfl) valid]
-  simp [inputs, evalFunctionStatements_last root, evalStatement_of_lookup root,
-    evalStatementForm_match (resolution := m) lhs, evalExpression_of_lookup lhs, scrutinee, matched, bind,
-    evalStatement_of_lookup ret, evalExpression_of_lookup rhs, solcore_eval]
+  solcore_trace [storageRef]
 
 local notation "repImpl_array" => Sol.Std.std.«impl#Typedef<array($0),word>».id
 
@@ -119,44 +72,7 @@ solcore_data arrayRepBody : Program → TypeSystem.Ty → BodyInstance := fun p 
 theorem arrayRepAll_law {p : Program} (ext : Sol.Std.program.Extends p) (t : TypeSystem.Ty)
     (valid : InputsAdmitted (arrayRepBody p t)) (w : Word) (h : Heap) :
     CallOutcome (invokeBody p (arrayRepBody p t) [] [storageRef Sol.Std.std.array.id t w]) h (.ok (.word w)) h.evm := by
-  obtain ⟨tail, rfl⟩ := Tactic.exists_tail ext
-  let p := Sol.Std.program.extend tail
-  let body := arrayRepBody p t
-  let x : TypedBinder := { id := ⟨repImpl_array, 0⟩, name := "x", scheme := .mono (TypeSystem.Ty.nominal Sol.Std.std.array.id [t]) }
-  let payload : TypedBinder := { id := ⟨repImpl_array, 1⟩, name := "y", scheme := .mono .word }
-  let stmt (i : Nat) : StatementId := ⟨⟨repImpl_array, i⟩⟩
-  let expr (i : Nat) : ExpressionId := ⟨⟨repImpl_array, i⟩⟩
-  let ctor : DataConstructorInstantiation := ⟨⟨Sol.Std.std.array.id, 0⟩,
-    [(⟨Sol.Std.std.array.id, 0⟩, t)], [.word], x.scheme.body⟩
-  let arm : TypedMatchCase :=
-    { span := Load.emptySpan
-      pattern := ⟨.constructor Load.emptySpan none [] "array" 1, x.scheme.body, .constructor ctor [.binder payload], []⟩
-      body := [stmt 2] }
-  let m : MatchResolution := ⟨expr 1, ⟨repImpl_array, 2⟩, [arm], none, [], []⟩
-  have root : body.source.lookupStatement? (stmt 0) = some ⟨stmt 0, Load.emptySpan, _, .matchWith m⟩ := rfl
-  have ret : body.source.lookupStatement? (stmt 2) = some ⟨stmt 2, Load.emptySpan, _, .returnStmt (some (expr 3))⟩ := rfl
-  have lhs : body.source.lookupExpression? (expr 1) =
-      some { id := expr 1, span := Load.emptySpan, type := x.scheme.body, form := .reference "x" (.local x.id) } := rfl
-  have rhs : body.source.lookupExpression? (expr 3) =
-      some { id := expr 3, span := Load.emptySpan, type := .word, form := .reference "y" (.local payload.id) } := rfl
-  let ctx := inputContext body
-  have arity : rootArity? ctx arm.pattern.source arm.pattern.resolution = some 1 := rfl
-  have matched : selectCase? ctx (storageRef Sol.Std.std.array.id t w) m.cases m.defaultBody =
-      some (.arm [stmt 2] [(payload, .word w)]) := by
-    change (selectCase? ctx (storageRef Sol.Std.std.array.id t w) [arm] none) = _
-    simp only [selectCase?, matchPattern?, arity]
-    simp [arm, ctor, matchPatternResolutionInstructions,
-      matchValues, matchHead, instantiationsAgree, storageRef, x, TypeSystem.Scheme.mono]
-  have bind : extendBinders? body.source.owner ctx [payload] =
-      some (ctx.withLocal payload.id payload.scheme payload.schemeRequirements) := rfl
-  have inputs : body.source.inputs = [x] := rfl
-  have scrutinee : m.scrutinee = expr 1 := rfl
-  change extendBinders? body.source.owner body.context body.source.inputs = some ctx at valid
-  apply callOutcome_of_append
-  rw [invokeBody_of_facts (bodyInstance := body) (by rfl) (roots := [stmt 0]) (by rfl) valid]
-  simp [inputs, evalFunctionStatements_last root, evalStatement_of_lookup root,
-    evalStatementForm_match (resolution := m) lhs, evalExpression_of_lookup lhs, scrutinee, matched, bind,
-    evalStatement_of_lookup ret, evalExpression_of_lookup rhs, solcore_eval]
+  solcore_trace [storageRef]
 
 local notation "repImpl_map" => Sol.Std.std.«impl#Typedef<mapping($1,$0),word>».id
 
@@ -170,44 +86,7 @@ solcore_data mappingRepBody : Program → TypeSystem.Ty → TypeSystem.Ty → Bo
 theorem mappingRepAll_law {p : Program} (ext : Sol.Std.program.Extends p) (k v : TypeSystem.Ty)
     (valid : InputsAdmitted (mappingRepBody p k v)) (w : Word) (h : Heap) :
     CallOutcome (invokeBody p (mappingRepBody p k v) [] [mappingRef k v w]) h (.ok (.word w)) h.evm := by
-  obtain ⟨tail, rfl⟩ := Tactic.exists_tail ext
-  let p := Sol.Std.program.extend tail
-  let body := mappingRepBody p k v
-  let x : TypedBinder := { id := ⟨repImpl_map, 0⟩, name := "x", scheme := .mono (mapType k v) }
-  let payload : TypedBinder := { id := ⟨repImpl_map, 1⟩, name := "y", scheme := .mono .word }
-  let stmt (i : Nat) : StatementId := ⟨⟨repImpl_map, i⟩⟩
-  let expr (i : Nat) : ExpressionId := ⟨⟨repImpl_map, i⟩⟩
-  let ctor : DataConstructorInstantiation := ⟨⟨Sol.Std.std.mapping.id, 0⟩,
-    [(⟨Sol.Std.std.mapping.id, 0⟩, k), (⟨Sol.Std.std.mapping.id, 1⟩, v)], [.word], x.scheme.body⟩
-  let arm : TypedMatchCase :=
-    { span := Load.emptySpan
-      pattern := ⟨.constructor Load.emptySpan none [] "mapping" 1, x.scheme.body, .constructor ctor [.binder payload], []⟩
-      body := [stmt 2] }
-  let m : MatchResolution := ⟨expr 1, ⟨repImpl_map, 2⟩, [arm], none, [], []⟩
-  have root : body.source.lookupStatement? (stmt 0) = some ⟨stmt 0, Load.emptySpan, _, .matchWith m⟩ := rfl
-  have ret : body.source.lookupStatement? (stmt 2) = some ⟨stmt 2, Load.emptySpan, _, .returnStmt (some (expr 3))⟩ := rfl
-  have lhs : body.source.lookupExpression? (expr 1) =
-      some { id := expr 1, span := Load.emptySpan, type := x.scheme.body, form := .reference "x" (.local x.id) } := rfl
-  have rhs : body.source.lookupExpression? (expr 3) =
-      some { id := expr 3, span := Load.emptySpan, type := .word, form := .reference "y" (.local payload.id) } := rfl
-  let ctx := inputContext body
-  have arity : rootArity? ctx arm.pattern.source arm.pattern.resolution = some 1 := rfl
-  have matched : selectCase? ctx (mappingRef k v w) m.cases m.defaultBody =
-      some (.arm [stmt 2] [(payload, .word w)]) := by
-    change (selectCase? ctx (mappingRef k v w) [arm] none) = _
-    simp only [selectCase?, matchPattern?, arity]
-    simp [arm, ctor, matchPatternResolutionInstructions,
-      matchValues, matchHead, instantiationsAgree, x, TypeSystem.Scheme.mono]
-  have bind : extendBinders? body.source.owner ctx [payload] =
-      some (ctx.withLocal payload.id payload.scheme payload.schemeRequirements) := rfl
-  have inputs : body.source.inputs = [x] := rfl
-  have scrutinee : m.scrutinee = expr 1 := rfl
-  change extendBinders? body.source.owner body.context body.source.inputs = some ctx at valid
-  apply callOutcome_of_append
-  rw [invokeBody_of_facts (bodyInstance := body) (by rfl) (roots := [stmt 0]) (by rfl) valid]
-  simp [inputs, evalFunctionStatements_last root, evalStatement_of_lookup root,
-    evalStatementForm_match (resolution := m) lhs, evalExpression_of_lookup lhs, scrutinee, matched, bind,
-    evalStatement_of_lookup ret, evalExpression_of_lookup rhs, solcore_eval]
+  solcore_trace [mappingRef]
 
 /-- `Typedef.abs` of a one-word wrapper: `abs(w)` is the wrapper's value `encode w`. -/
 syntax "solcore_word_abs " ident " as " ident (" in " ident)? (" at " term)? " using " term : command
