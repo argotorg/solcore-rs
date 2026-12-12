@@ -1,4 +1,5 @@
 import StdProofs.ABIGeneric
+import StdProofs.CalldataArrays
 import StdProofs.WordHelpers
 
 /-! The SAIL writer's generated `AbiDecode.decode` for a project enum whose variants each carry
