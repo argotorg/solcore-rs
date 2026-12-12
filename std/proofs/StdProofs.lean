@@ -35,6 +35,7 @@ import StdProofs.Reps
 import StdProofs.Instances
 import StdProofs.Invoke
 import StdProofs.Signatures
+import StdProofs.DispatchGeneric
 import StdProofs.DispatchSignatures
 
 -- Storage
@@ -88,6 +89,9 @@ import StdProofs.ABI.Truncated
 import StdProofs.ABI.Selected
 import StdProofs.ABI.Attribs
 import StdProofs.ABI.Words
+import StdProofs.ABI.Arrays
+import StdProofs.ABI.Variants
+import StdProofs.ABI.TupleValueDispatch
 import StdProofs.ABIGeneric
 
 -- Dispatch and the entry
@@ -100,6 +104,8 @@ import StdProofs.EntryDispatch
 import StdProofs.Entry
 import StdProofs.Entry.Observation
 import StdProofs.Entry.Command
+import StdProofs.Entry.Adapter
+import StdProofs.GeneratedFields
 
 -- Calls, hashes, events and messages
 import StdProofs.Events
@@ -107,50 +113,7 @@ import StdProofs.Messages
 import StdProofs.MessageReverts
 import StdProofs.Keccak
 import StdProofs.Calls
-import StdProofs.WordHelpers
-import StdProofs.Reps
-import StdProofs.Orders
-import StdProofs.Bytes32Storage
-import StdProofs.SignedBasics
-import StdProofs.Unchecked
-import StdProofs.OpcodesMore
-import StdProofs.OpcodesMemory
-import StdProofs.OpcodesCalls
-import StdProofs.Unsigned
-import StdProofs.Memory
-import StdProofs.StorageArrays
-import StdProofs.ABI.Attribs
-import StdProofs.ABI.Words
-import StdProofs.DispatchGeneric
-import StdProofs.DispatchSignatures
-import StdProofs.MemoryArrays
-import StdProofs.MemoryAccess
-import StdProofs.MemoryBytes
-import StdProofs.Signed
-import StdProofs.ABI.MemoryReader
-import StdProofs.WidthsMemory
-import StdProofs.StorageBytes
-import StdProofs.Eip712
-import StdProofs.Hashes
 import StdProofs.RawCall
 import StdProofs.Hashes
 import StdProofs.Eip712
 import StdProofs.Eip7951
-import StdProofs.ABI.Readers
-import StdProofs.ABI.Encoding
-import StdProofs.ABIGeneric
-import StdProofs.ABI.Decoding
-import StdProofs.MemoryArrays
-import StdProofs.MemoryBytes
-import StdProofs.CalldataArrays
-import StdProofs.Slices
-import StdProofs.ABI.Arrays
-import StdProofs.StorageArrayLoops
-import StdProofs.Rval
-import StdProofs.MemoryNested
-import StdProofs.ToArray
-import StdProofs.ConcatBytes32
-import StdProofs.ABI.Variants
-import StdProofs.GeneratedFields
-import StdProofs.ABI.TupleValueDispatch
-import StdProofs.Entry.Adapter
