@@ -3,10 +3,13 @@ import Solcore.Prove.Tactic.Outcome
 import Solcore.Prove.Tactic.Cells
 import Solcore.Prove.Tactic.Equations
 import Solcore.Prove.Tactic.Extension
-import Solcore.Prove.Tactic.Scope
-import Solcore.Prove.Tactic.Bridge
+import Solcore.Prove.Tactic.Helpers
+import Solcore.Prove.Tactic.Sites
+import Solcore.Prove.Tactic.Match
+import Solcore.Prove.Tactic.Prepare
 import Solcore.Prove.Tactic.Run
-import Solcore.Prove.Tactic.Loop
+import Solcore.Prove.Tactic.Loop.Laws
+import Solcore.Prove.Tactic.Loop.Command
 import Solcore.Prove.Tactic.Trace
 import Solcore.Prove.Tactic.Opcode
 import Solcore.Prove.Tactic.Callback
@@ -25,15 +28,20 @@ entry (`EntryReturns`, `EntryRevertsExact`). The files, in the order a proof mee
 - `Outcome`: `Returns` and `Reverts`, and how to prove them from an outcome.
 - `Cells`: `CallOutcome`, and the caller's cells past a callee's suffix.
 - `Equations`: the evaluator's equations in `solcore_eval`.
-- `Extension`, `Scope`, `Bridge`: `solcore_prepare`, which reads a loaded body and states the facts
-  a run needs (its lookups, static checks, binders and match arms).
-- `Run`: `solcore_run` (a law, by running a prepared body), `solcore_step` (the same, inside a
-  larger proof) and `solcore_result` (a result, from a law).
-- `Loop`: `solcore_loop`, a loop's law by induction over its rounds.
+- `Extension`, `Helpers`, `Sites`, `Match`, `Prepare` (`Prepare/*`): `solcore_prepare`, which
+  reads a loaded body and states the facts a run needs (its lookups, static checks, binders and
+  match arms).
+- `Run`: `solcore_run` (a law, by running a prepared body), `solcore_step A in p` (part of a
+  body, inside a larger proof) and `solcore_project` (a result, from a law).
+- `Loop/Laws`, `Loop/Command`: `solcore_loop` and a loop's law by induction over its rounds, with
+  the simp set `solcore_loop_round`.
 - `Trace`: `solcore_trace`, a law of a body at type variables.
 - `Opcode`: `solcore_opcode`, a law of a wrapper around an EVM opcode, by running its Yul block.
 - `Callback`: a callee passed as a value, and `solcore_obtain_call`.
 - `Every`: `Returns.atEntry` and the other lifts to every run from an entry.
 - `Frame`: `solcore_method_frame` and `solcore_function_frame`, the frame `Every` takes.
 - `Values`: `solcore_data`, `discharge`, `wrapped`, `storageRef`: values and evidence from ids.
-- `StringAllocation`: the memory a string allocation leaves. -/
+- `StringAllocation`: the memory a string allocation leaves.
+
+`Scope`, `Bridge` and `Loop` are kept as modules that import their parts, and `solcore_step A at p`
+and `solcore_result A` as spellings of `solcore_step A in p` and `solcore_project A`. -/
