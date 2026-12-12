@@ -28,6 +28,11 @@ private def specialize (n : Name) (p refl : Expr) : MetaM Expr := do
     if dom.isConstOf ``Program then return mkApp2 fn p refl
   return fn
 
+/-- `ABI/TupleValueDispatch.lean`'s codec and argument value, named here because that file builds on
+`ABIGeneric`, which imports this one through `Memory`; `StdProofs` imports both. -/
+private def uintPairCodec : Name := `Solcore.Prove.StdLaws.DispatchUintPairValue
+private def uintPairValueName : Name := `Solcore.Prove.StdLaws.uintPairValue
+
 /-- ABI codecs whose wire, callback and RETURN equations have been proved. -/
 private def codec (args : List Name) (result : Expr) : MetaM (Name × Name) := do
   let ret ← [(``TypeSystem.Ty.unit, `unit), (``TypeSystem.Ty.bool, `bool), (``UintDecode.type, `uint),
@@ -40,14 +45,21 @@ private def codec (args : List Name) (result : Expr) : MetaM (Name × Name) := d
   | [`address], some `unit => return ((``DispatchAddressUnit.wire).getPrefix, `unit)
   | [`address, `uint], some `bool => return ((``Dispatch2Bool.wire).getPrefix, `bool)
   | [`address, `address, `uint], some `bool => return ((``Dispatch3Bool.wire).getPrefix, `bool)
+  | [`uintPairValue], some `uint => return (uintPairCodec, `uint)
   | _, _ => throwError "no checked entry codec for arguments {args} and result {result}. \
       The codecs are: () returning uint256 or address; (uint256) or (address) returning (); \
-      (address, uint256) or (address, address, uint256) returning bool"
+      (address, uint256) or (address, address, uint256) returning bool; and, through the compiler's \
+      adapter, the tuple (uint256, uint256) returning uint256"
 
-private def wordArg (v : Expr) : MetaM (Name × Expr) := do
-  if v.isAppOf ``addressValue then return (`address, v.appArg!)
-  if v.isAppOf ``uintValue then return (`uint, v.appArg!)
-  throwError "expected addressValue or uintValue in the method arguments, got {v}"
+/-- An argument's codec and its words on the wire: a word, or `TupleValue((x, y))` of two uint256
+words, which a row reaches through the compiler's adapter. -/
+private def wordArg (v : Expr) : MetaM (Name × Array (Name × Expr)) := do
+  if v.isAppOf ``addressValue then return (`address, #[(`address, v.appArg!)])
+  if v.isAppOf ``uintValue then return (`uint, #[(`uint, v.appArg!)])
+  if v.isAppOf uintPairValueName then
+    let #[x, y] := v.getAppArgs | throwError "expected uintPairValue x y, got {v}"
+    return (`uintPairValue, #[(`uint, x), (`uint, y)])
+  throwError "expected addressValue, uintValue or uintPairValue in the method arguments, got {v}"
 
 /-- Instantiate the source theorem at the state immediately after the runtime's guard. -/
 private def atGuard (method : Expr) (xs : Array Expr) (s entered : Expr) : TermElabM Expr := do
@@ -154,8 +166,9 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
     unless s.isFVar do throwErrorAt spec "expected the method's initial state to be a parameter"
     let i := mkApp (Lean.mkConst ``entryMemory) s
     let some vs ← getListLit? r[3]! | throwErrorAt spec "expected a flat method argument list"
-    let args ← vs.mapM fun v => liftM (wordArg v)
-    let (dispatch, ret) ← codec (args.toList.map Prod.fst) (Lean.mkConst (arm ++ `result))
+    let parts ← vs.mapM fun v => liftM (wordArg v)
+    let args := parts.flatMap (·.2)
+    let (dispatch, ret) ← codec (parts.toList.map Prod.fst) (Lean.mkConst (arm ++ `result))
     let words := Load.listExpr (Lean.mkConst ``Core.Word) (args.map Prod.snd)
     let cd ← mkAppM ``Evm.Call.calldata #[← mkAppM ``Evm.State.call #[s]]
     let wire ← mkEq cd (mkApp2 (Lean.mkConst ``callBytes) word words)

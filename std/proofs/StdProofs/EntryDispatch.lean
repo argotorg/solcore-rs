@@ -54,9 +54,8 @@ structure Arm.Valid (r : Arm) : Prop where
   signature : (Evm.hashBytes r.method.signature.toUTF8.data.toList).shiftRight (Word.ofNatModulo 224) = r.selector
   /-- The callback is the method itself, or the compiler's adapter for this method: the command
   sets `adapter` only to the constant of the function named `<contract>.$solcore$dispatch$adapter$<method>`
-  and fails otherwise. That the adapter's body unpacks the arguments and calls the method is not
-  proved here: a theorem about a call that reaches the method through an adapter needs the
-  adapter's own law. -/
+  and fails otherwise. That the adapter's body unpacks the arguments and calls the method is the
+  adapter's own law, `solcore_dispatch_adapter` (`Entry/Adapter.lean`). -/
   function : r.method.function = r.callback.instantiation.declaration ∨
     r.adapter = some r.callback.instantiation.declaration
   descriptor : ∃ inst name pay args rets, r.descriptor = .constructed inst [name, pay, args, rets, .global r.callback]
