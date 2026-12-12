@@ -24,22 +24,30 @@ elab "solcore_own_at% " list:term:max entry:ident : term => do
   mkExpectedTypeHint (← mkEqRefl (← mkAppM ``Option.some #[value])) statement
 
 open Lean in
-/-- `L.suffix`, for `L` as written, even inside another macro. -/
+/-- `L.suffix`, for `L` as written, even inside another macro. Unlike `Project.Entry.field` it
+erases macro scopes, so a library named inside a macro (`std_method_frame`) still resolves. -/
 private def part (library : Ident) (suffix : Name) : Ident :=
   Lean.mkIdentFrom library (library.getId.eraseMacroScopes ++ suffix)
 
 /-- `solcore_method_frame L I M T D k`: the frame of the prepared body of method `M`, the `k`-th
-method of impl `I` of trait `T` with definition `D`, all of library `L`, at no type arguments. -/
+method of impl `I` of trait `T` with definition `D`, all of library `L`, at no type arguments.
+`k` is `M`'s position in `I`'s methods, counted from 0 in the order the impl declares them. -/
 macro "solcore_method_frame " library:ident impl:ident method:ident trait:ident defn:ident k:num :
     term =>
   `(Solcore.Prove.Determinism.method_frame (impl := $impl) (method := $method) (trait := $trait) (σ := [])
       $(part library `faultCatalog.bodies)
-      (.intro (Solcore.Prove.Tactic.own_mem _
+      (.intro
+        (implementation_mem := Solcore.Prove.Tactic.own_mem _
           (solcore_own_at% $(part library `own.signatures.implementations) $impl))
-        (List.mem_of_getElem? (i := $k) rfl)
-        (Solcore.Prove.Tactic.own_mem _ (solcore_own_at% $(part library `own.signatures.traits) $trait)) rfl
-        (Solcore.Prove.Tactic.own_mem _ (solcore_own_at% $(part library `own.methods) $defn))
-        rfl rfl (by decide) (fun _ _ h => nomatch h) rfl rfl rfl))
+        (method_mem := List.mem_of_getElem? (i := $k) rfl)
+        (trait_mem := Solcore.Prove.Tactic.own_mem _
+          (solcore_own_at% $(part library `own.signatures.traits) $trait))
+        (trait_owner := rfl)
+        (definition_mem := Solcore.Prove.Tactic.own_mem _
+          (solcore_own_at% $(part library `own.methods) $defn))
+        (definition_id := rfl) (owner_eq := rfl) (substitution_exact := by decide)
+        (substitution_range := fun _ _ h => nomatch h)
+        (source_eq := rfl) (result_eq := rfl) (context_eq := rfl)))
 
 /-- `solcore_function_frame L A`: the frame of the body prepared as `A` (`solcore_prepare … as A`)
 from a function of library `L`. -/
