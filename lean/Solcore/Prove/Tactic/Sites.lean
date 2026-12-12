@@ -1,4 +1,5 @@
 import Solcore.Prove.Eval
+import Solcore.Prove.Load.Body
 import Solcore.SourceSemantics.CaptureBinders
 
 /-!
@@ -72,9 +73,6 @@ def sites (source : TypedSource) : List Site :=
 /-- Layout shared by a function declaration and all calls at these type arguments. -/
 def instantiate (sig : ProgramFunctionSignature) (types : List TypeSystem.Ty) :
     DeclarationInstantiation :=
-  let subst : TypeSystem.ParameterSubstitution := sig.scheme.parameters.zip types
-  { declaration := sig.id, parameterSubstitution := subst, type := subst.apply sig.scheme.body
-    predicates := sig.scheme.predicates.map (ProgramPredicate.applyParameters subst)
-    parameterComptime := sig.parameterComptime, returnComptime := sig.returnComptime }
+  .ofSubstitution sig (sig.scheme.parameters.zip types)
 
 end Solcore.Prove.Tactic

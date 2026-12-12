@@ -27,6 +27,18 @@ open Solcore.SourceSemantics
 
 /-! ## Instantiations -/
 
+/-- A function's instantiation at a substitution of its scheme's parameters: its type and
+predicates under the substitution, its staging markers as declared. -/
+def _root_.Solcore.Frontend.SourceInference.DeclarationInstantiation.ofSubstitution
+    (signature : ProgramFunctionSignature) (substitution : ParameterSubstitution) :
+    DeclarationInstantiation where
+  declaration := signature.id
+  parameterSubstitution := substitution
+  type := ParameterSubstitution.apply substitution signature.scheme.body
+  predicates := signature.scheme.predicates.map (ProgramPredicate.applyParameters substitution)
+  parameterComptime := signature.parameterComptime
+  returnComptime := signature.returnComptime
+
 /-- The replacements that make the declared type `declared` the type `actual`, added to
 `substitution`; none when no replacement does. -/
 def matchType : Ty → Ty → ParameterSubstitution → Option ParameterSubstitution
@@ -62,13 +74,7 @@ def instantiateFunction (signature : ProgramFunctionSignature) (type : Ty)
       | some stated, none => pure (parameter, stated)
       | none, some found => pure (parameter, found)
       | none, none => refuse "a type argument that the use's type does not determine"
-  let instantiation : DeclarationInstantiation := {
-    declaration := signature.id
-    parameterSubstitution := substitution
-    type := ParameterSubstitution.apply substitution signature.scheme.body
-    predicates := signature.scheme.predicates.map (ProgramPredicate.applyParameters substitution)
-    parameterComptime := signature.parameterComptime
-    returnComptime := signature.returnComptime }
+  let instantiation := DeclarationInstantiation.ofSubstitution signature substitution
   unless instantiation.type = type do
     bad s!"a use of {signature.name} at a type that is no instance of its declared type"
   pure instantiation
