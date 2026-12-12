@@ -111,27 +111,27 @@ include ext
 
 theorem uintAdd_returns (a b : Word) (s : Evm.State) (ok : AddFits a b) :
     Returns p (UintAdd.body p) [] [uintValue a, uintValue b] s (uintValue (a.add b)) s := by
-  solcore_result UintAdd [checkedResult, checkedState, ok]
+  solcore_project UintAdd [checkedResult, checkedState, ok]
 
 theorem uintAdd_reverts (a b : Word) (s : Evm.State) (over : ¬ AddFits a b) :
     Reverts p (UintAdd.body p) [] [uintValue a, uintValue b] s (panicBytes arithmeticCode) := by
-  solcore_result UintAdd [checkedResult, checkedState, over]
+  solcore_project UintAdd [checkedResult, checkedState, over]
 
 theorem uintSub_returns (a b : Word) (s : Evm.State) (ok : SubFits a b) :
     Returns p (UintSub.body p) [] [uintValue a, uintValue b] s (uintValue (a.sub b)) s := by
-  solcore_result UintSub [checkedResult, checkedState, ok]
+  solcore_project UintSub [checkedResult, checkedState, ok]
 
 theorem uintSub_reverts (a b : Word) (s : Evm.State) (under : ¬ SubFits a b) :
     Reverts p (UintSub.body p) [] [uintValue a, uintValue b] s (panicBytes arithmeticCode) := by
-  solcore_result UintSub [checkedResult, checkedState, under]
+  solcore_project UintSub [checkedResult, checkedState, under]
 
 theorem uintRep_returns (x : Word) (s : Evm.State) :
     Returns p (RepUint.body p) [] [uintValue x] s (.word x) s := by
-  solcore_result RepUint
+  solcore_project RepUint
 
 theorem uintAbs_returns (x : Word) (s : Evm.State) :
     Returns p (UintAbs.body p) [] [.word x] s (uintValue x) s := by
-  solcore_result UintAbs
+  solcore_project UintAbs
 end
 
 open Determinism AtEntry

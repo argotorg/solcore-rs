@@ -19,7 +19,7 @@ def messageState (msg : Word) (s : Evm.State) : Evm.State :=
     CallOutcome (applyFunction p Caller.instantiation [] []) h
       (.ok (addressValue (Evm.caller h.evm))) h.evm := by
   have clean := caller_clean h.evm
-  solcore_opcode Caller at 0 [wrapped, guardedResult, guardedState, AddressClean, clean]
+  solcore_opcode Caller fuel 0 [wrapped, guardedResult, guardedState, AddressClean, clean]
 
 private theorem storeMessage (msg : Word) (s : Evm.State) :
     Evm.mstore Word.zero msg s = .next none (messageState msg s) := rfl
@@ -38,7 +38,7 @@ private theorem revertMessage (msg : Word) (s : Evm.State) :
 @[solcore_law] theorem myrevert_law {p} (ext : Sol.Main.program.Extends p) (msg : Word) (h : Heap) :
     CallOutcome (applyFunction p Myrevert.instantiation [] [.word msg]) h
       (.error (.fault (.halted (.revert (Evm.wordBytes msg))))) (messageState msg h.evm) := by
-  solcore_opcode Myrevert at 0 [storeMessage, revertMessage]
+  solcore_opcode Myrevert fuel 0 [storeMessage, revertMessage]
 
 solcore_prepare Sol.Main.main.myrequire.definition as Require
 
@@ -56,6 +56,6 @@ include ext
 
 theorem myrequire_reverts (msg : Word) (s : Evm.State) :
     Reverts p (Require.body p) [] [.bool false, .word msg] s (Evm.wordBytes msg) := by
-  solcore_result Require
+  solcore_project Require
 
 end MiniERC20

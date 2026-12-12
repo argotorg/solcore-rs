@@ -19,12 +19,12 @@ include ext
 @[solcore_law] theorem tload_op (k : Word) (h : Heap) :
     CallOutcome (applyFunction p Tload.instantiation [] [.word k]) h
       (.ok (.word (h.evm.transient k))) h.evm := by
-  solcore_opcode Tload at 0 [Evm.tload]
+  solcore_opcode Tload fuel 0 [Evm.tload]
 
 @[solcore_law] theorem tstore_op (k v : Word) (h : Heap) :
     CallOutcome (applyFunction p Tstore.instantiation [] [.word k, .word v]) h
       (.ok .unit) (Evm.tstore k v h.evm) := by
-  solcore_opcode Tstore at 0
+  solcore_opcode Tstore fuel 0
 end
 
 /-! What a run reads after a transient write. -/

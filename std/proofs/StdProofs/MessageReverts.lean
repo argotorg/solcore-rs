@@ -97,16 +97,16 @@ include ext
 theorem revertWithError_msg_reverts (ptr : Word) (bs : Evm.Bytes) (s : Evm.State)
     (holds : HoldsString s.memory ptr bs) :
     Reverts p (RevertWithError.body p) [] [errorMsg ptr] s bs := by
-  solcore_result RevertWithError
+  solcore_project RevertWithError
 
 theorem requireFalse_msg_reverts (ptr : Word) (bs : Evm.Bytes) (s : Evm.State)
     (holds : HoldsString s.memory ptr bs) :
     Reverts p (Require.body p) [] [.bool false, errorMsg ptr] s bs := by
-  solcore_result Require
+  solcore_project Require
 
 theorem revertWithError_empty_reverts (s : Evm.State) :
     Reverts p (RevertWithError.body p) [] [errorEmpty] s [] := by
-  solcore_result RevertWithError
+  solcore_project RevertWithError
 end
 
 open Determinism in

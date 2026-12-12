@@ -8,8 +8,8 @@ open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 
 -- The commands run at another element type: `bool`, as an `array` and as a `DynArray`.
-solcore_calldata_array boolTy => boolTy using BoolElement, BoolCalldataArray, BoolDecode.member as BoolCalldata
-solcore_calldata_dynarray boolTy => boolTy using BoolAttribs, BoolDecode.member as BoolCalldataDyn
+solcore_calldata_array boolTy => boolTy attribs BoolElement length BoolCalldataArray decoder BoolDecode.member as BoolCalldata
+solcore_calldata_dynarray boolTy => boolTy attribs BoolAttribs decoder BoolDecode.member as BoolCalldataDyn
 
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext

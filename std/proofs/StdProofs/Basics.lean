@@ -69,7 +69,7 @@ include ext
 
 theorem assert_returns (s : Evm.State) :
     Returns p (Assert.body p) [] [.bool true] s .unit s := by
-  solcore_result Assert
+  solcore_project Assert
 
 /-- `assert(false)` halts with `INVALID` and leaves the state: no revert data, so not `Reverts`. -/
 theorem assert_halts (s : Evm.State) :
@@ -81,7 +81,7 @@ theorem assert_halts (s : Evm.State) :
 
 theorem revertEmpty_reverts (s : Evm.State) :
     Reverts p (RevertEmpty.body p) [] [] s [] := by
-  solcore_result RevertEmpty
+  solcore_project RevertEmpty
 end
 
 open Determinism in

@@ -100,27 +100,27 @@ include ext
 
 theorem uintMul_returns (a b : Word) (s : Evm.State) (ok : MulFits a b Word.maximum) :
     Returns p (UintMul.body p) [] [uintValue a, uintValue b] s (uintValue (a.mul b)) s := by
-  solcore_result UintMul [checkedResult, checkedState, ok]
+  solcore_project UintMul [checkedResult, checkedState, ok]
 
 theorem uintMul_reverts (a b : Word) (s : Evm.State) (over : ¬ MulFits a b Word.maximum) :
     Reverts p (UintMul.body p) [] [uintValue a, uintValue b] s (panicBytes arithmeticCode) := by
-  solcore_result UintMul [checkedResult, checkedState, over]
+  solcore_project UintMul [checkedResult, checkedState, over]
 
 theorem uintDiv_returns (a b : Word) (s : Evm.State) (nonzero : b ≠ Word.zero) :
     Returns p (UintDiv.body p) [] [uintValue a, uintValue b] s (uintValue (a.udiv b)) s := by
-  solcore_result UintDiv [divCheckedResult, divCheckedState, nonzero]
+  solcore_project UintDiv [divCheckedResult, divCheckedState, nonzero]
 
 theorem uintDiv_reverts (a b : Word) (s : Evm.State) (zero : b = Word.zero) :
     Reverts p (UintDiv.body p) [] [uintValue a, uintValue b] s (panicBytes divisionCode) := by
-  solcore_result UintDiv [divCheckedResult, divCheckedState, zero]
+  solcore_project UintDiv [divCheckedResult, divCheckedState, zero]
 
 theorem uintMod_returns (a b : Word) (s : Evm.State) (nonzero : b ≠ Word.zero) :
     Returns p (UintMod.body p) [] [uintValue a, uintValue b] s (uintValue (a.umod b)) s := by
-  solcore_result UintMod [divCheckedResult, divCheckedState, nonzero]
+  solcore_project UintMod [divCheckedResult, divCheckedState, nonzero]
 
 theorem uintMod_reverts (a b : Word) (s : Evm.State) (zero : b = Word.zero) :
     Reverts p (UintMod.body p) [] [uintValue a, uintValue b] s (panicBytes divisionCode) := by
-  solcore_result UintMod [divCheckedResult, divCheckedState, zero]
+  solcore_project UintMod [divCheckedResult, divCheckedState, zero]
 end
 
 open Determinism AtEntry

@@ -89,7 +89,7 @@ local elab "solcore_call_kind " k:ident " for " prep:ident " (" xs:ident* ")" " 
       (step : $op:ident $xs* h.evm = .next (some flag) final) :
       CallOutcome (applyFunction $p $inst [] [$ws,*]) h (.ok (.word flag)) final := by
     have run : $run [$xs,*] h.evm = .next (some flag) final := step
-    solcore_opcode (maxSteps := 240000) $prep:ident at 0 [↓run]))
+    solcore_opcode (maxSteps := 240000) $prep:ident fuel 0 [↓run]))
   elabCommand (← `(@[solcore_law] theorem $law:ident $[($xs : Word)]* (h : Heap)
       (valid : ($m).extent ≤ wordModulus) :
       CallOutcome (applyFunction $p $inst [] [$ws,*]) h (.ok (.word (($m).reply h.evm).word)) (($m).after h.evm) :=
@@ -107,7 +107,7 @@ local elab "solcore_call_invalid " k:ident " for " prep:ident " (" xs:ident* ")"
       (invalid : wordModulus < ($m).extent) :
       CallOutcome (applyFunction $(mkIdent `p) $inst [] [$ws,*]) h (.error (.fault (.halted .invalid))) h.evm := by
     have run : $run [$xs,*] h.evm = .halt .invalid h.evm := Evm.CallArgs.run_invalid _ _ invalid
-    solcore_opcode (maxSteps := 240000) $prep:ident at 0 [↓run]))
+    solcore_opcode (maxSteps := 240000) $prep:ident fuel 0 [↓run]))
 
 /-- An admitted call's reply is the outside's answer at the cursor: with a `_law` above, the law
 at that answer (see the example below). -/
@@ -127,7 +127,7 @@ include ext
 @[solcore_law] theorem gas_op (h : Heap) :
     CallOutcome (applyFunction p Gas.instantiation [] []) h
       (.ok (.word (h.evm.outside.gasAt h.evm.outside.cursor))) (advanced h.evm) := by
-  solcore_opcode Gas at 0 [advanced]
+  solcore_opcode Gas fuel 0 [advanced]
 
 /-! CALL, STATICCALL, CALLCODE and DELEGATECALL: each one's word is its reply's, and its state
 the model's `after`: the reply's bytes copied to the output range, `returndata`, and the cursor
@@ -163,7 +163,7 @@ theorem create_step (v i n : Word) (h : Heap) (w : Word) (final : Evm.State)
     CallOutcome (applyFunction p OpCreate.instantiation [] [.word v, .word i, .word n]) h
       (.ok (.word w)) final := by
   have run : Evm.Opcode.create.run [v, i, n] h.evm = .next (some w) final := step
-  solcore_opcode (maxSteps := 240000) OpCreate at 0 [↓run]
+  solcore_opcode (maxSteps := 240000) OpCreate fuel 0 [↓run]
 
 /-- CREATE with at most `maxInitcodeSize` bytes of init code in addressable memory: the attempt from the
 prepared state gives the new address or zero. `CreateArgs.attempt_asked` and `complete_*` give the
@@ -185,7 +185,7 @@ outside's answer. -/
       (.error (.fault (.halted .invalid))) h.evm := by
   have run : Evm.Opcode.create.run [v, i, n] h.evm = .halt .invalid h.evm := by
     simp [Evm.CreateArgs.run, large]
-  solcore_opcode (maxSteps := 240000) OpCreate at 0 [↓run]
+  solcore_opcode (maxSteps := 240000) OpCreate fuel 0 [↓run]
 
 /-- Init code past addressable memory halts. -/
 @[solcore_law] theorem create_invalid (v i n : Word) (h : Heap) (outside : ¬ i.val + n.val ≤ wordModulus) :
@@ -194,14 +194,14 @@ outside's answer. -/
   have nz : n.val ≠ 0 := by have := i.isLt; omega
   have run : Evm.Opcode.create.run [v, i, n] h.evm = .halt .invalid h.evm := by
     simp [Evm.CreateArgs.run, Evm.withMemory, nz, outside]
-  solcore_opcode (maxSteps := 240000) OpCreate at 0 [↓run]
+  solcore_opcode (maxSteps := 240000) OpCreate fuel 0 [↓run]
 
 theorem create2_step (v i n salt : Word) (h : Heap) (w : Word) (final : Evm.State)
     (step : Evm.create2 v i n salt h.evm = .next (some w) final) :
     CallOutcome (applyFunction p OpCreate2.instantiation [] [.word v, .word i, .word n, .word salt]) h
       (.ok (.word w)) final := by
   have run : Evm.Opcode.create2.run [v, i, n, salt] h.evm = .next (some w) final := step
-  solcore_opcode (maxSteps := 240000) OpCreate2 at 0 [↓run]
+  solcore_opcode (maxSteps := 240000) OpCreate2 fuel 0 [↓run]
 
 /-- CREATE2, as `create_law` with the salt in the address. -/
 @[solcore_law] theorem create2_law (v i n salt : Word) (h : Heap) (small : n.val ≤ maxInitcodeSize)
@@ -221,7 +221,7 @@ theorem create2_step (v i n salt : Word) (h : Heap) (w : Word) (final : Evm.Stat
       (.error (.fault (.halted .invalid))) h.evm := by
   have run : Evm.Opcode.create2.run [v, i, n, salt] h.evm = .halt .invalid h.evm := by
     simp [Evm.CreateArgs.run, large]
-  solcore_opcode (maxSteps := 240000) OpCreate2 at 0 [↓run]
+  solcore_opcode (maxSteps := 240000) OpCreate2 fuel 0 [↓run]
 
 @[solcore_law] theorem create2_invalid (v i n salt : Word) (h : Heap) (outside : ¬ i.val + n.val ≤ wordModulus) :
     CallOutcome (applyFunction p OpCreate2.instantiation [] [.word v, .word i, .word n, .word salt]) h
@@ -229,7 +229,7 @@ theorem create2_step (v i n salt : Word) (h : Heap) (w : Word) (final : Evm.Stat
   have nz : n.val ≠ 0 := by have := i.isLt; omega
   have run : Evm.Opcode.create2.run [v, i, n, salt] h.evm = .halt .invalid h.evm := by
     simp [Evm.CreateArgs.run, Evm.withMemory, nz, outside]
-  solcore_opcode (maxSteps := 240000) OpCreate2 at 0 [↓run]
+  solcore_opcode (maxSteps := 240000) OpCreate2 fuel 0 [↓run]
 
 /-- SELFDESTRUCT whose balance moves to the beneficiary halts the frame with the new ledger;
 an account created in this transaction is also marked for deletion. -/
@@ -241,7 +241,7 @@ an account created in this transaction is also marked for deletion. -/
           Evm.update ledger h.evm.self { ledger h.evm.self with balance := Word.zero, pendingDeletion := true }
         else ledger } := by
   have run : Evm.Opcode.selfdestruct.run [a] h.evm = _ := Evm.selfdestruct_paid h.evm a ledger paid
-  solcore_opcode OpSelfdestruct at 0 [↓run]
+  solcore_opcode OpSelfdestruct fuel 0 [↓run]
 
 /-- A transfer the ledger refuses halts with `invalid`. -/
 @[solcore_law] theorem selfdestruct_refused (a : Word) (h : Heap)
@@ -250,7 +250,7 @@ an account created in this transaction is also marked for deletion. -/
       (.error (.fault (.halted .invalid))) h.evm := by
   have run : Evm.Opcode.selfdestruct.run [a] h.evm = .halt .invalid h.evm := by
     simp [Evm.selfdestruct, Evm.Accounts.destroy?, refused]
-  solcore_opcode OpSelfdestruct at 0 [↓run]
+  solcore_opcode OpSelfdestruct fuel 0 [↓run]
 end
 
 end Solcore.Prove.StdLaws

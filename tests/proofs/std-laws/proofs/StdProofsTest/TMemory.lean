@@ -19,19 +19,19 @@ include ext
 theorem allocate_returns (size : Word) (s : Evm.State) (ok : AddFits (freePtr s) size) :
     Returns p (AllocateMemory.body p) [] [.word size] s (.word (freePtr s))
       (storeAt (grow s 96) 64 ((freePtr s).add size)) := by
-  solcore_result AllocateMemory [allocResult, allocState, ok]
+  solcore_project AllocateMemory [allocResult, allocState, ok]
 
 /-- An allocation whose end wraps reverts with `Panic(0x41)`. -/
 theorem allocate_reverts (size : Word) (s : Evm.State) (over : ¬ AddFits (freePtr s) size) :
     Reverts p (AllocateMemory.body p) [] [.word size] s (panicBytes allocationCode) := by
-  solcore_result AllocateMemory [allocResult, allocState, over]
+  solcore_project AllocateMemory [allocResult, allocState, over]
 
 /-- A zeroed allocation that fits leaves zeros where it allocated. -/
 theorem allocateZeroed_returns (size : Word) (s : Evm.State) (ok : AddFits (freePtr s) size)
     (short : s.call.calldata.length < wordModulus) :
     Returns p (AllocateZeroed.body p) [] [.word size] s (.word (freePtr s))
       (zeroFill (storeAt (grow s 96) 64 ((freePtr s).add size)) (freePtr s).val size.val) := by
-  solcore_result AllocateZeroed [allocResult, zeroedState, ok]
+  solcore_project AllocateZeroed [allocResult, zeroedState, ok]
 
 /-- Element `i` of an array of `uint256` that holds `xs` reads as `xs[i]`. -/
 theorem get_holds (ptr : Word) (xs : List Word) (s : Evm.State) (holds : HoldsWords s.memory ptr xs)
@@ -42,7 +42,7 @@ theorem get_holds (ptr : Word) (xs : List Word) (s : Evm.State) (holds : HoldsWo
   have fits := holds.room
   have inside := holds.inside i lt
   rw [← holds.read i lt]
-  solcore_result MemGetUint [indexResult, indexState, inside]
+  solcore_project MemGetUint [indexResult, indexState, inside]
 
 /-- An index at or past the length reverts with `Panic(0x32)`. -/
 theorem get_reverts (ptr : Word) (xs : List Word) (s : Evm.State) (holds : HoldsWords s.memory ptr xs)
@@ -50,7 +50,7 @@ theorem get_reverts (ptr : Word) (xs : List Word) (s : Evm.State) (holds : Holds
     Reverts p (MemGetUint.body p) MemGetUint.evidence [memArray uintTy ptr, uintValue i] s (panicBytes boundsCode) := by
   have fits := holds.room
   have out := holds.outside i ge
-  solcore_result MemGetUint [indexResult, indexState, out]
+  solcore_project MemGetUint [indexResult, indexState, out]
 
 /-- The length of an array that holds `xs` is `xs.length`. -/
 theorem length_holds (ptr : Word) (xs : List Word) (s : Evm.State) (holds : HoldsWords s.memory ptr xs) :
@@ -58,7 +58,7 @@ theorem length_holds (ptr : Word) (xs : List Word) (s : Evm.State) (holds : Hold
       (grow s (ptr.val + 32)) := by
   have room : ptr.val + 32 ≤ wordModulus := by have := holds.fits; omega
   rw [← holds.length]
-  solcore_result MemLengthUint []
+  solcore_project MemLengthUint []
 
 /-- `newNestedArray(n)` that allocates returns the new array, whose `n` elements all hold `0x60`. -/
 theorem nested_holds (n : Word) (h : Heap) (calldata : h.evm.call.calldata.length < wordModulus)
@@ -82,19 +82,19 @@ theorem nested_holds (n : Word) (h : Heap) (calldata : h.evm.call.calldata.lengt
 /-- `memberAccessBase` returns the proxy's base. -/
 theorem memberBase_returns (y z : Value) (s : Evm.State) :
     Returns p (MemMemberBaseUint.body p) [] [memberProxy uintTy uintTy uintTy uintTy y z] s y s := by
-  solcore_result MemMemberBaseUint []
+  solcore_project MemMemberBaseUint []
 
 /-- A memory reader within its end reads the word at its pointer. -/
 theorem reader_reads (ptr last : Word) (s : Evm.State) (bound : ptr.val + 32 ≤ last.val) :
     Returns p (MemReaderRead.body p) [] [memoryReader ptr last] s
       (.word (Evm.readWord s.memory ptr.val)) (grow s (ptr.val + 32)) := by
-  solcore_result MemReaderRead []
+  solcore_project MemReaderRead []
 
 /-- `slice_` of a `memory_ref` past its length reverts with `OutOfBounds()`. -/
 theorem slice_reverts (ptr len start : Word) (s : Evm.State) (over : ¬ len ≥ start) :
     Reverts p (MemSliceRef.body p) MemSliceRef.evidence [memoryRef ptr len, .word start] s
       (errorBytes outOfBoundsSelector) := by
-  solcore_result MemSliceRef [guardedResult, guardedState, over]
+  solcore_project MemSliceRef [guardedResult, guardedState, over]
 end
 
 /-- After a write of element `i`, the array holds the new word there and keeps its length. -/

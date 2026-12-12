@@ -22,7 +22,7 @@ is always clean (`caller_clean`). -/
 private theorem caller_law (h : Heap) : CallOutcome (applyFunction p Caller.instantiation [] []) h
     (.ok (addressValue (Evm.caller h.evm))) h.evm := by
   have clean := caller_clean h.evm
-  solcore_opcode Caller at 0 [wrapped, guardedResult, guardedState, AddressClean, clean]
+  solcore_opcode Caller fuel 0 [wrapped, guardedResult, guardedState, AddressClean, clean]
 
 theorem changeOwner_framed (next : Word) (h : Heap) (owner : Evm.caller h.evm = h.evm.storage ownerSlot) :
     CallOutcome (applyFunction p ChangeOwner.instantiation [] [addressValue next]) h (.ok .unit)

@@ -110,11 +110,11 @@ include ext
 theorem int8_fromInteger_returns (n : Int) (s : Evm.State) (lo : -128 ≤ n) (hi : n ≤ 127) :
     Returns p (Int8FromInteger.body p) [] [.integer n] s
       (wrapped Sol.Std.signed.int8.id (Word.ofIntModulo n)) s := by
-  solcore_result Int8FromInteger
+  solcore_project Int8FromInteger
 
 theorem int8_fromInteger_reverts (n : Int) (s : Evm.State) (out : n < -128 ∨ 127 < n) :
     Reverts p (Int8FromInteger.body p) [] [.integer n] s (panicBytes arithmeticCode) := by
-  solcore_result Int8FromInteger
+  solcore_project Int8FromInteger
 
 @[solcore_law] theorem bandWord_law (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p BandWord.instantiation [] [.word a, .word b]) h
@@ -159,19 +159,19 @@ theorem int8_fromInteger_reverts (n : Int) (s : Evm.State) (out : n < -128 ∨ 1
 
 theorem addressOf_returns (w : Word) (s : Evm.State) (clean : AddressClean w) :
     Returns p (AddressOf.body p) [] [.word w] s (addressValue w) s := by
-  solcore_result AddressOf [guardedResult, guardedState, clean]
+  solcore_project AddressOf [guardedResult, guardedState, clean]
 
 theorem addressOf_reverts (w : Word) (s : Evm.State) (dirty : ¬ AddressClean w) :
     Reverts p (AddressOf.body p) [] [.word w] s (errorBytes dirtyAddress) := by
-  solcore_result AddressOf [guardedResult, guardedState, dirty]
+  solcore_project AddressOf [guardedResult, guardedState, dirty]
 
 theorem bytes4Of_returns (w : Word) (s : Evm.State) (clean : Bytes4Clean w) :
     Returns p (Bytes4Of.body p) [] [.word w] s (bytes4Value w) s := by
-  solcore_result Bytes4Of [guardedResult, guardedState, clean]
+  solcore_project Bytes4Of [guardedResult, guardedState, clean]
 
 theorem bytes4Of_reverts (w : Word) (s : Evm.State) (dirty : ¬ Bytes4Clean w) :
     Reverts p (Bytes4Of.body p) [] [.word w] s (errorBytes dirtyBytes4) := by
-  solcore_result Bytes4Of [guardedResult, guardedState, dirty]
+  solcore_project Bytes4Of [guardedResult, guardedState, dirty]
 
 @[solcore_law] theorem addressAbs_law (w : Word) (h : Heap) :
     CallOutcome (invokeBody p (AddressAbs.body p) [] [.word w]) h
@@ -181,7 +181,7 @@ theorem bytes4Of_reverts (w : Word) (s : Evm.State) (dirty : ¬ Bytes4Clean w) :
 
 theorem and_returns (a b : Bool) (s : Evm.State) :
     Returns p (AndBool.body p) [] [.bool a, .bool b] s (.bool (a && b)) s := by
-  solcore_result AndBool
+  solcore_project AndBool
 
 end
 

@@ -18,12 +18,12 @@ include ext
 @[solcore_law] theorem lt_op (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p OpLt.instantiation [] [.word a, .word b]) h
       (.ok (.word (flagWord (decide (a < b))))) h.evm := by
-  solcore_opcode OpLt at 0 [Evm.lt]
+  solcore_opcode OpLt fuel 0 [Evm.lt]
 
 @[solcore_law] theorem xor_op (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p OpXor.instantiation [] [.word a, .word b]) h
       (.ok (.word (a.bitXor b))) h.evm := by
-  solcore_opcode OpXor at 0 [Evm.xor]
+  solcore_opcode OpXor fuel 0 [Evm.xor]
 end
 
 end Solcore.Prove.StdLaws

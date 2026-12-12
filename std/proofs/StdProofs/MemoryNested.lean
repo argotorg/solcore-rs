@@ -135,7 +135,7 @@ elab_rules : command
               (Word.ofNatModulo 0x60) ⟨cells, s'⟩ (by rw [addr]; exact room)
           rw [addr] at store
           refine ⟨_, ?_, _, ?_, _, next, rfl, target⟩
-          solcore_step $body:ident at p [less, wordCell, read_set, write_set, List.getElem?_set_ne,
+          solcore_step $body:ident in p [less, wordCell, read_set, write_set, List.getElem?_set_ne,
             List.getElem?_set_self, List.set_set, atLoc, atLen, g₃, g₄, store]
         case exit =>
           rintro _ ⟨i, tail, s', bound, heap, target⟩ again
@@ -144,7 +144,7 @@ elab_rules : command
           have last : i = n := Fin.ext (by omega)
           subst last
           rw [← target]
-          solcore_step $body:ident at p [nestedFill, done_, wordCell, read_set, List.getElem?_set_ne,
+          solcore_step $body:ident in p [nestedFill, done_, wordCell, read_set, List.getElem?_set_ne,
             List.getElem?_set_self, atLoc, atLen, g₃, g₄]))
     elabCommand (← `(
       /-- `newNestedArray(n)`: `newArrayP`'s outcome, and when it allocated, `0x60` in every
@@ -167,7 +167,7 @@ elab_rules : command
               have := (addFits_iff _ _).mp ok; omega
             solcore_run $body:ident [short, ok, arrayResult]
             rw [$loopLaw:ident ext _ _ _ _ _ _ _ _ (freePtr h.evm) n fits]
-            · solcore_step $body:ident at p [List.set]
+            · solcore_step $body:ident in p [List.set]
             solcore_frame_facts
           · solcore_run $body:ident [short, ok, arrayResult]
         · solcore_run $body:ident [short, arrayResult]))

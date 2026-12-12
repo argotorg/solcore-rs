@@ -1,10 +1,10 @@
 import StdProofs.WordStorage
 import StdProofs.Base.AtEntry
 
-/-! std's `storage<word>` laws (`WordStorage.lean`) as `Returns`, by `solcore_result`, and two of
+/-! std's `storage<word>` laws (`WordStorage.lean`) as `Returns`, by `solcore_project`, and two of
 them lifted to every run from std's entry (`EntryReturns`, by `Returns.atEntry`); then a load after
 a store, which reads the stored word. `assignRef` at `storage<word>` has no law of its own, so
-`solcore_result` has nothing to project: its `Returns` runs the body (`solcore_run`) through
+`solcore_project` has nothing to project: its `Returns` runs the body (`solcore_run`) through
 `Assign.assign`'s law. -/
 
 namespace Solcore.Prove.StdProofsTest.TWordStorage
@@ -29,31 +29,31 @@ include ext
 
 theorem typeLoad_returns (k : Word) (s : Evm.State) :
     Returns p (TypeLoadWord.body p) [] [.word k] s (.word (s.storage k)) s := by
-  solcore_result TypeLoadWord
+  solcore_project TypeLoadWord
 
 theorem storeType_returns (k v : Word) (s : Evm.State) :
     Returns p (StoreTypeWord.body p) StoreTypeWord.evidence [.word k, .word v] s .unit (Evm.sstore k v s) := by
-  solcore_result StoreTypeWord
+  solcore_project StoreTypeWord
 
 theorem slot_returns (k : Word) (s : Evm.State) :
     Returns p (SlotWord.body p) [] [storedAt wordTy k] s (.word k) s := by
-  solcore_result SlotWord
+  solcore_project SlotWord
 
 theorem write_returns (k v : Word) (s : Evm.State) :
     Returns p (WriteWord.body p) WriteWord.evidence [storedAt wordTy k, .word v] s .unit (Evm.sstore k v s) := by
-  solcore_result WriteWord
+  solcore_project WriteWord
 
 theorem store_returns (k v : Word) (s : Evm.State) :
     Returns p (StoreWord.body p) StoreWord.evidence [storedAt wordTy k, .word v] s .unit (Evm.sstore k v s) := by
-  solcore_result StoreWord
+  solcore_project StoreWord
 
 theorem load_returns (k : Word) (s : Evm.State) :
     Returns p (LoadWord.body p) [] [storedAt wordTy k] s (.word (s.storage k)) s := by
-  solcore_result LoadWord
+  solcore_project LoadWord
 
 theorem assign_returns (k v : Word) (s : Evm.State) :
     Returns p (AssignWord.body p) AssignWord.evidence [storedAt wordTy k, .word v] s .unit (Evm.sstore k v s) := by
-  solcore_result AssignWord
+  solcore_project AssignWord
 
 theorem assignRef_returns (k v : Word) (s : Evm.State) :
     Returns p (AssignRefWord.body p) AssignRefWord.evidence [storedAt wordTy k, .word v] s

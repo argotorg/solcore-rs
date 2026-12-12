@@ -45,24 +45,24 @@ include ext
 
 theorem not_returns (b : Bool) (s : Evm.State) :
     Returns p (NotB.body p) [] [.bool b] s (.bool (!b)) s := by
-  solcore_result NotB
+  solcore_project NotB
 
 theorem or_returns (x y : Bool) (s : Evm.State) :
     Returns p (OrB.body p) [] [.bool x, .bool y] s (.bool (x || y)) s := by
-  solcore_result OrB
+  solcore_project OrB
 
 theorem tobool_returns (w : Core.Word) (s : Evm.State) :
     Returns p (ToBool.body p) [] [.word w] s (.bool (decide (w ≠ Core.Word.zero))) s := by
-  solcore_result ToBool
+  solcore_project ToBool
 
 theorem eq_returns (a b : Int) (s : Evm.State) :
     Returns p (EqInt.body p) [] [.integer a, .integer b] s (.bool (decide (a = b))) s := by
-  solcore_result EqInt
+  solcore_project EqInt
 
 theorem ne_returns (a b : Int) (s : Evm.State) :
     Returns p (NeInt.body p) NeInt.evidence [.integer a, .integer b] s
       (.bool (decide (a ≠ b))) s := by
-  solcore_result NeInt
+  solcore_project NeInt
 end
 
 open Determinism AtEntry

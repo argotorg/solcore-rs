@@ -29,7 +29,7 @@ theorem invoke_reverts (f : Value) (isPanic : f = .builtin ⟨.panic⟩)
     Reverts p (Invoke.body p) [] [f, .word code] s
       (SourceCorePanics.revertData (UInt8.ofNat code.val)).data.toList := by
   subst f
-  solcore_result Invoke
+  solcore_project Invoke
 
 @[solcore_law] theorem invokeUnit_closure (fn : Closure) (h : Heap) :
     (invokeBody p (InvokeClosureUnit.body p) [] [.closure fn, .unit]).outcome h =

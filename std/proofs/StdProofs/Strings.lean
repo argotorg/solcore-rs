@@ -45,7 +45,7 @@ include ext
   solcore_run RevertLit [fits, revertScratch]
 
 theorem revertLit_reverts (bs : Evm.Bytes) (fits : bs.length < Core.wordModulus) (s : Evm.State) :
-    Reverts p (RevertLit.body p) [] [.string bs] s bs := by solcore_result RevertLit
+    Reverts p (RevertLit.body p) [] [.string bs] s bs := by solcore_project RevertLit
 
 /-- Includes successful allocations even when the caller uses a nonstandard free pointer. -/
 theorem errorFromString_of_alloc (bs : Evm.Bytes) (ptr : Word) (h : Heap) (t : Evm.State)
@@ -66,6 +66,6 @@ theorem errorFromString_returns (bs : Evm.Bytes) (s : Evm.State) (ptr : Word)
     (fits : ptr.val + 32 * (1 + Evm.StringMemory.slots bs) < Core.wordModulus) :
     Returns p (ErrorFromString.body p) [] [.string bs] s (errorMsg ptr) (stringAllocation bs ptr s) := by
   subst ptr
-  solcore_result ErrorFromString
+  solcore_project ErrorFromString
 
 end Solcore.Prove.StdLaws

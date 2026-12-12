@@ -29,11 +29,11 @@ a clean address all the same (`caller_clean`). -/
 
 theorem msgSender_returns (s : Evm.State) :
     Returns p (MsgSender.body p) [] [] s (addressValue (Evm.caller s)) s := by
-  solcore_result MsgSender
+  solcore_project MsgSender
 
 theorem msgValue_returns (s : Evm.State) :
     Returns p (MsgValue.body p) [] [] s (uintValue (Evm.callvalue s)) s := by
-  solcore_result MsgValue
+  solcore_project MsgValue
 end
 
 open Determinism in

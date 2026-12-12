@@ -61,14 +61,14 @@ theorem clearLoop_law (cells : List Cell) (s : Evm.State) (l₀ l₁ l₂ : Nat)
       rw [Nat.mod_eq_of_lt (a := 1) (by decide), Nat.mod_eq_of_lt room]
       omega
     refine ⟨_, ?_, _, ?_, _, next, rfl, target⟩
-    solcore_step Clear at p [less, cell, read_set, write_set, List.getElem?_set_ne,
+    solcore_step Clear in p [less, cell, read_set, write_set, List.getElem?_set_ne,
       List.getElem?_set_self, List.set_set, atStart, atCount, g₀, g₁]
   case exit =>
     rintro _ ⟨i, tail, s', bound, rfl, target⟩ again
     have done_ : ¬ i < count := by change ¬ i.val < count.val; omega
     obtain rfl : i = count := Fin.ext (by omega)
     rw [← target]
-    solcore_step Clear at p [clearFrom, done_, cell, read_set, List.getElem?_set_ne,
+    solcore_step Clear in p [clearFrom, done_, cell, read_set, List.getElem?_set_ne,
       List.getElem?_set_self, atStart, atCount, g₀, g₁]
 
 @[solcore_law] theorem clearSlots_law (start count : Word) (h : Heap) :
@@ -76,6 +76,6 @@ theorem clearLoop_law (cells : List Cell) (s : Evm.State) (l₀ l₁ l₂ : Nat)
       (clearFrom start count.val Word.zero h.evm) := by
   solcore_run Clear
   rw [clearLoop_law ext _ _ _ _ _ start count]
-  · solcore_step Clear at p [List.set]
+  · solcore_step Clear in p [List.set]
   solcore_frame_facts
 end Solcore.Prove.StdLaws

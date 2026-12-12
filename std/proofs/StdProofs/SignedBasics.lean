@@ -122,29 +122,29 @@ include ext
 @[solcore_law] theorem sdiv_op (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p SDivOp.instantiation [] [.word a, .word b]) h
       (.ok (.word (a.sdiv b))) h.evm := by
-  solcore_opcode SDivOp at 0 [Evm.sdiv]
+  solcore_opcode SDivOp fuel 0 [Evm.sdiv]
 
 @[solcore_law] theorem smod_op (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p SModOp.instantiation [] [.word a, .word b]) h
       (.ok (.word (a.smod b))) h.evm := by
-  solcore_opcode SModOp at 0 [Evm.smod]
+  solcore_opcode SModOp fuel 0 [Evm.smod]
 
 @[solcore_law] theorem sar_op (n x : Word) (h : Heap) :
     CallOutcome (applyFunction p SarOp.instantiation [] [.word n, .word x]) h
       (.ok (.word (x.shiftArithmeticRight n))) h.evm := by
-  solcore_opcode SarOp at 0 [Evm.sar]
+  solcore_opcode SarOp fuel 0 [Evm.sar]
 
 @[solcore_law] theorem sgt_op (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p SgtOp.instantiation [] [.word a, .word b]) h
       (.ok (.word (flagWord (decide (signedInt b < signedInt a))))) h.evm := by
   rw [← signedGt_eq]
-  solcore_opcode SgtOp at 0
+  solcore_opcode SgtOp fuel 0
 
 @[solcore_law] theorem slt_op (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p SltOp.instantiation [] [.word a, .word b]) h
       (.ok (.word (flagWord (decide (signedInt a < signedInt b))))) h.evm := by
   rw [← signedGt_eq]
-  solcore_opcode SltOp at 0
+  solcore_opcode SltOp fuel 0
 
 @[solcore_law] theorem sAddChecked_law (a b lo hi : Word) (h : Heap) :
     let fits := decide (SAddFits a b lo hi)

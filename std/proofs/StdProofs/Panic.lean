@@ -53,7 +53,7 @@ private theorem panic_read (mem : Nat → Evm.Byte) (code : Word) :
 
 theorem panic_reverts {p} (ext : Sol.Std.program.Extends p) (code : Word) (s : Evm.State) :
     Reverts p (Panic.body p) [] [.word code] s (panicBytes code) := by
-  solcore_result Panic
+  solcore_project Panic
 
 open Determinism AtEntry
 

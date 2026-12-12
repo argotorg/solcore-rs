@@ -151,7 +151,7 @@ elab_rules : command
             rw [Nat.mod_eq_of_lt (a := 1) (by decide), Nat.mod_eq_of_lt room]
             omega
           refine ⟨_, ?_, _, ?_, _, next, rfl, target⟩
-          solcore_step $write at p [less, loopWordCell, arrayRefCell, read_set, write_set,
+          solcore_step $write in p [less, loopWordCell, arrayRefCell, read_set, write_set,
             List.getElem?_set_ne, List.getElem?_set_self, List.set_set, atL, atR, atN, gL, gR, gN]
         · rintro _ ⟨i, tail, s', bound, eq, target⟩ again
           subst eq
@@ -159,7 +159,7 @@ elab_rules : command
           have same : i = n := Fin.ext (by omega)
           subst same
           rw [← target]
-          solcore_step $write at p [copyElems, done_, loopWordCell, arrayRefCell, read_set,
+          solcore_step $write in p [copyElems, done_, loopWordCell, arrayRefCell, read_set,
             List.getElem?_set_ne, List.getElem?_set_self, atL, atR, atN, gL, gR, gN]))
     let args ← `([storedAt (arrayType $T) d, storedAt (arrayType $T) s])
     elabCommand (← `(
@@ -173,7 +173,7 @@ elab_rules : command
           solcore_run $write:ident [arrayCopyState]
         · solcore_run $write:ident [same, uint_constructed]
           rw [$(child loop `law) ext _ _ _ _ _ _ _ _ d s (h.evm.storage s)]
-          · solcore_step $write at p [List.set, arrayCopyState, same]
+          · solcore_step $write in p [List.set, arrayCopyState, same]
           solcore_frame_facts))
     for label in [store, copy] do
       elabCommand (← `(
@@ -247,7 +247,7 @@ elab_rules : command
           have fits' : src.val + 32 * (1 + (Evm.readWord (hashWordMemory d s').memory src.val).val) ≤
               wordModulus := by rw [hashed]; exact fits
           refine ⟨_, ?_, _, ?_, _, next, rfl, ?_, target⟩
-          · solcore_step $lit at p [less, hashed, fits', indexResult, indexState, uint_constructed,
+          · solcore_step $lit in p [less, hashed, fits', indexResult, indexState, uint_constructed,
               loopWordCell, arrayRefCell, memArrayCell, read_set, write_set,
               List.getElem?_set_ne, List.getElem?_set_self, List.set_set, atD, atS, atN, gD, gS, gN]
           · rw [readWord_litRound _ _ _ _ _ _ _ above, kept]
@@ -257,7 +257,7 @@ elab_rules : command
           have same : i = n := Fin.ext (by omega)
           subst same
           rw [← target]
-          solcore_step $lit at p [litElems, done_, loopWordCell, arrayRefCell, memArrayCell, read_set,
+          solcore_step $lit in p [litElems, done_, loopWordCell, arrayRefCell, memArrayCell, read_set,
             List.getElem?_set_ne, List.getElem?_set_self, atD, atS, atN, gD, gS, gN]))
     elabCommand (← `(
       /-- `dst = [..]` from a memory array of `T` at `src` (from 32 on, within the word range):
@@ -273,7 +273,7 @@ elab_rules : command
         solcore_run $lit:ident [uint_constructed]
         rw [$(child loop `law) ext _ _ _ _ _ _ d src (Evm.readWord h.evm.memory src.val) _ _ _ _ _ _ _
           above len fits]
-        · solcore_step $lit at p [List.set, arrayLitState]
+        · solcore_step $lit in p [List.set, arrayLitState]
         solcore_frame_facts))
 
 set_option quotPrecheck false

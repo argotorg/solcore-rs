@@ -27,7 +27,7 @@ include ext
 private theorem caller_law (h : Heap) : CallOutcome (applyFunction p Caller.instantiation [] []) h
     (.ok (addressValue (Evm.caller h.evm))) h.evm := by
   have clean := caller_clean h.evm
-  solcore_opcode Caller at 0 [wrapped, guardedResult, guardedState, AddressClean, clean]
+  solcore_opcode Caller fuel 0 [wrapped, guardedResult, guardedState, AddressClean, clean]
 
 theorem getOwner_returns (s : Evm.State) (clean : AddressClean (s.storage ownerSlot)) :
     Returns p (GetOwner.body p) [] [] s (addressValue (s.storage ownerSlot)) s := by

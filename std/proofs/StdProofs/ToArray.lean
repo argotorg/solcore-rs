@@ -260,7 +260,7 @@ elab_rules : command
         rw [stored] at asg
         have next : (i.add (Word.ofNatModulo 1)).val + k = n.val := by omega
         refine ⟨_, ?_, _, ?_, next, Eq.refl _⟩
-        solcore_step $L:ident at p [less, toArrayCell, read_set, write_set, List.getElem?_set_ne,
+        solcore_step $L:ident in p [less, toArrayCell, read_set, write_set, List.getElem?_set_ne,
           List.getElem?_set_self, List.set_set, atS, atOut, atLen, g₀, g₂, g₃, uint_constructed]
       case exit =>
         rintro _ ⟨i, tail, bound, heap⟩ again
@@ -268,7 +268,7 @@ elab_rules : command
         have done_ : ¬ i < n := by change ¬ i.val < n.val; omega
         have last : i = n := Fin.ext (by omega)
         subst last
-        solcore_step $L:ident at p [done_, toArrayCell, read_set, List.getElem?_set_ne,
+        solcore_step $L:ident in p [done_, toArrayCell, read_set, List.getElem?_set_ne,
           List.getElem?_set_self, atS, atOut, atLen, g₀, g₂, g₃]))
     -- The body: the slice's length, `newArray`, the loop, the array.
     elabCommand (← `(/-- A slice of `n` elements whose element `i` the base reads as `xs[i]`,
@@ -293,7 +293,7 @@ in any state with the same call, copies into a new array at the free pointer. -/
       solcore_run $L:ident [sliceValue]
       rw [$(part L `Loop.law) ext _ _ _ _ _ _ _ $sliceTy $outTy $wordTy $wordTy base start n (freePtr h.evm) xs count
         _ _ _ _ _ _ _ holds extent (fun i lt c s' same => get i lt c s' (same.trans call))]
-      · solcore_step $L:ident at p [List.set]
+      · solcore_step $L:ident in p [List.set]
       solcore_frame_facts))
     elabCommand (← `(/-- A slice too long for a memory array panics with `0x41` before the loop. -/
       @[solcore_law] theorem $(part L `long) {p : Program} (ext : Sol.Std.program.Extends p)

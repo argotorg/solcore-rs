@@ -232,11 +232,11 @@ include ext
 
 theorem i8Of_returns (w : Word) (s : Evm.State) (clean : I8Clean w) :
     Returns p (I8Of.body p) [] [.word w] s (i8Value w) s := by
-  solcore_result I8Of [guardedResult, guardedState, clean]
+  solcore_project I8Of [guardedResult, guardedState, clean]
 
 theorem i8Of_reverts (w : Word) (s : Evm.State) (dirty : ¬ I8Clean w) :
     Reverts p (I8Of.body p) [] [.word w] s (errorBytes dirtyInteger) := by
-  solcore_result I8Of [guardedResult, guardedState, dirty]
+  solcore_project I8Of [guardedResult, guardedState, dirty]
 
 end
 

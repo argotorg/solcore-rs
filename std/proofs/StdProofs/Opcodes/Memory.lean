@@ -63,16 +63,16 @@ include ext
 
 theorem mstore (o x : Word) (h : Heap) final (step : Evm.mstore o x h.evm = .next none final) :
     CallOutcome (applyFunction p Mstore.instantiation [] [.word o, .word x]) h (.ok .unit) final := by
-  solcore_opcode Mstore at 0 [step]
+  solcore_opcode Mstore fuel 0 [step]
 
 theorem keccak256 (o n : Word) (h : Heap) hash final (step : Evm.keccak256 o n h.evm = .next (some hash) final) :
     CallOutcome (applyFunction p Keccak.instantiation [] [.word o, .word n]) h (.ok (.word hash)) final := by
-  solcore_opcode Keccak at 0 [step]
+  solcore_opcode Keccak fuel 0 [step]
 
 theorem revertOp (o n : Word) (h : Heap) bytes final (step : Evm.revert o n h.evm = .halt (.revert bytes) final) :
     CallOutcome (applyFunction p RevertOp.instantiation [] [.word o, .word n]) h
       (.error (.fault (.halted (.revert bytes)))) final := by
-  solcore_opcode RevertOp at 0 [step]
+  solcore_opcode RevertOp fuel 0 [step]
 
 end OpcodeLaw
 
@@ -84,35 +84,35 @@ include ext
     Evm.log0 o n h.evm = .next none final →
     CallOutcome (applyFunction p Log0.instantiation [] [.word o, .word n]) h (.ok .unit) final := by
   intro step
-  solcore_opcode Log0 at 0 [step]
+  solcore_opcode Log0 fuel 0 [step]
 
 @[solcore_law] theorem log1_op (o n t₁ : Word) (h : Heap) final :
     Evm.log1 o n t₁ h.evm = .next none final →
     CallOutcome (applyFunction p Log1.instantiation [] [.word o, .word n, .word t₁]) h
       (.ok .unit) final := by
   intro step
-  solcore_opcode Log1 at 0 [step]
+  solcore_opcode Log1 fuel 0 [step]
 
 @[solcore_law] theorem log2_op (o n t₁ t₂ : Word) (h : Heap) final :
     Evm.log2 o n t₁ t₂ h.evm = .next none final →
     CallOutcome (applyFunction p Log2.instantiation [] [.word o, .word n, .word t₁, .word t₂]) h
       (.ok .unit) final := by
   intro step
-  solcore_opcode Log2 at 0 [step]
+  solcore_opcode Log2 fuel 0 [step]
 
 @[solcore_law] theorem log3_op (o n t₁ t₂ t₃ : Word) (h : Heap) final :
     Evm.log3 o n t₁ t₂ t₃ h.evm = .next none final →
     CallOutcome (applyFunction p Log3.instantiation []
       [.word o, .word n, .word t₁, .word t₂, .word t₃]) h (.ok .unit) final := by
   intro step
-  solcore_opcode Log3 at 0 [step]
+  solcore_opcode Log3 fuel 0 [step]
 
 @[solcore_law] theorem log4_op (o n t₁ t₂ t₃ t₄ : Word) (h : Heap) final :
     Evm.log4 o n t₁ t₂ t₃ t₄ h.evm = .next none final →
     CallOutcome (applyFunction p Log4.instantiation []
       [.word o, .word n, .word t₁, .word t₂, .word t₃, .word t₄]) h (.ok .unit) final := by
   intro step
-  solcore_opcode Log4 at 0 [step]
+  solcore_opcode Log4 fuel 0 [step]
 
 @[solcore_law] theorem calldatacopy_op (a b c : Word) (h : Heap) (fits : a.val + c.val ≤ wordModulus) :
     CallOutcome (applyFunction p OpCalldatacopy.instantiation [] [.word a, .word b, .word c]) h (.ok .unit)
@@ -120,14 +120,14 @@ include ext
   have step : Evm.calldatacopy a b c h.evm = .next none
       (memoryWritten h.evm a.val (Evm.rangeEnd a.val c.val) (copySlice h.evm.call.calldata b.val c.val)) :=
     copy_written h.evm.call.calldata a b c h.evm fits
-  solcore_opcode OpCalldatacopy at 0 [step]
+  solcore_opcode OpCalldatacopy fuel 0 [step]
 
 @[solcore_law] theorem calldatacopy_invalid (a b c : Word) (h : Heap) (outside : ¬ a.val + c.val ≤ wordModulus) :
     CallOutcome (applyFunction p OpCalldatacopy.instantiation [] [.word a, .word b, .word c]) h
       (.error (.fault (.halted .invalid))) h.evm := by
   have step : Evm.calldatacopy a b c h.evm = .halt .invalid h.evm :=
     copy_outside h.evm.call.calldata a b c h.evm outside
-  solcore_opcode OpCalldatacopy at 0 [step]
+  solcore_opcode OpCalldatacopy fuel 0 [step]
 
 @[solcore_law] theorem codecopy_op (a b c : Word) (h : Heap) (fits : a.val + c.val ≤ wordModulus) :
     CallOutcome (applyFunction p OpCodecopy.instantiation [] [.word a, .word b, .word c]) h (.ok .unit)
@@ -135,14 +135,14 @@ include ext
   have step : Evm.codecopy a b c h.evm = .next none
       (memoryWritten h.evm a.val (Evm.rangeEnd a.val c.val) (copySlice h.evm.call.code b.val c.val)) :=
     copy_written h.evm.call.code a b c h.evm fits
-  solcore_opcode OpCodecopy at 0 [step]
+  solcore_opcode OpCodecopy fuel 0 [step]
 
 @[solcore_law] theorem codecopy_invalid (a b c : Word) (h : Heap) (outside : ¬ a.val + c.val ≤ wordModulus) :
     CallOutcome (applyFunction p OpCodecopy.instantiation [] [.word a, .word b, .word c]) h
       (.error (.fault (.halted .invalid))) h.evm := by
   have step : Evm.codecopy a b c h.evm = .halt .invalid h.evm :=
     copy_outside h.evm.call.code a b c h.evm outside
-  solcore_opcode OpCodecopy at 0 [step]
+  solcore_opcode OpCodecopy fuel 0 [step]
 
 @[solcore_law] theorem extcodecopy_op (t a b c : Word) (h : Heap) (fits : a.val + c.val ≤ wordModulus) :
     CallOutcome (applyFunction p OpExtcodecopy.instantiation [] [.word t, .word a, .word b, .word c]) h (.ok .unit)
@@ -151,14 +151,14 @@ include ext
   have step : Evm.extcodecopy t a b c h.evm = .next none (memoryWritten h.evm a.val (Evm.rangeEnd a.val c.val)
       (copySlice (h.evm.accounts (Evm.address160 t)).code b.val c.val)) :=
     copy_written (h.evm.accounts (Evm.address160 t)).code a b c h.evm fits
-  solcore_opcode OpExtcodecopy at 0 [step]
+  solcore_opcode OpExtcodecopy fuel 0 [step]
 
 @[solcore_law] theorem extcodecopy_invalid (t a b c : Word) (h : Heap) (outside : ¬ a.val + c.val ≤ wordModulus) :
     CallOutcome (applyFunction p OpExtcodecopy.instantiation [] [.word t, .word a, .word b, .word c]) h
       (.error (.fault (.halted .invalid))) h.evm := by
   have step : Evm.extcodecopy t a b c h.evm = .halt .invalid h.evm :=
     copy_outside (h.evm.accounts (Evm.address160 t)).code a b c h.evm outside
-  solcore_opcode OpExtcodecopy at 0 [step]
+  solcore_opcode OpExtcodecopy fuel 0 [step]
 
 @[solcore_law] theorem returndatacopy_op (a b c : Word) (h : Heap)
     (inside : b.val + c.val ≤ h.evm.returndata.length) (fits : a.val + c.val ≤ wordModulus) :
@@ -168,7 +168,7 @@ include ext
       (memoryWritten h.evm a.val (Evm.rangeEnd a.val c.val) (copySlice h.evm.returndata b.val c.val)) := by
     rw [Evm.returndatacopy, if_pos inside]
     exact copy_written h.evm.returndata a b c h.evm fits
-  solcore_opcode OpReturndatacopy at 0 [step]
+  solcore_opcode OpReturndatacopy fuel 0 [step]
 
 /-- Reading past the return data halts, as does a destination range past memory. -/
 @[solcore_law] theorem returndatacopy_past (a b c : Word) (h : Heap)
@@ -177,7 +177,7 @@ include ext
       (.error (.fault (.halted .invalid))) h.evm := by
   have step : Evm.returndatacopy a b c h.evm = .halt .invalid h.evm := by
     rw [Evm.returndatacopy, if_neg past]
-  solcore_opcode OpReturndatacopy at 0 [step]
+  solcore_opcode OpReturndatacopy fuel 0 [step]
 
 @[solcore_law] theorem returndatacopy_invalid (a b c : Word) (h : Heap)
     (outside : ¬ a.val + c.val ≤ wordModulus) :
@@ -188,7 +188,7 @@ include ext
     split
     · exact copy_outside h.evm.returndata a b c h.evm outside
     · rfl
-  solcore_opcode OpReturndatacopy at 0 [step]
+  solcore_opcode OpReturndatacopy fuel 0 [step]
 
 /-- MCOPY reads its source before it writes, so an overlapping copy copies the old bytes. -/
 @[solcore_law] theorem mcopy_op (a b c : Word) (h : Heap) (fits : max a.val b.val + c.val ≤ wordModulus) :
@@ -199,7 +199,7 @@ include ext
     by_cases z : c.val = 0
     · simp [Evm.mcopy, Evm.withMemory, z, memoryWritten, Evm.rangeEnd]
     · simp [Evm.mcopy, Evm.withMemory, z, fits, memoryWritten, Evm.rangeEnd]
-  solcore_opcode OpMcopy at 0 [step]
+  solcore_opcode OpMcopy fuel 0 [step]
 
 @[solcore_law] theorem mcopy_invalid (a b c : Word) (h : Heap) (outside : ¬ max a.val b.val + c.val ≤ wordModulus) :
     CallOutcome (applyFunction p OpMcopy.instantiation [] [.word a, .word b, .word c]) h
@@ -207,21 +207,21 @@ include ext
   have step : Evm.mcopy a b c h.evm = .halt .invalid h.evm := by
     have nz : c.val ≠ 0 := by have := a.isLt; have := b.isLt; omega
     simp [Evm.mcopy, Evm.withMemory, nz, outside]
-  solcore_opcode OpMcopy at 0 [step]
+  solcore_opcode OpMcopy fuel 0 [step]
 
 @[solcore_law] theorem mstore8_op (o v : Word) (h : Heap) (fits : o.val + 1 ≤ wordModulus) :
     CallOutcome (applyFunction p OpMstore8.instantiation [] [.word o, .word v]) h (.ok .unit)
       (byteStored h.evm o.val v) := by
   have step : Evm.mstore8 o v h.evm = .next none (byteStored h.evm o.val v) := by
     simp [Evm.mstore8, Evm.withMemory, fits, byteStored]
-  solcore_opcode OpMstore8 at 0 [step]
+  solcore_opcode OpMstore8 fuel 0 [step]
 
 @[solcore_law] theorem mstore8_invalid (o v : Word) (h : Heap) (outside : ¬ o.val + 1 ≤ wordModulus) :
     CallOutcome (applyFunction p OpMstore8.instantiation [] [.word o, .word v]) h
       (.error (.fault (.halted .invalid))) h.evm := by
   have step : Evm.mstore8 o v h.evm = .halt .invalid h.evm := by
     simp [Evm.mstore8, Evm.withMemory, outside]
-  solcore_opcode OpMstore8 at 0 [step]
+  solcore_opcode OpMstore8 fuel 0 [step]
 end
 
 end Solcore.Prove.StdLaws

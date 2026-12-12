@@ -127,7 +127,7 @@ theorem boolSelector_word : methodSelector SigBool.bytes FieldsAddressBool.bytes
 theorem boolSelector_returns {p} (ext : Sol.Std.program.Extends p) (proxy : Value) (s : Evm.State) :
     Returns p (BoolSelector.body p) BoolSelector.evidence [proxy] s
       (wrapped Sol.Std.std.bytes4.id (Word.ofNatModulo 0x56cbc2ce)) s := by
-  solcore_result BoolSelector [boolSelector_word]
+  solcore_project BoolSelector [boolSelector_word]
 
 /-- A tuple argument is spelled in parentheses. -/
 example : FieldsTupleAddressBool.bytes = "(address,bool)".toUTF8.data.toList := by decide +kernel

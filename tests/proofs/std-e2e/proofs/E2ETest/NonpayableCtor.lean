@@ -17,7 +17,7 @@ theorem balance_returns (s : Evm.State) :
   apply returns_of_outcome
   intro h start
   subst s
-  solcore_opcode Balance at 0 [Evm.selfbalance, uint_constructed]
+  solcore_opcode Balance fuel 0 [Evm.selfbalance, uint_constructed]
 
 end
 end Solcore.Prove.E2ETest.NonpayableCtor

@@ -236,19 +236,19 @@ include ext
 
 theorem u8Add_returns (a b : Word) (s : Evm.State) (ok : U8Fits a b) :
     Returns p (U8Add.body p) [] [u8Value a, u8Value b] s (u8Value (a.add b)) s := by
-  solcore_result U8Add [checkedResult, checkedState, ok]
+  solcore_project U8Add [checkedResult, checkedState, ok]
 
 theorem u8Add_reverts (a b : Word) (s : Evm.State) (over : ¬ U8Fits a b) :
     Reverts p (U8Add.body p) [] [u8Value a, u8Value b] s (panicBytes arithmeticCode) := by
-  solcore_result U8Add [checkedResult, checkedState, over]
+  solcore_project U8Add [checkedResult, checkedState, over]
 
 theorem u8Of_returns (w : Word) (s : Evm.State) (clean : U8Clean w) :
     Returns p (U8Of.body p) [] [.word w] s (u8Value w) s := by
-  solcore_result U8Of [guardedResult, guardedState, clean]
+  solcore_project U8Of [guardedResult, guardedState, clean]
 
 theorem u8Of_reverts (w : Word) (s : Evm.State) (dirty : ¬ U8Clean w) :
     Reverts p (U8Of.body p) [] [.word w] s (errorBytes dirtyInteger) := by
-  solcore_result U8Of [guardedResult, guardedState, dirty]
+  solcore_project U8Of [guardedResult, guardedState, dirty]
 
 end
 

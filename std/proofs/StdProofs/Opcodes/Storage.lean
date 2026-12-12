@@ -17,12 +17,12 @@ include ext
 @[solcore_law] theorem sload (k : Word) (h : Heap) :
     CallOutcome (applyFunction p Sload.instantiation [] [.word k]) h
       (.ok (.word (h.evm.storage k))) h.evm := by
-  solcore_opcode Sload at 0 [Evm.sload]
+  solcore_opcode Sload fuel 0 [Evm.sload]
 
 @[solcore_law] theorem sstore (k v : Word) (h : Heap) :
     CallOutcome (applyFunction p Sstore.instantiation [] [.word k, .word v]) h
       (.ok .unit) (Evm.sstore k v h.evm) := by
-  solcore_opcode Sstore at 0
+  solcore_opcode Sstore fuel 0
 
 end OpcodeLaw
 

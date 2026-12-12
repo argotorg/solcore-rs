@@ -22,14 +22,14 @@ theorem deposit_returns (s : Evm.State) :
   apply returns_of_outcome
   intro h start
   subst s
-  solcore_opcode Deposit at 0 [Evm.callvalue, uint_constructed]
+  solcore_opcode Deposit fuel 0 [Evm.callvalue, uint_constructed]
 
 theorem balance_returns (s : Evm.State) :
     Returns p (Balance.body p) [] [] s (uintValue (Evm.selfbalance s)) s := by
   apply returns_of_outcome
   intro h start
   subst s
-  solcore_opcode Balance at 0 [Evm.selfbalance, uint_constructed]
+  solcore_opcode Balance fuel 0 [Evm.selfbalance, uint_constructed]
 
 theorem fallback_returns (s : Evm.State) (paid : Evm.callvalue s ≠ Word.zero) :
     Returns p (Fallback.body p) [] [] s .unit s := by
@@ -37,7 +37,7 @@ theorem fallback_returns (s : Evm.State) (paid : Evm.callvalue s ≠ Word.zero) 
   intro h start
   subst s
   have paid' : h.evm.call.callvalue ≠ Word.zero := paid
-  solcore_opcode Fallback at 0 [Evm.callvalue, paid']
+  solcore_opcode Fallback fuel 0 [Evm.callvalue, paid']
 
 theorem fallback_reverts (s : Evm.State) (unpaid : Evm.callvalue s = Word.zero) :
     Reverts p (Fallback.body p) [] [] s noValueMessage := by
@@ -45,7 +45,7 @@ theorem fallback_reverts (s : Evm.State) (unpaid : Evm.callvalue s = Word.zero) 
   intro h start
   subst s
   have unpaid' : h.evm.call.callvalue = Word.zero := unpaid
-  solcore_opcode Fallback at 0 [Evm.callvalue, unpaid', noValueMessage]
+  solcore_opcode Fallback fuel 0 [Evm.callvalue, unpaid', noValueMessage]
 
 end
 end Solcore.Prove.E2ETest.PayableE2E

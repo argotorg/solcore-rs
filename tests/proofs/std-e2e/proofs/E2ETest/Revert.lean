@@ -32,7 +32,7 @@ theorem fail_reverts (x : Word) (s : Evm.State) :
   have v4 : (Word.ofNatModulo 4 : Word).val = 4 := rfl
   have v0 : (Word.zero : Word).val = 0 := rfl
   have w32 : 32 ≤ Core.wordModulus := by decide
-  solcore_opcode Fail at 0 [w32, Evm.mstore, Evm.revert, Evm.withMemory, w0, w4, w28, v28, v4, v0, bytes]
+  solcore_opcode Fail fuel 0 [w32, Evm.mstore, Evm.revert, Evm.withMemory, w0, w4, w28, v28, v4, v0, bytes]
 
 end
 end Solcore.Prove.E2ETest.Revert

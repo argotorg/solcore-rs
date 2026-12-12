@@ -170,15 +170,15 @@ include ext
 
 theorem maxWord_returns (a b : Word) (s : Evm.State) :
     Returns p (MaxWord.body p) [] [.word a, .word b] s (.word (if a > b then a else b)) s := by
-  solcore_result MaxWord
+  solcore_project MaxWord
 
 theorem minWord_returns (a b : Word) (s : Evm.State) :
     Returns p (MinWord.body p) [] [.word a, .word b] s (.word (if a > b then b else a)) s := by
-  solcore_result MinWord
+  solcore_project MinWord
 
 theorem frombool_returns (b : Bool) (s : Evm.State) :
     Returns p (FromBool.body p) [] [.bool b] s (.word (flagWord b)) s := by
-  solcore_result FromBool
+  solcore_project FromBool
 
 end
 
