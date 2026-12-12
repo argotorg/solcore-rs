@@ -3,11 +3,14 @@ import StdProofs.Unchecked
 import StdProofs.Unsigned
 
 /-! `std.signed`: the widths `int8` to `int256`, each a struct over a word in two's complement,
-with the same impls at each width. `solcore_signed_base N` names a width's value and clean-word
-premise and proves its checking constructor `intN(w)`, `Typedef.rep` and `Typedef.abs` (at `int8`
-these are `Conversion`'s, at `int256` `SignedBasics`'). `solcore_signed N` proves the width's
-other impls, with `<<` and `>>` at the shift amounts `word` and `uint256`; `solcore_signed_shifts
-N` proves `<<` and `>>` at the amounts `uint8` to `uint128`, through `Unsigned`'s laws.
+with the same impls at each width. Two commands prove them, run below at each width:
+
+- `solcore_signed_base N` declares the width's value `iNValue` and its clean-word premise
+  `INClean`, and proves its checking constructor `intN(w)`, `Typedef.rep` and `Typedef.abs` (at
+  `int8` these are `Conversion`'s, at `int256` `SignedBasics`');
+- `solcore_signed N` proves the width's other impls: `<<` and `>>` by each of std's shift-amount
+  types (`Widths.amounts`), and `solcore_word_struct_laws` (`Widths`) its signature spelling, ABI
+  and storage.
 
 The laws are over words: a value holds its two's-complement word, and a result below 256 bits is
 written `k.signExtend w`, the sign extension of the low `k + 1` bytes (`signextend(k, w)`), as std
@@ -24,10 +27,6 @@ open Lean Elab Command Widths
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI (storeAt)
-
-set_option quotPrecheck false
-local notation "amountWord" => discharge Sol.Std.std.«impl#ShiftAmount<word>».signature [] []
-local notation "amountUint" => discharge Sol.Std.std.«impl#ShiftAmount<uint256>».signature [] []
 
 /-- The least `intN`, `-2^(N-1)`, as its two's-complement word. -/
 def signedMin (bits : Nat) : Word := Word.ofNatModulo (2 ^ 256 - 2 ^ (bits - 1))
@@ -145,16 +144,16 @@ elab_rules : command
     law "Not" (← `(∀ (a : Word) (h : Heap), CallOutcome (invokeBody p ($(body (L "Not")) p) [] [$v a]) h
         (.ok ($v $(← ext (← `(Word.bitNot a))))) h.evm))
       (← `(tacticSeq| intro a h; solcore_run $(L "Not"):ident))
-    -- Shifts at the amounts `word` and `uint256`.
-    for (a, aTy, member, aValue) in [("Word", ← `(.word), ← `(amountWord), ← `(Value.word)),
-        ("Uint", ← `(uintTy), ← `(amountUint), ← `(uintValue))] do
+    -- Shifts by each of std's shift-amount types (`Widths.amounts`): `<<` calls `Shl<word, A>`,
+    -- whose law is `ShiftByA.WordShl.law`; `>>` is `sar`.
+    for a in ← amounts do
       for (dir, method, result) in [("Shl", "bshl", ← ext (← `(Word.shiftLeft x n))),
           ("Shr", "bshr", ← `(Word.shiftArithmeticRight x n))] do
-        let label := L s!"{dir}{a}"
+        let label := L s!"{dir}{a.label}"
         elabCommand (← `(solcore_prepare $(w.method s!"{dir}<{t},$0>" method) as $label
-          at [$aTy] with evidenceDictionary [$member]))
-        law s!"{dir}{a}" (← `(∀ (x n : Word) (h : Heap),
-            CallOutcome (invokeBody p ($(body label) p) $(evidence label) [$v x, $aValue n]) h
+          at [$(a.ty)] with evidenceDictionary [$(a.member)]))
+        law s!"{dir}{a.label}" (← `(∀ (x n : Word) (h : Heap),
+            CallOutcome (invokeBody p ($(body label) p) $(evidence label) [$v x, $(a.value) n]) h
               (.ok ($v $result)) h.evm))
           (← `(tacticSeq| intro x n h; solcore_run $label:ident))
     -- Comparisons and bounds.
@@ -200,38 +199,6 @@ elab_rules : command
           (← `(tacticSeq| intro a b h; by_cases zero : b = Word.zero <;>
             solcore_run $(L x):ident [divCheckedResult, divCheckedState, zero]))
 
-/-- `<<` and `>>` of a width at the shift amounts `uint8` to `uint128`: a law per amount type, as
-`solcore_unsigned_shifts` gives them. `<<` runs `Shl<word, uintM>` inline through `Unsigned`'s
-preparations; `>>` uses the amount's `ShiftAmount` law. Run after `solcore_signed N` and
-`Unsigned`. -/
-syntax "solcore_signed_shifts " num : command
-
-elab_rules : command
-  | `(solcore_signed_shifts $n:num) => do
-    let w : Width := { bits := n.getNat, signed := true }
-    let (v, t) := (w.value, w.ty)
-    let k ← w.index
-    for bits in [8, 16, 32, 64, 128] do
-      let amount := (`Sol.Std.unsigned).str s!"uint{bits}"
-      let amountTy ← `(TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration $(mkIdent (amount.str "id"))))
-      let member ← `(discharge $(mkIdent (((`Sol.Std.unsigned).str s!"impl#ShiftAmount<uint{bits}>").str "signature")) [] [])
-      let amountValue := nameOf s!"u{bits}Value"
-      for dir in ["Shl", "Shr"] do
-        let label := w.label s!"{dir}U{bits}"
-        let method := if dir == "Shl" then "bshl" else "bshr"
-        elabCommand (← `(solcore_prepare $(w.method s!"{dir}<{t},$0>" method) as $label
-          at [$amountTy] with evidenceDictionary [$member]))
-        let result ← if dir == "Shr" then `(Word.shiftArithmeticRight x n)
-          else if w.bits == 256 then `(Word.shiftLeft x n) else `(($k).signExtend (Word.shiftLeft x n))
-        let run ← if dir == "Shl" then
-            `(tactic| solcore_run $label:ident [$(nameOf s!"UnsignedWordShlByU{bits}"):ident, $(nameOf "UnsignedBshlWord"):ident])
-          else `(tactic| solcore_run $label:ident)
-        elabCommand (← `(@[solcore_law] theorem $(w.law s!"{dir}U{bits}") {p : Program}
-            (ext : Sol.Std.program.Extends p) (x n : Word) (h : Heap) :
-            CallOutcome (invokeBody p ($(suffixed label "body") p) $(suffixed label "evidence")
-              [$v x, $amountValue n]) h (.ok ($v $result)) h.evm := by
-          $run:tactic))
-
 solcore_signed_base 16
 solcore_signed_base 32
 solcore_signed_base 64
@@ -243,12 +210,5 @@ solcore_signed 32
 solcore_signed 64
 solcore_signed 128
 solcore_signed 256
-
-solcore_signed_shifts 8
-solcore_signed_shifts 16
-solcore_signed_shifts 32
-solcore_signed_shifts 64
-solcore_signed_shifts 128
-solcore_signed_shifts 256
 
 end Solcore.Prove.StdLaws

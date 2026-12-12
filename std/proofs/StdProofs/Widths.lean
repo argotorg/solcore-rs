@@ -12,6 +12,7 @@ from another width's only in names, a mask or a sign-extension index.
 - `Width` names what a width's commands declare: its type `uintN` or `intN`, its value `uNValue`
   or `iNValue`, its clean-word premise `UNClean` or `INClean`, its preparations `UN…` or `IN…`,
   and their laws `uN…_law` or `iN…_law`.
+- `amounts` lists std's shift-amount types, by which a width's `<<` and `>>` each have a law.
 - `solcore_word_struct_laws` proves the laws that a one-word struct has the same way at every
   width: its signature spelling, its ABI attributes, `encodeInto`, the calldata `decode`, and its
   storage impls. -/
@@ -79,6 +80,29 @@ def tyTerm (w : Width) : CommandElabM Term :=
   `(TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration $(w.id)))
 
 end Width
+
+/-- A shift-amount type: its label in law names, its type, its `ShiftAmount` evidence, and its
+values. -/
+structure Amount where
+  label : String
+  ty : Term
+  member : Term
+  value : Term
+
+/-- std's shift-amount types: `word`, `uint256` and `uint8` to `uint128`. A width's `<<` and `>>`
+by an amount call `Shl<word, A>` or `Shr<word, A>`, whose laws `solcore_shifts_by` proves as
+`ShiftByA.WordShl.law` (`ShiftByWord`, `ShiftByUint`, `ShiftByU8` to `ShiftByU128`). -/
+def amounts : CommandElabM (List Amount) := do
+  let word := Amount.mk "Word"
+    (← `(TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.word)))
+    (← `(discharge Sol.Std.std.«impl#ShiftAmount<word>».signature [] [])) (← `(Value.word))
+  let uint := Amount.mk "Uint" (← `(uintTy))
+    (← `(discharge Sol.Std.std.«impl#ShiftAmount<uint256>».signature [] [])) (← `(uintValue))
+  let widths ← [8, 16, 32, 64, 128].mapM fun bits => do
+    let w : Width := { bits, signed := false }
+    return Amount.mk w.short (← w.tyTerm)
+      (← `(discharge $(suffixed (w.impl s!"ShiftAmount<{w.ty}>") "signature") [] [])) (← `($(w.value)))
+  return word :: uint :: widths
 
 /-- `solcore_word_struct_laws T as L value v [checking C] [unfolding u] storing x => e`: the laws
 of the one-word struct `T` (a loaded type such as `Sol.Std.unsigned.uint16`) that are the same at

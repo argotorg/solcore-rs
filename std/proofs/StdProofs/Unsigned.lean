@@ -1,25 +1,30 @@
 import StdProofs.Widths
 import StdProofs.MulDiv
 import StdProofs.Keccak
+import StdProofs.OpcodesMore
+import StdProofs.WordHelpers
 
 /-! `std.unsigned`: the widths `uint8` to `uint128`, each a struct over a word, with the same
-impls at each width, differing only in the mask. `solcore_unsigned_base N` names a width's value,
-clean-word premise, mask and add bound, and proves its checking constructor `uintN(w)`,
-`Typedef.rep` and `+` (at `uint8` these are `Arithmetic`'s and `Conversion`'s). `solcore_unsigned
-N` proves the width's other impls, and `solcore_unsigned_shifts N` its `<<` and `>>` at each of
-std's shift-amount types (`word`, `uint256`, `uint8` to `uint128`): a law per amount type, since a
-preparation selects the amount's `ShiftAmount` impl.
+impls at each width, differing only in the mask. Three commands prove them, run below at each
+width:
+
+- `solcore_unsigned_base N` declares the width's value `uNValue`, its clean-word premise `UNClean`,
+  its mask and largest value `uNMax` and its add bound `UNFits`, and proves its checking
+  constructor `uintN(w)`, `Typedef.rep` and `+` (at `uint8` these are `Arithmetic`'s and
+  `Conversion`'s);
+- `solcore_unsigned N` proves the width's other impls: `solcore_word_struct_laws` (`Widths`) its
+  signature spelling, ABI and storage, and `solcore_shifts_by` (`WordHelpers`) `<<` and `>>` at
+  `word` and `uint256` by `uintN` as the amount, as `ShiftByUN`;
+- `solcore_unsigned_shifts N` proves the width's `<<` and `>>` by each of std's shift-amount types
+  (`Widths.amounts`): a law per amount type, since a preparation selects the amount's
+  `ShiftAmount` impl.
 
 The laws are over words: a value of `uintN` holding a word with a bit above the low `N` still
 runs, and each law says what it gives. Checked `+ - * / %` revert with `Panic(0x11)` or
 `Panic(0x12)`; bit operations, `<<` and the wrapping (`Unchecked*`) operations mask the result;
 `>>` does not mask. A load from storage, a decode and `Typedef.abs` check the word with `uintN(w)`
 and revert with `DirtyHigherBitsForInteger()` when it is dirty. `ABIEncode.encodeInto` stores
-the masked word.
-
-`BitOr`, `BitXor`, `Mul` and `ShiftAmount` at `word` and `uint256`, `Shl` and `Shr` at `word`,
-their helpers and the `xor` opcode have no registered law here: they run inline, through the
-preparations and the `xor` lemma below. -/
+the masked word. -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command Widths
@@ -27,27 +32,12 @@ open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI (storeAt)
 
-set_option quotPrecheck false
-local notation "amountWord" => discharge Sol.Std.std.«impl#ShiftAmount<word>».signature [] []
-local notation "amountUint" => discharge Sol.Std.std.«impl#ShiftAmount<uint256>».signature [] []
-
-solcore_prepare Sol.Std.opcodes.xor.definition as UnsignedXorOp
-solcore_prepare Sol.Std.std.borWord.definition as UnsignedBorWord
-solcore_prepare Sol.Std.std.bxorWord.definition as UnsignedBxorWord
-solcore_prepare Sol.Std.std.bshlWord.definition as UnsignedBshlWord
-solcore_prepare Sol.Std.std.bshrWord.definition as UnsignedBshrWord
-solcore_prepare Sol.Std.std.mulWord.definition as UnsignedMulWord
-solcore_prepare Sol.Std.std.«impl#BitOr<word>».bor.definition as UnsignedWordBor
-solcore_prepare Sol.Std.std.«impl#BitXor<word>».bxor.definition as UnsignedWordBxor
-solcore_prepare Sol.Std.std.«impl#Mul<word>».mul.definition as UnsignedWordMul
-solcore_prepare Sol.Std.std.«impl#ShiftAmount<word>».amount.definition as UnsignedAmountWord
-solcore_prepare Sol.Std.std.«impl#ShiftAmount<uint256>».amount.definition as UnsignedAmountUint
-
-/-- `xor(a, b)` gives `a ^ b` and leaves the state. Not registered: the opcode's law is lane O's. -/
+/-- `xor(a, b)` gives `a ^ b` and leaves the state: `xor_op`. -/
+@[deprecated xor_op (since := "2026-12-12")]
 theorem unsigned_xor_op {p : Program} (ext : Sol.Std.program.Extends p) (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p UnsignedXorOp.instantiation [] [.word a, .word b]) h
-      (.ok (.word (a.bitXor b))) h.evm := by
-  solcore_opcode UnsignedXorOp at 0 [Evm.xor]
+    CallOutcome (applyFunction p OpXor.instantiation [] [.word a, .word b]) h
+      (.ok (.word (a.bitXor b))) h.evm :=
+  xor_op ext a b h
 
 /-! The commands. A width `N` names its type `uintN`, its value `uNValue`, its clean-word premise
 `UNClean`, its mask and largest value `uNMax`, its add bound `UNFits`, and its preparations
@@ -145,20 +135,16 @@ elab_rules : command
         (← `(tacticSeq| intro a b h; by_cases zero : b = Word.zero <;>
           solcore_run $(L x):ident [divCheckedResult, divCheckedState, zero]))
     -- Masked word operations: the bit operations and the wrapping arithmetic.
-    for (x, trait, method, op, facts) in [
-        ("And", s!"BitAnd<{t}>", "band", mkIdent ``Word.bitAnd, (#[] : Array Ident)),
-        ("Or", s!"BitOr<{t}>", "bor", mkIdent ``Word.bitOr, #[nameOf "UnsignedWordBor", nameOf "UnsignedBorWord"]),
-        ("Xor", s!"BitXor<{t}>", "bxor", mkIdent ``Word.bitXor, #[nameOf "UnsignedWordBxor", nameOf "UnsignedBxorWord"]),
-        ("UAdd", s!"UncheckedAdd<{t}>", "add", mkIdent ``Word.add, #[]),
-        ("USub", s!"UncheckedSub<{t}>", "sub", mkIdent ``Word.sub, #[]),
-        ("UMul", s!"UncheckedMul<{t}>", "mul", mkIdent ``Word.mul, #[nameOf "UnsignedWordMul", nameOf "UnsignedMulWord"])] do
+    for (x, trait, method, op) in [("And", s!"BitAnd<{t}>", "band", mkIdent ``Word.bitAnd),
+        ("Or", s!"BitOr<{t}>", "bor", mkIdent ``Word.bitOr),
+        ("Xor", s!"BitXor<{t}>", "bxor", mkIdent ``Word.bitXor),
+        ("UAdd", s!"UncheckedAdd<{t}>", "add", mkIdent ``Word.add),
+        ("USub", s!"UncheckedSub<{t}>", "sub", mkIdent ``Word.sub),
+        ("UMul", s!"UncheckedMul<{t}>", "mul", mkIdent ``Word.mul)] do
       prep (L x) trait method
       law x (← `(∀ (a b : Word) (h : Heap), CallOutcome (invokeBody p ($(body (L x)) p) [] [$v a, $v b]) h
           (.ok ($v (($op a b).bitAnd $m))) h.evm))
-        (← `(tacticSeq|
-          intro a b h
-          have xor := unsigned_xor_op ext
-          solcore_run $(L x):ident [$(← simpArgs (#[m] ++ facts)),*]))
+        (← `(tacticSeq| intro a b h; solcore_run $(L x):ident [$m:ident]))
     prep (L "Not") s!"BitNot<{t}>" "bnot"
     law "Not" (← `(∀ (a : Word) (h : Heap), CallOutcome (invokeBody p ($(body (L "Not")) p) [] [$v a]) h
         (.ok ($v (a.bitNot.bitAnd $m))) h.evm))
@@ -196,28 +182,12 @@ elab_rules : command
     -- The struct laws: the signature spelling, the ABI, storage; `encodeInto` stores the masked word.
     elabCommand (← `(solcore_word_struct_laws $(w.decl) as $(nameOf w.short) value $v checking $c
       unfolding $m storing x => x.bitAnd $m))
+    -- `<<` and `>>` at `word` and `uint256` by this width as the amount (`WordHelpers`).
+    elabCommand (← `(solcore_shifts_by ($(← w.tyTerm))
+      (discharge $(suffixed (w.impl s!"ShiftAmount<{t}>") "signature") [] []) $v as $(nameOf s!"ShiftBy{w.short}")))
 
-/-- A shift amount type: its label, its type, its `ShiftAmount` evidence, its values, and the
-preparations that run its `amount` inline when it has no registered law. -/
-private structure Amount where
-  label : String
-  ty : Term
-  member : Term
-  value : Term
-  inline : Array Ident
-
-private def amounts : CommandElabM (List Amount) := do
-  let wordTy ← `(TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.word))
-  let word := Amount.mk "Word" wordTy (← `(amountWord)) (← `(Value.word)) #[nameOf "UnsignedAmountWord"]
-  let uint := Amount.mk "Uint" (← `(uintTy)) (← `(amountUint)) (← `(uintValue)) #[nameOf "UnsignedAmountUint"]
-  let widths ← [8, 16, 32, 64, 128].mapM fun bits => do
-    let w : Width := { bits, signed := false }
-    let member ← `(discharge $(suffixed (w.impl s!"ShiftAmount<{w.ty}>") "signature") [] [])
-    return Amount.mk s!"U{bits}" (← w.tyTerm) member (← `($(w.value))) #[]
-  return word :: uint :: widths
-
-/-- `<<` and `>>` of a width at each of std's shift-amount types. Run after `solcore_unsigned` at
-every width, whose `ShiftAmount` laws it uses. -/
+/-- `<<` and `>>` of a width at each of std's shift-amount types (`Widths.amounts`). Run after
+`solcore_unsigned` at every width, whose `ShiftAmount` and `ShiftBy…` laws it uses. -/
 syntax "solcore_unsigned_shifts " num : command
 
 elab_rules : command
@@ -225,23 +195,17 @@ elab_rules : command
     let w : Width := { bits := n.getNat, signed := false }
     let (v, m, t) := (w.value, w.max, w.ty)
     for a in ← amounts do
-      let (ty, member, value) := (a.ty, a.member, a.value)
-      for (dir, method, helper, op, masked) in [("Shl", "bshl", "UnsignedBshlWord", mkIdent ``Word.shiftLeft, true),
-          ("Shr", "bshr", "UnsignedBshrWord", mkIdent ``Word.shiftRight, false)] do
-        let atWord := nameOf s!"UnsignedWord{dir}By{a.label}"
-        unless (← getEnv).contains ((← getCurrNamespace) ++ atWord.getId.str "body") do
-          elabCommand (← `(solcore_prepare $(mkIdent (((`Sol.Std.std).str s!"impl#{dir}<word,$0>" |>.str method).str "definition"))
-            as $atWord at [$ty] with evidenceDictionary [$member]))
+      for (dir, method, op, masked) in [("Shl", "bshl", mkIdent ``Word.shiftLeft, true),
+          ("Shr", "bshr", mkIdent ``Word.shiftRight, false)] do
         let label := w.label s!"{dir}{a.label}"
         elabCommand (← `(solcore_prepare $(w.method s!"{dir}<{t},$0>" method) as $label
-          at [$ty] with evidenceDictionary [$member]))
+          at [$(a.ty)] with evidenceDictionary [$(a.member)]))
         let result ← if masked then `($v (($op x n).bitAnd $m)) else `($v ($op x n))
-        let facts ← simpArgs (#[m, atWord, nameOf helper] ++ a.inline)
         elabCommand (← `(@[solcore_law] theorem $(w.law s!"{dir}{a.label}") {p : Program}
             (ext : Sol.Std.program.Extends p) (x n : Word) (h : Heap) :
-            CallOutcome (invokeBody p ($(suffixed label "body") p) $(suffixed label "evidence") [$v x, $value n]) h
+            CallOutcome (invokeBody p ($(suffixed label "body") p) $(suffixed label "evidence") [$v x, $(a.value) n]) h
               (.ok $result) h.evm := by
-          solcore_run $label:ident [$facts,*]))
+          solcore_run $label:ident [$m:ident]))
 
 solcore_unsigned_base 16
 solcore_unsigned_base 32
