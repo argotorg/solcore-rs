@@ -115,8 +115,8 @@ theorem unbox_law (a : Ty) (checks : StaticChecks (unboxBody p a)) (v : Value) (
 
 ## Values and strings
 
-`Tactic/Values.lean` builds values and evidence from a loaded library's ids: `wrapped` and
-`storageRef` for one-word constructors, `discharge` and `evidenceDictionary` for a
+`Tactic/Values.lean` builds values and evidence from a loaded library's ids: `nominalWord` and
+`storageRef` for one-word constructors, `implEvidence` and `evidenceDictionary` for a
 specialization's dictionary, and `solcore_data` to name kernel-reducible loaded data.
 
 String values contain bytes. The evaluator tactics append them, take their length,

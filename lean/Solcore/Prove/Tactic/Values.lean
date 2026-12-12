@@ -3,10 +3,10 @@ import Solcore.Prove.Tactic.Run
 /-! Values and evidence built from a loaded library's ids, for any library's laws:
 
 - `solcore_data`: a definition from loaded data that the kernel reduces (no executable code);
-- `discharge sig types children`: the trait evidence that implementation `sig` gives at `types`,
+- `implEvidence sig types children`: the trait evidence that implementation `sig` gives at `types`,
   with `children` the evidence of its own requirements;
 - `evidenceDictionary`: a dictionary of evidence, keyed by each entry's goal;
-- `wrapped id w`: the value of a one-word type `id` (`address`, `uint256`): its only constructor on
+- `nominalWord id w`: the value of a one-word type `id` (`address`, `uint256`): its only constructor on
   the word `w`;
 - `storageRef id t k`: a storage reference to a `t` at slot `k`. -/
 
@@ -30,7 +30,7 @@ elab "solcore_data " label:ident " : " ty:term " := " rhs:term : command => lift
 
 /-- The trait evidence that implementation `sig` gives at `types`, with `children` the evidence of
 its own requirements. -/
-def discharge (sig : ProgramImplementationSignature) (types : List TypeSystem.Ty)
+def implEvidence (sig : ProgramImplementationSignature) (types : List TypeSystem.Ty)
     (children : List TraitEvidence) : TraitEvidence :=
   .implementation (sig.head.applyParameters (sig.parameters.zip types)) (.declaration sig.id) children
 
@@ -39,7 +39,7 @@ def evidenceDictionary (entries : List TraitEvidence) : EvidenceEnvironment :=
   entries.map fun e => (e.goal, e)
 
 /-- The one-word constructor of a nullary nominal type. -/
-def wrapped (id : Resolved.DeclarationId) (w : Word) : Value :=
+def nominalWord (id : Resolved.DeclarationId) (w : Word) : Value :=
   .constructed ⟨⟨id, 0⟩, [], [.word], TypeSystem.Ty.nominal id []⟩ [.word w]
 
 /-- The storage constructor is generic in the type of its contents. -/

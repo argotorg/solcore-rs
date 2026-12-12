@@ -28,10 +28,10 @@ open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
 set_option quotPrecheck false
-scoped notation "slotValue" => wrapped Sol.TestStd.std.slot.id
+scoped notation "slotValue" => nominalWord Sol.TestStd.std.slot.id
 scoped notation "slotTy" => TypeSystem.Ty.nominal Sol.TestStd.std.slot.id []
-local notation "sameWord" => discharge Sol.TestStd.std.«impl#Same<word>».signature [] []
-local notation "putSlot" => discharge Sol.TestStd.std.«impl#Put<slot>».signature [] []
+local notation "sameWord" => implEvidence Sol.TestStd.std.«impl#Same<word>».signature [] []
+local notation "putSlot" => implEvidence Sol.TestStd.std.«impl#Put<slot>».signature [] []
 
 solcore_prepare Sol.TestStd.std.eqWord.definition as EqWord
 solcore_prepare Sol.TestStd.std.ltWord.definition as LtWord
@@ -53,7 +53,7 @@ solcore_prepare Sol.TestStd.std.check.definition as Check
 solcore_prepare Sol.TestStd.std.checked.definition as Checked
 solcore_prepare Sol.TestStd.std.«impl#Int<int8>».fromInteger.definition as Int8FromInteger
 solcore_prepare Sol.TestStd.std.relay.definition as Relay at [.function .word .word]
-  with evidenceDictionary [discharge Sol.Prelude.invokable1.signature [.word, .word] []]
+  with evidenceDictionary [implEvidence Sol.Prelude.invokable1.signature [.word, .word] []]
 solcore_prepare Sol.Prelude.invokable1.invoke.definition as Invoke in Sol.TestStd.program at [.word, .unit]
 solcore_prepare Sol.Prelude.invokable1.invoke.definition as InvokeWord in Sol.TestStd.program at [.word, .word]
 solcore_prepare Sol.TestStd.std.concatLit.definition as ConcatLit

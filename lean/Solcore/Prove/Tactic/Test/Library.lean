@@ -26,8 +26,8 @@ include ext
 
 @[solcore_law] theorem int8_fromInteger_law (n : Int) (h : Heap) (lo : -128 ≤ n) (hi : n ≤ 127) :
     CallOutcome (invokeBody p (Int8FromInteger.body p) [] [.integer n]) h
-      (.ok (wrapped Sol.TestStd.std.int8.id (Word.ofIntModulo n))) h.evm := by
-  solcore_run Int8FromInteger [lo, hi, wrapped]
+      (.ok (nominalWord Sol.TestStd.std.int8.id (Word.ofIntModulo n))) h.evm := by
+  solcore_run Int8FromInteger [lo, hi, nominalWord]
 
 @[solcore_law] theorem int8_fromInteger_overflow (n : Int) (h : Heap) (out : n < -128 ∨ 127 < n) :
     CallOutcome (invokeBody p (Int8FromInteger.body p) [] [.integer n]) h
@@ -85,7 +85,7 @@ variable {p : Program} (ext : Sol.TestStd.program.Extends p)
 include ext
 
 theorem int8_fromInteger_returns (n : Int) (s : Evm.State) (lo : -128 ≤ n) (hi : n ≤ 127) :
-    Returns p (Int8FromInteger.body p) [] [.integer n] s (wrapped Sol.TestStd.std.int8.id (Word.ofIntModulo n)) s := by
+    Returns p (Int8FromInteger.body p) [] [.integer n] s (nominalWord Sol.TestStd.std.int8.id (Word.ofIntModulo n)) s := by
   solcore_project Int8FromInteger
 
 theorem int8_fromInteger_reverts (n : Int) (s : Evm.State) (out : n < -128 ∨ 127 < n) :

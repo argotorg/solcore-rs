@@ -40,5 +40,5 @@ entry (`EntryReturns`, `EntryRevertsExact`). The files, in the order a proof mee
 - `Callback`: a callee passed as a value, and `solcore_obtain_call`.
 - `Every`: `Returns.atEntry` and the other lifts to every run from an entry.
 - `Frame`: `solcore_method_frame` and `solcore_function_frame`, the frame `Every` takes.
-- `Values`: `solcore_data`, `discharge`, `wrapped`, `storageRef`: values and evidence from ids.
+- `Values`: `solcore_data`, `implEvidence`, `nominalWord`, `storageRef`: values and evidence from ids.
 - `StringAllocation`: the memory a string allocation leaves. -/
