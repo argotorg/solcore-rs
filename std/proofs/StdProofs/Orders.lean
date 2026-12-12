@@ -2,6 +2,7 @@ import StdProofs.PairOrder
 import StdProofs.StorageGeneric
 import StdProofs.Events
 import StdProofs.Instances
+import StdProofs.Reps
 
 /-! `Eq` and `Ord` at `()` and `bytes32`, and at the structural types `Generic` derives through:
 `sum<f, g>` (`solcore_sum_order`) and the pair's `==` (`solcore_pair_eq`), from the components'

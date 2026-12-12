@@ -1,5 +1,6 @@
 import StdProofs.Memory
 import StdProofs.ABI.Reader
+import StdProofs.Reps
 
 /-! Memory bytes: `strlen`, the bounded memory reader `MemoryWordReader` (`read`, `advance`,
 `copyToMem`) with `memory(bytes)`'s `getWordReader`, `memory_ref` (`len`, `ptr`, `encodeInto`),

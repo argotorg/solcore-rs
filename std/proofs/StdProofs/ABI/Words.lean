@@ -1,13 +1,13 @@
 import StdProofs.ABI.Encode
 import StdProofs.ABI.Decode
 import StdProofs.Events
-import StdProofs.EntryWire
+import StdProofs.Reps
 import StdProofs.Pure
 
 /-! One-word ABI values beyond `uint256`, `address` and `bool`'s encoders: `bytes32` and `bytes4`
 encode into the head (`ABI/Encode`'s `solcore_abi_word_encoder`), and `bytes32`, `bytes4` and `bool`
 decode from calldata (`ABI/Decode`'s `solcore_abi_word_decode`): `bytes4` and `bool` revert on a
-dirty word. `RepBytes4` comes from `EntryWire`. -/
+dirty word. -/
 
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
@@ -17,10 +17,6 @@ open Tactic (discharge evidenceDictionary wrapped)
 solcore_data bytes32Value : Word → Value := wrapped Sol.Std.std.bytes32.id
 scoped notation "abiBytes32Ty" =>
   TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes32.id)
-scoped notation "boolTy" =>
-  TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.bool)
-scoped notation "bytes4Ty" =>
-  TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes4.id)
 
 /-- `bytes4` is left-aligned on the wire: its word shifted up by 224 bits. -/
 def bytes4Wire (w : Word) : Word := w.shiftLeft (Word.ofNatModulo 224)
@@ -37,7 +33,7 @@ solcore_abi_word_encoder Bytes32Into for Sol.Std.std.«impl#ABIEncode<bytes32>»
   giving (bytes32Value w) via (RepBytes32.encode w) storing w
   named bytes32EncodeInto_law, bytes32EncodeInto_invalid
 solcore_abi_word_encoder Bytes4Into for Sol.Std.std.«impl#ABIEncode<bytes4>» at (w : Word)
-  giving (bytes4Value w) via (Entry.RepBytes4.encode w) storing (bytes4Wire w)
+  giving (bytes4Value w) via (RepBytes4.encode w) storing (bytes4Wire w)
   computing (w.shiftLeft (Word.ofNatModulo 224)) using [bytes4Wire]
   named bytes4EncodeInto_law, bytes4EncodeInto_invalid
 

@@ -8,12 +8,12 @@ A type is written in constructor form, `Ty.constructor (.declaration X.id)` or
 matches them by syntax. `Ty.nominal X.id []` is the same type, but `simp` and `rw` see it only after
 unfolding `nominal`, `applyMany` and `List.foldl`.
 
-- In `StdLaws`' scope (open wherever `StdLaws` is): `uintTy`, `addressTy`, `storedAt` (a storage
-  reference), `mappingTy(t)` (a mapping from `address`).
+- In `StdLaws`' scope (open wherever `StdLaws` is): `uintTy`, `addressTy`, `boolTy`, `bytes4Ty`,
+  `storedAt` (a storage reference), `mappingTy(t)` (a mapping from `address`).
 - In `StdLaws.StdTypes`' scope (`open StdTypes`): `wordTy`, `bytes32Ty`, `stringTy`, `bytesTy`,
   `storageTy(t)`. Several files still declare these names locally; Lean reports a use as ambiguous
   where a local and a scoped notation of one name are both active, so a file opens `StdTypes` when it
-  drops its local copies. `boolTy` and `bytes4Ty` are `ABI/Words`' (same form, `StdLaws`' scope).
+  drops its local copies.
 - `@[solcore_constructed]`: lemmas that name a constructor expression (`address_constructed`), for
   a run whose callee law takes a wrapped value. -/
 
@@ -26,6 +26,9 @@ scoped notation "uintTy" =>
   TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.uint256.id)
 scoped notation "addressTy" =>
   TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.address.id)
+scoped notation "boolTy" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.bool)
+scoped notation "bytes4Ty" =>
+  TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes4.id)
 scoped notation "storedAt" => storageRef Sol.Std.std.storage.id
 
 -- std's `mapping(k, v)`.

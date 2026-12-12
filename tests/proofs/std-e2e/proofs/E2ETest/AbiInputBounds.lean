@@ -37,7 +37,7 @@ theorem decodeFixed_returns (w : Word) (s : Evm.State) :
   intro h start
   subst s
   have rep (h : Heap) : CallOutcome (invokeBody p (DecodeFixed.method2 p) [] [bytes4Value w]) h (.ok (.word w)) h.evm :=
-    @Entry.RepBytes4.law p (by solcore_extension) w h
+    @RepBytes4.law p (by solcore_extension) w h
   solcore_run DecodeFixed [uint_constructed]
 
 theorem length_returns (b : Word) (s : Evm.State) (room : b.val + 32 ≤ wordModulus) :

@@ -2,7 +2,7 @@ import StdProofs.Basics
 import StdProofs.Instances
 import StdProofs.Conversion
 import StdProofs.Events
-import StdProofs.EntryWire
+import StdProofs.Reps
 import StdProofs.Opcodes
 import Solcore.Prove.Project.Entry.Prepare
 
@@ -244,6 +244,6 @@ elab_rules : command
 solcore_to_word at uintTy using RepUint.member uintValue as ToWordUint
 solcore_to_word at addressTy using RepAddress.member addressValue as ToWordAddress
 solcore_to_word at bytes32Ty using RepBytes32.member RepBytes32.encode as ToWordBytes32
-solcore_to_word at B4 using Entry.RepBytes4.member Entry.RepBytes4.encode as ToWordBytes4
+solcore_to_word at B4 using RepBytes4.member RepBytes4.encode as ToWordBytes4
 
 end Solcore.Prove.StdLaws

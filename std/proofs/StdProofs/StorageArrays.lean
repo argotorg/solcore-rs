@@ -245,8 +245,6 @@ elab_rules : command
       (← `(tactic| solcore_run $(field N `Load):ident))
 
 set_option quotPrecheck false
-local notation "boolTy" =>
-  TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.bool)
 
 -- The one-slot sizes of `bytes32`, `string`, `bytes` and their memory references, with their laws.
 solcore_size_leaf Sol.Std.std.«impl#StorageSize<bytes32>» : 1 as SizeBytes32

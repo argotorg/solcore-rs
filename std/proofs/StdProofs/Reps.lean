@@ -5,7 +5,8 @@ import StdProofs.Events
 import Solcore.Prove.Tactic.Trace
 
 /-! `Typedef`'s `abs` and `rep`: the identity `abs` and the `rep` of `returndata<t>`, `array<t>` and
-`mapping(k => v)` at every admitted type; `byte`, `CalldataWordReader` and the checking `bytes4`;
+`mapping(k => v)` at every admitted type; `byte`, `CalldataWordReader` and the checking `bytes4`; `bytes32`'s and
+`bytes4`'s word representations (`RepBytes32`, `RepBytes4`);
 `abs` of the one-word references at a type (`solcore_word_abs`, beside `solcore_word_rep`); and
 `ABITuple<t>` at a type (`solcore_abi_tuple`). -/
 
@@ -19,7 +20,6 @@ set_option quotPrecheck false
 local notation "Uint" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.uint256.id)
 local notation "Addr" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.address.id)
 local notation "B32" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes32.id)
-local notation "boolTy" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.bool)
 local notation "bytesTy" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)
 
 -- A `mapping(k => v)` value at slot `w`: `mapping`'s first parameter is the key.
@@ -175,5 +175,20 @@ reverts with `DirtyPaddingForBytes4()`. -/
       (guardedResult (decide (Bytes4Clean w)) (bytes4Value w) dirtyBytes4)
       (guardedState (decide (Bytes4Clean w)) dirtyBytes4 h.evm) := by
   by_cases clean : Bytes4Clean w <;> solcore_run Bytes4Abs [guardedResult, guardedState, Bytes4Clean, clean]
+
+solcore_word_rep Sol.Std.std.«impl#Typedef<bytes32,word>» as RepBytes32 using (wrapped Sol.Std.std.bytes32.id)
+solcore_prepare Sol.Std.std.«impl#Typedef<bytes32,word>».abs.definition as Bytes32Abs
+solcore_word_rep Sol.Std.std.«impl#Typedef<bytes4,word>» as RepBytes4 using (wrapped Sol.Std.std.bytes4.id)
+
+section
+variable {p : Program} (ext : Sol.Std.program.Extends p)
+include ext
+
+/-- `Typedef.abs` at `bytes32` wraps the word; `RepBytes32.law` unwraps it. -/
+@[solcore_law] theorem bytes32Abs_law (x : Word) (h : Heap) :
+    CallOutcome (invokeBody p (Bytes32Abs.body p) [] [.word x]) h (.ok (RepBytes32.encode x)) h.evm := by
+  solcore_run Bytes32Abs [RepBytes32.encode, wrapped]
+
+end
 
 end Solcore.Prove.StdLaws

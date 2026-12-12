@@ -1,5 +1,5 @@
 import StdProofs.Messages
-import StdProofs.Events
+import StdProofs.Reps
 
 /-! Keccak, and the word operators a lock contract uses, each law by `solcore_run`: `hash1`,
 `erc7201` at a string, `bnotWord`, `BitNot` at `word` and `uint256`, and `%` at `word`. A hash keeps

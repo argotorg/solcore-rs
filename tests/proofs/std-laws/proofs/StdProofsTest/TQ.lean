@@ -16,7 +16,7 @@ local notation "Addr" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId
 
 -- The two commands run at a project's program as at std's.
 solcore_absurd at B4 as AbsurdBytes4 in Sol.Main.program
-solcore_to_word at B4 using Entry.RepBytes4.member Entry.RepBytes4.encode as ToWordBytes4 in Sol.Main.program
+solcore_to_word at B4 using RepBytes4.member RepBytes4.encode as ToWordBytes4 in Sol.Main.program
 solcore_word_abs Sol.Std.std.«impl#Typedef<memory($0),word>» as AbsMemoryUint in Sol.Main.program at [Uint]
   using (Tactic.storageRef Sol.Std.std.memory.id Uint)
 solcore_word_rep Sol.Std.std.«impl#Typedef<memory($0),word>» as RepMemoryUint in Sol.Main.program at [Uint]
@@ -129,7 +129,7 @@ example (a u : Word) (h : Heap) :
   TupleAddressUint.Rep.law ext _ h
 
 example (w : Word) (h : Heap) :
-    CallOutcome (applyFunction p ToWordBytes4.instantiation ToWordBytes4.evidence [Entry.RepBytes4.encode w]) h
+    CallOutcome (applyFunction p ToWordBytes4.instantiation ToWordBytes4.evidence [RepBytes4.encode w]) h
       (.ok (.word w)) h.evm :=
   ToWordBytes4.law ext w h
 end

@@ -211,14 +211,16 @@ elab_rules : command
 
 /-! std's own scalar types: `SigString`, and the defaults `ABITypeString`, `MethodFields` and
 `MethodElement` through it. `uint256`'s, `address`'s, `bool`'s and the unit's `SigString` are
-`Entry.SigUint`, `SigAddress`, `SigBool` and `SigUnit`, and their `MethodFields` are
-`Entry.FieldsUint`, `FieldsAddress`, `FieldsBool` and `FieldsUnit`. -/
+`SigUint`, `SigAddress`, `SigBool` and `SigUnit`, and their `MethodFields` are
+`FieldsUint`, `FieldsAddress`, `FieldsBool` and `FieldsUnit`. -/
 
+solcore_sig_leaf Sol.Std.dispatch.«impl#SigString<uint256>» as SigUint := "uint256"
 solcore_sig_leaf Sol.Std.dispatch.«impl#SigString<bytes32>» as SigBytes32 := "bytes32"
 solcore_sig_leaf Sol.Std.dispatch.«impl#SigString<bytes4>» as SigBytes4 := "bytes4"
 solcore_sig_leaf Sol.Std.dispatch.«impl#SigString<memory(string)>» as SigMemString := "string"
 solcore_sig_leaf Sol.Std.dispatch.«impl#SigString<memory(bytes)>» as SigMemBytes := "bytes"
 
+solcore_fields_leaf SigUint as FieldsUint
 solcore_fields_leaf SigBytes32 as FieldsBytes32
 solcore_fields_leaf SigBytes4 as FieldsBytes4
 solcore_fields_leaf SigMemString as FieldsMemString

@@ -3,9 +3,7 @@ import StdProofs.ABI.Reader
 
 /-! The selector word of calldata: `selectorWord` reads the first four bytes big-endian,
 `calldata_selector` is the runtime's `calldataload(0) >> 224` on a full header, and
-`selectorWord_eq_iff` compares two headers by their bytes. Also `bytes4`'s representation
-(`RepBytes4`) and `uint256`'s spelling (`SigUint`, and `FieldsUint` for a method's `MethodFields`),
-which belong with the other representations and spellings (listed for V10). -/
+`selectorWord_eq_iff` compares two headers by their bytes. -/
 
 namespace Solcore.Prove.StdLaws.Entry
 open SourceSemantics Dynamic Eval
@@ -89,10 +87,6 @@ theorem selectorWord_eq_iff (data wire : Evm.Bytes) (full : 4 ≤ data.length) (
     rw [width, n, ← four, encode_bytesNat] at left
     simpa [four] using left.symm
   · exact fun eq => congrArg (fun bs => Word.ofNatModulo (bytesNat bs)) eq
-
-solcore_word_rep Sol.Std.std.«impl#Typedef<bytes4,word>» as RepBytes4 using (wrapped Sol.Std.std.bytes4.id)
-solcore_sig_leaf Sol.Std.dispatch.«impl#SigString<uint256>» as SigUint := "uint256"
-solcore_fields_leaf SigUint as FieldsUint
 
 end Solcore.Prove.StdLaws.Entry
 

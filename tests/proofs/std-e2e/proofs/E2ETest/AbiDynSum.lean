@@ -18,7 +18,7 @@ local notation "memBytesTy" =>
 solcore_abi_decode_variant Sol.Main.abi_dyn_sum.DynSum as DynDecode in Sol.Main.program
   | Small "Small(uint256)" : uintTy by UintDecode
   | Blob "Blob(bytes)" : memBytesTy by MemoryBytesDecode
-  using [UintAttribs.static, MemoryBytesAttribs.static, BytesAttribs.static, Entry.SigUint.bytes, SigMemBytes.bytes]
+  using [UintAttribs.static, MemoryBytesAttribs.static, BytesAttribs.static, SigUint.bytes, SigMemBytes.bytes]
 
 /-- Where a `DynSum` value's tag word is: its head word's offset from `ptr`. -/
 abbrev tagAt (ptr off : Word) (s : Evm.State) : Word := ptr.add (Evm.calldataload (ptr.add off) s)

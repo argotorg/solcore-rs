@@ -1,6 +1,7 @@
 import Solcore.Prove.Project.Entry.Prepare
 import StdProofs.EntryDispatch
 import StdProofs.DispatchSignatures
+import StdProofs.Reps
 import StdProofs.GeneratedFields
 
 /-! A dispatch row: `arm` prepares a method's `ExecMethod`, proves its selector (`selector`: the

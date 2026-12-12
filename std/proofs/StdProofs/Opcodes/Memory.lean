@@ -6,7 +6,8 @@ import StdProofs.Opcodes.Pure
 source, `mcopy` the bytes memory held before it wrote. Each grows active memory over its range, and
 halts with `invalid` when the range passes addressable memory; `returndatacopy` also halts when it
 reads past the return data. A law whose step the model leaves open (`mstore`, `keccak256`, the
-logs, `revert_`) takes that step as its premise. -/
+logs, `revert_`) takes that step as its premise. `nextState` is the state a step leaves when it
+continues, and `mcopy_next`/`calldatacopy_next` say those two continue within addressable memory. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -223,5 +224,34 @@ include ext
     simp [Evm.mstore8, Evm.withMemory, outside]
   solcore_opcode OpMstore8 fuel 0 [step]
 end
+
+/-- The state an EVM step leaves when it continues, else `s`. -/
+def nextState (r : Evm.Result) (s : Evm.State) : Evm.State :=
+  match r with
+  | .next _ t => t
+  | _ => s
+
+theorem withMemory_next {o n : Nat} {s : Evm.State} {k : Evm.State → Evm.Result}
+    (fits : o + n ≤ wordModulus) (cont : ∀ t, ∃ u, k t = .next none u) :
+    ∃ t, Evm.withMemory o n s k = .next none t := by
+  unfold Evm.withMemory
+  by_cases z : n = 0
+  · rw [if_pos z]; exact cont s
+  · rw [if_neg z, if_pos fits]; exact cont _
+
+theorem nextState_of {r : Evm.Result} {s t : Evm.State} (e : r = .next none t) : nextState r s = t := by
+  rw [e]; rfl
+
+theorem mcopy_next (a b c : Word) (s : Evm.State) (fits : max a.val b.val + c.val ≤ wordModulus) :
+    ∃ t, Evm.mcopy a b c s = .next none t := by
+  apply withMemory_next fits; intro _; exact ⟨_, rfl⟩
+
+theorem calldatacopy_next (a b c : Word) (s : Evm.State) (fits : a.val + c.val ≤ wordModulus) :
+    ∃ t, Evm.calldatacopy a b c s = .next none t := by
+  have e : Evm.calldatacopy a b c s = Evm.withMemory a.val c.val s (fun t =>
+      .next none { t with
+        memory := (Evm.writeBytes t.memory a.val (((s.call.calldata.drop b.val).take c.val).rightpad c.val 0)) })
+      := rfl
+  rw [e]; apply withMemory_next fits; intro _; exact ⟨_, rfl⟩
 
 end Solcore.Prove.StdLaws

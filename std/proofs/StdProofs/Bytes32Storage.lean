@@ -1,5 +1,6 @@
 import StdProofs.Storage
 import StdProofs.Events
+import StdProofs.Reps
 
 /-! `bytes32` in storage, as `uint256` in `Storage`: its size; `StorageType`'s store and the
 reference's write, store (with the caller's `CanWrite` evidence) and copy, each one

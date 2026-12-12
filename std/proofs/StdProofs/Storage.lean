@@ -19,8 +19,6 @@ open Core (Word)
 open StdTypes
 
 set_option quotPrecheck false
-local notation "boolTy" =>
-  TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.bool)
 local notation "canWriteUint" =>
   discharge Sol.Std.std.«impl#CanWrite<storage(uint256),uint256>».signature [] []
 local notation "canWriteAddress" =>

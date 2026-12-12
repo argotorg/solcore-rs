@@ -2,15 +2,12 @@ import StdProofs.Scalar
 
 /-! Events, which contracts write with the `log` opcodes while Core Solidity has none, by
 `solcore_run` and `Opcodes/Memory`'s `log0_op` to `log4_op`: a log of the word at memory offset 0
-(`log0_wordAtZero` to `log4_wordAtZero`), `log1<t>` at `uint256` and `address`, and `bytes32`'s
-`Typedef` representation. -/
+(`log0_wordAtZero` to `log4_wordAtZero`), `log1<t>` at `uint256` and `address`. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
-solcore_word_rep Sol.Std.std.«impl#Typedef<bytes32,word>» as RepBytes32 using (wrapped Sol.Std.std.bytes32.id)
-solcore_prepare Sol.Std.std.«impl#Typedef<bytes32,word>».abs.definition as Bytes32Abs
 solcore_prepare Sol.Std.std.log1.definition as Log1Uint at [uintTy]
   with evidenceDictionary [discharge Sol.Std.std.«impl#Typedef<uint256,word>».signature [] []]
 solcore_prepare Sol.Std.std.log1.definition as Log1Address at [addressTy]
@@ -74,11 +71,6 @@ final state: memory grows to at least 32 bytes and one entry is appended. Other 
                    logs := h.evm.logs ++ [⟨[t₁, t₂, t₃, t₄], Evm.readBytes h.evm.memory 0 32⟩] } := by
   apply log4_op ext
   rfl
-
-/-- `Typedef.abs` at `bytes32` wraps the word; `RepBytes32.law` unwraps it. -/
-@[solcore_law] theorem bytes32Abs_law (x : Word) (h : Heap) :
-    CallOutcome (invokeBody p (Bytes32Abs.body p) [] [.word x]) h (.ok (RepBytes32.encode x)) h.evm := by
-  solcore_run Bytes32Abs [RepBytes32.encode, wrapped]
 
 /-- `log1<uint256>(v, topic)` writes `v`'s word at offset 0 and logs those 32 bytes with the
 one topic. -/
