@@ -42,7 +42,8 @@ solcore_prepare Sol.Std.std.keccak256_.definition as KeccakBytes at [memBytesTy]
 solcore_prepare Sol.Std.std.addmod.definition as StdAddmod
 solcore_prepare Sol.Std.std.mulmod.definition as StdMulmod
 
-@[deprecated precompileCall (since := "2026-12-12")] abbrev hashCall := @precompileCall
+/-- `precompileCall`'s former name, which `E2ETest/Hashes` still uses. -/
+abbrev hashCall := @precompileCall
 
 /-- The parent after that call, from the state before `gas()`. -/
 def hashCalled (target ptr len : Word) (s : Evm.State) : Evm.State :=
