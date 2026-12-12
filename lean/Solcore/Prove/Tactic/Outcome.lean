@@ -1,9 +1,11 @@
 import Solcore.Prove.Eval
 import Solcore.Frontend.SourceCore.Panics
-import Lean.Meta.Tactic.Simp.RegisterCommand
+import Solcore.Prove.Tactic.Attr
 
-register_simp_attr solcore_eval
-register_simp_attr solcore_law
+/-! What a body does from every heap at a given EVM state: `Returns` (a value and a final state) and
+`Reverts` (revert bytes). `returns_of_outcome` and `reverts_of_found_fault` prove them from the
+evaluator's outcome; `Returns.every` and `Reverts.noSuccess` compare them with every other run once
+determinism is available. -/
 
 namespace Solcore.Prove
 
@@ -39,16 +41,6 @@ theorem returns_of_outcome {p body dict args before result final}
   have found := EvalM.returns_iff_outcome.mpr eq
   exact ⟨after, invokeBody_invokes found, state, found⟩
 
-theorem reverts_of_outcome {p body dict args before data reason}
-    (bytes : revertData? reason = some data)
-    (run : ∀ h : Heap, h.evm = before → ∃ after,
-      (invokeBody p body dict args).outcome h = some (.error (.fault reason), after)) :
-    Reverts p body dict args before data := by
-  intro h atState
-  obtain ⟨after, eq⟩ := run h atState
-  have found := EvalM.faults_iff_outcome.mpr eq
-  exact ⟨reason, after, invokeBody_faults found, bytes, found⟩
-
 theorem reverts_of_found_fault {p body dict args before data}
     (run : ∀ h : Heap, h.evm = before → ∃ reason after,
       (invokeBody p body dict args).outcome h = some (.error (.fault reason), after) ∧
@@ -58,6 +50,15 @@ theorem reverts_of_found_fault {p body dict args before data}
   obtain ⟨reason, after, eq, bytes⟩ := run h start
   have found := EvalM.faults_iff_outcome.mpr eq
   exact ⟨reason, after, invokeBody_faults found, bytes, found⟩
+
+theorem reverts_of_outcome {p body dict args before data reason}
+    (bytes : revertData? reason = some data)
+    (run : ∀ h : Heap, h.evm = before → ∃ after,
+      (invokeBody p body dict args).outcome h = some (.error (.fault reason), after)) :
+    Reverts p body dict args before data :=
+  reverts_of_found_fault fun h atState => by
+    obtain ⟨after, eq⟩ := run h atState
+    exact ⟨reason, after, eq, bytes⟩
 
 /-- Apply the determinism corollary at the found run once admission is available. -/
 theorem Returns.every {p body dict args initial result final}
@@ -82,16 +83,5 @@ theorem Reverts.noSuccess {p body dict args initial data}
     ∀ v after, ¬ BodyInvokes p body dict h args v after := by
   obtain ⟨reason, after, fault, _, _⟩ := spec h start
   exact fun _ _ success => excludes success reason after fault
-
-theorem Reverts.every {p body dict args initial data}
-    (spec : Reverts p body dict args initial data) {h : Heap} (start : h.evm = initial)
-    (compare : ∀ {reason after}, (invokeBody p body dict args).Faults h reason after →
-      (∀ why h', BodyFaults p body dict h args why h' → why = reason) ∧
-      (∀ v h', ¬ BodyInvokes p body dict h args v h')) :
-    (∀ why h', BodyFaults p body dict h args why h' → revertData? why = some data) ∧
-    (∀ v h', ¬ BodyInvokes p body dict h args v h') := by
-  obtain ⟨_, _, _, bytes, found⟩ := spec h start
-  obtain ⟨same, excludes⟩ := compare found
-  exact ⟨fun why h' run => same why h' run ▸ bytes, excludes⟩
 
 end Solcore.Prove
