@@ -1,9 +1,10 @@
 import StdProofs.Comparison
 import StdProofs.Conversion
 
-/-! Unit ABI dispatch up to and including a fault from the indirect call (ported from
-solcore-lean's `Std/Laws/Dispatch.lean`; unchanged against the head std). `std.require` is
-prepared once, as `Conversion`'s `Require`. -/
+/-! std's `do_exec` at `() → ()` (`Dispatch`) and the small laws it runs through: calldatasize, the
+word comparisons, `require`, and the unit ABI decoder. `dispatch_fault` carries a fault of the
+indirectly invoked callback out of `do_exec`; `UnitDispatch`'s `dispatch_return` is the return.
+`std.require` is prepared once, as `Conversion`'s `Require`. -/
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)

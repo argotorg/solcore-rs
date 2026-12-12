@@ -95,6 +95,7 @@ import StdProofs.ABI.TupleValueDispatch
 import StdProofs.ABIGeneric
 
 -- Dispatch and the entry
+import StdProofs.MemoryWords
 import StdProofs.Dispatch
 import StdProofs.UnitDispatch
 import StdProofs.Context
