@@ -1,11 +1,11 @@
 import StdProofs.MulDiv
 
-/-! Signed words: `signedInt`, the integer a word holds in two's complement; the opcode wrappers
-`sdiv`, `smod`, `slt`, `sgt` and `sar`; std's checked signed arithmetic `sAddChecked`,
-`sSubChecked`, `sMulChecked`, `sDivChecked` and `sModChecked` at any bounds; and `int256`'s
-constructor and `Typedef`. A checked sum or difference fits when the integers' result lies within
-the bounds (`SAddFits`, `SSubFits`); a product when `sMulChecked`'s own test passes (`SMulFits`);
-a quotient unless it is the bound divided by `-1` (`SDivFits`). -/
+/-! Signed words: `signedInt`, the integer a word holds in two's complement (`BitVec.toInt`); the
+opcode wrappers `sdiv`, `smod`, `slt`, `sgt` and `sar`; std's checked signed arithmetic
+`sAddChecked`, `sSubChecked`, `sMulChecked`, `sDivChecked` and `sModChecked` at any bounds; and
+`int256`'s constructor and `Typedef`. A checked sum or difference fits when the integers' result
+lies within the bounds (`SAddFits`, `SSubFits`); a product when `sMulChecked`'s own test passes
+(`SMulFits`); a quotient unless it is the bound divided by `-1` (`SDivFits`). -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -22,23 +22,23 @@ solcore_prepare Sol.Std.std.sMulChecked.definition as SMulChecked
 solcore_prepare Sol.Std.std.sDivChecked.definition as SDivChecked
 solcore_prepare Sol.Std.std.sModChecked.definition as SModChecked
 
-/-- The integer a word holds in two's complement: its value below `2^255`, else its value
-minus `2^256`. -/
-def signedInt (w : Word) : Int := if w.val < 2 ^ 255 then w.val else (w.val : Int) - 2 ^ 256
+/-- The integer a word holds in two's complement: the word as a 256-bit vector, read as a signed
+integer. -/
+def signedInt (w : Word) : Int := (BitVec.ofNat 256 w.val).toInt
 
-/-- The two cases of `signedInt`. -/
+/-- The two cases of `signedInt`: the word's value below `2^255`, else its value minus `2^256`. -/
 theorem signedInt_spec (w : Word) :
     (w.val < 2 ^ 255 ∧ signedInt w = w.val) ∨
       (2 ^ 255 ≤ w.val ∧ w.val < 2 ^ 256 ∧ signedInt w = (w.val : Int) - 2 ^ 256) := by
   have hw := w.isLt
   simp only [Core.wordModulus] at hw
-  unfold signedInt; split <;> omega
+  rw [signedInt, BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hw]
+  split <;> omega
 
 /-- The EVM's signed comparison compares the integers the words hold. -/
 theorem signedGt_eq (a b : Word) : a.signedGt b = decide (signedInt b < signedInt a) := by
-  unfold Word.signedGt signedInt
-  have ha := a.isLt; have hb := b.isLt
-  simp only [Core.wordModulus] at ha hb
+  unfold Word.signedGt
+  have ha := signedInt_spec a; have hb := signedInt_spec b
   split <;> split <;> simp [Fin.lt_def] <;> omega
 
 /-- `and` of two flags is the flag of both. -/
