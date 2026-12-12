@@ -183,13 +183,13 @@ elab_rules : command
               (arrayCopyState d s h.evm) := by
           solcore_run $label:ident))
 
-/-- `copyWord_law` at the word type's constructor form, as `solcore_storage_array`'s laws state it
-(`copyWord_law` states it as `.word`). -/
+/-- `CopyWord.law` at the word type's constructor form, as `solcore_storage_array`'s laws state it
+(`CopyWord.law` states it as `.word`). -/
 @[solcore_law] theorem copyWordConstructor_law {p : Program} (ext : Sol.Std.program.Extends p) (d s : Word) (h : Heap) :
     CallOutcome (invokeBody p (CopyWord.body p) []
       [storedAt (TypeSystem.Ty.constructor (.builtin .word)) d, storedAt (TypeSystem.Ty.constructor (.builtin .word)) s]) h
       (.ok .unit) (Evm.sstore d (h.evm.storage s) h.evm) :=
-  copyWord_law ext d s h
+  CopyWord.law ext d s h
 
 syntax "solcore_storage_array_lit " "at " term " as " ident " with " ident " using " ident ", " term : command
 
