@@ -1,35 +1,20 @@
 import StdProofs.EntryWire
 import StdProofs.EntryFallback
 
-/-! The ordered selector dispatch and an entry certificate (ported from solcore-lean's
-`Std/Laws/EntryDispatch.lean`; unchanged against the head std). -/
+/-! The theory of a contract's entry. A dispatch row (`Arm`) is checked against its loaded method
+(`Arm.Valid`); the rows are tried in order (`pick`, `route`), and a chain of `Walk`s follows
+`RunDispatch.go`'s edges (`walk_single`, `walk_pair`). An entry `Certificate` collects the runtime,
+its rows and fallback, and the routing; `Certificate.hit` and `Certificate.miss` give the runtime's
+outcome on a selected row and on a miss. `solcore_prepare_entry` (`Entry.lean`) builds the
+certificate of a loaded contract. -/
 
 namespace Solcore.Prove.StdLaws.Entry
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
-/-- An outcome at any caller heap with this EVM state. Private cells can be appended. -/
-abbrev Runs (a : EvalM Value) (s : Evm.State) (out : Except Stop Value) (t : Evm.State) :=
-  ∀ cells : List Cell, CallOutcome a ⟨cells, s⟩ out t
-
-abbrev Halts (a : EvalM Value) (s : Evm.State) (why : SemanticFault) (t : Evm.State) :=
-  Runs a s (.error (.fault why)) t
-
 theorem witnessed {p b d args s why t} (law : Halts (invokeBody p b d args) s why t) (cells : List Cell) :
     ∃ after, BodyFaults p b d ⟨cells, s⟩ args why after ∧ after.evm = t := by
   exact ⟨_, invokeBody_faults (EvalM.faults_iff_outcome.mpr (law cells)), rfl⟩
-
-theorem fallback_callback_returns {p : Program} (ext : Sol.Std.program.Extends p) (fn : GlobalFunction)
-    (s t : Evm.State) (k : Runs (applyFunction p fn.instantiation fn.evidence []) s (.ok .unit) t) :
-    Runs (invokeBody p (InvokeFallback.body p) [] [.global fn, .unit]) s (.ok .unit) t := by
-  intro cells
-  solcore_run InvokeFallback
-
-theorem fallback_callback_halts {p : Program} (ext : Sol.Std.program.Extends p) (fn : GlobalFunction)
-    (s t : Evm.State) (why : SemanticFault) (k : Halts (applyFunction p fn.instantiation fn.evidence []) s why t) :
-    Halts (invokeBody p (InvokeFallback.body p) [] [.global fn, .unit]) s why t := by
-  intro cells
-  solcore_run InvokeFallback
 
 structure Arm where
   method : Load.ContractMethod
@@ -184,7 +169,7 @@ structure Certificate (base : Program) (contract : Load.ContractInfo) where
       ∀ t, Runs (applyFunction p fallback.callback.instantiation fallback.callback.evidence []) s (.ok .unit) t →
         Halts (fallback.call p) s (.halted .stop) t
     else
-      Halts (fallback.call p) s (.halted (.revert [0xb5, 0x98, 0x8e, 0xa3])) (selectorState nonpayableSelector s)
+      Halts (fallback.call p) s (.halted (.revert nonpayableBytes)) (selectorState nonpayableSelector s)
   routed : ∀ {p}, base.Extends p → Routed p (invokeBody p (body p) [] []) (fallback.call p) rows
 
 theorem Certificate.hit {base contract} (cert : Certificate base contract) {p} (ext : base.Extends p)

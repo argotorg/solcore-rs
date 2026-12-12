@@ -1,4 +1,5 @@
 import StdProofs.DispatchSignatures
+import Solcore.Prove.Project.Entry.Prepare
 
 /-! `MethodFields` of a project type through the SAIL writer's generated impl
 (`<X>.impl#MethodFields`, origin `DerivedMethodFields`). Its `methodFields` returns the
@@ -13,8 +14,7 @@ namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Tactic (discharge evidenceDictionary)
-
-private def part (label : Ident) (suffix : Name) := mkIdentFrom label (label.getId ++ suffix)
+open Project.Entry (field)
 
 /-- `MethodFields` of a project type `X` through its generated impl, from the representation's
 `MethodFields` package `rep`. -/
@@ -26,13 +26,13 @@ elab_rules : command
     let types ← match types with
       | some ts => pure ts
       | none => `([])
-    let impl := part x `«impl#MethodFields»
-    let r := part rep `member
-    let member := part name `member
-    elabCommand (← `(def $(part name `bytes) : Evm.Bytes := $(part rep `bytes)))
-    elabCommand (← `(solcore_data $member : TraitEvidence := discharge $(part impl `signature) $types [$r]))
-    elabCommand (← `(solcore_derive $(part impl `methodFields.definition) as $name in $base
+    let impl := field x `«impl#MethodFields»
+    let r := field rep `member
+    let member := field name `member
+    elabCommand (← `(def $(field name `bytes) : Evm.Bytes := $(field rep `bytes)))
+    elabCommand (← `(solcore_data $member : TraitEvidence := discharge $(field impl `signature) $types [$r]))
+    elabCommand (← `(solcore_derive $(field impl `methodFields.definition) as $name in $base
         at $types with evidenceDictionary [$r]
-      | (proxy : Value) => [proxy] yields (.ok (.string $(part name `bytes))) leaving id))
+      | (proxy : Value) => [proxy] yields (.ok (.string $(field name `bytes))) leaving id))
 
 end Solcore.Prove.StdLaws
