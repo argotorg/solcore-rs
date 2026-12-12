@@ -1,5 +1,6 @@
 import StdProofs.ABI.Guards
 import StdProofs.Panic
+import StdProofs.Base.Runs
 
 /-! A contract's entry before its dispatch: the memory guard (`enter`, `memory_guard`), the inline
 stop, the payable check, the default fallback's revert (`default_fallback`) and a fallback's
@@ -26,10 +27,6 @@ abbrev defaultFallbackBytes : Evm.Bytes := [0x49, 0x24, 0xae, 0xf0]
 
 theorem defaultFallbackSelector_bytes : selectorBytes defaultFallbackSelector = defaultFallbackBytes := by
   decide +kernel
-
-/-- An outcome at any caller heap with this EVM state. Private cells can be appended. -/
-abbrev Runs (a : EvalM Value) (s : Evm.State) (out : Except Stop Value) (t : Evm.State) :=
-  ∀ cells : List Cell, CallOutcome a ⟨cells, s⟩ out t
 
 /-- A fault at any caller heap with this EVM state. -/
 abbrev Halts (a : EvalM Value) (s : Evm.State) (why : SemanticFault) (t : Evm.State) :=
