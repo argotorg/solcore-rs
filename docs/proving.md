@@ -14,10 +14,12 @@ You need a built `solcore`, a checkout of solcore-lean at the commit in
 2. Run `solcore prove`: it compiles the contract and writes a Lean project that loads it.
 3. For each method, prove a **law** (its outcome from any heap) with `solcore_run`. A loop
    gets a law of its own (`solcore_loop`).
-4. Project each law to a **result** (`Returns` or `Reverts`) with `solcore_result`.
+4. Project each law to a **result** (`Returns` or `Reverts`) with `solcore_project`.
 5. State invariants over the results' final states.
 6. Lift results to **entry theorems** about a whole transaction with `solcore_entry`.
 7. Check: `lake build`, `#print axioms`, and the repository's `scripts/check-proofs.sh`.
+
+Section 12 says where each tactic and command is defined.
 
 You prove nothing about std: std's functions already have laws (in
 [`std/proofs`](../std/proofs)), and `solcore_run` applies them.
@@ -195,7 +197,8 @@ theorem deposit_cap_law (amount : Word) (h : Heap) (fits : AddFits (totalOf h.ev
     fits, past]
 ```
 
-`solcore_result` projects a law to a result, with the premises now on the state `s`:
+`solcore_project` projects a law to a result, with the premises now on the state `s`. It does
+not run the body again: it reads the outcome off the law.
 
 ```lean
 theorem deposit_returns (amount : Word) (s : Evm.State)
@@ -203,16 +206,26 @@ theorem deposit_returns (amount : Word) (s : Evm.State)
     (fits : AddFits (totalOf s) amount) (capped : (totalOf s).add amount ≤ capOf s)
     (room : AddFits (depositOf s (Evm.caller s)) amount) :
     Returns p (Deposit.body p) [] [uintValue amount] s .unit (afterDeposit s (Evm.caller s) amount) := by
-  solcore_result Deposit [deposit_law ext]
+  solcore_project Deposit [deposit_law ext]
 
 theorem deposit_overflow (amount : Word) (s : Evm.State) (over : ¬ AddFits (totalOf s) amount) :
     Reverts p (Deposit.body p) [] [uintValue amount] s (panicBytes arithmeticCode) := by
-  solcore_result Deposit [deposit_overflow_law ext]
+  solcore_project Deposit [deposit_overflow_law ext]
 ```
 
 `Vault/Methods.lean` has every outcome of the three methods this way.
 
 ### When the run stops
+
+If `solcore_prepare` fails, nothing was run yet. It reads the body's static checks, and a failure
+names the form it could not prepare:
+
+- `static check returned none` followed by the check: one of the body's static checks reduced to
+  `none` at the prepared type arguments and dictionary. Check the `at [...]` and `with` lists.
+- `a match arm's integer literal has no value at this type`: an arm's literal whose type has no
+  integer reading at the prepared types.
+- `no loaded method …`, `missing implementation …`: the name or the impl after `as` is not in the
+  loaded program; check the spelling against the loader's names.
 
 If `solcore_run` leaves a goal, read it: the part still unreduced is what it could not decide.
 
@@ -224,7 +237,11 @@ If `solcore_run` leaves a goal, read it: the part still unreduced is what it cou
   (a hash collision, say) belongs in the theorem's statement.
 - A body of std reached only through your project's instances (a `Generic` instance of your data
   type, for example) has its law from a command you run at your type, such as
-  `solcore_storage_derived`; [`std/proofs/README.md`](../std/proofs/README.md) lists them.
+  `solcore_storage_derived`; [`std/proofs/README.md`](../std/proofs/README.md) lists them. The
+  commands over std's containers take their parts by keyword, as
+  `solcore_calldata_array t => d attribs E length N decoder c as L` and
+  `solcore_slices coll => v length lm Len lookup bm Base as L` in
+  `StdProofs/CalldataArrays.lean` and `StdProofs/Slices.lean`.
 
 ## 7. std's laws
 
@@ -240,6 +257,12 @@ which definitions and premises to pass: `require`'s is
     CallOutcome (applyFunction p Require.instantiation [] [.bool cond, errorValue selector]) h
       (guardedResult cond .unit selector) (guardedState cond selector h.evm) := by
 ```
+
+Statements over std's types write them in the form a loaded body uses. `StdProofs/Base` says
+where each shared piece is: `uintTy` and `addressTy` are open wherever `StdLaws` is, and `open
+StdTypes` gives `wordTy`, `bytes32Ty`, `stringTy`, `bytesTy` and `storageTy(t)`. `open AtEntry`
+(from `StdProofs/Base/AtEntry`) gives what a lift to every run from std's entry takes
+(`Returns.atEntry`): the admission, `std` and std's fault `catalog`.
 
 [`scripts/std-coverage.txt`](../scripts/std-coverage.txt) lists the bodies of std without a law
 in std's proofs: those a command proves at your types (`command`), those the compiler folds
@@ -381,9 +404,12 @@ theorem clearLoop_law (cells : List Cell) (s : Evm.State) (l₀ l₁ l₂ : Nat)
 
 Its proof is `evalLoop_induction` with an invariant `Inv k h`: `k` rounds are left, at a heap
 `h` whose counter holds `i`, and the remaining rounds lead to the final state. Two goals remain,
-each one round, and `solcore_step Clear at p [facts]` runs it: `round` (the condition holds and
-the next heap satisfies `Inv k`) and `exit` (at `Inv 0` the condition is false). The steps are in
-solcore-lean's `Solcore/Prove/Tactic/DESIGN.md`, "A loop".
+each one round, and `solcore_step Clear in p [facts]` runs it: `round` (the condition holds and
+the next heap satisfies `Inv k`) and `exit` (at `Inv 0` the condition is false). Inside a round
+the frame's cells are written in place: `read_set` and `write_set` read and write one local
+there, `read_written` and `write_written` several. std's `Clear.lean` still writes
+`solcore_step Clear at p`, the older spelling of the same tactic. The steps are in solcore-lean's
+`Solcore/Prove/Tactic/DESIGN.md`, "A loop".
 
 The function's law runs the body to the loop, rewrites the loop by its law and runs on:
 
@@ -397,15 +423,41 @@ The function's law runs the body to the loop, rewrites the loop by its law and r
   solcore_frame_facts
 ```
 
-`solcore_frame_facts` closes the loop law's premises from the frame the run built.
+`solcore_frame_facts` closes the loop law's premises from the frame the run built. When callees
+ran before the loop, `solcore_generalize_fresh` first makes their cells variables, so the law's
+`cells` matches.
 
 ## 11. Checking
 
 - `lake build` in `proofs/` builds every module; the lakefile turns warnings into errors.
 - `#print axioms T` lists what a theorem rests on. It should be `propext`, `Classical.choice`
-  and `Quot.sound` only: no `sorryAx`, no axiom of your own.
+  and `Quot.sound` only: no `sorryAx`, no axiom of your own. solcore-lean's own tests turn this
+  into an error with `#solcore_check_axioms T₁ T₂ …` (`Solcore/Prove/Tactic/Test/Axioms.lean`); it
+  is a test module, not a command a project imports, so a project prints the axioms and reads
+  them (as `scripts/check-proofs.sh` does for this tutorial).
 - In this repository, `SOLCORE_LEAN=<checkout> scripts/check-proofs.sh <solcore>` rebuilds std's
   proofs and every proof project, the tutorial's included, from clean copies.
 
 When the contract changes, run `solcore prove`: the loader is rewritten, and a law whose body
 changed fails where the run no longer meets its statement.
+
+## 12. Where things are
+
+The tactics and commands are solcore-lean's, under `Solcore/Prove`; `Solcore/Prove/Tactic.lean`'s
+header lists the files in the order a proof meets them. Those this tutorial uses:
+
+| You write | Defined in |
+|---|---|
+| `solcore_prepare`, its facts and rules | `Tactic/Prepare.lean`, which imports `Prepare/Command.lean` (the command), `Prepare/Forms.lean` (each form's facts), `Prepare/Emit.lean` and `Prepare/Registry.lean` (the rules a run reads); `Tactic/Sites.lean` (the binders in scope at each node), `Tactic/Match.lean` (a match's arms, compiled once) |
+| `solcore_run`, `solcore_step A in p`, `solcore_project` | `Tactic/Run.lean`, whose header says which to use where |
+| `CallOutcome`, `Returns`, `Reverts` | `Tactic/Cells.lean`, `Tactic/Outcome.lean` |
+| `solcore_loop`, `solcore_frame_facts`, `solcore_generalize_fresh` | `Tactic/Loop/Command.lean`; the lemmas a loop's law uses (`evalLoop_induction`, `read_set`, …) are in `Tactic/Loop/Laws.lean` |
+| `solcore_field` | std's `StdProofs/Field.lean` |
+| `solcore_prepare_entry`, `solcore_entry_frame`, `solcore_entry` | std's `StdProofs/Entry.lean` and `StdProofs/Entry/Command.lean`, over solcore-lean's `Solcore/Prove/Project/Entry` |
+
+Two more tactics appear in std's proofs. `solcore_opcode A fuel n` proves the law of a wrapper
+around an EVM opcode by running its assembly with `n` steps of Yul fuel (`Tactic/Opcode.lean`).
+`solcore_obtain_call w preserving prior as ⟨r, k, eqn, post⟩` uses a witness `w` (a `CallFrom`)
+for a call the caller has reached, such as a callee passed as a value (`Tactic/Callback.lean`).
+`prior` says the caller's cells extend the witness's. It gives the call's result `r`, the heap `k`
+after it, the equation `eqn` and the witness's postcondition `post`.
