@@ -137,22 +137,16 @@ end
 open Determinism AtEntry
 
 private theorem addFrame : FrameAdmitted std (UintAdd.body std).context (UintAdd.body std).source :=
-  std_method_frame Sol.Std.std.«impl#Add<uint256>».signature Sol.Std.std.«impl#Add<uint256>».add.signature
-    Sol.Std.std.Add.signature Sol.Std.std.«impl#Add<uint256>».add.definition 0
+  std_method_frame Sol.Std.std.«impl#Add<uint256>».add
 
 private theorem subFrame : FrameAdmitted std (UintSub.body std).context (UintSub.body std).source :=
-  std_method_frame Sol.Std.std.«impl#Sub<uint256>».signature Sol.Std.std.«impl#Sub<uint256>».sub.signature
-    Sol.Std.std.Sub.signature Sol.Std.std.«impl#Sub<uint256>».sub.definition 0
+  std_method_frame Sol.Std.std.«impl#Sub<uint256>».sub
 
 private theorem repFrame : FrameAdmitted std (RepUint.body std).context (RepUint.body std).source :=
-  std_method_frame Sol.Std.std.«impl#Typedef<uint256,word>».signature
-    Sol.Std.std.«impl#Typedef<uint256,word>».rep.signature Sol.Std.std.Typedef.signature
-    Sol.Std.std.«impl#Typedef<uint256,word>».rep.definition 1
+  std_method_frame Sol.Std.std.«impl#Typedef<uint256,word>».rep
 
 private theorem absFrame : FrameAdmitted std (UintAbs.body std).context (UintAbs.body std).source :=
-  std_method_frame Sol.Std.std.«impl#Typedef<uint256,word>».signature
-    Sol.Std.std.«impl#Typedef<uint256,word>».abs.signature Sol.Std.std.Typedef.signature
-    Sol.Std.std.«impl#Typedef<uint256,word>».abs.definition 0
+  std_method_frame Sol.Std.std.«impl#Typedef<uint256,word>».abs
 
 /-- When `a + b` fits in 256 bits, every run of `uint256`'s `+` returns the sum and leaves
 the state as it was. -/

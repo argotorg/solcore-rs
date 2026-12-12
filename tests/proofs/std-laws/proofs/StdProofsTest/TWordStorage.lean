@@ -65,14 +65,10 @@ section
 open Determinism AtEntry
 
 private theorem storeFrame : FrameAdmitted std (StoreWord.body std).context (StoreWord.body std).source :=
-  std_method_frame Sol.Std.std.«impl#CanStore<storage(word),word>».signature
-    Sol.Std.std.«impl#CanStore<storage(word),word>».store.signature Sol.Std.std.CanStore.signature
-    Sol.Std.std.«impl#CanStore<storage(word),word>».store.definition 0
+  std_method_frame Sol.Std.std.«impl#CanStore<storage(word),word>».store
 
 private theorem loadFrame : FrameAdmitted std (LoadWord.body std).context (LoadWord.body std).source :=
-  std_method_frame Sol.Std.std.«impl#CanStore<storage(word),word>».signature
-    Sol.Std.std.«impl#CanStore<storage(word),word>».load.signature Sol.Std.std.CanStore.signature
-    Sol.Std.std.«impl#CanStore<storage(word),word>».load.definition 1
+  std_method_frame Sol.Std.std.«impl#CanStore<storage(word),word>».load
 
 /-- Every run of `CanStore.store(storage(k), v)` at `storage<word>`, with its caller's evidence of
 `storage<word>: CanWrite<word>`, returns and leaves slot `k` set to `v`. -/
