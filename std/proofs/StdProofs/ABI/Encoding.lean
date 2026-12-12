@@ -36,20 +36,6 @@ solcore_data tupleValueValue : TypeSystem.Ty → Value → Value := fun t v =>
 
 open Solcore.Prove.Project.Entry (field)
 
-/-- A write to a body's own cell after a callee changed the EVM state: `writeValue?_fresh` for a
-heap given by its cells and state. -/
-theorem writeValue?_fresh_at (cells fresh : List Cell) (s : Evm.State) (offset : Nat) (value : Option Value) :
-    writeValue? { cells := cells ++ fresh, evm := s } ⟨cells.length + offset⟩ value =
-      fresh[offset]?.map fun previous =>
-        { cells := cells ++ fresh.set offset { previous with value := value }, evm := s } :=
-  writeValue?_fresh ⟨cells, s⟩ fresh offset value
-
-theorem writeValue?_fresh_at_zero (cells fresh : List Cell) (s : Evm.State) (value : Option Value) :
-    writeValue? { cells := cells ++ fresh, evm := s } ⟨cells.length⟩ value =
-      fresh[0]?.map fun previous =>
-        { cells := cells ++ fresh.set 0 { previous with value := value }, evm := s } :=
-  writeValue?_fresh ⟨cells, s⟩ fresh 0 value
-
 /-- The fields an encode node takes from its attribs node. -/
 private def nodeAttrs (label attribs : Ident) : CommandElabM Unit := do
   elabCommand (← `(noncomputable abbrev $(field label `type) : TypeSystem.Ty := $(field attribs `type)))

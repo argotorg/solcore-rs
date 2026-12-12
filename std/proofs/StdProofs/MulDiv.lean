@@ -150,16 +150,13 @@ end
 open Determinism AtEntry
 
 private theorem mulFrame : FrameAdmitted std (UintMul.body std).context (UintMul.body std).source :=
-  std_method_frame Sol.Std.std.«impl#Mul<uint256>».signature Sol.Std.std.«impl#Mul<uint256>».mul.signature
-    Sol.Std.std.Mul.signature Sol.Std.std.«impl#Mul<uint256>».mul.definition 0
+  std_method_frame Sol.Std.std.«impl#Mul<uint256>».mul
 
 private theorem divFrame : FrameAdmitted std (UintDiv.body std).context (UintDiv.body std).source :=
-  std_method_frame Sol.Std.std.«impl#Div<uint256>».signature Sol.Std.std.«impl#Div<uint256>».div.signature
-    Sol.Std.std.Div.signature Sol.Std.std.«impl#Div<uint256>».div.definition 0
+  std_method_frame Sol.Std.std.«impl#Div<uint256>».div
 
 private theorem modFrame : FrameAdmitted std (UintMod.body std).context (UintMod.body std).source :=
-  std_method_frame Sol.Std.std.«impl#Mod<uint256>».signature Sol.Std.std.«impl#Mod<uint256>».mod.signature
-    Sol.Std.std.Mod.signature Sol.Std.std.«impl#Mod<uint256>».mod.definition 0
+  std_method_frame Sol.Std.std.«impl#Mod<uint256>».mod
 
 /-- When `a * b` fits in 256 bits, every run of `uint256`'s `*` returns the product and leaves
 the state as it was. -/

@@ -249,8 +249,7 @@ section
 open Determinism AtEntry
 
 private theorem u8AddFrame : FrameAdmitted std (U8Add.body std).context (U8Add.body std).source :=
-  std_method_frame Sol.Std.unsigned.«impl#Add<uint8>».signature Sol.Std.unsigned.«impl#Add<uint8>».add.signature
-    Sol.Std.std.Add.signature Sol.Std.unsigned.«impl#Add<uint8>».add.definition 0
+  std_method_frame Sol.Std.unsigned.«impl#Add<uint8>».add
 
 /-- When `a + b ≤ 255`, every run of `uint8`'s `+` returns the sum and leaves the state. -/
 theorem u8Add_every (a b : Word) (s : Evm.State) (ok : U8Fits a b) :
