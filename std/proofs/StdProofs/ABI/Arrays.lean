@@ -10,9 +10,9 @@ each a `for` loop over the elements, proved at `uint256` by the loops' own laws 
 
 The encoder writes the offset word and the length, then each element through `UintEnc`
 (`UintArrayEnc.law`, a node with `run` and `fits` as `ABI/Encoding`'s); `encodeArray_words` says
-what the encoding writes. The decoder allocates the array and its loop sets each element to its
-calldata word (`UintArrayDecodeLoop.law`); `decodeArrayState_holds` says the array holds those
-words. The decoder's body law, through its loop's law, is still open. -/
+what the encoding writes. The decoder allocates the array and sets each element to its calldata
+word (`UintArrayDecode.law`, through `UintArrayDecodeLoop.law`); `decodeArrayState_holds` says the
+array holds those words. -/
 
 namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
@@ -293,7 +293,8 @@ theorem encodeArray_words (wire : Word → Word) (xs : List Word) (src base off 
 /-! ## At `memory<uint256[]>`
 
 The prepared bodies at `uint256` and their loops. The loops' laws start from any frame cells with
-the locals at their indices; the body laws run up to the loop, rewrite it by its law and run on. -/
+the locals at their indices; the body laws run up to the loop, rewrite it by its law and run on
+(the decoder first replaces its callees' fresh cells by variables, `solcore_generalize_fresh`). -/
 
 open Tactic (discharge evidenceDictionary wrapped storageRef)
 solcore_prepare
@@ -428,6 +429,78 @@ theorem UintArrayDecodeLoop.law (cells : List Cell) (s : Evm.State) (l₀ l₁ l
     rw [← target]
     solcore_step UintArrayDecode at p [writeElements, done_, wordCell, read_set, List.getElem?_set_ne,
       List.getElem?_set_self, atLen, atStride, atResult, atDec, g₅, g₇, g₈, g₉]
+
+/-- `decode` of `memory<uint256[]>` from calldata: the array at the old free pointer, holding the
+calldata's element words (`decodeArrayState_holds`). -/
+@[solcore_law] theorem UintArrayDecode.law (ptr off : Word) (h : Heap) (ok : DecodeArrayFits ptr off h.evm) :
+    CallOutcome (invokeBody p (UintArrayDecode.body p) UintArrayDecode.evidence
+      [decoderValue (memArrayTy uintTy) ptr, .word off]) h
+      (.ok (memArray uintTy (freePtr h.evm))) (decodeArrayState ptr off h.evm) := by
+  obtain ⟨hd, bd, ln, al⟩ := ok
+  simp only [arrayTailAt, arrayLengthAt] at hd bd ln al
+  have size := (Evm.calldatasize h.evm).isLt
+  have v32 : (Word.ofNatModulo 32).val = 32 := rfl
+  have offAt : (ptr.add off).val = ptr.val + off.val := cursor_add_val _ _ (by omega)
+  have tailAt : (ptr.add (Evm.calldataload (ptr.add off) h.evm)).val =
+      ptr.val + (Evm.calldataload (ptr.add off) h.evm).val := cursor_add_val _ _ (by omega)
+  have elAt : ((ptr.add (Evm.calldataload (ptr.add off) h.evm)).add (Word.ofNatModulo 32)).val =
+      ptr.val + (Evm.calldataload (ptr.add off) h.evm).val + 32 := by
+    rw [cursor_add_val _ _ (by rw [tailAt, v32]; omega), tailAt, v32]
+  have lnv : (Evm.calldataload (ptr.add (Evm.calldataload (ptr.add off) h.evm)) h.evm).val <
+      (wordModulus - 1) / 32 := ln
+  have lenMul := mul32_val (Evm.calldataload (ptr.add (Evm.calldataload (ptr.add off) h.evm)) h.evm) (by omega)
+  have b1 : ptr.val + off.val ≤ (Evm.calldatasize h.evm).val := by omega
+  have b2 : (ptr.add off).val + 32 ≤ (Evm.calldatasize h.evm).val := by omega
+  have b3 : ptr.val + (Evm.calldataload (ptr.add off) h.evm).val ≤ (Evm.calldatasize h.evm).val := by omega
+  have b4 : (ptr.add (Evm.calldataload (ptr.add off) h.evm)).val + 32 ≤ (Evm.calldatasize h.evm).val := by omega
+  have b5 : (ptr.add (Evm.calldataload (ptr.add off) h.evm)).val + (Word.ofNatModulo 32).val ≤
+      (Evm.calldatasize h.evm).val := by rw [v32]; omega
+  have b6 : ((ptr.add (Evm.calldataload (ptr.add off) h.evm)).add (Word.ofNatModulo 32)).val +
+      ((Evm.calldataload (ptr.add (Evm.calldataload (ptr.add off) h.evm)) h.evm).mul (Word.ofNatModulo 32)).val ≤
+      (Evm.calldatasize h.evm).val := by rw [elAt, lenMul]; omega
+  have size' := arraySize_val _ ln
+  have roomF := (addFits_iff _ _).mp al
+  have rd (cells : List Cell) := UintArrayGetReader.law ext ptr ⟨cells, h.evm⟩
+  have a1 (cells : List Cell) := reader_advance ext ptr off ⟨cells, h.evm⟩ b1
+  have r1 (cells : List Cell) := reader_read ext (ptr.add off) ⟨cells, h.evm⟩ b2
+  have a2 (cells : List Cell) := reader_advance ext ptr (Evm.calldataload (ptr.add off) h.evm) ⟨cells, h.evm⟩ b3
+  have r2 (cells : List Cell) := reader_read ext (ptr.add (Evm.calldataload (ptr.add off) h.evm)) ⟨cells, h.evm⟩ b4
+  have a3 (cells : List Cell) := reader_advance ext (ptr.add (Evm.calldataload (ptr.add off) h.evm))
+    (Word.ofNatModulo 32) ⟨cells, h.evm⟩ b5
+  have chk (cells : List Cell) := checkArrayHead_law ext
+    ((ptr.add (Evm.calldataload (ptr.add off) h.evm)).add (Word.ofNatModulo 32))
+    (Evm.calldataload (ptr.add (Evm.calldataload (ptr.add off) h.evm)) h.evm) (Word.ofNatModulo 32)
+    ⟨cells, h.evm⟩ (Or.inr (Fin.le_of_lt ln)) b6
+  simp only [decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil, id]
+      at rd
+  simp only [memArrayTy, arrayTy, decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons,
+    List.foldl_nil]
+  have lnA := ln
+  simp only [arrayLimit] at ln
+  have lenAt : Evm.readWord (dynArrayState true true
+      (Evm.calldataload (ptr.add (Evm.calldataload (ptr.add off) h.evm)) h.evm) h.evm).memory (freePtr h.evm).val =
+      Evm.calldataload (ptr.add (Evm.calldataload (ptr.add off) h.evm)) h.evm := by
+    simp [dynArrayState, storeAt]
+  have callD : (dynArrayState true true
+      (Evm.calldataload (ptr.add (Evm.calldataload (ptr.add off) h.evm)) h.evm) h.evm).call = h.evm.call :=
+    call_dynArrayState _ _ _ _
+  have roomA : (freePtr h.evm).val + 32 * (1 + (Evm.calldataload (ptr.add (Evm.calldataload (ptr.add off) h.evm)) h.evm).val)
+      ≤ wordModulus := by omega
+  have boundA : ((ptr.add (Evm.calldataload (ptr.add off) h.evm)).add (Word.ofNatModulo 32)).val +
+      32 * (Evm.calldataload (ptr.add (Evm.calldataload (ptr.add off) h.evm)) h.evm).val ≤
+      (Evm.calldatasize (dynArrayState true true
+        (Evm.calldataload (ptr.add (Evm.calldataload (ptr.add off) h.evm)) h.evm) h.evm)).val := by
+    have : Evm.calldatasize (dynArrayState true true
+        (Evm.calldataload (ptr.add (Evm.calldataload (ptr.add off) h.evm)) h.evm) h.evm) = Evm.calldatasize h.evm := by
+      simp only [Evm.calldatasize, callD]
+    rw [this, elAt]; omega
+  solcore_run UintArrayDecode [ln, lnA, al, guardedResult, guardedState, arrayResult]
+  solcore_generalize_fresh
+  rw [UintArrayDecodeLoop.law ext (lenAt := lenAt) (room := roomA) (bound := boundA)]
+  · solcore_step UintArrayDecode at p [List.set, decodeArrayState, calldataWords, calldataWordsAt, arrayElementsAt,
+      arrayLengthAt, arrayTailAt, wordAt_of_call callD]
+  solcore_frame_facts
+  all_goals exact ⟨rfl, rfl⟩
 end
 
 solcore_prepare Sol.Std.std.«impl#ABIEncode<memory(DynArray($0))>».encodeInto.definition as UintArrayEnc
