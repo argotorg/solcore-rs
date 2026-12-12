@@ -8,7 +8,8 @@ the methods that add the words of their arguments, tuples matched, with `strlen`
 index a calldata array, which have no laws yet. Wire's entry: a miss reverts exactly, and every
 method and the default fallback reject payment. Seven of its rows reach their method through the
 compiler's adapter, which the certificate names; `f`'s adapter returns and reverts as `f` does
-(`solcore_dispatch_adapter`, from `f`'s outcome at every caller's cells). -/
+(`solcore_dispatch_adapter`, from `f`'s outcome at every caller's cells), and a call to `f(x, y)`
+returns the encoded sum through the adapter, or reverts with its panic (`f_entry`, `f_entry_reverts`). -/
 namespace Solcore.Prove.E2ETest.AbiTupleWire
 open StdLaws SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
@@ -56,16 +57,25 @@ theorem f_call_reverts (x y : Word) (h : Heap) (over : ¬ AddFits x y) :
 
 /-- The adapter dispatch calls for `f` takes `TupleValue((x, y))` and returns `f`'s sum. -/
 theorem fAdapter_returns (x y : Word) (s : Evm.State) (ok : AddFits x y) :
-    Returns p (FAdapter.body p) FAdapter.evidence
-      [tupleValueValue (.product uintTy uintTy) (.product (uintValue x) (uintValue y))] s (uintValue (x.add y)) s :=
+    Returns p (FAdapter.body p) FAdapter.evidence [uintPairValue x y] s (uintValue (x.add y)) s :=
   FAdapter.returns ext _ s _ s fun cells => f_call ext x y ⟨cells, s⟩ ok
+
+/-- The same at the adapter's global function, where dispatch calls it. -/
+theorem fAdapter_call (x y : Word) (h : Heap) (ok : AddFits x y) :
+    CallOutcome (applyFunction p FAdapter.instantiation FAdapter.evidence [uintPairValue x y]) h
+      (.ok (uintValue (x.add y))) h.evm :=
+  FAdapter.call ext _ h _ _ fun cells => f_call ext x y ⟨cells, h.evm⟩ ok
 
 /-- ... and reverts with `f`'s arithmetic panic when the sum overflows. -/
 theorem fAdapter_reverts (x y : Word) (s : Evm.State) (over : ¬ AddFits x y) :
-    Reverts p (FAdapter.body p) FAdapter.evidence
-      [tupleValueValue (.product uintTy uintTy) (.product (uintValue x) (uintValue y))] s (panicBytes arithmeticCode) :=
+    Reverts p (FAdapter.body p) FAdapter.evidence [uintPairValue x y] s (panicBytes arithmeticCode) :=
   FAdapter.reverts ext _ s (.halted (.revert (panicBytes arithmeticCode))) _ (panicState arithmeticCode s) rfl
     fun cells => f_call_reverts ext x y ⟨cells, s⟩ over
+
+theorem fAdapter_call_reverts (x y : Word) (h : Heap) (over : ¬ AddFits x y) :
+    CallOutcome (applyFunction p FAdapter.instantiation FAdapter.evidence [uintPairValue x y]) h
+      (.error (.fault (.halted (.revert (panicBytes arithmeticCode))))) (panicState arithmeticCode h.evm) :=
+  FAdapter.call ext _ h _ _ fun cells => f_call_reverts ext x y ⟨cells, h.evm⟩ over
 
 theorem g_returns (a b : Word) (s : Evm.State) (room : b.val + 32 ≤ wordModulus)
     (ok : AddFits a (lenAt s b)) :
@@ -129,6 +139,25 @@ solcore_prepare_entry Sol.Main.abi_tuple_wire.Wire.contract as Wire
 
 local notation "main" => Sol.Main.program
 local notation "AtRuntime" => EntryRevertsExact main (Wire.Runtime.body main) [] []
+
+solcore_entry_frame fAdapter_returns using fAdapter_call
+solcore_entry Wire["f"] using fAdapter_returns as f_entry
+solcore_entry_frame fAdapter_reverts using fAdapter_call_reverts
+solcore_entry Wire["f"] using fAdapter_reverts as f_entry_reverts
+
+/-- A transaction calling `f((x, y))` with no value, when `x + y` fits, returns the encoded sum:
+the row's codec decodes the tuple and calls `f`'s adapter, which calls `f`. -/
+example (x y : Word) (s : Evm.State) (ok : AddFits x y)
+    (wire : s.call.calldata = callBytes Wire.Methods.f.word [x, y]) (zero : Evm.callvalue s = Word.zero) :
+    EntryOutputs main (Wire.Runtime.body main) [] [] s (Evm.wordBytes (x.add y))
+      (wordEncoded (entryMemory s) (x.add y)) :=
+  f_entry x y s ok wire zero
+
+/-- ... and when it overflows, the transaction reverts with `f`'s arithmetic panic. -/
+example (x y : Word) (s : Evm.State) (over : ¬ AddFits x y)
+    (wire : s.call.calldata = callBytes Wire.Methods.f.word [x, y]) (zero : Evm.callvalue s = Word.zero) :
+    EntryRevertsExact main (Wire.Runtime.body main) [] [] s (panicBytes arithmeticCode) :=
+  f_entry_reverts x y s over wire zero
 
 /-- A selector no row matches, without payment, reverts with the default fallback's selector. -/
 theorem fallback_zero (s : Evm.State) (fits : s.call.calldata.length < wordModulus)

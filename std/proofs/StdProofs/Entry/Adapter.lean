@@ -1,4 +1,4 @@
-import StdProofs.ABI.Encoding
+import StdProofs.DispatchSignatures
 import StdProofs.Layout
 
 /-! The compiler's dispatch adapters. When a public method's parameters are not all ABI types, the
@@ -12,6 +12,8 @@ it) and states, for any argument values `v₀ … vₙ`:
 
 - `L.law`: the adapter's outcome on the wire arguments (`vᵢ`, or `TupleValue(vᵢ)` where the
   parameter is a `TupleValue<t>`) is the method's outcome on `v₀ … vₙ`, whatever that outcome is.
+- `L.call`: the same at the adapter's global function, the form a dispatch row calls and
+  `solcore_entry_frame` takes.
 - `L.returns` and `L.reverts`: the same as a `Returns` or `Reverts` of the adapter, from the
   method's outcome at every caller's cells (the form a method's run proves).
 
@@ -68,7 +70,7 @@ elab_rules : command
     let mut wire : Array Term := #[]
     for (ty, v) in params.zip vs do
       match ← liftTermElabM (tupleValueContent? ty) with
-      | some t => wire := wire.push (← `(tupleValueValue $(← termOf t) $v))
+      | some t => wire := wire.push (← `(tupleValue $(← termOf t) $v))
       | none => wire := wire.push v
     let binders ← vs.mapM fun v => `(bracketedBinder| ($v : Value))
     let methodCall ← `(invokeBody p ($(part methodLabel `body) p) $(part methodLabel `evidence) [$vs,*])
@@ -83,7 +85,13 @@ elab_rules : command
         rw [applyFunction_of_instance ($(part methodLabel `instance_eq) p ext)]
         exact method cells
       -- The method's result is passed on, a value returned and a stop propagated.
-      rcases r with stop | value <;> solcore_run $label:ident [tupleValueValue]))
+      rcases r with stop | value <;> solcore_run $label:ident [tupleValue]))
+    elabCommand (← `(theorem $(part label `call) {p : Program} (ext : Program.Extends $base p) $binders*
+        (h : Heap) (r : Except Stop Value) (σ : Evm.State)
+        (method : ∀ cells : List Cell, CallOutcome $methodCall ⟨cells, h.evm⟩ r σ) :
+        CallOutcome (applyFunction p $(part label `instantiation) $(part label `evidence) [$wire,*]) h r σ := by
+      rw [applyFunction_of_instance ($(part label `instance_eq) p ext)]
+      exact $(part label `law) ext $vs* h r σ method))
     elabCommand (← `(theorem $(part label `returns) {p : Program} (ext : Program.Extends $base p) $binders*
         (s : Evm.State) (v : Value) (σ : Evm.State)
         (method : ∀ cells : List Cell, CallOutcome $methodCall ⟨cells, s⟩ (.ok v) σ) :
