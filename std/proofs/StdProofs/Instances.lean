@@ -1,21 +1,40 @@
 import StdProofs.Generic
 import StdProofs.Comparison
+import Solcore.Prove.Project.Entry.Prepare
 
-/-! Specialize the loaded impl and prove its law with the dictionaries used by the caller.
-`maxWord`'s law is in `Comparison`. -/
+/-! Storage commands over std's impls at the types a caller names, and the size layouts they share.
+
+- `solcore_storage_rep at T as N` prepares `Typedef<storage<T>, word>.rep` at `T` and proves
+  `N.law`: the reference's word.
+- `Layout` pairs a `StorageSize` dictionary with its type and its slot count. std's leaves have
+  theirs here (`SizeUnit`, `SizeWord`, `SizeAddress`, `SizeUint`, `SizeBool`, listed in
+  `stdLayouts`); `solcore_size_pair`, `solcore_size_sum` and `solcore_size_mapping` prepare the size
+  method at a pair, a `sum` or a mapping of known layouts and prove `N.law`, its slot count
+  (`sizeInstance`). `Layout.lean` finds or prepares a layout for any type built from these.
+- `solcore_mapping K V using rep encode as N` proves a mapping's storage laws at `K => V`: the
+  reference's word (`N.StorageRep`), its load (`N.Load`), the lookup of a key (`N.Lookup`) and the
+  lvalue index (`N.Index`).
+
+`loadedType`, `loadedSyntax` and `typeSyntax` put a source type in the constructor form the
+evaluator passes to a callee, as an expression or as syntax for a generated command. -/
 namespace Solcore.Prove.StdLaws
 open Lean Meta Elab Command
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
+open Project.Entry (field)
 
-private def child (label : Ident) (field : Name) : Ident := mkIdentFrom label (label.getId ++ field)
-
-/-- Put the source type in the same constructor form that the evaluator passes to a callee. -/
-def typeSyntax (ty : Term) : CommandElabM Term := liftTermElabM do
+/-- Elaborate a source type and put it in the constructor form the evaluator passes to a callee. -/
+def loadedType (ty : Term) : TermElabM Expr := do
   let t ← Term.elabTermAndSynthesize ty (some (mkConst ``TypeSystem.Ty))
-  let normalized ← Tactic.loadedTerm (← instantiateMVars t)
-  withOptions (fun opts => (opts.setBool `pp.fullNames true).setBool `pp.notation false) do
-    PrettyPrinter.delab normalized
+  Tactic.loadedTerm (← instantiateMVars t)
+
+/-- Loaded data as syntax, with full names and no notation, for a generated command. -/
+def loadedSyntax (e : Expr) : CommandElabM Term := liftTermElabM do
+  withOptions (fun o => (o.setBool `pp.fullNames true).setBool `pp.notation false) (PrettyPrinter.delab e)
+
+/-- A source type as syntax in the constructor form (`loadedType`, then `loadedSyntax`). -/
+def typeSyntax (ty : Term) : CommandElabM Term := do
+  loadedSyntax (← liftTermElabM (loadedType ty))
 
 syntax "solcore_storage_rep " "at " term " as " ident (" in " ident)? : command
 
@@ -25,11 +44,11 @@ elab_rules : command
     let ty ← typeSyntax ty
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#Typedef<storage($0),word>».rep.definition
       as $name in $base at [$ty]))
-    let body := child name `body
-    let law := child name `law
+    let body := field name `body
+    let law := field name `law
     elabCommand (← `(@[solcore_law] theorem $law {p : Program} (ext : Program.Extends $base p)
         (w : Word) (h : Heap) : CallOutcome (invokeBody p ($body p) [] [storageRef Sol.Std.std.storage.id $ty w]) h
-          (.ok (.word w)) h.evm := storageRep_law (by solcore_extension) _ ($(child name `extendsInputs) p ext) w h))
+          (.ok (.word w)) h.evm := storageRep_law (by solcore_extension) _ ($(field name `extendsInputs) p ext) w h))
 
 /-- A size dictionary paired with its source type and the actual result of its size method. -/
 structure Layout where
@@ -48,15 +67,20 @@ solcore_data SizeBool.layout : Layout :=
   let bool := TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.bool)
   ⟨bool, discharge Sol.Std.std.«impl#StorageSize<$0>».signature [bool] [], 1⟩
 
+/-- std's leaf layouts above: `Layout.lean`'s `layoutFor` takes one of these for a type it
+matches before it prepares a size. -/
+def stdLayouts : Array Name :=
+  #[``SizeUnit.layout, ``SizeWord.layout, ``SizeUint.layout, ``SizeAddress.layout, ``SizeBool.layout]
+
 /-- Register a concrete size law and the evidence a parent impl receives when it calls it. -/
 def sizeInstance (name sig base : Ident) (types children slots : Term) (mapping : Bool) :
     CommandElabM Unit := do
-  let method := child sig `size.definition
-  let signature := child sig `signature
-  let layout := child name `layout
-  let body := child name `body
-  let dict := child name `evidence
-  let law := child name `law
+  let method := field sig `size.definition
+  let signature := field sig `signature
+  let layout := field name `layout
+  let body := field name `body
+  let dict := field name `evidence
+  let law := field name `law
   elabCommand (← `(solcore_prepare $method as $name in $base at $types with evidenceDictionary $children))
   elabCommand (← `(solcore_data $layout : Layout :=
     let ev := discharge $signature $types $children
@@ -66,7 +90,7 @@ def sizeInstance (name sig base : Ident) (types children slots : Term) (mapping 
     let e ← Term.elabTermAndSynthesize slots (some (mkConst ``Nat))
     let some n ← getNatValue? (← whnf e) | throwErrorAt slots "expected a closed layout size"
     pure (Syntax.mkNumLit (toString n))
-  let proof ← if mapping then `(tactic| (apply mapSize_law (by solcore_extension); exact $(child name `extendsInputs) _ ‹_›))
+  let proof ← if mapping then `(tactic| (apply mapSize_law (by solcore_extension); exact $(field name `extendsInputs) _ ‹_›))
                else `(tactic| solcore_run $name:ident)
   elabCommand (← `(@[solcore_law] theorem $law {p : Program} (ext : Program.Extends $base p)
       (proxy : Value) (h : Heap) : CallOutcome (invokeBody p ($body p) $dict [proxy]) h
@@ -76,9 +100,11 @@ syntax "solcore_size_pair " ident ident " as " ident (" in " ident)? : command
 syntax "solcore_size_sum " ident ident " as " ident (" in " ident)? : command
 syntax "solcore_size_mapping " term:max term:max " as " ident (" in " ident)? : command
 
+/-- The size at a pair (`a`'s slots, then `b`'s) or at a `sum` (a tag word and the larger
+payload) of the layouts `a` and `b`. -/
 def binarySize (a b label base : Ident) (sum : Bool) : CommandElabM Unit := do
-  let x := child a `layout
-  let y := child b `layout
+  let x := field a `layout
+  let y := field b `layout
   let sig := mkIdent <| if sum then `Sol.Std.StorageGeneric.«impl#StorageSize<sum($0,$1)>»
     else `Sol.Std.std.«impl#StorageSize<($0,$1)>»
   let slots ← if sum then `(1 + max ($x).slots ($y).slots) else `(($x).slots + ($y).slots)
@@ -103,27 +129,27 @@ elab_rules : command
     let k ← typeSyntax k
     let v ← typeSyntax v
     let map ← typeSyntax (← `(mapType $k $v))
-    let storage := child name `StorageRep
-    let lookup := child name `Lookup
-    let index := child name `Index
+    let storage := field name `StorageRep
+    let lookup := field name `Lookup
+    let index := field name `Index
     elabCommand (← `(solcore_storage_rep at $map as $storage in $base))
-    let load := child name `Load
+    let load := field name `Load
     elabCommand (← `(solcore_prepare
       Sol.Std.std.«impl#CanStore<storage(mapping($0,$1)),storage(mapping($0,$1))>».load.definition
       as $load in $base at [$k, $v]))
-    let body := child load `body
-    let law := child load `law
+    let body := field load `body
+    let law := field load `law
     elabCommand (← `(@[solcore_law] theorem $law {p : Program} (ext : Program.Extends $base p)
         (m : Word) (h : Heap) : CallOutcome (invokeBody p ($body p) [] [storageRef Sol.Std.std.storage.id $map m]) h
           (.ok (storageRef Sol.Std.std.storage.id $map m)) h.evm := by
           solcore_run $load:ident))
     let impl := mkIdent `Sol.Std.std.«impl#LValueIdxAccess<(storage(mapping($0,$1)),$0),storage($1)>»
-    let method := child impl `lookup.definition
-    let sig := child impl `signature
+    let method := field impl `lookup.definition
+    let sig := field impl `signature
     elabCommand (← `(solcore_prepare $method as $lookup in $base at [$k, $v] with evidenceDictionary [$rep]))
-    let body := child lookup `body
-    let ev := child lookup `evidence
-    let law := child lookup `law
+    let body := field lookup `body
+    let ev := field lookup `evidence
+    let law := field lookup `law
     elabCommand (← `(@[solcore_law] theorem $law {p : Program} (ext : Program.Extends $base p)
         (m key : Word) (h : Heap) : CallOutcome (invokeBody p ($body p) $ev
           [.product (storageRef Sol.Std.std.storage.id $map m) ($encode key)]) h (.ok (storageRef Sol.Std.std.storage.id $v (mapSlot m key)))
@@ -132,9 +158,9 @@ elab_rules : command
     elabCommand (← `(solcore_prepare Sol.Std.std.lidx.definition as $index in $base
       at [TypeSystem.Ty.nominal Sol.Std.std.storage.id [$map], $k, TypeSystem.Ty.nominal Sol.Std.std.storage.id [$v]]
       with evidenceDictionary [discharge $sig [$k, $v] [$rep]]))
-    let inst := child index `instantiation
-    let ev := child index `evidence
-    let law := child index `law
+    let inst := field index `instantiation
+    let ev := field index `evidence
+    let law := field index `law
     elabCommand (← `(@[solcore_law] theorem $law {p : Program} (ext : Program.Extends $base p)
         (m key : Word) (h : Heap) : CallOutcome (applyFunction p $inst $ev [storageRef Sol.Std.std.storage.id $map m, $encode key]) h
           (.ok (storageRef Sol.Std.std.storage.id $v (mapSlot m key))) (hashMemory m key h.evm) := by

@@ -1,5 +1,18 @@
 import StdProofs.Instances
 
+/-! Find or prepare the `StorageSize` layout of a type, for the storage commands that need one
+(`solcore_storage_generic`, `solcore_storage_derived`, `solcore_field`).
+
+`layoutFor base N T` returns the package of `T`'s layout (`P.layout`, a `Layout`): one of std's
+leaves (`stdLayouts`), one this program's prefix has already registered at `T`, or a new one it
+prepares under `N` from the layouts of `T`'s parts, children first: a pair or a `sum` by
+`binarySize`, a mapping by `solcore_size_mapping`, a data type with the compiler's derived
+`StorageSize` through its `Generic` representation and its type arguments' sizes. A type it cannot
+build so needs `solcore_size_leaf impl : n as N`, which prepares and checks a leaf's size at its
+loaded method and registers it.
+
+The helpers that read a loaded impl or data type (`typeSpine`, `substituteParameters`,
+`loadedList`, `whereSubjects`, `derivedStorage?`) are shared with `StorageGeneric`'s generator. -/
 namespace Solcore.Prove.StdLaws
 open Lean Meta Elab Command
 
@@ -14,42 +27,23 @@ private initialize layouts : SimplePersistentEnvExtension KnownLayout (Array Kno
     addEntryFn := Array.push
     addImportedFn := fun modules => modules.foldl (· ++ ·) #[] }
 
-/-- The data types at an instance whose derived storage laws `solcore_storage_derived` gave, and
-the label of those laws, so a data type that holds one finds them. -/
-private structure KnownDerived where
-  type : Expr
-  label : Name
-
-private initialize derivedLabels : SimplePersistentEnvExtension KnownDerived (Array KnownDerived) ←
-  registerSimplePersistentEnvExtension {
-    addEntryFn := Array.push
-    addImportedFn := fun modules => modules.foldl (· ++ ·) #[] }
-
-def rememberDerived (ty : Expr) (label : Name) : CommandElabM Unit :=
-  modifyEnv (derivedLabels.addEntry · ⟨ty, label⟩)
-
-def derivedLabel? (ty : Expr) : CommandElabM (Option Name) := do
-  return (derivedLabels.getState (← getEnv)).find? (·.type == ty) |>.map (·.label)
-
 private def remember (base name : Ident) (ty : Expr) : CommandElabM Ident := do
   let pkg := (← getCurrNamespace) ++ name.getId
   modifyEnv (layouts.addEntry · ⟨base.getId, ty, pkg⟩)
   return mkIdent pkg
 
+/-- A registered layout at `ty` for `base` or for std's program, else one of std's leaves. -/
 private def existing (base : Name) (ty : Expr) : CommandElabM (Option Ident) := do
   if let some hit := (layouts.getState (← getEnv)).find? (fun e =>
       (e.base == base || e.base == ``Sol.Std.program) && e.type == ty) then return some (mkIdent hit.package)
   liftTermElabM do
-    for pkg in #[`Solcore.Prove.StdLaws.SizeUnit, `Solcore.Prove.StdLaws.SizeWord,
-        `Solcore.Prove.StdLaws.SizeUint, `Solcore.Prove.StdLaws.SizeAddress, `Solcore.Prove.StdLaws.SizeBool] do
-      if ← isDefEq ty (mkApp (mkConst ``Layout.type) (mkConst (pkg ++ `layout))) then return some (mkIdent pkg)
+    for layout in stdLayouts do
+      if ← isDefEq ty (mkApp (mkConst ``Layout.type) (mkConst layout)) then return some (mkIdent layout.getPrefix)
     return none
 
-private def termOf (e : Expr) : CommandElabM Term := liftTermElabM do
-  withOptions (fun o => (o.setBool `pp.fullNames true).setBool `pp.notation false) (PrettyPrinter.delab e)
-
-/-- Compose concrete size dictionaries for standard leaves, mappings, pairs and sums.
-A user-supplied leaf is checked at its loaded method with the same command. -/
+/-- `solcore_size_leaf impl : n as N`: prepare the size method of the one-type impl `impl` (a leaf
+`layoutFor` cannot build), prove that it returns `n` (`N.law`) and register `N.layout` for its
+type. -/
 syntax "solcore_size_leaf " ident " : " num " as " ident (" in " ident)? : command
 
 elab_rules : command
@@ -123,7 +117,7 @@ private partial def prepareLayout (base label : Ident) : Nat → Expr → Comman
       let children ← premises.mapIdxM fun i (_, a) => do
         let pkg ← prepareLayout base (mkIdent (label.getId ++ .mkSimple s!"Arg{i}")) (a.approxDepth.toNat + 1) a
         `(($(mkIdent (pkg.getId ++ `layout))).member)
-      sizeInstance label (mkIdent impl) base (← `([$(← args.mapM termOf),*])) (← `([$children,*]))
+      sizeInstance label (mkIdent impl) base (← `([$(← args.mapM loadedSyntax),*])) (← `([$children,*]))
         (← `(($(mkIdent (inner.getId ++ `layout))).slots)) false
       return ← remember base label ty
     let composite (a b : Expr) (sum : Bool) : CommandElabM Ident := do
@@ -138,8 +132,8 @@ private partial def prepareLayout (base label : Ident) : Nat → Expr → Comman
       let_expr TypeSystem.TypeConstructorId.declaration decl := id | throwError "no prepared StorageSize for {ty}"
       if decl.isConstOf ``Sol.Prelude.sum.id then return ← composite a b true
       unless decl.isConstOf ``Sol.Std.std.mapping.id do throwError "no prepared StorageSize for {ty}"
-      let k ← termOf a
-      let v ← termOf b
+      let k ← loadedSyntax a
+      let v ← loadedSyntax b
       elabCommand (← `(solcore_size_mapping $k $v as $label in $base))
       return ← remember base label ty
     composite a b false
@@ -149,8 +143,5 @@ type with derived storage impls takes its size through its derived `StorageSize`
 def layoutFor (base label : Ident) (ty : Expr) : CommandElabM Ident := do
   let ty ← liftTermElabM (Tactic.loadedTerm ty)
   prepareLayout base label (ty.approxDepth.toNat + 1) ty
-
--- A tag word and the larger of a zero-slot and a one-slot payload.
-solcore_size_sum SizeUnit SizeWord as UnitOrWord
 
 end Solcore.Prove.StdLaws
