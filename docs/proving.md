@@ -407,8 +407,7 @@ Its proof is `evalLoop_induction` with an invariant `Inv k h`: `k` rounds are le
 each one round, and `solcore_step Clear in p [facts]` runs it: `round` (the condition holds and
 the next heap satisfies `Inv k`) and `exit` (at `Inv 0` the condition is false). Inside a round
 the frame's cells are written in place: `read_set` and `write_set` read and write one local
-there, `read_written` and `write_written` several. std's `Clear.lean` still writes
-`solcore_step Clear at p`, the older spelling of the same tactic. The steps are in solcore-lean's
+there, `read_written` and `write_written` several. The steps are in solcore-lean's
 `Solcore/Prove/Tactic/DESIGN.md`, "A loop".
 
 The function's law runs the body to the loop, rewrites the loop by its law and runs on:
@@ -419,7 +418,7 @@ The function's law runs the body to the loop, rewrites the loop by its law and r
       (clearFrom start count.val Word.zero h.evm) := by
   solcore_run Clear
   rw [clearLoop_law ext _ _ _ _ _ start count]
-  · solcore_step Clear at p [List.set]
+  · solcore_step Clear in p [List.set]
   solcore_frame_facts
 ```
 
