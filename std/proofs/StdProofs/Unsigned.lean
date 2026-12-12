@@ -1,7 +1,5 @@
-import StdProofs.ABI.Decode
-import StdProofs.ABI.Encode
+import StdProofs.Widths
 import StdProofs.MulDiv
-import StdProofs.Storage
 import StdProofs.Keccak
 
 /-! `std.unsigned`: the widths `uint8` to `uint128`, each a struct over a word, with the same
@@ -24,7 +22,7 @@ their helpers and the `xor` opcode have no registered law here: they run inline,
 preparations and the `xor` lemma below. -/
 
 namespace Solcore.Prove.StdLaws
-open Lean Elab Command
+open Lean Elab Command Widths
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI (storeAt)
@@ -51,50 +49,16 @@ theorem unsigned_xor_op {p : Program} (ext : Sol.Std.program.Extends p) (a b : W
       (.ok (.word (a.bitXor b))) h.evm := by
   solcore_opcode UnsignedXorOp at 0 [Evm.xor]
 
-private theorem unsigned_readBounds {ptr off last : Word} (bound : ptr.val + off.val + 32 ≤ last.val) :
-    ptr.val + off.val ≤ last.val ∧ (ptr.add off).val + 32 ≤ last.val := by
-  have := last.isLt
-  rw [cursor_add_val ptr off (by omega)]
-  omega
-
 /-! The commands. A width `N` names its type `uintN`, its value `uNValue`, its clean-word premise
 `UNClean`, its mask and largest value `uNMax`, its add bound `UNFits`, and its preparations
-`UN…` with laws `uN…_law`. -/
-
-private def nameOf (s : String) : Ident := mkIdent (Name.mkSimple s)
-private def numeral (n : Nat) : Term := ⟨Syntax.mkNumLit (toString n)⟩
-private def suffixed (x : Ident) (s : String) : Ident := mkIdent (x.getId.str s)
-private def simpArgs (xs : Array Ident) : CommandElabM (Array (TSyntax ``Parser.Tactic.simpLemma)) :=
-  xs.mapM fun x => `(Parser.Tactic.simpLemma| $x:ident)
-
-/-- The loaded names of `std.unsigned` at type `uintN`. -/
-private structure Width where
-  bits : Nat
-  ty : String := s!"uint{bits}"
-  value : Ident := nameOf s!"u{bits}Value"
-  clean : Ident := nameOf s!"U{bits}Clean"
-  max : Ident := nameOf s!"u{bits}Max"
-  fits : Ident := nameOf s!"U{bits}Fits"
-
-private def Width.mask (w : Width) : Term := numeral (2 ^ w.bits - 1)
-private def Width.label (w : Width) (s : String) : Ident := nameOf s!"U{w.bits}{s}"
-private def Width.law (w : Width) (s : String) : Ident := nameOf s!"u{w.bits}{s}_law"
-private def Width.decl (w : Width) : Ident := mkIdent ((`Sol.Std.unsigned).str w.ty)
-private def Width.id (w : Width) : Ident := mkIdent (((`Sol.Std.unsigned).str w.ty).str "id")
-private def implName (trait : String) : Name := (`Sol.Std.unsigned).str s!"impl#{trait}"
-private def Width.impl (_ : Width) (trait : String) : Ident := mkIdent (implName trait)
-private def Width.method (_ : Width) (trait method : String) : Ident :=
-  mkIdent (((implName trait).str method).str "definition")
-/-- The type in the constructor form the evaluator passes to a callee. -/
-private def Width.tyTerm (w : Width) : CommandElabM Term :=
-  `(TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration $(w.id)))
+`UN…` with laws `uN…_law` (`Widths.Width`). -/
 
 /-- A width's value, clean-word premise, mask and add bound; its checking constructor, `rep` and `+`. -/
 syntax "solcore_unsigned_base " num : command
 
 elab_rules : command
   | `(solcore_unsigned_base $n:num) => do
-    let w : Width := { bits := n.getNat }
+    let w : Width := { bits := n.getNat, signed := false }
     let (v, c, m, f, ty) := (w.value, w.clean, w.max, w.fits, w.id)
     let mask := w.mask
     let (ofP, repP, addP) := (w.label "Of", w.label "Rep", w.label "Add")
@@ -108,7 +72,7 @@ elab_rules : command
       def $m : Word := Word.ofNatModulo $mask))
     elabCommand (← `(/-- The sum is at most this width's largest value and did not wrap. -/
       abbrev $f (a b : Word) : Prop := AddFits a b ∧ a.add b ≤ $m))
-    elabCommand (← `(solcore_prepare $(mkIdent (((`Sol.Std.unsigned).str w.ty).str "function" |>.str "definition")) as $ofP))
+    elabCommand (← `(solcore_prepare $(w.constructor) as $ofP))
     elabCommand (← `(solcore_prepare $(w.method s!"Typedef<{w.ty},word>" "rep") as $repP))
     elabCommand (← `(solcore_prepare $(w.method s!"Add<{w.ty}>" "add") as $addP))
     elabCommand (← `(@[solcore_law] theorem $(w.law "Of") {p : Program} (ext : Sol.Std.program.Extends p)
@@ -135,21 +99,19 @@ elab_rules : command
         solcore_run $addP:ident [checkedResult, checkedState, ok, parts, $m:ident]))
 
 /-- A width's other impls: `Typedef.abs`, checked `- * / %`, the bit operations, `ShiftAmount`,
-`Eq`, `Ord`, `Bounded`, `SigString`, the ABI attributes, encoding and decoding from calldata,
-storage, and the wrapping operations. Run after `solcore_unsigned_base N` (at `uint8`, after
+`Eq`, `Ord`, `Bounded`, the wrapping operations, and `solcore_word_struct_laws`' (`SigString`, the
+ABI attributes, encoding and decoding from calldata, storage). Run after `solcore_unsigned_base N` (at `uint8`, after
 `Arithmetic` and `Conversion`). -/
 syntax "solcore_unsigned " num : command
 
 elab_rules : command
   | `(solcore_unsigned $n:num) => do
-    let w : Width := { bits := n.getNat }
+    let w : Width := { bits := n.getNat, signed := false }
     let (v, c, m, t) := (w.value, w.clean, w.max, w.ty)
     let mask := w.mask
-    let ty ← w.tyTerm
     let L := w.label
     let body (x : Ident) := suffixed x "body"
     let evidence (x : Ident) := suffixed x "evidence"
-    let base := mkIdent ``Sol.Std.program
     let prep (x : Ident) (trait method : String) : CommandElabM Unit := do
       elabCommand (← `(solcore_prepare $(w.method trait method) as $x))
     let law (name : String) (stmt : Term) (proof : TSyntax `Lean.Parser.Tactic.tacticSeq) : CommandElabM Unit := do
@@ -231,76 +193,9 @@ elab_rules : command
         intro h
         solcore_run $(L "MaxVal"):ident [$m:ident]
         exact ⟨[], by cases h; simp⟩))
-    -- The method signature's spelling and the ABI.
-    elabCommand (← `(solcore_sig_leaf $(w.impl s!"SigString<{t}>") as $(L "Sig") := $(Syntax.mkStrLit t):str))
-    elabCommand (← `(solcore_abi_word_head $(w.impl s!"ABIAttribs<{t}>") as $(L "Head")))
-    prep (L "Static") s!"ABIAttribs<{t}>" "isStatic"
-    law "Static" (← `(∀ (proxy : Value) (h : Heap), CallOutcome (invokeBody p ($(body (L "Static")) p) [] [proxy]) h
-        (.ok (.bool true)) h.evm))
-      (← `(tacticSeq| intro proxy h; solcore_run $(L "Static"):ident))
-    prep (L "Into") s!"ABIEncode<{t}>" "encodeInto"
-    law "Into" (← `(∀ (x base off : Word) (tail : Value) (h : Heap), (base.add off).val + 32 ≤ wordModulus →
-        CallOutcome (invokeBody p ($(body (L "Into")) p) [] [$v x, .word base, .word off, tail]) h
-          (.ok tail) (storeAt h.evm (base.add off).val (x.bitAnd $m))))
-      (← `(tacticSeq|
-        intro x base off tail h fits
-        have store (h : Heap) := mstore_law ext (base.add off) (x.bitAnd (Word.ofNatModulo $mask)) h fits
-        solcore_run $(L "Into"):ident [$m:ident]))
-    elabCommand (← `(solcore_abi_reader $ty as $(L "Reader")))
-    elabCommand (← `(solcore_prepare $(w.method s!"ABIDecode<ABIDecoder({t},$0),{t}>" "decode") as $(L "Decode")
-      at [calldataReaderTy] with evidenceDictionary [readerMember]))
-    law "Decode" (← `(∀ (ptr off : Word) (h : Heap), ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val →
-        CallOutcome (invokeBody p ($(body (L "Decode")) p) $(evidence (L "Decode")) [decoderValue $ty ptr, .word off]) h
-          (guardedResult (decide ($c (wordAt h.evm (ptr.val + off.val)))) ($v (wordAt h.evm (ptr.val + off.val)))
-            dirtyInteger)
-          (guardedState (decide ($c (wordAt h.evm (ptr.val + off.val)))) dirtyInteger h.evm)))
-      (← `(tacticSeq|
-        intro ptr off h bound
-        obtain ⟨a, b⟩ := unsigned_readBounds bound
-        have step (cells : List Cell) := $(suffixed (L "Reader") "advance") ext ptr off ⟨cells, h.evm⟩ a
-        have get (cells : List Cell) := $(suffixed (L "Reader") "read") ext (ptr.add off) ⟨cells, h.evm⟩ b
-        have atWord : wordAt h.evm (ptr.val + off.val) = Evm.calldataload (ptr.add off) h.evm := rfl
-        by_cases clean : $c (Evm.calldataload (ptr.add off) h.evm) <;>
-          solcore_run $(L "Decode"):ident [atWord, clean, guardedResult, guardedState, $c:ident]))
-    -- Storage.
-    prep (L "Size") s!"StorageSize<{t}>" "size"
-    law "Size" (← `(∀ (proxy : Value) (h : Heap), CallOutcome (invokeBody p ($(body (L "Size")) p) [] [proxy]) h
-        (.ok (.word (Word.ofNatModulo 1))) h.evm))
-      (← `(tacticSeq| intro proxy h; solcore_run $(L "Size"):ident))
-    elabCommand (← `(solcore_storage_rep at $ty as $(L "RepStored")))
-    prep (L "TypeLoad") s!"StorageType<{t}>" "load"
-    law "TypeLoad" (← `(∀ (k : Word) (h : Heap), CallOutcome (invokeBody p ($(body (L "TypeLoad")) p) [] [.word k]) h
-        (guardedResult (decide ($c (h.evm.storage k))) ($v (h.evm.storage k)) dirtyInteger)
-        (guardedState (decide ($c (h.evm.storage k))) dirtyInteger h.evm)))
-      (← `(tacticSeq| intro k h; by_cases clean : $c (h.evm.storage k) <;>
-        solcore_run $(L "TypeLoad"):ident [guardedResult, guardedState, $c:ident, clean]))
-    prep (L "TypeStore") s!"StorageType<{t}>" "store"
-    law "TypeStore" (← `(∀ (k x : Word) (h : Heap),
-        CallOutcome (invokeBody p ($(body (L "TypeStore")) p) [] [.word k, $v x]) h (.ok .unit) (Evm.sstore k x h.evm)))
-      (← `(tacticSeq| intro k x h; solcore_run $(L "TypeStore"):ident))
-    prep (L "Write") s!"CanWrite<storage({t}),{t}>" "write"
-    law "Write" (← `(∀ (k x : Word) (h : Heap),
-        CallOutcome (invokeBody p ($(body (L "Write")) p) [] [storedAt $ty k, $v x]) h (.ok .unit) (Evm.sstore k x h.evm)))
-      (← `(tacticSeq| intro k x h; solcore_run $(L "Write"):ident))
-    let writeMember ← `(discharge $(suffixed (w.impl s!"CanWrite<storage({t}),{t}>") "signature") [] [])
-    elabCommand (← `(solcore_prepare $(w.method s!"CanStore<storage({t}),{t}>" "store") as $(L "Store")
-      with evidenceDictionary [$writeMember]))
-    law "Store" (← `(∀ (k x : Word) (h : Heap),
-        CallOutcome (invokeBody p ($(body (L "Store")) p) $(evidence (L "Store")) [storedAt $ty k, $v x]) h
-          (.ok .unit) (Evm.sstore k x h.evm)))
-      (← `(tacticSeq| intro k x h; solcore_run $(L "Store"):ident))
-    prep (L "Load") s!"CanStore<storage({t}),{t}>" "load"
-    law "Load" (← `(∀ (k : Word) (h : Heap), CallOutcome (invokeBody p ($(body (L "Load")) p) [] [storedAt $ty k]) h
-        (guardedResult (decide ($c (h.evm.storage k))) ($v (h.evm.storage k)) dirtyInteger)
-        (guardedState (decide ($c (h.evm.storage k))) dirtyInteger h.evm)))
-      (← `(tacticSeq| intro k h; by_cases clean : $c (h.evm.storage k) <;>
-        solcore_run $(L "Load"):ident [guardedResult, guardedState, $c:ident, clean]))
-    prep (L "Copy") s!"StorageCopy<{t}>" "copySlot"
-    law "Copy" (← `(∀ (d s : Word) (h : Heap),
-        CallOutcome (invokeBody p ($(body (L "Copy")) p) [] [storedAt $ty d, storedAt $ty s]) h
-          (.ok .unit) (Evm.sstore d (h.evm.storage s) h.evm)))
-      (← `(tacticSeq| intro d s h; solcore_run $(L "Copy"):ident))
-    let _ := base
+    -- The struct laws: the signature spelling, the ABI, storage; `encodeInto` stores the masked word.
+    elabCommand (← `(solcore_word_struct_laws $(w.decl) as $(nameOf w.short) value $v checking $c
+      unfolding $m storing x => x.bitAnd $m))
 
 /-- A shift amount type: its label, its type, its `ShiftAmount` evidence, its values, and the
 preparations that run its `amount` inline when it has no registered law. -/
@@ -316,7 +211,7 @@ private def amounts : CommandElabM (List Amount) := do
   let word := Amount.mk "Word" wordTy (← `(amountWord)) (← `(Value.word)) #[nameOf "UnsignedAmountWord"]
   let uint := Amount.mk "Uint" (← `(uintTy)) (← `(amountUint)) (← `(uintValue)) #[nameOf "UnsignedAmountUint"]
   let widths ← [8, 16, 32, 64, 128].mapM fun bits => do
-    let w : Width := { bits }
+    let w : Width := { bits, signed := false }
     let member ← `(discharge $(suffixed (w.impl s!"ShiftAmount<{w.ty}>") "signature") [] [])
     return Amount.mk s!"U{bits}" (← w.tyTerm) member (← `($(w.value))) #[]
   return word :: uint :: widths
@@ -327,7 +222,7 @@ syntax "solcore_unsigned_shifts " num : command
 
 elab_rules : command
   | `(solcore_unsigned_shifts $n:num) => do
-    let w : Width := { bits := n.getNat }
+    let w : Width := { bits := n.getNat, signed := false }
     let (v, m, t) := (w.value, w.max, w.ty)
     for a in ← amounts do
       let (ty, member, value) := (a.ty, a.member, a.value)
