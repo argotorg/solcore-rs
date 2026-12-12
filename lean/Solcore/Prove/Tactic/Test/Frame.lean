@@ -18,9 +18,19 @@ example : FrameAdmitted Sol.Std.program (Add.body Sol.Std.program).context
 
 example : FrameAdmitted Sol.Std.program (Write.body Sol.Std.program).context
     (Write.body Sol.Std.program).source :=
-  solcore_method_frame Sol.Std Sol.Std.std.«impl#StorageType<word>».signature
-    Sol.Std.std.«impl#StorageType<word>».store.signature Sol.Std.std.StorageType.signature
-    Sol.Std.std.«impl#StorageType<word>».store.definition 1
+  solcore_method_frame Sol.Std Sol.Std.std.«impl#StorageType<word>».store
+
+/-- error: Sol.Std.opcodes.add.signature is no impl method's signature of library Sol.Std -/
+#guard_msgs in
+example : FrameAdmitted Sol.Std.program (Add.body Sol.Std.program).context
+    (Add.body Sol.Std.program).source :=
+  solcore_method_frame Sol.Std Sol.Std.opcodes.add
+
+/-- error: there is no constant Sol.Std.std.«impl#StorageType<word>».stor.signature -/
+#guard_msgs in
+example : FrameAdmitted Sol.Std.program (Write.body Sol.Std.program).context
+    (Write.body Sol.Std.program).source :=
+  solcore_method_frame Sol.Std Sol.Std.std.«impl#StorageType<word>».stor
 
 example : (Sol.Std.own.methods)[solcore_position% Sol.Std.std.«impl#StorageType<word>».store.definition]? =
     some Sol.Std.std.«impl#StorageType<word>».store.definition :=

@@ -186,8 +186,7 @@ with `returnsOneWord = true`.
 - **Tests pin statements.** Sections named `…ExternalProperties` in `Test/ContractRuntime` use the
   laws from outside the area; changing a law's statement breaks them on purpose.
 - **Older names.** Many sections carry a `## Consolidated module: …` heading
-  ([Conventions](conventions.md#following-older-notes)). The area was once `Solcore.Semantics`;
-  `Solcore/Semantics.lean` is a deprecated alias.
+  ([Conventions](conventions.md#following-older-notes)). The area was once `Solcore.Semantics`.
 
 ## Testing
 
