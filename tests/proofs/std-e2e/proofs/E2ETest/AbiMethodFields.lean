@@ -182,4 +182,42 @@ theorem descriptors_returns {p : Program} (ext : Sol.Main.program.Extends p) (s 
   rwa [descriptor_word, sigD_hash, scalar_word, sigOne_hash] at spelled
 
 end
+
+section Entry
+open StdLaws.Entry
+open Core (Word wordModulus)
+
+solcore_prepare_entry Sol.Main.abi_method_fields.C.contract as CEntry
+
+local notation "main" => Sol.Main.program
+local notation "AtRuntime" => EntryRevertsExact main (CEntry.Runtime.body main) [] []
+
+/-- A selector no row matches, without payment, reverts with the default fallback's selector. -/
+theorem fallback_zero (s : Evm.State) (fits : s.call.calldata.length < wordModulus)
+    (miss : Misses CEntry.rows s) (zero : Evm.callvalue s = Word.zero) :
+    AtRuntime s [0x49, 0x24, 0xae, 0xf0] :=
+  CEntry.certificate.revertsExact (.refl _) Sol.Main.faultCatalog (CEntry.default_zero (.refl _) s fits miss zero)
+
+/-- Every method and the default fallback reject payment, for every calldata prefix. -/
+theorem nonpayable (s : Evm.State) (fits : s.call.calldata.length < wordModulus)
+    (paid : Evm.callvalue s ≠ Word.zero) : AtRuntime s [0xb5, 0x98, 0x8e, 0xa3] := by
+  apply CEntry.certificate.allRevert (.refl _) Sol.Main.faultCatalog fits
+    (CEntry.Fallback.rejects_value (.refl _) (enter s) paid)
+  intro row member
+  change row ∈ CEntry.rows at member
+  simp only [CEntry.rows, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact CEntry.Methods.r.rejects_value (.refl _) (enter s) paid
+  · exact CEntry.Methods.g.rejects_value (.refl _) (enter s) paid
+  · exact CEntry.Methods.o.rejects_value (.refl _) (enter s) paid
+  · exact CEntry.Methods.e.rejects_value (.refl _) (enter s) paid
+  · exact CEntry.Methods.f.rejects_value (.refl _) (enter s) paid
+  · exact CEntry.Methods.a.rejects_value (.refl _) (enter s) paid
+  · exact CEntry.Methods.envelope.rejects_value (.refl _) (enter s) paid
+  · exact CEntry.Methods.boxed.rejects_value (.refl _) (enter s) paid
+  · exact CEntry.Methods.outer.rejects_value (.refl _) (enter s) paid
+  · exact CEntry.Methods.descriptors.rejects_value (.refl _) (enter s) paid
+
+end Entry
+
 end Solcore.Prove.E2ETest.AbiMethodFields
