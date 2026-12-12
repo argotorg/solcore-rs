@@ -134,6 +134,23 @@ private def spine (e : Expr) : MetaM (Array Expr) := do
     | _ => throwError "expected a list, got {e}"
   return xs
 
+/-- The sites of the body source `src`, each as `loadedTerm` gives it. Meta's `whnf` caches no
+term with free variables, so at type variables each element of `sites src` reduces again what
+the ones before it did, growing fourfold with each level of nesting. The type variables stand
+aside as placeholder constants while the list's spine reduces (no step looks at a type), and go
+back in each site; should a step need one, the sites are read at the variables. -/
+private def sitesOf (src : Expr) : MetaM (Array Expr) := do
+  let data ← loadedTerm src
+  let vars := (Lean.collectFVars {} data).fvarIds
+  let atoms := vars.mapIdx fun i _ => mkConst (Name.mkNum `_solcore_trace_atom i)
+  let back (e : Expr) : Expr := e.replace fun
+    | .const (.num `_solcore_trace_atom i) _ => vars[i]?.map mkFVar
+    | _ => none
+  try
+    let xs ← spine (mkApp (mkConst ``sites) (data.replaceFVars (vars.map mkFVar) atoms))
+    xs.mapM fun x => loadedTerm (back x)
+  catch _ => elementsOf (mkApp (mkConst ``sites) src)
+
 /-- `check = true` from a hypothesis `StaticChecks B` that lists `check`. -/
 private def fromStaticChecks? (check : Expr) : MetaM (Option Expr) := do
   for d in ← getLCtx do
@@ -247,7 +264,7 @@ private def traceBody (B ctx : Expr) : MetaM Trace := do
     else
       let rules := t.rules.push (``evalStatement_of_lookup, #[fact])
       t := { t with rules := rules.push (``evalFunctionStatements_last, #[fact]) }
-  for site in ← elementsOf (mkApp (mkConst ``sites) src) do
+  for site in ← sitesOf src do
     let tag := site.getAppArgs[2]!
     let at_ ← withLocals ctx (← elementsOf site.getAppArgs[3]!)
     let some node := nodes[← indexOf tag.appArg!]? | throwError "missing node {tag}"
