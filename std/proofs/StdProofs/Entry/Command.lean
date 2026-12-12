@@ -1,17 +1,25 @@
 import StdProofs.Entry
 import StdProofs.Entry.Observation
 import StdProofs.ABI.Selected
-import Lean.LabelAttribute
+import StdProofs.Entry.Codec
 
-/-! Lift a prepared method specification through its certified row at the loaded runtime
-(moved from solcore-lean's `Project/Entry/Command.lean`; unchanged against the head std). -/
+/-! `solcore_entry C["m"] using spec as name` lifts a method's `Returns` or `Reverts` theorem
+`spec` through the certified row `m` of `solcore_prepare_entry C` to an entry theorem at the loaded
+runtime (`EntryOutputs` or `EntryRevertsExact`); `solcore_entry_apply` closes such a goal directly.
+The method's cell-prefix equation, registered by `solcore_entry_frame spec using frame`, fixes the
+callback's final state. The row's ABI codec is the `@[solcore_entry_codec]` `wire` theorem whose
+argument values match the method's: `ABI/Selected`'s six, tagged here, and the adapter rows' in
+`Entry/Adapter`. -/
 
 register_label_attr solcore_entry_premise
 register_simp_attr solcore_entry_memory
 
-namespace Solcore.Prove.Project.Entry
+namespace Solcore.Prove.StdLaws.Entry
 open Lean Meta Elab Term Command Tactic
-open StdLaws StdLaws.Entry SourceSemantics Dynamic Eval
+open Project.Entry SourceSemantics Dynamic Eval
+
+attribute [solcore_entry_codec] Dispatch0Uint.wire Dispatch0Address.wire Dispatch1Unit.wire
+  DispatchAddressUnit.wire Dispatch2Bool.wire Dispatch3Bool.wire
 
 initialize frames : SimpleScopedEnvExtension (Name × Name) (NameMap Name) ←
   registerSimpleScopedEnvExtension { initial := {}, addEntry := fun m (spec, frame) => m.insert spec frame }
@@ -28,38 +36,43 @@ private def specialize (n : Name) (p refl : Expr) : MetaM Expr := do
     if dom.isConstOf ``Program then return mkApp2 fn p refl
   return fn
 
-/-- `ABI/TupleValueDispatch.lean`'s codec and argument value, named here because that file builds on
-`ABIGeneric`, which imports this one through `Memory`; `StdProofs` imports both. -/
-private def uintPairCodec : Name := `Solcore.Prove.StdLaws.DispatchUintPairValue
-private def uintPairValueName : Name := `Solcore.Prove.StdLaws.uintPairValue
-
-/-- ABI codecs whose wire, callback and RETURN equations have been proved. -/
-private def codec (args : List Name) (result : Expr) : MetaM (Name × Name) := do
-  let ret ← [(``TypeSystem.Ty.unit, `unit), (``TypeSystem.Ty.bool, `bool), (``UintDecode.type, `uint),
+/-- A row's result type as the tag the encoders and buffers are chosen by. -/
+private def resultTag (result : Expr) : MetaM Name := do
+  let tag ← [(``TypeSystem.Ty.unit, `unit), (``TypeSystem.Ty.bool, `bool), (``UintDecode.type, `uint),
     (``AddressDecode.type, `address)].findSomeM? fun (ty, tag) => do
       if ← isDefEq result (Lean.mkConst ty) then return some tag else return none
-  match args, ret with
-  | [], some `uint => return ((``Dispatch0Uint.wire).getPrefix, `uint)
-  | [], some `address => return ((``Dispatch0Address.wire).getPrefix, `address)
-  | [`uint], some `unit => return ((``Dispatch1Unit.wire).getPrefix, `unit)
-  | [`address], some `unit => return ((``DispatchAddressUnit.wire).getPrefix, `unit)
-  | [`address, `uint], some `bool => return ((``Dispatch2Bool.wire).getPrefix, `bool)
-  | [`address, `address, `uint], some `bool => return ((``Dispatch3Bool.wire).getPrefix, `bool)
-  | [`uintPairValue], some `uint => return (uintPairCodec, `uint)
-  | _, _ => throwError "no checked entry codec for arguments {args} and result {result}. \
-      The codecs are: () returning uint256 or address; (uint256) or (address) returning (); \
-      (address, uint256) or (address, address, uint256) returning bool; and, through the compiler's \
-      adapter, the tuple (uint256, uint256) returning uint256"
+  let some tag := tag | throwError "no entry encoder for the result type {result}"
+  return tag
 
-/-- An argument's codec and its words on the wire: a word, or `TupleValue((x, y))` of two uint256
-words, which a row reaches through the compiler's adapter. -/
-private def wordArg (v : Expr) : MetaM (Name × Array (Name × Expr)) := do
-  if v.isAppOf ``addressValue then return (`address, #[(`address, v.appArg!)])
-  if v.isAppOf ``uintValue then return (`uint, #[(`uint, v.appArg!)])
-  if v.isAppOf uintPairValueName then
-    let #[x, y] := v.getAppArgs | throwError "expected uintPairValue x y, got {v}"
-    return (`uintPairValue, #[(`uint, x), (`uint, y)])
-  throwError "expected addressValue, uintValue or uintPairValue in the method arguments, got {v}"
+/-- The tag of a codec's result encoder. -/
+private def encoderTag (encoder : Expr) : Option Name :=
+  [(``unitEncoder, `unit), (``uintEncoder, `uint), (``boolEncoder, `bool), (``addressEncoder, `address)].lookup
+    encoder.getAppFn.constName
+
+/-- The entry codec of a row: the `@[solcore_entry_codec]` theorem whose argument values match the
+method's `vs` and whose encoder writes the row's result `ret`. Gives the codec's name, the words
+`vs` stand for on the wire, and the premises its `wire` theorem puts on them. -/
+private def entryCodec (vs : Array Expr) (ret : Name) : MetaM (Name × Array Expr × Array Expr) := do
+  for wire in ← labelled `solcore_entry_codec do
+    let saved ← saveState
+    let (xs, _, conclusion) ← forallMetaTelescope (← inferType (← mkConstWithFreshMVarLevels wire))
+    let_expr Composes _ _ _ _ _ flat _ encoder := conclusion | continue
+    let some pattern ← getListLit? flat | continue
+    unless encoderTag encoder == some ret && pattern.size == vs.size &&
+        (pattern.zip vs).all (fun (a, b) => a.getAppFn == b.getAppFn) do continue
+    unless ← (pattern.zip vs).allM fun (a, b) => isDefEq a b do saved.restore; continue
+    let mut found : Option (Array Expr) := none
+    let mut premises : Array Expr := #[]
+    for x in xs do
+      let type ← instantiateMVars (← inferType x)
+      if found.isSome then
+        if ← isProp type then premises := premises.push type
+      else if let some (_, _, bytes) := type.eq? then
+        if let some (_, ws) := bytes.app2? ``callBytes then found ← getListLit? (← instantiateMVars ws)
+    let some words := found | throwError "{wire}: expected a `wire` equation `calldata = callBytes sel ws`"
+    return (wire.getPrefix, words, premises)
+  let codecs := (← labelled `solcore_entry_codec).map (·.getPrefix)
+  throwError "no checked entry codec for the arguments {vs} and the result {ret}. The codecs are {codecs}"
 
 /-- Instantiate the source theorem at the state immediately after the runtime's guard. -/
 private def atGuard (method : Expr) (xs : Array Expr) (s entered : Expr) : TermElabM Expr := do
@@ -78,11 +91,13 @@ In particular a revert's scratch state is independent of the two ABI proxy value
 private def frameAt (frame : Expr) (binders values : Array Expr) (initial : Expr) : TermElabM Expr :=
   withLocalDeclD `cells (Load.listType (Lean.mkConst ``Cell)) fun cells => do
     let (xs, _, result) ← forallMetaTelescope (← inferType frame)
-    let uniform := result.isAppOf ``Framed
-    unless uniform || result.isAppOf ``CallOutcome do throwError "expected a Framed or CallOutcome equation"
-    let action := result.getAppArgs[if uniform then 0 else 1]!
-    unless action.isAppOf ``applyFunction do throwError "expected a cell-prefix equation on the global function"
-    let some pattern ← getListLit? action.getAppArgs[3]! | throwError "expected flat callback arguments"
+    let (action, uniform) ← match_expr result with
+      | Framed action _ _ _ => pure (action, true)
+      | CallOutcome _ action _ _ _ => pure (action, false)
+      | _ => throwError "expected a Framed or CallOutcome equation"
+    let_expr applyFunction _ _ _ flat := action
+      | throwError "expected a cell-prefix equation on the global function"
+    let some pattern ← getListLit? flat | throwError "expected flat callback arguments"
     unless pattern.size == values.size do throwError "cell-prefix equation has a different callback arity"
     for pat in pattern, arg in values do
       if pat.isApp && pat.appArg!.isMVar then
@@ -140,12 +155,17 @@ private def encodedOutput (ret : Name) (v post : Expr) : TermElabM (Expr × Expr
   let word := if ret == `bool then mkApp (Lean.mkConst ``flagWord) v.appArg! else v.appArg!
   return (mkApp (Lean.mkConst ``Evm.wordBytes) word, mkApp2 (Lean.mkConst ``wordEncoded) post word)
 
+/-- A method theorem's conclusion: `Returns p body d vs s v t` or `Reverts p body d vs s data`. -/
+private inductive MethodOutcome where
+  | returns (value final : Expr)
+  | reverts (data : Expr)
+
 private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
   let certName ← realizeGlobalConstNoOverloadWithInfo (mkIdentFrom pkg (pkg.getId ++ `certificate))
   let ns := certName.getPrefix
   let arm := ns ++ `Methods ++ row.getId
   unless (← getEnv).contains (arm ++ `selected) do throwErrorAt row "no certified entry row {row} in {pkg}"
-  let p := (← inferType (Lean.mkConst certName)).getAppArgs[0]!
+  let_expr Certificate p _ := ← inferType (Lean.mkConst certName) | throwErrorAt pkg "expected an entry certificate"
   let refl := mkApp (Lean.mkConst ``Program.Extends.refl) p
   let methodName ← realizeGlobalConstNoOverloadWithInfo spec
   let method ← specialize methodName p refl
@@ -157,42 +177,43 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
   let dict ← elabTerm (← `(([] : EvidenceEnvironment))) none
   let empty := Load.listExpr (Lean.mkConst ``Value) #[]
   forallTelescope (← inferType method) fun xs result => do
-    let success := result.isAppOf ``Returns
-    unless success || result.isAppOf ``Reverts do throwErrorAt spec "expected a method Returns or Reverts theorem"
-    let r := result.getAppArgs
-    let .const bodyName _ := r[1]!.getAppFn
+    let (body, flat, s, outcome) ← match_expr result with
+      | Returns _ body _ flat s value final => pure (body, flat, s, MethodOutcome.returns value final)
+      | Reverts _ body _ flat s data => pure (body, flat, s, MethodOutcome.reverts data)
+      | _ => throwErrorAt spec "expected a method Returns or Reverts theorem"
+    let success := outcome matches .returns ..
+    let .const bodyName _ := body.getAppFn
       | throwErrorAt spec "expected the body of a prepared method"
-    let s := r[4]!
     unless s.isFVar do throwErrorAt spec "expected the method's initial state to be a parameter"
     let i := mkApp (Lean.mkConst ``entryMemory) s
-    let some vs ← getListLit? r[3]! | throwErrorAt spec "expected a flat method argument list"
-    let parts ← vs.mapM fun v => liftM (wordArg v)
-    let args := parts.flatMap (·.2)
-    let (dispatch, ret) ← codec (parts.toList.map Prod.fst) (Lean.mkConst (arm ++ `result))
-    let words := Load.listExpr (Lean.mkConst ``Core.Word) (args.map Prod.snd)
+    let some vs ← getListLit? flat | throwErrorAt spec "expected a flat method argument list"
+    let ret ← resultTag (Lean.mkConst (arm ++ `result))
+    let (dispatch, args, checks) ← entryCodec vs ret
+    let words := Load.listExpr (Lean.mkConst ``Core.Word) args
     let cd ← mkAppM ``Evm.Call.calldata #[← mkAppM ``Evm.State.call #[s]]
     let wire ← mkEq cd (mkApp2 (Lean.mkConst ``callBytes) word words)
     let zero ← mkEq (mkApp (Lean.mkConst ``Evm.callvalue) s) (Lean.mkConst ``Core.Word.zero)
     let nonpayable := (← getEnv).contains (arm ++ `rejects_value)
     let mut inputs := #[ (`wire, wire) ]
     if nonpayable then inputs := inputs.push (`zero, zero)
-    for (kind,w) in args do
-      if kind == `address then inputs := inputs.push ((← mkFreshUserName `clean), mkApp (Lean.mkConst ``cleanAddress) w)
+    for check in checks do inputs := inputs.push ((← mkFreshUserName `clean), check)
     let entered := fun (e : Expr) => e.replaceFVar s i
     let runtimeArgs : Array Expr := #[p,runtime,dict,empty,s]
-    let target ← if success then do
-      let (bytes, final) ← encodedOutput ret (entered r[5]!) (entered r[6]!)
-      pure (mkAppN (Lean.mkConst ``EntryOutputs) (runtimeArgs ++ #[bytes, final]))
-    else
-      pure (mkAppN (Lean.mkConst ``EntryRevertsExact) (runtimeArgs.push (entered r[5]!)))
+    -- The observed output bytes and, for a return, the entry's final state.
+    let (bytes, final) ← match outcome with
+      | .returns value post => encodedOutput ret (entered value) (entered post)
+      | .reverts data => pure (entered data, entered data)
+    let target : Expr := match outcome with
+      | .returns .. => mkAppN (Lean.mkConst ``EntryOutputs) (runtimeArgs ++ #[bytes, final])
+      | .reverts .. => mkAppN (Lean.mkConst ``EntryRevertsExact) (runtimeArgs.push bytes)
     let endClean := inputs.size
     let mut room := none
-    if success then
-      let space := mkApp2 (Lean.mkConst ``OutputSpace) (toExpr (if ret == `unit then 32 else 64 : Nat)) (entered r[6]!)
+    if let .returns _ post := outcome then
+      let space := mkApp2 (Lean.mkConst ``OutputSpace) (toExpr (if ret == `unit then 32 else 64 : Nat)) (entered post)
       room ← proveRoom space
       if room.isNone then
         inputs := inputs.push (`outputSpace, space)
-        let lemma := match (entered r[6]!).getAppFn.constName? with
+        let lemma := match (entered post).getAppFn.constName? with
           | some f => m!"`freePtr ({.ofConstName f} s ..) = freePtr s` for `{.ofConstName f}`"
           | none => m!"`freePtr (f s ..) = freePtr s` for the definition `f` of the final state"
         logInfoAt spec m!"the result's encoding needs room in memory, and {space} was not shown: \
@@ -204,7 +225,7 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
       let start ← exprToSyntax i
       let wire ← exprToSyntax hs[0]!
       let checks ← (hs.extract (if nonpayable then 2 else 1) endClean).mapM exprToSyntax
-      let wargs ← (args.map Prod.snd).mapM exprToSyntax
+      let wargs ← args.mapM exprToSyntax
       let value ← if nonpayable then pure #[← exprToSyntax hs[1]!] else pure #[]
       let program ← exprToSyntax p
       let cert := mkCIdent certName
@@ -224,8 +245,10 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
       let eqn ← frameAt frameFn xs vs i
       let frameTerm ← exprToSyntax eqn
       let emptyCells := Load.listExpr (Lean.mkConst ``Cell) #[]
-      let after ← exprToSyntax (← inferType (mkApp eqn emptyCells)).getAppArgs.back!
-      let bytes ← exprToSyntax target.getAppArgs[5]!
+      let_expr CallOutcome _ _ _ _ afterState := ← inferType (mkApp eqn emptyCells)
+        | throwErrorAt spec "expected the cell-prefix equation's CallOutcome"
+      let after ← exprToSyntax afterState
+      let bytes ← exprToSyntax bytes
       let kept := mkIdent (← mkFreshUserName `callbackFrame)
       let frame ← `(by subst_vars; exact $kept)
       let routeId := mkIdent (← mkFreshUserName `wireRoute)
@@ -234,7 +257,7 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
           | `unit => ``unitBuffer | `uint => ``uintBuffer | `address => ``addressBuffer | _ => ``boolBuffer)
         let extra ← if ret == `unit then pure #[] else pure #[← `(_)]
         let space ← exprToSyntax (room.getD hs.back!)
-        let final ← exprToSyntax target.getAppArgs[6]!
+        let final ← exprToSyntax final
         `(Composes.selectedOutput (bs := $bytes) (final := $final) $routeId ($resolve _ (.refl _)) $pre $frame ($buffer (by solcore_extension) $extra* $space))
       else `(Composes.selectedRevert (t := $after) (bs := $bytes) $routeId ($resolve _ (.refl _)) $pre $kept)
       let close ← if success then `(tacticSeq| apply Outputs.atEntry $catalog (Certificate.frame $cert (.refl _) $catalog) rfl; apply Framed.outputs)
@@ -256,7 +279,9 @@ elab "solcore_entry " cert:ident "[" row:str "]" " using " spec:ident " as " res
     let (type, proof) ← liftMethod cert (mkIdentFrom row (Name.mkSimple row.getString)) spec
     Load.addFact ((← getCurrNamespace) ++ result.getId) type proof
 
-elab "solcore_dispatch " cert:ident "[" row:str "]" " using " spec:ident : tactic => withMainContext do
+/-- Close an entry goal by `solcore_entry`'s lift of `spec` through the row, or apply it and leave
+the premises it does not discharge. -/
+elab "solcore_entry_apply " cert:ident "[" row:str "]" " using " spec:ident : tactic => withMainContext do
   let (type, proof) ← liftMethod cert (mkIdentFrom row (Name.mkSimple row.getString)) spec
   let goal ← getMainGoal
   if ← isDefEq type (← goal.getType) then goal.assign proof; replaceMainGoal []
@@ -269,4 +294,8 @@ elab "solcore_dispatch " cert:ident "[" row:str "]" " using " spec:ident : tacti
     -- recursion limit. The plain `assumption` stays as the fallback.
     evalTactic (← `(tactic| all_goals first | with_reducible assumption | assumption))
 
-end Solcore.Prove.Project.Entry
+/-- The old spelling of `solcore_entry_apply`, until std's callers move. -/
+macro "solcore_dispatch " cert:ident "[" row:str "]" " using " spec:ident : tactic =>
+  `(tactic| solcore_entry_apply $cert[$row] using $spec)
+
+end Solcore.Prove.StdLaws.Entry

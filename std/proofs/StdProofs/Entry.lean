@@ -1,12 +1,15 @@
 import StdProofs.Entry.Spine
 
-/-! `solcore_prepare_entry`: a loaded contract's runtime, its dispatch rows and fallback, and
-the entry certificate (moved from solcore-lean's `Project/Entry.lean`; unchanged against the
-head std). -/
+/-! `solcore_prepare_entry C as L` certifies the runtime of the loaded contract `C`: it prepares the
+runtime and `RunContract.exec`, walks the dispatch rows (`Entry/Spine`), prepares the fallback
+(`fallback`), and states `L.certificate : Certificate`. Each row `m` gets `L.Methods.m.selected`,
+the runtime's outcome when the header selects it; a contract without a fallback also gets the
+default fallback's reverts, `L.default_zero` and `L.default_value`. -/
 
-namespace Solcore.Prove.Project.Entry
+namespace Solcore.Prove.StdLaws.Entry
 open Lean Meta Elab Command
-open Frontend SourceInference SourceSemantics Dynamic Eval StdLaws StdLaws.Entry
+open Project.Entry (field data selected directCall direct prepare rootArgument payload loadContract Selected)
+open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
 private def fallback (label base : Ident) (desc : Expr) (call : Selected) (payable : Bool) : CommandElabM Unit := do
@@ -54,7 +57,7 @@ private def fallback (label base : Ident) (desc : Expr) (call : Selected) (payab
   if !payable then
     elabCommand (← `(theorem $(field fb `rejects_value) {p : Program} (ext : Program.Extends $base p)
         (s : Evm.State) (value : Evm.callvalue s ≠ Word.zero) :
-        Halts ($action p) s (.halted (.revert [0xb5,0x98,0x8e,0xa3])) (selectorState (Word.ofNatModulo 0xb5988ea3) s) := by
+        Halts ($action p) s (.halted (.revert nonpayableBytes)) (selectorState nonpayableSelector s) := by
       intro cells
       change CallOutcome (invokeBody p ($(field fb `body) p) $(field fb `evidence) [$descriptor]) _ _ _
       solcore_run $fb:ident [$descriptor:term, value, selectorFault, nonpayableSelector_bytes]))
@@ -169,8 +172,8 @@ elab "solcore_prepare_entry " contract:ident " as " label:ident : command => do
     elabCommand (← `(theorem $(field label `default_zero) {p : Program} (ext : Program.Extends $base p)
         (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
         (miss : Misses $rows s) (zero : Evm.callvalue s = Word.zero) :
-        Halts (invokeBody p ($rootBody p) [] []) s (.halted (.revert [0x49,0x24,0xae,0xf0]))
-          (selectorState (Word.ofNatModulo 0x4924aef0) (enter s)) := by
+        Halts (invokeBody p ($rootBody p) [] []) s (.halted (.revert defaultFallbackBytes))
+          (selectorState defaultFallbackSelector (enter s)) := by
       apply Certificate.miss $cert ext fits miss
       apply $(field fallbackPkg `halts) ext (enter s) _ zero
       intro cells
@@ -178,10 +181,10 @@ elab "solcore_prepare_entry " contract:ident " as " label:ident : command => do
     elabCommand (← `(theorem $(field label `default_value) {p : Program} (ext : Program.Extends $base p)
         (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
         (miss : Misses $rows s) (value : Evm.callvalue s ≠ Word.zero) :
-        Halts (invokeBody p ($rootBody p) [] []) s (.halted (.revert [0xb5,0x98,0x8e,0xa3]))
-          (selectorState (Word.ofNatModulo 0xb5988ea3) (enter s)) := by
+        Halts (invokeBody p ($rootBody p) [] []) s (.halted (.revert nonpayableBytes))
+          (selectorState nonpayableSelector (enter s)) := by
       apply Certificate.miss $cert ext fits miss
       exact $(field fallbackPkg `rejects_value) ext (enter s) value))
 
-end Solcore.Prove.Project.Entry
+end Solcore.Prove.StdLaws.Entry
 

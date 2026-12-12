@@ -1,11 +1,13 @@
 import StdProofs.Entry.Methods
 
-/-! The typed dispatcher's spine: one `Walk` per `RunDispatch.go` edge (moved from solcore-lean's
-`Project/Entry/Spine.lean`; unchanged against the head std). -/
+/-! The typed dispatcher's spine: `spine` follows `RunDispatch.go` from the contract's method list,
+prepares each edge at its actual descriptor and proves its `Walk` (`walk_single` at the last
+method, `walk_pair` before it), with each method's row from `Entry/Methods`' `arm`. -/
 
-namespace Solcore.Prove.Project.Entry
+namespace Solcore.Prove.StdLaws.Entry
 open Lean Meta Elab Command
-open SourceSemantics Dynamic Eval StdLaws StdLaws.Entry
+open Project.Entry (field data selected directCall direct prepare rootArgument payload loadContract Selected)
+open SourceSemantics Dynamic Eval
 
 /-- Follow the selected go methods and specialize each edge to its actual descriptor. -/
 def spine (lib : Load.Loaded) (base table label : Ident) (goSpec : Selected) (value : Expr) :
@@ -76,5 +78,9 @@ def spine (lib : Load.Loaded) (base table label : Ident) (goSpec : Selected) (va
           focus $pass:tacticSeq))
       return (row :: later, law)
 
+end Solcore.Prove.StdLaws.Entry
+
+namespace Solcore.Prove.Project.Entry
+@[deprecated StdLaws.Entry.spine (since := "2026-12-12")] abbrev spine := @StdLaws.Entry.spine
 end Solcore.Prove.Project.Entry
 

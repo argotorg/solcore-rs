@@ -1,5 +1,7 @@
 import StdProofs.DispatchSignatures
 import StdProofs.Layout
+import StdProofs.ABI.TupleValueDispatch
+import StdProofs.Entry.Codec
 
 /-! The compiler's dispatch adapters. When a public method's parameters are not all ABI types, the
 compiler gives dispatch the function `<contract>.$solcore$dispatch$adapter$<method>`, whose
@@ -21,11 +23,14 @@ So a theorem about a method lifts to the adapter that dispatch calls, without ru
 again. The command takes the adapters whose results need no conversion and whose parameters are a
 method's own type or a `TupleValue` of it; it fails on any other shape. -/
 
-namespace Solcore.Prove.StdLaws
+namespace Solcore.Prove.StdLaws.Entry
 open Lean Elab Command Meta
+open Project.Entry (field)
 open Frontend SourceSemantics Dynamic Eval
 
-private def part (x : Ident) (n : Name) := mkIdentFrom x (x.getId ++ n)
+-- The entry codec of an adapter row whose method takes the tuple `(uint256, uint256)` and returns
+-- `uint256` (`ABI/TupleValueDispatch`), for `solcore_entry`.
+attribute [solcore_entry_codec] DispatchUintPairValue.wire
 
 private def termOf (e : Expr) : CommandElabM Term := liftTermElabM do
   withOptions (fun o => (o.setBool `pp.fullNames true).setBool `pp.notation false) (PrettyPrinter.delab e)
@@ -62,7 +67,7 @@ elab_rules : command
     let methodLabel ← match prepared with
       | some m => pure m
       | none => do
-        let m := part label `Method
+        let m := field label `Method
         elabCommand (← `(solcore_prepare $contract:ident [$method] as $m in $base))
         pure m
     elabCommand (← `(solcore_prepare $adapter:ident as $label in $base))
@@ -73,41 +78,41 @@ elab_rules : command
       | some t => wire := wire.push (← `(tupleValue $(← termOf t) $v))
       | none => wire := wire.push v
     let binders ← vs.mapM fun v => `(bracketedBinder| ($v : Value))
-    let methodCall ← `(invokeBody p ($(part methodLabel `body) p) $(part methodLabel `evidence) [$vs,*])
-    let adapterCall ← `(invokeBody p ($(part label `body) p) $(part label `evidence) [$wire,*])
-    elabCommand (← `(theorem $(part label `law) {p : Program} (ext : Program.Extends $base p) $binders*
+    let methodCall ← `(invokeBody p ($(field methodLabel `body) p) $(field methodLabel `evidence) [$vs,*])
+    let adapterCall ← `(invokeBody p ($(field label `body) p) $(field label `evidence) [$wire,*])
+    elabCommand (← `(theorem $(field label `law) {p : Program} (ext : Program.Extends $base p) $binders*
         (h : Heap) (r : Except Stop Value) (σ : Evm.State)
         (method : ∀ cells : List Cell, CallOutcome $methodCall ⟨cells, h.evm⟩ r σ) :
         CallOutcome $adapterCall h r σ := by
       have call (cells : List Cell) :
-          CallOutcome (applyFunction p $(part methodLabel `instantiation) $(part methodLabel `evidence) [$vs,*])
+          CallOutcome (applyFunction p $(field methodLabel `instantiation) $(field methodLabel `evidence) [$vs,*])
             ⟨cells, h.evm⟩ r σ := by
-        rw [applyFunction_of_instance ($(part methodLabel `instance_eq) p ext)]
+        rw [applyFunction_of_instance ($(field methodLabel `instance_eq) p ext)]
         exact method cells
       -- The method's result is passed on, a value returned and a stop propagated.
       rcases r with stop | value <;> solcore_run $label:ident [tupleValue]))
-    elabCommand (← `(theorem $(part label `call) {p : Program} (ext : Program.Extends $base p) $binders*
+    elabCommand (← `(theorem $(field label `call) {p : Program} (ext : Program.Extends $base p) $binders*
         (h : Heap) (r : Except Stop Value) (σ : Evm.State)
         (method : ∀ cells : List Cell, CallOutcome $methodCall ⟨cells, h.evm⟩ r σ) :
-        CallOutcome (applyFunction p $(part label `instantiation) $(part label `evidence) [$wire,*]) h r σ := by
-      rw [applyFunction_of_instance ($(part label `instance_eq) p ext)]
-      exact $(part label `law) ext $vs* h r σ method))
-    elabCommand (← `(theorem $(part label `returns) {p : Program} (ext : Program.Extends $base p) $binders*
+        CallOutcome (applyFunction p $(field label `instantiation) $(field label `evidence) [$wire,*]) h r σ := by
+      rw [applyFunction_of_instance ($(field label `instance_eq) p ext)]
+      exact $(field label `law) ext $vs* h r σ method))
+    elabCommand (← `(theorem $(field label `returns) {p : Program} (ext : Program.Extends $base p) $binders*
         (s : Evm.State) (v : Value) (σ : Evm.State)
         (method : ∀ cells : List Cell, CallOutcome $methodCall ⟨cells, s⟩ (.ok v) σ) :
-        Returns p ($(part label `body) p) $(part label `evidence) [$wire,*] s v σ := by
+        Returns p ($(field label `body) p) $(field label `evidence) [$wire,*] s v σ := by
       apply returns_of_outcome
       intro h start
       subst start
-      exact ⟨_, $(part label `law) ext $vs* h _ σ method, rfl⟩))
-    elabCommand (← `(theorem $(part label `reverts) {p : Program} (ext : Program.Extends $base p) $binders*
+      exact ⟨_, $(field label `law) ext $vs* h _ σ method, rfl⟩))
+    elabCommand (← `(theorem $(field label `reverts) {p : Program} (ext : Program.Extends $base p) $binders*
         (s : Evm.State) (reason : SemanticFault) (data : Evm.Bytes) (σ : Evm.State)
         (bytes : revertData? reason = some data)
         (method : ∀ cells : List Cell, CallOutcome $methodCall ⟨cells, s⟩ (.error (.fault reason)) σ) :
-        Reverts p ($(part label `body) p) $(part label `evidence) [$wire,*] s data := by
+        Reverts p ($(field label `body) p) $(field label `evidence) [$wire,*] s data := by
       apply reverts_of_found_fault
       intro h start
       subst start
-      exact ⟨reason, _, $(part label `law) ext $vs* h _ σ method, bytes⟩))
+      exact ⟨reason, _, $(field label `law) ext $vs* h _ σ method, bytes⟩))
 
-end Solcore.Prove.StdLaws
+end Solcore.Prove.StdLaws.Entry

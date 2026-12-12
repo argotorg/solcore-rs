@@ -104,6 +104,7 @@ import StdProofs.EntryWire
 import StdProofs.EntryDispatch
 import StdProofs.Entry
 import StdProofs.Entry.Observation
+import StdProofs.Entry.Codec
 import StdProofs.Entry.Command
 import StdProofs.Entry.Adapter
 import StdProofs.GeneratedFields

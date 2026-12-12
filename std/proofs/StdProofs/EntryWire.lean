@@ -1,9 +1,11 @@
 import StdProofs.Signatures
 import StdProofs.ABI.Reader
 
-/-! The selector word of calldata, `bytes4`'s representation and `uint256`'s spelling (ported
-from solcore-lean's `Std/Laws/EntryWire.lean`). At the head a method's arguments are spelled
-through `MethodFields`, so `uint256` also has the leaf `FieldsUint`. -/
+/-! The selector word of calldata: `selectorWord` reads the first four bytes big-endian,
+`calldata_selector` is the runtime's `calldataload(0) >> 224` on a full header, and
+`selectorWord_eq_iff` compares two headers by their bytes. Also `bytes4`'s representation
+(`RepBytes4`) and `uint256`'s spelling (`SigUint`, and `FieldsUint` for a method's `MethodFields`),
+which belong with the other representations and spellings (listed for V10). -/
 
 namespace Solcore.Prove.StdLaws.Entry
 open SourceSemantics Dynamic Eval

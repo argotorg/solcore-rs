@@ -1,8 +1,9 @@
 import StdProofs.EntryDispatch
 import Solcore.Prove.Tactic.Every
 
-/-! A certified runtime's frame and its every-run revert (moved from solcore-lean's
-`Project/Entry/Observation.lean`; unchanged against the head std). -/
+/-! What a certified runtime's run shows to its caller: the runtime's frame is admitted
+(`Certificate.frame`), and a revert of the runtime on every run gives its revert data exactly
+(`Certificate.revertsExact`, `Certificate.allRevert`). -/
 
 namespace Solcore.Prove.StdLaws.Entry
 open SourceSemantics Dynamic Eval Determinism
