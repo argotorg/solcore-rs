@@ -17,6 +17,11 @@ example (a b c : Nat) : ClearLoop.env a b c =
       (⟨Sol.TestStd.std.clear.id, 0⟩, ⟨a⟩)] := rfl
 example (p : Program) : ClearLoop.context p = Clear.context2 p := rfl
 
+/-- Zero the next `n` slots, beginning at `start + i` modulo the word width. -/
+def clearFrom (start : Word) : Nat → Word → Evm.State → Evm.State
+  | 0, _, s => s
+  | n + 1, i, s => clearFrom start n (i.add (Word.ofNatModulo 1)) (Evm.sstore (start.add i) Word.zero s)
+
 private abbrev cell (x : Word) : Cell := ⟨.word, some (.word x), none⟩
 
 variable {p : Program} (ext : Sol.TestStd.program.Extends p)
@@ -62,7 +67,7 @@ theorem clearLoop_law (cells : List Cell) (s : Evm.State) (l₀ l₁ l₂ : Nat)
     solcore_step Clear at p [clearFrom, done_, cell, read_set, List.getElem?_set_ne,
       List.getElem?_set_self, atStart, atCount, g₀, g₁]
 
-/-- The fixture's `clear_law`, through the loop's law. -/
+/-- `clear`'s law, through the loop's law. -/
 theorem clear_by_loop (start count : Word) (h : Heap) :
     CallOutcome (applyFunction p Clear.instantiation [] [.word start, .word count]) h (.ok .unit)
       (clearFrom start count.val Word.zero h.evm) := by
@@ -151,10 +156,7 @@ example (h : Heap) (x : Cell) : (h.cells ++ [x])[h.cells.length]? = some x := by
   fail_if_success solcore_generalize_fresh
   solcore_frame_facts
 
-#print axioms evalLoop_induction
-#print axioms clearLoop_law
-#print axioms clear_by_loop
-#print axioms clearLoop_written
-#print axioms clear_by_written
+#solcore_check_axioms evalLoop_induction clearLoop_law clear_by_loop clearLoop_written
+  clear_by_written
 
 end Solcore.Prove.Tactic.Test.Loop

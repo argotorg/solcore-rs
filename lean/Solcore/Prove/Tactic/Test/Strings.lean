@@ -7,6 +7,41 @@ namespace Solcore.Prove.Tactic.Test.Strings
 open Fixture Frontend SourceInference SourceSemantics Dynamic Eval Determinism
 open Core (Word)
 
+section
+open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
+variable {p : Program} (ext : Sol.TestStd.program.Extends p)
+include ext
+
+@[solcore_law] theorem concatLit_law (a b : Evm.Bytes) (h : Heap) :
+    CallOutcome (applyFunction p ConcatLit.instantiation [] [.string a, .string b]) h (.ok (.string (a ++ b))) h.evm := by
+  solcore_run ConcatLit
+
+@[solcore_law] theorem strlenLit_law (bs : Evm.Bytes) (h : Heap) :
+    CallOutcome (applyFunction p StrlenLit.instantiation [] [.string bs]) h
+      (.ok (.word (Word.ofNatModulo bs.length))) h.evm := by
+  solcore_run StrlenLit
+
+@[solcore_law] theorem keccakLit_law (bs : Evm.Bytes) (h : Heap) :
+    CallOutcome (applyFunction p KeccakLit.instantiation [] [.string bs]) h (.ok (.word (Evm.hashBytes bs))) h.evm := by
+  solcore_run KeccakLit
+
+@[solcore_law] theorem keccakWordLit_law (w : Word) (h : Heap) :
+    CallOutcome (applyFunction p KeccakWordLit.instantiation [] [.word w]) h
+      (.ok (.word (Evm.hashBytes (Evm.wordBytes w)))) h.evm := by
+  solcore_run KeccakWordLit
+
+@[solcore_law] theorem invokeKeccakLit_law (bs : Evm.Bytes) (h : Heap) :
+    CallOutcome (invokeBody p (InvokeKeccakLit.body p) [] [.global ⟨KeccakLit.instantiation, []⟩, .string bs]) h
+      (.ok (.word (Evm.hashBytes bs))) h.evm := by
+  solcore_run InvokeKeccakLit
+
+@[solcore_law] theorem revertLit_law (bs : Evm.Bytes) (fits : bs.length < Core.wordModulus) (h : Heap) :
+    CallOutcome (applyFunction p RevertLit.instantiation [] [.string bs]) h
+      (.error (.fault (.halted (.revert bs)))) (Evm.StringMemory.revertState bs h.evm) := by
+  solcore_run RevertLit [fits]
+
+end
+
 solcore_prepare Sol.TestMain.main.literalPointer.definition as LiteralPointer
 solcore_prepare Sol.TestMain.main.indirectHash.definition as IndirectHash
 
@@ -78,19 +113,15 @@ theorem concat_every (h : Heap) (ok : heapOK h) :
       [.string [0xff, 0], .string [0x80]] v k → v = .string [0xff, 0, 0x80] ∧ k.evm = h.evm) ∧
     (∀ r k, ¬ BodyFaults Sol.TestStd.program (ConcatLit.body Sol.TestStd.program) [] h
       [.string [0xff, 0], .string [0x80]] r k) := by
-  have frame := function_frame Sol.TestStd.faultCatalog.bodies (functionInstance?_sound (ConcatLit.instance_eq _ (.refl _)))
+  have frame := solcore_function_frame Sol.TestStd ConcatLit
   exact (concat_returns h.evm).every rfl (fun run => invokeBody_returns_every Sol.TestStd.faultCatalog frame rfl ok run)
 
 theorem revert_noSuccess (bs : Evm.Bytes) (short : bs.length ≤ 32) (h : Heap) (ok : heapOK h) :
     ∀ v k, ¬ BodyInvokes Sol.TestStd.program (RevertLit.body Sol.TestStd.program) [] h [.string bs] v k := by
-  have frame := function_frame Sol.TestStd.faultCatalog.bodies (functionInstance?_sound (RevertLit.instance_eq _ (.refl _)))
+  have frame := solcore_function_frame Sol.TestStd RevertLit
   exact (exact_revert bs h.evm (Nat.lt_of_le_of_lt short (by decide))).noSuccess rfl
     (fun run _ _ => (body_determines Sol.TestStd.faultCatalog run frame ok rfl).safe)
 
-#print axioms hash_abc
-#print axioms indirect_hash
-#print axioms literalPointer_returns
-#print axioms concat_every
-#print axioms revert_noSuccess
+#solcore_check_axioms hash_abc indirect_hash literalPointer_returns concat_every revert_noSuccess
 
 end Solcore.Prove.Tactic.Test.Strings

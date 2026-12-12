@@ -7,6 +7,17 @@ open Fixture SourceSemantics Dynamic Eval
 open Core (Word)
 
 section
+open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
+variable {p : Program} (ext : Sol.TestStd.program.Extends p)
+include ext
+
+@[solcore_law] theorem putSlot_law (k v : Word) (h : Heap) :
+    CallOutcome (invokeBody p (PutSlot.body p) [] [slotValue k, .word v]) h (.ok .unit) (Evm.sstore k v h.evm) := by
+  solcore_run PutSlot [wrapped]
+
+end
+
+section
 variable {p : Program} (ext : Sol.TestStd.program.Extends p)
 include ext
 
@@ -25,13 +36,8 @@ theorem putAt_returns (k v : Word) (s : Evm.State) :
     Returns p (PutAt.body p) PutAt.evidence [slotValue k, .word v] s .unit (Evm.sstore k v s) := by
   solcore_run PutAt
 
-#print axioms sload_law
-#print axioms sstore_law
-#print axioms putSlot_law
-#print axioms sload_returns
-#print axioms sstore_returns
-#print axioms putSlot_returns
-#print axioms putAt_returns
+#solcore_check_axioms sload_law sstore_law putSlot_law sload_returns sstore_returns putSlot_returns
+  putAt_returns
 
 /-- A general law of `check`, whose outcome waits for its condition. -/
 @[solcore_law] theorem check_law (c : Bool) (msg : Word) (h : Heap) :
@@ -56,12 +62,9 @@ def hashedSlot (k : Word) : Word := Evm.hashBytes (Evm.wordBytes k)
 theorem hashKey (k : Word) (s : Evm.State) :
     Evm.keccak256 Word.zero (Word.ofNatModulo 32) (messageState k s) =
       .next (some (hashedSlot k)) (messageState k s) := by
-  have read : Evm.readBytes (Evm.writeWord s.memory 0 k) 0 32 = Evm.wordBytes k := by
-    unfold Evm.writeWord
-    rw [← Evm.wordBytes_length k, Evm.readBytes_writeBytes]
   change Evm.Result.next (some (Evm.hashBytes (Evm.readBytes (Evm.writeWord s.memory 0 k) 0 32)))
       { messageState k s with memorySize := max (max s.memorySize 32) 32 } = _
-  rw [read, Nat.max_assoc, Nat.max_self]
+  rw [read_messageState, Nat.max_assoc, Nat.max_self]
   rfl
 
 theorem messageState_sstore (msg k v : Word) (s : Evm.State) :
@@ -102,8 +105,6 @@ theorem writes_returns (a b : Word) (s : Evm.State) (b0 : hashedSlot a ≠ hashe
 
 end
 
-#print axioms check_law
-#print axioms slotOf_law
-#print axioms writes_returns
+#solcore_check_axioms check_law slotOf_law writes_returns
 
 end Solcore.Prove.Tactic.Test.Storage

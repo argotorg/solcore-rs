@@ -2,8 +2,9 @@ import Solcore.Prove.Tactic.Test.Fixture
 
 /-! Lambdas and closures, on the tactic tests' std.
 
-`fixtures/lambdas/lambda.sol` is the library `lambdas` (a second library `main` would not load
-beside the fixture's). The compiler refuses to call a local closure, so a closure is applied
+`fixtures/lambdas/lambda.sol` is the source, module `lambda` of the library `lambdas` (a second
+library `main` would not load beside the fixture's); `fixtures/lambdas.sol` only imports it, so that
+the compiler writes the library's document. The compiler refuses to call a local closure, so a closure is applied
 through a parameter of function type, which calls the prelude's `invoke` with the closure. The
 laws below carry a closure's own outcome through `invoke` and through `apply1`, `run0` and
 `call0`; then a body that makes a lambda and passes it runs by one `solcore_run` on its prepared
@@ -38,6 +39,11 @@ solcore_prepare Sol.Prelude.invokable0.invoke.definition as InvokeNone in Sol.Te
 /-- A cell that holds a value. -/
 local macro "cell " t:term:max v:term:max : term => `(({ type := $t, value := some $v } : Cell))
 
+/-- `closure_cases o`: after `solcore_run`, the goal is the closure's outcome `o` on both sides,
+one of them inside the caller's match on it; each case of `o` closes by `rfl`. -/
+local macro "closure_cases " o:term : tactic =>
+  `(tactic| (generalize $o = o; rcases o with _ | ⟨_ | _, _⟩ <;> rfl))
+
 variable {p : Program} (ext : Sol.TestLambda.program.Extends p)
 include ext
 
@@ -48,24 +54,21 @@ theorem invokeWord_closure (fn : Closure) (x : Word) (h : Heap) :
       (closureStep evalFunctionStatements p fn [.word x]).outcome
         ⟨h.cells ++ [cell (.function .word .word) (.closure fn), cell .word (.word x)], h.evm⟩ := by
   solcore_run InvokeWord
-  generalize (closureStep evalFunctionStatements p fn [.word x]).outcome _ = o
-  rcases o with _ | ⟨_ | _, _⟩ <;> rfl
+  closure_cases (closureStep evalFunctionStatements p fn [.word x]).outcome _
 
 theorem invokeUnit_closure (fn : Closure) (h : Heap) :
     (invokeBody p (InvokeUnit.body p) [] [.closure fn, .unit]).outcome h =
       (closureStep evalFunctionStatements p fn []).outcome
         ⟨h.cells ++ [cell (.function .unit .unit) (.closure fn), cell .unit .unit], h.evm⟩ := by
   solcore_run InvokeUnit
-  generalize (closureStep evalFunctionStatements p fn []).outcome _ = o
-  rcases o with _ | ⟨_ | _, _⟩ <;> rfl
+  closure_cases (closureStep evalFunctionStatements p fn []).outcome _
 
 theorem invokeNone_closure (fn : Closure) (h : Heap) :
     (invokeBody p (InvokeNone.body p) [] [.closure fn, .unit]).outcome h =
       (closureStep evalFunctionStatements p fn []).outcome
         ⟨h.cells ++ [cell (.function .unit .word) (.closure fn), cell .unit .unit], h.evm⟩ := by
   solcore_run InvokeNone
-  generalize (closureStep evalFunctionStatements p fn []).outcome _ = o
-  rcases o with _ | ⟨_ | _, _⟩ <;> rfl
+  closure_cases (closureStep evalFunctionStatements p fn []).outcome _
 
 theorem apply1_closure (fn : Closure) (x : Word) (h : Heap) :
     (applyFunction p Apply1.instantiation [] [.closure fn, .word x]).outcome h =
@@ -74,8 +77,7 @@ theorem apply1_closure (fn : Closure) (x : Word) (h : Heap) :
           cell (.function .word .word) (.closure fn), cell .word (.word x)], h.evm⟩ := by
   have invoked := invokeWord_closure ext
   solcore_run Apply1
-  generalize (closureStep evalFunctionStatements p fn [.word x]).outcome _ = o
-  rcases o with _ | ⟨_ | _, _⟩ <;> rfl
+  closure_cases (closureStep evalFunctionStatements p fn [.word x]).outcome _
 
 /-- `run0` falls through, so it returns unit whatever unit value the closure returns. -/
 theorem run0_closure (fn : Closure) (h : Heap) :
@@ -87,8 +89,7 @@ theorem run0_closure (fn : Closure) (h : Heap) :
       | other => other := by
   have invoked := invokeUnit_closure ext
   solcore_run Run0
-  generalize (closureStep evalFunctionStatements p fn []).outcome _ = o
-  rcases o with _ | ⟨_ | _, _⟩ <;> rfl
+  closure_cases (closureStep evalFunctionStatements p fn []).outcome _
 
 theorem call0_closure (fn : Closure) (h : Heap) :
     (applyFunction p Call0.instantiation [] [.closure fn]).outcome h =
@@ -97,8 +98,7 @@ theorem call0_closure (fn : Closure) (h : Heap) :
           cell (.function .unit .word) (.closure fn), cell .unit .unit], h.evm⟩ := by
   have invoked := invokeNone_closure ext
   solcore_run Call0
-  generalize (closureStep evalFunctionStatements p fn []).outcome _ = o
-  rcases o with _ | ⟨_ | _, _⟩ <;> rfl
+  closure_cases (closureStep evalFunctionStatements p fn []).outcome _
 
 /-! ## Bodies that make a lambda, each by one `solcore_run` -/
 
@@ -134,15 +134,7 @@ theorem aroundAdd_law (x : Word) (h : Heap) :
   have invoked := invokeWord_closure ext
   solcore_run AroundAdd [Around]
 
-#print axioms invokeWord_closure
-#print axioms invokeUnit_closure
-#print axioms invokeNone_closure
-#print axioms apply1_closure
-#print axioms run0_closure
-#print axioms call0_closure
-#print axioms addTo_law
-#print axioms storeLater_law
-#print axioms copyOnCall_law
-#print axioms aroundAdd_law
+#solcore_check_axioms invokeWord_closure invokeUnit_closure invokeNone_closure apply1_closure
+  run0_closure call0_closure addTo_law storeLater_law copyOnCall_law aroundAdd_law
 
 end Solcore.Prove.Tactic.Test.Lambda

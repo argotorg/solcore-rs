@@ -22,8 +22,6 @@ theorem sameWord_entry (a b : Word) (s : Evm.State) :
       Sol.TestStd.std.«impl#Same<word>».same.definition 0)
     rfl (by solcore_result SameWord)
 
-#print axioms sameWord_law
-#print axioms sameBox_returns
-#print axioms sameWord_entry
+#solcore_check_axioms sameWord_law sameBox_returns sameWord_entry
 
 end Solcore.Prove.Tactic.Test.Dictionary

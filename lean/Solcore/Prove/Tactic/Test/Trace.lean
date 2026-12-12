@@ -46,7 +46,6 @@ example (v : Value) (h : Heap) :
   obtain ⟨tail, rfl⟩ := Tactic.exists_tail ext
   exact unbox_law ext .word rfl v h
 
-#print axioms unbox_law
-#print axioms first_law
+#solcore_check_axioms unbox_law first_law
 
 end Solcore.Prove.Tactic.Test.Trace

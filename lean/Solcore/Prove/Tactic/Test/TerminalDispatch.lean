@@ -2,6 +2,7 @@ import Solcore.Prove.Determinism.Test.FiniteRun
 import Solcore.Prove.Load.Test.Main
 import Solcore.Prove.Tactic.Bridge
 import Solcore.Prove.Tactic.Every
+import Solcore.Prove.Tactic.Frame
 
 /-! Terminal observations at the shipped ERC20 runtime with concrete calldata and zero call value. -/
 namespace Solcore.Prove.Tactic.Test.TerminalDispatch
@@ -12,6 +13,14 @@ solcore_prepare Sol.Main.main.MiniERC20.«$solcore$dispatch$main».definition as
 
 def initial (calldata : Evm.Bytes) : Evm.State := { call := { calldata } }
 
+-- MiniERC20's fields in declaration order from slot 0: `reserved`, `owner`, `decimals`,
+-- `totalSupply`, then the mappings `balances` and `allowance`.
+private def ownerSlot := Core.Word.ofNatModulo 1
+private def decimalsSlot := Core.Word.ofNatModulo 2
+private def supplySlot := Core.Word.ofNatModulo 3
+private def balancesSlot := Core.Word.ofNatModulo 4
+private def allowanceSlot := Core.Word.ofNatModulo 5
+
 private def mappingKey (slot key : Core.Word) : Evm.Bytes := Evm.wordBytes slot ++ Evm.wordBytes key
 private def owner := Core.Word.ofNatModulo 0x123456789abcdef
 private def ownerBalance := Core.Word.ofNatModulo 0x55f295847fc33fdd01f46b30d4e77be3648cc28ef1a45b7957e07bed18ce9c62
@@ -21,14 +30,14 @@ private def callerBalance := Core.Word.ofNatModulo 0x52d75039926638d3c558b2bdefb
 
 /-- The storage slots used by run(). The kernel checks each digest against Keccak. -/
 private def keys : List Determinism.Test.Replay.HashRow :=
-  [⟨mappingKey (.ofNatModulo 4) owner, ownerBalance, by decide +kernel⟩,
-   ⟨mappingKey (.ofNatModulo 5) owner, ownerAllowances, by decide +kernel⟩,
+  [⟨mappingKey balancesSlot owner, ownerBalance, by decide +kernel⟩,
+   ⟨mappingKey allowanceSlot owner, ownerAllowances, by decide +kernel⟩,
    ⟨mappingKey ownerAllowances .zero, callerAllowance, by decide +kernel⟩,
-   ⟨mappingKey (.ofNatModulo 4) .zero, callerBalance, by decide +kernel⟩]
+   ⟨mappingKey balancesSlot .zero, callerBalance, by decide +kernel⟩]
 
 /-- Owner, decimals, total supply, the two balances and the caller's allowance. -/
 def storageWords (s : Evm.State) : List Nat :=
-  ([.ofNatModulo 1, .ofNatModulo 2, .ofNatModulo 3, ownerBalance, callerBalance, callerAllowance] :
+  ([ownerSlot, decimalsSlot, supplySlot, ownerBalance, callerBalance, callerAllowance] :
     List Core.Word).map fun slot => (s.storage slot).val
 
 private abbrev Outcome := Option (Except Stop Value × Heap)
@@ -65,7 +74,7 @@ private theorem reported (checked : observed (replay p b cd) = some (why, size, 
 local notation "p" => Sol.Main.program
 local notation "runtime" => Runtime.body Sol.Main.program
 private theorem frame : FrameAdmitted p (Runtime.body p).context (Runtime.body p).source :=
-  function_frame Sol.Main.faultCatalog.bodies (functionInstance?_sound (Runtime.instance_eq _ (.refl _)))
+  solcore_function_frame Sol.Main Runtime
 
 def missCalldata : Evm.Bytes := [1, 2, 3, 4]
 def runCalldata : Evm.Bytes := [0xc0, 0x40, 0x62, 0x26]
