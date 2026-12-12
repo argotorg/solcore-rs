@@ -2,7 +2,7 @@ import StdProofs.ABI.Guards
 
 /-! The message context, by `solcore_run`: `msgSender()` returns the caller as an `address` and
 `msgValue()` the call's value as a `uint256`, each with its `_returns` result and the `_every`
-theorem from std's entry. `callvalue` is `ABI/Guards`' `CallValue`. -/
+theorem from std's entry. `callvalue` is `ABI/Guards`' `OpCallvalue`. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
