@@ -16,7 +16,8 @@ there; this file proves the loop apart and lets the run go on past it.
   premises are reads `cells[lᵢ]? = some c` and that the indices differ: it ends with `cells`
   written in place (`cells.set l c`) followed by `freshCells`, the cells its callees appended.
   So the law holds at whatever heap the body reaches the loop with, a nest of callee cells
-  included: after `solcore_run A`, `rw [law]` rewrites the loop, its premises are closed by
+  included: after `solcore_run A` (and `solcore_generalize_fresh` when callees ran before the
+  loop), `rw [law]` rewrites the loop, its premises are closed by
   `solcore_frame_facts`, and `solcore_step A at p` runs the body to its end.
 * `evalLoop_induction` proves such a law from an invariant `Inv k h` (`k` rounds left at the heap
   `h`): each round from `Inv (k + 1)` goes on to a heap where `Inv k` holds, and the round at
@@ -344,6 +345,42 @@ elab_rules : command
         let proof := mkAppN (mkConst ``evalLoop_eq_loopRound) #[frame, condition, post, body]
         Load.addFact (ns ++ `round) (← mkForallFVars #[p, env] statement)
           (← mkLambdaFVars #[p, env] (← mkExpectedTypeHint proof statement))
+
+
+/-- The distinct `freshCells` terms in `e`, outermost first; a term inside a collected one is not
+entered (it has its own outer occurrences where the goal names it). -/
+private partial def freshTerms (e : Expr) (acc : Array Expr) : Array Expr :=
+  if e.isAppOf ``freshCells && !e.hasLooseBVars then
+    if acc.contains e then acc else acc.push e
+  else match e with
+    | .app f a => freshTerms a (freshTerms f acc)
+    | .lam _ t b _ | .forallE _ t b _ => freshTerms b (freshTerms t acc)
+    | .letE _ t v b _ => freshTerms b (freshTerms v (freshTerms t acc))
+    | .mdata _ b | .proj _ _ b => freshTerms b acc
+    | _ => acc
+
+open Lean.Elab.Tactic in
+/-- Replace each callee's cells, `freshCells call h`, in the goal by a variable. After
+`solcore_run A` the heap a loop starts at holds one such term per callee, each with the whole
+heap before it inside; a loop's law needs only that they are lists of cells, and `rw [law]`,
+its read premises and `solcore_frame_facts` then work on variables, not on those terms. It fails
+when the goal has none, or when the goal depends on what the cells are. -/
+elab "solcore_generalize_fresh" : tactic => liftMetaTactic fun g => g.withContext do
+  let target ← instantiateMVars (← g.getType)
+  let found := freshTerms target #[]
+  if found.isEmpty then throwError "solcore_generalize_fresh: no callee cells in the goal"
+  let types ← found.mapM inferType
+  let names ← found.mapM fun _ => mkFreshUserName `fresh
+  let type ← withLocalDeclsD (names.zip types |>.map fun (n, t) => (n, fun _ => pure t)) fun vars => do
+    let map : Std.HashMap Expr Expr := (found.zip vars).foldl (fun m (e, v) => m.insert e v) {}
+    let body := target.replace fun e => if e.isAppOf ``freshCells then map[e]? else none
+    mkForallFVars vars body
+  unless ← isTypeCorrect type do
+    throwError "solcore_generalize_fresh: the goal depends on what a callee's cells are"
+  let next ← mkFreshExprSyntheticOpaqueMVar type (← g.getTag)
+  g.assign (mkAppN next found)
+  let (_, g') ← next.mvarId!.introNP found.size
+  return [g']
 
 end Tactic
 end Solcore.Prove

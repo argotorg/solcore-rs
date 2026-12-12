@@ -64,16 +64,54 @@ How to use, in a body's law (as `clearSlots_law` in `Clear.lean`):
 
 ```lean
   solcore_run A                            -- stops at the loop, whatever cells it reached
+  solcore_generalize_fresh                 -- only when callees ran before the loop
   rw [loop_law ext _ _ _ _ _ start count]  -- rewrites the loop; cells and indices unify
   · solcore_step A at p [List.set]         -- runs the body on to its end
   solcore_frame_facts                      -- closes the law's reads and distinct indices
 ```
+
+When callees ran before the loop, the heap holds one `freshCells call h` per callee, each with
+the whole heap before it inside: after ten calls every premise of the loop's law is a huge term,
+and `rw` and `solcore_frame_facts` spend the heartbeats on it. `solcore_generalize_fresh` makes
+each such term a variable first; the law only needs them to be lists of cells. It fails when the
+goal has none.
+
+A state function's lemma that it keeps a field, such as `(dynArrayState true true n s).call =
+s.call`, is proved through one lemma per function it is built from, each over a variable state
+(`(storeAt s o v).call = s.call := rfl`): `unfold` the function, `split` its branches and `rw`
+by them, as `call_dynArrayState` in solcore-rs `std/proofs/StdProofs/ABI/Arrays.lean`. A
+`:= rfl` at the whole function, or at the state a run reached, makes the kernel compare whole
+states and fail by deep recursion; so did `cases` on its flags with `simp only` by the same lemmas.
 
 `Tactic/Loop.lean` is not imported by `Solcore.Prove.Tactic`; import it where a loop is proved.
 A proofs project (std's `std/proofs` included) finds solcore-lean through
 `lake-manifest.json`, which records the directory `SOLCORE_LEAN` named when the manifest was
 written: after pointing `SOLCORE_LEAN` at another checkout, change the manifest's `dir` (or
 remove the file and run `lake build -R` once), or Lake keeps building against the old one.
+
+## A body at type variables
+
+`solcore_prepare` runs a body at closed type arguments. A law for every admitted type argument
+states its body as a term over type variables (`fooBody p t`, a `solcore_data` of
+`functionBodyInstance` or `methodBodyInstance`), and `solcore_trace [facts]`
+(`Tactic/Trace.lean`, imported directly) closes its goal
+`CallOutcome (invokeBody p (fooBody p t) ev args) h result state`. It reads the body's nodes, match
+arms and binders from the body, states each lookup, each pattern's code and each static check,
+and runs the body in one `simp` with `solcore_eval`, `solcore_law` and `facts` (the definitions
+that build the arguments, such as `storageRef`). A `base.Extends p` hypothesis first takes `p` to
+`base.extend tail`.
+
+A check that reduces at the type variables is proved by reduction. One that does not, typically
+a binder or constructor at a type variable, comes from a premise: `StaticChecks (fooBody p t)`
+covers all of them; the evaluator's own statement (`extendBinders? … = some …`, its `.isSome`,
+`constructorInstantiationValid … = true`) also serves. At closed types each premise is `rfl`. A
+call in such a body needs the callee's law among `facts`.
+
+```lean
+theorem unbox_law (a : Ty) (checks : StaticChecks (unboxBody p a)) (v : Value) (h : Heap) :
+    CallOutcome (invokeBody p (unboxBody p a) [] [boxed a v]) h (.ok v) h.evm := by
+  solcore_trace [boxed]
+```
 
 ## Values and strings
 

@@ -135,6 +135,22 @@ example (cells tail : List Cell) (s : Evm.State) (a b c : Nat) (x y z : Cell) (v
       some ⟨written cells [(a, x), (b, {y with value := v})] ++ tail, s⟩ := by
   simp [read_written, write_written, getElem_written_cons, ba, bb, bc, hab, hac, hbc, getElem_of_at atC]
 
+omit ext in
+/-- After callees ran, a loop's read premise is at a heap of `freshCells` terms, each holding the
+heap before it: `solcore_generalize_fresh` makes them variables, so `solcore_frame_facts` reads
+through their lengths without entering them. -/
+example (c₁ c₂ : EvalM Unit) (h : Heap) (s : Evm.State) (x y : Cell) :
+    (h.cells ++ y :: (freshCells c₁ h ++ (freshCells c₂ ⟨h.cells ++ y :: freshCells c₁ h, s⟩ ++ [x])))[
+      h.cells.length + ((freshCells c₁ h).length +
+        (freshCells c₂ ⟨h.cells ++ y :: freshCells c₁ h, s⟩).length + 1)]? = some x := by
+  solcore_generalize_fresh
+  solcore_frame_facts
+
+omit ext in
+example (h : Heap) (x : Cell) : (h.cells ++ [x])[h.cells.length]? = some x := by
+  fail_if_success solcore_generalize_fresh
+  solcore_frame_facts
+
 #print axioms evalLoop_induction
 #print axioms clearLoop_law
 #print axioms clear_by_loop

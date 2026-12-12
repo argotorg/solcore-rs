@@ -16,7 +16,7 @@ regenerate, run the pinned compiler in `fixtures/`:
 `OUT/lambdas.sail.json` to `lambdas.sail.json` and update the hash below. -/
 
 solcore_load_project Sol.TestLambda from "fixtures/lambdas.sail.json"
-  hash "30412f2f7cc730c298b52be1c07e04ec314581156542004f5dca8dd6ddbb86d7"
+  hash "70f60bfe2fc0918c01094aecde4dc2280e81206384ad11999c78f4dc3dd9c900"
 
 namespace Solcore.Prove.Tactic.Test.Lambda
 open Fixture Frontend SourceInference SourceSemantics Dynamic Eval
