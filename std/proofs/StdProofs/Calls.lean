@@ -186,11 +186,6 @@ theorem bytes32_constructed (w : Word) :
     Value.constructed ⟨⟨Sol.Std.std.bytes32.id, 0⟩, [], [.constructor (.builtin .word)],
       .constructor (.declaration Sol.Std.std.bytes32.id)⟩ [.word w] = wrapped Sol.Std.std.bytes32.id w := rfl
 
-@[deprecated freePtr_room (since := "2026-12-12")]
-theorem ecrecover_room (s t : Evm.State) (c n : Nat) [Allocated s t c] [FreeMemory t n]
-    (room : c + 128 ≤ n) : (freePtr s).val + 128 ≤ wordModulus :=
-  freePtr_room 128 s t c n room
-
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext

@@ -25,8 +25,6 @@ open StdTypes
 
 -- The type `DynArray(t)`.
 solcore_data dynArrayTy : TypeSystem.Ty → TypeSystem.Ty := fun t => TypeSystem.Ty.nominal Sol.Std.std.DynArray.id [t]
-@[deprecated dynArrayTy (since := "2026-12-12")]
-noncomputable abbrev arrayTy : TypeSystem.Ty → TypeSystem.Ty := dynArrayTy
 -- The type `memory(DynArray(t))`.
 solcore_data memArrayTy : TypeSystem.Ty → TypeSystem.Ty := fun t =>
   TypeSystem.Ty.nominal Sol.Std.std.memory.id [dynArrayTy t]
@@ -374,7 +372,6 @@ solcore_memory_array Word at (TypeSystem.Ty.constructor (TypeSystem.TypeConstruc
 solcore_memory_array Bytes32 at (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes32.id))
   using RepBytes32.encode with RepBytes32.member
 
-
 /-! Nested arrays: the elements are memory references, `memory(DynArray(uint256))` (the arrays
 `newNestedArray` builds), `memory(string)` and `memory(bytes)`. Their types are written out, as
 the prepared bodies carry them. -/
@@ -383,8 +380,6 @@ the prepared bodies carry them. -/
 -- and `memory(bytes)`.
 solcore_data memTypedefArrayUint : TraitEvidence :=
   discharge Sol.Std.std.«impl#Typedef<memory($0),word>».signature [dynArrayTy uintTy] []
-@[deprecated RepMemoryString.member (since := "2026-12-12")]
-noncomputable abbrev memTypedefString : TraitEvidence := RepMemoryString.member
 solcore_data memTypedefBytes : TraitEvidence :=
   discharge Sol.Std.std.«impl#Typedef<memory($0),word>».signature [bytesTy] []
 

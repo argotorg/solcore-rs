@@ -144,37 +144,4 @@ solcore_derive Sol.Std.std.«impl#StorageCopy<address>».copySlot.definition as 
   | (d s : Word) => [storedAt addressTy d, storedAt addressTy s] yields (.ok .unit)
     leaving (fun σ => Evm.sstore d (σ.storage s) σ)
 
-/-! The laws' names before plan V, kept until V10. -/
-
-@[deprecated StoreTypeUint.law (since := "2026-12-12")]
-theorem storeTypeUint_law : type_of% @StoreTypeUint.law := @StoreTypeUint.law
-@[deprecated WriteUint.law (since := "2026-12-12")]
-theorem writeUint_law : type_of% @WriteUint.law := @WriteUint.law
-@[deprecated StoreUint.law (since := "2026-12-12")]
-theorem storeUint_law : type_of% @StoreUint.law := @StoreUint.law
-@[deprecated AssignUint.law (since := "2026-12-12")]
-theorem assignUint_law : type_of% @AssignUint.law := @AssignUint.law
-@[deprecated TypeLoadUint.law (since := "2026-12-12")]
-theorem typeLoadUint_law : type_of% @TypeLoadUint.law := @TypeLoadUint.law
-@[deprecated LoadUint.law (since := "2026-12-12")]
-theorem loadUint_law : type_of% @LoadUint.law := @LoadUint.law
-@[deprecated TypeLoadAddress.law (since := "2026-12-12")]
-theorem typeLoadAddress_law : type_of% @TypeLoadAddress.law := @TypeLoadAddress.law
-@[deprecated LoadAddress.law (since := "2026-12-12")]
-theorem loadAddress_law : type_of% @LoadAddress.law := @LoadAddress.law
-@[deprecated WriteBool.law (since := "2026-12-12")]
-theorem writeBool_law : type_of% @WriteBool.law := @WriteBool.law
-@[deprecated StoreBool.law (since := "2026-12-12")]
-theorem storeBool_law : type_of% @StoreBool.law := @StoreBool.law
-@[deprecated AssignBool.law (since := "2026-12-12")]
-theorem assignBool_law : type_of% @AssignBool.law := @AssignBool.law
-@[deprecated LoadBool.law (since := "2026-12-12")]
-theorem loadBool_law : type_of% @LoadBool.law := @LoadBool.law
-@[deprecated CopyWord.law (since := "2026-12-12")]
-theorem copyWord_law : type_of% @CopyWord.law := @CopyWord.law
-@[deprecated CopyUint.law (since := "2026-12-12")]
-theorem copyUint_law : type_of% @CopyUint.law := @CopyUint.law
-@[deprecated CopyAddress.law (since := "2026-12-12")]
-theorem copyAddress_law : type_of% @CopyAddress.law := @CopyAddress.law
-
 end Solcore.Prove.StdLaws

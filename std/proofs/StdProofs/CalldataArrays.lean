@@ -72,13 +72,9 @@ def calldataDecodeLaw (L : Ident) (width result third getReader : Term) : Comman
 /-- `solcore_calldata_array t => d attribs E length N decoder c as L`: a calldata `array<t>` decoded
 to `array<d>`, read by index, with the element's `ABIElementAttribs` node `E` (`E.member`,
 `E.width`), the array length node `N` (`N.ArrayLength.law`) and the element decoder's evidence `c`.
-Laws: `L.Decode.law`, `L.Get.law`, `L.Get.outside`, `L.Lookup.law`, `L.Lookup.outside`. The
-positional form `… using E, N, c as L` is the same command. -/
+Laws: `L.Decode.law`, `L.Get.law`, `L.Get.outside`, `L.Lookup.law`, `L.Lookup.outside`.-/
 syntax "solcore_calldata_array " term:max " => " term:max &" attribs " ident &" length " ident
   &" decoder " term " as " ident : command
-macro "solcore_calldata_array " t:term:max " => " d:term:max " using " E:ident ", " N:ident ", " c:term
-    " as " L:ident : command =>
-  `(solcore_calldata_array $t => $d attribs $E length $N decoder $c as $L)
 
 elab_rules : command
   | `(solcore_calldata_array $t => $d attribs $E length $N decoder $child as $L) => do
@@ -153,13 +149,9 @@ solcore_data calldataDynArray : TypeSystem.Ty → Word → Value := fun t =>
 
 /-- `solcore_calldata_dynarray t => d attribs A decoder c as L`: a calldata `DynArray<t>` decoded to a
 handle of `DynArray<d>`, with the element's `ABIAttribs` node `A` (`A.member`, `A.width`) and the
-element decoder's evidence `c`: `L.Decode.law`. The positional form `… using A, c as L` is the same
-command. -/
+element decoder's evidence `c`: `L.Decode.law`.-/
 syntax "solcore_calldata_dynarray " term:max " => " term:max &" attribs " ident &" decoder " term
   " as " ident : command
-macro "solcore_calldata_dynarray " t:term:max " => " d:term:max " using " A:ident ", " c:term
-    " as " L:ident : command =>
-  `(solcore_calldata_dynarray $t => $d attribs $A decoder $c as $L)
 
 elab_rules : command
   | `(solcore_calldata_dynarray $t => $d attribs $A decoder $child as $L) => do

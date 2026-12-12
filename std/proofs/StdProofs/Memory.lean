@@ -16,28 +16,13 @@ import StdProofs.Opcodes.Memory
 /-! Memory: the free pointer's allocations (`allocate_memory`, `allocate_zeroed_memory`,
 `zeroize_memory`, `round_up_to_mul_of_32`) and the layout of a memory array of words
 (`HoldsWords`), which the array laws of `MemoryArrays` state their results in. Each law is one
-`solcore_run` of the prepared body over the opcode laws of `OpcodesMemory` and `UnitDispatch`.
+`solcore_run` of the prepared body over the opcode laws of `Opcodes/Memory` and `UnitDispatch`.
 
 An allocation returns the free pointer and moves it up by the size; when the end wraps it panics
 with `0x41`. `zeroize_memory` copies from past the end of calldata, which reads zeros while the
-calldata is shorter than `2^256` bytes (the model's calldata is a list without that bound).
-
-`deprecatedAlias` keeps a law's old name for a command that renamed it. -/
+calldata is shorter than `2^256` bytes (the model's calldata is a list without that bound).-/
 
 namespace Solcore.Prove.StdLaws
-open Lean Elab Command in
-/-- Declare `old` as a deprecated alias of the theorem `new` (both in the current namespace): the
-name a command's law had before the command named it `N.law`. -/
-def deprecatedAlias (old new : Ident) : CommandElabM Unit := do
-  let ns ← getCurrNamespace
-  let newName := ns ++ new.getId
-  let oldName := ns ++ old.getId
-  let some info := (← getEnv).find? newName | throwErrorAt new "unknown theorem {newName}"
-  let alias : TheoremVal := { name := oldName, levelParams := info.levelParams, type := info.type,
-                              value := mkConst newName (info.levelParams.map mkLevelParam) }
-  liftCoreM <| addDecl (Declaration.thmDecl alias)
-  elabCommand (← `(attribute [deprecated $(mkIdent newName) (since := "2026-12-12")] $(mkIdent oldName)))
-
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI (grow storeAt)

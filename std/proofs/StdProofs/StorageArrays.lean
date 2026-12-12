@@ -346,15 +346,4 @@ solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),
       (.ok (uintValue (h.evm.storage (mapSlot m key)))) (hashMemory m key h.evm) := by
   solcore_run MapAddressUint.Rvalue
 
-/-! The word helpers' laws before plan V, now `WordHelpers`' registered ones; kept until V10. -/
-
-@[deprecated wordDiv_law (since := "2026-12-12")]
-theorem arrayWordDiv_law : type_of% @wordDiv_law := @wordDiv_law
-@[deprecated mulWord_law (since := "2026-12-12")]
-theorem arrayMulWord_law : type_of% @mulWord_law := @mulWord_law
-@[deprecated wordMul_law (since := "2026-12-12")]
-theorem arrayWordMul_law : type_of% @wordMul_law := @wordMul_law
-@[deprecated outOfBounds_law (since := "2026-12-12")]
-theorem arrayOutOfBounds_law : type_of% @outOfBounds_law := @outOfBounds_law
-
 end Solcore.Prove.StdLaws

@@ -210,20 +210,6 @@ solcore_signed 64
 solcore_signed 128
 solcore_signed 256
 
-/-- `Typedef.rep` of `int8`: `i8Rep_law`. -/
-@[deprecated i8Rep_law (since := "2026-12-12")]
-theorem RepInt8.law {p : Program} (ext : Sol.Std.program.Extends p) (w : Word) (h : Heap) :
-    CallOutcome (invokeBody p (I8Rep.body p) [] [i8Value w]) h (.ok (.word w)) h.evm :=
-  i8Rep_law ext w h
-
-/-- `Typedef.abs` of `int8`: `i8Abs_law`. -/
-@[deprecated i8Abs_law (since := "2026-12-12")]
-theorem int8Abs_law {p : Program} (ext : Sol.Std.program.Extends p) (w : Word) (h : Heap) :
-    CallOutcome (invokeBody p (I8Abs.body p) [] [.word w]) h
-      (guardedResult (decide (I8Clean w)) (i8Value w) dirtyInteger)
-      (guardedState (decide (I8Clean w)) dirtyInteger h.evm) :=
-  i8Abs_law ext w h
-
 /-! `int8`'s checking constructor on every run from std's entry. -/
 
 section

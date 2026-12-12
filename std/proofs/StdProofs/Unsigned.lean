@@ -35,13 +35,6 @@ open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI (storeAt)
 
-/-- `xor(a, b)` gives `a ^ b` and leaves the state: `xor_op`. -/
-@[deprecated xor_op (since := "2026-12-12")]
-theorem unsigned_xor_op {p : Program} (ext : Sol.Std.program.Extends p) (a b : Word) (h : Heap) :
-    CallOutcome (applyFunction p OpXor.instantiation [] [.word a, .word b]) h
-      (.ok (.word (a.bitXor b))) h.evm :=
-  xor_op ext a b h
-
 /-! The commands. A width `N` names its type `uintN`, its value `uNValue`, its clean-word premise
 `UNClean`, its mask and largest value `uNMax`, its add bound `UNFits`, and its preparations
 `UN…` with laws `uN…_law` (`Widths.Width`). -/

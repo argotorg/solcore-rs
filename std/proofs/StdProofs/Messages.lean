@@ -212,11 +212,4 @@ that of a state with `FreeMemory`: the message is written at the free pointer. -
       (.error (.fault (.halted (.revert bs)))) (messageState ptr bs h.evm) :=
   revertWithError_msg_law ext ptr bs h (holdsString_message room)
 
-omit ext in
-@[deprecated requireFalse_msgOnTop_law (since := "2026-12-12")]
-theorem requireFalse_message_law : type_of% @requireFalse_msgOnTop_law := @requireFalse_msgOnTop_law
-omit ext in
-@[deprecated revertWithError_msgOnTop_law (since := "2026-12-12")]
-theorem revertWithError_message_law : type_of% @revertWithError_msgOnTop_law := @revertWithError_msgOnTop_law
-
 end Solcore.Prove.StdLaws

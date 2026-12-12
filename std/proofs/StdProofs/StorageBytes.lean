@@ -271,24 +271,4 @@ elab_rules : command
 solcore_storage_short_bytes "string" at stringTy as String
 solcore_storage_short_bytes "bytes" at bytesTy as Bytes
 
-/-! The names before plan V, kept until V10: the word helpers' laws are `WordHelpers`', and
-`memref`'s at `uint256` and `bytes32` are `solcore_memory_array`'s (`MemoryArrays`). -/
-
-@[deprecated borWord_law (since := "2026-12-12")]
-theorem bytesBorWord_law : type_of% @borWord_law := @borWord_law
-@[deprecated wordBor_law (since := "2026-12-12")]
-theorem bytesBor_law : type_of% @wordBor_law := @wordBor_law
-@[deprecated memWriteUint_law (since := "2026-12-12")]
-theorem MemrefUint.Write.law : type_of% @memWriteUint_law := @memWriteUint_law
-@[deprecated memLoadUint_law (since := "2026-12-12")]
-theorem MemrefUint.Load.law : type_of% @memLoadUint_law := @memLoadUint_law
-@[deprecated memStoreUint_law (since := "2026-12-12")]
-theorem MemrefUint.Store.law : type_of% @memStoreUint_law := @memStoreUint_law
-@[deprecated memWriteBytes32_law (since := "2026-12-12")]
-theorem MemrefBytes32.Write.law : type_of% @memWriteBytes32_law := @memWriteBytes32_law
-@[deprecated memLoadBytes32_law (since := "2026-12-12")]
-theorem MemrefBytes32.Load.law : type_of% @memLoadBytes32_law := @memLoadBytes32_law
-@[deprecated memStoreBytes32_law (since := "2026-12-12")]
-theorem MemrefBytes32.Store.law : type_of% @memStoreBytes32_law := @memStoreBytes32_law
-
 end Solcore.Prove.StdLaws

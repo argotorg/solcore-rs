@@ -294,8 +294,4 @@ elab "solcore_entry_apply " cert:ident "[" row:str "]" " using " spec:ident : ta
     -- recursion limit. The plain `assumption` stays as the fallback.
     evalTactic (← `(tactic| all_goals first | with_reducible assumption | assumption))
 
-/-- The old spelling of `solcore_entry_apply`, until std's callers move. -/
-macro "solcore_dispatch " cert:ident "[" row:str "]" " using " spec:ident : tactic =>
-  `(tactic| solcore_entry_apply $cert[$row] using $spec)
-
 end Solcore.Prove.StdLaws.Entry

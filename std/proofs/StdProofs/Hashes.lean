@@ -39,9 +39,6 @@ solcore_prepare Sol.Std.std.ripemd160.definition as Ripemd160Bytes at [memBytesT
 solcore_prepare Sol.Std.std.keccak256_.definition as KeccakBytes at [memBytesTy]
   with evidenceDictionary [sizeMemBytes, ptrMemBytes]
 
-/-- `precompileCall`'s former name, kept as an alias. -/
-abbrev hashCall := @precompileCall
-
 /-- The parent after that call, from the state before `gas()`. -/
 def hashCalled (target ptr len : Word) (s : Evm.State) : Evm.State :=
   (precompileCall target ptr len s).after (advanced s)

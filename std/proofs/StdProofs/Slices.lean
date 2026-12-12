@@ -25,12 +25,9 @@ solcore_data sliceValue : TypeSystem.Ty → Value → Word → Word → Value :=
     [base, uintValue start, uintValue len]
 
 /-- `solcore_slices coll => v length lm Len lookup bm Base as L`: the slices of a collection `coll`
-of `v`. The positional form `… using lm, Len, bm, Base as L` is the same command. -/
+of `v`. -/
 syntax "solcore_slices " term:max " => " term:max &" length " term:max ident &" lookup " term:max ident
   " as " ident : command
-macro "solcore_slices " coll:term:max " => " v:term:max " using " lm:term ", " Len:ident ", " bm:term ", "
-    Base:ident " as " L:ident : command =>
-  `(solcore_slices $coll => $v length ($lm) $Len lookup ($bm) $Base as $L)
 
 elab_rules : command
   | `(solcore_slices $coll => $v length $lenMember $Len lookup $baseMember $Base as $L) => do

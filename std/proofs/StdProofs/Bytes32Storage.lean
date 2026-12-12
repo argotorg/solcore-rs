@@ -52,21 +52,4 @@ include ext
   solcore_run LoadBytes32
 end
 
-/-! The laws' names before plan V, kept until V10. -/
-
-@[deprecated Bytes32Size.law (since := "2026-12-12")]
-theorem sizeBytes32_law : type_of% @Bytes32Size.law := @Bytes32Size.law
-@[deprecated StoreTypeBytes32.law (since := "2026-12-12")]
-theorem storeTypeBytes32_law : type_of% @StoreTypeBytes32.law := @StoreTypeBytes32.law
-@[deprecated WriteBytes32.law (since := "2026-12-12")]
-theorem writeBytes32_law : type_of% @WriteBytes32.law := @WriteBytes32.law
-@[deprecated StoreBytes32.law (since := "2026-12-12")]
-theorem storeBytes32_law : type_of% @StoreBytes32.law := @StoreBytes32.law
-@[deprecated CopyBytes32.law (since := "2026-12-12")]
-theorem copyBytes32_law : type_of% @CopyBytes32.law := @CopyBytes32.law
-@[deprecated TypeLoadBytes32.law (since := "2026-12-12")]
-theorem typeLoadBytes32_law : type_of% @TypeLoadBytes32.law := @TypeLoadBytes32.law
-@[deprecated LoadBytes32.law (since := "2026-12-12")]
-theorem loadBytes32_law : type_of% @LoadBytes32.law := @LoadBytes32.law
-
 end Solcore.Prove.StdLaws

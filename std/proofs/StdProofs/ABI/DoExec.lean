@@ -10,7 +10,7 @@ arguments' `ABIAttribs` node `A` and decoder `D`, the result's node `R` and enco
 callback's `invokable` impl `sig`; `L.truncated` says it reverts with `ABIInputTruncated()` when
 calldata is shorter than the head. `solcore_abi_dispatch_dirty` adds `L.dirty` for arguments with an
 address: a dirty address reverts before the callback runs. Below, the six codecs `ABI/Selected`
-finishes. This module was `ABI/Truncated`, which still imports it. -/
+finishes. -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command

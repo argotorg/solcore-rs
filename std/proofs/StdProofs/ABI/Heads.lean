@@ -14,8 +14,7 @@ other nodes. `()`'s `headSize` is `Dispatch`'s `unitHead_law` and `bool`'s `isSt
 `bool_static_law`, so those two nodes leave out that law.
 
 `solcore_abi_word_head impl as L` gives a one-word type's `L.member`, `L.width` and `headSize` law
-`L.law` only; `Widths` uses it for the narrow integers. The `*Head` names of `uint256`, `address`,
-`bool`, `()` and the two pairs are deprecated aliases of their nodes'. -/
+`L.law` only; `Widths` uses it for the narrow integers.-/
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval
@@ -80,34 +79,5 @@ run_cmd do
 
 solcore_abi_attribs_pair AddressAttribs UintAttribs as AddressUintAttribs
 solcore_abi_attribs_pair AddressAttribs AddressUintAttribs as AddressAddressUintAttribs
-
-/-! The earlier names, kept until std's callers move. -/
-
-@[deprecated UnitAttribs.member (since := "2026-12-12")] noncomputable abbrev UnitHead.member := UnitAttribs.member
-@[deprecated UnitAttribs.width (since := "2026-12-12")] abbrev UnitHead.width := UnitAttribs.width
-@[deprecated UintAttribs.member (since := "2026-12-12")] noncomputable abbrev UintHead.member := UintAttribs.member
-@[deprecated UintAttribs.width (since := "2026-12-12")] abbrev UintHead.width := UintAttribs.width
-@[deprecated UintAttribs.Head.law (since := "2026-12-12")]
-theorem UintHead.law : type_of% @UintAttribs.Head.law := @UintAttribs.Head.law
-@[deprecated AddressAttribs.member (since := "2026-12-12")] noncomputable abbrev AddressHead.member := AddressAttribs.member
-@[deprecated AddressAttribs.width (since := "2026-12-12")] abbrev AddressHead.width := AddressAttribs.width
-@[deprecated AddressAttribs.Head.law (since := "2026-12-12")]
-theorem AddressHead.law : type_of% @AddressAttribs.Head.law := @AddressAttribs.Head.law
-@[deprecated BoolAttribs.member (since := "2026-12-12")] noncomputable abbrev BoolHead.member := BoolAttribs.member
-@[deprecated BoolAttribs.width (since := "2026-12-12")] abbrev BoolHead.width := BoolAttribs.width
-@[deprecated BoolAttribs.Head.law (since := "2026-12-12")]
-theorem BoolHead.law : type_of% @BoolAttribs.Head.law := @BoolAttribs.Head.law
-@[deprecated AddressUintAttribs.member (since := "2026-12-12")]
-noncomputable abbrev AddressUintHead.member := AddressUintAttribs.member
-@[deprecated AddressUintAttribs.width (since := "2026-12-12")]
-abbrev AddressUintHead.width := AddressUintAttribs.width
-@[deprecated AddressUintAttribs.Head.law (since := "2026-12-12")]
-theorem AddressUintHead.law : type_of% @AddressUintAttribs.Head.law := @AddressUintAttribs.Head.law
-@[deprecated AddressAddressUintAttribs.member (since := "2026-12-12")]
-noncomputable abbrev AddressAddressUintHead.member := AddressAddressUintAttribs.member
-@[deprecated AddressAddressUintAttribs.width (since := "2026-12-12")]
-abbrev AddressAddressUintHead.width := AddressAddressUintAttribs.width
-@[deprecated AddressAddressUintAttribs.Head.law (since := "2026-12-12")]
-theorem AddressAddressUintHead.law : type_of% @AddressAddressUintAttribs.Head.law := @AddressAddressUintAttribs.Head.law
 
 end Solcore.Prove.StdLaws

@@ -8,7 +8,7 @@ the memory encodings of `bytes32`, `memory(bytes)` and `empty`, `slice_` and `tr
 
 A reader's range check fails with `ABIInputTruncated()` (`truncatedSelector`), as the calldata
 reader's does; `slice_` and `truncate` past the input's size fail with `OutOfBounds()`. `mcopy`
-writes the bytes it read before writing (`copyState`, the state of `OpcodesMemory`'s `mcopy_op`).
+writes the bytes it read before writing (`copyState`, the state of `Opcodes/Memory`'s `mcopy_op`).
 Each law is one `solcore_run` of the prepared body over its callees' laws. -/
 
 namespace Solcore.Prove.StdLaws

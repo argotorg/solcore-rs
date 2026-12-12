@@ -41,12 +41,6 @@ theorem signedGt_eq (a b : Word) : a.signedGt b = decide (signedInt b < signedIn
 
 @[solcore_eval] theorem signedInt_zero : signedInt Word.zero = 0 := by decide
 
-/-- `iszero` gives `decide (v = 0)`'s flag: `iszero_eq_flagWord`. -/
-@[deprecated iszero_eq_flagWord (since := "2026-12-12")]
-theorem iszero_flagWord (v : Word) (s : Evm.State) :
-    Evm.iszero v s = flagWord (decide (v = Word.zero)) :=
-  iszero_eq_flagWord v s
-
 /-- The integers `a` and `b` hold add to one within `lo` and `hi`. -/
 abbrev SAddFits (a b lo hi : Word) : Prop :=
   signedInt lo ≤ signedInt a + signedInt b ∧ signedInt a + signedInt b ≤ signedInt hi

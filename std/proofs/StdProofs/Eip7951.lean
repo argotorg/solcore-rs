@@ -25,8 +25,6 @@ local notation "w32" => Word.ofNatModulo 32
 /-- `P256VerifyCallFailed()`. -/
 def p256CallFailed : Word := Word.ofNatModulo 0x1fb6bf04
 
-@[deprecated fiveWords (since := "2026-12-12")] abbrev p256Writes := @fiveWords
-
 /-- `fiveWords` with the scratch word at 0 cleared: the state `p256verify` calls from. -/
 def p256Input (digest r sig qx qy : Word) (s : Evm.State) : Evm.State :=
   scratchCleared (fiveWords digest r sig qx qy s)
@@ -67,11 +65,6 @@ theorem p256Called_read (digest r sig qx qy : Word) (s : Evm.State) :
     Evm.readWord (p256Called digest r sig qx qy s).memory (Word.zero : Word).val =
       p256Word digest r sig qx qy s :=
   readWord_cleared _ _
-
-@[deprecated freePtr_room (since := "2026-12-12")]
-theorem p256_room (s t : Evm.State) (c n : Nat) [Allocated s t c] [FreeMemory t n]
-    (room : c + 160 ≤ n) : (freePtr s).val + 160 ≤ wordModulus :=
-  freePtr_room 160 s t c n room
 
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)

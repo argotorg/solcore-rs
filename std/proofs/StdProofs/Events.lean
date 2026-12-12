@@ -99,10 +99,4 @@ one topic. -/
 
 end
 
-@[deprecated log0_wordAtZero (since := "2026-12-12")] theorem log0_32 : type_of% @log0_wordAtZero := @log0_wordAtZero
-@[deprecated log1_wordAtZero (since := "2026-12-12")] theorem log1_32 : type_of% @log1_wordAtZero := @log1_wordAtZero
-@[deprecated log2_wordAtZero (since := "2026-12-12")] theorem log2_32 : type_of% @log2_wordAtZero := @log2_wordAtZero
-@[deprecated log3_wordAtZero (since := "2026-12-12")] theorem log3_32 : type_of% @log3_wordAtZero := @log3_wordAtZero
-@[deprecated log4_wordAtZero (since := "2026-12-12")] theorem log4_32 : type_of% @log4_wordAtZero := @log4_wordAtZero
-
 end Solcore.Prove.StdLaws

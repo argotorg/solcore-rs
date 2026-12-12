@@ -29,7 +29,7 @@ call does: its result and final state, or its revert data.
 
 The laws ported from solcore-lean's `Solcore/Prove/Std/Laws` keep their file names
 (`Laws/X.lean` is `StdProofs/X.lean`, `Laws/ABI/X.lean` is `StdProofs/ABI/X.lean`) and their
-names, in namespace `Solcore.Prove.StdLaws`. The base layers are `Opcodes`, `Outside` and
+names, in namespace `Solcore.Prove.StdLaws`. The base layers are `Opcodes`, `Opcodes/Calls` and
 `Values`; the generic helpers (`solcore_data`, `discharge`, `evidenceDictionary`, `wrapped`,
 `storageRef`, `stringAllocation`) are solcore-lean's, in `Solcore.Prove.Tactic`. `Derive` adds the commands `solcore_derive` and
 `solcore_word_rep`. Each assembly wrapper of `std.opcodes` is prepared
@@ -77,7 +77,7 @@ The ABI family begins with `ABI` (`isStatic` at `bool` and `memory<bool>`) and `
 guards before a callback (call value, reader range; a selector's revert is `Conversion`'s
 `errorBytes` and `errorState`), the entry memory and the bounded calldata reader.
 `ABI/Encode`, `ABI/Output` and `ABI/Compose` encode one-word results and return them;
-`ABI/Decode`, `ABI/Pairs`, `ABI/Arguments`, `ABI/Wire` and `ABI/Truncated` decode flat arguments
+`ABI/Decode`, `ABI/Pairs`, `ABI/Arguments`, `ABI/Wire` and `ABI/DoExec` decode flat arguments
 from calldata (a dirty address reverts through the checking `address(w)`).
 `ABI/Selected` composes them into the four global callback codecs the public entry uses.
 

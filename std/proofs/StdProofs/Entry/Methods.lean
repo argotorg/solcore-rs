@@ -321,9 +321,3 @@ def arm (lib : Load.Loaded) (base go label : Ident) (descriptor : Expr) (m : Loa
 
 end Solcore.Prove.StdLaws.Entry
 
-namespace Solcore.Prove.Project.Entry
-@[deprecated StdLaws.Entry.adapterConstant (since := "2026-12-12")]
-abbrev adapterConstant := @StdLaws.Entry.adapterConstant
-@[deprecated StdLaws.Entry.arm (since := "2026-12-12")] abbrev arm := @StdLaws.Entry.arm
-end Solcore.Prove.Project.Entry
-

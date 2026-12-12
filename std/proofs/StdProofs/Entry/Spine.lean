@@ -80,7 +80,3 @@ def spine (lib : Load.Loaded) (base table label : Ident) (goSpec : Selected) (va
 
 end Solcore.Prove.StdLaws.Entry
 
-namespace Solcore.Prove.Project.Entry
-@[deprecated StdLaws.Entry.spine (since := "2026-12-12")] abbrev spine := @StdLaws.Entry.spine
-end Solcore.Prove.Project.Entry
-

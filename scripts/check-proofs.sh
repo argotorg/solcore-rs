@@ -175,7 +175,7 @@ PYPLANT
     fi
     grep -Eq '^PlantedEntry.lean:[0-9]+:[0-9]+: error: .*runtime entry statement' "$log" ||
         unexpected 'approve output plant did not fail at the dispatch tactic'
-    echo 'public approve output plant rejected at solcore_dispatch'
+    echo 'public approve output plant rejected at solcore_entry_apply'
 }
 
 # Make one edit to a clean input, then require a Lean error inside the named

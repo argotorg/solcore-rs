@@ -66,25 +66,4 @@ include ext
   solcore_run LoadWord
 end
 
-/-! The names before plan V, kept until V10. -/
-
-@[deprecated StoreTypeWord.law (since := "2026-12-12")]
-theorem write_law : type_of% @StoreTypeWord.law := @StoreTypeWord.law
-@[deprecated TypeLoadWord.law (since := "2026-12-12")]
-theorem read_law : type_of% @TypeLoadWord.law := @TypeLoadWord.law
-@[deprecated SlotWord.law (since := "2026-12-12")]
-theorem slot_law : type_of% @SlotWord.law := @SlotWord.law
-@[deprecated WriteWord.law (since := "2026-12-12")]
-theorem writeWord_law : type_of% @WriteWord.law := @WriteWord.law
-@[deprecated StoreWord.law (since := "2026-12-12")]
-theorem storeWord_law : type_of% @StoreWord.law := @StoreWord.law
-@[deprecated AssignWord.law (since := "2026-12-12")]
-theorem assign_law : type_of% @AssignWord.law := @AssignWord.law
-@[deprecated LoadWord.law (since := "2026-12-12")]
-theorem loadWord_law : type_of% @LoadWord.law := @LoadWord.law
-@[deprecated storage_same (since := "2026-12-12")]
-theorem sstore_slot : type_of% @storage_same := @storage_same
-@[deprecated storage_other (since := "2026-12-12")]
-theorem sstore_other : type_of% @storage_other := @storage_other
-
 end Solcore.Prove.StdLaws
