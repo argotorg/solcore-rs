@@ -57,15 +57,15 @@ theorem clearLoop_law (cells : List Cell) (s : Evm.State) (l₀ l₁ l₂ : Nat)
       rw [Nat.mod_eq_of_lt (a := 1) (by decide), Nat.mod_eq_of_lt room]
       omega
     refine ⟨_, ?_, _, ?_, _, next, rfl, target⟩
-    solcore_step Clear at p [less, cell, one, read_set, write_set, List.getElem?_set_ne,
-      List.getElem?_set_self, List.set_set, atStart, atCount, g₀, g₁]
+    solcore_step Clear in p [solcore_loop_round, less, cell, one, atStart, atCount, g₀,
+      g₁]
   case exit =>
     rintro _ ⟨i, tail, s', bound, rfl, target⟩ again
     have done_ : ¬ i < count := by change ¬ i.val < count.val; omega
     obtain rfl : i = count := Fin.ext (by omega)
     rw [← target]
-    solcore_step Clear at p [clearFrom, done_, cell, read_set, List.getElem?_set_ne,
-      List.getElem?_set_self, atStart, atCount, g₀, g₁]
+    solcore_step Clear in p [solcore_loop_round, clearFrom, done_, cell, atStart,
+      atCount, g₀, g₁]
 
 /-- `clear`'s law, through the loop's law. -/
 theorem clear_by_loop (start count : Word) (h : Heap) :
@@ -73,7 +73,7 @@ theorem clear_by_loop (start count : Word) (h : Heap) :
       (clearFrom start count.val Word.zero h.evm) := by
   solcore_run Clear
   rw [clearLoop_law ext _ _ _ _ _ start count]
-  · solcore_step Clear at p [List.set]
+  · solcore_step Clear in p [List.set]
   solcore_frame_facts
 
 /-! The same loop with its counter as a `written` list, the form for a loop that writes several
@@ -109,22 +109,22 @@ theorem clearLoop_written (cells : List Cell) (s : Evm.State) (l₀ l₁ l₂ : 
       rw [Nat.mod_eq_of_lt (a := 1) (by decide), Nat.mod_eq_of_lt room]
       omega
     refine ⟨_, ?_, _, ?_, _, next, rfl, target⟩
-    solcore_step Clear at p [less, cell, one, read_written, write_written, getElem?_written_cons,
-      ne₀, ne₁, atStart, atCount, g₀, g₁]
+    solcore_step Clear in p [solcore_loop_round, less, cell, one, ne₀, ne₁, atStart,
+      atCount, g₀, g₁]
   case exit =>
     rintro _ ⟨i, tail, s', bound, rfl, target⟩ again
     have done_ : ¬ i < count := by change ¬ i.val < count.val; omega
     obtain rfl : i = count := Fin.ext (by omega)
     rw [← target]
-    solcore_step Clear at p [clearFrom, done_, cell, read_written, getElem?_written_cons,
-      ne₀, ne₁, atStart, atCount, g₀, g₁]
+    solcore_step Clear in p [solcore_loop_round, clearFrom, done_, cell, ne₀, ne₁,
+      atStart, atCount, g₀, g₁]
 
 theorem clear_by_written (start count : Word) (h : Heap) :
     CallOutcome (applyFunction p Clear.instantiation [] [.word start, .word count]) h (.ok .unit)
       (clearFrom start count.val Word.zero h.evm) := by
   solcore_run Clear
   rw [clearLoop_written ext _ _ _ _ _ start count]
-  · solcore_step Clear at p [List.set, written]
+  · solcore_step Clear in p [List.set, written]
   solcore_frame_facts
 
 omit ext in

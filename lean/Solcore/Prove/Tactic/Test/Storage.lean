@@ -22,14 +22,14 @@ variable {p : Program} (ext : Sol.TestStd.program.Extends p)
 include ext
 
 theorem sload_returns (k : Word) (s : Evm.State) :
-    Returns p (Sload.body p) [] [.word k] s (.word (s.storage k)) s := by solcore_result Sload
+    Returns p (Sload.body p) [] [.word k] s (.word (s.storage k)) s := by solcore_project Sload
 
 theorem sstore_returns (k v : Word) (s : Evm.State) :
-    Returns p (Sstore.body p) [] [.word k, .word v] s .unit (Evm.sstore k v s) := by solcore_result Sstore
+    Returns p (Sstore.body p) [] [.word k, .word v] s .unit (Evm.sstore k v s) := by solcore_project Sstore
 
 theorem putSlot_returns (k v : Word) (s : Evm.State) :
     Returns p (PutSlot.body p) [] [slotValue k, .word v] s .unit (Evm.sstore k v s) := by
-  solcore_result PutSlot
+  solcore_project PutSlot
 
 -- Run directly on `Returns`: the generic body calls the impl method's registered law.
 theorem putAt_returns (k v : Word) (s : Evm.State) :
@@ -87,7 +87,7 @@ include ext
 @[solcore_law] theorem slotOf_law (k : Word) (h : Heap) :
     CallOutcome (applyFunction q SlotOf.instantiation [] [.word k]) h (.ok (.word (hashedSlot k)))
       (messageState k h.evm) := by
-  solcore_opcode SlotOf at 0 [storeMessage, hashKey]
+  solcore_opcode SlotOf fuel 0 [storeMessage, hashKey]
 
 theorem writes_returns (a b : Word) (s : Evm.State) (b0 : hashedSlot a ≠ hashedSlot b)
     (a1 : hashedSlot a ≠ (hashedSlot a).add (Word.ofNatModulo 1))

@@ -1,12 +1,12 @@
 import Solcore.Prove.Determinism.Test.FiniteRun
 import Solcore.Prove.Load.Test.Main
-import Solcore.Prove.Tactic.Bridge
+import Solcore.Prove.Tactic.Prepare
 import Solcore.Prove.Tactic.Every
 import Solcore.Prove.Tactic.Frame
 
 /-! Terminal observations at the shipped ERC20 runtime with concrete calldata and zero call value. -/
-namespace Solcore.Prove.Tactic.Test.TerminalDispatch
-open SourceSemantics SourceSemantics.Dynamic Eval Determinism
+namespace Solcore.Prove.Determinism.Test.TerminalDispatch
+open SourceSemantics SourceSemantics.Dynamic Eval Determinism Tactic
 private local instance : FormAdmission := .withFaults
 
 solcore_prepare Sol.Main.main.MiniERC20.«$solcore$dispatch$main».definition as Runtime
@@ -104,4 +104,4 @@ theorem run_memory : (finalHeap p runtime runCalldata).evm.memorySize = 192 ∧
 theorem run_storage : storageWords (finalHeap p runtime runCalldata).evm =
     [0x123456789abcdef, 18, 1000, 958, 42, 958] := (reported run_checked).2.2.2
 
-end Solcore.Prove.Tactic.Test.TerminalDispatch
+end Solcore.Prove.Determinism.Test.TerminalDispatch

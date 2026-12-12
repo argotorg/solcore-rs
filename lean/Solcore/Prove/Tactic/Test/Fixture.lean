@@ -90,31 +90,31 @@ include ext
 @[solcore_law] theorem eqWord_law (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p EqWord.instantiation [] [.word a, .word b]) h
       (.ok (.word (Evm.eq a b h.evm))) h.evm := by
-  solcore_opcode EqWord at 0
+  solcore_opcode EqWord fuel 0
 
 @[solcore_law] theorem ltWord_law (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p LtWord.instantiation [] [.word a, .word b]) h
       (.ok (.word (if a < b then Word.ofNatModulo 1 else Word.zero))) h.evm := by
   have lt : Evm.lt a b h.evm = if a < b then Word.ofNatModulo 1 else Word.zero := by
     unfold Evm.lt; by_cases c : a < b <;> simp [c] <;> rfl
-  solcore_opcode LtWord at 0 [lt]
+  solcore_opcode LtWord fuel 0 [lt]
 
 @[solcore_law] theorem addWord_law (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p AddWord.instantiation [] [.word a, .word b]) h (.ok (.word (a.add b))) h.evm := by
-  solcore_opcode AddWord at 0 [Evm.add]
+  solcore_opcode AddWord fuel 0 [Evm.add]
 
 @[solcore_law] theorem sload_law (k : Word) (h : Heap) :
     CallOutcome (applyFunction p Sload.instantiation [] [.word k]) h (.ok (.word (h.evm.storage k))) h.evm := by
-  solcore_opcode Sload at 0 [Evm.sload]
+  solcore_opcode Sload fuel 0 [Evm.sload]
 
 @[solcore_law] theorem sstore_law (k v : Word) (h : Heap) :
     CallOutcome (applyFunction p Sstore.instantiation [] [.word k, .word v]) h (.ok .unit) (Evm.sstore k v h.evm) := by
-  solcore_opcode (maxSteps := 100000) Sstore at 0
+  solcore_opcode (maxSteps := 100000) Sstore fuel 0
 
 @[solcore_law] theorem fail_law (msg : Word) (h : Heap) :
     CallOutcome (applyFunction p Fail.instantiation [] [.word msg]) h
       (.error (.fault (.halted (.revert (Evm.wordBytes msg))))) (messageState msg h.evm) := by
-  solcore_opcode Fail at 0 [storeMessage, revertMessage]
+  solcore_opcode Fail fuel 0 [storeMessage, revertMessage]
 
 @[solcore_law] theorem check_false (msg : Word) (h : Heap) :
     CallOutcome (applyFunction p Check.instantiation [] [.bool false, .word msg]) h

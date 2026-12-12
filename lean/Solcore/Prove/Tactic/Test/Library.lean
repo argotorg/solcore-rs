@@ -70,7 +70,7 @@ theorem InvokeWord.call (fn : GlobalFunction) (x : Value) (s : Evm.State) (post 
     CallFrom saved (invokeBody p (InvokeWord.body p) [] [.global fn, x]) s post := by
   intro cells prior
   solcore_run InvokeWord
-  solcore_obtain_call cb preserving prior as r k eqn post
+  solcore_obtain_call cb preserving prior as ⟨r, k, eqn, post⟩
   rw [eqn]
   cases r <;> exact ⟨_, _, rfl, post⟩
 
@@ -86,11 +86,11 @@ include ext
 
 theorem int8_fromInteger_returns (n : Int) (s : Evm.State) (lo : -128 ≤ n) (hi : n ≤ 127) :
     Returns p (Int8FromInteger.body p) [] [.integer n] s (wrapped Sol.TestStd.std.int8.id (Word.ofIntModulo n)) s := by
-  solcore_result Int8FromInteger
+  solcore_project Int8FromInteger
 
 theorem int8_fromInteger_reverts (n : Int) (s : Evm.State) (out : n < -128 ∨ 127 < n) :
     Reverts p (Int8FromInteger.body p) [] [.integer n] s (Evm.wordBytes (Word.ofNatModulo 0x11)) := by
-  solcore_result Int8FromInteger
+  solcore_project Int8FromInteger
 
 omit ext in
 /-- Ordinary dispatch requires a declared trait. The source judgment for literals is

@@ -26,11 +26,11 @@ theorem invoke_reverts (f : Value) (isPanic : f = .builtin ⟨.panic⟩)
     Reverts p (Invoke.body p) [] [f, .word code] s
       (SourceCorePanics.revertData (UInt8.ofNat code.val)).data.toList := by
   subst f
-  solcore_result Invoke
+  solcore_project Invoke
 
 theorem check_reverts (msg : Word) (s : Evm.State) :
     Reverts p (Check.body p) [] [.bool false, .word msg] s (Evm.wordBytes msg) := by
-  solcore_result Check
+  solcore_project Check
 
 local instance : FormAdmission := .withFaults
 

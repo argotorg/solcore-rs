@@ -20,7 +20,7 @@ theorem sameWord_entry (a b : Word) (s : Evm.State) :
     (solcore_method_frame Sol.TestStd Sol.TestStd.std.«impl#Same<word>».signature
       Sol.TestStd.std.«impl#Same<word>».same.signature Sol.TestStd.std.Same.signature
       Sol.TestStd.std.«impl#Same<word>».same.definition 0)
-    rfl (by solcore_result SameWord)
+    rfl (by solcore_project SameWord)
 
 #solcore_check_axioms sameWord_law sameBox_returns sameWord_entry
 

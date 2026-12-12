@@ -47,7 +47,7 @@ solcore_prepare Sol.TestMain.main.indirectHash.definition as IndirectHash
 
 theorem concat_returns (s : Evm.State) :
     Returns Sol.TestStd.program (ConcatLit.body Sol.TestStd.program) [] [.string [0xff, 0], .string [0x80]]
-      s (.string [0xff, 0, 0x80]) s := by solcore_result ConcatLit
+      s (.string [0xff, 0, 0x80]) s := by solcore_project ConcatLit
 
 theorem indirect_hash (bs : Evm.Bytes) (s : Evm.State) :
     Returns Sol.TestMain.program (IndirectHash.body Sol.TestMain.program) [] [.string bs] s
@@ -57,7 +57,7 @@ theorem indirect_hash (bs : Evm.Bytes) (s : Evm.State) :
 theorem hash_abc (s : Evm.State) :
     Returns Sol.TestStd.program (KeccakLit.body Sol.TestStd.program) [] [.string [97, 98, 99]] s
       (.word (Word.ofNatModulo 0x4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45)) s := by
-  solcore_result KeccakLit
+  solcore_project KeccakLit
 
 example (s : Evm.State) :
     Returns Sol.TestStd.program (KeccakWordLit.body Sol.TestStd.program) [] [.word (Word.ofNatModulo 1)] s
@@ -66,7 +66,7 @@ example (s : Evm.State) :
 
 example (s : Evm.State) :
     Returns Sol.TestStd.program (StrlenLit.body Sol.TestStd.program) [] [.string [0, 0xc3, 0xa9]] s
-      (.word (Word.ofNatModulo 3)) s := by solcore_result StrlenLit
+      (.word (Word.ofNatModulo 3)) s := by solcore_project StrlenLit
 
 private abbrev literal : Evm.Bytes := [0x41, 0, 0xc3, 0xa9]
 

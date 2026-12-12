@@ -29,7 +29,7 @@ end
 -- Projecting a registered law at the closed program, where the extension is the identity.
 example (b : Bool) (s : Evm.State) :
     Returns Sol.TestStd.program (Flip.body Sol.TestStd.program) [] [.bool b] s (.bool (!b)) s := by
-  solcore_result Flip
+  solcore_project Flip
 
 solcore_prepare Sol.TestMain.main.isSame.definition as IsSame
 
@@ -45,21 +45,21 @@ variable {p : Program} (ext : Sol.TestStd.program.Extends p)
 include ext
 
 theorem flip_returns (b : Bool) (s : Evm.State) :
-    Returns p (Flip.body p) [] [.bool b] s (.bool (!b)) s := by solcore_result Flip
+    Returns p (Flip.body p) [] [.bool b] s (.bool (!b)) s := by solcore_project Flip
 
 theorem nonzero_returns (w : Word) (s : Evm.State) :
-    Returns p (Nonzero.body p) [] [.word w] s (.bool (decide (w ≠ Word.zero))) s := by solcore_result Nonzero
+    Returns p (Nonzero.body p) [] [.word w] s (.bool (decide (w ≠ Word.zero))) s := by solcore_project Nonzero
 
 theorem both_returns (a b : Bool) (s : Evm.State) :
-    Returns p (Both.body p) [] [.bool a, .bool b] s (.bool (a && b)) s := by solcore_result Both
+    Returns p (Both.body p) [] [.bool a, .bool b] s (.bool (a && b)) s := by solcore_project Both
 
 theorem sameWord_returns (a b : Word) (s : Evm.State) :
     Returns p (SameWord.body p) [] [.word a, .word b] s (.bool (decide (Evm.eq a b s ≠ Word.zero))) s := by
-  solcore_result SameWord
+  solcore_project SameWord
 
 theorem differ_returns (a b : Word) (s : Evm.State) :
     Returns p (Differ.body p) Differ.evidence [.word a, .word b] s (.bool (!decide (Evm.eq a b s ≠ Word.zero))) s := by
-  solcore_result Differ
+  solcore_project Differ
 
 #solcore_check_axioms flip_returns nonzero_returns both_law both_returns sameWord_returns
   differ_returns isSame_returns
