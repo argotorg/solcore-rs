@@ -48,17 +48,14 @@ private def leafOf (s : String) : String :=
   | _ :: rest => ("(".intercalate rest).dropEndWhile (· == ')') |>.toString
   | [] => s
 
-syntax variantArm := " | " ident str " : " term:max " by " ident
-
-syntax "solcore_abi_decode_variant " ident " as " ident " in " ident variantArm+
-  (" using " "[" term,* "]")? : command
+syntax "solcore_abi_decode_variant " ident " as " ident " in " ident
+  (" | " ident str " : " term:max " by " ident)+ (" using " "[" term,* "]")? : command
 
 elab_rules : command
-  | `(solcore_abi_decode_variant $x:ident as $label:ident in $base:ident $arms* $[using [$facts,*]]?) => do
+  | `(solcore_abi_decode_variant $x:ident as $label:ident in $base:ident
+      $[| $cs:ident $ss:str : $ts by $ds:ident]* $[using [$facts,*]]?) => do
     let facts : Array Term := (facts.map (·.getElems)).getD #[]
-    let arms ← arms.mapM fun arm => match arm with
-      | `(variantArm| | $c:ident $s:str : $t by $d:ident) => pure (c, s.getString, t, d)
-      | _ => throwUnsupportedSyntax
+    let arms := (cs.zip (ss.map (·.getString))).zip (ts.zip ds) |>.map fun ((c, s), (t, d)) => (c, s, t, d)
     let adt := part x `id
     let adtTy ← `(TypeSystem.Ty.nominal $adt [])
     elabCommand (← `(solcore_prepare $(part x `«impl#AbiDecode».decode.definition) as $label
