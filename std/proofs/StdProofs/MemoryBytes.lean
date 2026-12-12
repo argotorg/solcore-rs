@@ -8,12 +8,14 @@ the memory encodings of `bytes32`, `memory(bytes)` and `empty`, `slice_` and `tr
 
 A reader's range check fails with `ABIInputTruncated()` (`truncatedSelector`), as the calldata
 reader's does; `slice_` and `truncate` past the input's size fail with `OutOfBounds()`. `mcopy`
-writes the bytes it read before writing (`copyState`). -/
+writes the bytes it read before writing (`copyState`, the state of `OpcodesMemory`'s `mcopy_op`).
+Each law is one `solcore_run` of the prepared body over its callees' laws. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI (grow storeAt)
+open StdTypes
 
 -- `MemoryWordReader(ptr, end)`: the next word's address and the exclusive end.
 solcore_data memoryReader : Word → Word → Value := fun ptr last =>
@@ -33,10 +35,8 @@ theorem memoryRef_fold (a b : Word) :
 -- `empty(size)`: `size` zero bytes.
 solcore_data emptyArea : Word → Value := wrapped Sol.Std.std.empty.id
 
-local notation "bytesTy" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)
 local notation "memBytes" => storageRef Sol.Std.std.memory.id bytesTy
 
-solcore_prepare Sol.Std.opcodes.mcopy.definition as MemMcopy
 solcore_prepare Sol.Std.std.strlen.definition as MemStrlen
 solcore_prepare Sol.Std.std.«impl#WordReader<MemoryWordReader>».read.definition as MemReaderRead
 solcore_prepare Sol.Std.std.«impl#WordReader<MemoryWordReader>».advance.definition as MemReaderAdvance
@@ -84,11 +84,13 @@ def copyState (s : Evm.State) (dst src n : Nat) : Evm.State :=
   else { s with memory := Evm.writeBytes s.memory dst (Evm.readBytes s.memory src n),
                 memorySize := Evm.expandedSize s.memorySize (max dst src + n) }
 
-theorem mcopy_step (dst src n : Word) (s : Evm.State) (fits : max dst.val src.val + n.val ≤ wordModulus) :
-    Evm.mcopy dst src n s = .next none (copyState s dst.val src.val n.val) := by
+/-- `mcopy_op`'s state is `copyState`. -/
+theorem written_copyState (dst src n : Word) (s : Evm.State) :
+    memoryWritten s dst.val (Evm.rangeEnd (max dst.val src.val) n.val) (Evm.readBytes s.memory src.val n.val) =
+      copyState s dst.val src.val n.val := by
   by_cases zero : n.val = 0
-  · simp [Evm.mcopy, Evm.withMemory, copyState, zero, Evm.readBytes]
-  · simp [Evm.mcopy, Evm.withMemory, copyState, zero, fits]
+  · simp [memoryWritten, copyState, Evm.rangeEnd, zero, Evm.readBytes]
+  · simp [memoryWritten, copyState, Evm.rangeEnd, zero]
 
 /-- `a ≤ ~0 - b`, std's check that `a + b` does not wrap. -/
 theorem le_maximum_sub (a b : Word) : a ≤ Word.maximum.sub b ↔ a.val + b.val < wordModulus := by
@@ -104,14 +106,11 @@ section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
 
-theorem memMcopy_law (d o n : Word) (h : Heap) final (step : Evm.mcopy d o n h.evm = .next none final) :
-    CallOutcome (applyFunction p MemMcopy.instantiation [] [.word d, .word o, .word n]) h (.ok .unit) final := by
-  solcore_opcode MemMcopy at 0 [step]
-
+/-- `mcopy_op` with its state as `copyState`. -/
 theorem memMcopy_copies (d o n : Word) (h : Heap) (fits : max d.val o.val + n.val ≤ wordModulus) :
-    CallOutcome (applyFunction p MemMcopy.instantiation [] [.word d, .word o, .word n]) h (.ok .unit)
-      (copyState h.evm d.val o.val n.val) :=
-  memMcopy_law ext d o n h _ (mcopy_step d o n h.evm fits)
+    CallOutcome (applyFunction p OpMcopy.instantiation [] [.word d, .word o, .word n]) h (.ok .unit)
+      (copyState h.evm d.val o.val n.val) := by
+  simpa only [written_copyState] using mcopy_op ext d o n h fits
 
 /-- `strlen(s)` is the length word of the string at `s`. -/
 @[solcore_law] theorem memStrlen_law (s : Word) (h : Heap) (room : s.val + 32 ≤ wordModulus) :

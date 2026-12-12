@@ -11,21 +11,37 @@ import StdProofs.StorageGeneric
 import StdProofs.Transient
 import StdProofs.PairOrder
 import StdProofs.Entry.Command
+import StdProofs.OpcodesMemory
 
 /-! Memory: the free pointer's allocations (`allocate_memory`, `allocate_zeroed_memory`,
 `zeroize_memory`, `round_up_to_mul_of_32`) and the layout of a memory array of words
-(`HoldsWords`), which the array laws of `MemoryArrays` state their results in.
+(`HoldsWords`), which the array laws of `MemoryArrays` state their results in. Each law is one
+`solcore_run` of the prepared body over the opcode laws of `OpcodesMemory` and `UnitDispatch`.
 
 An allocation returns the free pointer and moves it up by the size; when the end wraps it panics
 with `0x41`. `zeroize_memory` copies from past the end of calldata, which reads zeros while the
-calldata is shorter than `2^256` bytes (the model's calldata is a list without that bound). -/
+calldata is shorter than `2^256` bytes (the model's calldata is a list without that bound).
+
+`deprecatedAlias` keeps a law's old name for a command that renamed it. -/
 
 namespace Solcore.Prove.StdLaws
+open Lean Elab Command in
+/-- Declare `old` as a deprecated alias of the theorem `new` (both in the current namespace): the
+name a command's law had before the command named it `N.law`. -/
+def deprecatedAlias (old new : Ident) : CommandElabM Unit := do
+  let ns ← getCurrNamespace
+  let newName := ns ++ new.getId
+  let oldName := ns ++ old.getId
+  let some info := (← getEnv).find? newName | throwErrorAt new "unknown theorem {newName}"
+  let alias : TheoremVal := { name := oldName, levelParams := info.levelParams, type := info.type,
+                              value := mkConst newName (info.levelParams.map mkLevelParam) }
+  liftCoreM <| addDecl (Declaration.thmDecl alias)
+  elabCommand (← `(attribute [deprecated $(mkIdent newName) (since := "2026-12-12")] $(mkIdent oldName)))
+
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI (grow storeAt)
 
-solcore_prepare Sol.Std.opcodes.calldatacopy.definition as MemCalldataCopy
 solcore_prepare Sol.Std.std.zeroize_memory.definition as ZeroizeMemory
 solcore_prepare Sol.Std.std.round_up_to_mul_of_32.definition as RoundUp32
 solcore_prepare Sol.Std.std.allocate_memory.definition as AllocateMemory
@@ -53,33 +69,28 @@ def zeroedState (fits : Bool) (size : Word) (s : Evm.State) : Evm.State :=
   if fits then zeroFill (storeAt (grow s 96) 64 ((freePtr s).add size)) (freePtr s).val size.val
   else panicState allocationCode (grow s 96)
 
-/-- A copy from the end of calldata writes zeros. -/
-theorem calldatacopy_tail (dst size : Word) (s : Evm.State) (short : s.call.calldata.length < wordModulus)
-    (fits : dst.val + size.val ≤ wordModulus) :
-    Evm.calldatacopy dst (Evm.calldatasize s) size s = .next none (zeroFill s dst.val size.val) := by
+/-- A copy from the end of calldata writes zeros: `calldatacopy_op`'s state at the source
+`calldatasize` is `zeroFill`. -/
+theorem written_past_calldata (dst size : Word) (s : Evm.State) (short : s.call.calldata.length < wordModulus) :
+    memoryWritten s dst.val (Evm.rangeEnd dst.val size.val)
+      (copySlice s.call.calldata (Evm.calldatasize s).val size.val) = zeroFill s dst.val size.val := by
   have src : (Evm.calldatasize s).val = s.call.calldata.length := Nat.mod_eq_of_lt short
-  change Evm.withMemory dst.val size.val s (fun t => .next none { t with memory := Evm.writeBytes t.memory dst.val (((s.call.calldata.drop (Evm.calldatasize s).val).take size.val).rightpad size.val 0) }) = _
-  rw [src, List.drop_length]
+  rw [src]
   by_cases zero : size.val = 0
-  · simp [Evm.withMemory, zeroFill, zero]
-  · simp [Evm.withMemory, zeroFill, zero, fits, List.rightpad]
+  · simp [memoryWritten, zeroFill, copySlice, Evm.rangeEnd, zero, List.rightpad]
+  · simp [memoryWritten, zeroFill, copySlice, Evm.rangeEnd, zero, List.rightpad]
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
-
-theorem memCalldataCopy_law (d o n : Word) (h : Heap) final
-    (step : Evm.calldatacopy d o n h.evm = .next none final) :
-    CallOutcome (applyFunction p MemCalldataCopy.instantiation [] [.word d, .word o, .word n]) h (.ok .unit) final := by
-  solcore_opcode MemCalldataCopy at 0 [step]
 
 /-- `zeroize_memory(ptr, len)` writes `len` zeros at `ptr`. -/
 @[solcore_law] theorem zeroizeMemory_law (ptr len : Word) (h : Heap)
     (short : h.evm.call.calldata.length < wordModulus) (fits : ptr.val + len.val ≤ wordModulus) :
     CallOutcome (applyFunction p ZeroizeMemory.instantiation [] [.word ptr, .word len]) h (.ok .unit)
       (zeroFill h.evm ptr.val len.val) := by
-  have copy (cells : List Cell) := memCalldataCopy_law ext ptr (Evm.calldatasize h.evm) len ⟨cells, h.evm⟩ _
-    (calldatacopy_tail ptr len h.evm short fits)
+  have copy (cells : List Cell) := calldatacopy_op ext ptr (Evm.calldatasize h.evm) len ⟨cells, h.evm⟩ fits
+  simp only [written_past_calldata ptr len h.evm short] at copy
   solcore_run ZeroizeMemory
 
 /-- `round_up_to_mul_of_32(v)` is `(v + 31) & ~31`. -/
@@ -168,9 +179,9 @@ theorem elementAt_val (ptr i : Word) (n : Nat) (lt : i.val < n) (fits : ptr.val 
   have mul : (i.mul (Word.ofNatModulo 32)).val = 32 * i.val := by
     show (i.val * ((32 : Nat) % wordModulus)) % wordModulus = _
     rw [Nat.mod_eq_of_lt (a := 32) (by decide), Nat.mod_eq_of_lt (by omega)]; omega
-  have add : (ptr.add (Word.ofNatModulo 32)).val = ptr.val + 32 := by
-    show (ptr.val + (32 : Nat) % wordModulus) % wordModulus = _
-    rw [Nat.mod_eq_of_lt (a := 32) (by decide), Nat.mod_eq_of_lt (by omega)]
+  have add : (ptr.add (Word.ofNatModulo 32)).val = ptr.val + 32 := cursor_add_val ptr _ (by
+    show ptr.val + (32 : Nat) % wordModulus < wordModulus
+    rw [Nat.mod_eq_of_lt (a := 32) (by decide)]; omega)
   show ((ptr.add (Word.ofNatModulo 32)).val + (i.mul (Word.ofNatModulo 32)).val) % wordModulus = _
   rw [mul, add, Nat.mod_eq_of_lt (by omega)]
 
