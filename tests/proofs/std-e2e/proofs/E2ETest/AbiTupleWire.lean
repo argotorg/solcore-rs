@@ -7,7 +7,8 @@ the methods that add the words of their arguments, tuples matched, with `strlen`
 `twoResults` and `oneResult` build a `memory<string>` from a literal, and `arr` and `arrayNested`
 index a calldata array, which have no laws yet. Wire's entry: a miss reverts exactly, and every
 method and the default fallback reject payment. Seven of its rows reach their method through the
-compiler's adapter, which the certificate names; no law of an adapter's body is proved here. -/
+compiler's adapter, which the certificate names; `f`'s adapter returns and reverts as `f` does
+(`solcore_dispatch_adapter`, from `f`'s outcome at every caller's cells). -/
 namespace Solcore.Prove.E2ETest.AbiTupleWire
 open StdLaws SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
@@ -19,6 +20,7 @@ solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["aliasArg"] as AliasArg
 solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["mid"] as Mid
 solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["nested"] as Nested
 solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["staticResult"] as StaticResult
+solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "f" using F as FAdapter
 
 /-- The length word of the string at `b`. -/
 abbrev lenAt (s : Evm.State) (b : Word) : Word := Evm.readWord s.memory b.val
@@ -40,6 +42,30 @@ theorem f_reverts (x y : Word) (s : Evm.State) (over : ¬ AddFits x y) :
   intro h start
   subst s
   solcore_run F [StdLaws.checkedResult, checkedState, over]
+
+/-- `f`'s outcome at any heap, the form `FAdapter`'s law takes. -/
+theorem f_call (x y : Word) (h : Heap) (ok : AddFits x y) :
+    CallOutcome (invokeBody p (F.body p) [] [.product (uintValue x) (uintValue y)]) h
+      (.ok (uintValue (x.add y))) h.evm := by
+  solcore_run F [StdLaws.checkedResult, checkedState, ok]
+
+theorem f_call_reverts (x y : Word) (h : Heap) (over : ¬ AddFits x y) :
+    CallOutcome (invokeBody p (F.body p) [] [.product (uintValue x) (uintValue y)]) h
+      (.error (.fault (.halted (.revert (panicBytes arithmeticCode))))) (panicState arithmeticCode h.evm) := by
+  solcore_run F [StdLaws.checkedResult, checkedState, over]
+
+/-- The adapter dispatch calls for `f` takes `TupleValue((x, y))` and returns `f`'s sum. -/
+theorem fAdapter_returns (x y : Word) (s : Evm.State) (ok : AddFits x y) :
+    Returns p (FAdapter.body p) FAdapter.evidence
+      [tupleValueValue (.product uintTy uintTy) (.product (uintValue x) (uintValue y))] s (uintValue (x.add y)) s :=
+  FAdapter.returns ext _ s _ s fun cells => f_call ext x y ⟨cells, s⟩ ok
+
+/-- ... and reverts with `f`'s arithmetic panic when the sum overflows. -/
+theorem fAdapter_reverts (x y : Word) (s : Evm.State) (over : ¬ AddFits x y) :
+    Reverts p (FAdapter.body p) FAdapter.evidence
+      [tupleValueValue (.product uintTy uintTy) (.product (uintValue x) (uintValue y))] s (panicBytes arithmeticCode) :=
+  FAdapter.reverts ext _ s (.halted (.revert (panicBytes arithmeticCode))) _ (panicState arithmeticCode s) rfl
+    fun cells => f_call_reverts ext x y ⟨cells, s⟩ over
 
 theorem g_returns (a b : Word) (s : Evm.State) (room : b.val + 32 ≤ wordModulus)
     (ok : AddFits a (lenAt s b)) :
