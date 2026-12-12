@@ -4,7 +4,8 @@ import Solcore.Prove.Tactic.Run
 
 - `CallWitness call s post`: from state `s`, `call` ends with a result and heap satisfying `post`,
   whatever the incoming cells; `CallFrom saved …` asks only for cells that extend `saved`.
-- `Returns.callback`, `Reverts.callback`: a function's `Returns`/`Reverts` as a witness.
+- `Returns.callback`, `Reverts.callback`: a function's `Returns`/`Reverts` as a witness;
+  `CallWitness.map` weakens its postcondition.
 - `OutputsBytes`, `CallWitness.outputs`, `CallWitness.reverts`: a terminal witness (RETURN, revert)
   back to the entry's shapes.
 - `solcore_obtain_call w preserving prior as ⟨r, k, eqn, post⟩`: in a caller's run, find the call
@@ -26,6 +27,13 @@ theorem CallWitness.fromPrefix {call s post} (run : CallWitness call s post) (sa
 
 theorem CallFrom.all {call s post} (run : CallFrom [] call s post) : CallWitness call s post :=
   fun cells => run cells List.nil_prefix
+
+/-- A witness for a weaker postcondition (std's `ABI/Compose` uses it). -/
+theorem CallWitness.map {call s} {P Q : Except Stop Value → Heap → Prop}
+    (run : CallWitness call s P) (weaken : ∀ r k, P r k → Q r k) : CallWitness call s Q := by
+  intro cells
+  obtain ⟨r,k,eq,h⟩ := run cells
+  exact ⟨r,k,eq,weaken r k h⟩
 
 theorem Returns.callback {p body args s v t} {fn : GlobalFunction}
     (resolve : functionInstance? p fn.instantiation = some body)
