@@ -18,7 +18,7 @@ elab "check_runtime " method:ident entry:ident selector:num : command => liftTer
     let sel := mkApp (mkConst ``Core.Word.ofNatModulo) (toExpr selector.getNat)
     let packet := mkApp2 (mkConst ``callBytes) sel words
     let calldata := mkApp (mkConst ``Evm.Call.calldata) (mkApp (mkConst ``Evm.State.call) s)
-    let clean := (argv.filter (·.isAppOf ``addressValue)).map (mkApp (mkConst ``cleanAddress) ·.appArg!)
+    let clean := (argv.filter (·.isAppOf ``addressValue)).map (mkApp (mkConst ``AddressClean) ·.appArg!)
     let guards := #[← mkEq calldata packet, ← mkEq (mkApp (mkConst ``Evm.callvalue) s) (mkConst ``Core.Word.zero)] ++ clean
     let rootArgs := #[program,body,a[2]!,Load.listExpr (mkConst ``SourceSemantics.Dynamic.Value) #[],s]
     let result := a[5]!.replaceFVar s initial
@@ -47,7 +47,7 @@ check_runtime run_returns run_entry 0xc0406226
 /-- A handwritten statement also exercises dispatch with the hypotheses already introduced. -/
 theorem approve_wire_check (caller spender amount : Core.Word) (s : Evm.State)
     (calledBy : Evm.caller s = caller) (wire : s.call.calldata = callBytes ERC20.Methods.approve.word [spender, amount])
-    (zero : Evm.callvalue s = Core.Word.zero) (clean : cleanAddress spender) :
+    (zero : Evm.callvalue s = Core.Word.zero) (clean : AddressClean spender) :
     EntryOutputs Sol.Main.program (ERC20.Runtime.body Sol.Main.program) [] [] s
       (Evm.wordBytes (flagWord true)) (wordEncoded (afterApprove (entryMemory s) caller spender amount) (flagWord true)) := by
   solcore_entry_apply ERC20["approve"] using approve_returns

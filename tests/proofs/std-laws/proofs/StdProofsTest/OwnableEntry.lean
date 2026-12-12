@@ -56,7 +56,7 @@ example (s : Evm.State) (clean : AddressClean (s.storage ownerSlot))
 
 example (next : Word) (s : Evm.State) (owner : Evm.caller s = s.storage ownerSlot)
     (wire : s.call.calldata = callBytes Token.Methods.changeOwner.word [next])
-    (zero : Evm.callvalue s = Word.zero) (clean : cleanAddress next) :
+    (zero : Evm.callvalue s = Word.zero) (clean : AddressClean next) :
     AtRuntime s [] (unitEncoded (Evm.sstore ownerSlot next (entryMemory s))) :=
   changeOwner_entry next s owner wire zero clean
 
@@ -69,7 +69,7 @@ example (s : Evm.State) (clean : AddressClean (s.storage ownerSlot))
 
 example (next : Word) (s : Evm.State) (owner : Evm.caller s = s.storage ownerSlot)
     (wire : s.call.calldata = callBytes Token.Methods.changeOwner.word [next])
-    (zero : Evm.callvalue s = Word.zero) (arg : cleanAddress next) :
+    (zero : Evm.callvalue s = Word.zero) (arg : AddressClean next) :
     AtRuntime s [] (unitEncoded (Evm.sstore ownerSlot next (entryMemory s))) := by
   solcore_entry_apply Token["changeOwner"] using changeOwner_returns
 

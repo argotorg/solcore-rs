@@ -14,8 +14,8 @@ type `ty`, prepared as `L` at the calldata reader with its reader `R` (`solcore_
 `bool`'s (`ABI/Words`), `word`'s and `byte`'s (`ABI/Decoding`). `address`'s is by hand: it reverts
 through `decodedResult`, the form `FlatArgs` composes.
 
-`cleanAddress w` (`w < 2^160`) is the predicate the decoder and entry laws state;
-`cleanAddress_iff` relates it to std's own test, `Conversion`'s `AddressClean` (the shift by 160).
+`AddressClean w` (`Conversion`'s: std's own test, the shift by 160) is the predicate the decoder and
+entry laws state; `addressClean_iff` gives it as `w < 2^160`.
 
 `FlatArgs` reads a static argument list: the read position is a byte offset into the original
 calldata. -/
@@ -32,12 +32,6 @@ def FlatArgs.width : FlatArgs → Nat
   | .unit => 0
   | .uint | .address => 32
   | .pair a b => a.width + b.width
-
-def cleanAddress (w : Word) : Prop := w.val < 2^160
-
-theorem cleanAddress_iff (w : Word) : w.shiftRight (Word.ofNatModulo 160) = Word.zero ↔ cleanAddress w := by
-  rw [Word.shiftRight_of_lt_256 _ _ (by decide), Fin.ext_iff, Fin.shiftRight_val, Nat.shiftRight_eq_div_pow]
-  exact Nat.div_eq_zero_iff_lt (by decide)
 
 def wordAt (s : Evm.State) (i : Nat) : Word := Evm.calldataload (Word.ofNatModulo i) s
 
@@ -143,28 +137,28 @@ include ext
   have atWord : wordAt h.evm (ptr.val + off.val) = raw := rfl
   have atLoad : Evm.calldataload (ptr.add off) h.evm = raw := rfl
   by_cases ok : raw.val < 2^160
-  · have clean := (cleanAddress_iff raw).mpr ok
+  · have clean := (addressClean_iff raw).mpr ok
     solcore_run AddressDecode [FlatArgs.read_address, atWord, atLoad, clean, ok, decodedResult, decodedState,
       guardedResult, guardedState, AddressClean]
-  · have dirty : raw.shiftRight (Word.ofNatModulo 160) ≠ Word.zero := fun h => ok ((cleanAddress_iff raw).mp h)
+  · have dirty : raw.shiftRight (Word.ofNatModulo 160) ≠ Word.zero := fun h => ok ((addressClean_iff raw).mp h)
     solcore_run AddressDecode [FlatArgs.read_address, atWord, atLoad, dirty, ok, decodedResult, decodedState,
       guardedResult, guardedState, AddressClean, dirtyAddressSelector_bytes, selectorState, dirtyAddress]
 
 @[solcore_law] theorem AddressDecode.clean (ptr off : Word) (h : Heap)
     (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val)
-    (clean : cleanAddress (wordAt h.evm (ptr.val + off.val))) :
+    (clean : AddressClean (wordAt h.evm (ptr.val + off.val))) :
     CallOutcome (invokeBody p (AddressDecode.body p) AddressDecode.evidence [decoderValue addressTy ptr, .word off]) h
       (.ok (addressValue (wordAt h.evm (ptr.val + off.val)))) h.evm := by
-  unfold cleanAddress at clean
+  simp only [addressClean_iff] at clean
   simpa only [FlatArgs.read_address, if_pos clean, decodedResult, decodedState, Option.isSome, if_true]
     using AddressDecode.law ext ptr off h bound
 
 @[solcore_law] theorem AddressDecode.dirty (ptr off : Word) (h : Heap)
     (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val)
-    (dirty : ¬ cleanAddress (wordAt h.evm (ptr.val + off.val))) :
+    (dirty : ¬ AddressClean (wordAt h.evm (ptr.val + off.val))) :
     CallOutcome (invokeBody p (AddressDecode.body p) AddressDecode.evidence [decoderValue addressTy ptr, .word off]) h
       (selectorFault dirtyAddressSelector) (selectorState dirtyAddressSelector h.evm) := by
-  unfold cleanAddress at dirty
+  simp only [addressClean_iff] at dirty
   simpa only [FlatArgs.read_address, if_neg dirty, decodedResult, decodedState, Option.isSome, Bool.false_eq_true, if_false]
     using AddressDecode.law ext ptr off h bound
 

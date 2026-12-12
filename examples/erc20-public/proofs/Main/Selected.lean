@@ -45,7 +45,7 @@ theorem mint_selected (v : Word) (wire : s.call.calldata = callBytes (Word.ofNat
   exact unitBuffer std (OutputSpace.of_guard (by rw [mint_freePtr, entryMemory_freePtr]) (.inl rfl))
 
 theorem approve_selected (caller spender v : Word) (calledBy : Evm.caller s = caller)
-    (wire : s.call.calldata = callBytes (Word.ofNatModulo 0x095ea7b3) [spender,v]) (clean : cleanAddress spender) :
+    (wire : s.call.calldata = callBytes (Word.ofNatModulo 0x095ea7b3) [spender,v]) (clean : AddressClean spender) :
     SelectedOutput (invokeBody p (Dispatch2Bool.body p) Dispatch2Bool.evidence [args,rets,.global approveFn])
       (entryMemory s) (Evm.wordBytes one) (wordEncoded (afterApprove (entryMemory s) caller spender v) one) := by
   have std := Sol.Main.extends.trans ext
@@ -59,7 +59,7 @@ theorem approve_selected (caller spender v : Word) (calledBy : Evm.caller s = ca
 
 theorem transferFrom_holder_selected (c dst v : Word) (calledBy : Evm.caller s = c)
     (wire : s.call.calldata = callBytes (Word.ofNatModulo 0x23b872dd) [c,dst,v])
-    (cc : cleanAddress c) (cd : cleanAddress dst) (slots : balanceSlot c ≠ balanceSlot dst)
+    (cc : AddressClean c) (cd : AddressClean dst) (slots : balanceSlot c ≠ balanceSlot dst)
     (bal : SubFits (balanceOf s c) v) (room : AddFits (balanceOf s dst) v) :
     SelectedOutput (invokeBody p (Dispatch3Bool.body p) Dispatch3Bool.evidence [args,rets,.global transferFn])
       (entryMemory s) (Evm.wordBytes one) (wordEncoded (afterTransfer (entryMemory s) c dst v) one) := by
@@ -72,7 +72,7 @@ theorem transferFrom_holder_selected (c dst v : Word) (calledBy : Evm.caller s =
 
 theorem transferFrom_allowed_selected (src dst c v : Word) (calledBy : Evm.caller s = c)
     (wire : s.call.calldata = callBytes (Word.ofNatModulo 0x23b872dd) [src,dst,v])
-    (cs : cleanAddress src) (cd : cleanAddress dst) (other : src ≠ c) (slots : balanceSlot src ≠ balanceSlot dst)
+    (cs : AddressClean src) (cd : AddressClean dst) (other : src ≠ c) (slots : balanceSlot src ≠ balanceSlot dst)
     (srcKey : allowanceSlot src c ≠ balanceSlot src) (dstKey : allowanceSlot src c ≠ balanceSlot dst)
     (finite : allowanceOf s src c ≠ Word.maximum) (allowed : SubFits (allowanceOf s src c) v)
     (bal : SubFits (balanceOf s src) v) (room : AddFits (balanceOf s dst) v) :
@@ -88,7 +88,7 @@ theorem transferFrom_allowed_selected (src dst c v : Word) (calledBy : Evm.calle
 
 theorem transferFrom_insufficient_selected (src dst v : Word)
     (wire : s.call.calldata = callBytes (Word.ofNatModulo 0x23b872dd) [src,dst,v])
-    (cs : cleanAddress src) (cd : cleanAddress dst) (low : balanceOf s src < v) :
+    (cs : AddressClean src) (cd : AddressClean dst) (low : balanceOf s src < v) :
     SelectedRevert p (Dispatch3Bool.body p) Dispatch3Bool.evidence [args,rets,.global transferFn]
       (entryMemory s) (Evm.wordBytes insufficientBalance)
       (messageState insufficientBalance (hashMemory balancesSlot src (entryMemory s))) := by

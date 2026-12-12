@@ -135,7 +135,7 @@ example (ptr off : Word) (h : Heap)
     (tagHead : (ptr.add off).val + 32 ≤ (Evm.calldatasize h.evm).val)
     (tag : Evm.calldataload (ptr.add off) h.evm ≠ Word.zero)
     (bound : (ptr.add off).val + (Word.ofNatModulo 32).val + 32 ≤ (Evm.calldatasize h.evm).val)
-    (clean : cleanAddress (wordAt h.evm ((ptr.add off).val + (Word.ofNatModulo 32).val))) :
+    (clean : AddressClean (wordAt h.evm ((ptr.add off).val + (Word.ofNatModulo 32).val))) :
     CallOutcome (invokeBody p (UintAddressSumDecode.body p) UintAddressSumDecode.evidence
         [decoderValue (sumType uintTy addressTy) ptr, .word off]) h
       (.ok (inrValue uintTy addressTy (addressValue (wordAt h.evm ((ptr.add off).val + (Word.ofNatModulo 32).val))))) h.evm :=

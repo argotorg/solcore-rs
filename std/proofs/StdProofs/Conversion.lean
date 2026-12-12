@@ -66,6 +66,12 @@ abbrev AddressClean (w : Word) : Prop := w.shiftRight (Word.ofNatModulo 160) = W
 /-- The word is a `bytes4`: no bit above the low 32. -/
 abbrev Bytes4Clean (w : Word) : Prop := w.shiftRight (Word.ofNatModulo 32) = Word.zero
 
+/-- `AddressClean` as a bound: the word is below `2^160`. -/
+theorem addressClean_iff (w : Word) : AddressClean w ↔ w.val < 2^160 := by
+  rw [AddressClean, Word.shiftRight, if_pos (by decide), Fin.ext_iff, Fin.shiftRight_val,
+    Nat.shiftRight_eq_div_pow]
+  exact Nat.div_eq_zero_iff_lt (by decide)
+
 /-- The model's `CALLER` is masked to 160 bits (`Evm.caller s = address160 s.call.caller`), so
 the caller is always a clean address. -/
 theorem caller_clean (s : Evm.State) : AddressClean (Evm.caller s) := by
@@ -73,9 +79,7 @@ theorem caller_clean (s : Evm.State) : AddressClean (Evm.caller s) := by
     unfold Evm.caller Evm.address160
     simp only [Core.Word.ofNatModulo]
     exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (Nat.mod_lt _ (by decide))
-  rw [AddressClean, Word.shiftRight, if_pos (by decide), Fin.ext_iff, Fin.shiftRight_val,
-    Nat.shiftRight_eq_div_pow]
-  exact (Nat.div_eq_zero_iff_lt (by decide)).mpr bound
+  exact (addressClean_iff _).mpr bound
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)

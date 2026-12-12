@@ -12,7 +12,7 @@ include ext
 
 -- A callback can replace the free pointer and the output region. Only its final pointer bounds are used.
 example (fn : GlobalFunction) (s modified : Evm.State) (args rets : Value) (sel a v : Word)
-    (wire : s.call.calldata = callBytes sel [a,v]) (clean : cleanAddress a) (body : BodyInstance)
+    (wire : s.call.calldata = callBytes sel [a,v]) (clean : AddressClean a) (body : BodyInstance)
     (resolve : functionInstance? p fn.instantiation = some body)
     (method : Returns p body fn.evidence [addressValue a,uintValue v] s (.bool false) modified)
     (pointer : freePtr modified = Word.ofNatModulo 256) :

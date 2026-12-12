@@ -73,14 +73,14 @@ theorem Dispatch1Unit.wire (sel v : Word) (wire : s.call.calldata = callBytes se
   have forward := Forward1.call ext fn _ s _ method
   finish_dispatch Dispatch1Unit at p s UintAttribs.width wire unitEncoder using forward ext prior
 
-theorem Dispatch2Bool.wire (sel a v : Word) (wire : s.call.calldata = callBytes sel [a,v]) (ca : cleanAddress a) :
+theorem Dispatch2Bool.wire (sel a v : Word) (wire : s.call.calldata = callBytes sel [a,v]) (ca : AddressClean a) :
     Composes p (Dispatch2Bool.body p) Dispatch2Bool.evidence [args,rets] fn [addressValue a, uintValue v] s (boolEncoder p) := by
   intro saved post method cells prior
   have decoded (arg r : Value) (cs : List Cell) := ArgsAddressUint.wire ext arg r ⟨cs,s⟩ sel a v wire ca
   have forward := Forward2.call ext fn _ _ s _ method
   finish_dispatch Dispatch2Bool at p s AddressUintAttribs.width wire boolEncoder using forward ext prior
 
-theorem Dispatch3Bool.wire (sel a b v : Word) (wire : s.call.calldata = callBytes sel [a,b,v]) (ca : cleanAddress a) (cb : cleanAddress b) :
+theorem Dispatch3Bool.wire (sel a b v : Word) (wire : s.call.calldata = callBytes sel [a,b,v]) (ca : AddressClean a) (cb : AddressClean b) :
     Composes p (Dispatch3Bool.body p) Dispatch3Bool.evidence [args,rets] fn [addressValue a, addressValue b, uintValue v] s (boolEncoder p) := by
   intro saved post method cells prior
   have decoded (arg r : Value) (cs : List Cell) := ArgsAddressAddressUint.wire ext arg r ⟨cs,s⟩ sel a b v wire ca cb
@@ -93,7 +93,7 @@ theorem Dispatch0Address.wire (sel : Word) (wire : s.call.calldata = callBytes s
   have forward := Forward0Address.call ext fn s _ method
   finish_dispatch Dispatch0Address at p s UnitAttribs.width wire addressEncoder using forward ext prior
 
-theorem DispatchAddressUnit.wire (sel v : Word) (wire : s.call.calldata = callBytes sel [v]) (clean : cleanAddress v) :
+theorem DispatchAddressUnit.wire (sel v : Word) (wire : s.call.calldata = callBytes sel [v]) (clean : AddressClean v) :
     Composes p (DispatchAddressUnit.body p) DispatchAddressUnit.evidence [args,rets] fn [addressValue v] s (unitEncoder p) := by
   intro saved post method cells prior
   have decoded (arg r : Value) (cs : List Cell) := ArgsAddress.wire ext arg r ⟨cs,s⟩ sel v wire clean
