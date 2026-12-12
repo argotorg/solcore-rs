@@ -40,4 +40,36 @@ theorem rtS2_returns (v : Value) (s : Evm.State) : Returns p (RtS2.body p) [] [v
   solcore_run RtS2
 
 end
+
+section Entry
+open StdLaws.Entry
+open Core (Word wordModulus)
+
+solcore_prepare_entry Sol.Main.abi_sum_roundtrip.SumRoundtrip.contract as RtEntry
+
+local notation "main" => Sol.Main.program
+local notation "AtRuntime" => EntryRevertsExact main (RtEntry.Runtime.body main) [] []
+
+/-- A selector no row matches, without payment, reverts with the default fallback's selector. -/
+theorem fallback_zero (s : Evm.State) (fits : s.call.calldata.length < wordModulus)
+    (miss : Misses RtEntry.rows s) (zero : Evm.callvalue s = Word.zero) :
+    AtRuntime s [0x49, 0x24, 0xae, 0xf0] :=
+  RtEntry.certificate.revertsExact (.refl _) Sol.Main.faultCatalog (RtEntry.default_zero (.refl _) s fits miss zero)
+
+/-- Every method and the default fallback reject payment, for every calldata prefix. -/
+theorem nonpayable (s : Evm.State) (fits : s.call.calldata.length < wordModulus)
+    (paid : Evm.callvalue s ≠ Word.zero) : AtRuntime s [0xb5, 0x98, 0x8e, 0xa3] := by
+  apply RtEntry.certificate.allRevert (.refl _) Sol.Main.faultCatalog fits
+    (RtEntry.Fallback.rejects_value (.refl _) (enter s) paid)
+  intro row member
+  change row ∈ RtEntry.rows at member
+  simp only [RtEntry.rows, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl
+  · exact RtEntry.Methods.rtD2.rejects_value (.refl _) (enter s) paid
+  · exact RtEntry.Methods.rtD3.rejects_value (.refl _) (enter s) paid
+  · exact RtEntry.Methods.rtS3.rejects_value (.refl _) (enter s) paid
+  · exact RtEntry.Methods.rtS2.rejects_value (.refl _) (enter s) paid
+
+end Entry
+
 end Solcore.Prove.E2ETest.AbiSumRoundtrip

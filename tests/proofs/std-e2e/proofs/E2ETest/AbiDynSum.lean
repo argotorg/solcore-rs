@@ -60,4 +60,33 @@ theorem decode_blob (ptr off : Word) (h : Heap)
     MemoryBytesDecode.law (Sol.Main.extends.trans ext) (tagAt ptr off h.evm) (Word.ofNatModulo 32) ⟨cells, h.evm⟩ ok
 
 end
+
+section Entry
+open StdLaws.Entry
+
+solcore_prepare_entry Sol.Main.abi_dyn_sum.DynSumArr.contract as DynEntry
+
+local notation "main" => Sol.Main.program
+local notation "AtRuntime" => EntryRevertsExact main (DynEntry.Runtime.body main) [] []
+
+/-- A selector no row matches, without payment, reverts with the default fallback's selector. -/
+theorem fallback_zero (s : Evm.State) (fits : s.call.calldata.length < wordModulus)
+    (miss : Misses DynEntry.rows s) (zero : Evm.callvalue s = Word.zero) :
+    AtRuntime s [0x49, 0x24, 0xae, 0xf0] :=
+  DynEntry.certificate.revertsExact (.refl _) Sol.Main.faultCatalog (DynEntry.default_zero (.refl _) s fits miss zero)
+
+/-- Every method and the default fallback reject payment, for every calldata prefix. -/
+theorem nonpayable (s : Evm.State) (fits : s.call.calldata.length < wordModulus)
+    (paid : Evm.callvalue s ≠ Word.zero) : AtRuntime s [0xb5, 0x98, 0x8e, 0xa3] := by
+  apply DynEntry.certificate.allRevert (.refl _) Sol.Main.faultCatalog fits
+    (DynEntry.Fallback.rejects_value (.refl _) (enter s) paid)
+  intro row member
+  change row ∈ DynEntry.rows at member
+  simp only [DynEntry.rows, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl
+  · exact DynEntry.Methods.smallOf.rejects_value (.refl _) (enter s) paid
+  · exact DynEntry.Methods.blobOf.rejects_value (.refl _) (enter s) paid
+
+end Entry
+
 end Solcore.Prove.E2ETest.AbiDynSum
