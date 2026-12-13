@@ -77,7 +77,7 @@ local macro "precompile_hash_run " x:ident target:term:max ptr:term:max len:term
   let failed ← lemmas (common.push selector)
   let answered ← lemmas (common ++ #[← `(bytes32_constructed), ← `(show (Word.zero : Word).val = 0 from rfl)])
   `(tactic| (
-    have _call (g : Word) (h' : Heap) := staticcall_law $ext g $target $ptr $len Word.zero w32 h'
+    have _call (g : Word) (h' : Heap) := OpStaticcall.law $ext g $target $ptr $len Word.zero w32 h'
       (precompileCall_extent _ _ _ _ (by omega))
     by_cases called : ((precompileCall $target $ptr $len $s).reply (advanced $s)).word = Word.zero
     · have called' := called

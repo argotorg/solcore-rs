@@ -78,7 +78,7 @@ theorem p256verify_failed (digest r sig qx qy : Word) (h : Heap) (fits : (freePt
       nominalWord Sol.Std.std.bytes32.id qy]) h
       (p256Result digest r sig qx qy h.evm) (p256State digest r sig qx qy h.evm) := by
   solcore_mstore_laws ext at (freePtr h.evm) [0, 32, 64, 96, 128]
-  have call (g : Word) (h' : Heap) := staticcall_law ext g p256VerifyAddress (freePtr h.evm) (Word.ofNatModulo 160)
+  have call (g : Word) (h' : Heap) := OpStaticcall.law ext g p256VerifyAddress (freePtr h.evm) (Word.ofNatModulo 160)
     Word.zero w32 h' (precompileCall_extent _ _ _ _
       (by rw [show (Word.ofNatModulo 160 : Word).val = 160 from rfl]; omega))
   have read := p256Called_read digest r sig qx qy h.evm
@@ -98,7 +98,7 @@ theorem p256verify_one (digest r sig qx qy : Word) (h : Heap) (fits : (freePtr h
       nominalWord Sol.Std.std.bytes32.id qy]) h
       (p256Result digest r sig qx qy h.evm) (p256State digest r sig qx qy h.evm) := by
   solcore_mstore_laws ext at (freePtr h.evm) [0, 32, 64, 96, 128]
-  have call (g : Word) (h' : Heap) := staticcall_law ext g p256VerifyAddress (freePtr h.evm) (Word.ofNatModulo 160)
+  have call (g : Word) (h' : Heap) := OpStaticcall.law ext g p256VerifyAddress (freePtr h.evm) (Word.ofNatModulo 160)
     Word.zero w32 h' (precompileCall_extent _ _ _ _
       (by rw [show (Word.ofNatModulo 160 : Word).val = 160 from rfl]; omega))
   have read := p256Called_read digest r sig qx qy h.evm
@@ -120,7 +120,7 @@ theorem p256verify_other (digest r sig qx qy w : Word) (h : Heap) (fits : (freeP
       nominalWord Sol.Std.std.bytes32.id qy]) h
       (.ok (.bool false)) (p256After digest r sig qx qy h.evm) := by
   solcore_mstore_laws ext at (freePtr h.evm) [0, 32, 64, 96, 128]
-  have call (g : Word) (h' : Heap) := staticcall_law ext g p256VerifyAddress (freePtr h.evm) (Word.ofNatModulo 160)
+  have call (g : Word) (h' : Heap) := OpStaticcall.law ext g p256VerifyAddress (freePtr h.evm) (Word.ofNatModulo 160)
     Word.zero w32 h' (precompileCall_extent _ _ _ _
       (by rw [show (Word.ofNatModulo 160 : Word).val = 160 from rfl]; omega))
   have read := p256Called_read digest r sig qx qy h.evm

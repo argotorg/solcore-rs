@@ -91,7 +91,7 @@ example (a : Word) (h : Heap) :
 example (h : Heap) :
     CallOutcome (invokeBody p (I16Add.body p) [] [i16Value (Word.ofNatModulo 32767), i16Value (Word.ofNatModulo 1)]) h
       (.error (.fault (.halted (.revert (panicBytes arithmeticCode))))) (panicState arithmeticCode h.evm) := by
-  have run := i16Add_law ext (Word.ofNatModulo 32767) (Word.ofNatModulo 1) h
+  have run := I16Add.law ext (Word.ofNatModulo 32767) (Word.ofNatModulo 1) h
   have over : ¬ SAddFits (Word.ofNatModulo 32767) (Word.ofNatModulo 1) (signedMin 16) (signedMax 16) := by
     decide
   simpa [StdLaws.checkedResult, checkedState, over] using run
@@ -101,7 +101,7 @@ example (h : Heap) :
     CallOutcome (invokeBody p (I64ShrWord.body p) I64ShrWord.evidence
       [i64Value (Word.ofNatModulo (2 ^ 256 - 8)), .word (Word.ofNatModulo 1)]) h
       (.ok (i64Value (Word.ofNatModulo (2 ^ 256 - 4)))) h.evm := by
-  have run := i64ShrWord_law ext (Word.ofNatModulo (2 ^ 256 - 8)) (Word.ofNatModulo 1) h
+  have run := I64ShrWord.law ext (Word.ofNatModulo (2 ^ 256 - 8)) (Word.ofNatModulo 1) h
   rwa [show (Word.ofNatModulo (2 ^ 256 - 8)).shiftArithmeticRight (Word.ofNatModulo 1)
     = Word.ofNatModulo (2 ^ 256 - 4) by decide] at run
 
@@ -110,7 +110,7 @@ example (h : Heap) :
 example (k : Word) (h : Heap) (slot : h.evm.storage k = Word.ofNatModulo (2 ^ 63)) :
     CallOutcome (invokeBody p (I64Load.body p) [] [storedAt i64Ty k]) h
       (.error (.fault (.halted (.revert (errorBytes dirtyInteger))))) (errorState dirtyInteger h.evm) := by
-  have run := i64Load_law ext k h
+  have run := I64Load.law ext k h
   have dirty : ¬ I64Clean (Word.ofNatModulo (2 ^ 63)) := by decide
   simpa [guardedResult, guardedState, slot, dirty] using run
 
@@ -119,7 +119,7 @@ example (h : Heap) :
     CallOutcome (invokeBody p (I16ShlU8.body p) I16ShlU8.evidence
       [i16Value (Word.ofNatModulo 1), u8Value (Word.ofNatModulo 15)]) h
       (.ok (i16Value (Word.ofNatModulo (2 ^ 256 - 2 ^ 15)))) h.evm := by
-  have run := i16ShlU8_law ext (Word.ofNatModulo 1) (Word.ofNatModulo 15) h
+  have run := I16ShlU8.law ext (Word.ofNatModulo 1) (Word.ofNatModulo 15) h
   rwa [show (Word.ofNatModulo 1).signExtend ((Word.ofNatModulo 1).shiftLeft (Word.ofNatModulo 15))
     = Word.ofNatModulo (2 ^ 256 - 2 ^ 15) by decide] at run
 

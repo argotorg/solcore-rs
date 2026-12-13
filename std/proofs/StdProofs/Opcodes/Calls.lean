@@ -152,7 +152,7 @@ example (gas target i n o k : Word) (h : Heap) (answer : Evm.Answer)
       [.word gas, .word target, .word i, .word n, .word o, .word k]) h
       (.ok (.word answer.word))
       ((Evm.CallArgs.mk .staticcall gas target Word.zero i n o k).applyReply h.evm answer) := by
-  have law := staticcall_law ext gas target i n o k h valid
+  have law := OpStaticcall.law ext gas target i n o k h valid
   rwa [callAfter_answer _ _ _ asked response, callReply_answer _ _ _ asked response] at law
 
 theorem create_step (v i n : Word) (h : Heap) (w : Word) (final : Evm.State)

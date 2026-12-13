@@ -41,7 +41,7 @@ include ext
 example (h : Heap) :
     CallOutcome (invokeBody p (U16Mul.body p) [] [u16Value (Word.ofNatModulo 300), u16Value (Word.ofNatModulo 300)]) h
       (.error (.fault (.halted (.revert (panicBytes arithmeticCode))))) (panicState arithmeticCode h.evm) := by
-  have run := u16Mul_law ext (Word.ofNatModulo 300) (Word.ofNatModulo 300) h
+  have run := U16Mul.law ext (Word.ofNatModulo 300) (Word.ofNatModulo 300) h
   rw [show decide (MulFits (Word.ofNatModulo 300) (Word.ofNatModulo 300) u16Max) = false by decide] at run
   exact run
 
@@ -49,7 +49,7 @@ example (h : Heap) :
 example (h : Heap) :
     CallOutcome (invokeBody p (U16Mul.body p) [] [u16Value (Word.ofNatModulo 200), u16Value (Word.ofNatModulo 300)]) h
       (.ok (u16Value (Word.ofNatModulo 60000))) h.evm := by
-  have run := u16Mul_law ext (Word.ofNatModulo 200) (Word.ofNatModulo 300) h
+  have run := U16Mul.law ext (Word.ofNatModulo 200) (Word.ofNatModulo 300) h
   rw [show decide (MulFits (Word.ofNatModulo 200) (Word.ofNatModulo 300) u16Max) = true by decide,
     show (Word.ofNatModulo 200).mul (Word.ofNatModulo 300) = Word.ofNatModulo 60000 by decide] at run
   exact run
@@ -58,7 +58,7 @@ example (h : Heap) :
 example (h : Heap) :
     CallOutcome (invokeBody p (U128Add.body p) [] [u128Value u128Max, u128Value (Word.ofNatModulo 1)]) h
       (.error (.fault (.halted (.revert (panicBytes arithmeticCode))))) (panicState arithmeticCode h.evm) := by
-  have run := u128Add_law ext u128Max (Word.ofNatModulo 1) h
+  have run := U128Add.law ext u128Max (Word.ofNatModulo 1) h
   rw [show decide (U128Fits u128Max (Word.ofNatModulo 1)) = false by decide] at run
   exact run
 
@@ -69,7 +69,7 @@ example (h : Heap) :
       (.ok (u16Value (Word.ofNatModulo 512))) h.evm := by
   have shifted : ((Word.ofNatModulo 1).shiftLeft (Word.ofNatModulo 9)).bitAnd u16Max = Word.ofNatModulo 512 := by
     decide
-  have run := u16ShlU128_law ext (Word.ofNatModulo 1) (Word.ofNatModulo 9) h
+  have run := U16ShlU128.law ext (Word.ofNatModulo 1) (Word.ofNatModulo 9) h
   rw [shifted] at run
   exact run
 
@@ -77,7 +77,7 @@ example (h : Heap) :
     CallOutcome (invokeBody p (U8ShlU128.body p) U8ShlU128.evidence
       [u8Value (Word.ofNatModulo 1), u128Value (Word.ofNatModulo 9)]) h (.ok (u8Value Word.zero)) h.evm := by
   have shifted : ((Word.ofNatModulo 1).shiftLeft (Word.ofNatModulo 9)).bitAnd u8Max = Word.zero := by decide
-  have run := u8ShlU128_law ext (Word.ofNatModulo 1) (Word.ofNatModulo 9) h
+  have run := U8ShlU128.law ext (Word.ofNatModulo 1) (Word.ofNatModulo 9) h
   rw [shifted] at run
   exact run
 
@@ -85,7 +85,7 @@ example (h : Heap) :
 example (h : Heap) :
     CallOutcome (invokeBody p (U16Abs.body p) [] [.word (Word.ofNatModulo 0x10000)]) h
       (.error (.fault (.halted (.revert [0x6c, 0xc5, 0x4a, 0x63])))) (errorState dirtyInteger h.evm) := by
-  have run := u16Abs_law ext (Word.ofNatModulo 0x10000) h
+  have run := U16Abs.law ext (Word.ofNatModulo 0x10000) h
   rw [show decide (U16Clean (Word.ofNatModulo 0x10000)) = false by decide] at run
   simpa [guardedResult, guardedState] using run
 end
@@ -94,7 +94,7 @@ end
 #print axioms LtU64.law
 #print axioms NeU128.law
 #print axioms MaxU128.law
-#print axioms u64Decode_law
-#print axioms u32Store_law
-#print axioms u128ShrWord_law
+#print axioms U64Decode.law
+#print axioms U32Store.law
+#print axioms U128ShrWord.law
 end Solcore.Prove.StdProofsTest.TUnsigned

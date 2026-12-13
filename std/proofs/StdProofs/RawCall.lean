@@ -135,7 +135,7 @@ pointer for the return data. -/
       [addressValue target, uintValue value, memoryRef ptr len]) h
       (.ok (rawCallResult (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)))
       (rawCallState (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)) := by
-  have call (g : Word) (h' : Heap) := call_law ext g target value ptr len Word.zero Word.zero h' (by
+  have call (g : Word) (h' : Heap) := OpCall.law ext g target value ptr len Word.zero Word.zero h' (by
       simp [Evm.CallArgs.extent, Evm.rangeEnd, show Word.zero.val = 0 from rfl]
       split <;> omega)
   raw_call_steps (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm) h.evm
@@ -157,7 +157,7 @@ pointer for the return data. Reading the payload's length grows memory over its 
         (Evm.readWord h.evm.memory o.val) (grow (advanced h.evm) (o.val + 32))) := by
   have head : o.val + 32 ≤ wordModulus := by omega
   have start : (o.add w32).val = o.val + 32 := add_val o 32 (by omega)
-  have call (g : Word) (h' : Heap) := call_law ext g target value (o.add w32) (Evm.readWord h.evm.memory o.val)
+  have call (g : Word) (h' : Heap) := OpCall.law ext g target value (o.add w32) (Evm.readWord h.evm.memory o.val)
     Word.zero Word.zero h' (by
       simp [Evm.CallArgs.extent, Evm.rangeEnd, show Word.zero.val = 0 from rfl, start]
       split <;> omega)

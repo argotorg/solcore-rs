@@ -196,7 +196,7 @@ theorem ecrecover_fits (digest v r sig : Word) (h : Heap) (fits : (freePtr h.evm
       uintValue v, nominalWord Sol.Std.std.bytes32.id r, nominalWord Sol.Std.std.bytes32.id sig]) h
       (ecrecoverResult digest v r sig h.evm) (ecrecoverState digest v r sig h.evm) := by
   solcore_mstore_laws ext at (freePtr h.evm) [0, 32, 64, 96]
-  have call (g : Word) (h' : Heap) := staticcall_law ext g ecrecoverAddress (freePtr h.evm) (Word.ofNatModulo 128)
+  have call (g : Word) (h' : Heap) := OpStaticcall.law ext g ecrecoverAddress (freePtr h.evm) (Word.ofNatModulo 128)
     Word.zero w32 h' (precompileCall_extent _ _ _ _
       (by rw [show (Word.ofNatModulo 128 : Word).val = 128 from rfl]; omega))
   have read := ecrecoverCalled_read digest v r sig h.evm

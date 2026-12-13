@@ -44,7 +44,7 @@ example (gas target : Word) (h : Heap) :
       (.ok (.word ((Evm.CallArgs.mk .delegatecall gas target Word.zero Word.zero Word.zero Word.zero Word.zero).reply
         h.evm).word))
       ((Evm.CallArgs.mk .delegatecall gas target Word.zero Word.zero Word.zero Word.zero Word.zero).after h.evm) :=
-  delegatecall_law ext _ _ _ _ _ _ h (by simp [Evm.CallArgs.extent, Evm.rangeEnd, show (Word.zero : Word).val = 0 from rfl])
+  OpDelegatecall.law ext _ _ _ _ _ _ h (by simp [Evm.CallArgs.extent, Evm.rangeEnd, show (Word.zero : Word).val = 0 from rfl])
 
 /-- A CREATE that the outside does not get to answer, because the frame is too deep, gives zero
 and keeps the nonce. -/
