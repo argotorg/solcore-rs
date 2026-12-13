@@ -195,7 +195,6 @@ multiple of 32 with `zeroize_memory`'s CALLDATACOPY from past calldata's end. -/
 def roundUp32 (v : Word) : Word := (v.add (Word.ofNatModulo 31)).bitAnd (Word.ofNatModulo 31).bitNot
 
 solcore_prepare Sol.Std.std.encodeIntoFromBytesLike.definition as BytesLikeInto
-solcore_prepare Sol.Std.std.round_up_to_mul_of_32.definition as BytesLikeRound
 
 /-- `encodeIntoFromBytesLike src base off tail`: the new tail and state. -/
 def bytesLikeRun (src base off tail : Word) (s : Evm.State) : Word × Evm.State :=
@@ -249,7 +248,7 @@ theorem bytesLikeZero_law (d n : Word) (h : Heap) (fits : d.val + n.val ≤ word
     ((roundUp32 ((Evm.readWord h.evm.memory src.val).add (Word.ofNatModulo 32))).sub
       ((Evm.readWord h.evm.memory src.val).add (Word.ofNatModulo 32))) ⟨cells, s⟩ fz
   simp only [roundUp32] at zero
-  solcore_run BytesLikeInto [BytesLikeRound, bytesLikeRun, roundUp32]
+  solcore_run BytesLikeInto [RoundUp32, bytesLikeRun, roundUp32]
 
 end
 
