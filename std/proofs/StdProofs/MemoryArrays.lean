@@ -99,10 +99,6 @@ def memArrayNames (tag : Ident) : MemArrayNames :=
   ⟨n "Lookup", n "Write", n "Load", n "Store", n "Lidx", n "Get", n "Set", n "Length", n "RLookup", n "Ridx",
     n "Rep", n "Abs", n "AllocArray", n "NewArrayP", n "NewArray", n "LitNew", n "LitInit"⟩
 
-def memBodyOf (i : Ident) : Ident := mkIdentFrom i (i.getId ++ `body)
-def memEvidenceOf (i : Ident) : Ident := mkIdentFrom i (i.getId ++ `evidence)
-def memInstOf (i : Ident) : Ident := mkIdentFrom i (i.getId ++ `instantiation)
-
 /-- The law of an element read by index, `IndexAccess.get(arr, i)` or (`pair`) the
 `RValueIdxAccess.lookup((arr, i))` that reads as it: element `i` through `load`'s law, or
 `Panic(0x32)` at or past the length. -/
@@ -112,7 +108,7 @@ def memArrayRead (prep load : Ident) (ty enc : Term) (pair : Bool) : CommandElab
     @[solcore_law] theorem $(field prep `law) {p : Program} (ext : Sol.Std.program.Extends p) (ptr i : Word) (h : Heap)
         (fits : ptr.val + 32 * (1 + (Evm.readWord h.evm.memory ptr.val).val) ≤ wordModulus) :
         let inside := decide (i < Evm.readWord h.evm.memory ptr.val)
-        CallOutcome (invokeBody p ($(memBodyOf prep) p) $(memEvidenceOf prep) $args) h
+        CallOutcome (invokeBody p ($(field prep `body) p) $(field prep `evidence) $args) h
           (indexResult inside ($enc (Evm.readWord h.evm.memory (ptr.val + 32 + 32 * i.val))))
           (indexState inside (grow h.evm (ptr.val + 32))
             (grow (grow h.evm (ptr.val + 32)) (ptr.val + 32 + 32 * i.val + 32))) := by
@@ -141,7 +137,7 @@ def memArrayAlloc (prep : Ident) (ty : Term) (zeroed : Bool) : CommandElabM Unit
         (h : Heap) $premises:bracketedBinder* :
         let short := decide (n < arrayLimit)
         let fits := decide (AddFits (freePtr h.evm) (arraySize n))
-        CallOutcome (applyFunction p $(memInstOf prep) [] [prx, $length]) h
+        CallOutcome (applyFunction p $(field prep `instantiation) [] [prx, $length]) h
           (arrayResult short fits (memArray $ty (freePtr h.evm))) ($state short fits n h.evm) := by
       dsimp only
       by_cases short : n < arrayLimit
@@ -202,7 +198,7 @@ def memArrayRefs (tag : Ident) (ty enc : Term) : CommandElabM Unit := do
     @[solcore_law] theorem $(field N.lookup `law) {p : Program} (ext : Sol.Std.program.Extends p) (ptr i : Word) (h : Heap)
         (room : ptr.val + 32 ≤ wordModulus) :
         let inside := decide (i < Evm.readWord h.evm.memory ptr.val)
-        CallOutcome (invokeBody p ($(memBodyOf N.lookup) p) $(memEvidenceOf N.lookup) [.product (memArray $ty ptr) (uintValue i)]) h
+        CallOutcome (invokeBody p ($(field N.lookup `body) p) $(field N.lookup `evidence) [.product (memArray $ty ptr) (uintValue i)]) h
           (indexResult inside (memRef $ty (elementAt ptr i)))
           (indexState inside (grow h.evm (ptr.val + 32)) (grow h.evm (ptr.val + 32))) := by
       dsimp only
@@ -214,7 +210,7 @@ def memArrayRefs (tag : Ident) (ty enc : Term) : CommandElabM Unit := do
     /-- Writing through an element reference stores the element's word. -/
     @[solcore_law] theorem $(field N.write `law) {p : Program} (ext : Sol.Std.program.Extends p) (a v : Word) (h : Heap)
         (room : a.val + 32 ≤ wordModulus) :
-        CallOutcome (invokeBody p ($(memBodyOf N.write) p) $(memEvidenceOf N.write) [memRef $ty a, $enc v]) h
+        CallOutcome (invokeBody p ($(field N.write `body) p) $(field N.write `evidence) [memRef $ty a, $enc v]) h
           (.ok .unit) (storeAt h.evm a.val v) := by
       have store (h : Heap) := mstore_law ext a v h room
       solcore_run $(N.write):ident [memRef_constructed]))
@@ -222,14 +218,14 @@ def memArrayRefs (tag : Ident) (ty enc : Term) : CommandElabM Unit := do
     /-- Reading through an element reference loads the element's word. -/
     @[solcore_law] theorem $(field N.load `law) {p : Program} (ext : Sol.Std.program.Extends p) (a : Word) (h : Heap)
         (room : a.val + 32 ≤ wordModulus) :
-        CallOutcome (invokeBody p ($(memBodyOf N.load) p) $(memEvidenceOf N.load) [memRef $ty a]) h
+        CallOutcome (invokeBody p ($(field N.load `body) p) $(field N.load `evidence) [memRef $ty a]) h
           (.ok ($enc (Evm.readWord h.evm.memory a.val))) (grow h.evm (a.val + 32)) := by
       have load (h : Heap) := mload_law ext a h room
       solcore_run $(N.load):ident [storageRef]))
   elabCommand (← `(
     @[solcore_law] theorem $(field N.store `law) {p : Program} (ext : Sol.Std.program.Extends p) (a v : Word) (h : Heap)
         (room : a.val + 32 ≤ wordModulus) :
-        CallOutcome (invokeBody p ($(memBodyOf N.store) p) $(memEvidenceOf N.store) [memRef $ty a, $enc v]) h
+        CallOutcome (invokeBody p ($(field N.store `body) p) $(field N.store `evidence) [memRef $ty a, $enc v]) h
           (.ok .unit) (storeAt h.evm a.val v) := by
       have w (cells : List Cell) := $(field N.write `law) ext a v ⟨cells, h.evm⟩ room
       solcore_run $(N.store):ident))
@@ -237,7 +233,7 @@ def memArrayRefs (tag : Ident) (ty enc : Term) : CommandElabM Unit := do
     @[solcore_law] theorem $(field N.lidx `law) {p : Program} (ext : Sol.Std.program.Extends p) (ptr i : Word) (h : Heap)
         (room : ptr.val + 32 ≤ wordModulus) :
         let inside := decide (i < Evm.readWord h.evm.memory ptr.val)
-        CallOutcome (applyFunction p $(memInstOf N.lidx) $(memEvidenceOf N.lidx) [memArray $ty ptr, uintValue i]) h
+        CallOutcome (applyFunction p $(field N.lidx `instantiation) $(field N.lidx `evidence) [memArray $ty ptr, uintValue i]) h
           (indexResult inside (memRef $ty (elementAt ptr i)))
           (indexState inside (grow h.evm (ptr.val + 32)) (grow h.evm (ptr.val + 32))) := by
       dsimp only
@@ -253,7 +249,7 @@ def memArrayReads (tag : Ident) (ty enc : Term) : CommandElabM Unit := do
     @[solcore_law] theorem $(field N.set `law) {p : Program} (ext : Sol.Std.program.Extends p) (ptr i v : Word) (h : Heap)
         (fits : ptr.val + 32 * (1 + (Evm.readWord h.evm.memory ptr.val).val) ≤ wordModulus) :
         let inside := decide (i < Evm.readWord h.evm.memory ptr.val)
-        CallOutcome (invokeBody p ($(memBodyOf N.set) p) $(memEvidenceOf N.set) [memArray $ty ptr, uintValue i, $enc v]) h
+        CallOutcome (invokeBody p ($(field N.set `body) p) $(field N.set `evidence) [memArray $ty ptr, uintValue i, $enc v]) h
           (indexResult inside .unit)
           (indexState inside (grow h.evm (ptr.val + 32))
             (storeAt (grow h.evm (ptr.val + 32)) (ptr.val + 32 + 32 * i.val) v)) := by
@@ -271,7 +267,7 @@ def memArrayReads (tag : Ident) (ty enc : Term) : CommandElabM Unit := do
     /-- `Length.length(arr)`: the length word. -/
     @[solcore_law] theorem $(field N.length `law) {p : Program} (ext : Sol.Std.program.Extends p) (ptr : Word) (h : Heap)
         (room : ptr.val + 32 ≤ wordModulus) :
-        CallOutcome (invokeBody p ($(memBodyOf N.length) p) [] [memArray $ty ptr]) h
+        CallOutcome (invokeBody p ($(field N.length `body) p) [] [memArray $ty ptr]) h
           (.ok (uintValue (Evm.readWord h.evm.memory ptr.val))) (grow h.evm (ptr.val + 32)) := by
       have load (h : Heap) := mload_law ext ptr h room
       solcore_run $(N.length):ident))
@@ -281,7 +277,7 @@ def memArrayReads (tag : Ident) (ty enc : Term) : CommandElabM Unit := do
     @[solcore_law] theorem $(field N.ridx `law) {p : Program} (ext : Sol.Std.program.Extends p) (ptr i : Word) (h : Heap)
         (fits : ptr.val + 32 * (1 + (Evm.readWord h.evm.memory ptr.val).val) ≤ wordModulus) :
         let inside := decide (i < Evm.readWord h.evm.memory ptr.val)
-        CallOutcome (applyFunction p $(memInstOf N.ridx) $(memEvidenceOf N.ridx) [memArray $ty ptr, uintValue i]) h
+        CallOutcome (applyFunction p $(field N.ridx `instantiation) $(field N.ridx `evidence) [memArray $ty ptr, uintValue i]) h
           (indexResult inside ($enc (Evm.readWord h.evm.memory (ptr.val + 32 + 32 * i.val))))
           (indexState inside (grow h.evm (ptr.val + 32))
             (grow (grow h.evm (ptr.val + 32)) (ptr.val + 32 + 32 * i.val + 32))) := by
@@ -294,7 +290,7 @@ def memArrayAllocs (tag : Ident) (ty enc : Term) : CommandElabM Unit := do
   -- Allocation.
   elabCommand (← `(
     @[solcore_law] theorem $(field N.abs `law) {p : Program} (ext : Sol.Std.program.Extends p) (x : Word) (h : Heap) :
-        CallOutcome (invokeBody p ($(memBodyOf N.abs) p) [] [.word x]) h (.ok (memArray $ty x)) h.evm := by
+        CallOutcome (invokeBody p ($(field N.abs `body) p) [] [.word x]) h (.ok (memArray $ty x)) h.evm := by
       solcore_run $(N.abs):ident [storageRef]))
   memArrayAlloc N.alloc ty false
   memArrayAlloc N.newP ty true
@@ -304,7 +300,7 @@ def memArrayAllocs (tag : Ident) (ty enc : Term) : CommandElabM Unit := do
         (calldata : h.evm.call.calldata.length < wordModulus) :
         let short := decide (n < arrayLimit)
         let fits := decide (AddFits (freePtr h.evm) (arraySize n))
-        CallOutcome (applyFunction p $(memInstOf N.new) $(memEvidenceOf N.new) [uintValue n]) h
+        CallOutcome (applyFunction p $(field N.new `instantiation) $(field N.new `evidence) [uintValue n]) h
           (arrayResult short fits (memArray $ty (freePtr h.evm))) (newArrayState short fits n h.evm) := by
       dsimp only
       have ok' : (freePtr h.evm ≤ (freePtr h.evm).add (arraySize n)) = AddFits (freePtr h.evm) (arraySize n) := rfl
@@ -315,7 +311,7 @@ def memArrayAllocs (tag : Ident) (ty enc : Term) : CommandElabM Unit := do
     @[solcore_law] theorem $(field N.litNew `law) {p : Program} (ext : Sol.Std.program.Extends p) (n : Word) (h : Heap) :
         let short := decide (n < arrayLimit)
         let fits := decide (AddFits (freePtr h.evm) (arraySize n))
-        CallOutcome (applyFunction p $(memInstOf N.litNew) $(memEvidenceOf N.litNew) [uintValue n]) h
+        CallOutcome (applyFunction p $(field N.litNew `instantiation) $(field N.litNew `evidence) [uintValue n]) h
           (arrayResult short fits (memArray $ty (freePtr h.evm))) (dynArrayState short fits n h.evm) := by
       dsimp only
       have ok' : (freePtr h.evm ≤ (freePtr h.evm).add (arraySize n)) = AddFits (freePtr h.evm) (arraySize n) := rfl
@@ -326,7 +322,7 @@ def memArrayAllocs (tag : Ident) (ty enc : Term) : CommandElabM Unit := do
     @[solcore_law] theorem $(field N.litInit `law) {p : Program} (ext : Sol.Std.program.Extends p) (ptr i v : Word) (h : Heap)
         (fits : ptr.val + 32 * (1 + (Evm.readWord h.evm.memory ptr.val).val) ≤ wordModulus) :
         let inside := decide (i < Evm.readWord h.evm.memory ptr.val)
-        CallOutcome (applyFunction p $(memInstOf N.litInit) $(memEvidenceOf N.litInit) [memArray $ty ptr, uintValue i, $enc v]) h
+        CallOutcome (applyFunction p $(field N.litInit `instantiation) $(field N.litInit `evidence) [memArray $ty ptr, uintValue i, $enc v]) h
           (indexResult inside (memArray $ty ptr))
           (indexState inside (grow h.evm (ptr.val + 32))
             (storeAt (grow h.evm (ptr.val + 32)) (ptr.val + 32 + 32 * i.val) v)) := by
