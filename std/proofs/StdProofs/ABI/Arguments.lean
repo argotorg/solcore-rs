@@ -18,26 +18,35 @@ theorem calldataAt_constructed (ptr : Word) :
 
 open Solcore.Prove.Project.Entry (field)
 
-/-- Lift a flat decoder to the actual abi_decode function at byte four. -/
+/-- `abi_decode` at byte four over a decode node: `L.reads`, the node's outcome at the reader `4`
+and head offset `0`; for a static node also `L.law`, its read in `decodedResult` form. -/
 elab "solcore_abi_arguments " decoder:ident " as " label:ident : command => do
   let ty := field decoder `type
-  let shape := field decoder `shape
+  let read := field decoder `read
   elabCommand (← `(solcore_prepare Sol.Std.std.abi_decode.definition as $label at [calldataBytesTy, calldataReaderTy, $ty, $ty]
     with evidenceDictionary [getReaderMember, $(field decoder `member)]))
-  elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p)
-      (args reader : Value) (h : Heap) (bound : 4 + ($shape).width ≤ (Evm.calldatasize h.evm).val) :
-      let val := ($shape).read h.evm 4
+  let outcome ← `($read h.evm (Word.ofNatModulo 4) Word.zero)
+  elabCommand (← `(@[solcore_law] theorem $(field label `reads) {p : Program} (ext : Sol.Std.program.Extends p)
+      (args reader : Value) (h : Heap) (fits : $(field decoder `fits) h.evm (Word.ofNatModulo 4) Word.zero) :
       CallOutcome (applyFunction p $(field label `instantiation) $(field label `evidence)
-        [calldataAt (Word.ofNatModulo 4), args, reader]) h (decodedResult val) (decodedState val h.evm) := by
-    dsimp only
-    have inner (cells : List Cell) := $(field decoder `model) ext (Word.ofNatModulo 4) Word.zero ⟨cells,h.evm⟩ bound
-    dsimp only at inner
-    change ∀ cells, CallOutcome _ (Heap.mk cells h.evm) (decodedResult (($shape).read h.evm 4))
-      (decodedState (($shape).read h.evm 4) h.evm) at inner
+        [calldataAt (Word.ofNatModulo 4), args, reader]) h ($outcome).1 ($outcome).2 := by
+    have inner (cells : List Cell) := $(field decoder `reads) ext (Word.ofNatModulo 4) Word.zero ⟨cells, h.evm⟩ fits
     simp only [decoderValue, calldataReader, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at inner
-    cases result : ($shape).read h.evm 4 <;>
-      simp only [result, decodedResult, decodedState, Option.isSome, Bool.false_eq_true, if_false, if_true] at inner <;>
-      solcore_run $label:ident [calldataAt, decodedResult, decodedState]))
+    rcases e : $outcome with ⟨_ | x, t⟩
+    · first
+      | decode_never_fails e
+      | simp only [e] at inner
+        solcore_run $label:ident [calldataAt]
+    · simp only [e] at inner
+      solcore_run $label:ident [calldataAt]))
+  if ← hasPart decoder `shape then
+    let shape := field decoder `shape
+    elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p)
+        (args reader : Value) (h : Heap) (bound : 4 + ($shape).width ≤ (Evm.calldatasize h.evm).val) :
+        let val := ($shape).read h.evm 4
+        CallOutcome (applyFunction p $(field label `instantiation) $(field label `evidence)
+          [calldataAt (Word.ofNatModulo 4), args, reader]) h (decodedResult val) (decodedState val h.evm) :=
+      $(field label `reads) ext args reader h bound))
 
 solcore_abi_arguments UintDecode as ArgsUint
 solcore_abi_arguments AddressDecode as ArgsAddress

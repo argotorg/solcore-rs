@@ -12,7 +12,8 @@ decode (`solcore_calldata_dynarray`), each at an element type with its `ABIEleme
 `ABIAttribs` node and its element decoder's evidence.
 
 A decode follows the head's offset to the length word and checks the elements against calldata
-(`checkArrayHead`); its handle is the length word's offset. A read by index decodes the element on
+(`checkArrayHead`); its handle is the length word's offset, and it is a decode node (`ABI/Decode`:
+`L.Decode.read`, `L.Decode.reads`). A read by index decodes the element on
 demand: its law takes the element decoder's outcome as a premise, so it holds at any element whose
 decode is proved; an index at or past the length panics with `0x32`. -/
 
@@ -71,6 +72,27 @@ def calldataDecodeLaw (L : Ident) (width result third getReader extTy : Term) : 
     have g (cells : List Cell) := $(field L `GetReader.law) ext $getReader ⟨cells,h.evm⟩
     solcore_run $(field L `Decode):ident [reader_constructed]))
 
+/-- A calldata array's decode as a decode node (`ABI/Decode`): `L.Decode.type`, `L.Decode.member`
+(its evidence `member`), and `L.Decode.read`, `L.Decode.fits`, `L.Decode.reads` from
+`L.Decode.law`: the handle `result` at the length word, the state unchanged. -/
+def calldataDecodeRead (L : Ident) (result member width extTy : Term) : CommandElabM Unit := do
+  let D := field L `Decode
+  let cds ← `((Evm.calldatasize s).val)
+  let off ← `(Evm.calldataload (p0.add head) s)
+  elabCommand (← `(solcore_data $(field D `type) : TypeSystem.Ty := $(field L `decoderType)))
+  elabCommand (← `(solcore_data $(field D `member) : TraitEvidence := $member))
+  elabCommand (← `(noncomputable def $(field D `read) : DecodeRead := fun s p0 head =>
+    (.ok ($result (p0.add $off)), s)))
+  elabCommand (← `(def $(field D `fits) : Evm.State → Word → Word → Prop := fun s p0 head =>
+    p0.val + head.val + 32 ≤ $cds ∧ p0.val + ($off).val + 32 ≤ $cds ∧
+      HeadFits (Evm.calldataload (p0.add $off) s) $width ∧
+      ((p0.add $off).add (Word.ofNatModulo 32)).val + ((Evm.calldataload (p0.add $off) s).mul $width).val ≤ $cds))
+  elabCommand (← `(@[solcore_law] theorem $(field D `reads) {p : Program} (ext : $extTy) (p0 head : Word) (h : Heap)
+      (fits : $(field D `fits) h.evm p0 head) :
+      CallOutcome (invokeBody p ($(field D `body) p) $(field D `evidence) [decoderValue $(field D `type) p0, .word head]) h
+        ($(field D `read) h.evm p0 head).1 ($(field D `read) h.evm p0 head).2 :=
+    $(field D `law) ext p0 head h fits.1 fits.2.1 fits.2.2.1 fits.2.2.2))
+
 /-- `solcore_calldata_array t => d attribs E length N decoder c as L`: a calldata `array<t>` decoded
 to `array<d>`, read by index, with the element's `ABIElementAttribs` node `E` (`E.member`,
 `E.width`), the array length node `N` (`N.ArrayLength.law`) and the element decoder's evidence `c`.
@@ -110,6 +132,10 @@ elab_rules : command
       as $(part L `Lookup) $[in $base]? at [$t, $d, uintTy] with evidenceDictionary [$(part E `member), $(part L `elemMember), RepUint.member]))
     calldataDecodeLaw L (field E `width) (← `(calldataArray $d)) (field L `Reader.advance)
       (← `(p0.add (Evm.calldataload (p0.add head) h.evm))) extTy
+    calldataDecodeRead L (← `(calldataArray $d))
+      (← `(implEvidence
+        Sol.Std.std.«impl#ABIDecode<ABIDecoder(calldata(array($0)),CalldataWordReader),calldata(array($1))>».signature
+        [$t, $d] [$(part E `member), $(part L `elemMember)])) (field E `width) extTy
     -- `N`'s laws state the extension of the program `N` was prepared in, which `ext` gives.
     elabCommand (← `(@[solcore_law] theorem $(part L `Get.law) {p : Program} (ext : $extTy)
         (ptr i : Word) (h : Heap) (v : Value) (s : Evm.State) :
@@ -177,6 +203,10 @@ elab_rules : command
       as $(part L `Decode) at [$t, $d] with evidenceDictionary [$child, $(part A `member)]))
     calldataDecodeLaw L (field A `width) (← `(calldataDynArray $d)) (mkIdent ``reader_advance) (← `(p0))
       (← `(Sol.Std.program.Extends p))
+    calldataDecodeRead L (← `(calldataDynArray $d))
+      (← `(implEvidence
+        Sol.Std.std.«impl#ABIDecode<ABIDecoder(calldata(DynArray($0)),CalldataWordReader),calldata(DynArray($1))>».signature
+        [$t, $d] [$child, $(part A `member)])) (field A `width) (← `(Sol.Std.program.Extends p))
 
 /-! std's element types. -/
 

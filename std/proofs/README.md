@@ -120,11 +120,15 @@ ABI encoding composes at pairs, `ABITuple` and `TupleValue` in `ABI/Encoding`, w
 gives the heads written in place, the offset word and the tail with its length word and zeroed
 padding; the calldata readers' copies and array heads are in `ABI/Readers`.
 `ABIGeneric` holds ABIGeneric's sum codecs, `encodeVariant`, `abiSumReader` and `Generic`'s ABI defaults, and `TupleValue`'s ABI impls, as commands whose laws take their callees' laws as premises, tested in `StdProofsTest/TABIGeneric.lean`.
-Decoding composes at `ABITuple` and `ABIElement` in `ABI/Decoding`, which also has std's raw-word
-decoder at `word` and `byte` and `memory<string>` and `memory<bytes>` decoded from calldata by
+Every decode node states its outcome in one form (`ABI/Decode`): `L.read s ptr off`, the value or the
+revert and the state after, and `L.reads`, its law under `L.fits`; a static node also keeps its
+`FlatArgs` shape and `model`. Decoding composes at pairs in `ABI/Pairs`, with a dynamic half too, and at
+`ABITuple` (inline or behind an offset word) and `ABIElement` in `ABI/Decoding`, which also has std's
+raw-word decoder at `word` and `byte` and `memory<string>` and `memory<bytes>` decoded from calldata by
 `decodeBytesLike`.
 `memory<ABITuple<string>>` and `memory<ABITuple<bytes>>` decode through the offset word at the head in
-`ABI/Decoding` too.
+`ABI/Decoding` too, and `TupleValue` over its `ABITuple` in `ABIGeneric`
+(`solcore_abi_decode_tuple_value`), tested in `StdProofsTest/TDecodeRead.lean`.
 `ABI/Arrays` proves `memory<uint256[]>`'s `encodeInto` and `decode`, two `for` loops, by their loops' own laws (`solcore_loop`), tested in `StdProofsTest/TABIArrays.lean`.
 Calldata arrays' decode and reads by index (`solcore_calldata_array`, `solcore_calldata_dynarray`) and slices
 (`solcore_slices`) are commands a project runs at its own element and base types, as `StdProofsTest/TCalldataArrays.lean`

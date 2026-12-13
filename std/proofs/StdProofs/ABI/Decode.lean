@@ -58,6 +58,35 @@ def decodedResult : Option Value → Except Stop Value
 def decodedState (r : Option Value) (s : Evm.State) : Evm.State :=
   if r.isSome then s else selectorState dirtyAddressSelector s
 
+/-! Every decode node `L` states its outcome in one form: `L.read s ptr off`, the value or the
+revert and the state after decoding at the reader `ptr` and the head offset `off` from `s`, and
+`L.reads`: under `L.fits s ptr off`, the node's `decode` gives `L.read`. A static node (`FlatArgs`)
+reads its shape at `ptr + off` (`staticRead`) and fits when its head lies in calldata
+(`staticFits`); a dynamic node changes the state (a bytes-like value is copied to memory). -/
+
+/-- A decode node's outcome: the value or the revert, and the state after. -/
+abbrev Decoded := Except Stop Value × Evm.State
+
+/-- A decode node's outcome at a state, a reader and a head offset. -/
+abbrev DecodeRead := Evm.State → Word → Word → Decoded
+
+/-- A static node's outcome: its shape's read at `ptr + off`, or a dirty address's revert. -/
+noncomputable def staticRead (shape : FlatArgs) : DecodeRead := fun s ptr off =>
+  (decodedResult (shape.read s (ptr.val + off.val)), decodedState (shape.read s (ptr.val + off.val)) s)
+
+/-- A static node's head lies in calldata. -/
+def staticFits (shape : FlatArgs) (s : Evm.State) (ptr off : Word) : Prop :=
+  ptr.val + off.val + shape.width ≤ (Evm.calldatasize s).val
+
+/-- A static node that decodes leaves the state alone. -/
+theorem staticRead_ok {shape : FlatArgs} {s : Evm.State} {ptr off : Word} {x : Value} {t : Evm.State}
+    (ok : staticRead shape s ptr off = (.ok x, t)) : t = s := by
+  unfold staticRead at ok
+  cases r : shape.read s (ptr.val + off.val) <;>
+    simp only [r, decodedResult, decodedState, Option.isSome, Prod.mk.injEq, reduceCtorEq, false_and] at ok
+  simp only [if_true] at ok
+  exact ok.2.symm
+
 solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(uint256,$0),uint256>».decode.definition as UintDecode
   at [calldataReaderTy] with evidenceDictionary [readerMember]
 solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(address,$0),address>».decode.definition as AddressDecode

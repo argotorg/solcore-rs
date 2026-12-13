@@ -199,6 +199,47 @@ elab_rules : command
       simp only [decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at tuple
       solcore_run $label:ident [$(field label `Reader):ident, decoderValue, tupleValue]))
 
+/-- A `TupleValue`'s outcome: its `ABITuple`'s, the value wrapped. -/
+noncomputable def tupleValueRead (ty : TypeSystem.Ty) (rt : DecodeRead) : DecodeRead := fun s ptr off =>
+  match rt s ptr off with
+  | (.ok v, t) => (.ok (tupleValue ty v), t)
+  | (.error e, t) => (.error e, t)
+
+/-- `solcore_abi_decode_tuple_value A D reading T as L`: dispatch's `TupleValue<t>` decode as a decode
+node (`ABI/Decode`), where `A` and `D` are `t`'s attribs and decode nodes and `T` the decode node of
+`ABITuple<t>`, which the body calls: `L.type`, `L.member`, and `L.read`, `L.fits`, `L.reads`. -/
+elab "solcore_abi_decode_tuple_value " a:ident d:ident &" reading " tuple:ident " as " label:ident : command => do
+  let ty := field a `type
+  let children ← `([readerMember, $(field a `member), $(field d `member)])
+  elabCommand (← `(solcore_data $(field label `type) : TypeSystem.Ty := TypeSystem.Ty.nominal Sol.Std.dispatch.TupleValue.id [$ty]))
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
+    implEvidence Sol.Std.dispatch.«impl#ABIDecode<ABIDecoder(TupleValue($0),$1),TupleValue($0)>».signature
+      [$ty, calldataReaderTy] $children))
+  elabCommand (← `(solcore_prepare Sol.Std.dispatch.«impl#ABIDecode<ABIDecoder(TupleValue($0),$1),TupleValue($0)>».decode.definition
+    as $label at [$ty, calldataReaderTy] with evidenceDictionary $children))
+  elabCommand (← `(solcore_prepare Sol.Std.std.getReader.definition as $(field label `Reader)
+    at [TypeSystem.Ty.nominal Sol.Std.dispatch.TupleValue.id [$ty], calldataReaderTy]))
+  elabCommand (← `(noncomputable def $(field label `read) : DecodeRead := tupleValueRead $ty $(field tuple `read)))
+  elabCommand (← `(def $(field label `fits) : Evm.State → Word → Word → Prop := $(field tuple `fits)))
+  elabCommand (← `(@[solcore_law] theorem $(field label `reads) {p : Program} (ext : Sol.Std.program.Extends p)
+      (ptr off : Word) (h : Heap) (fits : $(field label `fits) h.evm ptr off) :
+      CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence) [decoderValue $(field label `type) ptr, .word off]) h
+        ($(field label `read) h.evm ptr off).1 ($(field label `read) h.evm ptr off).2 := by
+    show CallOutcome _ _ (tupleValueRead $ty $(field tuple `read) h.evm ptr off).1
+      (tupleValueRead $ty $(field tuple `read) h.evm ptr off).2
+    have inner (cells : List Cell) := $(field tuple `reads) ext ptr off ⟨cells, h.evm⟩ fits
+    rcases e : $(field tuple `read) h.evm ptr off with ⟨_ | x, t⟩
+    · first
+      | decode_never_fails e
+      | simp only [e] at inner
+        simp only [tupleValueRead, e]
+        decoder_types
+        solcore_run $label:ident [$(field label `Reader):ident, decoderValue, tupleValue]
+    · simp only [e] at inner
+      simp only [tupleValueRead, e]
+      decoder_types
+      solcore_run $label:ident [$(field label `Reader):ident, decoderValue, tupleValue]))
+
 /-! The structural `sum<f, g>` encoder and decoder, and `encodeVariant`. `F` and `G` are the branches'
 attribs nodes, `EF` and `EG` their encoders, `DF` and `DG` their decoders, and `S` the sum's attribs
 node (`solcore_abi_attribs_sum F G`). A static sum writes its tag at the head and the branch after
