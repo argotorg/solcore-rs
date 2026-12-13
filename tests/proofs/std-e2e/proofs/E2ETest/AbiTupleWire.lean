@@ -7,8 +7,9 @@ the methods that add the words of their arguments, tuples matched, with `strlen`
 returns `(7, 9)`, and `twoResults` and `oneResult`, which return `(7, "hi")` with the string built
 from a literal (`staticResult` and `oneResult` in a `TupleValue`). `arr` and `arrayNested` index a
 calldata array, which have no laws yet. Wire's entry: a miss reverts exactly, and every
-method and the default fallback reject payment. `flat`, with a string argument, returns its sum from
-canonical calldata (`flat_entry`), the string's bytes in memory where decoding puts them. Seven of its rows reach their method through the
+method and the default fallback reject payment. The five rows with a string argument (`flat`, `g`,
+`aliasArg`, `mid`, `nested`) return their sums from canonical calldata (`flat_entry` to
+`nested_entry`), the string's bytes in memory where decoding puts them. Seven of its rows reach their method through the
 compiler's adapter, which the certificate names; `f`'s adapter returns and reverts as `f` does
 (`solcore_dispatch_adapter`, from `f`'s outcome at every caller's cells), and a call to `f(x, y)`
 returns the encoded sum through the adapter, or reverts with its panic (`f_entry`, `f_entry_reverts`).
@@ -31,12 +32,19 @@ solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["oneResult"] as OneResult
 solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "f" using F as FAdapter
 solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "staticResult" using StaticResult as StaticAdapter
 solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "oneResult" using OneResult as OneAdapter
+solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "g" using G as GAdapter
+solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "aliasArg" using AliasArg as AliasAdapter
+solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "mid" using Mid as MidAdapter
+solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "nested" using Nested as NestedAdapter
 
 /-- `(uint256, uint256)` and `(uint256, memory<string>)`, the tuples `staticResult` and `oneResult`
 return in a `TupleValue`. -/
 noncomputable abbrev uintPairTy : TypeSystem.Ty := .product uintTy uintTy
 noncomputable abbrev uintStringTy : TypeSystem.Ty :=
   .product uintTy (.application (.constructor (.declaration Sol.Std.std.memory.id)) (.constructor (.builtin .string)))
+
+/-- `((uint256, memory<string>), uint256)`, `nested`'s parameter. -/
+noncomputable abbrev nestedTy : TypeSystem.Ty := .product uintStringTy uintTy
 
 /-- The literal `"hi"`. -/
 abbrev hi : Evm.Bytes := [104, 105]
@@ -167,6 +175,109 @@ theorem flat_call (a : Word) (bs : Evm.Bytes) (b : Word) (h : Heap)
   rw [← len] at ok ⊢
   solcore_run Flat [StdLaws.checkedResult, checkedState, uint_constructed, room, ok]
 
+/-- `g` with the string's bytes `bs` at `b` (`HoldsBytes`), at any heap. -/
+theorem g_call (a : Word) (bs : Evm.Bytes) (b : Word) (h : Heap)
+    (holds : HoldsBytes h.evm.memory b.val bs) (room : b.val + 32 ≤ wordModulus)
+    (ok : AddFits a (Word.ofNatModulo bs.length)) :
+    CallOutcome (invokeBody p (G.body p) [] [.product (uintValue a) (RepMemoryString.encode b)]) h
+      (.ok (uintValue (a.add (Word.ofNatModulo bs.length)))) (grow h.evm (b.val + 32)) := by
+  have len : lenAt h.evm b = Word.ofNatModulo bs.length := holds.1
+  rw [← len] at ok ⊢
+  solcore_run G [StdLaws.checkedResult, checkedState, uint_constructed, room, ok]
+
+/-- The adapter dispatch calls for `g` returns `g`'s sum. -/
+theorem gAdapter_returns (a : Word) (bs : Evm.Bytes) (b : Word) (s : Evm.State)
+    (holds : HoldsBytes s.memory b.val bs) (room : b.val + 32 ≤ wordModulus)
+    (ok : AddFits a (Word.ofNatModulo bs.length)) :
+    Returns p (GAdapter.body p) GAdapter.evidence [tupleValue uintStringTy (.product (uintValue a) (RepMemoryString.encode b))] s
+      (uintValue (a.add (Word.ofNatModulo bs.length))) (grow s (b.val + 32)) :=
+  GAdapter.returns ext _ s _ _ fun cells => g_call ext a bs b ⟨cells, s⟩ holds room ok
+
+theorem gAdapter_call (a : Word) (bs : Evm.Bytes) (b : Word) (h : Heap)
+    (holds : HoldsBytes h.evm.memory b.val bs) (room : b.val + 32 ≤ wordModulus)
+    (ok : AddFits a (Word.ofNatModulo bs.length)) :
+    CallOutcome (applyFunction p GAdapter.instantiation GAdapter.evidence [tupleValue uintStringTy (.product (uintValue a) (RepMemoryString.encode b))]) h
+      (.ok (uintValue (a.add (Word.ofNatModulo bs.length)))) (grow h.evm (b.val + 32)) :=
+  GAdapter.call ext _ h _ _ fun cells => g_call ext a bs b ⟨cells, h.evm⟩ holds room ok
+
+/-- `aliasArg` with the string's bytes `bs` at `b` (`HoldsBytes`), at any heap. -/
+theorem aliasArg_call (a : Word) (bs : Evm.Bytes) (b : Word) (h : Heap)
+    (holds : HoldsBytes h.evm.memory b.val bs) (room : b.val + 32 ≤ wordModulus)
+    (ok : AddFits a (Word.ofNatModulo bs.length)) :
+    CallOutcome (invokeBody p (AliasArg.body p) [] [.product (uintValue a) (RepMemoryString.encode b)]) h
+      (.ok (uintValue (a.add (Word.ofNatModulo bs.length)))) (grow h.evm (b.val + 32)) := by
+  have len : lenAt h.evm b = Word.ofNatModulo bs.length := holds.1
+  rw [← len] at ok ⊢
+  solcore_run AliasArg [StdLaws.checkedResult, checkedState, uint_constructed, room, ok]
+
+/-- The adapter dispatch calls for `aliasArg` returns `aliasArg`'s sum. -/
+theorem aliasAdapter_returns (a : Word) (bs : Evm.Bytes) (b : Word) (s : Evm.State)
+    (holds : HoldsBytes s.memory b.val bs) (room : b.val + 32 ≤ wordModulus)
+    (ok : AddFits a (Word.ofNatModulo bs.length)) :
+    Returns p (AliasAdapter.body p) AliasAdapter.evidence [tupleValue uintStringTy (.product (uintValue a) (RepMemoryString.encode b))] s
+      (uintValue (a.add (Word.ofNatModulo bs.length))) (grow s (b.val + 32)) :=
+  AliasAdapter.returns ext _ s _ _ fun cells => aliasArg_call ext a bs b ⟨cells, s⟩ holds room ok
+
+theorem aliasAdapter_call (a : Word) (bs : Evm.Bytes) (b : Word) (h : Heap)
+    (holds : HoldsBytes h.evm.memory b.val bs) (room : b.val + 32 ≤ wordModulus)
+    (ok : AddFits a (Word.ofNatModulo bs.length)) :
+    CallOutcome (applyFunction p AliasAdapter.instantiation AliasAdapter.evidence [tupleValue uintStringTy (.product (uintValue a) (RepMemoryString.encode b))]) h
+      (.ok (uintValue (a.add (Word.ofNatModulo bs.length)))) (grow h.evm (b.val + 32)) :=
+  AliasAdapter.call ext _ h _ _ fun cells => aliasArg_call ext a bs b ⟨cells, h.evm⟩ holds room ok
+
+/-- `mid` with the string's bytes `bs` at `b` (`HoldsBytes`), at any heap. -/
+theorem mid_call (a n : Word) (bs : Evm.Bytes) (b z : Word) (h : Heap)
+    (holds : HoldsBytes h.evm.memory b.val bs) (room : b.val + 32 ≤ wordModulus)
+    (ok1 : AddFits a n) (ok2 : AddFits (a.add n) (Word.ofNatModulo bs.length))
+    (ok3 : AddFits ((a.add n).add (Word.ofNatModulo bs.length)) z) :
+    CallOutcome (invokeBody p (Mid.body p) [] [uintValue a, .product (uintValue n) (RepMemoryString.encode b), uintValue z]) h
+      (.ok (uintValue (((a.add n).add (Word.ofNatModulo bs.length)).add z))) (grow h.evm (b.val + 32)) := by
+  have len : lenAt h.evm b = Word.ofNatModulo bs.length := holds.1
+  rw [← len] at ok2 ok3 ⊢
+  solcore_run Mid [StdLaws.checkedResult, checkedState, uint_constructed, room, ok1, ok2, ok3]
+
+/-- The adapter dispatch calls for `mid` returns `mid`'s sum. -/
+theorem midAdapter_returns (a n : Word) (bs : Evm.Bytes) (b z : Word) (s : Evm.State)
+    (holds : HoldsBytes s.memory b.val bs) (room : b.val + 32 ≤ wordModulus)
+    (ok1 : AddFits a n) (ok2 : AddFits (a.add n) (Word.ofNatModulo bs.length))
+    (ok3 : AddFits ((a.add n).add (Word.ofNatModulo bs.length)) z) :
+    Returns p (MidAdapter.body p) MidAdapter.evidence [uintValue a, tupleValue uintStringTy (.product (uintValue n) (RepMemoryString.encode b)), uintValue z] s
+      (uintValue (((a.add n).add (Word.ofNatModulo bs.length)).add z)) (grow s (b.val + 32)) :=
+  MidAdapter.returns ext _ _ _ s _ _ fun cells => mid_call ext a n bs b z ⟨cells, s⟩ holds room ok1 ok2 ok3
+
+theorem midAdapter_call (a n : Word) (bs : Evm.Bytes) (b z : Word) (h : Heap)
+    (holds : HoldsBytes h.evm.memory b.val bs) (room : b.val + 32 ≤ wordModulus)
+    (ok1 : AddFits a n) (ok2 : AddFits (a.add n) (Word.ofNatModulo bs.length))
+    (ok3 : AddFits ((a.add n).add (Word.ofNatModulo bs.length)) z) :
+    CallOutcome (applyFunction p MidAdapter.instantiation MidAdapter.evidence [uintValue a, tupleValue uintStringTy (.product (uintValue n) (RepMemoryString.encode b)), uintValue z]) h
+      (.ok (uintValue (((a.add n).add (Word.ofNatModulo bs.length)).add z))) (grow h.evm (b.val + 32)) :=
+  MidAdapter.call ext _ _ _ h _ _ fun cells => mid_call ext a n bs b z ⟨cells, h.evm⟩ holds room ok1 ok2 ok3
+
+/-- `nested` with the string's bytes `bs` at `b` (`HoldsBytes`), at any heap. -/
+theorem nested_call (n : Word) (bs : Evm.Bytes) (b z : Word) (h : Heap)
+    (holds : HoldsBytes h.evm.memory b.val bs) (room : b.val + 32 ≤ wordModulus)
+    (ok1 : AddFits n (Word.ofNatModulo bs.length)) (ok2 : AddFits (n.add (Word.ofNatModulo bs.length)) z) :
+    CallOutcome (invokeBody p (Nested.body p) [] [.product (.product (uintValue n) (RepMemoryString.encode b)) (uintValue z)]) h
+      (.ok (uintValue ((n.add (Word.ofNatModulo bs.length)).add z))) (grow h.evm (b.val + 32)) := by
+  have len : lenAt h.evm b = Word.ofNatModulo bs.length := holds.1
+  rw [← len] at ok1 ok2 ⊢
+  solcore_run Nested [StdLaws.checkedResult, checkedState, uint_constructed, room, ok1, ok2]
+
+/-- The adapter dispatch calls for `nested` returns `nested`'s sum. -/
+theorem nestedAdapter_returns (n : Word) (bs : Evm.Bytes) (b z : Word) (s : Evm.State)
+    (holds : HoldsBytes s.memory b.val bs) (room : b.val + 32 ≤ wordModulus)
+    (ok1 : AddFits n (Word.ofNatModulo bs.length)) (ok2 : AddFits (n.add (Word.ofNatModulo bs.length)) z) :
+    Returns p (NestedAdapter.body p) NestedAdapter.evidence [tupleValue nestedTy (.product (.product (uintValue n) (RepMemoryString.encode b)) (uintValue z))] s
+      (uintValue ((n.add (Word.ofNatModulo bs.length)).add z)) (grow s (b.val + 32)) :=
+  NestedAdapter.returns ext _ s _ _ fun cells => nested_call ext n bs b z ⟨cells, s⟩ holds room ok1 ok2
+
+theorem nestedAdapter_call (n : Word) (bs : Evm.Bytes) (b z : Word) (h : Heap)
+    (holds : HoldsBytes h.evm.memory b.val bs) (room : b.val + 32 ≤ wordModulus)
+    (ok1 : AddFits n (Word.ofNatModulo bs.length)) (ok2 : AddFits (n.add (Word.ofNatModulo bs.length)) z) :
+    CallOutcome (applyFunction p NestedAdapter.instantiation NestedAdapter.evidence [tupleValue nestedTy (.product (.product (uintValue n) (RepMemoryString.encode b)) (uintValue z))]) h
+      (.ok (uintValue ((n.add (Word.ofNatModulo bs.length)).add z))) (grow h.evm (b.val + 32)) :=
+  NestedAdapter.call ext _ h _ _ fun cells => nested_call ext n bs b z ⟨cells, h.evm⟩ holds room ok1 ok2
+
 theorem staticResult_returns (s : Evm.State) :
     Returns p (StaticResult.body p) [] [] s
       (.product (uintValue (Word.ofNatModulo 7)) (uintValue (Word.ofNatModulo 9))) s := by
@@ -265,12 +376,20 @@ solcore_entry Wire["twoResults"] using twoResults_returns as twoResults_entry
 solcore_entry_frame oneAdapter_returns using oneAdapter_call
 solcore_entry Wire["oneResult"] using oneAdapter_returns as oneResult_entry
 
-/-! A row with a `memory<string>` argument: the calldata is the canonical encoding of the
+/-! The rows with a `memory<string>` argument: the calldata is the canonical encoding of the
 arguments (`canonicalCall`), and each method runs from the state decoding leaves, its string
 the bytes `bs` there (`HoldsBytes`). The entry theorems take `bs`, the calldata's size and the room
 decoding and the result need from the free pointer, 128 at entry. -/
 solcore_entry_frame flat_returns_bytes using flat_call
 solcore_entry Wire["flat"] using flat_returns_bytes as flat_entry
+solcore_entry_frame gAdapter_returns using gAdapter_call
+solcore_entry Wire["g"] using gAdapter_returns as g_entry
+solcore_entry_frame aliasAdapter_returns using aliasAdapter_call
+solcore_entry Wire["aliasArg"] using aliasAdapter_returns as aliasArg_entry
+solcore_entry_frame midAdapter_returns using midAdapter_call
+solcore_entry Wire["mid"] using midAdapter_returns as mid_entry
+solcore_entry_frame nestedAdapter_returns using nestedAdapter_call
+solcore_entry Wire["nested"] using nestedAdapter_returns as nested_entry
 
 /-- A transaction calling `flat(a, s)` with no value, its calldata the canonical encoding of `a`
 and the string's bytes `bs`, returns `a + len(bs)` when it fits. -/
