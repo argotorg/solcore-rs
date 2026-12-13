@@ -363,8 +363,16 @@ Without such a lemma, `solcore_entry` says so and the entry theorem takes the ro
 
 `solcore_prepare_entry` builds each row's ABI codec, `VaultEntry.Methods.m.Codec`, from the row's
 dictionary. It takes arguments of `uint256` and `address` words, or one `(uint256, …)` tuple
-parameter of them, and a result of `()`, `bool`, `uint256` or `address`; `solcore_entry` names the
-row it stops at otherwise.
+parameter of them; `solcore_entry` names the row it stops at otherwise. A result of `()`, `bool`,
+`uint256` or `address` is one word, and the entry theorem's bytes are that word. Any other result
+std's encode nodes take (one-word types, `memory<string>`, `memory<bytes>`, pairs and tuples of them)
+is encoded at the codec's `Codec.Output`: the entry theorem's bytes and final state are
+`Codec.Output.bytes x s` and `Codec.Output.final x s` at the method's result `x`, and it takes the
+room the encoding needs, `Codec.Output.Space x s`, as the premise `outputSpace`. A method that
+returns a tuple reaches dispatch through the compiler's adapter, which wraps it in a `TupleValue`;
+`solcore_dispatch_adapter` lifts the method's theorem to the adapter. A method premise on the initial state
+that a lemma tagged `solcore_entry_premise` proves at the entry state (`entryMemory_freePtr` gives
+`freePtr s = 128` there, for a method that allocates) is no premise of the entry theorem.
 
 ## 10. Loops
 

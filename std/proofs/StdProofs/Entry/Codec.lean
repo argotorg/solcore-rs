@@ -3,6 +3,7 @@ import StdProofs.ABI.Selected
 import StdProofs.ABI.Attribs
 import StdProofs.ABI.Decoding
 import StdProofs.ABIGeneric
+import StdProofs.ABI.EncodeAny
 
 /-! `solcore_prepare_entry C as L` certifies the runtime of the loaded contract `C` (`Entry.lean`'s
 `prepareEntry`) and builds each row's ABI codec from the row's own dictionary, the evidence its
@@ -19,7 +20,11 @@ Then the row's codec `L.Methods.m.Codec` is `do_exec` at those nodes (`solcore_a
   (an address's word clean);
 - `Codec.Forward.call`: the prelude's `invoke` passes them to the global callback;
 - `Codec.wire`: `do_exec` `Composes` (`ABI/Compose`): it decodes, calls the callback and encodes
-  its result, one of `()`, `bool`, `uint256` and `address`;
+  its result: `()`, `bool`, `uint256` and `address` by `ABI/Compose`'s word encoders, and any other
+  result std's encode nodes take (one-word types, `memory<string>`, `memory<bytes>`, pairs and
+  `TupleValue`s of them) by the encode nodes `Codec.Encode` (`solcore_abi_encode_pair`,
+  `solcore_abi_encode_tuple`, `solcore_abi_encode_tuple_value`) and `abi_encode` at them,
+  `Codec.Output` (`ABI/EncodeAny`);
 - `Codec.truncated`, and `Codec.dirty` when an argument passed as is (not in a `TupleValue`) holds
   an address.
 
@@ -52,6 +57,21 @@ private inductive Dec where
   | tupleValue (attrs : Attr) (content : Dec)
   deriving Inhabited
 
+/-- A result's `ABIEncode` dictionary that is not one word: an encode node of `ABI/Encoding` (a
+one-word type, `memory<string>` or `memory<bytes>`), a pair, or a `TupleValue`. -/
+private inductive Enc where
+  | leaf (node : Name)
+  | pair (a b : Enc)
+  | tupleValue (content : Enc)
+  deriving Inhabited
+
+/-- How a row's result is encoded: by one of `ABI/Compose`'s word encoders (its `encodeInto` node
+and encoder), or by an encode node (`ABI/EncodeAny`). -/
+private inductive Output where
+  | word (encodeInto encoder : Name)
+  | node (enc : Enc)
+  deriving Inhabited
+
 private def attribsLeaves : List (Name × Name) :=
   [(`Sol.Std.std.«impl#ABIAttribs<()>», ``UnitAttribs.member),
    (`Sol.Std.std.«impl#ABIAttribs<uint256>», ``UintAttribs.member),
@@ -62,6 +82,19 @@ private def decodeLeaves : List (Name × Name × Leaf) :=
   [(`Sol.Std.std.«impl#ABIDecode<ABIDecoder((),$0),()>», ``UnitDecode.member, .unit),
    (`Sol.Std.std.«impl#ABIDecode<ABIDecoder(uint256,$0),uint256>», ``UintDecode.member, .uint),
    (`Sol.Std.std.«impl#ABIDecode<ABIDecoder(address,$0),address>», ``AddressDecode.member, .address)]
+
+/-- `memory<t>`'s attributes at a leaf `t`: the impl of `t`'s and the `memory<t>` node. -/
+private def memoryLeaves : List (Name × Name) :=
+  [(`Sol.Std.std.«impl#ABIAttribs<string>», ``MemoryStringAttribs.member),
+   (`Sol.Std.std.«impl#ABIAttribs<bytes>», ``MemoryBytesAttribs.member)]
+
+/-- The encode nodes of `ABI/Encoding` a result's leaf takes, with their attribs nodes. -/
+private def encodeNodes : List (Name × Name × Name) :=
+  [(`Sol.Std.std.«impl#ABIEncode<uint256>», ``UintEnc.member, ``UintAttribs.member),
+   (`Sol.Std.std.«impl#ABIEncode<address>», ``AddressEnc.member, ``AddressAttribs.member),
+   (`Sol.Std.std.«impl#ABIEncode<bool>», ``BoolEnc.member, ``BoolAttribs.member),
+   (`Sol.Std.std.«impl#ABIEncode<memory(string)>», ``MemoryStringEnc.member, ``MemoryStringAttribs.member),
+   (`Sol.Std.std.«impl#ABIEncode<memory(bytes)>», ``MemoryBytesEnc.member, ``MemoryBytesAttribs.member)]
 
 /-- The result's encoders: the impl, its `encodeInto` node, and `ABI/Compose`'s encoder. -/
 private def encodeLeaves : List (Name × Name × Name) :=
@@ -84,6 +117,9 @@ private abbrev Reading := ExceptT String MetaM
 private partial def attrOf (ev : Expr) : Reading Attr := do
   let (n, cs) ← implOf ev
   if let some (_, node) := attribsLeaves.find? (·.1 == n) then return .leaf node.getPrefix
+  if n == `Sol.Std.std.«impl#ABIAttribs<memory($0)>» && cs.size == 1 then
+    let (c, _) ← implOf cs[0]!
+    if let some (_, node) := memoryLeaves.find? (·.1 == c) then return .leaf node.getPrefix
   if n == `Sol.Std.std.«impl#ABIAttribs<($0,$1)>» && cs.size == 2 then
     return .pair (← attrOf cs[0]!) (← attrOf cs[1]!)
   if n == `Sol.Std.dispatch.«impl#ABIAttribs<TupleValue($0)>» && cs.size == 1 then
@@ -98,6 +134,21 @@ private partial def decOf (ev : Expr) : Reading Dec := do
   if n == `Sol.Std.dispatch.«impl#ABIDecode<ABIDecoder(TupleValue($0),$1),TupleValue($0)>» && cs.size == 3 then
     return .tupleValue (← attrOf cs[1]!) (← decOf cs[2]!)
   throwThe String s!"the decoder implementation {n}"
+
+private partial def encOf (ev : Expr) : Reading Enc := do
+  let (n, cs) ← implOf ev
+  if let some (_, node, _) := encodeNodes.find? (·.1 == n) then return .leaf node.getPrefix
+  if n == `Sol.Std.std.«impl#ABIEncode<($0,$1)>» && cs.size == 3 then
+    return .pair (← encOf cs[1]!) (← encOf cs[2]!)
+  if n == `Sol.Std.dispatch.«impl#ABIEncode<TupleValue($0)>» && cs.size == 2 then
+    return .tupleValue (← encOf cs[1]!)
+  throwThe String s!"the result encoder implementation {n}"
+
+/-- The attributes an encode node encodes at. -/
+private partial def Enc.attr : Enc → Attr
+  | .leaf n => .leaf ((encodeNodes.find? (·.2.1.getPrefix == n)).map (·.2.2.getPrefix) |>.getD n)
+  | .pair a b => .pair a.attr b.attr
+  | .tupleValue c => .tupleValue c.attr
 
 /-- The one-word arguments of a decoder made of pairs, left to right; `none` when it holds
 anything else (a `TupleValue`, or `()` inside a pair). -/
@@ -125,9 +176,8 @@ private structure Plan where
   dec : Dec
   /-- The one-word arguments, left to right, of the arguments or of the `TupleValue`'s content. -/
   words : Array Leaf
-  result : Name
-  encodeInto : Name
-  encoder : Name
+  result : Attr
+  output : Output
 
 private def invokableArity (n : Name) : Option Nat := do
   guard (n.getPrefix == `Sol.Prelude)
@@ -144,10 +194,11 @@ private def plan (dict : Expr) : Reading Plan := do
   let some arity := invokableArity invoke | throwThe String s!"the callback implementation {invoke}"
   let args ← attrOf a
   let dec ← decOf d
-  let (rn, _) ← implOf r
-  let some (_, result) := attribsLeaves.find? (·.1 == rn) | throwThe String s!"the result attributes implementation {rn}"
+  let result ← attrOf r
   let (en, _) ← implOf e
-  let some (_, into, encoder) := encodeLeaves.find? (·.1 == en) | throwThe String s!"the result encoder implementation {en}"
+  let output ← match encodeLeaves.find? (·.1 == en) with
+    | some (_, into, encoder) => pure (Output.word into.getPrefix encoder)
+    | none => pure (Output.node (← encOf e))
   let words ← match arity, dec with
     | 0, .leaf _ .unit => pure #[]
     | 1, .tupleValue _ content =>
@@ -157,7 +208,7 @@ private def plan (dict : Expr) : Reading Plan := do
     | n, dec => match dec.words, dec.params n with
       | some ws, some _ => pure ws
       | _, _ => throwThe String s!"arguments other than uint256 and address words ({n} parameters)"
-  return Plan.mk arity args dec words result.getPrefix into.getPrefix encoder
+  return Plan.mk arity args dec words result output
 
 /-- Emit an `ABIAttribs` node at `label`, once per row: `cache` holds the nodes already emitted. -/
 private partial def emitAttr (cache : IO.Ref (Array (Attr × Ident))) (label : Ident) (a : Attr) :
@@ -177,6 +228,26 @@ private partial def emitAttr (cache : IO.Ref (Array (Attr × Ident))) (label : I
   | .leaf _ => pure ()
   cache.modify (·.push (a, label))
   return label
+
+/-- Emit an encode node at `label`, with its attribs nodes from `cache`. -/
+private partial def emitEnc (cache : IO.Ref (Array (Attr × Ident))) (label : Ident) (e : Enc) :
+    CommandElabM Ident := do
+  match e with
+  | .leaf n => return mkIdent n
+  | .pair a b =>
+    let l ← emitEnc cache (field label `Left) a
+    let r ← emitEnc cache (field label `Right) b
+    let attrs ← emitAttr cache (field label `Attribs) e.attr
+    elabCommand (← `(solcore_abi_encode_pair $l $r from $attrs as $label))
+    return label
+  | .tupleValue c =>
+    let inner ← emitEnc cache (field label `Content) c
+    -- `emitAttr` names a `TupleValue`'s `ABITuple` node `.Tuple`.
+    let attrs ← emitAttr cache (field label `Attribs) e.attr
+    let tuple := field label `Tuple
+    elabCommand (← `(solcore_abi_encode_tuple $inner from $(field attrs `Tuple) as $tuple))
+    elabCommand (← `(solcore_abi_encode_tuple_value $inner using $tuple from $attrs as $label))
+    return label
 
 /-- Emit a decoder node made of pairs at `label`. -/
 private partial def emitDec (cache : IO.Ref (Array (Attr × Ident))) (label : Ident) : Dec → CommandElabM Ident
@@ -261,7 +332,8 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
     if k == Leaf.address then return some (← `(bracketedBinder| ($c : AddressClean $w))) else return none
   let cleanArgs := (cs.zip plan.words).filterMap fun (c, k) => if k == Leaf.address then some c else none
   let args ← emitAttr cache (field C `Attribs) plan.args
-  let resultTy := field (mkIdent plan.result) `type
+  let result ← emitAttr cache (field C `Attribs.Result) plan.result
+  let resultTy := field result `type
   -- The arguments' decoder, `abi_decode` at offset 4 and its law on words, and the callback's values.
   let (decoder, flat) ← match plan.dec with
     | .tupleValue attrs content => do
@@ -350,8 +422,13 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
     rw [eqn]
     cases r <;> exact ⟨_,_,rfl,post⟩))
   -- `do_exec` at the nodes, its reverts, and its `wire` law.
-  let result := mkIdent plan.result
-  let into := mkIdent plan.encodeInto
+  -- The result's encoder: a word encoder, or an encode node and `abi_encode` at it (`C.Output`).
+  let (into, encoder) ← match plan.output with
+    | .word into encoder => pure (mkIdent into, mkIdent encoder)
+    | .node enc => do
+      let node ← emitEnc cache (field C `Encode) enc
+      elabCommand (← `(solcore_abi_encode_result $node as $(field C `Output)))
+      pure (node, field C `Output.encoder)
   elabCommand (← `(solcore_abi_dispatch $args $decoder returning $result $into
     via $(mkIdent (invokable ++ `signature)) at [$types,*] as $C))
   if plan.arity > 0 && plan.words.contains Leaf.address && !(plan.dec matches .tupleValue ..) then
@@ -360,7 +437,6 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
   let decoded ← if plan.arity == 0 then pure #[] else
     pure #[← `(tactic| have decoded (arg r : Value) (cells : List Cell) :=
       $(field C `Arguments.wire) ext arg r ⟨cells, s⟩ sel $(terms ws)* wire $(terms cleanArgs)*)]
-  let encoder := mkIdent plan.encoder
   -- `solcore_entry` passes the program by name, `(p := …)`.
   let pId := mkIdent `p
   elabCommand (← `(theorem $(field C `wire) {$pId : Program} (ext : Sol.Std.program.Extends $pId) (fn : GlobalFunction)
@@ -380,12 +456,12 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
     cases next with
     | stopped stop k done => exact ⟨_,_,rfl,done⟩
     | returned value k bytes final buffer done =>
-      obtain ⟨ptr, encoded, fit, finish⟩ := buffer
+      obtain ⟨ptr, mid, encoded, fit, finish⟩ := buffer
       rcases k with ⟨cs,t⟩
       simp only [$encoder:ident] at encoded
-      have len (cells : List Cell) := memoryBytes_len ext ptr ⟨cells,final⟩ fit
+      have len (cells : List Cell) := memoryBytes_len ext ptr ⟨cells,mid⟩ fit
       have ret (cells : List Cell) := return_law ext (ptr.add (Word.ofNatModulo 32))
-        (Evm.readWord final.memory ptr.val) ⟨cells,grow final (ptr.val + 32)⟩
+        (Evm.readWord mid.memory ptr.val) ⟨cells,grow mid (ptr.val + 32)⟩
       simp only [finish] at ret
       solcore_step $C in $pId
       exact ⟨_,_,⟨rfl,rfl⟩,done _⟩))

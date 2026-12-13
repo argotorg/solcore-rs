@@ -106,7 +106,9 @@ private def frameAt (frame : Expr) (binders values : Array Expr) (initial : Expr
         let solve ← match named with
           | some h =>
             let known ← exprToSyntax h
-            `(by have prior := $known; subst_vars; first | exact prior | solve_by_elim using $premises:ident)
+            -- The `have` only in the branch that uses it: a proof through it alone keeps the
+            -- method's premise a premise of the entry theorem.
+            `(by first | (have prior := $known; subst_vars; exact prior) | (subst_vars; solve_by_elim using $premises:ident))
           | none => `(by subst_vars; first | assumption | solve_by_elim using $premises:ident)
         let pf ← elabTermAndSynthesize solve (some ty)
         x.mvarId!.assign pf
@@ -145,6 +147,57 @@ private def encodedOutput (ret : Name) (v post : Expr) : TermElabM (Expr × Expr
   let word := if ret == `bool then mkApp (Lean.mkConst ``flagWord) v.appArg! else v.appArg!
   return (mkApp (Lean.mkConst ``Evm.wordBytes) word, mkApp2 (Lean.mkConst ``wordEncoded) post word)
 
+/-- A value of the encode node's type `ty`, a pair of values for a product, with a metavariable at
+each leaf. -/
+private partial def nodeValue (ty : Expr) : MetaM Expr := do
+  let ty ← whnfD ty
+  match_expr ty with
+  | Prod a b => mkAppM ``Prod.mk #[← nodeValue a, ← nodeValue b]
+  | _ => mkFreshExprMVar ty
+
+/-- A leaf as the method's result states it: the first closed subterm of `v`, or of `v` with its
+abbreviations unfolded, that is the leaf up to unfolding. Unification gives the leaf reduced (`⟨7 % wordModulus, _⟩` for `Word.ofNatModulo 7`). -/
+private def asStated (v leaf : Expr) : MetaM Expr := do
+  let ty ← inferType leaf
+  let mut found := none
+  let subs ← StateT.run' (s := (#[] : Array Expr)) do
+    let rec visit (e : Expr) : StateT (Array Expr) MetaM Unit := do
+      unless e.hasLooseBVars || e.hasMVar do modify (·.push e)
+      match e with
+      | .app f a => visit f; visit a
+      | .mdata _ b => visit b
+      | _ => pure ()
+    visit v
+    -- and `v` with its abbreviations unfolded (`sevenHi ptr`'s `Word.ofNatModulo 7`)
+    let env ← getEnv
+    visit (← deltaExpand v fun n => getReducibilityStatusCore env n == .reducible)
+    get
+  for c in subs do
+    if found.isSome then break
+    let ok ← try withNewMCtxDepth do
+        pure ((← isDefEq (← inferType c) ty) && (← isDefEq c leaf))
+      catch _ => pure false
+    if ok then found := some c
+  return found.getD leaf
+
+/-- `x`'s pairs with each leaf as `v` states it. -/
+private partial def statedValue (v x : Expr) : MetaM Expr := do
+  match_expr x with
+  | Prod.mk _ _ a b => mkAppM ``Prod.mk #[← statedValue v a, ← statedValue v b]
+  | _ => asStated v x
+
+/-- The encode node's value `x` whose source value is the method's result `v`, and the bytes and
+final state that RETURN of `abi_encode(v)` gives after `post` (`ABI/EncodeAny`, at `output`). -/
+private def nodeOutput (output : Name) (v post : Expr) : TermElabM (Expr × Expr × Expr) := do
+  let x ← nodeValue (Lean.mkConst (output ++ `Val))
+  unless ← isDefEq (mkApp (Lean.mkConst (output ++ `value)) x) v do
+    throwError "the method's result {v} is not a value the row's encoder takes"
+  let x ← instantiateMVars x
+  if x.hasExprMVar then throwError "the method's result {v} does not fix the encoder's value {x}"
+  let stated ← statedValue v x
+  let x ← if ← isDefEq (mkApp (Lean.mkConst (output ++ `value)) stated) v then pure stated else pure x
+  return (x, mkApp2 (Lean.mkConst (output ++ `bytes)) x post, mkApp2 (Lean.mkConst (output ++ `final)) x post)
+
 /-- A method theorem's conclusion: `Returns p body d vs s v t` or `Reverts p body d vs s data`. -/
 private inductive MethodOutcome where
   | returns (value final : Expr)
@@ -177,8 +230,11 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
     unless s.isFVar do throwErrorAt spec "expected the method's initial state to be a parameter"
     let i := mkApp (Lean.mkConst ``entryMemory) s
     let some vs ← getListLit? flat | throwErrorAt spec "expected a flat method argument list"
-    let ret ← resultTag (Lean.mkConst (arm ++ `result))
     let (dispatch, args, checks) ← rowCodec arm vs
+    -- A result other than one word or `()` is encoded by an encode node, `arm.Codec.Output`.
+    let output := arm ++ `Codec ++ `Output
+    let ret ← if (← getEnv).contains (output ++ `buffer) then pure `node
+      else resultTag (Lean.mkConst (arm ++ `result))
     let words := Load.listExpr (Lean.mkConst ``Core.Word) args
     let cd ← mkAppM ``Evm.Call.calldata #[← mkAppM ``Evm.State.call #[s]]
     let wire ← mkEq cd (mkApp2 (Lean.mkConst ``callBytes) word words)
@@ -190,8 +246,14 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
     let entered := fun (e : Expr) => e.replaceFVar s i
     let runtimeArgs : Array Expr := #[p,runtime,dict,empty,s]
     -- The observed output bytes and, for a return, the entry's final state.
+    let mut node := none
     let (bytes, final) ← match outcome with
-      | .returns value post => encodedOutput ret (entered value) (entered post)
+      | .returns value post =>
+        if ret == `node then do
+          let (x, bytes, final) ← nodeOutput output (entered value) (entered post)
+          node := some x
+          pure (bytes, final)
+        else encodedOutput ret (entered value) (entered post)
       | .reverts data => pure (entered data, entered data)
     let target : Expr := match outcome with
       | .returns .. => mkAppN (Lean.mkConst ``EntryOutputs) (runtimeArgs ++ #[bytes, final])
@@ -199,10 +261,14 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
     let endClean := inputs.size
     let mut room := none
     if let .returns _ post := outcome then
-      let space := mkApp2 (Lean.mkConst ``OutputSpace) (toExpr (if ret == `unit then 32 else 64 : Nat)) (entered post)
-      room ← proveRoom space
+      let space := match node with
+        | some x => mkApp2 (Lean.mkConst (output ++ `Space)) x (entered post)
+        | none => mkApp2 (Lean.mkConst ``OutputSpace) (toExpr (if ret == `unit then 32 else 64 : Nat)) (entered post)
+      -- An encode node's room depends on the value it encodes: the entry theorem takes it.
+      room ← if node.isSome then pure none else proveRoom space
       if room.isNone then
         inputs := inputs.push (`outputSpace, space)
+      if room.isNone && node.isNone then
         let lemma := match (entered post).getAppFn.constName? with
           | some f => m!"`freePtr ({.ofConstName f} s ..) = freePtr s` for `{.ofConstName f}`"
           | none => m!"`freePtr (f s ..) = freePtr s` for the definition `f` of the final state"
@@ -243,12 +309,17 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
       let frame ← `(by subst_vars; exact $kept)
       let routeId := mkIdent (← mkFreshUserName `wireRoute)
       let composed ← if success then do
-        let buffer := mkCIdent (match ret with
-          | `unit => ``unitBuffer | `uint => ``uintBuffer | `address => ``addressBuffer | _ => ``boolBuffer)
-        let extra ← if ret == `unit then pure #[] else pure #[← `(_)]
         let space ← exprToSyntax (room.getD hs.back!)
         let final ← exprToSyntax final
-        `(Composes.selectedOutput (bs := $bytes) (final := $final) $routeId ($resolve _ (.refl _)) $pre $frame ($buffer (by solcore_extension) $extra* $space))
+        let buffer ← match node, outcome with
+          | some x, .returns _ post =>
+            `($(mkCIdent (output ++ `buffer)) (by solcore_extension) $(← exprToSyntax x) $(← exprToSyntax (entered post)) $space)
+          | _, _ =>
+            let buffer := mkCIdent (match ret with
+              | `unit => ``unitBuffer | `uint => ``uintBuffer | `address => ``addressBuffer | _ => ``boolBuffer)
+            let extra ← if ret == `unit then pure #[] else pure #[← `(_)]
+            `($buffer (by solcore_extension) $extra* $space)
+        `(Composes.selectedOutput (bs := $bytes) (final := $final) $routeId ($resolve _ (.refl _)) $pre $frame $buffer)
       else `(Composes.selectedRevert (t := $after) (bs := $bytes) $routeId ($resolve _ (.refl _)) $pre $kept)
       let close ← if success then `(tacticSeq| apply Outputs.atEntry $catalog (Certificate.frame $cert (.refl _) $catalog) rfl; apply Runs.outputs)
         else `(tacticSeq| apply Certificate.revertsExact $cert (.refl _) $catalog (t := $after))
@@ -262,7 +333,11 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
         apply $next (.refl _) $start $value*
         exact framedDispatch ($dResolve _ (by solcore_extension)) (fun a b => (composed a b).framed) _ _)) target
       synthesizeSyntheticMVarsNoPostponing
-      return (← instantiateMVars (← mkForallFVars (xs ++ hs) target), ← mkLambdaFVars (xs ++ hs) (← instantiateMVars pr))
+      -- A method premise `atGuard` proved at the entry state, unused by the proof, is no premise of
+      -- the entry theorem: over the transaction's state it may not even hold (`freePtr s = 128`).
+      let pr ← instantiateMVars pr
+      let kept ← xs.filterM fun x => return !(← isProp (← inferType x)) || pr.containsFVar x.fvarId!
+      return (← instantiateMVars (← mkForallFVars (kept ++ hs) target), ← mkLambdaFVars (kept ++ hs) pr)
 
 elab "solcore_entry " cert:ident "[" row:str "]" " using " spec:ident " as " result:ident : command => do
   liftTermElabM <| withoutErrToSorry do

@@ -75,7 +75,8 @@ The ABI family begins with `ABI` (`isStatic` at `bool` and `memory<bool>`). `ABI
 `ABI/Guards`, `ABI/MemoryGuard`, `ABI/CheckedCall` and `ABI/Reader` hold the static heads, the
 guards before a callback (call value, reader range; a selector's revert is `Conversion`'s
 `errorBytes` and `errorState`), the entry memory and the bounded calldata reader.
-`ABI/Encode`, `ABI/Output` and `ABI/Compose` encode one-word results and return them;
+`ABI/Encode`, `ABI/Output` and `ABI/Compose` encode one-word results and return them, and
+`ABI/EncodeAny` any other result at an `ABI/Encoding` node (`abi_encode` and the bytes RETURN gives);
 `ABI/Decode`, `ABI/Pairs`, `ABI/Arguments`, `ABI/Wire` and `ABI/DoExec` decode flat arguments
 from calldata (a dirty address reverts through the checking `address(w)`).
 `ABI/Selected` holds what an entry theorem needs around a row's codec, which `Entry/Codec` builds.

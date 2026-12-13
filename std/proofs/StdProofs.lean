@@ -80,6 +80,7 @@ import StdProofs.ABI.Encode
 import StdProofs.ABI.Encoding
 import StdProofs.ABI.Output
 import StdProofs.ABI.Compose
+import StdProofs.ABI.EncodeAny
 import StdProofs.ABI.Decode
 import StdProofs.ABI.Decoding
 import StdProofs.ABI.Pairs

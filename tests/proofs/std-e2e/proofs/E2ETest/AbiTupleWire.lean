@@ -3,16 +3,20 @@ import Sol.Main
 
 /-! `tests/e2e/abi-tuple-wire`, the module `abi_tuple_wire` of `Sol.Main` (its contract `Wire`):
 the methods that add the words of their arguments, tuples matched, with `strlen` of a
-`memory<string>` component (returns, and `f`'s checked addition's revert), and `staticResult`.
-`twoResults` and `oneResult` build a `memory<string>` from a literal, and `arr` and `arrayNested`
-index a calldata array, which have no laws yet. Wire's entry: a miss reverts exactly, and every
+`memory<string>` component (returns, and `f`'s checked addition's revert); `staticResult`, which
+returns `(7, 9)`, and `twoResults` and `oneResult`, which return `(7, "hi")` with the string built
+from a literal (`staticResult` and `oneResult` in a `TupleValue`). `arr` and `arrayNested` index a
+calldata array, which have no laws yet. Wire's entry: a miss reverts exactly, and every
 method and the default fallback reject payment. Seven of its rows reach their method through the
 compiler's adapter, which the certificate names; `f`'s adapter returns and reverts as `f` does
 (`solcore_dispatch_adapter`, from `f`'s outcome at every caller's cells), and a call to `f(x, y)`
-returns the encoded sum through the adapter, or reverts with its panic (`f_entry`, `f_entry_reverts`). -/
+returns the encoded sum through the adapter, or reverts with its panic (`f_entry`, `f_entry_reverts`).
+A call to each of the three tuple results returns the buffer `abi_encode` builds at the row's encode
+node (`staticResult_entry`, `twoResults_entry`, `oneResult_entry`). -/
 namespace Solcore.Prove.E2ETest.AbiTupleWire
 open StdLaws SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
+open Tactic (storageRef stringAllocation allocWord_eq_stringAllocation)
 
 solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["f"] as F
 solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["g"] as G
@@ -21,7 +25,27 @@ solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["aliasArg"] as AliasArg
 solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["mid"] as Mid
 solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["nested"] as Nested
 solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["staticResult"] as StaticResult
+solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["twoResults"] as TwoResults
+solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["oneResult"] as OneResult
 solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "f" using F as FAdapter
+solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "staticResult" using StaticResult as StaticAdapter
+solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "oneResult" using OneResult as OneAdapter
+
+/-- `(uint256, uint256)` and `(uint256, memory<string>)`, the tuples `staticResult` and `oneResult`
+return in a `TupleValue`. -/
+noncomputable abbrev uintPairTy : TypeSystem.Ty := .product uintTy uintTy
+noncomputable abbrev uintStringTy : TypeSystem.Ty :=
+  .product uintTy (.application (.constructor (.declaration Sol.Std.std.memory.id)) (.constructor (.builtin .string)))
+
+/-- The literal `"hi"`. -/
+abbrev hi : Evm.Bytes := [104, 105]
+
+/-- `(7, "hi")`, the string at `ptr`. -/
+noncomputable abbrev sevenHi (ptr : Word) : Value :=
+  .product (uintValue (Word.ofNatModulo 7)) (storageRef Sol.Std.std.memory.id (.constructor (.builtin .string)) ptr)
+
+-- At entry the free pointer is 128: the premise `guard` of the methods that allocate.
+attribute [solcore_entry_premise] entryMemory_freePtr
 
 /-- The length word of the string at `b`. -/
 abbrev lenAt (s : Evm.State) (b : Word) : Word := Evm.readWord s.memory b.val
@@ -130,6 +154,71 @@ theorem staticResult_returns (s : Evm.State) :
   subst s
   solcore_run StaticResult [uint_constructed]
 
+theorem staticResult_call (h : Heap) :
+    CallOutcome (invokeBody p (StaticResult.body p) [] []) h
+      (.ok (.product (uintValue (Word.ofNatModulo 7)) (uintValue (Word.ofNatModulo 9)))) h.evm := by
+  solcore_run StaticResult [uint_constructed]
+  exact ⟨[], by simp⟩
+
+/-- `staticResult`'s adapter returns `TupleValue((7, 9))`. -/
+theorem staticAdapter_returns (s : Evm.State) :
+    Returns p (StaticAdapter.body p) StaticAdapter.evidence [] s
+      (tupleValue uintPairTy (.product (uintValue (Word.ofNatModulo 7)) (uintValue (Word.ofNatModulo 9)))) s :=
+  StaticAdapter.returns ext s _ s fun cells => staticResult_call ext ⟨cells, s⟩
+
+theorem staticAdapter_call (h : Heap) :
+    CallOutcome (applyFunction p StaticAdapter.instantiation StaticAdapter.evidence []) h
+      (.ok (tupleValue uintPairTy (.product (uintValue (Word.ofNatModulo 7)) (uintValue (Word.ofNatModulo 9))))) h.evm :=
+  StaticAdapter.call ext h (.ok (.product (uintValue (Word.ofNatModulo 7)) (uintValue (Word.ofNatModulo 9)))) _
+    fun cells => staticResult_call ext ⟨cells, h.evm⟩
+
+omit ext in
+/-- With the free pointer at 128, `"hi"` is allocated there. -/
+theorem hi_alloc (s : Evm.State) (guard : freePtr s = Word.ofNatModulo 128) :
+    Evm.StringMemory.allocWord hi s = .next (some (freePtr s)) (stringAllocation hi (freePtr s) s) :=
+  allocWord_eq_stringAllocation hi s (freePtr s) rfl (by rw [guard]; decide) (by rw [guard]; decide)
+
+/-- `twoResults` and `oneResult` allocate `"hi"` and return `(7, "hi")`, for any allocation. (Stated at
+the allocator's step: the kernel, comparing `stringAllocation` at the literal, did not finish.) -/
+theorem twoResults_of_alloc (h : Heap) (ptr : Word) (t : Evm.State)
+    (alloc : Evm.StringMemory.allocWord hi h.evm = .next (some ptr) t) :
+    CallOutcome (invokeBody p (TwoResults.body p) [] []) h (.ok (sevenHi ptr)) t := by
+  solcore_run TwoResults [uint_constructed, storageRef]
+
+theorem twoResults_global (h : Heap) (ptr : Word) (t : Evm.State)
+    (alloc : Evm.StringMemory.allocWord hi h.evm = .next (some ptr) t) :
+    CallOutcome (applyFunction p TwoResults.instantiation [] []) h (.ok (sevenHi ptr)) t := by
+  solcore_run TwoResults [uint_constructed, storageRef]
+
+theorem oneResult_of_alloc (h : Heap) (ptr : Word) (t : Evm.State)
+    (alloc : Evm.StringMemory.allocWord hi h.evm = .next (some ptr) t) :
+    CallOutcome (invokeBody p (OneResult.body p) [] []) h (.ok (sevenHi ptr)) t := by
+  solcore_run OneResult [uint_constructed, storageRef]
+
+theorem twoResults_returns (s : Evm.State) (guard : freePtr s = Word.ofNatModulo 128) :
+    Returns p (TwoResults.body p) [] [] s (sevenHi (freePtr s)) (stringAllocation hi (freePtr s) s) := by
+  apply returns_of_outcome
+  intro h start
+  subst start
+  exact ⟨_, twoResults_of_alloc ext h _ _ (hi_alloc h.evm guard), rfl⟩
+
+theorem twoResults_frame (h : Heap) (guard : freePtr h.evm = Word.ofNatModulo 128) :
+    CallOutcome (applyFunction p TwoResults.instantiation [] []) h (.ok (sevenHi (freePtr h.evm)))
+      (stringAllocation hi (freePtr h.evm) h.evm) :=
+  twoResults_global ext h _ _ (hi_alloc h.evm guard)
+
+/-- `oneResult`'s adapter returns `TupleValue((7, "hi"))`. -/
+theorem oneAdapter_returns (s : Evm.State) (guard : freePtr s = Word.ofNatModulo 128) :
+    Returns p (OneAdapter.body p) OneAdapter.evidence [] s (tupleValue uintStringTy (sevenHi (freePtr s)))
+      (stringAllocation hi (freePtr s) s) :=
+  OneAdapter.returns ext s _ _ fun cells => oneResult_of_alloc ext ⟨cells, s⟩ _ _ (hi_alloc s guard)
+
+theorem oneAdapter_call (h : Heap) (guard : freePtr h.evm = Word.ofNatModulo 128) :
+    CallOutcome (applyFunction p OneAdapter.instantiation OneAdapter.evidence []) h
+      (.ok (tupleValue uintStringTy (sevenHi (freePtr h.evm)))) (stringAllocation hi (freePtr h.evm) h.evm) :=
+  OneAdapter.call ext h (.ok (sevenHi (freePtr h.evm))) _
+    fun cells => oneResult_of_alloc ext ⟨cells, h.evm⟩ _ _ (hi_alloc h.evm guard)
+
 end
 
 section Entry
@@ -144,6 +233,16 @@ solcore_entry_frame fAdapter_returns using fAdapter_call
 solcore_entry Wire["f"] using fAdapter_returns as f_entry
 solcore_entry_frame fAdapter_reverts using fAdapter_call_reverts
 solcore_entry Wire["f"] using fAdapter_reverts as f_entry_reverts
+
+/-! The rows whose results are tuples: their codecs encode them with std's encode nodes and
+`abi_encode` at them (`Codec.Output`), and the entry theorems take the room the encoding needs
+(`outputSpace`). -/
+solcore_entry_frame staticAdapter_returns using staticAdapter_call
+solcore_entry Wire["staticResult"] using staticAdapter_returns as staticResult_entry
+solcore_entry_frame twoResults_returns using twoResults_frame
+solcore_entry Wire["twoResults"] using twoResults_returns as twoResults_entry
+solcore_entry_frame oneAdapter_returns using oneAdapter_call
+solcore_entry Wire["oneResult"] using oneAdapter_returns as oneResult_entry
 
 /-- A transaction calling `f((x, y))` with no value, when `x + y` fits, returns the encoded sum:
 the row's codec decodes the tuple and calls `f`'s adapter, which calls `f`. -/

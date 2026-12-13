@@ -18,12 +18,13 @@ theorem OutputSpace.of_guard {s : Evm.State} (guard : freePtr s = Word.ofNatModu
     {size : Nat} (width : size = 32 ∨ size = 64) : OutputSpace size s := by
   rcases width with rfl | rfl <;> unfold OutputSpace <;> rw [guard] <;> decide
 
-/-- The encoder produces a bytes buffer. Reading its length and executing RETURN yields these bytes and state. -/
+/-- The encoder produces a bytes buffer in the state `mid`. Reading its length and executing RETURN
+yields these bytes and the state `final`, which is `mid` when the buffer lies within memory's extent. -/
 def BufferOutput (encode : Value → EvalM Value) (v : Value) (s : Evm.State) (bytes : Evm.Bytes)
     (final : Evm.State) : Prop :=
-  ∃ ptr : Word, (∀ cells, CallOutcome (encode v) ⟨cells,s⟩ (.ok (memBytes ptr)) final) ∧
+  ∃ (ptr : Word) (mid : Evm.State), (∀ cells, CallOutcome (encode v) ⟨cells,s⟩ (.ok (memBytes ptr)) mid) ∧
     ptr.val + 32 ≤ wordModulus ∧
-    frameOutput (ptr.add w32) (Evm.readWord final.memory ptr.val) (grow final (ptr.val + 32)) = (.output bytes, final)
+    frameOutput (ptr.add w32) (Evm.readWord mid.memory ptr.val) (grow mid (ptr.val + 32)) = (.output bytes, final)
 
 solcore_data unitEncoder : Program → Value → EvalM Value := fun p v => applyFunction p EncodeUnit.instantiation EncodeUnit.evidence [v]
 solcore_data boolEncoder : Program → Value → EvalM Value := fun p v => applyFunction p EncodeBool.instantiation EncodeBool.evidence [v]
@@ -32,7 +33,7 @@ solcore_data addressEncoder : Program → Value → EvalM Value := fun p v => ap
 
 theorem unitBuffer {p} (ext : Sol.Std.program.Extends p) {s : Evm.State} (space : OutputSpace 32 s) :
     BufferOutput (unitEncoder p) .unit s [] (unitEncoded s) := by
-  refine ⟨freePtr s, fun cells => abiEncodeUnit_law ext ⟨cells,s⟩ space.2, space.2, ?_⟩
+  refine ⟨freePtr s, unitEncoded s, fun cells => abiEncodeUnit_law ext ⟨cells,s⟩ space.2, space.2, ?_⟩
   simpa only [unitDispatchEnd, if_pos space.2] using unitDispatchEnd_output s space.1 space.2
 
 private theorem wordFinish (s : Evm.State) (word : Word) (space : OutputSpace 64 s) :
@@ -46,17 +47,17 @@ private theorem wordFinish (s : Evm.State) (word : Word) (space : OutputSpace 64
 theorem boolBuffer {p} (ext : Sol.Std.program.Extends p) (b : Bool) {s : Evm.State} (space : OutputSpace 64 s) :
     BufferOutput (boolEncoder p) (.bool b) s (Evm.wordBytes (flagWord b)) (wordEncoded s (flagWord b)) := by
   have fits := space.2
-  exact ⟨freePtr s, fun cells => abiEncodeBool_law ext b ⟨cells,s⟩ fits, by omega, wordFinish s _ space⟩
+  exact ⟨freePtr s, wordEncoded s (flagWord b), fun cells => abiEncodeBool_law ext b ⟨cells,s⟩ fits, by omega, wordFinish s _ space⟩
 
 theorem uintBuffer {p} (ext : Sol.Std.program.Extends p) (w : Word) {s : Evm.State} (space : OutputSpace 64 s) :
     BufferOutput (uintEncoder p) (uintValue w) s (Evm.wordBytes w) (wordEncoded s w) := by
   have fits := space.2
-  exact ⟨freePtr s, fun cells => abiEncodeUint_law ext w ⟨cells,s⟩ fits, by omega, wordFinish s _ space⟩
+  exact ⟨freePtr s, wordEncoded s w, fun cells => abiEncodeUint_law ext w ⟨cells,s⟩ fits, by omega, wordFinish s _ space⟩
 
 theorem addressBuffer {p} (ext : Sol.Std.program.Extends p) (w : Word) {s : Evm.State} (space : OutputSpace 64 s) :
     BufferOutput (addressEncoder p) (addressValue w) s (Evm.wordBytes w) (wordEncoded s w) := by
   have fits := space.2
-  exact ⟨freePtr s, fun cells => abiEncodeAddress_law ext w ⟨cells,s⟩ fits, by omega, wordFinish s _ space⟩
+  exact ⟨freePtr s, wordEncoded s w, fun cells => abiEncodeAddress_law ext w ⟨cells,s⟩ fits, by omega, wordFinish s _ space⟩
 
 /-- On a fault, dispatch propagates the stop. On a return, the continuation encodes in the actual post-state. -/
 inductive AfterCallback (encode : Value → EvalM Value) (post : Except Stop Value → Heap → Prop) :
