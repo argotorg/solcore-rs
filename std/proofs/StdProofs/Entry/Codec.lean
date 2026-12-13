@@ -4,6 +4,7 @@ import StdProofs.ABI.Attribs
 import StdProofs.ABI.Decoding
 import StdProofs.ABIGeneric
 import StdProofs.ABI.EncodeAny
+import StdProofs.ABI.Canonical
 
 /-! `solcore_prepare_entry C as L` certifies the runtime of the loaded contract `C` (`Entry.lean`'s
 `prepareEntry`) and builds each row's ABI codec from the row's own dictionary, the evidence its
@@ -27,6 +28,12 @@ Then the row's codec `L.Methods.m.Codec` is `do_exec` at those nodes (`solcore_a
   `Codec.Output` (`ABI/EncodeAny`);
 - `Codec.truncated`, and `Codec.dirty` when an argument passed as is (not in a `TupleValue`) holds
   an address.
+
+A row whose arguments hold `memory<string>` or `memory<bytes>` (over `uint256` words, pairs and
+`TupleValue`s) is dynamic: its decoder is `Codec.Decode`, whose `canon` reads canonical calldata
+(`ABI/Canonical`), and `Codec.wire` takes `canonicalCall sel a` and gives `ComposesAt`, the callback
+run from the state decoding leaves; `Codec.holds<k>` says memory there holds the `k`-th bytes at the
+pointer its value names, and `Codec.freePtr` where the free pointer is.
 
 `solcore_entry` lifts a method's theorem through `Codec.wire`. A row the walk does not take gets no
 codec; `codecGaps` records the implementation it stopped at, and `solcore_entry` reports it. -/
@@ -55,6 +62,8 @@ private inductive Dec where
   | leaf (node : Name) (kind : Leaf)
   | pair (a b : Dec) (head : Attr)
   | tupleValue (attrs : Attr) (content : Dec)
+  /-- A bytes-like value decoded into memory: the node, and `string` or `bytes`. -/
+  | bytesLike (node : Name) (elem : Name)
   deriving Inhabited
 
 /-- A result's `ABIEncode` dictionary that is not one word: an encode node of `ABI/Encoding` (a
@@ -82,6 +91,11 @@ private def decodeLeaves : List (Name × Name × Leaf) :=
   [(`Sol.Std.std.«impl#ABIDecode<ABIDecoder((),$0),()>», ``UnitDecode.member, .unit),
    (`Sol.Std.std.«impl#ABIDecode<ABIDecoder(uint256,$0),uint256>», ``UintDecode.member, .uint),
    (`Sol.Std.std.«impl#ABIDecode<ABIDecoder(address,$0),address>», ``AddressDecode.member, .address)]
+
+/-- The decoders of `memory<string>` and `memory<bytes>`: the impl, the node and the element. -/
+private def bytesLeaves : List (Name × Name × Name) :=
+  [(`Sol.Std.std.«impl#ABIDecode<ABIDecoder(memory(string),$0),memory(string)>», ``MemoryStringDecode.read, `string),
+   (`Sol.Std.std.«impl#ABIDecode<ABIDecoder(memory(bytes),$0),memory(bytes)>», ``MemoryBytesDecode.read, `bytes)]
 
 /-- `memory<t>`'s attributes at a leaf `t`: the impl of `t`'s and the `memory<t>` node. -/
 private def memoryLeaves : List (Name × Name) :=
@@ -129,6 +143,7 @@ private partial def attrOf (ev : Expr) : Reading Attr := do
 private partial def decOf (ev : Expr) : Reading Dec := do
   let (n, cs) ← implOf ev
   if let some (_, node, kind) := decodeLeaves.find? (·.1 == n) then return .leaf node.getPrefix kind
+  if let some (_, node, elem) := bytesLeaves.find? (·.1 == n) then return .bytesLike node.getPrefix elem
   if n == `Sol.Std.std.«impl#ABIDecode<ABIDecoder(($0,$1),$4),($2,$3)>» && cs.size == 4 then
     return .pair (← decOf cs[2]!) (← decOf cs[1]!) (← attrOf cs[3]!)
   if n == `Sol.Std.dispatch.«impl#ABIDecode<ABIDecoder(TupleValue($0),$1),TupleValue($0)>» && cs.size == 3 then
@@ -156,7 +171,23 @@ private def Dec.words : Dec → Option (Array Leaf)
   | .leaf _ .unit => none
   | .leaf _ k => some #[k]
   | .pair a b _ => do return (← a.words) ++ (← b.words)
-  | .tupleValue .. => none
+  | .tupleValue .. | .bytesLike .. => none
+
+/-- A decoder holding a bytes-like value: its arguments are read from their canonical encoding
+(`ABI/Canonical`). -/
+private def Dec.dynamic : Dec → Bool
+  | .bytesLike .. => true
+  | .leaf .. => false
+  | .pair a b _ => a.dynamic || b.dynamic
+  | .tupleValue _ c => c.dynamic
+
+/-- What a dynamic row's decoder may hold: `uint256` words, bytes-like values, pairs, and
+`TupleValue`s of dynamic tuples. -/
+private def Dec.canonical : Dec → Bool
+  | .leaf _ .uint | .bytesLike .. => true
+  | .leaf .. => false
+  | .pair a b _ => a.canonical && b.canonical
+  | .tupleValue _ c => c.dynamic && c.canonical
 
 /-- The `n` parameters of a right-nested pair. -/
 private def Dec.params : Dec → Nat → Option (Array Dec)
@@ -178,6 +209,8 @@ private structure Plan where
   words : Array Leaf
   result : Attr
   output : Output
+  /-- Arguments read from their canonical encoding (a bytes-like value among them). -/
+  dynamic : Bool
 
 private def invokableArity (n : Name) : Option Nat := do
   guard (n.getPrefix == `Sol.Prelude)
@@ -199,6 +232,11 @@ private def plan (dict : Expr) : Reading Plan := do
   let output ← match encodeLeaves.find? (·.1 == en) with
     | some (_, into, encoder) => pure (Output.word into.getPrefix encoder)
     | none => pure (Output.node (← encOf e))
+  if dec.dynamic then
+    unless dec.canonical do
+      throwThe String "a dynamic argument list holding other than uint256 words, bytes-like values, \
+        pairs and TupleValues of dynamic tuples"
+    return Plan.mk arity args dec #[] result output true
   let words ← match arity, dec with
     | 0, .leaf _ .unit => pure #[]
     | 1, .tupleValue _ content =>
@@ -208,7 +246,7 @@ private def plan (dict : Expr) : Reading Plan := do
     | n, dec => match dec.words, dec.params n with
       | some ws, some _ => pure ws
       | _, _ => throwThe String s!"arguments other than uint256 and address words ({n} parameters)"
-  return Plan.mk arity args dec words result output
+  return Plan.mk arity args dec words result output false
 
 /-- Emit an `ABIAttribs` node at `label`, once per row: `cache` holds the nodes already emitted. -/
 private partial def emitAttr (cache : IO.Ref (Array (Attr × Ident))) (label : Ident) (a : Attr) :
@@ -258,13 +296,20 @@ private partial def emitDec (cache : IO.Ref (Array (Attr × Ident))) (label : Id
     let h ← emitAttr cache (field label `Head) head
     elabCommand (← `(solcore_abi_decode_pair $l $r using $h as $label))
     return label
-  | .tupleValue .. => throwError "a TupleValue decoder inside a pair"
+  | .bytesLike n _ => pure (mkIdent n)
+  | .tupleValue attrs content => do
+    let a ← emitAttr cache (field label `Attribs) attrs
+    let d ← emitDec cache (field label `Content) content
+    let tuple := field label `Tuple
+    elabCommand (← `(solcore_abi_decode_tuple $d from $a as $tuple))
+    elabCommand (← `(solcore_abi_decode_tuple_value $a $d reading $tuple as $label))
+    return label
 
 /-- The shape of a decoder node made of pairs, as `emitDec` names it. -/
 private partial def shapeOf (label : Ident) : Dec → Ident
   | .leaf n _ => mkIdent (n ++ `shape)
   | .pair .. => field label `shape
-  | .tupleValue .. => field label `shape
+  | .tupleValue .. | .bytesLike .. => field label `shape
 
 /-- The value a decoder made of pairs gives on the words `ws` from `i`, and the proof of
 `shape.read h.evm o = some value` from the facts `rs` (one per word, at its offset). -/
@@ -313,6 +358,87 @@ private def wordFacts (ws cs : Array Ident) (leaves : Array Leaf) : CommandElabM
 private def lengthLemmas (n : Nat) : CommandElabM (TSyntax `tactic) :=
   if n == 0 then `(tactic| simp only [List.length_nil]) else `(tactic| simp only [List.length_cons, List.length_nil])
 
+/-- A dynamic row's arguments as `ABI/Canonical`'s `Arg`, over the binders the codec names. -/
+private inductive DynArg where
+  | uint (w : Ident)
+  | bytes (elem : Term) (b : Ident)
+  | pair (a b : DynArg)
+  | wrap (ty : Term) (content : DynArg)
+  deriving Inhabited
+
+private partial def DynArg.arg : DynArg → CommandElabM Term
+  | .uint w => `(Arg.uint $w)
+  | .bytes e b => `(Arg.bytesLike $e $b)
+  | .pair a b => do `(Arg.pair $(← a.arg) $(← b.arg))
+  | .wrap ty c => do `(Arg.wrap $ty (Arg.tuple $(← c.arg)))
+
+/-- `Canon` of the node at the argument, from `ABI/Canonical`'s lemmas at the nodes' reads. -/
+private partial def DynArg.canon : DynArg → CommandElabM Term
+  | .uint w => `(canon_uint $w)
+  | .bytes e b => `(canon_bytesLike $e $b)
+  | .pair a b => do `(canon_pair $(← a.canon) $(← b.canon) (by first | rfl | decide))
+  | .wrap ty c => do `(canon_wrap $ty (canon_tuple $(← c.canon)))
+
+/-- The decoded value with the free pointer at `ptr`, and the free pointer after it. -/
+private partial def DynArg.value (ptr : Term) : DynArg → CommandElabM (Term × Term)
+  | .uint w => return (← `(uintValue $w), ptr)
+  | .bytes e b => return (← `(storageRef Sol.Std.std.memory.id $e $ptr),
+      ← `(($ptr).add (Word.ofNatModulo (32 + 32 * Evm.StringMemory.slots $b))))
+  | .pair a b => do
+    let (va, p1) ← a.value ptr
+    let (vb, p2) ← b.value p1
+    return (← `(Value.product $va $vb), p2)
+  | .wrap ty c => do
+    let (vc, p1) ← c.value ptr
+    return (← `(tupleValue $ty $vc), p1)
+
+/-- Each bytes-like leaf with the free pointer at `ptr`: its bytes, its pointer as the decoded value
+names it, and the proof of its `HoldsBytes` from the proof `h` of the argument's `Arg.HoldsAt`. -/
+private partial def DynArg.leaves (ptr h : Term) : DynArg → CommandElabM (Array (Ident × Term × Term) × Term)
+  | .uint _ => return (#[], ptr)
+  | .bytes _ b => return (#[(b, ptr, h)],
+      ← `(($ptr).add (Word.ofNatModulo (32 + 32 * Evm.StringMemory.slots $b))))
+  | .pair a b => do
+    let (la, p1) ← a.leaves ptr (← `(($h).1))
+    let (lb, p2) ← b.leaves p1 (← `(($h).2))
+    return (la ++ lb, p2)
+  | .wrap _ c => c.leaves ptr h
+
+private def DynArg.params : DynArg → Nat → Option (Array DynArg)
+  | d, 1 => some #[d]
+  | .pair a b, n + 2 => do return #[a] ++ (← b.params (n + 1))
+  | _, _ => none
+
+private def elemTerm : Name → CommandElabM Term
+  | `bytes => `(TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id))
+  | _ => `(TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.string))
+
+/-- Emit a dynamic row's decoder node at `label` and its argument: words `w_i` and bytes `bs_j`. -/
+private partial def emitDyn (cache : IO.Ref (Array (Attr × Ident))) (ws bs : IO.Ref (Array Ident))
+    (label : Ident) : Dec → CommandElabM (Ident × DynArg)
+  | .leaf n .uint => do
+    let w := mkIdent (Name.mkSimple s!"w{(← ws.get).size}")
+    ws.modify (·.push w)
+    return (mkIdent n, .uint w)
+  | .bytesLike n elem => do
+    let b := mkIdent (Name.mkSimple s!"bs{(← bs.get).size}")
+    bs.modify (·.push b)
+    return (mkIdent n, .bytes (← elemTerm elem) b)
+  | .pair x y head => do
+    let (l, ax) ← emitDyn cache ws bs (field label `Left) x
+    let (r, ay) ← emitDyn cache ws bs (field label `Right) y
+    let h ← emitAttr cache (field label `Head) head
+    elabCommand (← `(solcore_abi_decode_pair $l $r using $h as $label))
+    return (label, .pair ax ay)
+  | .tupleValue attrs content => do
+    let a ← emitAttr cache (field label `Attribs) attrs
+    let (d, ac) ← emitDyn cache ws bs (field label `Content) content
+    let tuple := field label `Tuple
+    elabCommand (← `(solcore_abi_decode_tuple $d from $a as $tuple))
+    elabCommand (← `(solcore_abi_decode_tuple_value $a $d reading $tuple as $label))
+    return (label, .wrap (← `($(field d `type))) ac)
+  | _ => throwError "a dynamic row's decoder holds other than uint256 words, bytes-like values, pairs and TupleValues"
+
 /-- Build the codec of the row `method` (`L.Methods.m`) from its dictionary, or record why not. -/
 def entryCodec (method : Ident) : CommandElabM Unit := do
   let row := (← getCurrNamespace) ++ method.getId
@@ -335,7 +461,29 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
   let result ← emitAttr cache (field C `Attribs.Result) plan.result
   let resultTy := field result `type
   -- The arguments' decoder, `abi_decode` at offset 4 and its law on words, and the callback's values.
-  let (decoder, flat) ← match plan.dec with
+  let dyn ← IO.mkRef (none : Option (Ident × DynArg × Array Ident × Array Ident))
+  let sId := mkIdent `s
+  let (decoder, flat) ← if plan.dynamic then do
+      let wsR ← IO.mkRef #[]
+      let bsR ← IO.mkRef #[]
+      let (decoder, d) ← emitDyn cache wsR bsR (field C `Decode) plan.dec
+      let dws ← wsR.get
+      let dbs ← bsR.get
+      elabCommand (← `(solcore_abi_arguments $decoder as $(field C `Arguments)))
+      let wB ← dws.mapM fun w => `(bracketedBinder| ($w : Word))
+      let bB ← dbs.mapM fun b => `(bracketedBinder| ($b : Evm.Bytes))
+      elabCommand (← `(theorem $(field decoder `canon) $wB* $bB* :
+          Canon $(field decoder `read) $(field decoder `fits) $(← d.arg) := $(← d.canon)))
+      dyn.set (some (decoder, d, dws, dbs))
+      let some params := d.params plan.arity | throwError "expected {plan.arity} parameters"
+      let mut values := #[]
+      let mut ptr ← `(freePtr $sId)
+      for q in params do
+        let (v, next) ← q.value ptr
+        values := values.push v
+        ptr := next
+      pure (decoder, values)
+    else match plan.dec with
     | .tupleValue attrs content => do
       let a ← emitAttr cache (field C `Attribs.Content) attrs
       let d ← emitDec cache (field C `Decode.Content) content
@@ -439,32 +587,91 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
       $(field C `Arguments.wire) ext arg r ⟨cells, s⟩ sel $(terms ws)* wire $(terms cleanArgs)*)]
   -- `solcore_entry` passes the program by name, `(p := …)`.
   let pId := mkIdent `p
-  elabCommand (← `(theorem $(field C `wire) {$pId : Program} (ext : Sol.Std.program.Extends $pId) (fn : GlobalFunction)
-      (args rets : Value) (s : Evm.State) (sel : Word) $wBinders* (wire : s.call.calldata = callBytes sel [$(terms ws),*])
-      $cleans* :
-      Composes $pId ($(field C `body) $pId) $(field C `evidence) [args, rets] fn [$flat,*] s ($encoder $pId) := by
-    intro saved post method cells prior
-    $(← seqTac decoded):tactic
-    have forward := $(field F `call) ext fn $holes* s _ method
-    have enough : Evm.calldatasize s ≥ ($(field args `width)).add (Word.ofNatModulo 4) := by
-      rw [calldataSize_wire wire]
-      $(← lengthLemmas ws.size):tactic
-      decide
-    solcore_run $C:ident [enough, calldataAt_constructed, guardedResult, guardedState]
-    solcore_obtain_call forward preserving prior as ⟨result, k, applied, next⟩
-    rw [applied]
-    cases next with
-    | stopped stop k done => exact ⟨_,_,rfl,done⟩
-    | returned value k bytes final buffer done =>
-      obtain ⟨ptr, mid, encoded, fit, finish⟩ := buffer
-      rcases k with ⟨cs,t⟩
-      simp only [$encoder:ident] at encoded
-      have len (cells : List Cell) := memoryBytes_len ext ptr ⟨cells,mid⟩ fit
-      have ret (cells : List Cell) := return_law ext (ptr.add (Word.ofNatModulo 32))
-        (Evm.readWord mid.memory ptr.val) ⟨cells,grow mid (ptr.val + 32)⟩
-      simp only [finish] at ret
-      solcore_step $C in $pId
-      exact ⟨_,_,⟨rfl,rfl⟩,done _⟩))
+  if let some (dDec, d, dws, dbs) ← dyn.get then
+    -- A dynamic row: canonical calldata decodes to the arguments, in memory from the free pointer,
+    -- and the callback runs from the state decoding leaves.
+    let arg ← d.arg
+    let wB ← dws.mapM fun w => `(bracketedBinder| ($w : Word))
+    let bB ← dbs.mapM fun b => `(bracketedBinder| ($b : Evm.Bytes))
+    -- `holds<k>`: memory after decoding holds the `k`-th bytes-like argument where its value points.
+    let atAll ← `(canon_holds_at ($(field dDec `canon) $(terms dws)* $(terms dbs)*) $sId sel wire short above room
+        (by simp [Arg.Clean]))
+    let (leaves, _) ← d.leaves (← `(freePtr $sId)) atAll
+    -- `freePtr`: decoding moves the free pointer past the bytes-like arguments.
+    elabCommand (← `(theorem $(field C `freePtr) ($sId : Evm.State) (sel : Word) $wB* $bB*
+        (wire : ($sId).call.calldata = canonicalCall sel $arg)
+        (short : ($sId).call.calldata.length < Core.wordModulus) (above : 96 ≤ (freePtr $sId).val)
+        (room : (freePtr $sId).val + Arg.alloc $arg < Core.wordModulus) :
+        (freePtr ($(field dDec `read) $sId (Word.ofNatModulo 4) Word.zero).2).val = (freePtr $sId).val + Arg.alloc $arg :=
+      (canon_call ($(field dDec `canon) $(terms dws)* $(terms dbs)*) $sId sel wire short above room
+        (by simp [Arg.Clean])).2.2.2.1))
+    for (b, ptr, proof) in leaves, k in [0:leaves.size] do
+      elabCommand (← `(theorem $(field C (Name.mkSimple s!"holds{k}")) ($sId : Evm.State) (sel : Word) $wB* $bB*
+          (wire : ($sId).call.calldata = canonicalCall sel $arg)
+          (short : ($sId).call.calldata.length < Core.wordModulus) (above : 96 ≤ (freePtr $sId).val)
+          (room : (freePtr $sId).val + Arg.alloc $arg < Core.wordModulus) :
+          HoldsBytes ($(field dDec `read) $sId (Word.ofNatModulo 4) Word.zero).2.memory ($ptr).val $b := $proof))
+    elabCommand (← `(theorem $(field C `wire) {$pId : Program} (ext : Sol.Std.program.Extends $pId) (fn : GlobalFunction)
+        (args rets : Value) ($sId : Evm.State) (sel : Word) $wB* $bB*
+        (wire : ($sId).call.calldata = canonicalCall sel $arg)
+        (short : ($sId).call.calldata.length < Core.wordModulus) (above : 96 ≤ (freePtr $sId).val)
+        (room : (freePtr $sId).val + Arg.alloc $arg < Core.wordModulus) :
+        ComposesAt $pId ($(field C `body) $pId) $(field C `evidence) [args, rets] fn [$flat,*] $sId
+          ($(field dDec `read) $sId (Word.ofNatModulo 4) Word.zero).2 ($encoder $pId) := by
+      intro saved post method cells prior
+      obtain ⟨fits, ok, -⟩ := canon_call ($(field dDec `canon) $(terms dws)* $(terms dbs)*) $sId sel wire short above room
+        (by simp [Arg.Clean])
+      have decoded (arg r : Value) (cells : List Cell) := $(field C `Arguments.reads) ext arg r ⟨cells, $sId⟩ fits
+      simp only [ok, Arg.value, Arg.ptrAfter] at decoded
+      have forward := $(field F `call) ext fn $holes* _ _ method
+      have enough : Evm.calldatasize $sId ≥ ($(field args `width)).add (Word.ofNatModulo 4) := by
+        have hs := Arg.headSize_le_encode $arg
+        have hw : (($(field args `width)).add (Word.ofNatModulo 4)).val = Arg.headSize $arg + 4 := by
+          simp only [Arg.headSize]; decide
+        show _ ≤ (Evm.calldatasize $sId).val
+        rw [hw, canonical_size wire short]; omega
+      solcore_run $C:ident [enough, calldataAt_constructed, guardedResult, guardedState]
+      solcore_obtain_call forward preserving prior as ⟨result, k, applied, next⟩
+      rw [applied]
+      cases next with
+      | stopped stop k done => exact ⟨_,_,rfl,done⟩
+      | returned value k bytes final buffer done =>
+        obtain ⟨ptr, mid, encoded, fit, finish⟩ := buffer
+        rcases k with ⟨cs,t⟩
+        simp only [$encoder:ident] at encoded
+        have len (cells : List Cell) := memoryBytes_len ext ptr ⟨cells,mid⟩ fit
+        have ret (cells : List Cell) := return_law ext (ptr.add (Word.ofNatModulo 32))
+          (Evm.readWord mid.memory ptr.val) ⟨cells,grow mid (ptr.val + 32)⟩
+        simp only [finish] at ret
+        solcore_step $C in $pId
+        exact ⟨_,_,⟨rfl,rfl⟩,done _⟩))
+  else
+    elabCommand (← `(theorem $(field C `wire) {$pId : Program} (ext : Sol.Std.program.Extends $pId) (fn : GlobalFunction)
+        (args rets : Value) (s : Evm.State) (sel : Word) $wBinders* (wire : s.call.calldata = callBytes sel [$(terms ws),*])
+        $cleans* :
+        Composes $pId ($(field C `body) $pId) $(field C `evidence) [args, rets] fn [$flat,*] s ($encoder $pId) := by
+      intro saved post method cells prior
+      $(← seqTac decoded):tactic
+      have forward := $(field F `call) ext fn $holes* s _ method
+      have enough : Evm.calldatasize s ≥ ($(field args `width)).add (Word.ofNatModulo 4) := by
+        rw [calldataSize_wire wire]
+        $(← lengthLemmas ws.size):tactic
+        decide
+      solcore_run $C:ident [enough, calldataAt_constructed, guardedResult, guardedState]
+      solcore_obtain_call forward preserving prior as ⟨result, k, applied, next⟩
+      rw [applied]
+      cases next with
+      | stopped stop k done => exact ⟨_,_,rfl,done⟩
+      | returned value k bytes final buffer done =>
+        obtain ⟨ptr, mid, encoded, fit, finish⟩ := buffer
+        rcases k with ⟨cs,t⟩
+        simp only [$encoder:ident] at encoded
+        have len (cells : List Cell) := memoryBytes_len ext ptr ⟨cells,mid⟩ fit
+        have ret (cells : List Cell) := return_law ext (ptr.add (Word.ofNatModulo 32))
+          (Evm.readWord mid.memory ptr.val) ⟨cells,grow mid (ptr.val + 32)⟩
+        simp only [finish] at ret
+        solcore_step $C in $pId
+        exact ⟨_,_,⟨rfl,rfl⟩,done _⟩))
   -- The codec is the row's: its dictionary is the one the row's `do_exec` call passes.
   liftTermElabM do
     let ev ← realizeGlobalConstNoOverload (field C `evidence)

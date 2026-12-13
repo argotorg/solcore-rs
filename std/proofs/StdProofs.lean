@@ -94,6 +94,7 @@ import StdProofs.ABI.Arrays
 import StdProofs.ABI.Variants
 import StdProofs.ABI.TupleValueDispatch
 import StdProofs.ABIGeneric
+import StdProofs.ABI.Canonical
 
 -- Dispatch and the entry
 import StdProofs.MemoryWords

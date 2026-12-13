@@ -129,6 +129,11 @@ raw-word decoder at `word` and `byte` and `memory<string>` and `memory<bytes>` d
 `memory<ABITuple<string>>` and `memory<ABITuple<bytes>>` decode through the offset word at the head in
 `ABI/Decoding` too, and `TupleValue` over its `ABITuple` in `ABIGeneric`
 (`solcore_abi_decode_tuple_value`), tested in `StdProofsTest/TDecodeRead.lean`.
+`ABI/Canonical` states the canonical ABI encoding of words, bytes-like values, pairs and tuples
+(`Arg`, `canonicalCall`) and proves that each decode node reads it back (`Canon`): the values, in
+memory from the free pointer (`HoldsBytes`). A row with a bytes-like argument takes such calldata
+(`Entry/Codec`), and its entry theorem takes the bytes; its method takes a pointer and the premise
+that memory holds the bytes there.
 `ABI/Arrays` proves `memory<uint256[]>`'s `encodeInto` and `decode`, two `for` loops, by their loops' own laws (`solcore_loop`), tested in `StdProofsTest/TABIArrays.lean`.
 Calldata arrays' decode and reads by index (`solcore_calldata_array`, `solcore_calldata_dynarray`) and slices
 (`solcore_slices`) are commands a project runs at its own element and base types, as `StdProofsTest/TCalldataArrays.lean`

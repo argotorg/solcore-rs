@@ -1,7 +1,7 @@
 import StdProofs.UnitDispatch
 
 /-! The runtime's first write, `mstore(0x40, memoryguard(128))`, as `entryMemory`, and the free
-pointer after it, after `hashMemory` and after `sstore`. -/
+pointer after it, after `hashMemory`, after `sstore` and after `grow`. -/
 
 namespace Solcore.Prove.StdLaws
 open Core (Word)
@@ -21,6 +21,8 @@ theorem freePtr_hashMemory (a b : Word) (s : Evm.State) : freePtr (hashMemory a 
       Evm.readWord_writeWord_disjoint _ 64 0 _ (.inr (by decide))]
 
 theorem freePtr_sstore (a b : Word) (s : Evm.State) : freePtr (Evm.sstore a b s) = freePtr s := rfl
+
+theorem freePtr_grow (s : Evm.State) (n : Nat) : freePtr (UnitABI.grow s n) = freePtr s := rfl
 
 end Solcore.Prove.StdLaws
 

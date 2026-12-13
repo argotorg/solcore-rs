@@ -7,7 +7,8 @@ the methods that add the words of their arguments, tuples matched, with `strlen`
 returns `(7, 9)`, and `twoResults` and `oneResult`, which return `(7, "hi")` with the string built
 from a literal (`staticResult` and `oneResult` in a `TupleValue`). `arr` and `arrayNested` index a
 calldata array, which have no laws yet. Wire's entry: a miss reverts exactly, and every
-method and the default fallback reject payment. Seven of its rows reach their method through the
+method and the default fallback reject payment. `flat`, with a string argument, returns its sum from
+canonical calldata (`flat_entry`), the string's bytes in memory where decoding puts them. Seven of its rows reach their method through the
 compiler's adapter, which the certificate names; `f`'s adapter returns and reverts as `f` does
 (`solcore_dispatch_adapter`, from `f`'s outcome at every caller's cells), and a call to `f(x, y)`
 returns the encoded sum through the adapter, or reverts with its panic (`f_entry`, `f_entry_reverts`).
@@ -146,6 +147,26 @@ theorem nested_returns (n b z : Word) (s : Evm.State) (room : b.val + 32 ≤ wor
   subst s
   solcore_run Nested [StdLaws.checkedResult, checkedState, uint_constructed, room, ok1, ok2]
 
+/-- `flat` with the string's bytes `bs` at `b` (`HoldsBytes`): the form a dynamic row's entry
+takes, the pointer and the bytes as decoding leaves them. -/
+theorem flat_returns_bytes (a : Word) (bs : Evm.Bytes) (b : Word) (s : Evm.State)
+    (holds : HoldsBytes s.memory b.val bs) (room : b.val + 32 ≤ wordModulus)
+    (ok : AddFits a (Word.ofNatModulo bs.length)) :
+    Returns p (Flat.body p) [] [uintValue a, RepMemoryString.encode b] s
+      (uintValue (a.add (Word.ofNatModulo bs.length))) (grow s (b.val + 32)) := by
+  have len : lenAt s b = Word.ofNatModulo bs.length := holds.1
+  rw [← len] at ok ⊢
+  exact flat_returns ext a b s room ok
+
+theorem flat_call (a : Word) (bs : Evm.Bytes) (b : Word) (h : Heap)
+    (holds : HoldsBytes h.evm.memory b.val bs) (room : b.val + 32 ≤ wordModulus)
+    (ok : AddFits a (Word.ofNatModulo bs.length)) :
+    CallOutcome (applyFunction p Flat.instantiation [] [uintValue a, RepMemoryString.encode b]) h
+      (.ok (uintValue (a.add (Word.ofNatModulo bs.length)))) (grow h.evm (b.val + 32)) := by
+  have len : lenAt h.evm b = Word.ofNatModulo bs.length := holds.1
+  rw [← len] at ok ⊢
+  solcore_run Flat [StdLaws.checkedResult, checkedState, uint_constructed, room, ok]
+
 theorem staticResult_returns (s : Evm.State) :
     Returns p (StaticResult.body p) [] [] s
       (.product (uintValue (Word.ofNatModulo 7)) (uintValue (Word.ofNatModulo 9))) s := by
@@ -243,6 +264,25 @@ solcore_entry_frame twoResults_returns using twoResults_frame
 solcore_entry Wire["twoResults"] using twoResults_returns as twoResults_entry
 solcore_entry_frame oneAdapter_returns using oneAdapter_call
 solcore_entry Wire["oneResult"] using oneAdapter_returns as oneResult_entry
+
+/-! A row with a `memory<string>` argument: the calldata is the canonical encoding of the
+arguments (`canonicalCall`), and each method runs from the state decoding leaves, its string
+the bytes `bs` there (`HoldsBytes`). The entry theorems take `bs`, the calldata's size and the room
+decoding and the result need from the free pointer, 128 at entry. -/
+solcore_entry_frame flat_returns_bytes using flat_call
+solcore_entry Wire["flat"] using flat_returns_bytes as flat_entry
+
+/-- A transaction calling `flat(a, s)` with no value, its calldata the canonical encoding of `a`
+and the string's bytes `bs`, returns `a + len(bs)` when it fits. -/
+example (a : Word) (bs : Evm.Bytes) (s : Evm.State) (ok : AddFits a (Word.ofNatModulo bs.length))
+    (wire : s.call.calldata = canonicalCall Wire.Methods.flat.word
+      (.pair (.uint a) (.bytesLike (.constructor (.builtin .string)) bs)))
+    (zero : Evm.callvalue s = Word.zero) (short : s.call.calldata.length < wordModulus)
+    (room : 128 + (32 + 32 * Evm.StringMemory.slots bs) + 64 ≤ wordModulus) :
+    EntryOutputs main (Wire.Runtime.body main) [] [] s (Evm.wordBytes (a.add (Word.ofNatModulo bs.length)))
+      (wordEncoded (grow (Wire.Methods.flat.Codec.Decode.read (entryMemory s) (Word.ofNatModulo 4) Word.zero).2
+        ((freePtr (entryMemory s)).val + 32)) (a.add (Word.ofNatModulo bs.length))) :=
+  flat_entry a bs s ok wire zero short (by simpa only [Arg.alloc, Nat.zero_add] using room)
 
 /-- A transaction calling `f((x, y))` with no value, when `x + y` fits, returns the encoded sum:
 the row's codec decodes the tuple and calls `f`'s adapter, which calls `f`. -/

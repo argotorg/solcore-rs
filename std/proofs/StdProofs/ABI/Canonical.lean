@@ -1,0 +1,594 @@
+import StdProofs.ABI.Decoding
+import StdProofs.ABIGeneric
+
+/-! Arguments on the wire in their canonical ABI encoding, and what the decode nodes do with them.
+
+`Arg` is an argument by its decoder: one-word leaves, bytes-like values, pairs (consecutive fields
+of one field list), dynamic tuples (an offset word in the head, the field list in the tail) and
+`TupleValue`s. `Arg.encode` is the canonical encoding of a field list: its heads, then its tails, each
+offset counted from the list's start; a bytes-like tail is its length word and its bytes padded to a
+whole word (`padded`). `canonicalCall sel a` is the selector, then `a.encode`.
+
+`Canon read fits a` states that a decode node (`ABI/Decode`) decodes `a` from its canonical layout:
+it fits, returns `a.value` at the free pointer, and leaves `a.Post`: the call kept, the free pointer
+moved past the decoded bytes-like values, memory below the old free pointer kept but for the free
+pointer's word, and each bytes-like value held in memory (`HoldsBytes`). `canon_uint`,
+`canon_address`, `canon_bytesLike`, `canon_pair`, `canon_tuple` and `canon_wrap` give it for std's
+nodes, by their reads; `canon_call` at `abi_decode`'s reader, byte four. -/
+
+namespace Solcore.Prove.StdLaws
+open Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
+open Core (Word wordModulus)
+
+theorem readBytes_writeBytes_inner (m : Nat → Evm.Byte) (o i n : Nat) (bytes : Evm.Bytes)
+    (inside : i + n ≤ bytes.length) :
+    Evm.readBytes (Evm.writeBytes m o bytes) (o + i) n = (bytes.drop i).take n := by
+  apply List.ext_getElem
+  · simp; omega
+  · intro k h1 h2
+    simp only [Evm.readBytes, List.getElem_map, List.getElem_range, Evm.writeBytes, List.getElem_take,
+      List.getElem_drop]
+    simp at h1
+    rw [dif_pos (by omega)]
+    congr 1; omega
+
+theorem land_mask (n : Nat) (h : n < 2^256) : n &&& (2^256 - 1 - 31) = n / 32 * 32 := by
+  have m : 2^256 - 1 - 31 = (2^251 - 1) <<< 5 := by rw [Nat.shiftLeft_eq]
+  have d : n / 32 * 32 = (n >>> 5) <<< 5 := by rw [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
+  rw [m, d]
+  apply Nat.eq_of_testBit_eq
+  intro i
+  simp only [Nat.testBit_and, Nat.testBit_shiftLeft, Nat.testBit_shiftRight, Nat.testBit_two_pow_sub_one]
+  by_cases five : 5 ≤ i
+  · simp only [five, decide_true, Bool.true_and]
+    by_cases top : i - 5 < 251
+    · simp [top, Nat.add_sub_cancel' five]
+    · have : n.testBit i = false := Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) (by omega)))
+      simp [top, Nat.add_sub_cancel' five, this]
+  · simp [five]
+
+theorem roundUp32_val (v : Word) (fits : v.val + 31 < wordModulus) :
+    (roundUp32 v).val = (v.val + 31) / 32 * 32 := by
+  have w31 : (Word.ofNatModulo 31).val = 31 := rfl
+  have sum : (v.add (Word.ofNatModulo 31)).val = v.val + 31 := by
+    show (v.val + (Word.ofNatModulo 31).val) % wordModulus = _
+    rw [w31]; exact Nat.mod_eq_of_lt fits
+  show ((v.add (Word.ofNatModulo 31)).val &&& ((Word.ofNatModulo 31).bitNot).val) % wordModulus = _
+  have mask : ((Word.ofNatModulo 31).bitNot).val = 2^256 - 1 - 31 := rfl
+  rw [sum, mask, land_mask _ fits]
+  exact Nat.mod_eq_of_lt (by have := Nat.div_mul_le_self (v.val + 31) 32; omega)
+
+theorem wordVal {n : Nat} (lt : n < wordModulus) : (Word.ofNatModulo n).val = n := by
+  simp only [Word.ofNatModulo]; exact Nat.mod_eq_of_lt lt
+
+/-- A bytes-like value on the wire: its length word, its bytes, zeros to a whole word. -/
+def padded (bs : Evm.Bytes) : Evm.Bytes :=
+  Evm.wordBytes (Word.ofNatModulo bs.length) ++ bs ++ List.replicate (32 * Evm.StringMemory.slots bs - bs.length) 0
+
+theorem padded_length (bs : Evm.Bytes) : (padded bs).length = 32 + 32 * Evm.StringMemory.slots bs := by
+  simp only [padded, List.length_append, Evm.wordBytes_length, List.length_replicate, Evm.StringMemory.slots]
+  omega
+
+/-- `bs` occurs in `cd` at byte `i`. -/
+def Occurs (cd : Evm.Bytes) (i : Nat) (bs : Evm.Bytes) : Prop :=
+  ∃ pre post, cd = pre ++ (bs ++ post) ∧ pre.length = i
+
+theorem Occurs.left {cd : Evm.Bytes} {i : Nat} {x y : Evm.Bytes} (o : Occurs cd i (x ++ y)) : Occurs cd i x :=
+  let ⟨pre, post, e, l⟩ := o
+  ⟨pre, y ++ post, by simp [e], l⟩
+
+theorem Occurs.right {cd : Evm.Bytes} {i : Nat} {x y : Evm.Bytes} (o : Occurs cd i (x ++ y)) :
+    Occurs cd (i + x.length) y :=
+  let ⟨pre, post, e, l⟩ := o
+  ⟨pre ++ x, post, by simp [e], by simp [l]⟩
+
+theorem Occurs.bound {cd : Evm.Bytes} {i : Nat} {x : Evm.Bytes} (o : Occurs cd i x) : i + x.length ≤ cd.length := by
+  obtain ⟨pre, post, e, l⟩ := o
+  subst e; simp; omega
+
+theorem Occurs.slice {cd : Evm.Bytes} {i : Nat} {x : Evm.Bytes} (o : Occurs cd i x) :
+    ((cd.drop i).take x.length).rightpad x.length 0 = x := by
+  obtain ⟨pre, post, e, l⟩ := o
+  subst e l
+  simp [List.rightpad]
+
+theorem Occurs.word {s : Evm.State} {i : Nat} {w : Word} (o : Occurs s.call.calldata i (Evm.wordBytes w))
+    (fits : i < wordModulus) : wordAt s i = w := by
+  obtain ⟨pre, post, e, l⟩ := o
+  subst l
+  exact wordAt_wire s pre post w e fits
+
+/-- Memory at `ptr` holds the length word of `bs`, then `bs`. -/
+def HoldsBytes (m : Nat → Evm.Byte) (ptr : Nat) (bs : Evm.Bytes) : Prop :=
+  Evm.readWord m ptr = Word.ofNatModulo bs.length ∧ Evm.readBytes m (ptr + 32) bs.length = bs
+
+theorem writeBytes_outside (m : Nat → Evm.Byte) (o i : Nat) (bytes : Evm.Bytes)
+    (out : i < o ∨ o + bytes.length ≤ i) : Evm.writeBytes m o bytes i = m i := by
+  unfold Evm.writeBytes; rw [dif_neg (by omega)]
+
+theorem readBytes_congr {m m' : Nat → Evm.Byte} {o n : Nat} (same : ∀ i, o ≤ i → i < o + n → m i = m' i) :
+    Evm.readBytes m o n = Evm.readBytes m' o n := by
+  unfold Evm.readBytes
+  apply List.map_congr_left
+  intro i mem
+  simp only [List.mem_range] at mem
+  exact same _ (by omega) (by omega)
+
+theorem readWord_congr {m m' : Nat → Evm.Byte} {o : Nat} (same : ∀ i, o ≤ i → i < o + 32 → m i = m' i) :
+    Evm.readWord m o = Evm.readWord m' o := by
+  unfold Evm.readWord; rw [readBytes_congr same]
+
+theorem zeroFill_below (t : Evm.State) (p n i : Nat) (lt : i < p) : (zeroFill t p n).memory i = t.memory i := by
+  unfold zeroFill
+  split
+  · rfl
+  · exact writeBytes_outside _ _ _ _ (.inl lt)
+
+theorem zeroFill_call (t : Evm.State) (p n : Nat) : (zeroFill t p n).call = t.call := by
+  unfold zeroFill; split <;> rfl
+
+theorem calldatacopy_eq (dst src size : Word) (s : Evm.State) :
+    Evm.calldatacopy dst src size s = Evm.withMemory dst.val size.val s (fun t => .next none { t with memory := Evm.writeBytes t.memory dst.val (((s.call.calldata.drop src.val).take size.val).rightpad size.val 0) }) := rfl
+
+/-- What `decodeBytesLike` leaves when the head at `ptr + off` holds `tail` and `ptr + tail` holds
+`bs` padded: it returns, the memory at the old free pointer holds `bs`, the free pointer moves past
+it, and memory below the old free pointer is kept, but for the free pointer's word. -/
+theorem bytesLike_canonical (ptr off : Word) (s : Evm.State) (bs : Evm.Bytes) (tail : Nat)
+    (head : Occurs s.call.calldata (ptr.val + off.val) (Evm.wordBytes (Word.ofNatModulo tail)))
+    (body : Occurs s.call.calldata (ptr.val + tail) (padded bs))
+    (short : s.call.calldata.length < wordModulus) (above : 96 ≤ (freePtr s).val)
+    (room : (freePtr s).val + 32 + 32 * Evm.StringMemory.slots bs < wordModulus) :
+    BytesLikeDecodes ptr off s ∧
+      HoldsBytes (bytesLikeDecodeState ptr off s).memory (freePtr s).val bs ∧
+      (freePtr (bytesLikeDecodeState ptr off s)).val = (freePtr s).val + 32 + 32 * Evm.StringMemory.slots bs ∧
+      (bytesLikeDecodeState ptr off s).call = s.call ∧
+      (∀ i, i < (freePtr s).val → (i < 64 ∨ 96 ≤ i) → (bytesLikeDecodeState ptr off s).memory i = s.memory i) := by
+  have hb := head.bound
+  have bb := body.bound
+  rw [padded_length] at bb
+  simp only [Evm.wordBytes_length] at hb
+  have slotsLe : bs.length ≤ 32 * Evm.StringMemory.slots bs := by simp only [Evm.StringMemory.slots]; omega
+  have size : (Evm.calldatasize s).val = s.call.calldata.length := wordVal short
+  have offAt : (ptr.add off).val = ptr.val + off.val := cursor_add_val _ _ (by omega)
+  have tailV : (Word.ofNatModulo tail).val = tail := wordVal (by omega)
+  have tailW : bytesLikeTail ptr off s = Word.ofNatModulo tail := by
+    have := head.word (by omega)
+    unfold bytesLikeTail; rw [← this]; unfold wordAt; congr 1
+  have lenAt : Occurs s.call.calldata (ptr.val + tail) (Evm.wordBytes (Word.ofNatModulo bs.length) ++ bs) := by
+    have := body; unfold padded at this; exact this.left
+  have tailAt : (ptr.add (Word.ofNatModulo tail)).val = ptr.val + tail := by
+    rw [cursor_add_val _ _ (by omega), tailV]
+  have lenW : bytesLikeLength ptr off s = Word.ofNatModulo bs.length := by
+    have := lenAt.left.word (by omega)
+    unfold bytesLikeLength; rw [tailW, ← this]; unfold wordAt; congr 1
+    exact Fin.ext (by rw [tailAt]; exact (Nat.mod_eq_of_lt (by omega)).symm)
+  have lenV : (Word.ofNatModulo bs.length).val = bs.length := wordVal (by omega)
+  have totV : (bytesLikeTotal ptr off s).val = bs.length + 32 := by
+    unfold bytesLikeTotal; rw [lenW, cursor_add_val _ _ (by rw [lenV]; change bs.length + 32 < wordModulus; omega), lenV]; rfl
+  have slotsV : (bs.length + 32 + 31) / 32 * 32 = 32 + 32 * Evm.StringMemory.slots bs := by
+    simp only [Evm.StringMemory.slots]; omega
+  have roundV : (roundUp32 (bytesLikeTotal ptr off s)).val = 32 + 32 * Evm.StringMemory.slots bs := by
+    rw [roundUp32_val _ (by rw [totV]; omega), totV, slotsV]
+  have subV : ((roundUp32 (bytesLikeTotal ptr off s)).sub (bytesLikeTotal ptr off s)).val =
+      32 * Evm.StringMemory.slots bs - bs.length := by
+    show ((roundUp32 (bytesLikeTotal ptr off s)) - (bytesLikeTotal ptr off s)).val = _
+    rw [(Fin.coe_sub_iff_le).mpr (by rw [Fin.le_def, roundV, totV]; omega), roundV, totV]; omega
+  have fpTot : ((freePtr s).add (bytesLikeTotal ptr off s)).val = (freePtr s).val + bs.length + 32 := by
+    rw [cursor_add_val _ _ (by rw [totV]; omega), totV]; omega
+  have fpRound : ((freePtr s).add (roundUp32 (bytesLikeTotal ptr off s))).val =
+      (freePtr s).val + 32 + 32 * Evm.StringMemory.slots bs := by
+    rw [cursor_add_val _ _ (by rw [roundV]; omega), roundV]; omega
+  have maxV : (Word.maximum.sub (Word.ofNatModulo 63)).val = wordModulus - 64 := rfl
+  have decodes : BytesLikeDecodes ptr off s := {
+    head := by rw [size]; omega
+    body := by rw [size, tailW, tailV, lenW, lenV]; omega
+    length := by rw [lenW, Fin.le_def, lenV, maxV]; omega
+    alloc := by show (freePtr s).val ≤ _; rw [fpRound]; omega
+    copy := by rw [totV]; omega
+    zero := by rw [fpTot, subV]; omega
+    short := short }
+  refine ⟨decodes, ?_⟩
+  -- The copy writes the length word and the bytes at the old free pointer.
+  have sliceEq : ((s.call.calldata.drop (ptr.add (bytesLikeTail ptr off s)).val).take (bytesLikeTotal ptr off s).val).rightpad
+      (bytesLikeTotal ptr off s).val 0 = Evm.wordBytes (Word.ofNatModulo bs.length) ++ bs := by
+    have := lenAt.slice
+    simp only [List.length_append, Evm.wordBytes_length] at this
+    rw [tailW, tailAt, totV, Nat.add_comm bs.length 32]; exact this
+  have copied : bytesLikeCopied ptr off s =
+      let s1 := storeAt (grow s 96) 64 ((freePtr s).add (roundUp32 (bytesLikeTotal ptr off s)))
+      {s1 with memorySize := Evm.expandedSize s1.memorySize ((freePtr s).val + (bytesLikeTotal ptr off s).val),
+               memory := Evm.writeBytes s1.memory (freePtr s).val (Evm.wordBytes (Word.ofNatModulo bs.length) ++ bs)} := by
+    dsimp only [bytesLikeCopied]
+    rw [calldatacopy_eq]
+    unfold Evm.withMemory
+    rw [if_neg (by rw [totV]; omega), if_pos (by rw [totV]; omega)]
+    simp only [nextState, storeAt, grow]
+    rw [sliceEq]
+  -- Below the zeros' start, the state's memory is the copy's.
+  let M := Evm.writeBytes (Evm.writeWord s.memory 64 ((freePtr s).add (roundUp32 (bytesLikeTotal ptr off s))))
+    (freePtr s).val (Evm.wordBytes (Word.ofNatModulo bs.length) ++ bs)
+  have copiedMem : (bytesLikeCopied ptr off s).memory = M := by rw [copied]; rfl
+  have below : ∀ i, i < (freePtr s).val + bs.length + 32 → (bytesLikeDecodeState ptr off s).memory i = M i := by
+    intro i lt
+    unfold bytesLikeDecodeState
+    rw [zeroFill_below _ _ _ _ (by rw [fpTot]; exact lt), copiedMem]
+  have callEq : (bytesLikeDecodeState ptr off s).call = s.call := by
+    unfold bytesLikeDecodeState
+    rw [zeroFill_call, copied]
+    rfl
+  have lenBytes : (Evm.wordBytes (Word.ofNatModulo bs.length) ++ bs).length = 32 + bs.length := by simp
+  refine ⟨⟨?_, ?_⟩, ?_, callEq, ?_⟩
+  · rw [readWord_congr (m' := M) (fun i _ h => below i (by omega))]
+    have r := readBytes_writeBytes_inner (Evm.writeWord s.memory 64 ((freePtr s).add (roundUp32 (bytesLikeTotal ptr off s))))
+      (freePtr s).val 0 32 (Evm.wordBytes (Word.ofNatModulo bs.length) ++ bs) (by rw [lenBytes]; omega)
+    rw [Nat.add_zero, List.drop_zero, List.take_left' (Evm.wordBytes_length _)] at r
+    show Evm.wordOfBytes (Evm.readBytes M (freePtr s).val 32) = _
+    rw [r, Evm.wordOfBytes_wordBytes]
+  · rw [readBytes_congr (m' := M) (fun i _ h => below i (by omega)), readBytes_writeBytes_inner _ _ _ _ _ (by rw [lenBytes]; omega)]
+    simp
+  · show (Evm.readWord (bytesLikeDecodeState ptr off s).memory 64).val = _
+    rw [readWord_congr (m' := M) (fun i _ h => below i (by omega))]
+    rw [Evm.readWord_writeBytes_disjoint _ _ _ _ (.inl (by omega)), Evm.readWord_writeWord, fpRound]
+  · intro i lt out
+    rw [below i (by omega)]
+    show Evm.writeBytes (Evm.writeWord s.memory 64 _) (freePtr s).val _ i = s.memory i
+    rw [writeBytes_outside _ _ _ _ (.inl lt)]
+    unfold Evm.writeWord
+    exact writeBytes_outside _ _ _ _ (by simp; omega)
+
+open Tactic (storageRef)
+
+/-- An argument on the wire, by its decoder: a one-word leaf, a bytes-like value at the element type
+`elem` (decoded into memory), a pair (two consecutive fields of one field list), a dynamic tuple of a
+field list (one field: an offset word, the list in the tail), and a `TupleValue` of a tuple (laid
+out as the tuple). -/
+inductive Arg where
+  | uint (w : Word)
+  | address (w : Word)
+  | bytesLike (elem : TypeSystem.Ty) (bs : Evm.Bytes)
+  | pair (a b : Arg)
+  | tuple (a : Arg)
+  | wrap (ty : TypeSystem.Ty) (a : Arg)
+
+namespace Arg
+
+/-- The head width of a field list. -/
+def headSize : Arg → Nat
+  | uint _ | address _ | bytesLike .. | tuple _ => 32
+  | pair a b => a.headSize + b.headSize
+  | wrap _ a => a.headSize
+
+mutual
+/-- The heads and the tails of a field list whose tails start `o` bytes after the list's start. -/
+def parts : Arg → Nat → Evm.Bytes × Evm.Bytes
+  | uint w, _ | address w, _ => (Evm.wordBytes w, [])
+  | bytesLike _ bs, o => (Evm.wordBytes (Word.ofNatModulo o), padded bs)
+  | pair a b, o => ((parts a o).1 ++ (parts b (o + (parts a o).2.length)).1,
+      (parts a o).2 ++ (parts b (o + (parts a o).2.length)).2)
+  | tuple a, o => (Evm.wordBytes (Word.ofNatModulo o), encode a)
+  | wrap _ a, o => parts a o
+/-- A field list's encoding: its heads, then its tails. -/
+def encode (a : Arg) : Evm.Bytes := (parts a a.headSize).1 ++ (parts a a.headSize).2
+end
+
+/-- The memory a field list's bytes-like values take when decoded. -/
+def alloc : Arg → Nat
+  | uint _ | address _ => 0
+  | bytesLike _ bs => 32 + 32 * Evm.StringMemory.slots bs
+  | pair a b => a.alloc + b.alloc
+  | tuple a | wrap _ a => a.alloc
+
+/-- The free pointer after decoding from `fp`: past each bytes-like value. -/
+def ptrAfter : Arg → Word → Word
+  | uint _, fp | address _, fp => fp
+  | bytesLike _ bs, fp => fp.add (Word.ofNatModulo (32 + 32 * Evm.StringMemory.slots bs))
+  | pair a b, fp => b.ptrAfter (a.ptrAfter fp)
+  | tuple a, fp | wrap _ a, fp => a.ptrAfter fp
+
+/-- The decoded value when the free pointer is `fp`. -/
+noncomputable def value : Arg → Word → Value
+  | uint w, _ => uintValue w
+  | address w, _ => addressValue w
+  | bytesLike elem _, fp => storageRef Sol.Std.std.memory.id elem fp
+  | pair a b, fp => .product (a.value fp) (b.value (a.ptrAfter fp))
+  | tuple a, fp => a.value fp
+  | wrap ty a, fp => tupleValue ty (a.value fp)
+
+/-- Memory from `fp` holds the decoded bytes-like values. -/
+def Holds : Arg → (Nat → Evm.Byte) → Nat → Prop
+  | uint _, _, _ | address _, _, _ => True
+  | bytesLike _ bs, m, fp => HoldsBytes m fp bs
+  | pair a b, m, fp => a.Holds m fp ∧ b.Holds m (fp + a.alloc)
+  | tuple a, m, fp | wrap _ a, m, fp => a.Holds m fp
+
+/-- `Holds` with each bytes-like value at the pointer its decoded value names. -/
+def HoldsAt : Arg → (Nat → Evm.Byte) → Word → Prop
+  | uint _, _, _ | address _, _, _ => True
+  | bytesLike _ bs, m, fp => HoldsBytes m fp.val bs
+  | pair a b, m, fp => a.HoldsAt m fp ∧ b.HoldsAt m (a.ptrAfter fp)
+  | tuple a, m, fp | wrap _ a, m, fp => a.HoldsAt m fp
+
+/-- Every address word is clean. -/
+def Clean : Arg → Prop
+  | uint _ | bytesLike .. => True
+  | address w => AddressClean w
+  | pair a b => a.Clean ∧ b.Clean
+  | tuple a | wrap _ a => a.Clean
+
+/-- The field list's heads at `ptr + off` and its tails at `ptr + o`. -/
+def Layout (cd : Evm.Bytes) (ptr off o : Nat) (a : Arg) : Prop :=
+  Occurs cd (ptr + off) (a.parts o).1 ∧ Occurs cd (ptr + o) (a.parts o).2
+
+/-- What decoding leaves: the call kept, the free pointer moved past the values, memory below the
+old free pointer kept but for the free pointer's word, and the values held from it. -/
+def Post (a : Arg) (s t : Evm.State) : Prop :=
+  t.call = s.call ∧ (freePtr t).val = (freePtr s).val + a.alloc ∧
+    (∀ i, i < (freePtr s).val → (i < 64 ∨ 96 ≤ i) → t.memory i = s.memory i) ∧
+    a.Holds t.memory (freePtr s).val
+
+end Arg
+
+/-- A decode node `read`, `fits` decodes `a` on its canonical layout. -/
+def Canon (read : DecodeRead) (fits : Evm.State → Word → Word → Prop) (a : Arg) : Prop :=
+  ∀ (s : Evm.State) (ptr off : Word) (o : Nat), a.Layout s.call.calldata ptr.val off.val o →
+    s.call.calldata.length < wordModulus → 96 ≤ (freePtr s).val →
+    (freePtr s).val + a.alloc < wordModulus → a.Clean →
+    fits s ptr off ∧ (read s ptr off).1 = .ok (a.value (freePtr s)) ∧ a.Post s (read s ptr off).2
+
+namespace Arg
+
+theorem parts_fst_length (a : Arg) (o : Nat) : (a.parts o).1.length = a.headSize := by
+  induction a generalizing o with
+  | uint _ | address _ | bytesLike _ _ | tuple _ => simp [parts, headSize]
+  | pair a b iha ihb => simp [parts, headSize, iha, ihb]
+  | wrap _ a ih => simp [parts, headSize, ih]
+
+theorem ptrAfter_val (a : Arg) (fp : Word) (fits : fp.val + a.alloc < wordModulus) :
+    (a.ptrAfter fp).val = fp.val + a.alloc := by
+  induction a generalizing fp with
+  | uint _ | address _ => rfl
+  | bytesLike _ bs =>
+    simp only [ptrAfter, alloc] at fits ⊢
+    rw [cursor_add_val _ _ (by rw [wordVal (by omega)]; omega), wordVal (by omega)]
+  | pair a b iha ihb =>
+    simp only [ptrAfter, alloc] at fits ⊢
+    rw [ihb _ (by rw [iha _ (by omega)]; omega), iha _ (by omega)]; omega
+  | tuple a ih | wrap _ a ih => exact ih fp fits
+
+theorem holds_congr (a : Arg) {m m' : Nat → Evm.Byte} {fp : Nat}
+    (same : ∀ i, fp ≤ i → i < fp + a.alloc → m' i = m i) (h : a.Holds m fp) : a.Holds m' fp := by
+  induction a generalizing fp with
+  | uint _ | address _ => trivial
+  | bytesLike _ bs =>
+    simp only [Holds, alloc] at h same ⊢
+    obtain ⟨len, body⟩ := h
+    have slotsLe : bs.length ≤ 32 * Evm.StringMemory.slots bs := by simp only [Evm.StringMemory.slots]; omega
+    refine ⟨?_, ?_⟩
+    · rw [readWord_congr (m' := m) (fun i h1 h2 => same i h1 (by omega))]; exact len
+    · rw [readBytes_congr (m' := m) (fun i h1 h2 => same i (by omega) (by omega))]; exact body
+  | pair a b iha ihb =>
+    simp only [Holds, alloc] at h same ⊢
+    exact ⟨iha (fun i h1 h2 => same i h1 (by omega)) h.1, ihb (fun i h1 h2 => same i (by omega) (by omega)) h.2⟩
+  | tuple a ih | wrap _ a ih => exact ih same h
+
+end Arg
+
+theorem Arg.post_self {a : Arg} {s : Evm.State} (z : a.alloc = 0) (h : a.Holds s.memory (freePtr s).val) :
+    a.Post s s :=
+  ⟨rfl, by rw [z, Nat.add_zero], fun _ _ _ => rfl, h⟩
+
+theorem ofNatModulo_freePtr (s : Evm.State) : Word.ofNatModulo (freePtr s).val = freePtr s :=
+  Fin.ext (Nat.mod_eq_of_lt (freePtr s).isLt)
+
+theorem canon_uint (w : Word) : Canon UintDecode.read UintDecode.fits (.uint w) := by
+  intro s ptr off o lay short above room clean
+  obtain ⟨hd, -⟩ := lay
+  have hb := hd.bound
+  simp only [Arg.parts, Evm.wordBytes_length] at hb hd
+  have word : wordAt s (ptr.val + off.val) = w := hd.word (by omega)
+  refine ⟨?_, ?_, ?_⟩
+  · show ptr.val + off.val + 32 ≤ (Evm.calldatasize s).val
+    rw [show (Evm.calldatasize s).val = s.call.calldata.length from wordVal short]; omega
+  · show decodedResult (FlatArgs.uint.read s (ptr.val + off.val)) = _
+    rw [FlatArgs.read_uint, word]; rfl
+  · show Arg.Post _ s (decodedState (FlatArgs.uint.read s (ptr.val + off.val)) s)
+    rw [FlatArgs.read_uint]
+    exact Arg.post_self rfl trivial
+
+theorem canon_address (w : Word) : Canon AddressDecode.read AddressDecode.fits (.address w) := by
+  intro s ptr off o lay short above room clean
+  obtain ⟨hd, -⟩ := lay
+  have hb := hd.bound
+  simp only [Arg.parts, Evm.wordBytes_length] at hb hd
+  have word : wordAt s (ptr.val + off.val) = w := hd.word (by omega)
+  have c : (wordAt s (ptr.val + off.val)).val < 2^160 := by rw [word]; exact (addressClean_iff w).mp clean
+  refine ⟨?_, ?_, ?_⟩
+  · show ptr.val + off.val + 32 ≤ (Evm.calldatasize s).val
+    rw [show (Evm.calldatasize s).val = s.call.calldata.length from wordVal short]; omega
+  · show decodedResult (FlatArgs.address.read s (ptr.val + off.val)) = _
+    rw [FlatArgs.read_address, if_pos c, word]; rfl
+  · show Arg.Post _ s (decodedState (FlatArgs.address.read s (ptr.val + off.val)) s)
+    rw [FlatArgs.read_address, if_pos c]
+    exact Arg.post_self rfl trivial
+
+/-- A bytes-like node: `decodeBytesLike`'s outcome (`solcore_abi_decode_bytes_like`). -/
+theorem canon_bytesLike (elem : TypeSystem.Ty) (bs : Evm.Bytes) :
+    Canon (fun s ptr off => (.ok (storageRef Sol.Std.std.memory.id elem (freePtr s)), bytesLikeDecodeState ptr off s))
+      (fun s ptr off => BytesLikeDecodes ptr off s) (.bytesLike elem bs) := by
+  intro s ptr off o lay short above room clean
+  obtain ⟨hd, tl⟩ := lay
+  simp only [Arg.parts] at hd tl
+  simp only [Arg.alloc] at room
+  obtain ⟨dec, holds, fp, call, frame⟩ := bytesLike_canonical ptr off s bs o hd tl short above (by omega)
+  refine ⟨dec, rfl, call, ?_, frame, holds⟩
+  · rw [fp]; simp [Arg.alloc]; omega
+
+/-- A `TupleValue` node reads its tuple and wraps it. -/
+theorem canon_wrap {rt : DecodeRead} {ft : Evm.State → Word → Word → Prop} {a : Arg} (ty : TypeSystem.Ty)
+    (ca : Canon rt ft a) : Canon (tupleValueRead ty rt) ft (.wrap ty a) := by
+  intro s ptr off o lay short above room clean
+  have lay' : a.Layout s.call.calldata ptr.val off.val o := by simpa only [Arg.Layout, Arg.parts] using lay
+  obtain ⟨f, r, post⟩ := ca s ptr off o lay' short above room clean
+  refine ⟨f, ?_, ?_⟩
+  · simp only [tupleValueRead]
+    rcases e : rt s ptr off with ⟨x, t⟩
+    rw [e] at r; simp only at r; subst r; rfl
+  · simp only [tupleValueRead]
+    rcases e : rt s ptr off with ⟨x, t⟩
+    rw [e] at post r
+    cases x <;> exact post
+
+/-- A pair node reads its left half, then its right half after the left half's head. -/
+theorem canon_pair {ra rb : DecodeRead} {fa fb : Evm.State → Word → Word → Prop} {a b : Arg} {width : Word}
+    (ca : Canon ra fa a) (cb : Canon rb fb b) (w : width.val = a.headSize) :
+    Canon (pairRead ra rb width) (pairFits fa ra fb width) (.pair a b) := by
+  intro s ptr off o lay short above room clean
+  obtain ⟨hd, tl⟩ := lay
+  simp only [Arg.parts] at hd tl
+  have hdA := hd.left
+  have hdB := hd.right
+  have tlA := tl.left
+  have tlB := tl.right
+  have bound := hd.bound
+  simp only [List.length_append, Arg.parts_fst_length] at bound hdB
+  simp only [Arg.alloc] at room
+  obtain ⟨fA, rA, callA, fpA, frameA, holdsA⟩ := ca s ptr off o ⟨hdA, tlA⟩ short above (by omega) clean.1
+  have ea : ra s ptr off = (.ok (a.value (freePtr s)), (ra s ptr off).2) := Prod.ext rA rfl
+  generalize (ra s ptr off).2 = t at ea callA fpA frameA holdsA
+  have offW : (off.add width).val = off.val + a.headSize := by
+    rw [cursor_add_val _ _ (by omega), w]
+  have layB : b.Layout t.call.calldata ptr.val (off.add width).val (o + ((a.parts o).2).length) := by
+    rw [callA, offW]; unfold Arg.Layout
+    exact ⟨by rw [← Nat.add_assoc]; exact hdB, by rw [← Nat.add_assoc]; exact tlB⟩
+  obtain ⟨fB, rB, callB, fpB, frameB, holdsB⟩ :=
+    cb t ptr (off.add width) _ layB (by rw [callA]; exact short) (by omega) (by omega) clean.2
+  have eb : rb t ptr (off.add width) = (.ok (b.value (freePtr t)), (rb t ptr (off.add width)).2) := Prod.ext rB rfl
+  generalize (rb t ptr (off.add width)).2 = u at eb callB fpB frameB holdsB
+  have e := pairRead_ok_ok ea eb
+  refine ⟨⟨fA, fun x t' e' => ?_⟩, ?_, ?_⟩
+  · rw [ea] at e'; cases e'; exact fB
+  · have fpW : freePtr t = a.ptrAfter (freePtr s) :=
+      Fin.ext (by rw [fpA, Arg.ptrAfter_val _ _ (by omega)])
+    rw [e, fpW]; rfl
+  · rw [e]
+    refine ⟨callB.trans callA, by rw [fpB, fpA]; simp only [Arg.alloc]; omega, ?_, ?_, ?_⟩
+    · intro i lt out
+      rw [frameB i (by omega) out, frameA i lt out]
+    · exact Arg.holds_congr a (fun i h1 h2 => frameB i (by omega) (.inr (by omega))) holdsA
+    · rw [← fpA]; exact holdsB
+
+/-- A dynamic tuple node reads its offset word, then its field list at the offset. -/
+theorem canon_tuple {ra : DecodeRead} {fa : Evm.State → Word → Word → Prop} {a : Arg}
+    (ca : Canon ra fa a) : Canon (tailRead ra) (tailFits fa) (.tuple a) := by
+  intro s ptr off o lay short above room clean
+  obtain ⟨hd, tl⟩ := lay
+  simp only [Arg.parts, Arg.encode] at hd tl
+  have hb := hd.bound
+  have tb := tl.bound
+  simp only [Evm.wordBytes_length, List.length_append] at hb tb
+  have size : (Evm.calldatasize s).val = s.call.calldata.length := wordVal short
+  have offAt : (ptr.add off).val = ptr.val + off.val := cursor_add_val _ _ (by omega)
+  have oV : (Word.ofNatModulo o).val = o := wordVal (by omega)
+  have lw : Evm.calldataload (ptr.add off) s = Word.ofNatModulo o := by
+    have := hd.word (by omega)
+    rw [← this]; unfold wordAt; congr 1
+  have ptrAt : (ptr.add (Word.ofNatModulo o)).val = ptr.val + o := by rw [cursor_add_val _ _ (by omega), oV]
+  have layC : a.Layout s.call.calldata (ptr.add (Word.ofNatModulo o)).val Word.zero.val a.headSize := by
+    rw [ptrAt]
+    refine ⟨?_, ?_⟩
+    · exact tl.left
+    · have := tl.right; rw [Arg.parts_fst_length] at this; exact this
+  obtain ⟨f, r, post⟩ := ca s _ _ _ layC short above room clean
+  refine ⟨⟨by rw [size]; omega, by rw [lw, oV, size]; omega, by rw [lw]; exact f⟩, ?_, ?_⟩
+  · show (ra s (ptr.add (Evm.calldataload (ptr.add off) s)) Word.zero).1 = _
+    rw [lw]; exact r
+  · show Arg.Post _ s (ra s (ptr.add (Evm.calldataload (ptr.add off) s)) Word.zero).2
+    rw [lw]; exact post
+
+/-- Calldata of the selector `sel` and the canonical encoding of the arguments `a`. -/
+def canonicalCall (sel : Word) (a : Arg) : Evm.Bytes := selectorBytes sel ++ a.encode
+
+theorem selectorBytes_length (sel : Word) : (selectorBytes sel).length = 4 := by
+  simp [selectorBytes, errorBytes]
+
+/-- `abi_decode` at byte four on canonical calldata: the decoder node fits, returns the arguments'
+value and leaves the bytes-like values in memory from the free pointer. -/
+theorem canon_call {read : DecodeRead} {fits : Evm.State → Word → Word → Prop} {a : Arg}
+    (c : Canon read fits a) (s : Evm.State) (sel : Word) (wire : s.call.calldata = canonicalCall sel a)
+    (short : s.call.calldata.length < wordModulus) (above : 96 ≤ (freePtr s).val)
+    (room : (freePtr s).val + a.alloc < wordModulus) (clean : a.Clean) :
+    fits s (Word.ofNatModulo 4) Word.zero ∧ (read s (Word.ofNatModulo 4) Word.zero).1 = .ok (a.value (freePtr s)) ∧
+      a.Post s (read s (Word.ofNatModulo 4) Word.zero).2 := by
+  have occ : Occurs s.call.calldata 4 ((a.parts a.headSize).1 ++ (a.parts a.headSize).2) :=
+    ⟨selectorBytes sel, [], by rw [wire, canonicalCall, Arg.encode, List.append_nil], selectorBytes_length sel⟩
+  have heads := occ.left
+  have tails := occ.right
+  rw [Arg.parts_fst_length] at tails
+  exact c s _ _ a.headSize ⟨heads, tails⟩ short above room clean
+
+theorem Arg.headSize_le_encode (a : Arg) : a.headSize ≤ a.encode.length := by
+  rw [Arg.encode, List.length_append, Arg.parts_fst_length]; omega
+
+/-- The size of canonical calldata. -/
+theorem canonical_size {s : Evm.State} {sel : Word} {a : Arg} (wire : s.call.calldata = canonicalCall sel a)
+    (short : s.call.calldata.length < wordModulus) : (Evm.calldatasize s).val = 4 + a.encode.length := by
+  rw [show (Evm.calldatasize s).val = s.call.calldata.length from wordVal short, wire, canonicalCall,
+    List.length_append, selectorBytes_length]
+
+theorem holdsAt_of (a : Arg) (m : Nat → Evm.Byte) (fp : Word) (fits : fp.val + a.alloc < wordModulus)
+    (h : a.Holds m fp.val) : a.HoldsAt m fp := by
+  induction a generalizing fp with
+  | uint _ | address _ => trivial
+  | bytesLike _ bs => exact h
+  | pair a b iha ihb =>
+    simp only [Arg.alloc] at fits
+    obtain ⟨ha, hb⟩ := h
+    have after := Arg.ptrAfter_val a fp (by omega)
+    refine ⟨iha fp (by omega) ha, ihb _ (by rw [after]; omega) ?_⟩
+    rw [after]; exact hb
+  | tuple a ih | wrap _ a ih => exact ih fp fits h
+
+/-- Canonical calldata starts with the selector. -/
+theorem canonicalWire_header {s : Evm.State} {sel : Word} {a : Arg} (wire : s.call.calldata = canonicalCall sel a) :
+    s.call.calldata.take 4 = selectorBytes sel := by
+  rw [wire, canonicalCall, ← selectorBytes_length sel, List.take_left]
+
+/-- After `abi_decode` on canonical calldata, memory holds the bytes-like arguments from the old free
+pointer. -/
+theorem canon_holds {read : DecodeRead} {fits : Evm.State → Word → Word → Prop} {a : Arg}
+    (c : Canon read fits a) (s : Evm.State) (sel : Word) (wire : s.call.calldata = canonicalCall sel a)
+    (short : s.call.calldata.length < wordModulus) (above : 96 ≤ (freePtr s).val)
+    (room : (freePtr s).val + a.alloc < wordModulus) (clean : a.Clean) :
+    a.Holds (read s (Word.ofNatModulo 4) Word.zero).2.memory (freePtr s).val :=
+  (canon_call c s sel wire short above room clean).2.2.2.2.2
+
+/-- `canon_holds` at the pointers the decoded value names. -/
+theorem canon_holds_at {read : DecodeRead} {fits : Evm.State → Word → Word → Prop} {a : Arg}
+    (c : Canon read fits a) (s : Evm.State) (sel : Word) (wire : s.call.calldata = canonicalCall sel a)
+    (short : s.call.calldata.length < wordModulus) (above : 96 ≤ (freePtr s).val)
+    (room : (freePtr s).val + a.alloc < wordModulus) (clean : a.Clean) :
+    a.HoldsAt (read s (Word.ofNatModulo 4) Word.zero).2.memory (freePtr s) :=
+  holdsAt_of a _ _ room (canon_holds c s sel wire short above room clean)
+
+/-! At entry the free pointer is 128: what `solcore_entry` needs of a dynamic row's decoding there. -/
+
+theorem entry_above (s : Evm.State) : 96 ≤ (freePtr (entryMemory s)).val := by
+  rw [entryMemory_freePtr]; decide
+
+theorem entry_room_lt {a : Arg} (s : Evm.State) (room : 128 + a.alloc < wordModulus) :
+    (freePtr (entryMemory s)).val + a.alloc < wordModulus := by
+  rw [entryMemory_freePtr, wordVal (by decide)]; exact room
+
+theorem entry_room {a : Arg} (s : Evm.State) {size : Nat} (pos : 0 < size)
+    (room : 128 + a.alloc + size ≤ wordModulus) : (freePtr (entryMemory s)).val + a.alloc < wordModulus :=
+  entry_room_lt s (by omega)
+
+theorem entry_space {a : Arg} {s c post : Evm.State} {size : Nat}
+    (fp : (freePtr c).val = (freePtr (entryMemory s)).val + a.alloc) (same : freePtr post = freePtr c)
+    (room : 128 + a.alloc + size ≤ wordModulus) : OutputSpace size post := by
+  rw [entryMemory_freePtr, wordVal (by decide)] at fp
+  unfold OutputSpace
+  rw [same, fp]
+  omega
+
+end Solcore.Prove.StdLaws

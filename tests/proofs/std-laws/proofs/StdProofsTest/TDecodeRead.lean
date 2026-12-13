@@ -18,6 +18,7 @@ solcore_abi_decode_tuple_value UintMemoryStringAttribs UintStringDecode reading 
 solcore_abi_decode_element_pair UintStringDecode from UintAttribs MemoryStringAttribs using UintStringTupleDecode
   as UintStringElementDecode
 solcore_abi_arguments UintStringDecode as ArgsUintString
+solcore_abi_arguments UintStringValueDecode as ArgsUintStringValue
 solcore_abi_decode_pair UintDecode UnitDecode using UintAttribs as UintUnitDecode
 
 section

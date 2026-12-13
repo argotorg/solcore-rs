@@ -209,9 +209,14 @@ noncomputable def tupleValueRead (ty : TypeSystem.Ty) (rt : DecodeRead) : Decode
 node (`ABI/Decode`), where `A` and `D` are `t`'s attribs and decode nodes and `T` the decode node of
 `ABITuple<t>`, which the body calls: `L.type`, `L.member`, and `L.read`, `L.fits`, `L.reads`. -/
 elab "solcore_abi_decode_tuple_value " a:ident d:ident &" reading " tuple:ident " as " label:ident : command => do
-  let ty := field a `type
+  -- The content's type as its decode node spells it: the body's calls carry the loaded types, and an
+  -- attribs node's spelling (`TypeSystem.Ty.string`) would not match them.
+  let ty := field d `type
   let children ← `([readerMember, $(field a `member), $(field d `member)])
-  elabCommand (← `(solcore_data $(field label `type) : TypeSystem.Ty := TypeSystem.Ty.nominal Sol.Std.dispatch.TupleValue.id [$ty]))
+  -- `TupleValue(ty)` applied, as the run's calls spell it (a pair's law at this node matches it).
+  elabCommand (← `(solcore_data $(field label `type) : TypeSystem.Ty :=
+    TypeSystem.Ty.application (TypeSystem.Ty.constructor
+      (TypeSystem.TypeConstructorId.declaration Sol.Std.dispatch.TupleValue.id)) $ty))
   elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
     implEvidence Sol.Std.dispatch.«impl#ABIDecode<ABIDecoder(TupleValue($0),$1),TupleValue($0)>».signature
       [$ty, calldataReaderTy] $children))

@@ -24,16 +24,17 @@ elab "solcore_abi_dispatch " args:ident decoder:ident &" returning " rets:ident 
     &" via " sig:ident " at " types:term " as " label:ident : command => do
   let a := field args `member
   let b := field rets `member
-  let shape := field decoder `shape
   let width := field args `width
+  -- The head's width: the static decoder's shape, or the arguments' head (a dynamic decoder).
+  let head ← if ← hasPart decoder `shape then `(($(field decoder `shape)).width) else `(($width).val)
   elabCommand (← `(solcore_prepare Sol.Std.dispatch.do_exec.definition as $label
     at [($a).goal.subject, ($b).goal.subject, .function ($a).goal.subject ($b).goal.subject]
     with evidenceDictionary [implEvidence $sig $types [], $a, $b, $(field decoder `member), $(field encoder `member)]))
   elabCommand (← `(@[solcore_law] theorem $(field label `truncated) {p : Program} (ext : Sol.Std.program.Extends p)
-      (argProxy retProxy fn : Value) (h : Heap) (short : (Evm.calldatasize h.evm).val < 4 + ($shape).width) :
+      (argProxy retProxy fn : Value) (h : Heap) (short : (Evm.calldatasize h.evm).val < 4 + $head) :
       CallOutcome (applyFunction p $(field label `instantiation) $(field label `evidence) [argProxy, retProxy, fn]) h
         (selectorFault truncatedSelector) (selectorState truncatedSelector h.evm) := by
-    have size : (($width).add (Word.ofNatModulo 4)).val = 4 + ($shape).width := by decide
+    have size : (($width).add (Word.ofNatModulo 4)).val = 4 + $head := by decide
     have fails : ¬ Evm.calldatasize h.evm ≥ ($width).add (Word.ofNatModulo 4) := by
       change ¬ _ ≤ (Evm.calldatasize h.evm).val
       rw [size]

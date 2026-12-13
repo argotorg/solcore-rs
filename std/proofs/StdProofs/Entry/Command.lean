@@ -7,7 +7,13 @@ import StdProofs.ABI.Selected
 runtime (`EntryOutputs` or `EntryRevertsExact`); `solcore_entry_apply` closes such a goal directly.
 The method's cell-prefix equation, registered by `solcore_entry_frame spec using frame`, fixes the
 callback's final state. The row's ABI codec is its own, `C.Methods.m.Codec`, which
-`solcore_prepare_entry` builds from the row's dictionary (`Entry/Codec`). -/
+`solcore_prepare_entry` builds from the row's dictionary (`Entry/Codec`).
+
+A row with a bytes-like argument (`Entry/Codec`'s dynamic rows) takes canonical calldata,
+`canonicalCall sel a`, and its method runs at the state decoding leaves: each pointer the method
+takes is the one decoding gives, and its premise that memory holds the bytes there
+(`HoldsBytes`) is the codec's `holds<k>`. The entry theorem takes the bytes, the calldata's size
+(`short`) and the room the decoded values need from the free pointer, 128 at entry (`room`). -/
 
 register_label_attr solcore_entry_premise
 register_simp_attr solcore_entry_memory
@@ -64,6 +70,89 @@ private def rowCodec (arm : Name) (vs : Array Expr) : MetaM (Name × Array Expr 
   let some words := found | throwError "{wire}: expected a `wire` equation `calldata = callBytes sel ws`"
   return (arm ++ `Codec, words, premises)
 
+/-- A dynamic row's codec matched to the method `xs ⊢ … vs s …`: the argument the calldata encodes,
+the state `call` the method runs from, the words and bytes the codec takes, each pointer binder of
+the method with the pointer decoding gives, and each `HoldsBytes` premise with the codec's
+`holds<k>` that proves it. -/
+private structure DynRow where
+  arg : Expr
+  call : Expr
+  words : Array Expr
+  bytes : Array Expr
+  ptrs : Array (Expr × Expr)
+  holds : Array (Expr × Name)
+
+private def dynamicRow? (arm : Name) (xs vs : Array Expr) (s i : Expr) : MetaM (Option DynRow) := do
+  let codec := arm ++ `Codec
+  let wire := codec ++ `wire
+  unless (← getEnv).contains wire do return none
+  let (ys, _, conclusion) ← forallMetaTelescope (← inferType (← mkConstWithFreshMVarLevels wire))
+  let_expr ComposesAt _ _ _ _ _ flat st call _ := conclusion | return none
+  let mut start := ys.size
+  for y in ys, k in [0:ys.size] do
+    if start == ys.size && (← instantiateMVars (← inferType y)).isConstOf ``Evm.State then start := k
+  -- `s sel ws* bs* wire short above room`
+  let tail := ys.extract start ys.size
+  unless ← isDefEq st i do throwError "{wire}: expected the codec at the state after the runtime's guard"
+  let some pattern ← getListLit? flat | throwError "{wire}: expected a list of argument values"
+  -- The method's words in its values: a word on the wire, or a pointer decoding gives.
+  let word := Lean.mkConst ``Core.Word
+  let cands ← xs.filterM fun x => return vs.any (·.containsFVar x.fvarId!) && (← isDefEq (← inferType x) word)
+  let ms ← cands.mapM fun _ => mkFreshExprMVar word
+  let vs' := vs.map (·.replaceFVars cands ms)
+  unless pattern.size == vs'.size && (← (pattern.zip vs').allM fun (a, b) => isDefEq a b) do
+    throwError "the method's argument values {vs} are not the values {pattern} that the codec of {arm} decodes"
+  let mut ptrs := #[]
+  for x in cands, m in ms do
+    let v ← instantiateMVars m
+    if v.isMVar then v.mvarId!.assign x else ptrs := ptrs.push (x, v)
+  let mut holds : Array (Expr × Name) := #[]
+  let mut k : Nat := 0
+  while (← getEnv).contains (codec ++ Name.mkSimple s!"holds{k}") do
+    let name := codec ++ Name.mkSimple s!"holds{k}"
+    let goal ← instantiateForall (← inferType (Lean.mkConst name)) tail
+    let keys := #[s] ++ ptrs.map (·.1)
+    let vals ← (#[call] ++ ptrs.map (·.2)).mapM instantiateMVars
+    let mut found := none
+    for x in xs do
+      if found.isSome || holds.any (·.1 == x) then continue
+      let ty ← instantiateMVars (← inferType x)
+      unless ty.isAppOf `Solcore.Prove.StdLaws.HoldsBytes do continue
+      if ← isDefEq (ty.replaceFVars keys vals) goal then found := some x
+    let some h := found
+      | throwError "the method takes no premise that memory holds its bytes-like argument {k}: {goal}"
+    holds := holds.push (h, name)
+    k := k + 1
+  let mut words := #[]
+  let mut bytes := #[]
+  for y in tail.extract 2 tail.size do
+    let ty ← instantiateMVars (← inferType y)
+    if ← isProp ty then break
+    let v ← instantiateMVars y
+    if v.hasExprMVar then throwError "{wire}: the method does not fix the codec's argument {y}"
+    if ty.isConstOf ``Evm.Bytes then bytes := bytes.push v else words := words.push v
+  let some wireY := tail[2 + words.size + bytes.size]? | throwError "{wire}: expected the `wire` premise"
+  let some (_, _, coded) := (← instantiateMVars (← inferType wireY)).eq?
+    | throwError "{wire}: expected the `wire` equation"
+  let call ← instantiateMVars call
+  let pointers ← ptrs.mapM fun (x, v) => return (x, ← instantiateMVars v)
+  return some { arg := coded.appArg!, call, words, bytes, ptrs := pointers, holds }
+
+/-- Prove a method premise at the decoded state from the entry premises, or give none. -/
+private def provePremise (type : Expr) : TermElabM (Option Expr) := do
+  let premises := mkIdent `solcore_entry_premise
+  let goal ← mkFreshExprSyntheticOpaqueMVar type
+  let checkpoint ← saveState
+  try
+    let rest ← Elab.Tactic.run goal.mvarId! <| Elab.Tactic.withoutRecover do
+      evalTactic (← `(tactic| first
+        | solve_by_elim using $premises:ident
+        | (simp only [entryMemory_freePtr]; decide)))
+    if rest.isEmpty then return some (← instantiateMVars goal)
+  catch e => if e.isInterrupt then throw e
+  checkpoint.restore
+  return none
+
 /-- Instantiate the source theorem at the state immediately after the runtime's guard. -/
 private def atGuard (method : Expr) (xs : Array Expr) (s entered : Expr) : TermElabM Expr := do
   let premises := mkIdent `solcore_entry_premise
@@ -76,9 +165,18 @@ private def atGuard (method : Expr) (xs : Array Expr) (s entered : Expr) : TermE
     proof := mkApp proof arg
   return proof
 
+/-- `⟨cells, evm⟩.cells` and `⟨cells, evm⟩.evm` reduced. -/
+private def reduceHeapFields (e : Expr) : MetaM Expr :=
+  Meta.transform e (post := fun e => do
+    let field := if e.isAppOfArity ``Heap.evm 1 then some 1 else if e.isAppOfArity ``Heap.cells 1 then some 0 else none
+    if let some k := field then
+      if e.appArg!.isAppOfArity ``Heap.mk 2 then return .done e.appArg!.getAppArgs[k]!
+    return .continue)
+
 /-- Fix the callback heap and flat arguments before comparing its final state.
 In particular a revert's scratch state is independent of the two ABI proxy values. -/
-private def frameAt (frame : Expr) (binders values : Array Expr) (initial : Expr) : TermElabM Expr :=
+private def frameAt (frame : Expr) (binders values : Array Expr) (initial : Expr)
+    (known : Array Expr := binders) : TermElabM Expr :=
   withLocalDeclD `cells (Load.listType (Lean.mkConst ``Cell)) fun cells => do
     let (xs, _, result) ← forallMetaTelescope (← inferType frame)
     let (action, uniform) ← match_expr result with
@@ -90,9 +188,26 @@ private def frameAt (frame : Expr) (binders values : Array Expr) (initial : Expr
     let some pattern ← getListLit? flat | throwError "expected flat callback arguments"
     unless pattern.size == values.size do throwError "cell-prefix equation has a different callback arity"
     for pat in pattern, arg in values do
-      if pat.isApp && pat.appArg!.isMVar then
+      if pat.isApp && pat.appArg!.isMVar || known != binders && pat.hasExprMVar then
         unless ← isDefEq pat arg do throwError "cell-prefix equation has a different ABI argument {pat}"
     let premises := mkIdent `solcore_entry_premise
+    if known != binders then
+      -- A dynamic row: the state first, then each premise by the method's proof of the same
+      -- name (`HoldsBytes` fixes the bytes).
+      for x in xs do
+        let ty ← instantiateMVars (← inferType x)
+        if ty.isConstOf ``Heap then x.mvarId!.assign (mkApp2 (Lean.mkConst ``Heap.mk) cells initial)
+        else if ty.isConstOf ``Evm.State then x.mvarId!.assign initial
+        else if ty == (← inferType cells) then x.mvarId!.assign cells
+      for x in xs do
+        if ← x.mvarId!.isAssigned then continue
+        let ty ← instantiateMVars (← inferType x)
+        unless ← isProp ty do continue
+        let name := (← x.mvarId!.getDecl).userName
+        for h in binders, k in known do
+          if ← x.mvarId!.isAssigned then break
+          if (← h.fvarId!.getDecl).userName == name && (← isDefEq ty (← inferType k)) then
+            x.mvarId!.assign k
     for x in xs do
       if ← x.mvarId!.isAssigned then continue
       let ty ← instantiateMVars (← inferType x)
@@ -102,9 +217,9 @@ private def frameAt (frame : Expr) (binders values : Array Expr) (initial : Expr
       else if ← isProp ty then
         -- Try the corresponding method premise before comparing unrelated symbolic storage slots.
         let name := (← x.mvarId!.getDecl).userName
-        let named ← binders.findM? fun h => do return (← h.fvarId!.getDecl).userName == name
+        let named ← (binders.zip known).findM? fun (h, _) => do return (← h.fvarId!.getDecl).userName == name
         let solve ← match named with
-          | some h =>
+          | some (_, h) =>
             let known ← exprToSyntax h
             -- The `have` only in the branch that uses it: a proof through it alone keeps the
             -- method's premise a premise of the entry theorem.
@@ -114,8 +229,10 @@ private def frameAt (frame : Expr) (binders values : Array Expr) (initial : Expr
         x.mvarId!.assign pf
       else throwError "could not determine the frame parameter of type {ty} from the ABI arguments"
     let call ← instantiateMVars (mkAppN frame xs)
-    if uniform then return call
-    return ← mkLambdaFVars #[cells] call
+    let framed ← if uniform then pure call else mkLambdaFVars #[cells] call
+    if known == binders then return framed
+    -- A dynamic row's state is the decoded one: unifying `⟨cells, c⟩.evm` with `c` would unfold `c`.
+    mkExpectedTypeHint framed (← reduceHeapFields (← instantiateMVars (← inferType framed)))
 
 /-- Expose room as an entry premise only when the callback state does not already prove it.
 `solve_by_elim` sees only the labelled premises: with the method's own hypotheses it unfolds a
@@ -230,20 +347,47 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
     unless s.isFVar do throwErrorAt spec "expected the method's initial state to be a parameter"
     let i := mkApp (Lean.mkConst ``entryMemory) s
     let some vs ← getListLit? flat | throwErrorAt spec "expected a flat method argument list"
-    let (dispatch, args, checks) ← rowCodec arm vs
+    let dyn ← dynamicRow? arm xs vs s i
+    let (dispatch, args, checks) ← if dyn.isSome then pure (arm ++ `Codec, #[], #[]) else rowCodec arm vs
     -- A result other than one word or `()` is encoded by an encode node, `arm.Codec.Output`.
     let output := arm ++ `Codec ++ `Output
     let ret ← if (← getEnv).contains (output ++ `buffer) then pure `node
       else resultTag (Lean.mkConst (arm ++ `result))
     let words := Load.listExpr (Lean.mkConst ``Core.Word) args
     let cd ← mkAppM ``Evm.Call.calldata #[← mkAppM ``Evm.State.call #[s]]
-    let wire ← mkEq cd (mkApp2 (Lean.mkConst ``callBytes) word words)
+    let wire ← match dyn with
+      | some d => mkEq cd (mkApp2 (Lean.mkConst `Solcore.Prove.StdLaws.canonicalCall) word d.arg)
+      | none => mkEq cd (mkApp2 (Lean.mkConst ``callBytes) word words)
     let zero ← mkEq (mkApp (Lean.mkConst ``Evm.callvalue) s) (Lean.mkConst ``Core.Word.zero)
     let nonpayable := (← getEnv).contains (arm ++ `rejects_value)
     let mut inputs := #[ (`wire, wire) ]
     if nonpayable then inputs := inputs.push (`zero, zero)
     for check in checks do inputs := inputs.push ((← mkFreshUserName `clean), check)
-    let entered := fun (e : Expr) => e.replaceFVar s i
+    let endChecks := inputs.size
+    -- A dynamic row: the method's state and pointers as decoding leaves them, and each method
+    -- premise those change proved there or taken by the entry theorem.
+    let enterK := #[s] ++ (dyn.map (·.ptrs.map (·.1))).getD #[]
+    let enterV := (dyn.map fun d => #[d.call] ++ d.ptrs.map (·.2)).getD #[i]
+    let mut proved : Array (Expr × Expr) := #[]
+    let mut extra : Array Expr := #[]
+    if let some d := dyn then
+      let modulus := Lean.mkConst ``Core.wordModulus
+      inputs := inputs.push (`short, ← mkAppM ``LT.lt #[← mkAppM ``List.length #[cd], modulus])
+      -- The room the decoded values need from 128, and a word result's output after them.
+      let used ← mkAppM ``HAdd.hAdd #[mkNatLit 128, mkApp (Lean.mkConst `Solcore.Prove.StdLaws.Arg.alloc) d.arg]
+      inputs := inputs.push (`room, ← if ret == `node then mkAppM ``LT.lt #[used, modulus]
+        else mkAppM ``LE.le #[← mkAppM ``HAdd.hAdd #[used, mkNatLit (if ret == `unit then 32 else 64)], modulus])
+      for x in xs do
+        let ty ← inferType x
+        unless (← isProp ty) && !d.holds.any (·.1 == x) do continue
+        let entered := ty.replaceFVars enterK enterV
+        if entered == ty then continue
+        match ← provePremise entered with
+        | some pf => proved := proved.push (x, pf)
+        | none =>
+          inputs := inputs.push ((← x.fvarId!.getDecl).userName, entered)
+          extra := extra.push x
+    let entered := fun (e : Expr) => e.replaceFVars enterK enterV
     let runtimeArgs : Array Expr := #[p,runtime,dict,empty,s]
     -- The observed output bytes and, for a return, the entry's final state.
     let mut node := none
@@ -258,17 +402,19 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
     let target : Expr := match outcome with
       | .returns .. => mkAppN (Lean.mkConst ``EntryOutputs) (runtimeArgs ++ #[bytes, final])
       | .reverts .. => mkAppN (Lean.mkConst ``EntryRevertsExact) (runtimeArgs.push bytes)
-    let endClean := inputs.size
+    let endClean := endChecks
+    -- A dynamic row's word result: its output space follows from `room`.
+    let dynSpace := dyn.isSome && ret != `node
     let mut room := none
     if let .returns _ post := outcome then
       let space := match node with
         | some x => mkApp2 (Lean.mkConst (output ++ `Space)) x (entered post)
         | none => mkApp2 (Lean.mkConst ``OutputSpace) (toExpr (if ret == `unit then 32 else 64 : Nat)) (entered post)
       -- An encode node's room depends on the value it encodes: the entry theorem takes it.
-      room ← if node.isSome then pure none else proveRoom space
-      if room.isNone then
+      room ← if node.isSome || dynSpace then pure none else proveRoom space
+      if room.isNone && !dynSpace then
         inputs := inputs.push (`outputSpace, space)
-      if room.isNone && node.isNone then
+      if room.isNone && node.isNone && !dynSpace then
         let lemma := match (entered post).getAppFn.constName? with
           | some f => m!"`freePtr ({.ofConstName f} s ..) = freePtr s` for `{.ofConstName f}`"
           | none => m!"`freePtr (f s ..) = freePtr s` for the definition `f` of the final state"
@@ -276,7 +422,38 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
           the entry theorem takes it as the premise `outputSpace`. To drop it, prove {lemma} \
           and tag it `@[solcore_entry_memory]`"
     withLocalDeclsDND inputs fun hs => do
-      let pre ← exprToSyntax (← atGuard method xs s i)
+      -- A dynamic row's method premises: `holds<k>`, proved, or the entry's own.
+      let mut known := xs
+      let mut dynArgs : Array Term := #[]
+      let mut dynSpaceProof : Option Expr := none
+      if let some d := dyn then
+        let short := hs[endChecks]!
+        let roomH ← exprToSyntax hs[endChecks + 1]!
+        let lemma := fun (n : Name) => mkCIdent (`Solcore.Prove.StdLaws ++ n)
+        let sS ← exprToSyntax s
+        let above ← elabTermEnsuringType (← `($(lemma `entry_above) $sS)) none
+        let roomP ← elabTermEnsuringType (← if ret == `node then `($(lemma `entry_room_lt) $sS $roomH)
+          else `($(lemma `entry_room) $sS (by decide) $roomH)) none
+        let codecArgs := #[i, word] ++ d.words ++ d.bytes ++ #[hs[0]!, short, above, roomP]
+        known ← xs.mapM fun x => do
+          if let some (_, name) := d.holds.find? (·.1 == x) then return mkAppN (Lean.mkConst name) codecArgs
+          if let some (_, pf) := proved.find? (·.1 == x) then return pf
+          if let some j := extra.findIdx? (· == x) then return hs[endChecks + 2 + j]!
+          if let some j := enterK.findIdx? (· == x) then return enterV[j]!
+          return x
+        dynArgs ← (d.words ++ d.bytes ++ #[hs[0]!, short, above, roomP]).mapM exprToSyntax
+        if dynSpace then
+          if let .returns _ post := outcome then
+            let memory := mkIdent `solcore_entry_memory
+            let free := mkCIdent (dispatch ++ `freePtr)
+            let fpArgs ← codecArgs.mapM exprToSyntax
+            let postS ← exprToSyntax (entered post)
+            let callS ← exprToSyntax d.call
+            let size := toExpr (if ret == `unit then 32 else 64 : Nat)
+            dynSpaceProof := some (← elabTermEnsuringType (← `($(lemma `entry_space) ($free $fpArgs*)
+              (by first | simp only [freePtr_sstore, freePtr_hashMemory, freePtr_grow, $memory:ident] | rfl
+                  : freePtr $postS = freePtr $callS) $roomH)) (mkApp2 (Lean.mkConst ``OutputSpace) size (entered post)))
+      let pre ← exprToSyntax (← if dyn.isSome then pure (mkAppN method known) else atGuard method xs s i)
       let state ← exprToSyntax s
       let start ← exprToSyntax i
       let wire ← exprToSyntax hs[0]!
@@ -298,7 +475,8 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
       let selector := fieldId arm `word
       let selected := fieldId arm `selected
       let next := fieldId arm `from_doExec
-      let eqn ← frameAt frameFn xs vs i
+      let eqn ← if let some d := dyn then frameAt frameFn xs (vs.map entered) d.call known
+        else frameAt frameFn xs vs i
       let frameTerm ← exprToSyntax eqn
       let emptyCells := Load.listExpr (Lean.mkConst ``Cell) #[]
       let_expr CallOutcome _ _ _ _ afterState := ← inferType (mkApp eqn emptyCells)
@@ -309,7 +487,7 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
       let frame ← `(by subst_vars; exact $kept)
       let routeId := mkIdent (← mkFreshUserName `wireRoute)
       let composed ← if success then do
-        let space ← exprToSyntax (room.getD hs.back!)
+        let space ← exprToSyntax ((dynSpaceProof <|> room).getD hs.back!)
         let final ← exprToSyntax final
         let buffer ← match node, outcome with
           | some x, .returns _ post =>
@@ -319,11 +497,24 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
               | `unit => ``unitBuffer | `uint => ``uintBuffer | `address => ``addressBuffer | _ => ``boolBuffer)
             let extra ← if ret == `unit then pure #[] else pure #[← `(_)]
             `($buffer (by solcore_extension) $extra* $space)
-        `(Composes.selectedOutput (bs := $bytes) (final := $final) $routeId ($resolve _ (.refl _)) $pre $frame $buffer)
+        if dyn.isSome then
+          `(ComposesAt.selectedOutput (bs := $bytes) (final := $final) $routeId ($resolve _ (.refl _)) $pre $frame $buffer)
+        else `(Composes.selectedOutput (bs := $bytes) (final := $final) $routeId ($resolve _ (.refl _)) $pre $frame $buffer)
+      else if dyn.isSome then
+        `(ComposesAt.selectedRevert (t := $after) (bs := $bytes) $routeId ($resolve _ (.refl _)) $pre $kept)
       else `(Composes.selectedRevert (t := $after) (bs := $bytes) $routeId ($resolve _ (.refl _)) $pre $kept)
       let close ← if success then `(tacticSeq| apply Outputs.atEntry $catalog (Certificate.frame $cert (.refl _) $catalog) rfl; apply Runs.outputs)
         else `(tacticSeq| apply Certificate.revertsExact $cert (.refl _) $catalog (t := $after))
-      let pr ← elabTermEnsuringType (← `(by
+      let pr ← if dyn.isSome then elabTermEnsuringType (← `(by
+        have $kept:ident := $frameTerm
+        have composed (a b : Value) :=
+          (let $routeId:ident := $dWire (p := $program) (by solcore_extension) $cb a b $start $selector $dynArgs*; $composed)
+        focus $close:tacticSeq
+        apply ($selected (.refl _) $state $(dynArgs[dynArgs.size - 3]!)
+          (($(mkCIdent `Solcore.Prove.StdLaws.canonicalWire_header) $wire).trans (by decide +kernel))).2
+        apply $next (.refl _) $start $value*
+        exact framedDispatch ($dResolve _ (by solcore_extension)) (fun a b => (composed a b).framed) _ _)) target
+      else elabTermEnsuringType (← `(by
         have $kept:ident := $frameTerm
         have composed (a b : Value) :=
           (let $routeId:ident := $dWire (p := $program) (by solcore_extension) $cb a b $start $selector $wargs* $wire $checks*; $composed)
@@ -336,7 +527,10 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
       -- A method premise `atGuard` proved at the entry state, unused by the proof, is no premise of
       -- the entry theorem: over the transaction's state it may not even hold (`freePtr s = 128`).
       let pr ← instantiateMVars pr
-      let kept ← xs.filterM fun x => return !(← isProp (← inferType x)) || pr.containsFVar x.fvarId!
+      -- A dynamic row's pointers and the premises replaced at the decoded state are no binders.
+      let replaced := (dyn.map fun d => d.ptrs.map (·.1) ++ d.holds.map (·.1)).getD #[] ++ proved.map (·.1) ++ extra
+      let kept ← xs.filterM fun x => return !replaced.contains x &&
+        (!(← isProp (← inferType x)) || pr.containsFVar x.fvarId!)
       return (← instantiateMVars (← mkForallFVars (kept ++ hs) target), ← mkLambdaFVars (kept ++ hs) pr)
 
 elab "solcore_entry " cert:ident "[" row:str "]" " using " spec:ident " as " result:ident : command => do

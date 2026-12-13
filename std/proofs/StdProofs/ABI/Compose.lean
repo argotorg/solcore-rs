@@ -66,16 +66,22 @@ inductive AfterCallback (encode : Value → EvalM Value) (post : Except Stop Val
   | returned (v k bytes final) (buffer : BufferOutput encode v k.evm bytes final)
       (done : ∀ suffix, post (.error (.fault (.halted (.output bytes)))) ⟨k.cells ++ suffix,final⟩) : AfterCallback encode post (.ok v) k
 
-/-- The selected specialization of do_exec, from the flat global call to the terminal observation. -/
-def Composes (p : Program) (dispatch : BodyInstance) (dict : EvidenceEnvironment) (proxies : List Value)
-    (fn : GlobalFunction) (flat : List Value) (s : Evm.State) (encode : Value → EvalM Value) : Prop :=
+/-- The selected specialization of do_exec, from the flat global call to the terminal observation:
+dispatch runs from `s`, and the callback from `c`, the state its arguments' decoding leaves. -/
+def ComposesAt (p : Program) (dispatch : BodyInstance) (dict : EvidenceEnvironment) (proxies : List Value)
+    (fn : GlobalFunction) (flat : List Value) (s c : Evm.State) (encode : Value → EvalM Value) : Prop :=
   ∀ (saved : List Cell) (post : Except Stop Value → Heap → Prop),
-    CallFrom saved (applyFunction p fn.instantiation fn.evidence flat) s (AfterCallback encode post) →
+    CallFrom saved (applyFunction p fn.instantiation fn.evidence flat) c (AfterCallback encode post) →
     CallFrom saved (invokeBody p dispatch dict (proxies ++ [.global fn])) s post
 
-theorem Composes.outputs {p d dict proxies fn flat s encode body v t bytes final}
-    (route : Composes p d dict proxies fn flat s encode) (resolve : functionInstance? p fn.instantiation = some body)
-    (method : Returns p body fn.evidence flat s v t) (buffer : BufferOutput encode v t bytes final) :
+/-- `ComposesAt` where decoding leaves the state: the callback runs from `s`. -/
+abbrev Composes (p : Program) (dispatch : BodyInstance) (dict : EvidenceEnvironment) (proxies : List Value)
+    (fn : GlobalFunction) (flat : List Value) (s : Evm.State) (encode : Value → EvalM Value) : Prop :=
+  ComposesAt p dispatch dict proxies fn flat s s encode
+
+theorem ComposesAt.outputs {p d dict proxies fn flat s c encode body v t bytes final}
+    (route : ComposesAt p d dict proxies fn flat s c encode) (resolve : functionInstance? p fn.instantiation = some body)
+    (method : Returns p body fn.evidence flat c v t) (buffer : BufferOutput encode v t bytes final) :
     OutputsBytes (invokeBody p d dict (proxies ++ [.global fn])) s bytes final := by
   apply CallWitness.outputs
   apply CallFrom.all
@@ -85,9 +91,9 @@ theorem Composes.outputs {p d dict proxies fn flat s encode body v t bytes final
   rintro _ k ⟨rfl, state⟩
   exact .returned v k bytes final (state.symm ▸ buffer) (fun _ => ⟨rfl,rfl⟩)
 
-theorem Composes.reverts {p d dict proxies fn flat s encode body bytes}
-    (route : Composes p d dict proxies fn flat s encode) (resolve : functionInstance? p fn.instantiation = some body)
-    (method : Reverts p body fn.evidence flat s bytes) :
+theorem ComposesAt.reverts {p d dict proxies fn flat s c encode body bytes}
+    (route : ComposesAt p d dict proxies fn flat s c encode) (resolve : functionInstance? p fn.instantiation = some body)
+    (method : Reverts p body fn.evidence flat c bytes) :
     Reverts p d dict (proxies ++ [.global fn]) s bytes := by
   apply CallWitness.reverts
   apply CallFrom.all
@@ -118,9 +124,9 @@ private theorem framedEnd {a s r t} (run : ∀ saved, CallFrom saved a s
   change cells ++ more = ks at kept
   exact ⟨more, kept.symm ▸ eq⟩
 
-theorem Composes.framedOutput {p d dict proxies fn flat s encode v t bytes final}
-    (route : Composes p d dict proxies fn flat s encode)
-    (method : Runs (applyFunction p fn.instantiation fn.evidence flat) s (.ok v) t)
+theorem ComposesAt.framedOutput {p d dict proxies fn flat s c encode v t bytes final}
+    (route : ComposesAt p d dict proxies fn flat s c encode)
+    (method : Runs (applyFunction p fn.instantiation fn.evidence flat) c (.ok v) t)
     (buffer : BufferOutput encode v t bytes final) :
     Runs (invokeBody p d dict (proxies ++ [.global fn])) s (.error (.fault (.halted (.output bytes)))) final := by
   apply framedEnd
@@ -131,9 +137,9 @@ theorem Composes.framedOutput {p d dict proxies fn flat s encode v t bytes final
   intro more
   exact ⟨rfl,rfl,List.prefix_append_of_prefix (List.prefix_append_of_prefix prior)⟩
 
-theorem Composes.framedFault {p d dict proxies fn flat s encode why t}
-    (route : Composes p d dict proxies fn flat s encode)
-    (method : Runs (applyFunction p fn.instantiation fn.evidence flat) s (.error (.fault why)) t) :
+theorem ComposesAt.framedFault {p d dict proxies fn flat s c encode why t}
+    (route : ComposesAt p d dict proxies fn flat s c encode)
+    (method : Runs (applyFunction p fn.instantiation fn.evidence flat) c (.error (.fault why)) t) :
     Runs (invokeBody p d dict (proxies ++ [.global fn])) s (.error (.fault why)) t := by
   apply framedEnd
   intro saved
@@ -151,20 +157,51 @@ structure SelectedRevert (p : Program) (d : BodyInstance) (dict : EvidenceEnviro
   reverts : Reverts p d dict args s bytes
   framed : Runs (invokeBody p d dict args) s (.error (.fault (.halted (.revert bytes)))) final
 
-theorem Composes.selectedOutput {p d dict proxies fn flat s encode body v t bs final}
-    (route : Composes p d dict proxies fn flat s encode) (resolve : functionInstance? p fn.instantiation = some body)
-    (method : Returns p body fn.evidence flat s v t)
-    (frame : Runs (applyFunction p fn.instantiation fn.evidence flat) s (.ok v) t)
+theorem ComposesAt.selectedOutput {p d dict proxies fn flat s c encode body v t bs final}
+    (route : ComposesAt p d dict proxies fn flat s c encode) (resolve : functionInstance? p fn.instantiation = some body)
+    (method : Returns p body fn.evidence flat c v t)
+    (frame : Runs (applyFunction p fn.instantiation fn.evidence flat) c (.ok v) t)
     (buffer : BufferOutput encode v t bs final) :
     SelectedOutput (invokeBody p d dict (proxies ++ [.global fn])) s bs final :=
   ⟨route.outputs resolve method buffer, route.framedOutput frame buffer⟩
 
-theorem Composes.selectedRevert {p d dict proxies fn flat s encode body bs t}
-    (route : Composes p d dict proxies fn flat s encode) (resolve : functionInstance? p fn.instantiation = some body)
-    (method : Reverts p body fn.evidence flat s bs)
-    (frame : Runs (applyFunction p fn.instantiation fn.evidence flat) s (.error (.fault (.halted (.revert bs)))) t) :
+theorem ComposesAt.selectedRevert {p d dict proxies fn flat s c encode body bs t}
+    (route : ComposesAt p d dict proxies fn flat s c encode) (resolve : functionInstance? p fn.instantiation = some body)
+    (method : Reverts p body fn.evidence flat c bs)
+    (frame : Runs (applyFunction p fn.instantiation fn.evidence flat) c (.error (.fault (.halted (.revert bs)))) t) :
     SelectedRevert p d dict (proxies ++ [.global fn]) s bs t :=
   ⟨route.reverts resolve method, route.framedFault frame⟩
 
-end Solcore.Prove.StdLaws
+/-! The same at `Composes`, where the callback runs from dispatch's state. -/
+section
+variable {p : Program} {d : BodyInstance} {dict : EvidenceEnvironment} {proxies : List Value}
+  {fn : GlobalFunction} {flat : List Value} {s : Evm.State} {encode : Value → EvalM Value}
 
+theorem Composes.outputs {body v t bytes final} (route : Composes p d dict proxies fn flat s encode)
+    (resolve : functionInstance? p fn.instantiation = some body)
+    (method : Returns p body fn.evidence flat s v t) (buffer : BufferOutput encode v t bytes final) :
+    OutputsBytes (invokeBody p d dict (proxies ++ [.global fn])) s bytes final :=
+  ComposesAt.outputs route resolve method buffer
+
+theorem Composes.reverts {body bytes} (route : Composes p d dict proxies fn flat s encode)
+    (resolve : functionInstance? p fn.instantiation = some body) (method : Reverts p body fn.evidence flat s bytes) :
+    Reverts p d dict (proxies ++ [.global fn]) s bytes :=
+  ComposesAt.reverts route resolve method
+
+theorem Composes.selectedOutput {body v t bs final} (route : Composes p d dict proxies fn flat s encode)
+    (resolve : functionInstance? p fn.instantiation = some body)
+    (method : Returns p body fn.evidence flat s v t)
+    (frame : Runs (applyFunction p fn.instantiation fn.evidence flat) s (.ok v) t)
+    (buffer : BufferOutput encode v t bs final) :
+    SelectedOutput (invokeBody p d dict (proxies ++ [.global fn])) s bs final :=
+  ComposesAt.selectedOutput route resolve method frame buffer
+
+theorem Composes.selectedRevert {body bs t} (route : Composes p d dict proxies fn flat s encode)
+    (resolve : functionInstance? p fn.instantiation = some body)
+    (method : Reverts p body fn.evidence flat s bs)
+    (frame : Runs (applyFunction p fn.instantiation fn.evidence flat) s (.error (.fault (.halted (.revert bs)))) t) :
+    SelectedRevert p d dict (proxies ++ [.global fn]) s bs t :=
+  ComposesAt.selectedRevert route resolve method frame
+end
+
+end Solcore.Prove.StdLaws
