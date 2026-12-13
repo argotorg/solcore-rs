@@ -5,9 +5,9 @@ import Sol.Main
 the methods that return their argument, any value of its type, `o`, which returns `One(())`
 through the derived `Generic.from` and `Generic.to`, `envelope`, which returns `.Hit(One(()))`, and
 `descriptors`, the five selector and signature words of the e2e test, through the `MethodFields<One>`
-impl the writer generates from the compiler's derived clause. `a` is not loaded: its body uses the
-derived `ABIAttribs` of `Row` and its decoder, and the loader leaves out a body with evidence of a
-derived impl. -/
+impl the writer generates from the compiler's derived clause. For `a`, `lookup_row` reads element `i`
+of a calldata `array<Row>` from its element's decode; `a` itself takes element `0`, whose literal
+is `fromIntegerLiteral` at `uint256`, which the evaluator does not cover. -/
 namespace Solcore.Prove.E2ETest.AbiMethodFields
 open StdLaws SourceSemantics Dynamic Eval
 
@@ -84,6 +84,98 @@ theorem envelope_returns (s : Evm.State) : Returns p (Envelope.body p) [] [] s e
   intro h start
   subst s
   solcore_run Envelope
+
+end
+
+section
+open Core (Word)
+open Tactic (implEvidence evidenceDictionary)
+
+local notation "rowTy" => TypeSystem.Ty.constructor
+  (TypeSystem.TypeConstructorId.declaration Sol.Main.abi_method_fields.Row.id)
+local notation "unitTy" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.unit)
+
+/-! `a`'s calldata `array<Row>`. `Row(uint256, U)` with `U = ()` derives `ABIAttribs`
+as std's pair `(uint256, ())` (`RowAttribs`, its `headSize` law `RowHead.law`) and `ABIDecode` as
+`Generic.to` of std's pair decode (`UintUnitDecode`), so a `Row` decodes from one word. -/
+
+solcore_abi_attribs_pair UintAttribs UnitAttribs as UintUnitAttribs
+solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(($0,$1),$4),($2,$3)>».decode.definition as UintUnitDecode
+  at [uintTy, unitTy, uintTy, unitTy, calldataReaderTy]
+  with evidenceDictionary [readerMember, UnitDecode.member, UintDecode.member, UintAttribs.member]
+
+solcore_data RowAttribs.type : TypeSystem.Ty := rowTy
+solcore_data RowAttribs.member : TraitEvidence :=
+  implEvidence Sol.Main.abi_method_fields.Row.«impl#AbiAttribs».signature [] []
+abbrev RowAttribs.width : Word := Word.ofNatModulo 32
+solcore_prepare Sol.Main.abi_method_fields.Row.«impl#AbiAttribs».headSize.definition as RowHead
+
+@[solcore_law] theorem RowHead.law {p : Program} (ext : Sol.Main.program.Extends p) (proxy : Value) (h : Heap) :
+    CallOutcome (invokeBody p (RowHead.body p) RowHead.evidence [proxy]) h (.ok (.word RowAttribs.width)) h.evm := by
+  have sum : UintUnitAttribs.width = Word.ofNatModulo 32 := by decide
+  solcore_run RowHead [sum]
+
+solcore_data RowDecoder.member : TraitEvidence :=
+  implEvidence Sol.Main.abi_method_fields.Row.«impl#AbiDecode».signature [calldataReaderTy] [readerMember]
+
+solcore_abi_element RowAttribs as RowElement in Sol.Main.program
+solcore_abi_calldata_array rowTy as RowCalldataArray in Sol.Main.program
+solcore_calldata_array rowTy => rowTy attribs RowElement length RowCalldataArray decoder RowDecoder.member
+  as RowCalldata in Sol.Main.program
+solcore_abi_get_reader RowCalldata.elemType as RowElemReader in Sol.Main.program
+
+solcore_prepare Sol.Main.abi_method_fields.Row.«impl#AbiDecode».decode.definition as RowDecode
+  at [calldataReaderTy] with evidenceDictionary [readerMember]
+solcore_prepare Sol.Main.abi_method_fields.Row.«impl#Generic».to.definition as RowTo
+
+/-- `Row(w, ())`. -/
+noncomputable abbrev rowValue (w : Word) : Value :=
+  .constructed ⟨⟨Sol.Main.abi_method_fields.Row.id, 0⟩, [], [uintTy, .unit],
+    TypeSystem.Ty.nominal Sol.Main.abi_method_fields.Row.id []⟩ [uintValue w, .unit]
+
+section
+variable {p : Program} (ext : Sol.Main.program.Extends p)
+include ext
+
+/-- std's pair decode at `(uint256, ())`: the word, and the unit, which reads nothing. -/
+theorem uintUnit_decode (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val) :
+    CallOutcome (invokeBody p (UintUnitDecode.body p) UintUnitDecode.evidence
+      [decoderValue (.product uintTy unitTy) ptr, .word off]) h
+      (.ok (.product (uintValue (wordAt h.evm (ptr.val + off.val))) .unit)) h.evm := by
+  have stdExt : Sol.Std.program.Extends p := by solcore_extension
+  have left (cells : List Cell) := UintDecode.law stdExt ptr off ⟨cells, h.evm⟩ bound
+  solcore_run UintUnitDecode [decoder_constructed]
+
+/-- A `Row` decodes from its one word. -/
+theorem row_decode (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val) :
+    CallOutcome (invokeBody p (RowDecode.body p) RowDecode.evidence [decoderValue rowTy ptr, .word off]) h
+      (.ok (rowValue (wordAt h.evm (ptr.val + off.val)))) h.evm := by
+  have pair (cells : List Cell) := uintUnit_decode ext ptr off ⟨cells, h.evm⟩ bound
+  solcore_run RowDecode [RowTo, decoder_constructed]
+
+/-- An element's decode is `Row`'s decode at the element's reader. -/
+theorem elem_decode (ptr off : Word) (v : Value) (h : Heap) (σ : Evm.State)
+    (decode : ∀ cells : List Cell, CallOutcome (invokeBody p (RowDecode.body p) RowDecode.evidence
+      [decoderValue rowTy ptr, .word off]) ⟨cells, h.evm⟩ (.ok v) σ) :
+    CallOutcome (invokeBody p (RowCalldata.Elem.body p) RowCalldata.Elem.evidence
+      [decoderValue RowCalldata.elemType ptr, .word off]) h (.ok v) σ := by
+  solcore_run RowCalldata.Elem [decoder_constructed]
+
+/-- `x[i]` is the `Row` of element `i`'s word. -/
+theorem lookup_row (ptr i : Word) (h : Heap)
+    (lenIn : ptr.val + 32 ≤ (Evm.calldatasize h.evm).val) (inside : i < Evm.calldataload ptr h.evm)
+    (fits : HeadFits (Evm.calldataload ptr h.evm) RowElement.width)
+    (elemsIn : (ptr.add (Word.ofNatModulo 32)).val + ((Evm.calldataload ptr h.evm).mul RowElement.width).val
+      ≤ (Evm.calldatasize h.evm).val)
+    (bound : (ptr.add (Word.ofNatModulo 32)).val + (i.mul RowElement.width).val + 32 ≤ (Evm.calldatasize h.evm).val) :
+    CallOutcome (invokeBody p (RowCalldata.Lookup.body p) RowCalldata.Lookup.evidence
+      [.product (calldataArray rowTy ptr) (uintValue i)]) h
+      (.ok (rowValue (wordAt h.evm ((ptr.add (Word.ofNatModulo 32)).val + (i.mul RowElement.width).val)))) h.evm :=
+  RowCalldata.Lookup.law ext ptr i h _ h.evm lenIn inside fits elemsIn fun cells =>
+    elem_decode ext _ _ _ ⟨cells, h.evm⟩ _ fun cells =>
+      row_decode ext (ptr.add (Word.ofNatModulo 32)) (i.mul RowElement.width) ⟨cells, h.evm⟩ bound
+
+end
 
 end
 

@@ -59,26 +59,35 @@ include ext
 
 end
 
-/-- The designated WordReader for an ABIDecoder at a closed source type, specialized to calldata. -/
-elab "solcore_abi_reader " ty:term " as " label:ident : command => do
+/-- The designated WordReader for an ABIDecoder at a closed source type, specialized to calldata.
+`in base` prepares the two in `base`, for a project's type, and their laws state `base`'s extension. -/
+syntax "solcore_abi_reader " term " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_abi_reader $ty:term as $label:ident $[in $base]?) => do
+  let extTy ← match base with
+    | some b => `(Program.Extends $b p)
+    | none => `(Sol.Std.program.Extends p)
   let sub (n : Name) := mkIdentFrom label (label.getId ++ n)
   let read := sub `Read
   let advance := sub `Advance
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#WordReader<ABIDecoder($0,$1)>».read.definition
-    as $read at [$ty, calldataReaderTy] with evidenceDictionary [readerMember]))
+    as $read $[in $base]? at [$ty, calldataReaderTy] with evidenceDictionary [readerMember]))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#WordReader<ABIDecoder($0,$1)>».advance.definition
-    as $advance at [$ty, calldataReaderTy] with evidenceDictionary [readerMember]))
-  elabCommand (← `(@[solcore_law] theorem $(sub `read) {p : Program} (ext : Sol.Std.program.Extends p)
+    as $advance $[in $base]? at [$ty, calldataReaderTy] with evidenceDictionary [readerMember]))
+  elabCommand (← `(@[solcore_law] theorem $(sub `read) {p : Program} (ext : $extTy)
       (ptr : Word) (h : Heap) (bound : ptr.val + 32 ≤ (Evm.calldatasize h.evm).val) :
       CallOutcome (invokeBody p ($(sub `Read.body) p) $(sub `Read.evidence) [decoderValue $ty ptr]) h
         (.ok (.word (Evm.calldataload ptr h.evm))) h.evm := by
-    have readAt (cells : List Cell) := reader_read ext ptr ⟨cells,h.evm⟩ bound
+    have stdExt : Sol.Std.program.Extends p := by solcore_extension
+    have readAt (cells : List Cell) := reader_read stdExt ptr ⟨cells,h.evm⟩ bound
     solcore_run $read:ident [decoderValue]))
-  elabCommand (← `(@[solcore_law] theorem $(sub `advance) {p : Program} (ext : Sol.Std.program.Extends p)
+  elabCommand (← `(@[solcore_law] theorem $(sub `advance) {p : Program} (ext : $extTy)
       (ptr off : Word) (h : Heap) (bound : ptr.val + off.val ≤ (Evm.calldatasize h.evm).val) :
       CallOutcome (invokeBody p ($(sub `Advance.body) p) $(sub `Advance.evidence) [decoderValue $ty ptr, .word off]) h
         (.ok (decoderValue $ty (ptr.add off))) h.evm := by
-    have step (cells : List Cell) := reader_advance ext ptr off ⟨cells,h.evm⟩ bound
+    have stdExt : Sol.Std.program.Extends p := by solcore_extension
+    have step (cells : List Cell) := reader_advance stdExt ptr off ⟨cells,h.evm⟩ bound
     solcore_run $advance:ident [decoderValue]))
 
 solcore_abi_reader uintTy as UintReader

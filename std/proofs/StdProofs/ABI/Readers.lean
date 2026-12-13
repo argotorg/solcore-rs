@@ -109,9 +109,13 @@ private theorem stride_cases {length stride : Word} (fits : HeadFits length stri
 
 end
 
-/-- `getReader` at an `ABIDecoder<ty, CalldataWordReader>`: its reader. -/
-elab "solcore_abi_get_reader " ty:term " as " label:ident : command => do
-  elabCommand (← `(solcore_derive Sol.Std.std.getReader.definition as $label at [$ty, calldataReaderTy]
+/-- `getReader` at an `ABIDecoder<ty, CalldataWordReader>`: its reader. `in base` prepares it in
+`base`, and its law states `base`'s extension. -/
+syntax "solcore_abi_get_reader " term " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_abi_get_reader $ty:term as $label:ident $[in $base]?) => do
+  elabCommand (← `(solcore_derive Sol.Std.std.getReader.definition as $label $[in $base]? at [$ty, calldataReaderTy]
     | (ptr : Word) => [decoderValue $ty ptr] yields (.ok (calldataReader ptr)) leaving id))
 
 open Solcore.Prove.Project.Entry (field)
@@ -135,26 +139,35 @@ elab "solcore_abi_decoder_copy " ty:term " as " label:ident : command => do
     solcore_run $label:ident [decoderValue]))
 
 /-- A calldata array of `t`: its handle's `Typedef.rep`, `abiArrayLength` and `Length.length`, which
-read the length word at the handle. -/
-elab "solcore_abi_calldata_array " t:term " as " label:ident : command => do
+read the length word at the handle. `in base` prepares the three in `base`, and their laws state
+`base`'s extension. -/
+syntax "solcore_abi_calldata_array " term " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_abi_calldata_array $t:term as $label:ident $[in $base]?) => do
   let impl := mkIdent `Sol.Std.std.«impl#Typedef<calldata($0),word>»
-  elabCommand (← `(solcore_word_rep $impl as $(field label `Rep) at [abiArrayTy $t] using calldataArray $t))
-  elabCommand (← `(solcore_prepare Sol.Std.std.abiArrayLength.definition as $(field label `ArrayLength) at [$t]))
+  let extTy ← match base with
+    | some b => `(Program.Extends $b p)
+    | none => `(Sol.Std.program.Extends p)
+  elabCommand (← `(solcore_word_rep $impl as $(field label `Rep) $[in $base]? at [abiArrayTy $t] using calldataArray $t))
+  elabCommand (← `(solcore_prepare Sol.Std.std.abiArrayLength.definition as $(field label `ArrayLength) $[in $base]? at [$t]))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#Length<calldata(array($0))>».length.definition
-    as $(field label `Length) at [$t]))
+    as $(field label `Length) $[in $base]? at [$t]))
   for (fn, kind) in [(field label `ArrayLength, `function), (field label `Length, `method)] do
     let call ← if kind == `function then `(applyFunction p $(field fn `instantiation) [])
       else `(invokeBody p ($(field fn `body) p) [])
-    elabCommand (← `(@[solcore_law] theorem $(field fn `law) {p : Program} (ext : Sol.Std.program.Extends p)
+    elabCommand (← `(@[solcore_law] theorem $(field fn `law) {p : Program} (ext : $extTy)
         (ptr : Word) (h : Heap) (bound : ptr.val + 32 ≤ (Evm.calldatasize h.evm).val) :
         CallOutcome ($call [calldataArray $t ptr]) h (.ok (uintValue (Evm.calldataload ptr h.evm))) h.evm := by
-      have readAt (cells : List Cell) := reader_read ext ptr ⟨cells,h.evm⟩ bound
+      have stdExt : Sol.Std.program.Extends p := by solcore_extension
+      have readAt (cells : List Cell) := reader_read stdExt ptr ⟨cells,h.evm⟩ bound
       solcore_run $fn:ident [reader_constructed]))
-    elabCommand (← `(@[solcore_law] theorem $(field fn `truncated) {p : Program} (ext : Sol.Std.program.Extends p)
+    elabCommand (← `(@[solcore_law] theorem $(field fn `truncated) {p : Program} (ext : $extTy)
         (ptr : Word) (h : Heap) (short : (Evm.calldatasize h.evm).val < ptr.val + 32) :
         CallOutcome ($call [calldataArray $t ptr]) h
           (selectorFault truncatedSelector) (selectorState truncatedSelector h.evm) := by
-      have readAt (cells : List Cell) := reader_read_truncated ext ptr ⟨cells,h.evm⟩ short
+      have stdExt : Sol.Std.program.Extends p := by solcore_extension
+      have readAt (cells : List Cell) := reader_read_truncated stdExt ptr ⟨cells,h.evm⟩ short
       solcore_run $fn:ident [reader_constructed]))
 
 solcore_abi_calldata_array uintTy as UintCalldataArray

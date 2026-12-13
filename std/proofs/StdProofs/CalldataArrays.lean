@@ -42,11 +42,12 @@ theorem cursor_bounds {p0 off last : Word} (bound : p0.val + off.val + 32 ≤ la
 /-- The law of a calldata array's decode at `L` (`L.Decode`): it follows the head's offset to the
 length word, checks the elements against calldata and returns the handle `result`. `width` is the
 element's head width; the two decodes differ in the reader steps `third` (the third read, at the
-offset) and `getReader` (the element reader, at `p0` or at the offset). -/
-def calldataDecodeLaw (L : Ident) (width result third getReader : Term) : CommandElabM Unit := do
+offset) and `getReader` (the element reader, at `p0` or at the offset). `extTy` is the extension
+the law states, which `L`'s reader nodes and `third` take; the word reader's laws are std's. -/
+def calldataDecodeLaw (L : Ident) (width result third getReader extTy : Term) : CommandElabM Unit := do
   let w32 ← `(Word.ofNatModulo 32)
   let cds ← `((Evm.calldatasize h.evm).val)
-  elabCommand (← `(@[solcore_law] theorem $(field L `Decode.law) {p : Program} (ext : Sol.Std.program.Extends p)
+  elabCommand (← `(@[solcore_law] theorem $(field L `Decode.law) {p : Program} (ext : $extTy)
       (p0 head : Word) (h : Heap) (headIn : p0.val + head.val + 32 ≤ $cds)
       (dataIn : p0.val + (Evm.calldataload (p0.add head) h.evm).val + 32 ≤ $cds)
       (fits : HeadFits (Evm.calldataload (p0.add (Evm.calldataload (p0.add head) h.evm)) h.evm) $width)
@@ -57,27 +58,33 @@ def calldataDecodeLaw (L : Ident) (width result third getReader : Term) : Comman
         (.ok ($result (p0.add (Evm.calldataload (p0.add head) h.evm)))) h.evm := by
     let off := Evm.calldataload (p0.add head) h.evm
     let len := Evm.calldataload (p0.add off) h.evm
+    have stdExt : Sol.Std.program.Extends p := by solcore_extension
     obtain ⟨a1, b1⟩ := cursor_bounds headIn
     obtain ⟨a2, b2⟩ := cursor_bounds dataIn
     have a3 : (p0.add off).val + ($w32).val ≤ $cds := b2
     have r1 (cells : List Cell) := $(field L `Reader.advance) ext p0 head ⟨cells,h.evm⟩ a1
     have r2 (cells : List Cell) := $(field L `Reader.read) ext (p0.add head) ⟨cells,h.evm⟩ b1
     have r3 (cells : List Cell) := $third ext p0 off ⟨cells,h.evm⟩ a2
-    have r4 (cells : List Cell) := reader_read ext (p0.add off) ⟨cells,h.evm⟩ b2
-    have r5 (cells : List Cell) := reader_advance ext (p0.add off) $w32 ⟨cells,h.evm⟩ a3
-    have r6 (cells : List Cell) := checkArrayHead_law ext ((p0.add off).add $w32) len $width ⟨cells,h.evm⟩ fits elems
+    have r4 (cells : List Cell) := reader_read stdExt (p0.add off) ⟨cells,h.evm⟩ b2
+    have r5 (cells : List Cell) := reader_advance stdExt (p0.add off) $w32 ⟨cells,h.evm⟩ a3
+    have r6 (cells : List Cell) := checkArrayHead_law stdExt ((p0.add off).add $w32) len $width ⟨cells,h.evm⟩ fits elems
     have g (cells : List Cell) := $(field L `GetReader.law) ext $getReader ⟨cells,h.evm⟩
     solcore_run $(field L `Decode):ident [reader_constructed]))
 
 /-- `solcore_calldata_array t => d attribs E length N decoder c as L`: a calldata `array<t>` decoded
 to `array<d>`, read by index, with the element's `ABIElementAttribs` node `E` (`E.member`,
 `E.width`), the array length node `N` (`N.ArrayLength.law`) and the element decoder's evidence `c`.
-Laws: `L.Decode.law`, `L.Get.law`, `L.Get.outside`, `L.Lookup.law`, `L.Lookup.outside`.-/
+Laws: `L.Decode.law`, `L.Get.law`, `L.Get.outside`, `L.Lookup.law`, `L.Lookup.outside`. `in base`
+prepares the bodies at the element's type (`L.Reader`, `L.GetReader`, `L.Abs`, `L.Elem`, `L.Decode`,
+`L.Get`, `L.Lookup`) in `base`, for a project's element type, and their laws state `base`'s extension.-/
 syntax "solcore_calldata_array " term:max " => " term:max &" attribs " ident &" length " ident
-  &" decoder " term " as " ident : command
+  &" decoder " term " as " ident (" in " ident)? : command
 
 elab_rules : command
-  | `(solcore_calldata_array $t => $d attribs $E length $N decoder $child as $L) => do
+  | `(solcore_calldata_array $t => $d attribs $E length $N decoder $child as $L $[in $base]?) => do
+    let extTy ← match base with
+      | some b => `(Program.Extends $b p)
+      | none => `(Sol.Std.program.Extends p)
     let w32 ← `(Word.ofNatModulo 32)
     let cds ← `((Evm.calldatasize h.evm).val)
     let part := field
@@ -86,24 +93,25 @@ elab_rules : command
         ((TypeSystem.Ty.constructor (.declaration Sol.Std.std.array.id)).application $t)))
     elabCommand (← `(solcore_data $(part L `elemType) : TypeSystem.Ty :=
       (TypeSystem.Ty.constructor (.declaration Sol.Std.std.ABIElement.id)).application $t))
-    elabCommand (← `(solcore_abi_reader $(part L `decoderType) as $(part L `Reader)))
-    elabCommand (← `(solcore_abi_get_reader $(part L `decoderType) as $(part L `GetReader)))
+    elabCommand (← `(solcore_abi_reader $(part L `decoderType) as $(part L `Reader) $[in $base]?))
+    elabCommand (← `(solcore_abi_get_reader $(part L `decoderType) as $(part L `GetReader) $[in $base]?))
     elabCommand (← `(solcore_word_abs $(mkIdent `Sol.Std.std.«impl#Typedef<calldata($0),word>») as $(part L `Abs)
-      at [abiArrayTy $d] using calldataArray $d))
+      $[in $base]? at [abiArrayTy $d] using calldataArray $d))
     elabCommand (← `(solcore_data $(part L `elemMember) : TraitEvidence :=
       implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>».signature [$t, calldataReaderTy, $d] [$child]))
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>».decode.definition
-      as $(part L `Elem) at [$t, calldataReaderTy, $d] with evidenceDictionary [$child]))
+      as $(part L `Elem) $[in $base]? at [$t, calldataReaderTy, $d] with evidenceDictionary [$child]))
     elabCommand (← `(solcore_prepare
       Sol.Std.std.«impl#ABIDecode<ABIDecoder(calldata(array($0)),CalldataWordReader),calldata(array($1))>».decode.definition
-      as $(part L `Decode) at [$t, $d] with evidenceDictionary [$(part E `member), $(part L `elemMember)]))
-    elabCommand (← `(solcore_prepare Sol.Std.std.abiArrayGet.definition as $(part L `Get) at [$t, $d]
+      as $(part L `Decode) $[in $base]? at [$t, $d] with evidenceDictionary [$(part E `member), $(part L `elemMember)]))
+    elabCommand (← `(solcore_prepare Sol.Std.std.abiArrayGet.definition as $(part L `Get) $[in $base]? at [$t, $d]
       with evidenceDictionary [$(part E `member), $(part L `elemMember)]))
     elabCommand (← `(solcore_prepare Sol.Std.std.«impl#RValueIdxAccess<(calldata(array($0)),$2),$1>».lookup.definition
-      as $(part L `Lookup) at [$t, $d, uintTy] with evidenceDictionary [$(part E `member), $(part L `elemMember), RepUint.member]))
+      as $(part L `Lookup) $[in $base]? at [$t, $d, uintTy] with evidenceDictionary [$(part E `member), $(part L `elemMember), RepUint.member]))
     calldataDecodeLaw L (field E `width) (← `(calldataArray $d)) (field L `Reader.advance)
-      (← `(p0.add (Evm.calldataload (p0.add head) h.evm)))
-    elabCommand (← `(@[solcore_law] theorem $(part L `Get.law) {p : Program} (ext : Sol.Std.program.Extends p)
+      (← `(p0.add (Evm.calldataload (p0.add head) h.evm))) extTy
+    -- `N`'s laws state the extension of the program `N` was prepared in, which `ext` gives.
+    elabCommand (← `(@[solcore_law] theorem $(part L `Get.law) {p : Program} (ext : $extTy)
         (ptr i : Word) (h : Heap) (v : Value) (s : Evm.State) :
         let len := Evm.calldataload ptr h.evm
         ptr.val + 32 ≤ $cds → i < len → HeadFits len $(part E `width) →
@@ -113,18 +121,19 @@ elab_rules : command
         CallOutcome (applyFunction p $(part L `Get.instantiation) $(part L `Get.evidence) [calldataArray $t ptr, uintValue i]) h
           (.ok v) s := by
       intro len lenIn inside fits elems elem
-      have l (cells : List Cell) := $(part N `ArrayLength.law) ext ptr ⟨cells,h.evm⟩ lenIn
-      have r5 (cells : List Cell) := reader_advance ext ptr $w32 ⟨cells,h.evm⟩ lenIn
-      have r6 (cells : List Cell) := checkArrayHead_law ext (ptr.add $w32) len $(part E `width) ⟨cells,h.evm⟩ fits elems
+      have stdExt : Sol.Std.program.Extends p := by solcore_extension
+      have l (cells : List Cell) := @$(part N `ArrayLength.law):ident p (by solcore_extension) ptr ⟨cells,h.evm⟩ lenIn
+      have r5 (cells : List Cell) := reader_advance stdExt ptr $w32 ⟨cells,h.evm⟩ lenIn
+      have r6 (cells : List Cell) := checkArrayHead_law stdExt (ptr.add $w32) len $(part E `width) ⟨cells,h.evm⟩ fits elems
       have notGe : ¬ Evm.calldataload ptr h.evm ≤ i := Fin.not_le.mpr inside
       solcore_run $(part L `Get):ident [reader_constructed, decoder_constructed, notGe]))
-    elabCommand (← `(@[solcore_law] theorem $(part L `Get.outside) {p : Program} (ext : Sol.Std.program.Extends p)
+    elabCommand (← `(@[solcore_law] theorem $(part L `Get.outside) {p : Program} (ext : $extTy)
         (ptr i : Word) (h : Heap) (lenIn : ptr.val + 32 ≤ $cds) (outside : Evm.calldataload ptr h.evm ≤ i) :
         CallOutcome (applyFunction p $(part L `Get.instantiation) $(part L `Get.evidence) [calldataArray $t ptr, uintValue i]) h
           (.error (.fault (.halted (.revert (panicBytes boundsCode))))) (panicState boundsCode h.evm) := by
-      have l (cells : List Cell) := $(part N `ArrayLength.law) ext ptr ⟨cells,h.evm⟩ lenIn
+      have l (cells : List Cell) := @$(part N `ArrayLength.law):ident p (by solcore_extension) ptr ⟨cells,h.evm⟩ lenIn
       solcore_run $(part L `Get):ident [outside]))
-    elabCommand (← `(@[solcore_law] theorem $(part L `Lookup.law) {p : Program} (ext : Sol.Std.program.Extends p)
+    elabCommand (← `(@[solcore_law] theorem $(part L `Lookup.law) {p : Program} (ext : $extTy)
         (ptr i : Word) (h : Heap) (v : Value) (s : Evm.State) :
         let len := Evm.calldataload ptr h.evm
         ptr.val + 32 ≤ $cds → i < len → HeadFits len $(part E `width) →
@@ -136,7 +145,7 @@ elab_rules : command
       intro len lenIn inside fits elems elem
       have get (cells : List Cell) := $(part L `Get.law) ext ptr i ⟨cells,h.evm⟩ v s lenIn inside fits elems elem
       solcore_run $(part L `Lookup):ident [uint_constructed]))
-    elabCommand (← `(@[solcore_law] theorem $(part L `Lookup.outside) {p : Program} (ext : Sol.Std.program.Extends p)
+    elabCommand (← `(@[solcore_law] theorem $(part L `Lookup.outside) {p : Program} (ext : $extTy)
         (ptr i : Word) (h : Heap) (lenIn : ptr.val + 32 ≤ $cds) (outside : Evm.calldataload ptr h.evm ≤ i) :
         CallOutcome (invokeBody p ($(part L `Lookup.body) p) $(part L `Lookup.evidence)
           [.product (calldataArray $t ptr) (uintValue i)]) h
@@ -167,6 +176,7 @@ elab_rules : command
       Sol.Std.std.«impl#ABIDecode<ABIDecoder(calldata(DynArray($0)),CalldataWordReader),calldata(DynArray($1))>».decode.definition
       as $(part L `Decode) at [$t, $d] with evidenceDictionary [$child, $(part A `member)]))
     calldataDecodeLaw L (field A `width) (← `(calldataDynArray $d)) (mkIdent ``reader_advance) (← `(p0))
+      (← `(Sol.Std.program.Extends p))
 
 /-! std's element types. -/
 

@@ -77,26 +77,36 @@ elab "solcore_abi_attribs_tuple_value " a:ident " using " tuple:ident " as " lab
     (← `([$(field a `type)])) (← `([$(field a `member)])) (← `($(field tuple `width))) (← `($(field a `static)))
 
 /-- An `ABIElementAttribs` node: `L.type` is `ABIElement<t>`, `L.member` its evidence, `L.width` its
-head width; `L.Head.law` gives `headSize`. -/
-private def elementNode (label impl : Ident) (type types children width : Term) : CommandElabM Unit := do
+head width; `L.Head.law` gives `headSize`, prepared in `base` when it is given. -/
+private def elementNode (label impl : Ident) (type types children width : Term) (base : Option Ident) :
+    CommandElabM Unit := do
   elabCommand (← `(solcore_data $(field label `type) : TypeSystem.Ty := $type))
   elabCommand (← `(solcore_data $(field label `member) : TraitEvidence := implEvidence $(field impl `signature) $types $children))
   elabCommand (← `(abbrev $(field label `width) : Word := $width))
-  elabCommand (← `(solcore_derive $(field impl `headSize.definition) as $(field label `Head) at $types
+  elabCommand (← `(solcore_derive $(field impl `headSize.definition) as $(field label `Head) $[in $base]? at $types
     with evidenceDictionary $children
     | (proxy : Value) => [proxy] yields (.ok (.word $(field label `width))) leaving id))
 
-/-- `ABIElement<t>`: an array element takes `t`'s head width. -/
-elab "solcore_abi_element " a:ident " as " label:ident : command => do
-  elementNode label (mkIdent `Sol.Std.std.«impl#ABIElementAttribs<ABIElement($0)>»)
-    (← `(TypeSystem.Ty.nominal Sol.Std.std.ABIElement.id [$(field a `type)]))
-    (← `([$(field a `type)])) (← `([$(field a `member)])) (← `($(field a `width)))
+/-- `ABIElement<t>`: an array element takes `t`'s head width. `in base` prepares the head size in
+`base`, for an element type whose attributes are a project's. -/
+syntax "solcore_abi_element " ident " as " ident (" in " ident)? : command
 
-/-- `ABIElement<(a, b)>`: a pair element is laid out as `ABITuple<(a, b)>` (its tuple node `tuple`). -/
-elab "solcore_abi_element_pair " a:ident b:ident " using " tuple:ident " as " label:ident : command => do
-  elementNode label (mkIdent `Sol.Std.std.«impl#ABIElementAttribs<ABIElement(($0,$1))>»)
-    (← `(TypeSystem.Ty.nominal Sol.Std.std.ABIElement.id [TypeSystem.Ty.product $(field a `type) $(field b `type)]))
-    (← `([$(field a `type), $(field b `type)])) (← `([$(field a `member), $(field b `member)])) (← `($(field tuple `width)))
+elab_rules : command
+  | `(solcore_abi_element $a:ident as $label:ident $[in $base]?) => do
+    elementNode label (mkIdent `Sol.Std.std.«impl#ABIElementAttribs<ABIElement($0)>»)
+      (← `(TypeSystem.Ty.nominal Sol.Std.std.ABIElement.id [$(field a `type)]))
+      (← `([$(field a `type)])) (← `([$(field a `member)])) (← `($(field a `width))) base
+
+/-- `ABIElement<(a, b)>`: a pair element is laid out as `ABITuple<(a, b)>` (its tuple node `tuple`);
+`in base` as for `solcore_abi_element`. -/
+syntax "solcore_abi_element_pair " ident ident " using " ident " as " ident (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_abi_element_pair $a:ident $b:ident using $tuple:ident as $label:ident $[in $base]?) => do
+    elementNode label (mkIdent `Sol.Std.std.«impl#ABIElementAttribs<ABIElement(($0,$1))>»)
+      (← `(TypeSystem.Ty.nominal Sol.Std.std.ABIElement.id [TypeSystem.Ty.product $(field a `type) $(field b `type)]))
+      (← `([$(field a `type), $(field b `type)])) (← `([$(field a `member), $(field b `member)])) (← `($(field tuple `width)))
+      base
 
 /-! `string` and `bytes`. -/
 
