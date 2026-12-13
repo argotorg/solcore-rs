@@ -7,7 +7,7 @@ through the derived `Generic.from` and `Generic.to`, `envelope`, which returns `
 `descriptors`, the five selector and signature words of the e2e test, through the `MethodFields<One>`
 impl the writer generates from the compiler's derived clause. For `a`, `lookup_row` reads element `i`
 of a calldata `array<Row>` from its element's decode; `a` itself takes element `0`, whose literal
-is `fromIntegerLiteral` at `uint256`, which the evaluator does not cover. -/
+runs `uint256`'s `fromInteger` (`UintFromInteger.law`), as `a_returns` shows. -/
 namespace Solcore.Prove.E2ETest.AbiMethodFields
 open StdLaws SourceSemantics Dynamic Eval
 
@@ -174,6 +174,35 @@ theorem lookup_row (ptr i : Word) (h : Heap)
   RowCalldata.Lookup.law ext ptr i h _ h.evm lenIn inside fits elemsIn fun cells =>
     elem_decode ext _ _ _ ⟨cells, h.evm⟩ _ fun cells =>
       row_decode ext (ptr.add (Word.ofNatModulo 32)) (i.mul RowElement.width) ⟨cells, h.evm⟩ bound
+
+end
+
+solcore_prepare Sol.Main.abi_method_fields.C.contract["a"] as A
+
+section
+variable {p : Program} (ext : Sol.Main.program.Extends p)
+include ext
+
+/-- `a` returns element `0` of its calldata `array<Row>`: its literal `0` runs `uint256`'s
+`fromInteger` (`UintFromInteger.law`), and the read is `lookup_row` at `0`. -/
+theorem a_returns (ptr : Word) (s : Evm.State)
+    (lenIn : ptr.val + 32 ≤ (Evm.calldatasize s).val) (inside : Word.zero < Evm.calldataload ptr s)
+    (fits : HeadFits (Evm.calldataload ptr s) RowElement.width)
+    (elemsIn : (ptr.add (Word.ofNatModulo 32)).val + ((Evm.calldataload ptr s).mul RowElement.width).val
+      ≤ (Evm.calldatasize s).val)
+    (bound : (ptr.add (Word.ofNatModulo 32)).val + 32 ≤ (Evm.calldatasize s).val) :
+    Returns p (A.body p) [] [calldataArray rowTy ptr] s
+      (rowValue (wordAt s (ptr.add (Word.ofNatModulo 32)).val)) s := by
+  apply returns_of_outcome
+  intro h start
+  subst s
+  have zero : Word.zero.mul RowElement.width = Word.zero := by decide
+  have look (cells : List Cell) :=
+    lookup_row ext ptr Word.zero ⟨cells, h.evm⟩ lenIn inside fits elemsIn (by rw [zero]; exact bound)
+  have at0 : (ptr.add (Word.ofNatModulo 32)).val + Word.zero.val = (ptr.add (Word.ofNatModulo 32)).val := rfl
+  simp only [zero, at0] at look
+  have ofZero : Word.ofIntModulo 0 = Word.zero := by decide
+  solcore_run A [ofZero]
 
 end
 
