@@ -31,22 +31,11 @@ std.impl#StorageSize<($0,$1)>.size	solcore_size_pair
 std.rval	solcore_rval
 
 ## compile-time
-signed.impl#Int<int128>.fromInteger
-signed.impl#Int<int16>.fromInteger
-signed.impl#Int<int256>.fromInteger
-signed.impl#Int<int32>.fromInteger
-signed.impl#Int<int64>.fromInteger
 std.impl#Add<integer>.add
-std.impl#Int<uint256>.fromInteger
 std.impl#Mul<integer>.mul
 std.impl#Num<$0>.fromInteger
 std.impl#Ord<integer>.gt
 std.impl#Sub<integer>.sub
-unsigned.impl#Int<uint128>.fromInteger
-unsigned.impl#Int<uint16>.fromInteger
-unsigned.impl#Int<uint32>.fromInteger
-unsigned.impl#Int<uint64>.fromInteger
-unsigned.impl#Int<uint8>.fromInteger
 
 ## unreachable
 std.impl#CanStore<storage(mapping($0,$1)),storage(mapping($0,$1))>.store	the compiler refuses every instance its `where` needs (SC0246): `CanWrite`, `storage` and `mapping` are std's and std has none; assigning a mapping is a type error

@@ -15,7 +15,9 @@ from another width's only in names, a mask or a sign-extension index.
 - `amounts` lists std's shift-amount types, by which a width's `<<` and `>>` each have a law.
 - `solcore_word_struct_laws` proves the laws that a one-word struct has the same way at every
   width: its signature spelling, its ABI attributes, `encodeInto`, the calldata `decode`, and its
-  storage impls. -/
+  storage impls.
+- `solcore_from_integer_laws` proves a width's `Int.fromInteger`, which a literal at the width
+  runs. -/
 
 namespace Solcore.Prove.StdLaws.Widths
 open Lean Elab Command
@@ -79,7 +81,43 @@ def method (w : Width) (trait method : String) : Ident :=
 def tyTerm (w : Width) : CommandElabM Term :=
   `(TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration $(w.id)))
 
+/-- The least integer of the width: `0`, or `-2^(N-1)`. -/
+def least (w : Width) : CommandElabM Term :=
+  if w.signed then `(-$(numeral (2 ^ (w.bits - 1)))) else `(0)
+/-- The greatest integer of the width: `2^N - 1`, or `2^(N-1) - 1`. -/
+def greatest (w : Width) : Term :=
+  if w.signed then numeral (2 ^ (w.bits - 1) - 1) else numeral (2 ^ w.bits - 1)
+
 end Width
+
+/-- `solcore_from_integer_laws uintN` (or `intN`): the width's `Int<…>.fromInteger`, prepared as
+`UNFromInteger` (`INFromInteger`). Its law `UNFromInteger.law` gives the value holding
+`Word.ofIntModulo n` when `n` is in the width's range; `UNFromInteger.overflow` says that outside
+it the body reverts with `Panic(0x11)`, as std's `checkedIntegerWord` does. -/
+syntax "solcore_from_integer_laws " ident : command
+
+elab_rules : command
+  | `(solcore_from_integer_laws $t:ident) => do
+    let name := t.getId.toString
+    let (signed, digits) ←
+      if name.startsWith "uint" then pure (false, name.drop 4)
+      else if name.startsWith "int" then pure (true, name.drop 3)
+      else throwErrorAt t "expected a width of std.unsigned or std.signed"
+    let some bits := digits.toNat? | throwErrorAt t "expected a width of std.unsigned or std.signed"
+    let w : Width := { bits, signed }
+    let label := w.label "FromInteger"
+    let (lo, hi) := (← w.least, w.greatest)
+    elabCommand (← `(solcore_prepare $(w.method s!"Int<{w.ty}>" "fromInteger") as $label))
+    elabCommand (← `(@[solcore_law] theorem $(suffixed label "law") {p : Program}
+        (ext : Sol.Std.program.Extends p) (n : Int) (h : Heap) (lower : ($lo : Int) ≤ n) (upper : n ≤ $hi) :
+        CallOutcome (invokeBody p ($(suffixed label "body") p) [] [.integer n]) h
+          (.ok ($(w.value) (Word.ofIntModulo n))) h.evm := by
+      solcore_run $label:ident [lower, upper]))
+    elabCommand (← `(@[solcore_law] theorem $(suffixed label "overflow") {p : Program}
+        (ext : Sol.Std.program.Extends p) (n : Int) (h : Heap) (out : n < ($lo : Int) ∨ $hi < n) :
+        CallOutcome (invokeBody p ($(suffixed label "body") p) [] [.integer n]) h
+          (.error (.fault (.halted (.revert (panicBytes arithmeticCode))))) (panicState arithmeticCode h.evm) := by
+      solcore_run $label:ident [out]))
 
 /-- A shift-amount type: its label in law names, its type, its `ShiftAmount` evidence, and its
 values. -/

@@ -2,12 +2,12 @@ import StdProofs.Arithmetic
 import StdProofs.Derive
 import StdProofs.Base.AtEntry
 
-/-! Conversions and checks: `and`, `checkedIntegerWord`, `int8`'s literal, and the checking
-constructors `address(w)` and `bytes4(w)` with `address`'s `Typedef.abs`: a clean word gives the
-value, a dirty one reverts with the four bytes of the custom error (`require`,
-`revertWithError`), as `guardedResult` gives it. Each checking constructor shares its name with
-its type, and loads under `….function`. The integer widths' constructors are `Unsigned`'s and
-`Signed`'s. -/
+/-! Conversions and checks: `and`, `checkedIntegerWord`, the literals at `int8` and `uint256`
+(`Int.fromInteger`), and the checking constructors `address(w)` and `bytes4(w)` with `address`'s
+`Typedef.abs`: a clean word gives the value, a dirty one reverts with the four bytes of the custom
+error (`require`, `revertWithError`), as `guardedResult` gives it. Each checking constructor
+shares its name with its type, and loads under `….function`. The integer widths' constructors
+and their other literals are `Unsigned`'s and `Signed`'s. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -16,6 +16,7 @@ open Core (Word)
 solcore_prepare Sol.Std.std.and.definition as AndBool
 solcore_prepare Sol.Std.std.checkedIntegerWord.definition as CheckedIntegerWord
 solcore_prepare Sol.Std.signed.«impl#Int<int8>».fromInteger.definition as Int8FromInteger
+solcore_prepare Sol.Std.std.«impl#Int<uint256>».fromInteger.definition as UintFromInteger
 
 solcore_prepare Sol.Std.std.bandWord.definition as BandWord
 solcore_prepare Sol.Std.std.«impl#BitAnd<word>».band.definition as WordBand
@@ -110,6 +111,21 @@ include ext
     CallOutcome (invokeBody p (Int8FromInteger.body p) [] [.integer n]) h
       (.error (.fault (.halted (.revert (panicBytes arithmeticCode))))) (panicState arithmeticCode h.evm) := by
   solcore_run Int8FromInteger [out]
+
+/-- `uint256`'s `fromInteger`, which a literal at `uint256` runs: in range, the value holding the
+integer's word. -/
+@[solcore_law] theorem UintFromInteger.law (n : Int) (h : Heap) (lower : 0 ≤ n)
+    (upper : n ≤ 115792089237316195423570985008687907853269984665640564039457584007913129639935) :
+    CallOutcome (invokeBody p (UintFromInteger.body p) [] [.integer n]) h
+      (.ok (uintValue (Word.ofIntModulo n))) h.evm := by
+  solcore_run UintFromInteger [lower, upper, uintValue]
+
+/-- Outside `uint256`'s range, `fromInteger` reverts with `Panic(0x11)`. -/
+@[solcore_law] theorem UintFromInteger.overflow (n : Int) (h : Heap)
+    (out : n < 0 ∨ 115792089237316195423570985008687907853269984665640564039457584007913129639935 < n) :
+    CallOutcome (invokeBody p (UintFromInteger.body p) [] [.integer n]) h
+      (.error (.fault (.halted (.revert (panicBytes arithmeticCode))))) (panicState arithmeticCode h.evm) := by
+  solcore_run UintFromInteger [out]
 
 theorem int8_fromInteger_returns (n : Int) (s : Evm.State) (lo : -128 ≤ n) (hi : n ≤ 127) :
     Returns p (Int8FromInteger.body p) [] [.integer n] s

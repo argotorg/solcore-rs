@@ -19,6 +19,9 @@ width:
   (`Widths.amounts`): a law per amount type, since a preparation selects the amount's
   `ShiftAmount` impl.
 
+`solcore_from_integer_laws uintN` (`Widths`) proves the width's `Int.fromInteger`, which a literal
+at the width runs: `UNFromInteger.law` in range, `UNFromInteger.overflow` outside it.
+
 The laws are over words: a value of `uintN` holding a word with a bit above the low `N` still
 runs, and each law says what it gives. Checked `+ - * / %` revert with `Panic(0x11)` or
 `Panic(0x12)`; bit operations, `<<` and the wrapping (`Unchecked*`) operations mask the result;
@@ -220,6 +223,12 @@ solcore_unsigned_shifts 16
 solcore_unsigned_shifts 32
 solcore_unsigned_shifts 64
 solcore_unsigned_shifts 128
+
+solcore_from_integer_laws uint8
+solcore_from_integer_laws uint16
+solcore_from_integer_laws uint32
+solcore_from_integer_laws uint64
+solcore_from_integer_laws uint128
 
 /-! `uint8`'s `+` and checking constructor on every run from std's entry. -/
 

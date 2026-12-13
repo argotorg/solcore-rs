@@ -13,6 +13,10 @@ with the same impls at each width. Two commands prove them, run below at each wi
   types (`Widths.amounts`), and `solcore_word_struct_laws` (`Widths`) its signature spelling, ABI
   and storage.
 
+`solcore_from_integer_laws intN` (`Widths`) proves the width's `Int.fromInteger`, which a literal
+at the width runs: `INFromInteger.law` in range, `INFromInteger.overflow` outside it. At `int8`
+these are `Conversion`'s `int8_fromInteger_law` and `int8_fromInteger_overflow`.
+
 The laws are over words: a value holds its two's-complement word, and a result below 256 bits is
 written `k.signExtend w`, the sign extension of the low `k + 1` bytes (`signextend(k, w)`), as std
 computes it. The checked operations' bounds are over `signedInt`, the word's integer: `+ - *` give
@@ -209,6 +213,12 @@ solcore_signed 32
 solcore_signed 64
 solcore_signed 128
 solcore_signed 256
+
+solcore_from_integer_laws int16
+solcore_from_integer_laws int32
+solcore_from_integer_laws int64
+solcore_from_integer_laws int128
+solcore_from_integer_laws int256
 
 /-! `int8`'s checking constructor on every run from std's entry. -/
 
