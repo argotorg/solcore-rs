@@ -24,7 +24,6 @@ solcore_data calldataArray : TypeSystem.Ty → Word → Value := fun t =>
   storageRef Sol.Std.std.calldata.id (abiArrayTy t)
 
 solcore_prepare Sol.Std.std.«impl#WordReader<CalldataWordReader>».copyToMem.definition as CalldataCopyToMem
-solcore_prepare Sol.Std.std.«impl#Div<word>».div.definition as HeadDivWord
 solcore_prepare Sol.Std.std.checkArrayHead.definition as CheckArrayHead at [calldataReaderTy]
   with evidenceDictionary [readerMember]
 
@@ -82,7 +81,7 @@ private theorem stride_cases {length stride : Word} (fits : HeadFits length stri
     have notPos : ¬ Word.zero < Word.zero := by decide
     solcore_run CheckArrayHead [WordMul, MulWord, mul, notPos]
   · have step (cells : List Cell) := reader_advance ext ptr (length.mul stride) ⟨cells,h.evm⟩ bound
-    solcore_run CheckArrayHead [WordMul, MulWord, HeadDivWord, le, pos, guardedResult, guardedState]
+    solcore_run CheckArrayHead [WordMul, MulWord, WordDiv, le, pos, guardedResult, guardedState]
 
 /-- A length whose product with the stride wraps a word reverts with `truncatedSelector`. -/
 @[solcore_law] theorem checkArrayHead_wraps (ptr length stride : Word) (h : Heap) (pos : Word.zero < stride)
@@ -90,7 +89,7 @@ private theorem stride_cases {length stride : Word} (fits : HeadFits length stri
     CallOutcome (applyFunction p CheckArrayHead.instantiation CheckArrayHead.evidence
       [calldataReader ptr, .word length, .word stride]) h
       (selectorFault truncatedSelector) (selectorState truncatedSelector h.evm) := by
-  solcore_run CheckArrayHead [HeadDivWord, wraps, pos, guardedResult, guardedState]
+  solcore_run CheckArrayHead [WordDiv, wraps, pos, guardedResult, guardedState]
 
 /-- Elements past calldata revert with `truncatedSelector`. -/
 @[solcore_law] theorem checkArrayHead_truncated (ptr length stride : Word) (h : Heap) (fits : HeadFits length stride)
@@ -104,7 +103,7 @@ private theorem stride_cases {length stride : Word} (fits : HeadFits length stri
     have notPos : ¬ Word.zero < Word.zero := by decide
     solcore_run CheckArrayHead [WordMul, MulWord, mul, notPos]
   · have step (cells : List Cell) := reader_advance_truncated ext ptr (length.mul stride) ⟨cells,h.evm⟩ short
-    solcore_run CheckArrayHead [WordMul, MulWord, HeadDivWord, le, pos, guardedResult, guardedState]
+    solcore_run CheckArrayHead [WordMul, MulWord, WordDiv, le, pos, guardedResult, guardedState]
 
 end
 
