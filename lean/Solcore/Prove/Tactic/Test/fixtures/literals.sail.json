@@ -2,9 +2,9 @@
  "format": "solcore.sail/1",
  "library": "literals",
  "compiler": "solcore-rs 0.1.0-alpha",
- "hash": "39fc55815c6127370e537db9bbfff454eb2d1478c74504daf61c90bd89db473d",
+ "hash": "85c4a952f9a395e770fe9fcb72ec1281d39dc751de141de4b1788d261beed709",
  "sources": [
-  {"module":["literal"],"path":"literal.sol","hash":"4693b2c81462570f3a1e5d66363de28c99ae8a40abd88b66a654c08189b120c7"}
+  {"module":["literal"],"path":"literal.sol","hash":"f09f1a5dc6430a7d9b7d03ae3bc8e123749c3d89a75c65666e69aa247667041a"}
  ],
  "depends": [
   {"library":"std","hash":"e6ae694d296787f1955de8d1c653eed2bf6acfbacfb64cd664aaa656ecce8543"}
@@ -15,7 +15,16 @@
  "functions": [
   {"name":"literals:literal.seven","origin":{"source":{"module":["literal"]}},"typeParams":[],"preds":[],"params":[],"ret":{"adt":"std:std.int8","args":[]},"body":[{"k":"return","value":{"k":"lit","int":"7","via":{"impl":"std:std.impl#Int<int8>","tyArgs":[],"sub":[]},"ty":{"adt":"std:std.int8","args":[]}}}]},
   {"name":"literals:literal.tooBig","origin":{"source":{"module":["literal"]}},"typeParams":[],"preds":[],"params":[],"ret":{"adt":"std:std.int8","args":[]},"body":[{"k":"return","value":{"k":"lit","int":"200","via":{"impl":"std:std.impl#Int<int8>","tyArgs":[],"sub":[]},"ty":{"adt":"std:std.int8","args":[]}}}]},
-  {"name":"literals:literal.isOne","origin":{"source":{"module":["literal"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"adt":"std:std.int8","args":[]},"comptime":false}],"ret":{"builtin":"bool"},"body":[{"k":"match","scrutinees":[{"k":"param","index":0,"name":"x","ty":{"adt":"std:std.int8","args":[]}}],"arms":[{"pats":[{"k":"lit","int":"1","via":{"impl":"std:std.impl#Int<int8>","tyArgs":[],"sub":[]},"ty":{"adt":"std:std.int8","args":[]}}],"body":[{"k":"return","value":{"k":"builtinCtor","name":"true","ty":{"builtin":"bool"}}}]},{"pats":[{"k":"wild","ty":{"adt":"std:std.int8","args":[]}}],"body":[{"k":"return","value":{"k":"builtinCtor","name":"false","ty":{"builtin":"bool"}}}]}]}]}
+  {"name":"literals:literal.isOne","origin":{"source":{"module":["literal"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"adt":"std:std.int8","args":[]},"comptime":false}],"ret":{"builtin":"bool"},"body":[{"k":"match","scrutinees":[{"k":"param","index":0,"name":"x","ty":{"adt":"std:std.int8","args":[]}}],"arms":[{"pats":[{"k":"lit","int":"1","via":{"impl":"std:std.impl#Int<int8>","tyArgs":[],"sub":[]},"ty":{"adt":"std:std.int8","args":[]}}],"body":[{"k":"return","value":{"k":"builtinCtor","name":"true","ty":{"builtin":"bool"}}}]},{"pats":[{"k":"wild","ty":{"adt":"std:std.int8","args":[]}}],"body":[{"k":"return","value":{"k":"builtinCtor","name":"false","ty":{"builtin":"bool"}}}]}]}]},
+  {"name":"literals:literal.threeDigits","origin":{"source":{"module":["literal"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"lit","int":"255","ty":{"builtin":"word"}}}]},
+  {"name":"literals:literal.fiveDigits","origin":{"source":{"module":["literal"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"lit","int":"65535","ty":{"builtin":"word"}}}]},
+  {"name":"literals:literal.tenDigits","origin":{"source":{"module":["literal"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"lit","int":"4294967295","ty":{"builtin":"word"}}}]},
+  {"name":"literals:literal.hexDigits","origin":{"source":{"module":["literal"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"lit","int":"115792089237316195423570985008687907853269984665640564039457584007913129639935","ty":{"builtin":"word"}}}]},
+  {"name":"literals:literal.longInteger","origin":{"source":{"module":["literal"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"integer"},"body":[{"k":"return","value":{"k":"lit","int":"57896044618658097711785492504343953926634992332820282019728792003956564819968","ty":{"builtin":"integer"}}}]},
+  {"name":"literals:literal.tenTooBig","origin":{"source":{"module":["literal"]}},"typeParams":[],"preds":[],"params":[],"ret":{"adt":"std:std.int8","args":[]},"body":[{"k":"return","value":{"k":"lit","int":"4294967295","via":{"impl":"std:std.impl#Int<int8>","tyArgs":[],"sub":[]},"ty":{"adt":"std:std.int8","args":[]}}}]},
+  {"name":"literals:literal.hexTooBig","origin":{"source":{"module":["literal"]}},"typeParams":[],"preds":[],"params":[],"ret":{"adt":"std:std.int8","args":[]},"body":[{"k":"return","value":{"k":"lit","int":"115792089237316195423570985008687907853269984665640564039457584007913129639935","via":{"impl":"std:std.impl#Int<int8>","tyArgs":[],"sub":[]},"ty":{"adt":"std:std.int8","args":[]}}}]},
+  {"name":"literals:literal.negativeInteger","origin":{"source":{"module":["literal"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"integer"},"body":[{"k":"return","value":{"k":"lit","int":"-32768","ty":{"builtin":"integer"}}}]},
+  {"name":"literals:literal.negativeSmall","origin":{"source":{"module":["literal"]}},"typeParams":[],"preds":[],"params":[],"ret":{"adt":"std:std.int8","args":[]},"body":[{"k":"return","value":{"k":"lit","int":"-100","via":{"impl":"std:std.impl#Int<int8>","tyArgs":[],"sub":[]},"ty":{"adt":"std:std.int8","args":[]}}}]}
  ],
  "contracts": []
 }

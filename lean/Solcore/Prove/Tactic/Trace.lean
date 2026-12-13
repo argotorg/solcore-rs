@@ -267,9 +267,7 @@ private def traceBody (B ctx : Expr) : MetaM Trace := do
           (field ``ProgramSignatures.builtinIntPredicate (field ``IntegerLiteralResolution.targetType res))
         let mut rules := #[RuleOf.fact (← check (← mkEq test (mkConst ``Bool.true)))]
         let op := mkApp2 (mkConst ``integerLiteralValue?) source res
-        let v ← whnf op
-        if v.isAppOf ``Option.some then
-          let value ← literalValue v.appArg!
+        if let some value ← integerLiteralValue source res then
           let stmt ← mkEq op (← mkSome (mkConst ``Value) value)
           rules := rules.push (.fact (← mkExpectedTypeHint (← mkEqRefl (← mkSome (mkConst ``Value) value)) stmt))
         return rules

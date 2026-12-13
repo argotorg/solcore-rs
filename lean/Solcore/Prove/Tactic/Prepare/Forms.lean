@@ -295,9 +295,8 @@ def literalFacts (evidence name : Name) (ctx literal res : Expr) (required := fa
     (field ``ProgramSignatures.builtinIntPredicate (field ``IntegerLiteralResolution.targetType res))
   let mut rules : Array Rule := #[.fact (← boolFact evidence test)]
   let op := mkApp2 (mkConst ``integerLiteralValue?) literal res
-  let value ← whnf op
-  if value.isAppOf ``Option.some then
-    rules := rules.push (.fact (← someFact name op (← literalValue value.appArg!)))
+  if let some value ← integerLiteralValue literal res then
+    rules := rules.push (.fact (← someFact name op value))
   else if required then
     throwError "solcore_prepare: a match arm's integer literal has no value at this type:\
       {indentExpr op}"
@@ -310,7 +309,7 @@ stops as before when the literal has no value. -/
 def fromIntegerFacts (b : Build) (i : Nat) (ctx literal res : Expr) : GenM (Array Rule) := do
   let n := numbered b.name
   let op := mkApp2 (mkConst ``integerLiteralValue?) literal res
-  unless (← whnf op).isAppOf ``Option.none do return #[]
+  if (← integerLiteralValue literal res).isSome then return #[]
   let target ← loadedTerm (field ``IntegerLiteralResolution.targetType res)
   let carrier := mkApp (mkConst ``integerLiteralCarrier) target
   unless (← whnf carrier).isConstOf ``Bool.false do return #[]
@@ -318,17 +317,12 @@ def fromIntegerFacts (b : Build) (i : Nat) (ctx literal res : Expr) : GenM (Arra
   let notCarrier ← fact (n "carrier" i) carrier (mkConst ``Bool.false)
   let raw ← loadedTerm (field ``IntegerLiteralResolution.rawValue res)
   let signed := mkApp2 (mkConst ``literalInteger?) literal raw
-  let value ← whnf signed
-  unless value.isAppOf ``Option.some do
+  -- The integer from the decoded spelling, as `literalInteger?` takes it; the kernel checks it.
+  let some (some (negative, magnitude)) ← literalMagnitude? literal
+    | throwError "solcore_prepare: a literal at a program's type has no integer:{indentExpr signed}"
+  unless some magnitude == (← getNatValue? raw) do
     throwError "solcore_prepare: a literal at a program's type has no integer:{indentExpr signed}"
-  let integer ← match ← whnf value.appArg! with
-    | .app (.const ``Int.ofNat _) m => do
-      let some m ← getNatValue? (← whnf m) | throwError "a literal's integer does not reduce"
-      pure (Int.ofNat m)
-    | .app (.const ``Int.negSucc _) m => do
-      let some m ← getNatValue? (← whnf m) | throwError "a literal's integer does not reduce"
-      pure (Int.negSucc m)
-    | other => throwError "a literal's integer does not reduce: {other}"
+  let integer : Int := if negative then -(Int.ofNat magnitude) else Int.ofNat magnitude
   let integerFact ← someFact (n "integer" i) signed (toExpr integer)
   let selected ← prepareFromInteger b i ctx res
   return #[.fact noValue, .fact notCarrier, .fact integerFact, .fact selected]

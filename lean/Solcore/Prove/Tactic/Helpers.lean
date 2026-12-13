@@ -1,4 +1,5 @@
 import Solcore.Prove.Load.Method
+import Solcore.Prove.Eval.Primitive
 
 /-!
 # Meta helpers shared by the tactics
@@ -11,7 +12,7 @@ functions here:
 * `Helpers.loadedElements` and `Helpers.listLiteral` read a list, `Helpers.spine` reads only its
   spine;
 * `Helpers.valueOfSome` and `Helpers.someLoaded?` read an `Option` a static check returns, and
-  `Helpers.literalValue` an integer literal's value;
+  `Helpers.integerLiteralValue` an integer literal's value, from its decoded spelling;
 * `Helpers.field`, `Helpers.occurrenceIndex`, `Helpers.binderIndex` and `Helpers.numbered` read
   a record's field, an id's index and name a body's generated constants;
 * `Helpers.applyProgram` applies a generated constant to the program when it varies with it.
@@ -69,6 +70,42 @@ def literalValue (v : Expr) : MetaM Expr := do
   let v ← whnf v
   if let some w ← wordLiteral? ``Value.word v then return w
   loadedTerm v
+
+/-- A numeric literal's sign and magnitude, decoded from its spelling by `numericLiteralValue?`
+and `negativeLiteralMagnitude?` run here, not by reduction: reduced, the spelling's digits are a
+term that grows much faster than their count. `none` when the spelling is no string literal. -/
+def literalMagnitude? (literal : Expr) : MetaM (Option (Option (Bool × Nat))) := do
+  let spelling (s : Expr) : MetaM (Option String) := do
+    let .lit (.strVal s) ← whnf s | return none
+    return some s
+  let source? : Option Syntax.CoreLiteralValue ← match_expr ← whnf literal with
+    | Syntax.CoreLiteralValue.decimal s => pure ((← spelling s).map .decimal)
+    | Syntax.CoreLiteralValue.hexadecimal s => pure ((← spelling s).map .hexadecimal)
+    | Syntax.CoreLiteralValue.string _ => return some none
+    | _ => return none
+  let some source := source? | return none
+  match numericLiteralValue? source with
+  | some n => return some (some (false, n))
+  | none => return some ((negativeLiteralMagnitude? source).map ((true, ·)))
+
+/-- `integerLiteralValue? literal res` as `literalValue` gives a `some`'s value: `none` when it is
+`none`. The value is built from the decoded magnitude (`literalMagnitude?`), a numeral, so a
+literal of any length has a numeral in its fact; the fact's `rfl` is the kernel's to check.
+A spelling that is not a string literal reduces as it is. -/
+def integerLiteralValue (literal res : Expr) : MetaM (Option Expr) := do
+  let reduced : MetaM (Option Expr) := do
+    let v ← whnf (mkApp2 (mkConst ``integerLiteralValue?) literal res)
+    if v.isAppOf ``Option.some then return some (← literalValue v.appArg!)
+    return none
+  let some decoded ← literalMagnitude? literal | reduced
+  let some (negative, magnitude) := decoded | return none
+  let some raw ← getNatValue? (← whnf (mkApp (mkConst ``IntegerLiteralResolution.rawValue) res))
+    | reduced
+  unless magnitude == raw do return none
+  let v ← whnf (mkApp3 (mkConst ``integerLiteralValueAt?) (toExpr negative) (mkNatLit raw)
+    (mkApp (mkConst ``IntegerLiteralResolution.targetType) res))
+  if v.isAppOf ``Option.some then return some (← literalValue v.appArg!)
+  return none
 
 /-- The elements of a list, each as `loadedTerm` gives it, with one cache for all of them. The
 spine is walked in a loop: `loadedTerm` of the whole list nests one level per element, and a
