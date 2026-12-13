@@ -81,10 +81,10 @@ impl TxView<FakeTx> {
     }
 }
 
-// The policy of the account: the owner's leanSPHINCS key signed this
-// transaction's signature hash.
-function ownerSigned<c>(tx: c, pk: SphincsKey) returns (bool) where c: TxView {
-    return proves(tx, @LeanSphincs, pk, Msg.SigHash);
+// The policy of the account: the owner's leanSPHINCS claim key (keccak256 of
+// the 36-byte public key) signed this transaction's signature hash.
+function ownerSigned<c>(tx: c, keyHash: SphincsKey) returns (bool) where c: TxView {
+    return proves(tx, @LeanSphincs, keyHash, Msg.SigHash);
 }
 
 contract PolicyTest {

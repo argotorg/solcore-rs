@@ -1,4 +1,5 @@
-// Self-call migration receives a new key and delegate in the first two calldata words.
+// Self-call migration receives a new leanSPHINCS claim key (keccak256 of the
+// 36-byte public key) and delegate in the first two calldata words.
 // Keep key in storage slot 0 here and in LeanAccount.
 pragma solcore;
 

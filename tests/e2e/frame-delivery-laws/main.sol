@@ -4,7 +4,7 @@ import * from std;
 import * from std.dispatch;
 import * from std.delivery;
 import * from std.frame;
-import { leanSphincsVerifier, p256Verifier, secp256k1Verifier } from std.eip8141;
+import { leanSphincsProofLength, leanSphincsVerifier, secp256k1ProofLength, secp256k1Verifier } from std.eip8141;
 
 // Laws for grants, verdicts and claims.
 
@@ -276,8 +276,16 @@ contract FrameDeliveryLaws {
                 }
             }
         }
-        let p: Claim = claimOf(@P256, p256KeyFromPoint(bytes32(1), bytes32(2)), Msg.SigHash);
-        if (!(claimVerifier(p) == p256Verifier())) {
+        if (!(Verifier.proofLength(@LeanSphincs) == leanSphincsProofLength())) {
+            ok = false;
+        }
+        if (!(leanSphincsProofLength() == uint256(5682))) {
+            ok = false;
+        }
+        if (!(Verifier.proofLength(@Secp256k1) == secp256k1ProofLength())) {
+            ok = false;
+        }
+        if (!(secp256k1ProofLength() == uint256(65))) {
             ok = false;
         }
         return uint256(frombool(ok));

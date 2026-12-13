@@ -7,9 +7,9 @@ import * from std.frame;
 
 // The uninitialised Verify is zero. proves opens it through frameOf and
 // reverts NotInFrame() before HASCLAIM, as checked by the frame entry E2E test.
-function forged(pk: SphincsKey) returns (bool) {
+function forged(keyHash: SphincsKey) returns (bool) {
     let v: Verify<SelfPaid>;
-    return proves(v, @LeanSphincs, pk, Msg.SigHash);
+    return proves(v, @LeanSphincs, keyHash, Msg.SigHash);
 }
 
 function useSelf(s: SelfCall) returns (bool) {

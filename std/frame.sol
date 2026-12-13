@@ -1,7 +1,7 @@
 pragma solcore;
 
 import * from std;
-import { txparam, frameparam, framedataload, hasclaim, caller, keccak256, mstore, address as currentAddress } from std.opcodes;
+import { txparam, frameparam, framedataload, hasclaim, caller, address as currentAddress } from std.opcodes;
 import {
     txParamSender,
     txParamMaxFee,
@@ -21,10 +21,8 @@ import {
     approveExecution,
     approveExecutionAndPayment,
     secp256k1Verifier,
-    p256Verifier,
     leanSphincsVerifier,
     secp256k1ProofLength,
-    p256ProofLength,
     leanSphincsProofLength
 } from std.eip8141;
 import * from std.delivery;
@@ -44,11 +42,8 @@ export {
     claimKey,
     claimMsg,
     Secp256k1,
-    P256,
     LeanSphincs,
     SphincsKey(*),
-    P256Key(*),
-    p256KeyFromPoint,
     Verifier,
     claimOf,
     TxView,
@@ -120,27 +115,11 @@ function claimMsg(c: Claim) returns (Msg) {
 // --- Verifiers and keys ---
 
 enum Secp256k1 {}
-enum P256 {}
 enum LeanSphincs {}
 
+// A leanSPHINCS claim key: keccak256 of the 36-byte public key.
 enum SphincsKey {
     SphincsKey(bytes32)
-}
-
-// A P-256 key, as the low 20 bytes of keccak256(qx ++ qy).
-enum P256Key {
-    P256Key(address)
-}
-
-function addressMask() returns (word) {
-    return 0xffffffffffffffffffffffffffffffffffffffff;
-}
-
-function p256KeyFromPoint(qx: bytes32, qy: bytes32) returns (P256Key) {
-    mstore(0, Typedef.rep(qx));
-    mstore(32, Typedef.rep(qy));
-    let h: word = keccak256(0, 64);
-    return P256Key(address(h & addressMask()));
 }
 
 // A verifier type fixes its address, the type of its keys and its proof length.
@@ -159,22 +138,6 @@ impl Verifier<Secp256k1, address> {
     }
     function proofLength(p: Proxy<Secp256k1>) returns (uint256) {
         return secp256k1ProofLength();
-    }
-}
-
-impl Verifier<P256, P256Key> {
-    function verifierAddress(p: Proxy<P256>) returns (address) {
-        return p256Verifier();
-    }
-    function keyWord(p: Proxy<P256>, key: P256Key) returns (bytes32) {
-        match (key) {
-            case P256Key(a) {
-                return bytes32(Typedef.rep(a));
-            }
-        }
-    }
-    function proofLength(p: Proxy<P256>) returns (uint256) {
-        return p256ProofLength();
     }
 }
 

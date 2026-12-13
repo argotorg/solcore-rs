@@ -34,10 +34,8 @@ export {
     frameModeProof,
     entryPoint,
     secp256k1Verifier,
-    p256Verifier,
     leanSphincsVerifier,
     secp256k1ProofLength,
-    p256ProofLength,
     leanSphincsProofLength
 };
 
@@ -154,11 +152,7 @@ function entryPoint() returns (address) {
 function secp256k1Verifier() returns (address) {
     return address(0x81a1);
 }
-// P256_VERIFIER (provisional).
-function p256Verifier() returns (address) {
-    return address(0x81a2);
-}
-// LEANSPHINCS_VERIFIER (provisional).
+// LEANSPHINCS_VERIFIER (provisional). Claim key is keccak256 of the 36-byte public key.
 function leanSphincsVerifier() returns (address) {
     return address(0x81a3);
 }
@@ -167,9 +161,7 @@ function leanSphincsVerifier() returns (address) {
 function secp256k1ProofLength() returns (uint256) {
     return 65;
 }
-function p256ProofLength() returns (uint256) {
-    return 128;
-}
+// 36-byte public key followed by 5,646-byte signature.
 function leanSphincsProofLength() returns (uint256) {
-    return 7740;
+    return 5682;
 }

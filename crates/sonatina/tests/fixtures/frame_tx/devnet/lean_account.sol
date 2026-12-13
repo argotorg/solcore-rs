@@ -1,5 +1,6 @@
-// Account fallback validates a LeanSphincs claim and delivers the VERIFY scope.
-// LeanMigrator writes the key to slot 0 before installing this delegate.
+// Account fallback validates a leanSPHINCS claim and delivers the VERIFY scope.
+// The stored key is keccak256 of the 36-byte public key; LeanMigrator writes it
+// to slot 0 before installing this delegate.
 pragma solcore;
 
 import * from std;

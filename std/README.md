@@ -154,10 +154,13 @@ commands.
 ### `std.eip8141`
 
 Selector constants for `TXPARAM` and `FRAMEPARAM`, approval scopes, frame
-modes, the entry point, and protocol verifier addresses. EIP-8141 is enabled
-by default at `--evm-version bogota`. Assembly and `std.opcodes` expose the raw
-frame instructions. Validation methods can return a `Grant` to approve the
-requested scope.
+modes, the entry point, protocol verifier addresses (`secp256k1` and
+`leanSPHINCS`), and proof lengths (65 bytes for `secp256k1`; 5,682 bytes for
+`leanSPHINCS`, carrying the 36-byte public key followed by a 5,646-byte
+signature, with claim key `keccak256` of the 36-byte public key and 21,200 gas
+verification cost). EIP-8141 is enabled by default at `--evm-version bogota`.
+Assembly and `std.opcodes` expose the raw frame instructions. Validation
+methods can return a `Grant` to approve the requested scope.
 
 ### `std.eip7906`
 
