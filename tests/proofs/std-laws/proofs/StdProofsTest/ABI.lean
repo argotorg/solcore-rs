@@ -1,9 +1,11 @@
 import StdProofs.ABI.Wire
 import StdProofs.ABI.DoExec
 import StdProofs.ABI.Output
+import StdProofsTest.CodecRows
 
 /-! std's flat argument decoders, the truncated and dirty-address reverts, the nonpayable check and
-the output encoders (moved from solcore-lean's `Tactic/Test/ABI.lean`; unchanged). -/
+the output encoders (moved from solcore-lean's `Tactic/Test/ABI.lean`). The reverts are checked at
+the codecs of the `approve` and `transferFrom` rows of `codecs.sol` (`CodecRows`). -/
 
 namespace Solcore.Prove.StdProofsTest.ABI
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
@@ -42,28 +44,28 @@ example (sel a b w : Word) (ca : AddressClean a) (cb : AddressClean b) (s : Evm.
 -- One byte short of the two-word head. The callback is arbitrary.
 theorem truncated_head (s : Evm.State) (cells : List Cell) (fn : Value) :
     let h : Heap := ⟨cells, packet s (List.replicate 67 0)⟩
-    CallOutcome (applyFunction p Dispatch2Bool.instantiation Dispatch2Bool.evidence [.unit,.unit,fn]) h
+    CallOutcome (applyFunction p CodecRows.Codecs.Methods.approve.Codec.instantiation CodecRows.Codecs.Methods.approve.Codec.evidence [.unit,.unit,fn]) h
       (.error (.fault (.halted (.revert [0x08,0x63,0x85,0x56])))) (selectorState truncatedSelector h.evm) := by
   have bytes : selectorBytes truncatedSelector = [0x08,0x63,0x85,0x56] := by decide +kernel
-  have short : (Evm.calldatasize (packet s (List.replicate 67 0))).val < 4 + AddressUintDecode.shape.width := by
+  have short : (Evm.calldatasize (packet s (List.replicate 67 0))).val < 4 + CodecRows.Codecs.Methods.approve.Codec.Decode.shape.width := by
     change (Word.ofNatModulo (List.replicate 67 (0 : Evm.Byte)).length).val < _
     decide
-  simpa only [selectorFault, bytes] using Dispatch2Bool.truncated ext .unit .unit fn ⟨cells,packet s (List.replicate 67 0)⟩ short
+  simpa only [selectorFault, bytes] using CodecRows.Codecs.Methods.approve.Codec.truncated ext .unit .unit fn ⟨cells,packet s (List.replicate 67 0)⟩ short
 
 -- The first address is clean. Bit 160 of the second word is exactly the first dirty bit.
 theorem second_address_dirty (sel w : Word) (s : Evm.State) (cells : List Cell) (fn : Value) :
     let bad := Word.ofNatModulo (2^160)
     let h := heap cells s sel [Word.zero,bad,w]
-    CallOutcome (applyFunction p Dispatch3Bool.instantiation Dispatch3Bool.evidence [.unit,.unit,fn]) h
+    CallOutcome (applyFunction p CodecRows.Codecs.Methods.transferFrom.Codec.instantiation CodecRows.Codecs.Methods.transferFrom.Codec.evidence [.unit,.unit,fn]) h
       (.error (.fault (.halted (.revert [0x7c,0xc0,0x4f,0xa7])))) (selectorState dirtyAddressSelector h.evm) := by
   let bad := Word.ofNatModulo (2^160)
   let h := heap cells s sel [Word.zero,bad,w]
   have wire : h.evm.call.calldata = callBytes sel [Word.zero,bad,w] := rfl
   have first : wordAt h.evm 4 = Word.zero := argumentWord h.evm sel [] _ [bad,w] wire (by decide)
   have second : wordAt h.evm 36 = bad := argumentWord h.evm sel [Word.zero] bad [w] wire (by decide)
-  have bound : 4 + AddressAddressUintDecode.shape.width ≤ (Evm.calldatasize h.evm).val := by
+  have bound : 4 + CodecRows.Codecs.Methods.transferFrom.Codec.Decode.shape.width ≤ (Evm.calldatasize h.evm).val := by
     rw [calldataSize_wire wire]; change 100 ≤ 100; decide
-  have val : AddressAddressUintDecode.shape.read h.evm 4 = none := by
+  have val : CodecRows.Codecs.Methods.transferFrom.Codec.Decode.shape.read h.evm 4 = none := by
     rw [FlatArgs.read_pair, FlatArgs.read_pair, FlatArgs.read_address, FlatArgs.read_address, first]
     change (if Word.zero.val < 2^160 then some (addressValue Word.zero) else none).bind
       (fun a => Option.map (Value.product a) ((if (wordAt h.evm 36).val < 2^160 then some (addressValue (wordAt h.evm 36)) else none).bind _)) = none
@@ -71,7 +73,7 @@ theorem second_address_dirty (sel w : Word) (s : Evm.State) (cells : List Cell) 
     rfl
   have bytes : selectorBytes dirtyAddressSelector = [0x7c,0xc0,0x4f,0xa7] := by decide +kernel
   simpa only [selectorFault, bytes]
-    using Dispatch3Bool.dirty ext .unit .unit fn h bound val
+    using CodecRows.Codecs.Methods.transferFrom.Codec.dirty ext .unit .unit fn h bound val
 
 example (s : Evm.State) (cells : List Cell) (paid : Evm.callvalue s ≠ Word.zero) :
     CallOutcome (invokeBody p (Nonpayable.body p) [] [.unit]) ⟨cells,s⟩

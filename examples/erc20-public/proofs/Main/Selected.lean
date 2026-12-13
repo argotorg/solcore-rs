@@ -1,5 +1,6 @@
 import Main.Run
 import Main.Surface
+import Main.Entry
 import StdProofs.ABI.Selected
 
 /-! The selected do_exec call, after the runtime has initialized its free pointer. -/
@@ -36,20 +37,20 @@ include ext
 theorem mint_selected (v : Word) (wire : s.call.calldata = callBytes (Word.ofNatModulo 0xa0712d68) [v])
     (clean : AddressClean (owner s)) (slots : balanceSlot (owner s) ≠ supplySlot) (bal : AddFits (balanceOf s (owner s)) v)
     (supply : AddFits (totalSupply s) v) :
-    SelectedOutput (invokeBody p (Dispatch1Unit.body p) Dispatch1Unit.evidence [args,rets,.global mintFn])
+    SelectedOutput (invokeBody p (ERC20.Methods.mint.Codec.body p) ERC20.Methods.mint.Codec.evidence [args,rets,.global mintFn])
       (entryMemory s) [] (unitEncoded (afterMint (entryMemory s) v)) := by
   have std := Sol.Main.extends.trans ext
-  apply (Dispatch1Unit.wire std mintFn args rets (entryMemory s) _ v wire).selectedOutput (Mint.instance_eq p ext)
+  apply (ERC20.Methods.mint.Codec.wire std mintFn args rets (entryMemory s) _ v wire).selectedOutput (Mint.instance_eq p ext)
     (mint_returns ext v (entryMemory s) clean slots bal supply)
     (fun cs => mint_framed ext ⟨cs,entryMemory s⟩ v clean slots bal supply)
   exact unitBuffer std (OutputSpace.of_guard (by rw [mint_freePtr, entryMemory_freePtr]) (.inl rfl))
 
 theorem approve_selected (caller spender v : Word) (calledBy : Evm.caller s = caller)
     (wire : s.call.calldata = callBytes (Word.ofNatModulo 0x095ea7b3) [spender,v]) (clean : AddressClean spender) :
-    SelectedOutput (invokeBody p (Dispatch2Bool.body p) Dispatch2Bool.evidence [args,rets,.global approveFn])
+    SelectedOutput (invokeBody p (ERC20.Methods.approve.Codec.body p) ERC20.Methods.approve.Codec.evidence [args,rets,.global approveFn])
       (entryMemory s) (Evm.wordBytes one) (wordEncoded (afterApprove (entryMemory s) caller spender v) one) := by
   have std := Sol.Main.extends.trans ext
-  apply (Dispatch2Bool.wire std approveFn args rets (entryMemory s) _ spender v wire clean).selectedOutput
+  apply (ERC20.Methods.approve.Codec.wire std approveFn args rets (entryMemory s) _ spender v wire clean).selectedOutput
     (Approve.instance_eq p ext) (approve_returns ext caller spender v (entryMemory s) calledBy)
   · subst caller
     exact fun cs => approve_framed ext spender v ⟨cs,entryMemory s⟩
@@ -61,10 +62,10 @@ theorem transferFrom_holder_selected (c dst v : Word) (calledBy : Evm.caller s =
     (wire : s.call.calldata = callBytes (Word.ofNatModulo 0x23b872dd) [c,dst,v])
     (cc : AddressClean c) (cd : AddressClean dst) (slots : balanceSlot c ≠ balanceSlot dst)
     (bal : SubFits (balanceOf s c) v) (room : AddFits (balanceOf s dst) v) :
-    SelectedOutput (invokeBody p (Dispatch3Bool.body p) Dispatch3Bool.evidence [args,rets,.global transferFn])
+    SelectedOutput (invokeBody p (ERC20.Methods.transferFrom.Codec.body p) ERC20.Methods.transferFrom.Codec.evidence [args,rets,.global transferFn])
       (entryMemory s) (Evm.wordBytes one) (wordEncoded (afterTransfer (entryMemory s) c dst v) one) := by
   have std := Sol.Main.extends.trans ext
-  apply (Dispatch3Bool.wire std transferFn args rets (entryMemory s) _ c dst v wire cc cd).selectedOutput
+  apply (ERC20.Methods.transferFrom.Codec.wire std transferFn args rets (entryMemory s) _ c dst v wire cc cd).selectedOutput
     (Transfer.instance_eq p ext) (transferFrom_holder ext c dst v (entryMemory s) calledBy slots bal room)
   · subst c
     exact fun cs => holder_framed ext dst v ⟨cs,entryMemory s⟩ slots bal room
@@ -76,10 +77,10 @@ theorem transferFrom_allowed_selected (src dst c v : Word) (calledBy : Evm.calle
     (srcKey : allowanceSlot src c ≠ balanceSlot src) (dstKey : allowanceSlot src c ≠ balanceSlot dst)
     (finite : allowanceOf s src c ≠ Word.maximum) (allowed : SubFits (allowanceOf s src c) v)
     (bal : SubFits (balanceOf s src) v) (room : AddFits (balanceOf s dst) v) :
-    SelectedOutput (invokeBody p (Dispatch3Bool.body p) Dispatch3Bool.evidence [args,rets,.global transferFn])
+    SelectedOutput (invokeBody p (ERC20.Methods.transferFrom.Codec.body p) ERC20.Methods.transferFrom.Codec.evidence [args,rets,.global transferFn])
       (entryMemory s) (Evm.wordBytes one) (wordEncoded (afterAllowed (entryMemory s) src dst c v) one) := by
   have std := Sol.Main.extends.trans ext
-  apply (Dispatch3Bool.wire std transferFn args rets (entryMemory s) _ src dst v wire cs cd).selectedOutput
+  apply (ERC20.Methods.transferFrom.Codec.wire std transferFn args rets (entryMemory s) _ src dst v wire cs cd).selectedOutput
     (Transfer.instance_eq p ext) (transferFrom_allowed ext src dst c v (entryMemory s) calledBy
       other slots srcKey dstKey finite allowed bal room)
   · subst c
@@ -89,10 +90,10 @@ theorem transferFrom_allowed_selected (src dst c v : Word) (calledBy : Evm.calle
 theorem transferFrom_insufficient_selected (src dst v : Word)
     (wire : s.call.calldata = callBytes (Word.ofNatModulo 0x23b872dd) [src,dst,v])
     (cs : AddressClean src) (cd : AddressClean dst) (low : balanceOf s src < v) :
-    SelectedRevert p (Dispatch3Bool.body p) Dispatch3Bool.evidence [args,rets,.global transferFn]
+    SelectedRevert p (ERC20.Methods.transferFrom.Codec.body p) ERC20.Methods.transferFrom.Codec.evidence [args,rets,.global transferFn]
       (entryMemory s) (Evm.wordBytes insufficientBalance)
       (messageState insufficientBalance (hashMemory balancesSlot src (entryMemory s))) := by
-  exact (Dispatch3Bool.wire (Sol.Main.extends.trans ext) transferFn args rets (entryMemory s) _ src dst v wire cs cd).selectedRevert
+  exact (ERC20.Methods.transferFrom.Codec.wire (Sol.Main.extends.trans ext) transferFn args rets (entryMemory s) _ src dst v wire cs cd).selectedRevert
     (Transfer.instance_eq p ext) (transferFrom_insufficient ext src dst v (entryMemory s) low)
     (fun cells => insufficient_framed ext src dst v ⟨cells,entryMemory s⟩ low)
 
@@ -110,11 +111,11 @@ theorem RunConditions.enter {s : Evm.State} (c : RunConditions s) : RunCondition
 
 theorem run_selected (wire : s.call.calldata = callBytes (Word.ofNatModulo 0xc0406226) [])
     (conditions : RunConditions s) :
-    SelectedOutput (invokeBody p (Dispatch0Uint.body p) Dispatch0Uint.evidence [args,rets,.global runFn])
+    SelectedOutput (invokeBody p (ERC20.Methods.run.Codec.body p) ERC20.Methods.run.Codec.evidence [args,rets,.global runFn])
       (entryMemory s) (Evm.wordBytes (runResult (entryMemory s)))
       (wordEncoded (afterRun (entryMemory s)) (runResult (entryMemory s))) := by
   have std := Sol.Main.extends.trans ext
-  apply (Dispatch0Uint.wire std runFn args rets (entryMemory s) _ wire).selectedOutput (Run.instance_eq p ext)
+  apply (ERC20.Methods.run.Codec.wire std runFn args rets (entryMemory s) _ wire).selectedOutput (Run.instance_eq p ext)
     (run_returns ext (entryMemory s) conditions.enter) (run_framed ext (entryMemory s) conditions.enter)
   exact uintBuffer std _ (OutputSpace.of_guard (by rw [run_freePtr, entryMemory_freePtr]) (.inr rfl))
 
@@ -122,7 +123,7 @@ theorem run_selected_958 (wire : s.call.calldata = callBytes (Word.ofNatModulo 0
     (conditions : RunConditions s) (key : ownerSlot ≠ allowanceSlot (owner (runMinted s)) (Evm.caller s))
     (src : ownerSlot ≠ balanceSlot (owner (runFunded s))) (dst : ownerSlot ≠ balanceSlot (Evm.caller s)) :
     let result := Word.ofNatModulo 958
-    SelectedOutput (invokeBody p (Dispatch0Uint.body p) Dispatch0Uint.evidence [args,rets,.global runFn])
+    SelectedOutput (invokeBody p (ERC20.Methods.run.Codec.body p) ERC20.Methods.run.Codec.evidence [args,rets,.global runFn])
       (entryMemory s) (Evm.wordBytes result) (wordEncoded (afterRun (entryMemory s)) result) := by
   simpa only [runResult_958 (entryMemory s) conditions.enter key src dst] using run_selected ext args rets s wire conditions
 

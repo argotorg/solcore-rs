@@ -71,20 +71,20 @@ the RETURN of the unit encoding.
 payable check and the default fallback, the selector word of calldata, and the ordered dispatch
 with its entry certificate.
 
-The ABI family begins with `ABI` (`isStatic` at `bool` and `memory<bool>`) and `ABI/Callback`
-(a global function passed through the prelude's `invokable0` to `invokable3`). `ABI/Heads`,
+The ABI family begins with `ABI` (`isStatic` at `bool` and `memory<bool>`). `ABI/Heads`,
 `ABI/Guards`, `ABI/MemoryGuard`, `ABI/CheckedCall` and `ABI/Reader` hold the static heads, the
 guards before a callback (call value, reader range; a selector's revert is `Conversion`'s
 `errorBytes` and `errorState`), the entry memory and the bounded calldata reader.
 `ABI/Encode`, `ABI/Output` and `ABI/Compose` encode one-word results and return them;
 `ABI/Decode`, `ABI/Pairs`, `ABI/Arguments`, `ABI/Wire` and `ABI/DoExec` decode flat arguments
 from calldata (a dirty address reverts through the checking `address(w)`).
-`ABI/Selected` composes them into the four global callback codecs the public entry uses.
+`ABI/Selected` holds what an entry theorem needs around a row's codec, which `Entry/Codec` builds.
 
 A proofs project imports two tools from here, moved from solcore-lean with their command names:
 - `Field` gives `solcore_field`, a contract field's accessor and its storage reference.
-- `Entry/Command` gives `solcore_prepare_entry`, `solcore_entry` and `solcore_entry_apply`. They
-  certify a contract's runtime over the dispatch family and lift a method's theorem to it.
+- `Entry` gives `solcore_prepare_entry`, and `Entry/Command` gives `solcore_entry` and
+  `solcore_entry_apply`. They certify a contract's runtime over the dispatch family, build each
+  row's ABI codec from its dictionary (`Entry/Codec`), and lift a method's theorem to it.
   `Entry/Observation` holds the certificate's every-run revert.
 
 These tools are tested in the project `tests/proofs/std-laws`.

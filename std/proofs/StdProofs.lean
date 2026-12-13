@@ -76,7 +76,6 @@ import StdProofs.ABI.Heads
 import StdProofs.ABI.Guards
 import StdProofs.ABI.MemoryGuard
 import StdProofs.ABI.CheckedCall
-import StdProofs.ABI.Callback
 import StdProofs.ABI.Encode
 import StdProofs.ABI.Encoding
 import StdProofs.ABI.Output
@@ -103,6 +102,7 @@ import StdProofs.Context
 import StdProofs.EntryFallback
 import StdProofs.EntryWire
 import StdProofs.EntryDispatch
+import StdProofs.Entry.Prepare
 import StdProofs.Entry
 import StdProofs.Entry.Observation
 import StdProofs.Entry.Codec

@@ -41,6 +41,13 @@ theorem FlatArgs.read_pair (a b : FlatArgs) (s : Evm.State) (i : Nat) :
   change (a.read s i >>= fun x => b.read s (i + a.width) >>= fun y => some (Value.product x y)) = _
   cases a.read s i <;> cases b.read s (i + a.width) <;> rfl
 
+/-- A pair reads both halves, the right one where the left one's head ends. -/
+theorem FlatArgs.read_pair_some {a b : FlatArgs} {s : Evm.State} {i j : Nat} {x y : Value}
+    (left : a.read s i = some x) (next : i + a.width = j) (right : b.read s j = some y) :
+    (a.pair b).read s i = some (.product x y) := by
+  rw [FlatArgs.read_pair, left, next, right]
+  rfl
+
 open Solcore.Prove.Project.Entry (field)
 
 /-- Prepare the loaded pair decoder and compose both child laws, including early failure. -/

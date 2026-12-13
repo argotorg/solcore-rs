@@ -45,7 +45,7 @@ theorem mint_truncated (s : Evm.State) (header : s.call.calldata.take 4 = Method
   apply (Methods.mint.selected (.refl _) s fits header).2
   apply Methods.mint.from_doExec (.refl _) (enter s) zero
   intro cells
-  exact Dispatch1Unit.truncated Sol.Main.extends _ _ _ ⟨cells, enter s⟩ (Nat.lt_of_le_of_lt (Nat.mod_le _ _) short)
+  exact Methods.mint.Codec.truncated Sol.Main.extends _ _ _ ⟨cells, enter s⟩ (Nat.lt_of_le_of_lt (Nat.mod_le _ _) short)
 
 theorem approve_truncated (s : Evm.State) (header : s.call.calldata.take 4 = Methods.approve.wire)
     (zero : Evm.callvalue s = Core.Word.zero) (short : s.call.calldata.length < 68) :
@@ -56,7 +56,7 @@ theorem approve_truncated (s : Evm.State) (header : s.call.calldata.take 4 = Met
   apply (Methods.approve.selected (.refl _) s fits header).2
   apply Methods.approve.from_doExec (.refl _) (enter s) zero
   intro cells
-  exact Dispatch2Bool.truncated Sol.Main.extends _ _ _ ⟨cells, enter s⟩ (Nat.lt_of_le_of_lt (Nat.mod_le _ _) short)
+  exact Methods.approve.Codec.truncated Sol.Main.extends _ _ _ ⟨cells, enter s⟩ (Nat.lt_of_le_of_lt (Nat.mod_le _ _) short)
 
 theorem transferFrom_truncated (s : Evm.State) (header : s.call.calldata.take 4 = Methods.transferFrom.wire)
     (zero : Evm.callvalue s = Core.Word.zero) (short : s.call.calldata.length < 100) :
@@ -67,7 +67,7 @@ theorem transferFrom_truncated (s : Evm.State) (header : s.call.calldata.take 4 
   apply (Methods.transferFrom.selected (.refl _) s fits header).2
   apply Methods.transferFrom.from_doExec (.refl _) (enter s) zero
   intro cells
-  exact Dispatch3Bool.truncated Sol.Main.extends _ _ _ ⟨cells, enter s⟩ (Nat.lt_of_le_of_lt (Nat.mod_le _ _) short)
+  exact Methods.transferFrom.Codec.truncated Sol.Main.extends _ _ _ ⟨cells, enter s⟩ (Nat.lt_of_le_of_lt (Nat.mod_le _ _) short)
 
 theorem approve_dirty (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
     (header : s.call.calldata.take 4 = Methods.approve.wire) (zero : Evm.callvalue s = Core.Word.zero)
@@ -78,7 +78,7 @@ theorem approve_dirty (s : Evm.State) (fits : s.call.calldata.length < Core.word
   apply (Methods.approve.selected (.refl _) s fits header).2
   apply Methods.approve.from_doExec (.refl _) (enter s) zero
   intro cells
-  refine Dispatch2Bool.dirty Sol.Main.extends _ _ _ ⟨cells, enter s⟩ ?_ ?_
+  refine Methods.approve.Codec.dirty Sol.Main.extends _ _ _ ⟨cells, enter s⟩ ?_ ?_
   · change 68 ≤ s.call.calldata.length % Core.wordModulus
     rwa [Nat.mod_eq_of_lt fits]
   · change AddressUintDecode.shape.read s 4 = none
@@ -95,7 +95,7 @@ theorem transferFrom_dirty (s : Evm.State) (fits : s.call.calldata.length < Core
   apply (Methods.transferFrom.selected (.refl _) s fits header).2
   apply Methods.transferFrom.from_doExec (.refl _) (enter s) zero
   intro cells
-  refine Dispatch3Bool.dirty Sol.Main.extends _ _ _ ⟨cells, enter s⟩ ?_ ?_
+  refine Methods.transferFrom.Codec.dirty Sol.Main.extends _ _ _ ⟨cells, enter s⟩ ?_ ?_
   · change 100 ≤ s.call.calldata.length % Core.wordModulus
     rwa [Nat.mod_eq_of_lt fits]
   · change AddressAddressUintDecode.shape.read s 4 = none

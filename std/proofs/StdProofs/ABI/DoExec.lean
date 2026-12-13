@@ -2,15 +2,15 @@ import StdProofs.ABI.Arguments
 import StdProofs.ABI.Encode
 import Solcore.Prove.Project.Entry.Prepare
 
-/-! dispatch's `do_exec` at the selected codecs: it checks that calldata holds the selector and the
+/-! dispatch's `do_exec` at a row's codec: it checks that calldata holds the selector and the
 argument head, decodes the arguments, calls the callback and encodes its result.
 
 `solcore_abi_dispatch A D returning R E via sig at types as L` prepares `do_exec` as `L` at the
 arguments' `ABIAttribs` node `A` and decoder `D`, the result's node `R` and encoder `E`, and the
 callback's `invokable` impl `sig`; `L.truncated` says it reverts with `ABIInputTruncated()` when
 calldata is shorter than the head. `solcore_abi_dispatch_dirty` adds `L.dirty` for arguments with an
-address: a dirty address reverts before the callback runs. Below, the six codecs `ABI/Selected`
-finishes. -/
+address: a dirty address reverts before the callback runs. `Entry/Codec` runs both at each row of a
+contract. -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command
@@ -40,20 +40,6 @@ elab "solcore_abi_dispatch " args:ident decoder:ident &" returning " rets:ident 
       omega
     solcore_run $label:ident [fails, guardedResult, guardedState]))
 
-solcore_abi_dispatch UnitAttribs UnitDecode returning UintAttribs UintInto via Sol.Prelude.invokable0.signature
-  at [uintTy] as Dispatch0Uint
-solcore_abi_dispatch UintAttribs UintDecode returning UnitAttribs UnitEncodeInto via Sol.Prelude.invokable1.signature
-  at [uintTy, .unit] as Dispatch1Unit
-solcore_abi_dispatch AddressUintAttribs AddressUintDecode returning BoolAttribs BoolInto via Sol.Prelude.invokable2.signature
-  at [addressTy, uintTy, .bool] as Dispatch2Bool
-solcore_abi_dispatch AddressAddressUintAttribs AddressAddressUintDecode returning BoolAttribs BoolInto via Sol.Prelude.invokable3.signature
-  at [addressTy, addressTy, uintTy, .bool] as Dispatch3Bool
-
-solcore_abi_dispatch UnitAttribs UnitDecode returning AddressAttribs AddressInto via Sol.Prelude.invokable0.signature
-  at [addressTy] as Dispatch0Address
-solcore_abi_dispatch AddressAttribs AddressDecode returning UnitAttribs UnitEncodeInto via Sol.Prelude.invokable1.signature
-  at [addressTy, .unit] as DispatchAddressUnit
-
 /-- A dirty address ends do_exec during decoding, before the callback can run. -/
 elab "solcore_abi_dispatch_dirty " dispatch:ident args:ident decoder:ident head:ident : command => do
   let shape := field decoder `shape
@@ -71,8 +57,5 @@ elab "solcore_abi_dispatch_dirty " dispatch:ident args:ident decoder:ident head:
     have decoded (proxy reader : Value) (cells : List Cell) := $(field args `law) ext proxy reader ⟨cells,h.evm⟩ bound
     simp only [dirty, decodedResult, decodedState, Option.isSome, Bool.false_eq_true, if_false] at decoded
     solcore_run $dispatch:ident [enough, calldataAt_constructed, guardedResult, guardedState]))
-
-solcore_abi_dispatch_dirty Dispatch2Bool ArgsAddressUint AddressUintDecode AddressUintAttribs
-solcore_abi_dispatch_dirty Dispatch3Bool ArgsAddressAddressUint AddressAddressUintDecode AddressAddressUintAttribs
 
 end Solcore.Prove.StdLaws

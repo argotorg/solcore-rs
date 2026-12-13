@@ -6,9 +6,12 @@ pragma solcore;
 // - returning.sol: crates/driver/tests/fixtures/sail/returning/main.sol.
 // p1.sol is written for this project: a token proved with std's laws alone (StdProofsTest/P1.lean).
 // rva.sol is written for this project: an `RVA` instance for `rval`'s command (StdProofsTest/TRval.lean).
+// codecs.sol is written for this project: rows whose codecs ABI.lean and Selected.lean check
+// (StdProofsTest/CodecRows.lean).
 
 import ownable;
 import minierc20;
 import returning;
 import p1;
 import rva;
+import codecs;

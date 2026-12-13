@@ -361,9 +361,10 @@ free memory pointer. For a final state you defined, state it and tag it:
 Without such a lemma, `solcore_entry` says so and the entry theorem takes the room as a premise
 `outputSpace`.
 
-`solcore_entry` supports the ABI shapes std's proofs have codecs for: `()` returning `uint256`
-or `address`, `(uint256)` or `(address)` returning nothing, and `(address, uint256)` or
-`(address, address, uint256)` returning `bool`.
+`solcore_prepare_entry` builds each row's ABI codec, `VaultEntry.Methods.m.Codec`, from the row's
+dictionary. It takes arguments of `uint256` and `address` words, or one `(uint256, …)` tuple
+parameter of them, and a result of `()`, `bool`, `uint256` or `address`; `solcore_entry` names the
+row it stops at otherwise.
 
 ## 10. Loops
 
@@ -452,7 +453,7 @@ header lists the files in the order a proof meets them. Those this tutorial uses
 | `CallOutcome`, `Returns`, `Reverts` | `Tactic/Cells.lean`, `Tactic/Outcome.lean` |
 | `solcore_loop`, `solcore_frame_facts`, `solcore_generalize_fresh` | `Tactic/Loop/Command.lean`; the lemmas a loop's law uses (`evalLoop_induction`, `read_set`, …) are in `Tactic/Loop/Laws.lean` |
 | `solcore_field` | std's `StdProofs/Field.lean` |
-| `solcore_prepare_entry`, `solcore_entry_frame`, `solcore_entry` | std's `StdProofs/Entry.lean` and `StdProofs/Entry/Command.lean`, over solcore-lean's `Solcore/Prove/Project/Entry` |
+| `solcore_prepare_entry`, `solcore_entry_frame`, `solcore_entry` | std's `StdProofs/Entry/Prepare.lean`, `StdProofs/Entry/Codec.lean` and `StdProofs/Entry/Command.lean`, over solcore-lean's `Solcore/Prove/Project/Entry` |
 
 Two more tactics appear in std's proofs. `solcore_opcode A fuel n` proves the law of a wrapper
 around an EVM opcode by running its assembly with `n` steps of Yul fuel (`Tactic/Opcode.lean`).

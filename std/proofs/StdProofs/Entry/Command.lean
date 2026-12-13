@@ -1,15 +1,13 @@
-import StdProofs.Entry
+import StdProofs.Entry.Prepare
 import StdProofs.Entry.Observation
 import StdProofs.ABI.Selected
-import StdProofs.Entry.Codec
 
 /-! `solcore_entry C["m"] using spec as name` lifts a method's `Returns` or `Reverts` theorem
 `spec` through the certified row `m` of `solcore_prepare_entry C` to an entry theorem at the loaded
 runtime (`EntryOutputs` or `EntryRevertsExact`); `solcore_entry_apply` closes such a goal directly.
 The method's cell-prefix equation, registered by `solcore_entry_frame spec using frame`, fixes the
-callback's final state. The row's ABI codec is the `@[solcore_entry_codec]` `wire` theorem whose
-argument values match the method's: `ABI/Selected`'s six, tagged here, and the adapter rows' in
-`Entry/Adapter`. -/
+callback's final state. The row's ABI codec is its own, `C.Methods.m.Codec`, which
+`solcore_prepare_entry` builds from the row's dictionary (`Entry/Codec`). -/
 
 register_label_attr solcore_entry_premise
 register_simp_attr solcore_entry_memory
@@ -17,9 +15,6 @@ register_simp_attr solcore_entry_memory
 namespace Solcore.Prove.StdLaws.Entry
 open Lean Meta Elab Term Command Tactic
 open Project.Entry SourceSemantics Dynamic Eval
-
-attribute [solcore_entry_codec] Dispatch0Uint.wire Dispatch0Address.wire Dispatch1Unit.wire
-  DispatchAddressUnit.wire Dispatch2Bool.wire Dispatch3Bool.wire
 
 initialize frames : SimpleScopedEnvExtension (Name × Name) (NameMap Name) ←
   registerSimpleScopedEnvExtension { initial := {}, addEntry := fun m (spec, frame) => m.insert spec frame }
@@ -44,35 +39,30 @@ private def resultTag (result : Expr) : MetaM Name := do
   let some tag := tag | throwError "no entry encoder for the result type {result}"
   return tag
 
-/-- The tag of a codec's result encoder. -/
-private def encoderTag (encoder : Expr) : Option Name :=
-  [(``unitEncoder, `unit), (``uintEncoder, `uint), (``boolEncoder, `bool), (``addressEncoder, `address)].lookup
-    encoder.getAppFn.constName
-
-/-- The entry codec of a row: the `@[solcore_entry_codec]` theorem whose argument values match the
-method's `vs` and whose encoder writes the row's result `ret`. Gives the codec's name, the words
-`vs` stand for on the wire, and the premises its `wire` theorem puts on them. -/
-private def entryCodec (vs : Array Expr) (ret : Name) : MetaM (Name × Array Expr × Array Expr) := do
-  for wire in ← labelled `solcore_entry_codec do
-    let saved ← saveState
-    let (xs, _, conclusion) ← forallMetaTelescope (← inferType (← mkConstWithFreshMVarLevels wire))
-    let_expr Composes _ _ _ _ _ flat _ encoder := conclusion | continue
-    let some pattern ← getListLit? flat | continue
-    unless encoderTag encoder == some ret && pattern.size == vs.size &&
-        (pattern.zip vs).all (fun (a, b) => a.getAppFn == b.getAppFn) do continue
-    unless ← (pattern.zip vs).allM fun (a, b) => isDefEq a b do saved.restore; continue
-    let mut found : Option (Array Expr) := none
-    let mut premises : Array Expr := #[]
-    for x in xs do
-      let type ← instantiateMVars (← inferType x)
-      if found.isSome then
-        if ← isProp type then premises := premises.push type
-      else if let some (_, _, bytes) := type.eq? then
-        if let some (_, ws) := bytes.app2? ``callBytes then found ← getListLit? (← instantiateMVars ws)
-    let some words := found | throwError "{wire}: expected a `wire` equation `calldata = callBytes sel ws`"
-    return (wire.getPrefix, words, premises)
-  let codecs := (← labelled `solcore_entry_codec).map (·.getPrefix)
-  throwError "no checked entry codec for the arguments {vs} and the result {ret}. The codecs are {codecs}"
+/-- The entry codec of the row `arm`, `arm.Codec`: the words the method's argument values `vs` stand
+for on the wire, and the premises its `wire` theorem puts on them. -/
+private def rowCodec (arm : Name) (vs : Array Expr) : MetaM (Name × Array Expr × Array Expr) := do
+  let wire := arm ++ `Codec ++ `wire
+  unless (← getEnv).contains wire do
+    match (codecGaps.getState (← getEnv)).find? arm with
+    | some why => throwError "the row {arm} has no entry codec: `solcore_prepare_entry` builds one from \
+        the row's dictionary, and it does not take {why}"
+    | none => throwError "the row {arm} has no entry codec"
+  let (xs, _, conclusion) ← forallMetaTelescope (← inferType (← mkConstWithFreshMVarLevels wire))
+  let_expr Composes _ _ _ _ _ flat _ _ := conclusion | throwError "{wire}: expected a `Composes` conclusion"
+  let some pattern ← getListLit? flat | throwError "{wire}: expected a list of argument values"
+  unless pattern.size == vs.size && (← (pattern.zip vs).allM fun (a, b) => isDefEq a b) do
+    throwError "the method's argument values {vs} are not the values {pattern} that the codec of {arm} decodes"
+  let mut found : Option (Array Expr) := none
+  let mut premises : Array Expr := #[]
+  for x in xs do
+    let type ← instantiateMVars (← inferType x)
+    if found.isSome then
+      if ← isProp type then premises := premises.push type
+    else if let some (_, _, bytes) := type.eq? then
+      if let some (_, ws) := bytes.app2? ``callBytes then found ← getListLit? (← instantiateMVars ws)
+  let some words := found | throwError "{wire}: expected a `wire` equation `calldata = callBytes sel ws`"
+  return (arm ++ `Codec, words, premises)
 
 /-- Instantiate the source theorem at the state immediately after the runtime's guard. -/
 private def atGuard (method : Expr) (xs : Array Expr) (s entered : Expr) : TermElabM Expr := do
@@ -188,7 +178,7 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
     let i := mkApp (Lean.mkConst ``entryMemory) s
     let some vs ← getListLit? flat | throwErrorAt spec "expected a flat method argument list"
     let ret ← resultTag (Lean.mkConst (arm ++ `result))
-    let (dispatch, args, checks) ← entryCodec vs ret
+    let (dispatch, args, checks) ← rowCodec arm vs
     let words := Load.listExpr (Lean.mkConst ``Core.Word) args
     let cd ← mkAppM ``Evm.Call.calldata #[← mkAppM ``Evm.State.call #[s]]
     let wire ← mkEq cd (mkApp2 (Lean.mkConst ``callBytes) word words)

@@ -1,7 +1,6 @@
 import StdProofs.DispatchSignatures
 import StdProofs.Layout
 import StdProofs.ABI.TupleValueDispatch
-import StdProofs.Entry.Codec
 
 /-! The compiler's dispatch adapters. When a public method's parameters are not all ABI types, the
 compiler gives dispatch the function `<contract>.$solcore$dispatch$adapter$<method>`, whose
@@ -27,10 +26,6 @@ namespace Solcore.Prove.StdLaws.Entry
 open Lean Elab Command Meta
 open Project.Entry (field)
 open Frontend SourceSemantics Dynamic Eval
-
--- The entry codec of an adapter row whose method takes the tuple `(uint256, uint256)` and returns
--- `uint256` (`ABI/TupleValueDispatch`), for `solcore_entry`.
-attribute [solcore_entry_codec] DispatchUintPairValue.wire
 
 private def termOf (e : Expr) : CommandElabM Term := liftTermElabM do
   withOptions (fun o => (o.setBool `pp.fullNames true).setBool `pp.notation false) (PrettyPrinter.delab e)
