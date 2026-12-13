@@ -88,7 +88,6 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (d : Word) (h : Heap)
 #print axioms ArrayBytes32.Lit.law
 #print axioms ArrayWord.Lit.law
 #print axioms PairOrUnit.TypeStore.law_inl
-#print axioms WordAndOption.TypeLoad.law
 #print axioms Int8Array.SetLength.law
 #print axioms Int8Array.Pop.law
 #print axioms ArrayWord.Offset.law

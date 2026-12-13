@@ -6,6 +6,17 @@
 # After adding laws, run the check with --write to drop the bodies that have one.
 
 ## command
+StorageGeneric.impl#CanStore<storage(($0,$1)),($0,$1)>.load	solcore_storage_generic
+StorageGeneric.impl#CanStore<storage(($0,$1)),($0,$1)>.store	solcore_storage_generic
+StorageGeneric.impl#CanStore<storage(sum($0,$1)),sum($0,$1)>.load	solcore_storage_generic
+StorageGeneric.impl#CanStore<storage(sum($0,$1)),sum($0,$1)>.store	solcore_storage_generic
+StorageGeneric.impl#CanWrite<storage(($0,$1)),($0,$1)>.write	solcore_storage_generic
+StorageGeneric.impl#CanWrite<storage(sum($0,$1)),sum($0,$1)>.write	solcore_storage_generic
+StorageGeneric.impl#StorageSize<sum($0,$1)>.size	solcore_size_sum
+StorageGeneric.impl#StorageType<($0,$1)>.load	solcore_storage_type_laws
+StorageGeneric.impl#StorageType<($0,$1)>.store	solcore_storage_type_laws
+StorageGeneric.impl#StorageType<sum($0,$1)>.load	solcore_storage_type_laws
+StorageGeneric.impl#StorageType<sum($0,$1)>.store	solcore_storage_type_laws
 StorageGeneric.loadGeneric	solcore_storage_generic_fns
 StorageGeneric.storeGeneric	solcore_storage_generic_fns
 dispatch.impl#ExecMethod<Fallback($0,(),(),$1)>.exec	solcore_prepare_entry
