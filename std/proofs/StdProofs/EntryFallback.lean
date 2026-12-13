@@ -1,6 +1,7 @@
 import StdProofs.ABI.Guards
 import StdProofs.Panic
 import StdProofs.Base.Runs
+import StdProofs.Invoke
 
 /-! A contract's entry before its dispatch: the memory guard (`enter`, `memory_guard`), the inline
 stop, the payable check, the default fallback's revert (`default_fallback`) and a fallback's
@@ -53,7 +54,6 @@ abbrev stopBlock : Evm.Yul.Block :=
 
 solcore_prepare Sol.Std.dispatch.«impl#MethodLevelCallvalueCheck<Payable>».checkCallvalue.definition as Payable
 solcore_prepare Sol.Std.dispatch.fallback_default_implementation.definition as DefaultFallback
-solcore_prepare Sol.Prelude.invokable0.invoke.definition as InvokeFallback in Sol.Std.program at [.unit]
 
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
@@ -70,14 +70,14 @@ include ext
   decide +kernel
 theorem fallback_callback_returns (fn : GlobalFunction)
     (s t : Evm.State) (k : Runs (applyFunction p fn.instantiation fn.evidence []) s (.ok .unit) t) :
-    Runs (invokeBody p (InvokeFallback.body p) [] [.global fn, .unit]) s (.ok .unit) t := by
+    Runs (invokeBody p (InvokeClosureUnit.body p) [] [.global fn, .unit]) s (.ok .unit) t := by
   intro cells
-  solcore_run InvokeFallback
+  solcore_run InvokeClosureUnit
 
 theorem fallback_callback_halts (fn : GlobalFunction)
     (s t : Evm.State) (why : SemanticFault) (k : Halts (applyFunction p fn.instantiation fn.evidence []) s why t) :
-    Halts (invokeBody p (InvokeFallback.body p) [] [.global fn, .unit]) s why t := by
+    Halts (invokeBody p (InvokeClosureUnit.body p) [] [.global fn, .unit]) s why t := by
   intro cells
-  solcore_run InvokeFallback
+  solcore_run InvokeClosureUnit
 
 end Solcore.Prove.StdLaws.Entry
