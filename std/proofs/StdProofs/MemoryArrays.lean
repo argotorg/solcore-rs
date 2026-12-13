@@ -369,7 +369,8 @@ solcore_memory_array Bytes32 at (TypeSystem.Ty.constructor (TypeSystem.TypeConst
 
 /-! Nested arrays: the elements are memory references, `memory(DynArray(uint256))` (the arrays
 `newNestedArray` builds), `memory(string)` and `memory(bytes)`. Their types are written out, as
-the prepared bodies carry them. -/
+the prepared bodies carry them. A string's and a bytes' `load` reads through Reps' `AbsMemoryString`
+and `AbsMemoryBytes`. -/
 
 -- The `Typedef<word>` evidence of `memory(DynArray(uint256))`, `memory(string)` (`RepMemoryString.member`)
 -- and `memory(bytes)`.
@@ -377,18 +378,6 @@ solcore_data memTypedefArrayUint : TraitEvidence :=
   implEvidence Sol.Std.std.«impl#Typedef<memory($0),word>».signature [dynArrayTy uintTy] []
 solcore_data memTypedefBytes : TraitEvidence :=
   implEvidence Sol.Std.std.«impl#Typedef<memory($0),word>».signature [bytesTy] []
-
-solcore_prepare Sol.Std.std.«impl#Typedef<memory($0),word>».abs.definition as MemStringAbs at [.string]
-solcore_prepare Sol.Std.std.«impl#Typedef<memory($0),word>».abs.definition as MemBytesAbs at [bytesTy]
-
-@[solcore_law] theorem memStringAbs_law {p : Program} (_ext : Sol.Std.program.Extends p) (x : Word) (h : Heap) :
-    CallOutcome (invokeBody p (MemStringAbs.body p) [] [.word x]) h (.ok (RepMemoryString.encode x)) h.evm := by
-  solcore_run MemStringAbs [RepMemoryString.encode, storageRef]
-
-@[solcore_law] theorem memBytesAbs_law {p : Program} (_ext : Sol.Std.program.Extends p) (x : Word) (h : Heap) :
-    CallOutcome (invokeBody p (MemBytesAbs.body p) [] [.word x]) h
-      (.ok (storageRef Sol.Std.std.memory.id bytesTy x)) h.evm := by
-  solcore_run MemBytesAbs [storageRef]
 
 solcore_memory_array ArrayUint at (TypeSystem.Ty.application
     (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.memory.id))
