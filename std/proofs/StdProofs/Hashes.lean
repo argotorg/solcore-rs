@@ -6,7 +6,8 @@ import StdProofs.MemoryBytes
 at the two types that are both `MemorySize` and `MemoryPointer`, `memory_ref` and `memory<bytes>`.
 `sha256` and `ripemd160` make a `precompileCall` to `sha256Address` and `ripemd160Address`, whose
 reply is the outside's answer, and read the word the reply leaves at 0; the local tactic
-`precompile_hash_run` proves their four laws. -/
+`precompile_hash_run` proves their four laws. `memory_ref`'s `len` and `ptr` are MemoryBytes'
+(`memRefLen_law`, `memRefPtr_law`). -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
@@ -24,8 +25,6 @@ local notation "memBytes" => storageRef Sol.Std.std.memory.id bytesTy
 local notation "sizeMemBytes" => implEvidence Sol.Std.std.«impl#MemorySize<memory(bytes)>».signature [] []
 local notation "ptrMemBytes" => implEvidence Sol.Std.std.«impl#MemoryPointer<memory(bytes)>».signature [] []
 
-solcore_prepare Sol.Std.std.«impl#MemorySize<memory_ref>».len.definition as ORefLen
-solcore_prepare Sol.Std.std.«impl#MemoryPointer<memory_ref>».ptr.definition as ORefPtr
 solcore_prepare Sol.Std.std.sha256.definition as Sha256Ref at [refTy] with evidenceDictionary [sizeRef, ptrRef]
 solcore_prepare Sol.Std.std.ripemd160.definition as Ripemd160Ref at [refTy] with evidenceDictionary [sizeRef, ptrRef]
 solcore_prepare Sol.Std.std.keccak256_.definition as KeccakRef at [refTy] with evidenceDictionary [sizeRef, ptrRef]
@@ -91,14 +90,6 @@ local macro "precompile_hash_run " x:ident target:term:max ptr:term:max len:term
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
-
-@[solcore_law] theorem hashInputLen_law (ptr len : Word) (h : Heap) :
-    CallOutcome (invokeBody p (ORefLen.body p) [] [memoryRef ptr len]) h (.ok (.word len)) h.evm := by
-  solcore_run ORefLen
-
-@[solcore_law] theorem hashInputPtr_law (ptr len : Word) (h : Heap) :
-    CallOutcome (invokeBody p (ORefPtr.body p) [] [memoryRef ptr len]) h (.ok (.word ptr)) h.evm := by
-  solcore_run ORefPtr
 
 @[solcore_law] theorem sha256_ref_law (ptr len : Word) (h : Heap) (fits : ptr.val + len.val ≤ wordModulus) :
     CallOutcome (applyFunction p Sha256Ref.instantiation Sha256Ref.evidence [memoryRef ptr len]) h
