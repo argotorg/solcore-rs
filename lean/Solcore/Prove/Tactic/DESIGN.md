@@ -150,5 +150,7 @@ way; `Tactic/Test/Frame.lean` uses them over the pinned std fixture. The method 
 methods from what `L` loaded.
 
 `solcore_prepare` also prepares a builtin Int implementation's `fromInteger`
-body directly, with the context specified by `FromIntegerMethodSelected`.
-Literal dispatch to that body still awaits evaluator support.
+body directly, with the context specified by `FromIntegerMethodSelected`. A
+literal at a program's type runs that body: the evaluator selects it by
+`selectFromInteger?`, and a prepared body's facts give the selection, so a run
+steps through the literal with the body's law as through a method call.

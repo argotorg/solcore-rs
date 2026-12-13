@@ -12,14 +12,15 @@ occurrences, each a function of the evaluator's own functions, which `Evaluator`
 fixed point. Main declarations: `Frame`, `expressionStep`, `formStep`, `expressionsStep`, and
 the steps without recursion with what their runs show.
 
-Covered: literals, string primitives, resolved integer literals at the builtin integer types,
-references to locals, declarations and builtins, groups, tuples, unary and binary operators with their
-primitive and fixed-width meanings, conditionals, constructors, members, proxies, lambdas, calls
-of a builtin function, direct calls of a function, calls of a trait's method by its name and
-indirect calls of a function's value, a builtin's or a closure without argument coercions.
+Covered: literals, string primitives, resolved integer literals at the builtin integer types and,
+at a program's type, its `fromInteger` on the literal's integer (`selectFromInteger?`),
+references to locals, declarations and builtins, groups, tuples, unary and binary operators with
+their primitive and fixed-width meanings, conditionals, constructors, members, proxies, lambdas,
+calls of a builtin function, direct calls of a function, calls of a trait's method by its name
+and indirect calls of a function's value, a builtin's or a closure without argument coercions.
 Refused with `Refusal.notCovered`: coercions, operator methods, generalized locals, indexing,
-memory arrays, a method call whose selection `selectMethod?` does not find, and literals at a
-program's type.
+memory arrays, a method call whose selection `selectMethod?` does not find, and a literal at a
+program's type whose `fromInteger` `selectFromInteger?` does not find.
 
 A binary operator can panic, a builtin function can fault, and a string memory operation
 can halt with the EVM state it reached.
@@ -101,6 +102,50 @@ def evalIntegerLiteral (frame : Frame) (owned : List RequirementId)
     (.failed "literal evidence")
   require (integerLiteralValue? literal resolution)
     (.notCovered "literal outside a builtin integer type")
+
+/-- Whether a type is a carrier of an integer literal itself: `word`, `integer` or one of the
+fixed-width integer types (`TypeSystem.Ty.IntegerLiteralCarrier`). -/
+def integerLiteralCarrier : TypeSystem.Ty → Bool
+  | .constructor (.builtin .word) => true
+  | .constructor (.builtin .integer) => true
+  | .constructor (.builtin (.fixed _)) => true
+  | _ => false
+
+theorem integerLiteralCarrier_sound {type : TypeSystem.Ty}
+    (refused : integerLiteralCarrier type = false) : ¬ type.IntegerLiteralCarrier := by
+  rintro (rfl | rfl | ⟨_, rfl⟩) <;> cases refused
+
+/-- The integer a numeric literal of either sign denotes at this magnitude, as its type's
+`fromInteger` receives it (`SignedLiteralDenotes`). -/
+def literalInteger? (literal : Syntax.CoreLiteralValue) (raw : Nat) : Option Int :=
+  match numericLiteralValue? literal with
+  | some magnitude => if magnitude = raw then some (Int.ofNat raw) else none
+  | none =>
+      match negativeLiteralMagnitude? literal with
+      | some magnitude => if magnitude = raw then some (-(Int.ofNat raw)) else none
+      | none => none
+
+theorem literalInteger?_sound {literal : Syntax.CoreLiteralValue} {raw : Nat} {integer : Int}
+    (found : literalInteger? literal raw = some integer) :
+    SignedLiteralDenotes literal raw integer := by
+  unfold literalInteger? at found
+  split at found
+  · next magnitude decoded =>
+      split at found
+      · next same =>
+          cases same
+          cases found
+          exact .nonnegative (numericLiteralValue?_sound decoded)
+      · cases found
+  · split at found
+    · next magnitude decoded =>
+        split at found
+        · next same =>
+            cases same
+            cases found
+            exact .negative (negativeLiteralMagnitude?_sound decoded)
+        · cases found
+    · cases found
 
 /-- A binary operator on its two values: its value, the fault of its panic, or a refusal
 where the operands have no primitive meaning. -/
@@ -239,7 +284,18 @@ def formStep (frame : Frame) (evalExpression : ExpressionId → EvalM Value)
       test owned.isEmpty (.failed "requirement layout")
       pure (.proxy inner)
   | .fromIntegerLiteral literal resolution =>
-      evalIntegerLiteral frame owned literal resolution
+      match integerLiteralValue? literal resolution with
+      | some _ => evalIntegerLiteral frame owned literal resolution
+      | none => do
+          test (decide (owned = [resolution.requirement])) (.failed "requirement layout")
+          test (!integerLiteralCarrier resolution.targetType)
+            (.notCovered "literal outside a builtin integer type")
+          let integer ← require (literalInteger? literal resolution.rawValue) (.failed "literal")
+          let selected ← require
+            (selectFromInteger? frame.program frame.context frame.evidence
+              resolution.requirement resolution.targetType)
+            (.notCovered "fromInteger selection")
+          invoke selected.1 selected.2 [.integer integer]
   | .call _ arguments (.builtinFunction function) => do
       test owned.isEmpty (.failed "requirement layout")
       let values ← evalExpressions arguments

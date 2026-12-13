@@ -184,6 +184,26 @@ private def builtin (source : TypedSource) (fn : BuiltinFunctionId) (args : List
       | _ => return [.conditional why]
   return []
 
+/-- A literal at a builtin integer type: its value and its requirement. -/
+private def builtinLiteral (ctx : SourceSemantics.Context) (lit : Syntax.CoreLiteralValue)
+    (res : IntegerLiteralResolution) : List Finding :=
+  whenTrue ((integerLiteralValue? lit res).isNone) (.refused "literal outside a builtin integer type") ++
+  whenTrue (!requirementProves ctx res.requirement (ProgramSignatures.builtinIntPredicate res.targetType))
+    (.failed "literal evidence")
+
+/-- A literal at a program's type: the `fromInteger` its requirement selects, decided here when
+the requirement's evidence closes without the caller's dictionary. -/
+private def fromInteger (p : Program) (ctx : SourceSemantics.Context)
+    (res : IntegerLiteralResolution) : List Finding :=
+  match findRequirement? ctx res.requirement with
+  | none => [.refused "fromInteger selection"]
+  | some row =>
+      if (closeEvidence? [] (predicateTraitEvidence row.evidence)).isSome &&
+          (TypedTraitResolution.predicateParameters row.predicate).isEmpty then
+        whenTrue ((selectFromInteger? p ctx [] res.requirement res.targetType).isNone)
+          (.refused "fromInteger selection")
+      else [.dictionary]
+
 private def declarationEvidence (ctx : SourceSemantics.Context) (owned : List RequirementId)
     (inst : DeclarationInstantiation) : List Finding :=
   whenTrue (owned.length != inst.predicates.length ||
@@ -206,10 +226,13 @@ private def expression (p : Program) (ctx : SourceSemantics.Context) (source : T
         (if directRefs.contains n.id then [] else declarationEvidence ctx owned i)
     | .literal lit => whenTrue ((literalValue? lit).isNone) (.failed "literal")
     | .stringPrim op args => stringPrim source op args
-    | .integerLiteral lit res | .fromIntegerLiteral lit res =>
-        whenTrue ((integerLiteralValue? lit res).isNone) (.refused "literal outside a builtin integer type") ++
-        whenTrue (!requirementProves ctx res.requirement (ProgramSignatures.builtinIntPredicate res.targetType))
-          (.failed "literal evidence")
+    | .integerLiteral lit res => builtinLiteral ctx lit res
+    | .fromIntegerLiteral lit res =>
+        if (integerLiteralValue? lit res).isSome || integerLiteralCarrier res.targetType then
+          builtinLiteral ctx lit res
+        else
+          whenTrue ((literalInteger? lit res.rawValue).isNone) (.failed "literal") ++
+            fromInteger p ctx res
     | .unary op id =>
         if !owned.isEmpty then [.refused "operator method"]
         else match scalarAt source id with

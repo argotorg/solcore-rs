@@ -3,6 +3,7 @@ import Solcore.Prove.Tactic.Prepare.Registry
 import Solcore.Prove.Tactic.Sites
 import Solcore.Prove.Tactic.Match
 import Solcore.Prove.Tactic.Equations
+import Solcore.Prove.Eval.MethodIndex
 
 /-!
 # Prepared bodies: the facts of each form
@@ -17,7 +18,8 @@ import Solcore.Prove.Tactic.Equations
 * a method call: the implementation its evidence selects and the method's body there
   (`prepareMethod`);
 * a lambda: its closures' frame, parameters and copied binders (`lambdaFacts`);
-* a constructor and an integer literal: their static checks (`literalFacts`);
+* a constructor and an integer literal: their static checks (`literalFacts`), and for a literal
+  at a program's type the `fromInteger` its requirement selects (`fromIntegerFacts`);
 * a match: each arm's pattern code and binders, the arms compiled (`selectArms`), and for each
   arm one representative value's selection (`shapeFact`).
 
@@ -119,9 +121,10 @@ def indexedEntry? (goal id name : Expr) : GenM (Option (Expr × Expr)) := do
 
 /-- Specialize the substitution checked against the primary children, the dispatch rows,
 and the callee dictionary projected by this definition's header recipe. -/
-def entrySelection (localCall : Expr) : MetaM (Expr × Expr) := do
-  unless localCall.isAppOf ``selectEntry? do throwError "expected an evaluator method entry, got {localCall}"
-  let application := mkAppN (mkConst ``selectEntry?_of_facts) localCall.getAppArgs
+def entrySelection (localCall : Expr) (selection := ``selectEntry?)
+    (ofFacts := ``selectEntry?_of_facts) : MetaM (Expr × Expr) := do
+  unless localCall.isAppOf selection do throwError "expected an evaluator method entry, got {localCall}"
+  let application := mkAppN (mkConst ofFacts) localCall.getAppArgs
   let (args, _, conclusion) ← forallMetaTelescope (← inferType application)
   for arg in args do
     let type ← instantiateMVars (← inferType arg)
@@ -169,6 +172,76 @@ def prepareMethod (b : Build) (i : Nat) (ctx name types owned : Expr) : GenM Nam
     b.program entry (← loadedTerm subst)) true
   let result ← mkAppM ``Prod.mk #[instanceBody, dict]
   fact (numbered b.name "selectMethod" i) lhs (← mkSome (← inferType result) result)
+    (witness := ← mkEqTrans dispatch proof)
+
+/-- The positions of a loaded `fromInteger` definition in the program of its library: its
+implementation's and its own, as `Load.Loaded.methodIndex?` gives a trait's method's. -/
+def integerIndices? (entry : Load.Loaded) (loaded : Array Load.Loaded) (constant : Name) :
+    Option (Nat × Nat) := do
+  let body ← entry.methods.findIdx? (fun n => Load.leanName entry.namespaceName n ++ `definition == constant)
+  let name ← entry.methods[body]?
+  let (_, implName, _) ← entry.library.methodFunctions.find? (·.1 == name)
+  let impl ← entry.library.implementations.findIdx? (·.1 == implName)
+  let under ← entry.under.mapM fun ns => loaded.find? (·.namespaceName == ns)
+  return (under.foldl (fun n l => n + l.library.implementations.size) 0 + impl,
+    under.foldl (fun n l => n + l.methods.size) 0 + body)
+
+/-- The entry of the `fromInteger` of the implementation `id` and its certificate in the program
+being prepared, from its positions in the loaded prefix. -/
+def indexedIntegerEntry? (id : Expr) : GenM (Option (Expr × Expr)) := do
+  let family ← read
+  let libraries := Load.libraries.getState (← getEnv)
+  let some base := libraries.find? (·.program == family.base.constName!) | return none
+  let some impl := id.constName? | return none
+  let definition := impl.getPrefix.str "fromInteger" ++ `definition
+  let chain := base.under.push base.namespaceName
+  let some (implIndex, bodyIndex) := libraries.findSome? (fun lib =>
+    if chain.contains lib.namespaceName then integerIndices? lib libraries definition else none)
+    | return none
+  let implementation := mkConst (impl.getPrefix ++ `signature)
+  let method := mkConst (definition.getPrefix ++ `signature)
+  let defn := mkConst definition
+  let entry := mkApp3 (mkConst ``IntegerEntry.mk) implementation method defn
+  let ext := mkApp2 (mkConst ``Program.extends_extend) family.base family.tail
+  let certificate := mkAppN (mkConst ``integerEntry?_of_indices)
+    #[family.base, family.program, ext, mkConst (base.namespaceName ++ `distinct), entry,
+      mkNatLit implIndex, mkNatLit bodyIndex, ← reflSome implementation, ← reflSome method,
+      ← reflSome defn, ← mkEqRefl (mkApp (mkConst ``MethodDefinition.id) defn)]
+  return some (entry, certificate)
+
+/-- `selectFromIntegerN`: the literal at node `i` selects the `fromInteger` of the implementation
+its requirement's evidence names, and runs that body (`fromIntegerN`) under its dictionary. -/
+def prepareFromInteger (b : Build) (i : Nat) (ctx res : Expr) : GenM Name := do
+  let requirement := field ``IntegerLiteralResolution.requirement res
+  let target := field ``IntegerLiteralResolution.targetType res
+  let predicate := mkApp (mkConst ``ProgramSignatures.builtinIntPredicate) target
+  let closed ← loadedTerm (← valueOfSome
+    (mkApp4 (mkConst ``produceEvidence?) ctx b.dict requirement predicate))
+  let_expr TraitEvidence.implementation goal implementation premises := closed
+    | throwError "a literal's evidence does not select an implementation"
+  let_expr ProgramImplId.declaration id := implementation
+    | throwError "a literal at a program's type with a builtin implementation"
+  let (entry, indexed) ← match ← indexedIntegerEntry? id with
+    | some indexed => pure indexed
+    | none => do
+      let entry ← loadedTerm (← valueOfSome (mkApp2 (mkConst ``integerEntry?) b.program id))
+      pure (entry, ← reflSome entry)
+  let dispatch := mkAppN (mkConst ``selectFromInteger?_of_entry)
+    #[b.program, ctx, b.dict, requirement, target, goal, id, premises, entry, ← reflSome closed,
+      indexed]
+  let dispatchEq ← inferType dispatch
+  let some (_, lhs, localCall) := dispatchEq.eq? | throwError "invalid fromInteger selection equation"
+  let (eq, proof) ← entrySelection localCall ``selectIntegerEntry? ``selectIntegerEntry?_of_facts
+  let some (_, _, rhs) := eq.eq? | throwError "invalid entry selection equation"
+  let_expr Option.some _ pair := rhs | throwError "expected a selected fromInteger, got {rhs}"
+  let_expr Prod.mk _ _ body dict := pair | throwError "expected a body and its dictionary"
+  let_expr fromIntegerBodyInstance _ _ _ _ subst := body
+    | throwError "expected a fromInteger body instance"
+  let_expr IntegerEntry.mk impl method defn := entry | throwError "expected an integer entry"
+  let instanceBody ← dataDef (numbered b.name "fromInteger" i)
+    (mkApp5 (mkConst ``fromIntegerBodyInstance) b.program impl method defn (← loadedTerm subst)) true
+  let result ← mkAppM ``Prod.mk #[instanceBody, dict]
+  fact (numbered b.name "selectFromInteger" i) lhs (← mkSome (← inferType result) result)
     (witness := ← mkEqTrans dispatch proof)
 
 /-- `validN` and `producesN`: a declaration's instantiation is valid at `ctx`, and its owned
@@ -230,6 +303,36 @@ def literalFacts (evidence name : Name) (ctx literal res : Expr) (required := fa
       {indentExpr op}"
   return rules
 
+/-- The facts of a literal at a program's type, after `literalFacts`: it has no value of its own
+(`literalN`), its type is no builtin integer type (`carrierN`), its integer (`integerN`) and the
+`fromInteger` it runs (`prepareFromInteger`). None at a builtin integer type, where the run
+stops as before when the literal has no value. -/
+def fromIntegerFacts (b : Build) (i : Nat) (ctx literal res : Expr) : GenM (Array Rule) := do
+  let n := numbered b.name
+  let op := mkApp2 (mkConst ``integerLiteralValue?) literal res
+  unless (← whnf op).isAppOf ``Option.none do return #[]
+  let target ← loadedTerm (field ``IntegerLiteralResolution.targetType res)
+  let carrier := mkApp (mkConst ``integerLiteralCarrier) target
+  unless (← whnf carrier).isConstOf ``Bool.false do return #[]
+  let noValue ← fact (n "literal" i) op (← mkNone (mkConst ``Value))
+  let notCarrier ← fact (n "carrier" i) carrier (mkConst ``Bool.false)
+  let raw ← loadedTerm (field ``IntegerLiteralResolution.rawValue res)
+  let signed := mkApp2 (mkConst ``literalInteger?) literal raw
+  let value ← whnf signed
+  unless value.isAppOf ``Option.some do
+    throwError "solcore_prepare: a literal at a program's type has no integer:{indentExpr signed}"
+  let integer ← match ← whnf value.appArg! with
+    | .app (.const ``Int.ofNat _) m => do
+      let some m ← getNatValue? (← whnf m) | throwError "a literal's integer does not reduce"
+      pure (Int.ofNat m)
+    | .app (.const ``Int.negSucc _) m => do
+      let some m ← getNatValue? (← whnf m) | throwError "a literal's integer does not reduce"
+      pure (Int.negSucc m)
+    | other => throwError "a literal's integer does not reduce: {other}"
+  let integerFact ← someFact (n "integer" i) signed (toExpr integer)
+  let selected ← prepareFromInteger b i ctx res
+  return #[.fact noValue, .fact notCarrier, .fact integerFact, .fact selected]
+
 /-- The facts of the expression node `node` (index `i`) at the context `ctx` of its site, with
 the binders `locals` in scope. -/
 def expression (b : Build) (i : Nat) (ctx node : Expr) (locals : Array Expr) :
@@ -276,6 +379,7 @@ def expression (b : Build) (i : Nat) (ctx node : Expr) (locals : Array Expr) :
     rules := rules ++ (← literalFacts (n "literalEvidence" i) (n "literal" i) ctx literal res)
   | ExpressionForm.fromIntegerLiteral literal res =>
     rules := rules ++ (← literalFacts (n "literalEvidence" i) (n "literal" i) ctx literal res)
+    rules := rules ++ (← fromIntegerFacts b i ctx literal res)
   | _ => pure ()
   return { b with rules }
 

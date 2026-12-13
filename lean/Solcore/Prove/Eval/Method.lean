@@ -6,7 +6,9 @@ import Solcore.Prove.Eval.Static
 
 The method that a call's primary requirement selects, as a function. Main declarations:
 `selectMethod?`, which gives the instance of the method's body and the dictionary it runs
-under, and `selectMethod?_sound`: the result satisfies `MethodSelected`.
+under, and `selectMethod?_sound`: the result satisfies `MethodSelected`. For a literal at a
+program's type, `selectFromInteger?` gives the body of the `fromInteger` its requirement selects,
+and `selectFromInteger?_sound` that it satisfies `FromIntegerMethodSelected`.
 
 The primary evidence names the implementation and supplies its ordered children.
 The head and child goals determine the implementation substitution. The remaining
@@ -463,5 +465,176 @@ theorem selectMethod?_sound {program : SourceSemantics.Program}
                               · cases found
               · cases found
           · cases found
+
+/-! ## The `fromInteger` of a builtin `Int` implementation -/
+
+/-- What the selection of a literal's `fromInteger` reads in the catalog: the implementation,
+its method `fromInteger` and the method's definition. The builtin `Int` has no trait signature. -/
+structure IntegerEntry where
+  implementation : ProgramImplementationSignature
+  method : ProgramImplMethodSignature
+  definition : MethodDefinition
+
+/-- The entry of `fromInteger` in the implementation of an identity. -/
+def integerEntry? (program : SourceSemantics.Program) (implementationId : Resolved.DeclarationId) :
+    Option IntegerEntry :=
+  match findImplementation? program implementationId with
+  | some implementation =>
+      match findMethod? implementation "fromInteger" with
+      | some method =>
+          match findMethodDefinition? program method.id with
+          | some definition => some ⟨implementation, method, definition⟩
+          | none => none
+      | none => none
+  | none => none
+
+/-- What `integerEntry?` establishes of its result. -/
+structure IntegerEntry.Found (program : SourceSemantics.Program)
+    (implementationId : Resolved.DeclarationId) (entry : IntegerEntry) : Prop where
+  implementation_mem : entry.implementation ∈ program.signatures.implementations
+  implementation_id : entry.implementation.id = implementationId
+  method_mem : entry.method ∈ entry.implementation.methods
+  method_name : entry.method.name = "fromInteger"
+  definition_mem : entry.definition ∈ program.methods
+  definition_id : entry.definition.id = entry.method.id
+
+theorem integerEntry?_sound {program : SourceSemantics.Program}
+    {implementationId : Resolved.DeclarationId} {entry : IntegerEntry}
+    (found : integerEntry? program implementationId = some entry) :
+    entry.Found program implementationId := by
+  unfold integerEntry? at found
+  split at found
+  · next implementation implementationFound =>
+      split at found
+      · next method methodFound =>
+          split at found
+          · next definition definitionFound =>
+              cases found
+              have sameImplementation := List.find?_some implementationFound
+              have sameName := List.find?_some methodFound
+              have sameMethod := List.find?_some definitionFound
+              simp only [decide_eq_true_eq] at sameImplementation sameName sameMethod
+              exact
+                { implementation_mem := List.mem_of_find?_eq_some implementationFound
+                  implementation_id := sameImplementation
+                  method_mem := List.mem_of_find?_eq_some methodFound
+                  method_name := sameName
+                  definition_mem := List.mem_of_find?_eq_some definitionFound
+                  definition_id := sameMethod }
+          · cases found
+      · cases found
+  · cases found
+
+/-- Whether an entry's parts belong together for a goal and the substitution is well formed. -/
+def integerEntryAccepted (program : SourceSemantics.Program) (goal : ProgramPredicate)
+    (entry : IntegerEntry) (substitution : TypeSystem.ParameterSubstitution) : Bool :=
+  decide (goal.trait = entry.implementation.head.trait) &&
+  decide (entry.definition.body.owner = entry.implementation.id) &&
+  rangeWellFormed (Context.ofSignatures program.signatures) substitution
+
+/-- The instance of an entry's `fromInteger` body and its dictionary, for a goal that the closed
+evidence of a literal's requirement proves with these premises. -/
+def selectIntegerEntry? (program : SourceSemantics.Program) (goal : ProgramPredicate)
+    (premises : List TraitEvidence) (entry : IntegerEntry) :
+    Option (BodyInstance × EvidenceEnvironment) :=
+  match implementationSubstitution? entry.implementation goal (premises.map TraitEvidence.goal) with
+  | none => none
+  | some substitution =>
+      let bodyInstance := fromIntegerBodyInstance program entry.implementation entry.method
+        entry.definition substitution
+      match MethodDictionary.integer? entry.method substitution premises with
+      | none => none
+      | some calleeEvidence =>
+          if integerEntryAccepted program goal entry substitution = true ∧
+              evidenceCovers bodyInstance.context calleeEvidence = true then
+            some (bodyInstance, calleeEvidence)
+          else none
+
+/-- The instance of the `fromInteger` body that a literal's requirement selects at its type, and
+the dictionary it runs under: the requirement's closed evidence names an implementation of the
+builtin `Int`, as `FromIntegerMethodSelected` has it. -/
+def selectFromInteger? (program : SourceSemantics.Program) (context : SourceSemantics.Context)
+    (callerEvidence : EvidenceEnvironment) (requirement : RequirementId)
+    (target : TypeSystem.Ty) : Option (BodyInstance × EvidenceEnvironment) :=
+  match produceEvidence? context callerEvidence requirement
+      (ProgramSignatures.builtinIntPredicate target) with
+  | some (.implementation goal (.declaration implementationId) premises) =>
+      match integerEntry? program implementationId with
+      | some entry => selectIntegerEntry? program goal premises entry
+      | none => none
+  | _ => none
+
+/-- Discharge the evidence and the catalog lookup once; the entry-local selection remains. -/
+theorem selectFromInteger?_of_entry {program context caller requirement target goal
+    implementationId premises entry}
+    (produced : produceEvidence? context caller requirement
+      (ProgramSignatures.builtinIntPredicate target) =
+        some (.implementation goal (.declaration implementationId) premises))
+    (indexed : integerEntry? program implementationId = some entry) :
+    selectFromInteger? program context caller requirement target =
+      selectIntegerEntry? program goal premises entry := by
+  simp only [selectFromInteger?, produced, indexed]
+
+/-- The entry-local selection from its substitution, dictionary and tests. -/
+theorem selectIntegerEntry?_of_facts {program goal premises entry head calleeEvidence}
+    (matched : implementationSubstitution? entry.implementation goal
+      (premises.map TraitEvidence.goal) = some head)
+    (designated : MethodDictionary.integer? entry.method head premises = some calleeEvidence)
+    (accepted : integerEntryAccepted program goal entry head = true)
+    (covered : evidenceCovers
+      (fromIntegerBodyInstance program entry.implementation entry.method entry.definition
+        head).context calleeEvidence = true) :
+    selectIntegerEntry? program goal premises entry =
+      some (fromIntegerBodyInstance program entry.implementation entry.method entry.definition
+        head, calleeEvidence) := by
+  simp only [selectIntegerEntry?, matched, designated, accepted, covered, and_self, if_true]
+
+theorem selectFromInteger?_sound {program : SourceSemantics.Program}
+    {context : SourceSemantics.Context} {callerEvidence calleeEvidence : EvidenceEnvironment}
+    {requirement : RequirementId} {target : TypeSystem.Ty} {bodyInstance : BodyInstance}
+    (found : selectFromInteger? program context callerEvidence requirement target =
+      some (bodyInstance, calleeEvidence)) :
+    FromIntegerMethodSelected program context callerEvidence requirement target bodyInstance
+      calleeEvidence := by
+  unfold selectFromInteger? at found
+  split at found
+  · next goal implementationId premises produced =>
+      split at found
+      · next entry entryFound =>
+          have produces := produceEvidence?_sound produced
+          have goalEq : goal = ProgramSignatures.builtinIntPredicate target :=
+            produces.evidence_goal_eq
+          subst goalEq
+          have catalog := integerEntry?_sound entryFound
+          have sameImplementation := catalog.implementation_id
+          subst sameImplementation
+          unfold selectIntegerEntry? at found
+          split at found
+          · cases found
+          · next substitution substitutionFound =>
+              simp only at found
+              split at found
+              · cases found
+              · next callee designated =>
+                  split at found
+                  · next accepted =>
+                      cases found
+                      obtain ⟨entryTests, covers⟩ := accepted
+                      unfold integerEntryAccepted at entryTests
+                      simp only [Bool.and_eq_true, decide_eq_true_eq] at entryTests
+                      obtain ⟨⟨headTrait, owner⟩, range⟩ := entryTests
+                      exact .intro
+                        (.intro produces
+                          (.source catalog.implementation_mem headTrait catalog.method_mem
+                            catalog.method_name catalog.definition_mem catalog.definition_id))
+                        ⟨premises, rfl⟩ catalog.implementation_mem
+                        (implementationSubstitution?_sound substitutionFound).1
+                        catalog.method_mem catalog.method_name catalog.definition_mem
+                        catalog.definition_id owner (rangeWellFormed_sound range) rfl rfl rfl
+                        ⟨(implementationSubstitution?_sound substitutionFound).2, designated⟩
+                        (evidenceCovers_sound covers)
+                  · cases found
+      · cases found
+  · cases found
 
 end Solcore.Prove.Eval

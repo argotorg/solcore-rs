@@ -199,10 +199,24 @@ theorem evalForm_integerLiteral (frame : Frame) (owned : List RequirementId)
   rw [evalForm.eq_1]
   rfl
 
+/-- A literal of a type's `fromInteger`: at a builtin integer type, its value as
+`integerLiteral` constructs it; otherwise the body of the `fromInteger` its requirement selects,
+on the literal's integer. -/
 theorem evalForm_fromIntegerLiteral (frame : Frame) (owned : List RequirementId)
     (literal : Syntax.CoreLiteralValue) (resolution : IntegerLiteralResolution) :
     evalForm frame owned (.fromIntegerLiteral literal resolution) =
-      evalIntegerLiteral frame owned literal resolution := by
+      (match integerLiteralValue? literal resolution with
+      | some _ => evalIntegerLiteral frame owned literal resolution
+      | none => do
+          test (decide (owned = [resolution.requirement])) (.failed "requirement layout")
+          test (!integerLiteralCarrier resolution.targetType)
+            (.notCovered "literal outside a builtin integer type")
+          let integer ← require (literalInteger? literal resolution.rawValue) (.failed "literal")
+          let selected ← require
+            (selectFromInteger? frame.program frame.context frame.evidence
+              resolution.requirement resolution.targetType)
+            (.notCovered "fromInteger selection")
+          invokeBody frame.program selected.1 selected.2 [.integer integer]) := by
   rw [evalForm.eq_1]
   rfl
 

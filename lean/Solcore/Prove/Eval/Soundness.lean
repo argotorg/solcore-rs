@@ -381,8 +381,16 @@ theorem formStep_returns {frame : Frame} {evalExpression : ExpressionId → Eval
     exact .integerLiteral layout constructs
   case fromIntegerLiteral literal resolution =>
     simp only [formStep] at returns
-    obtain ⟨rfl, rfl, constructs⟩ := evalIntegerLiteral_sound returns
-    exact .fromIntegerLiteralBuiltin layout constructs
+    split at returns
+    · obtain ⟨rfl, rfl, constructs⟩ := evalIntegerLiteral_sound returns
+      exact .fromIntegerLiteralBuiltin layout constructs
+    · simp only [EvalM.returns_bind, EvalM.returns_test, EvalM.returns_require,
+        decide_eq_true_eq, Bool.not_eq_true'] at returns
+      obtain ⟨_, _, ⟨rfl, rfl⟩, _, _, ⟨carrier, rfl⟩, integer, _, ⟨denotes, rfl⟩, selected, _,
+        ⟨selects, rfl⟩, invokes⟩ := returns
+      exact .fromIntegerLiteralMethod layout (literalInteger?_sound denotes)
+        (integerLiteralCarrier_sound carrier) (selectFromInteger?_sound selects)
+        ((invokeSound selected.1 selected.2 [.integer integer]).1 _ _ _ invokes)
   case reference name resolution =>
     simp only [formStep] at returns
     exact evalReference_sound layout returns
@@ -568,7 +576,16 @@ theorem formStep_faults {frame : Frame} {evalExpression : ExpressionId → EvalM
   case integerLiteral literal resolution =>
     simp only [formStep, evalIntegerLiteral_faults] at faults
   case fromIntegerLiteral literal resolution =>
-    simp only [formStep, evalIntegerLiteral_faults] at faults
+    simp only [formStep] at faults
+    split at faults
+    · exact (evalIntegerLiteral_faults.mp faults).elim
+    · simp only [EvalM.faults_bind, EvalM.faults_test, EvalM.faults_require, EvalM.returns_test,
+        EvalM.returns_require, decide_eq_true_eq, Bool.not_eq_true', false_or] at faults
+      obtain ⟨_, _, ⟨rfl, rfl⟩, _, _, ⟨carrier, rfl⟩, integer, _, ⟨denotes, rfl⟩, selected, _,
+        ⟨selects, rfl⟩, invokeFaults⟩ := faults
+      exact .fromIntegerBody layout (literalInteger?_sound denotes)
+        (integerLiteralCarrier_sound carrier) (selectFromInteger?_sound selects)
+        ((invokeSound selected.1 selected.2 [.integer integer]).2 _ _ _ invokeFaults)
   case reference name resolution =>
     simp only [formStep, evalReference_faults] at faults
   case group inner =>

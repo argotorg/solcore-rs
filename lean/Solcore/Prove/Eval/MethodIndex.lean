@@ -1,7 +1,8 @@
 import Solcore.Prove.Eval.Method
 import Solcore.Prove.Load.Lookup
 
-/-! Positional method selection for a loaded prefix and every program extending it. -/
+/-! Positional method selection for a loaded prefix and every program extending it: a trait's
+method and a builtin `Int` implementation's `fromInteger`. -/
 
 set_option autoImplicit false
 
@@ -33,5 +34,23 @@ theorem methodEntry?_of_indices {base program : SourceSemantics.Program}
     Load.find?_of_prefix ext.methods (Load.find?_key_of_getElem? bodyIds bodyAt)
   rw [bodyId] at body
   simp only [methodEntry?, traitId, impl, trait, method, body]
+
+/-- The entry of a builtin `Int` implementation's `fromInteger`, cached once in the prefix: its
+implementation and definition at these positions are the evaluator's first hits in every
+extension. -/
+theorem integerEntry?_of_indices {base program : SourceSemantics.Program}
+    (ext : base.Extends program) (distinct : Load.ProgramDistinct base)
+    {entry : IntegerEntry} {implIndex bodyIndex : Nat}
+    (implAt : base.signatures.implementations[implIndex]? = some entry.implementation)
+    (methodFound : findMethod? entry.implementation "fromInteger" = some entry.method)
+    (bodyAt : base.methods[bodyIndex]? = some entry.definition)
+    (bodyId : entry.definition.id = entry.method.id) :
+    integerEntry? program entry.implementation.id = some entry := by
+  have impl : findImplementation? program entry.implementation.id = some entry.implementation :=
+    Load.find?_of_prefix ext.implementations (Load.find?_key_of_getElem? distinct.implementations implAt)
+  have body : findMethodDefinition? program entry.definition.id = some entry.definition :=
+    Load.find?_of_prefix ext.methods (Load.find?_key_of_getElem? distinct.methods bodyAt)
+  rw [bodyId] at body
+  simp only [integerEntry?, impl, methodFound, body]
 
 end Solcore.Prove.Eval

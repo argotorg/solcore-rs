@@ -50,6 +50,21 @@ theorem methodBody (a : Ready fr h) (layout : OrdinaryRequirementLayout ids path
     obtain ⟨rfl, rfl⟩ := vs.agrees other
     exact child f
 
+/-- A literal at a program's type faults only in the body of the `fromInteger` its requirement
+selects, which the selection fixes. -/
+theorem literalBody (a : Ready fr h)
+    (meaning : SignedLiteralDenotes lit res.rawValue z)
+    (sel : FromIntegerMethodSelected fr.program fr.context fr.evidence res.requirement
+      res.targetType body dict)
+    (child : Agrees (BodyFaults fr.program body dict h [.integer z]) r k) :
+    Agrees (FormBad fr h (.fromIntegerLiteral lit res) ids path) r k := by
+  intro _ _ bad; cases bad with
+  | fromIntegerRequirement _ f => exact (FaultCalls.int_available a.covered.ledger sel f).elim
+  | fromIntegerBody _ meaning' _ other f =>
+    cases ExpressionCases.signed_eq meaning meaning'
+    obtain ⟨rfl, rfl⟩ := MethodSelection.integer_functional a.catalog.selection a.covered.ledger sel other
+    exact child f
+
 theorem directBody (a : Ready fr h) (mem : ContainsExpression fr.source callee n)
     (ok : faultFormOK (.call callee es (.declaration i)) ids path)
     (vs : Compared (Args fr h es) (ArgsBad fr h es) vals mid)
