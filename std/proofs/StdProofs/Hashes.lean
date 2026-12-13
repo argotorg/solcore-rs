@@ -1,5 +1,6 @@
 import StdProofs.Calls
 import StdProofs.Opcodes
+import StdProofs.MemoryBytes
 
 /-! std's hashes, by `solcore_run`: `keccak256_`, `sha256` and `ripemd160`
 at the two types that are both `MemorySize` and `MemoryPointer`, `memory_ref` and `memory<bytes>`.
@@ -22,10 +23,6 @@ local notation "memBytesTy" => TypeSystem.Ty.nominal Sol.Std.std.memory.id [byte
 local notation "memBytes" => storageRef Sol.Std.std.memory.id bytesTy
 local notation "sizeMemBytes" => implEvidence Sol.Std.std.«impl#MemorySize<memory(bytes)>».signature [] []
 local notation "ptrMemBytes" => implEvidence Sol.Std.std.«impl#MemoryPointer<memory(bytes)>».signature [] []
-
-/-- A `memory_ref` over `len` bytes at `ptr`. -/
-noncomputable abbrev memoryRefValue (ptr len : Word) : Value :=
-  .constructed ⟨⟨Sol.Std.std.memory_ref.id, 0⟩, [], [.word, .word], refTy⟩ [.word ptr, .word len]
 
 solcore_prepare Sol.Std.std.«impl#MemorySize<memory_ref>».len.definition as ORefLen
 solcore_prepare Sol.Std.std.«impl#MemoryPointer<memory_ref>».ptr.definition as ORefPtr
@@ -96,27 +93,27 @@ variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 @[solcore_law] theorem hashInputLen_law (ptr len : Word) (h : Heap) :
-    CallOutcome (invokeBody p (ORefLen.body p) [] [memoryRefValue ptr len]) h (.ok (.word len)) h.evm := by
+    CallOutcome (invokeBody p (ORefLen.body p) [] [memoryRef ptr len]) h (.ok (.word len)) h.evm := by
   solcore_run ORefLen
 
 @[solcore_law] theorem hashInputPtr_law (ptr len : Word) (h : Heap) :
-    CallOutcome (invokeBody p (ORefPtr.body p) [] [memoryRefValue ptr len]) h (.ok (.word ptr)) h.evm := by
+    CallOutcome (invokeBody p (ORefPtr.body p) [] [memoryRef ptr len]) h (.ok (.word ptr)) h.evm := by
   solcore_run ORefPtr
 
 @[solcore_law] theorem sha256_ref_law (ptr len : Word) (h : Heap) (fits : ptr.val + len.val ≤ wordModulus) :
-    CallOutcome (applyFunction p Sha256Ref.instantiation Sha256Ref.evidence [memoryRefValue ptr len]) h
+    CallOutcome (applyFunction p Sha256Ref.instantiation Sha256Ref.evidence [memoryRef ptr len]) h
       (hashResult sha256Address sha256CallFailed ptr len h.evm)
       (hashState sha256Address sha256CallFailed ptr len h.evm) := by
   precompile_hash_run Sha256Ref sha256Address ptr len h.evm sha256CallFailed []
 
 @[solcore_law] theorem ripemd160_ref_law (ptr len : Word) (h : Heap) (fits : ptr.val + len.val ≤ wordModulus) :
-    CallOutcome (applyFunction p Ripemd160Ref.instantiation Ripemd160Ref.evidence [memoryRefValue ptr len]) h
+    CallOutcome (applyFunction p Ripemd160Ref.instantiation Ripemd160Ref.evidence [memoryRef ptr len]) h
       (hashResult ripemd160Address ripemd160CallFailed ptr len h.evm)
       (hashState ripemd160Address ripemd160CallFailed ptr len h.evm) := by
   precompile_hash_run Ripemd160Ref ripemd160Address ptr len h.evm ripemd160CallFailed []
 
 @[solcore_law] theorem keccak_ref_law (ptr len : Word) (h : Heap) (fits : ptr.val + len.val ≤ wordModulus) :
-    CallOutcome (applyFunction p KeccakRef.instantiation KeccakRef.evidence [memoryRefValue ptr len]) h
+    CallOutcome (applyFunction p KeccakRef.instantiation KeccakRef.evidence [memoryRef ptr len]) h
       (.ok (nominalWord Sol.Std.std.bytes32.id (Evm.hashBytes (Evm.readBytes h.evm.memory ptr.val len.val))))
       (grow h.evm (Evm.rangeEnd ptr.val len.val)) := by
   have keccak (cells : List Cell) :=

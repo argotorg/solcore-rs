@@ -132,7 +132,7 @@ pointer for the return data. -/
     (room : (freePtr h.evm).val + 32 + (rawCallReply (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len
       (advanced h.evm)).bytes.length < wordModulus) :
     CallOutcome (applyFunction p RawCallRef.instantiation RawCallRef.evidence
-      [addressValue target, uintValue value, memoryRefValue ptr len]) h
+      [addressValue target, uintValue value, memoryRef ptr len]) h
       (.ok (rawCallResult (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)))
       (rawCallState (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len (advanced h.evm)) := by
   have call (g : Word) (h' : Heap) := call_law ext g target value ptr len Word.zero Word.zero h' (by

@@ -67,7 +67,7 @@ example (x y : Word) (h : Heap) :
 
 /-- keccak256 of an empty `memory_ref` is the hash of no bytes, wherever it points. -/
 example (ptr : Word) (h : Heap) :
-    CallOutcome (applyFunction p KeccakRef.instantiation KeccakRef.evidence [memoryRefValue ptr Word.zero]) h
+    CallOutcome (applyFunction p KeccakRef.instantiation KeccakRef.evidence [memoryRef ptr Word.zero]) h
       (.ok (nominalWord Sol.Std.std.bytes32.id (Evm.hashBytes []))) (UnitABI.grow h.evm 0) := by
   have law := keccak_ref_law ext ptr Word.zero h (by have := ptr.isLt; exact Nat.le_of_lt this)
   rw [show (Word.zero : Word).val = 0 from rfl, Evm.readBytes_zero,
@@ -87,7 +87,7 @@ example (target value ptr len : Word) (h : Heap) (fits : ptr.val + len.val ≤ w
     (room : (freePtr h.evm).val + 32 + (rawCallReply (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len
       (advanced h.evm)).bytes.length < wordModulus) :
     CallOutcome (applyFunction p RawCallRef.instantiation RawCallRef.evidence
-      [addressValue target, uintValue value, memoryRefValue ptr len]) h
+      [addressValue target, uintValue value, memoryRef ptr len]) h
       (.ok (.product (.bool (decide ((rawCallReply (h.evm.outside.gasAt h.evm.outside.cursor) target value ptr len
           (advanced h.evm)).word ≠ Word.zero)))
         (storageRef Sol.Std.std.memory.id
