@@ -37,7 +37,7 @@ open UnitABI (storeAt)
 
 /-! The commands. A width `N` names its type `uintN`, its value `uNValue`, its clean-word premise
 `UNClean`, its mask and largest value `uNMax`, its add bound `UNFits`, and its preparations
-`UN…` with laws `uN…_law` (`Widths.Width`). -/
+`UN…` with laws `UN….law` (`Widths.Width`). -/
 
 /-- A width's value, clean-word premise, mask and add bound; its checking constructor, `rep` and `+`. -/
 syntax "solcore_unsigned_base " num : command

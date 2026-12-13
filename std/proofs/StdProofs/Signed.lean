@@ -38,7 +38,7 @@ def signedMin (bits : Nat) : Word := Word.ofNatModulo (2 ^ 256 - 2 ^ (bits - 1))
 def signedMax (bits : Nat) : Word := Word.ofNatModulo (2 ^ (bits - 1) - 1)
 
 /-! The commands. A width `N` names its type `intN`, its value `iNValue` (`int256Value` at 256),
-its clean-word premise `INClean`, and its preparations `IN…` with laws `iN…_law`
+its clean-word premise `INClean`, and its preparations `IN…` with laws `IN….law`
 (`Widths.Width`). -/
 
 /-- A width's value and clean-word premise; its checking constructor, `rep` and `abs`. For the

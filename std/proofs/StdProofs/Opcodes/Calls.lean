@@ -70,21 +70,18 @@ theorem create_attempt (m : Evm.CreateArgs) (s : Evm.State) :
   exact step_shape s w t eq
 
 open Lean Elab Command in
-private def suffixed (i : Ident) (s : String) : Ident := mkIdentFrom i (i.getId.appendAfter s)
-
-open Lean Elab Command in
 /-- `solcore_call_kind k for Prep (xs…) := m`, in a section with `ext : Sol.Std.program.Extends p`:
 the laws of the call wrapper prepared as `Prep`, whose words are `xs` and whose call is `m`.
-`k_step` gives its outcome from a step of `Evm.k` that continues with a word; `k_law`, at a valid
-extent, the reply's word and the model's `after`. -/
+`Prep.step` gives its outcome from a step of `Evm.k` that continues with a word; `Prep.law`, at a
+valid extent, the reply's word and the model's `after`. -/
 local elab "solcore_call_kind " k:ident " for " prep:ident " (" xs:ident* ")" " := " m:term : command => do
   let ws ← xs.mapM fun x => `(.word $x)
   let (p, ext) := (mkIdent `p, mkIdent `ext)
   let inst := mkIdentFrom prep (prep.getId ++ `instantiation)
   let run := mkIdentFrom k (`Evm.Opcode ++ k.getId ++ `run)
   let op := mkIdentFrom k (`Evm ++ k.getId)
-  let step := suffixed k "_step"
-  let law := suffixed k "_law"
+  let step := mkIdentFrom prep (prep.getId ++ `step)
+  let law := mkIdentFrom prep (prep.getId ++ `law)
   elabCommand (← `(theorem $step:ident $[($xs : Word)]* (h : Heap) (flag : Word) (final : Evm.State)
       (step : $op:ident $xs* h.evm = .next (some flag) final) :
       CallOutcome (applyFunction $p $inst [] [$ws,*]) h (.ok (.word flag)) final := by
@@ -96,21 +93,21 @@ local elab "solcore_call_kind " k:ident " for " prep:ident " (" xs:ident* ")" " 
     $step:ident $ext $xs* h _ _ (Evm.CallArgs.run_valid _ _ valid)))
 
 open Lean Elab Command in
-/-- `solcore_call_invalid k for Prep (xs…) := m`: `k_invalid`, the wrapper's halt when the call's
+/-- `solcore_call_invalid k for Prep (xs…) := m`: `Prep.invalid`, the wrapper's halt when the call's
 extent passes addressable memory. -/
 local elab "solcore_call_invalid " k:ident " for " prep:ident " (" xs:ident* ")" " := " m:term : command => do
   let ws ← xs.mapM fun x => `(.word $x)
   let inst := mkIdentFrom prep (prep.getId ++ `instantiation)
   let run := mkIdentFrom k (`Evm.Opcode ++ k.getId ++ `run)
-  let invalid := suffixed k "_invalid"
+  let invalid := mkIdentFrom prep (prep.getId ++ `invalid)
   elabCommand (← `(@[solcore_law] theorem $invalid:ident $[($xs : Word)]* (h : Heap)
       (invalid : wordModulus < ($m).extent) :
       CallOutcome (applyFunction $(mkIdent `p) $inst [] [$ws,*]) h (.error (.fault (.halted .invalid))) h.evm := by
     have run : $run [$xs,*] h.evm = .halt .invalid h.evm := Evm.CallArgs.run_invalid _ _ invalid
     solcore_opcode (maxSteps := 240000) $prep:ident fuel 0 [↓run]))
 
-/-- An admitted call's reply is the outside's answer at the cursor: with a `_law` above, the law
-at that answer (see the example below). -/
+/-- An admitted call's reply is the outside's answer at the cursor: with a call kind's `.law`
+above, the law at that answer (see the example below). -/
 theorem callReply_answer (m : Evm.CallArgs) (s : Evm.State) (answer : Evm.Answer) (asked : m.admitted s = true)
     (response : s.outside.callAt s.outside.cursor (m.question s) = answer) : m.reply s = answer :=
   (m.reply_asked s asked).trans response

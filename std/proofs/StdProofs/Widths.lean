@@ -11,7 +11,7 @@ from another width's only in names, a mask or a sign-extension index.
 
 - `Width` names what a width's commands declare: its type `uintN` or `intN`, its value `uNValue`
   or `iNValue`, its clean-word premise `UNClean` or `INClean`, its preparations `UN…` or `IN…`,
-  and their laws `uN…_law` or `iN…_law`.
+  and their laws `UN….law` or `IN….law`, each a member of its preparation's label.
 - `amounts` lists std's shift-amount types, by which a width's `<<` and `>>` each have a law.
 - `solcore_word_struct_laws` proves the laws that a one-word struct has the same way at every
   width: its signature spelling, its ABI attributes, `encodeInto`, the calldata `decode`, and its
@@ -48,8 +48,8 @@ def ty (w : Width) : String := s!"{if w.signed then "int" else "uint"}{w.bits}"
 def short (w : Width) : String := s!"{if w.signed then "I" else "U"}{w.bits}"
 /-- The preparation `U16…`. -/
 def label (w : Width) (s : String) : Ident := nameOf s!"{w.short}{s}"
-/-- The law `u16…_law`. -/
-def law (w : Width) (s : String) : Ident := nameOf s!"{w.short.decapitalize}{s}_law"
+/-- The law `U16….law`, a member of the preparation `U16…`. -/
+def law (w : Width) (s : String) : Ident := suffixed (w.label s) "law"
 /-- The value holding a word: `u16Value`, `i16Value`, and `int256Value` (`SignedBasics`) at 256. -/
 def value (w : Width) : Ident :=
   if w.signed && w.bits == 256 then nameOf "int256Value" else nameOf s!"{w.short.decapitalize}Value"
@@ -106,7 +106,7 @@ def amounts : CommandElabM (List Amount) := do
 
 /-- `solcore_word_struct_laws T as L value v [checking C] [unfolding u] storing x => e`: the laws
 of the one-word struct `T` (a loaded type such as `Sol.Std.unsigned.uint16`) that are the same at
-every width, with preparations `L…` and laws `l…_law` (`l` is `L` with its first letter lowered),
+every width, with preparations `L…` and laws `L….law`,
 where `v w` is the value holding the word `w`:
 
 - `T`'s `SigString` (`solcore_sig_leaf`), its ABI head (`solcore_abi_word_head`) and
@@ -130,7 +130,7 @@ elab_rules : command
       storing $x => $stored) => do
     let .str module t := decl.getId | throwErrorAt decl "expected a loaded type"
     let L (s : String) : Ident := nameOf s!"{label.getId}{s}"
-    let law (s : String) : Ident := nameOf s!"{label.getId.toString.decapitalize}{s}_law"
+    let law (s : String) : Ident := suffixed (L s) "law"
     let impl (trait : String) : Ident := mkIdent (module.str s!"impl#{trait}")
     let method (trait m : String) : Ident := mkIdent (((module.str s!"impl#{trait}").str m).str "definition")
     let ty ← `(TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration $(mkIdent (decl.getId.str "id"))))
