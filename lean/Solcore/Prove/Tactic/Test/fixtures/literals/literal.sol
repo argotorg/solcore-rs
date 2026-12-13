@@ -4,7 +4,8 @@ pragma solcore;
 // literal's integer. `seven` returns one in range and `tooBig` one that `fromInteger` refuses.
 // `isOne` matches against the literal `1` at `int8`, a pattern the loader leaves out.
 // The rest are literals of 3, 5, 10, 64 hexadecimal and 78 decimal digits at the builtin types
-// `word` and `integer` and at `int8`. The loader leaves the negative ones out.
+// `word` and `integer` and at `int8`, and negative ones at `integer` and at `int8`, in range and
+// out of range.
 import * from std;
 
 function seven() returns (int8) { return 7; }
@@ -41,3 +42,5 @@ function hexTooBig() returns (int8) {
 function negativeInteger(x: word) returns (integer) { return -32768; }
 
 function negativeSmall() returns (int8) { return -100; }
+
+function negativeTooBig() returns (int8) { return -200; }

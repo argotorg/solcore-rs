@@ -117,9 +117,10 @@ def builtinFunction : String → Option BuiltinFunctionId
   | "wordToInteger" => some .wordToInteger
   | _ => none
 
-/-- The value of a literal's spelling, which is decimal. -/
+/-- The magnitude of a literal's spelling: decimal digits, after a `-` for a negative literal.
+The form keeps the spelling, so its sign is read where the literal is evaluated. -/
 def literalValue (spelling : String) : D Nat :=
-  match spelling.toNat? with
+  match literalMagnitude? (.decimal spelling) with
   | some value => pure value
   | none => refuse "a literal that is not written in decimal"
 

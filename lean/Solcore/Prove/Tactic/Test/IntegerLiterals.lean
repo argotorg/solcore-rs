@@ -10,13 +10,15 @@ which runs `int8`'s `fromInteger` on the literal's integer. `seven` and `tooBig`
 in range, `200` reverts. `isOne` matches against the literal `1` at `int8`, a pattern the loader
 still leaves out. The rest have 3, 5, 10, 64 hexadecimal and 78 decimal digits, at `word`,
 `integer` and `int8`: each value fact has a numeral on its right side, whatever the digit count.
-The loader leaves the negative literals out, and the compiler writes a hexadecimal literal in
-decimal, so both spellings are checked at the end on hand-built literals. To regenerate, run the pinned compiler in `fixtures/`:
+The negative ones, `-32768` at `integer` and `-100` and `-200` at `int8`, load with their spelling
+and run as the positive ones do. The compiler writes a hexadecimal literal in decimal, so that
+spelling, and a negative one of 78 digits, are checked at the end on hand-built literals. To
+regenerate, run the pinned compiler in `fixtures/`:
 `solcore --std-root base --lib literals=literals --emit-sail -o OUT literals.sol`; copy
 `OUT/literals.sail.json` to `literals.sail.json` and update the hash below. -/
 
 solcore_load_project Sol.TestLiteral from "fixtures/literals.sail.json"
-  hash "85c4a952f9a395e770fe9fcb72ec1281d39dc751de141de4b1788d261beed709"
+  hash "6596d48fbc95fc0cea5c6ff04fc773f7c0520affde11ee8d1c1fb7a7ec385294"
 
 namespace Solcore.Prove.Tactic.Test.IntegerLiterals
 open Fixture Frontend SourceInference SourceSemantics Dynamic Eval
@@ -31,6 +33,9 @@ solcore_prepare Sol.TestLiteral.literal.hexDigits.definition as HexDigits
 solcore_prepare Sol.TestLiteral.literal.longInteger.definition as LongInteger
 solcore_prepare Sol.TestLiteral.literal.tenTooBig.definition as TenTooBig
 solcore_prepare Sol.TestLiteral.literal.hexTooBig.definition as HexTooBig
+solcore_prepare Sol.TestLiteral.literal.negativeInteger.definition as NegativeInteger
+solcore_prepare Sol.TestLiteral.literal.negativeSmall.definition as NegativeSmall
+solcore_prepare Sol.TestLiteral.literal.negativeTooBig.definition as NegativeTooBig
 
 section
 open Tactic
@@ -87,9 +92,26 @@ theorem hexTooBig_law (h : Heap) :
       (messageState (Word.ofNatModulo 0x11) h.evm) := by
   solcore_run HexTooBig
 
+theorem negativeInteger_law (x : Word) (h : Heap) :
+    CallOutcome (applyFunction p NegativeInteger.instantiation [] [.word x]) h
+      (.ok (.integer (-32768))) h.evm := by
+  solcore_run NegativeInteger
+
+theorem negativeSmall_law (h : Heap) :
+    CallOutcome (applyFunction p NegativeSmall.instantiation [] []) h
+      (.ok (nominalWord Sol.TestStd.std.int8.id (Word.ofIntModulo (-100)))) h.evm := by
+  solcore_run NegativeSmall
+
+theorem negativeTooBig_law (h : Heap) :
+    CallOutcome (applyFunction p NegativeTooBig.instantiation [] []) h
+      (.error (.fault (.halted (.revert (Evm.wordBytes (Word.ofNatModulo 0x11))))))
+      (messageState (Word.ofNatModulo 0x11) h.evm) := by
+  solcore_run NegativeTooBig
+
 end
 
-/-! Spellings no loaded body has: 64 hexadecimal digits, and negative literals of 5 and 78 digits.
+/-! Spellings on hand-built literals: 64 hexadecimal digits and a negative one of 78 digits, which
+no loaded body has, and `-32768` at `integer`.
 Each value fact is made as the preparation makes it (`Helpers.integerLiteralValue`), a numeral
 inside the value, and checked by the kernel's `rfl`. -/
 
@@ -134,13 +156,12 @@ example : integerLiteralValue? hexLiteral hexResolution = some (.word (Word.ofNa
 
 /--
 info: body literals:literal.isOne: a literal pattern at a type that is not builtin
-body literals:literal.negativeInteger: a literal that is not written in decimal
-body literals:literal.negativeSmall: a literal that is not written in decimal
 -/
 #guard_msgs in
 #solcore_left_out Sol.TestLiteral
 
 #solcore_check_axioms seven_law tooBig_law threeDigits_law fiveDigits_law tenDigits_law
-  hexDigits_law longInteger_law tenTooBig_law hexTooBig_law hexValue negativeValue negativeLongValue
+  hexDigits_law longInteger_law tenTooBig_law hexTooBig_law negativeInteger_law negativeSmall_law
+  negativeTooBig_law hexValue negativeValue negativeLongValue
 
 end Solcore.Prove.Tactic.Test.IntegerLiterals
