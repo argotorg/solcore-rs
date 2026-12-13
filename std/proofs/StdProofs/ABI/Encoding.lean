@@ -147,7 +147,7 @@ elab "solcore_abi_encode_tuple " a:ident " from " attribs:ident " as " label:ide
         ⟨cells, storeAt h.evm (base.add off).val (tail.sub base)⟩ fa
       have st : $(field a `static) = false := rfl
       solcore_run $label:ident [$(field label `value):ident, $(field label `run):ident, abiTupleValue,
-        $(field label `Rep):ident, st, writeValue?_fresh_at, writeValue?_fresh_at_zero]))
+        $(field label `Rep):ident, st, Tactic.write_append, Tactic.write_append_zero]))
 
 /-- dispatch's `TupleValue<t>`: its `ABITuple` node `tuple`, over `TupleValue`'s attribs node. The
 proof opens `tuple`'s body, which dispatch's impl selects without a dictionary. -/
@@ -178,7 +178,7 @@ elab "solcore_abi_encode_tuple_value " a:ident " using " tuple:ident " from " at
         ⟨cells, storeAt h.evm (base.add off).val (tail.sub base)⟩ fa
       have st : $(field a `static) = false := rfl
       solcore_run $label:ident [$(field label `value):ident, tupleValueValue, $tuple:ident, $(field tuple `run):ident,
-        abiTupleValue, $(field tuple `Rep):ident, st, writeValue?_fresh_at, writeValue?_fresh_at_zero]))
+        abiTupleValue, $(field tuple `Rep):ident, st, Tactic.write_append, Tactic.write_append_zero]))
   elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p)
       (x : $(field label `Val)) (base off tail : Word) (h : Heap) (fits : $(field label `fits) x base off tail h.evm) :
       CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence)
