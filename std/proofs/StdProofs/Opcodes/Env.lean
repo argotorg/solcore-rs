@@ -2,7 +2,9 @@ import StdProofs.Opcodes.Pure
 
 /-! The environment wrappers of `std.opcodes`, by `solcore_opcode`: `caller` and `address` to `msize`
 read the EVM model's state (the block, the call, the accounts, the return data and active memory);
-`pop` does nothing, `stop` halts the frame and `invalid` halts it with `invalid`. -/
+`pop` does nothing, `stop` halts the frame and `invalid` halts it with `invalid`. `callvalue`,
+`calldataload` and `calldatasize` read the call (`callvalue_law`, `calldataload_law`,
+`calldataSize_law`). -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -32,6 +34,9 @@ solcore_prepare Sol.Std.opcodes.blobbasefee.definition as OpBlobbasefee
 solcore_prepare Sol.Std.opcodes.msize.definition as OpMsize
 solcore_prepare Sol.Std.opcodes.pop.definition as OpPop
 solcore_prepare Sol.Std.opcodes.stop.definition as OpStop
+solcore_prepare Sol.Std.opcodes.callvalue.definition as OpCallvalue
+solcore_prepare Sol.Std.opcodes.calldataload.definition as OpCalldataload
+solcore_prepare Sol.Std.opcodes.calldatasize.definition as OpCalldatasize
 
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
@@ -155,6 +160,17 @@ include ext
     CallOutcome (applyFunction p OpStop.instantiation [] []) h
       (.error (.fault (.halted .stop))) h.evm := by
   solcore_opcode OpStop fuel 0 [Evm.stop]
+
+@[solcore_law] theorem callvalue_law (h : Heap) : CallOutcome (applyFunction p OpCallvalue.instantiation [] []) h
+    (.ok (.word (Evm.callvalue h.evm))) h.evm := by solcore_opcode OpCallvalue fuel 0
+
+@[solcore_law] theorem calldataload_law (ptr : Word) (h : Heap) :
+    CallOutcome (applyFunction p OpCalldataload.instantiation [] [.word ptr]) h
+      (.ok (.word (Evm.calldataload ptr h.evm))) h.evm := by solcore_opcode OpCalldataload fuel 0
+
+@[solcore_law] theorem calldataSize_law (h : Heap) :
+    CallOutcome (applyFunction p OpCalldatasize.instantiation [] []) h
+      (.ok (.word (Evm.calldatasize h.evm))) h.evm := by solcore_opcode OpCalldatasize fuel 0
 end
 
 end Solcore.Prove.StdLaws

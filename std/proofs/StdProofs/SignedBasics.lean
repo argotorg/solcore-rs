@@ -2,7 +2,7 @@ import StdProofs.MulDiv
 import StdProofs.Base.Words
 
 /-! Signed words: `signedInt`, the integer a word holds in two's complement (`BitVec.toInt`); the
-opcode wrappers `slt` and `sgt` (`sdiv`, `smod` and `sar` are in `Opcodes/Pure`); std's checked signed arithmetic
+opcode wrappers `slt` and `sgt` (prepared in `Opcodes/Pure`, as `sdiv`, `smod` and `sar` are); std's checked signed arithmetic
 `sAddChecked`, `sSubChecked`, `sMulChecked`, `sDivChecked` and `sModChecked` at any bounds; and
 `int256`'s constructor and `Typedef`. A checked sum or difference fits when the integers' result
 lies within the bounds (`SAddFits`, `SSubFits`); a product when `sMulChecked`'s own test passes
@@ -12,8 +12,6 @@ namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
-solcore_prepare Sol.Std.opcodes.slt.definition as OpSlt
-solcore_prepare Sol.Std.opcodes.sgt.definition as OpSgt
 solcore_prepare Sol.Std.std.sAddChecked.definition as SAddChecked
 solcore_prepare Sol.Std.std.sSubChecked.definition as SSubChecked
 solcore_prepare Sol.Std.std.sMulChecked.definition as SMulChecked

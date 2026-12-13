@@ -3,7 +3,9 @@ import Solcore.Prove.Tactic.Opcode
 
 /-! The word wrappers of `std.opcodes`: each gives a `Word` function of its arguments and leaves the
 state, by `solcore_opcode`. A comparison (`eq_op`, `gt_op`, `lt_op`) gives `flagWord` of its
-result, which `toBool_flag`, `flag_eq_zero`, `or_flags` and `and_flags` read back. -/
+result, which `toBool_flag`, `flag_eq_zero`, `or_flags` and `and_flags` read back. `slt` and `sgt`
+are prepared here; their laws (`slt_op`, `sgt_op`) are `SignedBasics`', stated with its
+`signedInt`. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -33,6 +35,8 @@ solcore_prepare Sol.Std.opcodes.xor.definition as OpXor
 solcore_prepare Sol.Std.opcodes.sdiv.definition as OpSdiv
 solcore_prepare Sol.Std.opcodes.smod.definition as OpSmod
 solcore_prepare Sol.Std.opcodes.sar.definition as OpSar
+solcore_prepare Sol.Std.opcodes.slt.definition as OpSlt
+solcore_prepare Sol.Std.opcodes.sgt.definition as OpSgt
 
 /-- The word an EVM comparison gives: 1 for true, 0 for false. -/
 def flagWord (b : Bool) : Word := if b then Word.ofNatModulo 1 else Word.zero

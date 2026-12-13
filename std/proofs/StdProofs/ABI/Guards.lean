@@ -10,7 +10,6 @@ open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 open Tactic (nominalWord)
 
-solcore_prepare Sol.Std.opcodes.callvalue.definition as OpCallvalue
 solcore_prepare Sol.Std.dispatch.«impl#MethodLevelCallvalueCheck<NonPayable>».checkCallvalue.definition as Nonpayable
 solcore_prepare Sol.Std.std.checkReaderRange.definition as ReaderRange
 
@@ -39,9 +38,6 @@ theorem range_iff (ptr last count : Word) :
 
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
-
-@[solcore_law] theorem callvalue_law (h : Heap) : CallOutcome (applyFunction p OpCallvalue.instantiation [] []) h
-    (.ok (.word (Evm.callvalue h.evm))) h.evm := by solcore_opcode OpCallvalue fuel 0
 
 omit ext in
 theorem error_constructed (k : Word) : Value.constructed

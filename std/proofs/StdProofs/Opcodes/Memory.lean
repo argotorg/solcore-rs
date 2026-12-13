@@ -7,7 +7,9 @@ source, `mcopy` the bytes memory held before it wrote. Each grows active memory 
 halts with `invalid` when the range passes addressable memory; `returndatacopy` also halts when it
 reads past the return data. A law whose step the model leaves open (`mstore`, `keccak256`, the
 logs, `revert_`) takes that step as its premise. `nextState` is the state a step leaves when it
-continues, and `mcopy_next`/`calldatacopy_next` say those two continue within addressable memory. -/
+continues, and `mcopy_next`/`calldatacopy_next` say those two continue within addressable memory.
+`mload` and `return_` are prepared here; their laws (`mload_law`, `return_law`) are `MemoryWords`',
+stated with its `grow` and `frameOutput`. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -27,6 +29,8 @@ solcore_prepare Sol.Std.opcodes.extcodecopy.definition as OpExtcodecopy
 solcore_prepare Sol.Std.opcodes.returndatacopy.definition as OpReturndatacopy
 solcore_prepare Sol.Std.opcodes.mcopy.definition as OpMcopy
 solcore_prepare Sol.Std.opcodes.mstore8.definition as OpMstore8
+solcore_prepare Sol.Std.opcodes.mload.definition as OpMload
+solcore_prepare Sol.Std.opcodes.return_.definition as OpReturn
 
 /-- `size` bytes of `data` from `src`, zero past its end: what CALLDATACOPY, CODECOPY,
 EXTCODECOPY and RETURNDATACOPY copy. -/

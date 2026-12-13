@@ -9,8 +9,6 @@ namespace Solcore.Prove.StdLaws
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 
-solcore_prepare Sol.Std.opcodes.mload.definition as OpMload
-solcore_prepare Sol.Std.opcodes.return_.definition as OpReturn
 solcore_prepare Sol.Std.std.get_free_memory.definition as GetFree
 solcore_prepare Sol.Std.std.set_free_memory.definition as SetFree
 

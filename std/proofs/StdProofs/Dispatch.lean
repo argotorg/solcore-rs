@@ -1,7 +1,7 @@
 import StdProofs.Comparison
 import StdProofs.Conversion
 
-/-! std's `do_exec` at `() → ()` (`Dispatch`) and the small laws it runs through: calldatasize, the
+/-! std's `do_exec` at `() → ()` (`Dispatch`) and the small laws it runs through: the
 word comparisons, `require`, and the unit ABI decoder. `dispatch_fault` carries a fault of the
 indirectly invoked callback out of `do_exec`; `UnitDispatch`'s `dispatch_return` is the return.
 `std.require` is prepared once, as `Conversion`'s `Require`. -/
@@ -24,7 +24,6 @@ local notation "readerTy" => TypeSystem.Ty.nominal Sol.Std.std.CalldataWordReade
 local notation "bytesTy" => TypeSystem.Ty.constructor (.declaration Sol.Std.std.bytes.id)
 local notation "cdBytes" => TypeSystem.Ty.nominal Sol.Std.std.calldata.id [bytesTy]
 local notation "getReader" => implEvidence Sol.Std.std.«impl#HasWordReader<calldata(bytes),CalldataWordReader>».signature [] []
-solcore_prepare Sol.Std.opcodes.calldatasize.definition as OpCalldatasize
 solcore_prepare Sol.Std.std.ge.definition as WordGe at [.word] with evidenceDictionary [wordOrd, wordEq]
 solcore_prepare Sol.Std.std.le.definition as WordLe at [.word] with evidenceDictionary [wordOrd, wordEq]
 solcore_prepare Sol.Std.std.«impl#ABIAttribs<()>».headSize.definition as UnitHead
@@ -39,10 +38,6 @@ solcore_prepare Sol.Std.std.«impl#Typedef<calldata($0),word>».rep.definition a
 
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
-
-@[solcore_law] theorem calldataSize_law (h : Heap) :
-    CallOutcome (applyFunction p OpCalldatasize.instantiation [] []) h
-      (.ok (.word (Evm.calldatasize h.evm))) h.evm := by solcore_opcode OpCalldatasize fuel 0
 
 @[solcore_law] theorem wordLe_law (a b : Word) (h : Heap) :
     CallOutcome (applyFunction p WordLe.instantiation WordLe.evidence [.word a, .word b]) h
