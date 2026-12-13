@@ -25,7 +25,6 @@ local notation "w32" => Word.ofNatModulo 32
 local notation "bytesTy" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)
 local notation "memBytes" => storageRef Sol.Std.std.memory.id bytesTy
 
-solcore_prepare Sol.Std.std.allocate_memory.definition as RawCallAlloc
 solcore_prepare Sol.Std.std.raw_call.definition as RawCallRef at [refTy] with evidenceDictionary [sizeRef, ptrRef]
 solcore_prepare Sol.Std.std.raw_call.definition as RawCallBytes at [TypeSystem.Ty.nominal Sol.Std.std.memory.id [bytesTy]]
   with evidenceDictionary [implEvidence Sol.Std.std.«impl#MemorySize<memory(bytes)>».signature [] [],
@@ -117,14 +116,11 @@ variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 theorem rawCallAlloc_law (size : Word) (h : Heap) (room : (freePtr h.evm).val + size.val < wordModulus) :
-    CallOutcome (applyFunction p RawCallAlloc.instantiation [] [.word size]) h
+    CallOutcome (applyFunction p AllocateMemory.instantiation [] [.word size]) h
       (.ok (.word (freePtr h.evm))) (storeAt (grow h.evm 96) 64 ((freePtr h.evm).add size)) := by
-  have sum : ((freePtr h.evm).add size).val = (freePtr h.evm).val + size.val := Nat.mod_eq_of_lt room
-  have noWrap : ¬ ((freePtr h.evm).add size < freePtr h.evm) := by
-    intro below
-    have : ((freePtr h.evm).add size).val < (freePtr h.evm).val := below
-    omega
-  solcore_run RawCallAlloc [noWrap]
+  have law := allocateMemory_law ext size h
+  rw [decide_eq_true ((addFits_iff _ _).mpr room)] at law
+  exact law
 
 /-- `raw_call` with a `memory_ref` payload whose bytes fit in memory, and room above the free
 pointer for the return data. -/
