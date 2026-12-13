@@ -1,6 +1,7 @@
 import StdProofs.ABI.Attribs
 import StdProofs.ABI.Readers
 import StdProofs.MessageReverts
+import StdProofs.Memory
 import Solcore.Prove.Project.Entry.Prepare
 
 /-! `ABIEncode.encodeInto` (`Sol.Std.std.«impl#ABIEncode<($0,$1)>».encodeInto`,
@@ -195,7 +196,6 @@ def roundUp32 (v : Word) : Word := (v.add (Word.ofNatModulo 31)).bitAnd (Word.of
 
 solcore_prepare Sol.Std.std.encodeIntoFromBytesLike.definition as BytesLikeInto
 solcore_prepare Sol.Std.std.round_up_to_mul_of_32.definition as BytesLikeRound
-solcore_prepare Sol.Std.std.zeroize_memory.definition as BytesLikeZero
 
 /-- `encodeIntoFromBytesLike src base off tail`: the new tail and state. -/
 def bytesLikeRun (src base off tail : Word) (s : Evm.State) : Word × Evm.State :=
@@ -225,7 +225,7 @@ theorem bytesLikeMcopy_law (a b c : Word) (h : Heap) (fits : max a.val b.val + c
 
 /-- `zeroize_memory d n`: CALLDATACOPY of `n` bytes from calldata's end, which reads zeros. -/
 theorem bytesLikeZero_law (d n : Word) (h : Heap) (fits : d.val + n.val ≤ wordModulus) :
-    CallOutcome (applyFunction p BytesLikeZero.instantiation [] [.word d, .word n]) h
+    CallOutcome (applyFunction p ZeroizeMemory.instantiation [] [.word d, .word n]) h
       (.ok .unit) (nextState (Evm.calldatacopy d (Evm.calldatasize h.evm) n h.evm) h.evm) := by
   have zero (cells : List Cell) : CallOutcome (applyFunction p OpCalldatacopy.instantiation []
       [.word d, .word (Evm.calldatasize h.evm), .word n]) ⟨cells, h.evm⟩
@@ -233,7 +233,7 @@ theorem bytesLikeZero_law (d n : Word) (h : Heap) (fits : d.val + n.val ≤ word
     obtain ⟨t, step⟩ := calldatacopy_next d (Evm.calldatasize h.evm) n h.evm fits
     rw [nextState_of step]
     solcore_opcode OpCalldatacopy fuel 0 [step]
-  solcore_run BytesLikeZero
+  solcore_run ZeroizeMemory
 
 @[solcore_law] theorem bytesLikeInto_law (src base off tail : Word) (h : Heap)
     (fits : bytesLikeFits src base off tail h.evm) :
