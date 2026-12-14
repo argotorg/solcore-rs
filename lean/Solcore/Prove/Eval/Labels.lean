@@ -25,6 +25,14 @@ inductive LabelRun where
   | value (value : Value) (after : Heap)
   | failed (reason : String)
 
+/-- A fault in a label's message: a revert by its data in hexadecimal. -/
+def labelFaultText : SemanticFault → String
+  | .halted (.revert data) =>
+      let digits := "0123456789abcdef".toList
+      let hex := data.flatMap fun byte => [digits[byte.toNat / 16]!, digits[byte.toNat % 16]!]
+      s!"reverts with 0x{String.ofList hex}"
+  | reason => s!"faults: {reprStr reason}"
+
 /-- Run a label's `fromInteger` at `type` on the integer `source` denotes, selected with the
 label's `evidence`, from `labelHeap`. -/
 def labelRun? (program : SourceSemantics.Program) (owner : Resolved.DeclarationId)
@@ -44,7 +52,7 @@ def labelRun? (program : SourceSemantics.Program) (owner : Resolved.DeclarationI
               labelHeap with
           | some (.ok value, after) => .value value after
           | some (.error (.fault reason), _) =>
-              .failed s!"its fromInteger faults: {reprStr reason}"
+              .failed s!"its fromInteger {labelFaultText reason}"
           | some (.error (.refused why), _) =>
               .failed s!"the evaluator does not run its fromInteger: {reprStr why}"
           | none => .failed "its fromInteger does not return"

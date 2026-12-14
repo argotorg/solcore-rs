@@ -412,7 +412,9 @@ def valuePattern (context : BodyContext) :
 /-- How a label is named in a refusal: its spelling and its type's name in the document. -/
 def labelName (json : Json) (spelling : String) : String :=
   let type := (field? json "ty").getD Json.null
-  let name := ((field? type "adt").bind fun name => name.getStr?.toOption).getD type.compress
+  let name := match (field? type "adt").bind fun name => name.getStr?.toOption with
+    | some name => name
+    | none => if (field? type "var").isSome then "a type parameter" else type.compress
   s!"the label {spelling} at {name}"
 
 /-- Why a body with a label waits: the label has no value yet. -/
@@ -445,7 +447,7 @@ def readPattern (context : BodyContext) : Nat → Json → B PatternParts
           if let some via := field? json "via" then
             let name := labelName json spelling
             if (field? via "given").isSome then
-              refuse s!"{name}: its type is a type parameter, so it is no compile-time constant"
+              refuse s!"{name}: its value depends on the type argument, so it is no compile-time constant"
             let predicate := ProgramSignatures.builtinIntPredicate type
             let (goal, evidence) ← readRowEvidence context.catalog context.variables
               context.assumptions context.fuel via
