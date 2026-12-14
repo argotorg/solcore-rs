@@ -19,7 +19,9 @@ open Tactic (implEvidence evidenceDictionary)
 
 solcore_data UintDecode.type : TypeSystem.Ty := uintTy
 solcore_data AddressDecode.type : TypeSystem.Ty := addressTy
-solcore_data UnitDecode.type : TypeSystem.Ty := .unit
+-- `()` as a body spells it, `Ty.constructor (.builtin .unit)` rather than `Ty.unit`, so that a law
+-- stated at a node's type matches the body's call.
+solcore_data UnitDecode.type : TypeSystem.Ty := .constructor (.builtin .unit)
 
 /-- Uniform leaf laws for recursive composition. The uint and unit successes reduce definitionally. -/
 theorem UintDecode.model {p} (ext : Sol.Std.program.Extends p) (ptr off : Word) (h : Heap)

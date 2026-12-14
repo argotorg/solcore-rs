@@ -6,6 +6,7 @@ by index inside and past the length. -/
 namespace Solcore.Prove.StdProofsTest.TCalldataArrays
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
+open Tactic (evidenceDictionary)
 
 -- The commands run at another element type: `bool`, as an `array` and as a `DynArray`.
 solcore_calldata_array boolTy => boolTy attribs BoolElement length BoolCalldataArray decoder BoolDecode.member as BoolCalldata
@@ -19,6 +20,16 @@ solcore_calldata_array addressNominal => addressNominal attribs AddressElement
   length AddressNominalCalldataArray decoder AddressDecode.member as AddressNominalCalldata
 solcore_calldata_dynarray addressNominal => addressNominal attribs AddressAttribs decoder AddressDecode.member
   as AddressNominalCalldataDyn
+
+-- A calldata array's length at `(uint256, ())` spelled with `Ty.unit`, and the element decode at
+-- that type by the pair decode of `UintDecode` and `UnitDecode`: both state `()` as a body spells it.
+local notation "uintUnit" => TypeSystem.Ty.product uintTy TypeSystem.Ty.unit
+solcore_abi_calldata_array uintUnit as UintUnitCalldataArray
+solcore_abi_decode_pair UintDecode UnitDecode using UintAttribs as UintUnitDecode
+solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>».decode.definition
+  as UintUnitElem at [uintUnit, calldataReaderTy, uintUnit] with evidenceDictionary [UintUnitDecode.member]
+solcore_abi_get_reader ((TypeSystem.Ty.constructor (.declaration Sol.Std.std.ABIElement.id)).application
+  (.product uintTy (.constructor (.builtin .unit)))) as UintUnitElemReader
 
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
@@ -73,5 +84,23 @@ example (ptr : Word) (h : Heap) (lenIn : ptr.val + 32 ≤ (Evm.calldatasize h.ev
     CallOutcome (invokeBody p (AddressNominalCalldataArray.Length.body p) []
       [calldataArray addressTy ptr]) h (.ok (uintValue (Evm.calldataload ptr h.evm))) h.evm :=
   AddressNominalCalldataArray.Length.law ext ptr h lenIn
+
+-- An element at `(uint256, ())` decodes by the pair's law: its word, and `()`.
+example (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val) :
+    CallOutcome (invokeBody p (UintUnitElem.body p) UintUnitElem.evidence
+      [decoderValue ((TypeSystem.Ty.constructor (.declaration Sol.Std.std.ABIElement.id)).application uintUnit) ptr,
+        .word off]) h
+      (.ok (.product (uintValue (wordAt h.evm (ptr.val + off.val))) .unit)) h.evm := by
+  have pair (cells : List Cell) : CallOutcome (invokeBody p (UintUnitDecode.body p) UintUnitDecode.evidence
+      [decoderValue UintUnitDecode.type ptr, .word off]) ⟨cells, h.evm⟩
+      (.ok (.product (uintValue (wordAt h.evm (ptr.val + off.val))) .unit)) h.evm :=
+    UintUnitDecode.model ext ptr off ⟨cells, h.evm⟩ bound
+  solcore_run UintUnitElem [decoder_constructed]
+
+-- The length at the `Ty.unit` spelling.
+example (ptr : Word) (h : Heap) (lenIn : ptr.val + 32 ≤ (Evm.calldatasize h.evm).val) :
+    CallOutcome (invokeBody p (UintUnitCalldataArray.Length.body p) []
+      [calldataArray uintUnit ptr]) h (.ok (uintValue (Evm.calldataload ptr h.evm))) h.evm :=
+  UintUnitCalldataArray.Length.law ext ptr h lenIn
 
 end Solcore.Prove.StdProofsTest.TCalldataArrays
