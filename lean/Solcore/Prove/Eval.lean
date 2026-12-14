@@ -9,6 +9,7 @@ import Solcore.Prove.Eval.Expression
 import Solcore.Prove.Eval.Statement
 import Solcore.Prove.Eval.Evaluator
 import Solcore.Prove.Eval.Soundness
+import Solcore.Prove.Eval.Labels
 
 /-!
 # The evaluator of the source semantics

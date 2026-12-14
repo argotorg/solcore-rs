@@ -2,9 +2,9 @@ import Solcore.Prove.Tactic.Prepare.Forms
 
 /-! `solcore_prepare`'s check that a match arm's integer literal has a value at its type
 (`literalFacts` with `required`), on hand-built data. No loaded document reaches it:
-`Load/Body.lean`'s `readPattern` refuses a literal pattern that carries evidence ("a literal
-pattern at a type that is not builtin"), and `literalRow` refuses one without evidence at a type
-other than `word` or `integer` ("a literal without evidence at a type that is neither word nor
+`Load/Body.lean`'s `readPattern` reads a literal pattern that carries evidence as a label, whose
+leaves are at `word` or `integer`, and `literalRow` refuses one without evidence at a type other
+than `word` or `integer` ("a literal without evidence at a type that is neither word nor
 integer"), where every literal has a value. Here the literal `1` is resolved at `bool`, whose
 `Int` requirement holds by an assumption, so the evidence fact is proved and the value check
 alone fails. -/

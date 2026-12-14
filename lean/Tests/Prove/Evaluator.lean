@@ -1,4 +1,5 @@
 import Solcore.Prove.Load.PreludeDocument
+import Solcore.Prove.Load.Labels
 import Solcore.Prove.Load.Lookup
 import Solcore.Prove.Tactic.Outcome
 
@@ -73,12 +74,12 @@ private def hex (data : Evm.Bytes) : String :=
 
 private def load (std main : Json) : Except String (Load.Library × Program) := do
   let pre ← readD Load.readPrelude
-  let std ← readD (Load.readLibrary (some pre) std)
+  let std ← readD (Load.readLibraryWithLabels (own pre) (some pre) std)
   whole std
   let depends ← main.getObjValAs? (List Json) "depends"
   let base := if depends.isEmpty then pre else std
-  let lib ← readD (Load.readLibrary (some base) main)
   let baseProgram := if depends.isEmpty then own pre else (own pre).extend (own std)
+  let lib ← readD (Load.readLibraryWithLabels baseProgram (some base) main)
   return (lib, baseProgram.extend (own lib))
 
 private def runtime (lib : Load.Library) (p : Program) (contract : String) : Except String (EvalM Value) := do

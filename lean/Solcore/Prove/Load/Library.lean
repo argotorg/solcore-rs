@@ -89,6 +89,10 @@ def NamedEntries.identity (e : NamedEntries) : LibraryIdentity := ⟨e.name, e.h
 structure Library extends NamedEntries where
   catalog : Catalog
   dependency : Option LibraryIdentity := none
+  /-- The labels whose values the reading did not have: their bodies are left out. -/
+  labelRequests : Array LabelRequest := #[]
+  /-- The labels of the loaded bodies, each under its body's name. -/
+  labelUses : Array (String × LabelUse) := #[]
 
 /-- The nesting a reading follows unless told otherwise; no document comes near it. -/
 def defaultFuel : Nat := 100000
@@ -152,7 +156,8 @@ private def demandArities : Nat → Json → List Nat → List Nat
 /-- Read a document. `base` is the library it is loaded on, already read: the one it depends
 on, or the prelude for a document that depends on nothing. With none, a document that
 depends on nothing is read alone, and what the prelude would give it is left out. -/
-def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel) (profile : SourceProfile := .compiler) :
+def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel) (profile : SourceProfile := .compiler)
+    (labels : Std.HashMap String (Except String SourceSemantics.Dynamic.Value) := {}) :
     D Library := do
   let format ← stringField json "format"
   unless format = "solcore.sail/1" do
@@ -379,6 +384,8 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
   -- Bodies.
   let mut definitions : Array (String × FunctionDefinition) := #[]
   let mut methods : Array (String × MethodDefinition) := #[]
+  let mut labelRequests : Array LabelRequest := #[]
+  let mut labelUses : Array (String × LabelUse) := #[]
   let mut origins := {}
   for function in functions do
     let documentName ← stringField function "name"
@@ -405,12 +412,20 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
           let head ← readFunctionHead catalog owner fuel function
           if let some op := stringIntrinsics[documentName]? then
             if (field? function "body").isNone then
-              return ← stringIntrinsicBody catalog owner head fuel op
-          readBodyWithPositions catalog owner head fuel (← listField function "body") profile
+              let (body, ends) ← stringIntrinsicBody catalog owner head fuel op
+              return (body, ends, ({} : BodyLabels))
+          readBodyWithLabels catalog owner head fuel (← listField function "body") profile labels
         match inDefinition functionName read with
-        | .ok (body, ends) =>
+        | .ok (body, ends, found) =>
+          if !found.requests.isEmpty then
+            labelRequests := labelRequests ++ found.requests
+            leftOut := leftOut.push { name := functionName, what := "body", reason := pendingLabelReason }
+            pure none
+          else
             match validateBody body with
-            | .ok () => pure (some (body, ends))
+            | .ok () =>
+                labelUses := labelUses ++ found.uses.map (functionName, ·)
+                pure (some (body, ends))
             | .error reason =>
                 leftOut := leftOut.push { name := functionName, what := "body", reason }
                 pure none
@@ -445,7 +460,9 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
     methods
     origins
     contracts := contractTable
-    leftOut }
+    leftOut
+    labelRequests
+    labelUses }
 
 namespace Library
 

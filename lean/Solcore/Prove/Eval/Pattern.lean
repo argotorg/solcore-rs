@@ -96,6 +96,8 @@ def rootArity? (context : SourceSemantics.Context) :
   | .wildcard _ _, .wildcard => some 0
   | .integerLiteral _ literal, .integerLiteral source _ =>
       if literal.value = source then some 0 else none
+  | .integerLiteral _ literal, .integerLiteralVia source _ _ =>
+      if literal.value = source then some 0 else none
   | .binder _ name, .binder binder => if binder.name = name then some 0 else none
   | .binder _ name, .boolLiteral value =>
       if name = boolPatternSpelling value then some 0 else none
@@ -117,11 +119,16 @@ theorem rootArity?_sound {context : SourceSemantics.Context} :
       exact .wildcard
   | .integerLiteral _ literal, resolution, _, found => by
       cases resolution <;> simp only [rootArity?, reduceCtorEq] at found
-      split at found
-      · next same =>
-          cases found
-          exact .integerLiteral same
-      · cases found
+      · split at found
+        · next same =>
+            cases found
+            exact .integerLiteral same
+        · cases found
+      · split at found
+        · next same =>
+            cases found
+            exact .integerLiteralVia same
+        · cases found
   | .binder _ name, resolution, _, found => by
       cases resolution <;> simp only [rootArity?, reduceCtorEq] at found
       · split at found

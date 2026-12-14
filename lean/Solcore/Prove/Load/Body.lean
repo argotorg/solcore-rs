@@ -140,6 +140,28 @@ structure BodyContext where
   /-- The fuel of a type's or of evidence's reading. -/
   fuel : Nat
   profile : SourceProfile := .compiler
+  /-- The values of the labels evaluated so far, by their pattern's document text, or why a label
+  has none. -/
+  labels : Std.HashMap String (Except String SourceSemantics.Dynamic.Value) := {}
+
+/-- A literal pattern at a program's type, as the loader asks for its label's value: its
+`fromInteger` at `type` on `spelling`, selected with `evidence` in a body of `owner`. -/
+structure LabelRequest where
+  key : String
+  owner : Resolved.DeclarationId
+  spelling : String
+  type : Ty
+  literal : IntegerLiteralResolution
+  evidence : PredicateEvidence
+
+/-- A label read with its value's pattern. -/
+structure LabelUse extends LabelRequest where
+  pattern : List MatchPatternInstruction
+
+/-- The labels of a body: those that wait for a value, and those read with one. -/
+structure BodyLabels where
+  requests : Array LabelRequest := #[]
+  uses : Array LabelUse := #[]
 
 structure BodyState where
   nodes : Array Node := #[]
@@ -155,6 +177,7 @@ structure BodyState where
   locals : Nat := 0
   /-- The number of `match` statements met. -/
   matchCount : Nat := 0
+  labels : BodyLabels := {}
 
 abbrev B := StateT BodyState D
 
@@ -341,6 +364,60 @@ def constructorPattern (constructor : ProgramDataConstructorSignature)
     instructions := .constructor instantiation arguments.length :: instructions
     requirements := arguments.flatMap (·.requirements) }
 
+/-- A label's requirement: the one row of its selection's context (`Dynamic.labelContext`), not a
+row of its body's ledger. -/
+def labelRequirement : RequirementId := ⟨0⟩
+
+/-- The structural pattern of a label's value at `type`: instructions that match exactly the value,
+and the ledger rows of its word and integer leaves. -/
+def valuePattern (context : BodyContext) :
+    Nat → Ty → SourceSemantics.Dynamic.Value → B (List MatchPatternInstruction × List RequirementId)
+  | 0, _, _ => refuse "its value is nested too deep"
+  | fuel + 1, type, value => do
+      let leaf (spelling : String) (rawValue : Nat) :
+          B (List MatchPatternInstruction × List RequirementId) := do
+        let requirement ← literalRow context type none
+        pure ([.integerLiteral (.decimal spelling) { rawValue, targetType := type, requirement }],
+          [requirement])
+      match value with
+      | .word word =>
+          if type = Ty.word then leaf (toString word.val) word.val
+          else refuse "its value has a word at a type that is not word"
+      | .integer integer =>
+          if type = Ty.integer then leaf (toString integer) integer.natAbs
+          else refuse "its value has an integer at a type that is not integer"
+      | .bool value =>
+          if type = Ty.bool then pure ([.boolLiteral value], [])
+          else refuse "its value has a bool at a type that is not bool"
+      | .unit =>
+          if type = Ty.unit then pure ([.tuple 0], [])
+          else refuse "its value has a unit at a type that is not unit"
+      | .product left right =>
+          match type with
+          | .product leftType rightType => do
+              let (leftPattern, leftRows) ← valuePattern context fuel leftType left
+              let (rightPattern, rightRows) ← valuePattern context fuel rightType right
+              pure (.tuple 2 :: leftPattern ++ rightPattern, leftRows ++ rightRows)
+          | _ => refuse "its value has a pair at a type that is not a pair"
+      | .constructed instantiation arguments => do
+          unless instantiation.resultType = type ∧
+              arguments.length = instantiation.payloadTypes.length do
+            refuse "its value is a constructor at another type"
+          let children ← (instantiation.payloadTypes.zip arguments).mapM fun (field, argument) =>
+            valuePattern context fuel field argument
+          pure (.constructor instantiation arguments.length :: children.flatMap (·.1),
+            children.flatMap (·.2))
+      | _ => refuse "its value is no pattern value: no constructor, pair, word, integer or bool"
+
+/-- How a label is named in a refusal: its spelling and its type's name in the document. -/
+def labelName (json : Json) (spelling : String) : String :=
+  let type := (field? json "ty").getD Json.null
+  let name := ((field? type "adt").bind fun name => name.getStr?.toOption).getD type.compress
+  s!"the label {spelling} at {name}"
+
+/-- Why a body with a label waits: the label has no value yet. -/
+def pendingLabelReason : String := "a literal pattern at a program's type waits for its label's value"
+
 def readPattern (context : BodyContext) : Nat → Json → B PatternParts
   | 0, _ => bad "a pattern is nested too deep"
   | fuel + 1, json => do
@@ -363,10 +440,38 @@ def readPattern (context : BodyContext) : Nat → Json → B PatternParts
             instructions := [.binder binder]
             requirements := [] }
       | "lit" =>
-          if (field? json "via").isSome then
-            refuse "a literal pattern at a type that is not builtin"
           let spelling ← stringField json "int"
           let rawValue ← literalValue spelling
+          if let some via := field? json "via" then
+            let name := labelName json spelling
+            if (field? via "given").isSome then
+              refuse s!"{name}: its type is a type parameter, so it is no compile-time constant"
+            let predicate := ProgramSignatures.builtinIntPredicate type
+            let (goal, evidence) ← readRowEvidence context.catalog context.variables
+              context.assumptions context.fuel via
+            unless goal = predicate do
+              bad s!"{name}: its evidence does not prove the builtin Int at its type"
+            let literal : IntegerLiteralResolution :=
+              { rawValue, targetType := type, requirement := labelRequirement }
+            let request : LabelRequest :=
+              { key := json.compress, owner := context.owner, spelling, type, literal, evidence }
+            let (pattern, requirements) ← match context.labels[request.key]? with
+              | none =>
+                  modify fun state => { state with labels.requests := state.labels.requests.push request }
+                  pure ([], [])
+              | some (.error reason) => refuse s!"{name}: {reason}"
+              | some (.ok value) =>
+                  tryCatch (valuePattern context fuel type value) fun
+                    | .form reason => refuse s!"{name}: {reason}"
+                    | error => throw error
+            modify fun state =>
+              { state with labels.uses := state.labels.uses.push { request with pattern } }
+            return {
+              source := .integerLiteral emptySpan ⟨emptySpan, .decimal spelling⟩
+              type
+              resolution := .integerLiteralVia (.decimal spelling) literal pattern
+              instructions := pattern
+              requirements }
           let requirement ← literalRow context type none
           let resolution : IntegerLiteralResolution := { rawValue, targetType := type, requirement }
           pure {
@@ -880,8 +985,9 @@ def numberHiddenScrutinees (first : Nat) : Node → Node
   | node => node
 
 private def buildBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
-    (fuel : Nat) (roots : BodyContext → B (List StatementId)) (profile : SourceProfile := .compiler) :
-    D (BodyDefinition × Array Nat) := do
+    (fuel : Nat) (roots : BodyContext → B (List StatementId)) (profile : SourceProfile := .compiler)
+    (labels : Std.HashMap String (Except String SourceSemantics.Dynamic.Value) := {}) :
+    D (BodyDefinition × Array Nat × BodyLabels) := do
   let context : BodyContext := {
     catalog
     owner
@@ -889,7 +995,7 @@ private def buildBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head
     returnType := head.returnType
     variables := variablesOf owner head.typeParameters
     assumptions := head.predicates.toArray
-    fuel, profile }
+    fuel, profile, labels }
   let inputs : List TypedBinder :=
     (head.parameters.zip (List.range head.parameters.length)).map fun (parameter, index) => {
       id := ⟨owner, index⟩
@@ -912,17 +1018,27 @@ private def buildBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head
       owner
       inputs
       roots := roots.map .statement
-      nodes := state.nodes.toList.map (numberHiddenScrutinees first) } }, state.statementEnds)
+      nodes := state.nodes.toList.map (numberHiddenScrutinees first) } }, state.statementEnds,
+    state.labels)
+
+/-- The body of a function with the head `head`, owned by the function itself or its impl, with
+its labels: `labels` holds the values known so far. -/
+def readBodyWithLabels (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
+    (fuel : Nat) (statements : List Json) (profile : SourceProfile := .compiler)
+    (labels : Std.HashMap String (Except String SourceSemantics.Dynamic.Value) := {}) :
+    D (BodyDefinition × Array Nat × BodyLabels) :=
+  buildBody catalog owner head fuel (fun context => readStatements context fuel statements true)
+    profile labels
 
 /-- The body of a function with the head `head`, owned by the function itself or its impl. -/
 def readBodyWithPositions (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
     (fuel : Nat) (statements : List Json) (profile : SourceProfile := .compiler) : D (BodyDefinition × Array Nat) :=
-  buildBody catalog owner head fuel (fun context => readStatements context fuel statements true) profile
+  (fun (body, ends, _) => (body, ends)) <$> readBodyWithLabels catalog owner head fuel statements profile
 
 /-- An ordinary definition for a checked bodyless std marker, using its declared binders. -/
 def stringIntrinsicBody (catalog : Catalog) (owner : Resolved.DeclarationId) (head : FunctionHead)
     (fuel : Nat) (op : StringPrim) : D (BodyDefinition × Array Nat) :=
-  buildBody catalog owner head fuel fun context => do
+  (fun (body, ends, _) => (body, ends)) <$> buildBody catalog owner head fuel fun context => do
     let root ← reserve context
     let prim ← reserve context
     let arguments ← head.parameters.zipIdx.mapM fun (parameter, index) => do

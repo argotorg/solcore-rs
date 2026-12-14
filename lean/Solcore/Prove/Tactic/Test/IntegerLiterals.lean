@@ -7,8 +7,8 @@ import Solcore.Prove.Tactic.Test.Library
 literals are at `int8`, a type with an `Int` impl: the loader reads each as `fromIntegerLiteral`,
 which runs `int8`'s `fromInteger` on the literal's integer. `seven` and `tooBig` run by one
 `solcore_run` on their prepared facts, through `Library`'s laws of `int8`'s `fromInteger`: `7` is
-in range, `200` reverts. `isOne` matches against the literal `1` at `int8`, a pattern the loader
-still leaves out. The rest have 3, 5, 10, 64 hexadecimal and 78 decimal digits, at `word`,
+in range, `200` reverts. `isOne` matches against the literal `1` at `int8`, a label: the loader reads
+it as the pattern of `int8`'s `fromInteger(1)`. The rest have 3, 5, 10, 64 hexadecimal and 78 decimal digits, at `word`,
 `integer` and `int8`: each value fact has a numeral on its right side, whatever the digit count.
 The negative ones, `-32768` at `integer` and `-100` and `-200` at `int8`, load with their spelling
 and run as the positive ones do. `constantWord` has no parameter and no callee, so its run
@@ -184,9 +184,7 @@ run_meta do
 example : integerLiteralValue? hexLiteral hexResolution = some (.word (Word.ofNatModulo
     115792089237316195423570985008687907853269984665640564039457584007913129639935)) := hexValue
 
-/--
-info: body literals:literal.isOne: a literal pattern at a type that is not builtin
--/
+/-- info: nothing is left out -/
 #guard_msgs in
 #solcore_left_out Sol.TestLiteral
 

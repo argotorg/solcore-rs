@@ -32,12 +32,12 @@ def labelHeap : Heap := { cells := [], evm := {} }
 def definitionContext (program : Program) (body : BodyDefinition) : Context :=
   declarationContext program.signatures body.owner [] [] body.solvedRequirements
 
-/-- The context a label's `fromInteger` is selected in: the program's catalog, no assumption and
-one row, the label's `Int` requirement, solved by `evidence`. A label is closed: it takes no
-evidence from its body. -/
-def labelContext (program : Program) (body : BodyDefinition) (literal : IntegerLiteralResolution)
-    (evidence : PredicateEvidence) : Context :=
-  declarationContext program.signatures body.owner [] []
+/-- The context a label's `fromInteger` is selected in, in a body of `owner`: the program's
+catalog, no assumption and one row, the label's `Int` requirement, solved by `evidence`. A label is
+closed: it takes no evidence from its body, and its requirement names this row only. -/
+def labelContext (program : Program) (owner : Resolved.DeclarationId)
+    (literal : IntegerLiteralResolution) (evidence : PredicateEvidence) : Context :=
+  declarationContext program.signatures owner [] []
     [{ id := literal.requirement, predicate := literal.predicate, evidence }]
 
 /-- An instruction of a label's pattern: no wildcard and no binder, so the pattern matches only
@@ -57,7 +57,7 @@ def LiteralLabelEvaluates (program : Program) (body : BodyDefinition) (type : Ty
     literal.targetType = type ∧
     SignedLiteralDenotes source literal.rawValue integer ∧
     ¬ literal.targetType.IntegerLiteralCarrier ∧
-    FromIntegerMethodSelected program (labelContext program body literal evidence) []
+    FromIntegerMethodSelected program (labelContext program body.owner literal evidence) []
       literal.requirement literal.targetType bodyInstance calleeEvidence ∧
     BodyInvokes program bodyInstance calleeEvidence labelHeap [.integer integer] value after ∧
     PatternInstructionMatches (definitionContext program body) value pattern [] [] ∧

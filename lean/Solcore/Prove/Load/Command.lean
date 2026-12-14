@@ -1,6 +1,7 @@
 import Lean
 import Solcore.Prove.Load.PreludeDocument
 import Solcore.Prove.Load.Fragment
+import Solcore.Prove.Load.Labels
 import Solcore.Prove.Load.QuoteSyntax
 
 /-!
@@ -262,6 +263,9 @@ structure Loaded where
   ids : Array (Name × Name)
   /-- Source root or document directory for diagnostics. -/
   documentDir : Option System.FilePath := none
+  /-- The document it was read from, which a later document's labels read again for its bodies
+  (`programOf`). -/
+  documentPath : Option System.FilePath := none
 
 initialize libraries : SimplePersistentEnvExtension Loaded (Array Loaded) ←
   registerSimplePersistentEnvExtension {
@@ -508,24 +512,59 @@ def addFragment (namespaceName : Name) (fragment : Fragment) (base : Option Load
 /-- Common entry point for program producers. The optional catalog is carried only for
 subsequent SAIL reads. Diagnostic roots and origins do not enter the proof-facing nodes. -/
 def publish (id : Ident) (fragment : Fragment) (base : Option Loaded)
-    (directory : Option System.FilePath := none) (sailCatalog : Option Catalog := none) :
+    (directory : Option System.FilePath := none) (sailCatalog : Option Catalog := none)
+    (documentPath : Option System.FilePath := none) :
     CommandElabM Unit := do
   let namespaceName := (← getCurrNamespace) ++ id.getId
   let entry ← liftTermElabM (addFragment namespaceName fragment base)
-  modifyEnv (libraries.addEntry · { entry with documentDir := directory, sailCatalog })
+  modifyEnv (libraries.addEntry · { entry with documentDir := directory, sailCatalog, documentPath })
 
 def register (id : Ident) (library : Library) (base : Option Loaded)
-    (documentDir : Option System.FilePath := none) : CommandElabM Unit :=
-  publish id (.ofLibrary library) base documentDir (some library.catalog)
+    (documentDir : Option System.FilePath := none) (documentPath : Option System.FilePath := none) :
+    CommandElabM Unit :=
+  publish id (.ofLibrary library) base documentDir (some library.catalog) documentPath
 
 /-- The checked document and the imported library it extends. -/
 structure Document where
   library : Library
   base : Loaded
   directory : Option System.FilePath
+  path : Option System.FilePath := none
 
 def Document.register (doc : Document) (id : Ident) : CommandElabM Unit :=
-  Load.register id doc.library (some doc.base) doc.directory
+  Load.register id doc.library (some doc.base) doc.directory doc.path
+
+/-- The executable program of a loaded library, for its labels to run on: the registry keeps no
+bodies, so each library under it, the lowest first, and then itself, is read again from its
+document, and checked to be the reading registered. -/
+def programOf (base : Loaded) : CommandElabM SourceSemantics.Program := do
+  let state := libraries.getState (← getEnv)
+  let mut program : SourceSemantics.Program := ⟨⟨[], [], [], [], [], []⟩, [], []⟩
+  let mut lower : Option Library := none
+  for name in base.under.push base.namespaceName do
+    let some entry := state.find? fun loaded =>
+        loaded.namespaceName == name && loaded.sailCatalog.isSome
+      | throwError "library {name} under {base.namespaceName} is no SAIL reading"
+    let read {α : Type} (result : D α) : CommandElabM α :=
+      match result with
+      | .ok value => pure value
+      | .error (.bad message) | .error (.form message) =>
+          throwError "library {entry.library.name}, read again for a label: {message}"
+    let library ← if entry.library.name == preludeName then read readPrelude else
+      let some path := entry.documentPath
+        | throwError "library {entry.library.name} has no document to read again for a label"
+      let text ← IO.FS.readFile path
+      let json ← match Json.parse text with
+        | .ok json => pure json
+        | .error error => throwError "{path}: {error}"
+      read (readLibraryWithLabels program lower json)
+    unless library.hash == entry.library.hash &&
+        library.definitions.map Prod.fst == entry.definitions &&
+        library.methods.map Prod.fst == entry.methods do
+      throwError "library {entry.library.name}'s document differs from its loading"
+    program := program.extend library.ownProgram
+    lower := some library
+  return program
 
 /-- Read the document and check the format, stated hash and imported dependency. -/
 def readDocument (path hash : TSyntax `str) : CommandElabM Document := do
@@ -571,7 +610,10 @@ def readDocument (path hash : TSyntax `str) : CommandElabM Document := do
     | _ => fail s!"it depends on {depends.length} libraries; only one dependency loads yet"
   let some catalog := base.sailCatalog | fail s!"library {base.library.name} has no SAIL resolver catalog"
   let lower : Library := { base.library with catalog, dependency := base.dependency }
-  return ⟨← ofD (readLibrary (some lower) json), base, (directory / path.getString).parent⟩
+  let first ← ofD (readLibrary (some lower) json)
+  let library ← if first.labelRequests.isEmpty then pure first else
+    ofD (resolveLabels (← programOf base) (some lower) json first)
+  return ⟨library, base, (directory / path.getString).parent, some (directory / path.getString)⟩
 
 def load (id : Ident) (path hash : TSyntax `str) : CommandElabM Unit := do
   (← readDocument path hash).register id
