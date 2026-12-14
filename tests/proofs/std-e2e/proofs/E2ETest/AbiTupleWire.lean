@@ -7,7 +7,8 @@ the methods that add the words of their arguments, tuples matched, with `strlen`
 returns `(7, 9)`, and `twoResults` and `oneResult`, which return `(7, "hi")` with the string built
 from a literal (`staticResult` and `oneResult` in a `TupleValue`). `arr` indexes a calldata array of
 `(uint256, memory<string>)`: an element decodes into memory (`arr_call`), an index past the end panics
-with `0x32` (`arr_call_reverts`). `arrayNested` has no laws yet. Wire's entry: a miss reverts exactly, and every
+with `0x32` (`arr_call_reverts`); `arrayNested` reads the first element of an array of
+`((uint256, memory<string>), uint256)`, whose head is a nested tuple behind its own offset. Wire's entry: a miss reverts exactly, and every
 method and the default fallback reject payment. The five rows with a string argument (`flat`, `g`,
 `aliasArg`, `mid`, `nested`) return their sums from canonical calldata (`flat_entry` to
 `nested_entry`), the string's bytes in memory where decoding puts them; `arr` returns from canonical
@@ -32,6 +33,7 @@ solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["staticResult"] as StaticR
 solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["twoResults"] as TwoResults
 solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["oneResult"] as OneResult
 solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["arr"] as Arr
+solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["arrayNested"] as ArrayNested
 solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "f" using F as FAdapter
 solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "staticResult" using StaticResult as StaticAdapter
 solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "oneResult" using OneResult as OneAdapter
@@ -62,6 +64,11 @@ attribute [solcore_entry_premise] entryMemory_freePtr
 /-- `arr`'s elements as `ABI/Canonical`'s arguments: each `(n, bs)` a dynamic tuple. -/
 noncomputable abbrev arrElems (xs : List (Word × Evm.Bytes)) : List Arg :=
   xs.map fun x => .pair (.uint x.1) (.bytesLike (.constructor (.builtin .string)) x.2)
+
+/-- `arrayNested`'s elements: each `((n, bs), z)` a dynamic tuple whose head `(n, bs)` is a nested
+tuple behind its own offset. -/
+noncomputable abbrev nestedElems (xs : List ((Word × Evm.Bytes) × Word)) : List Arg :=
+  xs.map fun x => .pair (.tuple (.pair (.uint x.1.1) (.bytesLike (.constructor (.builtin .string)) x.1.2))) (.uint x.2)
 
 /-- The length word of the string at `b`. -/
 abbrev lenAt (s : Evm.State) (b : Word) : Word := Evm.readWord s.memory b.val
@@ -441,6 +448,96 @@ theorem arr_reverts (xs : List (Word × Evm.Bytes)) (ptr i : Word) (s : Evm.Stat
     ⟨cells, h.evm⟩ lenIn outside
   solcore_run Arr [uint_constructed]
 
+
+/-- `arrayNested(x)` with `x` the calldata array of `xs` at `ptr` and `xs[0] = ((n, bs), z)`: the first
+element's string is copied to the free pointer, and `arrayNested` returns `n + len(bs) + z`. -/
+theorem arrayNested_call (xs : List ((Word × Evm.Bytes) × Word)) (ptr n z : Word) (bs : Evm.Bytes) (h : Heap)
+    (arr : ArrayAt h.evm.call.calldata ptr (Arg.offsets (nestedElems xs)) (Arg.tails (nestedElems xs)))
+    (e : xs[0]? = some ((n, bs), z)) (above : 96 ≤ (freePtr h.evm).val)
+    (room : (freePtr h.evm).val + (32 + 32 * Evm.StringMemory.slots bs) < wordModulus)
+    (ok1 : AddFits n (Word.ofNatModulo bs.length)) (ok2 : AddFits (n.add (Word.ofNatModulo bs.length)) z) :
+    CallOutcome (applyFunction p ArrayNested.instantiation [] [calldataArray nestedTy ptr]) h
+      (.ok (uintValue ((n.add (Word.ofNatModulo bs.length)).add z)))
+      (grow (CdUintStringUintElement.read h.evm (ptr.add (Word.ofNatModulo 32))
+        ((Word.ofIntModulo 0).mul (Word.ofNatModulo 32))).2 ((freePtr h.evm).val + 32)) := by
+  have get : (nestedElems xs)[(Word.ofIntModulo 0 : Word).val]? =
+      some (.pair (.tuple (.pair (.uint n) (.bytesLike (.constructor (.builtin .string)) bs))) (.uint z)) := by
+    rw [show (Word.ofIntModulo 0 : Word).val = 0 from rfl]
+    simp [nestedElems, e]
+  obtain ⟨-, lenIn, fits, elems⟩ := arr.facts
+  have inside := arr.inside get
+  have c : Canon CdUintStringUintElement.read CdUintStringUintElement.fits
+      (.tuple (.pair (.tuple (.pair (.uint n) (.bytesLike (.constructor (.builtin .string)) bs))) (.uint z))) :=
+    canon_tuple (canon_pair (canon_tuple (canon_pair (canon_uint n) (canon_bytesLike _ bs) (by first | rfl | decide)))
+      (canon_uint z) (by first | rfl | decide))
+  obtain ⟨efits, rd, holds⟩ := canon_element_nested arr get c above room
+  have look (cells : List Cell) := @UintStringUintCalldata.Lookup.reads p (by solcore_extension) ptr
+    (Word.ofIntModulo 0) ⟨cells, h.evm⟩ lenIn inside fits elems efits
+  have w : CdUintStringUintElementAttribs.width = Word.ofNatModulo 32 := rfl
+  simp only [w, rd] at look
+  have len : lenAt (CdUintStringUintElement.read h.evm (ptr.add (Word.ofNatModulo 32))
+      ((Word.ofIntModulo 0).mul (Word.ofNatModulo 32))).2 (freePtr h.evm) = Word.ofNatModulo bs.length := holds.1
+  have room' : (freePtr h.evm).val + 32 ≤ wordModulus := by omega
+  rw [← len] at ok1 ok2 ⊢
+  solcore_run ArrayNested [StdLaws.checkedResult, checkedState, uint_constructed, room', ok1, ok2]
+
+theorem arrayNested_returns (xs : List ((Word × Evm.Bytes) × Word)) (ptr n z : Word) (bs : Evm.Bytes)
+    (s : Evm.State)
+    (arr : ArrayAt s.call.calldata ptr (Arg.offsets (nestedElems xs)) (Arg.tails (nestedElems xs)))
+    (e : xs[0]? = some ((n, bs), z)) (above : 96 ≤ (freePtr s).val)
+    (room : (freePtr s).val + (32 + 32 * Evm.StringMemory.slots bs) < wordModulus)
+    (ok1 : AddFits n (Word.ofNatModulo bs.length)) (ok2 : AddFits (n.add (Word.ofNatModulo bs.length)) z) :
+    Returns p (ArrayNested.body p) [] [calldataArray nestedTy ptr] s
+      (uintValue ((n.add (Word.ofNatModulo bs.length)).add z))
+      (grow (CdUintStringUintElement.read s (ptr.add (Word.ofNatModulo 32))
+        ((Word.ofIntModulo 0).mul (Word.ofNatModulo 32))).2 ((freePtr s).val + 32)) := by
+  apply returns_of_outcome
+  intro h start
+  subst s
+  have get : (nestedElems xs)[(Word.ofIntModulo 0 : Word).val]? =
+      some (.pair (.tuple (.pair (.uint n) (.bytesLike (.constructor (.builtin .string)) bs))) (.uint z)) := by
+    rw [show (Word.ofIntModulo 0 : Word).val = 0 from rfl]
+    simp [nestedElems, e]
+  obtain ⟨-, lenIn, fits, elems⟩ := arr.facts
+  have inside := arr.inside get
+  have c : Canon CdUintStringUintElement.read CdUintStringUintElement.fits
+      (.tuple (.pair (.tuple (.pair (.uint n) (.bytesLike (.constructor (.builtin .string)) bs))) (.uint z))) :=
+    canon_tuple (canon_pair (canon_tuple (canon_pair (canon_uint n) (canon_bytesLike _ bs) (by first | rfl | decide)))
+      (canon_uint z) (by first | rfl | decide))
+  obtain ⟨efits, rd, holds⟩ := canon_element_nested arr get c above room
+  have look (cells : List Cell) := @UintStringUintCalldata.Lookup.reads p (by solcore_extension) ptr
+    (Word.ofIntModulo 0) ⟨cells, h.evm⟩ lenIn inside fits elems efits
+  have w : CdUintStringUintElementAttribs.width = Word.ofNatModulo 32 := rfl
+  simp only [w, rd] at look
+  have len : lenAt (CdUintStringUintElement.read h.evm (ptr.add (Word.ofNatModulo 32))
+      ((Word.ofIntModulo 0).mul (Word.ofNatModulo 32))).2 (freePtr h.evm) = Word.ofNatModulo bs.length := holds.1
+  have room' : (freePtr h.evm).val + 32 ≤ wordModulus := by omega
+  rw [← len] at ok1 ok2 ⊢
+  solcore_run ArrayNested [StdLaws.checkedResult, checkedState, uint_constructed, room', ok1, ok2]
+
+/-- ... and an empty array panics with `0x32`, as std's `abiArrayGet` does. -/
+theorem arrayNested_call_reverts (ptr : Word) (h : Heap)
+    (arr : ArrayAt h.evm.call.calldata ptr (Arg.offsets (nestedElems [])) (Arg.tails (nestedElems []))) :
+    CallOutcome (applyFunction p ArrayNested.instantiation [] [calldataArray nestedTy ptr]) h
+      (.error (.fault (.halted (.revert (panicBytes boundsCode))))) (panicState boundsCode h.evm) := by
+  obtain ⟨-, lenIn, -, -⟩ := arr.facts
+  have outside := arr.outside (i := Word.ofIntModulo 0) (by simp [nestedElems])
+  have look (cells : List Cell) := @UintStringUintCalldata.Lookup.outside p (by solcore_extension) ptr
+    (Word.ofIntModulo 0) ⟨cells, h.evm⟩ lenIn outside
+  solcore_run ArrayNested [uint_constructed]
+
+theorem arrayNested_reverts (ptr : Word) (s : Evm.State)
+    (arr : ArrayAt s.call.calldata ptr (Arg.offsets (nestedElems [])) (Arg.tails (nestedElems []))) :
+    Reverts p (ArrayNested.body p) [] [calldataArray nestedTy ptr] s (panicBytes boundsCode) := by
+  apply reverts_of_found_fault
+  intro h start
+  subst s
+  obtain ⟨-, lenIn, -, -⟩ := arr.facts
+  have outside := arr.outside (i := Word.ofIntModulo 0) (by simp [nestedElems])
+  have look (cells : List Cell) := @UintStringUintCalldata.Lookup.outside p (by solcore_extension) ptr
+    (Word.ofIntModulo 0) ⟨cells, h.evm⟩ lenIn outside
+  solcore_run ArrayNested [uint_constructed]
+
 end
 
 section Entry
@@ -489,6 +586,13 @@ solcore_entry_frame arr_returns using arr_call
 solcore_entry Wire["arr"] using arr_returns as arr_entry
 solcore_entry_frame arr_reverts using arr_call_reverts
 solcore_entry Wire["arr"] using arr_reverts as arr_entry_bounds
+
+/-! `arrayNested`: as `arr`, at elements `((n, bs), z)` whose head `(n, bs)` is a nested tuple behind its
+own offset (Solidity's layout); an empty array panics with `0x32`. -/
+solcore_entry_frame arrayNested_returns using arrayNested_call
+solcore_entry Wire["arrayNested"] using arrayNested_returns as arrayNested_entry
+solcore_entry_frame arrayNested_reverts using arrayNested_call_reverts
+solcore_entry Wire["arrayNested"] using arrayNested_reverts as arrayNested_entry_bounds
 
 /-- A transaction calling `flat(a, s)` with no value, its calldata the canonical encoding of `a`
 and the string's bytes `bs`, returns `a + len(bs)` when it fits. -/
