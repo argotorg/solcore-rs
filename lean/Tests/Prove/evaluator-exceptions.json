@@ -488,24 +488,16 @@
   "integer-literal-patterns": {
     "leftOut": [
       {
-        "name": "main:main.small",
-        "reason": "a literal pattern at a type that is not builtin"
-      },
-      {
         "name": "main:main.impl#Int<Cents>.fromInteger",
         "reason": "the builtin function Int.fromInteger"
       },
       {
         "name": "main:main.price",
-        "reason": "a literal pattern at a type that is not builtin"
-      },
-      {
-        "name": "main:main.nested",
-        "reason": "a literal pattern at a type that is not builtin"
+        "reason": "the label 1 at main:main.Cents: no fromInteger of its type is selected"
       },
       {
         "name": "main:main.isZero",
-        "reason": "a literal pattern at a type that is not builtin"
+        "reason": "the label 0 at a type parameter: its value depends on the type argument, so it is no compile-time constant"
       }
     ],
     "unavailable": {
@@ -513,15 +505,9 @@
         1,
         2,
         3,
-        4,
-        5,
-        6,
         7,
         8,
-        9,
-        10,
-        11,
-        12
+        9
       ]
     }
   },
