@@ -1,4 +1,5 @@
 import StdProofs.ABI.Decode
+import StdProofs.ABI.Readers
 import Solcore.Prove.Project.Entry.Prepare
 
 /-! Pairs of decode nodes. Each node `D` states `D.read` and `D.reads` (`ABI/Decode`); a static node
@@ -7,9 +8,12 @@ address anywhere reverts. `solcore_abi_decode_static D` gives a static node's `r
 `reads` from its `model`.
 
 `solcore_abi_decode_pair A B using H as L` prepares the pair decoder at `A`'s and `B`'s types, where
-`H` is `A`'s `ABIAttribs` node (its head width places `B`), and proves `L.halves`: the pair decodes
-`A` at the head offset, then `B` past `A`'s head, from the state `A` leaves (`pairRead`). With two
-static halves `L` is static (`L.shape`, `L.model`); else `L.read` is `pairRead` of the halves'. -/
+`H` is `A`'s `ABIAttribs` node, and proves `L.halves`: the pair decodes its head through the element
+view (`ABIElement<A>`: std's default element decoder `L.Element`, `A`'s own read, or a pair head's
+element decoder given by `head E`) at the head offset, then `B` past the element's head width, from
+the state the head leaves (`pairRead`). With two static halves `L` is static (`L.shape`, `L.model`);
+else `L.read` is `pairRead` of the halves'. `solcore_abi_decode_element A as L` is std's default
+element decoder alone. -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command
@@ -188,11 +192,119 @@ value under its premise). -/
 macro "decode_never_fails " e:ident : tactic => `(tactic|
   exact absurd (congrArg (fun r : Decoded => r.1.toBool) $e) (fun k => Bool.noConfusion (k : true = false)))
 
-/-- Prepare the pair decoder at `A`'s and `B`'s types, where `H` is `A`'s `ABIAttribs` node (its head
-width places `B`): `L.halves`, its outcome from the halves' (`pairRead`); with two static halves,
-`L.shape` and `L.model`, else `L.read` and `L.fits` are the halves'. -/
-elab "solcore_abi_decode_pair " a:ident b:ident " using " head:ident " as " label:ident : command => do
-  let tyA := field a `type
+/-- The decode node's proof: split on whether the content reads, then run with the child's law. -/
+def decodeProof (label : Ident) (shape : Term) (facts : Array Term) : CommandElabM (TSyntax `tactic) := do
+  let terms : Array Term := #[← `(decoderValue), ← `(decodedResult), ← `(decodedState)] ++ facts
+  let all ← terms.mapM fun t => `(Lean.Parser.Tactic.simpLemma| $t:term)
+  `(tactic| (
+    dsimp only
+    dsimp only at inner
+    simp only [decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at inner
+    have rd (cells : List Cell) := $(field label `GetReader.law) ext ptr ⟨cells, h.evm⟩
+    simp only [decoderValue, $(field label `type):ident, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany,
+      List.foldl_cons, List.foldl_nil, id] at rd
+    cases r : ($shape).read h.evm (ptr.val + off.val) with
+    | none =>
+      simp only [r, decodedResult, decodedState, Option.isSome, Bool.false_eq_true, if_false, Option.map] at inner ⊢
+      solcore_run $label:ident [$all,*]
+    | some v =>
+      simp only [r, decodedResult, decodedState, Option.isSome, if_true, Option.map] at inner ⊢
+      solcore_run $label:ident [$all,*]))
+
+/-- `L.reads` of a node whose body decodes one child, `read` the child's outcome: `inner` is the
+child's `reads` there. Each case of the outcome runs the body with `facts`. -/
+def childReads (label : Ident) (read : Term) (facts : Array Term) : CommandElabM (TSyntax `tactic) := do
+  let all ← (#[← `(decoderValue)] ++ facts).mapM fun t => `(Lean.Parser.Tactic.simpLemma| $t:term)
+  `(tactic| (
+    show CallOutcome _ _ ($read).1 ($read).2
+    rcases e : $read with ⟨_ | x, t⟩
+    · first
+      | decode_never_fails e
+      | simp only [e] at inner
+        decoder_types
+        solcore_run $label:ident [$all,*]
+    · simp only [e] at inner
+      decoder_types
+      solcore_run $label:ident [$all,*]))
+
+/-- `L.read`, `L.fits` and `L.reads` of a node whose body decodes one child: `read` and `fits` are
+the node's, `setup` states `inner` and what the body needs, `childRead` the child's outcome. -/
+def readsLaw (label ty : Ident) (read fits : Term) (setup : TSyntax `tactic) (childRead : Term)
+    (facts : Array Term) (transparent : Bool := false) : CommandElabM Unit := do
+  if transparent then
+    elabCommand (← `(noncomputable abbrev $(field label `read) : DecodeRead := $read))
+    elabCommand (← `(abbrev $(field label `fits) : Evm.State → Word → Word → Prop := $fits))
+  else
+    elabCommand (← `(noncomputable def $(field label `read) : DecodeRead := $read))
+    elabCommand (← `(def $(field label `fits) : Evm.State → Word → Word → Prop := $fits))
+  let proof ← childReads label childRead facts
+  elabCommand (← `(@[solcore_law] theorem $(field label `reads) {p : Program} (ext : Sol.Std.program.Extends p)
+      (ptr off : Word) (h : Heap) (fits : $(field label `fits) h.evm ptr off) :
+      CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence) [decoderValue $ty ptr, .word off]) h
+        ($(field label `read) h.evm ptr off).1 ($(field label `read) h.evm ptr off).2 := by
+    $setup:tactic
+    $proof:tactic))
+
+/-- `L.model`, the law of a static decode node `L` of type `ty`: it returns `decodedResult` of its
+shape's read at `ptr + off`. The proof takes `inner` from the content's node `child`, then
+`setup`, then `decodeProof` with `facts`. -/
+def modelLaw (label child ty : Ident) (setup : TSyntax `tactic) (facts : Array Term) :
+    CommandElabM Unit := do
+  let shape ← `($(field label `shape))
+  let proof ← decodeProof label shape facts
+  elabCommand (← `(@[solcore_law] theorem $(field label `model) {p : Program} (ext : Sol.Std.program.Extends p)
+      (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + ($shape).width ≤ (Evm.calldatasize h.evm).val) :
+      let val := ($shape).read h.evm (ptr.val + off.val)
+      CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence) [decoderValue $ty ptr, .word off]) h
+        (decodedResult val) (decodedState val h.evm) := by
+    have inner (cells : List Cell) := $(field child `model) ext ptr off ⟨cells, h.evm⟩ bound
+    $setup:tactic
+    $proof:tactic))
+
+/-- std's default `ABIElement<t>` over `t`'s decode node `a`: `t`'s decoder at the element's reader,
+so its `read` and `fits` are `a`'s. -/
+elab "solcore_abi_decode_element " a:ident " as " label:ident : command => do
+  let ty := field label `type
+  let types ← `([$(field a `type), calldataReaderTy, $(field a `type)])
+  let children ← `([$(field a `member)])
+  elabCommand (← `(solcore_data $ty : TypeSystem.Ty := .nominal Sol.Std.std.ABIElement.id [$(field a `type)]))
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
+    implEvidence Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>».signature $types $children))
+  elabCommand (← `(solcore_abi_get_reader $ty as $(field label `GetReader)))
+  elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>».decode.definition
+    as $label at $types with evidenceDictionary $children))
+  if ← hasPart a `shape then
+    elabCommand (← `(abbrev $(field label `shape) := $(field a `shape)))
+    modelLaw label a ty (← `(tactic| skip)) #[]
+    elabCommand (← `(solcore_abi_decode_static $label))
+  else
+    readsLaw label ty (← `($(field a `read))) (← `($(field a `fits)))
+      (← `(tactic| (
+        have rd (cells : List Cell) := $(field label `GetReader.law) ext ptr ⟨cells, h.evm⟩
+        have inner (cells : List Cell) := $(field a `reads) ext ptr off ⟨cells, h.evm⟩ fits)))
+      (← `($(field a `read) h.evm ptr off)) #[] (transparent := true)
+
+/-- Prepare the pair decoder at `A`'s and `B`'s types. The pair reads its head through the element
+view: `L.Element`, std's default element decoder over `A` with `H` `A`'s `ABIAttribs` node, whose
+element node `L.Head` places `B`; or, with `head E`, the element decoder `E` of a pair `A`
+(`solcore_abi_decode_element_pair`) with `H` its `ABIElementAttribs` node. `L.halves` is its outcome
+from the head's and `B`'s (`pairRead`); with two static halves, `L.shape` and `L.model`, else
+`L.read` and `L.fits` are the halves'. -/
+syntax "solcore_abi_decode_pair " ident ident (&" head " ident)? " using " ident " as " ident : command
+
+elab_rules : command
+  | `(solcore_abi_decode_pair $a0:ident $b:ident $[head $e?]? using $head0:ident as $label:ident) => do
+  let (a, head) ← match e? with
+    | some e => pure (e, head0)
+    | none =>
+      let e := field label `Element
+      let hd := field label `Head
+      elabCommand (← `(solcore_abi_decode_element $a0 as $e))
+      abiElementNode hd (mkIdent `Sol.Std.std.«impl#ABIElementAttribs<ABIElement($0)>»)
+        (← `(TypeSystem.Ty.nominal Sol.Std.std.ABIElement.id [$(field head0 `type)]))
+        (← `([$(field head0 `type)])) (← `([$(field head0 `member)])) (← `($(field head0 `width))) none
+      pure (e, hd)
+  let tyA := field a0 `type
   let tyB := field b `type
   let ty := field label `type
   let width := field head `width

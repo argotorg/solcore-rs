@@ -16,8 +16,9 @@ An encode node `L` names: `L.Val`, the Lean values it encodes; `L.value`, their 
 `L.run x base offset tail s`, the new tail and the state after encoding `x` with its head at
 `base + offset` and its tail from `tail`; `L.fits`, the premise under which every write lands; and,
 from its attribs node, `L.type`, `L.attrs`, `L.width` and `L.static`. `L.law` states `encodeInto`'s
-outcome. The leaves are std's one-word encoders and `()`. A pair writes its left part, then its right
-part at the left's head width, threading the tail. An `ABITuple` of static content is its content in
+outcome. The leaves are std's one-word encoders and `()`. A pair writes its head through the element
+view (`ABIElementEncode<ABIElement<a>, a>`: std's default, the head's own encoder, or at a pair head
+its `ABITuple`), then its right part at the element's head width, threading the tail. An `ABITuple` of static content is its content in
 place; of dynamic content it writes the offset `tail - base` at its head and encodes the content at
 `tail`, whose own tail starts after the content's head. A `TupleValue` is its `ABITuple`. -/
 
@@ -60,37 +61,6 @@ elab "solcore_abi_encode_word " label:ident " from " attribs:ident " by " body:i
         (.ok (.word ($(field label `run) x base off tail h.evm).1)) ($(field label `run) x base off tail h.evm).2 :=
     $law ext _ base off (.word tail) h fits))
 
-/-- A pair of encode nodes over the pair's attribs node. -/
-elab "solcore_abi_encode_pair " a:ident b:ident " from " attribs:ident " as " label:ident : command => do
-  nodeAttrs label attribs
-  let types ← `([$(field a `type), $(field b `type)])
-  let children ← `([$(field a `attrs), $(field a `member), $(field b `member)])
-  elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIEncode<($0,$1)>».encodeInto.definition as $label
-    at $types with evidenceDictionary $children))
-  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
-    implEvidence Sol.Std.std.«impl#ABIEncode<($0,$1)>».signature $types $children))
-  elabCommand (← `(abbrev $(field label `Val) : Type := $(field a `Val) × $(field b `Val)))
-  elabCommand (← `(noncomputable def $(field label `value) (x : $(field label `Val)) : Value :=
-    .product ($(field a `value) x.1) ($(field b `value) x.2)))
-  elabCommand (← `(def $(field label `run) (x : $(field label `Val)) (base off tail : Word) (s : Evm.State) :
-      Word × Evm.State :=
-    let r := $(field a `run) x.1 base off tail s
-    $(field b `run) x.2 base (off.add $(field a `width)) r.1 r.2))
-  elabCommand (← `(def $(field label `fits) (x : $(field label `Val)) (base off tail : Word) (s : Evm.State) : Prop :=
-    $(field a `fits) x.1 base off tail s ∧
-      $(field b `fits) x.2 base (off.add $(field a `width)) ($(field a `run) x.1 base off tail s).1
-        ($(field a `run) x.1 base off tail s).2))
-  elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p)
-      (x : $(field label `Val)) (base off tail : Word) (h : Heap) (fits : $(field label `fits) x base off tail h.evm) :
-      CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence)
-        [$(field label `value) x, .word base, .word off, .word tail]) h
-        (.ok (.word ($(field label `run) x base off tail h.evm).1)) ($(field label `run) x base off tail h.evm).2 := by
-    obtain ⟨fa, fb⟩ := fits
-    have left (cells : List Cell) := $(field a `law) ext x.1 base off tail ⟨cells, h.evm⟩ fa
-    have right (cells : List Cell) := $(field b `law) ext x.2 base (off.add $(field a `width))
-      ($(field a `run) x.1 base off tail h.evm).1 ⟨cells, ($(field a `run) x.1 base off tail h.evm).2⟩ fb
-    solcore_run $label:ident [$(field label `value):ident, $(field label `run):ident]))
-
 /-- Whether node `a`'s `static` reduces to `true`; it is a closed `Bool` at each instance. -/
 private def staticOf (a : Ident) : CommandElabM Bool := liftTermElabM do
   let e ← Term.elabTerm (field a `static) (some (mkConst ``Bool))
@@ -99,6 +69,119 @@ private def staticOf (a : Ident) : CommandElabM Bool := liftTermElabM do
   if v.isConstOf ``Bool.true then pure true
   else if v.isConstOf ``Bool.false then pure false
   else throwError "the staticness of {a} does not reduce: {v}"
+
+/-- The fields an element encode node `L` (`ABIElementEncode<ABIElement<t>, t>`) shares with the encode
+node `n` it writes: `L.Val`, `L.value`, `L.run` and `L.fits`. Its head width `L.width` is `width`. -/
+private def elementFields (label n : Ident) (width : Term) : CommandElabM Unit := do
+  elabCommand (← `(abbrev $(field label `Val) : Type := $(field n `Val)))
+  elabCommand (← `(noncomputable abbrev $(field label `value) := $(field n `value)))
+  elabCommand (← `(abbrev $(field label `run) := $(field n `run)))
+  elabCommand (← `(abbrev $(field label `fits) := $(field n `fits)))
+  elabCommand (← `(abbrev $(field label `width) : Word := $width))
+
+/-- `encodeElement`'s law at the element encode node `L` over `n`: it writes as `n` does. -/
+private def elementLaw (label n : Ident) (proof : TSyntax `tactic) : CommandElabM Unit := do
+  elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p)
+      (proxy : Value) (x : $(field label `Val)) (base off tail : Word) (h : Heap)
+      (fits : $(field label `fits) x base off tail h.evm) :
+      CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence)
+        [proxy, $(field label `value) x, .word base, .word off, .word tail]) h
+        (.ok (.word ($(field n `run) x base off tail h.evm).1)) ($(field n `run) x base off tail h.evm).2 := by
+    $proof:tactic))
+
+/-- std's default `ABIElementEncode<ABIElement<t>, t>` over `t`'s encode node `a`: `t`'s own encoder,
+at the head width `width`. -/
+def abiEncodeElement (label a : Ident) (width : Term) : CommandElabM Unit := do
+  let types ← `([$(field a `type)])
+  let children ← `([$(field a `member)])
+  elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIElementEncode<ABIElement($0),$0>».encodeElement.definition
+    as $label at $types with evidenceDictionary $children))
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
+    implEvidence Sol.Std.std.«impl#ABIElementEncode<ABIElement($0),$0>».signature $types $children))
+  elementFields label a width
+  elementLaw label a (← `(tactic| (
+    have inner (cells : List Cell) := $(field a `law) ext x base off tail ⟨cells, h.evm⟩ fits
+    solcore_run $label:ident)))
+
+/-- `solcore_abi_encode_element A from H as L`: std's default element encoder over `A`'s encode node,
+`H` `A`'s element attribs node. -/
+elab "solcore_abi_encode_element " a:ident " from " head:ident " as " label:ident : command =>
+  abiEncodeElement label a (field head `width)
+
+/-- `solcore_abi_encode_element_pair P using T from H as L`: `ABIElementEncode<ABIElement<(a, b)>, (a, b)>`
+over the pair's encode node `P`, its `ABITuple` encode node `T` and its element attribs node `H`: the
+pair encodes as `ABITuple<(a, b)>`. -/
+elab "solcore_abi_encode_element_pair " a:ident " using " tuple:ident " from " head:ident " as " label:ident :
+    command => do
+  let types ← `([$(field a `left), $(field a `right)])
+  let children ← `([$(field a `attrs), $(field a `member)])
+  elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIElementEncode<ABIElement(($0,$1)),($0,$1)>».encodeElement.definition
+    as $label at $types with evidenceDictionary $children))
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
+    implEvidence Sol.Std.std.«impl#ABIElementEncode<ABIElement(($0,$1)),($0,$1)>».signature $types $children))
+  elabCommand (← `(abbrev $(field label `Val) : Type := $(field a `Val)))
+  elabCommand (← `(noncomputable abbrev $(field label `value) := $(field a `value)))
+  elabCommand (← `(abbrev $(field label `run) := $(field tuple `run)))
+  elabCommand (← `(abbrev $(field label `fits) := $(field tuple `fits)))
+  elabCommand (← `(abbrev $(field label `width) : Word := $(field head `width)))
+  let st ← staticOf a
+  let proof ← if st then `(tactic| (
+      have inner (cells : List Cell) := $(field a `law) ext x base off tail ⟨cells, h.evm⟩ fits
+      have st : $(field a `static) = true := rfl
+      solcore_run $label:ident [$tuple:ident, $(field tuple `run):ident, abiTupleValue, $(field tuple `Rep):ident, st]))
+    else `(tactic| (
+      obtain ⟨fh, fa⟩ := fits
+      have store (h : Heap) := mstore_law ext (base.add off) (tail.sub base) h fh
+      have inner (cells : List Cell) := $(field a `law) ext x tail Word.zero (tail.add $(field a `width))
+        ⟨cells, storeAt h.evm (base.add off).val (tail.sub base)⟩ fa
+      have st : $(field a `static) = false := rfl
+      solcore_run $label:ident [$tuple:ident, $(field tuple `run):ident, abiTupleValue, $(field tuple `Rep):ident, st,
+        Tactic.write_append, Tactic.write_append_zero]))
+  elementLaw label tuple proof
+
+/-- A pair of encode nodes over the pair's attribs node `H`: the head through its element view
+(`H.Element`), by `L.Element`, std's default element encoder over `A`, or with `head E` the element
+encoder `E` of a pair `A` (`solcore_abi_encode_element_pair`); then `B` past the element's head width. -/
+syntax "solcore_abi_encode_pair " ident ident (&" head " ident)? " from " ident " as " ident : command
+
+elab_rules : command
+  | `(solcore_abi_encode_pair $a:ident $b:ident $[head $e?]? from $attribs:ident as $label:ident) => do
+  nodeAttrs label attribs
+  let e ← match e? with
+    | some e => pure e
+    | none =>
+      let e := field label `Element
+      abiEncodeElement e a (field (field attribs `Element) `width)
+      pure e
+  let types ← `([$(field a `type), $(field b `type)])
+  let children ← `([$(field e `member), $(field (field attribs `Element) `member), $(field b `member)])
+  elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIEncode<($0,$1)>».encodeInto.definition as $label
+    at $types with evidenceDictionary $children))
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
+    implEvidence Sol.Std.std.«impl#ABIEncode<($0,$1)>».signature $types $children))
+  elabCommand (← `(noncomputable abbrev $(field label `left) : TypeSystem.Ty := $(field a `type)))
+  elabCommand (← `(noncomputable abbrev $(field label `right) : TypeSystem.Ty := $(field b `type)))
+  elabCommand (← `(abbrev $(field label `Val) : Type := $(field a `Val) × $(field b `Val)))
+  elabCommand (← `(noncomputable def $(field label `value) (x : $(field label `Val)) : Value :=
+    .product ($(field e `value) x.1) ($(field b `value) x.2)))
+  elabCommand (← `(def $(field label `run) (x : $(field label `Val)) (base off tail : Word) (s : Evm.State) :
+      Word × Evm.State :=
+    let r := $(field e `run) x.1 base off tail s
+    $(field b `run) x.2 base (off.add $(field e `width)) r.1 r.2))
+  elabCommand (← `(def $(field label `fits) (x : $(field label `Val)) (base off tail : Word) (s : Evm.State) : Prop :=
+    $(field e `fits) x.1 base off tail s ∧
+      $(field b `fits) x.2 base (off.add $(field e `width)) ($(field e `run) x.1 base off tail s).1
+        ($(field e `run) x.1 base off tail s).2))
+  elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p)
+      (x : $(field label `Val)) (base off tail : Word) (h : Heap) (fits : $(field label `fits) x base off tail h.evm) :
+      CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence)
+        [$(field label `value) x, .word base, .word off, .word tail]) h
+        (.ok (.word ($(field label `run) x base off tail h.evm).1)) ($(field label `run) x base off tail h.evm).2 := by
+    obtain ⟨fa, fb⟩ := fits
+    have left (cells : List Cell) (proxy : Value) := $(field e `law) ext proxy x.1 base off tail ⟨cells, h.evm⟩ fa
+    have right (cells : List Cell) := $(field b `law) ext x.2 base (off.add $(field e `width))
+      ($(field e `run) x.1 base off tail h.evm).1 ⟨cells, ($(field e `run) x.1 base off tail h.evm).2⟩ fb
+    solcore_run $label:ident [$(field label `value):ident, $(field label `run):ident]))
 
 /-- `ABITuple<t>` over the encode node `a` of `t` and the tuple's attribs node: static content in
 place, dynamic content behind an offset word at `tail`. -/
@@ -338,5 +421,10 @@ solcore_abi_encode_pair UintEnc MemoryStringEnc from UintMemoryStringAttribs as 
 solcore_abi_encode_tuple UintMemoryStringEnc from UintMemoryStringTuple as UintMemoryStringTupleEnc
 solcore_abi_encode_tuple_value UintMemoryStringEnc using UintMemoryStringTupleEnc from UintMemoryStringValue
   as UintMemoryStringValueEnc
+-- A pair head, `((uint256, memory<string>), uint256)`: the head is `ABITuple<(uint256, memory<string>)>`.
+solcore_abi_encode_element_pair UintMemoryStringEnc using UintMemoryStringTupleEnc from UintMemoryStringElement
+  as UintMemoryStringElementEnc
+solcore_abi_encode_pair UintMemoryStringEnc UintEnc head UintMemoryStringElementEnc from UintMemoryStringUintAttribs
+  as UintMemoryStringUintEnc
 
 end Solcore.Prove.StdLaws
