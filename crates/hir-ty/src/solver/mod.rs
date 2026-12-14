@@ -101,6 +101,7 @@ use derived_abi::{
     DerivedAbiClauseSource, push_derived_abi_clauses, resolved_abi_clause_source,
     visible_abi_clause_source,
 };
+pub use derived_abi::{derived_abi_frames_tuple, derived_abi_tuple_ty};
 pub(crate) use derived_class::class_derivation_diagnostics;
 pub use derived_class::derived_class_plans;
 use derived_class::derived_class_plans_with_resolutions;

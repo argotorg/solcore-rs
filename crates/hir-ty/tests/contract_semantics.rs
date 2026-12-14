@@ -937,11 +937,16 @@ fn calldata_array_signature_recurses_through_nested_derived_generic_reps(fixture
     let contract = contract_named(&db, module, "Nested");
     let surface = contract_dispatch_surface(&db, module, contract);
 
+    // A one-constructor element is a tuple of its fields, as a Solidity struct.
     assert_eq!(
         surface.methods[0].signature,
-        "inspect(sum(uint256,address),bytes32[])"
+        "inspect((sum(uint256,address),bytes32)[])"
     );
-    assert_eq!(surface.methods[0].inputs[0].ty.to_string(), "Outer[]");
+    assert_eq!(surface.methods[0].inputs[0].ty.to_string(), "tuple[]");
+    assert_eq!(
+        surface.methods[0].inputs[0].ty.internal_type(),
+        "struct Outer[]"
+    );
     assert!(contract_abi_json(&db, module, contract).is_ok());
 }
 
@@ -957,10 +962,11 @@ fn calldata_array_supports_parameterized_and_rejects_recursive_and_manual_generi
     let surface = contract_dispatch_surface(&db, module, contract);
 
     assert_eq!(surface.methods.len(), 3);
-    assert_eq!(surface.methods[0].signature, "boxed(uint256[])");
+    assert_eq!(surface.methods[0].signature, "boxed((uint256)[])");
+    assert_eq!(surface.methods[0].inputs[0].ty.to_string(), "tuple[]");
     assert_eq!(
-        surface.methods[0].inputs[0].ty.to_string(),
-        "Box<uint256>[]"
+        surface.methods[0].inputs[0].ty.internal_type(),
+        "struct Box<uint256>[]"
     );
     assert!(surface.methods[1..].iter().all(|method| {
         method.signature.ends_with("(<unsupported>)")
@@ -1040,15 +1046,21 @@ fn parameterized_single_constructor_adt_uses_its_generic_rep_in_the_public_abi(
         surface.diagnostics
     );
     let method = &surface.methods[0];
-    assert_eq!(method.signature, "roundtrip(uint256,bool)");
-    assert_eq!(method.inputs[0].ty.to_string(), "Point<uint256>");
-    assert_eq!(method.outputs[0].ty.to_string(), "Point<uint256>");
+    // A single-constructor ADT is an ABI tuple of its fields, as a Solidity struct.
+    assert_eq!(method.signature, "roundtrip((uint256,bool))");
+    assert_eq!(method.inputs[0].ty.to_string(), "tuple");
+    assert_eq!(method.inputs[0].ty.internal_type(), "struct Point<uint256>");
+    assert_eq!(method.inputs[0].components.len(), 2);
+    assert_eq!(
+        method.outputs[0].ty.internal_type(),
+        "struct Point<uint256>"
+    );
     let abi = contract_abi_json(&db, module, contract).expect("direct parameterized ADT ABI");
     assert!(
-        abi.contains("\"internalType\": \"Point<uint256>\""),
+        abi.contains("\"internalType\": \"struct Point<uint256>\""),
         "{abi}"
     );
-    assert!(abi.contains("\"type\": \"Point<uint256>\""), "{abi}");
+    assert!(abi.contains("\"type\": \"tuple\""), "{abi}");
 }
 
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/nested_parameterized_adt_instantiations_are_finite_but_recursive_plans_are_rejected", glob: "main.sol")]
@@ -1062,17 +1074,17 @@ fn nested_parameterized_adt_instantiations_are_finite_but_recursive_plans_are_re
     let finite = contract_named(&db, module, "Finite");
     let surface = contract_dispatch_surface(&db, module, finite);
 
-    assert_eq!(surface.methods[0].signature, "roundtrip(uint256)");
+    assert_eq!(surface.methods[0].signature, "roundtrip(((uint256)))");
     assert_eq!(
-        surface.methods[0].inputs[0].ty.to_string(),
-        "Box<Box<uint256>>"
+        surface.methods[0].inputs[0].ty.internal_type(),
+        "struct Box<Box<uint256>>"
     );
-    assert_eq!(
-        surface.methods[0].outputs[0].ty.to_string(),
-        "Box<Box<uint256>>"
-    );
+    assert_eq!(surface.methods[0].outputs[0].ty.to_string(), "tuple");
     let abi = contract_abi_json(&db, module, finite).expect("finite nested ADT ABI");
-    assert!(abi.contains("\"type\": \"Box<Box<uint256>>\""), "{abi}");
+    assert!(
+        abi.contains("\"internalType\": \"struct Box<Box<uint256>>\""),
+        "{abi}"
+    );
 
     let recursive = contract_named(&db, module, "Recursive");
     let surface = contract_dispatch_surface(&db, module, recursive);
@@ -1169,9 +1181,16 @@ fn tuple_typed_constructor_field_uses_the_structural_generic_signature(fixture: 
         "{:?}",
         surface.diagnostics
     );
-    assert_eq!(surface.methods[0].signature, "roundtrip(uint256,bool)");
-    assert_eq!(surface.methods[0].inputs[0].ty.to_string(), "Wrap");
-    assert_eq!(surface.methods[0].outputs[0].ty.to_string(), "Wrap");
+    // Generic erases the tuple field's boundary: the struct's fields are its spine.
+    assert_eq!(surface.methods[0].signature, "roundtrip((uint256,bool))");
+    assert_eq!(
+        surface.methods[0].inputs[0].ty.internal_type(),
+        "struct Wrap"
+    );
+    assert_eq!(
+        surface.methods[0].outputs[0].ty.internal_type(),
+        "struct Wrap"
+    );
     assert!(contract_abi_json(&db, module, contract).is_ok());
 }
 

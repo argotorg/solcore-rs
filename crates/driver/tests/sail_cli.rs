@@ -995,17 +995,30 @@ function read(d: ABIDecoder<Row, CalldataWordReader>) returns (Row) { return ABI
     let decode = sail_impl(&main, "main:main.Row.impl#AbiDecode");
     assert_eq!(decode["typeParams"], serde_json::json!(["reader"]));
     assert_eq!(decode["preds"][0]["trait"], "std:std.WordReader");
-    // headSize and isStatic are the representation's, `(uint256, ())`.
+    // headSize and isStatic are the ABI tuple's of the representation, `(uint256, ())`.
+    let rep =
+        serde_json::json!({"pair": [{"adt": "std:std.uint256", "args": []}, {"builtin": "unit"}]});
+    let tuple = serde_json::json!({"adt": "std:std.ABITuple", "args": [rep]});
     for method in ["headSize", "isStatic"] {
         let body =
             &sail_function(&main, &format!("main:main.Row.impl#AbiAttribs.{method}"))["body"];
         let delegated = &body[0]["value"];
         assert_eq!(delegated["callee"]["method"], method);
-        assert_eq!(
-            delegated["args"][0]["ty"]["args"][0],
-            serde_json::json!({"pair": [{"adt": "std:std.uint256", "args": []}, {"builtin": "unit"}]})
-        );
+        assert_eq!(delegated["args"][0]["ty"]["args"][0], tuple);
     }
+    // encodeInto encodes the ABI tuple of `Generic.from` of the value.
+    let encode = sail_impl(&main, "main:main.Row.impl#AbiEncode");
+    assert_eq!(
+        encode["origin"]["generated"],
+        serde_json::json!({"kind": "DerivedAbiEncode", "from": "main:main.Row"})
+    );
+    let body = &sail_function(&main, "main:main.Row.impl#AbiEncode.encodeInto")["body"];
+    let delegated = &body[0]["value"];
+    assert_eq!(delegated["callee"]["method"], "encodeInto");
+    let framed = &delegated["args"][0];
+    assert_eq!(framed["ty"], tuple);
+    assert_eq!(framed["callee"]["name"], "ABITuple");
+    assert_eq!(framed["args"][0]["callee"]["method"], "from");
     // decode is Generic.to of the representation's decode at the same reader.
     let body = &sail_function(&main, "main:main.Row.impl#AbiDecode.decode")["body"];
     let arm = &body[0]["arms"][0];

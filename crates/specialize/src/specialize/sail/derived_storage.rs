@@ -2,9 +2,9 @@
 //! through the ADT's `Generic` representation: the storage clauses of a module
 //! that imports `std.StorageGeneric` (`StorageSize`, `CanStore` and `CanWrite`,
 //! as `specialize/derived_storage.rs` builds them), and the ABI clauses
-//! `ABIAttribs` and `ABIDecode` of a one-constructor ADT (as
-//! `specialize/derived_abi.rs` builds them). Each is an impl under the clause's
-//! binders.
+//! `ABIAttribs`, `ABIEncode` and `ABIDecode` of a one-constructor ADT (as
+//! `specialize/derived_abi.rs` builds them), whose layout is its
+//! representation's `ABITuple`. Each is an impl under the clause's binders.
 use super::*;
 
 /// The ADT of a derived storage clause.
@@ -45,6 +45,9 @@ pub(super) struct Delegation<'db> {
     pub(super) class: DefId<'db>,
     pub(super) main: Ty<'db>,
     pub(super) rep: Ty<'db>,
+    /// The type the codec delegates to: `ABITuple<rep>` for an ABI clause,
+    /// `rep` for a storage clause.
+    pub(super) wire: Ty<'db>,
     pub(super) generic: Pred<'db>,
     pub(super) adt: DefId<'db>,
 }
@@ -200,12 +203,17 @@ impl<'db> Writer<'db> {
                     let [rep] = args.as_slice() else {
                         return refuse("a derived Generic without one representation");
                     };
+                    // Without std's `ABITuple` an ABI clause keeps the bare representation.
+                    let wire = abi_adt(&kind)
+                        .and_then(|_| hir_ty::derived_abi_tuple_ty(db, *rep))
+                        .unwrap_or(*rep);
                     let delegation = Delegation {
                         env: trait_env_with_givens(db, module_env, givens.clone()),
                         givens,
                         class: *class,
                         main: *main,
                         rep: *rep,
+                        wire,
                         generic,
                         adt,
                     };
@@ -397,7 +405,7 @@ impl<'db> Writer<'db> {
 
         if matches!(method.name.as_str(), "size" | "headSize" | "isStatic") {
             // size(x: Proxy<T>) = StorageSize.size(Proxy<rep>), and the same for
-            // ABIAttribs' headSize and isStatic.
+            // ABIAttribs' headSize and isStatic at Proxy<ABITuple<rep>>.
             let [(_, proxy)] = method.params.as_slice() else {
                 return refuse("a derived size without its proxy");
             };
@@ -408,12 +416,12 @@ impl<'db> Writer<'db> {
             else {
                 return refuse("a derived size whose proxy is not a type of the program");
             };
-            let proxy_rep = Ty::named(db, *proxy_ctor, vec![d.rep]);
+            let proxy_rep = Ty::named(db, *proxy_ctor, vec![d.wire]);
             let value = self.ctor_node(proxy_adt.def, 0, self.ty(proxy_rep)?);
             let size = call(
                 d.class,
                 &method.name,
-                rep_proof(d.rep, vec![])?,
+                rep_proof(d.wire, vec![])?,
                 vec![(value, proxy_rep)],
                 method.ret,
             )?;
@@ -440,9 +448,58 @@ impl<'db> Writer<'db> {
             return Ok(a(vec![ret(write)]));
         }
 
+        if method.name == "encodeInto" {
+            // encodeInto(x, b, o, t) =
+            //   ABIEncode.encodeInto(ABITuple(Generic.from(x)), b, o, t)
+            let TyKind::Named {
+                ctor: TyCtor::User(tuple),
+                ..
+            } = d.wire.kind(db)
+            else {
+                return refuse("a derived encoder whose tuple is not a type of the program");
+            };
+            let [(_, value), ..] = method.params.as_slice() else {
+                return refuse("a derived encoder without its value");
+            };
+            let from = call(
+                *generic,
+                "from",
+                generic_proof()?,
+                vec![(param(0)?, *value)],
+                d.rep,
+            )?;
+            let framed = node(
+                "call",
+                vec![
+                    (
+                        "callee",
+                        self.ctor_node(
+                            tuple.def,
+                            0,
+                            self.ty(Ty::function(db, vec![d.rep], d.wire))?,
+                        ),
+                    ),
+                    ("args", a(vec![from])),
+                    ("ty", self.ty(d.wire)?),
+                ],
+            );
+            let mut args = vec![(framed, d.wire)];
+            for index in 1..method.params.len() {
+                args.push((param(index)?, method.params[index].1));
+            }
+            let encoded = call(
+                d.class,
+                "encodeInto",
+                rep_proof(d.wire, vec![])?,
+                args,
+                method.ret,
+            )?;
+            return Ok(a(vec![ret(encoded)]));
+        }
+
         if method.name == "decode" {
             // decode(ptr, h) = match ptr { ABIDecoder(rdr) =>
-            //   return Generic.to(ABIDecode.decode(ABIDecoder<rep, r>(rdr), h)) }
+            //   return Generic.to(ABIDecode.decode(ABIDecoder<ABITuple<rep>, r>(rdr), h)) }
             let TyKind::Named {
                 ctor: decoder_ctor @ TyCtor::User(decoder_adt),
                 args: decoder_args,
@@ -455,7 +512,7 @@ impl<'db> Writer<'db> {
             else {
                 return refuse("a derived decode without its decoder and head offset");
             };
-            let rep_decoder = Ty::named(db, *decoder_ctor, vec![d.rep, *reader]);
+            let rep_decoder = Ty::named(db, *decoder_ctor, vec![d.wire, *reader]);
             let rdr = |pattern: bool| -> R<SailJson> {
                 Ok(node(
                     if pattern { "var" } else { "local" },

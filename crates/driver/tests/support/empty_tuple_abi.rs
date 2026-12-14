@@ -67,6 +67,14 @@ fn nominal_constructor_fields_do_not_require_a_dispatch_import() {
     assert_eq!(abi[0]["type"], "constructor");
     assert_eq!(
         abi[0]["inputs"],
-        json!([{"internalType":"Row","name":"row","type":"Row"}])
+        json!([{
+            "components": [
+                {"internalType":"uint256","name":"","type":"uint256"},
+                {"components":[],"internalType":"tuple","name":"","type":"tuple"}
+            ],
+            "internalType":"struct Row",
+            "name":"row",
+            "type":"tuple"
+        }])
     );
 }

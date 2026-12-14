@@ -1,6 +1,22 @@
 use super::derived_generic::AdtDeriveInfo;
 use super::*;
 
+/// The wire type of a single-constructor ADT's representation: `ABITuple<rep>`,
+/// so the type is one ABI tuple of its fields, as a Solidity struct is.
+pub fn derived_abi_tuple_ty<'db>(db: &'db dyn Db, rep: Ty<'db>) -> Option<Ty<'db>> {
+    crate::contract::std_abi::StdAbiType::ABITuple.ty(db, vec![rep])
+}
+
+/// Whether the derived ABI codecs of an ADT with `ctor_count` constructors frame
+/// its representation as std's `ABITuple`: it has one constructor and std's
+/// `ABITuple` is loaded. A program without std keeps the bare representation.
+pub fn derived_abi_frames_tuple(db: &dyn Db, ctor_count: usize) -> bool {
+    ctor_count == 1
+        && crate::contract::std_abi::StdAbiType::ABITuple
+            .def(db)
+            .is_some()
+}
+
 /// Distinguishes selector and variant-tag dictionaries from codec dictionaries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum AbiEvidenceRole {
@@ -250,6 +266,17 @@ fn try_derived_abi_delegated_evidence<'db>(
         return None;
     }
 
+    let definition = parse_file_to_hir(db, adt.file(db)).module(db);
+    let info = local_adt_infos(db, definition)
+        .into_iter()
+        .find(|info| info.adt.def_id_value(db) == adt)?;
+    let single = derived_abi_frames_tuple(db, info.adt.ctors(db).len());
+    // A single-constructor ADT's codec is its representation's ABI tuple.
+    let wire = if single {
+        derived_abi_tuple_ty(db, rep)?
+    } else {
+        rep
+    };
     let mut givens = Vec::new();
     let delegated =
         if let (Some(decoder), Some(reader), Some(word_reader)) = (decoder, reader, word_reader) {
@@ -264,7 +291,15 @@ fn try_derived_abi_delegated_evidence<'db>(
             let variants = sub_evidence.len() == 1 + ty_args.len() * 3;
             for ty in ty_args {
                 givens.push(Pred::in_class(db, *class, decoder(*ty), vec![*ty]));
-                if variants && !ty_args.is_empty() {
+                if single {
+                    // ABITuple's decoder reads the representation's head size.
+                    givens.push(Pred::in_class(
+                        db,
+                        ClassId::User(source.abi_attribs),
+                        *ty,
+                        Vec::new(),
+                    ));
+                } else if variants && !ty_args.is_empty() {
                     givens.push(Pred::in_class(
                         db,
                         ClassId::User(source.sig_string?),
@@ -279,28 +314,29 @@ fn try_derived_abi_delegated_evidence<'db>(
                     ));
                 }
             }
-            Pred::in_class(db, *class, decoder(rep), vec![rep])
+            Pred::in_class(db, *class, decoder(wire), vec![rep])
         } else {
             let source = visible_abi_clause_source(db, &imported)?;
             for ty in ty_args {
                 if matches!(kind, DerivedClauseKind::AbiEncode { .. }) {
-                    for class in [source.abi_attribs, source.abi_encode?, source.sig_string?] {
+                    let contexts = if single {
+                        vec![source.abi_attribs, source.abi_encode?]
+                    } else {
+                        vec![source.abi_attribs, source.abi_encode?, source.sig_string?]
+                    };
+                    for class in contexts {
                         givens.push(Pred::in_class(db, ClassId::User(class), *ty, Vec::new()));
                     }
                 } else {
                     givens.push(Pred::in_class(db, *class, *ty, Vec::new()));
                 }
             }
-            Pred::in_class(db, *class, rep, Vec::new())
+            Pred::in_class(db, *class, wire, Vec::new())
         };
     if givens.len() != sub_evidence.len() {
         return None;
     }
     let source = visible_abi_clause_source(db, &imported)?;
-    let definition = parse_file_to_hir(db, adt.file(db)).module(db);
-    let info = local_adt_infos(db, definition)
-        .into_iter()
-        .find(|info| info.adt.def_id_value(db) == adt)?;
     let variant_codec = info.adt.ctors(db).len() >= 2 && source.abi_encode.is_some();
     let mut goals = Vec::new();
     if variant_codec {
@@ -436,8 +472,15 @@ pub(super) fn push_derived_abi_clauses<'db>(
         params.clone(),
     );
 
+    // A single-constructor ADT signs as one tuple of its fields: `(f1,f2)`.
+    let single = derived_abi_frames_tuple(db, info.adt.ctors(db).len());
     if let Some(class) = crate::contract::std_abi::AbiClass::MethodFields.def(db)
         && let Some(shape) = plan.method_fields_shape(db).into_ty(db)
+        && let Some(shape) = if single {
+            crate::contract::std_abi::StdAbiType::TupleValue.ty(db, vec![shape])
+        } else {
+            Some(shape)
+        }
     {
         let method_fields = |ty| Pred::in_class(db, ClassId::User(class), ty, vec![]);
         clauses.push(ProgramClause {
@@ -479,6 +522,21 @@ pub(super) fn push_derived_abi_clauses<'db>(
                 .collect(),
             origin: ClauseOrigin::Derived(DerivedClauseKind::AbiEncode { adt }),
         });
+    } else if single && let Some(encode) = source.abi_encode {
+        // The product codec frames the representation as an `ABITuple`, which
+        // overrides std's default `Generic` bridge (an argument list).
+        clauses.push(ProgramClause {
+            binder_count: info.type_vars.len() as u32,
+            head: Pred::in_class(db, ClassId::User(encode), main, Vec::new()),
+            conditions: params
+                .iter()
+                .flat_map(|param| {
+                    [source.abi_attribs, encode]
+                        .map(|class| Pred::in_class(db, ClassId::User(class), *param, Vec::new()))
+                })
+                .collect(),
+            origin: ClauseOrigin::Derived(DerivedClauseKind::AbiEncode { adt }),
+        });
     }
     let reader = Ty::bound(db, info.type_vars.len() as u32);
     let decoder = |decoded| {
@@ -510,6 +568,14 @@ pub(super) fn push_derived_abi_clauses<'db>(
                 [sig_string, source.abi_attribs]
                     .map(|class| Pred::in_class(db, ClassId::User(class), *param, Vec::new())),
             );
+        } else if single {
+            // ABITuple's decoder reads the representation's head size.
+            preds.push(Pred::in_class(
+                db,
+                ClassId::User(source.abi_attribs),
+                *param,
+                Vec::new(),
+            ));
         }
         preds
     }));

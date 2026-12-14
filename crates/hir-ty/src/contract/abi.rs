@@ -65,6 +65,9 @@ pub enum AbiType {
     String,
     Unit,
     Tuple,
+    /// A single-constructor ADT: an ABI tuple of its fields, as a Solidity
+    /// struct, with the ADT's name as its internal type.
+    Struct(String),
     Array(Box<AbiType>),
     Named(String),
     Unsupported,
@@ -77,7 +80,7 @@ impl std::fmt::Display for AbiType {
             AbiType::Bool => f.write_str("bool"),
             AbiType::String => f.write_str("string"),
             AbiType::Unit => Ok(()),
-            AbiType::Tuple => f.write_str("tuple"),
+            AbiType::Tuple | AbiType::Struct(_) => f.write_str("tuple"),
             AbiType::Array(element) => write!(f, "{element}[]"),
             AbiType::Named(name) => f.write_str(name),
             AbiType::Unsupported => f.write_str("<unsupported>"),
@@ -86,9 +89,19 @@ impl std::fmt::Display for AbiType {
 }
 
 impl AbiType {
+    /// The JSON `internalType`: `struct <Name>` for a single-constructor ADT,
+    /// the ABI type otherwise.
+    pub fn internal_type(&self) -> String {
+        match self {
+            Self::Struct(name) => format!("struct {name}"),
+            Self::Array(element) => format!("{}[]", element.internal_type()),
+            other => other.to_string(),
+        }
+    }
+
     pub(super) fn has_tuple_components(&self) -> bool {
         match self {
-            Self::Tuple => true,
+            Self::Tuple | Self::Struct(_) => true,
             Self::Array(element) => element.has_tuple_components(),
             _ => false,
         }
@@ -492,6 +505,11 @@ fn abi_value_type_of<'db>(
             }
             reject_structural_std_abi_fallback(db, user, args)?;
             let name = compiler_owned_generic_source_name(db, user, args, adt_stack, abi_evidence)?;
+            if let Some(components) =
+                compiler_owned_struct_components(db, user, args, adt_stack, abi_evidence)?
+            {
+                return Ok((AbiType::Struct(name), components));
+            }
             Ok((AbiType::Named(name), Vec::new()))
         }
         _ => Err(ty.display(db)),
@@ -863,7 +881,89 @@ fn compiler_owned_generic_sig_string<'db>(
             )
         });
     adt_stack.pop();
-    result
+    // A single-constructor ADT is one tuple of its fields, as a Solidity struct.
+    if adt.ctors(db).len() == 1 {
+        result.map(|fields| format!("({fields})"))
+    } else {
+        result
+    }
+}
+
+/// The JSON components of a single-constructor ADT, following its signature's
+/// field shape; `None` for any other ADT. The ADT has passed
+/// `compiler_owned_generic_sig_string`.
+fn compiler_owned_struct_components<'db>(
+    db: &'db dyn Db,
+    user: &UserTyCtor<'db>,
+    args: &[Ty<'db>],
+    adt_stack: &mut AbiAdtStack<'db>,
+    abi_evidence: &AbiAdtEvidence<'db>,
+) -> Result<Option<Vec<AbiParam>>, String> {
+    let module = parse_file_to_hir(db, user.def.file(db)).module(db);
+    let Some(adt) = find_adt_by_def(db, module, user.def) else {
+        return Ok(None);
+    };
+    if adt.ctors(db).len() != 1 {
+        return Ok(None);
+    }
+    let Some(generic) = visible_generic_class(db, module) else {
+        return Ok(None);
+    };
+    let Some(plan) = crate::solver::derived_generic_instance_plan(db, module, adt, generic) else {
+        return Ok(None);
+    };
+    adt_stack.push(Ty::named(db, TyCtor::User(*user), args.to_vec()));
+    let mut components = Vec::new();
+    let result = method_shape_components(
+        db,
+        plan.method_fields_shape(db),
+        args,
+        adt_stack,
+        abi_evidence,
+        &mut components,
+    );
+    adt_stack.pop();
+    result.map(|()| Some(components))
+}
+
+fn method_shape_components<'db>(
+    db: &'db dyn Db,
+    shape: crate::solver::MethodFieldsShape<'db>,
+    args: &[Ty<'db>],
+    adt_stack: &mut AbiAdtStack<'db>,
+    abi_evidence: &AbiAdtEvidence<'db>,
+    out: &mut Vec<AbiParam>,
+) -> Result<(), String> {
+    use crate::solver::MethodFieldsShape as Shape;
+    match shape {
+        Shape::Native(ty) => {
+            // A unit here (no fields, or a type argument `()`) signs as nothing.
+            let ty = substitute_bound_tys(db, ty, args);
+            if !is_unit_ty(db, ty) {
+                out.push(abi_param(
+                    db,
+                    String::new(),
+                    ty,
+                    adt_stack,
+                    abi_evidence,
+                    AbiValueContext::ProductMember,
+                )?);
+            }
+            Ok(())
+        }
+        Shape::WrittenUnit => {
+            out.push(AbiParam {
+                name: String::new(),
+                ty: AbiType::Tuple,
+                components: Vec::new(),
+            });
+            Ok(())
+        }
+        Shape::Product(fields) => fields.into_iter().try_for_each(|field| {
+            method_shape_components(db, field, args, adt_stack, abi_evidence, out)
+        }),
+        Shape::Sum(..) => Err("a sum in a single-constructor ADT's fields".to_owned()),
+    }
 }
 
 fn method_shape_signature<'db>(

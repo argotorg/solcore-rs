@@ -17,13 +17,16 @@ use super::{
 };
 
 impl<'db> Writer<'db> {
-    /// Whether the ADT has the variant codec: its module has a derived
-    /// `ABIEncode` clause of it.
+    /// Whether the ADT has the variant codec: it has several constructors and
+    /// its module has a derived `ABIEncode` clause of it.
     pub(super) fn abi_variant(&self, adt: DefId<'db>) -> bool {
         let db = self.db();
         let Some(info) = self.driver.adts.get(&adt) else {
             return false;
         };
+        if info.adt.ctors(db).len() < 2 {
+            return false;
+        }
         let Some(env) = self
             .driver
             .module_trait_envs

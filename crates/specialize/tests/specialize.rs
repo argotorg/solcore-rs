@@ -1727,12 +1727,13 @@ contract A_B {
         "the direct ADT argument must contain the other method name: {}",
         f.name
     );
-    assert!(stmts_have_number_literal(&f.body, "3017696395"));
+    // The one-constructor argument is a 1-tuple: `f((uint256))`.
+    assert!(stmts_have_number_literal(&f.body, "1069563627"));
     assert!(!stmts_have_number_literal(&f.body, "1127644546"));
 
     let very_long = selector_helper("D", "veryLong");
     assert!(stmts_have_number_literal(&very_long.body, "1127644546"));
-    assert!(!stmts_have_number_literal(&very_long.body, "3017696395"));
+    assert!(!stmts_have_number_literal(&very_long.body, "1069563627"));
 
     let a_method = hir_ty::contract_dispatch_name_type_name("A", "B_C");
     let ab_method = hir_ty::contract_dispatch_name_type_name("A_B", "C");
