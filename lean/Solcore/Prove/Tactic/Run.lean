@@ -174,6 +174,52 @@ private def withExplicitRfl (cfg : TSyntax ``Parser.Tactic.optConfig) :
 
 private def noConfig : TSyntax ``Parser.Tactic.optConfig := ⟨mkNode ``Parser.Tactic.optConfig #[mkNullNode]⟩
 
+/-- The type constants that `solcore_eval` unfolds, so that a body's run spells its types in
+constructor form (`Tactic/Equations`). -/
+private def spelledTypes : Array Name :=
+  #[``TypeSystem.Ty.word, ``TypeSystem.Ty.bool, ``TypeSystem.Ty.integer, ``TypeSystem.Ty.unit,
+    ``TypeSystem.Ty.fixed, ``TypeSystem.Ty.string, ``TypeSystem.Ty.nominal, ``TypeSystem.Ty.applyMany]
+
+/-- `type` with the type constants unfolded as a run spells them, or `none` if it names none. -/
+private def respelled? (type : Expr) : MetaM (Option Expr) := do
+  unless (type.find? fun e => e.isConst && spelledTypes.contains e.constName!).isSome do return none
+  let mut thms : SimpTheorems := {}
+  for n in spelledTypes do thms ← thms.addDeclToUnfold n
+  thms ← thms.addConst ``List.foldl_cons
+  thms ← thms.addConst ``List.foldl_nil
+  let (type', _) ← dsimp type (← Simp.mkContext (simpTheorems := #[thms]))
+  return if type' == type then none else some type'
+
+/-- A law stated with `Ty.nominal`, `Ty.applyMany` or a builtin type's name, restated in the
+spelling of a run, so that it matches a body's call. -/
+private def addRespelled (thms : SimpTheorems) (origin : Origin) (levelParams : Array Name)
+    (proof : Expr) (post : Bool) (inv : Bool := false) : MetaM SimpTheorems := do
+  let some type ← respelled? (← inferType proof) | return thms
+  thms.add origin levelParams (← mkExpectedTypeHint proof type) (inv := inv) (post := post)
+
+/-- The `simp` context of `stx` with the `solcore_law` laws and the theorems of the arguments
+`respell` restated by `addRespelled`. -/
+private def respelledContext (stx : Syntax) (respell : Array Syntax) : TacticM MkSimpContextResult := do
+  let r ← mkSimpContext stx (eraseLocal := false)
+  let mut extra : SimpTheorems := {}
+  if let some ext ← getSimpExtension? `solcore_law then
+    for origin in (← ext.getTheorems).lemmaNames do
+      let .decl n post inv := origin | continue
+      let info ← getConstInfo n
+      let proof := mkConst n (info.levelParams.map mkLevelParam)
+      extra ← addRespelled extra origin info.levelParams.toArray proof post inv
+  for (arg, result) in r.simpArgs do
+    unless respell.contains arg do continue
+    for thm in result.simpTheorems do
+      -- A global theorem's proof is its constant with no universe levels.
+      if let .const n [] := thm.proof then
+        let info ← getConstInfo n
+        let proof := mkConst n (info.levelParams.map mkLevelParam)
+        extra ← addRespelled extra thm.origin info.levelParams.toArray proof thm.post
+      else
+        extra ← addRespelled extra thm.origin thm.levelParams thm.proof thm.post
+  return { r with ctx := r.ctx.setSimpTheorems (r.ctx.simpTheorems.push extra) }
+
 /-- Discharge a law's premise about a callee run on a heap that is open in its cells,
 `∀ cells, CallOutcome call ⟨cells, σ⟩ (.ok v) σ'`, whose value `v` and state `σ'` the law's
 conclusion leaves to it. It runs the call's outcome on a fresh `cells` with the registered sets and
@@ -197,7 +243,7 @@ elab_rules : tactic
         first | assumption | solcore_extension | decide | solcore_premise [$facts,*])
       let stx ← `(tactic| simp $(withExplicitRfl noConfig):optConfig (disch := $disch)
         [solcore_eval, solcore_law, $facts,*])
-      let { ctx, simprocs, dischargeWrapper, .. } ← mkSimpContext stx (eraseLocal := false)
+      let { ctx, simprocs, dischargeWrapper, .. } ← respelledContext stx (facts.getElems.map (·.raw))
       let (result, _) ← dischargeWrapper.with fun discharge? => simp lhs ctx simprocs discharge?
       unless (← withTransparency .default <| isDefEq result.expr rhs) do
         throwError "the callee's run does not give its outcome{indentExpr result.expr}{indentExpr rhs}"
@@ -206,14 +252,19 @@ elab_rules : tactic
 
 /-- The run's one `simp` call: the registered equations and laws, the body's rules and `more`,
 the rules' side conditions discharged by a hypothesis, the extension proof, the loaded chain,
-`decide`, or a run of the callee a premise names (`solcore_premise`, with `more`). -/
+`decide`, or a run of the callee a premise names (`solcore_premise`, with `more`). The laws and
+`more` are also taken in the run's spelling of types (`respelledContext`). -/
 private def runSimp (cfg : TSyntax ``Parser.Tactic.optConfig) (extension : Term)
-    (facts more : Array (TSyntax ``Parser.Tactic.simpLemma)) : TacticM Unit := do
+    (facts more : Array (TSyntax ``Parser.Tactic.simpLemma)) : TacticM Unit := focus do
   let cfg := withExplicitRfl cfg
   let disch ← `(Parser.Tactic.tacticSeq|
     first | assumption | exact $extension:term | solcore_extension | decide | solcore_premise [$more,*])
-  evalTactic (← `(tactic| simp $cfg:optConfig (disch := $disch)
-    [solcore_eval, solcore_law, $facts,*, $more,*] <;> try rfl))
+  let stx ← `(tactic| simp $cfg:optConfig (disch := $disch) [solcore_eval, solcore_law, $facts,*, $more,*])
+  withMainContext do
+    let { ctx, simprocs, dischargeWrapper, .. } ← respelledContext stx (more.map (·.raw))
+    _ ← dischargeWrapper.with fun discharge? =>
+      simpLocation ctx simprocs discharge? (.targets #[] true)
+  evalTactic (← `(tactic| all_goals try rfl))
 
 /-- Open the requested body once and run its nodes with the registered callee laws. A prepared
 body named among the facts runs inline. -/

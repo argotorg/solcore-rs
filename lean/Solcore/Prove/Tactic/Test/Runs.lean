@@ -9,6 +9,9 @@ only imports it.
   `∀ cells, CallOutcome … ⟨cells, h.evm⟩ (.ok v) σ`, with `v` and `σ` left to the premise (the
   form of std-e2e's `L.Lookup.law`). `outer_law` runs `outer` with it and `inner`'s law alone:
   the run discharges the premise by running `inner` (`solcore_premise`).
+- `readTag_law` and `readHolder_law` state their argument's type as `Ty.nominal id []` and
+  `Ty.nominal id [Ty.unit]`. The run spells types in constructor form, and takes the laws in
+  that spelling, so `callReadTag` and `callReadHolder` run with them.
 
 To regenerate, run the pinned compiler in `fixtures/`:
 `solcore --std-root base --lib runs=runs --emit-sail -o OUT runs.sol`; copy `OUT/runs.sail.json`
@@ -49,8 +52,30 @@ theorem outer_law (x : Word) (h : Heap) :
       (.ok (.word (Evm.eq x x h.evm))) h.evm := by
   solcore_run Outer [middle_of ext, inner_law ext]
 
+theorem readTag_law (w : Word) (h : Heap) :
+    CallOutcome (applyFunction p ReadTag.instantiation []
+      [.constructed ⟨⟨Sol.TestRun.run.tag.id, 0⟩, [], [.word], TypeSystem.Ty.nominal Sol.TestRun.run.tag.id []⟩
+        [.word w]]) h (.ok (.word w)) h.evm := by
+  solcore_run ReadTag
+
+theorem callReadTag_law (w : Word) (h : Heap) :
+    CallOutcome (applyFunction p CallReadTag.instantiation [] [.word w]) h (.ok (.word w)) h.evm := by
+  solcore_run CallReadTag [readTag_law ext]
+
+theorem readHolder_law (w : Word) (h : Heap) :
+    CallOutcome (applyFunction p ReadHolder.instantiation []
+      [.constructed ⟨⟨Sol.TestRun.run.holder.id, 0⟩, [(⟨Sol.TestRun.run.holder.id, 0⟩, TypeSystem.Ty.unit)],
+        [.word], TypeSystem.Ty.nominal Sol.TestRun.run.holder.id [TypeSystem.Ty.unit]⟩ [.word w]]) h
+      (.ok (.word w)) h.evm := by
+  solcore_run ReadHolder
+
+theorem callReadHolder_law (w : Word) (h : Heap) :
+    CallOutcome (applyFunction p CallReadHolder.instantiation [] [.word w]) h (.ok (.word w)) h.evm := by
+  solcore_run CallReadHolder [readHolder_law ext]
+
 end
 
-#solcore_check_axioms inner_law middle_of outer_law
+#solcore_check_axioms inner_law middle_of outer_law readTag_law callReadTag_law readHolder_law
+  callReadHolder_law
 
 end Solcore.Prove.Tactic.Test.Runs
