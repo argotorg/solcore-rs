@@ -9,8 +9,9 @@ decode at the element's node `ED` (`L.Decode`, its `read`, `fits` and `reads`, a
 `solcore_calldata_array` does), `abiArrayGet` (`L.Get`) and the index lookup (`L.Lookup`). An index
 below the length gives the element node's outcome at the elements' start and the index's head
 offset (`L.Get.reads`, `L.Lookup.reads`); an index at or past the length panics with `0x32`
-(`L.Get.outside`, `L.Lookup.outside`). std's instance: `(uint256, memory<string>)`
-(`UintStringCalldata`), each element laid out as a dynamic tuple. -/
+(`L.Get.outside`, `L.Lookup.outside`). std's instances: `(uint256, memory<string>)`
+(`UintStringCalldata`) and `((uint256, memory<string>), uint256)` (`UintStringUintCalldata`), each
+element laid out as a dynamic tuple, a head tuple behind its own offset. -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command
@@ -126,5 +127,24 @@ solcore_abi_calldata_array uintStringTy as CdUintStringLength
 solcore_calldata_array_elements uintStringTy => uintStringTy
   attribs CdUintStringElementAttribs length CdUintStringLength element CdUintStringElement
   as UintStringCalldata
+
+/-! `((uint256, memory<string>), uint256)`: each element a dynamic tuple whose head is the nested tuple
+`(uint256, memory<string>)`, behind its own offset. -/
+
+/-- The element type, written out as the bodies' calls carry it. -/
+local macro "uintStringUintTy" : term => `(TypeSystem.Ty.product uintStringTy uintTy)
+
+solcore_abi_decode_pair CdUintStringPair UintDecode head CdUintStringElement using CdUintStringElementAttribs
+  as CdUintStringUintPair
+solcore_abi_decode_tuple CdUintStringUintPair from UintMemoryStringUintAttribs as CdUintStringUintTuple
+solcore_abi_decode_element_pair CdUintStringUintPair from UintMemoryStringAttribs UintAttribs
+  using CdUintStringUintTuple as CdUintStringUintElement
+solcore_abi_attribs_tuple UintMemoryStringUintAttribs as CdUintStringUintTupleAttribs
+solcore_abi_element_pair UintMemoryStringAttribs UintAttribs using CdUintStringUintTupleAttribs
+  as CdUintStringUintElementAttribs
+solcore_abi_calldata_array uintStringUintTy as CdUintStringUintLength
+solcore_calldata_array_elements uintStringUintTy => uintStringUintTy
+  attribs CdUintStringUintElementAttribs length CdUintStringUintLength element CdUintStringUintElement
+  as UintStringUintCalldata
 
 end Solcore.Prove.StdLaws

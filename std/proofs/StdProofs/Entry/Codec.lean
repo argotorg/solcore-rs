@@ -16,6 +16,10 @@ The walk reads the dictionary's arguments' `ABIAttribs` and `ABIDecode` evidence
 (`solcore_abi_attribs_pair`, `solcore_abi_decode_pair`) and, as a method's one parameter, a
 `TupleValue` of a static tuple (`solcore_abi_attribs_tuple_value`, `solcore_abi_decode_tuple`,
 `solcore_abi_tuple_value_decode`), over std's one-word leaves (`uint256`, `address`) and `()`.
+A pair reads its head through the element view: a pair in a head position is a nested tuple, its
+element nodes laid out as `ABITuple` (`solcore_abi_element_pair`, `solcore_abi_decode_element_pair`,
+`solcore_abi_encode_element_pair`, given to the pair's command by `head`); in a dynamic row its
+argument is `Arg.tuple`, behind its own offset.
 Then the row's codec `L.Methods.m.Codec` is `do_exec` at those nodes (`solcore_abi_dispatch`), with:
 
 - `Codec.Arguments.wire`: calldata of the selector and the argument words decodes to the values
@@ -140,7 +144,7 @@ private partial def attrOf (ev : Expr) : Reading Attr := do
   if n == `Sol.Std.std.«impl#ABIAttribs<memory($0)>» && cs.size == 1 then
     let (c, _) ← implOf cs[0]!
     if let some (_, node) := memoryLeaves.find? (·.1 == c) then return .leaf node.getPrefix
-  if n == `Sol.Std.std.«impl#ABIAttribs<($0,$1)>» && cs.size == 2 then
+  if n == `Sol.Std.std.«impl#ABIAttribs<($0,$1)>» && cs.size == 3 then
     return .pair (← attrOf cs[0]!) (← attrOf cs[1]!)
   if n == `Sol.Std.dispatch.«impl#ABIAttribs<TupleValue($0)>» && cs.size == 1 then
     return .tupleValue (← attrOf cs[0]!)
@@ -148,6 +152,15 @@ private partial def attrOf (ev : Expr) : Reading Attr := do
     let (c, _) ← implOf cs[0]!
     if c == `Sol.Std.std.«impl#ABIAttribs<array($0)>» then return .cdArrayHole
   throwThe String s!"the attributes implementation {n}"
+
+/-- The attributes of the type under an `ABIElementAttribs<ABIElement<t>>` entry: std's default
+element (over `t`'s) or a pair's (over the pair's own). -/
+private def elemAttrOf (ev : Expr) : Reading Attr := do
+  let (n, cs) ← implOf ev
+  if (n == `Sol.Std.std.«impl#ABIElementAttribs<ABIElement($0)>» ||
+      n == `Sol.Std.std.«impl#ABIElementAttribs<ABIElement(($0,$1))>») && cs.size == 1 then
+    return ← attrOf cs[0]!
+  throwThe String s!"the element attributes implementation {n}"
 
 /-- A calldata array's attributes, named by the decoder `d` at the same place. -/
 private partial def Attr.fill : Attr → Dec → Attr
@@ -158,11 +171,20 @@ private partial def Attr.fill : Attr → Dec → Attr
 
 private partial def decOf (ev : Expr) : Reading Dec := do
   let (n, cs) ← implOf ev
+  -- A pair's head, through its element decoder: std's default (over the head's decoder) or a
+  -- pair's (over the pair's own decoder).
+  let elemDecOf (ev : Expr) : Reading Dec := do
+    let (n, cs) ← implOf ev
+    if n == `Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement($0),$1),$2>» && cs.size == 1 then
+      return ← decOf cs[0]!
+    if n == `Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement(($0,$1)),$2),$3>» && cs.size == 3 then
+      return ← decOf cs[2]!
+    throwThe String s!"the element decoder implementation {n}"
   if let some (_, node, kind) := decodeLeaves.find? (·.1 == n) then return .leaf node.getPrefix kind
   if let some (_, node, elem) := bytesLeaves.find? (·.1 == n) then return .bytesLike node.getPrefix elem
   if n == `Sol.Std.std.«impl#ABIDecode<ABIDecoder(($0,$1),$4),($2,$3)>» && cs.size == 4 then
-    let left ← decOf cs[2]!
-    return .pair left (← decOf cs[1]!) ((← attrOf cs[3]!).fill left)
+    let left ← elemDecOf cs[2]!
+    return .pair left (← decOf cs[1]!) ((← elemAttrOf cs[3]!).fill left)
   if n == `Sol.Std.dispatch.«impl#ABIDecode<ABIDecoder(TupleValue($0),$1),TupleValue($0)>» && cs.size == 3 then
     let content ← decOf cs[2]!
     return .tupleValue ((← attrOf cs[1]!).fill content) content
@@ -170,17 +192,23 @@ private partial def decOf (ev : Expr) : Reading Dec := do
       && cs.size == 2 then
     let (ea, eas) ← implOf cs[0]!
     let (ed, eds) ← implOf cs[1]!
-    unless ea == `Sol.Std.std.«impl#ABIElementAttribs<ABIElement(($0,$1))>» && eas.size == 2 &&
-        ed == `Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement(($0,$1)),$2),$3>» && eds.size == 4 do
+    unless ea == `Sol.Std.std.«impl#ABIElementAttribs<ABIElement(($0,$1))>» && eas.size == 1 &&
+        ed == `Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement(($0,$1)),$2),$3>» && eds.size == 3 do
       throwThe String "a calldata array whose element is not a pair"
-    return .array (← attrOf eas[0]!) (← attrOf eas[1]!) (← decOf eds[3]!)
+    let .pair a b ← attrOf eas[0]! | throwThe String "a calldata array whose element is not a pair"
+    return .array a b (← decOf eds[2]!)
   throwThe String s!"the decoder implementation {n}"
 
 private partial def encOf (ev : Expr) : Reading Enc := do
   let (n, cs) ← implOf ev
   if let some (_, node, _) := encodeNodes.find? (·.1 == n) then return .leaf node.getPrefix
   if n == `Sol.Std.std.«impl#ABIEncode<($0,$1)>» && cs.size == 3 then
-    return .pair (← encOf cs[1]!) (← encOf cs[2]!)
+    -- The head through its element encoder: std's default (over the head's encoder) or a pair's.
+    let (en, ecs) ← implOf cs[0]!
+    let head ← if en == `Sol.Std.std.«impl#ABIElementEncode<ABIElement($0),$0>» && ecs.size == 1 then encOf ecs[0]!
+      else if en == `Sol.Std.std.«impl#ABIElementEncode<ABIElement(($0,$1)),($0,$1)>» && ecs.size == 2 then encOf ecs[1]!
+      else throwThe String s!"the element encoder implementation {en}"
+    return .pair head (← encOf cs[2]!)
   if n == `Sol.Std.dispatch.«impl#ABIEncode<TupleValue($0)>» && cs.size == 2 then
     return .tupleValue (← encOf cs[1]!)
   throwThe String s!"the result encoder implementation {n}"
@@ -290,7 +318,17 @@ private partial def emitAttr (cache : IO.Ref (Array (Attr × Ident))) (label : I
   | .pair x y =>
     let l ← emitAttr cache (field label `Left) x
     let r ← emitAttr cache (field label `Right) y
-    elabCommand (← `(solcore_abi_attribs_pair $l $r as $label))
+    if let .pair x1 x2 := x then
+      -- A pair head: its element node, laid out as `ABITuple` (as `emitElem`).
+      let e := field label `Head
+      let f1 ← emitAttr cache (field e `Left) x1
+      let f2 ← emitAttr cache (field e `Right) x2
+      let tuple := field e `Tuple
+      elabCommand (← `(solcore_abi_attribs_tuple $l as $tuple))
+      elabCommand (← `(solcore_abi_element_pair $f1 $f2 using $tuple as $e))
+      elabCommand (← `(solcore_abi_attribs_pair $l $r head $e as $label))
+    else
+      elabCommand (← `(solcore_abi_attribs_pair $l $r as $label))
   | .tupleValue c =>
     let inner ← emitAttr cache (field label `Content) c
     let tuple := field label `Tuple
@@ -306,6 +344,33 @@ private partial def emitAttr (cache : IO.Ref (Array (Attr × Ident))) (label : I
   cache.modify (·.push (a, label))
   return label
 
+/-- Emit at `label` the element attribs node of a pair `x` (`ABIElement<(a, b)>`, laid out as
+`ABITuple<(a, b)>`): the node, the pair's attribs node and its `ABITuple` node `label.Tuple`. -/
+private partial def emitElem (cache : IO.Ref (Array (Attr × Ident))) (label : Ident) (x : Attr) :
+    CommandElabM (Ident × Ident × Ident) := do
+  let .pair x1 x2 := x | throwError "an element node at a pair"
+  let f1 ← emitAttr cache (field label `Left) x1
+  let f2 ← emitAttr cache (field label `Right) x2
+  let pair ← emitAttr cache (field label `Pair) x
+  let tuple := field label `Tuple
+  elabCommand (← `(solcore_abi_attribs_tuple $pair as $tuple))
+  elabCommand (← `(solcore_abi_element_pair $f1 $f2 using $tuple as $label))
+  return (label, pair, tuple)
+
+/-- Emit at `label` the decode nodes of a pair head `d` (its attributes `attrs`): the `ABITuple`
+decoder and the element decoder over the head's pair decoder `l`, and the element attribs node. -/
+private partial def emitHeadDec (cache : IO.Ref (Array (Attr × Ident))) (label l : Ident) (attrs : Attr) :
+    CommandElabM (Ident × Ident) := do
+  let .pair a1 a2 := attrs | throwError "a pair head's decoder at a pair"
+  let (eh, pair, _) ← emitElem cache (field label `Attribs) attrs
+  let f1 ← emitAttr cache (field label `Attribs.Left) a1
+  let f2 ← emitAttr cache (field label `Attribs.Right) a2
+  let td := field label `Tuple
+  elabCommand (← `(solcore_abi_decode_tuple $l from $pair as $td))
+  let ed := field label `Element
+  elabCommand (← `(solcore_abi_decode_element_pair $l from $f1 $f2 using $td as $ed))
+  return (ed, eh)
+
 /-- Emit an encode node at `label`, with its attribs nodes from `cache`. -/
 private partial def emitEnc (cache : IO.Ref (Array (Attr × Ident))) (label : Ident) (e : Enc) :
     CommandElabM Ident := do
@@ -315,7 +380,16 @@ private partial def emitEnc (cache : IO.Ref (Array (Attr × Ident))) (label : Id
     let l ← emitEnc cache (field label `Left) a
     let r ← emitEnc cache (field label `Right) b
     let attrs ← emitAttr cache (field label `Attribs) e.attr
-    elabCommand (← `(solcore_abi_encode_pair $l $r from $attrs as $label))
+    if let .pair .. := a then
+      -- A pair head: its `ABITuple` encoder and element encoder.
+      let (eh, _, tuple) ← emitElem cache (field label `Head.Attribs) a.attr
+      let te := field label `Head.Tuple
+      elabCommand (← `(solcore_abi_encode_tuple $l from $tuple as $te))
+      let ee := field label `Head.Element
+      elabCommand (← `(solcore_abi_encode_element_pair $l using $te from $eh as $ee))
+      elabCommand (← `(solcore_abi_encode_pair $l $r head $ee from $attrs as $label))
+    else
+      elabCommand (← `(solcore_abi_encode_pair $l $r from $attrs as $label))
     return label
   | .tupleValue c =>
     let inner ← emitEnc cache (field label `Content) c
@@ -332,8 +406,12 @@ private partial def emitDec (cache : IO.Ref (Array (Attr × Ident))) (label : Id
   | .pair x y head => do
     let l ← emitDec cache (field label `Left) x
     let r ← emitDec cache (field label `Right) y
-    let h ← emitAttr cache (field label `Head) head
-    elabCommand (← `(solcore_abi_decode_pair $l $r using $h as $label))
+    if let .pair .. := x then
+      let (ed, eh) ← emitHeadDec cache (field label `Head) l head
+      elabCommand (← `(solcore_abi_decode_pair $l $r head $ed using $eh as $label))
+    else
+      let h ← emitAttr cache (field label `Head) head
+      elabCommand (← `(solcore_abi_decode_pair $l $r using $h as $label))
     return label
   | .bytesLike n _ => pure (mkIdent n)
   | .tupleValue attrs content => do
@@ -404,6 +482,8 @@ private inductive DynArg where
   | bytes (elem : Term) (b : Ident)
   | pair (a b : DynArg)
   | wrap (ty : Term) (content : DynArg)
+  /-- A dynamic tuple in a head position, behind its offset. -/
+  | tuple (content : DynArg)
   /-- A calldata array of `elem`: its head words `hs` and tails `ts`; `width` its element node's. -/
   | array (elem : Term) (hs ts : Ident) (width : Term)
   deriving Inhabited
@@ -413,6 +493,7 @@ private partial def DynArg.arg : DynArg → CommandElabM Term
   | .bytes e b => `(Arg.bytesLike $e $b)
   | .pair a b => do `(Arg.pair $(← a.arg) $(← b.arg))
   | .wrap ty c => do `(Arg.wrap $ty (Arg.tuple $(← c.arg)))
+  | .tuple c => do `(Arg.tuple $(← c.arg))
   | .array e hs ts _ => `(Arg.array $e $hs $ts)
 
 /-- `Canon` of the node at the argument, from `ABI/Canonical`'s lemmas at the nodes' reads. -/
@@ -421,6 +502,7 @@ private partial def DynArg.canon : DynArg → CommandElabM Term
   | .bytes e b => `(canon_bytesLike $e $b)
   | .pair a b => do `(canon_pair $(← a.canon) $(← b.canon) (by first | rfl | decide))
   | .wrap ty c => do `(canon_wrap $ty (canon_tuple $(← c.canon)))
+  | .tuple c => do `(canon_tuple $(← c.canon))
   | .array e hs ts width => `(canon_array $e $hs $ts (width := $width) (by first | rfl | decide)
       (fun _ _ _ => rfl) (fun _ _ _ a b c d => ⟨a, b, c, d⟩))
 
@@ -448,6 +530,7 @@ private partial def DynArg.value (ptr : Term) (pos : Option Nat) : DynArg → Co
   | .wrap ty c => do
     let (vc, p1) ← c.value ptr (pos.map (· + c.headSize))
     return (← `(tupleValue $ty $vc), p1)
+  | .tuple c => c.value ptr (pos.map (· + c.headSize))
   | .array e _ _ _ => do
     let some n := pos | throwError "a calldata array after a dynamic argument"
     return (← `(calldataArray $e (Word.ofNatModulo $(Syntax.mkNumLit (toString n)))), ptr)
@@ -459,7 +542,7 @@ private partial def DynArg.arrays (pos : Option Nat) (h : Term) :
   | .pair a b => do
     return (← a.arrays pos (← `(($h).1))) ++
       (← b.arrays (do return (← pos) + (← a.tailStatic)) (← `(($h).2)))
-  | .wrap _ c => c.arrays (pos.map (· + c.headSize)) h
+  | .wrap _ c | .tuple c => c.arrays (pos.map (· + c.headSize)) h
   | .array _ hs ts _ => do
     let some n := pos | throwError "a calldata array after a dynamic argument"
     return #[(hs, ts, n, h)]
@@ -475,7 +558,7 @@ private partial def DynArg.leaves (ptr h : Term) : DynArg → CommandElabM (Arra
     let (la, p1) ← a.leaves ptr (← `(($h).1))
     let (lb, p2) ← b.leaves p1 (← `(($h).2))
     return (la ++ lb, p2)
-  | .wrap _ c => c.leaves ptr h
+  | .wrap _ c | .tuple c => c.leaves ptr h
   | .array .. => return (#[], ptr)
 
 private def DynArg.params : DynArg → Nat → Option (Array DynArg)
@@ -521,9 +604,16 @@ private partial def emitDyn (cache : IO.Ref (Array (Attr × Ident))) (ws bs : IO
   | .pair x y head => do
     let (l, ax) ← emitDyn cache ws bs arrs (field label `Left) x
     let (r, ay) ← emitDyn cache ws bs arrs (field label `Right) y
-    let h ← emitAttr cache (field label `Head) head
-    elabCommand (← `(solcore_abi_decode_pair $l $r using $h as $label))
-    return (label, .pair ax ay)
+    if let .pair .. := x then
+      -- A pair head is a nested tuple: behind its own offset when dynamic (`Arg.tuple`).
+      unless x.dynamic do throwError "a static tuple head in a row with dynamic arguments"
+      let (ed, eh) ← emitHeadDec cache (field label `Head) l head
+      elabCommand (← `(solcore_abi_decode_pair $l $r head $ed using $eh as $label))
+      return (label, .pair (.tuple ax) ay)
+    else
+      let h ← emitAttr cache (field label `Head) head
+      elabCommand (← `(solcore_abi_decode_pair $l $r using $h as $label))
+      return (label, .pair ax ay)
   | .tupleValue attrs content => do
     let a ← emitAttr cache (field label `Attribs) attrs
     let (d, ac) ← emitDyn cache ws bs arrs (field label `Content) content

@@ -869,6 +869,29 @@ theorem canon_element_uintBytes {read : DecodeRead} {fits : Evm.State → Word �
   refine ⟨f, by rw [r]; simp only [Arg.value, Arg.ptrAfter], ?_⟩
   exact (Arg.holds_uintBytes n elem bs _ _).1 post.2.2.2
 
+theorem Arg.holds_nested (n z : Word) (elem : TypeSystem.Ty) (bs : Evm.Bytes) (m : Nat → Evm.Byte) (fp : Nat) :
+    (Arg.tuple (.pair (.tuple (.pair (.uint n) (.bytesLike elem bs))) (.uint z))).Holds m fp ↔ HoldsBytes m fp bs := by
+  simp only [Arg.Holds, Arg.alloc, Nat.add_zero, true_and, and_true]
+
+/-- `canon_element` at a `((uint256, bytes-like), uint256)` element, its head a nested tuple: its value,
+and memory holding the bytes at the free pointer. -/
+theorem canon_element_nested {read : DecodeRead} {fits : Evm.State → Word → Word → Prop}
+    {es : List Arg} {n z : Word} {elem : TypeSystem.Ty} {bs : Evm.Bytes} {s : Evm.State} {ptr i : Word}
+    (arr : ArrayAt s.call.calldata ptr (Arg.offsets es) (Arg.tails es))
+    (get : es[i.val]? = some (.pair (.tuple (.pair (.uint n) (.bytesLike elem bs))) (.uint z)))
+    (c : Canon read fits (.tuple (.pair (.tuple (.pair (.uint n) (.bytesLike elem bs))) (.uint z))))
+    (above : 96 ≤ (freePtr s).val)
+    (room : (freePtr s).val + (32 + 32 * Evm.StringMemory.slots bs) < wordModulus) :
+    fits s (ptr.add (Word.ofNatModulo 32)) (i.mul (Word.ofNatModulo 32)) ∧
+      (read s (ptr.add (Word.ofNatModulo 32)) (i.mul (Word.ofNatModulo 32))).1 =
+        .ok (.product (.product (uintValue n) (storageRef Sol.Std.std.memory.id elem (freePtr s))) (uintValue z)) ∧
+      HoldsBytes (read s (ptr.add (Word.ofNatModulo 32)) (i.mul (Word.ofNatModulo 32))).2.memory
+        (freePtr s).val bs := by
+  obtain ⟨f, r, post⟩ := canon_element arr get c above
+    (by simpa only [Arg.alloc, Nat.zero_add, Nat.add_zero] using room) (by simp [Arg.Clean])
+  refine ⟨f, by rw [r]; simp only [Arg.value, Arg.ptrAfter], ?_⟩
+  exact (Arg.holds_nested n z elem bs _ _).1 post.2.2.2
+
 /-! At entry the free pointer is 128: what `solcore_entry` needs of a dynamic row's decoding there. -/
 
 theorem entry_above (s : Evm.State) : 96 ≤ (freePtr (entryMemory s)).val := by

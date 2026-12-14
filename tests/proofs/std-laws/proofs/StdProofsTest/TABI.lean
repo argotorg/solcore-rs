@@ -12,8 +12,9 @@ open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open Tactic (implEvidence)
 
--- `((uint256, bool), string)`: a dynamic pair nested in a pair, its tuple, and that in memory.
-solcore_abi_attribs_pair UintBoolAttribs StringAttribs as NestedAttribs
+-- `((uint256, bool), string)`: a pair whose head is the static tuple `(uint256, bool)` (its element
+-- node `UintBoolElement`, two words in place), its tuple, and that in memory.
+solcore_abi_attribs_pair UintBoolAttribs StringAttribs head UintBoolElement as NestedAttribs
 solcore_abi_attribs_tuple NestedAttribs as NestedTuple
 solcore_abi_attribs_memory NestedTuple as MemoryNestedTuple
 -- A sum of a static pair and `bool`, and a sum with a dynamic branch inside a static pair.
@@ -23,10 +24,12 @@ solcore_abi_attribs_tuple_value NestedAttribs using NestedTuple as NestedValue
 solcore_abi_element_pair UintBoolAttribs StringAttribs using NestedTuple as NestedElement
 solcore_abi_attribs_calldata Bytes32DynArrayAttribs as CalldataBytes32DynArray
 
--- Encoders compose at a project's type: `((uint256, bool), memory<string>)` and its tuple.
-solcore_abi_attribs_pair UintBoolAttribs MemoryStringAttribs as NestedMemoryAttribs
+-- Encoders compose at a project's type: `((uint256, bool), memory<string>)`, its head through the
+-- element encoder of the pair `(uint256, bool)` (its `ABITuple`), and its tuple.
+solcore_abi_attribs_pair UintBoolAttribs MemoryStringAttribs head UintBoolElement as NestedMemoryAttribs
 solcore_abi_attribs_tuple NestedMemoryAttribs as NestedMemoryTuple
-solcore_abi_encode_pair UintBoolEnc MemoryStringEnc from NestedMemoryAttribs as NestedMemoryEnc
+solcore_abi_encode_element_pair UintBoolEnc using UintBoolTupleEnc from UintBoolElement as UintBoolElementEnc
+solcore_abi_encode_pair UintBoolEnc MemoryStringEnc head UintBoolElementEnc from NestedMemoryAttribs as NestedMemoryEnc
 solcore_abi_encode_tuple NestedMemoryEnc from NestedMemoryTuple as NestedMemoryTupleEnc
 
 variable {p : Program} (ext : Sol.Std.program.Extends p)
