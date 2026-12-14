@@ -95,36 +95,25 @@ local notation "rowTy" => TypeSystem.Ty.constructor
   (TypeSystem.TypeConstructorId.declaration Sol.Main.abi_method_fields.Row.id)
 local notation "unitTy" => TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.unit)
 
-/-! `a`'s calldata `array<Row>`. `Row(uint256, U)` with `U = ()` derives `ABIAttribs`
-as std's pair `(uint256, ())` (`RowAttribs`, its `headSize` law `RowHead.law`) and `ABIDecode` as
-`Generic.to` of std's pair decode (`UintUnitDecode`), so a `Row` decodes from one word. -/
+/-! `a`'s calldata `array<Row>`. `Row(uint256, U)` with `U = ()` is an ABI tuple of its fields: it
+derives `ABIAttribs` and `ABIDecode` as `ABITuple<(uint256, ())>`'s (`solcore_abi_attribs_derived`,
+`solcore_abi_decode_derived`), a static tuple inline, so a `Row` decodes from one word. -/
 
 solcore_abi_attribs_pair UintAttribs UnitAttribs as UintUnitAttribs
+solcore_abi_attribs_tuple UintUnitAttribs as UintUnitTuple
 solcore_abi_decode_pair UintDecode UnitDecode using UintAttribs as UintUnitDecode
+solcore_abi_decode_tuple UintUnitDecode from UintUnitAttribs as UintUnitTupleDecode
+solcore_prepare Sol.Main.abi_method_fields.Row.«impl#Generic».to.definition as RowGeneric.To
 
-solcore_data RowAttribs.type : TypeSystem.Ty := rowTy
-solcore_data RowAttribs.member : TraitEvidence :=
-  implEvidence Sol.Main.abi_method_fields.Row.«impl#AbiAttribs».signature [] []
-abbrev RowAttribs.width : Word := Word.ofNatModulo 32
-solcore_prepare Sol.Main.abi_method_fields.Row.«impl#AbiAttribs».headSize.definition as RowHead
-
-@[solcore_law] theorem RowHead.law {p : Program} (ext : Sol.Main.program.Extends p) (proxy : Value) (h : Heap) :
-    CallOutcome (invokeBody p (RowHead.body p) RowHead.evidence [proxy]) h (.ok (.word RowAttribs.width)) h.evm := by
-  have sum : UintUnitAttribs.width = Word.ofNatModulo 32 := by decide
-  solcore_run RowHead [sum]
-
-solcore_data RowDecoder.member : TraitEvidence :=
-  implEvidence Sol.Main.abi_method_fields.Row.«impl#AbiDecode».signature [calldataReaderTy] [readerMember]
+solcore_abi_attribs_derived Sol.Main.abi_method_fields.Row using UintUnitTuple as RowAttribs in Sol.Main.program
+solcore_abi_decode_derived Sol.Main.abi_method_fields.Row from RowGeneric using UintUnitTupleDecode as RowDecode
+  in Sol.Main.program
 
 solcore_abi_element RowAttribs as RowElement in Sol.Main.program
 solcore_abi_calldata_array rowTy as RowCalldataArray in Sol.Main.program
-solcore_calldata_array rowTy => rowTy attribs RowElement length RowCalldataArray decoder RowDecoder.member
+solcore_calldata_array rowTy => rowTy attribs RowElement length RowCalldataArray decoder RowDecode.member
   as RowCalldata in Sol.Main.program
 solcore_abi_get_reader RowCalldata.elemType as RowElemReader in Sol.Main.program
-
-solcore_prepare Sol.Main.abi_method_fields.Row.«impl#AbiDecode».decode.definition as RowDecode
-  at [calldataReaderTy] with evidenceDictionary [readerMember]
-solcore_prepare Sol.Main.abi_method_fields.Row.«impl#Generic».to.definition as RowTo
 
 /-- `Row(w, ())`. -/
 noncomputable abbrev rowValue (w : Word) : Value :=
@@ -142,12 +131,20 @@ theorem uintUnit_decode (ptr off : Word) (h : Heap) (bound : ptr.val + off.val +
       (.ok (.product (uintValue (wordAt h.evm (ptr.val + off.val))) .unit)) h.evm :=
   UintUnitDecode.model (by solcore_extension) ptr off h bound
 
-/-- A `Row` decodes from its one word. -/
+/-- A `Row` decodes from its one word: `Generic.to` of its `ABITuple`'s, which is the pair's in
+place. -/
 theorem row_decode (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val) :
     CallOutcome (invokeBody p (RowDecode.body p) RowDecode.evidence [decoderValue rowTy ptr, .word off]) h
       (.ok (rowValue (wordAt h.evm (ptr.val + off.val)))) h.evm := by
-  have pair (cells : List Cell) := uintUnit_decode ext ptr off ⟨cells, h.evm⟩ bound
-  solcore_run RowDecode [RowTo, decoder_constructed]
+  have tuple (cells : List Cell) : CallOutcome (invokeBody p (UintUnitTupleDecode.body p) UintUnitTupleDecode.evidence
+      [decoderValue UintUnitTupleDecode.type ptr, .word off]) ⟨cells, h.evm⟩
+      (.ok (.product (uintValue (wordAt h.evm (ptr.val + off.val))) .unit)) h.evm :=
+    UintUnitTupleDecode.model (by solcore_extension) ptr off ⟨cells, h.evm⟩ bound
+  have to (cells : List Cell) : CallOutcome (invokeBody p (RowGeneric.To.body p) RowGeneric.To.evidence
+      [.product (uintValue (wordAt h.evm (ptr.val + off.val))) .unit]) ⟨cells, h.evm⟩
+      (.ok (rowValue (wordAt h.evm (ptr.val + off.val)))) h.evm := by
+    solcore_run RowGeneric.To
+  exact RowDecode.law ext ptr off _ _ h h.evm tuple to
 
 /-- An element's decode is `Row`'s decode at the element's reader. -/
 theorem elem_decode (ptr off : Word) (v : Value) (h : Heap) (σ : Evm.State)
@@ -212,15 +209,12 @@ open Tactic (implEvidence evidenceDictionary)
 local notation "nonPayable" => TypeSystem.Ty.nominal Sol.Std.dispatch.NonPayable.id []
 local notation "OneTy" => TypeSystem.Ty.nominal Sol.Main.abi_method_fields.One.id []
 
-/-! `descriptors`: the generated `MethodFields<One>` spells `One`'s field shape `TupleValue<()>` as
-`()`, so `O`'s method selectors at `One` are of `o(())`. -/
+/-! `descriptors`: `One(())` is an ABI tuple of its one field, the empty tuple, so the generated
+`MethodFields<One>` spells its shape `TupleValue<TupleValue<()>>` as `(())`, and `O`'s method
+selectors at `One` are of `o((()))`. -/
 solcore_fields_tuple FieldsUnit as FieldsTupleUnit
-def FieldsOne.bytes : Evm.Bytes := FieldsTupleUnit.bytes
-solcore_data FieldsOne.member : TraitEvidence :=
-  implEvidence Sol.Main.abi_method_fields.One.«impl#MethodFields».signature [] [FieldsTupleUnit.member]
-solcore_derive Sol.Main.abi_method_fields.One.«impl#MethodFields».methodFields.definition as FieldsOne
-    in Sol.Main.program at [] with evidenceDictionary [FieldsTupleUnit.member]
-  | (proxy : Value) => [proxy] yields (.ok (.string FieldsOne.bytes)) leaving id
+solcore_fields_tuple FieldsTupleUnit as FieldsOneShape
+solcore_fields_generated Sol.Main.abi_method_fields.One FieldsOneShape as FieldsOne in Sol.Main.program
 
 solcore_sig_leaf Sol.Main.abi_method_fields.«impl#SigString<O>» as SigO in Sol.Main.program := "o"
 solcore_selector SigO FieldsOne as DSelector in Sol.Main.program
@@ -270,15 +264,15 @@ theorem descriptors_spelled {p : Program} (ext : Sol.Main.program.Extends p) (s 
   subst s
   solcore_run Desc [SelForD, SelForM, SelForU, MethodSel, ScalarSel, uint_constructed]
 
-/-- `o(())`'s selector. -/
-theorem descriptor_word : methodSelector SigO.bytes FieldsOne.bytes = Word.ofNatModulo 0x483d1c5f := by
+/-- `o((()))`'s selector. -/
+theorem descriptor_word : methodSelector SigO.bytes FieldsOne.bytes = Word.ofNatModulo 0xf6666a62 := by
   decide +kernel
 /-- `o(uint256)`'s selector. -/
 theorem scalar_word : methodSelector SigO.bytes FieldsUint.bytes = Word.ofNatModulo 0xae04cf7d := by
   decide +kernel
-/-- `keccak256("o(())")`. -/
+/-- `keccak256("o((()))")`. -/
 theorem sigD_hash : Evm.hashBytes SigD.bytes =
-    Word.ofNatModulo 0x483d1c5fe6cc67142bdf6d5d55a289a29e782cd2411fe13b4d61157ace29adc6 := by
+    Word.ofNatModulo 0xf6666a629504361a53dff2947d3fe57941ab6216d0045a7600cc39e16322a2eb := by
   decide +kernel
 /-- `keccak256("")`: `One`'s own spelling is its representation's, the unit's, which is empty. -/
 theorem sigOne_hash : Evm.hashBytes SigOne.bytes =
@@ -288,10 +282,10 @@ theorem sigOne_hash : Evm.hashBytes SigOne.bytes =
 /-- The e2e test's five words. -/
 theorem descriptors_returns {p : Program} (ext : Sol.Main.program.Extends p) (s : Evm.State) :
     Returns p (Desc.body p) [] [] s
-      (.product (uintValue (Word.ofNatModulo 0x483d1c5f))
+      (.product (uintValue (Word.ofNatModulo 0xf6666a62))
         (.product (uintValue (Word.ofNatModulo
-            0x483d1c5fe6cc67142bdf6d5d55a289a29e782cd2411fe13b4d61157ace29adc6))
-          (.product (uintValue (Word.ofNatModulo 0x483d1c5f))
+            0xf6666a629504361a53dff2947d3fe57941ab6216d0045a7600cc39e16322a2eb))
+          (.product (uintValue (Word.ofNatModulo 0xf6666a62))
             (.product (uintValue (Word.ofNatModulo 0xae04cf7d))
               (uintValue (Word.ofNatModulo
                 0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470)))))) s := by
