@@ -163,6 +163,7 @@ impl DiagnosticCode {
     pub const SPECIALIZE_REDUCTION_FUEL_EXHAUSTED: &'static str = "SC0415";
     pub const SPECIALIZE_INCOHERENT_INSTANCE: &'static str = "SC0416";
     pub const SPECIALIZE_UNSUPPORTED_RUNTIME_FUNCTION_CHOICE: &'static str = "SC0417";
+    pub const SPECIALIZE_UNREACHABLE_LABEL_ARM: &'static str = "SC0418";
 
     pub const EMIT_UNSUPPORTED_TYPE: &'static str = "SC0420";
     pub const EMIT_UNSUPPORTED_LITERAL: &'static str = "SC0421";
@@ -528,6 +529,10 @@ impl DiagnosticCode {
         DiagnosticCodeEntry::new(
             "SPECIALIZE_UNSUPPORTED_RUNTIME_FUNCTION_CHOICE",
             Self::SPECIALIZE_UNSUPPORTED_RUNTIME_FUNCTION_CHOICE,
+        ),
+        DiagnosticCodeEntry::new(
+            "SPECIALIZE_UNREACHABLE_LABEL_ARM",
+            Self::SPECIALIZE_UNREACHABLE_LABEL_ARM,
         ),
         DiagnosticCodeEntry::new("EMIT_UNSUPPORTED_TYPE", Self::EMIT_UNSUPPORTED_TYPE),
         DiagnosticCodeEntry::new("EMIT_UNSUPPORTED_LITERAL", Self::EMIT_UNSUPPORTED_LITERAL),

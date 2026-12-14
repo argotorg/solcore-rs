@@ -89,6 +89,11 @@ pub enum SpecializeDiagnosticKind<'db> {
         variable: String,
         issue: RuntimeFunctionChoiceIssue,
     },
+    /// A warning: the arm's label evaluates to a pattern that the earlier arm
+    /// at `earlier` already matches, so the arm is never selected.
+    UnreachableLabelArm {
+        earlier: Span<'db>,
+    },
 }
 
 /// Why a function value chosen by run-time control flow is rejected.
@@ -117,12 +122,24 @@ pub enum RuntimeFunctionChoiceIssue {
 
 impl<'db> SpecializeDiagnostic<'db> {
     pub fn lower(&self, db: &'db dyn HirDb) -> Diagnostic {
-        let mut diagnostic = Diagnostic::error(self.kind.to_string()).with_code(self.kind.code());
+        let mut diagnostic = if self.kind.is_warning() {
+            Diagnostic::warning(self.kind.to_string())
+        } else {
+            Diagnostic::error(self.kind.to_string())
+        }
+        .with_code(self.kind.code());
         diagnostic = if let Some(span) = self.span {
             diagnostic.with_primary_label(db, span, Some(self.kind.primary_label()))
         } else {
             diagnostic
         };
+        if let SpecializeDiagnosticKind::UnreachableLabelArm { earlier } = &self.kind {
+            diagnostic = diagnostic.with_secondary_label(
+                db,
+                *earlier,
+                Some("this earlier arm matches the same value"),
+            );
+        }
         for note in self.kind.notes() {
             diagnostic = diagnostic.with_note(note);
         }
@@ -131,6 +148,11 @@ impl<'db> SpecializeDiagnostic<'db> {
 }
 
 impl SpecializeDiagnosticKind<'_> {
+    /// A warning does not stop the compilation; every other kind is an error.
+    pub fn is_warning(&self) -> bool {
+        matches!(self, Self::UnreachableLabelArm { .. })
+    }
+
     pub fn code(&self) -> &'static str {
         match self {
             Self::FreeTypeVariable { .. } => DiagnosticCode::SPECIALIZE_FREE_TYPE_VARIABLE,
@@ -165,6 +187,7 @@ impl SpecializeDiagnosticKind<'_> {
             Self::UnsupportedRuntimeFunctionChoice { .. } => {
                 DiagnosticCode::SPECIALIZE_UNSUPPORTED_RUNTIME_FUNCTION_CHOICE
             }
+            Self::UnreachableLabelArm { .. } => DiagnosticCode::SPECIALIZE_UNREACHABLE_LABEL_ARM,
         }
     }
 
@@ -194,6 +217,7 @@ impl SpecializeDiagnosticKind<'_> {
             Self::IntegerErasure { .. } => "not representable at runtime",
             Self::PublicComptimeParam { .. } => "public entry parameter is runtime",
             Self::IncoherentInstance { .. } => "resolved to a second impl here",
+            Self::UnreachableLabelArm { .. } => "this arm is never selected",
             Self::UnsupportedRuntimeFunctionChoice { issue, .. } => match issue {
                 RuntimeFunctionChoiceIssue::SelfCapturingLoop => {
                     "this closure captures a closure that the loop rebinds"
@@ -296,6 +320,12 @@ impl SpecializeDiagnosticKind<'_> {
             Self::PublicComptimeParam { .. } => vec![
                 "public function parameters are supplied from calldata at runtime".to_owned(),
                 "help: remove `comptime` from the public parameter or call a private comptime helper with a compile-time value"
+                    .to_owned(),
+            ],
+            Self::UnreachableLabelArm { .. } => vec![
+                "a label is evaluated at compile time and matched as the pattern of its value: a literal label stands for `Int.fromInteger` of the literal at the scrutinee's type"
+                    .to_owned(),
+                "help: remove the arm, or give it a label whose value no earlier arm matches"
                     .to_owned(),
             ],
             Self::IncoherentInstance { .. } => vec![
@@ -422,6 +452,10 @@ impl fmt::Display for SpecializeDiagnosticKind<'_> {
             Self::PublicComptimeParam { function, param } => write!(
                 f,
                 "public function `{function}` cannot take comptime parameter `{param}`"
+            ),
+            Self::UnreachableLabelArm { .. } => write!(
+                f,
+                "unreachable match arm: its label evaluates to a pattern of an earlier arm"
             ),
             Self::IncoherentInstance {
                 goal,

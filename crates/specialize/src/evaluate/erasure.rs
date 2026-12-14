@@ -204,7 +204,7 @@ pub(super) fn erase_comptime_ty<'db>(db: &'db dyn Db, ty: Ty<'db>) -> Ty<'db> {
 }
 
 /// The text of the integer literal `expr`, under its type annotations.
-fn integer_literal_text(expr: &MonoExpr<'_>) -> Option<String> {
+pub(super) fn integer_literal_text(expr: &MonoExpr<'_>) -> Option<String> {
     match &expr.kind {
         MonoExprKind::Lit(LitKind::Number(text) | LitKind::Hex(text)) => Some(text.clone()),
         MonoExprKind::TypeAnnot { expr, .. } => integer_literal_text(expr),

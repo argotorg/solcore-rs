@@ -1,0 +1,57 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/hull/unreachable_label_arm/main.sol
+---
+warning[SC0418]: unreachable match arm: its label evaluates to a pattern of an earlier arm
+  --> /main/main.sol:26:9
+   |
+22 |       match (x) {
+23 | /         case 10 {
+24 | |             return 1;
+25 | |         }
+   | |_________- this earlier arm matches the same value
+26 | /         case 15 {
+27 | |             return 2;
+28 | |         }
+   | |_________^ this arm is never selected
+29 |           case _ {
+   |
+   = note: a label is evaluated at compile time and matched as the pattern of its value: a literal label stands for `Int.fromInteger` of the literal at the scrutinee's type
+   = note: help: remove the arm, or give it a label whose value no earlier arm matches
+---
+
+warning[SC0418]: unreachable match arm: its label evaluates to a pattern of an earlier arm
+  --> /main/main.sol:41:9
+   |
+37 |       match (x) {
+38 | /         case -1 {
+39 | |             return 1;
+40 | |         }
+   | |_________- this earlier arm matches the same value
+41 | /         case -0x1 {
+42 | |             return 2;
+43 | |         }
+   | |_________^ this arm is never selected
+44 |           case _ {
+   |
+   = note: a label is evaluated at compile time and matched as the pattern of its value: a literal label stands for `Int.fromInteger` of the literal at the scrutinee's type
+   = note: help: remove the arm, or give it a label whose value no earlier arm matches
+---
+
+warning[SC0418]: unreachable match arm: its label evaluates to a pattern of an earlier arm
+  --> /main/main.sol:71:9
+   |
+67 |       match (x) {
+68 | /         case 0 {
+69 | |             return 1;
+70 | |         }
+   | |_________- this earlier arm matches the same value
+71 | /         case 0x0 {
+72 | |             return 2;
+73 | |         }
+   | |_________^ this arm is never selected
+74 |           case _ {
+   |
+   = note: a label is evaluated at compile time and matched as the pattern of its value: a literal label stands for `Int.fromInteger` of the literal at the scrutinee's type
+   = note: help: remove the arm, or give it a label whose value no earlier arm matches

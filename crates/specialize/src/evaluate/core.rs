@@ -295,6 +295,11 @@ pub(super) struct Evaluator<'db> {
     poisons: FxHashMap<String, Poison<'db>>,
     next_poison_id: usize,
     deferred_diagnostics: Vec<(String, SpecializeDiagnostic<'db>)>,
+    // Warnings for match arms whose label evaluates to an earlier arm's
+    // pattern, one per arm whatever the instances (see `labels.rs`). Kept
+    // apart from `diagnostics`, which discarded evaluation attempts truncate.
+    pub(super) label_arm_warnings: Vec<SpecializeDiagnostic<'db>>,
+    pub(super) warned_label_arms: FxHashSet<Span<'db>>,
 }
 
 #[derive(Clone)]
@@ -466,6 +471,8 @@ impl<'db> Evaluator<'db> {
             poisons: FxHashMap::default(),
             next_poison_id: 0,
             deferred_diagnostics: Vec::new(),
+            label_arm_warnings: Vec::new(),
+            warned_label_arms: FxHashSet::default(),
         }
     }
 
@@ -1024,10 +1031,7 @@ impl<'db> Evaluator<'db> {
                     captures.append(&mut bindings);
                     scrutinees.push(scrutinee);
                 }
-                let arms = arms
-                    .into_iter()
-                    .map(|arm| self.eval_arm_labels(&env, &comptime_env, arm))
-                    .collect::<Vec<_>>();
+                let arms = self.eval_match_arm_labels(&env, &comptime_env, arms);
                 let (scrutinees, arms) = self.expand_callable_match(scrutinees, arms);
                 let (env, comptime_env, mut body) = self.eval_match_input(
                     type_reg,
@@ -2274,10 +2278,7 @@ impl<'db> Evaluator<'db> {
             }
             MonoExprKind::Match { scrutinee, arms } => {
                 let scrutinee = self.eval_expr(env, comptime_env, *scrutinee);
-                let arms = arms
-                    .into_iter()
-                    .map(|arm| self.eval_expr_arm_labels(env, comptime_env, arm))
-                    .collect::<Vec<_>>();
+                let arms = self.eval_match_expr_arm_labels(env, comptime_env, arms);
                 if (self.expr_is_known_value(&scrutinee)
                     || (self.value_contains_callable(&scrutinee)
                         && expr_is_pure(&scrutinee, &self.comptime_pure_funs)))
@@ -2599,7 +2600,7 @@ impl<'db> Evaluator<'db> {
         args.to_vec()
     }
 
-    fn eval_arm_labels(
+    pub(super) fn eval_arm_labels(
         &mut self,
         env: &VEnv<'db>,
         comptime_env: &CEnv,
@@ -2613,7 +2614,7 @@ impl<'db> Evaluator<'db> {
         arm
     }
 
-    fn eval_expr_arm_labels(
+    pub(super) fn eval_expr_arm_labels(
         &mut self,
         env: &VEnv<'db>,
         comptime_env: &CEnv,
@@ -3689,10 +3690,7 @@ impl<'db> Evaluator<'db> {
                         .into_iter()
                         .map(|expr| self.eval_expr(&env, &comptime_env, expr))
                         .collect::<Vec<_>>();
-                    let arms = arms
-                        .into_iter()
-                        .map(|arm| self.eval_arm_labels(&env, &comptime_env, arm))
-                        .collect::<Vec<_>>();
+                    let arms = self.eval_match_arm_labels(&env, &comptime_env, arms);
                     if scrutinees.iter().all(|expr| {
                         self.expr_is_known_value(expr)
                             || (self.value_contains_callable(expr)
