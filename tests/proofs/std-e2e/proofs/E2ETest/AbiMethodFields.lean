@@ -100,9 +100,7 @@ as std's pair `(uint256, ())` (`RowAttribs`, its `headSize` law `RowHead.law`) a
 `Generic.to` of std's pair decode (`UintUnitDecode`), so a `Row` decodes from one word. -/
 
 solcore_abi_attribs_pair UintAttribs UnitAttribs as UintUnitAttribs
-solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(($0,$1),$4),($2,$3)>».decode.definition as UintUnitDecode
-  at [uintTy, unitTy, uintTy, unitTy, calldataReaderTy]
-  with evidenceDictionary [readerMember, UnitDecode.member, UintDecode.member, UintAttribs.member]
+solcore_abi_decode_pair UintDecode UnitDecode using UintAttribs as UintUnitDecode
 
 solcore_data RowAttribs.type : TypeSystem.Ty := rowTy
 solcore_data RowAttribs.member : TraitEvidence :=
@@ -141,10 +139,8 @@ include ext
 theorem uintUnit_decode (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val) :
     CallOutcome (invokeBody p (UintUnitDecode.body p) UintUnitDecode.evidence
       [decoderValue (.product uintTy unitTy) ptr, .word off]) h
-      (.ok (.product (uintValue (wordAt h.evm (ptr.val + off.val))) .unit)) h.evm := by
-  have stdExt : Sol.Std.program.Extends p := by solcore_extension
-  have left (cells : List Cell) := UintDecode.law stdExt ptr off ⟨cells, h.evm⟩ bound
-  solcore_run UintUnitDecode [decoder_constructed]
+      (.ok (.product (uintValue (wordAt h.evm (ptr.val + off.val))) .unit)) h.evm :=
+  UintUnitDecode.model (by solcore_extension) ptr off h bound
 
 /-- A `Row` decodes from its one word. -/
 theorem row_decode (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + 32 ≤ (Evm.calldatasize h.evm).val) :
