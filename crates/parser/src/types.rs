@@ -684,6 +684,8 @@ pub(crate) enum ParsedPatKind<'src> {
     Var(SpannedStr<'src>),
     /// Literal pattern.
     Lit(ParsedLitKind<'src>),
+    /// Negative numeric literal pattern, `-` and a number or hex literal.
+    NegativeLit(ParsedLitKind<'src>),
     /// Constructor pattern.
     Ctor {
         /// Leading-dot span for deferred constructor lookup.

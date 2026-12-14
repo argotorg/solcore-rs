@@ -710,6 +710,12 @@ fn lower_parsed_pat<'db>(
             function::PatKind::Var(lower_spanned_ident(ctx.db, anchor, base_start, name))
         }
         ParsedPatKind::Lit(lit) => function::PatKind::Lit(lower_parsed_lit(lit)),
+        // Spelled as the negative literal expression is (`-1`, `-0x10`).
+        ParsedPatKind::NegativeLit(lit) => function::PatKind::Lit(match lower_parsed_lit(lit) {
+            function::LitKind::Number(value) => function::LitKind::Number(format!("-{value}")),
+            function::LitKind::Hex(value) => function::LitKind::Hex(format!("-{value}")),
+            other => other,
+        }),
         ParsedPatKind::Ctor {
             leading_dot,
             qualifiers,

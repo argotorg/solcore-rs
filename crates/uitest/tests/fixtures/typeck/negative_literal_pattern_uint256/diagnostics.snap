@@ -1,0 +1,25 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/negative_literal_pattern_uint256/main.sol
+---
+error[SC0201]: integer `-1` cannot be converted to `uint256`
+  --> /main/main.sol:9:14
+   |
+ 8 |     match (x) {
+ 9 |         case -1 {
+   |              ^^ no value of the type is this integer
+10 |             return 1;
+   |
+   = note: a literal pattern at `uint256` matches the value of the literal, which must be in the range of `uint256` (0 to 2^256-1), as for the literal expression
+---
+
+error[SC0201]: integer `115792089237316195423570985008687907853269984665640564039457584007913129639936` cannot be converted to `uint256`
+  --> /main/main.sol:20:14
+   |
+19 |     match (x) {
+20 |         case 115792089237316195423570985008687907853269984665640564039457584007913129639936 {
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no value of the type is this integer
+21 |             return 1;
+   |
+   = note: a literal pattern at `uint256` matches the value of the literal, which must be in the range of `uint256` (0 to 2^256-1), as for the literal expression

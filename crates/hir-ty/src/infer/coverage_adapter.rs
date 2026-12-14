@@ -585,16 +585,29 @@ impl<'db> InferCtx<'db> {
     }
 
     fn coverage_lit_pat(&mut self, lit: &LitKind, expected: InferTy<'db>) -> CoveragePat<'db> {
+        // A negative label (`-1`) is spelled with its sign before the digits.
+        let signed = |value: &str| {
+            value
+                .strip_prefix('-')
+                .map_or((false, value.to_owned()), |rest| (true, rest.to_owned()))
+        };
         match lit {
-            LitKind::Number(value) => self.numeric_coverage_lit_pat(value, 10, expected),
-            LitKind::Hex(value) => self.numeric_coverage_lit_pat(
-                value
-                    .strip_prefix("0x")
-                    .or_else(|| value.strip_prefix("0X"))
-                    .unwrap_or(value),
-                16,
-                expected,
-            ),
+            LitKind::Number(value) => {
+                let (negative, digits) = signed(value);
+                self.numeric_coverage_lit_pat(&digits, 10, negative, expected)
+            }
+            LitKind::Hex(value) => {
+                let (negative, value) = signed(value);
+                self.numeric_coverage_lit_pat(
+                    value
+                        .strip_prefix("0x")
+                        .or_else(|| value.strip_prefix("0X"))
+                        .unwrap_or(&value),
+                    16,
+                    negative,
+                    expected,
+                )
+            }
             LitKind::String(value) => {
                 CoveragePat::constant(CoverageHead::Literal(format!("string:{value}")))
             }
@@ -606,9 +619,35 @@ impl<'db> InferCtx<'db> {
         &mut self,
         digits: &str,
         radix: u32,
+        negative: bool,
         expected: InferTy<'db>,
     ) -> CoveragePat<'db> {
         let expected = self.coverage_ty(expected);
+        if negative {
+            let canonical = match &expected {
+                InferTy::Named {
+                    ctor: TyCtor::Builtin(crate::BuiltinTyCtor::Word),
+                    args,
+                } if args.is_empty() => canonical_word_negative_integer(digits, radix)
+                    .map(|value| format!("word:{value}")),
+                InferTy::Named {
+                    ctor: TyCtor::Builtin(crate::BuiltinTyCtor::Integer),
+                    args,
+                } if args.is_empty() => {
+                    canonical_exact_unsigned_integer(digits, radix).map(|value| {
+                        if value == "0" {
+                            "integer:0".to_owned()
+                        } else {
+                            format!("integer:-{value}")
+                        }
+                    })
+                }
+                _ => None,
+            };
+            return CoveragePat::constant(CoverageHead::Literal(
+                canonical.unwrap_or_else(|| format!("raw:{radix}:-{digits}")),
+            ));
+        }
         if let InferTy::Named {
             ctor: TyCtor::User(user),
             args,
@@ -687,6 +726,17 @@ fn canonical_word_unsigned_integer(digits: &str, radix: u32) -> Option<String> {
         canonical.push_str(&format!("{limb:08x}"));
     }
     Some(canonical)
+}
+
+/// The 256-bit word of a negative literal `-digits`, as the expression `-1` at
+/// `word` wraps: 2^256 minus the magnitude, modulo 2^256.
+fn canonical_word_negative_integer(digits: &str, radix: u32) -> Option<String> {
+    if digits.is_empty() || !(2..=16).contains(&radix) {
+        return None;
+    }
+    let modulus = BigUint::from(1u8) << 256usize;
+    let magnitude = BigUint::parse_bytes(digits.as_bytes(), radix)? % &modulus;
+    Some(((&modulus - magnitude) % &modulus).to_str_radix(16))
 }
 
 fn canonical_exact_unsigned_integer(digits: &str, radix: u32) -> Option<String> {

@@ -2689,6 +2689,25 @@ impl<'db> Evaluator<'db> {
                         .collect(),
                 ),
             },
+            // A negative literal pattern at `word` (or a type over it) is the
+            // word of its value, as the expression `-1` at that type is; at
+            // `integer` it stays the exact negative value.
+            MonoPatKind::Lit(LitKind::Number(text) | LitKind::Hex(text))
+                if text.starts_with('-')
+                    && !ty_is_builtin(self.db, ty.ty(), BuiltinTyCtor::Integer) =>
+            {
+                let value = if text.contains(['x', 'X']) {
+                    BigInt::from_hex_str(&text)
+                } else {
+                    BigInt::from_decimal_str(&text)
+                };
+                let text = value.map_or(text, |value| value.mod_word().to_decimal_string());
+                MonoPat {
+                    span,
+                    ty,
+                    kind: MonoPatKind::Lit(LitKind::Number(text)),
+                }
+            }
             kind => MonoPat { span, ty, kind },
         }
     }

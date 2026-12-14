@@ -1,0 +1,27 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/hull/negative_literal_label/main.sol
+---
+error[SC0409]: integer `-129` cannot be converted to `int8`
+  --> /main/main.sol:58:14
+   |
+57 |     match (x) {
+58 |         case -129 {
+   |              ^^^^ `Int.fromInteger` returns no value for this integer
+59 |             return 1;
+   |
+   = note: an integer literal gets the type `int8` through `Int.fromInteger`, which is evaluated at compile time
+   = note: for this integer the evaluation ends without a value, as it does in std for an integer outside the range of the type
+---
+
+error[SC0409]: integer `-129` cannot be converted to `int8`
+  --> /main/main.sol:73:23
+   |
+72 |         let d = outOfRange(int8(1));
+73 |         let e: int8 = -129;
+   |                       ^^^^ `Int.fromInteger` returns no value for this integer
+74 |         return 1;
+   |
+   = note: an integer literal gets the type `int8` through `Int.fromInteger`, which is evaluated at compile time
+   = note: for this integer the evaluation ends without a value, as it does in std for an integer outside the range of the type
