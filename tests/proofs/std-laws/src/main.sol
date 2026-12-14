@@ -8,6 +8,8 @@ pragma solcore;
 // rva.sol is written for this project: an `RVA` instance for `rval`'s command (StdProofsTest/TRval.lean).
 // codecs.sol is written for this project: rows whose codecs ABI.lean and Selected.lean check
 // (StdProofsTest/CodecRows.lean).
+// derived.sol is written for this project: a one-constructor type whose derived codecs
+// ABIGeneric's commands prepare (StdProofsTest/TDerived.lean).
 
 import ownable;
 import minierc20;
@@ -15,3 +17,4 @@ import returning;
 import p1;
 import rva;
 import codecs;
+import derived;
