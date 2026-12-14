@@ -12,7 +12,8 @@ still leaves out. The rest have 3, 5, 10, 64 hexadecimal and 78 decimal digits, 
 `integer` and `int8`: each value fact has a numeral on its right side, whatever the digit count.
 The negative ones, `-32768` at `integer` and `-100` and `-200` at `int8`, load with their spelling
 and run as the positive ones do. `constantWord` has no parameter and no callee, so its run
-allocates no cell: `solcore_run` closes the empty suffix (`self_eq_append_cells`). The compiler
+allocates no cell: `solcore_run` closes the empty suffix (`self_eq_append_cells`). `isOneWord`
+matches a `word` against `1`: a miss is decided on the two numerals (`wordNumeralEq`). The compiler
 writes a hexadecimal literal in decimal, so that spelling, and a negative one of 78 digits, are
 checked at the end on hand-built literals. To regenerate, run the pinned compiler in `fixtures/`:
 `solcore --std-root base --lib literals=literals --emit-sail -o OUT literals.sol`; copy
@@ -38,6 +39,7 @@ solcore_prepare Sol.TestLiteral.literal.negativeInteger.definition as NegativeIn
 solcore_prepare Sol.TestLiteral.literal.negativeSmall.definition as NegativeSmall
 solcore_prepare Sol.TestLiteral.literal.negativeTooBig.definition as NegativeTooBig
 solcore_prepare Sol.TestLiteral.literal.constantWord.definition as ConstantWord
+solcore_prepare Sol.TestLiteral.literal.isOneWord.definition as IsOneWord
 
 section
 open Tactic
@@ -115,6 +117,27 @@ theorem constantWord_law (h : Heap) :
       (.ok (.word (Word.ofNatModulo 255))) h.evm := by
   solcore_run ConstantWord
 
+theorem isOneWord_hit (h : Heap) :
+    CallOutcome (applyFunction p IsOneWord.instantiation [] [.word (Word.ofNatModulo 1)]) h
+      (.ok (.word (Word.ofNatModulo 7))) h.evm := by
+  solcore_run IsOneWord
+
+theorem isOneWord_miss (h : Heap) :
+    CallOutcome (applyFunction p IsOneWord.instantiation [] [.word (Word.ofNatModulo 2)]) h
+      (.ok (.word (Word.ofNatModulo 8))) h.evm := by
+  solcore_run IsOneWord
+
+theorem isOneWord_miss_zero (h : Heap) :
+    CallOutcome (applyFunction p IsOneWord.instantiation [] [.word (Word.ofNatModulo 0)]) h
+      (.ok (.word (Word.ofNatModulo 8))) h.evm := by
+  solcore_run IsOneWord
+
+theorem isOneWord_miss_wraps (h : Heap) :
+    CallOutcome (applyFunction p IsOneWord.instantiation []
+        [.word (Word.ofNatModulo (2 ^ 256 + 2))]) h
+      (.ok (.word (Word.ofNatModulo 8))) h.evm := by
+  solcore_run IsOneWord
+
 end
 
 /-! Spellings on hand-built literals: 64 hexadecimal digits and a negative one of 78 digits, which
@@ -169,6 +192,7 @@ info: body literals:literal.isOne: a literal pattern at a type that is not built
 
 #solcore_check_axioms seven_law tooBig_law threeDigits_law fiveDigits_law tenDigits_law
   hexDigits_law longInteger_law tenTooBig_law hexTooBig_law negativeInteger_law negativeSmall_law
-  negativeTooBig_law constantWord_law hexValue negativeValue negativeLongValue
+  negativeTooBig_law constantWord_law isOneWord_hit isOneWord_miss isOneWord_miss_zero
+  isOneWord_miss_wraps hexValue negativeValue negativeLongValue
 
 end Solcore.Prove.Tactic.Test.IntegerLiterals

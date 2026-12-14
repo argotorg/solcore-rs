@@ -61,6 +61,26 @@ simproc [solcore_eval, solcore_law] concreteKeccak (Evm.hashBytes _) := fun e =>
   let proof ← mkAuxLemma [] eq (← mkDecideProof eq)
   return .done { expr := result, proof? := some (mkConst proof) }
 
+open Lean Meta in
+/-- The number of a word numeral: `Word.ofNatModulo n` at a literal `n`, or `Word.zero`. -/
+private def wordNumeral? (e : Expr) : MetaM (Option Nat) := do
+  if e.isConstOf ``Core.Word.zero then return some 0
+  let_expr Core.Word.ofNatModulo n := e | return none
+  return (← getNatValue? n).map (· % Core.wordModulus)
+
+open Lean Meta in
+/-- Decide whether two word numerals are equal, as a match against a literal pattern needs. The
+kernel checks the decision. -/
+simproc [solcore_eval, solcore_law] wordNumeralEq ((_ : Core.Word) = _) := fun e => do
+  let_expr Eq _ lhs rhs := e | return .continue
+  let some a ← wordNumeral? lhs | return .continue
+  let some b ← wordNumeral? rhs | return .continue
+  if a == b then
+    let proof ← mkDecideProof e
+    return .done { expr := mkConst ``True, proof? := some (mkApp2 (mkConst ``eq_true) e proof) }
+  let proof ← mkDecideProof (mkNot e)
+  return .done { expr := mkConst ``False, proof? := some (mkApp2 (mkConst ``eq_false) e proof) }
+
 /-- Supply a symbolic allocation step before simplifying the surrounding continuation. -/
 theorem stringAlloc_of_step {bs : Evm.Bytes} {ptr : Core.Word} {s t : Evm.State}
     (step : Evm.StringMemory.allocWord bs s = .next (some ptr) t) (cells : List Cell) :
