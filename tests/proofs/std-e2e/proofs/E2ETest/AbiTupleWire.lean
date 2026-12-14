@@ -5,11 +5,13 @@ import Sol.Main
 the methods that add the words of their arguments, tuples matched, with `strlen` of a
 `memory<string>` component (returns, and `f`'s checked addition's revert); `staticResult`, which
 returns `(7, 9)`, and `twoResults` and `oneResult`, which return `(7, "hi")` with the string built
-from a literal (`staticResult` and `oneResult` in a `TupleValue`). `arr` and `arrayNested` index a
-calldata array, which have no laws yet. Wire's entry: a miss reverts exactly, and every
+from a literal (`staticResult` and `oneResult` in a `TupleValue`). `arr` indexes a calldata array of
+`(uint256, memory<string>)`: an element decodes into memory (`arr_call`), an index past the end panics
+with `0x32` (`arr_call_reverts`). `arrayNested` has no laws yet. Wire's entry: a miss reverts exactly, and every
 method and the default fallback reject payment. The five rows with a string argument (`flat`, `g`,
 `aliasArg`, `mid`, `nested`) return their sums from canonical calldata (`flat_entry` to
-`nested_entry`), the string's bytes in memory where decoding puts them. Seven of its rows reach their method through the
+`nested_entry`), the string's bytes in memory where decoding puts them; `arr` returns from canonical
+calldata holding the array (`arr_entry`) and reverts past its end (`arr_entry_bounds`). Seven of its rows reach their method through the
 compiler's adapter, which the certificate names; `f`'s adapter returns and reverts as `f` does
 (`solcore_dispatch_adapter`, from `f`'s outcome at every caller's cells), and a call to `f(x, y)`
 returns the encoded sum through the adapter, or reverts with its panic (`f_entry`, `f_entry_reverts`).
@@ -29,6 +31,7 @@ solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["nested"] as Nested
 solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["staticResult"] as StaticResult
 solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["twoResults"] as TwoResults
 solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["oneResult"] as OneResult
+solcore_prepare Sol.Main.abi_tuple_wire.Wire.contract["arr"] as Arr
 solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "f" using F as FAdapter
 solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "staticResult" using StaticResult as StaticAdapter
 solcore_dispatch_adapter Sol.Main.abi_tuple_wire.Wire.contract "oneResult" using OneResult as OneAdapter
@@ -55,6 +58,10 @@ noncomputable abbrev sevenHi (ptr : Word) : Value :=
 
 -- At entry the free pointer is 128: the premise `guard` of the methods that allocate.
 attribute [solcore_entry_premise] entryMemory_freePtr
+
+/-- `arr`'s elements as `ABI/Canonical`'s arguments: each `(n, bs)` a dynamic tuple. -/
+noncomputable abbrev arrElems (xs : List (Word × Evm.Bytes)) : List Arg :=
+  xs.map fun x => .pair (.uint x.1) (.bytesLike (.constructor (.builtin .string)) x.2)
 
 /-- The length word of the string at `b`. -/
 abbrev lenAt (s : Evm.State) (b : Word) : Word := Evm.readWord s.memory b.val
@@ -350,6 +357,90 @@ theorem oneAdapter_call (h : Heap) (guard : freePtr h.evm = Word.ofNatModulo 128
   OneAdapter.call ext h (.ok (sevenHi (freePtr h.evm))) _
     fun cells => oneResult_of_alloc ext ⟨cells, h.evm⟩ _ _ (hi_alloc h.evm guard)
 
+/-- `arr(x, i)` with `x` the calldata array of `xs` at `ptr` (`ArrayAt`) and `xs[i] = (n, bs)`: the
+element's string is copied to the free pointer, and `arr` returns `n + len(bs)`. -/
+theorem arr_call (xs : List (Word × Evm.Bytes)) (ptr i n : Word) (bs : Evm.Bytes) (h : Heap)
+    (arr : ArrayAt h.evm.call.calldata ptr (Arg.offsets (arrElems xs)) (Arg.tails (arrElems xs)))
+    (e : xs[i.val]? = some (n, bs)) (above : 96 ≤ (freePtr h.evm).val)
+    (room : (freePtr h.evm).val + (32 + 32 * Evm.StringMemory.slots bs) < wordModulus)
+    (ok : AddFits n (Word.ofNatModulo bs.length)) :
+    CallOutcome (applyFunction p Arr.instantiation [] [calldataArray uintStringTy ptr, uintValue i]) h
+      (.ok (uintValue (n.add (Word.ofNatModulo bs.length))))
+      (grow (CdUintStringElement.read h.evm (ptr.add (Word.ofNatModulo 32)) (i.mul (Word.ofNatModulo 32))).2
+        ((freePtr h.evm).val + 32)) := by
+  have get : (arrElems xs)[i.val]? = some (.pair (.uint n) (.bytesLike (.constructor (.builtin .string)) bs)) := by
+    simp [arrElems, e]
+  obtain ⟨-, lenIn, fits, elems⟩ := arr.facts
+  have inside := arr.inside get
+  have c : Canon CdUintStringElement.read CdUintStringElement.fits
+      (.tuple (.pair (.uint n) (.bytesLike (.constructor (.builtin .string)) bs))) :=
+    canon_tuple (canon_pair (canon_uint n) (canon_bytesLike _ bs) (by first | rfl | decide))
+  obtain ⟨efits, rd, holds⟩ := canon_element_uintBytes arr get c above room
+  have look (cells : List Cell) := @UintStringCalldata.Lookup.reads p (by solcore_extension) ptr i
+    ⟨cells, h.evm⟩ lenIn inside fits elems efits
+  have w : CdUintStringElementAttribs.width = Word.ofNatModulo 32 := rfl
+  simp only [w, rd] at look
+  have len : lenAt (CdUintStringElement.read h.evm (ptr.add (Word.ofNatModulo 32)) (i.mul (Word.ofNatModulo 32))).2
+      (freePtr h.evm) = Word.ofNatModulo bs.length := holds.1
+  have room' : (freePtr h.evm).val + 32 ≤ wordModulus := by omega
+  rw [← len] at ok ⊢
+  solcore_run Arr [StdLaws.checkedResult, checkedState, uint_constructed, room', ok]
+
+theorem arr_returns (xs : List (Word × Evm.Bytes)) (ptr i n : Word) (bs : Evm.Bytes) (s : Evm.State)
+    (arr : ArrayAt s.call.calldata ptr (Arg.offsets (arrElems xs)) (Arg.tails (arrElems xs)))
+    (e : xs[i.val]? = some (n, bs)) (above : 96 ≤ (freePtr s).val)
+    (room : (freePtr s).val + (32 + 32 * Evm.StringMemory.slots bs) < wordModulus)
+    (ok : AddFits n (Word.ofNatModulo bs.length)) :
+    Returns p (Arr.body p) [] [calldataArray uintStringTy ptr, uintValue i] s
+      (uintValue (n.add (Word.ofNatModulo bs.length)))
+      (grow (CdUintStringElement.read s (ptr.add (Word.ofNatModulo 32)) (i.mul (Word.ofNatModulo 32))).2
+        ((freePtr s).val + 32)) := by
+  apply returns_of_outcome
+  intro h start
+  subst s
+  have get : (arrElems xs)[i.val]? = some (.pair (.uint n) (.bytesLike (.constructor (.builtin .string)) bs)) := by
+    simp [arrElems, e]
+  obtain ⟨-, lenIn, fits, elems⟩ := arr.facts
+  have inside := arr.inside get
+  have c : Canon CdUintStringElement.read CdUintStringElement.fits
+      (.tuple (.pair (.uint n) (.bytesLike (.constructor (.builtin .string)) bs))) :=
+    canon_tuple (canon_pair (canon_uint n) (canon_bytesLike _ bs) (by first | rfl | decide))
+  obtain ⟨efits, rd, holds⟩ := canon_element_uintBytes arr get c above room
+  have look (cells : List Cell) := @UintStringCalldata.Lookup.reads p (by solcore_extension) ptr i
+    ⟨cells, h.evm⟩ lenIn inside fits elems efits
+  have w : CdUintStringElementAttribs.width = Word.ofNatModulo 32 := rfl
+  simp only [w, rd] at look
+  have len : lenAt (CdUintStringElement.read h.evm (ptr.add (Word.ofNatModulo 32)) (i.mul (Word.ofNatModulo 32))).2
+      (freePtr h.evm) = Word.ofNatModulo bs.length := holds.1
+  have room' : (freePtr h.evm).val + 32 ≤ wordModulus := by omega
+  rw [← len] at ok ⊢
+  solcore_run Arr [StdLaws.checkedResult, checkedState, uint_constructed, room', ok]
+
+/-- ... and an index at or past the array's end panics with `0x32`, as std's `abiArrayGet` does. -/
+theorem arr_call_reverts (xs : List (Word × Evm.Bytes)) (ptr i : Word) (h : Heap)
+    (arr : ArrayAt h.evm.call.calldata ptr (Arg.offsets (arrElems xs)) (Arg.tails (arrElems xs)))
+    (past : xs.length ≤ i.val) :
+    CallOutcome (applyFunction p Arr.instantiation [] [calldataArray uintStringTy ptr, uintValue i]) h
+      (.error (.fault (.halted (.revert (panicBytes boundsCode))))) (panicState boundsCode h.evm) := by
+  obtain ⟨-, lenIn, -, -⟩ := arr.facts
+  have outside := arr.outside (i := i) (by simpa only [arrElems, List.length_map] using past)
+  have look (cells : List Cell) := @UintStringCalldata.Lookup.outside p (by solcore_extension) ptr i
+    ⟨cells, h.evm⟩ lenIn outside
+  solcore_run Arr [uint_constructed]
+
+theorem arr_reverts (xs : List (Word × Evm.Bytes)) (ptr i : Word) (s : Evm.State)
+    (arr : ArrayAt s.call.calldata ptr (Arg.offsets (arrElems xs)) (Arg.tails (arrElems xs)))
+    (past : xs.length ≤ i.val) :
+    Reverts p (Arr.body p) [] [calldataArray uintStringTy ptr, uintValue i] s (panicBytes boundsCode) := by
+  apply reverts_of_found_fault
+  intro h start
+  subst s
+  obtain ⟨-, lenIn, -, -⟩ := arr.facts
+  have outside := arr.outside (i := i) (by simpa only [arrElems, List.length_map] using past)
+  have look (cells : List Cell) := @UintStringCalldata.Lookup.outside p (by solcore_extension) ptr i
+    ⟨cells, h.evm⟩ lenIn outside
+  solcore_run Arr [uint_constructed]
+
 end
 
 section Entry
@@ -389,6 +480,15 @@ solcore_entry_frame midAdapter_returns using midAdapter_call
 solcore_entry Wire["mid"] using midAdapter_returns as mid_entry
 solcore_entry_frame nestedAdapter_returns using nestedAdapter_call
 solcore_entry Wire["nested"] using nestedAdapter_returns as nested_entry
+
+/-! `arr`: the calldata is the canonical encoding of a calldata array of `(n, bs)` and the index
+(`Arg.array`), and the method finds the array where decoding leaves its handle (`ArrayAt`). The
+element's string is decoded into memory by the method, so the entry theorem takes the free pointer's
+bounds after decoding and the room for the output (`outputSpace`). -/
+solcore_entry_frame arr_returns using arr_call
+solcore_entry Wire["arr"] using arr_returns as arr_entry
+solcore_entry_frame arr_reverts using arr_call_reverts
+solcore_entry Wire["arr"] using arr_reverts as arr_entry_bounds
 
 /-- A transaction calling `flat(a, s)` with no value, its calldata the canonical encoding of `a`
 and the string's bytes `bs`, returns `a + len(bs)` when it fits. -/
