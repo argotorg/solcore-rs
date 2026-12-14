@@ -377,25 +377,34 @@ def expression (b : Build) (i : Nat) (ctx node : Expr) (locals : Array Expr) :
   | _ => pure ()
   return { b with rules }
 
+/-- `packValues` of these values, in constructor form. -/
+private def packed : List Expr → Expr
+  | [] => mkConst ``Value.unit
+  | [value] => value
+  | first :: rest => mkApp2 (mkConst ``Value.product) first (packed rest)
+
 /-- Read one representative value from a prefix pattern, putting a fresh value at each
 binder and wildcard. A constructor with fields thus gives one law for all its payloads. -/
 def caseValue (code vars : Array Expr) : MetaM (Option Expr) := do
   let mut stack : List Expr := []
   for i in (List.range code.size).reverse do
     let instruction := code[i]!
-    let pack (count : Expr) (shape : Expr → Expr) : MetaM (Option (List Expr)) := do
+    -- The children on the stack are already values: only the root is built, so a child word
+    -- numeral is not unfolded again.
+    let pack (count : Expr) (shape : List Expr → MetaM Expr) : MetaM (Option (List Expr)) := do
       let some count ← getNatValue? count | return none
       if stack.length < count then return none
-      let vs := Load.listExpr (mkConst ``Value) (stack.take count).toArray
-      return some ((← loadedTerm (shape vs)) :: stack.drop count)
+      return some ((← shape (stack.take count)) :: stack.drop count)
     let next ← match_expr instruction with
       | MatchPatternInstruction.wildcard => pure (some (vars[i]! :: stack))
       | MatchPatternInstruction.binder _ => pure (some (vars[i]! :: stack))
       | MatchPatternInstruction.boolLiteral value => pure (some (field ``Value.bool value :: stack))
       | MatchPatternInstruction.integerLiteral literal res =>
         pure (some ((← valueOfSome (mkApp2 (mkConst ``integerLiteralValue?) literal res)) :: stack))
-      | MatchPatternInstruction.tuple count => pack count (field ``packValues)
-      | MatchPatternInstruction.constructor inst count => pack count (mkApp2 (mkConst ``Value.constructed) inst)
+      | MatchPatternInstruction.tuple count => pack count fun vs => pure (packed vs)
+      | MatchPatternInstruction.constructor inst count => pack count fun vs => do
+        return mkApp2 (mkConst ``Value.constructed) (← loadedTerm inst)
+          (Load.listExpr (mkConst ``Value) vs.toArray)
       | _ => pure none
     let some next := next | return none
     stack := next
