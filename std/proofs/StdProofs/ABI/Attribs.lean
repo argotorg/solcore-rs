@@ -40,8 +40,9 @@ elab "solcore_abi_attribs_word " t:term " using " typedef:term " as " label:iden
   abiAttribsNode label (mkIdent `Sol.Std.std.«impl#ABIAttribs<$0>»)
     t (← `([$t])) (← `([$typedef])) (← `(Word.ofNatModulo 32)) (← `(true))
 
-/-- `ABITuple<t>`: inline when `t` is static, else one offset word. -/
+/-- `ABITuple<t>`: inline when `t` is static, else one offset word. `L.inner` is `t`'s evidence. -/
 elab "solcore_abi_attribs_tuple " a:ident " as " label:ident : command => do
+  elabCommand (← `(solcore_data $(field label `inner) : TraitEvidence := $(field a `member)))
   abiAttribsNode label (mkIdent `Sol.Std.std.«impl#ABIAttribs<ABITuple($0)>»)
     (← `(TypeSystem.Ty.nominal Sol.Std.std.ABITuple.id [$(field a `type)]))
     (← `([$(field a `type)])) (← `([$(field a `member)]))
@@ -76,36 +77,25 @@ elab "solcore_abi_attribs_tuple_value " a:ident " using " tuple:ident " as " lab
     (← `(TypeSystem.Ty.nominal Sol.Std.dispatch.TupleValue.id [$(field a `type)]))
     (← `([$(field a `type)])) (← `([$(field a `member)])) (← `($(field tuple `width))) (← `($(field a `static)))
 
-/-- An `ABIElementAttribs` node: `L.type` is `ABIElement<t>`, `L.member` its evidence, `L.width` its
-head width; `L.Head.law` gives `headSize`, prepared in `base` when it is given. -/
-private def elementNode (label impl : Ident) (type types children width : Term) (base : Option Ident) :
-    CommandElabM Unit := do
-  elabCommand (← `(solcore_data $(field label `type) : TypeSystem.Ty := $type))
-  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence := implEvidence $(field impl `signature) $types $children))
-  elabCommand (← `(abbrev $(field label `width) : Word := $width))
-  elabCommand (← `(solcore_derive $(field impl `headSize.definition) as $(field label `Head) $[in $base]? at $types
-    with evidenceDictionary $children
-    | (proxy : Value) => [proxy] yields (.ok (.word $(field label `width))) leaving id))
-
 /-- `ABIElement<t>`: an array element takes `t`'s head width. `in base` prepares the head size in
 `base`, for an element type whose attributes are a project's. -/
 syntax "solcore_abi_element " ident " as " ident (" in " ident)? : command
 
 elab_rules : command
   | `(solcore_abi_element $a:ident as $label:ident $[in $base]?) => do
-    elementNode label (mkIdent `Sol.Std.std.«impl#ABIElementAttribs<ABIElement($0)>»)
+    abiElementNode label (mkIdent `Sol.Std.std.«impl#ABIElementAttribs<ABIElement($0)>»)
       (← `(TypeSystem.Ty.nominal Sol.Std.std.ABIElement.id [$(field a `type)]))
       (← `([$(field a `type)])) (← `([$(field a `member)])) (← `($(field a `width))) base
 
-/-- `ABIElement<(a, b)>`: a pair element is laid out as `ABITuple<(a, b)>` (its tuple node `tuple`);
-`in base` as for `solcore_abi_element`. -/
+/-- `ABIElement<(a, b)>`: a pair element is laid out as `ABITuple<(a, b)>` (its tuple node `tuple`,
+whose `inner` is the pair's evidence); `in base` as for `solcore_abi_element`. -/
 syntax "solcore_abi_element_pair " ident ident " using " ident " as " ident (" in " ident)? : command
 
 elab_rules : command
   | `(solcore_abi_element_pair $a:ident $b:ident using $tuple:ident as $label:ident $[in $base]?) => do
-    elementNode label (mkIdent `Sol.Std.std.«impl#ABIElementAttribs<ABIElement(($0,$1))>»)
+    abiElementNode label (mkIdent `Sol.Std.std.«impl#ABIElementAttribs<ABIElement(($0,$1))>»)
       (← `(TypeSystem.Ty.nominal Sol.Std.std.ABIElement.id [TypeSystem.Ty.product $(field a `type) $(field b `type)]))
-      (← `([$(field a `type), $(field b `type)])) (← `([$(field a `member), $(field b `member)])) (← `($(field tuple `width)))
+      (← `([$(field a `type), $(field b `type)])) (← `([$(field tuple `inner)])) (← `($(field tuple `width)))
       base
 
 /-! `string` and `bytes`. -/
@@ -195,5 +185,6 @@ solcore_abi_element BoolAttribs as BoolElement
 solcore_abi_element StringAttribs as StringElement
 solcore_abi_element_pair UintAttribs BoolAttribs using UintBoolTuple as UintBoolElement
 solcore_abi_element_pair UintAttribs StringAttribs using UintStringTuple as UintStringElement
+solcore_abi_attribs_pair UintStringAttribs UintAttribs head UintStringElement as UintStringUintAttribs
 
 end Solcore.Prove.StdLaws

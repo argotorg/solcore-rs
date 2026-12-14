@@ -8,8 +8,9 @@ A node `L` names its source type `L.type`, its evidence `L.member`, its head wid
 staticness `L.static`; `L.Head.law` and `L.Static.law` give the impl's `headSize` and `isStatic`.
 `abiAttribsNode` builds a node at an impl prepared at its children's types and dictionaries.
 
-This file holds the nodes of `()`, `uint256`, `address` and `bool`, the pair command
-`solcore_abi_attribs_pair`, and the two pairs the selected codecs take; `ABI/Attribs` holds the
+This file holds the nodes of `()`, `uint256`, `address` and `bool`, the element node
+`abiElementNode`, the pair command `solcore_abi_attribs_pair`, and the two pairs the selected codecs
+take; `ABI/Attribs` holds the
 other nodes. `()`'s `headSize` is `Dispatch`'s `unitHead_law` and `bool`'s `isStatic` is `ABI`'s
 `bool_static_law`, so those two nodes leave out that law.
 
@@ -52,12 +53,39 @@ def abiAttribsNode (label impl : Ident) (type types children width static : Term
       with evidenceDictionary $children
       | (proxy : Value) => [proxy] yields (.ok (.bool $static)) leaving id))
 
-/-- A pair: the heads side by side, static when both are. -/
-elab "solcore_abi_attribs_pair " a:ident b:ident " as " label:ident : command => do
+/-- An `ABIElementAttribs` node: `L.type` is `ABIElement<t>`, `L.member` its evidence, `L.width` its
+head width; `L.Head.law` gives `headSize`, prepared in `base` when it is given. -/
+def abiElementNode (label impl : Ident) (type types children width : Term) (base : Option Ident) :
+    CommandElabM Unit := do
+  elabCommand (← `(solcore_data $(field label `type) : TypeSystem.Ty := $type))
+  elabCommand (← `(solcore_data $(field label `member) : TraitEvidence := implEvidence $(field impl `signature) $types $children))
+  elabCommand (← `(abbrev $(field label `width) : Word := $width))
+  elabCommand (← `(solcore_derive $(field impl `headSize.definition) as $(field label `Head) $[in $base]? at $types
+    with evidenceDictionary $children
+    | (proxy : Value) => [proxy] yields (.ok (.word $(field label `width))) leaving id))
+
+/-- A pair `(a, b)`: `a`'s element view (`ABIElement<a>`, its node `E`) then `b`'s heads; static when
+both are. `L.Element` is the head's element node: std's default element view, `a`'s own head, or
+with `head E` the element node `E` of a pair `a` (`solcore_abi_element_pair`), whose `type`,
+`member` and `width` it names. -/
+syntax "solcore_abi_attribs_pair " ident ident (&" head " ident)? " as " ident : command
+
+elab_rules : command
+  | `(solcore_abi_attribs_pair $a:ident $b:ident $[head $e?]? as $label:ident) => do
+  let e := field label `Element
+  match e? with
+    | some given =>
+      elabCommand (← `(solcore_data $(field e `type) : TypeSystem.Ty := $(field given `type)))
+      elabCommand (← `(solcore_data $(field e `member) : TraitEvidence := $(field given `member)))
+      elabCommand (← `(abbrev $(field e `width) : Word := $(field given `width)))
+    | none =>
+      abiElementNode e (mkIdent `Sol.Std.std.«impl#ABIElementAttribs<ABIElement($0)>»)
+        (← `(TypeSystem.Ty.nominal Sol.Std.std.ABIElement.id [$(field a `type)]))
+        (← `([$(field a `type)])) (← `([$(field a `member)])) (← `($(field a `width))) none
   abiAttribsNode label (mkIdent `Sol.Std.std.«impl#ABIAttribs<($0,$1)>»)
     (← `(TypeSystem.Ty.product $(field a `type) $(field b `type)))
-    (← `([$(field a `type), $(field b `type)])) (← `([$(field a `member), $(field b `member)]))
-    (← `(($(field a `width)).add $(field b `width))) (← `($(field a `static) && $(field b `static)))
+    (← `([$(field a `type), $(field b `type)])) (← `([$(field a `member), $(field b `member), $(field e `member)]))
+    (← `(($(field e `width)).add $(field b `width))) (← `($(field a `static) && $(field b `static)))
 
 /-- A one-word type's evidence `L.member`, head width `L.width` (32) and `headSize` law `L.law`. -/
 elab "solcore_abi_word_head " impl:ident " as " label:ident : command => do
