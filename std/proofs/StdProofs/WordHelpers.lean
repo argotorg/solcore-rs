@@ -156,12 +156,10 @@ include ext
 @[solcore_law] theorem wordMax_law (h : Heap) :
     CallOutcome (invokeBody p (WordMax.body p) [] []) h (.ok (.word Word.maximum)) h.evm := by
   solcore_run WordMax
-  exact ⟨rfl, [], by simp⟩
 
 @[solcore_law] theorem wordMin_law (h : Heap) :
     CallOutcome (invokeBody p (WordMin.body p) [] []) h (.ok (.word Word.zero)) h.evm := by
   solcore_run WordMin
-  exact ⟨[], by simp⟩
 
 @[solcore_law] theorem uintAmount_law (x : Word) (h : Heap) :
     CallOutcome (invokeBody p (UintAmount.body p) [] [uintValue x]) h (.ok (.word x)) h.evm := by
@@ -185,7 +183,6 @@ include ext
 @[solcore_law] theorem uintMin_law (h : Heap) :
     CallOutcome (invokeBody p (UintMin.body p) [] []) h (.ok (uintValue Word.zero)) h.evm := by
   solcore_run UintMin
-  exact ⟨rfl, [], by simp⟩
 
 @[solcore_law] theorem numFromWord_law (x : Word) (h : Heap) :
     CallOutcome (invokeBody p (NumFromWord.body p) NumFromWord.evidence [.word x]) h (.ok (uintValue x)) h.evm := by

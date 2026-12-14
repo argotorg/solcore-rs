@@ -290,7 +290,6 @@ theorem staticResult_call (h : Heap) :
     CallOutcome (invokeBody p (StaticResult.body p) [] []) h
       (.ok (.product (uintValue (Word.ofNatModulo 7)) (uintValue (Word.ofNatModulo 9)))) h.evm := by
   solcore_run StaticResult [uint_constructed]
-  exact ⟨[], by simp⟩
 
 /-- `staticResult`'s adapter returns `TupleValue((7, 9))`. -/
 theorem staticAdapter_returns (s : Evm.State) :

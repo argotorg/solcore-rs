@@ -169,15 +169,13 @@ elab_rules : command
         (.ok ($v Word.zero)) h.evm))
       (← `(tacticSeq|
         intro h
-        solcore_run $(L "Min"):ident
-        exact ⟨[], by cases h; simp⟩))
+        solcore_run $(L "Min"):ident))
     prep (L "MaxVal") s!"Bounded<{t}>" "maxVal"
     law "MaxVal" (← `(∀ (h : Heap), CallOutcome (invokeBody p ($(body (L "MaxVal")) p) [] []) h
         (.ok ($v $m)) h.evm))
       (← `(tacticSeq|
         intro h
-        solcore_run $(L "MaxVal"):ident [$m:ident]
-        exact ⟨[], by cases h; simp⟩))
+        solcore_run $(L "MaxVal"):ident [$m:ident]))
     -- The struct laws: the signature spelling, the ABI, storage; `encodeInto` stores the masked word.
     elabCommand (← `(solcore_word_struct_laws $(w.decl) as $(nameOf w.short) value $v checking $c
       unfolding $m storing x => x.bitAnd $m))

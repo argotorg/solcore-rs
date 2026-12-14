@@ -69,7 +69,6 @@ include ext
 @[solcore_law] theorem uintMax_law (h : Heap) :
     CallOutcome (invokeBody p (UintMax.body p) [] []) h (.ok (uintValue Word.maximum)) h.evm := by
   solcore_run UintMax [nominalWord]
-  exact ⟨rfl, [], by simp⟩
 
 @[solcore_law] theorem numMax_law (h : Heap) :
     CallOutcome (invokeBody p (NumMax.body p) NumMax.evidence []) h (.ok (uintValue Word.maximum)) h.evm := by
