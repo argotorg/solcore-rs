@@ -606,6 +606,16 @@ pub enum TypeckDiagnostic {
         /// Source span for the unreachable arm.
         span: LabelSpan,
     },
+    /// `SC0201`: a literal pattern at `uint256` outside its range. The
+    /// literal expression is rejected with the same words (`SC0409`).
+    IntegerPatternNotConverted {
+        /// Source span for the literal pattern.
+        span: LabelSpan,
+        /// The literal as written, with its sign.
+        value: String,
+        /// The pattern's type.
+        ty: String,
+    },
 }
 
 /// Why a binding is of `comptime` type, for the text of `SC0257`.
@@ -1375,6 +1385,14 @@ impl TypeckDiagnostic {
                     .with_primary_label_span(span.clone(), Some("non-exhaustive match"))
                     .with_note(format!("missing case: {missing}"))
                     .with_note("help: add a clause that covers the missing case")
+            }
+            TypeckDiagnostic::IntegerPatternNotConverted { span, value, ty } => {
+                Diagnostic::error(format!("integer `{value}` cannot be converted to `{ty}`"))
+                    .with_code(DiagnosticCode::TYPECK_MISMATCH)
+                    .with_primary_label_span(span.clone(), Some("no value of the type is this integer"))
+                    .with_note(format!(
+                        "a literal pattern at `{ty}` matches the value of the literal, which must be in the range of `{ty}` (0 to 2^256-1), as for the literal expression"
+                    ))
             }
             TypeckDiagnostic::UnreachableMatchArm { span } => {
                 Diagnostic::warning("unreachable match arm")

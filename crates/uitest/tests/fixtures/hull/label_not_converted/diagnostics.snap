@@ -1,0 +1,39 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/hull/label_not_converted/main.sol
+---
+error[SC0409]: integer `200` cannot be converted to `int8`
+  --> /main/main.sol:27:14
+   |
+26 |     match (x) {
+27 |         case 200 {
+   |              ^^^ `Int.fromInteger` returns no value for this integer
+28 |             return 1;
+   |
+   = note: an integer literal gets the type `int8` through `Int.fromInteger`, which is evaluated at compile time
+   = note: for this integer the evaluation ends without a value, as it does in std for an integer outside the range of the type
+---
+
+error[SC0409]: integer `0x100` cannot be converted to `uint8`
+  --> /main/main.sol:38:14
+   |
+37 |     match (x) {
+38 |         case 0x100 {
+   |              ^^^^^ `Int.fromInteger` returns no value for this integer
+39 |             return 1;
+   |
+   = note: an integer literal gets the type `uint8` through `Int.fromInteger`, which is evaluated at compile time
+   = note: for this integer the evaluation ends without a value, as it does in std for an integer outside the range of the type
+---
+
+error[SC0409]: integer `7` cannot be converted to `Even`
+  --> /main/main.sol:49:14
+   |
+48 |     match (x) {
+49 |         case 7 {
+   |              ^ `Int.fromInteger` returns no value for this integer
+50 |             return 1;
+   |
+   = note: an integer literal gets the type `Even` through `Int.fromInteger`, which is evaluated at compile time
+   = note: for this integer the evaluation ends without a value, as it does in std for an integer outside the range of the type

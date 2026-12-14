@@ -48,7 +48,7 @@ use crate::{
         MonoStmtKind, MonoTy,
         visit::{Visitor, walk_stmt},
     },
-    specialize::{SpecializeDiagnostic, SpecializeDiagnosticKind},
+    specialize::{SpecializeDiagnostic, SpecializeDiagnosticKind, display_backend_ty},
 };
 
 #[path = "closures.rs"]
@@ -2638,10 +2638,27 @@ impl<'db> Evaluator<'db> {
                     Some(kind) => MonoPat { span, ty, kind },
                     None => {
                         if self.enforce_comptime {
-                            self.comptime_failed(
-                                "comptime expression in match label could not be evaluated",
-                                Some(span),
-                            );
+                            // A literal label that its `Int` impl does not
+                            // convert is reported as the literal expression is.
+                            let converted = match &expr.kind {
+                                MonoExprKind::Call { callee, args, .. } => {
+                                    self.converted_integer(callee, args)
+                                }
+                                _ => None,
+                            };
+                            match converted {
+                                Some(value) => self.diagnostics.push(SpecializeDiagnostic {
+                                    kind: SpecializeDiagnosticKind::IntegerNotConverted {
+                                        value,
+                                        ty: display_backend_ty(self.db, ty.ty()),
+                                    },
+                                    span: Some(span),
+                                }),
+                                None => self.comptime_failed(
+                                    "comptime expression in match label could not be evaluated",
+                                    Some(span),
+                                ),
+                            }
                         }
                         MonoPat {
                             span,

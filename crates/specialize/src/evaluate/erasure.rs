@@ -296,7 +296,11 @@ impl<'db> Evaluator<'db> {
     }
 
     /// The integer that a call of `Int.fromInteger` converts, as written.
-    fn converted_integer(&self, callee: &MonoId<'db>, args: &[MonoExpr<'db>]) -> Option<String> {
+    pub(super) fn converted_integer(
+        &self,
+        callee: &MonoId<'db>,
+        args: &[MonoExpr<'db>],
+    ) -> Option<String> {
         let function = self.functions.get(&callee.name)?;
         let MonoFunctionOrigin::InstanceMethod { class, method, .. } = &function.origin else {
             return None;

@@ -197,10 +197,10 @@ impl<'db> InferCtx<'db> {
             self.emit_pat_error(
                 body,
                 pat,
-                TypeckDiagnostic::Mismatch {
+                TypeckDiagnostic::IntegerPatternNotConverted {
                     span: self.pat_label_span(body, pat),
-                    expected: "integer in the uint256 range (0..2^256-1)".to_owned(),
-                    actual: text.clone(),
+                    value: text.clone(),
+                    ty: "uint256".to_owned(),
                 },
             );
         }
