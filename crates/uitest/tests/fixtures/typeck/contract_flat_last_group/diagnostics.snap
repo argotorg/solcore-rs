@@ -1,0 +1,75 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/contract_flat_last_group/main.sol
+---
+warning[SC0259]: a tuple group in the last position of a tuple is published flat
+  --> /main/main.sol:13:30
+   |
+12 | contract Warn {
+13 |     constructor(x: (uint256, (uint256, uint256))) {}
+   |                              ^^^^^^^^^^^^^^^^^^ this group continues the outer tuple
+14 |     function direct(x: (uint256, (uint256, uint256))) public returns (uint256) {
+   |
+   = note: a tuple's last element is the rest of its field list: the fields `uint256, uint256` are the outer tuple's last fields, in its type and its ABI
+   = help: write `TupleValue<(uint256, uint256)>` to publish the group as a nested tuple
+---
+
+warning[SC0259]: a tuple group in the last position of a tuple is published flat
+  --> /main/main.sol:14:34
+   |
+13 |     constructor(x: (uint256, (uint256, uint256))) {}
+14 |     function direct(x: (uint256, (uint256, uint256))) public returns (uint256) {
+   |                                  ^^^^^^^^^^^^^^^^^^ this group continues the outer tuple
+15 |         return 1;
+   |
+   = note: a tuple's last element is the rest of its field list: the fields `uint256, uint256` are the outer tuple's last fields, in its type and its ABI
+   = help: write `TupleValue<(uint256, uint256)>` to publish the group as a nested tuple
+---
+
+warning[SC0259]: a tuple group in the last position of a tuple is published flat
+  --> /main/main.sol:17:33
+   |
+16 |     }
+17 |     function alias(x: (uint256, PairAlias)) public returns (uint256) {
+   |                                 ^^^^^^^^^ this group continues the outer tuple
+18 |         return 2;
+   |
+   = note: a tuple's last element is the rest of its field list: the fields `uint256, uint256` are the outer tuple's last fields, in its type and its ABI
+   = help: write `TupleValue<(uint256, uint256)>` to publish the group as a nested tuple
+---
+
+warning[SC0259]: a tuple group in the last position of a tuple is published flat
+  --> /main/main.sol:20:49
+   |
+19 |     }
+20 |     function result() public returns ((uint256, PairAlias)) {
+   |                                                 ^^^^^^^^^ this group continues the outer tuple
+21 |         return (1, (2, 3));
+   |
+   = note: a tuple's last element is the rest of its field list: the fields `uint256, uint256` are the outer tuple's last fields, in its type and its ABI
+   = help: write `TupleValue<(uint256, uint256)>` to publish the group as a nested tuple
+---
+
+warning[SC0259]: a tuple group in the last position of a tuple is published flat
+  --> /main/main.sol:23:34
+   |
+22 |     }
+23 |     function inner(x: ((uint256, (uint256, uint256)), uint256)) public returns (uint256) {
+   |                                  ^^^^^^^^^^^^^^^^^^ this group continues the outer tuple
+24 |         return 3;
+   |
+   = note: a tuple's last element is the rest of its field list: the fields `uint256, uint256` are the outer tuple's last fields, in its type and its ABI
+   = help: write `TupleValue<(uint256, uint256)>` to publish the group as a nested tuple
+---
+
+warning[SC0259]: a tuple group in the last position of a tuple is published flat
+  --> /main/main.sol:26:50
+   |
+25 |     }
+26 |     function element(x: calldata<array<(uint256, (uint256, uint256))>>) public returns (uint256) {
+   |                                                  ^^^^^^^^^^^^^^^^^^ this group continues the outer tuple
+27 |         return 4;
+   |
+   = note: a tuple's last element is the rest of its field list: the fields `uint256, uint256` are the outer tuple's last fields, in its type and its ABI
+   = help: write `TupleValue<(uint256, uint256)>` to publish the group as a nested tuple

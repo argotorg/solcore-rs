@@ -1,6 +1,9 @@
 use hir::{
     anchor::DefId,
-    ast::item::{ContractDef, ContractItem, FuncKind, Item, Module},
+    ast::{
+        function::FuncParam,
+        item::{ContractDef, ContractItem, FuncKind, Item, Module},
+    },
     diag::{Diagnostic, DiagnosticCode, LabelSpan},
     nameres as hir_nameres,
     span::Spanned,
@@ -17,8 +20,9 @@ use super::{
     },
     dispatch_abi::{MethodParts, constructor_abi_roots, method_abi_roots},
     helpers::{
-        find_contract_by_def, function_type_vars, ident_text, lower_normalized_function,
-        lower_result_items, param_names, resolve_contract_item_types, type_var_bindings,
+        find_contract_by_def, function_type_vars, ident_text, last_position_group_warnings,
+        lower_normalized_function, lower_result_items, param_names, resolve_contract_item_types,
+        type_var_bindings, written_result_items,
     },
     std_abi::{AbiClass, StdAbiType},
     unit_values::{is_unit, product_fields, unit_value_layout},
@@ -211,6 +215,7 @@ pub fn module_contract_diagnostics<'db>(db: &'db dyn Db, module: Module<'db>) ->
                         | DiagnosticCode::TYPECK_MAPPING_FIELD_INITIALIZER
                         | DiagnosticCode::TYPECK_CONTRACT_RUNTIME_MAIN_CONFLICT
                         | DiagnosticCode::TYPECK_CONTRACT_GENERATED_NAME
+                        | DiagnosticCode::TYPECK_CONTRACT_FLAT_LAST_GROUP
                 )
             )
         })
@@ -709,6 +714,26 @@ fn contract_dispatch_surface_with_resolutions<'db>(
                     &type_vars,
                 );
                 let param_names = param_names(db, sig.params.atom());
+                let mut written = sig
+                    .params
+                    .atom()
+                    .iter()
+                    .filter_map(|param| match param {
+                        FuncParam::Typed { ty, .. } => Some(*ty),
+                        FuncParam::Untyped { .. } | FuncParam::Error { .. } => None,
+                    })
+                    .collect::<Vec<_>>();
+                if let Some(ret) = sig.ret {
+                    written.extend(written_result_items(db, &ret).iter().copied());
+                }
+                last_position_group_warnings(
+                    db,
+                    module,
+                    item_resolutions,
+                    &type_vars,
+                    &written,
+                    &mut diagnostics,
+                );
                 let inputs = abi_params(
                     db,
                     &param_names,
@@ -767,6 +792,23 @@ fn contract_dispatch_surface_with_resolutions<'db>(
                     contract.def_id_value(db),
                     function,
                     &type_vars,
+                );
+                let written = sig
+                    .params
+                    .atom()
+                    .iter()
+                    .filter_map(|param| match param {
+                        FuncParam::Typed { ty, .. } => Some(*ty),
+                        FuncParam::Untyped { .. } | FuncParam::Error { .. } => None,
+                    })
+                    .collect::<Vec<_>>();
+                last_position_group_warnings(
+                    db,
+                    module,
+                    item_resolutions,
+                    &type_vars,
+                    &written,
+                    &mut diagnostics,
                 );
                 let inputs = abi_params(
                     db,
