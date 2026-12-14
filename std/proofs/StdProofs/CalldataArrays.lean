@@ -98,12 +98,14 @@ to `array<d>`, read by index, with the element's `ABIElementAttribs` node `E` (`
 `E.width`), the array length node `N` (`N.ArrayLength.law`) and the element decoder's evidence `c`.
 Laws: `L.Decode.law`, `L.Get.law`, `L.Get.outside`, `L.Lookup.law`, `L.Lookup.outside`. `in base`
 prepares the bodies at the element's type (`L.Reader`, `L.GetReader`, `L.Abs`, `L.Elem`, `L.Decode`,
-`L.Get`, `L.Lookup`) in `base`, for a project's element type, and their laws state `base`'s extension.-/
+`L.Get`, `L.Lookup`) in `base`, for a project's element type, and their laws state `base`'s extension.
+The laws state `t` and `d` as a body spells them (`bodyTy`), whatever their spelling here. -/
 syntax "solcore_calldata_array " term:max " => " term:max &" attribs " ident &" length " ident
   &" decoder " term " as " ident (" in " ident)? : command
 
 elab_rules : command
   | `(solcore_calldata_array $t => $d attribs $E length $N decoder $child as $L $[in $base]?) => do
+    let (t, d) := (← bodyTy t, ← bodyTy d)
     let extTy ← match base with
       | some b => `(Program.Extends $b p)
       | none => `(Sol.Std.program.Extends p)
@@ -184,12 +186,14 @@ solcore_data calldataDynArray : TypeSystem.Ty → Word → Value := fun t =>
 
 /-- `solcore_calldata_dynarray t => d attribs A decoder c as L`: a calldata `DynArray<t>` decoded to a
 handle of `DynArray<d>`, with the element's `ABIAttribs` node `A` (`A.member`, `A.width`) and the
-element decoder's evidence `c`: `L.Decode.law`.-/
+element decoder's evidence `c`: `L.Decode.law`, stating `t` and `d` as a body spells them
+(`bodyTy`). -/
 syntax "solcore_calldata_dynarray " term:max " => " term:max &" attribs " ident &" decoder " term
   " as " ident : command
 
 elab_rules : command
   | `(solcore_calldata_dynarray $t => $d attribs $A decoder $child as $L) => do
+    let (t, d) := (← bodyTy t, ← bodyTy d)
     let part := field
     elabCommand (← `(solcore_data $(part L `decoderType) : TypeSystem.Ty :=
       (TypeSystem.Ty.constructor (.declaration Sol.Std.std.calldata.id)).application

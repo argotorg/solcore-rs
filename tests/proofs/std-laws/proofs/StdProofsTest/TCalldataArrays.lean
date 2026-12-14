@@ -11,6 +11,15 @@ open Core (Word wordModulus)
 solcore_calldata_array boolTy => boolTy attribs BoolElement length BoolCalldataArray decoder BoolDecode.member as BoolCalldata
 solcore_calldata_dynarray boolTy => boolTy attribs BoolAttribs decoder BoolDecode.member as BoolCalldataDyn
 
+-- The commands at a type spelled `Ty.nominal id []`, as a body's own data writes it: they state their
+-- laws at the body's spelling (`bodyTy`), so the laws' runs and a caller's run find them.
+local notation "addressNominal" => TypeSystem.Ty.nominal Sol.Std.std.address.id []
+solcore_abi_calldata_array addressNominal as AddressNominalCalldataArray
+solcore_calldata_array addressNominal => addressNominal attribs AddressElement
+  length AddressNominalCalldataArray decoder AddressDecode.member as AddressNominalCalldata
+solcore_calldata_dynarray addressNominal => addressNominal attribs AddressAttribs decoder AddressDecode.member
+  as AddressNominalCalldataDyn
+
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
 
@@ -58,5 +67,11 @@ example (ptr : Word) (h : Heap) (lenIn : ptr.val + 32 ≤ (Evm.calldatasize h.ev
       [.product (calldataArray boolTy ptr) (uintValue (Evm.calldataload ptr h.evm))]) h
       (.error (.fault (.halted (.revert (panicBytes boundsCode))))) (panicState boundsCode h.evm) :=
   BoolCalldata.Lookup.outside ext ptr _ h lenIn (Fin.le_refl _)
+
+-- The length at the `Ty.nominal` spelling: its law states the body's spelling.
+example (ptr : Word) (h : Heap) (lenIn : ptr.val + 32 ≤ (Evm.calldatasize h.evm).val) :
+    CallOutcome (invokeBody p (AddressNominalCalldataArray.Length.body p) []
+      [calldataArray addressTy ptr]) h (.ok (uintValue (Evm.calldataload ptr h.evm))) h.evm :=
+  AddressNominalCalldataArray.Length.law ext ptr h lenIn
 
 end Solcore.Prove.StdProofsTest.TCalldataArrays

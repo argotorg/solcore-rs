@@ -136,13 +136,39 @@ elab "solcore_abi_decoder_copy " ty:term " as " label:ident : command => do
     have copied (cells : List Cell) := readerCopy_truncated ext ptr dst cnt ⟨cells,h.evm⟩ short
     solcore_run $label:ident [decoderValue]))
 
+/-- `t` spelled as a prepared body spells a type: `Ty.nominal id args` as `Ty.constructor
+(.declaration id)` applied to `args`, and `Ty.unit` as `Ty.constructor (.builtin .unit)`.
+`solcore_run` puts a body's types in that form, but leaves a law's statement as written, so a law
+stated at `Ty.nominal id []` never matches. The calldata array commands state their laws at
+`bodyTy t`. When `t` uses neither form, the result is `t` itself, as written. -/
+def bodyTy (t : Term) : CommandElabM Term := liftTermElabM do
+  let e ← Term.elabTerm t (some (mkConst ``TypeSystem.Ty))
+  Term.synthesizeSyntheticMVarsNoPostponing
+  let e ← instantiateMVars e
+  let respelled (x : Expr) := x.isConstOf ``TypeSystem.Ty.nominal || x.isConstOf ``TypeSystem.Ty.unit
+  if (e.find? respelled).isNone then return t
+  let e ← Meta.transform e (post := fun x => do
+    if x.isConstOf ``TypeSystem.Ty.unit then
+      return .done (mkApp (mkConst ``TypeSystem.Ty.constructor)
+        (mkApp (mkConst ``TypeSystem.TypeConstructorId.builtin) (mkConst ``TypeSystem.BuiltinType.unit)))
+    match_expr x with
+    | TypeSystem.Ty.nominal d args =>
+      let some (_, xs) := args.listLit? | return .continue
+      let head := mkApp (mkConst ``TypeSystem.Ty.constructor) (mkApp (mkConst ``TypeSystem.TypeConstructorId.declaration) d)
+      return .done (xs.foldl (mkApp2 (mkConst ``TypeSystem.Ty.application)) head)
+    | _ => return .continue)
+  if (e.find? respelled).isSome then throwErrorAt t "expected `Ty.nominal` with a list of arguments"
+  withOptions (fun o => (o.setBool `pp.fullNames true).setBool `pp.notation false) do
+    return ⟨← PrettyPrinter.delab e⟩
+
 /-- A calldata array of `t`: its handle's `Typedef.rep`, `abiArrayLength` and `Length.length`, which
 read the length word at the handle. `in base` prepares the three in `base`, and their laws state
-`base`'s extension. -/
+`base`'s extension. The laws state `t` as a body spells it (`bodyTy`). -/
 syntax "solcore_abi_calldata_array " term " as " ident (" in " ident)? : command
 
 elab_rules : command
   | `(solcore_abi_calldata_array $t:term as $label:ident $[in $base]?) => do
+  let t ← bodyTy t
   let impl := mkIdent `Sol.Std.std.«impl#Typedef<calldata($0),word>»
   let extTy ← match base with
     | some b => `(Program.Extends $b p)
