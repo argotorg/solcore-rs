@@ -77,19 +77,13 @@ elab_rules : command
     spelling (dispatchImpl "SigString<$0>") `sigStr name (baseOf base)
       (← `([($g).goal.subject, ($r).goal.subject])) (← `([$g, $r])) (part rep `bytes) true
 
-/-- `ABITypeString` of a type through its `SigString` package (the default implementation). -/
-syntax "solcore_type_leaf " ident " as " ident (" in " ident)? : command
 /-- `ABITypeString` of the unit, `()`. -/
 syntax "solcore_type_unit " " as " ident (" in " ident)? : command
-/-- `ABITypeString` of a pair, from the components' `SigString` packages: the pair's spelling in
-parentheses. The pair's `SigString` law is `N.Pair`. -/
+/-- `ABITypeString` of a pair, from its head's and tail's packages as `solcore_sig_pair` takes them:
+the pair's spelling in parentheses. The pair's `SigString` law is `N.Pair`. -/
 syntax "solcore_type_pair " ident ident " as " ident (" in " ident)? : command
 
 elab_rules : command
-  | `(solcore_type_leaf $sig as $name $[in $base]?) => do
-    let a := part sig `member
-    spelling (dispatchImpl "ABITypeString<$0>") `typeStr name (baseOf base)
-      (← `([($a).goal.subject])) (← `([$a])) (part sig `bytes)
   | `(solcore_type_unit as $name $[in $base]?) => do
     spelling (dispatchImpl "ABITypeString<()>") `typeStr name (baseOf base) (← `([])) (← `([])) (← utf8 "()")
   | `(solcore_type_pair $left $right as $name $[in $base]?) => do
@@ -97,8 +91,9 @@ elab_rules : command
     elabCommand (← `(solcore_sig_pair $left $right as $pair $[in $base]?))
     let a := part left `member
     let b := part right `member
+    let p := part pair `member
     spelling (dispatchImpl "ABITypeString<($0,$1)>") `typeStr name (baseOf base)
-      (← `([($a).goal.subject, ($b).goal.subject])) (← `([$a, $b])) (← `([40] ++ $(part pair `bytes) ++ [41]))
+      (← `([($a).goal.subject, ($b).goal.subject])) (← `([$p])) (← `([40] ++ $(part pair `bytes) ++ [41]))
 
 /-- `MethodFields` of a `sum`, from the alternatives' `MethodFields` packages. -/
 syntax "solcore_fields_sum " ident ident " as " ident (" in " ident)? : command
@@ -106,12 +101,10 @@ syntax "solcore_fields_sum " ident ident " as " ident (" in " ident)? : command
 package: the element's spelling and `[]`. -/
 syntax "solcore_fields_calldata_array " ident " as " ident (" in " ident)? : command
 syntax "solcore_fields_memory_array " ident " as " ident (" in " ident)? : command
-/-- `MethodElement` of a type through its `MethodFields` package (the default implementation). -/
-syntax "solcore_element_leaf " ident " as " ident (" in " ident)? : command
 /-- `MethodElement` of the unit, `()`. -/
 syntax "solcore_element_unit " " as " ident (" in " ident)? : command
-/-- `MethodElement` of a pair, from the components' `MethodFields` packages: the pair's
-`MethodFields` spelling in parentheses. The pair's `MethodFields` law is `N.Pair`. -/
+/-- `MethodElement` of a pair, from its head's and tail's packages as `solcore_fields_pair` takes
+them: the pair's `MethodFields` spelling in parentheses. The pair's `MethodFields` law is `N.Pair`. -/
 syntax "solcore_element_pair " ident ident " as " ident (" in " ident)? : command
 
 elab_rules : command
@@ -129,10 +122,6 @@ elab_rules : command
     let a := part elem `member
     spelling (dispatchImpl "MethodFields<memory(DynArray($0))>") `methodFields name (baseOf base)
       (← `([($a).goal.subject])) (← `([$a])) (← `($(part elem `bytes) ++ [91, 93]))
-  | `(solcore_element_leaf $fields as $name $[in $base]?) => do
-    let a := part fields `member
-    spelling (dispatchImpl "MethodElement<$0>") `methodElement name (baseOf base)
-      (← `([($a).goal.subject])) (← `([$a])) (part fields `bytes)
   | `(solcore_element_unit as $name $[in $base]?) => do
     spelling (dispatchImpl "MethodElement<()>") `methodElement name (baseOf base) (← `([])) (← `([]))
       (← utf8 "()")
@@ -141,8 +130,9 @@ elab_rules : command
     elabCommand (← `(solcore_fields_pair $left $right as $pair $[in $base]?))
     let a := part left `member
     let b := part right `member
+    let p := part pair `member
     spelling (dispatchImpl "MethodElement<($0,$1)>") `methodElement name (baseOf base)
-      (← `([($a).goal.subject, ($b).goal.subject])) (← `([$a, $b])) (← `([40] ++ $(part pair `bytes) ++ [41]))
+      (← `([($a).goal.subject, ($b).goal.subject])) (← `([$p])) (← `([40] ++ $(part pair `bytes) ++ [41]))
 
 /-- `SigString` of a method: its name's spelling, then its arguments' `MethodFields` spelling in
 parentheses. The packages are the name's `SigString`, the arguments' `MethodFields` and the
@@ -261,7 +251,17 @@ solcore_fields_calldata_array ElementUintBool as FieldsPairCalldataArray
 solcore_fields_memory_array ElementUint as FieldsUintMemoryArray
 solcore_sig_method SigBool FieldsAddressBool SigBool as SigMethodBool
   at [TypeSystem.Ty.nominal Sol.Std.dispatch.NonPayable.id [], .function (.product addressTy .bool) .bool]
+solcore_sig_pair TypeStrAddressUint SigUint as SigNestedHead
+solcore_sig_pair TypeStrUnit SigUint as SigUnitHead
+solcore_fields_pair ElementUintBool FieldsUint as FieldsNestedHead
+solcore_fields_pair ElementUnit FieldsUint as FieldsUnitHead
 end
+
+/-- A pair in a pair's head is a nested tuple, and so is the unit. -/
+example : SigNestedHead.bytes = "(address,uint256),uint256".toUTF8.data.toList := by decide +kernel
+example : SigUnitHead.bytes = "(),uint256".toUTF8.data.toList := by decide +kernel
+example : FieldsNestedHead.bytes = "(uint256,bool),uint256".toUTF8.data.toList := by decide +kernel
+example : FieldsUnitHead.bytes = "(),uint256".toUTF8.data.toList := by decide +kernel
 
 /-- A tuple's elements are spelled in parentheses after an array's `[]`. -/
 example : SigPairMemoryArray.bytes = "(address,uint256)[]".toUTF8.data.toList := by decide +kernel
