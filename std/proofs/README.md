@@ -127,6 +127,10 @@ revert and the state after, and `L.reads`, its law under `L.fits`; a static node
 `ABITuple` (inline or behind an offset word) and `ABIElement` in `ABI/Decoding`, which also has std's
 raw-word decoder at `word` and `byte` and `memory<string>` and `memory<bytes>` decoded from calldata by
 `decodeBytesLike`.
+A pair reads and writes its head through the head's element view, `ABIElement<a>`: std's default
+element node, or at a pair head that pair's `ABITuple`, a nested tuple (the pair commands' `head E`,
+over `solcore_abi_element_pair`, `solcore_abi_decode_element_pair` and
+`solcore_abi_encode_element_pair`).
 `memory<ABITuple<string>>` and `memory<ABITuple<bytes>>` decode through the offset word at the head in
 `ABI/Decoding` too, and `TupleValue` over its `ABITuple` in `ABIGeneric`
 (`solcore_abi_decode_tuple_value`), tested in `StdProofsTest/TDecodeRead.lean`.
