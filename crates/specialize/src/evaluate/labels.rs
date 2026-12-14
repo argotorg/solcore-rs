@@ -6,6 +6,10 @@
 //! the type checker, which sees the spelling, cannot tell that the later arm
 //! is never selected. The evaluator warns of it once per arm, whatever the
 //! instances that reach it.
+//!
+//! For the same reason the type checker leaves the exhaustiveness of a match
+//! with a label to the evaluator, which checks it once per match after the
+//! labels are evaluated (`coverage.rs`).
 
 use hir::{ast::function::LitKind, span::Span};
 use hir_ty::{BuiltinTyCtor, Db};
@@ -13,6 +17,7 @@ use hir_ty::{BuiltinTyCtor, Db};
 use super::{
     CEnv, VEnv,
     core::Evaluator,
+    coverage::missing_case,
     erasure::{integer_literal_text, ty_is_builtin},
     value::BigInt,
 };
@@ -21,6 +26,10 @@ use crate::{
     specialize::{SpecializeDiagnostic, SpecializeDiagnosticKind},
 };
 
+/// Where a match is: its own span, the key that its instances share, and its
+/// first scrutinee's.
+pub(super) type MatchAt<'db> = (Span<'db>, Option<Span<'db>>);
+
 impl<'db> Evaluator<'db> {
     /// Evaluates the labels of a statement match's arms and warns of an arm
     /// whose evaluated row an earlier arm's row matches.
@@ -28,6 +37,7 @@ impl<'db> Evaluator<'db> {
         &mut self,
         env: &VEnv<'db>,
         comptime_env: &CEnv,
+        at: MatchAt<'db>,
         arms: Vec<MonoArm<'db>>,
     ) -> Vec<MonoArm<'db>> {
         let written = arms
@@ -43,7 +53,7 @@ impl<'db> Evaluator<'db> {
                 .iter()
                 .map(|arm| (arm.span, arm.pats.clone()))
                 .collect::<Vec<_>>();
-            self.check_label_arms(&written, &evaluated);
+            self.check_label_arms(at, &written, &evaluated);
         }
         arms
     }
@@ -53,6 +63,7 @@ impl<'db> Evaluator<'db> {
         &mut self,
         env: &VEnv<'db>,
         comptime_env: &CEnv,
+        at: MatchAt<'db>,
         arms: Vec<MonoExprArm<'db>>,
     ) -> Vec<MonoExprArm<'db>> {
         let written = arms.iter().any(|arm| has_label(&arm.pat)).then(|| {
@@ -69,16 +80,18 @@ impl<'db> Evaluator<'db> {
                 .iter()
                 .map(|arm| (arm.span, vec![arm.pat.clone()]))
                 .collect::<Vec<_>>();
-            self.check_label_arms(&written, &evaluated);
+            self.check_label_arms(at, &written, &evaluated);
         }
         arms
     }
 
     fn check_label_arms(
         &mut self,
+        at: MatchAt<'db>,
         written: &[Vec<MonoPat<'db>>],
         evaluated: &[(Span<'db>, Vec<MonoPat<'db>>)],
     ) {
+        self.check_label_match_coverage(at, evaluated);
         // The type checker already reports an arm that an earlier arm covers
         // as written (SC0303), literal labels compared by their spelling; a
         // `comptime` label stops its analysis of the whole match.
@@ -101,16 +114,54 @@ impl<'db> Evaluator<'db> {
                 continue;
             }
             self.warned_label_arms.insert(*span);
-            self.label_arm_warnings.push(SpecializeDiagnostic {
+            self.label_diagnostics.push(SpecializeDiagnostic {
                 kind: SpecializeDiagnosticKind::UnreachableLabelArm { earlier: *earlier },
                 span: Some(*span),
             });
         }
     }
 
-    pub(super) fn flush_label_arm_warnings(&mut self) {
-        let warnings = std::mem::take(&mut self.label_arm_warnings);
-        self.diagnostics.extend(warnings);
+    /// Reports a match whose evaluated rows do not cover the scrutinee's
+    /// type, once per match. With labels only at concrete types, every
+    /// instance of the match gives the same answer.
+    fn check_label_match_coverage(
+        &mut self,
+        (match_span, scrutinee_span): MatchAt<'db>,
+        evaluated: &[(Span<'db>, Vec<MonoPat<'db>>)],
+    ) {
+        let Some((_, first)) = evaluated.first() else {
+            return;
+        };
+        if !self.checked_label_matches.insert(match_span) {
+            return;
+        }
+        // The diagnostic points at the first scrutinee, as the type
+        // checker's does, unless inlining put a caller's argument there.
+        let span = scrutinee_span
+            .filter(|scrutinee| {
+                scrutinee.anchor() == match_span.anchor()
+                    && match_span.begin() <= scrutinee.begin()
+                    && scrutinee.end() <= match_span.end()
+            })
+            .unwrap_or(match_span);
+        let tys = first.iter().map(|pat| pat.ty.ty()).collect::<Vec<_>>();
+        let rows = evaluated
+            .iter()
+            .map(|(_, row)| row.clone())
+            .collect::<Vec<_>>();
+        if let Some(missing) = missing_case(self.db, &tys, &rows) {
+            self.label_diagnostics.push(SpecializeDiagnostic {
+                kind: SpecializeDiagnosticKind::NonExhaustiveMatch { missing },
+                span: Some(span),
+            });
+        }
+    }
+
+    /// Labels' diagnostics are kept apart from the evaluation's, whose
+    /// discarded attempts truncate them, and appended once at the end.
+    pub(super) fn flush_label_diagnostics(&mut self) {
+        let diagnostics = std::mem::take(&mut self.label_diagnostics);
+        self.diagnostics.extend(diagnostics);
     }
 }
 

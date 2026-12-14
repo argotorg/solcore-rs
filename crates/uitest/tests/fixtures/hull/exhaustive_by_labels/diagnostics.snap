@@ -1,0 +1,55 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/hull/exhaustive_by_labels/main.sol
+---
+error[SC0302]: non-exhaustive pattern match
+  --> /main/main.sol:59:12
+   |
+58 | function missingOne(b: Bit) returns (word) {
+59 |     match (b) {
+   |            ^ non-exhaustive match
+60 |         case 0 {
+   |
+   = note: missing case: Bit.One
+   = note: a label is counted by the pattern of its value, evaluated at compile time
+   = note: help: add a clause that covers the missing case
+---
+
+error[SC0302]: non-exhaustive pattern match
+  --> /main/main.sol:67:12
+   |
+66 | function missingUnderConstructor(m: Maybe) returns (word) {
+67 |     match (m) {
+   |            ^ non-exhaustive match
+68 |         case Maybe.Nothing {
+   |
+   = note: missing case: Maybe.Just(Bit.Zero)
+   = note: a label is counted by the pattern of its value, evaluated at compile time
+   = note: help: add a clause that covers the missing case
+---
+
+error[SC0302]: non-exhaustive pattern match
+  --> /main/main.sol:78:12
+   |
+77 | function missingInTuple(b: Bit, flag: bool) returns (word) {
+78 |     match (b, flag) {
+   |            ^ non-exhaustive match
+79 |         case (0, _) {
+   |
+   = note: missing case: Bit.One, false
+   = note: a label is counted by the pattern of its value, evaluated at compile time
+   = note: help: add a clause that covers the missing case
+---
+
+error[SC0302]: non-exhaustive pattern match
+  --> /main/main.sol:90:12
+   |
+89 | function comptimeAtWord(x: word) returns (word) {
+90 |     match (x) {
+   |            ^ non-exhaustive match
+91 |         case comptime 1 {
+   |
+   = note: missing case: _
+   = note: a label is counted by the pattern of its value, evaluated at compile time
+   = note: help: add a clause that covers the missing case

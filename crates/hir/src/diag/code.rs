@@ -144,6 +144,7 @@ impl DiagnosticCode {
     pub const TYPECK_AMBIGUOUS_INFERENCE_OR_TYPE_CONSTRUCTOR_ARITY: &'static str = "SC0299";
     pub const TYPECK_NON_EXHAUSTIVE_MATCH: &'static str = "SC0302";
     pub const EMIT_NON_EXHAUSTIVE_MATCH: &'static str = "SC0302";
+    pub const SPECIALIZE_NON_EXHAUSTIVE_MATCH: &'static str = "SC0302";
     pub const TYPECK_UNREACHABLE_MATCH_ARM: &'static str = "SC0303";
     pub const EMIT_EMPTY_MATCH: &'static str = "SC0303";
 
@@ -466,6 +467,10 @@ impl DiagnosticCode {
         ),
         DiagnosticCodeEntry::new("EMIT_NON_EXHAUSTIVE_MATCH", Self::EMIT_NON_EXHAUSTIVE_MATCH),
         DiagnosticCodeEntry::new(
+            "SPECIALIZE_NON_EXHAUSTIVE_MATCH",
+            Self::SPECIALIZE_NON_EXHAUSTIVE_MATCH,
+        ),
+        DiagnosticCodeEntry::new(
             "TYPECK_UNREACHABLE_MATCH_ARM",
             Self::TYPECK_UNREACHABLE_MATCH_ARM,
         ),
@@ -625,7 +630,7 @@ impl DiagnosticCode {
         ),
         DiagnosticCodeAlias::new(
             Self::TYPECK_NON_EXHAUSTIVE_MATCH,
-            "SC0302 is shared by frontend and Hull non-exhaustive match diagnostics.",
+            "SC0302 is shared by frontend, specializer (matches with labels) and Hull non-exhaustive match diagnostics.",
         ),
         DiagnosticCodeAlias::new(
             Self::TYPECK_UNREACHABLE_MATCH_ARM,

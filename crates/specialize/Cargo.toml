@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 hir = { workspace = true }
 hir-ty = { workspace = true }
+matchcov = { workspace = true }
 nameres = { workspace = true }
 parser = { workspace = true }
 rustc-hash = { workspace = true }

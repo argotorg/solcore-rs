@@ -94,6 +94,12 @@ pub enum SpecializeDiagnosticKind<'db> {
     UnreachableLabelArm {
         earlier: Span<'db>,
     },
+    /// A match with a label whose arms, labels evaluated, do not cover the
+    /// scrutinee's type. The type checker leaves such a match to the
+    /// specializer, which knows each label's value.
+    NonExhaustiveMatch {
+        missing: String,
+    },
 }
 
 /// Why a function value chosen by run-time control flow is rejected.
@@ -188,6 +194,7 @@ impl SpecializeDiagnosticKind<'_> {
                 DiagnosticCode::SPECIALIZE_UNSUPPORTED_RUNTIME_FUNCTION_CHOICE
             }
             Self::UnreachableLabelArm { .. } => DiagnosticCode::SPECIALIZE_UNREACHABLE_LABEL_ARM,
+            Self::NonExhaustiveMatch { .. } => DiagnosticCode::SPECIALIZE_NON_EXHAUSTIVE_MATCH,
         }
     }
 
@@ -218,6 +225,7 @@ impl SpecializeDiagnosticKind<'_> {
             Self::PublicComptimeParam { .. } => "public entry parameter is runtime",
             Self::IncoherentInstance { .. } => "resolved to a second impl here",
             Self::UnreachableLabelArm { .. } => "this arm is never selected",
+            Self::NonExhaustiveMatch { .. } => "non-exhaustive match",
             Self::UnsupportedRuntimeFunctionChoice { issue, .. } => match issue {
                 RuntimeFunctionChoiceIssue::SelfCapturingLoop => {
                     "this closure captures a closure that the loop rebinds"
@@ -321,6 +329,12 @@ impl SpecializeDiagnosticKind<'_> {
                 "public function parameters are supplied from calldata at runtime".to_owned(),
                 "help: remove `comptime` from the public parameter or call a private comptime helper with a compile-time value"
                     .to_owned(),
+            ],
+            Self::NonExhaustiveMatch { missing } => vec![
+                format!("missing case: {missing}"),
+                "a label is counted by the pattern of its value, evaluated at compile time"
+                    .to_owned(),
+                "help: add a clause that covers the missing case".to_owned(),
             ],
             Self::UnreachableLabelArm { .. } => vec![
                 "a label is evaluated at compile time and matched as the pattern of its value: a literal label stands for `Int.fromInteger` of the literal at the scrutinee's type"
@@ -453,6 +467,7 @@ impl fmt::Display for SpecializeDiagnosticKind<'_> {
                 f,
                 "public function `{function}` cannot take comptime parameter `{param}`"
             ),
+            Self::NonExhaustiveMatch { .. } => write!(f, "non-exhaustive pattern match"),
             Self::UnreachableLabelArm { .. } => write!(
                 f,
                 "unreachable match arm: its label evaluates to a pattern of an earlier arm"

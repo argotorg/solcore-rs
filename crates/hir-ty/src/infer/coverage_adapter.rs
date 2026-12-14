@@ -96,6 +96,7 @@ impl<'db> InferCtx<'db> {
             tys.push(ty);
         }
 
+        self.coverage_saw_label = false;
         let mut coverage_arms = Vec::with_capacity(arms.len());
         for arm in arms {
             let mut row = Vec::with_capacity(arm.pats.len());
@@ -128,7 +129,13 @@ impl<'db> InferCtx<'db> {
             }
         }
 
-        if let Exhaustiveness::NonExhaustive(witness) = &analysis.exhaustiveness {
+        // A literal label at a type other than `word`, `integer` and uint256
+        // stands for `Int.fromInteger` of the literal, whose pattern only the
+        // specializer knows: it checks this match's exhaustiveness after the
+        // labels are evaluated.
+        if let Exhaustiveness::NonExhaustive(witness) = &analysis.exhaustiveness
+            && !self.coverage_saw_label
+        {
             let span = scrutinee_exprs
                 .first()
                 .map(|expr| self.expr_label_span(body, *expr))
@@ -642,6 +649,13 @@ impl<'db> InferCtx<'db> {
                         }
                     })
                 }
+                InferTy::Named {
+                    ctor: TyCtor::User(user),
+                    ..
+                } if !crate::support::is_canonical_std_def_named(self.db, user.def, "uint256") => {
+                    self.coverage_saw_label = true;
+                    None
+                }
                 _ => None,
             };
             return CoveragePat::constant(CoverageHead::Literal(
@@ -680,6 +694,13 @@ impl<'db> InferCtx<'db> {
                 args,
             } if args.is_empty() => canonical_exact_unsigned_integer(digits, radix)
                 .map(|value| format!("integer:{value}")),
+            InferTy::Named {
+                ctor: TyCtor::User(_),
+                ..
+            } => {
+                self.coverage_saw_label = true;
+                None
+            }
             _ => None,
         };
         CoveragePat::constant(CoverageHead::Literal(

@@ -48,6 +48,9 @@ pub(super) struct InferCtx<'db> {
     pub(super) phantom_constructor_results:
         FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), (InferTy<'db>, Vec<TyVid<'db>>)>,
     pub(super) reported_ambiguous_constraint: bool,
+    /// Set by coverage analysis when a match has a literal label: a numeric
+    /// pattern whose value only the specializer knows.
+    pub(super) coverage_saw_label: bool,
     pub(super) poisoned_exprs: FxHashSet<(FuncBody<'db>, Id<Expr<'db>>)>,
     pub(super) poisoned_pats: FxHashSet<(FuncBody<'db>, Id<Pat<'db>>)>,
     pub(super) diagnostics: Vec<TypeckDiagnostic>,
@@ -130,6 +133,7 @@ impl<'db> InferCtx<'db> {
             closure_sigs: FxHashMap::default(),
             phantom_constructor_results: FxHashMap::default(),
             reported_ambiguous_constraint: false,
+            coverage_saw_label: false,
             poisoned_exprs: FxHashSet::default(),
             poisoned_pats: FxHashSet::default(),
             diagnostics: Vec::new(),

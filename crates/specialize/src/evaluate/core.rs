@@ -298,8 +298,9 @@ pub(super) struct Evaluator<'db> {
     // Warnings for match arms whose label evaluates to an earlier arm's
     // pattern, one per arm whatever the instances (see `labels.rs`). Kept
     // apart from `diagnostics`, which discarded evaluation attempts truncate.
-    pub(super) label_arm_warnings: Vec<SpecializeDiagnostic<'db>>,
+    pub(super) label_diagnostics: Vec<SpecializeDiagnostic<'db>>,
     pub(super) warned_label_arms: FxHashSet<Span<'db>>,
+    pub(super) checked_label_matches: FxHashSet<Span<'db>>,
 }
 
 #[derive(Clone)]
@@ -471,8 +472,9 @@ impl<'db> Evaluator<'db> {
             poisons: FxHashMap::default(),
             next_poison_id: 0,
             deferred_diagnostics: Vec::new(),
-            label_arm_warnings: Vec::new(),
+            label_diagnostics: Vec::new(),
             warned_label_arms: FxHashSet::default(),
+            checked_label_matches: FxHashSet::default(),
         }
     }
 
@@ -1021,6 +1023,7 @@ impl<'db> Evaluator<'db> {
                 let mut env = env;
                 let mut comptime_env = comptime_env;
                 let raw_scrutinees = scrutinees;
+                let at = (span, raw_scrutinees.first().map(|scrutinee| scrutinee.span));
                 let mut scrutinees = Vec::with_capacity(raw_scrutinees.len());
                 let mut captures = Vec::new();
                 for scrutinee in raw_scrutinees {
@@ -1031,7 +1034,7 @@ impl<'db> Evaluator<'db> {
                     captures.append(&mut bindings);
                     scrutinees.push(scrutinee);
                 }
-                let arms = self.eval_match_arm_labels(&env, &comptime_env, arms);
+                let arms = self.eval_match_arm_labels(&env, &comptime_env, at, arms);
                 let (scrutinees, arms) = self.expand_callable_match(scrutinees, arms);
                 let (env, comptime_env, mut body) = self.eval_match_input(
                     type_reg,
@@ -2277,8 +2280,9 @@ impl<'db> Evaluator<'db> {
                 }
             }
             MonoExprKind::Match { scrutinee, arms } => {
+                let at = (span, Some(scrutinee.span));
                 let scrutinee = self.eval_expr(env, comptime_env, *scrutinee);
-                let arms = self.eval_match_expr_arm_labels(env, comptime_env, arms);
+                let arms = self.eval_match_expr_arm_labels(env, comptime_env, at, arms);
                 if (self.expr_is_known_value(&scrutinee)
                     || (self.value_contains_callable(&scrutinee)
                         && expr_is_pure(&scrutinee, &self.comptime_pure_funs)))
@@ -3686,11 +3690,15 @@ impl<'db> Evaluator<'db> {
                 }
                 MonoStmtKind::Expr(_) => {}
                 MonoStmtKind::Match { scrutinees, arms } => {
+                    let at = (
+                        stmt.span,
+                        scrutinees.first().map(|scrutinee| scrutinee.span),
+                    );
                     let scrutinees = scrutinees
                         .into_iter()
                         .map(|expr| self.eval_expr(&env, &comptime_env, expr))
                         .collect::<Vec<_>>();
-                    let arms = self.eval_match_arm_labels(&env, &comptime_env, arms);
+                    let arms = self.eval_match_arm_labels(&env, &comptime_env, at, arms);
                     if scrutinees.iter().all(|expr| {
                         self.expr_is_known_value(expr)
                             || (self.value_contains_callable(expr)
