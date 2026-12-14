@@ -11,14 +11,15 @@ in range, `200` reverts. `isOne` matches against the literal `1` at `int8`, a pa
 still leaves out. The rest have 3, 5, 10, 64 hexadecimal and 78 decimal digits, at `word`,
 `integer` and `int8`: each value fact has a numeral on its right side, whatever the digit count.
 The negative ones, `-32768` at `integer` and `-100` and `-200` at `int8`, load with their spelling
-and run as the positive ones do. The compiler writes a hexadecimal literal in decimal, so that
-spelling, and a negative one of 78 digits, are checked at the end on hand-built literals. To
-regenerate, run the pinned compiler in `fixtures/`:
+and run as the positive ones do. `constantWord` has no parameter and no callee, so its run
+allocates no cell: `solcore_run` closes the empty suffix (`self_eq_append_cells`). The compiler
+writes a hexadecimal literal in decimal, so that spelling, and a negative one of 78 digits, are
+checked at the end on hand-built literals. To regenerate, run the pinned compiler in `fixtures/`:
 `solcore --std-root base --lib literals=literals --emit-sail -o OUT literals.sol`; copy
 `OUT/literals.sail.json` to `literals.sail.json` and update the hash below. -/
 
 solcore_load_project Sol.TestLiteral from "fixtures/literals.sail.json"
-  hash "6596d48fbc95fc0cea5c6ff04fc773f7c0520affde11ee8d1c1fb7a7ec385294"
+  hash "510d4c4b5cfd04f3569c795640f723c8906911563acedc6dff7bfcaff90e13a2"
 
 namespace Solcore.Prove.Tactic.Test.IntegerLiterals
 open Fixture Frontend SourceInference SourceSemantics Dynamic Eval
@@ -36,6 +37,7 @@ solcore_prepare Sol.TestLiteral.literal.hexTooBig.definition as HexTooBig
 solcore_prepare Sol.TestLiteral.literal.negativeInteger.definition as NegativeInteger
 solcore_prepare Sol.TestLiteral.literal.negativeSmall.definition as NegativeSmall
 solcore_prepare Sol.TestLiteral.literal.negativeTooBig.definition as NegativeTooBig
+solcore_prepare Sol.TestLiteral.literal.constantWord.definition as ConstantWord
 
 section
 open Tactic
@@ -108,6 +110,11 @@ theorem negativeTooBig_law (h : Heap) :
       (messageState (Word.ofNatModulo 0x11) h.evm) := by
   solcore_run NegativeTooBig
 
+theorem constantWord_law (h : Heap) :
+    CallOutcome (applyFunction p ConstantWord.instantiation [] []) h
+      (.ok (.word (Word.ofNatModulo 255))) h.evm := by
+  solcore_run ConstantWord
+
 end
 
 /-! Spellings on hand-built literals: 64 hexadecimal digits and a negative one of 78 digits, which
@@ -162,6 +169,6 @@ info: body literals:literal.isOne: a literal pattern at a type that is not built
 
 #solcore_check_axioms seven_law tooBig_law threeDigits_law fiveDigits_law tenDigits_law
   hexDigits_law longInteger_law tenTooBig_law hexTooBig_law negativeInteger_law negativeSmall_law
-  negativeTooBig_law hexValue negativeValue negativeLongValue
+  negativeTooBig_law constantWord_law hexValue negativeValue negativeLongValue
 
 end Solcore.Prove.Tactic.Test.IntegerLiterals

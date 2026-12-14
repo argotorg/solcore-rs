@@ -44,3 +44,12 @@ function negativeInteger(x: word) returns (integer) { return -32768; }
 function negativeSmall() returns (int8) { return -100; }
 
 function negativeTooBig() returns (int8) { return -200; }
+
+function constantWord() returns (word) { return 255; }
+
+function isOneWord(x: word) returns (word) {
+    match (x) {
+        case 1 { return 7; }
+        default { return 8; }
+    }
+}

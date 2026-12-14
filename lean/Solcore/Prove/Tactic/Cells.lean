@@ -27,6 +27,14 @@ theorem callOutcome_of_append {α : Type} {call : EvalM α} {h result state}
   obtain ⟨fresh, ran⟩ := run
   simp only [CallOutcome, freshCells, ran, List.drop_left]
 
+/-- A run that allocates no cell ends at the caller's own cells: the suffix of
+`callOutcome_of_append` is empty. A body with no parameter and no callee ends so. -/
+@[solcore_eval] theorem self_eq_append_cells (h : Heap) (fresh : List Cell)
+    (s : Solcore.Evm.State) :
+    (h = ({ cells := h.cells ++ fresh, evm := s } : Heap)) ↔ fresh = [] ∧ h.evm = s := by
+  cases h
+  simp [eq_comm]
+
 /-- Reading a local allocated after an arbitrary callee suffix cancels that suffix. -/
 @[solcore_eval] theorem get_after_cells (before after : List Cell) (i : Nat) :
     (before ++ after)[before.length + i]? = after[i]? := by
