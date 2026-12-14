@@ -6,7 +6,8 @@ import StdProofs.Reps
 import StdProofs.DispatchSignatures
 import Solcore.Prove.Project.Entry.Prepare
 
-/-! ABIGeneric's bodies and dispatch's `TupleValue` ABI impls.
+/-! ABIGeneric's bodies, a one-constructor type's derived ABI impls, and dispatch's `TupleValue` ABI
+impls.
 
 `abiSumReader` at the calldata reader. The default `ABIAttribs` through `Generic` is a node of
 `Attribs` (`solcore_abi_attribs_generic`). The default `ABIEncode.encodeInto`, `encode` and
@@ -14,7 +15,9 @@ import Solcore.Prove.Project.Entry.Prepare
 commands whose laws take the laws of the bodies they call as premises: `Generic.from` or
 `Generic.to`, and the representation's or `ABITuple`'s encoder or decoder. Each command takes an
 optional `in <program>`: a project whose own instance is among its nodes (its `Generic` impl, a
-branch type) names its program, and the laws then extend that program. -/
+branch type) names its program, and the laws then extend that program. A one-constructor type's
+derived `ABIAttribs`, `ABIEncode` and `ABIDecode` are `ABITuple<rep>`'s, by the `…_derived`
+commands. -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command
@@ -153,6 +156,93 @@ elab_rules : command
           [decoderValue $(field g `type) ptr, .word off]) h (.ok x) σ := by
       rw [applyFunction_of_instance ($(field label `instance_eq) p ext)]
       exact $(field label `law) ext ptr off rep x h σ decodeRep toX))
+
+/-! A one-constructor data type `X`'s derived `ABIAttribs`, `ABIEncode` and `ABIDecode`
+(`X.impl#AbiAttribs`, `X.impl#AbiEncode`, `X.impl#AbiDecode`, which the compiler derives): an ABI
+tuple of its fields, as a Solidity struct. Each body calls `ABITuple<rep>`'s impl at the dictionary
+the compiler wrote, `rep` being the type's `Generic` representation, so each command takes
+`ABITuple<rep>`'s nodes: its attribs node (`solcore_abi_attribs_tuple`), its encode node and
+`rep`'s (`solcore_abi_encode_tuple`), or its decode node at the calldata reader
+(`solcore_abi_decode_tuple`). `G` is `X`'s `Generic` node (`solcore_generic`), whose `From` and `To`
+bodies the encode and decode laws take as premises. `at ts` gives `X`'s type arguments (none by
+default). A sum or an enumeration keeps the tagged form (`ABI/Variants`). -/
+
+/-- `X` at its type arguments, as a body spells it, and the arguments as a list. -/
+private def derivedType (x : Ident) (types : Option Term) : CommandElabM (Term × Term) := do
+  let head ← `(TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration $(field x `id)))
+  let some ts := types | return (head, ← `([]))
+  match ts with
+  | `([$args,*]) =>
+    return (← args.getElems.foldlM (fun acc a => `(TypeSystem.Ty.application $acc $a)) head, ts)
+  | _ => throwErrorAt ts "expected a list of type arguments"
+
+/-- `X`'s derived `ABIAttribs`: `ABITuple<rep>`'s, from its attribs node `T`. `L.Head.law` and
+`L.Static.law` give `headSize` and `isStatic`. -/
+syntax "solcore_abi_attribs_derived " ident (" at " term)? " using " ident " as " ident (" in " ident)? : command
+/-- `X`'s derived `ABIEncode.encodeInto`: `ABITuple<rep>`'s at `ABITuple(Generic.from(x))`, from
+`rep`'s encode node `A` and `ABITuple<rep>`'s `T`. `L.law` takes `Generic.from`'s outcome as a
+premise, and writes what `T` writes. -/
+syntax "solcore_abi_encode_derived " ident (" at " term)? " from " ident " using " ident ident " as " ident
+  (" in " ident)? : command
+/-- `X`'s derived `ABIDecode.decode` at the calldata reader: `Generic.to` of `ABITuple<rep>`'s
+decoding, from its decode node `D`. `L.law` takes `D`'s and `Generic.to`'s outcomes as premises. -/
+syntax "solcore_abi_decode_derived " ident (" at " term)? " from " ident " using " ident " as " ident
+  (" in " ident)? : command
+
+elab_rules : command
+  | `(solcore_abi_attribs_derived $x $[at $types]? using $t as $label $[in $base]?) => do
+    let base := baseOf base
+    let (ty, ts) ← derivedType x types
+    let impl := field x `«impl#AbiAttribs»
+    elabCommand (← `(solcore_data $(field label `type) : TypeSystem.Ty := $ty))
+    elabCommand (← `(solcore_data $(field label `member) : TraitEvidence := implEvidence $(field impl `signature) $ts []))
+    elabCommand (← `(abbrev $(field label `width) : Word := $(field t `width)))
+    elabCommand (← `(abbrev $(field label `static) : Bool := $(field t `static)))
+    elabCommand (← `(solcore_derive $(field impl `headSize.definition) as $(field label `Head) in $base
+      at $ts with evidenceDictionary []
+      | (proxy : Value) => [proxy] yields (.ok (.word $(field label `width))) leaving id))
+    elabCommand (← `(solcore_derive $(field impl `isStatic.definition) as $(field label `Static) in $base
+      at $ts with evidenceDictionary []
+      | (proxy : Value) => [proxy] yields (.ok (.bool $(field label `static))) leaving id))
+  | `(solcore_abi_encode_derived $x $[at $types]? from $g using $a $t as $label $[in $base]?) => do
+    let base := baseOf base
+    let (ty, ts) ← derivedType x types
+    let impl := field x `«impl#AbiEncode»
+    elabCommand (← `(solcore_data $(field label `type) : TypeSystem.Ty := $ty))
+    elabCommand (← `(solcore_data $(field label `member) : TraitEvidence := implEvidence $(field impl `signature) $ts []))
+    elabCommand (← `(solcore_prepare $(field impl `encodeInto.definition) as $label in $base
+      at $ts with evidenceDictionary []))
+    elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Program.Extends $base p)
+        (v : Value) (x : $(field t `Val)) (b off tail : Word) (h : Heap) (fits : $(field t `fits) x b off tail h.evm)
+        (fromRep : ∀ cells : List Cell, CallOutcome (invokeBody p ($(field g `From.body) p) $(field g `From.evidence) [v])
+          ⟨cells, h.evm⟩ (.ok ($(field a `value) x)) h.evm) :
+        CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence) [v, .word b, .word off, .word tail]) h
+          (.ok (.word ($(field t `run) x b off tail h.evm).1)) ($(field t `run) x b off tail h.evm).2 := by
+      have tuple (cells : List Cell) := @$(field t `law) p (by solcore_extension) x b off tail ⟨cells, h.evm⟩ fits
+      simp only [$(field t `value):ident, abiTupleValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany,
+        List.foldl_cons, List.foldl_nil] at tuple
+      solcore_run $label:ident [abiTupleValue]))
+  | `(solcore_abi_decode_derived $x $[at $types]? from $g using $d as $label $[in $base]?) => do
+    let base := baseOf base
+    let (ty, ts) ← derivedType x types
+    let some tsLit := (match ts with | `([$args,*]) => some args.getElems | _ => none)
+      | throwErrorAt x "expected a list of type arguments"
+    let impl := field x `«impl#AbiDecode»
+    elabCommand (← `(solcore_data $(field label `type) : TypeSystem.Ty := $ty))
+    elabCommand (← `(solcore_data $(field label `member) : TraitEvidence :=
+      implEvidence $(field impl `signature) [$(tsLit.push (← `(calldataReaderTy))),*] [readerMember]))
+    elabCommand (← `(solcore_prepare $(field impl `decode.definition) as $label in $base
+      at [$(tsLit.push (← `(calldataReaderTy))),*] with evidenceDictionary [readerMember]))
+    elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Program.Extends $base p)
+        (ptr off : Word) (rep x : Value) (h : Heap) (σ : Evm.State)
+        (decodeRep : ∀ cells : List Cell, CallOutcome (invokeBody p ($(field d `body) p) $(field d `evidence)
+          [decoderValue $(field d `type) ptr, .word off]) ⟨cells, h.evm⟩ (.ok rep) σ)
+        (toX : ∀ cells : List Cell, CallOutcome (invokeBody p ($(field g `To.body) p) $(field g `To.evidence) [rep])
+          ⟨cells, σ⟩ (.ok x) σ) :
+        CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence)
+          [decoderValue $(field label `type) ptr, .word off]) h (.ok x) σ := by
+      simp only [decoderValue, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons, List.foldl_nil] at decodeRep
+      solcore_run $label:ident [decoderValue]))
 
 /-! dispatch's `TupleValue<t>`: `encodeInto` is `ABITuple<t>`'s, and `decode` wraps `ABITuple<t>`'s
 decoding. `A` is `t`'s attribs node, `E` its encoder and `D` its decoder; `L.Tuple` is the
