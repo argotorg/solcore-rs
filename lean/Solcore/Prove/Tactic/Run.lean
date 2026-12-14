@@ -172,17 +172,48 @@ private def withExplicitRfl (cfg : TSyntax ``Parser.Tactic.optConfig) :
     #[mkNode ``Parser.Tactic.negConfigItem #[mkAtom "-", mkIdent `implicitDefEqProofs]]
   ⟨cfg.raw.setArg 0 (mkNullNode (#[item] ++ cfg.raw[0].getArgs))⟩
 
+private def noConfig : TSyntax ``Parser.Tactic.optConfig := ⟨mkNode ``Parser.Tactic.optConfig #[mkNullNode]⟩
+
+/-- Discharge a law's premise about a callee run on a heap that is open in its cells,
+`∀ cells, CallOutcome call ⟨cells, σ⟩ (.ok v) σ'`, whose value `v` and state `σ'` the law's
+conclusion leaves to it. It runs the call's outcome on a fresh `cells` with the registered sets and
+`facts`, and takes `v` and `σ'` from the result. The run reduces `{ cells := cells, evm := σ }.evm`
+to `σ`, so the value no longer names `cells` and can be assigned outside the binder; elaborating the
+callee's law against the premise cannot, since unification does not reduce that projection. -/
+syntax "solcore_premise " "[" Parser.Tactic.simpLemma,* "]" : tactic
+
+elab_rules : tactic
+  | `(tactic| solcore_premise [$facts,*]) => withMainContext do
+    let goal ← getMainGoal
+    let .forallE _ domain _ _ ← whnfR (← goal.getType) | throwError "expected a premise over cells"
+    unless (← isDefEq domain (← mkAppM ``List #[mkConst ``Dynamic.Cell])) do
+      throwError "expected a premise over cells"
+    let (_, goal) ← goal.intro1
+    replaceMainGoal [goal]
+    goal.withContext do
+      let some (_, lhs, rhs) := (← whnfR (← goal.getType)).eq? | throwError "expected a call outcome"
+      unless lhs.isAppOf ``EvalM.outcome do throwError "expected a call outcome"
+      let disch ← `(Parser.Tactic.tacticSeq|
+        first | assumption | solcore_extension | decide | solcore_premise [$facts,*])
+      let stx ← `(tactic| simp $(withExplicitRfl noConfig):optConfig (disch := $disch)
+        [solcore_eval, solcore_law, $facts,*])
+      let { ctx, simprocs, dischargeWrapper, .. } ← mkSimpContext stx (eraseLocal := false)
+      let (result, _) ← dischargeWrapper.with fun discharge? => simp lhs ctx simprocs discharge?
+      unless (← withTransparency .default <| isDefEq result.expr rhs) do
+        throwError "the callee's run does not give its outcome{indentExpr result.expr}{indentExpr rhs}"
+      goal.assign (← mkExpectedTypeHint (← result.getProof) (← instantiateMVars (← goal.getType)))
+      replaceMainGoal []
+
 /-- The run's one `simp` call: the registered equations and laws, the body's rules and `more`,
-the rules' side conditions discharged by a hypothesis, the extension proof, the loaded chain or
-`decide`. -/
+the rules' side conditions discharged by a hypothesis, the extension proof, the loaded chain,
+`decide`, or a run of the callee a premise names (`solcore_premise`, with `more`). -/
 private def runSimp (cfg : TSyntax ``Parser.Tactic.optConfig) (extension : Term)
     (facts more : Array (TSyntax ``Parser.Tactic.simpLemma)) : TacticM Unit := do
   let cfg := withExplicitRfl cfg
-  evalTactic (← `(tactic| simp $cfg:optConfig
-    (disch := first | assumption | exact $extension:term | solcore_extension | decide)
+  let disch ← `(Parser.Tactic.tacticSeq|
+    first | assumption | exact $extension:term | solcore_extension | decide | solcore_premise [$more,*])
+  evalTactic (← `(tactic| simp $cfg:optConfig (disch := $disch)
     [solcore_eval, solcore_law, $facts,*, $more,*] <;> try rfl))
-
-private def noConfig : TSyntax ``Parser.Tactic.optConfig := ⟨mkNode ``Parser.Tactic.optConfig #[mkNullNode]⟩
 
 /-- Open the requested body once and run its nodes with the registered callee laws. A prepared
 body named among the facts runs inline. -/
