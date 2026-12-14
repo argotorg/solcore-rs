@@ -5,6 +5,7 @@ import StdProofs.ABI.Decoding
 import StdProofs.ABIGeneric
 import StdProofs.ABI.EncodeAny
 import StdProofs.ABI.Canonical
+import StdProofs.ABI.ArrayElements
 
 /-! `solcore_prepare_entry C as L` certifies the runtime of the loaded contract `C` (`Entry.lean`'s
 `prepareEntry`) and builds each row's ABI codec from the row's own dictionary, the evidence its
@@ -44,11 +45,14 @@ open Project.Entry (field)
 open Frontend SourceInference SourceSemantics Dynamic Eval UnitABI Tactic
 open Core (Word)
 
-/-- An `ABIAttribs` dictionary: std's node of a one-word type or `()`, a pair, or a `TupleValue`. -/
+/-- An `ABIAttribs` dictionary: std's node of a one-word type or `()`, a pair, a `TupleValue`, or a
+calldata array of the pair `(a, b)` (`cdArrayHole` until the decoder names its element). -/
 private inductive Attr where
   | leaf (node : Name)
   | pair (a b : Attr)
   | tupleValue (content : Attr)
+  | cdArray (a b : Attr)
+  | cdArrayHole
   deriving BEq, Inhabited
 
 /-- What a one-word argument is on the wire. -/
@@ -64,6 +68,8 @@ private inductive Dec where
   | tupleValue (attrs : Attr) (content : Dec)
   /-- A bytes-like value decoded into memory: the node, and `string` or `bytes`. -/
   | bytesLike (node : Name) (elem : Name)
+  /-- A calldata array whose element is the pair `(a, b)`, decoded by `elem` behind its head word. -/
+  | array (a b : Attr) (elem : Dec)
   deriving Inhabited
 
 /-- A result's `ABIEncode` dictionary that is not one word: an encode node of `ABI/Encoding` (a
@@ -138,16 +144,36 @@ private partial def attrOf (ev : Expr) : Reading Attr := do
     return .pair (← attrOf cs[0]!) (← attrOf cs[1]!)
   if n == `Sol.Std.dispatch.«impl#ABIAttribs<TupleValue($0)>» && cs.size == 1 then
     return .tupleValue (← attrOf cs[0]!)
+  if n == `Sol.Std.std.«impl#ABIAttribs<calldata($0)>» && cs.size == 1 then
+    let (c, _) ← implOf cs[0]!
+    if c == `Sol.Std.std.«impl#ABIAttribs<array($0)>» then return .cdArrayHole
   throwThe String s!"the attributes implementation {n}"
+
+/-- A calldata array's attributes, named by the decoder `d` at the same place. -/
+private partial def Attr.fill : Attr → Dec → Attr
+  | .cdArrayHole, .array a b _ => .cdArray a b
+  | .pair x y, .pair dx dy _ => .pair (x.fill dx) (y.fill dy)
+  | .tupleValue x, .tupleValue _ c => .tupleValue (x.fill c)
+  | x, _ => x
 
 private partial def decOf (ev : Expr) : Reading Dec := do
   let (n, cs) ← implOf ev
   if let some (_, node, kind) := decodeLeaves.find? (·.1 == n) then return .leaf node.getPrefix kind
   if let some (_, node, elem) := bytesLeaves.find? (·.1 == n) then return .bytesLike node.getPrefix elem
   if n == `Sol.Std.std.«impl#ABIDecode<ABIDecoder(($0,$1),$4),($2,$3)>» && cs.size == 4 then
-    return .pair (← decOf cs[2]!) (← decOf cs[1]!) (← attrOf cs[3]!)
+    let left ← decOf cs[2]!
+    return .pair left (← decOf cs[1]!) ((← attrOf cs[3]!).fill left)
   if n == `Sol.Std.dispatch.«impl#ABIDecode<ABIDecoder(TupleValue($0),$1),TupleValue($0)>» && cs.size == 3 then
-    return .tupleValue (← attrOf cs[1]!) (← decOf cs[2]!)
+    let content ← decOf cs[2]!
+    return .tupleValue ((← attrOf cs[1]!).fill content) content
+  if n == `Sol.Std.std.«impl#ABIDecode<ABIDecoder(calldata(array($0)),CalldataWordReader),calldata(array($1))>»
+      && cs.size == 2 then
+    let (ea, eas) ← implOf cs[0]!
+    let (ed, eds) ← implOf cs[1]!
+    unless ea == `Sol.Std.std.«impl#ABIElementAttribs<ABIElement(($0,$1))>» && eas.size == 2 &&
+        ed == `Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABIElement(($0,$1)),$2),$3>» && eds.size == 4 do
+      throwThe String "a calldata array whose element is not a pair"
+    return .array (← attrOf eas[0]!) (← attrOf eas[1]!) (← decOf eds[3]!)
   throwThe String s!"the decoder implementation {n}"
 
 private partial def encOf (ev : Expr) : Reading Enc := do
@@ -171,23 +197,30 @@ private def Dec.words : Dec → Option (Array Leaf)
   | .leaf _ .unit => none
   | .leaf _ k => some #[k]
   | .pair a b _ => do return (← a.words) ++ (← b.words)
-  | .tupleValue .. | .bytesLike .. => none
+  | .tupleValue .. | .bytesLike .. | .array .. => none
 
 /-- A decoder holding a bytes-like value: its arguments are read from their canonical encoding
 (`ABI/Canonical`). -/
 private def Dec.dynamic : Dec → Bool
-  | .bytesLike .. => true
+  | .bytesLike .. | .array .. => true
   | .leaf .. => false
   | .pair a b _ => a.dynamic || b.dynamic
   | .tupleValue _ c => c.dynamic
 
-/-- What a dynamic row's decoder may hold: `uint256` words, bytes-like values, pairs, and
-`TupleValue`s of dynamic tuples. -/
+/-- What a dynamic row's decoder may hold: `uint256` words, bytes-like values, pairs,
+`TupleValue`s of dynamic tuples, and calldata arrays of pairs of those (no array inside). -/
 private def Dec.canonical : Dec → Bool
   | .leaf _ .uint | .bytesLike .. => true
   | .leaf .. => false
   | .pair a b _ => a.canonical && b.canonical
   | .tupleValue _ c => c.dynamic && c.canonical
+  | .array _ _ e => (e matches .pair ..) && e.canonical && !hasArray e
+where
+  hasArray : Dec → Bool
+    | .array .. => true
+    | .pair a b _ => hasArray a || hasArray b
+    | .tupleValue _ c => hasArray c
+    | _ => false
 
 /-- The `n` parameters of a right-nested pair. -/
 private def Dec.params : Dec → Nat → Option (Array Dec)
@@ -225,8 +258,8 @@ private def plan (dict : Expr) : Reading Plan := do
   let #[inv, a, r, d, e] := entries.map (·.appArg!) | throwThe String s!"a dictionary of {entries.size} entries"
   let (invoke, _) ← implOf inv
   let some arity := invokableArity invoke | throwThe String s!"the callback implementation {invoke}"
-  let args ← attrOf a
   let dec ← decOf d
+  let args := (← attrOf a).fill dec
   let result ← attrOf r
   let (en, _) ← implOf e
   let output ← match encodeLeaves.find? (·.1 == en) with
@@ -235,7 +268,7 @@ private def plan (dict : Expr) : Reading Plan := do
   if dec.dynamic then
     unless dec.canonical do
       throwThe String "a dynamic argument list holding other than uint256 words, bytes-like values, \
-        pairs and TupleValues of dynamic tuples"
+        pairs, TupleValues of dynamic tuples and calldata arrays of their pairs"
     return Plan.mk arity args dec #[] result output true
   let words ← match arity, dec with
     | 0, .leaf _ .unit => pure #[]
@@ -263,6 +296,12 @@ private partial def emitAttr (cache : IO.Ref (Array (Attr × Ident))) (label : I
     let tuple := field label `Tuple
     elabCommand (← `(solcore_abi_attribs_tuple $inner as $tuple))
     elabCommand (← `(solcore_abi_attribs_tuple_value $inner using $tuple as $label))
+  | .cdArray a b =>
+    let element ← emitAttr cache (field label `Element) (.pair a b)
+    let array := field label `Array
+    elabCommand (← `(solcore_abi_attribs_array $(field element `type) as $array))
+    elabCommand (← `(solcore_abi_attribs_calldata $array as $label))
+  | .cdArrayHole => throwError "a calldata array's attributes without its element"
   | .leaf _ => pure ()
   cache.modify (·.push (a, label))
   return label
@@ -304,12 +343,13 @@ private partial def emitDec (cache : IO.Ref (Array (Attr × Ident))) (label : Id
     elabCommand (← `(solcore_abi_decode_tuple $d from $a as $tuple))
     elabCommand (← `(solcore_abi_decode_tuple_value $a $d reading $tuple as $label))
     return label
+  | .array .. => throwError "a calldata array outside a dynamic row"
 
 /-- The shape of a decoder node made of pairs, as `emitDec` names it. -/
 private partial def shapeOf (label : Ident) : Dec → Ident
   | .leaf n _ => mkIdent (n ++ `shape)
   | .pair .. => field label `shape
-  | .tupleValue .. | .bytesLike .. => field label `shape
+  | .tupleValue .. | .bytesLike .. | .array .. => field label `shape
 
 /-- The value a decoder made of pairs gives on the words `ws` from `i`, and the proof of
 `shape.read h.evm o = some value` from the facts `rs` (one per word, at its offset). -/
@@ -364,6 +404,8 @@ private inductive DynArg where
   | bytes (elem : Term) (b : Ident)
   | pair (a b : DynArg)
   | wrap (ty : Term) (content : DynArg)
+  /-- A calldata array of `elem`: its head words `hs` and tails `ts`; `width` its element node's. -/
+  | array (elem : Term) (hs ts : Ident) (width : Term)
   deriving Inhabited
 
 private partial def DynArg.arg : DynArg → CommandElabM Term
@@ -371,6 +413,7 @@ private partial def DynArg.arg : DynArg → CommandElabM Term
   | .bytes e b => `(Arg.bytesLike $e $b)
   | .pair a b => do `(Arg.pair $(← a.arg) $(← b.arg))
   | .wrap ty c => do `(Arg.wrap $ty (Arg.tuple $(← c.arg)))
+  | .array e hs ts _ => `(Arg.array $e $hs $ts)
 
 /-- `Canon` of the node at the argument, from `ABI/Canonical`'s lemmas at the nodes' reads. -/
 private partial def DynArg.canon : DynArg → CommandElabM Term
@@ -378,19 +421,49 @@ private partial def DynArg.canon : DynArg → CommandElabM Term
   | .bytes e b => `(canon_bytesLike $e $b)
   | .pair a b => do `(canon_pair $(← a.canon) $(← b.canon) (by first | rfl | decide))
   | .wrap ty c => do `(canon_wrap $ty (canon_tuple $(← c.canon)))
+  | .array e hs ts width => `(canon_array $e $hs $ts (width := $width) (by first | rfl | decide)
+      (fun _ _ _ => rfl) (fun _ _ _ a b c d => ⟨a, b, c, d⟩))
 
-/-- The decoded value with the free pointer at `ptr`, and the free pointer after it. -/
-private partial def DynArg.value (ptr : Term) : DynArg → CommandElabM (Term × Term)
+/-- `Arg.headSize` of the argument. -/
+private partial def DynArg.headSize : DynArg → Nat
+  | .pair a b => a.headSize + b.headSize
+  | _ => 32
+
+/-- `Arg.tailSize` of the argument when it does not depend on the values. -/
+private partial def DynArg.tailStatic : DynArg → Option Nat
+  | .uint _ => some 0
+  | .pair a b => do return (← a.tailStatic) + (← b.tailStatic)
+  | _ => none
+
+/-- The decoded value with the free pointer at `ptr` and the field list's tails at the calldata
+position `pos` (known when nothing dynamic comes before), and the free pointer after it. -/
+private partial def DynArg.value (ptr : Term) (pos : Option Nat) : DynArg → CommandElabM (Term × Term)
   | .uint w => return (← `(uintValue $w), ptr)
   | .bytes e b => return (← `(storageRef Sol.Std.std.memory.id $e $ptr),
       ← `(($ptr).add (Word.ofNatModulo (32 + 32 * Evm.StringMemory.slots $b))))
   | .pair a b => do
-    let (va, p1) ← a.value ptr
-    let (vb, p2) ← b.value p1
+    let (va, p1) ← a.value ptr pos
+    let (vb, p2) ← b.value p1 (do return (← pos) + (← a.tailStatic))
     return (← `(Value.product $va $vb), p2)
   | .wrap ty c => do
-    let (vc, p1) ← c.value ptr
+    let (vc, p1) ← c.value ptr (pos.map (· + c.headSize))
     return (← `(tupleValue $ty $vc), p1)
+  | .array e _ _ _ => do
+    let some n := pos | throwError "a calldata array after a dynamic argument"
+    return (← `(calldataArray $e (Word.ofNatModulo $(Syntax.mkNumLit (toString n)))), ptr)
+
+/-- Each calldata array with the field list's tails at `pos`: its head words and tails, its handle's
+position, and the proof of its tail there from the proof `h` of the argument's `Arg.ArraysAt`. -/
+private partial def DynArg.arrays (pos : Option Nat) (h : Term) :
+    DynArg → CommandElabM (Array (Ident × Ident × Nat × Term))
+  | .pair a b => do
+    return (← a.arrays pos (← `(($h).1))) ++
+      (← b.arrays (do return (← pos) + (← a.tailStatic)) (← `(($h).2)))
+  | .wrap _ c => c.arrays (pos.map (· + c.headSize)) h
+  | .array _ hs ts _ => do
+    let some n := pos | throwError "a calldata array after a dynamic argument"
+    return #[(hs, ts, n, h)]
+  | _ => return #[]
 
 /-- Each bytes-like leaf with the free pointer at `ptr`: its bytes, its pointer as the decoded value
 names it, and the proof of its `HoldsBytes` from the proof `h` of the argument's `Arg.HoldsAt`. -/
@@ -403,6 +476,7 @@ private partial def DynArg.leaves (ptr h : Term) : DynArg → CommandElabM (Arra
     let (lb, p2) ← b.leaves p1 (← `(($h).2))
     return (la ++ lb, p2)
   | .wrap _ c => c.leaves ptr h
+  | .array .. => return (#[], ptr)
 
 private def DynArg.params : DynArg → Nat → Option (Array DynArg)
   | d, 1 => some #[d]
@@ -413,9 +487,29 @@ private def elemTerm : Name → CommandElabM Term
   | `bytes => `(TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id))
   | _ => `(TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.builtin TypeSystem.BuiltinType.string))
 
-/-- Emit a dynamic row's decoder node at `label` and its argument: words `w_i` and bytes `bs_j`. -/
+/-- Name at `label` the type `ty` with nodes' `.type`s and `Ty.nominal` written out: the spelling the
+bodies' calls carry, at which a calldata array's nodes are prepared. -/
+private def writtenType (label : Ident) (ty : Term) : CommandElabM Unit := liftTermElabM do
+  let tyTy := Lean.mkConst ``TypeSystem.Ty
+  let e ← Term.elabTermEnsuringType ty tyTy
+  Term.synthesizeSyntheticMVarsNoPostponing
+  let e ← Meta.transform (← instantiateMVars e) (post := fun e => do
+    let some c := e.getAppFn.constName? | return .done e
+    -- Only at full applications: `transform` visits a head constant alone too.
+    if (c == ``TypeSystem.Ty.nominal || c == ``TypeSystem.Ty.applyMany) && e.getAppNumArgs == 2 ||
+        c == ``List.foldl && e.getAppNumArgs == 5 then
+      return .visit (← Meta.whnfD e)
+    if c matches .str _ "type" || c == ``TypeSystem.Ty.string then
+      if let some e' ← Meta.delta? e (· == c) then return .visit e'
+    return .done e)
+  let name := (← getCurrNamespace) ++ label.getId
+  Load.addData name tyTy e
+  setReducibleAttribute name
+
+/-- Emit a dynamic row's decoder node at `label` and its argument: words `w_i`, bytes `bs_j`, and
+calldata arrays' head words `hs_k` and tails `ts_k`. -/
 private partial def emitDyn (cache : IO.Ref (Array (Attr × Ident))) (ws bs : IO.Ref (Array Ident))
-    (label : Ident) : Dec → CommandElabM (Ident × DynArg)
+    (arrs : IO.Ref (Array (Ident × Ident))) (label : Ident) : Dec → CommandElabM (Ident × DynArg)
   | .leaf n .uint => do
     let w := mkIdent (Name.mkSimple s!"w{(← ws.get).size}")
     ws.modify (·.push w)
@@ -425,19 +519,53 @@ private partial def emitDyn (cache : IO.Ref (Array (Attr × Ident))) (ws bs : IO
     bs.modify (·.push b)
     return (mkIdent n, .bytes (← elemTerm elem) b)
   | .pair x y head => do
-    let (l, ax) ← emitDyn cache ws bs (field label `Left) x
-    let (r, ay) ← emitDyn cache ws bs (field label `Right) y
+    let (l, ax) ← emitDyn cache ws bs arrs (field label `Left) x
+    let (r, ay) ← emitDyn cache ws bs arrs (field label `Right) y
     let h ← emitAttr cache (field label `Head) head
     elabCommand (← `(solcore_abi_decode_pair $l $r using $h as $label))
     return (label, .pair ax ay)
   | .tupleValue attrs content => do
     let a ← emitAttr cache (field label `Attribs) attrs
-    let (d, ac) ← emitDyn cache ws bs (field label `Content) content
+    let (d, ac) ← emitDyn cache ws bs arrs (field label `Content) content
     let tuple := field label `Tuple
     elabCommand (← `(solcore_abi_decode_tuple $d from $a as $tuple))
     elabCommand (← `(solcore_abi_decode_tuple_value $a $d reading $tuple as $label))
     return (label, .wrap (← `($(field d `type))) ac)
+  | .array a b elem => do
+    -- The element `(a, b)` laid out as `ABITuple<(a, b)>`: its attributes, its decode node, and the
+    -- array's decode at them (`ABI/ArrayElements`).
+    let fa ← emitAttr cache (field label `Element.Left) a
+    let fb ← emitAttr cache (field label `Element.Right) b
+    let pair ← emitAttr cache (field label `Element.Attribs) (.pair a b)
+    let tupleAttrs := field label `Element.TupleAttribs
+    elabCommand (← `(solcore_abi_attribs_tuple $pair as $tupleAttrs))
+    let E := field label `Element.Head
+    elabCommand (← `(solcore_abi_element_pair $fa $fb using $tupleAttrs as $E))
+    let pd ← emitDec cache (field label `Element.Pair) elem
+    let td := field label `Element.Tuple
+    elabCommand (← `(solcore_abi_decode_tuple $pd from $pair as $td))
+    let ED := field label `Element
+    elabCommand (← `(solcore_abi_decode_element_pair $pd from $fa $fb using $td as $ED))
+    let tyId := field label `Element.Ty
+    writtenType tyId (← `($(field pair `type)))
+    let ty ← `($tyId)
+    let L := field label `Array
+    elabCommand (← `(solcore_calldata_array_decode $ty => $ty attribs $E element $ED as $L))
+    let k := (← arrs.get).size
+    let hs := mkIdent (Name.mkSimple s!"hs{k}")
+    let ts := mkIdent (Name.mkSimple s!"ts{k}")
+    arrs.modify (·.push (hs, ts))
+    return (field L `Decode, .array ty hs ts (← `($(field E `width))))
   | _ => throwError "a dynamic row's decoder holds other than uint256 words, bytes-like values, pairs and TupleValues"
+
+/-- A dynamic row's binders: words, then bytes; a calldata array's head words a `List Word`. -/
+private def dynBinders (ws bs : Array Ident) (arrs : Array (Ident × Ident)) :
+    CommandElabM (Array (TSyntax ``Lean.Parser.Term.bracketedBinder) ×
+      Array (TSyntax ``Lean.Parser.Term.bracketedBinder)) := do
+  let wB ← ws.mapM fun w => if arrs.any (·.1 == w) then `(bracketedBinder| ($w : List Word))
+    else `(bracketedBinder| ($w : Word))
+  let bB ← bs.mapM fun b => `(bracketedBinder| ($b : Evm.Bytes))
+  return (wB, bB)
 
 /-- Build the codec of the row `method` (`L.Methods.m`) from its dictionary, or record why not. -/
 def entryCodec (method : Ident) : CommandElabM Unit := do
@@ -461,27 +589,32 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
   let result ← emitAttr cache (field C `Attribs.Result) plan.result
   let resultTy := field result `type
   -- The arguments' decoder, `abi_decode` at offset 4 and its law on words, and the callback's values.
-  let dyn ← IO.mkRef (none : Option (Ident × DynArg × Array Ident × Array Ident))
+  let dyn ← IO.mkRef (none : Option (Ident × DynArg × Array Ident × Array Ident × Array (Ident × Ident)))
   let sId := mkIdent `s
   let (decoder, flat) ← if plan.dynamic then do
       let wsR ← IO.mkRef #[]
       let bsR ← IO.mkRef #[]
-      let (decoder, d) ← emitDyn cache wsR bsR (field C `Decode) plan.dec
-      let dws ← wsR.get
-      let dbs ← bsR.get
+      let asR ← IO.mkRef #[]
+      let (decoder, d) ← emitDyn cache wsR bsR asR (field C `Decode) plan.dec
+      let das ← asR.get
+      -- A calldata array's head words go with the words, its tails with the bytes.
+      let dws := (← wsR.get) ++ das.map (·.1)
+      let dbs := (← bsR.get) ++ das.map (·.2)
       elabCommand (← `(solcore_abi_arguments $decoder as $(field C `Arguments)))
-      let wB ← dws.mapM fun w => `(bracketedBinder| ($w : Word))
-      let bB ← dbs.mapM fun b => `(bracketedBinder| ($b : Evm.Bytes))
+      let (wB, bB) ← dynBinders dws dbs das
       elabCommand (← `(theorem $(field decoder `canon) $wB* $bB* :
           Canon $(field decoder `read) $(field decoder `fits) $(← d.arg) := $(← d.canon)))
-      dyn.set (some (decoder, d, dws, dbs))
+      dyn.set (some (decoder, d, dws, dbs, das))
       let some params := d.params plan.arity | throwError "expected {plan.arity} parameters"
       let mut values := #[]
       let mut ptr ← `(freePtr $sId)
+      -- The field list's tails start after its heads, 4 bytes into calldata.
+      let mut pos : Option Nat := some (4 + d.headSize)
       for q in params do
-        let (v, next) ← q.value ptr
+        let (v, next) ← q.value ptr pos
         values := values.push v
         ptr := next
+        pos := do return (← pos) + (← q.tailStatic)
       pure (decoder, values)
     else match plan.dec with
     | .tupleValue attrs content => do
@@ -587,12 +720,11 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
       $(field C `Arguments.wire) ext arg r ⟨cells, s⟩ sel $(terms ws)* wire $(terms cleanArgs)*)]
   -- `solcore_entry` passes the program by name, `(p := …)`.
   let pId := mkIdent `p
-  if let some (dDec, d, dws, dbs) ← dyn.get then
+  if let some (dDec, d, dws, dbs, das) ← dyn.get then
     -- A dynamic row: canonical calldata decodes to the arguments, in memory from the free pointer,
     -- and the callback runs from the state decoding leaves.
     let arg ← d.arg
-    let wB ← dws.mapM fun w => `(bracketedBinder| ($w : Word))
-    let bB ← dbs.mapM fun b => `(bracketedBinder| ($b : Evm.Bytes))
+    let (wB, bB) ← dynBinders dws dbs das
     -- `holds<k>`: memory after decoding holds the `k`-th bytes-like argument where its value points.
     let atAll ← `(canon_holds_at ($(field dDec `canon) $(terms dws)* $(terms dbs)*) $sId sel wire short above room
         (by simp [Arg.Clean]))
@@ -611,6 +743,21 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
           (short : ($sId).call.calldata.length < Core.wordModulus) (above : 96 ≤ (freePtr $sId).val)
           (room : (freePtr $sId).val + Arg.alloc $arg < Core.wordModulus) :
           HoldsBytes ($(field dDec `read) $sId (Word.ofNatModulo 4) Word.zero).2.memory ($ptr).val $b := $proof))
+    -- `holds<k>` after them: calldata holds the `k`-th calldata array's tail where its handle points.
+    let arrays ← d.arrays (some (4 + d.headSize))
+      (← `(canon_arrays ($(field dDec `canon) $(terms dws)* $(terms dbs)*) $sId sel wire short above room
+        (by simp [Arg.Clean])))
+    for (hs, ts, n, proof) in arrays, k in [leaves.size:leaves.size + arrays.size] do
+      elabCommand (← `(theorem $(field C (Name.mkSimple s!"holds{k}")) ($sId : Evm.State) (sel : Word) $wB* $bB*
+          (wire : ($sId).call.calldata = canonicalCall sel $arg)
+          (short : ($sId).call.calldata.length < Core.wordModulus) (above : 96 ≤ (freePtr $sId).val)
+          (room : (freePtr $sId).val + Arg.alloc $arg < Core.wordModulus) :
+          ArrayAt ($(field dDec `read) $sId (Word.ofNatModulo 4) Word.zero).2.call.calldata
+            (Word.ofNatModulo $(Syntax.mkNumLit (toString n))) $hs $ts :=
+        arrayAt_of $proof (by
+          rw [(canon_call ($(field dDec `canon) $(terms dws)* $(terms dbs)*) $sId sel wire short above room
+            (by simp [Arg.Clean])).2.2.1]
+          exact short)))
     elabCommand (← `(theorem $(field C `wire) {$pId : Program} (ext : Sol.Std.program.Extends $pId) (fn : GlobalFunction)
         (args rets : Value) ($sId : Evm.State) (sel : Word) $wB* $bB*
         (wire : ($sId).call.calldata = canonicalCall sel $arg)
@@ -622,7 +769,7 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
       obtain ⟨fits, ok, -⟩ := canon_call ($(field dDec `canon) $(terms dws)* $(terms dbs)*) $sId sel wire short above room
         (by simp [Arg.Clean])
       have decoded (arg r : Value) (cells : List Cell) := $(field C `Arguments.reads) ext arg r ⟨cells, $sId⟩ fits
-      simp only [ok, Arg.value, Arg.ptrAfter] at decoded
+      simp only [ok, Arg.value, Arg.ptrAfter, Arg.headSize, Arg.tailSize] at decoded
       have forward := $(field F `call) ext fn $holes* _ _ method
       have enough : Evm.calldatasize $sId ≥ ($(field args `width)).add (Word.ofNatModulo 4) := by
         have hs := Arg.headSize_le_encode $arg

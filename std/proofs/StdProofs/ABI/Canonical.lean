@@ -238,10 +238,15 @@ theorem bytesLike_canonical (ptr off : Word) (s : Evm.State) (bs : Evm.Bytes) (t
 
 open Tactic (storageRef)
 
+/-- A calldata array's tail: its length word, its elements' head words `hs`, then their tails `ts`. -/
+def arrayBody (hs : List Word) (ts : Evm.Bytes) : Evm.Bytes :=
+  Evm.wordBytes (Word.ofNatModulo hs.length) ++ hs.flatMap Evm.wordBytes ++ ts
+
 /-- An argument on the wire, by its decoder: a one-word leaf, a bytes-like value at the element type
 `elem` (decoded into memory), a pair (two consecutive fields of one field list), a dynamic tuple of a
-field list (one field: an offset word, the list in the tail), and a `TupleValue` of a tuple (laid
-out as the tuple). -/
+field list (one field: an offset word, the list in the tail), a `TupleValue` of a tuple (laid
+out as the tuple), and a calldata array of `elem` (an offset word; the tail `arrayBody hs ts`,
+which decoding leaves in calldata). -/
 inductive Arg where
   | uint (w : Word)
   | address (w : Word)
@@ -249,12 +254,13 @@ inductive Arg where
   | pair (a b : Arg)
   | tuple (a : Arg)
   | wrap (ty : TypeSystem.Ty) (a : Arg)
+  | array (elem : TypeSystem.Ty) (hs : List Word) (ts : Evm.Bytes)
 
 namespace Arg
 
 /-- The head width of a field list. -/
 def headSize : Arg → Nat
-  | uint _ | address _ | bytesLike .. | tuple _ => 32
+  | uint _ | address _ | bytesLike .. | tuple _ | array .. => 32
   | pair a b => a.headSize + b.headSize
   | wrap _ a => a.headSize
 
@@ -267,50 +273,62 @@ def parts : Arg → Nat → Evm.Bytes × Evm.Bytes
       (parts a o).2 ++ (parts b (o + (parts a o).2.length)).2)
   | tuple a, o => (Evm.wordBytes (Word.ofNatModulo o), encode a)
   | wrap _ a, o => parts a o
+  | array _ hs ts, o => (Evm.wordBytes (Word.ofNatModulo o), arrayBody hs ts)
 /-- A field list's encoding: its heads, then its tails. -/
 def encode (a : Arg) : Evm.Bytes := (parts a a.headSize).1 ++ (parts a a.headSize).2
 end
 
+/-- The length of a field list's tails. -/
+def tailSize : Arg → Nat
+  | uint _ | address _ => 0
+  | bytesLike _ bs => (padded bs).length
+  | pair a b => a.tailSize + b.tailSize
+  | tuple a => a.encode.length
+  | wrap _ a => a.tailSize
+  | array _ hs ts => (arrayBody hs ts).length
+
 /-- The memory a field list's bytes-like values take when decoded. -/
 def alloc : Arg → Nat
-  | uint _ | address _ => 0
+  | uint _ | address _ | array .. => 0
   | bytesLike _ bs => 32 + 32 * Evm.StringMemory.slots bs
   | pair a b => a.alloc + b.alloc
   | tuple a | wrap _ a => a.alloc
 
 /-- The free pointer after decoding from `fp`: past each bytes-like value. -/
 def ptrAfter : Arg → Word → Word
-  | uint _, fp | address _, fp => fp
+  | uint _, fp | address _, fp | array .., fp => fp
   | bytesLike _ bs, fp => fp.add (Word.ofNatModulo (32 + 32 * Evm.StringMemory.slots bs))
   | pair a b, fp => b.ptrAfter (a.ptrAfter fp)
   | tuple a, fp | wrap _ a, fp => a.ptrAfter fp
 
-/-- The decoded value when the free pointer is `fp`. -/
-noncomputable def value : Arg → Word → Value
-  | uint w, _ => uintValue w
-  | address w, _ => addressValue w
-  | bytesLike elem _, fp => storageRef Sol.Std.std.memory.id elem fp
-  | pair a b, fp => .product (a.value fp) (b.value (a.ptrAfter fp))
-  | tuple a, fp => a.value fp
-  | wrap ty a, fp => tupleValue ty (a.value fp)
+/-- The decoded value when the free pointer is `fp` and the field list's tails start at the calldata
+position `t`: a calldata array's handle is its tail's position. -/
+noncomputable def value : Arg → Word → Nat → Value
+  | uint w, _, _ => uintValue w
+  | address w, _, _ => addressValue w
+  | bytesLike elem _, fp, _ => storageRef Sol.Std.std.memory.id elem fp
+  | pair a b, fp, t => .product (a.value fp t) (b.value (a.ptrAfter fp) (t + a.tailSize))
+  | tuple a, fp, t => a.value fp (t + a.headSize)
+  | wrap ty a, fp, t => tupleValue ty (a.value fp t)
+  | array elem _ _, _, t => calldataArray elem (Word.ofNatModulo t)
 
 /-- Memory from `fp` holds the decoded bytes-like values. -/
 def Holds : Arg → (Nat → Evm.Byte) → Nat → Prop
-  | uint _, _, _ | address _, _, _ => True
+  | uint _, _, _ | address _, _, _ | array .., _, _ => True
   | bytesLike _ bs, m, fp => HoldsBytes m fp bs
   | pair a b, m, fp => a.Holds m fp ∧ b.Holds m (fp + a.alloc)
   | tuple a, m, fp | wrap _ a, m, fp => a.Holds m fp
 
 /-- `Holds` with each bytes-like value at the pointer its decoded value names. -/
 def HoldsAt : Arg → (Nat → Evm.Byte) → Word → Prop
-  | uint _, _, _ | address _, _, _ => True
+  | uint _, _, _ | address _, _, _ | array .., _, _ => True
   | bytesLike _ bs, m, fp => HoldsBytes m fp.val bs
   | pair a b, m, fp => a.HoldsAt m fp ∧ b.HoldsAt m (a.ptrAfter fp)
   | tuple a, m, fp | wrap _ a, m, fp => a.HoldsAt m fp
 
 /-- Every address word is clean. -/
 def Clean : Arg → Prop
-  | uint _ | bytesLike .. => True
+  | uint _ | bytesLike .. | array .. => True
   | address w => AddressClean w
   | pair a b => a.Clean ∧ b.Clean
   | tuple a | wrap _ a => a.Clean
@@ -326,6 +344,15 @@ def Post (a : Arg) (s t : Evm.State) : Prop :=
     (∀ i, i < (freePtr s).val → (i < 64 ∨ 96 ≤ i) → t.memory i = s.memory i) ∧
     a.Holds t.memory (freePtr s).val
 
+/-- Each calldata array's tail lies in `cd` where its handle points, when the field list's tails
+start at `t`. -/
+def ArraysAt : Arg → Evm.Bytes → Nat → Prop
+  | uint _, _, _ | address _, _, _ | bytesLike .., _, _ => True
+  | pair a b, cd, t => a.ArraysAt cd t ∧ b.ArraysAt cd (t + a.tailSize)
+  | tuple a, cd, t => a.ArraysAt cd (t + a.headSize)
+  | wrap _ a, cd, t => a.ArraysAt cd t
+  | array _ hs ts, cd, t => Occurs cd t (arrayBody hs ts)
+
 end Arg
 
 /-- A decode node `read`, `fits` decodes `a` on its canonical layout. -/
@@ -333,20 +360,26 @@ def Canon (read : DecodeRead) (fits : Evm.State → Word → Word → Prop) (a :
   ∀ (s : Evm.State) (ptr off : Word) (o : Nat), a.Layout s.call.calldata ptr.val off.val o →
     s.call.calldata.length < wordModulus → 96 ≤ (freePtr s).val →
     (freePtr s).val + a.alloc < wordModulus → a.Clean →
-    fits s ptr off ∧ (read s ptr off).1 = .ok (a.value (freePtr s)) ∧ a.Post s (read s ptr off).2
+    fits s ptr off ∧ (read s ptr off).1 = .ok (a.value (freePtr s) (ptr.val + o)) ∧ a.Post s (read s ptr off).2
 
 namespace Arg
 
 theorem parts_fst_length (a : Arg) (o : Nat) : (a.parts o).1.length = a.headSize := by
   induction a generalizing o with
-  | uint _ | address _ | bytesLike _ _ | tuple _ => simp [parts, headSize]
+  | uint _ | address _ | bytesLike _ _ | tuple _ | array _ _ _ => simp [parts, headSize]
   | pair a b iha ihb => simp [parts, headSize, iha, ihb]
   | wrap _ a ih => simp [parts, headSize, ih]
+
+theorem parts_snd_length (a : Arg) (o : Nat) : (a.parts o).2.length = a.tailSize := by
+  induction a generalizing o with
+  | uint _ | address _ | bytesLike _ _ | tuple _ | array _ _ _ => simp [parts, tailSize]
+  | pair a b iha ihb => simp [parts, tailSize, iha, ihb]
+  | wrap _ a ih => simp [parts, tailSize, ih]
 
 theorem ptrAfter_val (a : Arg) (fp : Word) (fits : fp.val + a.alloc < wordModulus) :
     (a.ptrAfter fp).val = fp.val + a.alloc := by
   induction a generalizing fp with
-  | uint _ | address _ => rfl
+  | uint _ | address _ | array _ _ _ => rfl
   | bytesLike _ bs =>
     simp only [ptrAfter, alloc] at fits ⊢
     rw [cursor_add_val _ _ (by rw [wordVal (by omega)]; omega), wordVal (by omega)]
@@ -358,7 +391,7 @@ theorem ptrAfter_val (a : Arg) (fp : Word) (fits : fp.val + a.alloc < wordModulu
 theorem holds_congr (a : Arg) {m m' : Nat → Evm.Byte} {fp : Nat}
     (same : ∀ i, fp ≤ i → i < fp + a.alloc → m' i = m i) (h : a.Holds m fp) : a.Holds m' fp := by
   induction a generalizing fp with
-  | uint _ | address _ => trivial
+  | uint _ | address _ | array _ _ _ => trivial
   | bytesLike _ bs =>
     simp only [Holds, alloc] at h same ⊢
     obtain ⟨len, body⟩ := h
@@ -453,7 +486,7 @@ theorem canon_pair {ra rb : DecodeRead} {fa fb : Evm.State → Word → Word →
   simp only [List.length_append, Arg.parts_fst_length] at bound hdB
   simp only [Arg.alloc] at room
   obtain ⟨fA, rA, callA, fpA, frameA, holdsA⟩ := ca s ptr off o ⟨hdA, tlA⟩ short above (by omega) clean.1
-  have ea : ra s ptr off = (.ok (a.value (freePtr s)), (ra s ptr off).2) := Prod.ext rA rfl
+  have ea : ra s ptr off = (.ok (a.value (freePtr s) (ptr.val + o)), (ra s ptr off).2) := Prod.ext rA rfl
   generalize (ra s ptr off).2 = t at ea callA fpA frameA holdsA
   have offW : (off.add width).val = off.val + a.headSize := by
     rw [cursor_add_val _ _ (by omega), w]
@@ -462,14 +495,15 @@ theorem canon_pair {ra rb : DecodeRead} {fa fb : Evm.State → Word → Word →
     exact ⟨by rw [← Nat.add_assoc]; exact hdB, by rw [← Nat.add_assoc]; exact tlB⟩
   obtain ⟨fB, rB, callB, fpB, frameB, holdsB⟩ :=
     cb t ptr (off.add width) _ layB (by rw [callA]; exact short) (by omega) (by omega) clean.2
-  have eb : rb t ptr (off.add width) = (.ok (b.value (freePtr t)), (rb t ptr (off.add width)).2) := Prod.ext rB rfl
+  have eb : rb t ptr (off.add width) = (.ok (b.value (freePtr t) (ptr.val + (o + ((a.parts o).2).length))),
+    (rb t ptr (off.add width)).2) := Prod.ext rB rfl
   generalize (rb t ptr (off.add width)).2 = u at eb callB fpB frameB holdsB
   have e := pairRead_ok_ok ea eb
   refine ⟨⟨fA, fun x t' e' => ?_⟩, ?_, ?_⟩
   · rw [ea] at e'; cases e'; exact fB
   · have fpW : freePtr t = a.ptrAfter (freePtr s) :=
       Fin.ext (by rw [fpA, Arg.ptrAfter_val _ _ (by omega)])
-    rw [e, fpW]; rfl
+    rw [e, fpW, Arg.parts_snd_length, ← Nat.add_assoc]; rfl
   · rw [e]
     refine ⟨callB.trans callA, by rw [fpB, fpA]; simp only [Arg.alloc]; omega, ?_, ?_, ?_⟩
     · intro i lt out
@@ -501,7 +535,7 @@ theorem canon_tuple {ra : DecodeRead} {fa : Evm.State → Word → Word → Prop
   obtain ⟨f, r, post⟩ := ca s _ _ _ layC short above room clean
   refine ⟨⟨by rw [size]; omega, by rw [lw, oV, size]; omega, by rw [lw]; exact f⟩, ?_, ?_⟩
   · show (ra s (ptr.add (Evm.calldataload (ptr.add off) s)) Word.zero).1 = _
-    rw [lw]; exact r
+    rw [lw]; rw [ptrAt] at r; exact r
   · show Arg.Post _ s (ra s (ptr.add (Evm.calldataload (ptr.add off) s)) Word.zero).2
     rw [lw]; exact post
 
@@ -517,7 +551,8 @@ theorem canon_call {read : DecodeRead} {fits : Evm.State → Word → Word → P
     (c : Canon read fits a) (s : Evm.State) (sel : Word) (wire : s.call.calldata = canonicalCall sel a)
     (short : s.call.calldata.length < wordModulus) (above : 96 ≤ (freePtr s).val)
     (room : (freePtr s).val + a.alloc < wordModulus) (clean : a.Clean) :
-    fits s (Word.ofNatModulo 4) Word.zero ∧ (read s (Word.ofNatModulo 4) Word.zero).1 = .ok (a.value (freePtr s)) ∧
+    fits s (Word.ofNatModulo 4) Word.zero ∧
+      (read s (Word.ofNatModulo 4) Word.zero).1 = .ok (a.value (freePtr s) (4 + a.headSize)) ∧
       a.Post s (read s (Word.ofNatModulo 4) Word.zero).2 := by
   have occ : Occurs s.call.calldata 4 ((a.parts a.headSize).1 ++ (a.parts a.headSize).2) :=
     ⟨selectorBytes sel, [], by rw [wire, canonicalCall, Arg.encode, List.append_nil], selectorBytes_length sel⟩
@@ -538,7 +573,7 @@ theorem canonical_size {s : Evm.State} {sel : Word} {a : Arg} (wire : s.call.cal
 theorem holdsAt_of (a : Arg) (m : Nat → Evm.Byte) (fp : Word) (fits : fp.val + a.alloc < wordModulus)
     (h : a.Holds m fp.val) : a.HoldsAt m fp := by
   induction a generalizing fp with
-  | uint _ | address _ => trivial
+  | uint _ | address _ | array _ _ _ => trivial
   | bytesLike _ bs => exact h
   | pair a b iha ihb =>
     simp only [Arg.alloc] at fits
@@ -569,6 +604,270 @@ theorem canon_holds_at {read : DecodeRead} {fits : Evm.State → Word → Word �
     (room : (freePtr s).val + a.alloc < wordModulus) (clean : a.Clean) :
     a.HoldsAt (read s (Word.ofNatModulo 4) Word.zero).2.memory (freePtr s) :=
   holdsAt_of a _ _ room (canon_holds c s sel wire short above room clean)
+
+/-! Calldata arrays. A calldata array's decode node checks the head and gives the handle, the tail's
+position, leaving the state; its elements stay in calldata (`ArraysAt`). A method reads element
+`i` by decoding it from the array's tail (`ArrayAt`, `canon_element`). -/
+
+theorem flatMap_wordBytes_length (hs : List Word) : (hs.flatMap Evm.wordBytes).length = 32 * hs.length := by
+  induction hs with
+  | nil => rfl
+  | cons h t ih => simp only [List.flatMap_cons, List.length_append, Evm.wordBytes_length, ih, List.length_cons]; omega
+
+theorem arrayBody_length (hs : List Word) (ts : Evm.Bytes) :
+    (arrayBody hs ts).length = 32 + 32 * hs.length + ts.length := by
+  simp only [arrayBody, List.length_append, Evm.wordBytes_length, flatMap_wordBytes_length]
+
+theorem canonMul32_val (n : Word) (lt : 32 * n.val < wordModulus) :
+    (n.mul (Word.ofNatModulo 32)).val = 32 * n.val := by
+  show (n.val * ((32 : Nat) % wordModulus)) % wordModulus = _
+  rw [Nat.mod_eq_of_lt (a := 32) (by decide), Nat.mod_eq_of_lt (by omega)]; omega
+
+/-- A calldata array's node (`solcore_calldata_array`'s `L.Decode`): its read gives the handle of the
+tail the head word points at and leaves the state; it fits when the head, the length word and the
+elements' heads lie in calldata and the heads' size does not wrap. -/
+theorem canon_array {read : DecodeRead} {fits : Evm.State → Word → Word → Prop} (d : TypeSystem.Ty)
+    (hs : List Word) (ts : Evm.Bytes) {width : Word} (w32 : width = Word.ofNatModulo 32)
+    (hr : ∀ s p0 head, read s p0 head =
+      (.ok (calldataArray d (p0.add (Evm.calldataload (p0.add head) s))), s))
+    (hf : ∀ s p0 head, p0.val + head.val + 32 ≤ (Evm.calldatasize s).val →
+      p0.val + (Evm.calldataload (p0.add head) s).val + 32 ≤ (Evm.calldatasize s).val →
+      HeadFits (Evm.calldataload (p0.add (Evm.calldataload (p0.add head) s)) s) width →
+      ((p0.add (Evm.calldataload (p0.add head) s)).add (Word.ofNatModulo 32)).val +
+        ((Evm.calldataload (p0.add (Evm.calldataload (p0.add head) s)) s).mul width).val ≤
+          (Evm.calldatasize s).val →
+      fits s p0 head) :
+    Canon read fits (.array d hs ts) := by
+  intro s ptr off o lay short above room clean
+  obtain ⟨hd, tl⟩ := lay
+  simp only [Arg.parts] at hd tl
+  have hb := hd.bound
+  have tb := tl.bound
+  rw [arrayBody_length] at tb
+  simp only [Evm.wordBytes_length] at hb
+  have size : (Evm.calldatasize s).val = s.call.calldata.length := wordVal short
+  have oV : (Word.ofNatModulo o).val = o := wordVal (by omega)
+  have lw : Evm.calldataload (ptr.add off) s = Word.ofNatModulo o := by
+    have := hd.word (by omega)
+    rw [← this]; unfold wordAt; congr 1
+  have ptrAt : (ptr.add (Word.ofNatModulo o)).val = ptr.val + o := by rw [cursor_add_val _ _ (by omega), oV]
+  have lenOcc : Occurs s.call.calldata (ptr.val + o) (Evm.wordBytes (Word.ofNatModulo hs.length)) := by
+    have := tl; unfold arrayBody at this; exact this.left.left
+  have nw : Evm.calldataload (ptr.add (Word.ofNatModulo o)) s = Word.ofNatModulo hs.length := by
+    have := lenOcc.word (by omega)
+    rw [← this]; unfold wordAt; congr 1
+    exact Fin.ext (by rw [ptrAt]; exact (Nat.mod_eq_of_lt (by omega)).symm)
+  have nV : (Word.ofNatModulo hs.length).val = hs.length := wordVal (by omega)
+  have mx : (Word.maximum.udiv (Word.ofNatModulo 32)).val = (wordModulus - 1) / 32 := by decide
+  refine ⟨hf s ptr off ?_ ?_ ?_ ?_, ?_, ?_⟩
+  · rw [size]; omega
+  · rw [lw, oV, size]; omega
+  · rw [lw, nw, w32]; right; rw [Fin.le_def, nV, mx]; omega
+  · rw [lw, nw, w32, canonMul32_val _ (by rw [nV]; omega), nV, cursor_add_val _ _ (by rw [ptrAt, wordVal (by decide)]; omega),
+      ptrAt, size]
+    show ptr.val + o + 32 + 32 * hs.length ≤ _
+    omega
+  · rw [hr, lw]
+    exact congrArg (fun w => Except.ok (calldataArray d w)) (Fin.ext (by rw [ptrAt, wordVal (by omega)]))
+  · rw [hr]; exact Arg.post_self rfl trivial
+
+theorem Arg.arraysAt_of_layout (a : Arg) {cd : Evm.Bytes} {ptr off o : Nat} (lay : a.Layout cd ptr off o) :
+    a.ArraysAt cd (ptr + o) := by
+  induction a generalizing ptr off o with
+  | uint _ | address _ | bytesLike _ _ => trivial
+  | array _ hs ts => simpa only [Arg.ArraysAt, Arg.parts] using lay.2
+  | wrap _ a ih => exact ih (off := off) (by simpa only [Arg.Layout, Arg.parts] using lay)
+  | pair a b iha ihb =>
+    obtain ⟨hd, tl⟩ := lay
+    simp only [Arg.parts] at hd tl
+    refine ⟨iha ⟨hd.left, tl.left⟩, ?_⟩
+    have hdB := hd.right
+    have tlB := tl.right
+    rw [Arg.parts_fst_length] at hdB
+    have := ihb (ptr := ptr) (off := off + a.headSize) (o := o + ((a.parts o).2).length)
+      ⟨by rw [← Nat.add_assoc]; exact hdB, by rw [← Nat.add_assoc]; exact tlB⟩
+    rwa [Arg.parts_snd_length, ← Nat.add_assoc] at this
+  | tuple a ih =>
+    obtain ⟨-, tl⟩ := lay
+    simp only [Arg.parts, Arg.encode] at tl
+    have tlB := tl.right
+    rw [Arg.parts_fst_length] at tlB
+    exact ih (ptr := ptr + o) (off := 0) (o := a.headSize) ⟨by simpa using tl.left, tlB⟩
+
+/-- After `abi_decode` on canonical calldata, each calldata array's tail lies where its handle
+points. -/
+theorem canon_arrays {read : DecodeRead} {fits : Evm.State → Word → Word → Prop} {a : Arg}
+    (c : Canon read fits a) (s : Evm.State) (sel : Word) (wire : s.call.calldata = canonicalCall sel a)
+    (short : s.call.calldata.length < wordModulus) (above : 96 ≤ (freePtr s).val)
+    (room : (freePtr s).val + a.alloc < wordModulus) (clean : a.Clean) :
+    a.ArraysAt (read s (Word.ofNatModulo 4) Word.zero).2.call.calldata (4 + a.headSize) := by
+  rw [(canon_call c s sel wire short above room clean).2.2.1]
+  have occ : Occurs s.call.calldata 4 ((a.parts a.headSize).1 ++ (a.parts a.headSize).2) :=
+    ⟨selectorBytes sel, [], by rw [wire, canonicalCall, Arg.encode, List.append_nil], selectorBytes_length sel⟩
+  have tails := occ.right
+  rw [Arg.parts_fst_length] at tails
+  exact a.arraysAt_of_layout (off := 0) ⟨by simpa using occ.left, tails⟩
+
+/-- Calldata holds a calldata array's tail at `ptr`, the handle a method is given. -/
+def ArrayAt (cd : Evm.Bytes) (ptr : Word) (hs : List Word) (ts : Evm.Bytes) : Prop :=
+  Occurs cd ptr.val (arrayBody hs ts) ∧ cd.length < wordModulus
+
+theorem arrayAt_of {cd : Evm.Bytes} {t : Nat} {hs : List Word} {ts : Evm.Bytes} (o : Occurs cd t (arrayBody hs ts))
+    (short : cd.length < wordModulus) : ArrayAt cd (Word.ofNatModulo t) hs ts := by
+  have := o.bound
+  exact ⟨by rw [wordVal (by omega)]; exact o, short⟩
+
+namespace Arg
+
+/-- A list of dynamic tuples' head words, each an offset from the list's start, and their tails,
+the first tail `o` bytes after the start. -/
+def listParts : List Arg → Nat → List Word × Evm.Bytes
+  | [], _ => ([], [])
+  | e :: es, o => (Word.ofNatModulo o :: (listParts es (o + e.encode.length)).1,
+      e.encode ++ (listParts es (o + e.encode.length)).2)
+
+/-- The offset of the `i`-th tuple's tail. -/
+def listOffset : List Arg → Nat → Nat → Nat
+  | [], o, _ | _ :: _, o, 0 => o
+  | e :: es, o, i + 1 => listOffset es (o + e.encode.length) i
+
+/-- The elements' head words and tails of the calldata array of the dynamic tuples `es`. -/
+def offsets (es : List Arg) : List Word := (listParts es (32 * es.length)).1
+def tails (es : List Arg) : Evm.Bytes := (listParts es (32 * es.length)).2
+
+theorem listParts_length (es : List Arg) (o : Nat) : (listParts es o).1.length = es.length := by
+  induction es generalizing o with
+  | nil => rfl
+  | cons e es ih => simp [listParts, ih]
+
+theorem element_layout (es : List Arg) {cd : Evm.Bytes} {base off o : Nat}
+    (hd : Occurs cd (base + off) ((listParts es o).1.flatMap Evm.wordBytes))
+    (tl : Occurs cd (base + o) (listParts es o).2) {i : Nat} {e : Arg} (get : es[i]? = some e) :
+    (tuple e).Layout cd base (off + 32 * i) (listOffset es o i) := by
+  induction es generalizing off o i with
+  | nil => simp at get
+  | cons x xs ih =>
+    simp only [listParts, List.flatMap_cons] at hd tl
+    cases i with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at get
+      subst get
+      exact ⟨by simpa [parts, listOffset] using hd.left, by simpa [parts, listOffset] using tl.left⟩
+    | succ i =>
+      simp only [List.getElem?_cons_succ] at get
+      have hdR := hd.right
+      have tlR := tl.right
+      simp only [Evm.wordBytes_length] at hdR
+      have := ih (off := off + 32) (o := o + x.encode.length) (by rw [← Nat.add_assoc]; exact hdR)
+        (by rw [← Nat.add_assoc]; exact tlR) get
+      simp only [listOffset]
+      rwa [show off + 32 + 32 * i = off + 32 * (i + 1) by omega] at this
+
+end Arg
+
+/-- Element `i` of a calldata array of the dynamic tuples `es`: the element's node at the elements'
+start and the `i`-th head word decodes `es[i]` from its canonical layout. -/
+theorem canon_element {read : DecodeRead} {fits : Evm.State → Word → Word → Prop} {es : List Arg} {e : Arg}
+    {s : Evm.State} {ptr i : Word} (arr : ArrayAt s.call.calldata ptr (Arg.offsets es) (Arg.tails es))
+    (get : es[i.val]? = some e) (c : Canon read fits (.tuple e)) (above : 96 ≤ (freePtr s).val)
+    (room : (freePtr s).val + e.alloc < wordModulus) (clean : e.Clean) :
+    fits s (ptr.add (Word.ofNatModulo 32)) (i.mul (Word.ofNatModulo 32)) ∧
+      (read s (ptr.add (Word.ofNatModulo 32)) (i.mul (Word.ofNatModulo 32))).1 =
+        .ok (e.value (freePtr s) (ptr.val + 32 + Arg.listOffset es (32 * es.length) i.val + e.headSize)) ∧
+      (Arg.tuple e).Post s (read s (ptr.add (Word.ofNatModulo 32)) (i.mul (Word.ofNatModulo 32))).2 := by
+  obtain ⟨occ, short⟩ := arr
+  have b := occ.bound
+  rw [arrayBody_length, Arg.offsets, Arg.listParts_length] at b
+  have lt : i.val < es.length := (List.getElem?_eq_some_iff.mp get).1
+  have body : Occurs s.call.calldata ptr.val
+      ((Evm.wordBytes (Word.ofNatModulo (Arg.offsets es).length) ++ (Arg.offsets es).flatMap Evm.wordBytes) ++
+        Arg.tails es) := occ
+  have heads := body.left.right
+  have tails := body.right
+  simp only [Evm.wordBytes_length, List.length_append, flatMap_wordBytes_length, Arg.offsets,
+    Arg.listParts_length] at heads tails
+  have lay := Arg.element_layout es (base := ptr.val + 32) (off := 0) (o := 32 * es.length)
+    (by simpa [Arg.offsets] using heads) (by simpa [Arg.tails, Nat.add_assoc] using tails) get
+  have ptrV : (ptr.add (Word.ofNatModulo 32)).val = ptr.val + 32 := by
+    rw [cursor_add_val _ _ (by rw [wordVal (by decide)]; omega), wordVal (by decide)]
+  have iV : (i.mul (Word.ofNatModulo 32)).val = 32 * i.val := canonMul32_val i (by omega)
+  have lay' : (Arg.tuple e).Layout s.call.calldata (ptr.add (Word.ofNatModulo 32)).val
+      (i.mul (Word.ofNatModulo 32)).val (Arg.listOffset es (32 * es.length) i.val) := by
+    rw [ptrV, iV]; simpa using lay
+  obtain ⟨f, r, post⟩ := c s _ _ _ lay' short above room clean
+  refine ⟨f, ?_, post⟩
+  rw [r, ptrV]; rfl
+
+/-- The array facts the element read checks: the length word, and the heads in calldata. -/
+theorem ArrayAt.facts {s : Evm.State} {ptr : Word} {es : List Arg}
+    (arr : ArrayAt s.call.calldata ptr (Arg.offsets es) (Arg.tails es)) :
+    Evm.calldataload ptr s = Word.ofNatModulo es.length ∧ ptr.val + 32 ≤ (Evm.calldatasize s).val ∧
+      HeadFits (Evm.calldataload ptr s) (Word.ofNatModulo 32) ∧
+      (ptr.add (Word.ofNatModulo 32)).val + ((Evm.calldataload ptr s).mul (Word.ofNatModulo 32)).val ≤
+        (Evm.calldatasize s).val := by
+  obtain ⟨occ, short⟩ := arr
+  have b := occ.bound
+  rw [arrayBody_length, Arg.offsets, Arg.listParts_length] at b
+  have size : (Evm.calldatasize s).val = s.call.calldata.length := wordVal short
+  have lenOcc : Occurs s.call.calldata ptr.val (Evm.wordBytes (Word.ofNatModulo es.length)) := by
+    have := occ; unfold arrayBody at this; rw [Arg.offsets, Arg.listParts_length] at this; exact this.left.left
+  have nw : Evm.calldataload ptr s = Word.ofNatModulo es.length := by
+    have := lenOcc.word (by omega)
+    rw [← this]; unfold wordAt; congr 1; exact Fin.ext (Nat.mod_eq_of_lt ptr.isLt).symm
+  have nV : (Word.ofNatModulo es.length).val = es.length := wordVal (by omega)
+  have mx : (Word.maximum.udiv (Word.ofNatModulo 32)).val = (wordModulus - 1) / 32 := by decide
+  refine ⟨nw, by rw [size]; omega, by rw [nw]; right; rw [Fin.le_def, nV, mx]; omega, ?_⟩
+  rw [nw, canonMul32_val _ (by rw [nV]; omega), nV, cursor_add_val _ _ (by rw [wordVal (by decide)]; omega),
+    wordVal (by decide), size]
+  omega
+
+theorem ArrayAt.length_lt {s : Evm.State} {ptr : Word} {es : List Arg}
+    (arr : ArrayAt s.call.calldata ptr (Arg.offsets es) (Arg.tails es)) : es.length < wordModulus := by
+  obtain ⟨occ, short⟩ := arr
+  have b := occ.bound
+  rw [arrayBody_length, Arg.offsets, Arg.listParts_length] at b
+  omega
+
+/-- An index with an element is below the array's length word, as `abiArrayGet` compares. -/
+theorem ArrayAt.inside {s : Evm.State} {ptr i : Word} {es : List Arg} {e : Arg}
+    (arr : ArrayAt s.call.calldata ptr (Arg.offsets es) (Arg.tails es)) (get : es[i.val]? = some e) :
+    i < Evm.calldataload ptr s := by
+  rw [arr.facts.1]
+  show i.val < (Word.ofNatModulo es.length).val
+  rw [wordVal arr.length_lt]
+  exact (List.getElem?_eq_some_iff.mp get).1
+
+/-- An index at or past the elements is at or past the length word. -/
+theorem ArrayAt.outside {s : Evm.State} {ptr i : Word} {es : List Arg}
+    (arr : ArrayAt s.call.calldata ptr (Arg.offsets es) (Arg.tails es)) (past : es.length ≤ i.val) :
+    Evm.calldataload ptr s ≤ i := by
+  rw [arr.facts.1]
+  show (Word.ofNatModulo es.length).val ≤ i.val
+  rw [wordVal arr.length_lt]
+  exact past
+
+theorem Arg.holds_uintBytes (n : Word) (elem : TypeSystem.Ty) (bs : Evm.Bytes) (m : Nat → Evm.Byte) (fp : Nat) :
+    (Arg.tuple (.pair (.uint n) (.bytesLike elem bs))).Holds m fp ↔ HoldsBytes m fp bs := by
+  simp only [Arg.Holds, Arg.alloc, Nat.add_zero, true_and]
+
+/-- `canon_element` at a `(uint256, bytes-like)` element, stated at the read: its value, and memory
+holding the bytes at the free pointer. Its statement keeps `Arg.Post` folded, so a caller at a
+concrete node never unfolds it. -/
+theorem canon_element_uintBytes {read : DecodeRead} {fits : Evm.State → Word → Word → Prop}
+    {es : List Arg} {n : Word} {elem : TypeSystem.Ty} {bs : Evm.Bytes} {s : Evm.State} {ptr i : Word}
+    (arr : ArrayAt s.call.calldata ptr (Arg.offsets es) (Arg.tails es))
+    (get : es[i.val]? = some (.pair (.uint n) (.bytesLike elem bs)))
+    (c : Canon read fits (.tuple (.pair (.uint n) (.bytesLike elem bs)))) (above : 96 ≤ (freePtr s).val)
+    (room : (freePtr s).val + (32 + 32 * Evm.StringMemory.slots bs) < wordModulus) :
+    fits s (ptr.add (Word.ofNatModulo 32)) (i.mul (Word.ofNatModulo 32)) ∧
+      (read s (ptr.add (Word.ofNatModulo 32)) (i.mul (Word.ofNatModulo 32))).1 =
+        .ok (.product (uintValue n) (storageRef Sol.Std.std.memory.id elem (freePtr s))) ∧
+      HoldsBytes (read s (ptr.add (Word.ofNatModulo 32)) (i.mul (Word.ofNatModulo 32))).2.memory
+        (freePtr s).val bs := by
+  obtain ⟨f, r, post⟩ := canon_element arr get c above (by simpa only [Arg.alloc, Nat.zero_add] using room)
+    (by simp [Arg.Clean])
+  refine ⟨f, by rw [r]; simp only [Arg.value, Arg.ptrAfter], ?_⟩
+  exact (Arg.holds_uintBytes n elem bs _ _).1 post.2.2.2
 
 /-! At entry the free pointer is 128: what `solcore_entry` needs of a dynamic row's decoding there. -/
 

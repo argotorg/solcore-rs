@@ -72,8 +72,9 @@ private def rowCodec (arm : Name) (vs : Array Expr) : MetaM (Name × Array Expr 
 
 /-- A dynamic row's codec matched to the method `xs ⊢ … vs s …`: the argument the calldata encodes,
 the state `call` the method runs from, the words and bytes the codec takes, each pointer binder of
-the method with the pointer decoding gives, and each `HoldsBytes` premise with the codec's
-`holds<k>` that proves it. -/
+the method with the pointer decoding gives, and each `HoldsBytes` premise (memory holds a bytes-like
+argument) or `ArrayAt` premise (calldata holds a calldata array's tail) with the codec's `holds<k>`
+that proves it. -/
 private structure DynRow where
   arg : Expr
   call : Expr
@@ -117,10 +118,10 @@ private def dynamicRow? (arm : Name) (xs vs : Array Expr) (s i : Expr) : MetaM (
     for x in xs do
       if found.isSome || holds.any (·.1 == x) then continue
       let ty ← instantiateMVars (← inferType x)
-      unless ty.isAppOf `Solcore.Prove.StdLaws.HoldsBytes do continue
+      unless ty.getAppFn.constName? == goal.getAppFn.constName? do continue
       if ← isDefEq (ty.replaceFVars keys vals) goal then found := some x
     let some h := found
-      | throwError "the method takes no premise that memory holds its bytes-like argument {k}: {goal}"
+      | throwError "the method takes no premise that its argument {k} lies where decoding leaves it: {goal}"
     holds := holds.push (h, name)
     k := k + 1
   let mut words := #[]
@@ -152,6 +153,23 @@ private def provePremise (type : Expr) : TermElabM (Option Expr) := do
   catch e => if e.isInterrupt then throw e
   checkpoint.restore
   return none
+
+/-- `freePtr post = freePtr call` by the free pointer's laws, as `entry_space` takes it. -/
+private def sameFreePtr (post call : Expr) : TermElabM Bool := do
+  let memory := mkIdent `solcore_entry_memory
+  let goal ← mkFreshExprSyntheticOpaqueMVar (← mkEq (mkApp (Lean.mkConst `Solcore.Prove.StdLaws.freePtr) post)
+    (mkApp (Lean.mkConst `Solcore.Prove.StdLaws.freePtr) call))
+  let checkpoint ← saveState
+  try
+    let rest ← Elab.Tactic.run goal.mvarId! <| Elab.Tactic.withoutRecover do
+      evalTactic (← `(tactic| first
+        | simp only [freePtr_sstore, freePtr_hashMemory, freePtr_grow, $memory:ident]
+        | rfl))
+    checkpoint.restore
+    return rest.isEmpty
+  catch e => if e.isInterrupt then throw e
+  checkpoint.restore
+  return false
 
 /-- Instantiate the source theorem at the state immediately after the runtime's guard. -/
 private def atGuard (method : Expr) (xs : Array Expr) (s entered : Expr) : TermElabM Expr := do
@@ -403,8 +421,11 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
       | .returns .. => mkAppN (Lean.mkConst ``EntryOutputs) (runtimeArgs ++ #[bytes, final])
       | .reverts .. => mkAppN (Lean.mkConst ``EntryRevertsExact) (runtimeArgs.push bytes)
     let endClean := endChecks
-    -- A dynamic row's word result: its output space follows from `room`.
-    let dynSpace := dyn.isSome && ret != `node
+    -- A dynamic row's word result: its output space follows from `room` when the method leaves the
+    -- free pointer where decoding put it (not when it decodes into memory itself).
+    let mut dynSpace := dyn.isSome && ret != `node
+    if let (some d, .returns _ post) := (dyn, outcome) then
+      if dynSpace then dynSpace ← sameFreePtr (entered post) d.call
     let mut room := none
     if let .returns _ post := outcome then
       let space := match node with
