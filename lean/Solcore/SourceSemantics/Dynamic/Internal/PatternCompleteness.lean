@@ -543,6 +543,7 @@ private theorem matchPattern_rootArity_eq
   | boolLiteral => cases right_represents; rfl
   | leadingDotBool => cases right_represents; rfl
   | sameNameConstructor => cases right_represents; rfl
+  | integerLiteralVia => cases right_represents; rfl
   | group _ induction =>
       cases right_represents with
       | group inner => exact induction inner
@@ -1404,6 +1405,7 @@ theorem rootArity_eq
   | boolLiteral => cases right_represents; rfl
   | leadingDotBool => cases right_represents; rfl
   | sameNameConstructor => cases right_represents; rfl
+  | integerLiteralVia => cases right_represents; rfl
   | group _ induction =>
       cases right_represents with
       | group inner => exact induction inner

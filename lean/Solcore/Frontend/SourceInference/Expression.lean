@@ -2473,7 +2473,7 @@ def typedPatternIsCatchall (pattern : TypedMatchPattern) : Bool :=
       match consumeIrrefutableInstructions (instructions.length + 1) 1 instructions with
       | some (true, []) => true
       | _ => false
-  | .integerLiteral .. | .constructor .. | .boolLiteral _ => false
+  | .integerLiteral .. | .constructor .. | .boolLiteral _ | .integerLiteralVia .. => false
 
 def exhaustsNominalConstructors (context : Context) (state : State)
     (scrutineeType : Ty) (cases : List TypedMatchCase) : Bool :=

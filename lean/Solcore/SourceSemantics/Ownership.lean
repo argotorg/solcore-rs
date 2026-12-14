@@ -37,7 +37,8 @@ def patternBinderIds (pattern : TypedMatchPattern) : List Resolved.LocalId :=
   match pattern.resolution with
   | .wildcard | .integerLiteral .. | .boolLiteral _ => []
   | .binder binder => [binder.id]
-  | .constructor _ arguments | .tuple arguments | .uint256Word arguments =>
+  | .constructor _ arguments | .tuple arguments | .uint256Word arguments
+  | .integerLiteralVia _ _ arguments =>
       patternInstructionBinderIds arguments
 
 /-- Local definitions retained directly by a `for` header item. -/

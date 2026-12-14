@@ -1828,6 +1828,7 @@ theorem rootArity_unique
   | boolLiteral => cases right_represents; rfl
   | leadingDotBool => cases right_represents; rfl
   | sameNameConstructor => cases right_represents; rfl
+  | integerLiteralVia => cases right_represents; rfl
   | group _ inductionHypothesis =>
       cases right_represents with
       | group inner => exact inductionHypothesis inner

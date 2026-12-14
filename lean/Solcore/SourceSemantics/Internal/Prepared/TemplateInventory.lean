@@ -38,7 +38,8 @@ private def formBinders : StatementForm → List TypedBinder
   | .matchWith resolution => resolution.cases.flatMap fun arm =>
       match arm.pattern.resolution with
       | .binder binder => [binder]
-      | .constructor _ instructions | .tuple instructions | .uint256Word instructions =>
+      | .constructor _ instructions | .tuple instructions | .uint256Word instructions
+      | .integerLiteralVia _ _ instructions =>
           instructions.filterMap fun
             | .binder binder => some binder
             | _ => none

@@ -307,7 +307,8 @@ def bindersInPatternResolution :
   | .binder binder => [binder]
   | .constructor _ instructions
   | .tuple instructions
-  | .uint256Word instructions => instructions.flatMap bindersInPatternInstruction
+  | .uint256Word instructions
+  | .integerLiteralVia _ _ instructions => instructions.flatMap bindersInPatternInstruction
   | _ => []
 
 def registerPatternBinders (owner : Resolved.DeclarationId)

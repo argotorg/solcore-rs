@@ -15329,6 +15329,8 @@ theorem exhaustsNominalConstructors_eq_true_facts
             | tuple instructions => simp [covered, resolutionEq] at selected
             | uint256Word instructions => simp [covered, resolutionEq] at selected
             | boolLiteral value => simp [covered, resolutionEq] at selected
+            | integerLiteralVia source resolution instructions =>
+                simp [covered, resolutionEq] at selected
             | constructor instantiation instructions =>
                 cases irrefutableEq :
                     constructorArgumentsIrrefutable instantiation instructions <;>

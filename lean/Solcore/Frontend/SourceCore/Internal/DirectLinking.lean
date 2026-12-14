@@ -407,7 +407,8 @@ private def localIdsInMatchPatternResolution :
   | .binder binder => [binder.id]
   | .constructor _ arguments
   | .tuple arguments
-  | .uint256Word arguments => arguments.flatMap localIdsInMatchPatternInstruction
+  | .uint256Word arguments
+  | .integerLiteralVia _ _ arguments => arguments.flatMap localIdsInMatchPatternInstruction
   | _ => []
 
 private def localIdsInAssignment

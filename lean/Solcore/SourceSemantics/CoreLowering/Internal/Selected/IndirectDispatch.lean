@@ -1698,7 +1698,8 @@ private def instructionBinders : MatchPatternInstruction → List TypedBinder
 
 private def patternBinders : MatchPatternResolution → List TypedBinder
   | .binder binder => [binder]
-  | .constructor _ instructions | .tuple instructions | .uint256Word instructions =>
+  | .constructor _ instructions | .tuple instructions | .uint256Word instructions
+  | .integerLiteralVia _ _ instructions =>
       instructions.flatMap instructionBinders
   | _ => []
 

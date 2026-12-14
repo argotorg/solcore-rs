@@ -7933,6 +7933,8 @@ theorem typedPatternIsCatchall_true_sound
       simp [Detail.typedPatternIsCatchall, resolutionEq] at accepted
   | boolLiteral value =>
       simp [Detail.typedPatternIsCatchall, resolutionEq] at accepted
+  | integerLiteralVia source resolution pattern =>
+      simp [Detail.typedPatternIsCatchall, resolutionEq] at accepted
   | binder binder =>
       simpa [TypedMatchPattern.applySubstitution, resolutionEq,
         MatchPatternResolution.applySubstitution,

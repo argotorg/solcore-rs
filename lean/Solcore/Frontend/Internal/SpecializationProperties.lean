@@ -310,6 +310,17 @@ private theorem recover_pattern_resolution (original : MatchPatternResolution)
           (fun item itemSame => recover_instruction leftClosed rightClosed item
             leftLocal rightLocal itemSame) (MatchPatternResolution.uint256Word.inj same))
   | boolLiteral value => rfl
+  | integerLiteralVia value resolution pattern =>
+      obtain ⟨_, resolutionSame, patternSame⟩ := MatchPatternResolution.integerLiteralVia.inj same
+      have recovered := recover_integer leftClosed rightClosed resolution leftLocal rightLocal
+        resolutionSame
+      have recoveredPattern : pattern.map (applyMatchPatternInstruction left) =
+          pattern.map (applyMatchPatternInstruction right) :=
+        recover_map pattern _ _ _ _
+          (fun item itemSame => recover_instruction leftClosed rightClosed item
+            leftLocal rightLocal itemSame) patternSame
+      dsimp only [applyMatchPatternResolution]
+      rw [recovered, recoveredPattern]
 
 private theorem recover_pattern (original : TypedMatchPattern)
     (leftLocal rightLocal : Substitution)

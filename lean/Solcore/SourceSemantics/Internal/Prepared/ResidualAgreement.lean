@@ -333,6 +333,8 @@ private def patternTypes : MatchPatternResolution → List Ty
   | .constructor instantiation instructions =>
       constructorTypes instantiation ++ instructions.flatMap instructionTypes
   | .tuple instructions | .uint256Word instructions => instructions.flatMap instructionTypes
+  | .integerLiteralVia _ resolution instructions =>
+      resolution.targetType :: instructions.flatMap instructionTypes
 
 private def instructionBinders (instructions : List MatchPatternInstruction) : List TypedBinder :=
   instructions.filterMap fun
@@ -341,7 +343,8 @@ private def instructionBinders (instructions : List MatchPatternInstruction) : L
 
 private def patternBinders : MatchPatternResolution → List TypedBinder
   | .binder binder => [binder]
-  | .constructor _ instructions | .tuple instructions | .uint256Word instructions =>
+  | .constructor _ instructions | .tuple instructions | .uint256Word instructions
+  | .integerLiteralVia _ _ instructions =>
       instructionBinders instructions
   | _ => []
 
@@ -575,6 +578,10 @@ private theorem pattern_congr {left right : Substitution} {pattern : MatchPatter
   | uint256Word instructions =>
     exact congrArg MatchPatternResolution.uint256Word (instructions_congr same binders)
   | boolLiteral value => rfl
+  | integerLiteralVia source resolution instructions =>
+    have resolution := integer_congr same.head
+    have instructions := instructions_congr same.tail binders
+    simp only [MatchPatternResolution.applySubstitution, resolution, instructions]
 
 private theorem assignment_congr {left right : Substitution} {assignment : AssignmentResolution}
     (same : left.apply assignment.target.type = right.apply assignment.target.type) :

@@ -708,6 +708,9 @@ def applyMatchPatternResolution (substitution : ParameterSubstitution) :
   | .uint256Word argument =>
       .uint256Word (argument.map (applyMatchPatternInstruction substitution))
   | .boolLiteral value => .boolLiteral value
+  | .integerLiteralVia source resolution pattern =>
+      .integerLiteralVia source (applyIntegerLiteralResolution substitution resolution)
+        (pattern.map (applyMatchPatternInstruction substitution))
 
 def applyTypedMatchPattern (substitution : ParameterSubstitution)
     (pattern : TypedMatchPattern) : TypedMatchPattern := {

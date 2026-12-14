@@ -223,6 +223,15 @@ inductive MatchPatternResolution where
   | uint256Word (argument : List MatchPatternInstruction)
   /-- `true` or `false`, as an expression reads the names. -/
   | boolLiteral (value : Bool)
+  /-- A numeric pattern at a type that is no builtin integer type but has an `Int`
+  implementation: the label is the constant `fromInteger(source)`, evaluated once when the program
+  is admitted (`Dynamic.LiteralLabelEvaluates`), and `pattern` is the structural pattern of its
+  value. `resolution` is the literal's magnitude, type and `Int` requirement, which selects the
+  `fromInteger`; matching reads only `pattern`. -/
+  | integerLiteralVia
+      (source : Syntax.CoreLiteralValue)
+      (resolution : IntegerLiteralResolution)
+      (pattern : List MatchPatternInstruction)
   deriving Repr, BEq, DecidableEq
 
 /-- The spelling of a boolean literal pattern, which is a binder's spelling
@@ -914,6 +923,9 @@ def applySubstitution (substitution : Substitution) :
   | .uint256Word argument =>
       .uint256Word (argument.map (MatchPatternInstruction.applySubstitution substitution))
   | .boolLiteral value => .boolLiteral value
+  | .integerLiteralVia source resolution pattern =>
+      .integerLiteralVia source (resolution.applySubstitution substitution)
+        (pattern.map (MatchPatternInstruction.applySubstitution substitution))
 
 end MatchPatternResolution
 
@@ -1053,7 +1065,8 @@ def binderIds (pattern : TypedMatchPattern) : List Resolved.LocalId :=
   match pattern.resolution with
   | .wildcard | .integerLiteral .. | .boolLiteral _ => []
   | .binder selectedBinder => [selectedBinder.id]
-  | .constructor _ arguments | .tuple arguments | .uint256Word arguments =>
+  | .constructor _ arguments | .tuple arguments | .uint256Word arguments
+  | .integerLiteralVia _ _ arguments =>
       MatchPatternInstruction.binderIds arguments
 
 /-- A pattern's program, its root taking the children its source spells: one row of coverage. -/
@@ -1067,6 +1080,7 @@ def coverageRow (pattern : TypedMatchPattern) : List MatchPatternInstruction :=
   | .tuple elements => .tuple pattern.source.rootArity :: elements
   | .uint256Word argument => .uint256Word :: argument
   | .boolLiteral value => [.boolLiteral value]
+  | .integerLiteralVia _ _ pattern => pattern
 
 end TypedMatchPattern
 

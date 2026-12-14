@@ -4726,6 +4726,7 @@ theorem MatchPatternSourceRepresents.applyParameters
   | sameNameConstructor spelling =>
       exact .sameNameConstructor
         (StructuralSubstitution.ConstructorPatternSpellingValid.applyParameters spelling)
+  | integerLiteralVia sourceEq => exact .integerLiteralVia sourceEq
 
 theorem PatternInstructionIrrefutable.applyParameters
     {substitution : ParameterSubstitution}
@@ -13115,6 +13116,7 @@ theorem MatchPatternSourceRepresents.applySubstitution
   | leadingDotBool spelling => exact .leadingDotBool spelling
   | sameNameConstructor spelling =>
       exact .sameNameConstructor (ConstructorPatternSpellingValid.applySubstitution closes spelling)
+  | integerLiteralVia sourceEq => exact .integerLiteralVia sourceEq
 
 /-- Flexible substitution preserves declarative irrefutability of one prefix
 pattern instruction. -/

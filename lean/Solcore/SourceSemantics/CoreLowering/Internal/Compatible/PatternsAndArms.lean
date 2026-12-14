@@ -3945,6 +3945,7 @@ theorem source_arity_unique
   | boolLiteral => cases right; rfl
   | leadingDotBool => cases right; rfl
   | sameNameConstructor => cases right; rfl
+  | integerLiteralVia => cases right; rfl
 
 theorem instruction_binders
     {context : SourceSemantics.Context} {instructions rest : List MatchPatternInstruction}

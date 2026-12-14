@@ -2110,7 +2110,8 @@ private def patternLiterals (pattern : TypedMatchPattern) :
   | .integerLiteral source resolution => [(source, resolution)]
   | .constructor _ instructions
   | .tuple instructions
-  | .uint256Word instructions => patternLiteralResolutions instructions
+  | .uint256Word instructions
+  | .integerLiteralVia _ _ instructions => patternLiteralResolutions instructions
   | .wildcard | .binder _ | .boolLiteral _ => []
 
 private def validatePatternMetadata (function : CheckedFunction)

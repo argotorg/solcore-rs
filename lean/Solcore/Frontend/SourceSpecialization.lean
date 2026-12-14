@@ -202,6 +202,9 @@ def applyMatchPatternResolution (substitution : ParameterSubstitution) :
   | .uint256Word argument =>
       .uint256Word (argument.map (applyMatchPatternInstruction substitution))
   | .boolLiteral value => .boolLiteral value
+  | .integerLiteralVia source resolution pattern =>
+      .integerLiteralVia source (applyIntegerLiteralResolution substitution resolution)
+        (pattern.map (applyMatchPatternInstruction substitution))
 
 def applyTypedMatchPattern (substitution : ParameterSubstitution)
     (pattern : TypedMatchPattern) : TypedMatchPattern := {
@@ -477,6 +480,8 @@ private def matchResolutionTypes : MatchPatternResolution → List Ty
       dataInstantiationTypes instantiation ++
         arguments.flatMap matchInstructionTypes
   | .tuple elements | .uint256Word elements => elements.flatMap matchInstructionTypes
+  | .integerLiteralVia _ resolution pattern =>
+      resolution.targetType :: pattern.flatMap matchInstructionTypes
 
 private def expressionFormTypes : ExpressionForm → List Ty
   | .stringPrim _ _ => []
@@ -559,7 +564,8 @@ private def statementFormBinders : StatementForm → List TypedBinder
         | .binder selectedBinder => [selectedBinder]
         | .constructor _ instructions
         | .tuple instructions
-        | .uint256Word instructions => instructionBinders instructions
+        | .uint256Word instructions
+        | .integerLiteralVia _ _ instructions => instructionBinders instructions
         | _ => []
   | _ => []
 
@@ -751,7 +757,8 @@ private def patternResolutionBinders :
   | .binder binder => [binder]
   | .constructor _ instructions
   | .tuple instructions
-  | .uint256Word instructions => instructions.flatMap patternInstructionBinders
+  | .uint256Word instructions
+  | .integerLiteralVia _ _ instructions => instructions.flatMap patternInstructionBinders
   | _ => []
 
 private def unsupportedPolymorphicBindersInNode

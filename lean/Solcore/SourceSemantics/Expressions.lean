@@ -930,6 +930,7 @@ def matchPatternResolutionInstructions :
   | .tuple elements, rootArity => .tuple rootArity :: elements
   | .uint256Word argument, _ => .uint256Word :: argument
   | .boolLiteral value, _ => [.boolLiteral value]
+  | .integerLiteralVia _ _ pattern, _ => pattern
 
 /-- The root resolution is a complete, exactly consumed pattern program. -/
 def MatchPatternResolutionHasType (context : Context)
@@ -1002,6 +1003,13 @@ inductive MatchPatternSourceRepresents (context : Context) :
       (spelling : ConstructorPatternSpellingValid context name instantiation) :
       MatchPatternSourceRepresents context (.binder span name)
         (.constructor instantiation arguments) 0
+  /-- A numeric literal at a type with an `Int` implementation: the structural pattern of its
+  label's value. That the pattern is the value of `fromInteger` on the literal is a premise of
+  the program's admission (`Dynamic.LiteralLabelEvaluates`), not of this spelling. -/
+  | integerLiteralVia {span literal source resolution pattern}
+      (source_eq : literal.value = source) :
+      MatchPatternSourceRepresents context (.integerLiteral span literal)
+        (.integerLiteralVia source resolution pattern) 0
 
 /-- Complete source-level pattern typing.  The result exposes binders so a
 match-arm judgment can extend its lexical context without inspecting the

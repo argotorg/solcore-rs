@@ -68,6 +68,8 @@ private def pattern (r : BodyRenaming) (p : TypedMatchPattern) : TypedMatchPatte
            | .tuple args => .tuple (args.map r.instruction)
            | .uint256Word args => .uint256Word (args.map r.instruction)
            | .boolLiteral b => .boolLiteral b
+           | .integerLiteralVia s v args =>
+               .integerLiteralVia (publicLiteral s) (r.literal v) (args.map r.instruction)
            | .wildcard => .wildcard }
 
 private def coercion (r : BodyRenaming) (c : CoercionStep) : CoercionStep :=
