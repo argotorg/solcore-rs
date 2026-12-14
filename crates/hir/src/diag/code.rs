@@ -140,6 +140,7 @@ impl DiagnosticCode {
     pub const TYPECK_COMPTIME_ASSIGNMENT: &'static str = "SC0257";
     pub const TYPECK_COMPTIME_FIELD: &'static str = "SC0258";
     pub const TYPECK_CONTRACT_FLAT_LAST_GROUP: &'static str = "SC0259";
+    pub const TYPECK_INTEGER_PATTERN_AT_TYPE_PARAMETER: &'static str = "SC0260";
     pub const TYPECK_AMBIGUOUS_INFERENCE_OR_TYPE_CONSTRUCTOR_ARITY: &'static str = "SC0299";
     pub const TYPECK_NON_EXHAUSTIVE_MATCH: &'static str = "SC0302";
     pub const EMIT_NON_EXHAUSTIVE_MATCH: &'static str = "SC0302";
@@ -450,6 +451,10 @@ impl DiagnosticCode {
         DiagnosticCodeEntry::new(
             "TYPECK_CONTRACT_FLAT_LAST_GROUP",
             Self::TYPECK_CONTRACT_FLAT_LAST_GROUP,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_INTEGER_PATTERN_AT_TYPE_PARAMETER",
+            Self::TYPECK_INTEGER_PATTERN_AT_TYPE_PARAMETER,
         ),
         DiagnosticCodeEntry::new(
             "TYPECK_AMBIGUOUS_INFERENCE_OR_TYPE_CONSTRUCTOR_ARITY",

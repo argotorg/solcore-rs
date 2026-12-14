@@ -1128,6 +1128,20 @@ impl<'db> InferCtx<'db> {
                 let default = self.default_integer_ty();
                 self.unify(pending.main.clone(), default);
             }
+            // A label at a type that mentions a type parameter would be
+            // evaluated per instance: its value, and whether `Int.fromInteger`
+            // gives one, depend on the type argument.
+            let main = self.normalize_aliases(pending.main.clone());
+            if self.infer_ty_mentions_type_parameter(main.clone()) {
+                self.poison_pat(body, pat);
+                let ty = self.display_infer_ty(main);
+                self.diagnostics
+                    .push(TypeckDiagnostic::IntegerPatternAtTypeParameter {
+                        span: self.pat_label_span(body, pat),
+                        ty,
+                    });
+                continue;
+            }
             self.check_integer_literal_pattern_range(body, pat, pending.main);
         }
     }
@@ -1287,6 +1301,23 @@ impl<'db> InferCtx<'db> {
         InferTy::Function {
             params,
             ret: Box::new(ret),
+        }
+    }
+
+    fn infer_ty_mentions_type_parameter(&mut self, ty: InferTy<'db>) -> bool {
+        match self.engine.resolve(ty) {
+            InferTy::BoundVar(_) => true,
+            InferTy::Named { args, .. } | InferTy::Tuple(args) => args
+                .into_iter()
+                .any(|arg| self.infer_ty_mentions_type_parameter(arg)),
+            InferTy::Function { params, ret } => {
+                params
+                    .into_iter()
+                    .any(|param| self.infer_ty_mentions_type_parameter(param))
+                    || self.infer_ty_mentions_type_parameter(*ret)
+            }
+            InferTy::Comptime(inner) => self.infer_ty_mentions_type_parameter(*inner),
+            InferTy::Error | InferTy::Unknown | InferTy::Var(_) => false,
         }
     }
 

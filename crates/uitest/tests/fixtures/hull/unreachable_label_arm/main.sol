@@ -62,8 +62,9 @@ function repeated(x: int8) returns (word) {
     }
 }
 
-// Two instances, one warning.
-function generic<t>(x: t) returns (word) where t: Int {
+// Two instances of a generic function, one warning: the label's type is
+// concrete (a numeric pattern at `t` itself is SC0260).
+function generic<t>(tag: t, x: int8) returns (word) {
     match (x) {
         case 0 {
             return 1;
@@ -97,8 +98,8 @@ contract C {
         let a = coarse(Coarse(1));
         let b = spellings(int8(1));
         let c = repeated(int8(1));
-        let d = generic(int8(1));
-        let e = generic(int16(1));
+        let d = generic(int8(1), int8(1));
+        let e = generic(int16(1), int8(1));
         let f = distinct(Coarse(2));
         return 1;
     }

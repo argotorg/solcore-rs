@@ -40,18 +40,18 @@ warning[SC0418]: unreachable match arm: its label evaluates to a pattern of an e
 ---
 
 warning[SC0418]: unreachable match arm: its label evaluates to a pattern of an earlier arm
-  --> /main/main.sol:71:9
+  --> /main/main.sol:72:9
    |
-67 |       match (x) {
-68 | /         case 0 {
-69 | |             return 1;
-70 | |         }
+68 |       match (x) {
+69 | /         case 0 {
+70 | |             return 1;
+71 | |         }
    | |_________- this earlier arm matches the same value
-71 | /         case 0x0 {
-72 | |             return 2;
-73 | |         }
+72 | /         case 0x0 {
+73 | |             return 2;
+74 | |         }
    | |_________^ this arm is never selected
-74 |           case _ {
+75 |           case _ {
    |
    = note: a label is evaluated at compile time and matched as the pattern of its value: a literal label stands for `Int.fromInteger` of the literal at the scrutinee's type
    = note: help: remove the arm, or give it a label whose value no earlier arm matches

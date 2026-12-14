@@ -65,16 +65,11 @@ function nested(p: Pair) returns (uint256) {
     }
 }
 
-// The `Int` instance comes from the caller.
-function isZero<t>(a: t) returns (bool) where t: Int {
-    match (a) {
-        case 0 {
-            return true;
-        }
-        case _ {
-            return false;
-        }
-    }
+// The `Int` instance comes from the caller. A numeric pattern at `t` is
+// rejected (SC0260): its value would depend on the type argument. The
+// comparison goes through `Eq`, which the caller grants as well.
+function isZero<t>(a: t) returns (bool) where t: Int, t: Eq {
+    return a == 0;
 }
 
 contract IntegerLiteralPatterns {

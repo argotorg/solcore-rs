@@ -606,6 +606,13 @@ pub enum TypeckDiagnostic {
         /// Source span for the unreachable arm.
         span: LabelSpan,
     },
+    /// `SC0260`: a numeric pattern at a type that mentions a type parameter.
+    IntegerPatternAtTypeParameter {
+        /// Source span for the literal pattern.
+        span: LabelSpan,
+        /// The pattern's type.
+        ty: String,
+    },
     /// `SC0201`: a literal pattern at `uint256` outside its range. The
     /// literal expression is rejected with the same words (`SC0409`).
     IntegerPatternNotConverted {
@@ -1385,6 +1392,25 @@ impl TypeckDiagnostic {
                     .with_primary_label_span(span.clone(), Some("non-exhaustive match"))
                     .with_note(format!("missing case: {missing}"))
                     .with_note("help: add a clause that covers the missing case")
+            }
+            TypeckDiagnostic::IntegerPatternAtTypeParameter { span, ty } => {
+                Diagnostic::error(format!(
+                    "a numeric pattern cannot have the type `{ty}`, which depends on a type parameter"
+                ))
+                .with_code(DiagnosticCode::TYPECK_INTEGER_PATTERN_AT_TYPE_PARAMETER)
+                .with_primary_label_span(
+                    span.clone(),
+                    Some("the value of this label would depend on the type argument"),
+                )
+                .with_note(
+                    "a numeric pattern is `Int.fromInteger` of the literal, evaluated at compile time and matched as the structure of its value",
+                )
+                .with_note(format!(
+                    "an `Int` constraint lets the body build a `{ty}` from an integer but grants no comparison of its representation, and the label could only be evaluated and checked in each instance"
+                ))
+                .with_help(
+                    "compare with `==` under an `Eq` constraint instead, as in `where t: Int, t: Eq` and `if (x == 0)`",
+                )
             }
             TypeckDiagnostic::IntegerPatternNotConverted { span, value, ty } => {
                 Diagnostic::error(format!("integer `{value}` cannot be converted to `{ty}`"))

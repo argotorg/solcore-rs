@@ -1,0 +1,42 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/integer_pattern_at_type_parameter/main.sol
+---
+error[SC0260]: a numeric pattern cannot have the type `t`, which depends on a type parameter
+  --> /main/main.sol:11:14
+   |
+10 |     match (a) {
+11 |         case 0 {
+   |              ^ the value of this label would depend on the type argument
+12 |             return true;
+   |
+   = note: a numeric pattern is `Int.fromInteger` of the literal, evaluated at compile time and matched as the structure of its value
+   = note: an `Int` constraint lets the body build a `t` from an integer but grants no comparison of its representation, and the label could only be evaluated and checked in each instance
+   = help: compare with `==` under an `Eq` constraint instead, as in `where t: Int, t: Eq` and `if (x == 0)`
+---
+
+error[SC0260]: a numeric pattern cannot have the type `t`, which depends on a type parameter
+  --> /main/main.sol:22:14
+   |
+21 |     match (a) {
+22 |         case -1 {
+   |              ^^ the value of this label would depend on the type argument
+23 |             return true;
+   |
+   = note: a numeric pattern is `Int.fromInteger` of the literal, evaluated at compile time and matched as the structure of its value
+   = note: an `Int` constraint lets the body build a `t` from an integer but grants no comparison of its representation, and the label could only be evaluated and checked in each instance
+   = help: compare with `==` under an `Eq` constraint instead, as in `where t: Int, t: Eq` and `if (x == 0)`
+---
+
+error[SC0260]: a numeric pattern cannot have the type `Boxed<t>`, which depends on a type parameter
+  --> /main/main.sol:43:14
+   |
+42 |     match (a) {
+43 |         case 1 {
+   |              ^ the value of this label would depend on the type argument
+44 |             return true;
+   |
+   = note: a numeric pattern is `Int.fromInteger` of the literal, evaluated at compile time and matched as the structure of its value
+   = note: an `Int` constraint lets the body build a `Boxed<t>` from an integer but grants no comparison of its representation, and the label could only be evaluated and checked in each instance
+   = help: compare with `==` under an `Eq` constraint instead, as in `where t: Int, t: Eq` and `if (x == 0)`
