@@ -51,6 +51,20 @@ theorem sumArray_word : methodSelector ChangeOwner.bytes SumArrayArgs.bytes = Wo
   rw [methodSelector, sumArray_hash]
   rfl
 
+-- `changeOwner((address,uint256),uint256)`: a pair in the head is one nested tuple.
+solcore_element_pair FieldsAddress FieldsUint as ElementAddressUint
+solcore_fields_pair ElementAddressUint FieldsUint as NestedHeadArgs
+solcore_selector ChangeOwner NestedHeadArgs as NestedHeadSelector in Sol.Main.program
+  at [nonPayable, .unit, .function (NestedHeadArgs.member).goal.subject .unit]
+
+theorem nestedHead_hash :
+    Evm.hashBytes (ChangeOwner.bytes ++ [40] ++ NestedHeadArgs.bytes ++ [41]) =
+      Word.ofNatModulo 0x14d45a45caeb5f1442b297373f52a8653acf360a66155d82a69e929d7441fb02 := by decide +kernel
+
+theorem nestedHead_word : methodSelector ChangeOwner.bytes NestedHeadArgs.bytes = Word.ofNatModulo 0x14d45a45 := by
+  rw [methodSelector, nestedHead_hash]
+  rfl
+
 -- The method's own `SigString` spells the same signature.
 solcore_sig_method ChangeOwner TupleArrayArgs SigUnit as ChangeOwnerMethod in Sol.Main.program
   at [nonPayable, .function (TupleArrayArgs.member).goal.subject .unit]
