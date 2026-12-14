@@ -2,15 +2,8 @@ pragma solcore;
 import * from std;
 import * from std.dispatch;
 type TextPair = (uint256, memory<string>);
-type Nested = (TupleValue<TextPair>, uint256);
-
-function tupleFields<t>(x: TupleValue<t>) returns (t) {
-    match (x) {
-        case TupleValue(v) {
-            return v;
-        }
-    }
-}
+// A tuple in a head position is a nested ABI tuple: `((uint256,string),uint256)`.
+type Nested = (TextPair, uint256);
 // #[scenario("deep")]
 // #[deploy(0x) -> success]
 // #[raw(0x901717d1, label = "one-dynamic-result") -> success(0x00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000007000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000026869000000000000000000000000000000000000000000000000000000000000)]
@@ -31,27 +24,19 @@ contract Shapes {
         return (uint256(7), uint256(9));
     }
     function nestedResult() public returns (Nested) {
-        return (TupleValue((uint256(7), "hi")), uint256(9));
+        return ((uint256(7), "hi"), uint256(9));
     }
     function nested(x: Nested) public returns (uint256) {
         match (x) {
-            case (p, z) {
-                match (tupleFields(p)) {
-                    case (n, s) {
-                        return n + uint256(strlen(s)) + z;
-                    }
-                }
+            case ((n, s), z) {
+                return n + uint256(strlen(s)) + z;
             }
         }
     }
     function arr(x: calldata<array<Nested>>) public returns (uint256) {
         match (x[0]) {
-            case (p, z) {
-                match (tupleFields(p)) {
-                    case (n, s) {
-                        return n + uint256(strlen(s)) + z;
-                    }
-                }
+            case ((n, s), z) {
+                return n + uint256(strlen(s)) + z;
             }
         }
     }

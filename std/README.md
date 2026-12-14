@@ -18,9 +18,19 @@ ABI JSON, selector spelling, calldata decoding, and result encoding aligned.
 Each declared argument and each written result is one ABI value. For example,
 `f(x: (uint256, bool))` signs as `f((uint256,bool))`. `returns ((uint256, bool))`
 describes one tuple output, while `returns (uint256, bool)` describes two outputs.
-Generated dispatch uses `TupleValue` from `std.dispatch` for a tuple boundary.
-Inside a tuple, unmarked products flatten. Write `(TupleValue<(A, B)>, C)` for
-an inner ABI tuple. A bare `()` argument or tuple component denotes the empty
+A tuple is a field list. A tuple in a head position, `((A, B), C)` or `(P, C)`
+with `P` an alias of a tuple, is a nested ABI tuple, signed `((A,B),C)` and laid
+out as in Solidity. A tuple in the last position, `(A, (B, C))`, is the same type
+as `(A, B, C)` and is published flat; the compiler warns (SC0259). Write
+`(A, TupleValue<(B, C)>)` for an inner ABI tuple there. The rule holds for
+arguments, results, constructors, array elements and `abi_encode`.
+A user type with one constructor is an ABI tuple of its fields, as a Solidity
+struct: `enum Row { Row(uint256, memory<string>) }` signs as `(uint256,string)`,
+its JSON is a `tuple` with components and `internalType: "struct Row"`, and a
+one-field type is a 1-tuple, `(uint256)`. A type with several constructors, or a
+fieldless enumeration, keeps solcore's tagged sum `sum(...)`, which is no
+standard ABI type. Generated dispatch uses `TupleValue` from `std.dispatch` for
+a written tuple item. A bare `()` argument or tuple component denotes the empty
 ABI tuple and occupies zero bytes. A sole `returns (())` retains zero outputs.
 Arrays of unit use `()[]`. A calldata array of product elements with a bare
 unit component currently requires writing that component as `TupleValue<()>`.
