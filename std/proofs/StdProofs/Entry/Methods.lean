@@ -45,13 +45,14 @@ private def children (ev : Expr) (n : Nat) : CommandElabM (Name × Array Expr) :
   return (impl, cs)
 
 mutual
-/-- Walk a `SigString` dictionary: std's scalars, a pair, a `TupleValue`, a sum, or an array. -/
+/-- Walk a `SigString` dictionary: std's scalars, a pair (its head through `ABITypeString`), a
+`TupleValue`, a sum, or an array. -/
 private partial def sigOf (base label : Ident) (ev : Expr) : CommandElabM Ident := do
   let (n, cs) ← liftTermElabM (member ev)
   if let some (_, sig, _) := scalars.find? (·.1 == n) then return mkIdent sig.getPrefix
   if n == dispatchImpl "SigString<($0,$1)>" then
     let (_, #[a, b]) ← children ev 2 | unreachable!
-    let left ← sigOf base (field label `Left) a
+    let left ← typeOf base (field label `Left) a
     let right ← sigOf base (field label `Right) b
     elabCommand (← `(solcore_sig_pair $left $right as $label in $base))
     return label
@@ -78,7 +79,8 @@ private partial def sigOf (base label : Ident) (ev : Expr) : CommandElabM Ident 
     return label
   throwError "unsupported ABI argument signature implementation {n} ({cs.size} premises)"
 
-/-- Walk an `ABITypeString` dictionary: through a `SigString`, the unit, or a pair. -/
+/-- Walk an `ABITypeString` dictionary: through a `SigString`, the unit, or a pair (its one premise
+is the pair's `SigString`). -/
 private partial def typeOf (base label : Ident) (ev : Expr) : CommandElabM Ident := do
   let (n, cs) ← liftTermElabM (member ev)
   if n == dispatchImpl "ABITypeString<$0>" then
@@ -90,8 +92,9 @@ private partial def typeOf (base label : Ident) (ev : Expr) : CommandElabM Ident
     elabCommand (← `(solcore_type_unit as $label in $base))
     return label
   if n == dispatchImpl "ABITypeString<($0,$1)>" then
-    let (_, #[a, b]) ← children ev 2 | unreachable!
-    let left ← sigOf base (field label `Left) a
+    let (_, #[pair]) ← children ev 1 | unreachable!
+    let (_, #[a, b]) ← children pair 2 | unreachable!
+    let left ← typeOf base (field label `Left) a
     let right ← sigOf base (field label `Right) b
     elabCommand (← `(solcore_type_pair $left $right as $label in $base))
     return label
@@ -111,8 +114,8 @@ private def subjectArguments (ev : Expr) : CommandElabM (Array Term) := liftTerm
     args.reverse.mapM fun a => do PrettyPrinter.delab (← instantiateMVars a)
 
 mutual
-/-- Walk the arguments' `MethodFields` dictionary: a leaf over a `SigString`, a pair, a
-`TupleValue`, a sum, an array, or a project type's generated impl. -/
+/-- Walk the arguments' `MethodFields` dictionary: a leaf over a `SigString`, a pair (its head
+through `MethodElement`), a `TupleValue`, a sum, an array, or a project type's generated impl. -/
 private partial def sigArgs (base label : Ident) (ev : Expr) : CommandElabM Ident := do
   let (n, cs) ← liftTermElabM (member ev)
   if n == dispatchImpl "MethodFields<$0>" then
@@ -124,7 +127,7 @@ private partial def sigArgs (base label : Ident) (ev : Expr) : CommandElabM Iden
     return label
   if n == dispatchImpl "MethodFields<($0,$1)>" then
     let (_, #[a, b]) ← children ev 2 | unreachable!
-    let left ← sigArgs base (field label `Left) a
+    let left ← elementOf base (field label `Left) a
     let right ← sigArgs base (field label `Right) b
     elabCommand (← `(solcore_fields_pair $left $right as $label in $base))
     return label
@@ -157,7 +160,8 @@ private partial def sigArgs (base label : Ident) (ev : Expr) : CommandElabM Iden
     return label
   throwError "unsupported ABI argument fields implementation {n} ({cs.size} premises)"
 
-/-- Walk a `MethodElement` dictionary: through a `MethodFields`, the unit, or a pair. -/
+/-- Walk a `MethodElement` dictionary: through a `MethodFields`, the unit, or a pair (its one premise
+is the pair's `MethodFields`). -/
 private partial def elementOf (base label : Ident) (ev : Expr) : CommandElabM Ident := do
   let (n, cs) ← liftTermElabM (member ev)
   if n == dispatchImpl "MethodElement<$0>" then
@@ -169,8 +173,9 @@ private partial def elementOf (base label : Ident) (ev : Expr) : CommandElabM Id
     elabCommand (← `(solcore_element_unit as $label in $base))
     return label
   if n == dispatchImpl "MethodElement<($0,$1)>" then
-    let (_, #[a, b]) ← children ev 2 | unreachable!
-    let left ← sigArgs base (field label `Left) a
+    let (_, #[pair]) ← children ev 1 | unreachable!
+    let (_, #[a, b]) ← children pair 2 | unreachable!
+    let left ← elementOf base (field label `Left) a
     let right ← sigArgs base (field label `Right) b
     elabCommand (← `(solcore_element_pair $left $right as $label in $base))
     return label
