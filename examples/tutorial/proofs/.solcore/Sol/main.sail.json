@@ -2,12 +2,12 @@
  "format": "solcore.sail/1",
  "library": "main",
  "compiler": "solcore-rs 0.1.0-alpha",
- "hash": "e1c793a5314c003b1e68cfa7e5844e7e8101f2caef88e28054aad7ce60e4d569",
+ "hash": "024d73b2635b08a4dfa5f1a9e8d573d011229a5d6fa98806f9a90ba38e8f88b5",
  "sources": [
   {"module":["main"],"path":"main.sol","hash":"dfda19bcf42da3ec2d30c60497ad0396935610d437f2eedc70e29b7d69bb5718"}
  ],
  "depends": [
-  {"library":"std","hash":"ba17464994f09018b0d255d5ab0553557c416af0e1219c465680facf1088b603"}
+  {"library":"std","hash":"125e6694ae88d23d4424662a32e4d746dce1e9a3eac05c85fe0530242f2a3d9e"}
  ],
  "adts": [
   {"name":"main:main.DispatchNameTy_Vault_deposit","typeParams":[],"derives":[],"ctors":[]},

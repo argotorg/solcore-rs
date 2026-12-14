@@ -1,4 +1,4 @@
 import Solcore.Prove.Project.Load
 import SolStd.Std
 
-solcore_load_project Sol.Main from "main.sail.json" hash "e1c793a5314c003b1e68cfa7e5844e7e8101f2caef88e28054aad7ce60e4d569"
+solcore_load_project Sol.Main from "main.sail.json" hash "024d73b2635b08a4dfa5f1a9e8d573d011229a5d6fa98806f9a90ba38e8f88b5"
