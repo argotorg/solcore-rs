@@ -11,12 +11,12 @@ error[SC0122]: constructor `address.address` is not exported by module `std`
      |                    ^^^^^^^ constructor not exported
    7 | }
      |
-    ::: /std/std.sol:1168
+    ::: /std/std.sol:1169
      |
-1168 | enum address {
-1169 |     address(word)
+1169 | enum address {
+1170 |     address(word)
      |     ------- constructor declared here
-1170 | }
+1171 | }
      |
      = note: module `std` exports `address` without this constructor
 ---
@@ -29,12 +29,12 @@ error[SC0122]: constructor `bytes4.bytes4` is not exported by module `std`
      |                   ^^^^^^ constructor not exported
   11 | }
      |
-    ::: /std/std.sol:1198
+    ::: /std/std.sol:1199
      |
-1198 | enum bytes4 {
-1199 |     bytes4(word)
+1199 | enum bytes4 {
+1200 |     bytes4(word)
      |     ------ constructor declared here
-1200 | }
+1201 | }
      |
      = note: module `std` exports `bytes4` without this constructor
 ---
@@ -47,12 +47,12 @@ error[SC0122]: constructor `address.address` is not exported by module `std`
      |              ^^^^^^^ constructor not exported
   16 |             return w;
      |
-    ::: /std/std.sol:1168
+    ::: /std/std.sol:1169
      |
-1168 | enum address {
-1169 |     address(word)
+1169 | enum address {
+1170 |     address(word)
      |     ------- constructor declared here
-1170 | }
+1171 | }
      |
      = note: module `std` exports `address` without this constructor
 ---
@@ -65,11 +65,11 @@ error[SC0122]: constructor `bytes4.bytes4` is not exported by module `std`
      |              ^^^^^^ constructor not exported
   24 |             return w;
      |
-    ::: /std/std.sol:1198
+    ::: /std/std.sol:1199
      |
-1198 | enum bytes4 {
-1199 |     bytes4(word)
+1199 | enum bytes4 {
+1200 |     bytes4(word)
      |     ------ constructor declared here
-1200 | }
+1201 | }
      |
      = note: module `std` exports `bytes4` without this constructor

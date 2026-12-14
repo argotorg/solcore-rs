@@ -777,17 +777,23 @@ fn abi_type_sig_string<'db>(
     }
 }
 
+/// Mirrors `SigString` and `MethodFields` of a pair: the head is one field
+/// (`ABITypeString`, `MethodElement`), the last element the remaining fields.
 fn generic_product_sig_string<'db>(
     db: &'db dyn Db,
     elems: &[Ty<'db>],
     adt_stack: &mut AbiAdtStack<'db>,
     abi_evidence: &AbiAdtEvidence<'db>,
 ) -> Result<String, String> {
-    elems
+    let Some((last, heads)) = elems.split_last() else {
+        return Ok(String::new());
+    };
+    let mut parts = heads
         .iter()
-        .map(|elem| generic_sig_string(db, *elem, adt_stack, abi_evidence))
-        .collect::<Result<Vec<_>, _>>()
-        .map(|parts| parts.join(","))
+        .map(|elem| abi_type_sig_string(db, *elem, adt_stack, abi_evidence))
+        .collect::<Result<Vec<_>, _>>()?;
+    parts.push(generic_sig_string(db, *last, adt_stack, abi_evidence)?);
+    Ok(parts.join(","))
 }
 
 fn compiler_owned_generic_source_name<'db>(
@@ -959,9 +965,31 @@ fn method_shape_components<'db>(
             });
             Ok(())
         }
-        Shape::Product(fields) => fields.into_iter().try_for_each(|field| {
-            method_shape_components(db, field, args, adt_stack, abi_evidence, out)
-        }),
+        Shape::Product(fields) => {
+            // The head of a product is one field: a product there is a nested tuple.
+            let count = fields.len();
+            for (index, field) in fields.into_iter().enumerate() {
+                if index + 1 < count && matches!(field, Shape::Product(_)) {
+                    let mut components = Vec::new();
+                    method_shape_components(
+                        db,
+                        field,
+                        args,
+                        adt_stack,
+                        abi_evidence,
+                        &mut components,
+                    )?;
+                    out.push(AbiParam {
+                        name: String::new(),
+                        ty: AbiType::Tuple,
+                        components,
+                    });
+                } else {
+                    method_shape_components(db, field, args, adt_stack, abi_evidence, out)?;
+                }
+            }
+            Ok(())
+        }
         Shape::Sum(..) => Err("a sum in a single-constructor ADT's fields".to_owned()),
     }
 }
@@ -983,11 +1011,19 @@ fn method_shape_signature<'db>(
             abi_evidence,
         ),
         Shape::WrittenUnit => Ok("()".to_owned()),
-        Shape::Product(fields) => fields
-            .into_iter()
-            .map(signature)
-            .collect::<Result<Vec<_>, _>>()
-            .map(|fields| fields.join(",")),
+        Shape::Product(fields) => {
+            // The head of a product is one field: a product there is a nested tuple.
+            let count = fields.len();
+            fields
+                .into_iter()
+                .enumerate()
+                .map(|(index, field)| {
+                    let nested = index + 1 < count && matches!(field, Shape::Product(_));
+                    signature(field).map(|text| if nested { format!("({text})") } else { text })
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .map(|fields| fields.join(","))
+        }
         Shape::Sum(left, right) => Ok(format!("sum({},{})", signature(*left)?, signature(*right)?)),
     }
 }
@@ -1466,17 +1502,21 @@ fn flatten_output_ty<'db>(db: &'db dyn Db, ty: Ty<'db>) -> Vec<Ty<'db>> {
     }
 }
 
+/// A product's ABI fields: its right spine. A product in a head position is one
+/// field, a nested ABI tuple; the last element continues the field list, so a
+/// group written there is the flat tuple (`(A,(B,C))` is `(A,B,C)`).
 fn flatten_tuple<'db>(db: &'db dyn Db, elems: &[Ty<'db>]) -> Vec<Ty<'db>> {
-    let mut out = Vec::new();
-    for elem in elems {
-        match elem.kind(db) {
-            TyKind::Tuple(nested) if !nested.is_empty() => out.extend(flatten_tuple(db, nested)),
-            TyKind::Named {
-                ctor: TyCtor::Builtin(BuiltinTyCtor::Pair),
-                args,
-            } if args.len() == 2 => out.extend(flatten_tuple(db, args)),
-            _ => out.push(*elem),
-        }
+    let Some((last, heads)) = elems.split_last() else {
+        return Vec::new();
+    };
+    let mut out = heads.to_vec();
+    match last.kind(db) {
+        TyKind::Tuple(nested) if !nested.is_empty() => out.extend(flatten_tuple(db, nested)),
+        TyKind::Named {
+            ctor: TyCtor::Builtin(BuiltinTyCtor::Pair),
+            args,
+        } if args.len() == 2 => out.extend(flatten_tuple(db, args)),
+        _ => out.push(*last),
     }
     out
 }

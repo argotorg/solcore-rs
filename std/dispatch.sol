@@ -104,15 +104,16 @@ impl SigString<()> {
     }
 }
 
-impl<a, b> SigString<(a, b)> where a: SigString, b: SigString {
+// SigString describes a comma-separated product (method arguments and generic
+// fields). A type used within another type, such as an array element or the
+// head of a pair, needs tuple parentheses so `(A,B)[]` cannot collapse into
+// `A,B[]` and `((A,B),C)` cannot collapse into `A,B,C`.
+impl<a, b> SigString<(a, b)> where a: ABITypeString, b: SigString {
     function sigStr(x: Proxy<(a, b)>) returns (string) {
-        return SigString.sigStr(@a) + "," + SigString.sigStr(@b);
+        return ABITypeString.typeStr(@a) + "," + SigString.sigStr(@b);
     }
 }
 
-// SigString describes a comma-separated product (method arguments and generic
-// fields). A type used within another type, such as an array element, needs
-// tuple parentheses so `(A,B)[]` cannot collapse into `A,B[]`.
 trait ABITypeString<t> {
     function typeStr(x: Proxy<t>) returns (string);
 }
@@ -131,7 +132,7 @@ impl ABITypeString<()> {
     }
 }
 
-impl<a, b> ABITypeString<(a, b)> where a: SigString, b: SigString {
+impl<a, b> ABITypeString<(a, b)> where(a, b): SigString {
     function typeStr(x: Proxy<(a, b)>) returns (string) {
         return "(" + SigString.sigStr(x) + ")";
     }
@@ -230,9 +231,10 @@ default impl<t> MethodFields<t> where t: SigString {
     }
 }
 
-impl<a, b> MethodFields<(a, b)> where a: MethodFields, b: MethodFields {
+// The head of a pair is one field: a pair there is a nested tuple.
+impl<a, b> MethodFields<(a, b)> where a: MethodElement, b: MethodFields {
     function methodFields(p: Proxy<(a, b)>) returns (string) {
-        return MethodFields.methodFields(@a) + "," + MethodFields.methodFields(@b);
+        return MethodElement.methodElement(@a) + "," + MethodFields.methodFields(@b);
     }
 }
 
@@ -264,7 +266,7 @@ impl MethodElement<()> {
     }
 }
 
-impl<a, b> MethodElement<(a, b)> where a: MethodFields, b: MethodFields {
+impl<a, b> MethodElement<(a, b)> where(a, b): MethodFields {
     function methodElement(p: Proxy<(a, b)>) returns (string) {
         return "(" + MethodFields.methodFields(p) + ")";
     }

@@ -23,6 +23,7 @@ export {
     ABIDecoder(*),
     ABIElement,
     ABIElementAttribs,
+    ABIElementEncode,
     ABIEncode,
     ABITuple(*),
     Add,
@@ -1810,12 +1811,13 @@ impl ABIAttribs<bytes> {
     }
 }
 
-// computes the attribs for a pair of two types that implement attribs
-impl<a, b> ABIAttribs<(a, b)> where a: ABIAttribs, b: ABIAttribs {
+// computes the attribs for a pair of two types that implement attribs. A pair
+// is a field list: its head is one field (a pair in the head is a nested tuple,
+// read through ABIElement), its tail the remaining fields.
+impl<a, b> ABIAttribs<(a, b)> where a: ABIAttribs, b: ABIAttribs, ABIElement<a>: ABIElementAttribs {
     function headSize(ty: Proxy<(a, b)>) returns (word) {
-        let pa: Proxy<a>;
         let pb: Proxy<b>;
-        let sza = ABIAttribs.headSize(pa);
+        let sza = ABIElementAttribs.headSize(@ABIElement<a>);
         let szb = ABIAttribs.headSize(pb);
         return sza + szb;
     }
@@ -2002,14 +2004,14 @@ impl ABIEncode<()> {
     }
 }
 
-// abi encoding for a pair of two encodable types
-impl<a, b> ABIEncode<(a, b)> where a: ABIAttribs, a: ABIEncode, b: ABIEncode {
+// abi encoding for a pair of two encodable types: the head is one field (a
+// pair in the head is a nested tuple), the tail the remaining fields
+impl<a, b> ABIEncode<(a, b)> where ABIElement<a>: ABIElementEncode<a>, ABIElement<a>: ABIElementAttribs, b: ABIEncode {
     function encodeInto(x: (a, b), basePtr: word, offset: word, tail: word) returns (word) {
         match (x) {
             case (l, r) {
-                let newTail = ABIEncode.encodeInto(l, basePtr, offset, tail);
-                let pa: Proxy<a>;
-                let a_sz = ABIAttribs.headSize(pa);
+                let newTail = ABIElementEncode.encodeElement(@ABIElement<a>, l, basePtr, offset, tail);
+                let a_sz = ABIElementAttribs.headSize(@ABIElement<a>);
                 return ABIEncode.encodeInto(r, basePtr, offset + a_sz, newTail);
             }
         }
@@ -2176,17 +2178,17 @@ impl<reader> ABIDecode<ABIDecoder<memory<bytes>, reader>, memory<bytes>> where r
     }
 }
 
-// ABI decoding for a pair of decodable values
+// ABI decoding for a pair of decodable values: the head is one field (a pair
+// in the head is a nested tuple), the tail the remaining fields
 // FAIL: Coverage
-impl<a, b, a_decoded, b_decoded, reader> ABIDecode<ABIDecoder<(a, b), reader>, (a_decoded, b_decoded)> where reader: WordReader, ABIDecoder<b, reader>: ABIDecode<b_decoded>, ABIDecoder<a, reader>: ABIDecode<a_decoded>, a: ABIAttribs {
+impl<a, b, a_decoded, b_decoded, reader> ABIDecode<ABIDecoder<(a, b), reader>, (a_decoded, b_decoded)> where reader: WordReader, ABIDecoder<b, reader>: ABIDecode<b_decoded>, ABIDecoder<ABIElement<a>, reader>: ABIDecode<a_decoded>, ABIElement<a>: ABIElementAttribs {
     function decode(ptr: ABIDecoder<(a, b), reader>, currentHeadOffset: word) returns ((a_decoded, b_decoded)) {
         match (ptr) {
             case ABIDecoder(rdr) {
-                let prx: Proxy<a>;
-                let decoder_a: ABIDecoder<a, reader> = ABIDecoder(rdr);
+                let decoder_a: ABIDecoder<ABIElement<a>, reader> = ABIDecoder(rdr);
                 let decoder_b: ABIDecoder<b, reader> = ABIDecoder(rdr);
                 let a_val: a_decoded = ABIDecode.decode(decoder_a, currentHeadOffset);
-                let b_val: b_decoded = ABIDecode.decode(decoder_b, currentHeadOffset + ABIAttribs.headSize(prx));
+                let b_val: b_decoded = ABIDecode.decode(decoder_b, currentHeadOffset + ABIElementAttribs.headSize(@ABIElement<a>));
                 return (a_val, b_val);
             }
         }
@@ -2238,9 +2240,10 @@ function checkArrayHead<reader>(rdr: reader, length: word, stride: word) returns
     WordReader.advance(rdr, length * stride);
 }
 
-// An array element is one ABI value. A primitive product normally describes an
-// argument/field list, so in this context it must instead use ABITuple's layout:
-// static tuples are inline and dynamic tuples have a single offset head.
+// An array element, or the head of a pair, is one ABI value. A primitive product
+// normally describes an argument/field list, so in this context it must instead
+// use ABITuple's layout: static tuples are inline and dynamic tuples have a
+// single offset head.
 enum ABIElement<t> {}
 
 trait ABIElementAttribs<t> {
@@ -2253,9 +2256,27 @@ default impl<t> ABIElementAttribs<ABIElement<t>> where t: ABIAttribs {
     }
 }
 
-impl<a, b> ABIElementAttribs<ABIElement<(a, b)>> where a: ABIAttribs, b: ABIAttribs {
+impl<a, b> ABIElementAttribs<ABIElement<(a, b)>> where(a, b): ABIAttribs {
     function headSize(p: Proxy<ABIElement<(a, b)>>) returns (word) {
         return ABIAttribs.headSize(@ABITuple<(a, b)>);
+    }
+}
+
+// Encodes a value `t` as one ABI value, keyed by its element marker as
+// ABIElementAttribs is: a pair frames as its ABITuple.
+trait ABIElementEncode<element, t> {
+    function encodeElement(p: Proxy<element>, x: t, basePtr: word, offset: word, tail: word) returns (word);
+}
+
+default impl<t> ABIElementEncode<ABIElement<t>, t> where t: ABIEncode {
+    function encodeElement(p: Proxy<ABIElement<t>>, x: t, basePtr: word, offset: word, tail: word) returns (word) {
+        return ABIEncode.encodeInto(x, basePtr, offset, tail);
+    }
+}
+
+impl<a, b> ABIElementEncode<ABIElement<(a, b)>, (a, b)> where(a, b): ABIAttribs, (a, b): ABIEncode {
+    function encodeElement(p: Proxy<ABIElement<(a, b)>>, x: (a, b), basePtr: word, offset: word, tail: word) returns (word) {
+        return ABIEncode.encodeInto(ABITuple(x), basePtr, offset, tail);
     }
 }
 
@@ -2266,7 +2287,7 @@ default impl<t, reader, decoded> ABIDecode<ABIDecoder<ABIElement<t>, reader>, de
     }
 }
 
-impl<a, b, reader, decoded> ABIDecode<ABIDecoder<ABIElement<(a, b)>, reader>, decoded> where reader: WordReader, a: ABIAttribs, b: ABIAttribs, ABIDecoder<(a, b), reader>: ABIDecode<decoded> {
+impl<a, b, reader, decoded> ABIDecode<ABIDecoder<ABIElement<(a, b)>, reader>, decoded> where reader: WordReader, (a, b): ABIAttribs, ABIDecoder<(a, b), reader>: ABIDecode<decoded> {
     function decode(ptr: ABIDecoder<ABIElement<(a, b)>, reader>, offset: word) returns (decoded) {
         let inner: ABIDecoder<ABITuple<(a, b)>, reader> = ABIDecoder(getReader(ptr));
         return ABIDecode.decode(inner, offset);
