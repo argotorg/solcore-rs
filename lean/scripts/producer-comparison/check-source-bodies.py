@@ -26,7 +26,7 @@ def run(standard, fixtures, std):
 
 
 def check_pin(directory, expected):
-    compiler = Path(os.environ.get("SOLCORE", ROOT.parent / "rs/target/debug/solcore")).resolve()
+    compiler = Path(os.environ.get("SOLCORE") or sys.exit("Set SOLCORE to the built solcore binary")).resolve()
     for name, spec in expected.items():
         source = (directory / name / "main.sol").read_text()
         request = {"language": "Solcore", "sources": {"main.sol": {"content": source}},

@@ -383,7 +383,7 @@ def main():
     ap.add_argument("--std-root", type=Path)
     ap.add_argument("--out", type=Path, default=WORK)
     args = ap.parse_args()
-    compiler = Path(os.environ.get("SOLCORE", ROOT.parent / "rs/target/debug/solcore")).resolve()
+    compiler = Path(os.environ.get("SOLCORE") or sys.exit("Set SOLCORE to the built solcore binary")).resolve()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     # The producers share the immutable base dependency. Each writes its own object and binary tree.

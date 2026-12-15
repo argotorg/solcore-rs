@@ -22,6 +22,6 @@ is the runtime at either visibility. `Module.publicMembers` independently lists
 the written public methods, including a public runtime. At both visibilities
 each public method or fallback beside the runtime is diagnosed at its source.
 
-Run `bash scripts/check-prepared.sh` for declaration plans. With `SOLCORE` set
+With `SOLCORE` set to the built compiler, run `bash scripts/check-prepared.sh` for declaration plans. With `SOLCORE` set
 to the pinned compiler, `python3 Tests/ContractMembers/compare.py` compares
 member bodies and whole-state observations and prints any remaining refusals.

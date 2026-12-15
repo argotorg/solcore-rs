@@ -4,11 +4,12 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-COMPILER = Path(os.environ.get("SOLCORE", ROOT.parent / "rs/target/debug/solcore")).resolve()
+COMPILER = Path(os.environ.get("SOLCORE") or sys.exit("Set SOLCORE to the built solcore binary")).resolve()
 
 
 def check(case, doc):

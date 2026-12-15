@@ -6,8 +6,8 @@ import Solcore.Prove.Tactic.Test.Axioms
 
 `fixtures/base/std.sol` is a small std (library `std`, the only place the compiler admits its
 five string intrinsics) and `fixtures/main.sol` a library on it. Each item exists because a
-test in this directory needs its path. To regenerate, run the pinned compiler (`SOLCORE=` in
-`scripts/check-*.sh`) in `fixtures/`: `solcore --std-root base --emit-sail -o OUT main.sol`;
+test in this directory needs its path. To regenerate, run the pinned compiler (solcore-rs at the commit
+`scripts/std-proofs.commit` names) in `fixtures/`: `solcore --std-root base --emit-sail -o OUT main.sol`;
 copy `OUT/std.sail.json` to `base.sail.json`, `OUT/main.sail.json` to `main.sail.json`, and
 update both hashes below.
 

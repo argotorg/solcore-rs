@@ -18,7 +18,7 @@ function. An unfamiliar native representation fails the check. A refusal has an
 With `SOLCORE` pointing to the built compiler in its checkout, run
 `python3 scripts/evaluator/record.py --output .lake/evaluator-record.json.gz`
 to resolve the upstream directives, compile optimized Osaka Yul and record loopback
-Anvil executions. `bash scripts/check-evaluator.sh` re-emits SAIL and compares the
+Anvil executions. With `SOLCORE` set the same way, `bash scripts/check-evaluator.sh` re-emits SAIL and compares the
 evaluator with the checked-in record. Pass `--record PATH` to replay another capture or `--fixture NAME` to check one input.
 The check rejects changed coverage, observations, refusals and resolved differences.
 
