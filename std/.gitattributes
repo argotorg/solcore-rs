@@ -1,0 +1,2 @@
+# std's SAIL document records each source's hash and byte offsets; the sources keep their bytes.
+*.sol -text

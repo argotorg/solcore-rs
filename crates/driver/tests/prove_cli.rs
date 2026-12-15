@@ -434,10 +434,16 @@ fn prove_copies_std_proofs_into_a_project_and_checks_its_toolchain() {
     assert_eq!(output.status.code(), Some(1));
     let error = stderr(&output);
     for part in [
-        "StdProofs/lean-toolchain` use Lean toolchain `leanprover/lean4:v4.33.1`",
-        "proofs/lean-toolchain` is `leanprover/lean4:v4.0.0`",
+        format!(
+            "{}` use Lean toolchain `leanprover/lean4:v4.33.1`",
+            copy.join("lean-toolchain").display()
+        ),
+        format!(
+            "{}` is `leanprover/lean4:v4.0.0`",
+            proofs.join("lean-toolchain").display()
+        ),
     ] {
-        assert!(error.contains(part), "{error}");
+        assert!(error.contains(&part), "{error}");
     }
     fs::write(proofs.join("lean-toolchain"), LEAN_TOOLCHAIN).unwrap();
     assert_success(&invoke());

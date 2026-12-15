@@ -1,0 +1,2 @@
+# Its SAIL document records the source's hash and byte offsets; the source keeps its bytes.
+src/main.sol -text
