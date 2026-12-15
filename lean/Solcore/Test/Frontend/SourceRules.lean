@@ -98,4 +98,51 @@ private def typeParameterLists : Except String Unit :=
 
 run_cmd if let .error e := typeParameterLists then throwError "{e}"
 
+/-- `typeck/repeated_members`. -/
+private def repeatedMembers := "pragma solcore;
+
+contract C {
+    x: word;
+    x: word;
+    x: bool;
+    function main() {}
+}
+trait Repeated<T> {
+    function f(x: T);
+    function f(x: word);
+}
+trait P<T> {
+    function use(x: T);
+}
+impl P<word> {
+    function use(x: word) {}
+    function use(x: word) {}
+}
+"
+
+/-- `typeck/shorthand_constructor_ambiguous`. -/
+private def shorthandConstructorAmbiguous := "pragma solcore;
+
+enum Choice {
+    Same(word),
+    Same(bool)
+}
+
+function ambiguous() returns (Choice) {
+    return .Same(1);
+}
+"
+
+/-- Rule: a repeated member of a contract, trait, impl or enum (`SC0108`). The snapshot of
+`shorthand_constructor_ambiguous` also has `SC0224` at 9:12, at the ambiguous `.Same(1)`, which
+is not reached: the check stops at the declarations. -/
+private def repeatedMemberNames : Except String Unit := do
+  expect "repeated_members" noStd [("main.sol", repeatedMembers)]
+    ["SC0108 main.sol:5:5", "SC0108 main.sol:6:5", "SC0108 main.sol:11:14",
+     "SC0108 main.sol:18:14"]
+  expect "shorthand_constructor_ambiguous" noStd [("main.sol", shorthandConstructorAmbiguous)]
+    ["SC0108 main.sol:5:5"]
+
+run_cmd if let .error e := repeatedMemberNames then throwError "{e}"
+
 end Solcore.Test.SourceRules
