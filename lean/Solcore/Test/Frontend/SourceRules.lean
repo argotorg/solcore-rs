@@ -39,20 +39,27 @@ private def uncoded : FullSourceChecking.Error → Bool
   | .method _ _ (.beforeInference _) | .method _ _ (.afterInference _) => false
   | _ => true
 
+/-- A diagnostic as `code file:line:column`. -/
+private def located (sources : List (String × String)) (d : SourceChecks.Diagnostic) : String :=
+  let text := ((sources.find? (·.1 == d.span.source.path)).map (·.2)).getD ""
+  let (line, column) := position text d.span.startByte
+  s!"{d.code} {d.span.source.path}:{line}:{column}"
+
+/-- The program loaded with the given std, its entry `main.sol`. -/
+private def load (standard : String) (sources : List (String × String)) :
+    Except String LoadedProgram := do
+  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", standard⟩]).mapError reprStr
+  (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
+    lib).mapError reprStr
+
 /-- The program's coded diagnostics as `code file:line:column`, sorted, and its errors without a
 code. -/
 private def check (standard : String) (sources : List (String × String)) :
     Except String (List String × List FullSourceChecking.Error) := do
-  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", standard⟩]).mapError reprStr
-  let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
-    lib).mapError reprStr
-  match FullSourceChecking.checkProgram loaded with
+  match FullSourceChecking.checkProgram (← load standard sources) with
   | .ok _ => return ([], [])
   | .error errors =>
-    let found := errors.flatMap diagnosticsOf |>.map fun d =>
-      let text := ((sources.find? (·.1 == d.span.source.path)).map (·.2)).getD ""
-      let (line, column) := position text d.span.startByte
-      s!"{d.code} {d.span.source.path}:{line}:{column}"
+    let found := errors.flatMap diagnosticsOf |>.map (located sources)
     return (found.mergeSort (· ≤ ·), errors.filter uncoded)
 
 /-- The fixture's snapshot codes are found, and nothing else refuses it. -/
@@ -475,5 +482,153 @@ private def comptimeValues : Except String Unit := do
   expect "integer_parameters" noStd [("main.sol", integerParameters)] []
 
 run_cmd if let .error e := comptimeValues then throwError "{e}"
+
+/-- `typeck/comptime_field`. -/
+private def comptimeField := "pragma solcore;
+
+// A field whose declared type is `comptime<T>` at its top, also through an
+// alias, is refused at its declaration (SC0258): a value is known while
+// compiling as a whole, and every field of a `comptime<S>` value is already
+// comptime. `comptime<T>` inside a type argument is not a field's stage.
+import * from std;
+
+type Static = comptime<word>;
+
+struct S {
+    a: comptime<word>;
+    b: word;
+    c: Static;
+}
+
+enum E {
+    One(comptime<word>),
+    Two(word, comptime<(word, word)>)
+}
+
+enum Nest<a> {
+    Leaf(a)
+}
+
+// Accepted: `comptime` inside a type argument.
+enum Holder<a> {
+    Next(Nest<comptime<a>>)
+}
+
+struct Plain {
+    x: word;
+    y: word;
+}
+
+function takeStatic(comptime s: word) returns (word) {
+    return s;
+}
+
+// Accepted: a field of a `comptime` value is comptime.
+function fieldOfStaticValue() returns (word) {
+    let p: comptime<Plain> = Plain(1, 2);
+    return takeStatic(p.x);
+}
+"
+
+/-- `nameres/duplicate_export_list`'s and `nameres/duplicate_export_wildcard`'s `main.sol`. -/
+private def importsF := "pragma solcore;
+
+import { f } from lib;
+
+function main() returns (word) {
+    return f();
+}
+"
+
+/-- `nameres/duplicate_export_list`'s `lib.sol`. -/
+private def duplicateExportList := "pragma solcore;
+
+import util;
+
+enum E {
+    A,
+    B
+}
+
+function f() returns (word) {
+    return 1;
+}
+
+function g() returns (word) {
+    return 2;
+}
+
+export { f, g, f, E(A, B, A) };
+export { E(A), E(B) };
+export util.{ h, h };
+export util.{ D(X, X) };
+"
+
+/-- `nameres/duplicate_export_list`'s `util.sol`. -/
+private def duplicateExportListUtil := "pragma solcore;
+
+enum D {
+    X,
+    Y
+}
+
+function h() returns (word) {
+    return 3;
+}
+
+export { h, D(*) };
+"
+
+/-- `nameres/duplicate_export_wildcard`'s `lib.sol`. -/
+private def duplicateExportWildcard := "pragma solcore;
+
+import util;
+
+function f() returns (word) {
+    return 1;
+}
+
+export { *, * };
+export { util.*, util.* };
+export util.{ *, * };
+"
+
+/-- `nameres/duplicate_export_wildcard`'s `util.sol`. -/
+private def duplicateExportWildcardUtil := "pragma solcore;
+
+function h() returns (word) {
+    return 3;
+}
+
+export { h };
+"
+
+/-- The coded diagnostics of `SourceChecks.declarations` on the loaded program together with
+`checkProgram`'s, each once, are the snapshot's, and nothing refuses it without a code. -/
+private def expectDeclarations (name : String) (standard : String)
+    (sources : List (String × String)) (expected : List String) : Except String Unit := do
+  let declared := (SourceChecks.declarations (← load standard sources).environment).map
+    (located sources)
+  let (found, others) ← check standard sources
+  unless others.isEmpty do throw s!"{name}: refused without a code: {reprStr others}"
+  let all := (declared ++ found).foldl (fun seen d => if seen.contains d then seen else seen ++ [d]) []
+  unless all.mergeSort (· ≤ ·) == expected.mergeSort (· ≤ ·) do throw s!"{name}: found {all}"
+
+/-- Rule: a field of `comptime` type at its top, also through an alias (`SC0258`), and a name, a
+wildcard or a constructor written twice in one export list (`SC0124`). -/
+private def declarationRules : Except String Unit := do
+  expectDeclarations "comptime_field" noStd [("main.sol", comptimeField)]
+    ["SC0258 main.sol:12:8", "SC0258 main.sol:14:8", "SC0258 main.sol:18:9",
+      "SC0258 main.sol:19:15"]
+  expectDeclarations "duplicate_export_list" noStd
+    [("main.sol", importsF), ("lib.sol", duplicateExportList), ("util.sol", duplicateExportListUtil)]
+    ["SC0124 lib.sol:18:16", "SC0124 lib.sol:18:27", "SC0124 lib.sol:19:16",
+      "SC0124 lib.sol:20:18", "SC0124 lib.sol:21:20"]
+  expectDeclarations "duplicate_export_wildcard" noStd
+    [("main.sol", importsF), ("lib.sol", duplicateExportWildcard),
+      ("util.sol", duplicateExportWildcardUtil)]
+    ["SC0124 lib.sol:9:13", "SC0124 lib.sol:10:18", "SC0124 lib.sol:11:18"]
+
+run_cmd if let .error e := declarationRules then throwError "{e}"
 
 end Solcore.Test.SourceRules
