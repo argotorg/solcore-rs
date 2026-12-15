@@ -3,6 +3,7 @@ import Comparison.Run
 import Solcore.Prove.Load.Canonical
 import Solcore.Frontend.Prepared
 import Solcore.Frontend.StandardWorkspace
+import Solcore.Frontend.FullSourceChecking
 
 /-! Independently check native contract bodies and run them on the producer-comparison inputs. -/
 
@@ -15,19 +16,6 @@ private def get {ε α : Type} [Repr ε] (x : Except ε α) := IO.ofExcept (x.ma
 
 /-- These clients add functions and local data only. Reuse the standard headers and
 resolve each client declaration against the full scoped environment. -/
-private def memberHeaders (env : ProgramEnvironment) (base : ProgramSignatures) :
-    IO ProgramSignatures := do
-  let own := env.declarations.filter (·.id.moduleId.library == .main)
-  let state := (collector% Solcore.Frontend.collectProgramSignatures) env base.traits own
-    ((collector% Solcore.Frontend.ProgramSignatureBuildState.mk) [] [] [] [] [])
-  let errors := (collector% Solcore.Frontend.ProgramSignatureBuildState.errors) state
-  unless errors.isEmpty do throw (IO.userError (reprStr errors))
-  return {base with
-    functions := ((collector% Solcore.Frontend.ProgramSignatureBuildState.functions) state).map
-      (ProgramFunctionSignature.closeUnderSuperclasses base.traits) ++ base.functions
-    dataTypes := (collector% Solcore.Frontend.ProgramSignatureBuildState.dataTypes) state ++ base.dataTypes
-    contracts := (collector% Solcore.Frontend.ProgramSignatureBuildState.contracts) state ++ base.contracts}
-
 private def evidenceIds : TypedTraitResolution.Evidence → List Resolved.DeclarationId
   | .byAssumption _ => []
   | .byImpl _ impl es =>
@@ -50,7 +38,6 @@ structure Prefix where
   env : ProgramEnvironment
   signatures : ProgramSignatures
   cache : IO.Ref Bodies
-  strict : Bool
 
 /-- Follow native declaration references and complete selected dictionaries.
 The test never imports a SAIL definition into the native prefix. -/
@@ -99,7 +86,7 @@ private def reportError (label : String) (e : Contract.Error) : IO Unit := do
 private def project (std : StandardWorkspace.Standard) (base : Prefix) (test : Case) : IO Unit := do
   let text ← IO.FS.readFile test.path
   let loaded ← get (StandardWorkspace.load ⟨"main.sol", [⟨"main.sol", text⟩], []⟩ std)
-  let env := (loaded.withSourceProfile .fullSource).environment
+  let env ← get (FullSourceChecking.environment loaded)
   let some src := env.modules.find? (·.id.library == .main) | throw (IO.userError "missing main")
   let m ← match prepareModule src with
     | .ok m => pure m
@@ -116,8 +103,7 @@ private def project (std : StandardWorkspace.Standard) (base : Prefix) (test : C
     let c ← match Contract.surface m env d.origin.key with
       | .ok c => pure c
       | .error e => reportError test.label e; continue
-    let sig ← if base.strict then get (buildSourceProfileSignatures c.environment)
-      else memberHeaders c.environment base.signatures
+    let sig ← get (buildSourceProfileSignatures c.environment)
     let toName := fun key => (m.find? key).map fun row => moduleName src.id ++ "." ++ String.intercalate "." row.path
     emit (json% {kind:"scope", case:$(test.label), contract:$(String.intercalate "." d.path),
       runtime:$(toName runtime), publicMembers:$((m.publicMembers d.origin.key).map fun (k,_) => toName k),
@@ -175,11 +161,10 @@ def main (args : List String) : IO Unit := do
   let std ← IO.ofExcept ((StandardWorkspace.prepareStandard sources).mapError reprStr)
   let j ← IO.ofExcept (Json.parse (← IO.FS.readFile request))
   let tests ← IO.ofExcept (fromJson? (α := List MemberCheck.Case) j)
-  let env := {← IO.ofExcept ((buildProgramEnvironment std.files).mapError reprStr) with profile := .fullSource}
+  -- std's environment as the source commands check it: full-source, with the prelude's declarations.
+  let env ← IO.ofExcept (Frontend.SourcePrelude.prepareEnvironment
+    {← IO.ofExcept ((buildProgramEnvironment std.files).mapError reprStr) with profile := .fullSource})
   let (sigs, errors) := fullSourceSignatureReport env
-  unless errors.isEmpty do
-    if wordFixture then throw (IO.userError (reprStr errors))
-    IO.eprintln s!"Strict std header errors ({errors.length}). Comparing with the formable headers:"
-    for e in errors do IO.eprintln ("  " ++ ((reprStr e).splitOn "\n").headD "")
-  let base : MemberCheck.Prefix := ⟨env, sigs, ← IO.mkRef {}, errors.isEmpty⟩
+  unless errors.isEmpty do throw (IO.userError s!"std's strict headers: {reprStr errors}")
+  let base : MemberCheck.Prefix := ⟨env, sigs, ← IO.mkRef {}⟩
   for t in tests do MemberCheck.project std base t
