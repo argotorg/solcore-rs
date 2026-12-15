@@ -92,7 +92,7 @@ structure Case where
 
 private def reportError (label : String) (e : Contract.Error) : IO Unit := do
   let span := match e with
-    | .preparation (.mappingInitializer s) | .field (.wholeMapping s) | .inference s _ => some s
+    | .preparation (.mappingInitializer s) | .inference s _ => some s
     | _ => none
   emit (json% {kind:"error", case:$(label), error:$(reprStr e), span:$(span.map (fun s => [s.startByte,s.endByte]))})
 

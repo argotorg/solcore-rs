@@ -57,7 +57,14 @@ def main (args : List String) : IO Unit := do
       else IO.ofExcept (j.getObjValAs? Names "names")
     let inputs ← if mode == "runs" || mode == "runMany" then IO.ofExcept (j.getObjValAs? (List Invocation) "invocations")
       else List.singleton <$> IO.ofExcept (j.getObjValAs? Invocation "invocation")
-    let program := if profile == "sourcePrelude" then Prelude.program c else Program.ofChecked c
+    -- A full-source program calls a function value through the prelude's `invokable`
+    -- dictionaries, so it runs with their implementations and methods, as `Prelude.check`'s does.
+    let dictionaries := Prove.Load.SourcePrelude.fragment.program.signatures.implementations
+    let withDictionaries : CheckedProgram :=
+      { c with signatures := Prove.Load.SourcePrelude.withInheritedImplementations dictionaries c.signatures }
+    let program := if profile == "sourcePrelude" then Prelude.program c
+      else if profile == "fullSource" then Prelude.program withDictionaries
+      else Program.ofChecked c
     for i in inputs do
       emit (match execute program ns i with
         | .error why => unavailable "inputOrObservationRefusal" why

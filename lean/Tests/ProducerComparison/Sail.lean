@@ -26,7 +26,8 @@ end Sail
 def main (args : List String) : IO Unit := do
   let j ← IO.ofExcept (Json.parse (← (← IO.getStdin).readToEnd))
   let mode ← IO.ofExcept (j.getObjValAs? String "mode")
-  let profile := if (j.getObjValAs? String "nativeProfile").toOption == some "fullSource" then
+  -- `sourcePrelude` checks in the full-source profile too, with the prelude's declarations.
+  let profile := if (j.getObjValAs? String "nativeProfile").toOption ∈ [some "fullSource", some "sourcePrelude"] then
     Frontend.SourceProfile.fullSource else .compiler
   if mode == "observerTest" then return ← IO.ofExcept checkObserver
   let pre ← IO.ofExcept (readPrelude.mapError reprStr)
