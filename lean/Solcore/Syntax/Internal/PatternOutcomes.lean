@@ -562,7 +562,11 @@ end
 
 section
 -- leanmerge: from Solcore.Syntax.DeclarativeCorePatternCoreOutcomeLeafProperties
-/-! Deterministic ordinary outcomes of the three infallible selected leaves. -/
+/-!
+Deterministic ordinary outcomes of the wildcard, literal and Boolean leaves,
+and the unique output of the negative literal leaf.  All four are infallible
+once selected.
+-/
 
 set_option autoImplicit false
 
@@ -668,12 +672,29 @@ theorem booleanBinderPatternDeterministicOutcomeSpec :
   successOutputUnique := BooleanBinderPatternOrdinaryParses.output_unique
   successRejectDisjoint := BooleanBinderPatternRejects.disjointOrdinary
 
+/-- Negative-literal success has one output remainder. -/
+theorem NegativeLiteralPatternOrdinaryParses.output_unique
+    {input : Remainder} {left right : Syntax.Pattern}
+    {afterLeft afterRight : Remainder}
+    (leftParsed : NegativeLiteralPatternOrdinaryParses input left afterLeft)
+    (rightParsed :
+      NegativeLiteralPatternOrdinaryParses input right afterRight) :
+    afterLeft = afterRight := by
+  cases leftParsed with
+  | parsed _ leftMinus leftLiteral =>
+      cases rightParsed with
+      | parsed _ rightMinus rightLiteral =>
+          rcases leftMinus with ⟨_, rfl⟩
+          rcases rightMinus with ⟨_, rfl⟩
+          exact CoreLiteralOrdinaryParses.output_unique leftLiteral
+            rightLiteral
+
 end Solcore.Syntax.DeclarativeGrammar
 end
 
 section
 -- leanmerge: from Solcore.Syntax.DeclarativeCorePatternCoreOutcomeSelectionProperties
-/-! Unique selection of the seven ordered `patternCore` branches. -/
+/-! Unique selection of the eight ordered `patternCore` branches. -/
 
 set_option autoImplicit false
 
@@ -699,7 +720,8 @@ theorem PatternCoreBranchSelected.branch_unique
       | parenthesized rightAbsent _ _ _
       | dotConstructor rightAbsent _ _ _ _
       | comptime rightAbsent _ _ _ _ _
-      | qualified rightAbsent _ _ _ _ _ _ =>
+      | qualified rightAbsent _ _ _ _ _ _
+      | negativeLiteral rightAbsent _ _ _ _ _ _ _ =>
           exact False.elim (absent_conflicts_token rightAbsent leftMarker)
   | literal leftUnderscoreAbsent leftStarts =>
       cases rightSelected with
@@ -711,7 +733,8 @@ theorem PatternCoreBranchSelected.branch_unique
       | parenthesized _ rightAbsent _ _
       | dotConstructor _ rightAbsent _ _ _
       | comptime _ rightAbsent _ _ _ _
-      | qualified _ rightAbsent _ _ _ _ _ =>
+      | qualified _ rightAbsent _ _ _ _ _
+      | negativeLiteral _ rightAbsent _ _ _ _ _ _ =>
           exact False.elim (rightAbsent leftStarts)
   | boolean leftUnderscoreAbsent leftLiteralAbsent leftStarts =>
       cases rightSelected with
@@ -723,7 +746,8 @@ theorem PatternCoreBranchSelected.branch_unique
       | parenthesized _ _ rightAbsent _
       | dotConstructor _ _ rightAbsent _ _
       | comptime _ _ rightAbsent _ _ _
-      | qualified _ _ rightAbsent _ _ _ _ =>
+      | qualified _ _ rightAbsent _ _ _ _
+      | negativeLiteral _ _ rightAbsent _ _ _ _ _ =>
           exact False.elim (rightAbsent leftStarts)
   | parenthesized leftUnderscoreAbsent leftLiteralAbsent leftBooleanAbsent
         leftMarker =>
@@ -737,7 +761,8 @@ theorem PatternCoreBranchSelected.branch_unique
       | parenthesized => rfl
       | dotConstructor _ _ _ rightAbsent _
       | comptime _ _ _ rightAbsent _ _
-      | qualified _ _ _ rightAbsent _ _ _ =>
+      | qualified _ _ _ rightAbsent _ _ _
+      | negativeLiteral _ _ _ rightAbsent _ _ _ _ =>
           exact False.elim (absent_conflicts_token rightAbsent leftMarker)
   | dotConstructor leftUnderscoreAbsent leftLiteralAbsent leftBooleanAbsent
         leftParenAbsent leftMarker =>
@@ -753,7 +778,8 @@ theorem PatternCoreBranchSelected.branch_unique
             (absent_conflicts_token leftParenAbsent rightMarker)
       | dotConstructor => rfl
       | comptime _ _ _ _ rightAbsent _
-      | qualified _ _ _ _ rightAbsent _ _ =>
+      | qualified _ _ _ _ rightAbsent _ _
+      | negativeLiteral _ _ _ _ rightAbsent _ _ _ =>
           exact False.elim (absent_conflicts_token rightAbsent leftMarker)
   | comptime leftUnderscoreAbsent leftLiteralAbsent leftBooleanAbsent
         leftParenAbsent leftDotAbsent leftMarker =>
@@ -770,7 +796,8 @@ theorem PatternCoreBranchSelected.branch_unique
       | dotConstructor _ _ _ _ rightMarker =>
           exact False.elim (absent_conflicts_token leftDotAbsent rightMarker)
       | comptime => rfl
-      | qualified _ _ _ _ _ rightAbsent _ =>
+      | qualified _ _ _ _ _ rightAbsent _
+      | negativeLiteral _ _ _ _ _ rightAbsent _ _ =>
           exact False.elim (absent_conflicts_token rightAbsent leftMarker)
   | qualified leftUnderscoreAbsent leftLiteralAbsent leftBooleanAbsent
         leftParenAbsent leftDotAbsent leftComptimeAbsent leftMarker =>
@@ -790,6 +817,29 @@ theorem PatternCoreBranchSelected.branch_unique
           exact False.elim
             (absent_conflicts_token leftComptimeAbsent rightMarker)
       | qualified => rfl
+      | negativeLiteral _ _ _ _ _ _ rightAbsent _ =>
+          exact False.elim (rightAbsent ⟨_, _, leftMarker⟩)
+  | negativeLiteral leftUnderscoreAbsent leftLiteralAbsent leftBooleanAbsent
+        leftParenAbsent leftDotAbsent leftComptimeAbsent leftIdentifierAbsent
+        _ =>
+      cases rightSelected with
+      | wildcard rightMarker =>
+          exact False.elim
+            (absent_conflicts_token leftUnderscoreAbsent rightMarker)
+      | literal _ rightStarts => exact False.elim (leftLiteralAbsent rightStarts)
+      | boolean _ _ rightStarts =>
+          exact False.elim (leftBooleanAbsent rightStarts)
+      | parenthesized _ _ _ rightMarker =>
+          exact False.elim
+            (absent_conflicts_token leftParenAbsent rightMarker)
+      | dotConstructor _ _ _ _ rightMarker =>
+          exact False.elim (absent_conflicts_token leftDotAbsent rightMarker)
+      | comptime _ _ _ _ _ rightMarker =>
+          exact False.elim
+            (absent_conflicts_token leftComptimeAbsent rightMarker)
+      | qualified _ _ _ _ _ _ rightMarker =>
+          exact False.elim (leftIdentifierAbsent ⟨_, _, rightMarker⟩)
+      | negativeLiteral => rfl
 
 /-- Every ordinary success retains its exact branch selection. -/
 theorem PatternCoreOrdinaryParses.exists_branch_selected
@@ -811,7 +861,7 @@ theorem PatternCoreFinalRejects.disjointSelected
   rintro ⟨branch, selected⟩
   cases rejection with
   | final underscoreAbsent literalAbsent booleanAbsent leftParenAbsent
-        dotAbsent comptimeAbsent identifierAbsent =>
+        dotAbsent comptimeAbsent identifierAbsent negativeLiteralAbsent =>
       cases selected with
       | wildcard marker => exact absent_conflicts_token underscoreAbsent marker
       | literal _ starts => exact literalAbsent starts
@@ -824,6 +874,8 @@ theorem PatternCoreFinalRejects.disjointSelected
           exact absent_conflicts_token comptimeAbsent marker
       | qualified _ _ _ _ _ _ marker =>
           exact identifierAbsent ⟨_, _, marker⟩
+      | negativeLiteral _ _ _ _ _ _ _ starts =>
+          exact negativeLiteralAbsent starts
 
 end Solcore.Syntax.DeclarativeGrammar
 end
@@ -883,6 +935,9 @@ theorem PatternCoreBranchOrdinaryParses.output_unique
       cases rightParsed with
       | qualified right =>
           exact qualifiedOutcomes.successOutputUnique left right
+  | negativeLiteral left =>
+      cases rightParsed with
+      | negativeLiteral right => exact left.output_unique right
 
 /-- Ordered Core-pattern success has functional output. -/
 theorem PatternCoreOrdinaryParses.output_unique
@@ -1088,6 +1143,27 @@ theorem BooleanBinderPatternOrdinaryParses.value_unique
           subst nameEq
           rfl
 
+/-- The `-` and literal tokens fix the negative literal pattern's payload
+and source span. -/
+theorem NegativeLiteralPatternOrdinaryParses.value_unique
+    {input : Remainder} {left right : Syntax.Pattern}
+    {afterLeft afterRight : Remainder}
+    (leftParsed : NegativeLiteralPatternOrdinaryParses input left afterLeft)
+    (rightParsed :
+      NegativeLiteralPatternOrdinaryParses input right afterRight) :
+    left = right := by
+  cases leftParsed with
+  | parsed leftSpan leftMinus leftLiteral =>
+      cases rightParsed with
+      | parsed rightSpan rightMinus rightLiteral =>
+          have spanEq := leftMinus.span_unique rightMinus
+          subst spanEq
+          rcases leftMinus with ⟨_, rfl⟩
+          rcases rightMinus with ⟨_, rfl⟩
+          have literalEq := patternLiteral_value_unique leftLiteral rightLiteral
+          subst literalEq
+          rfl
+
 /-- Boolean-first pattern names fix their exact identifier value. -/
 theorem PatternNameOrdinaryParses.value_unique
     {input : Remainder} {left right : Syntax.Identifier}
@@ -1211,6 +1287,10 @@ theorem PatternCoreOrdinaryParses.value_unique
           | qualified leftLeaf =>
               cases rightBranch with
               | qualified rightLeaf => exact qualifiedUnique leftLeaf rightLeaf
+          | negativeLiteral leftLeaf =>
+              cases rightBranch with
+              | negativeLiteral rightLeaf =>
+                  exact leftLeaf.value_unique rightLeaf
 
 end Solcore.Syntax.DeclarativeGrammar
 end

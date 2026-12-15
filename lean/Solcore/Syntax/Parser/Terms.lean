@@ -641,6 +641,15 @@ set_option autoImplicit false
 
 namespace Solcore.Syntax.Parser
 
+/-- Whether the current token is `-` and the next one is a decimal or
+hexadecimal literal. -/
+def isNegativeLiteral (state : State) : Bool :=
+  isSymbol state .minus &&
+    match state.peekOffsetKind? 1 with
+    | some (.decimalLiteral _)
+    | some (.hexadecimalLiteral _) => true
+    | _ => false
+
 namespace PatternInternals
 
 /-- Parse the canonical wildcard pattern leaf. -/
@@ -665,6 +674,17 @@ def booleanBinderPattern : Parser Pattern := do
   pure {
     span := name.span
     value := .binder name
+  }
+
+/-- Parse `-` and the literal after it as one literal pattern whose spelling
+starts with `-`; the pattern covers both tokens. -/
+def negativeLiteralPattern : Parser Pattern := do
+  let minus ← symbol .minus .pattern
+  let literal ← coreLiteral
+  let span := SourceSpan.cover minus.span literal.span
+  pure {
+    span
+    value := .literal { span, value := literal.value.negated }
   }
 
 end PatternInternals
@@ -859,6 +879,8 @@ def patternCore (nested : Parser Pattern)
   else if isContextual state .comptime then
     PatternInternals.comptimePattern expression state
   else if isIdentifier state then PatternInternals.qualifiedPattern nested state
+  else if isNegativeLiteral state then
+    PatternInternals.negativeLiteralPattern state
   else rejectAt state { head := .pattern, tail := [] } .pattern
 
 end PatternInternals
@@ -917,7 +939,7 @@ def startsPattern (state : State) : Bool :=
   isSymbol state .underscore || isCoreLiteral state ||
     isBooleanValue state || isSymbol state .leftParen ||
     isSymbol state .dot || isContextual state .comptime ||
-    isIdentifier state
+    isIdentifier state || isNegativeLiteral state
 
 end Solcore.Syntax.Parser
 end

@@ -372,6 +372,10 @@ def addFragment (namespaceName : Name) (fragment : Fragment) (base : Option Load
     | .module m => pure (mkApp (mkConst ``IdScope.module)
         (if m == library.module then mkConst moduleName else moduleExpr m))
     | .declarations ds => pure (mkApp (mkConst ``IdScope.declarations) (← term ds))
+    | .modules ms stride => pure (mkApp2 (mkConst ``IdScope.modules)
+        (listExpr (mkConst ``Workspace.ModuleId) (ms.toArray.map fun m =>
+          if m == library.module then mkConst moduleName else moduleExpr m))
+        (mkRawNatLit stride))
   addData scope (mkConst ``IdScope) scopeTerm
   -- The catalog's entries.
   for (name, signature) in library.dataTypes do

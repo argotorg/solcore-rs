@@ -221,3 +221,9 @@ lean_lib SolcoreSource where
   roots := #[`SolcoreSource.Std]
   needs := #[standardSources, standardManifest]
   plugins := #[sourceChecker]
+
+-- std checked alone. It reads std only through `SolcoreSource.Std`, so a std that `SolcoreSource.Std`
+-- reads to the same module file, from either root, is not checked again.
+lean_lib SolcoreSourceChecked where
+  roots := #[`SolcoreSource.Checked]
+  plugins := #[sourceChecker]

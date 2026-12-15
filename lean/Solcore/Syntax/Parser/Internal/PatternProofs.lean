@@ -101,6 +101,71 @@ theorem booleanPatternStartsAt_of_isBooleanValue_eq_true {input : State}
     exact Or.inr ⟨token.span,
       (keyword_success_exactTokenParses .falseKw .pattern parsed).1⟩
 
+/-- The negative-literal guard answers true exactly at a `-` token with a
+decimal or hexadecimal literal token right after it. -/
+theorem isNegativeLiteral_eq_true_iff {input : State} :
+    isNegativeLiteral input = true ↔
+      DeclarativeGrammar.NegativeLiteralPatternStartsAt
+        input.declarativeRemainder := by
+  unfold isNegativeLiteral
+  rw [Bool.and_eq_true_iff]
+  constructor
+  · rintro ⟨minusPresent, literalPresent⟩
+    refine ⟨symbolTokenAt_of_isSymbol_eq_true .minus minusPresent, ?_⟩
+    unfold State.peekOffsetKind? at literalPresent
+    cases found : input.peekOffset? 1 with
+    | none => simp [found] at literalPresent
+    | some token =>
+        rcases token with ⟨span, kind⟩
+        cases kind <;> simp only [found, Option.map_some] at literalPresent
+        all_goals try { contradiction }
+        case decimalLiteral spelling =>
+          exact Or.inl ⟨span, spelling,
+            State.cursor_add_lt_endIndex_of_peekOffset?_eq_some found,
+            State.getElem?_eq_some_of_peekOffset?_eq_some found⟩
+        case hexadecimalLiteral spelling =>
+          exact Or.inr ⟨span, spelling,
+            State.cursor_add_lt_endIndex_of_peekOffset?_eq_some found,
+            State.getElem?_eq_some_of_peekOffset?_eq_some found⟩
+  · rintro ⟨⟨minusSpan, minusAt⟩, literalAt⟩
+    constructor
+    · change DeclarativeGrammar.TokenAt input.tokens input.window.endIndex
+        input.cursor { span := minusSpan, value := .symbol .minus } at minusAt
+      unfold isSymbol State.peekKind? State.peek?
+      simp only [minusAt.1, ↓reduceIte, minusAt.2, Option.map_some]
+      rfl
+    · unfold State.peekOffsetKind? State.peekOffset?
+      rcases literalAt with ⟨span, spelling, inside, atNext⟩ |
+        ⟨span, spelling, inside, atNext⟩
+      · change input.cursor + 1 < input.window.endIndex at inside
+        change input.tokens[input.cursor + 1]? = some {
+          span
+          value := .decimalLiteral spelling
+        } at atNext
+        simp only [inside, ↓reduceIte, atNext, Option.map_some]
+      · change input.cursor + 1 < input.window.endIndex at inside
+        change input.tokens[input.cursor + 1]? = some {
+          span
+          value := .hexadecimalLiteral spelling
+        } at atNext
+        simp only [inside, ↓reduceIte, atNext, Option.map_some]
+
+/-- A positive negative-literal guard exposes the `-` and literal tokens. -/
+theorem negativeLiteralPatternStartsAt_of_isNegativeLiteral_eq_true
+    {input : State} (present : isNegativeLiteral input = true) :
+    DeclarativeGrammar.NegativeLiteralPatternStartsAt
+      input.declarativeRemainder :=
+  isNegativeLiteral_eq_true_iff.mp present
+
+/-- A false negative-literal guard excludes the declarative starter. -/
+theorem not_negativeLiteralPatternStartsAt_of_isNegativeLiteral_eq_false
+    {input : State} (absent : isNegativeLiteral input = false) :
+    ¬ DeclarativeGrammar.NegativeLiteralPatternStartsAt
+      input.declarativeRemainder := by
+  intro starts
+  rw [isNegativeLiteral_eq_true_iff.mpr starts] at absent
+  contradiction
+
 /-- A positive contextual guard exposes its exact identifier token. -/
 theorem contextualTokenAt_of_isContextual_eq_true
     (value : ContextualKeyword) {input : State}
@@ -284,6 +349,100 @@ theorem booleanBinderPattern_startsAtCurrentTokenOnSuccess :
     booleanIdentifier_startsAtCurrentTokenOnSuccess
   intro name input value final parsed
   cases parsed
+  rfl
+
+/-- A negative literal pattern and its literal keep one source-valid range
+from the `-` through the literal. -/
+theorem negativeLiteralPattern_validFor
+    (expressionValid : SourceFile → Expr → Prop) :
+    negativeLiteralPattern.ValidFor (Pattern.ValidFor expressionValid) := by
+  intro input inputValid
+  have weak : negativeLiteralPattern.ValidFor (fun _ _ => True) := by
+    unfold negativeLiteralPattern
+    apply Parser.bind_validFor (symbol_validFor .minus .pattern)
+    intro minus
+    apply Parser.bind_validFor coreLiteral_validFor
+    intro literal
+    exact Parser.pure_validFor _ (fun _ _ => True) (fun _ => trivial)
+  have weakReply := weak input inputValid
+  cases parsed : negativeLiteralPattern input with
+  | invariant error => trivial
+  | reject failure rejected =>
+      rw [parsed] at weakReply
+      exact weakReply
+  | ok result final =>
+      rw [parsed] at weakReply
+      have stages := parsed
+      unfold negativeLiteralPattern at stages
+      rcases patternBind_ok_components stages with
+        ⟨minus, afterMinus, minusResult, rest⟩
+      rcases patternBind_ok_components rest with
+        ⟨literal, afterLiteral, literalResult, finished⟩
+      have minusReply := symbol_validFor .minus .pattern input inputValid
+      rw [minusResult] at minusReply
+      have literalReply := coreLiteral_validFor afterMinus minusReply.2.1
+      rw [literalResult] at literalReply
+      have minusSpanValid : minus.span.ValidFor input.file := by
+        simpa only [Located.ValidFor] using minusReply.1
+      have literalSpanValid : literal.span.ValidFor input.file := by
+        simpa only [Located.ValidFor, minusReply.2.2] using literalReply.1
+      have minusShape := symbol_ok_state_shape .minus .pattern minusResult
+      have minusAdvanced : input.advance? = some (minus, afterMinus) := by
+        unfold State.advance?
+        rw [minusShape.1, minusShape.2]
+        rfl
+      rcases coreLiteral_startsAtCurrentTokenOnSuccess afterMinus literal
+          afterLiteral literalResult with ⟨literalToken, literalFound, literalStart⟩
+      have minusBeforeLiteral :=
+        inputValid.consumed_end_le_peek_start_after_advance minusAdvanced
+          literalFound
+      have ordered : minus.span.startByte ≤ literal.span.endByte :=
+        Nat.le_trans minusSpanValid.2.1 (Nat.le_trans
+          (by simpa [literalStart] using minusBeforeLiteral)
+          literalSpanValid.2.1)
+      have coverValid :=
+        SourceSpan.cover_validFor minusSpanValid literalSpanValid ordered
+      cases finished
+      exact ⟨Pattern.ValidFor.literal coverValid coverValid,
+        weakReply.2.1, weakReply.2.2⟩
+
+/-- Negative literal patterns preserve every ordinary token window. -/
+theorem negativeLiteralPattern_preservesTokenWindow :
+    Parser.PreservesTokenWindow negativeLiteralPattern := by
+  unfold negativeLiteralPattern
+  apply Parser.bind_preservesTokenWindow
+    (symbol_preservesTokenWindow .minus .pattern)
+  intro minus
+  apply Parser.bind_preservesTokenWindow coreLiteral_preservesTokenWindow
+  intro literal
+  exact Parser.pure_preservesTokenWindow _
+
+theorem negativeLiteralPattern_preservesTokensOnSuccess :
+    Parser.PreservesTokensOnSuccess negativeLiteralPattern :=
+  negativeLiteralPattern_preservesTokenWindow.preservesTokensOnSuccess
+
+/-- Negative-literal parsing never rewinds the cursor. -/
+theorem negativeLiteralPattern_cursorMonotoneOnSuccess :
+    Parser.CursorMonotoneOnSuccess negativeLiteralPattern := by
+  unfold negativeLiteralPattern
+  apply Parser.bind_cursorMonotoneOnSuccess
+    (symbol_cursorMonotoneOnSuccess .minus .pattern)
+  intro minus
+  apply Parser.bind_cursorMonotoneOnSuccess
+    coreLiteral_cursorMonotoneOnSuccess
+  intro literal
+  exact Parser.pure_cursorMonotoneOnSuccess _
+
+/-- A negative literal pattern starts at its `-` token. -/
+theorem negativeLiteralPattern_startsAtCurrentTokenOnSuccess :
+    Parser.StartsAtCurrentTokenOnSuccess negativeLiteralPattern (·.span) := by
+  unfold negativeLiteralPattern
+  apply Parser.bind_startsAtCurrentTokenOnSuccess_of_first
+    (symbol_startsAtCurrentTokenOnSuccess .minus .pattern)
+  intro minus input value final parsed
+  rcases patternBind_ok_components parsed with
+    ⟨literal, afterLiteral, _literalResult, finished⟩
+  cases finished
   rfl
 
 /-- Pattern names preserve their ordinary or Boolean builtin range. -/
@@ -1663,8 +1822,11 @@ theorem patternCore_validFor (nested : Parser Pattern)
             · split
               · exact qualifiedPattern_validFor nested expressionValid
                   nestedValid nestedPreserves input inputValid
-              · unfold rejectAt Reply.ValidFor
-                exact ⟨inputValid.currentSpan_validFor, inputValid, rfl⟩
+              · split
+                · exact negativeLiteralPattern_validFor expressionValid
+                    input inputValid
+                · unfold rejectAt Reply.ValidFor
+                  exact ⟨inputValid.currentSpan_validFor, inputValid, rfl⟩
 
 /-- Non-recovering pattern dispatch preserves every ordinary token window. -/
 theorem patternCore_preservesTokenWindow (nested : Parser Pattern)
@@ -1692,7 +1854,9 @@ theorem patternCore_preservesTokenWindow (nested : Parser Pattern)
             · split
               · exact qualifiedPattern_preservesTokenWindow nested
                   nestedPreserves input
-              · exact rejectAt_preservesTokenWindow input _ _
+              · split
+                · exact negativeLiteralPattern_preservesTokenWindow input
+                · exact rejectAt_preservesTokenWindow input _ _
 
 /-- Non-recovering pattern success preserves the immutable token carrier. -/
 theorem patternCore_preservesTokensOnSuccess (nested : Parser Pattern)
@@ -1721,8 +1885,11 @@ theorem patternCore_preservesTokensOnSuccess (nested : Parser Pattern)
             · split at parsed
               · exact qualifiedPattern_preservesTokensOnSuccess nested
                   nestedPreserves input pattern next parsed
-              · unfold rejectAt at parsed
-                contradiction
+              · split at parsed
+                · exact negativeLiteralPattern_preservesTokensOnSuccess
+                    input pattern next parsed
+                · unfold rejectAt at parsed
+                  contradiction
 
 /-- Non-recovering pattern dispatch never rewinds the parser cursor. -/
 theorem patternCore_cursorMonotoneOnSuccess (nested : Parser Pattern)
@@ -1751,8 +1918,11 @@ theorem patternCore_cursorMonotoneOnSuccess (nested : Parser Pattern)
             · split at parsed
               · exact qualifiedPattern_cursorMonotoneOnSuccess nested
                   input pattern next parsed
-              · unfold rejectAt at parsed
-                contradiction
+              · split at parsed
+                · exact negativeLiteralPattern_cursorMonotoneOnSuccess
+                    input pattern next parsed
+                · unfold rejectAt at parsed
+                  contradiction
 
 /-- Non-recovering pattern success starts at the selected leading token. -/
 theorem patternCore_startsAtCurrentTokenOnSuccess
@@ -1782,8 +1952,11 @@ theorem patternCore_startsAtCurrentTokenOnSuccess
             · split at parsed
               · exact qualifiedPattern_startsAtCurrentTokenOnSuccess nested
                   input pattern next parsed
-              · unfold rejectAt at parsed
-                contradiction
+              · split at parsed
+                · exact negativeLiteralPattern_startsAtCurrentTokenOnSuccess
+                    input pattern next parsed
+                · unfold rejectAt at parsed
+                  contradiction
 
 /-- Finishing pattern recovery retains one source-valid error range. -/
 theorem finishRecoveredPattern_validFor
@@ -2242,6 +2415,36 @@ theorem booleanBinderPattern_ne_invariant (input : State)
     (error : ParserInvariantError) :
     booleanBinderPattern input ≠ .invariant error :=
   booleanBinderPattern_ordinary.ne_invariant input error
+
+theorem negativeLiteralPattern_ordinary :
+    Parser.Ordinary negativeLiteralPattern := by
+  intro input
+  rcases (symbol_ordinary .minus .pattern) input with
+    ⟨minus, afterMinus, minusResult⟩ | ⟨failure, rejected, minusResult⟩
+  · rcases coreLiteral_ordinary afterMinus with
+      ⟨literal, next, literalResult⟩ | ⟨failure, rejected, literalResult⟩
+    · exact Or.inl ⟨{
+          span := SourceSpan.cover minus.span literal.span
+          value := .literal {
+            span := SourceSpan.cover minus.span literal.span
+            value := literal.value.negated
+          }
+        }, next, by
+          simp only [negativeLiteralPattern, bind, minusResult, literalResult,
+            pure]⟩
+    · exact Or.inr ⟨failure, rejected, by
+        simp only [negativeLiteralPattern, bind, minusResult, literalResult]⟩
+  · exact Or.inr ⟨failure, rejected, by
+      simp only [negativeLiteralPattern, bind, minusResult]⟩
+
+theorem negativeLiteralPattern_invariantFreeOnValid :
+    Parser.InvariantFreeOnValid negativeLiteralPattern :=
+  negativeLiteralPattern_ordinary.invariantFreeOnValid
+
+theorem negativeLiteralPattern_ne_invariant (input : State)
+    (error : ParserInvariantError) :
+    negativeLiteralPattern input ≠ .invariant error :=
+  negativeLiteralPattern_ordinary.ne_invariant input error
 
 theorem patternName_ordinary : Parser.Ordinary patternName := by
   intro input
@@ -3001,7 +3204,9 @@ theorem patternCore_ordinary_of_elementFuel
             · split
               · exact qualifiedPattern_ordinary_of_elementFuel nested nestedFuel
                   nestedContract input inputValid nestedAdequate
-              · exact Or.inr ⟨_, input, rfl⟩
+              · split
+                · exact negativeLiteralPattern_ordinary input
+                · exact Or.inr ⟨_, input, rfl⟩
 
 theorem patternCore_ne_invariant_of_elementFuel
     (nested : Parser Pattern) (expression : Parser Expr)
@@ -3075,6 +3280,19 @@ theorem booleanBinderPattern_cursor_lt_onSuccess
   unfold booleanBinderPattern at parsed
   apply bind_cursor_lt_of_first booleanIdentifier_cursor_lt_onSuccess
     (fun name => Parser.pure_cursorMonotoneOnSuccess _) parsed
+
+theorem negativeLiteralPattern_cursor_lt_onSuccess
+    {input final : State} {value : Pattern}
+    (parsed : negativeLiteralPattern input = .ok value final) :
+    input.cursor < final.cursor := by
+  unfold negativeLiteralPattern at parsed
+  apply bind_cursor_lt_of_first
+    (fun result => acceptToken_cursor_lt_onSuccess (.symbol .minus)
+      .pattern (· == .symbol .minus) result)
+    (fun minus => Parser.bind_cursorMonotoneOnSuccess
+      coreLiteral_cursorMonotoneOnSuccess
+      (fun literal => Parser.pure_cursorMonotoneOnSuccess _))
+    parsed
 
 theorem parenthesizedPattern_cursor_lt_onSuccess
     (nested : Parser Pattern)
@@ -3224,7 +3442,9 @@ theorem patternCore_cursor_lt_onSuccess
                 expressionMonotone parsed
             · split at parsed
               · exact qualifiedPattern_cursor_lt_onSuccess nested parsed
-              · simp [rejectAt] at parsed
+              · split at parsed
+                · exact negativeLiteralPattern_cursor_lt_onSuccess parsed
+                · simp [rejectAt] at parsed
 
 end Solcore.Syntax.Parser.PatternInternals
 

@@ -104,64 +104,10 @@ READER_REFUSALS = {
 }
 
 
-def assignment_by_store(graph):
-    """The native side calls `CanStore.store` for an assignment through a storage reference, with a
-    CanStore and a CanWrite requirement; the writer calls `CanWrite.write` with the CanWrite one.
-    Returns the native graph rewritten to the writer's call, without those CanStore requirements,
-    or None when the graph has no such call."""
-    graph = deepcopy(graph)
-    ledger = graph["requirements"]
-    def trait(ref):
-        entry, = [e for e in ledger if e["id"] == ref]
-        return entry["predicate"]["trait"]["declaration"]["id"]["declaration"]
-    dropped = []
-    for node in graph["nodes"]:
-        p = payload(node)
-        call = p.get("form", {}).get("methodCall") if isinstance(p.get("form"), dict) else None
-        if call and call["trait"] == {"declaration": "std:std.CanStore"} and call["method"] == "store":
-            store, write = p["requirements"]
-            assert (trait(store), trait(write)) == ("std:std.CanStore", "std:std.CanWrite"), p
-            call["trait"], call["method"] = {"declaration": "std:std.CanWrite"}, "write"
-            p["requirements"] = [write]
-            dropped.append(store)
-    if not dropped:
-        return None
-    renumber = {}
-    kept = []
-    for entry in ledger:
-        if entry["id"] in dropped:
-            continue
-        renumber[entry["id"]["index"]] = len(kept)
-        entry["id"] = {"index": len(kept)}
-        kept.append(entry)
-    graph["requirements"] = kept
-    def renumbered(x):
-        if isinstance(x, list):
-            return [renumbered(v) for v in x]
-        if not isinstance(x, dict):
-            return x
-        out = {}
-        for k, v in x.items():
-            if k == "requirements" and isinstance(v, list):
-                out[k] = [{"index": renumber[r["index"]]} for r in v]
-            elif k == "requirement" and isinstance(v, dict) and set(v) == {"index"}:
-                out[k] = {"index": renumber[v["index"]]}
-            else:
-                out[k] = renumbered(v)
-        return out
-    graph["nodes"] = renumbered(graph["nodes"])
-    return graph
-
-
-STORE_AS_WRITE = "assignment: CanStore.store natively, CanWrite.write in SAIL"
-
-
 def known_body_difference(case, contract, name, diff, native, sail, ai, bi):
     """Classify measured differences. An unrelated form or ledger path fails the comparison."""
     suffix = name.split(contract + ".", 1)[1]
     written = canonical(sail, bi, "sail", normalize=True)
-    if assignment_by_store(canonical(native, ai, "native", normalize=True)) == written:
-        return STORE_AS_WRITE
     if suffix.endswith("copy_arguments_for_constructor") and case in (
             "copy-binding", "scoped", "ctor-args", "single-init"):
         def bindings(row):
@@ -206,8 +152,6 @@ def known_body_difference(case, contract, name, diff, native, sail, ai, bi):
                 grouped = translate(left, {}, "native", occurrences=numbering)
                 if grouped == written:
                     return "parentheses around Num.maxVal()"
-                if assignment_by_store(grouped) == written:
-                    return "parentheses around Num.maxVal(); " + STORE_AS_WRITE
     if case in ("erc20", "public") and suffix == "mint" and diff["class"] == "requirements":
         left = canonical(native, ai, "native", normalize=True)
         right = canonical(sail, bi, "sail", normalize=True)
@@ -287,7 +231,8 @@ def results(tmp, native, strict=False):
                 expected = {"missing": ("noMatchingOverload", "missing"),
                             "constructor-capture": ("unknownVariable", "argument"),
                             "mapping-alias": ("mappingInitializer", "entries"),
-                            "whole-mapping": ("wholeMapping", "entries")}[name]
+                            # Inference refuses the member that writes the mapping as a whole.
+                            "whole-mapping": ("noTraitImplementation", "function bad() { entries = entries; }")}[name]
                 s, t = e["span"]
                 assert expected[0] in e["error"] and path.read_bytes()[s:t].decode() == expected[1], e
             pin = " (the writer refuses it with SC0238)" if name in ("private-main", "public-main") else ""

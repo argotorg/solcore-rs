@@ -172,7 +172,7 @@ def sourceCheckRows (j : Json) : IO Unit := do
           let name := t.value.name.value ++ "." ++ sig.name.value
           emit (json% {kind:"signature", entry:$(moduleName d.id.moduleId ++ "." ++ name),
             name:$(name), file:$(m.span.source.path), status:"checkRejected", phase:"beforeInference",
-            diagnostics:$(errors.map diagnosticJson), isolatedFlow:[], uncheckedPlaces:[], reason:""})
+            diagnostics:$(errors.map diagnosticJson), isolatedFlow:[], reason:""})
     for f in written d marks do
       let head := heads.find? (·.source.span == f.span)
       let ctx := match head with
@@ -209,9 +209,6 @@ def sourceCheckRows (j : Json) : IO Unit := do
         | .ok _ => return ("checkAccepted", [], "", "checkedBody")
       let extra := if coverage == "written" || diagnostics.any (·.code == "SC0251") then
           independentFlow ctx f a else []
-      let places := if coverage == "written" && !writtenPlaces.isEmpty then
-          (WholeMapping.declaredWrites ctx a (WholeMapping.rootsFor ctx f fields)).filterMap (fun (lhs, ty) =>
-            if ty.isSome then none else some #[lhs.startByte, lhs.endByte]) else []
       let owner : String := match d.source.value with
         | .contract c => moduleName d.id.moduleId ++ "." ++ c.value.name.value
         | .impl _ => idKey d.id
@@ -220,6 +217,6 @@ def sourceCheckRows (j : Json) : IO Unit := do
         owner:$(idKey d.id), start:$(f.span.startByte), stop:$(f.span.endByte),
         status:$(status), diagnostics:$(diagnostics.map diagnosticJson),
         phase:$(coverage), unchangedAssemblyBlocks:$(assemblyCount), closedAssemblyBlocks:$(closedCount),
-        uncheckedPlaces:$(places), isolatedFlow:$(extra.map diagnosticJson), reason:$(reason)})
+        isolatedFlow:$(extra.map diagnosticJson), reason:$(reason)})
 
 end Comparison

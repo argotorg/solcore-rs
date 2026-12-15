@@ -26,8 +26,9 @@ private def ownProgram (program : Program) (imported : Std.HashSet Name) : Progr
     functions := program.functions.filter (own ·.body.owner)
     methods := program.methods.filter (own ·.id.implementation) }
 
-/-- Preserve the new declarations, their order and the native checker's pinned method
-recipes. The prefix supplies the identities and spellings already in the loaded program. -/
+/-- Preserve the new declarations and their order. A published method takes its header evidence
+from the caller's, as a SAIL reading's does (`.primarySuffix`). The prefix supplies the
+identities and spellings already in the loaded program. -/
 def Fragment.ofChecked (info : FragmentInfo) (checked : CheckedProgram)
     (prefixEntries : Array NamedEntries := #[]) : Except String Fragment := do
   let mut importedIds := {}
@@ -51,7 +52,7 @@ def Fragment.ofChecked (info : FragmentInfo) (checked : CheckedProgram)
     positions := positions.insert name canonical.positions
   for (name, m) in entries.methods do
     let canonical ← prepare name m.body
-    methods := methods.push { m with body := canonical.body }
+    methods := methods.push { m with body := canonical.body, headerRecipe := .primarySuffix }
     positions := positions.insert name canonical.positions
   return { f with positions, program := { f.program with
     functions := definitions.toList, methods := methods.toList } }

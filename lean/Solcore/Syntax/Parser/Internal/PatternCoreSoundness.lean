@@ -331,7 +331,10 @@ theorem patternCore_reflectsDiagnosticFreeOnSuccess
             · split at result
               · exact qualifiedPattern_reflectsDiagnosticFreeOnSuccess
                   nested nestedReflects input value next result diagnosticFree
-              · simp [rejectAt] at result
+              · split at result
+                · exact negativeLiteralPattern_reflectsDiagnosticFreeOnSuccess
+                    input value next result diagnosticFree
+                · simp [rejectAt] at result
 
 /--
 Every diagnostic-free Core dispatcher success follows its exact independent
@@ -418,7 +421,15 @@ theorem patternCore_success_sound
                       fallback argumentsRejectionSound nestedReflects
                         nestedSound nestedShape diagnosticFree result)
               next identifierAbsent =>
-                simp [rejectAt] at result
+                have noIdentifier := identifierAbsentAt_of_isIdentifier_eq_false
+                  (Bool.eq_false_iff.mpr identifierAbsent)
+                split at result
+                next negativeLiteralPresent =>
+                  exact .negativeLiteral noUnderscore noLiteral noBoolean
+                    noLeftParen noDot noComptime noIdentifier
+                      (negativeLiteralPattern_success_sound result)
+                next negativeLiteralAbsent =>
+                  simp [rejectAt] at result
 
 end Solcore.Syntax.Parser.PatternInternals
 end

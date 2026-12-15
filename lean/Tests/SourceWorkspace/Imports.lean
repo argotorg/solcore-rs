@@ -1,4 +1,4 @@
-import Sol.Std
+import SolcoreSource.Std
 
 open Lean Elab Command Solcore Solcore.Frontend StandardWorkspace
 

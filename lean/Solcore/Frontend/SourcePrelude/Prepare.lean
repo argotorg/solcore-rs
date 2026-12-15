@@ -7,8 +7,10 @@ open SourceInference TypeSystem
 
 structure Sites where
   scopedCalls : Bool := false
-  typeParameters : List String := []
   lambdas : Callable.LambdaShapes := []
+  /-- The callable shape of a lambda's written parameter and result types. -/
+  lambdaShape : Syntax.DelimitedList Syntax.LambdaParameter → Option Syntax.TypeExpr → Callable.Shape :=
+    fun _ _ => .unknown
   literals : List (String × String) := []
   applications : List (Syntax.SourceSpan × Nat) := []
 
@@ -58,7 +60,7 @@ private def expression (generic : List String) : Nat → Syntax.Expr → M Synta
       | .literal ⟨_, .string s⟩ => literal e.span s
       | .dotConstructor d name args => pure (.dotConstructor d name (← args.mapM (elements sub)))
       | .lambda key ps ty body =>
-        modify fun s => {s with lambdas := (e.span,Callable.writtenLambda s.typeParameters ps ty) :: s.lambdas}
+        modify fun s => {s with lambdas := (e.span, s.lambdaShape ps ty) :: s.lambdas}
         let shadowed := ps.elements.filterMap fun p => match p.value with
           | .typed _ name _ | .inferred name => some name.value
           | .error => none
@@ -128,13 +130,14 @@ end
 
 /-- Prepare the current body. Contextual holes do not consume any source local
 number and do not become inputs of the finished body. -/
-def body (fuel : Nat) (signatures : ProgramSignatures) (f : ProgramFunctionSignature) : List Syntax.Statement × Sites := Id.run do
+def body (fuel : Nat) (signatures : ProgramSignatures) (aliases : Callable.Aliases)
+    (f : ProgramFunctionSignature) : List Syntax.Statement × Sites := Id.run do
   let trait := signatures.traits.find? fun t => isBuiltinSumModule t.id.moduleId && t.name == "invokable"
   let scopedCalls := trait.any fun t => f.scheme.predicates.any (·.trait == .declaration t.id) ||
     signatures.implementations.any (fun i => i.head.trait == .declaration t.id && !isBuiltinSumModule i.id.moduleId)
   let names := if scopedCalls then f.parameters.map (·.name) else []
   return (statements names fuel f.source.value.body.value).run {
-    scopedCalls, typeParameters := Callable.typeParameterNames f}
+    scopedCalls, lambdaShape := Callable.writtenLambda aliases f.id.moduleId (Callable.typeParameterNames f)}
 
 /-- Give each contextual literal a fresh type until its expected type is known. -/
 def start (sites : Sites) (context : Context) (state : State) : State := Id.run do
@@ -168,15 +171,16 @@ def finish (context : Context) (sites : Sites) (state : State) : Except Error St
 
 /-- A shadow can replace an abstract parameter with a concrete function. Its written
 operand count must still match the selected declaration even when packing erases it. -/
-def checkApplications (sigs : ProgramSignatures) (f : ProgramFunctionSignature) (source : TypedSource)
-    (sites : Sites) : Except Error Unit := do
+def checkApplications (aliases : Callable.Aliases) (sigs : ProgramSignatures) (f : ProgramFunctionSignature)
+    (source : TypedSource) (sites : Sites) : Except Error Unit := do
   if sites.applications.isEmpty then return
   for node in source.nodes do
     let .expression e := node | continue
     let .methodCall trait "invoke" _ [receiver,_] := e.form | continue
     unless isBuiltinSumModule trait.moduleId do continue
     let some written := sites.applications.lookup e.span | continue
-    if let .fn ps _ ← Callable.valueShape sigs f source sites.lambdas (source.nodes.length + 1) [] receiver then
+    if let .fn ps _ ← Callable.valueShape aliases sigs f source sites.lambdas (source.nodes.length + 1) []
+        receiver then
       unless ps.length == written do
         throw (.unsupportedExpression s!"SC0203 callable expects {ps.length} arguments, got {written}")
 

@@ -1,4 +1,6 @@
 import Solcore.Frontend.SourceChecks.AssemblyBindings
+import Solcore.Frontend.SourceChecks.ComptimeAssignment
+import Solcore.Frontend.SourceChecks.Declarations
 import Solcore.Frontend.SourceChecks.Mark
 import Solcore.Frontend.SourceChecks.DefiniteAssignment
 import Solcore.Frontend.SourceChecks.WholeMapping
@@ -13,10 +15,11 @@ open Syntax SourceInference
 def beforeInference (ctx : Context) (source : FunctionDecl) (tree : Action)
     (_fields : List (String × TypeSystem.Ty) := []) : List Diagnostic :=
   checkPatternBindings ctx tree ++ checkComptimeInitializers ctx source tree ++
-    checkAssemblyAndNames ctx source tree
+    checkAssemblyAndNames ctx source tree ++ ComptimeAssignment.check ctx source tree none
 
 def afterInference (ctx : Context) (source : FunctionDecl) (tree : Action) (typed : TypedSource) :
     List Diagnostic :=
-  DefiniteAssignment.check ctx source tree typed ++ WholeMapping.check ctx.environment tree typed
+  DefiniteAssignment.check ctx source tree typed ++ WholeMapping.check ctx.environment tree typed ++
+    ComptimeAssignment.check ctx source tree (some typed)
 
 end Solcore.Frontend.SourceChecks

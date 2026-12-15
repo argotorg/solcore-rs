@@ -28,9 +28,10 @@ def flipSign (spelling : String) : String :=
   | '-' :: rest => String.ofList rest
   | characters => String.ofList ('-' :: characters)
 
-/-- A numeric literal with its sign flipped. The parser never writes a `-`
-into a literal: `Syntax.Unchecked.mark` does, when it folds a prefix `-` into
-the literal under it. -/
+/-- A numeric literal with its sign flipped. The parser writes a `-` into a
+literal only for a negative literal pattern such as `-1`;
+`Syntax.Unchecked.mark` writes one when it folds a prefix `-` in an expression
+into the literal under it. -/
 def negated : CoreLiteralValue → CoreLiteralValue
   | .decimal spelling => .decimal (flipSign spelling)
   | .hexadecimal spelling => .hexadecimal (flipSign spelling)

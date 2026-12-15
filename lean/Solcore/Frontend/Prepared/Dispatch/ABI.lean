@@ -20,7 +20,6 @@ inductive Position where
   deriving BEq, Repr
 
 inductive Error where
-  | tupleABI (position : Position) (span : Syntax.SourceSpan)
   | unsupportedABI (position : Position) (span : Syntax.SourceSpan) (reason : String)
   | duplicateSignature (signature : String) (first second : Anchor)
   | selectorCollision (selector first second : String)

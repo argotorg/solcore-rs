@@ -28,14 +28,14 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ArrayImplicitRuntime.main"},
     "compiledWord": 21020,
-    "expect": {"native": {"status": "missingBody", "reason": "main:main.ArrayImplicitRuntime.main"}, "sail": {"status": "writerRefusal", "reason": "an array literal"}, "verdict": {"kind": "writerRefusal", "nativeStatus": "missingBody", "sailStatus": "writerRefusal"}}
+    "expect": {"verdict": {"kind": "missingBody", "nativeStatus": "missingBody", "sailStatus": "executed"}, "native": {"status": "missingBody", "reason": "main:main.ArrayImplicitRuntime.main"}, "sail": {"status": "executed"}}
   },
   {
     "id": "array-implicit-written",
     "source": "array-implicit",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.ArrayImplicitRuntime.main"},
-    "expect": {"native": {"status": "missingHeader", "phase": "written", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "reason": "an array literal", "body": "refused"}, "verdict": {"kind": "missingHeader", "sailStatus": "checkAccepted"}}
+    "expect": {"verdict": {"kind": "missingHeader", "sailStatus": "checkAccepted"}, "native": {"status": "missingHeader", "phase": "written", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}}
   },
   {
     "id": "lifetimes-true",
@@ -43,7 +43,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes", "args": [{"bool": {"value": true}}]},
     "compiledWord": 21,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "SC0125: variable and Yul function share the name 'x'"}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+    "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "writerRefusal"}, "native": {"status": "producerRefusal"}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "lifetimes-false",
@@ -51,14 +51,14 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes", "args": [{"bool": {"value": false}}]},
     "compiledWord": 14,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "SC0125: variable and Yul function share the name 'x'"}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+    "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "writerRefusal"}, "native": {"status": "producerRefusal"}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "control-flow-local-lifetimes-written",
     "source": "control-flow-local-lifetimes",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes"},
-    "expect": {"native": {"status": "checkRejected", "phase": "beforeInference", "diagnostics": [{"additionalRelated": [[5721, 5722], [5816, 5817], [5989, 5990], [6114, 6115], [6218, 6219]], "code": "SC0125", "related": [5568, 5569], "span": [6301, 6302]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+    "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "phase": "beforeInference", "diagnostics": [{"additionalRelated": [[5721, 5722], [5816, 5817], [5989, 5990], [6114, 6115], [6218, 6219]], "code": "SC0125", "related": [5568, 5569], "span": [6301, 6302]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "zeroize-0",
@@ -265,14 +265,14 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.assemblyLexicalScopes", "args": [{"bool": {"value": true}}]},
     "compiledWord": 21,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "readerRefusal", "reason": "SC0125: variable and Yul function share the name 'x'"}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "readerRefusal"}}
+    "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "writerRefusal"}, "native": {"status": "producerRefusal"}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "lexical-conflict-written",
     "source": "lexical-original",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.assemblyLexicalScopes"},
-    "expect": {"native": {"status": "checkRejected", "phase": "beforeInference", "diagnostics": [{"additionalRelated": [[242, 243], [337, 338], [510, 511], [635, 636], [739, 740]], "code": "SC0125", "related": [89, 90], "span": [822, 823]}], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "newCompileErrorAgainstPin"}}
+    "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "phase": "beforeInference", "diagnostics": [{"additionalRelated": [[242, 243], [337, 338], [510, 511], [635, 636], [739, 740]], "code": "SC0125", "related": [89, 90], "span": [822, 823]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "operator-standalone",
@@ -334,6 +334,6 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.main"},
     "compiledWord": 21020,
-    "expect": {"native": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"binder of a let\""}, "sail": {"status": "writerRefusal", "reason": "an array literal"}, "verdict": {"kind": "writerRefusal", "nativeStatus": "evaluatorRefusal", "sailStatus": "writerRefusal"}}
+    "expect": {"verdict": {"kind": "evaluatorRefusal", "nativeStatus": "evaluatorRefusal", "sailStatus": "executed"}, "native": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"binder of a let\""}, "sail": {"status": "executed"}}
   }
 ]

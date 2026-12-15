@@ -9,3 +9,5 @@ run_cmd do
     function id(x: word) returns (word) {return x;} "⟩]
   let standard ← IO.ofExcept ((prepareStandard sources).mapError reprStr)
   modifyEnv fun env => standardLibraries.addEntry env standard
+
+solcore_check_source_std

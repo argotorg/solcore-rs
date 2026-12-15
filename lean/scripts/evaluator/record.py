@@ -24,17 +24,29 @@ BASE = ROOT / "Tests/Prove/evaluator-record.json.gz"
 
 
 class Rpc:
+    """One node's JSON-RPC. The connection is kept between calls, so that receipt polling does not
+    use up the local ports; it is opened again when the node closed it."""
     def __init__(self, port):
         self.port = port
+        self.conn = None
+
+    def close(self):
+        if self.conn is not None:
+            self.conn.close()
+            self.conn = None
 
     def reply(self, method, *args):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=90)
-        try:
-            msg = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": list(args)})
-            conn.request("POST", "/", msg, {"Content-Type": "application/json"})
-            return json.load(conn.getresponse())
-        finally:
-            conn.close()
+        msg = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": list(args)})
+        for attempt in (1, 2):
+            if self.conn is None:
+                self.conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=90)
+            try:
+                self.conn.request("POST", "/", msg, {"Content-Type": "application/json"})
+                return json.loads(self.conn.getresponse().read())
+            except (http.client.RemoteDisconnected, BrokenPipeError, ConnectionResetError):
+                self.close()
+                if attempt == 2:
+                    raise
 
     def __call__(self, method, *args):
         result = self.reply(method, *args)
@@ -57,7 +69,11 @@ def node():
                 # Drain stdout while recording. Anvil logs RPCs even without verbose tracing.
                 drain = Thread(target=deque, args=(proc.stdout, 0), daemon=True)
                 drain.start()
-                yield Rpc(int(port[1]))
+                rpc = Rpc(int(port[1]))
+                try:
+                    yield rpc
+                finally:
+                    rpc.close()
                 break
             if "Error:" in line:
                 raise RuntimeError(line.strip())
