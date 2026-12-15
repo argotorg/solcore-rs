@@ -6,7 +6,7 @@ import Solcore.Frontend.SourceCompiler
 A comptime local takes a deferred initializer, such as an ordinary function's call or a lambda, as
 upstream's checker does (`Staging.letRequestedStage`), and the compiler runs that initializer once
 while compiling (`SourceCoreCompiler.stageComptimeLocals`): its run refuses the program when it
-reads a value not known while compiling, faults or runs out of fuel. Each case is proposal 5's
+reads a value not known while compiling, faults or runs out of fuel. Each case is a
 probe `Kxx`, a source upstream's pinned checker was probed with, and an accepted one runs at 9 and
 2^256 − 1 with the results upstream's checked Hull gives (`testAccepted`, `testRefused`,
 `testUnchanged`), but for the differences below.
@@ -17,18 +17,17 @@ The differences from upstream (`testDifferences`):
   comptime parameter is a runtime value in Lean (K42, `SC0411`), and the staging fuel is Lean's own,
   in Core steps, past upstream's depth of 128 (K07, `SC0410`).
 - K40 is refused where upstream accepts: the run reads the runtime local its lambda captures.
-- K24 and K44 would compile and revert at runtime where upstream refuses them (`SC0411`), once std
-  mode and `panic` exist; Lean refuses them now while checking, as it refuses K23, K43 and K22,
-  which upstream accepts with 200, since std's `checkedIntegerWord` is not Lean's yet
+- K24 and K44, which upstream refuses (`SC0411`), Lean refuses while checking, as it refuses K23,
+  K43 and K22, which upstream accepts with 200, since std's `checkedIntegerWord` is not Lean's
   (`noMatchingOverload`).
-- K17, a deferred argument at a comptime parameter, is not included: the call guard still refuses
+- K17, a deferred argument at a comptime parameter, is not included: the call guard refuses
   it (`comptimeArgumentStageMismatch`), where upstream accepts it with 3.
-- K21 is refused as before, apart from its comptime local: Lean's staging defers a builtin's call, so
+- K21 is refused, apart from its comptime local: Lean's staging defers a builtin's call, so
   `integerAdd` at `integer` in a function that is not constant is refused (`stagedExpressionType`),
   where upstream accepts it with 42.
-- K46, a comptime parameter in runtime code with no comptime local, is accepted as before, where
+- K46, a comptime parameter in runtime code with no comptime local, is accepted, where
   upstream refuses it (`SC0411`), as it refuses K42.
-- M05, a deferred initializer that reads a match binder, is refused as before: the run does not hold
+- M05, a deferred initializer that reads a match binder, is refused: the run does not hold
   a binder that no `let` introduces (`StagedRunGap.unheldBinder`), where upstream accepts it with 16
   and 6.
 

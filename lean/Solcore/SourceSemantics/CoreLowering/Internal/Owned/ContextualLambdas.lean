@@ -2368,7 +2368,7 @@ theorem of_contextual_with_policy
     issuedRecipe := issuedRecipe }
   exact ⟨{ produced := produced, policyRecipe := issuedRecipe.policy_recipe }⟩
 
-/-- The original producer interface now retains its actual expression policy. -/
+/-- The original producer interface retains its actual expression policy. -/
 theorem of_contextual
     {named : Named} {diagnostics : SourceCoreDataPlaceFaultSites.Program} {namedCode : Expr}
     (compilation : Compilation compiled.indexed named diagnostics namedCode)

@@ -2651,7 +2651,7 @@ def placeIndexProjection (state : State) (base : Ty) (key : ExpressionId) : Plac
   split <;> rfl
 
 /-- On a base that is not a memory array, an index unifies the base with a
-mapping, takes the key type and is a mapping index, as before memory arrays. -/
+mapping, takes the key type and is a mapping index. -/
 theorem placeIndex_of_notArray {state : State} {base : Ty}
     (notArray : (state.resolve base).arrayElement? = none) (later : State)
     (keyType valueType : Ty) (key : ExpressionId) :

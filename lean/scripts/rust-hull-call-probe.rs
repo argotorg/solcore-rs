@@ -1,4 +1,4 @@
-//! Minimized upstream Hull/Yul name-resolution probe for questions.md.
+//! Minimized upstream Hull/Yul name-resolution probe.
 //! Copy into crates/yul/examples/lean_hull_call_probe.rs in the pinned checkout,
 //! then run cargo run -p solcore-yul --example lean_hull_call_probe --offline.
 use hir::{

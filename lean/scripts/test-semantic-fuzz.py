@@ -49,7 +49,7 @@ def mismatch(program):
     return ("semantic-mismatch", "", program)
 
 
-# Real occurrences of the upstream findings in questions.md, as (source, profile,
+# Real occurrences of the known upstream findings, as (source, profile,
 # backend, category, stage, detail, crash site): one fuzz-driver run from root
 # seed 1 with eight functions per profile, the retained suite runs of the
 # recorded observations replayed through the driver's signature code, and the
@@ -112,10 +112,10 @@ UPSTREAM_OCCURRENCES = [
 ]
 
 # Real occurrences of Sonatina O0's recorded defect "Sonatina O0 returns other Words
-# for loops that write std memory values" (questions.md), all with this fingerprint:
-# lane A's fixed and random O0 suites of runtime-memory-values at 35925b5f8, and a
-# fuzz-driver run on O0 alone from root seed 1 with eight functions per iteration on
-# main 2575105be, whose iteration 0 repeats lane A's random suite. Each row is one
+# for loops that write std memory values", all with this fingerprint:
+# fixed and random O0 suites of runtime-memory-values, and a
+# fuzz-driver run on O0 alone from root seed 1 with eight functions per iteration,
+# whose iteration 0 repeats the random suite. Each row is one
 # final plan's steps, reduced or the original, with the cases that ended at it.
 MEMORY_LOOP_FINGERPRINT = {"backend": "sonatina-o0", "category": "semantic-mismatch",
                            "disagreeingPairs": ["directCore/rustEvm", "importedHull/rustEvm"],
@@ -124,19 +124,19 @@ MEMORY_LOOP_FINGERPRINT = {"backend": "sonatina-o0", "category": "semantic-misma
                                           "rustEvm": {"payload": "word", "status": "returned"}},
                            "stage": None, "synthetic": False}
 MEMORY_LOOP_PLANS = [
-    ("lane A fixed O0 cases 185, 187 (reduced)", 2,
+    ("fixed O0 cases 185, 187 (reduced)", 2,
      '[{"action":{"build":"to_bytes","kind":"bytes","parts":[{"operand":{"operand":"input"},"part":"word"}]}},'
      '{"action":{"cut":"take","kind":"slice","length":26,"source":"sc_b0"}},{"body":[{"access":{"access":"length"},'
      '"constant":3,"fold":"add","kind":"observe","value":"sc_b0"},{"cut":"drop","kind":"slice","source":"sc_s0",'
      '"start":12}],"loop":{"form":"single","mask":1}}]'),
-    ("lane A fixed O0 case 189 (reduced)", 1,
+    ("fixed O0 case 189 (reduced)", 1,
      '[{"action":{"elements":[{"constant":118,"operand":"mul"},{"operand":"acc"}],"form":"literal","kind":"array"}},'
      '{"action":{"build":"to_bytes","kind":"bytes","parts":[{"operand":{"operand":"input"},"part":"word"}]}},'
      '{"action":{"cut":"take","kind":"slice","length":26,"source":"sc_b0"}},{"body":[{"access":{"access":"hash"},'
      '"constant":11,"fold":"add","kind":"observe","value":"sc_s0"},{"access":{"access":"byte",'
      '"index":{"index":"literal","value":22}},"constant":13,"fold":"add","kind":"observe","value":"sc_b0"},'
      '{"cut":"drop","kind":"slice","source":"sc_s0","start":12}],"loop":{"form":"single","mask":1}}]'),
-    ("lane A fixed O0 case 191 (original)", 1,
+    ("fixed O0 case 191 (original)", 1,
      '[{"action":{"elements":[{"constant":118,"operand":"mul"},{"operand":"acc"}],"form":"literal","kind":"array"}},'
      '{"action":{"build":"to_bytes","kind":"bytes","parts":[{"operand":{"operand":"input"},"part":"word"}]}},'
      '{"action":{"cut":"take","kind":"slice","length":26,"source":"sc_b0"}},{"action":{"access":{"access":"hash"},'
@@ -146,19 +146,19 @@ MEMORY_LOOP_PLANS = [
      '"value":"sc_s0"},{"access":{"access":"byte","index":{"index":"literal","value":22}},"constant":13,"fold":"add",'
      '"kind":"observe","value":"sc_b0"},{"cut":"drop","kind":"slice","source":"sc_s0","start":12}],'
      '"loop":{"form":"single","mask":1}}]'),
-    ("lane A random O0 case 25; driver iteration 0 case 25 (reduced)", 2,
+    ("random O0 case 25; driver iteration 0 case 25 (reduced)", 2,
      '[{"action":{"build":"to_bytes","kind":"bytes","parts":[{"operand":{"operand":"input"},"part":"word"}]}},'
      '{"action":{"kind":"alias","source":"sc_b0"}},{"body":[{"access":{"access":"length"},"constant":3,"fold":"add",'
      '"kind":"observe","value":"sc_b1"},{"form":"helper","index":{"index":"literal","value":0},"kind":"write",'
      '"target":"sc_b1","value":{"operand":"input"},"width":"byte"}],"loop":{"form":"single","mask":1}}]'),
-    ("lane A random O0 case 26; driver iteration 0 case 26 (reduced)", 2,
+    ("random O0 case 26; driver iteration 0 case 26 (reduced)", 2,
      '[{"action":{"build":"concat","kind":"bytes","parts":[{"operand":{"operand":"input"},"part":"word"},{"count":32,'
      '"part":"zeros"}]}},{"action":{"kind":"alias","source":"sc_b0"}},{"body":[{"access":{"access":"word",'
      '"index":{"index":"literal","value":9}},"constant":13,"fold":"add","kind":"observe","value":"sc_b1"},'
      '{"form":"helper","index":{"index":"literal","value":58},"kind":"write","target":"sc_b1",'
      '"value":{"constant":145,"operand":"xor"},"width":"byte"}],"loop":{"form":"single","mask":3}},'
      '{"action":{"elements":[{"operand":"acc"},{"constant":252,"operand":"mul"}],"form":"literal","kind":"array"}}]'),
-    ("lane A random O0 cases 27, 29, 31, 33, 34, 35; driver iteration 0 cases 27, 29, 31, 33, 34, 35 (original)", 12,
+    ("random O0 cases 27, 29, 31, 33, 34, 35; driver iteration 0 cases 27, 29, 31, 33, 34, 35 (original)", 12,
      '[{"action":{"build":"concat","kind":"bytes","parts":[{"operand":{"operand":"input"},"part":"word"},{"count":32,'
      '"part":"zeros"}]}},{"action":{"kind":"alias","source":"sc_b0"}},{"action":{"access":{"access":"length"},'
      '"constant":17,"fold":"xor","kind":"observe","value":"sc_b0"}},{"body":[{"access":{"access":"word",'
@@ -752,7 +752,7 @@ def fixture_findings(seed, fixtures):
              "reduction": {"status": "not-reproduced", "runs": 1}}]
 
 
-# ignored-builtin-effects' source mutants at e2eef194 as unit 18's run of all 63 recorded them: the step, the site's
+# ignored-builtin-effects' source mutants at e2eef194 as a run of all 63 recorded them: the step, the site's
 # start, text and replacement, and the words that Hull and Yul, Sonatina O0 and Sonatina O2 return.
 WORD = 2 ** 256
 ALLOCATION_MUTANTS = {
@@ -1297,7 +1297,7 @@ class NativeRunTests(unittest.TestCase):
             self.assertNotIn(fuzz.canonical_id(key), fuzz.KNOWN, changes)
         mismatch = {"kind": "native-mismatch", "profile": "runtime-word", "core": "returned", "native": "returned"}
         self.assertEqual(fuzz.native_signature_key(mismatch)["fingerprint"], {"core": "returned", "native": "returned"})
-        # Row 4's open-base array operations count under their own class, not under the lambda parameter's.
+        # Open-base array operations count under their own class, not under the lambda parameter's.
         for symptom in ('operatorNotSupported "Length" at variable', 'unsupportedExpression "slice"'):
             label = native.rejection_label("inference", symptom)
             key = fuzz.native_signature_key({**rejection, "symptom": symptom, "label": label})

@@ -9,9 +9,9 @@ its profile, a trait of one parameter whose method is `(t, t) -> t`, or `-> bool
 `>`, and for the builtins. Outside that profile the operator is the Source's method call
 (`ExpressionForm.methodCall`): a method of two parameters, a method with several results or one of
 another type, and a shift at a type no builtin shift takes, `Shl.bshl` and `Shr.bshr`
-(`testAccepted`). Each case is a source upstream's pinned checker was probed with
-(`.upstream/shift-survey/`), and an accepted one runs at 9 and 2^256 − 1 with the results
-upstream's Hull gives. The builtin shifts and their rule at builtin types stay as they were
+(`testAccepted`). Each case is a source upstream's pinned checker was probed with,
+and an accepted one runs at 9 and 2^256 − 1 with the results
+upstream's Hull gives. The builtin shifts and their rule at builtin types keep their results
 (`testUnchanged`).
 -/
 
@@ -88,7 +88,7 @@ private def tok : String := "enum Tok { Tok(word) }"
 private def tokPair : String :=
   "match (x) { case Tok.Tok(a) { match (y) { case Tok.Tok(b) { return (a, b); } } } }"
 
-/-- Lane D's operator shapes (`closure-by-value-ee3d8c/.upstream/lane-d-rows-8-13/opshape/`). -/
+/-- Operator shapes at a declared type. -/
 private def twoFive : String := "{ let s: Tok = Tok.Tok(5); let t: Tok = Tok.Tok(6); "
 
 private def ut : String := "enum Ut { T(word) }"
@@ -174,7 +174,7 @@ private def testAccepted : IO Unit := do
     [tok, "trait Add<t> { function add(x: t, y: t) returns (t); }",
       "impl Add<Tok> { function add(x: Tok, y: Tok) returns (Tok) { return y; } }"]
     (twoFive ++ "match (s + t) { case Tok.Tok(v) { return v; } } }") [6, 6]
-  -- Shifts at a declared type (`.upstream/shift-survey/`).
+  -- Shifts at a declared type.
   expectResults "S01 Shl<Ut, word>, a declared value and a word amount" [ut, untok, shl2, atWord]
     "untok(Ut.T(a0) << 3)" [12, 2]
   expectResults "S02 Shl<Ut, Amt>, a declared amount"
@@ -218,7 +218,7 @@ private def testRefused : IO Unit := do
   expectRefused "S13 no Shl at the amount's type" [ut, untok, amt, shl2, atWord]
     "untok(Ut.T(a0) << Amt.A(2))" "check"
 
-/-- Lean's builtin shifts and its rule at builtin types, as before. -/
+/-- Lean's builtin shifts and its rule at builtin types. -/
 private def testUnchanged : IO Unit := do
   -- Upstream refuses a shift at `word` with no `Shl` declared (`SC0207`); Lean's is builtin.
   expectResults "S07 a shift at word, no Shl declared" [] "a0 << 1" [18, 2 ^ 256 - 2]

@@ -293,8 +293,7 @@ private def fixturePlan : Plan :=
   {decls := fixtureDecls, unary := true, binary := true, impls := fixtureImpls, sub := .mix,
    subImpls := fixtureSubImpls, tops := fixtureHeads, helpers := fixtureHelpers, uses := fixtureUses}
 
-/-- Golden results of `scratchpad/u14/fixture_model.py`, a separate Python
-model of the fixture. -/
+/-- Golden results of a separate Python model of the fixture. -/
 private def fixtureResults : List (Nat × Nat) := [(0, 474593), (1, 34199480), (2, 2117668746), (3, 31548999),
   (255, 645060223), (2 ^ 255, 474593),
   (2 ^ 256 - 1, 115792089237316195423570985008687907853269984665640564039457584007913118515327)]
@@ -1682,8 +1681,7 @@ private def fixturePlan : Plan :=
   {decls := fixtureDecls, unary := true, binary := true, impls := fixtureImpls, helpers := fixtureHelpers,
    uses := fixtureUses}
 
-/-- Golden results of `scratchpad/u13/fixture_model.py`, a separate Python
-model of the fixture. -/
+/-- Golden results of a separate Python model of the fixture. -/
 private def fixtureResults : List (Nat × Nat) := [(0, 580351), (1, 549501),
   (2, 115792089237316195423570985008687907853269984665640564039457584007913128306364), (3, 240971),
   (255, 3264495), (2 ^ 255, 580351), (2 ^ 256 - 1, 194799)]

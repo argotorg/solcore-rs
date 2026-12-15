@@ -3,7 +3,7 @@ import Solcore.Prove.Tactic.Test.Library
 /-! A match exhaustive by its labels, on the tactic tests' std.
 
 `fixtures/exhaustive/label.sol` is solcore-rs `tests/e2e/exhaustive-label-patterns/main.sol`
-(2788082d) on this std, module `label` of the library `exhaustive`; `fixtures/exhaustive.sol`
+on this std, module `label` of the library `exhaustive`; `fixtures/exhaustive.sol`
 only imports it. The e2e contract's `bit`, `maybe` and `pair` are free functions over a word,
 since this std has no `uint256` or dispatch, and a contract whose `main` calls all three reaches
 every match, so the compiler checked each.
@@ -21,9 +21,8 @@ Two spellings matter for a callee's law (`toBit_zero`, the values below):
 - A value the body builds (`Maybe.Nothing`) is a `Value.constructed` term, so the values are
   macros: a law stated through a definition of the value does not fire on it.
 
-To regenerate, run a compiler that counts labels for exhaustiveness (solcore-rs 2788082d or
-later) in `fixtures/`: `solcore --std-root base --lib exhaustive=exhaustive --emit-sail -o OUT
-exhaustive.sol`; copy `OUT/exhaustive.sail.json` to `exhaustive.sail.json` and update the hash
+To regenerate, run the pinned compiler, which counts labels for exhaustiveness, in `fixtures/`:
+`solcore --std-root base --lib exhaustive=exhaustive --emit-sail -o OUT exhaustive.sol`; copy `OUT/exhaustive.sail.json` to `exhaustive.sail.json` and update the hash
 below. -/
 
 solcore_load_project Sol.TestExhaustive from "fixtures/exhaustive.sail.json"

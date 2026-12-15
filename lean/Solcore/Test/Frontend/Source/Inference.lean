@@ -1435,8 +1435,7 @@ private def testNonterminalMatch : IO Unit := do
     "a nonterminal exhaustive match did not check"
 
 /-- `new T[](n)` has the type `T[]`, and its length is a `uint256`: an open
-literal length defaults to it, and a `word` length is rejected, as difference 7
-says. -/
+literal length defaults to it, and a `word` length is rejected. -/
 private def testNewArray : IO Unit := do
   let functions ← check "new array allocation" (String.intercalate "\n" [
     "function make(n: uint256) returns (word) {",
@@ -1565,10 +1564,10 @@ private def testArrayIndex : IO Unit := do
 projection at an index of `word` or one of the twelve types, an open literal
 defaulting to `uint256`, and `rows[i][j] = v` takes two. So do a compound
 assignment, its unchecked forms and an in-place `~` on an element, in a `for`
-header too (step 5b). A `bool` index is rejected with `Typedef`'s name, a
+header too. A `bool` index is rejected with `Typedef`'s name, a
 compound assignment or an in-place `~` on a row by unifying the row with `word`,
 as on any array, a compound shift by a signed amount with `shl`'s, and a write
-through a call's result, which is no place (difference 16). -/
+through a call's result, which is no place. -/
 private def testArrayElementPlace : IO Unit := do
   let functions ← check "array element place" (String.intercalate "\n" [
     "function write(n: uint256, i: uint256, v: uint256) returns (uint256) {",

@@ -737,8 +737,8 @@ def arrayIndexFits : Ty → Bool
 
 /-- The type an in-place `~` unifies its target with. Upstream reads `x ~=` as
 `x = ~x`, so the target keeps its own type: an open target keeps it and waits,
-as step 7b's compound targets do, and a fixed-width integer type is its own.
-Any other type is `word`'s, as before. Finalization checks the type the target
+as an open compound target does, and a fixed-width integer type is its own.
+Any other type is `word`'s. Finalization checks the type the target
 resolves to (`bitNotTargetFits`). -/
 def bitNotTargetType (target : Ty) : Ty :=
   match target with

@@ -1327,7 +1327,7 @@ section
 -- leanmerge: from Solcore.Test.SourceCoreCompatibleAmbientWriteback
 #check_failure Solcore.Frontend.SourceTypedRuntime.run
 
-/-! Successful whole assignment now shares the real indexed definition table
+/-! Successful whole assignment shares the real indexed definition table
 with its function model and native checker receipts. The universal expression
 IH and actual static layout remain explicit intermediate obligations. Runtime
 regressions store fresh capturing closures and preserve source mapping order;

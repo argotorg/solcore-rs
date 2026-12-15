@@ -12,7 +12,7 @@ signature (`testRefused`), where upstream accepts one whose method is wrong whil
 it (S01 to S03, S05, S06). A `where` predicate of the builtin is solved at the builtin integer
 types (`testBounds`), and an implementation's method is checked under the implementation's and
 its own `where` predicates (`testImplementations`). Each case is a source upstream's pinned
-checker was probed with (`.upstream/int-survey/unit2-corners/`, `unit2-s15/`, `unit2-b01/`), and
+checker was probed with, and
 an accepted one runs at 9 and 2^256 − 1 with the results upstream's Hull gives.
 -/
 

@@ -115,7 +115,7 @@ private theorem forward_initial {fixture : CompiledFixture} {observed : Observed
       started.recipe_eq, returnedRegistry, history⟩, rfl⟩
 
 /-- The actual compiler and public events establish both factory traces. The
-first and later named factories now each supply a forward export guarantee. -/
+first and later named factories each supply a forward export guarantee. -/
 theorem sequence_forward_meaning (fixture : CompiledFixture) (observed : ObservedProgram fixture)
     (extra : ObservedMake fixture observed)
     (makeStages : ObservedStages fixture observed.makeRow)

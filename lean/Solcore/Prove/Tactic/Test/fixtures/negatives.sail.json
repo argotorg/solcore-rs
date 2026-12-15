@@ -2,9 +2,9 @@
  "format": "solcore.sail/1",
  "library": "negatives",
  "compiler": "solcore-rs 0.1.0-alpha",
- "hash": "ad82955b46fd01ffd6627044196d58926228c7a4a8dc3ee1c7ced20f97ac32e9",
+ "hash": "e4a73fefbc415fc5316ec2a6fdf03ac76a4e17d49cb8a79466ad924a0855b847",
  "sources": [
-  {"module":["label"],"path":"label.sol","hash":"052276f153fb86a00d63ee68bee98f9db3f87020fa5d83197bb7eb9a2331848c"}
+  {"module":["label"],"path":"label.sol","hash":"1f8554b2add862a4c2ee8a697e8afd9b64a8a26f00da940a95e8d61e957dcce6"}
  ],
  "depends": [
   {"library":"std","hash":"e6ae694d296787f1955de8d1c653eed2bf6acfbacfb64cd664aaa656ecce8543"}

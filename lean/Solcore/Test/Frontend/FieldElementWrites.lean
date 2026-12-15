@@ -4,7 +4,7 @@ import Solcore.Frontend.SourceCompiler
 # An element written through a field
 
 An element of a memory array that a struct's field holds is written through the field,
-`h.xs[i] = v`, as upstream writes it (`.upstream/lane-d-rows-8-13/data-arrays/field-writes/`):
+`h.xs[i] = v`, as upstream writes it:
 the compatible compiler reads the fields on the root's value, which reach the array, a reference,
 and writes the element on it, so nothing is written back to the struct. A nested field, the field
 of an enum's payload that a match takes, a compound assignment, an in-place `~`, a nested array, a

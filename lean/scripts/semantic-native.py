@@ -108,14 +108,14 @@ TOBOOL_DEFINITION = re.compile(r"\bfunction\s+tobool\b")
 STD_TOBOOL = ("function tobool(x: word) returns (bool) {\n    match (x) {\n        case 0 {\n"
               "            return false;\n        }\n        default {\n            return true;\n"
               "        }\n    }\n}\n")
-# The array form of the array emitters' sources that this version does not admit: std's array traits, which row 4's
+# The array form of the array emitters' sources that this version does not admit: std's array traits, which the
 # Lean side leaves out (its lengths are compiler forms, and it declares no std trait). A `lidx` call whose index is an
 # integer literal is admitted since v5: Lean gives the index `uint256` at finalization, as upstream does.
 STD_ARRAY_TRAITS = re.compile(r"\b(?:RValueIdxAccess|LValueIdxAccess|ridx)\b|\bLength\b(?!\s*\.\s*length\b)")
 ARRAY_REASONS = ("std's array trait",)
 ARRAY_EMITTERS = frozenset(("solcore-source-memory-arrays-v2",))
-# The native errors of row 4's array operations on a base whose type is still open where they are: Lean decides a
-# slice, a length, `toArray`, `lidx` and `CanStore` there (differences 18, 14, 19 and 22 to 24).
+# The native errors of array operations on a base whose type is still open where they are: Lean decides a
+# slice, a length, `toArray`, `lidx` and `CanStore` there.
 OPEN_ARRAY_BASE = frozenset(('unsupportedExpression "slice"', *(f'operatorNotSupported "{name}" at variable'
                                                               for name in ("Length", "toArray", "lidx", "CanStore"))))
 # What the other pure emitters' sources need that the native frontend lacks or reads differently.
@@ -133,10 +133,9 @@ NOT_ADMITTED = {
 }
 # Known differences from upstream, each recognized by the native error it gives.
 KNOWN = {
-    "open-typedef-call": "row 1's waiting `Typedef` call: Lean resolves `Typedef` where the call is and rejects "
-                         "one whose type is still open there, as it rejects row 4's unannotated `let m = [];` "
-                         "(difference 8)",
-    "open-array-base": "row 4's array operations on an open base (differences 14, 18, 19 and 22 to 24): Lean decides "
+    "open-typedef-call": "a waiting `Typedef` call: Lean resolves `Typedef` where the call is and rejects "
+                         "one whose type is still open there, as it rejects an unannotated `let m = [];`",
+    "open-array-base": "array operations on an open base: Lean decides "
                        "a length, a slice, `toArray`, `lidx` or `CanStore` on its base's type where it is and rejects "
                        "one whose base is still open there, while upstream's constraints wait for later uses",
     "generalized-lambda-parameter": "local lambda generalization: Lean quantifies an unannotated lambda parameter that "
@@ -144,7 +143,7 @@ KNOWN = {
     "bool-equality": "`==` on `bool`, which Lean does not provide",
     "not-equal": "`!=` at a type with no builtin `!=`, which upstream takes from std's `ne`",
     "uninitialized-local": "a read of an uninitialized local, which Lean faults on and upstream reads as zero",
-    "dirty-conversion": "the integer types note's accepted difference 1: a conversion to one of the twelve types "
+    "dirty-conversion": "a conversion to one of the twelve types "
                         "reverts with `DirtyHigherBitsForInteger()` on a word that is not canonical for the type, "
                         "where upstream keeps the raw word",
 }

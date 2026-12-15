@@ -529,7 +529,7 @@ theorem reflects {compilation : SourceCoreCompatibleDataPlaces.Context}
   have resolution := CompatibleRenamedPlacePrefixReflection.reflects layout ordinary registryExtension meaning functionTypes faithful observations
     missingTokens invalidTokens environments heaps locals agrees actualTyped slot rootTyped nativeCompleted
   have rhsResult := rhs_reflects meaning rhsGenerated found rhsView rhsCoreType environments agrees actualTyped locals resolution
-  -- Keep the historical argument; the actual tail now supplies its own typed slots.
+  -- Keep the historical argument; the actual tail supplies its own typed slots.
   have _legacyPreservation := @preservation
   cases rhsResult with
   | fault sourceFault resultEq tokenRep finalHeaps maps worlds frame metadata =>

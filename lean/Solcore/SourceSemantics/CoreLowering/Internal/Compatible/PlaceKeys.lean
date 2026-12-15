@@ -321,7 +321,7 @@ theorem of_nodes {checked : Checked} {context : SourceSemantics.Context}
         exact ⟨.index (certificate := certificate) (generated := generated) keyView views, leafView⟩
 
 /-- The real packed-key tree and independent checked place typing supply the
-formerly explicit KeyViews receipt, for arbitrary mixed and nested paths. -/
+KeyViews receipt, for arbitrary mixed and nested paths. -/
 theorem of_typing {checked : Checked} {context : SourceSemantics.Context}
     {source : TypedSource} {site : SourceCoreElaboration.ErrorSite}
     (unique : NodeOccurrencesUnique source) (signatures : context.signatures = checked.signatures)

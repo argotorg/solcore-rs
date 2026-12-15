@@ -8,9 +8,7 @@ all-profile suites, CI and continuous fuzzing are in
 [Running the semantic test suite](SEMANTIC_CI.md).
 
 The reference Rust revision is `d1b5ac28c0a5821c1a56758f182e27bc5e7c4f09`, upstream main of
-2026-11-16; before it the pin was `e2eef194`, and before that `2a745e12`.
-
-Run records up to 2026-11-17 are in git history at `049f8ce1f`.
+2026-11-16.
 
 ## How a comparison works
 
@@ -631,7 +629,7 @@ takes it through `SynthesizedInput.run(uint256)`, so a new input never changes t
 - Boundary inputs: zero, one, the maximum Word and the high bit. Generation fuel failures appear
   in `generationResourceExclusions`, a subset of `excluded`.
 - Fixed corpus `scripts/semantic-input-corpus.json`: identity, unsigned boundary branches, nested
-  local scopes and generated bodies, with no claim of the richer M4 features or measured EVM
+  local scopes and generated bodies, with no claim of richer features or measured EVM
   opcode coverage. `requiredInputs` is met only by inputs whose three executions agree;
   `requiredWordLiterals` measures literals in the Core AST and is no input coverage.
 - `python3 scripts/test-source-input-rust.py` runs two source functions at the four inputs and
@@ -1098,10 +1096,8 @@ pinned fixtures `concat`, `slices`, `zeroize-memory-range`, `loop-value-copies`,
 - Budget: default 1,024, minimum 256, at most 2,048 nodes, without the 2,723-node hash closure.
 - Fixed corpus: 29 seeds, 232 cases, covering values, parts, cuts, writes, observations, indices,
   hazards, loops and hashed lengths. It skips plans whose loop writes a bytes value or slice.
-- Known finding: before `e2eef194`, Sonatina O0 returned other Words than Core and Hull for some
-  loops over bytes values and slices, in four fixed cases and in random campaigns. The class no
-  longer occurs at `e2eef194`, where the fixed corpus matched on every backend; the fuzz driver
-  keeps it registered ([continuous fuzzing](SEMANTIC_CI.md#continuous-fuzzing)).
+- The fuzz driver keeps a class of Sonatina O0 mismatches on loops over bytes values and slices
+  registered ([continuous fuzzing](SEMANTIC_CI.md#continuous-fuzzing)).
 
 ### Compare Solcore memory calls
 
@@ -1401,7 +1397,7 @@ same Words with `inputDataWordBE?`.
   reads an absent Word as zero while the decoder reverts.
 - Fixed corpus: 15 scenarios, requiring lengths 0 to 3.
 - Known finding: a random scenario crashed O2 code-image export with `Integer overflow when
-  casting to usize` (Q013); it matched on O0, and its reduction still shifts by a large constant.
+  casting to usize`; it matched on O0, and its reduction still shifts by a large constant.
 
 ### Compare committed event logs
 
@@ -1686,9 +1682,6 @@ return data.
   call count and the input to slots 0 to 2, and returns the first `n` of `r`, the count, the prior
   slot 0 and the prior slot 2. The adapter expects `32n` bytes.
 - Fixed corpus: 12 scenarios, requiring each arity with both outcomes.
-- Decision: a dynamic `bytes` return was probed and not built then, because original Core had no
-  variable-length value; the bounded `bytes` return came later. A `memory<DynArray<uint256>>`
-  return was rejected before `e2eef194` (Q008) and is accepted since.
 
 ### Compare bounded `bytes` returns
 
@@ -1741,8 +1734,7 @@ std's decoder code.
 second)`. The body reads both indexed elements through std's `abiArrayGet`.
 
 - std's decision adds a head shorter than 128 bytes and a bad array offset or length,
-  `0x08638556`, and an index of at least the length, `Panic(0x32)`; before solcore-rs `e2eef194`
-  it was `ArrayOutOfBounds()` (`0x7f52b2bf`).
+  `0x08638556`, and an index of at least the length, `Panic(0x32)`.
 - Original Core applies one element decoder to `first`, then `second`. Malformations add `offset`
   and `count` for the array, and `entry` and `share` for an element's table entry.
 - Fixed corpus: 17 scenarios, requiring element counts 0 to 3 and the four rejections.
@@ -1753,8 +1745,7 @@ second)`. The body reads both indexed elements through std's `abiArrayGet`.
 `bytes4`, `bytes` or `uint256[]` elements.
 
 - The method declares `returns (uint256)`, encodes a `memory<DynArray<t>>` with `abi_encode` and
-  ends with the `return_` opcode, as std's `do_exec` does. Reason: before `e2eef194` the checked
-  driver refused a declared array output (Q008, `SC0231`). The pin accepts canonical memory
+  ends with the `return_` opcode, as std's `do_exec` does. The pin accepts canonical memory
   dynamic-array outputs, which the fixtures `storage-array` and `ufcs-array` and the `T[]` results
   of `runtime-array-abi` use; this profile keeps its encoding.
 - Original Core returns the encoding's Words through `wordTupleOutcomeV1`. Arrays of user enums
@@ -1794,7 +1785,7 @@ come from the call-value bank.
   rejected transfer as `transfer-rejected`.
 - Fixed corpus `scripts/semantic-forward-corpus.json`: 12 scenarios.
 - Known finding: two random scenarios crashed O2 code-image export with `Integer overflow when
-  casting to usize`; both matched on O0. Recorded in the local `questions.md`.
+  casting to usize`; both matched on O0.
 
 ### Compare call returns
 
@@ -1881,8 +1872,8 @@ Core itself, and any stray write in the two-slot, rollback and two call profiles
   but not to a declared slot, another account or other paths.
 - `--test-field stray`, `parent:stray` or `child:stray` XORs one into slot 2^256 − 2 of one path's
   copied storage; a scenario that declares that slot is rejected.
-- History schemas moved to `.v2` for the thirteen profiles that existed then, and the account
-  representation changed, so older archives cannot be replayed exactly: rerun their `case.json`.
+- History schemas are `.v2` for thirteen profiles, and archives of an earlier schema or account
+  representation cannot be replayed exactly: rerun their `case.json`.
 - Scope: accounts other than the deployed contracts and transient storage are out.
 
 ### Compare storage-family contracts on Yul
@@ -1967,7 +1958,6 @@ python3 scripts/test-semantic-fixtures.py
 
 Status: at `d1b5ac28` all 184 fixtures compile on every path, and in the fixed run there every
 recorded step agreed on all four paths and met its recorded expectation. Known findings:
-- Sonatina O2 crashed on `ignored-builtin-effects` at `2a745e12`; `e2eef194` carries upstream's fix.
 - The first-allocation class `offset-by-first-allocations`: source mutants whose returned words
   differ exactly where the first allocations differ, Hull and solc at `0x80`, Sonatina O2 at
   `0x140` and O0 at `0x200`.
@@ -1999,8 +1989,8 @@ or CI job runs it, and the fuzz driver runs it only with
   fuel and timeouts are inconclusive.
 - **Findings.** A native rejection, a crash or a different observation of an admitted case is a
   finding under a stable signature, with a request that `semantic-native-tool` replays. The known
-  differences from upstream (row 1's open `Typedef` call, which also rejects an unannotated
-  `let m = [];`, row 4's array operations on an open base, local lambda generalization, `bool ==`,
+  differences from upstream (an open `Typedef` call, which also rejects an unannotated
+  `let m = [];`, array operations on an open base, local lambda generalization, `bool ==`,
   `!=` at types without a builtin, reads of uninitialized locals, a conversion's revert on a
   word that is not canonical for its type) are findings under their own labels.
 - `--check` prints the identity of every tool, script and corpus a run reads, and in std mode

@@ -9,7 +9,7 @@ block statement starting at the recorded `{` and every other span is
 unchanged. `mark` then gives the block's arithmetic its unchecked operators.
 Neither the parser nor inference gains a statement form.
 
-`mark` also removes every prefix `-` (row 1's unary minus). A `-` applied to a
+`mark` also removes every prefix `-` (the unary minus). A `-` applied to a
 numeric literal, through groups and repeated, folds into that literal, whose
 spelling gains or loses a leading `-` and which then spans the negation:
 `-128`, `-(128)` and `- -5` are literals. Any other `-e` reads as `0 - e`, as

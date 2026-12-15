@@ -4017,15 +4017,14 @@ end Tests.SourceCoreUncheckedExecution
 end
 
 section
-/-! The twelve fixed-width integer types through the public source API (row 1's
-types step): `uint8` … `uint256` and `int8` … `int256` are builtins, and a value
+/-! The twelve fixed-width integer types through the public source API:
+`uint8` … `uint256` and `int8` … `int256` are builtins, and a value
 of one of them is the word that is canonical for the type: below `2^N` for
 `uintN`, sign-extended from bit `N - 1` for `intN`. Parameters, results, locals
 and mapping elements hold such values, and a missing mapping element is zero.
 An argument that is not canonical for its parameter's type is rejected before
 the body runs, as upstream's ABI decoder rejects it. The types are distinct
-from each other and from `Word`. No operator is defined on them yet, and a
-literal at one of them is still rejected; row 1's later steps add both. -/
+from each other and from `Word`. -/
 set_option autoImplicit false
 namespace Tests.SourceCoreFixedIntegerTypes
 open Solcore Solcore.Frontend SourceCoreExecution
@@ -4473,15 +4472,14 @@ def runDefaulting : IO Unit := do
     (12, [], word 4),
     -- A `word` operand types the open target `word`, here and upstream.
     (15, [word 9], word 9),
-    -- Step 7b: a compound assignment on an open target takes its operand's type and counts as an
+    -- A compound assignment on an open target takes its operand's type and counts as an
     -- operator use, as upstream's rewrite to `x = x op e` types it, so the target is `uint256`.
     (16, [], boolean true), (21, [], boolean true),
     -- A later use gives the open target its type: `uint8` and `int8` at their range edges.
     (22, [], word 255), (24, [], word (modulus - 128)),
     -- A `for` loop's post `i += 1`: `uint256` counters, or `Word` ones under a `Word` bound.
     (26, [], word 6), (27, [word 3], word 3),
-    -- Since step 8d a compound shift's open target and amount default to `uint256`. Since step 8b
-    -- an unchecked compound on an open target takes its operand's type, here `uint256`, which wraps
+    -- A compound shift's open target and amount default to `uint256`. An unchecked compound on an open target takes its operand's type, here `uint256`, which wraps
     -- as Word does.
     (28, [], boolean true), (29, [], boolean true),
     -- A lambda parameter as a compound target: typed by a captured `Word` in the body, declared
@@ -4493,7 +4491,7 @@ def runDefaulting : IO Unit := do
       s!"{defaultingNames[index]?} on {reprStr arguments} gave {reprStr completed.value}"
     session := completed.session
   -- Arithmetic on defaulted literals is checked: past `uint256`'s range it panics with 0x11,
-  -- `x = x - 1` on an open `x` too, and since step 7b `x -= 1`, `x += 1` and `x *= 2` on one.
+  -- `x = x - 1` on an open `x` too, and `x -= 1`, `x += 1` and `x *= 2` on one.
   for index in [10, 11, 13, 14, 17, 18, 23, 25] do
     session ← panics session (← key index) [] SourceCorePanics.arithmetic s!"{defaultingNames[index]?}"
   -- A zero divisor in `x /= 0` and `x %= 0` on an open target panics with 0x12.
@@ -4539,7 +4537,7 @@ def runDefaulting : IO Unit := do
   -- literal, and `f`'s root type holds no variable.
   rejectedAmbiguous "an unbounded poly(7) with an unused result"
     ["function poly<a>(x: a) returns (a) { return x; }", "function f() returns (word) { let y = poly(7); return 0; }"]
-  -- Step 7b: finalization checks the open compound target's type: one that becomes `integer`
+  -- Finalization checks the open compound target's type: one that becomes `integer`
   -- takes no compound operator.
   match checkProgram (workspaceOf
       ["function bad() returns (word) { let x = 0; x += 1; let y: integer = x; return 0; }"]) with
@@ -4557,7 +4555,7 @@ def runDefaulting : IO Unit := do
       require (operator == .add) s!"a generalized lambda's compound target named {reprStr operator}"
   | .ok _ => throw (IO.userError "a compound on a generalized lambda parameter was accepted")
   | .error errors => throw (IO.userError s!"a compound on a generalized lambda parameter gave {reprStr errors}")
-  -- So are an in-place `~` (step 9a) and a compound shift (step 8d) on such a parameter.
+  -- So are an in-place `~` and a compound shift on such a parameter.
   match checkProgram (workspaceOf
       ["function bad() returns (word) { let f = lam(x) { x ~=; return x; }; return 0; }"]) with
   | .error [.inference ⟨_, .operatorNotSupported name (.variable _)⟩] =>
@@ -4572,7 +4570,7 @@ def runDefaulting : IO Unit := do
   | .error errors => throw (IO.userError s!"a compound shift on a generalized lambda parameter gave {reprStr errors}")
   IO.println "SOURCE_CORE_UINT256_DEFAULT_PASS: open literals in comparisons, operators, requirements and matches default to uint256 with checked arithmetic, a generic call's literal takes the return's type, a shift's open literals defaulted to uint256, numeric patterns at uint256 up to 2^256 - 1, unconstrained literals rejected as ambiguous, an open -1 and a defaulted 2^256 out of uint256's range, an unsolved Mark<uint256> rejected, compound assignments on an open target typed with their operand and defaulted to uint256 with checked += -= *= /= %= and Word's &= |= ^=, a later use's uint8 and int8, uint256 and Word for loop counters, compound shifts still Word and an open unchecked compound uint256, an integer compound target rejected, lambda parameters as compound targets typed by a captured Word, a declaration or a literal operand, and one that nothing types rejected, as are an in-place ~ and a compound shift on one, numeric patterns on the other eleven types rejected, a 2^256 pattern at uint256 rejected by inference, declared or defaulted, upstream's poly_int_defaulting rejected at its Int bound and its unbounded form as ambiguous"
 
-/-- Step 8a's fixture: unchecked `+ - * / %` on the twelve types, in a block. -/
+/-- Unchecked `+ - * / %` on the twelve types, in a block. -/
 private def uncheckedWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function uadd8u(x: uint8, y: uint8) returns (uint8) { unchecked { return x + y; } }",
   "function usub8u(x: uint8, y: uint8) returns (uint8) { unchecked { return x - y; } }",
@@ -4625,7 +4623,7 @@ private def uncheckedNames : List String := [
   "udivAssign256s", "utableAdd16s", "uopenAssign8u", "uabsentAdd8u", "uopenLits8u", "uopenReturn256",
   "uopenUnused", "uopenDefaultCompare", "uopenWord"]
 
-/-- Step 8a, unchecked `+ - * / %` on the twelve types, through the public API:
+/-- Unchecked `+ - * / %` on the twelve types, through the public API:
 the exact result wrapped to the type's width, `MIN / -1` giving `MIN`, and
 `Panic(0x12)` on a zero divisor, as upstream's `UncheckedAdd` … `UncheckedMod`
 instances give. -/
@@ -4670,7 +4668,7 @@ def runUnchecked : IO Unit := do
     (23, [word 127], boolean true), (23, [word 0], boolean false),
     -- Arithmetic after the block is checked again.
     (24, [word 7], word 8),
-    -- Step 8b: `+= -= *= /= %=` in a block on a fixed-width target wrap as the binary forms do.
+    -- `+= -= *= /= %=` in a block on a fixed-width target wrap as the binary forms do.
     (25, [word 200, word 100], word 44), (26, [word 3, word 5], word 254),
     (27, [word 64, word 2], word (modulus - 128)), (27, [word (modulus - 128), word (modulus - 1)], word (modulus - 128)),
     (28, [word (modulus - 128), word (modulus - 1)], word (modulus - 128)), (28, [word (modulus - 7), word 2], word (modulus - 3)),
@@ -4680,7 +4678,7 @@ def runUnchecked : IO Unit := do
     (33, [word (2 ^ 255), word (modulus - 1)], word (2 ^ 255)),
     -- At a mapping element, and on an open target that a later use types `uint8`.
     (34, [word 32767, word 1], word (modulus - 32768)), (35, [], word 44),
-    -- Step 8c: two open literal operands wait for their type, from a later use, the return type
+    -- Two open literal operands wait for their type, from a later use, the return type
     -- or the `uint256` default, and wrap there; at `Word` they are Word's.
     (37, [], word 44), (38, [], word 3), (39, [], word 0), (40, [], boolean true),
     (41, [], word (modulus - 1))]
@@ -4727,7 +4725,7 @@ def runUnchecked : IO Unit := do
   | .error errors => throw (IO.userError s!"an integer unchecked operand gave {reprStr errors}")
   IO.println "SOURCE_CORE_FIXED_UNCHECKED_PASS: unchecked + - * wrapping modulo 2^N on the unsigned types and in two's complement on the signed ones with canonical results, unchecked / % rounding toward zero with MIN / -1 giving MIN and MIN % -1 giving 0, a zero divisor panicking with 0x12, -x in a block as unchecked 0 - x, literal operands typed by the other operand on either side, checked arithmetic again after the block, mixed operand types rejected, unchecked += -= *= /= %= on fixed-width locals, a mapping element and an open target typed later wrapping alike, with 0x12 on a zero divisor and its own diagnostic for an absent operand, an integer target rejected, two open literal operands typed by a later use, the return type or the uint256 default and wrapping there, and open literal operands that a later use makes integer rejected"
 
-/-- Step 8d's fixture: `<<` and `>>` on the twelve types, by amounts of `Word`
+/-- `<<` and `>>` on the twelve types, by amounts of `Word`
 and the unsigned types. -/
 private def shiftWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function shl8u(x: uint8, s: uint8) returns (uint8) { return x << s; }",
@@ -4769,7 +4767,7 @@ private def rejectedShift (label name : String) (expected : TypeSystem.Ty) (line
   | .ok _ => throw (IO.userError s!"{label} was accepted")
   | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
 
-/-- Step 8d, `<<` and `>>` on the twelve types, through the public API, as
+/-- `<<` and `>>` on the twelve types, through the public API, as
 upstream's `Shl` and `Shr` instances give them: `uintN <<` is Word's shift
 masked to the low `N` bits, `intN <<` is Word's shift sign-extended from bit
 `N - 1`, `uintN >>` is Word's shift and `intN >>` the arithmetic one, so an
@@ -4851,7 +4849,7 @@ def runShifts : IO Unit := do
   rejectedOutOfRange "a negative literal amount" "uint256" (-1)
     ["function bad(x: uint8) returns (uint8) { return x << -1; }"]
   -- A lambda parameter that only a shift's value types: local generalization quantifies it, so its
-  -- type is still open at finalization, as for step 7b's compound targets.
+  -- type is still open at finalization, as for an open compound target.
   match checkProgram (workspaceOf
       ["function bad() returns (word) { let f = lam(x) { return x << 1; }; return 0; }"]) with
   | .error [.inference ⟨_, .operatorNotSupported name (.variable _)⟩] =>
@@ -4860,7 +4858,7 @@ def runShifts : IO Unit := do
   | .error errors => throw (IO.userError s!"a shift of a generalized lambda parameter gave {reprStr errors}")
   IO.println "SOURCE_CORE_FIXED_SHIFTS_PASS: << and >> on signed and unsigned fixed-width types by Word and unsigned amounts of other types, uintN << keeping the low N bits, intN << sign-extending them, uintN >> as Word's and intN >> arithmetic, amounts past the width giving 0 or -1 for a negative >>, no shift panicking, a Word value by a uint8 amount, literal amounts defaulted to uint256 and literal values typed by the return, open literals defaulted to uint256 or typed by a later use, precedence with + and &, shifts in an unchecked block, signed comparison of a shift's result, signed, integer and Bool amounts, an integer value, a negative literal amount and a generalized lambda parameter rejected"
 
-/-- Step 8d's second fixture: `<<=` and `>>=` on the twelve types and Word, by
+/-- `<<=` and `>>=` on the twelve types and Word, by
 amounts of `Word` and the unsigned types, on locals, a mapping element, open
 targets, in an `unchecked` block and in a `for` loop's header and body. -/
 private def compoundShiftWorkspace : Workspace.RawWorkspace := workspaceOf [
@@ -4885,7 +4883,7 @@ private def compoundShiftNames : List String := [
   "cshl8u", "cshr8u", "cshl8s", "cshr8s", "cshlWord", "cshrWord", "clit8u", "clitPast8u", "cmapped8u",
   "copen8u", "copenPast8u", "copenDefault", "copenWord", "cunchecked8u", "cforPost8u", "cforBody"]
 
-/-- Step 8d, `<<=` and `>>=`, through the public API, as upstream's rewrite of
+/-- `<<=` and `>>=`, through the public API, as upstream's rewrite of
 `x <<= n` to `x = x << n` gives them: the target is the shift's value and keeps
 its type, the amount takes its own, `Word` or an unsigned type, and the meaning
 is `runShifts`' shift written back. -/
@@ -4951,7 +4949,7 @@ def runCompoundShifts : IO Unit := do
   | .error errors => throw (IO.userError s!"an integer <<= target gave {reprStr errors}")
   IO.println "SOURCE_CORE_FIXED_COMPOUND_SHIFTS_PASS: <<= and >>= on signed and unsigned fixed-width locals and Word by Word and unsigned amounts of other types, uintN <<= keeping the low N bits, intN <<= sign-extending them and intN >>= arithmetic, literal amounts defaulted to uint256, a uint8 mapping element, open targets typed by a later use or defaulted to uint256, compound shifts in an unchecked block and in a for loop's header and body, signed, integer and Bool amounts, an open amount made signed, integer and Bool targets and an open target made integer rejected"
 
-/-- Step 9a's fixture: in-place `~` (`x ~=;`) on the twelve fixed-width types and
+/-- In-place `~` (`x ~=;`) on the twelve fixed-width types and
 `Word`, on locals, mapping elements, open targets, in an `unchecked` block and
 in a `for` loop's header and body. -/
 private def bitNotWorkspace : Workspace.RawWorkspace := workspaceOf [
@@ -4998,7 +4996,7 @@ private def rejectedBitNot (label : String) (expected : TypeSystem.Ty) (lines : 
   | .ok _ => throw (IO.userError s!"{label} was accepted")
   | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
 
-/-- Step 9a, in-place `~`, through the public API, as upstream's rewrite of `x ~=`
+/-- In-place `~`, through the public API, as upstream's rewrite of `x ~=`
 to `x = ~x` gives it: the target keeps its type and takes that type's `~`, the
 low `N` bits of Word's on `uint8` … `uint128`, and Word's on `uint256`, the
 signed types and `Word`; an open target waits for its type and defaults to
@@ -5023,7 +5021,7 @@ def runBitNotAssignments : IO Unit := do
     (4, [word 1], word (modulus - 2)),
     (5, [word (2 ^ 127 - 1)], word (modulus - 2 ^ 127)),
     (6, [word 0], word max), (6, [word (2 ^ 255 - 1)], word (2 ^ 255)),
-    -- A `Word` target, as before.
+    -- A `Word` target.
     (7, [word 0], word max), (7, [word 0xff], word (max - 0xff)),
     -- A mapping element of `int8`.
     (8, [word 5], word (modulus - 6)),
@@ -5057,7 +5055,7 @@ def runBitNotAssignments : IO Unit := do
     ["function bad() returns (word) { let x = 1; x ~=; let y: integer = x; return 0; }"]
   IO.println "SOURCE_CORE_FIXED_BIT_NOT_ASSIGNMENTS_PASS: in-place ~ on the twelve fixed-width types and Word, keeping the low N bits on uint8 … uint128 and as Word's ~ elsewhere, sign-extended on the signed types, on locals, int8 and uint8 mapping elements, in an unchecked block and in a for loop's header and body, with canonical results, open targets defaulted to uint256 or typed by a later use, the return or a Word, integer and Bool targets and an open target made integer rejected"
 
-/-- Step 9b's first part: `uint256(w)`, `uintN(w)` and `intN(w)`, a word as a
+/-- Conversions: `uint256(w)`, `uintN(w)` and `intN(w)`, a word as a
 value of one of the twelve types. -/
 private def conversionWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function toU8(w: word) returns (uint8) { return uint8(w); }",
@@ -5103,7 +5101,7 @@ private def dirty {artifact : Artifact} (session : Session artifact) (key : Key)
   | .ok _ => throw (IO.userError s!"{label} did not fail")
   | .error error => throw (IO.userError s!"{label}: {reprStr error}")
 
-/-- Step 9b's first part through the public API: a word canonical for its type
+/-- Conversions through the public API: a word canonical for its type
 is that type's value, `uint256(w)` and `int256(w)` never fail, and any other
 word reverts with `DirtyHigherBitsForInteger()`, as upstream's ABI decoders check
 it, where upstream's `uintN(w)` keeps the raw word. -/
@@ -5166,7 +5164,7 @@ def runConversions : IO Unit := do
     ["function bad(w: word) returns (uint16) { return uint8(w); }"]
   IO.println "SOURCE_CORE_FIXED_CONVERSIONS_PASS: uint256(w), uintN(w) and intN(w) through the public API, canonical words at each of the twelve types kept, uint256 and int256 never failing, literal words as arguments, an open local and checked + after a conversion, every other word reverting with DirtyHigherBitsForInteger() and upstream's revert data 0x6cc54a63, a non-Word argument and a wrong result type rejected"
 
-/-- Step 9b's second part: `Typedef.abs` and `Typedef.rep`, chosen by the type
+/-- `Typedef.abs` and `Typedef.rep`, chosen by the type
 known at the call: the expected type for `abs` and the argument's type for
 `rep`. -/
 private def typedefWorkspace : Workspace.RawWorkspace := workspaceOf [
@@ -5207,7 +5205,7 @@ private def openType : TypeSystem.Ty → Bool
   | .variable _ => true
   | _ => false
 
-/-- Step 9b's second part through the public API: `Typedef.abs` at one of the
+/-- `Typedef.abs` and `Typedef.rep` through the public API: `Typedef.abs` at one of the
 twelve types is that type's conversion, and at `Word` the word itself;
 `Typedef.rep` gives a value's word. A type that is not known at the call is
 rejected, as is any other type. -/
@@ -5275,7 +5273,7 @@ def runTypedef : IO Unit := do
     ["function bad() returns (word) { let f = Typedef.abs; return 0; }"]
   IO.println "SOURCE_CORE_TYPEDEF_PASS: Typedef.abs and Typedef.rep through the public API, chosen by the type known at the call, a call's argument at its parameter's type among them, abs at the twelve types checking the word as uintN(w) and intN(w) do and at Word the word itself, rep giving a value's word, an abs or rep whose type is open at the call rejected naming Typedef, as are Bool and integer, a non-Word abs argument, two arguments, another name and Typedef.abs as a value"
 
-/-- Step 9b's third part: `case uint256(p)`, which a `uint256` value's word is
+/-- `case uint256(p)`, which a `uint256` value's word is
 matched with, as upstream's `enum uint256 { uint256(word) }` gives it. -/
 private def uint256PatternWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function unwrap(x: uint256) returns (word) { match (x) { case uint256(w) { return w; } } }",
@@ -5289,7 +5287,7 @@ private def uint256PatternWorkspace : Workspace.RawWorkspace := workspaceOf [
 private def uint256PatternNames : List String :=
   ["unwrap", "plusOne", "isZero", "ignored", "grouped", "pair", "opened"]
 
-/-- Step 9b's third part through the public API: every `uint256` value matches
+/-- `case uint256(p)` through the public API: every `uint256` value matches
 `uint256(w)`, which binds its word; a literal inside matches that word; and the
 pattern at another type, or another type's spelling, is rejected as upstream
 rejects it. -/
@@ -5855,7 +5853,7 @@ def runLeadingDotBooleans : IO Unit := do
 
 /-- `.true` and `.false` as an operand of `&&` or `||`, whose operands are inferred at `bool`, as
 upstream infers them (`ok_and_or_bool_operands`): upstream's probes `b01` to `b11`, `d01` and
-`d03` (`.upstream/lane-d-rows-8-13/dotbool-ops/probes-c/`). -/
+`d03`. -/
 private def leadingDotOperandWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function pick(b: bool) returns (word) { if (b) { return 1; } return 2; }",
   "function both() returns (word) { let b: bool = .true && .false; return pick(b); }",
@@ -6239,7 +6237,7 @@ private def mainRunsTo (label : String) (lines : List String) (expected : Value)
   let completed ← execute session key []
   require (completed.value == expected) s!"{label} gave {reprStr completed.value}"
 
-/-- A program that trait resolution still refuses, as before the weak arguments. -/
+/-- A program that trait resolution refuses, weak arguments or not. -/
 private def weakRefused (label : String) (lines : List String) : IO Unit :=
   match checkProgram (workspaceOf lines) with
   | .error [.noSolution _ _] => pure ()
@@ -6294,7 +6292,7 @@ def runWeakArguments : IO Unit := do
   -- After a literal defaults: `1` is a `uint256`, whose impl then fixes `R` (`wa26`).
   mainRunsTo "after a literal defaults" [phantom, "impl Phantom<uint256, bool> {}", run,
     "function main() returns (word) { return run(1); }"] (word 7)
-  -- Refused as before.
+  -- Refused.
   weakRefused "no impl at the subject" [phantom, aword, "enum BWord { BWord(word) }",
     "impl Phantom<BWord, word> {}", run, main]
   weakRefused "Lean's Coerce" ["trait Coerce<From, To> {}", "enum A { A }", "enum B { B }",
@@ -6336,20 +6334,18 @@ def runTupleResults : IO Unit := do
     ++ pairs) (word 3)
   IO.println "SOURCE_CORE_TUPLE_RESULTS_PASS: upstream's one result type through the public API, an implementation method of a program's own Add returning a tuple's elements for its trait method's one result, at a closed and a generic pair, and one tuple for that result, through +, as upstream folds them"
 
-/-- Step 8e's fixture: the functions of upstream's `checked-arith`,
+/-- The functions of upstream's `checked-arith`,
 `unchecked-scope`, `shift-operators`, `int-ops` and `issue92-checked-defaults`
 fixtures (`tests/e2e/*/main.sol` at e2eef194) that need no conversion and no
 contract storage, as top-level functions, and the ones that convert only to
 reach a type adapted where the meaning is kept: `uint256(0)` is `0` at
 `uint256`, a `Typedef.abs(Typedef.rep(s))` amount or value is a parameter of
 the converted type, and a result converted to `uint256` is returned at its own
-type, whose word the API returns. Step 9a adds `basic`'s `bnoteq`, its one
-`~=` that needs no contract storage. Step 9b's first part ports `afterBlock`,
-`ltSigned` and `runtimePatterns` again as upstream wrote them, with `uint256(w)`,
-and its second part ports `narrowAmount`, `wordShift`, `mulNeg`, `divSigned`,
-`explicitWord` and `negI8` … `negI256` again as upstream wrote them, with
-`Typedef.abs` and `Typedef.rep`, so none stays adapted. The lane's notes have
-the table. -/
+type, whose word the API returns; and `basic`'s `bnoteq`, its one `~=` that
+needs no contract storage. `afterBlock`, `ltSigned` and `runtimePatterns` are as
+upstream wrote them, with `uint256(w)`, and `narrowAmount`, `wordShift`,
+`mulNeg`, `divSigned`, `explicitWord` and `negI8` … `negI256` as upstream wrote
+them, with `Typedef.abs` and `Typedef.rep`, so none is adapted. -/
 private def fixtureWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function addU256(a: uint256, b: uint256) returns (uint256) { return a + b; }",
   "function subU256(a: uint256, b: uint256) returns (uint256) { return a - b; }",
@@ -6424,7 +6420,7 @@ private def fixtureNames : List String := [
   "implicitMod", "implicitNeg", "implicitCompound", "explicitWord", "negUnsigned", "negI8", "negI16", "negI32",
   "negI64", "negI128", "negI256", "bnoteq"]
 
-/-- Step 8e, the upstream fixtures' cases through the public API: each value
+/-- The upstream integer fixtures' cases through the public API: each value
 and each panic code is the fixture's. -/
 def runUpstreamFixtures : IO Unit := do
   let program ← get "upstream fixture check" (checkProgram fixtureWorkspace)
@@ -6527,7 +6523,7 @@ def runUpstreamFixtures : IO Unit := do
     session ← panics session (← key name) arguments SourceCorePanics.divisionByZero s!"{name} on {reprStr arguments}"
   IO.println "SOURCE_CORE_UPSTREAM_INTEGER_FIXTURES_PASS: the cases of upstream's checked-arith, unchecked-scope, shift-operators, int-ops and issue92-checked-defaults fixtures that need no contract storage, with afterBlock, ltSigned, runtimePatterns, narrowAmount, wordShift, mulNeg, divSigned, explicitWord and negI8 … negI256 as upstream wrote them with uint256(w), Typedef.abs and Typedef.rep, so none stays adapted, and basic's bnoteq, give the fixtures' values and panic codes"
 
-/-- Row 4's step 8: the 34 functions of upstream's `mem-array`, `array-syntax`, `array-slice` and
+/-- The 34 functions of upstream's `mem-array`, `array-syntax`, `array-slice` and
 `memory-array-abi` fixtures (`tests/e2e/*/main.sol` at e2eef194) that Lean's native pipeline can
 run, as upstream wrote them, with the contracts' methods as functions: mem-array's 11, `bump(r)`
 included; array-syntax's `sumAll`, `pair`, `local`, `returned`, `nested` and `callResultLength`;
@@ -6734,13 +6730,12 @@ private def arrayPortWorkspace : Workspace.RawWorkspace := workspaceOf [
   "    return slices([x0, x1, x2, x3])[i];",
   "}"]
 
-/-- Row 4's own array cases, not upstream's. From steps 2b-iii and 3c: `nestedLengths(n)`, a
+/-- Lean's own array cases, not upstream's: `nestedLengths(n)`, a
 nested `new` with the other two spellings of a length, and `signedIndex(n)`, a read at a negative
-`int8` index. From step 5a-iii-a: `placeFirst(i, v)` checks its place before a right side that
+`int8` index; `placeFirst(i, v)` checks its place before a right side that
 divides by zero, `writeBack(i, j, v)` writes an element of one row of two and reads both rows
-back, and `throughLocal(v)` writes a call's result through a local, which writes the caller's array
-(difference 16). From step 5b: the lane's probe's `compoundTwice()` runs its place's `next(c)` once
-(difference 1) and `plainOnce()` writes through it once; `snapshotFirst(v)` reads its element
+back, and `throughLocal(v)` writes a call's result through a local, which writes the caller's array;
+`compoundTwice()` runs its place's `next(c)` once, where upstream runs it twice, and `plainOnce()` writes through it once; `snapshotFirst(v)` reads its element
 before a right side that writes it; `boundsFirst(i, v)` panics with `0x32` before a right side that
 divides by zero; `narrow` and `narrowUnchecked` add at a `uint8` element, checked and in an
 `unchecked` block; `divide` divides an element by zero; `shifted` shifts a `uint8` element;
@@ -6875,15 +6870,15 @@ private def arrayPortNames : List String := [
   "aliasing", "spec", "ternaryBound", "retAt", "retLength", "sumFour", "sumNone", "echoAt",
   "echoLength", "gridLength", "gridRowLength", "gridAt", "slicesAt"]
 
-/-- Row 4's step 8, the upstream array fixtures' cases through the public API, as row 1's step 8e
-runs the integer fixtures': each value and each panic code is the fixture's. memory-array-abi's
+/-- The upstream array fixtures' cases through the public API, as `runUpstreamFixtures` runs the
+integer fixtures': each value and each panic code is the fixture's. memory-array-abi's
 arrays are read back through the wrappers: `ret(3) -> [0,2,4]` as 0, 2 and 4 at indexes 0 to 2
 and length 3, `ret(0) -> []` as length 0, `sum([1,2,3,4]) -> 10` and `sum([]) -> 0` as those
 sums, `echo([7,8]) -> [8,9]` as 8 at 0, 9 at 1 and length 2, `grid(2) -> [[],[0]]` as length 2,
 rows of lengths 0 and 1 and 0 at `[1][0]`, and `slices([10,20,30,40]) -> [20,30]` as 20 at 0, 30
-at 1 and `0x32` at 2. The earlier steps' own values on the same functions follow: lengths 0 and
+at 1 and `0x32` at 2. Lean's own values on the same functions follow: lengths 0 and
 1, the last index below a length, `0x32` from the length on, a negative index's word included,
-and `0x41` from 2^251 − 1 on while 2^251 − 2 allocates (difference 2). -/
+and `0x41` from 2^251 − 1 on while 2^251 − 2 allocates. -/
 def runUpstreamArrayFixtures : IO Unit := do
   let program ← get "upstream array fixture check" (checkProgram arrayPortWorkspace)
   let seeds ← arrayPortNames.mapM (seed program)
@@ -6952,11 +6947,11 @@ private def arrayCaseNames : List String := [
   "plainOnce", "snapshotFirst", "boundsFirst", "narrow", "narrowUnchecked", "divide", "shifted",
   "invertedU8", "invertedU256", "invertedI8", "bits", "nestedAdd", "headerForms"]
 
-/-- Row 4's own array cases through the public API: a nested `new`'s lengths; a negative `int8`
+/-- Lean's own array cases through the public API: a nested `new`'s lengths; a negative `int8`
 index panics with `0x32`; an element place panics with `0x32` from its array's length on, before
 its right side runs, and a nested write or compound assignment changes only its row; a write
 through a local reaches the caller's array; and a compound assignment or an in-place `~` on an
-element evaluates its place once, so the probe's 205 is 105 (difference 1), reads the element
+element evaluates its place once, so upstream's 205 is 105, reads the element
 before its right side, and takes its type's checks with `0x11` and `0x12`, wraps and shifts, as on
 a local. -/
 def runArrayElementCases : IO Unit := do
@@ -6993,7 +6988,7 @@ def runArrayElementCases : IO Unit := do
       s!"{name}({arguments})"
   let _ ← panics session (← key "narrow") [word 200, word 100] SourceCorePanics.arithmetic
     "narrow(200, 100)"
-  IO.println "SOURCE_CORE_ARRAY_ELEMENT_CASES_PASS: row 4's own array cases give a nested new's lengths, 0x32 at a negative int8 index and from an element place's length on before its right side, a nested write or compound assignment that changes only its row and a write through a local that reaches the caller's array, and a compound assignment or an in-place ~ on an element that evaluates its place once (105 where upstream gives 205), reads the element before its right side, and takes its type's checks with 0x11 and 0x12, wraps and shifts"
+  IO.println "SOURCE_CORE_ARRAY_ELEMENT_CASES_PASS: Lean's own array cases give a nested new's lengths, 0x32 at a negative int8 index and from an element place's length on before its right side, a nested write or compound assignment that changes only its row and a write through a local that reaches the caller's array, and a compound assignment or an in-place ~ on an element that evaluates its place once (105 where upstream gives 205), reads the element before its right side, and takes its type's checks with 0x11 and 0x12, wraps and shifts"
 
 def run : IO Unit := do
   let program ← get "fixed-width operator check" (checkProgram workspace)
@@ -7650,7 +7645,7 @@ private def closureFactoryWorkspace : Workspace.RawWorkspace := {
     "}"
   ]}] }
 
-/-- Row 7, closure factories: closure-parameters' cases that the native pipeline can run, each
+/-- Closure factories: closure-parameters' cases that the native pipeline can run, each
 value and each `Panic(0x11)` the fixture's, among them a factory's checked addition, which panics
 when the factory runs even if its closure is never called; then the analogs, in which a factory's
 writes happen when it runs, in order, whether its closure is used, discarded or replaced, and a
@@ -7709,7 +7704,7 @@ private def runClosureParameterFixtures : IO Unit := do
 
 /-- Twelve data types that each double their argument for the next, then a thirteenth that holds
 it: a finite program whose last instantiation, `E12<T>`, has 8192 nodes. Upstream's emitter lowers
-it; Lean's catalog refuses it past `SourceCoreDataCatalog.maxTypeNodes` (row 6, step 2). -/
+it; Lean's catalog refuses it past `SourceCoreDataCatalog.maxTypeNodes`. -/
 private def doublingWorkspace : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := []
   mainSources := [{ path := "main.solc", content := String.intercalate "\n" (["pragma solcore;", ""] ++
@@ -7717,7 +7712,7 @@ private def doublingWorkspace : Workspace.RawWorkspace := {
     ["enum E12<a> { E12(a) }", "function main(x: E0<word>) returns (word) {", "    return 0;", "}"]) }]
 }
 
-/-- Row 6's step 2: the catalog refuses a nominal instantiation past `maxTypeNodes`, upstream's
+/-- The catalog refuses a nominal instantiation past `maxTypeNodes`, upstream's
 default `--pe-max-type-nodes`. -/
 private def runLayoutBound : IO Unit := do
   let program ← get "doubling check" (checkProgram doublingWorkspace)
@@ -7731,7 +7726,7 @@ private def runLayoutBound : IO Unit := do
   IO.println "SOURCE_CORE_LAYOUT_BOUND_PASS: a finite program whose twelve data types each double their argument is refused once an instantiation passes upstream's default --pe-max-type-nodes, at the thirteenth"
 
 /-- Upstream's layout fixtures (`crates/hull/tests/fixtures/layouts` at `e2eef194`), generated by
-`gen_test.py` in the row 6 step 3 records: name, expectation, the type that a non-regular one names,
+`gen_test.py`, as records: name, expectation, the type that a non-regular one names,
 whether `main` takes a word, and the source. -/
 private def layoutFixtures : List (String × String × String × Bool × String) := [
   ("finite_fixed_comptime", "unsupported-recursive", "Nest", false,
@@ -8318,7 +8313,7 @@ private def layoutOutcome (label : String) (raw : Workspace.RawWorkspace) (refus
         let completed ← execute session key [word 5]
         require (completed.value == word 5) s!"{label} gave {reprStr completed.value}"
 
-/-- Row 6's step 3: upstream's layout finiteness, checked at each nominal registration. Every
+/-- Upstream's layout finiteness, checked at each nominal registration. Every
 non-regular layout is refused at once, naming the type that upstream's `SC0420` names; the finite
 and regular recursive ones compile, and those whose `main` takes a word give 5. -/
 private def runLayoutFixtures : IO Unit := do
@@ -8332,7 +8327,7 @@ private def runLayoutFixtures : IO Unit := do
   layoutOutcome "a mutual cycle through comptime" (mutualWorkspace "comptime<b>") (some "A") false
   IO.println "SOURCE_CORE_LAYOUT_FIXTURES_PASS: upstream's 26 layout fixtures give upstream's outcomes, every non-regular one refused at once at the type SC0420 names and every finite or regular recursive one compiled, the word-taking ones giving 5; an unused non-regular declaration is accepted, and of upstream's mutual cycles the regular one compiles while those through Box and comptime are refused"
 
-/-- Row 9: implementation methods whose predicates are not their trait method's, as upstream's
+/-- Implementation methods whose predicates are not their trait method's, as upstream's
 `SC0249` allows. `Add<Box>.add` omits the trait method's `Box: BitNot`; `Add<Pair<A>>.add`
 requires only its implementation's own `A: BitNot` and uses it; `Sub<Box>.sub` reorders the trait
 method's two predicates and uses one. Each method's dictionary is selected from the caller's

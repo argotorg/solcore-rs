@@ -6,9 +6,9 @@ import Solcore.Frontend.SourceCompiler
 Each method of an implementation is a specialization of its own: its key names the method by its
 index in its implementation (`SpecializationKey.method`, set by `functionSignatureOfMethod`), so a
 program may reach several methods of one implementation, called by name, through a function or
-under an operator's method, as upstream runs them (M02 to M05); one method alone compiles as it did
-(M01, M06). Each case is a program upstream's pinned checker was probed with
-(`.upstream/std-mode/r8-two-methods-probe/`), at its results at 9 and 2^256 − 1.
+under an operator's method, as upstream runs them (M02 to M05); one method alone compiles
+(M01, M06). Each case is a program upstream's pinned checker was probed with, at its results at 9 and
+2^256 − 1.
 -/
 
 set_option autoImplicit false

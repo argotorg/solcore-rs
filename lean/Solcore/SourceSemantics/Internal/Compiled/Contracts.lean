@@ -310,7 +310,7 @@ theorem initializerTyping (continuation : RetainedInitializer selected source)
   rw [← selected.body.resources.source_eq, continuation.finalBody]
   exact typed
 
-/-- The generalized initializer consumer now uses the real selected receipt,
+/-- The generalized initializer consumer uses the real selected receipt,
 finalizer, and producer formation. There is no monomorphism or whole-body typing
 premise. Prior quantifier blocking comes from the actual prefix; the selected-scope barrier remains explicit. -/
 theorem certificate (continuation : RetainedInitializer selected source)

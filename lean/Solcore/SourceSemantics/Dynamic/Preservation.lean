@@ -2170,7 +2170,7 @@ structure MemberProjectionPreservesType
 
 namespace UniformMemberProjection
 
-/-- The static uniform-member judgment now carries precisely the constructor
+/-- The static uniform-member judgment carries precisely the constructor
 payload invariant needed by both reads and writes. -/
 theorem preservesType
     {context : Context} {heap : Heap}

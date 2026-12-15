@@ -1170,7 +1170,7 @@ theorem reflects {compilation : SourceCoreCompatibleDataPlaces.Context}
         (ProtectedPlaceAssignmentSuccess.writtenContext prepared (SourceCoreCalls.packArguments codes).type
           actualContext) ambient.definitions ∧
       Evaluates (slots ++ coreEnvironment) written (shift 7 (next.rename ξ)) result finalStore) := by
-  -- Keep the historical argument; the actual tail now supplies its own typed slots.
+  -- Keep the historical argument; the actual tail supplies its own typed slots.
   have _legacyPreservation := @preservation
   obtain ⟨size, sized⟩ := CoreProof.evaluation_has_size completed
   have observed := reflects_bounded size layout ordinary registryExtension transport

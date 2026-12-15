@@ -12,8 +12,7 @@ own `panic` beside std's, and a `panic` that a comptime local's run reaches, wit
 are refused, as upstream refuses them all (`testRefused`). A code that is no such constant is
 refused while checking (`panicCodeNotConstant`), and so is a `panic` named as a value
 (`panicNotCalled`), where upstream reverts with the word it gets (`testDifferences`). Each case is
-a source upstream's pinned checker was probed with (`.upstream/panic-survey/`,
-`.upstream/panic-unit/`).
+a source upstream's pinned checker was probed with.
 -/
 
 set_option autoImplicit false

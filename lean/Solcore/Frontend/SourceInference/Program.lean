@@ -1037,7 +1037,7 @@ def validateBuiltinOperatorNode (context : Context) (state : State) : Node → E
       | _ => .ok ()
 
 /-- Refuse every use where an operator's builtin at `word` or a fixed-width type meets a
-program's implementation of its trait there, the user's rule of 2026-11-23 ("使用箇所に絞る"),
+program's implementation of its trait there,
 checked after the element places. Generic code, which runs the implementation as upstream does,
 and a trait of the operator's name without its method refuse nothing. -/
 def validateBuiltinOperatorUses (context : Context) (state : State) :

@@ -954,7 +954,7 @@ private def testBodyIsActuallyChecked : IO Unit := do
     | .ok signatures => pure signatures
     | .error errors => throw (IO.userError
         s!"invalid-method defense fixture failed cataloging: {reprStr errors}")
-  /- `checkProgram` now rejects this body eagerly.  Forge the public carrier
+  /- `checkProgram` rejects this body eagerly.  Forge the public carrier
   from the independently loaded catalog to retain the executable boundary's
   defense-in-depth regression. -/
   let program : CheckedProgram := {
@@ -1618,7 +1618,7 @@ private def testDefaultForTypeParameter : IO Unit := do
     | .implementation _ => pure ()
     | evidence => throw (IO.userError s!"{label} gave {reprStr evidence}")
 
-/-- Row 13's first step, `n1`: a goal below an implementation's condition is
+/-- A goal below an implementation's condition is
 decided by an equal `where` predicate of the body before any implementation,
 as upstream's local givens are, so the caller's evidence fills it. -/
 private def testGivenBelowAnImplementation : IO Unit := do
@@ -1752,7 +1752,7 @@ private def testDefaultTierBlocking : IO Unit := do
       "function run(w: word, v: word) returns (word) { return needConv(Box.Wrap(w), v); }"]
     [("run", "D")]
 
-/-- Row 13's second step: a body's givens are closed under their superclasses,
+/-- A body's givens are closed under their superclasses,
 as upstream projects a superclass from a local given, and a goal that two
 different declared givens reach, directly or through superclasses, is refused
 where it is used (`SC0208`). Paths from one given, and equal givens, are one;
@@ -1913,7 +1913,7 @@ private def testSuperclassesOfMethodPredicates : IO Unit := do
         s!"the method predicates were not closed as written: {reprStr (traitMethods.map (·.wherePredicates))}"
   | .error errors => throw (IO.userError s!"the method predicate shape was refused: {reprStr errors}")
 
-/-- Row 13's third step: an implementation need not restate its trait's where
+/-- An implementation need not restate its trait's where
 predicates, and each that it does not state must be provided where it is
 declared, its conditions as the givens, as upstream's `SC0248` checks. The
 head's superclasses count as its own conditions for its methods' predicates
@@ -1950,7 +1950,7 @@ private def testSuperclassInstances : IO Unit := do
       "impl<A> Sub<Pair<A>> where A: Sub { function sub(left: Pair<A>, right: Pair<A>) returns (Pair<A>) { return left; } }",
       "trait D<T> where T: BitNot {}",
       "impl<A> D<A> {}"] .noImplementation 3
-  -- An ordinary head that unifies blocks the default (step 2's `v3`).
+  -- An ordinary head that unifies blocks the default.
   refused "a default beside an ordinary head" [bitNot, sub, box, defaultBitNot,
       "impl BitNot<Box<word>> { function bnot(value: Box<word>) returns (Box<word>) { return value; } }",
       "impl<A> Sub<Box<A>> { function sub(left: Box<A>, right: Box<A>) returns (Box<A>) { return left; } }"]
@@ -4422,7 +4422,7 @@ private def collectedImplMethod (label content : String) :
 /-- Upstream's `SC0221` compares one result type, so `returns (a, b)` and `returns ((a, b))`
 are one tuple: an implementation method's results may be written either way against its trait
 method's, and the method records its trait method's instantiated results; results whose tuple
-differs are refused as before. -/
+differs are refused. -/
 private def testImplMethodResultTuples : IO Unit := do
   let neg := "trait Neg<T> { function neg(x: T) returns (T); }"
   let recorded (label content : String) (accept : List TypeSystem.Ty → Bool) : IO Unit := do

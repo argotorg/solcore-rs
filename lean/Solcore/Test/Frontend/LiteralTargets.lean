@@ -16,14 +16,13 @@ while compiling out of the type's range. A trait-free operator that waited for s
 refused with its trait's or function's name at the type (`validateDeferredOperator`), as upstream
 finds no implementation of the trait there, and one whose trait the program declares is that
 trait's method (`testDeferredOperators`). Each case is a source upstream's pinned checker was
-probed with (`.upstream/int-survey/literal-unit/`, `.upstream/literal-unit/i24-analog-r1/`,
-`.upstream/literal-unit/probe-unit3.py`).
+probed with.
 
 The differences from upstream (`testDifferences`):
 - D09, `x += 1` with `Add` at the type, is refused (`compoundTargetNotSupported`), where upstream
   accepts it with 1006: Lean takes a compound assignment as the builtin, always.
 - D10, `~x` meeting `word` with no `BitNot`, is accepted with 2^256 − 6, where upstream refuses it
-  (`SC0207`): Lean's builtin `~` at `word` needs no trait, as before.
+  (`SC0207`): Lean's builtin `~` at `word` needs no trait.
 - C09, a conditional whose arms are literals at the type (`untag(true ? 3 : 4)`), is accepted with
   3, where upstream refuses it (`SC0201`, expected numeric): Lean types each arm at the expected
   type.

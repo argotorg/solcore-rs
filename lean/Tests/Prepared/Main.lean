@@ -433,7 +433,7 @@ def main (args : List String) : IO Unit := do
   PreparedTest.testRuntimeMain
   PreparedTest.testGeneric rs
   for (name, path) in [("ownable", rs / "tests/e2e/ownable/main.sol"),
-      -- Copies of the former examples, now in solcore-rs (`Tests/Fixtures/MiniERC20/README.md`).
+      -- Copies of examples that solcore-rs keeps (`Tests/Fixtures/MiniERC20/README.md`).
       ("erc20", "Tests/Fixtures/MiniERC20/erc20/main.sol"),
       ("public", "Tests/Fixtures/MiniERC20/erc20-public/main.sol"),
       ("returning", "Solcore/Prove/Load/Test/fixtures/returning/main.sol")] do

@@ -3063,7 +3063,7 @@ section
 obtained from every original rule, and actual call/loop children lie below
 their containing derivation. Fault sizes also include completed successful
 prefixes. Cached Core regressions retain self/mutual calls, writes and resume;
-this unit does not yet prove recursive source/native correspondence. -/
+this module does not prove recursive source/native correspondence. -/
 set_option autoImplicit false
 namespace Tests.SourceCoreRecursiveNamedTraceBounds
 open Solcore Frontend SourceInference SourceSemantics

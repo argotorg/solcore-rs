@@ -6,8 +6,6 @@ is `.upstream/solcore-rs-20261116` at `d1b5ac28c0a5821c1a56758f182e27bc5e7c4f09`
 pins both the revision and each fixture's source hash. The tools reject a different revision or an
 unexpected tracked edit to that checkout, and they never modify the sibling Rust repository.
 
-Run records up to 2026-11-17 are in git history at `049f8ce1f`.
-
 ## Build the import tools
 
 The checked Hull exporter must already be built with `python3 scripts/export-rust-hull.py
@@ -71,7 +69,7 @@ measured need:
 | --- | ---: | --- |
 | `basic` | 15,000,000 | 11,032,131 transitions |
 | `deposit` | 25,000,000 | 16,525,108 transitions |
-| `closure-parameters` | 15,000,000 | between 10,000,000 and 10,500,000 at `e2eef194`, which added 13 of its 49 calls |
+| `closure-parameters` | 15,000,000 | between 10,000,000 and 10,500,000 |
 
 ## Execute the Rust EVM reference
 
@@ -101,8 +99,6 @@ This separate gate runs the unchanged upstream E2E test harness on a local Anvil
   `evm-reference-target/bin` and `build.json` to rerun without rebuilding. The upstream harness
   owns and removes its temporary Yul and process logs.
 - The runner recognizes Yul-specific skip messages.
-- Q008 and Q010 recorded three fixtures that these test entry points accepted and the checked
-  public compiler used for Core imports rejected. Both are resolved at `e2eef194`.
 
 ## Compare the fixtures across compiled paths
 
@@ -110,10 +106,7 @@ This separate gate runs the unchanged upstream E2E test harness on a local Anvil
 each fixture's checked Hull, its Sonatina O0 and O2 code images and its Yul. It compares the
 recorded steps and seeded mutants across those four paths
 ([pinned fixtures](SEMANTIC_DIFFERENTIAL.md#compare-the-pinned-end-to-end-fixtures-across-paths)).
-- On that route the code-image tool crashed at O2 on `ignored-builtin-effects` at `2a745e12`,
-  which the in-memory upstream harness passed; the crash is a recorded finding.
-- Since `e2eef194`, whose Sonatina carries upstream's fix of that fixture, every pinned fixture
-  compiles on every path.
+- Every pinned fixture compiles on every path.
 - The fuzz driver can run this comparison as an opt-in run kind
   ([continuous fuzzing](SEMANTIC_CI.md#continuous-fuzzing)).
 
@@ -131,7 +124,6 @@ python3 scripts/test-rust-evm-reference.py
 - Temporary JSON inputs and compiler outputs are removed after use. Keep the exporter binaries and
   receipts for reuse; completed Cargo incremental directories and superseded reports can be
   removed.
-- Current gaps and policy decisions are recorded in [questions.md](../questions.md).
 
 ## Account and recursive-layout gates
 
@@ -141,7 +133,6 @@ The Core runtime lowers all 81 wrappers in the pinned `std/opcodes.sol`.
   world diagnoses unknown accounts.
 - Executable byte images must have corresponding checked Hull frames in the catalogue. Arbitrary
   bytecode and unsupported precompiles produce explicit failures. Gas is not metered.
-- Q009 to Q012 in `questions.md` specify these boundaries.
 
 The aggregate Lean test executable covers ambient reads, account inspection,
 CALL/CALLCODE/DELEGATECALL/STATICCALL, CREATE/CREATE2, delayed SELFDESTRUCT, transaction rollback,
@@ -169,8 +160,8 @@ python3 scripts/test-rust-opcode-wrappers.py
 - **Recursive-layout gate:** since solcore-rs #130 the checked compiler refuses, with `SC0420` and
   before backend emission, every concrete recursive layout that would need boxing. The gate checks
   that refusal: the checked export refuses the dynamic constructor/relay/match fixture, the two
-  cases that once failed in both upstream backends and the two upstream layouts that `2a745e12`
-  still exported as finite. With `--evm-reference`, Sonatina and Yul emission refuse the three
+  cases that fail in both upstream backends and the two upstream layout fixtures that upstream's
+  tests mark `unsupported-recursive`. With `--evm-reference`, Sonatina and Yul emission refuse the three
   local fixtures too. `Tests.RustHullRecursiveCorrespondence` still covers Lean's recursive Hull
   representation.
 

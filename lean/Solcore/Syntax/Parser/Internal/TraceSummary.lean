@@ -94,7 +94,7 @@ actual atom-plus-postfix composition preserves ordered traces and pointwise comp
 separate bounded composition totality and trace existence still require an atom endpoint budget or a supplied atom contract;
 atom ordinary execution also accepts bounded body contracts, and one concrete atom/postfix layer retains explicit child frames;
 numeric-only success/rejection frames compose through recovery, constructing an atom fuel contract from two bounded children;
-actual postfix contracts now construct the intermediate atom internally, and child-only bounded soundness supplies layer trace existence;
+actual postfix contracts construct the intermediate atom internally, and child-only bounded soundness supplies layer trace existence;
 unary prefixes have unconditional silent full-State scanning and existence; corresponding postfix contracts lift independently through unary traces;
 unary layers inherit postfix numeric fuel contracts without adding fuel, with separately proved bounded trace existence;
 general expressions and remaining statement traces remain open. -/

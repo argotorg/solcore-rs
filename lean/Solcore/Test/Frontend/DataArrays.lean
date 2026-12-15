@@ -5,9 +5,9 @@ import Solcore.Frontend.SourceCompiler
 
 A memory array held in a struct's field or in an enum's payload is read, written and indexed once
 the value is taken apart, as upstream reads it, and an array's other operations keep compiling
-beside such a data type (`.upstream/lane-d-rows-8-13/data-arrays/probes/`). The compatible
+beside such a data type. The compatible
 compiler gives such a data type a placeholder helper and checks that a comparison reaches only data
-types with their own helpers, so a data type that holds an array no longer refuses every comparison
+types with their own helpers, so a data type that holds an array does not refuse every comparison
 of the program (`testCompiled`), and comparisons at two other data types and at `word` beside it
 keep their results (`testComparisons`). A comparison that reaches one, a mapping keyed by such a
 struct, stays refused while compiling (`testRefused`); an element written through a field is

@@ -295,7 +295,7 @@ def frontendParsedRecursiveBinaryComputationTests : IO Unit := do
   for text in ["f()","f(x,y)","f(Missing) + y"] do
     let s ← parsed text
     check (decide (elaborateRecursiveLocalComputation? names (context .word) s=none ∧ elaborateLocalComputation? names (context .word) s=none)) "retained nonrecursive root boundary"
-  -- The two original Bool lazy cases now have independent positive migration coverage.
+  -- The two original Bool lazy cases have independent positive migration coverage.
 end Tests
 end
 

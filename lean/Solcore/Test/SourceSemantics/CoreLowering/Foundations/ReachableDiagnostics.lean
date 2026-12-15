@@ -303,7 +303,7 @@ end
 
 section
 -- leanmerge: from Solcore.Test.SourceCoreGenericImperativeMatchExtraction
-/-! Actual flow extraction now retains all fixed match ledgers. The formal
+/-! Actual flow extraction retains all fixed match ledgers. The formal
 consumer builds Ready from source context validity and the unchanged diagnostic
 obligations, without a caller-supplied ledger tree or runtime child premise. -/
 #check_failure Solcore.Frontend.SourceTypedRuntime.run

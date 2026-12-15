@@ -828,7 +828,7 @@ theorem normalizedLedger (selected : Selected compiled row fuel)
 
 end Selected
 
-/-- Successful selected compilation now supplies whole-body ledger formation
+/-- Successful selected compilation supplies whole-body ledger formation
 without any issuance, initializer typing or monomorphism premise. -/
 theorem compile_normalized_ledger {raw : Workspace.RawWorkspace}
     {seeds : List SourceCoreCompiler.Seed} {options : SourceCoreCompiler.Options}

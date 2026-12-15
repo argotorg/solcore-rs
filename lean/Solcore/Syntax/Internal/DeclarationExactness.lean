@@ -2852,7 +2852,7 @@ set_option autoImplicit false
 
 namespace Solcore.Syntax.DeclarativeGrammar
 
-/-- Every prioritized attribute-free declaration now has an exact outcome. -/
+/-- Every prioritized attribute-free declaration has an exact outcome. -/
 theorem plainTopItemExactOutcomeSpec :
     ExactDeterministicOutcomeSpec PlainTopItemOrdinaryParses PlainTopItemRejects :=
   plainTopItemExactOutcomeSpecOfModuleDeclarations

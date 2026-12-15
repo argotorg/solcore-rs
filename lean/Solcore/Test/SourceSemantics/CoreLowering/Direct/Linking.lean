@@ -875,7 +875,7 @@ private def testRuntimeBitNotEvidence : IO Unit := do
     "BitNot evidence did not execute the selected nonstandard bnot method body"
 
   -- A concrete `~` at `Word` beside the implementation is where the builtin and the program's
-  -- `bnot` meet, so the user's rule of 2026-11-23 refuses it (`validateBuiltinOperatorUses`).
+  -- `bnot` meet, so `validateBuiltinOperatorUses` refuses it.
   let concrete : Workspace.RawWorkspace := {
     entry := "main.solc"
     mainSources := [{ path := "main.solc", content := "pragma solcore;\n" ++

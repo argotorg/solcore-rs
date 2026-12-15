@@ -2298,7 +2298,7 @@ private theorem templateFinalizeSuccess :
       scopedTemplateSource.roots = .ok templateFinalizedResult := by
   rfl
 
-/-- Finalization now reconstructs the complete source/state template tracker
+/-- Finalization reconstructs the complete source/state template tracker
 directly from its executable boundary validation. -/
 example : SourceInferenceSoundness.TemplateTracking templateFinalizeState [] :=
   SourceInferenceSoundness.finalize_templateTracking templateFinalizeSuccess

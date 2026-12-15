@@ -3175,7 +3175,7 @@ private def inspect (compiled : SourceCoreUnifiedCompilation.Compiled) (names : 
             if instantiation.parameterSubstitution.length == 2 then generic := generic + 1
           | _ => pure ()
         | _ => pure ()
-  -- `unitRoot` and `flagRoot` pass `side(…)`, a `Word`, where an open literal would be ambiguous (row 1, step 7).
+  -- `unitRoot` and `flagRoot` pass `side(…)`, a `Word`, where an open literal would be ambiguous.
   require (calls == 11 && generic == 5) s!"selected expressions coverage changed: calls={calls}, generic={generic}"
 
 private def finish (compiled : SourceCoreUnifiedCompilation.Compiled) (name : String)

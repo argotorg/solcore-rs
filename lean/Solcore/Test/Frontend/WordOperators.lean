@@ -894,7 +894,7 @@ def frontendParsedWordAdditionTests : IO Unit := do
       checkRejected selected content false
   checkShapes
   checkParameterPositions
-  -- A prefix `-` is an operator (row 1, step 6); a lone `-` has no operand.
+  -- A prefix `-` is an operator; a lone `-` has no operand.
   for content in ["+1", "-", "1 +", "1 + 2 3", "1 + 2 trailing", "l += r"] do
     assertTrue (← parsed? Syntax.Parser.expression content).isNone
       s!"{content}: malformed, unsupported prefix, or unconsumed source accepted"
@@ -1104,7 +1104,7 @@ def frontendParsedWordArithmeticTests : IO Unit := do
   for content in ["l(c)", "r(c)"] do
     checkRejected_variant supplied content false
   checkShapes_variant
-  -- A prefix `-` is an operator (row 1, step 6); a lone `-` has no operand.
+  -- A prefix `-` is an operator; a lone `-` has no operand.
   for content in ["-", "+1", "8 -", "2 *", "8 - 3 2", "2 * 3 trailing", "l -= r", "l *= r"] do
     assertTrue (← parsed_variant? Syntax.Parser.expression content).isNone
       s!"{content}: malformed, unsupported prefix, or unconsumed source accepted"

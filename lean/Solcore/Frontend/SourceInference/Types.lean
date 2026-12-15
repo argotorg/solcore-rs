@@ -102,7 +102,7 @@ inductive Error where
   /-- An operator that took its builtin at `word` or a fixed-width type beside an
   implementation of its trait there that declares the operator's method and that upstream's
   lookup reaches (`validateBuiltinOperatorUses`): the builtin and the program's meaning meet,
-  so the use is refused, the user's rule of 2026-11-23. -/
+  so the use is refused. -/
   | builtinOperatorMeetsImplementation (trait : String)
       (implementation : Resolved.DeclarationId) (operand : Ty)
   | numericOriginOutOfBounds
@@ -711,7 +711,7 @@ def resolveSourceType (context : Context)
       | .error error => .error (.typeFormation error)
   | .error error => .error (.typeResolution error)
 
-/-- Successful source-type resolution now certifies rigid scope, nominal
+/-- Successful source-type resolution certifies rigid scope, nominal
 catalog membership and arity, structural formation, and absence of recovery
 or flexible inference types. -/
 theorem resolveSourceType_success_formation

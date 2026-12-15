@@ -43,4 +43,4 @@ to Lake, and an edited body with its original header can pass the loader's hash
 comparison even on a fresh build. The generator's existing byte comparison
 repairs stray edits on regeneration. For a standalone check, compare a digest
 of the entire JSON file on each build as a tracked input or preflight. Checking
-only the JSON header cannot catch body edits. This PoC leaves that check out.
+only the JSON header cannot catch body edits. The loader does not make that check.

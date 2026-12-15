@@ -107,7 +107,7 @@ def emitCase (checked : CheckedWordProgram) (origin : Json) (fuel : Nat)
 
 /--
 The G0 revision named by saved provenance. An unknown version yields `v1`,
-whose exact version check then rejects the case as before.
+whose exact version check then rejects the case.
 -/
 def savedRevision (provenance : Json) (field : String := "generatorVersion") : GeneratorRevision :=
   match provenance.getObjValAs? String field with

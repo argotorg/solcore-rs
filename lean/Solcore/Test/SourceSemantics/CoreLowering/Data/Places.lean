@@ -1207,7 +1207,7 @@ private theorem scalar_tree_found {scope : Scope} {id : ExpressionId} {type : Co
   | group metadata _ _ | pair metadata _ _ _ => exact ⟨_, lookupExpression?_complete scalarUnique metadata.contains⟩
 
 /-- Full production `lower` success, rather than a separately supplied route,
-now produces the layout and exact execute equation. -/
+produces the layout and exact execute equation. -/
 example (functions : GenericHeap.PayloadModel catalog) :
     ∃ prepared codes sourceTypes index value,
       SourceCoreLocalCell.lookup? scalarScope scalarAssignment.target.root = some (index, prepared.route.rootType) ∧

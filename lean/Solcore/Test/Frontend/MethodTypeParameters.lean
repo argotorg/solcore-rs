@@ -6,7 +6,7 @@ import Solcore.Frontend.SourceCompiler
 A trait method may declare type parameters of its own after its trait's, and an implementation
 method declares as many, which stand for them by position
 (`ProgramTraitMethodSignature.typeParameters`, `ProgramImplMethodSignature.typeParameters`). Each
-case is a probe that upstream's checker was run with (`.upstream/lane-d-rows-8-13/methodgen/`).
+case is a probe that upstream's checker was run with.
 Declarations that upstream accepts are accepted, compiled and run, and a method's body resolves its
 own names (`testAccepted`). Refused declarations are refused by the error that names their
 difference (`testRefused`). A call of such a method is checked: the checker instantiates its own

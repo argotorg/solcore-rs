@@ -4,7 +4,7 @@ import Solcore.Frontend.SourceCompiler
 # The selection of a literal's `fromInteger`
 
 A literal at a program's type (`ExpressionForm.fromIntegerLiteral`) is a call of its type's
-`fromInteger` on its value, as upstream calls `Int.fromInteger` there. `Int` unit 3 selects it
+`fromInteger` on its value, as upstream calls `Int.fromInteger` there. The compiler selects it
 (`SourceCompilationPlan.checkedFromIntegerMethod`, over
 `ExecutableImplMethods.checkBuiltinIntMethod` and `builtinIntTraitMethod`) and the plan's pass
 holds it (`extendFromIntegerPlan`):
@@ -179,7 +179,7 @@ def testGeneric : IO Unit := do
         s!"S02 Box<word>: {reprStr method.specialized.function.inferredBodyType}"
 
 /-- S03 to S05: a node that is no such literal is refused, evidence for another trait is refused,
-and a declared trait's selection refuses the builtin trait, as before. -/
+and a declared trait's selection refuses the builtin trait. -/
 def testRefusals : IO Unit := do
   let (program, specialized) ← prepared (workspace (tag ++ add) tagBody)
   let node ← literal specialized

@@ -7,7 +7,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RS = Path(os.environ["SOLCORE"]).resolve().parents[2]
 LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
-# Copies of the former examples, now in solcore-rs (Tests/Fixtures/MiniERC20/README.md).
+# Copies of examples that solcore-rs keeps (Tests/Fixtures/MiniERC20/README.md).
 ERC20 = ROOT / "Tests/Fixtures/MiniERC20"
 RETURNING = ROOT / "Solcore/Prove/Load/Test/fixtures/returning"
 

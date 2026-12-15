@@ -1043,7 +1043,7 @@ theorem initializerTyping (continuation : InitializerContinuation selected sourc
   rw [← selected.body.resources.source_eq, continuation.finalBody]
   exact typed
 
-/-- The generalized initializer consumer now uses the real selected receipt,
+/-- The generalized initializer consumer uses the real selected receipt,
 finalizer, and producer formation. There is no monomorphism or whole-body typing
 premise. The two generalization conditions are not inferred from checker success. -/
 theorem certificate (continuation : InitializerContinuation selected source)

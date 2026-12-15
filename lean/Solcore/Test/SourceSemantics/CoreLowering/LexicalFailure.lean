@@ -2353,7 +2353,7 @@ end
 
 section
 -- leanmerge: from Solcore.Test.SourceCoreCertifiedLexicalFailurePublicExecution
-/-! The original lexical failure and identity declarations now consume the
+/-! The original lexical failure and identity declarations consume the
 whole-program certificate and automatic catalog for their public conclusions. -/
 set_option autoImplicit false
 set_option Elab.async false

@@ -1784,7 +1784,7 @@ theorem StartAt.simple_inputs {artifact : Artifact} {session : Session artifact}
   subst encodedPrefix
   exact inputs
 
-/-- Public scalar/product encoding now supplies Source Arguments. Program
+/-- Public scalar/product encoding supplies Source Arguments. Program
 validity and exact specialization selection supply the real Header's raw
 projections; no input representation callback is required for this family. -/
 theorem StartAt.simple_arguments {artifact : Artifact} {session : Session artifact}

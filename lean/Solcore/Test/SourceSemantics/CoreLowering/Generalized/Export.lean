@@ -4460,7 +4460,7 @@ end Tests.SourceCoreGeneralizedExport.SourcePublicSelectedRuntime
 end
 
 section
-/-! Row 1's step 8d keeps shifts in the closed expression subset. A shift's
+/-! Shifts stay in the closed expression subset. A shift's
 amount takes its own type, the meaning proofs' binary node takes the two
 operand types, and `BinaryProfile` has a profile for a Word shift and one for a
 fixed-width shift, so the subset check, which reads only the Source nodes,
@@ -4506,7 +4506,7 @@ end Tests.SourceCoreShiftSubset
 end
 
 section
-/-! Step 8d's compound shifts stay in the statement-level meaning proofs, at a
+/-! Compound shifts stay in the statement-level meaning proofs, at a
 Word target and at a fixed-width one: the accepted trees and the assignment
 head take a shift's amount at its own type (`AssignedOperandTyped`,
 `AssignedRhsView`), so the statement shape check, which reads only the Source,
@@ -4561,7 +4561,7 @@ end Tests.SourceCoreCompoundShiftSubset
 end
 
 section
-/-! Step 9a's in-place `~` stays in the statement-level meaning proofs, at a Word
+/-! In-place `~` stays in the statement-level meaning proofs, at a Word
 target and at a fixed-width one: the compiler body profile
 (`AcceptedCompilerBodyProfile.validate`, whose `~=` profiles are
 `BitNotAssignable` and `ProjectedBitNotAssignable`) admits a bare `w ~=;`, a

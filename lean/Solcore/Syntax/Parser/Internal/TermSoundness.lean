@@ -820,7 +820,7 @@ set_option autoImplicit false
 
 namespace Solcore.Syntax.Parser
 
-/-- Public raw block exactness no longer assumes statement exactness. -/
+/-- Public raw block exactness does not assume statement exactness. -/
 theorem block_exactOutcomeSpec (policy : TailExpressionPolicy) :
     DeclarativeGrammar.ExactDeterministicOutcomeSpec
       (DeclarativeGrammar.CoreBlockPublicOrdinaryParses policy.declarative)
@@ -849,7 +849,7 @@ theorem block_reject_output_unique (policy : TailExpressionPolicy)
     (block_reject_ordinary_sound policy leftResult)
     (block_reject_ordinary_sound policy rightResult)
 
-/-- Public isolated block exactness no longer assumes statement exactness. -/
+/-- Public isolated block exactness does not assume statement exactness. -/
 theorem isolatedCoreBlockPublic_exactOutcomeSpec (policy : TailExpressionPolicy) :
     DeclarativeGrammar.ExactDeterministicOutcomeSpec
       (DeclarativeGrammar.IsolatedCoreBlockPublicOrdinaryParses policy.declarative)

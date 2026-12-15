@@ -175,7 +175,7 @@ inductive Error where
       (call : ExpressionId)
       (expected actual : List RequirementId)
   /-- Retained for downstream diagnostic compatibility.  Worklist discovery
-  no longer produces this error for a well-typed indirect call. -/
+  does not produce this error for a well-typed indirect call. -/
   | indirectCall (occurrence : ExpressionId)
   deriving Repr, DecidableEq
 

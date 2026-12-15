@@ -3330,7 +3330,7 @@ private theorem cyclicStore_typed :
 private def callState : State :=
   .initial (.apply (.var 0) .unit) [selfClosure] [selfClosure]
 
-/-- The pure machine now uses the general world-indexed store invariant. -/
+/-- The pure machine uses the general world-indexed store invariant. -/
 private theorem callState_typed : StateHasType callState .unit :=
   .eval cyclicStore_typed (.cons selfClosure_typed .nil)
     (.apply (.var rfl) .unit) .nil

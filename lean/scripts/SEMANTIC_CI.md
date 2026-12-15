@@ -131,7 +131,7 @@ a later interruption stays a finding. Reports give per-profile elapsed time,
 accepted, excluded, executed and matched counts and measured throughput; these are not runtime
 opcode coverage.
 
-**Budget.** The complete fixed suite no longer fits the CI job's 7,200 seconds on Sonatina O0, so
+**Budget.** The complete fixed suite does not fit the CI job's 7,200 seconds on Sonatina O0, so
 split the fixed job by `--profile` to keep each part within its budget
 ([per-case overhead](SEMANTIC_DIFFERENTIAL.md#per-case-overhead-and-the-fixed-suites-budget)). On
 Yul, `runtime-memory-arrays` used 619 of its 900 `--profile-seconds`.
@@ -246,10 +246,10 @@ signature made of the backend, category and stage plus one of:
   with `SEMANTIC_FUZZ_REPORT`, `SEMANTIC_FUZZ_NEW` and related variables set; outcomes go to
   `notify.log`.
 
-**Known findings.** The driver lists the upstream findings recorded in `questions.md` whose
-signatures are stable symptoms, each taken from a real occurrence. Their occurrences count and
-are shown as known but never as new, so a fresh state reports only what `questions.md` does not
-record; the same panic at another call site is new.
+**Known findings.** The driver lists upstream findings whose signatures are stable symptoms,
+each taken from a real occurrence. Their occurrences count and are shown as known but never as
+new, so a fresh state reports only what the list does not hold; the same panic at another call
+site is new.
 - Sonatina's demanded-bits overflow (`Integer overflow when casting to usize`) on O0, on O2 and
   in the Yul runs' O0 code images.
 - Its O2 signextend-folding overflow (`arithmetic operation overflow`).
@@ -272,8 +272,6 @@ class by its own observations, a duplicate's included.
   returned words, exactly where their first allocations differ (Hull and solc at `0x80`, Sonatina
   O2 at `0x140`, O0 at `0x200`). Each differing word is one multiple `k` of the path's first
   allocation, `0 < |k| ≤ 4`, plus one constant on every path.
-- At `e2eef194` neither the first class nor the fixtures' O2 crash occurs any more; both stay
-  registered.
 - Every other mismatch keeps its program signature and is new, including the same pattern on O2
   or Yul, and a source mutant whose words depend on the first allocations otherwise, such as a
   read of the pointer's slot one byte early.
@@ -319,7 +317,7 @@ recorded expectations, never with original Core.
   record and the command that replays that fixture alone.
 - The Sonatina O2 crash on `ignored-builtin-effects`, Hull's memory-range failure on a source
   mutant's store at `2^256 - 1` that solc's Yul removes, and the first-allocation class are listed
-  as known. The O2 crash no longer occurs at `e2eef194`.
+  as known.
 - Readiness also runs `semantic-fixtures.py --check`, and the epoch adds the digest of what it
   reports: the scripts, the compilers, the directive tools, the declaration and site extractors,
   the Lean runner, solc, Anvil, cast and the parity manifests. A state without fixtures keeps its
@@ -333,7 +331,7 @@ validation so far ran on macOS, so start with a short run on the host to check i
 
 ## Workflow behavior
 
-- Automatic triggers are disabled for now, because hosted runs take too long: pull requests,
+- Automatic triggers are disabled, because hosted runs take too long: pull requests,
   pushes to `main` and the daily schedule start no run.
 - Manual dispatch runs the full Lean build and tests, the kernel policy, the Python policy tests,
   all fixed corpora, the controlled finding check and new seeds. It accepts an optional unsigned

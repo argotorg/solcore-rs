@@ -14,7 +14,7 @@ RS = SOLCORE.parents[2]
 STD = ROOT / "Solcore/Prove/Load/Test/fixtures/std.sail.json"
 LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
 RETURNING = ROOT / "Solcore/Prove/Load/Test/fixtures/returning"
-# Copies of the former examples, now in solcore-rs (Tests/Fixtures/MiniERC20/README.md).
+# Copies of examples that solcore-rs keeps (Tests/Fixtures/MiniERC20/README.md).
 ERC20 = ROOT / "Tests/Fixtures/MiniERC20"
 
 

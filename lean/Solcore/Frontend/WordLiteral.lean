@@ -471,7 +471,7 @@ theorem moduloWordLiteralDenotes_span (payload : Syntax.CoreLiteralValue)
     ModuloWordLiteralDenotes ⟨span, payload⟩ word ↔
       ModuloWordLiteralDenotes ⟨otherSpan, payload⟩ word := Iff.rfl
 
-/-! Negative literals (row 1's unary minus). `Syntax.Unchecked.mark` folds a
+/-! Negative literals (the unary minus). `Syntax.Unchecked.mark` folds a
 prefix `-` into the numeric literal under it, so a negative literal's spelling
 is `-` followed by a numeric spelling, which denotes its magnitude. -/
 

@@ -2936,7 +2936,7 @@ private def template_blocks : IO Unit := do
   let captured := Core.Value.closure .word .word (.var 0) [word 947]
   let before : Core.Store := [.integer (-953), captured, .cellRef .integer 0]
   -- Each block's scrutinee is a `Word` local, so its numeric patterns are `Word` patterns,
-  -- which this word-only profile lowers; open ones would default to `uint256` (row 1, step 7).
+  -- which this word-only profile lowers; open ones would default to `uint256`.
   let expectedCells : List Core.Store := [
     [.inRight .unit (word 61), .inRight .unit (.pair (word 61) (word 7)), .inRight .unit (word 7), .inRight .unit (word 7)],
     [.inRight .unit (word 62), .inRight .unit (word 62), .inRight .unit (word 11)],

@@ -25,7 +25,7 @@ keeps its pragmas, its imports and its reached declarations, and its exports les
 declarations were not reached. A std file's own imports and exports are kept and reach nothing, as
 they are no declarations. A file whose items nest deeper than the collection's fuel is refused
 while loading (`parseWithin`). With no std source the load is `loadProgram`'s
-(`loadProgramWith_nil`). What steps aside where std declares a name is std mode's step 2.
+(`loadProgramWith_nil`).
 -/
 
 set_option autoImplicit false

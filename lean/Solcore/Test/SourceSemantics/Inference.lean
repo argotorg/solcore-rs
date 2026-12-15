@@ -545,7 +545,7 @@ example :
         numericLiteralOutOfBoundsOrigin.metavariable 1) := by
   rfl
 
-/-- An open numeric pattern defaults to `uint256` (row 1, step 7). -/
+/-- An open numeric pattern defaults to `uint256`. -/
 private def numericPatternResult : SourceInference.State := {
   numericPatternState with inference := {
     next := 1
@@ -2337,7 +2337,7 @@ private def testSourceNamedLiteralTraitsDoNotAuthorize : IO Unit := do
       "source traits named Int/FromLiteral/Numeric authorized a nominal literal")
 
 /-- An unconstrained literal is rejected as ambiguous; it never defaults to
-`Word` (row 1, step 7). -/
+`Word`. -/
 private def rejectsAmbiguousLiteral (label : String) (content : String) : IO Unit :=
   match SourceInference.loadAndCheckProgram (workspace content) with
   | .error errors =>
@@ -2500,7 +2500,7 @@ private def hasExactDefaultedUint256Evidence
       solved.id == resolution.requirement && hasBuiltinIntUint256Evidence solved
 
 /-- Open literals under an operator or a comparison default to `uint256`, and
-the operator takes `uint256`'s builtin (row 1, step 7). -/
+the operator takes `uint256`'s builtin. -/
 private def testUnconstrainedIntegerLiteralOperatorsDefaultToUint256 : IO Unit := do
   let unconstrained := String.intercalate "\n" [
     "function add() { 1 + 1; return; }",
@@ -2659,7 +2659,7 @@ private def testDefaultedIntegerLiteralOperatorsRespectSourceTraits : IO Unit :=
         s!"expected one BitNot trait, found {declarations.length}")
   match SourceInference.checkLoadedProgram loaded with
   | .error errors =>
-      -- The literals default to `uint256` through the pending source obligations (row 1, step 7).
+      -- The literals default to `uint256` through the pending source obligations.
       let misses (trait : Resolved.DeclarationId) := errors.any fun error =>
         match error with
         | .body { error := .noTraitImplementation predicate, .. } =>

@@ -2476,7 +2476,7 @@ private def testDeferredIntegerOperators : IO Unit := do
   | .error error => throw (IO.userError
       s!"public deferred complement failed: {reprStr error}")
 
-/-- An unconstrained literal is rejected as ambiguous (row 1, step 7); none
+/-- An unconstrained literal is rejected as ambiguous; none
 defaults to `Word`. This execution path links Word and Integer values only, so
 the `uint256` default is exercised through `SourceCoreExecution` instead. -/
 private def testDefaultedIntegerLiterals : IO Unit := do

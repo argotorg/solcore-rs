@@ -85,7 +85,7 @@ inductive Error where
   | duplicateImplementations
       (implementation : Resolved.DeclarationId) (count : Nat)
   /-- Retained for source compatibility with the original monomorphic gate.
-  Determined generic parameters now specialize instead. -/
+  Determined generic parameters specialize instead. -/
   | implementationParametersPresent
       (implementation : Resolved.DeclarationId)
       (parameters : List TypeParameterId)
@@ -648,7 +648,7 @@ def checkMethodWithArity
 
 /-- Compatibility name retained from the monomorphic executable profile.
 Generic implementations whose parameters are fully determined by a closed goal
-now pass through the same entry. -/
+pass through the same entry. -/
 def checkMonomorphicMethodWithArity
     (program : CheckedProgram) (evidence : TypedTraitResolution.Evidence)
     (expectedTraitArity : Nat) (expectedName : String) :
@@ -657,7 +657,7 @@ def checkMonomorphicMethodWithArity
 
 /-- Compatibility name retained from the original no-premise profile.  Closed
 implementation predicates and their exact evidence premises, including those
-of a ground-specializable generic implementation, are now accepted here. -/
+of a ground-specializable generic implementation, are accepted here. -/
 def checkMonomorphicPremiseFreeMethodWithArity
     (program : CheckedProgram) (evidence : TypedTraitResolution.Evidence)
     (expectedTraitArity : Nat) (expectedName : String) :

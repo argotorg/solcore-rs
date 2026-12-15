@@ -42,7 +42,7 @@ def request(compiler_root, generated):
     projects = []
     for label, calls in cases.items():
         if label == "erc20":
-            # Copies of the former examples, now in solcore-rs (Tests/Fixtures/MiniERC20/README.md).
+            # Copies of examples that solcore-rs keeps (Tests/Fixtures/MiniERC20/README.md).
             src = ROOT / "Tests/Fixtures/MiniERC20/erc20/main.sol"
             doc = ROOT / "Solcore/Prove/Load/Test/fixtures/128minierc20.sail.json"
         elif label == "erc20-public":

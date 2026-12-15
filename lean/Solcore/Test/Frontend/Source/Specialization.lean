@@ -104,7 +104,7 @@ private def testTupleArgumentStaysWhole : IO Unit := do
   | .ok _ =>
       throw (IO.userError "element coercions were incorrectly applied inside a tuple")
 
-/-- An exact and a coercible function of one name no longer compete: the load refuses the two
+/-- An exact and a coercible function of one name do not compete: the load refuses the two
 (`SC0108`), so no call ranks them. -/
 private def testExactOverloadRefused : IO Unit := do
   match SourceInference.loadAndCheckProgram (workspace (String.intercalate "\n" [
@@ -311,8 +311,8 @@ private def duplicateFunction (name : String) : SourceInference.ProgramCheckErro
       | _ => false
   | _ => false
 
-/-- No literal ranks functions of one name any more: the load refuses two of them (`SC0108`). Each
-former ranking fixture is refused there: a `Word` and an `integer` target, a result context, an
+/-- No literal ranks functions of one name: the load refuses two of them (`SC0108`). Each
+ranking fixture is refused there: a `Word` and an `integer` target, a result context, an
 inapplicable `Bool` candidate, an open generic one, a cheaper deferred one, a nested generic call
 and a `let`-bound literal. -/
 private def testLiteralOverloadsRefused : IO Unit := do
@@ -353,7 +353,7 @@ private def testLiteralOverloadsRefused : IO Unit := do
 
 /-- A sole deferred generic candidate leaves its literal open. Unconstrained,
 the literal is ambiguous; under a pending `Mark` bound it defaults to `uint256`,
-which closes the instantiation (row 1, step 7). -/
+which closes the instantiation. -/
 private def testSoleDeferredCandidateDefaultsToUint256 : IO Unit := do
   match SourceInference.loadAndCheckProgram (rawWorkspace [
       "function keep<T>(value: T) returns (T) { return value; }",
@@ -1003,7 +1003,7 @@ private def testPatternDefaultAndLateConstraint : IO Unit := do
         pure literal.requirement
     | other => throw (IO.userError
         s!"defaulted retained the wrong pattern carrier: {reprStr other}")
-  -- The scrutinee and the pattern default to `uint256` (row 1, step 7); the returns are `Word`.
+  -- The scrutinee and the pattern default to `uint256`; the returns are `Word`.
   assertTrue (decide (patternRequirement.index = 1 ∧
       defaulted.solvedRequirements.map (·.id.index) = [0, 1, 2, 3]) &&
       (defaulted.solvedRequirements.take 2).all (solvedByBuiltinInt (.fixed .uint256)) &&
@@ -1066,7 +1066,7 @@ private def testPatternDefaultAndLateConstraint : IO Unit := do
     "specialization did not substitute a rigid wildcard pattern type"
 
 /-- A literal scrutinee that only a wildcard matches is open, so it is rejected
-as ambiguous, as upstream rejects it (row 1, step 7). With a `Word` scrutinee the
+as ambiguous, as upstream rejects it. With a `Word` scrutinee the
 wildcard-only match still prepares and runs. -/
 private def testWildcardOnlyLiteralDefault : IO Unit := do
   match checkProgram (workspace "function wildcardOnly() { match (1) { case _ { return; } } }") with

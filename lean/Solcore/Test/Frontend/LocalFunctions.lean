@@ -2022,7 +2022,7 @@ end
 section
 -- leanmerge: from Solcore.Test.FrontendParsedLocalApplicationEvaluationEntries
 /-! Original whole declarations retain their entry rejection. Independent
-parameter records and actual closure bodies now feed the source-call laws. -/
+parameter records and actual closure bodies feed the source-call laws. -/
 set_option autoImplicit false
 namespace Tests
 open Solcore Solcore.Frontend
@@ -5147,7 +5147,7 @@ def frontendParsedFuelBoundTests : IO Unit := do
     for choice in [false, true] do
       completed selectedDivision selectedDivisionCompiled [boolArg choice, wordArg input]
         (.word (if choice then word input else quotient)) (if choice then 4 else 8)
-  -- Bool || Word remains rejected even though its division now has bound five.
+  -- Bool || Word remains rejected even though its division has bound five.
   for (content, expectedBound) in [
       ("function empty() {}", 0), ("function multiple() { return; return; }", 0),
       ("function call(x: Word) returns (Word) { return x(x); }", 0),

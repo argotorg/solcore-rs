@@ -300,7 +300,7 @@ theorem parameter_pack (header : Header compiled.indexed.ancestry values definit
   have vector := project_productMany (RecursiveNamedPreparedParameterProjections.cached_projected compiled header.selected)
   exact Except.ok.inj (realProjected.symm.trans vector)
 
-/-- The Header's native projection callback is now supplied by actual compiler
+/-- The Header's native projection callback is supplied by actual compiler
 receipts; the source and compiler catalogs must still be the same catalog. -/
 theorem projections (header : Header compiled.indexed.ancestry values definitions program)
     (sameChecked : values.checked = compiled.compatible.checked)
@@ -1249,7 +1249,7 @@ variable {callerCompilation : SourceCoreFunctions.Context} {source : TypedSource
     faults (.missingMappingDefault value) ((reasonAt id).add tag))
 
 include extension faithful observations runtimeViews owners uninitialized missing escaped prefixMatches profiles valid sourceUnique callerUninitialized callerMissing in
-/-- The same structural expression family can now call every catalog body,
+/-- The same structural expression family can call every catalog body,
 including itself and mutual targets, without an external body meaning law. -/
 theorem expression_preserves_at_with_evidence [FunctionCalls.FaultTokens faults] (size : Nat) :
     RecursiveNamedBoundedContracts.PreservesAt size (CompatibleAmbientHeap.payloadModel values.checked registry functions)
@@ -1348,7 +1348,7 @@ variable {callerCompilation : SourceCoreFunctions.Context} {source : TypedSource
     faults (.missingMappingDefault value) ((reasonAt id).add tag))
 
 include extension faithful observations runtimeViews owners uninitialized missing escaped prefixMatches profiles valid sourceUnique callerUninitialized callerMissing in
-/-- The same structural expression family can now call every catalog body,
+/-- The same structural expression family can call every catalog body,
 including itself and mutual targets, without an external body meaning law. -/
 theorem expression_preserves_at_with [FunctionCalls.FaultTokens faults] (size : Nat) :
     RecursiveNamedBoundedContracts.PreservesAt size (CompatibleAmbientHeap.payloadModel values.checked registry functions)
@@ -1433,7 +1433,7 @@ variable {callerCompilation : SourceCoreFunctions.Context} {source : TypedSource
     faults (.missingMappingDefault value) ((reasonAt id).add tag))
 
 include extension faithful observations runtimeViews owners uninitialized missing escaped prefixMatches profiles valid sourceUnique callerUninitialized callerMissing in
-/-- The same structural expression family can now call every catalog body,
+/-- The same structural expression family can call every catalog body,
 including itself and mutual targets, without an external body meaning law. -/
 theorem expression_preserves_at_match [FunctionCalls.FaultTokens faults] (size : Nat) :
     RecursiveNamedBoundedContracts.PreservesAt size (CompatibleAmbientHeap.payloadModel values.checked registry functions)
@@ -1521,7 +1521,7 @@ variable {callerCompilation : SourceCoreFunctions.Context} {source : TypedSource
     faults (.missingMappingDefault value) ((reasonAt id).add tag))
 
 include extension faithful observations runtimeViews owners uninitialized missing escaped prefixMatches profiles valid sourceUnique callerUninitialized callerMissing in
-/-- The same structural expression family can now call every catalog body,
+/-- The same structural expression family can call every catalog body,
 including itself and mutual targets, without an external body meaning law. -/
 theorem expression_preserves_at_runtime [FunctionCalls.FaultTokens faults] (size : Nat) :
     RecursiveNamedBoundedContracts.PreservesAt size (CompatibleAmbientHeap.payloadModel values.checked registry functions)
@@ -1607,7 +1607,7 @@ variable {callerCompilation : SourceCoreFunctions.Context} {source : TypedSource
     faults (.missingMappingDefault value) ((reasonAt id).add tag))
 
 include extension faithful observations runtimeViews owners uninitialized missing escaped prefixMatches profiles valid sourceUnique callerUninitialized callerMissing in
-/-- The same structural expression family can now call every catalog body,
+/-- The same structural expression family can call every catalog body,
 including itself and mutual targets, without an external body meaning law. -/
 theorem expression_preserves_at_runtime_evidence [FunctionCalls.FaultTokens faults] (size : Nat) :
     RecursiveNamedBoundedContracts.PreservesAt size (CompatibleAmbientHeap.payloadModel values.checked registry functions)

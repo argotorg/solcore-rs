@@ -3,7 +3,7 @@ import Solcore.Frontend.SourceCompiler
 /-!
 # Operators beside a program's implementation of their trait
 
-The user's rule of 2026-11-23 ("使用箇所に絞る"): an operator that Lean takes as its builtin at
+An operator that Lean takes as its builtin at
 `word` or a fixed-width type is refused where a program's implementation of its trait there gives
 it a second meaning (`builtinOperatorMeetsImplementation`), whether the use runs or not. The trait
 must declare the operator's method and be one that upstream's lookup reaches under the
@@ -15,8 +15,7 @@ the operator's name without its method, a program's own type and `bool`, where L
 builtin, refuse nothing (`testAccepted`). An operator's trait is the one declared with its name,
 whatever a scope calls it: the declared `Add` imported as `Plus` runs `+` in generic code, and a
 `Plus` imported as `Add` is no `Add`, refused at inference where upstream runs it by name
-(`testDeclaredName`). Each case is a probe of upstream's pinned checker
-(`optrule_probe.py`); an accepted one runs at 9 and 2^256 − 1 and gives upstream's results, but
+(`testDeclaredName`). Each case is a probe of upstream's pinned checker; an accepted one runs at 9 and 2^256 − 1 and gives upstream's results, but
 for the traits without the method, which upstream refuses (`SC0207`).
 -/
 

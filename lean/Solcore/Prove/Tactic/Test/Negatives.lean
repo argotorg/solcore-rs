@@ -3,7 +3,7 @@ import Solcore.Prove.Tactic.Test.Library
 /-! Negative labels, on the tactic tests' std.
 
 `fixtures/negatives/label.sol` is the source, module `label` of the library `negatives`;
-`fixtures/negatives.sol` only imports it. It is `evidence/y14/negative_label.sol` on this std.
+`fixtures/negatives.sol` only imports it.
 
 - `sign`'s labels `-1`, `-128` and `0` are at `int8`: each is the pattern of `int8`'s
   `fromInteger` of the literal, a word in two's complement (`-1` is `2^256 - 1`).
@@ -13,12 +13,12 @@ Each label has a hit and a miss. The arguments are words: an `int8` argument wri
 `Word.ofIntModulo (-1)` is the same value, but `solcore_run` does not decide its equality with the
 label's word numeral, so such a law does not close.
 
-To regenerate, run a compiler that reads `case -N` (solcore-rs d7d2bdb6 or later) in
+To regenerate, run the pinned compiler, which reads `case -N`, in
 `fixtures/`: `solcore --std-root base --lib negatives=negatives --emit-sail -o OUT negatives.sol`;
 copy `OUT/negatives.sail.json` to `negatives.sail.json` and update the hash below. -/
 
 solcore_load_project Sol.TestNegative from "fixtures/negatives.sail.json"
-  hash "ad82955b46fd01ffd6627044196d58926228c7a4a8dc3ee1c7ced20f97ac32e9"
+  hash "e4a73fefbc415fc5316ec2a6fdf03ac76a4e17d49cb8a79466ad924a0855b847"
 
 namespace Solcore.Prove.Tactic.Test.Negatives
 open Fixture Frontend SourceInference SourceSemantics Dynamic Eval

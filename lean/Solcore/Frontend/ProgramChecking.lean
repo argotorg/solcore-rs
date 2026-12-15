@@ -668,7 +668,7 @@ def ambiguousGivenErrors (signatures : ProgramSignatures)
 /-- Whether one direct superclass of an implementation's head, which its
 conditions do not state, is provided where the implementation is declared:
 solved from its declared conditions, closed under their superclasses, as the
-givens, through the default tier's rule and row 10's (`defaultForParameter?`),
+givens, through the default tier's rule and the parameter default's (`defaultForParameter?`),
 and reached by at most one of those conditions, below as at the top. -/
 def superclassFailure? (signatures : ProgramSignatures)
     (implementation : ProgramImplementationSignature)

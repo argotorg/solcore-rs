@@ -1,6 +1,6 @@
 pragma solcore;
 
-// Negative labels (evidence/y14/negative_label.sol on the tests' base std): at int8 a label is
+// Negative labels on the tests' base std: at int8 a label is
 // Int.fromInteger of the literal, at word the literal's word (2^256 - 1 for -1).
 import * from std;
 

@@ -760,7 +760,7 @@ theorem Program.checkDetailed_iff_wellTyped {program : Program} :
     program.checkDetailed = .ok program.resultType ↔ program.WellTyped := by
   rw [Program.checkDetailed_iff_check, Program.check_iff_wellTyped]
 
-/-- Historical theorem name. Full program checking now includes table and
+/-- Historical theorem name. Full program checking includes table and
 result-type validity, so its right-hand side is `Program.WellTyped`. -/
 theorem Program.checkDetailed_iff_typing {program : Program} :
     program.checkDetailed = .ok program.resultType ↔ program.WellTyped :=

@@ -11,8 +11,7 @@ The runner compiles with `solc --strict-assembly --optimize --evm-version osaka`
 starts an isolated Anvil chain, checks returned bytes and committed account
 state, and stops the chain. Temporary process logs are removed. The report is
 `.upstream/evm-account-reference.json`; it records source hashes and tool
-versions. The 2026-10-24 run passed all 67 checks with solc 0.8.35 and
-Anvil/cast 1.5.1-stable.
+versions.
 
 Covered behavior:
 

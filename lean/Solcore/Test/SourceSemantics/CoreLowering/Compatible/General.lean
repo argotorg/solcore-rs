@@ -1057,7 +1057,7 @@ end
 
 section
 -- leanmerge: from Solcore.Test.SourceCoreCompatibleGeneralRuntimeExtraction
-/-! A real whole-root Functions acceptance now constructs all leaf support.
+/-! A real whole-root Functions acceptance constructs all leaf support.
 No separate leaf, child-tree or runtime-meaning callback is supplied. Native
 reflection starts from completion alone; full-ledger and static source/type
 conditions stay explicit. -/

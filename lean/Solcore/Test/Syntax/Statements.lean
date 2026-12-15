@@ -3692,9 +3692,8 @@ private def testNewArrays : IO Unit := do
   | .ok output =>
       assertEqual output.parseDiagnostics [] "formatting.rs:128 parse diagnostics"
 
-/-- The bound that step 1c-ii reads in brackets is none before a `:` or a `]`,
-where it leaves the cursor, and otherwise an expression. No bracket reads it
-yet. -/
+/-- The bound read in brackets is none before a `:` or a `]`,
+where it leaves the cursor, and otherwise an expression. No bracket reads it. -/
 private def testOptionalBound : IO Unit := do
   for source in [":", "]", ": x", "] x"] do
     let state ← initialState s!"no bound before {source}" source

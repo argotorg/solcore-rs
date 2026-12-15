@@ -396,7 +396,7 @@ abbrev HeapTypesExtend (before after : Heap) : Prop :=
 namespace HeapMetadataExtend
 
 /-- View metadata-preserving growth through the established dynamic-typing
-name.  The two relations are now definitionally identical. -/
+name.  The two relations are definitionally identical. -/
 theorem toTypes {before after : Heap}
     (extension : HeapMetadataExtend before after) :
     HeapTypesExtend before after :=

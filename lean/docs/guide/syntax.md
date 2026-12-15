@@ -182,7 +182,7 @@ These rest on three contracts, which a new construct extends:
 
 ## Making changes
 
-A change goes through the grammar and its proofs, as the shifts and row 4's array syntax did, or
+A change goes through the grammar and its proofs, as the shifts and the array syntax did, or
 around the parser, as `unchecked` blocks did; unary minus took both routes.
 [Adding a language feature](adding-a-feature.md) follows a change through every layer.
 
@@ -229,7 +229,7 @@ The shifts `<<`, `>>`, `<<=` and `>>=` were added this way.
 - Tests: `Tests.SourceCoreUncheckedExecution`, beside the shift tests, includes programs that the
   pass rejects while loading.
 
-Row 1's unary minus took both routes:
+Unary minus takes both routes:
 - The parser reads a prefix `-` as `UnaryOp.negate`, in the grammar's prefix layer with `!` and `~`.
 - `mark` removes every `negate`. One over a numeric literal, through groups and repeated, folds into
   the literal (`CoreLiteralValue.negated`). Any other `-e` becomes `0 - e`, with
@@ -238,7 +238,7 @@ Row 1's unary minus took both routes:
 
 ### A new expression, statement or declaration form
 
-Row 4's arrays added the first new forms: `T[]` (`TypeExprValue.array`), `new T[](n)`
+The arrays added the first new forms: `T[]` (`TypeExprValue.array`), `new T[](n)`
 (`ExprValue.newArray`) and the slices (`ExprValue.slice`, whose bracket layer is
 `BracketContents`). Each came after commits that prepared its grammar and proofs without accepting
 new syntax, and its parser proofs are those of the type, atom and bracket layers. The `struct`

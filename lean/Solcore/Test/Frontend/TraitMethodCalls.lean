@@ -11,10 +11,9 @@ functions and builtins and before a constructor that shares its type's name, as 
 module declares or imports under that name (`testAccepted`). Its arguments are inferred against
 the method's parameter types, as a function's are (`testHints`). Both come before the compiler forms
 Lean gives std's `Typedef`, `Length`, `CanStore`, `toArray` and `lidx`, which stand where the name
-is std's, as upstream reads a program's own trait of such a name as its own
-(`.upstream/unit2-draft/probes/`). The forms around them keep their
+is std's, as upstream reads a program's own trait of such a name as its own. The forms around them keep their
 answers (`testUnchanged`), and the ones upstream refuses are refused (`testRefused`). Each case is
-a source upstream's pinned checker was probed with (`.upstream/trait-call-survey/`), and an accepted
+a source upstream's pinned checker was probed with, and an accepted
 one runs at 9 and 2^256 − 1 with the results upstream's checked Hull gives. The differences that
 stay are in `testDifferences`: a function-typed field is called as `(e.f)(args)`, where upstream
 reads that as the method call `e.f(args)`, and a method call at a comptime parameter is deferred
@@ -314,8 +313,7 @@ private def tr : List Workspace.RawSourceFile := [
       (["pragma solcore;", "export { C, Option(*), unwrap };"] ++ option ++ optionMethod) }]
 
 /-- A trait method's arguments are inferred against the method's parameter types at its trait's
-fresh types, as upstream infers the method first and takes its parameters
-(`.upstream/unit2-draft/probes/hinted-trait-calls/`): a leading-dot constructor, a leading-dot
+fresh types, as upstream infers the method first and takes its parameters: a leading-dot constructor, a leading-dot
 `bool` and a lambda with a leading-dot result, bare and qualified, declared or imported; a
 leading dot at the trait's own parameter has no type to resolve against, as upstream refuses it. -/
 private def testHints : IO Unit := do
@@ -392,20 +390,18 @@ private def typedefRelay : List Workspace.RawSourceFile := [
 private def uintRep : String := "{ let x: uint256 = uint256(a0); return x.rep(); }"
 
 /-- A receiver's trait method, `e.m(args)`, is the method's call with `e` its first argument, as
-upstream reads it (`.upstream/lane-d-rows-8-13/ufcs/probes/`): the one method of its name among
+upstream reads it: the one method of its name among
 the traits the module sees, its own or imported ones, at one, two and three parameters, and at a
 local, a field, a call, a chain, an index or a type variable as the receiver. A field read of the
 method's name stays a field read. A function-typed field is called only as `(e.f)(args)`, as Rust
 calls it: `e.f(args)` is the method's call, and is refused where no trait has the method, as
 upstream refuses it (`SC0101`). The traits a module sees include those an imported namespace
 reaches, qualified, and a std trait that an import shows, by its name, a wildcard or a namespace,
-or through a user module's exports, shows its methods (`.upstream/lane-d-rows-8-13/ufcs/probes-c/`):
+or through a user module's exports, shows its methods:
 beside a program's method of the name, they are two, and the call is refused. So `e.length()` is
-Lean's form for std's `Length.length` only where no trait the module sees has a method `length`
-(`ufcs/probes-length/`). Std's `Typedef` methods on a receiver, `x.rep()` and `w.abs()`, are the
+Lean's form for std's `Length.length` only where no trait the module sees has a method `length`. Std's `Typedef` methods on a receiver, `x.rep()` and `w.abs()`, are the
 qualified calls `Typedef.rep(x)` and `Typedef.abs(w)` where an import shows std's `Typedef` and no
-trait of the program that the module sees has the method, as upstream finds std's alone
-(`.upstream/lane-d-rows-8-13/std-receivers/`). -/
+trait of the program that the module sees has the method, as upstream finds std's alone. -/
 private def testReceivers : IO Unit := do
   expectResults "T18 a receiver's method" [] [size, atWord] "a0.size()" same
   expectResults "R01 two parameters" []

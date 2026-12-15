@@ -304,7 +304,7 @@ class ComparisonTests(unittest.TestCase):
         equality = INFERENCE + ('operatorNotSupported "Eq" (Solcore.TypeSystem.Ty.constructor (Solcore.TypeSystem.'
                                 'TypeConstructorId.builtin (Solcore.TypeSystem.BuiltinType.bool))) }')
         exhaustive = INFERENCE + "nonExhaustiveMatch { source := { path := \"main.sol\" }, startByte := 3326 } }"
-        # Row 4's array operations on an open base, as the native tool reports them, match before an operator on a
+        # Array operations on an open base, as the native tool reports them, match before an operator on a
         # generalized lambda parameter; a read on such a base fails unification, which no label takes.
         operators = [(INFERENCE + f'operatorNotSupported "{name}" (Solcore.TypeSystem.Ty.variable {{ index := 1 }}) }}',
                       f'operatorNotSupported "{name}" at variable', "open-array-base")

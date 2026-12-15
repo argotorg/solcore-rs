@@ -14,7 +14,7 @@ in a call or a pattern, `inl` as a value, `==` on sums, a payload of the wrong t
 (`testRefused`). Each case is a source upstream's pinned checker was probed with: an accepted one
 runs at 9 and 2^256 − 1 and gives the results upstream's checked Hull gives, and a refused one is
 refused there too, `inl` as a value by upstream's Hull backend. The load adds the builtin's module
-only where a file names it, so a program that names none of the three loads as before (`testLoad`).
+only where a file names it, so a program that names none of the three loads without it (`testLoad`).
 -/
 
 set_option autoImplicit false
@@ -240,7 +240,7 @@ private def testRefused : IO Unit := do
 
 /-- The load adds the builtin's module only where a workspace file names `sum` before `<`, or `inl`
 or `inr` before `(`, each a whole word with any whitespace between: a program that names none of
-them loads exactly as before. -/
+them loads without it. -/
 private def testLoad : IO Unit := do
   for (content, named) in [("let s: sum<word, word> = inl(a0);", true), ("sum <word, word>", true),
       ("inr\n(a0)", true), ("// inl(", true), ("checksum<word>", false), ("my_inl(a0)", false),

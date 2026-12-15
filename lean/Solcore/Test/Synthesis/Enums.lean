@@ -1962,8 +1962,7 @@ private def fixtureViews : List View := [
 
 private def fixturePlan : Plan := {decls := fixtureDecls, views := fixtureViews}
 
-/-- Golden results of `scratchpad/u12/fixture_model.py`, a separate Python
-model of the fixture. -/
+/-- Golden results of a separate Python model of the fixture. -/
 private def fixtureResults : List (Nat × Nat) := [(0, 567), (1, 4386), (2, 993), (3, 1245), (255, 11913),
   (2 ^ 255, 567), (2 ^ 256 - 1, 905)]
 

@@ -530,7 +530,7 @@ theorem source_alignment {program : CheckedProgram} {plan : Plan} {owner : Key} 
   exact (receipt.source selected).trans source_eq.symm
 
 
-/-- The original decorated-code relation now consumes a factory receipt,
+/-- The original decorated-code relation consumes a factory receipt,
 rather than an unconstrained equality with the codebook's source table. -/
 theorem code_origin {catalog : SourceCoreDataCatalog.Catalog} {checkedProgram : CheckedProgram} {program : Program}
     {bodyCertificate : FunctionCode.BodyCertificate} {policy : SourceCoreFunctions.Policy}

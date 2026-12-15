@@ -1386,7 +1386,7 @@ theorem coreStatementPublicExactOutcomeSpec :
     exact (coreStatementExactOutcomeSpecWithFuel (coreStatementPublicFuel input))
       |>.rejectOutputUnique leftRejected rightRejected
 
-/-- Both Core block tail policies now have unconditional public exactness. -/
+/-- Both Core block tail policies have unconditional public exactness. -/
 theorem coreBlockPublicExactOutcomeSpec (policy : CoreBlockTailPolicy) :
     ExactDeterministicOutcomeSpec (CoreBlockPublicOrdinaryParses policy)
       (CoreBlockPublicRejects policy) :=

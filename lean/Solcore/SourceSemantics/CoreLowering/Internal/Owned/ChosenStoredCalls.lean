@@ -1257,7 +1257,7 @@ variable {calleeHeap : Dynamic.Heap} {calleeStore : Store} {calleeNative : Value
   {calleeMap : LocationMap} {calleeWorld : StoreTyping} {calleeSize : Nat}
 
 /-- Original stage, argument and arity failures remain explicit. The accepted
-positive branch now retains the completed body and actual full parent result. -/
+positive branch retains the completed body and actual full parent result. -/
 def NativeChosenResult (i : OrdinaryIndex compiled)
     (dispatch : CallStageBoundary.Dispatch (CallableLedger.frame sidecar) prepared.site prepared.site.call ids
       (.closure i.function) calleeNative)

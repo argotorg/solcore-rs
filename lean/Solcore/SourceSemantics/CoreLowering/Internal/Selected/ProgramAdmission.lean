@@ -1830,7 +1830,7 @@ theorem parameter_pack (header : Header compiled.indexed.ancestry values definit
   have vector := project_productMany (RecursiveNamedPreparedParameterProjections.cached_projected compiled header.selected)
   exact Except.ok.inj (realProjected.symm.trans vector)
 
-/-- The Header's native projection callback is now supplied by actual compiler
+/-- The Header's native projection callback is supplied by actual compiler
 receipts; the source and compiler catalogs must still be the same catalog. -/
 theorem projections (header : Header compiled.indexed.ancestry values definitions program)
     (sameChecked : values.checked = compiled.compatible.checked)
