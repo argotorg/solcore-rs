@@ -167,16 +167,12 @@ def metadata (src : Source) (doc : Json) (lib : Library) (variant : Bool) (abi :
 
 def negatives (std : StandardWorkspace.Standard) (path : String) : IO Unit := do
   let src ← readSource std path
-  let mut rejected := #[]
   let mut collisions := #[]
   let mut unsupported := #[]
   for d in src.mod.declarations do
     let .contract c _ := d.head | continue
     let b ← IO.ofExcept (get (Dispatch.Bindings.native src.mod (fun _ => src.env) d.origin.key))
     match Dispatch.surface src.mod b d.origin.key with
-    | .error (.tupleABI pos span) =>
-      unless span.startByte < span.endByte do throw (IO.userError "missing tuple diagnostic span")
-      rejected := rejected.push (c.value.name.value, pos)
     | .error (.unsupportedABI pos _ why) =>
       unsupported := unsupported.push (c.value.name.value, pos, why)
     | .error (.duplicateSignature "f(uint256)" a b) =>
@@ -187,17 +183,35 @@ def negatives (std : StandardWorkspace.Standard) (path : String) : IO Unit := do
     | .ok _ => throw (IO.userError s!"unexpectedly accepted {c.value.name.value}")
     | .error e => throw (IO.userError s!"ABI diagnostic fixture: {repr e}")
   unless collisions == #["Duplicate", "Collision"] do throw (IO.userError "missing collision diagnostic")
-  unless unsupported == #[("LazyResult", .result, "calldata array result"), ("Lookalike", .argument, "main:main.bytes4")] do
+  unless unsupported == #[("LazyResult", .result, "calldata array result"), ("Lookalike", .argument,
+      "main:main.bytes4 (user-defined ADTs without derived ABI evidence are not supported by the canonical external ABI)")] do
     throw (IO.userError s!"wrong external ABI refusals: {repr unsupported}")
-  unless rejected.toList == [("Input", .argument), ("Output", .result), ("Create", .constructorArgument),
-      ("Empty", .argument), ("Element", .argument)] do throw (IO.userError "wrong tuple diagnostics")
+
+/-- Each contract's external ABI is the compiler's (`abis` maps a contract to its `.abi` file). -/
+def abiRows (std : StandardWorkspace.Standard) (path : String) (abis : Json) : IO Unit := do
+  let src ← readSource std path
+  let mut seen := 0
+  for d in src.mod.declarations do
+    let .contract c _ := d.head | continue
+    let name := c.value.name.value
+    let b ← IO.ofExcept (get (Dispatch.Bindings.native src.mod (fun _ => src.env) d.origin.key))
+    let surf ← match Dispatch.surface src.mod b d.origin.key with
+      | .ok surf => pure surf
+      | .error e => throw (IO.userError s!"{name}: {repr e}")
+    let expected ← IO.ofExcept (abis.getObjVal? name)
+    unless surf.abi == expected do throw (IO.userError s!"{name}: external ABI differs from the compiler's")
+    seen := seen + 1
+  unless seen == (← IO.ofExcept abis.getObj?).size do throw (IO.userError "an ABI without its contract")
+  IO.println s!"tuple-abi: {seen} external ABIs equal the compiler's"
 
 end DispatchTest
 
 def main (args : List String) : IO Unit := do
-  let [stdSources, stdDoc, manifest, tuples] := args | throw (IO.userError "expected std root, std document, request and tuple fixture")
+  let [stdSources, stdDoc, manifest, tuples, abiFixture, abis] := args
+    | throw (IO.userError "expected std root, std document, request, tuple fixture, ABI fixture and its ABIs")
   let std ← IO.ofExcept (Fixture.get (StandardWorkspace.prepareStandard (← StandardWorkspace.readStandard stdSources)))
   DispatchTest.negatives std tuples
+  DispatchTest.abiRows std abiFixture (← IO.ofExcept (Json.parse (← IO.FS.readFile abis)))
   let pre ← IO.ofExcept (Fixture.get readPrelude)
   let stdLib ← readDoc pre stdDoc
   let dep := (program pre).extend (program stdLib)

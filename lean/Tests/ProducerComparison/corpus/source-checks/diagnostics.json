@@ -86,22 +86,16 @@
   },
   "mapping": {
     "bodies": ["whole", "nested", "member"],
-    "errors": [
-      ["SC0207", 96, 97],
-      ["SC0207", 161, 165]
-    ],
-    "upstream": {"member": "noTraitImplementation"},
+    "errors": [],
+    "upstream": {"nested": "noTraitImplementation", "member": "noTraitImplementation"},
     "pin": [
       ["SC0201", 168, 169]
     ]
   },
   "mapping-fields": {
     "bodies": ["replace", "inner", "set", "ref", "shadow", "localHandle"],
-    "errors": [
-      ["SC0207", 254, 261],
-      ["SC0207", 306, 318]
-    ],
-    "upstream": {"set": "missingHeader", "ref": "missingHeader", "shadow": "missingHeader", "localHandle": "missingHeader"},
+    "errors": [],
+    "upstream": {"replace": "missingHeader", "inner": "missingHeader", "set": "missingHeader", "ref": "missingHeader", "shadow": "missingHeader", "localHandle": "missingHeader"},
     "pin": [
       ["SC0207", 254, 261],
       ["SC0207", 306, 318]
@@ -109,10 +103,7 @@
   },
   "mapping-inferred": {
     "bodies": ["inferred", "onPost", "rebind"],
-    "errors": [
-      ["SC0207", 110, 111],
-      ["SC0207", 177, 178]
-    ],
+    "errors": [],
     "pin": []
   },
   "patterns": {

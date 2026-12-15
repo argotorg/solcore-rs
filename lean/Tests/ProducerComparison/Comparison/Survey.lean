@@ -1,5 +1,6 @@
 import Comparison.Structure
 import Solcore.Frontend.StandardReach
+import Solcore.Prove.Load.Catalog
 import Solcore.SourceSemantics.ProgramCheckingSoundness
 import Lean.Elab.Term
 
@@ -31,16 +32,22 @@ def surveySignatures (env : ProgramEnvironment) : ProgramSignatures := Id.run do
     dataTypes := (collector% Solcore.Frontend.ProgramSignatureBuildState.dataTypes) s
     contracts := (collector% Solcore.Frontend.ProgramSignatureBuildState.contracts) s }
 
+/-- Each declaration's identity, stem and leaf. A function that has a data type's name in its
+module also gets the name the loader gives it (`sharedFunctionName`). -/
 def ids (env : ProgramEnvironment) (sig : ProgramSignatures) : IO Unit := do
+  let dataNames : Std.HashSet String :=
+    sig.dataTypes.foldl (fun s t => s.insert (moduleName t.id.moduleId ++ "." ++ t.name)) {}
   for d in env.declarations do
     let stem := moduleName d.id.moduleId ++ "."
+    let shared := d.name.isSome && sig.functions.any (·.id == d.id) && dataNames.contains (stem ++ d.name.getD "")
     let head := sig.implementations.find? (·.id == d.id) |>.map (toJson ·.head)
     let details := match d.source.value with
       | .impl i => json% {trait:$(i.value.traitName.value), resolved:$(head), parameters:$(d.genericParameters),
           arguments:$(i.value.headArguments.elements.toList.map fun (t : Syntax.TypeExpr) => [t.span.startByte, t.span.endByte])}
       | _ => Json.null
-    emit (json% {kind:"id", key:$(idKey d.id), stem:$(stem), leaf:$(d.name),
-      file:$(d.source.span.source.path), impl:$(details)})
+    let row := json% {kind:"id", key:$(idKey d.id), stem:$(stem), leaf:$(d.name),
+      file:$(d.source.span.source.path), impl:$(details)}
+    emit (if shared then row.setObjVal! "name" (toJson (Prove.Load.sharedFunctionName (stem ++ d.name.getD ""))) else row)
 
 def survey (files : List Workspace.RawSourceFile) : IO Unit := do
   let parse f := IO.ofExcept ((StandardReach.parseStandard f).mapError reprStr)

@@ -41,25 +41,23 @@ def invocation(entry, case):
     return {"label": case["label"], "input": full_input({"entry": entry, "initial": state}), "outcome": outcome}
 
 
-def request(compiler_root, generated):
-    cases = json.loads((TEST / "cases.json").read_text())
+def source(compiler_root, label):
+    if label == "erc20":
+        # Copies of examples that solcore-rs keeps (Tests/Fixtures/MiniERC20/README.md).
+        return ROOT / "Tests/Fixtures/MiniERC20/erc20/main.sol"
+    if label == "erc20-public":
+        return ROOT / "Tests/Fixtures/MiniERC20/erc20-public/main.sol"
+    if label == "ownable":
+        return compiler_root / "tests/e2e/ownable/main.sol"
+    if label == "returning":
+        return ROOT / "Solcore/Prove/Load/Test/fixtures/returning/main.sol"
+    return FIX / label / "main.sol"
+
+
+def request(compiler_root, cases, generated):
     projects = []
     for label, calls in cases.items():
-        if label == "erc20":
-            # Copies of examples that solcore-rs keeps (Tests/Fixtures/MiniERC20/README.md).
-            src = ROOT / "Tests/Fixtures/MiniERC20/erc20/main.sol"
-            doc = ROOT / "Solcore/Prove/Load/Test/fixtures/128minierc20.sail.json"
-        elif label == "erc20-public":
-            base = ROOT / "Tests/Fixtures/MiniERC20/erc20-public"
-            src, doc = base / "main.sol", base / "main.sail.json"
-        elif label == "ownable":
-            src = compiler_root / "tests/e2e/ownable/main.sol"
-            doc = ROOT / "Solcore/Prove/Load/Test/fixtures/ownable.sail.json"
-        elif label == "returning":
-            base = ROOT / "Solcore/Prove/Load/Test/fixtures/returning"
-            src, doc = base / "main.sol", base / "main.sail.json"
-        else:
-            src, doc = FIX / label / "main.sol", generated[label]
+        src, doc = source(compiler_root, label), generated[label]
         contract, = json.loads(doc.read_text())["contracts"]
         entry = contract.get("runtime", contract["name"] + ".main")
         if label not in ("alias", "variant"):
@@ -68,7 +66,7 @@ def request(compiler_root, generated):
             if missing:
                 raise ValueError(f"{label}: no execution case for {', '.join(missing)}")
         abi = None
-        if label in generated:
+        if src.parent.parent == FIX:
             abi_path, = doc.parent.glob("*.abi")
             abi = json.loads(abi_path.read_text())
         projects.append({"label": label, "source": str(src), "doc": str(doc), "plant": label == "controls",
@@ -85,17 +83,27 @@ def main():
     subprocess.run(["lake", "build", "--wfail", "dispatchComparison"], env=env, cwd=TEST, check=True)
     with tempfile.TemporaryDirectory(dir=ROOT / ".lake", prefix="dispatch-") as tmp:
         tmp = Path(tmp)
+        # Every document is written here from SolcoreSource/std, so that std's document and the
+        # contracts' agree on std's hash.
+        cases = json.loads((TEST / "cases.json").read_text())
         docs = {}
-        for label in ("manual", "controls", "values", "alias", "variant"):
+        for label in cases:
             out = tmp / label
             out.mkdir()
             subprocess.run([compiler, "--std-root", str(ROOT / "SolcoreSource/std"), "--abi", "--emit-sail",
-                            "-o", out, FIX / label / "main.sol"], env=env, check=True)
+                            "-o", out, source(compiler_root, label)], env=env, check=True)
             docs[label] = out / "main.sail.json"
+        out = tmp / "tuple-abi"
+        out.mkdir()
+        subprocess.run([compiler, "--std-root", str(ROOT / "SolcoreSource/std"), "--abi", "--emit-sail",
+                        "-o", out, FIX / "tuple-abi/main.sol"], env=env, check=True)
+        abis = tmp / "tuple-abi.json"
+        abis.write_text(json.dumps({p.stem: json.loads(p.read_text()) for p in sorted(out.glob("*.abi"))}))
         manifest = tmp / "request.json"
-        manifest.write_text(json.dumps(request(compiler_root, docs)))
+        manifest.write_text(json.dumps(request(compiler_root, cases, docs)))
         subprocess.run([TEST / ".lake/build/bin/dispatchComparison", ROOT / "SolcoreSource/std",
-                        ROOT / "Solcore/Prove/Load/Test/fixtures/std.sail.json", manifest, FIX / "tuples/main.sol"],
+                        tmp / "manual/std.sail.json", manifest, FIX / "tuples/main.sol",
+                        FIX / "tuple-abi/main.sol", abis],
                        cwd=ROOT, env=env, check=True)
 
 

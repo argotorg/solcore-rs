@@ -20,11 +20,14 @@ impl RValueIdxAccess<(Table, word), word> {
         }
     }
 }
-impl CanStore<Ref, word> {
-    function load(r: Ref) returns (word) { return 91; }
-    function store(r: Ref, x: word) {
+impl CanWrite<Ref, word> {
+    function write(r: Ref, x: word) {
         match (r) { case Ref.ref(slot) { assembly { sstore(slot, x) } } }
     }
+}
+impl CanStore<Ref, word> {
+    function load(r: Ref) returns (word) { return 91; }
+    function store(r: Ref, x: word) where Ref: CanWrite<word> { CanWrite.write(r, x); }
 }
 
 function next() returns (word) {
