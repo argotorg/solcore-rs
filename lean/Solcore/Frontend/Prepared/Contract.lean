@@ -218,7 +218,7 @@ private def checkMemberBody (c : Surface) (sigs : ProgramSignatures)
     (guideLiterals : Bool) : Except SourceInference.Error CheckedFunction := do
   let env := c.environment
   let some d := env.declaration? sig.id | throw (.malformedFunctionType sig.id)
-  let ctx : Context := {
+  let ctx := SourceInference.withoutWholeMappingWriters {
     environment := env
     signatures := sigs
     scope := .ofDeclaration d sig.typeParameterNames
