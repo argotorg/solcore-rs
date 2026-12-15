@@ -92,10 +92,3 @@ function onName(x: Name) returns (word) {
         default { return 0; }
     }
 }
-
-function isOne<t>(x: t) returns (word) where t: Int {
-    match (x) {
-        case 1 { return 1; }
-        default { return 0; }
-    }
-}

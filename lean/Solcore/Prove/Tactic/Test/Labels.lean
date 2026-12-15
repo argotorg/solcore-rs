@@ -13,20 +13,22 @@ state (`Dynamic.labelHeap`). Matching compares against that pattern only, so:
 - `Bit`'s `fromInteger` takes `0` to `Zero` and everything above to `One`, so `onBitTwice`'s
   `case 2` repeats `case 1`: it is accepted and never selected.
 - `onName`'s label is `Name("label")`, which has a string: no pattern value, so the body is
-  left out. `isOne`'s label is at a type parameter, so no compile-time constant: left out too.
-- A label whose `fromInteger` reaches `fail`, out of range, is checked on an edited document: no
-  compiler writes one.
+  left out.
+- The compiler refuses a label at a type parameter (SC0260): its value would depend on the type
+  argument. The loader leaves such a body out, which is checked on an edited document holding
+  `isOne`, a match of a `t: Int` against `1`.
+- A label whose `fromInteger` reaches `fail`, out of range, is checked on an edited document:
+  `onI`'s `127` as `200`, as the compiler writes `case 200`.
 
 To regenerate, run the pinned compiler in `fixtures/`:
 `solcore --std-root base --lib labels=labels --emit-sail -o OUT labels.sol`; copy
 `OUT/labels.sail.json` to `labels.sail.json` and update the hash below. -/
 
 solcore_load_project Sol.TestLabel from "fixtures/labels.sail.json"
-  hash "abdff787aef3b5587adc9a86e340f6f217fac55242cb348d6585664bcea36165"
+  hash "c0611041dfa3d40cc03ba2dcf6a8db24b2cf4e28534e592af5c845412163515a"
 
 /--
 info: body labels:label.onName: the label 1 at labels:label.Name: its value is no pattern value: no constructor, pair, word, integer or bool
-body labels:label.isOne: the label 1 at a type parameter: its value depends on the type argument, so it is no compile-time constant
 -/
 #guard_msgs in
 #solcore_left_out Sol.TestLabel
@@ -158,6 +160,19 @@ info: ["the label 200 at std:std.int8: its fromInteger is not evaluated at compi
 -/
 #guard_msgs in
 #eval editedLeftOut (·.replace "\"int\":\"127\",\"via\"" "\"int\":\"200\",\"via\"") "labels:label.onI"
+
+/-- `isOne<t>(x: t) where t: Int`, matching `x` against `1`, as a compiler without SC0260 writes it,
+added after the document's last function. -/
+def isOneFunction : String :=
+  r#"{"name":"labels:label.isOne","origin":{"source":{"module":["label"]}},"typeParams":["t"],"preds":[{"trait":{"builtin":"Int"},"main":{"var":0},"args":[]}],"params":[{"name":"x","ty":{"var":0},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"match","scrutinees":[{"k":"param","index":0,"name":"x","ty":{"var":0}}],"arms":[{"pats":[{"k":"lit","int":"1","via":{"given":0},"ty":{"var":0}}],"body":[{"k":"return","value":{"k":"lit","int":"1","ty":{"builtin":"word"}}}]},{"pats":[{"k":"wild","ty":{"var":0}}],"body":[{"k":"return","value":{"k":"lit","int":"0","ty":{"builtin":"word"}}}]}]}]}"#
+
+-- `isOne`'s label is at a type parameter: its value would depend on the type argument.
+/--
+info: ["the label 1 at a type parameter: its value depends on the type argument, so it is no compile-time constant"]
+-/
+#guard_msgs in
+#eval editedLeftOut (·.replace "\n ],\n \"contracts\"" (",\n  " ++ isOneFunction ++ "\n ],\n \"contracts\""))
+  "labels:label.isOne"
 
 #solcore_check_axioms onU_hit onU_miss onI_hit onI_miss onT_hit onT_miss onBit_zero onBit_one
   onBitTwice_one onBitTwice_zero divWord_law sameTenths_coarse
