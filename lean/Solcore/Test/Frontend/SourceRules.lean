@@ -145,4 +145,29 @@ private def repeatedMemberNames : Except String Unit := do
 
 run_cmd if let .error e := repeatedMemberNames then throwError "{e}"
 
+/-- `typeck/unused_impl_parameter`. -/
+private def unusedImplParameter := "pragma solcore;
+
+trait Plain<T> {}
+impl<A, B> Plain<A> {}
+
+pragma no-bounded-variable-condition Relaxed;
+trait Relaxed<T> {
+    function go(x: T);
+}
+impl<A, B> Relaxed<A> {
+    function go(x: A) {
+        let methodOnly: B;
+    }
+}
+"
+
+/-- Rule: an impl's type parameter that neither its head nor its `where` clause spells
+(`SC0126`); a use in a method body does not count. -/
+private def unusedImplParameters : Except String Unit := do
+  expect "unused_impl_parameter" noStd [("main.sol", unusedImplParameter)]
+    ["SC0126 main.sol:4:9", "SC0126 main.sol:10:9"]
+
+run_cmd if let .error e := unusedImplParameters then throwError "{e}"
+
 end Solcore.Test.SourceRules

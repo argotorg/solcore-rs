@@ -59,10 +59,50 @@ def checkContractMembers (c : ContractDecl) : List Diagnostic :=
   checkMemberNames "field" fields ++ checkMemberNames "term" terms ++
     checkMemberNames "type" types
 
+/-- The one-component names a type spells, where a type parameter can stand. A type nested
+deeper than `fuel` gives `none`. -/
+def typeVariableNames : Nat → TypeExprValue → Option (List String)
+  | 0, _ => none
+  | fuel + 1, .named name arguments => do
+    let own := if name.value.components.tail.isEmpty then [name.value.components.head.value]
+      else []
+    let inner ← ((arguments.map fun list => list.elements.toList).getD []).mapM
+      (typeVariableNames fuel ·.value)
+    return own ++ inner.flatten
+  | fuel + 1, .mapping _ _ key value => do
+    return (← typeVariableNames fuel key.value) ++ (← typeVariableNames fuel value.value)
+  | fuel + 1, .proxy _ inner | fuel + 1, .comptime _ _ inner | fuel + 1, .array inner _ =>
+    typeVariableNames fuel inner.value
+  | fuel + 1, .function _ parameters returns => do
+    let ps ← parameters.elements.mapM (typeVariableNames fuel ·.value)
+    let rs ← ((returns.map (·.elements)).getD []).mapM (typeVariableNames fuel ·.value)
+    return ps.flatten ++ rs.flatten
+  | fuel + 1, .tuple elements => do
+    return (← elements.mapM (typeVariableNames fuel ·.value)).flatten
+  | _ + 1, .error => return []
+
+/-- `SC0126`: an impl's type parameter that neither its head nor its `where` clause spells, as
+upstream counts the written occurrences before aliases are expanded (`check_impl_parameters`).
+A repeated parameter is reported once, at its first spelling. A type nested too deep to read
+reports nothing. -/
+def checkImplParameters (i : ImplDecl) : List Diagnostic :=
+  let types := i.value.headArguments.elements.toList ++
+    ((i.value.whereClause.map fun w => w.predicates.toList.flatMap fun p =>
+      p.subject :: ((p.arguments.map (·.elements.toList)).getD [])).getD [])
+  match types.mapM (typeVariableNames 256 ·.value) with
+  | none => []
+  | some names =>
+    let spelled := names.flatten
+    let parameters := genericNames i.value.genericParameters
+    parameters.zipIdx.filterMap fun (p, index) =>
+      if spelled.contains p.value || (parameters.take index).any (·.value == p.value) then none
+      else some ⟨"SC0126", p.span, s!"unused impl type parameter '{p.value}'", none, []⟩
+
 /-- Every list of names a declaration binds: each parameter list and type parameter list of it
 and of its methods and members, as upstream checks a list (`check_list_names`, `SC0124`), and
-its members, as upstream's scope builder checks them (`SC0108`). This entry covers bodyless trait
-headers as well as executable declarations. -/
+its members, as upstream's scope builder checks them (`SC0108`); and an impl's type parameters
+its head and `where` clause leave unused (`SC0126`). This entry covers bodyless trait headers as
+well as executable declarations. -/
 def checkDeclarationParameters (item : TopItem) : List Diagnostic :=
   match item.value with
   | .function f => checkSignatureLists f.value.signature
@@ -72,7 +112,8 @@ def checkDeclarationParameters (item : TopItem) : List Diagnostic :=
   | .impl i => checkTypeParameterList (genericNames i.value.genericParameters) ++
       i.value.methods.flatMap (fun m => checkSignatureLists m.value.declaration.value.signature) ++
       checkMemberNames "term"
-        (i.value.methods.map fun m => memberEntry m.value.declaration.value.signature.name)
+        (i.value.methods.map fun m => memberEntry m.value.declaration.value.signature.name) ++
+      checkImplParameters i
   | .contract c => checkTypeParameterList (genericNames c.value.genericParameters) ++
       c.value.members.flatMap (fun m => match m.value with
         | .function f => checkSignatureLists f.value.signature
